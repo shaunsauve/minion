@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """server_sessions — the pure-logic half of E15.4: inventory the tmux sessions that are
-iahp-engaged, read their liveness fresh every time, and gate the one destructive verb
-(terminate) behind the same question /reap asks.
+iahp-engaged, read their liveness fresh every time, start and rename seats, and gate the
+one destructive verb (terminate) behind the same question /reap asks.
 
 The amux lesson this module is built to not repeat (docs/EPICS.md § "The amux gate"):
 `amux-rs workers list` reported empty while a worker ran, and `running: true` for a pane
@@ -23,9 +23,35 @@ every pane now sits in `.../iahp-private/.claude/worktrees/iahp-private-2` still
 `session_path` as `/Users/user/src/iahp-private`, the directory it was born in. Only
 `pane_current_path`, read per pane, is live.
 
+A second finding, this one about `start()`: `tmux new-session -c <dir>` does NOT fail when
+`<dir>` does not exist — measured on this machine, it silently falls back to `$HOME` and
+reports exit 0. A `start()` that trusted that exit code would create a seat that LOOKS
+started and sits outside every managed root, with no error anywhere. `start_check()`
+stats `cwd` itself before asking tmux for exactly this reason.
+
+`start()` creates a bare `tmux new-session`, never by shelling into dotfiles
+`shell.aliases`' `rtmux`/`tm`/`rtm`: those are interactive zsh functions (`emulate -L zsh`)
+carrying SSH-host resolution, per-host tab colour memory and remote directory-memory —
+convenience for a human's terminal, not session substance, and not something a stdlib-only
+local server should depend on (docs/internal/E15-server-design.md § 1) or could even run
+headless. docs/EPICS.md § E15.4 itself draws this line: "the server inventories them rather
+than replacing that" — inventory() already treats an alias-started seat and a
+server-started seat identically (both are just a live process whose cwd matches), so there
+is no second class of seat at the layer this module operates on; only the tab-colour/title
+layer is missing, and nothing here needs it.
+
+`rename()`'s identity note, load-bearing for E15.5's ledger: a tmux session NAME is the one
+thing rename() changes, which makes it the wrong handle for a durable seat identity — it is
+reusable the moment it is given up, and nothing ties a later session claiming the same name
+back to this one. What DOES survive a rename, untouched: the pid, the cwd, and every
+pane/window under it — `rename-session` touches tmux's name table only. A caller needing an
+identity that survives a rename must key on the resolved cwd (or the git common dir beneath
+it), never on the name — exactly why inventory()'s own matching is cwd-based, not
+name-based.
+
 See also:
-  docs/EPICS.md § E15.4             - the spec: inventory, terminate's gate, the three
-                                       machine-state proofs this module must satisfy.
+  docs/EPICS.md § E15.4             - the spec: inventory, start/rename, terminate's gate,
+                                       the three machine-state proofs this module satisfies.
   docs/internal/E15-server-design.md §§ 1-2 - stdlib-only / 3.9 floor, flat _shared/,
                                        underscore-vs-hyphen naming this file follows.
   _shared/park-marker.sh            - the park-marker gate terminate_check() consults.
@@ -83,9 +109,11 @@ class Liveness(NamedTuple):
 
 
 class Refusal(NamedTuple):
-    """terminate_check()'s answer. Never a bare bool — `reason` is why, `evidence` is the
-    classify-dirty.sh rows or the park-marker summary line that produced the verdict, so a
-    caller can print back exactly what was read rather than a re-derived guess."""
+    """The shared gate answer for start_check()/rename_check()/terminate_check(). Never a
+    bare bool — `reason` is why, `evidence` is whatever was actually read (classify-dirty.sh
+    rows, a park-marker summary, a conflicting pane row) so a caller can print back exactly
+    what produced the verdict rather than a re-derived guess. Most callers leave `evidence`
+    empty — it is populated only by the checks that have something machine-read to show."""
     allowed: bool
     reason: str
     evidence: Tuple[str, ...] = ()
@@ -96,6 +124,24 @@ class TerminateResult(NamedTuple):
     terminate_check() refused — the reason is carried through unchanged."""
     terminated: bool
     session: str
+    reason: str
+
+
+class StartResult(NamedTuple):
+    """start()'s answer: what it actually did. `started` is False whenever start_check()
+    refused — the reason is carried through unchanged."""
+    started: bool
+    session: str
+    reason: str
+
+
+class RenameResult(NamedTuple):
+    """rename()'s answer: what it actually did. `renamed` is False whenever rename_check()
+    refused — the reason is carried through unchanged. `old`/`new` are echoed back rather
+    than assumed, so a caller never has to re-derive which name is now live."""
+    renamed: bool
+    old: str
+    new: str
     reason: str
 
 
@@ -417,3 +463,101 @@ def terminate(session: str) -> TerminateResult:
             reason=f"tmux kill-session failed: {proc.stderr.strip() or '(no stderr)'}",
         )
     return TerminateResult(terminated=True, session=session, reason="killed")
+
+
+def start_check(name: str, cwd: StrPath) -> Refusal:
+    """The gate for start(). Refuses when:
+      - `cwd` is not a real, existing directory — checked here because `tmux new-session -c
+        <dir>` does NOT fail on a missing directory; measured on this machine it silently
+        falls back to `$HOME` and exits 0, which would otherwise create a seat that looks
+        started and sits outside every managed root with no error anywhere.
+      - `name` already names a live session — start() creates a NEW seat; it never attaches
+        to or repurposes an existing one (tmux itself would refuse this too, but the refusal
+        comes back structured here rather than as raw tmux stderr).
+      - `cwd`, resolved, is already another live session's pane cwd — two seats pointed at
+        the exact same directory is not destructive (nothing here is lost by proceeding
+        anyway), but it is a cheap, real confusion this module can catch before creating a
+        second one.
+    Not consulted at all: git state, park markers. Starting loses no tracked work, so this
+    gate asks none of terminate_check()'s questions."""
+    path = Path(cwd)
+    if not path.is_dir():
+        return Refusal(allowed=False, reason=f"{cwd} is not a directory", evidence=())
+
+    proc = _run_tmux(["has-session", "-t", name])
+    if proc.returncode == 0:
+        return Refusal(allowed=False, reason=f"a session named {name!r} already exists", evidence=())
+
+    target = path.resolve()
+    for p in list_panes():
+        try:
+            same = Path(p.cwd).resolve() == target
+        except OSError:
+            same = p.cwd == str(target)
+        if same:
+            return Refusal(
+                allowed=False,
+                reason=f"session {p.session!r} already has a live pane in {target}",
+                evidence=(f"{p.session}\t{p.cwd}",),
+            )
+
+    return Refusal(allowed=True, reason="name is free and the directory holds no live seat", evidence=())
+
+
+def start(name: str, cwd: StrPath) -> StartResult:
+    """Create a bare tmux session named `name` in `cwd`, only after start_check() passes.
+    Deliberately NOT a call into dotfiles `shell.aliases`' `rtmux`/`tm`/`rtm` — see the
+    module docstring for why those are the wrong layer for a headless server to depend on.
+    inventory() treats whatever this creates exactly like an alias-started seat: both are
+    just a live process whose cwd matches, which is the whole point of defining
+    "iahp-engaged" by what is true of a session rather than how it was started."""
+    check = start_check(name, cwd)
+    if not check.allowed:
+        return StartResult(started=False, session=name, reason=check.reason)
+    proc = _run_tmux(["new-session", "-d", "-s", name, "-c", str(cwd)])
+    if proc.returncode != 0:
+        return StartResult(
+            started=False,
+            session=name,
+            reason=f"tmux new-session failed: {proc.stderr.strip() or '(no stderr)'}",
+        )
+    return StartResult(started=True, session=name, reason="created")
+
+
+def rename_check(old: str, new: str) -> Refusal:
+    """The gate for rename(). Refuses when `old` does not exist (nothing to rename), `new`
+    is the same as `old` (nothing to do), or `new` already names a live session — confirmed
+    on this machine that tmux's own `rename-session` already refuses that case
+    ("duplicate session: <new>", exit 1), so this gate's check is a structured answer ahead
+    of tmux's, not a guess about undocumented behaviour.
+
+    Not consulted at all: git state, park markers, pid, cwd. A rename touches none of
+    them — see the module docstring's identity note for what that means for a caller that
+    needs a handle surviving a rename."""
+    proc = _run_tmux(["has-session", "-t", old])
+    if proc.returncode != 0:
+        return Refusal(allowed=False, reason=f"no such session: {old!r}", evidence=())
+    if new == old:
+        return Refusal(allowed=False, reason="new name is identical to the old name", evidence=())
+    proc2 = _run_tmux(["has-session", "-t", new])
+    if proc2.returncode == 0:
+        return Refusal(allowed=False, reason=f"a session named {new!r} already exists", evidence=())
+    return Refusal(allowed=True, reason="old exists and new is free", evidence=())
+
+
+def rename(old: str, new: str) -> RenameResult:
+    """Rename `old` to `new`, only after rename_check() passes. Touches tmux's name table
+    only — the pid, cwd and every pane/window underneath are the same process, unchanged,
+    immediately after this returns."""
+    check = rename_check(old, new)
+    if not check.allowed:
+        return RenameResult(renamed=False, old=old, new=new, reason=check.reason)
+    proc = _run_tmux(["rename-session", "-t", old, new])
+    if proc.returncode != 0:
+        return RenameResult(
+            renamed=False,
+            old=old,
+            new=new,
+            reason=f"tmux rename-session failed: {proc.stderr.strip() or '(no stderr)'}",
+        )
+    return RenameResult(renamed=True, old=old, new=new, reason="renamed")

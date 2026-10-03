@@ -323,5 +323,146 @@ assert "the session is gone after a passed terminate()" "1" "$GONE_RC"
 tmux kill-session -t "$NAME" 2>/dev/null  # no-op if terminate() already did it
 
 echo
+echo "=== start_check: refuses a cwd that does not exist (tmux itself would NOT fail here) ==="
+NAME="${PREFIX}baddir"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.start_check("$NAME", "/no/such/dir/at/all")
+print(rc.allowed)
+PYEOF
+)
+assert "start_check refuses a nonexistent cwd" "False" "$OUT"
+
+echo
+echo "=== start_check: refuses a name that already exists ==="
+NAME="${PREFIX}taken"
+D="$TMP/taken"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$D"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.start_check("$NAME", "$D")
+print(rc.allowed)
+PYEOF
+)
+assert "start_check refuses an already-taken name" "False" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== start_check: refuses a cwd another live session already occupies ==="
+OCCUPIED="${PREFIX}occupied"
+D="$TMP/occupied"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$OCCUPIED" -c "$D"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.start_check("${PREFIX}second", "$D")
+ok = (not rc.allowed) and "$OCCUPIED" in rc.reason
+print("refused_citing_occupant" if ok else "WRONG:" + repr(rc))
+PYEOF
+)
+assert "start_check refuses a cwd another live session already holds, naming it" "refused_citing_occupant" "$OUT"
+tmux kill-session -t "$OCCUPIED" 2>/dev/null
+
+echo
+echo "=== start(): creates a session that inventory() then recognises ==="
+ROOT3="$TMP/managed3"; mkdir -p "$ROOT3/seat"; ROOT3="$(cd "$ROOT3" && pwd -P)"
+mk_repo "$ROOT3/seat"
+NAME="${PREFIX}started"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+res = ss.start("$NAME", "$ROOT3/seat")
+names = {s.name for s in ss.inventory(["$ROOT3"])}
+print(f"{res.started}:{'$NAME' in names}")
+PYEOF
+)
+echo "    start()+inventory() -> $OUT"
+assert "start() creates a seat that inventory() immediately recognises" "True:True" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== start(): refuses and creates nothing when start_check fails ==="
+NAME="${PREFIX}refusestart"
+tmux new-session -d -s "$NAME" -c "$TMP"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+res = ss.start("$NAME", "$TMP")  # name already taken by the session just created above
+print(res.started)
+PYEOF
+)
+assert "start() refuses rather than touching an existing name" "False" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== rename_check: refuses a nonexistent old name ==="
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.rename_check("${PREFIX}never-$RANDOM", "${PREFIX}whatever")
+print(rc.allowed)
+PYEOF
+)
+assert "rename_check refuses when old does not exist" "False" "$OUT"
+
+echo
+echo "=== rename_check: refuses when new already names a live session ==="
+NAME="${PREFIX}renold"; TAKEN="${PREFIX}rentaken"
+D="$TMP/renold"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$D"
+tmux new-session -d -s "$TAKEN" -c "$D"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.rename_check("$NAME", "$TAKEN")
+print(rc.allowed)
+PYEOF
+)
+assert "rename_check refuses when the new name already exists" "False" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+tmux kill-session -t "$TAKEN" 2>/dev/null
+
+echo
+echo "=== rename(): renames; the pid and cwd behind the name are unchanged ==="
+OLD="${PREFIX}before"; NEW="${PREFIX}after"
+D="$TMP/renamed"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$OLD" -c "$D"
+PID_BEFORE=$(tmux list-panes -t "$OLD" -F '#{pane_pid}')
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+res = ss.rename("$OLD", "$NEW")
+lv_old = ss.liveness("$OLD")
+lv_new = ss.liveness("$NEW")
+print(f"{res.renamed}:{lv_old.exists}:{lv_new.exists}")
+PYEOF
+)
+PID_AFTER=$(tmux list-panes -t "$NEW" -F '#{pane_pid}' 2>/dev/null)
+echo "    rename()+liveness() -> $OUT ; pid before=$PID_BEFORE after=$PID_AFTER"
+assert "rename() moves exists=True from old to new, old vanishes" "True:False:True" "$OUT"
+assert "the underlying pid survives the rename unchanged" "$PID_BEFORE" "$PID_AFTER"
+tmux kill-session -t "$NEW" 2>/dev/null
+
+echo
+echo "=== classify-dirty exit-3 ('could not verify') is handled, exercised at the helper level ==="
+# Reached directly, not through terminate_check()'s public gate: _git_dir() already filters
+# out every non-repo path before terminate_check() would ever call _classify_dirty() on one,
+# so the only way through the PUBLIC gate is a repo vanishing between those two calls — a
+# race, not something this suite will contrive. Testing the private helper directly is the
+# honest way to prove exit 3 is handled, disclosed as helper-level rather than gate-level.
+NOTAREPO="$TMP/not_a_repo"; mkdir -p "$NOTAREPO"; NOTAREPO="$(cd "$NOTAREPO" && pwd -P)"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+from pathlib import Path
+rows, could_not_verify = ss._classify_dirty(Path("$NOTAREPO"))
+print(f"{could_not_verify}:{len(rows)}")
+PYEOF
+)
+assert "_classify_dirty reports could_not_verify=True on a non-repo path (exit 3)" "True:0" "$OUT"
+
+echo
 echo "  ${PASSED} passed, ${FAILED} failed."
 [[ "$FAILED" -eq 0 ]]
