@@ -1367,3 +1367,307 @@ Five findings. The first two matter most.
    inherited from anything, and it rests on two heuristics over a REPL this library does not
    control. If the amendment ships citing a turn boundary, something has to say what one is, or
    the condition is unfalsifiable.
+
+---
+
+## 10. E15.8 — remote exposure
+
+**Scope of this section: the AUTH and CACHE decisions, not the exposure itself.** Nothing was
+opened, started, bound off loopback, or registered to reach this section — `~/src/freeloadr`
+was read, never run, and the server's own loopback bind (§ 5) is unchanged. The rail the epic
+sets ("authentication lands in this part or this part does not land") is read here as deciding
+the mechanism now and proving it only once something is actually turned on, which is a later
+part's job.
+
+### 10.1 What `~/src/freeloadr` actually offers, measured rather than assumed
+
+Three candidate auth surfaces exist in that codebase, and only one of them is the one the epic
+describes. Named so the rejection of the other two is evidence, not a preference:
+
+| Surface | Where | Reaches a public (CF-tunneled) URL? | What it checks |
+|---|---|---|---|
+| `X-API-Key` / `SiteKeyStore` (`engine/internal/auth/sitekey.go`) | `requirePubLANAndAuth`, wired **only** onto `/admin/sites/{site}/...` deploy/list/delete/schedule routes (`engine/internal/server/server.go:574-606`) | **No.** Every route it guards also requires `isLocalRequest()` — LAN or loopback only (`middleware.go:74-90`) — and that LAN gate is independent of a valid key. `isLocalRequest` explicitly treats a request carrying `CF-Connecting-IP` as non-local (`middleware.go` comment, § M7/ADR-024): a CF-tunnel-relayed admin request is **denied by design**, not by omission. | A static per-site key, scoped to one or more site ids. |
+| PocketBase user session via `Authorization` header (`extractV2Auth`, `engine/internal/server/fn_v2_invoke.go:1103-1144`; `sdk.Request.Auth`) | Populated for **any** request to a function-invocation route, public or not | **Yes**, but **opt-in per function.** The engine resolves the header into `req.Auth` (`Method: "pb"` only — `apikey`/`oauth` are documented in `sdk/request.go`'s comment but **never constructed anywhere in `engine/`**, confirmed by grep) and hands it to the function **whether or not it is set**. Nothing rejects an unauthenticated call before the function runs. `docs/EXTERNAL-SURFACE.md`'s own table records this verbatim: every `/fn/` route's Auth column reads **"none (function defines its own)."** | A PocketBase user record (login via PB's own `/api/collections/users/auth-refresh`), not a static secret. |
+| `sdk.Request.RequireUser()` (`sdk/auth.go`) | Called **inside** function code, never by the engine | Same as above — only as strong as the function that calls it | A session **cookie** (opaque PB session id, or an HS256 JWT against a site-param secret) — a *third*, cookie-keyed identity path, distinct from the header path above and from the vary-token the epic cites |
+
+**The epic's own phrase — "freeloadr's cache spectrum includes an `auth` mode keyed on the
+`Authorization` header" — names a *caching* dimension, not an authentication mechanism, and
+conflating the two is the trap this section exists to avoid.** `vary: ["auth"]`
+(`README.md` § The cache spectrum) only prevents one caller's cached response being served to
+another with a *different* `Authorization` value; it enforces nothing about whether a request
+without one is let through. That enforcement, if any, is **"function defines its own"** per
+the table above — i.e., it does not exist at the engine layer for the public plane, full stop.
+
+**What freeloadr's own production deployment does about this, which is the strongest evidence
+in this section.** `docs/EXTERNAL-SURFACE.md` documents the live boundary model (ADR-024) for
+this exact codebase, running today on the user's NAS: the engine binds `127.0.0.1` only;
+`/admin/*` is **excluded from the Cloudflare tunnel's forwarded paths** (`cloudflared`'s own
+`config.yml` ingress list) and is reachable **only via an SSH tunnel** from the operator's own
+workstation, where `sshd`'s pubkey auth is the entire authentication story. The doc states the
+history plainly: **"Old bearer key reuse — no bearer keys in the new model (replaced by SSH
+tunnel for admin)."** The threat model section is explicit that this is a *deliberate
+narrowing*, not an oversight: a compromised Cloudflare account or a compromised operator
+workstation are the acknowledged residual risks, and both are considered acceptable for a
+solo-operator trust boundary — bearer-key-over-CF-tunnel was tried for admin-equivalent risk on
+this exact platform and was *retired* in favor of SSH.
+
+### 10.2 Decision 1 — the authentication mechanism: an SSH tunnel to the loopback bind, not a
+header check inside a freeloadr function
+
+**Decision: iahp-server is never added to a Cloudflare Tunnel's forwarded-path list. The only
+path in is `ssh -L <port>:127.0.0.1:<port> <user>@<host>` (or the equivalent through whatever
+zero-inbound-port remote-access transport the operator already uses to reach this machine —
+see the open question below), landing on the same loopback bind § 5 already specifies.
+Authentication is SSH's own public-key authentication, not an HTTP header the server or a
+freeloadr function inspects.**
+
+Chosen over, each with what ruled it out:
+
+- **A custom freeloadr function proxying to iahp-server over `req.HTTP`, gated by
+  `req.Auth != nil`.** Rejected because that gate does not exist at the engine layer (§ 10.1) —
+  it would be enforcement this design writes and owns inside a Go function compiled against a
+  third-party SDK, which is exactly the "authentication as an afterthought bolted onto a
+  function" shape the epic's own production deployment moved away from for equivalent risk.
+  It also means the entire auth story for steering a seat, running a reap, and reading the
+  user's real private notes would rest on a hand-written `if req.Auth == nil { return 401 }` in
+  new code nobody has reviewed under load, rather than on `sshd`, which already is.
+- **The `X-API-Key` / `SiteKeyStore` mechanism.** Rejected outright: it is wired only onto the
+  admin **management** plane inside the freeloadr engine itself (deploying/listing/deleting
+  *its own* functions), is LAN-gated regardless of key validity, and has no attachment point on
+  the public invocation plane at all. Adopting it would mean reimplementing iahp-server's nine
+  endpoints *as* freeloadr admin routes, which is not what this part asks for and would make
+  freeloadr a second server rather than a tunnel.
+- **A new bearer-token scheme invented for this server** (a shared secret compared in
+  `iahp_server.py` itself). Rejected on the same evidence as the first bullet, one level more
+  directly: freeloadr's own operators tried this shape ("bearer key reuse") for the identical
+  risk class and retired it. Inventing a fresh version of the thing just abandoned, inside a
+  codebase that already demonstrates the alternative working, is not a reasonable default.
+
+**What this buys, concretely, against the epic's own proof requirement.** "An unauthenticated
+request is rejected and the rejection is demonstrated, not asserted" becomes: there is no
+publicly routable path to demonstrate a rejection *from*, because no tunnel ingress rule names
+this server's host or port. An off-machine `curl` at any public hostname/path that might guess
+at it gets whatever `cloudflared` returns for an unmatched ingress rule (its default 404) or a
+bare connection failure if no hostname exists for it at all — the same "connection refused"
+proof § 5 already relies on for the LAN case, now re-run from off the LAN. "The authenticated
+success" is the SSH tunnel landing and a `curl 127.0.0.1:<port>/health` through it returning
+200 — authenticated by the operator's SSH key, which is a credential already provisioned for
+this exact purpose on this exact machine's admin-equivalent surfaces.
+
+**This is a divergence from the epic's named mechanism, stated rather than hidden.** The epic
+frames freeloadr as "the mechanism"; this decision uses freeloadr only as the *evidence* for
+the shape of the mechanism (§ 10.1), not as the transport. If the epic's owner wants the server
+specifically reachable *through* freeloadr's Cloudflare Tunnel regardless, the honest fallback
+is the first rejected option above (a custom proxying function, self-enforcing `req.Auth`), with
+its cost stated plainly: new Go code, a PocketBase user account standing in for "the operator,"
+and an auth boundary this design would be authoring from scratch rather than reusing one that
+already exists and is already trusted for equivalent risk on this user's own infrastructure.
+
+**Open question this section does not resolve, because it is infrastructure the operator
+already has or does not, not a freeloadr or iahp-server decision:** what carries the SSH
+tunnel itself — a directly port-forwarded `sshd` on this machine's router, or a mesh VPN (e.g.
+Tailscale, which also "makes an engine reachable without opening an inbound port" by the same
+logic the epic uses to justify a Cloudflare Tunnel, via `tailscale ssh` or a Tailscale-assigned
+address instead of a public hostname). Both satisfy this decision identically from
+iahp-server's side; which one exists on this machine today is a fact to check, not a design
+choice, and is left to whoever proves § 10's demonstration.
+
+### 10.3 Decision 2 — cache policy, endpoint by endpoint
+
+**Every endpoint this design has specified is `no-cache`, with no exceptions.** Walking § 5's
+nine endpoints against freeloadr's four-mode spectrum (`immutable` / `ttl` / `revalidate` /
+`no-cache`):
+
+| Endpoint | Mode | Why |
+|---|---|---|
+| `GET /health` | `no-cache` | The canonical liveness answer (`pid`, `uptime_s`, `registry_taken_at`) — the exact shape of the amux `workers list` defect if a cache ever sat in front of it. |
+| `GET /config` | `no-cache` | § 3's whole design is "the file is the source of truth on every request, not at startup"; caching the HTTP response reintroduces the staleness § 3 spent three rules eliminating at the file layer. The `digest` field is also a concurrency token for `PATCH` — serving a stale one is serving a token that will spuriously conflict, which is the safe direction but still a correctness leak worth naming. |
+| `POST /config/reload` | `no-cache` | A mutation-adjacent report (`changed`, new `digest`); a POST, and not cacheable by HTTP semantics regardless, declared explicitly for defense in depth. |
+| `PATCH /config` | `no-cache` | A mutation. A cached 200 replayed to a second caller would assert a write that caller never made. |
+| `POST /rescan` | `no-cache` | Liveness-shaped: `registered` / `retained_unreachable` / `skipped_forgotten` describe the machine's state *right now*; a cached response is a cached rescan result reported as fresh, the same defect one layer up. |
+| `GET /projects` | `no-cache` | Named explicitly by the epic's own example ("a cached session inventory is a cached liveness answer"). `reachable` is computed live per § 7; caching the envelope caches the live answer inside it. |
+| `GET /projects/<key>` | `no-cache` | Same object, narrower scope — same reasoning. |
+| `POST /projects/<key>/forget` | `no-cache` | A mutation. |
+| `DELETE /projects/<key>/forget` | `no-cache` | A mutation. |
+
+**Nothing here is `immutable`, `ttl`, or `revalidate`-eligible, and that is the honest result
+rather than an incomplete table.** Those three modes exist for content that is either genuinely
+static (a fingerprinted asset) or tolerant of staleness for a bounded window. This server emits
+neither: every response is either live machine state (liveness, the registry, session/claim
+data — all explicitly computed fresh per request by §§ 4/7) or the direct result of a write.
+**A server with no static output has nothing for freeloadr's caching layer to do** — which is a
+second, independent reason (beyond § 10.2's auth finding) that routing this surface through
+freeloadr's public/CDN plane buys nothing: the feature that plane exists to provide does not
+apply here.
+
+**For parts not yet wired to HTTP** (E15.2's board, E15.4's sessions, E15.6's reap, E15.7's
+apocrypha — all pure-logic modules today, per `docs/EPICS.md` and this worktree's own commits):
+this table cannot list their eventual paths, because none is theirs to invent here (§ 8 — a
+route module is each part's own file). The **rule** that binds them is stated instead, so § 8's
+validator or a reviewer can hold a new `ROUTES` entry to it without re-deriving it: *if a
+response reflects anything that can change on this machine without that endpoint being called
+— a file's content, a process's liveness, a claim, a session, a card's lane — it is `no-cache`.
+`immutable`/`ttl`/`revalidate` are for a part that is serving something unconditionally static,
+and no part of E15 has proposed one yet.*
+
+### 10.4 Decision 3 — what fails open, enumerated
+
+**If any part of this surface is ever reached without authentication — a misconfigured tunnel
+ingress rule, a function that forgets its own `req.Auth` check, or anything else that defeats
+§ 10.2 — this is what an unauthenticated caller reaches.** Listed per part, present tense for
+what is already built and pure logic, prospective for what the epic has specified but no part
+has implemented an HTTP route for yet:
+
+- **E15.1 (config and registry, built, HTTP-live today):** the absolute path of every
+  `scanRoots` entry and every managed/registered repo on the machine (`GET /projects`); the
+  absolute path of `apocrypha` — i.e., *where the user's private notes live on disk*
+  (`GET /config`); the ability to rewrite `scanRoots`/`managed`/`port`/`apocrypha` (`PATCH
+  /config`); the ability to trigger a full filesystem scan (`POST /rescan`); the ability to
+  hide or restore any project from the inventory (`POST`/`DELETE .../forget`).
+- **E15.2 (the board, pure logic today, no route yet):** read access to every task and epic
+  title across every managed repo (which may describe unreleased work, security findings, or
+  internal plans in their own text) and, via the five mutations this session built, **write**
+  access: change any card's priority, rewrite any card's text, delete any card and the lines it
+  owns, mark any task complete, reorder any list — in `docs/TODO.md` and `docs/EPICS.md` of
+  every managed project.
+- **E15.4 (session inventory and lifecycle, per the epic's own text, not this session's work):**
+  the list of every live tmux session across every managed project — which is a real-time map
+  of what the operator is doing — plus start, rename, and **terminate**, a destructive verb
+  against a seat that may hold uncommitted work.
+- **E15.5 (the attributed channel, designed in § 9, explicitly not built and not exposed):**
+  were it ever reachable, the ability to inject keystrokes into a live agent session — remote
+  instruction injection into a running tool-using process. § 9.3 already puts this endpoint on
+  a UNIX domain socket rather than the TCP surface the rest of the API uses, specifically
+  *because* TCP loopback carries no peer-credential check; that same property is why this
+  decision does not even consider routing it through a tunnel at all, SSH or otherwise, without
+  a dedicated review this section does not attempt.
+- **E15.6 (reap, per the epic's own text):** the ability to run the worktree reaper remotely —
+  a verb that deletes branches and worktrees across every managed repo based on its own
+  liveness/dirty-state judgment, with the user not present to catch a wrong one.
+- **E15.7 (apocrypha, built this session, no route yet):** read access to the user's **real**
+  private working material — train of thought, decisions, session notes across 35 project
+  directories today — and write access, including the ability to overwrite a file an
+  unauthenticated write should never have reached, guarded only by the digest check `_shared/
+  server_apocrypha.py` already has, which refuses a *stale* write but refuses nothing about
+  *who* is writing.
+
+**This list is why the epic's own framing — "an open endpoint that can steer sessions and read
+private notes is not a partial success" — is read literally in § 10.2 rather than as rhetoric.**
+Every part built so far, and every part specified but not yet built, lands in this list. There
+is no low-risk subset of this surface today that would be safe to expose without § 10.2's
+mechanism; that is itself evidence for keeping all of it behind the one tunnel rather than
+sorting endpoints into a public tier and a private one.
+
+### 10.5 What this section does not decide
+
+No code was written and nothing was started. `~/src/freeloadr` was read, not built or run — the
+single binary at `~/src/freeloadr/freeloadr` was never invoked, no `.env` was created, no
+`freeloadr init` was run, and no Cloudflare Tunnel exists for this host. The give-up condition
+("freeloadr's auth story cannot be established from its own source and docs") was **not**
+reached — § 10.1's table is the established story, with file:line citations, and the decision
+in § 10.2 follows from it rather than substituting for it.
+
+**What § E15.8 asserts that the code does not fully bear out:** the epic's framing — "freeloadr's
+cache spectrum includes an `auth` mode keyed on the `Authorization` header; whatever is chosen,
+the measure is a demonstrated rejection" — reads as if the `auth` vary token were itself an
+enforcement mechanism. It is not; it is a cache-key dimension layered on top of whatever
+enforcement a function chooses to apply, and the engine applies none by default on the public
+plane (§ 10.1). The epic is correct that *a* rejection must be demonstrated; it is this
+section's finding that the engine does not supply one off the shelf for the plane the epic
+describes, which is why § 10.2 chooses a different plane entirely.
+
+### 9.8 Two turn-boundary signals that do not work, and the two that do
+
+§ 9.4 proposed the boundary predicate as "no descendant process AND output silence". **Both
+halves were wrong on contact with the machine, and the suite caught one of them by actually
+delivering text into a running loop** before the predicate was fixed. Recording the failures
+because each is the kind of thing a design assumes and a reader would otherwise re-assume.
+
+| signal | verdict | measurement |
+|---|---|---|
+| descendant processes | **unusable** | `#{pane_pid}` is the *shell*, not the agent: a real Claude seat shows `-zsh` with `claude` as its child, so "no descendants" is never true. Worse, an **idle** Claude seat was carrying a benign long-lived `caffeinate` child — so descendant *presence* does not mean mid-turn either. Rescuing it needs an allowlist of benign child names, which is a guess that goes stale. |
+| `#{window_activity}` | **unusable** | **Whole-second granularity.** A seat emitting once a second reads as "silent for up to 1.9 s" in the window before its next line, so a 1.5 s debounce declared a boundary mid-turn and delivered into a running loop. This was a real mid-turn delivery, found by the suite, not reasoned about. |
+| `#{pane_current_command}` | **unusable alone** | Reported `bash` both busy and idle. A non-interactive script runs **without job control**, so it never moves a child into its own process group and tmux's single-command answer cannot see the `sleep`. |
+| **the tty's foreground process group** | **works** | `ps -t <tty> -o stat=,comm=`, keeping rows whose state carries `+`. Measured `[bash sleep]` while busy, `[bash]` while waiting on `read`. This is semantically the right question: it is literally *what would consume the keystrokes*. |
+| **rendered-pane stability** | **works** | A digest of `capture-pane -p`, sampled twice across the debounce. Three different digests across a busy loop; byte-identical once the seat was waiting. No timestamp granularity to defeat it and it is unaffected by whether a client is attached. |
+
+So the predicate is: **nothing but the shell or the REPL in the foreground process group, AND
+the rendered pane unchanged across the debounce.** `boundary_state()` therefore *blocks* for
+the debounce, because "nothing is being emitted" is a claim about an interval, not an instant.
+Debounce default is **2.0 s** — it must exceed the gap between a busy seat's outputs.
+
+**Where it still degrades, reported rather than hidden.** For a REPL the foreground conjunct
+cannot discriminate — `claude` is foreground whether or not it is thinking — so the answer
+rests on pane stability alone, and `Boundary.degraded` says so. A seat **thinking without
+emitting** for longer than the debounce reads as idle. That is not solved. What makes it
+survivable: a conservative debounce, no automatic retry, `dry_run=True` as the default, and
+the ledger row existing regardless — a misjudged boundary with a ledger is a diagnosable
+incident; without one it is a seat that mysteriously did the wrong thing. **The foreground
+conjunct is verified for a shell seat and unverified for a live Claude seat**, because
+verifying it would mean driving one of the user's real sessions.
+
+### 9.9 The send, as built
+
+`_shared/server_send.py` + `_shared/test-server-send.sh`. **34 assertions, 0 fail**; the
+ledger's own suite still 25/0 and `server_sendlog.py` unmodified.
+
+**The three conditions, each a code path rather than a claim.** Durable identity via
+`server_sendlog.resolve_seat()`, and an unresolvable target is **refused** — a send with no
+identity is the unattributed send the library forbids. Ledger row first, fsynced, sender
+derived from the kernel, with no `sender=` parameter anywhere in the module to pass one.
+Boundary per § 9.8, which refuses rather than forcing when the boundary never arrives.
+
+**Two rails that are structural, not disciplinary:**
+
+1. **Managed-root membership.** `send_text`/`send_image` take `managed_roots` and refuse any
+   target outside them, answered by `server_sessions.inventory()` rather than re-derived. This
+   is what makes a misaimed send *impossible* rather than unlikely: the suite passes only its
+   own temp directory, so no bug in it can reach a real seat, which live in `~/src`.
+2. **Re-resolution immediately before delivery.** Between resolving the target and reaching
+   the boundary, the seat can die and a **new session can take its released name**. The seat is
+   re-resolved and its `seat_id` compared right before the keystrokes go out; a mismatch
+   refuses. Without this, waiting for a boundary is itself the window in which a send lands in
+   the wrong seat — the exact failure a durable identity was supposed to prevent.
+
+**Delivery is literal.** `send-keys -t … -l -- <text>` then a separate `Enter`. Without `-l`
+tmux parses its argument as **key names**, so content containing `C-c` would interrupt the
+seat instead of delivering two characters; `--` stops a leading `-` being read as a flag. The
+submit is a separate explicit `Enter` so it cannot be smuggled inside the payload. Asserted:
+`C-c and $(whoami) and -n DELTA` arrives byte-for-byte and the seat survives.
+
+**`dry_run` defaults to True.** Every path but the keystroke runs and the row settles
+`refused: dry run`. Deliberate, because the boundary predicate is a heuristic over a REPL this
+library does not control and the cost of being wrong is an instruction a live agent may act on.
+
+**Proof, from the target's side rather than the sender's.**
+
+- *Two independent records of one event.* The target runs a reader that appends what it reads
+  to its own transcript — a file written by the target's process, not by the sender — and the
+  ledger row is read back from disk by row id. Both carry the same text; the row also carries
+  the seat id and the true sender pid.
+- *Mid-turn delivery lands after the turn.* The target emits once a second for six seconds,
+  then records `turn-ended`, then reads. The send is initiated mid-turn (asserted: the
+  predicate reads `False`, foreground `[bash,sleep]`). It waited **6.7 s**, and the target's own
+  transcript shows the text arriving **2.05 s after** `turn-ended` — a gap exceeding the
+  debounce, which is what distinguishes a genuine wait from text the tty merely buffered. And a
+  watcher polling `capture-pane` throughout asserts the text **never appeared in the target's
+  rendered pane while it was busy**, which it would have, since a tty echoes what is typed.
+- *Refusals, red then green.* An unresolvable target is refused naming that reason. Then the
+  dangerous case: a session that **exists** but sits outside every managed root. A raw
+  `send-keys` **does** reach it (RED — the danger is real, proven on a session the suite
+  created), and `send_text` refuses the same seat (GREEN), with nothing arriving.
+
+**The image half.** Bytes are copied to `<git-common-dir>/iahp-server/outbox/send-<ts>-<rand><ext>`
+and the **path** is delivered, never the bytes — asserted from the target's transcript. **Not
+`/tmp`, and not relying on reboot-clearing**: an image whose lifetime is "until someone reboots"
+is unpredictable in both directions. Retention is **7 days AND the row settled**, and it is
+enforced rather than documented — the suite ages a file 40 days, prunes, and asserts the file
+is gone while `image_sha256` remains in the ledger, so **attribution outlives the bytes**.
+
+**A real leak this caught.** The first version staged the copy under a temp name, appended the
+row, then renamed to `<row_id><ext>` — so the row recorded a path that no longer existed, and
+`prune_outbox()` matches files against the path their row names. **Nothing would ever have been
+pruned**: every image sent would have stayed on disk forever, which is exactly the disk leak
+§ E15.5 warns about, reached by accident rather than by neglect. The file is now named before
+the row is written, so the two cannot disagree. The fix is in `server_send.py`; the ledger was
+not touched.
