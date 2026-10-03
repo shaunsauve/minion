@@ -27,6 +27,7 @@ cleanup(){
   # Only ever our own session name. Never a pattern, never another seat.
   tmux has-session -t "$SESS" 2>/dev/null && tmux kill-session -t "$SESS" 2>/dev/null
   tmux has-session -t "${SESS}-renamed" 2>/dev/null && tmux kill-session -t "${SESS}-renamed" 2>/dev/null
+  tmux has-session -t "${SESS}-b" 2>/dev/null && tmux kill-session -t "${SESS}-b" 2>/dev/null
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -43,7 +44,7 @@ sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
 repo = sys.argv[1]
 seat = S.Seat(seat_id=S.seat_id_of("h", 1, "$9", 123), host="h", tmux_server_pid=1,
-              session_id="$9", session_created=123, name="whatever", cwd="/tmp")
+              session_id="$9", session_created=123, name="whatever", cwd="/tmp", common_dir="/tmp/.git")
 peer = S.peer_from_current_process()
 row = S.append(seat, peer, kind="text", content="hello seat", repo=repo)
 # Read the file directly, not the return value: a row the function remembers is not a row
@@ -80,7 +81,7 @@ import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
 seat = S.Seat(seat_id="x"*16, host="h", tmux_server_pid=1, session_id="$9",
-              session_created=123, name="n", cwd="/tmp")
+              session_created=123, name="n", cwd="/tmp", common_dir="/tmp/.git")
 # The forgery the give-up condition is about: a caller naming whoever it likes.
 forged = S.Peer(pid=1, uid=0, user="root", start_time="whenever",
                 argv0="innocent", host="h", via="unix_socket")
@@ -99,7 +100,7 @@ import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
 seat = S.Seat(seat_id="y"*16, host="h", tmux_server_pid=1, session_id="$9",
-              session_created=123, name="n", cwd="/tmp")
+              session_created=123, name="n", cwd="/tmp", common_dir="/tmp/.git")
 row = S.append(seat, S.peer_from_current_process(), kind="text",
                content="derived", repo=sys.argv[1])
 rows = S.read_rows(sys.argv[1])
@@ -180,7 +181,7 @@ real = S.peer_from_current_process()
 # Same pid and token, but the start time we measured no longer matches the process.
 stale = real._replace(start_time="Thu  1 Jan 00:00:00 1970")
 seat = S.Seat(seat_id="z"*16, host="h", tmux_server_pid=1, session_id="$9",
-              session_created=123, name="n", cwd="/tmp")
+              session_created=123, name="n", cwd="/tmp", common_dir="/tmp/.git")
 try:
     S.append(seat, stale, kind="text", content="stale", repo=sys.argv[1])
     print("ACCEPTED")
@@ -199,7 +200,7 @@ import server_sendlog as S
 repo = sys.argv[1]
 before = len(S.indeterminate(repo))
 row = S.append(S.Seat(seat_id="w"*16, host="h", tmux_server_pid=1, session_id="$9",
-                      session_created=1, name="n", cwd="/tmp"),
+                      session_created=1, name="n", cwd="/tmp", common_dir="/tmp/.git"),
                S.peer_from_current_process(), kind="text", content="x", repo=repo)
 mid = len(S.indeterminate(repo))
 S.settle(row.row_id, "delivered", "landed at the boundary", repo=repo)
@@ -252,6 +253,69 @@ print("CLEAN" if not offenders else "OFFENDERS %s" % (offenders,))
 AST
 )
 is "no send-keys/paste-buffer outside the docstring, and no delivery call" "CLEAN" "$nosend"
+echo
+echo "7. two seats in the SAME directory are distinguishable — why cwd is a join, not a key"
+# The directive this answers: key the ledger on the resolved cwd / git common dir. Measured
+# on this machine, the common dir collapses four live seats (infra, infra1, infra2, infra3)
+# onto one value. This reproduces the collision deliberately with two of OUR OWN sessions in
+# one directory, and asserts the composite still tells them apart.
+if ! command -v tmux >/dev/null 2>&1; then
+  skipm "same-directory collision test" "tmux not on PATH"
+else
+  tmux new-session -d -s "${SESS}-b" -c "$R" 2>/dev/null
+  tmux new-session -d -s "${SESS}" -c "$R" 2>/dev/null
+  if ! tmux has-session -t "${SESS}-b" 2>/dev/null || ! tmux has-session -t "${SESS}" 2>/dev/null; then
+    skipm "same-directory collision test" "could not create two of our own sessions"
+  else
+    coll=$(py - "${SESS}" "${SESS}-b" <<'COLL'
+import sys, os
+sys.path.insert(0, os.environ["PYTHONPATH"])
+import server_sendlog as S
+a = S.resolve_seat(sys.argv[1]); b = S.resolve_seat(sys.argv[2])
+print(f"{a.common_dir == b.common_dir} {a.cwd == b.cwd} {a.seat_id != b.seat_id} {a.session_id != b.session_id}")
+COLL
+)
+    read -r same_common same_cwd diff_id diff_sid <<<"$coll"
+    is "both seats DO share one git common dir (the collision, reproduced)" "True" "$same_common"
+    is "both seats DO share one cwd" "True" "$same_cwd"
+    is "yet seat_id distinguishes them — so cwd cannot be the key" "True" "$diff_id"
+    is "because session_id differs, which is what carries the identity" "True" "$diff_sid"
+    # And the recorded join field is still present and correct.
+    joined=$(py - "${SESS}" "$R" <<'JOIN'
+import sys, os, json
+sys.path.insert(0, os.environ["PYTHONPATH"])
+import server_sendlog as S
+seat = S.resolve_seat(sys.argv[1])
+row = S.append(seat, S.peer_from_current_process(), kind="text", content="j", repo=sys.argv[2])
+got = [r for r in S.read_rows(sys.argv[2]) if r.get("row_id") == row.row_id][0]
+print("OK" if got["seat"]["common_dir"] == seat.common_dir and got["seat"]["common_dir"] else f"BAD {got['seat']}")
+JOIN
+)
+    is "the row records common_dir so a send can be joined to its project" "OK" "$joined"
+    # Prove the cwd is PANE-sourced, not session-sourced, WITHOUT delivering anything to a
+    # pane: add a second window in a different directory and make it active. session_path
+    # stays the directory the session was born in; the resolved cwd must follow the pane.
+    # Nothing is ever delivered to a pane here -- E15.5 forbids a send, and that includes
+    # inside its own suite.
+    mkdir -p "$TMP/elsewhere"
+    tmux new-window -t "${SESS}" -c "$TMP/elsewhere" 2>/dev/null
+    paned=$(py - "${SESS}" "$TMP/elsewhere" <<'PANED'
+import sys, os, subprocess
+sys.path.insert(0, os.environ["PYTHONPATH"])
+import server_sendlog as S
+seat = S.resolve_seat(sys.argv[1])
+want = os.path.realpath(sys.argv[2])
+sp = subprocess.run(["tmux", "display-message", "-p", "-t", sys.argv[1], "#{session_path}"],
+                    capture_output=True, text=True).stdout.strip()
+print(f"{os.path.realpath(seat.cwd) == want} {os.path.realpath(sp) != want}")
+PANED
+)
+    read -r follows_pane sp_differs <<<"$paned"
+    is "the resolved cwd FOLLOWS the active pane into a new window" "True" "$follows_pane"
+    is "while session_path does not — the staleness, reproduced" "True" "$sp_differs"
+  fi
+fi
+
 echo
 printf 'pass=%d fail=%d skip=%d\n' "$pass" "$fail" "$skip"
 [[ "$fail" -eq 0 ]] || exit 1

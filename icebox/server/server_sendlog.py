@@ -64,9 +64,20 @@ import os
 import socket
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+
+# Flat import, the convention `kb/edit.py` (`import board as B`) and `_shared/native_ax.py`
+# (`import supervisor`) already follow in this repo. E15.4's module is the ONE parser of
+# tmux's pane table; this module asks it rather than running `list-panes` itself, because a
+# second parser of the same output is how two components come to disagree about what a seat
+# is -- the defect `docs/e15-server-design.md` § 7 avoids for repo identity by calling
+# `apocrypha_repo_key()` instead of re-deriving it.
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import server_sessions as SS
 
 # macOS <sys/un.h>: SOL_LOCAL is 0, LOCAL_PEERCRED 0x001, LOCAL_PEERPID 0x002. Python
 # defines no constants for these, so they are spelled out with the header they came from.
@@ -126,14 +137,28 @@ class Seat(NamedTuple):
 
     The four components are stored alongside the digest so a row can be VERIFIED rather
     than merely trusted: anyone can recompute `seat_id` from them. A bare hash would be
-    unauditable."""
+    unauditable.
+
+    MEASURED 2026-10-03, and it is why `cwd` and `common_dir` are join fields rather than
+    the key: of 17 live sessions on this machine, the git common dir collapses FOUR distinct
+    seats onto one value (`infra`, `infra1`, `infra2`, `infra3` all resolve to
+    `infrastructure-as-code/.git`) and two more onto another (`iahp`, `iahp2`). Six of
+    seventeen seats would be unaddressable, and a ledger row could not say which of four
+    received a send -- the same attribution failure as keying on the name, reached by a
+    different door. Exact pane cwd happened to be unique in that sample (0 collisions), but
+    only incidentally: it is mutable (a `cd` moves it) and one session already reports two
+    distinct pane cwds, so "the" cwd of a seat is not even well defined.
+
+    Both fields are still recorded, because joining a send to a PROJECT is a real need --
+    just not the identity question."""
     seat_id: str
     host: str
     tmux_server_pid: int
     session_id: str          # tmux `#{session_id}`, e.g. "$112" -- immutable per session
     session_created: int     # tmux `#{session_created}`, epoch seconds
     name: str                # at resolve time only. NOT identity.
-    cwd: str                 # at resolve time only. NOT identity.
+    cwd: str                 # at resolve time only. NOT identity -- see MEASURED below.
+    common_dir: str          # the seat's repo, for joining. NOT identity -- see MEASURED.
 
 
 def _tmux(args: List[str], timeout: float = 5.0) -> subprocess.CompletedProcess:
@@ -173,6 +198,7 @@ def resolve_seat(session: str) -> Seat:
         sid, name, created = parts[0], parts[1], int(parts[2])
         if name != session and sid != session:
             continue
+        cwd, common_dir = _seat_paths(name)
         return Seat(
             seat_id=seat_id_of(host, server_pid, sid, created),
             host=host,
@@ -180,7 +206,8 @@ def resolve_seat(session: str) -> Seat:
             session_id=sid,
             session_created=created,
             name=name,
-            cwd=_session_cwd(name),
+            cwd=cwd,
+            common_dir=common_dir,
         )
     raise SeatUnresolvable(f"no tmux session matches {session!r}")
 
@@ -204,28 +231,33 @@ def seat_id_of(host: str, server_pid: int, session_id: str, session_created: int
     return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 
-def _session_cwd(session: str) -> str:
-    """The representative pane's cwd, read per-pane.
+def _seat_paths(session: str) -> Tuple[str, str]:
+    """(representative pane cwd, that cwd's git common dir) for `session`.
 
-    `#{session_path}` is NOT used, and `_shared/server_sessions.py` records the measurement
-    behind that: a session whose panes have all `cd`ed elsewhere still reports the
-    directory it was born in. Only `pane_current_path` is live."""
-    proc = _tmux([
-        "list-panes", "-t", session, "-F",
-        "#{window_active}\t#{pane_active}\t#{pane_current_path}",
-    ])
+    Reads panes through `server_sessions.list_panes()` rather than shelling out to tmux
+    here. Two reasons, and the second is the one that matters: E15.4 already owns the
+    pane-table parse, and `#{session_path}` is STALE -- it reports the directory a session
+    was created in, not where it is (measured: a session reporting `/Users/user` while every
+    live pane sat inside a worktree). Only `pane_current_path` is live, and `Pane.cwd` is
+    already that field. Keying a seat through `session_path` would attribute it to the wrong
+    project, or to none.
+
+    The representative pane is the active window's active pane, else the first listed --
+    `Pane.active` already encodes exactly that conjunction, so this does not re-derive it."""
+    panes = [p for p in SS.list_panes() if p.session == session]
+    if not panes:
+        return "", ""
+    rep = next((p for p in panes if p.active), panes[0])
+    cwd = rep.cwd or ""
+    if not cwd:
+        return "", ""
+    proc = subprocess.run(["git", "-C", cwd, "rev-parse", "--git-common-dir"],
+                          capture_output=True, text=True, timeout=5)
     if proc.returncode != 0:
-        return ""
-    first = ""
-    for line in proc.stdout.splitlines():
-        parts = line.split("\t")
-        if len(parts) != 3:
-            continue
-        if not first:
-            first = parts[2]
-        if parts[0] == "1" and parts[1] == "1":
-            return parts[2]
-    return first
+        return cwd, ""
+    raw = proc.stdout.strip()
+    common = raw if os.path.isabs(raw) else os.path.join(cwd, raw)
+    return cwd, os.path.realpath(common)
 
 
 # ---------------------------------------------------------------------------
@@ -417,6 +449,7 @@ def _row_to_json(row: Row) -> Dict[str, Any]:
             "session_created": row.seat.session_created,
             "name_at_send": row.seat.name,
             "cwd_at_send": row.seat.cwd,
+            "common_dir": row.seat.common_dir,
         },
         # The sender's measured credentials. `token` is deliberately NOT serialised: it is
         # a process-lifetime guard, not evidence, and writing it down would both leak it

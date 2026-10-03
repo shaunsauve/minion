@@ -1076,7 +1076,7 @@ parallel at all.
 ## 9. E15.5 — the attributed channel
 
 **Scope of this section: the LEDGER is built (`_shared/server_sendlog.py`,
-`_shared/test-server-sendlog.sh`, 18 assertions green) and the CHANNEL is designed. No send
+`_shared/test-server-sendlog.sh`, 25 assertions green) and the CHANNEL is designed. No send
 exists, deliberately.** § E15.5 orders that split — "Build the record first and the send
 second. A send that works before the ledger does is the forbidden thing with a nicer
 interface, and it will be kept" — and the ledger module carries an AST assertion that it
@@ -1104,6 +1104,49 @@ exists to close.
 | pane pid | pids are recycled. Durable process identity is `(pid, start_time)`, not pid. |
 | pane cwd | several seats share one, and a seat can `cd`. `server_sessions.py` already records that tmux's own `#{session_path}` goes stale for exactly this reason. |
 | a server-minted UUID in a registry | needs a stored map from id to a mutable name, so it **inherits** the name's mutability, and the map is a cached answer about a live thing — banned by § 4. |
+| **resolved cwd, or the git common dir beneath it** | **Not unique per seat — measured.** See below; this was proposed and is rejected as the *key* while adopted as a *join field*. |
+
+**The cwd / common-dir proposal, settled by measurement rather than by argument.** It was
+proposed that the ledger key on the resolved cwd or the git common dir, on the good ground
+that `inventory()` already matches on it, so the ledger and the inventory would agree about
+what a seat is instead of disagreeing the way a second parser would. That principle is right
+and is adopted (below). The key is not, and the reason is countable — of 17 live sessions on
+this machine:
+
+| key | collisions |
+|---|---|
+| git common dir | **4 seats collapse onto one value** (`infra`, `infra1`, `infra2`, `infra3` → `infrastructure-as-code/.git`), and 2 more onto another (`iahp`, `iahp2` → `iahp-private/.git`). **6 of 17 seats unaddressable.** |
+| exact pane cwd | 0 today — but incidentally, not structurally |
+
+A common dir is shared by **every worktree of one repo**, which is the normal way this library
+is used, so the collision is structural rather than bad luck. A ledger row keyed that way
+could not say which of four seats received a send, which is the same attribution failure as
+keying on the name, reached through a different door. Exact pane cwd happened to be unique in
+that sample, but it is **mutable** — a `cd` moves it, and the staleness of `#{session_path}`
+is itself proof that panes move — and one session already reports two distinct pane cwds, so
+"the" cwd of a seat is not even well defined. An identity that changes when someone `cd`s
+cannot anchor a row written an hour earlier.
+
+**So: composite as the key, cwd and `common_dir` recorded as join fields**, which is what
+they are actually wanted for — joining a send to its project. This is the same shape as § 7's
+resolution for repo identity: one derivation, the stable thing as the row key, the useful-but-
+non-unique thing as a field beside it. Both are now asserted live in the suite, which creates
+two of its own sessions in one directory and shows they share a `common_dir` and a `cwd` while
+`seat_id` still tells them apart.
+
+**The principle behind the proposal is adopted in full: there is now only one parser.**
+`server_sendlog.py` reads panes through `server_sessions.list_panes()` instead of running
+`tmux list-panes` itself, and takes the representative pane from `Pane.active`, which already
+encodes "active window's active pane". A second parse of the same tmux output is exactly how
+two components come to disagree, and this module had one before this revision. `session_id` is
+the one field still fetched directly, because E15.4's `Session` does not expose it — a
+different query, not a duplicated parse.
+
+**`#{session_path}` is never read for identity, and the suite proves the resolution follows
+the pane.** It reports the directory a session was *created* in; after a second window is
+opened elsewhere and made active, `session_path` still names the birth directory while the
+resolved cwd follows the pane. Keying through `session_path` would attribute a seat to the
+wrong project, or to none.
 
 Why the four components, each closing a specific hole: `session_id` (`$112`) is tmux's own
 handle, immutable for the session's life and **unchanged by a rename**; `session_created`
