@@ -1,0 +1,327 @@
+#!/usr/bin/env bash
+# test-server-sessions — proves server_sessions.py's inventory/liveness/terminate gate
+# against the REAL machine's tmux, never a mock tmux (docs/EPICS.md § E15.4).
+#
+# SAFETY, ABSOLUTE: every fixture session this suite creates is named
+# "iahptest-$$-<case>" — $$ is this run's own pid, so no name here can ever collide with
+# a real seat (iahp, iahp2, infra, bedbidder, gym, tether, texder, tumble, ...). No line in
+# this file calls `tmux kill-session` / `send-keys` / `rename-session` / `set-option`
+# against a session this suite did not itself create inside this run. Teardown sweeps only
+# that prefix, both on normal exit and on failure (`trap ... EXIT`).
+#
+# Exit 0 = every case passed. Exit 1 = at least one fell the wrong way.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="${PYTHON_UNDER_TEST:-python3}"
+PREFIX="iahptest-$$-"
+PASSED=0; FAILED=0
+
+assert() {  # assert <label> <expected> <actual>
+  if [[ "$2" == "$3" ]]; then PASSED=$((PASSED+1)); printf '  ok    %s\n' "$1"
+  else FAILED=$((FAILED+1)); printf '  FAIL  %s\n    expected: %s\n    actual:   %s\n' "$1" "$2" "$3"
+  fi
+}
+
+# Scoped to $PREFIX by construction — this can never match a real session's name.
+cleanup() {
+  tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -F "$PREFIX" | while read -r s; do
+    tmux kill-session -t "$s" 2>/dev/null
+  done
+  rm -rf "$TMP" 2>/dev/null
+}
+trap cleanup EXIT
+
+TMP="$(cd "$(mktemp -d)" && pwd -P)"
+
+mk_repo() {  # mk_repo <dir> — a minimal committed repo, nothing dirty yet
+  git init -q -b main "$1"
+  git -C "$1" config user.email t@t
+  git -C "$1" config user.name t
+  echo seed > "$1/seed.txt"
+  git -C "$1" add -A
+  git -C "$1" commit -qm seed
+}
+
+echo "=== list_panes: shape matches tmux's own fields ==="
+NAME="${PREFIX}shape"
+D="$TMP/shape"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$D"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+panes = [p for p in ss.list_panes() if p.session == "$NAME"]
+ok = len(panes) == 1 and panes[0].cwd == "$D" and isinstance(panes[0].pid, int) and panes[0].pid > 0
+print("found" if ok else "mismatch:" + repr(panes))
+PYEOF
+)
+assert "list_panes finds the fixture pane with its live cwd and a real pid" "found" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== OBSERVATION 1: a hand-started session (not named for the server) appears ==="
+ROOT="$TMP/managed"; mkdir -p "$ROOT/proj"; ROOT="$(cd "$ROOT" && pwd -P)"
+mk_repo "$ROOT/proj"
+NAME="${PREFIX}byhand"
+# Started exactly as a human would: a bare `tmux new-session`, no module involved.
+tmux new-session -d -s "$NAME" -c "$ROOT/proj"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+names = sorted(s.name for s in ss.inventory(["$ROOT"]))
+print("present:" + repr(names) if "$NAME" in names else "ABSENT:" + repr(names))
+PYEOF
+)
+echo "    $OUT"
+case "$OUT" in present:*) assert "a hand-started session in a managed root appears in inventory" "present" "present" ;;
+  *) assert "a hand-started session in a managed root appears in inventory" "present" "$OUT" ;; esac
+
+echo
+echo "=== inventory excludes a session outside every managed root ==="
+NAME="${PREFIX}outside"
+OUTSIDE="$TMP/outside"; mkdir -p "$OUTSIDE"; OUTSIDE="$(cd "$OUTSIDE" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$OUTSIDE"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+names = {s.name for s in ss.inventory(["$ROOT"])}
+print("absent" if "$NAME" not in names else "present:unexpected")
+PYEOF
+)
+assert "a session outside every managed root is not inventoried" "absent" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== inventory does not string-prefix-match a sibling project name ==="
+SIB1="$TMP/sib/iahp"; mkdir -p "$SIB1"; SIB1="$(cd "$SIB1" && pwd -P)"
+SIB2="$TMP/sib/iahp-private"; mkdir -p "$SIB2"; SIB2="$(cd "$SIB2" && pwd -P)"
+NAME="${PREFIX}sibling"
+tmux new-session -d -s "$NAME" -c "$SIB2"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+names = {s.name for s in ss.inventory(["$SIB1"])}
+print("absent" if "$NAME" not in names else "present:unexpected")
+PYEOF
+)
+assert "a managed root is never a string prefix of a sibling project's path" "absent" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== liveness: a freshly created seat is exists=True, pane_alive=True ==="
+NAME="${PREFIX}alive"
+D="$TMP/alive"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$D"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+lv = ss.liveness("$NAME")
+print(f"{lv.exists}:{lv.pane_alive}")
+PYEOF
+)
+assert "a live seat reads exists=True pane_alive=True" "True:True" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== liveness: a name tmux never had reads exists=False ==="
+NAME="${PREFIX}never-existed-${RANDOM}"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+lv = ss.liveness("$NAME")
+print(f"{lv.exists}:{lv.pane_alive}")
+PYEOF
+)
+assert "a name with no session reads exists=False pane_alive=None" "False:None" "$OUT"
+
+echo
+echo "=== THE AMUX TRAP: has-session says alive, the pane's own process already died ==="
+NAME="${PREFIX}deadpane"
+D="$TMP/deadpane"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$D"
+tmux set-option -t "$NAME" remain-on-exit on
+tmux send-keys -t "$NAME" 'exit' Enter
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  dead="$(tmux list-panes -t "$NAME" -F '#{pane_dead}' 2>/dev/null)"
+  [[ "$dead" == "1" ]] && break
+  sleep 0.3
+done
+HASSESSION=$(tmux has-session -t "$NAME" 2>/dev/null; echo $?)
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+lv = ss.liveness("$NAME")
+print(f"{lv.exists}:{lv.pane_alive}:{lv.reason}")
+PYEOF
+)
+echo "    tmux has-session still exits $HASSESSION (0=exists) for this seat"
+echo "    liveness() -> $OUT"
+case "$OUT" in True:False:*) assert "amux trap: pane_alive is False even though has-session still says the session exists" "True:False" "True:False" ;;
+  *) assert "amux trap: pane_alive is False even though has-session still says the session exists" "True:False" "$OUT" ;; esac
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== OBSERVATION 2: a session killed OUTSIDE the module disappears on the next read ==="
+ROOT2="$TMP/managed2"; mkdir -p "$ROOT2/seat"; ROOT2="$(cd "$ROOT2" && pwd -P)"
+mk_repo "$ROOT2/seat"
+NAME="${PREFIX}willbekilled"
+tmux new-session -d -s "$NAME" -c "$ROOT2/seat"
+BEFORE_LV=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+print(ss.liveness("$NAME").exists)
+PYEOF
+)
+BEFORE_INV=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+print("$NAME" in {s.name for s in ss.inventory(["$ROOT2"])})
+PYEOF
+)
+echo "    before external kill: liveness.exists=$BEFORE_LV, in inventory=$BEFORE_INV"
+# Killed exactly as a human would — OUTSIDE the module, no help from it.
+tmux kill-session -t "$NAME"
+AFTER_LV=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+print(ss.liveness("$NAME").exists)
+PYEOF
+)
+AFTER_INV=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+print("$NAME" in {s.name for s in ss.inventory(["$ROOT2"])})
+PYEOF
+)
+echo "    after external kill:  liveness.exists=$AFTER_LV, in inventory=$AFTER_INV"
+assert "before the external kill, liveness saw it" "True" "$BEFORE_LV"
+assert "before the external kill, it was in inventory" "True" "$BEFORE_INV"
+assert "an externally killed session reads exists=False on the very next liveness() call" "False" "$AFTER_LV"
+assert "an externally killed session is gone from the very next inventory() call" "False" "$AFTER_INV"
+
+echo
+echo "=== terminate_check: a clean worktree seat is allowed ==="
+NAME="${PREFIX}clean"
+R="$TMP/clean_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$R"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.terminate_check("$NAME")
+print(rc.allowed)
+PYEOF
+)
+assert "a clean worktree's seat is allowed to terminate" "True" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== terminate_check: refuses a park marker, reason carries the summary ==="
+NAME="${PREFIX}parked"
+R="$TMP/parked_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
+( cd "$R" && . "$HERE/park-marker.sh" && park_marker_write "server_sessions suite probe" )
+tmux new-session -d -s "$NAME" -c "$R"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.terminate_check("$NAME")
+ok = (not rc.allowed) and "server_sessions suite probe" in rc.reason and any("server_sessions suite probe" in e for e in rc.evidence)
+print(("refused:" + rc.reason) if ok else "WRONG:" + repr(rc))
+PYEOF
+)
+echo "    $OUT"
+case "$OUT" in refused:*) assert "a parked seat is refused with the park-marker summary as its reason" "refused" "refused" ;;
+  *) assert "a parked seat is refused with the park-marker summary as its reason" "refused" "$OUT" ;; esac
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== OBSERVATION 3: a dirty tracked file refuses terminate — reason read back ==="
+NAME="${PREFIX}dirty"
+R="$TMP/dirty_repo"; mk_repo "$R"
+echo "uncommitted change" >> "$R/seed.txt"   # a TRACKED file, dirtied, never staged
+R="$(cd "$R" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$R"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.terminate_check("$NAME")
+ok = (not rc.allowed) and len(rc.evidence) >= 1 and "seed.txt" in rc.evidence[0]
+print(("refused:" + rc.reason + " | evidence: " + rc.evidence[0]) if ok else "WRONG:" + repr(rc))
+PYEOF
+)
+echo "    $OUT"
+case "$OUT" in refused:*) assert "a dirty tracked file refuses terminate, with classify-dirty's own row as evidence" "refused" "refused" ;;
+  *) assert "a dirty tracked file refuses terminate, with classify-dirty's own row as evidence" "refused" "$OUT" ;; esac
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== terminate_check: gitignored build output does not hold the seat ==="
+NAME="${PREFIX}ignored"
+R="$TMP/ignored_repo"; mk_repo "$R"
+echo "build/" > "$R/.gitignore"; git -C "$R" add .gitignore; git -C "$R" commit -qm "ignore build/"
+mkdir -p "$R/build"; echo "artifact bytes" > "$R/build/out.bin"
+R="$(cd "$R" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$R"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.terminate_check("$NAME")
+print(rc.allowed)
+PYEOF
+)
+assert "gitignored build output never holds the seat" "True" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== terminate_check: a non-git cwd has nothing to protect ==="
+NAME="${PREFIX}nongit"
+D="$TMP/nongit"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$D"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+rc = ss.terminate_check("$NAME")
+print(rc.allowed)
+PYEOF
+)
+assert "a cwd outside any git worktree is allowed (nothing tracked to protect)" "True" "$OUT"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== terminate(): refuses and does NOT kill when the check fails ==="
+NAME="${PREFIX}refuseterm"
+R="$TMP/refuseterm_repo"; mk_repo "$R"
+echo "uncommitted change" >> "$R/seed.txt"
+R="$(cd "$R" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$R"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+res = ss.terminate("$NAME")
+print(f"{res.terminated}|{res.reason}")
+PYEOF
+)
+STILL_RC=0; tmux has-session -t "$NAME" 2>/dev/null || STILL_RC=1
+assert "terminate() refuses a dirty seat" "False" "${OUT%%|*}"
+assert "the session is still alive after a refused terminate()" "0" "$STILL_RC"
+tmux kill-session -t "$NAME" 2>/dev/null
+
+echo
+echo "=== terminate(): kills only after the check passes ==="
+NAME="${PREFIX}killme"
+R="$TMP/killme_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
+tmux new-session -d -s "$NAME" -c "$R"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+res = ss.terminate("$NAME")
+print(f"{res.terminated}|{res.reason}")
+PYEOF
+)
+GONE_RC=0; tmux has-session -t "$NAME" 2>/dev/null || GONE_RC=1
+assert "terminate() kills a clean seat" "True" "${OUT%%|*}"
+assert "the session is gone after a passed terminate()" "1" "$GONE_RC"
+tmux kill-session -t "$NAME" 2>/dev/null  # no-op if terminate() already did it
+
+echo
+echo "  ${PASSED} passed, ${FAILED} failed."
+[[ "$FAILED" -eq 0 ]]
