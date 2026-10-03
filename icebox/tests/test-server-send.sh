@@ -57,21 +57,31 @@ compare_real(){
   if diff -q "$b" "$a" >/dev/null 2>&1; then printf 'OK\n'; else diff "$b" "$a" | head -8; fi
   rm -f "$a"
 }
+# Sweeps by PATTERN, not by this run's own $PREFIX. The invariant the suite promises is
+# "no test-shaped session survives this run" -- and a sweep keyed on $PREFIX (this run's own
+# $$) can only ever reap the four names THIS run just made. Any fixture left behind by an
+# earlier run that died abnormally (SIGKILL, a closed terminal, a harness timeout -- none of
+# which run an EXIT trap) carries a DIFFERENT pid in its name and is permanently outside that
+# sweep's reach: no future run, however clean, could ever remove it, and the global
+# fixtures_alive() count below would fail every run forever regardless of that run's own
+# correctness. Measured: this is exactly the "actual: 3" failure -- three sessions named with
+# pids belonging to no process that exists any more.
+# This is safe to broaden to "every name matching $TESTPAT" rather than "every name I made"
+# because membership in $TESTPAT *is* the proof of being a fixture: it is the same pattern
+# real_sessions() uses to say "not one of the user's", verified against the live table at
+# the top of this file, and the guard self-test below (§8) deliberately keeps its canaries
+# OUTSIDE this pattern so this sweep can never reach them.
 kill_fixtures(){
-  local s n
-  for s in idle busy unmanaged literal; do
-    n="$(mine "$s")"
-    tmux has-session -t "$n" 2>/dev/null && tmux kill-session -t "$n" 2>/dev/null
-  done
+  local n
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && tmux kill-session -t "$n" 2>/dev/null
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
 }
 fixtures_alive(){ tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -cE "$TESTPAT"; }
 
 mine(){ printf '%s-%s' "$PREFIX" "$1"; }
 cleanup(){
-  for s in idle busy unmanaged literal; do
-    n="$(mine "$s")"
-    tmux has-session -t "$n" 2>/dev/null && tmux kill-session -t "$n" 2>/dev/null
-  done
+  kill_fixtures
   # The guard self-test's canaries are deliberately named OUTSIDE $TESTPAT so the guard
   # treats them as real seats. That makes reaping them here mandatory, not tidy: one left
   # behind would look like a real session appearing, to this suite and to the next one.
@@ -80,7 +90,15 @@ cleanup(){
   done
   rm -rf "$TMP"
 }
+# EXIT alone does not survive a signal that kills the process outright (SIGKILL cannot be
+# trapped, full stop -- no handler fixes that). INT and TERM are the ones a harness or a
+# Ctrl-C actually sends, and relying on bash to chain an untrapped signal's default action
+# into the EXIT trap is implementation behavior, not a guarantee. Trapping them explicitly,
+# then exiting with the conventional 128+signal code, makes "the suite was asked to stop"
+# reap fixtures the same way "the suite finished" does.
 trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 py(){ PYTHONPATH="$HERE" python3 "$@"; }
 
