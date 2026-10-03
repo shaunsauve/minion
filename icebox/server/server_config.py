@@ -40,9 +40,17 @@ from typing import Dict, List, NamedTuple, Optional
 # The closed, declared error-code set every E15.1 endpoint may return (docs/e15-server-
 # design.md § 5). Parts read this frozenset; none may add to it — a part's OWN codes are
 # declared locally in its route module's ERRORS, per § 8.
+#
+# `not_found` and `method_not_allowed` are emitted only by the dispatcher in
+# iahp_server.py, never by a route handler — no module's ERRORS needs to declare them,
+# because a handler only ever runs once a route has already matched. Added rather than
+# reusing `bad_request` for both: "you sent something malformed" and "that route does
+# not exist" are different facts a caller must be able to route on, and § 5's own rule
+# is to route on the code, never the sentence — which only holds if the code actually
+# distinguishes the cases a caller needs distinguished.
 CORE_ERRORS = frozenset({
     "bad_request", "stale_config", "no_such_project", "not_a_repo",
-    "scan_in_progress", "write_failed",
+    "scan_in_progress", "write_failed", "not_found", "method_not_allowed",
 })
 
 

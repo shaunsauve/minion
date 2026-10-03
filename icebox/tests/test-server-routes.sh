@@ -179,6 +179,20 @@ curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" >/dev/null
 status_404="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/projects/%2Fno%2Fsuch%2Fthing")"
 assert "GET /projects/<key>: an unknown key is 404" "404" "$status_404"
 
+# A route that does not exist at all vs. a route that exists for a different method:
+# two different facts, so two different codes (§5 routes on the code, never the status
+# number alone -- bad_request would have conflated "malformed" with "no such route").
+no_route="$(curl -s -X POST "$BASE/no/such/route/at/all")"
+assert "POST on a nonexistent route: error=not_found" "not_found" "$(echo "$no_route" | jget '["error"]')"
+no_route_status="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/no/such/route/at/all")"
+assert "POST on a nonexistent route: 404" "404" "$no_route_status"
+
+wrong_method="$(curl -s -X DELETE "$BASE/config")"
+assert "DELETE /config (route exists, wrong method): error=method_not_allowed" \
+  "method_not_allowed" "$(echo "$wrong_method" | jget '["error"]')"
+wrong_method_status="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/config")"
+assert "DELETE /config (route exists, wrong method): 405" "405" "$wrong_method_status"
+
 # =============================================================================
 # A `git init` in a scan root appears after one rescan, offline stays listed
 # =============================================================================

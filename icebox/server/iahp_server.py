@@ -237,6 +237,8 @@ _STATUS_FOR_CODE = {
     "not_a_repo": 400,
     "scan_in_progress": 409,
     "write_failed": 500,
+    "not_found": 404,
+    "method_not_allowed": 405,
 }
 
 
@@ -308,9 +310,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if matched_other_method:
-            self._send_json(405, {"error": "bad_request", "detail": f"{method} not allowed on {display_path}"})
+            self._send_json(405, {"error": "method_not_allowed", "detail": f"{method} not allowed on {display_path}"})
         else:
-            self._send_json(404, {"error": "bad_request", "detail": f"no route matches {method} {display_path}"})
+            self._send_json(404, {"error": "not_found", "detail": f"no route matches {method} {display_path}"})
 
     def do_GET(self):
         self._dispatch("GET")
