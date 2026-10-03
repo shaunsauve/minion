@@ -1070,3 +1070,257 @@ Order: **T1 ∥ T2 ∥ T3** (three different files, no shared edits), then T4, t
 E15.4/E15.6/E15.7 only once T3 has landed. T2 is the risky one and carries the epic's give-up
 condition in § 4; T3 is the cheap one that determines whether the next three parts can run in
 parallel at all.
+
+---
+
+## 9. E15.5 — the attributed channel
+
+**Scope of this section: the LEDGER is built (`_shared/server_sendlog.py`,
+`_shared/test-server-sendlog.sh`, 18 assertions green) and the CHANNEL is designed. No send
+exists, deliberately.** § E15.5 orders that split — "Build the record first and the send
+second. A send that works before the ledger does is the forbidden thing with a nicer
+interface, and it will be kept" — and the ledger module carries an AST assertion that it
+contains no `send-keys`, so the prohibition is enforced by its own suite rather than by
+intent.
+
+`baseline/references/isolation.md` is **not amended**. The draft replacement text is in
+§ 9.6 below, unapplied, because the epic makes amending it part of done *if the part lands*
+and the part has not landed while no send exists. Amending now would make the doctrine false
+in the other direction — advertising a route nobody can take.
+
+### 9.1 Durable seat identity
+
+**Decision: `seat_id = sha256(host \0 tmux_server_pid \0 session_id \0 session_created)[:16]`,
+with all four components stored in the row beside the digest.**
+
+`isolation.md` demands "a durable identity for the receiving seat" and the demand has teeth:
+if a ledger row names a seat by something mutable, a later audit points at a *different*
+seat than the one that was written about, which is the attribution failure the whole part
+exists to close.
+
+| candidate | why not |
+|---|---|
+| `session_name` | **Renameable and reusable.** `tmux rename-session` changes it; after a session dies the name is free for the next seat. E15.4's own spec says a session qualifies by what is *true* of it, not by a name it was started with. Proven non-identity in the suite: after a rename the old name does not resolve at all. |
+| pane pid | pids are recycled. Durable process identity is `(pid, start_time)`, not pid. |
+| pane cwd | several seats share one, and a seat can `cd`. `server_sessions.py` already records that tmux's own `#{session_path}` goes stale for exactly this reason. |
+| a server-minted UUID in a registry | needs a stored map from id to a mutable name, so it **inherits** the name's mutability, and the map is a cached answer about a live thing — banned by § 4. |
+
+Why the four components, each closing a specific hole: `session_id` (`$112`) is tmux's own
+handle, immutable for the session's life and **unchanged by a rename**; `session_created`
+disambiguates across tmux **server** restarts, after which ids restart from `$0` and `$7` may
+name a different seat than yesterday; `tmux_server_pid` separates two tmux servers alive at
+once on different sockets, where ids collide by construction; `host` because a ledger synced
+through apocrypha reaches a second machine, and two machines mint ids independently.
+
+**The digest is a join key, not the evidence.** The components travel in the row so anyone can
+*recompute* `seat_id` and verify it; a bare hash would be unauditable. And `name` and `cwd` are
+recorded as `name_at_send` / `cwd_at_send` — explicitly context, explicitly not identity. That
+naming is load-bearing: it is what stops a future reader from joining on the name because it
+happens to be there.
+
+Resolution reads tmux fresh on every call and caches nothing, for § 4's reason: a stored seat
+table is a cached answer about a live thing, which is the `amux-rs workers list` defect.
+
+### 9.2 The true sender
+
+**Decision: there is no `sender=` parameter. `append()` takes a `Peer`, and a `Peer` can only
+be produced by `peer_from_unix_socket()` — which asks the kernel who is on the other end — or
+`peer_from_current_process()`. Anything else raises `ForgedSender`.**
+
+A sender field a caller fills in is not attribution; it is a parameter. A peer wanting to
+blame someone else passes a different string, and the ledger dutifully records the lie. That
+is the part's give-up condition ("the ledger cannot record a sender the caller could not have
+forged") and it is a property of the *signature*, not of the caller's manners.
+
+**Measured on this machine 2026-10-03, because the transport decision follows from it rather
+than preceding it.** On a UNIX domain socket, macOS answers:
+
+```
+getsockopt(SOL_LOCAL=0, LOCAL_PEERPID=0x002,  4)  -> the connecting process's pid
+getsockopt(SOL_LOCAL=0, LOCAL_PEERCRED=0x001, 64) -> version, uid, ngroups
+```
+
+Both are filled in by the kernel at connect time from the connecting process's own
+credentials. The client chooses neither and can override neither. Python exposes no constants
+for these, so they are spelled out with the header they came from; verified working on
+darwin 25.5.0 / Python 3.14.3.
+
+**This amends § 5, which specified loopback TCP for the whole API.** Loopback TCP offers no
+peer-credential equivalent, so on TCP the best a ledger could do is record a *claim* — the
+give-up condition, reached by a transport choice rather than by a coding mistake. **So the
+send endpoint is served over a UNIX domain socket** at `<git-common-dir>/iahp-server/send.sock`
+(filesystem permissions `0700`, which is a second, independent access control TCP also lacks).
+The read-only endpoints in § 5 may stay on TCP; the attributed ones may not. A reviewer should
+treat a send endpoint on TCP as a defect regardless of what the ledger records.
+
+**Two independent checks, failing for different reasons.** A process-lifetime
+`_DERIVATION_TOKEN` catches a `Peer` that was never derived — the *accident* the give-up
+condition describes. A re-read of the pid's `lstart=` catches a `Peer` whose pid no longer
+names the measured process, which is what a recycled pid looks like. The token's limit is
+stated in the module rather than glossed: code inside this interpreter can read a module
+global, so the token is a guard against the accident, not a defence against this process
+attacking itself. **The unforgeable part is not the token — it is that `pid`, `uid` and
+`start_time` come from the kernel and are re-verified.** The token is never serialised, and
+the suite asserts its absence from the file: writing it down would both leak it and invite a
+reader to think it means something after the process exits.
+
+### 9.3 Record before delivery, and the state nobody may guess
+
+`append()` writes the row and **`fsync`s it** before returning, then the deliverer calls
+`settle()`. The fsync is the point, not hygiene: "the record is written before delivery" is
+only true if the record is *durable* before delivery, or the crash that interrupts a send
+takes the row with it — and an undetectable unattributed send is exactly what the ban exists
+to prevent. `flock` serialises writers; `O_APPEND` keeps each line whole.
+
+Outcomes are a closed, declared set — `intended`, `delivered`, `refused`, `failed`,
+`abandoned` — declared for `worktree-reap.sh`'s `REAP_CODES` reason: a consumer routes on the
+value, so an undeclared one is a silent new branch in somebody else's logic.
+
+**Settlement is a new line; the original is never rewritten.** An audit trail whose rows can
+be edited in place is one where the interesting row is the one that was overwritten.
+`read_rows()` folds settlements over originals at read time.
+
+**A row left `intended` is reported INDETERMINATE and never resolved.** At startup it means a
+send that may or may not have landed; `delivered` would invent an event and `abandoned` would
+erase one. `indeterminate()` lists them and `--indeterminate` prints them. Likewise an
+unparseable line is kept as `{"unparseable": …}` rather than skipped — a ledger that silently
+drops what it cannot read reports a clean history for a corrupted one, the same class of
+defect as § 8's silently-skipped module.
+
+**Where it lives: `<git-common-dir>/iahp-sendlog.jsonl`** — a sibling of `iahp-claims` and
+`iahp-pm-coord.md`, **not** a file inside `<common>/iahp-server/`. The claim store is the
+precedent: a durable, attributed, append-only record in the git common dir, worktree-shared
+and never committed. It is deliberately outside the server's runtime directory because § 7
+documents `registry.json` there as a cache that is *safe to delete* — and a ledger destroyable
+by a documented cache-invalidation step is not a ledger. Deleting this file destroys
+attribution and nothing rebuilds it.
+
+### 9.4 Turn-boundary delivery — specified, not implemented
+
+This is a property of the design; no code here enforces it. `isolation.md` requires "delivery
+at a turn boundary rather than into a live keystroke stream", and **neither it nor § E15.5
+defines the term** — the definition below is mine and should be read as a proposal.
+
+**Detection is a conjunction, both halves read from the machine:**
+
+1. **No descendant process.** The pane's pid has no child beyond the REPL itself — a tool call
+   spawns children, so their absence is positive evidence the agent is not mid-turn. Read from
+   the process table, never from a stored flag.
+2. **Output silence for a debounce window.** The pane has produced no output for *N* ms
+   (suggest 750). Guards the gap between two tool calls, where condition 1 is briefly true
+   while the turn is very much alive.
+
+**Enforcement: never send while the predicate is false.** The row is appended as `intended`,
+the predicate is polled, delivery happens when it goes true, and on timeout the row settles
+`abandoned` with **nothing sent**. The queue lives *in the ledger*, not in memory: a pending
+delivery the server forgets on restart is an unattributed send waiting to happen.
+
+**The failure mode if the boundary is misjudged, stated plainly because it is the reason to be
+conservative.** Keystrokes land mid-tool-call and are consumed by whatever is reading stdin —
+possibly a prompt the agent is answering — so the injected text is interpreted as an answer to
+a *different question*, silently. Nothing in the receiving session can distinguish it from the
+user's own input; that is the original sin the ban names. It is unrecoverable and invisible
+from the receiver's side, **which is precisely why the ledger row must exist first**: the
+ledger is then the only record that the injection happened at all. A misjudged boundary with a
+ledger is a diagnosable incident; without one it is a seat that mysteriously did the wrong
+thing.
+
+Both halves are heuristics over a REPL this library does not control, so the honest posture is
+that the predicate will sometimes be wrong, and the design must make being wrong *survivable*
+rather than claim it will not happen. A `--dry-run` that appends the row and settles
+`refused: dry run` exercises every path but the keystroke, and should be the default until a
+human has watched it land.
+
+### 9.5 Images — the location is the interface, and the retention
+
+**Decision: bytes go to `<git-common-dir>/iahp-server/outbox/<row_id>.<ext>`, the path is
+passed to the seat, and retention is 7 days *and* settled — `server.imageRetentionDays`,
+default 7.**
+
+The epic fixes the interface ("the location is the interface, not the bytes") and demands the
+retention be stated. Four decisions:
+
+- **Not `/tmp`.** The epic says `/tmp` clearing on reboot is "a property to rely on
+  deliberately or not at all." **This does not rely on it.** An image whose lifetime is "until
+  someone reboots" is unpredictable in both directions: gone before the seat reads it, or
+  resident for a month on a machine that stays up. The runtime dir is pruned on a stated rule
+  instead. It is inside the deletable area, which is correct here — the bytes are payload, not
+  attribution.
+- **Pruning requires age *and* a settled row.** Two conditions, not one: an unsettled row's
+  image is still live payload, so age alone must not remove it. `prune_outbox()` is implemented
+  and tested; it never touches the ledger.
+- **The row stores `image_sha256`.** Retention of bytes is bounded; retention of attribution is
+  not. After the file is pruned the ledger still proves *which* image was sent, so an audit
+  against a copy held elsewhere remains possible. This is the property that makes a 7-day byte
+  window acceptable rather than a loss of evidence.
+- **Why not delete immediately after delivery:** the ledger would then assert that an image was
+  sent with nothing to check it against during the window when someone would actually look.
+
+### 9.6 DRAFT replacement for `baseline/references/isolation.md` — NOT APPLIED
+
+To be applied **only when a send exists and E15.5 lands.** Two sites need it, not one (§ 9.7).
+
+**Site 1 — replacing the three paragraphs at `isolation.md:41-58`** (from "There is currently
+no attributed route" through "...no way to be accountable for either."):
+
+> **There is one attributed route, and it is a server, not a command.** The iahp server's
+> `send` endpoint qualifies: it resolves the receiving seat to a durable identity derived from
+> tmux (`session_id` + `session_created` + server pid + host, never the session *name*, which
+> is renameable and reusable); it delivers only at a turn boundary, never into a live keystroke
+> stream; and it appends a row to `<git-common-dir>/iahp-sendlog.jsonl` naming the **true**
+> sender — pid, uid and start time read from the kernel over a UNIX socket, never a field the
+> caller filled in — and `fsync`s that row **before** delivery is attempted. Mechanism:
+> `_shared/server_sendlog.py`, `docs/e15-server-design.md` § 9.
+>
+> **`tmux send-keys` run by hand stays refused, and that is not a contradiction.** The server
+> uses the same syscall underneath; what was ever forbidden is the *unattributed route*, not
+> the mechanism. A bare `send-keys` from a shell cannot satisfy any of the three conditions —
+> it has no durable identity for its target, no notion of a turn boundary, and no record of who
+> typed. **The test is not which binary is invoked, it is whether the three conditions are
+> met.** An agent reaching for `tmux send-keys`, a wrapper script around it, or any route that
+> delivers without writing a ledger row first, is doing the forbidden thing.
+>
+> **Coordinate through disk first; the attributed send is the narrow exception.** The claim
+> store and the PM coordination ledger remain the default: they are attributed, durable,
+> already there, and a peer reads them when it is ready, which injects nothing into anybody's
+> session. The send exists for the case disk cannot serve — a seat mid-turn that will not read
+> disk until it finishes, where the instruction is time-sensitive. Reaching for a send because
+> it is quicker than writing a file is how an attributed channel becomes an unattributed habit.
+>
+> **One historical caution, because this route has been built before.** amux met this same bar
+> and was removed 2026-10-02 having gone unused. A channel that qualifies is not thereby
+> justified; `docs/EPICS.md § The amux gate` applies to this one too.
+
+**Site 2 — replacing the `Refused` row of the table at `isolation.md:286`:**
+
+> | **Refused** | mutating another session's *live runtime*: its `jobs`, `tasks`, `teams`, `sessions`, its job supervisor, `pkill claude`, and **any send that does not go through the attributed route** | blocked. The **one exception** is the iahp server's `send` endpoint, which carries a durable seat identity, turn-boundary delivery and a ledger row naming the true sender — the three conditions spelled out under **Driving or corrupting another live session** above. `tmux send-keys` by hand, or any wrapper that delivers before recording, remains refused |
+
+### 9.7 What is wrong on contact with `isolation.md` as it reads today
+
+Five findings. The first two matter most.
+
+1. **`isolation.md:56` says `tmux send-keys` "stays refused, **and always will**" — and the
+   server's send *is* `tmux send-keys` underneath.** There is no other mechanism. So the
+   doctrine becomes self-contradictory the moment E15.5 lands unless the amendment separates
+   the **mechanism** from the **route**. The epic's own phrasing carries the saving qualifier —
+   "that `tmux send-keys` *by hand* stays refused" — but **"by hand" does not appear in
+   `isolation.md`**. That gap is the single most likely way this amendment gets written wrongly,
+   and § 9.6 states the test as "not which binary is invoked, but whether the three conditions
+   are met."
+2. **A second site needs amending and the epic names only one.** `isolation.md:286`'s table row
+   says "blocked, with **no current exception**". The epic's done-means speaks of "that
+   sentence"; fixing only the prose leaves the table contradicting it — precisely the
+   "changing a behaviour obliges a sweep of what advertises it" class that E14.3 exists for.
+3. **The epic does not acknowledge that this exact channel already failed its own gate.**
+   `isolation.md:42-45` records that amux "gave a worker a durable identity and origin-stamped
+   messages, which met the bar" and was removed as **unused**. So meeting the three conditions
+   is necessary and has already been shown insufficient. E15.5 is the part of E15 most likely
+   to be removed at the 14-day gate, and it is the one whose predecessor has a documented zero.
+   Worth saying in the epic rather than discovering twice.
+4. **"Coordinate through disk, not messages" is stated doctrine** (`isolation.md:52`) and an
+   attributed send is a message. Without § 9.6's explicit "disk first, send as the narrow
+   exception", E15.5 silently inverts a stated preference.
+5. **"Turn boundary" is undefined in both documents.** § 9.4 proposes a definition; it is not
+   inherited from anything, and it rests on two heuristics over a REPL this library does not
+   control. If the amendment ships citing a turn boundary, something has to say what one is, or
+   the condition is unfalsifiable.

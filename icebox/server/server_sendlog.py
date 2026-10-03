@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+"""server_sendlog — the LEDGER half of E15.5. It records sends; it does not send.
+
+THIS MODULE DELIBERATELY CONTAINS NO DELIVERY. No `tmux send-keys`, no pane write, no
+subprocess that could type into a seat. `docs/EPICS.md` § E15.5 orders it that way --
+"Build the record first and the send second. A send that works before the ledger does is
+the forbidden thing with a nicer interface, and it will be kept." The ledger is not a
+feature of that part, it is its LICENCE: `baseline/references/isolation.md` refuses
+`tmux send-keys` into another session's pane precisely because the channel cannot say who
+typed, and names the three things a replacement must provide -- a durable identity for the
+receiving seat, delivery at a turn boundary, and a ledger row recording the TRUE sender.
+This module is the third, and it carries the first. The second is specified in
+`docs/e15-server-design.md` § 9 and implemented by nobody yet.
+
+THE TWO DECISIONS THAT MAKE THIS A LICENCE RATHER THAN LOGGING
+--------------------------------------------------------------
+
+1. THE SENDER IS DERIVED FROM THE KERNEL, NEVER ACCEPTED AS AN ARGUMENT. A `sender=`
+   parameter a caller fills in is not attribution, it is a parameter -- a peer wanting to
+   blame someone else simply passes a different string. So `append()` takes a `Peer`, and a
+   `Peer` can only be produced by `peer_from_unix_socket()` (which asks the OS who is on the
+   other end of the socket) or `peer_from_current_process()`. Hand-constructing one raises
+   `ForgedSender`.
+
+   Measured on this machine 2026-10-03, which is why the transport decision follows from it:
+   on a UNIX domain socket macOS answers `getsockopt(SOL_LOCAL, LOCAL_PEERPID)` with the
+   connecting process's pid and `LOCAL_PEERCRED` with its uid, both filled in by the kernel
+   and unsettable by the client. **Loopback TCP offers no equivalent**, so the send endpoint
+   must be served over a UNIX socket -- an amendment to `docs/e15-server-design.md` § 5,
+   which specified TCP for everything. A ledger on a TCP transport could only record the
+   sender the caller claimed, which is the give-up condition of E15.5 in a different dress.
+
+2. THE ROW IS WRITTEN AND FSYNCED BEFORE DELIVERY, AND SETTLED AFTERWARDS. `append()`
+   returns a row whose outcome is `intended`; the deliverer later calls `settle()`. A record
+   written after the fact cannot attribute a send that crashed half way, and an unsynced
+   record can be lost by the same crash that delivered the keystrokes -- so `append()`
+   fsyncs before returning, and a row left `intended` at startup is reported INDETERMINATE
+   rather than quietly resolved either way.
+
+WHERE THE LEDGER LIVES, and why not beside the server's cache:
+`<git-common-dir>/iahp-sendlog.jsonl`, a sibling of `iahp-claims` and `iahp-pm-coord.md`
+rather than a file inside `<common>/iahp-server/`. The claim store is the precedent -- a
+durable, attributed, append-only record in the git common dir, worktree-shared and never
+committed. It is deliberately OUTSIDE the server's runtime directory because
+`docs/e15-server-design.md` § 7 documents `registry.json` there as a cache that is safe to
+delete; a ledger that can be destroyed by a documented cache-invalidation step is not a
+ledger. Deleting this file destroys attribution and nothing rebuilds it.
+
+See also:
+  docs/EPICS.md § E15.5                     the spec, and the ban it has to earn past.
+  baseline/references/isolation.md          the refusal, and the three conditions.
+  docs/e15-server-design.md § 9             the channel design; § 3/§ 4 for the state rules.
+  _shared/server_sessions.py                E15.4's inventory; seat resolution reads tmux
+                                            the same way, and never caches liveness.
+  _shared/test-server-sendlog.sh            this module's suite.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import socket
+import struct
+import subprocess
+import time
+from pathlib import Path
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+
+# macOS <sys/un.h>: SOL_LOCAL is 0, LOCAL_PEERCRED 0x001, LOCAL_PEERPID 0x002. Python
+# defines no constants for these, so they are spelled out with the header they came from.
+# Verified working 2026-10-03 on darwin 25.5.0 / Python 3.14.3.
+_SOL_LOCAL = 0
+_LOCAL_PEERCRED = 0x001
+_LOCAL_PEERPID = 0x002
+
+LEDGER_BASENAME = "iahp-sendlog.jsonl"
+OUTBOX_DIRNAME = "outbox"
+SCHEMA = 1
+
+# The only outcomes a row may settle to. Declared as a closed set for the same reason
+# `_shared/worktree-reap.sh` declares REAP_CODES: a consumer routes on the value, so an
+# undeclared one is a silent new branch in somebody else's logic.
+OUTCOME_INTENDED = "intended"
+OUTCOMES = frozenset({
+    OUTCOME_INTENDED,     # written, not yet delivered. The pre-delivery state.
+    "delivered",          # keystrokes/path handed to the seat at a turn boundary.
+    "refused",            # a gate said no (seat gone, not at a boundary in time, policy).
+    "failed",             # delivery was attempted and errored.
+    "abandoned",          # never attempted; the boundary never arrived before the timeout.
+})
+_SETTLED = OUTCOMES - {OUTCOME_INTENDED}
+
+KIND_TEXT = "text"
+KIND_IMAGE = "image"
+KINDS = frozenset({KIND_TEXT, KIND_IMAGE})
+
+
+class ForgedSender(RuntimeError):
+    """A `Peer` reached `append()` without having been derived from the OS.
+
+    This is the module's central refusal. It fires when a Peer was constructed directly
+    instead of through `peer_from_unix_socket()` / `peer_from_current_process()`, or when
+    the pid it names no longer matches the process that was actually measured -- i.e. the
+    credential has been swapped or has gone stale. Either way the sender is a claim rather
+    than a fact, and a claim must not reach the ledger."""
+
+
+class SeatUnresolvable(RuntimeError):
+    """The target seat's durable identity could not be read from tmux right now."""
+
+
+# ---------------------------------------------------------------------------
+# Durable seat identity
+# ---------------------------------------------------------------------------
+
+class Seat(NamedTuple):
+    """A seat's DURABLE identity, plus the mutable context it had when resolved.
+
+    `seat_id` is the identity. `name` and `cwd` are evidence for a human reading the
+    ledger and are explicitly NOT identity: a tmux session name is renameable with
+    `tmux rename-session` and reusable after the session dies, so keying on it means a
+    later audit can point at a different seat than the one that was written about --
+    which is the attribution failure this whole part exists to close.
+
+    The four components are stored alongside the digest so a row can be VERIFIED rather
+    than merely trusted: anyone can recompute `seat_id` from them. A bare hash would be
+    unauditable."""
+    seat_id: str
+    host: str
+    tmux_server_pid: int
+    session_id: str          # tmux `#{session_id}`, e.g. "$112" -- immutable per session
+    session_created: int     # tmux `#{session_created}`, epoch seconds
+    name: str                # at resolve time only. NOT identity.
+    cwd: str                 # at resolve time only. NOT identity.
+
+
+def _tmux(args: List[str], timeout: float = 5.0) -> subprocess.CompletedProcess:
+    return subprocess.run(["tmux", *args], capture_output=True, text=True, timeout=timeout)
+
+
+def _tmux_server_pid() -> int:
+    proc = _tmux(["display-message", "-p", "#{pid}"])
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise SeatUnresolvable("no tmux server is running")
+    return int(proc.stdout.strip())
+
+
+def resolve_seat(session: str) -> Seat:
+    """Read `session`'s durable identity from tmux, right now.
+
+    Reads it fresh on every call and caches nothing, for the reason
+    `_shared/server_sessions.py` documents at length: `amux-rs workers list` reported
+    `running: true` for a pane that died at launch, so any answer about a live thing must
+    come from the thing. A stored seat-id-to-name map would be exactly that cached answer,
+    and would additionally inherit the name's mutability -- which is what makes it a worse
+    identity than this derivation rather than a convenience on top of it."""
+    fmt = "#{session_id}\t#{session_name}\t#{session_created}"
+    proc = _tmux(["list-sessions", "-F", fmt])
+    if proc.returncode != 0:
+        raise SeatUnresolvable(
+            f"tmux list-sessions failed: {proc.stderr.strip() or '(no stderr)'}"
+        )
+    server_pid = _tmux_server_pid()
+    host = socket.gethostname()
+    for line in proc.stdout.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3:
+            raise SeatUnresolvable(f"unexpected tmux list-sessions row: {line!r}")
+        sid, name, created = parts[0], parts[1], int(parts[2])
+        if name != session and sid != session:
+            continue
+        return Seat(
+            seat_id=seat_id_of(host, server_pid, sid, created),
+            host=host,
+            tmux_server_pid=server_pid,
+            session_id=sid,
+            session_created=created,
+            name=name,
+            cwd=_session_cwd(name),
+        )
+    raise SeatUnresolvable(f"no tmux session matches {session!r}")
+
+
+def seat_id_of(host: str, server_pid: int, session_id: str, session_created: int) -> str:
+    """The durable identity, as a pure function of four things tmux and the OS report.
+
+    Why these four and not fewer:
+      - `session_id` ("$112") is immutable for the session's life and survives a rename,
+        which `session_name` does not. It is tmux's own handle, not a convention.
+      - `session_created` disambiguates across tmux SERVER restarts, after which ids
+        restart from `$0` and `$7` may name a different seat than it did yesterday.
+      - `tmux_server_pid` separates two tmux servers alive at once (different sockets),
+        where ids collide by construction.
+      - `host` because a ledger synced through apocrypha reaches a second machine, and two
+        machines mint the same ids independently.
+    Truncated to 16 hex characters: this is a collision-resistance problem over a handful
+    of seats on one machine, not an adversarial one, and the four components travel in the
+    row anyway so the digest is a join key rather than the evidence."""
+    material = "\0".join([host, str(server_pid), session_id, str(session_created)])
+    return hashlib.sha256(material.encode()).hexdigest()[:16]
+
+
+def _session_cwd(session: str) -> str:
+    """The representative pane's cwd, read per-pane.
+
+    `#{session_path}` is NOT used, and `_shared/server_sessions.py` records the measurement
+    behind that: a session whose panes have all `cd`ed elsewhere still reports the
+    directory it was born in. Only `pane_current_path` is live."""
+    proc = _tmux([
+        "list-panes", "-t", session, "-F",
+        "#{window_active}\t#{pane_active}\t#{pane_current_path}",
+    ])
+    if proc.returncode != 0:
+        return ""
+    first = ""
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 3:
+            continue
+        if not first:
+            first = parts[2]
+        if parts[0] == "1" and parts[1] == "1":
+            return parts[2]
+    return first
+
+
+# ---------------------------------------------------------------------------
+# The true sender
+# ---------------------------------------------------------------------------
+
+# A process-lifetime secret. A Peer carries it to prove it came from a constructor in this
+# module; nothing outside this process can guess it, so `Peer(...)` built by hand cannot
+# carry it and is rejected at `append()`. This is a guard against the ACCIDENT of a caller
+# filling in a sender -- the shape the give-up condition is about -- and is honest about
+# its limit: code running inside this interpreter can read the module global. The
+# unforgeable part is not this token, it is that `pid`, `uid` and `start_time` come from
+# the kernel and are re-verified below.
+_DERIVATION_TOKEN = os.urandom(16).hex()
+
+
+class Peer(NamedTuple):
+    """The TRUE sender of an intended send, as the OS reports it.
+
+    Never construct this directly -- `append()` rejects a Peer that does not carry the
+    derivation token with `ForgedSender`. Use `peer_from_unix_socket()` for a request that
+    arrived over a socket, or `peer_from_current_process()` for an in-process caller."""
+    pid: int
+    uid: int
+    user: str
+    start_time: str          # from `ps -o lstart=`; makes (pid, start_time) non-reusable
+    argv0: str
+    host: str
+    via: str                 # "unix_socket" | "current_process"
+    token: str = ""
+
+
+def _ps_field(pid: int, fmt: str) -> str:
+    proc = subprocess.run(["ps", "-p", str(pid), "-o", fmt], capture_output=True,
+                          text=True, timeout=5)
+    if proc.returncode != 0:
+        return ""
+    lines = [l.strip() for l in proc.stdout.splitlines() if l.strip()]
+    return lines[0] if lines else ""
+
+
+def _process_start_time(pid: int) -> str:
+    """`ps -o lstart=` -- the process's start wall-clock time.
+
+    Paired with the pid this is the standard durable process identity: pids are recycled,
+    (pid, start_time) is not. It is what `_verify_peer()` re-checks, so a Peer whose pid
+    has since been reused by a different process is caught rather than attributed to the
+    newcomer."""
+    return _ps_field(pid, "lstart=")
+
+
+def _process_argv0(pid: int) -> str:
+    return _ps_field(pid, "comm=")
+
+
+def _user_of_uid(uid: int) -> str:
+    try:
+        import pwd
+        return pwd.getpwuid(uid).pw_name
+    except Exception:
+        return str(uid)
+
+
+def peer_from_unix_socket(conn: socket.socket) -> Peer:
+    """Who is on the other end of `conn`, according to the kernel.
+
+    `LOCAL_PEERPID` and `LOCAL_PEERCRED` are filled in by the kernel at connect time from
+    the connecting process's own credentials. The client chooses neither and cannot
+    override either, which is the whole reason the send endpoint belongs on a UNIX socket
+    instead of the loopback TCP port the rest of the API uses -- TCP has no equivalent, so
+    on TCP the best a ledger could do is record a claim."""
+    try:
+        raw_pid = conn.getsockopt(_SOL_LOCAL, _LOCAL_PEERPID, 4)
+        pid = struct.unpack("i", raw_pid[:4])[0]
+    except OSError as exc:
+        raise ForgedSender(
+            f"could not read LOCAL_PEERPID from the socket, so the sender would be a "
+            f"claim rather than a fact: {exc}"
+        ) from exc
+    try:
+        raw_cred = conn.getsockopt(_SOL_LOCAL, _LOCAL_PEERCRED, 64)
+        _version, uid, _ngroups = struct.unpack("iii", raw_cred[:12])
+    except OSError:
+        uid = -1
+    return Peer(
+        pid=pid,
+        uid=uid,
+        user=_user_of_uid(uid) if uid >= 0 else "unknown",
+        start_time=_process_start_time(pid),
+        argv0=_process_argv0(pid),
+        host=socket.gethostname(),
+        via="unix_socket",
+        token=_DERIVATION_TOKEN,
+    )
+
+
+def peer_from_current_process() -> Peer:
+    """This process as the sender, for a send originating inside the server itself."""
+    pid = os.getpid()
+    uid = os.getuid()
+    return Peer(
+        pid=pid,
+        uid=uid,
+        user=_user_of_uid(uid),
+        start_time=_process_start_time(pid),
+        argv0=_process_argv0(pid),
+        host=socket.gethostname(),
+        via="current_process",
+        token=_DERIVATION_TOKEN,
+    )
+
+
+def _verify_peer(peer: Peer) -> None:
+    """Two checks, and they fail for different reasons.
+
+    The token catches a Peer that was never derived -- the accident of a caller filling in
+    a sender field. The start-time re-read catches a Peer whose pid no longer belongs to
+    the process that was measured, which is what a recycled pid looks like. Neither is
+    recoverable, because in both cases the sender is a claim."""
+    if not isinstance(peer, Peer):
+        raise ForgedSender(f"sender must be a Peer derived from the OS, got {type(peer).__name__}")
+    if peer.token != _DERIVATION_TOKEN:
+        raise ForgedSender(
+            "sender was not derived from the OS -- construct it with "
+            "peer_from_unix_socket() or peer_from_current_process(); a caller-supplied "
+            "sender is a parameter, not attribution"
+        )
+    now = _process_start_time(peer.pid)
+    if now and peer.start_time and now != peer.start_time:
+        raise ForgedSender(
+            f"pid {peer.pid} no longer names the process that was measured "
+            f"(start time was {peer.start_time!r}, now {now!r}) -- pid reuse, "
+            f"so attribution would name the wrong process"
+        )
+
+
+# ---------------------------------------------------------------------------
+# The ledger
+# ---------------------------------------------------------------------------
+
+def git_common_dir(start: Optional[str] = None) -> Path:
+    proc = subprocess.run(["git", "-C", str(start or "."), "rev-parse", "--git-common-dir"],
+                          capture_output=True, text=True, timeout=5)
+    if proc.returncode != 0:
+        raise RuntimeError("not inside a git repository, so there is no common dir to log in")
+    common = Path(proc.stdout.strip())
+    if not common.is_absolute():
+        common = (Path(start or ".") / common)
+    return common.resolve()
+
+
+def ledger_path(repo: Optional[str] = None) -> Path:
+    return git_common_dir(repo) / LEDGER_BASENAME
+
+
+def outbox_dir(repo: Optional[str] = None) -> Path:
+    """Where an image's BYTES go. Inside the server's runtime dir, not beside the ledger:
+    the bytes are payload with bounded retention, the ledger is the attribution and has
+    none. See § 9 for the retention decision."""
+    return git_common_dir(repo) / "iahp-server" / OUTBOX_DIRNAME
+
+
+class Row(NamedTuple):
+    row_id: str
+    at: float
+    outcome: str
+    kind: str
+    seat: Seat
+    peer: Peer
+    content: Optional[str]
+    image_path: Optional[str]
+    image_sha256: Optional[str]
+    settled_at: Optional[float]
+    detail: str
+
+
+def _row_to_json(row: Row) -> Dict[str, Any]:
+    return {
+        "schema": SCHEMA,
+        "row_id": row.row_id,
+        "at": row.at,
+        "outcome": row.outcome,
+        "kind": row.kind,
+        "seat": {
+            "seat_id": row.seat.seat_id,
+            "host": row.seat.host,
+            "tmux_server_pid": row.seat.tmux_server_pid,
+            "session_id": row.seat.session_id,
+            "session_created": row.seat.session_created,
+            "name_at_send": row.seat.name,
+            "cwd_at_send": row.seat.cwd,
+        },
+        # The sender's measured credentials. `token` is deliberately NOT serialised: it is
+        # a process-lifetime guard, not evidence, and writing it down would both leak it
+        # and invite a reader to believe it means something after the process exits.
+        "sender": {
+            "pid": row.peer.pid,
+            "uid": row.peer.uid,
+            "user": row.peer.user,
+            "start_time": row.peer.start_time,
+            "argv0": row.peer.argv0,
+            "host": row.peer.host,
+            "via": row.peer.via,
+        },
+        "content": row.content,
+        "image_path": row.image_path,
+        "image_sha256": row.image_sha256,
+        "settled_at": row.settled_at,
+        "detail": row.detail,
+    }
+
+
+def _append_line(path: Path, obj: Dict[str, Any]) -> None:
+    """Append one JSON line, locked and FSYNCED before returning.
+
+    The fsync is the point, not hygiene. "The record is written before delivery" is only
+    true if the record is DURABLE before delivery -- otherwise the crash that interrupts a
+    send can take the row with it, and an undetectable unattributed send is precisely what
+    the ban exists to prevent. `flock` serialises two writers; `O_APPEND` keeps each line
+    whole."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(obj, sort_keys=True, separators=(",", ":")) + "\n"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.write(fd, line.encode())
+        os.fsync(fd)
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+def append(
+    seat: Seat,
+    peer: Peer,
+    kind: str = KIND_TEXT,
+    content: Optional[str] = None,
+    image_path: Optional[str] = None,
+    repo: Optional[str] = None,
+) -> Row:
+    """Record an INTENDED send. Returns the row; delivers nothing.
+
+    Call this BEFORE any delivery is attempted, then `settle()` with what happened. The
+    returned row's outcome is `intended`, which is a real state meaning "we said we would
+    and we do not yet know" -- not a placeholder.
+
+    There is no `sender=` string parameter and there will not be one: `peer` must be a
+    `Peer` derived from the OS, and `_verify_peer()` raises `ForgedSender` otherwise."""
+    _verify_peer(peer)
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {sorted(KINDS)}, got {kind!r}")
+    if kind == KIND_TEXT:
+        if not content:
+            raise ValueError("a text send needs content")
+        if image_path:
+            raise ValueError("a text send must not carry an image_path")
+    else:
+        if not image_path:
+            raise ValueError("an image send needs image_path -- the location IS the interface")
+        if content:
+            raise ValueError("an image send must not carry content")
+
+    digest = None
+    if kind == KIND_IMAGE:
+        p = Path(image_path)
+        if not p.is_file():
+            raise ValueError(f"image_path does not exist: {image_path}")
+        # The bytes' digest outlives the bytes. Retention on the outbox is bounded (§ 9);
+        # retention on the attribution is not, so the row must still say WHICH image was
+        # sent after the file has been pruned.
+        h = hashlib.sha256()
+        with open(p, "rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                h.update(chunk)
+        digest = h.hexdigest()
+
+    now = time.time()
+    row = Row(
+        row_id=hashlib.sha256(
+            f"{now}\0{seat.seat_id}\0{peer.pid}\0{os.urandom(8).hex()}".encode()
+        ).hexdigest()[:16],
+        at=now,
+        outcome=OUTCOME_INTENDED,
+        kind=kind,
+        seat=seat,
+        peer=peer,
+        content=content,
+        image_path=str(image_path) if image_path else None,
+        image_sha256=digest,
+        settled_at=None,
+        detail="recorded before delivery",
+    )
+    _append_line(ledger_path(repo), _row_to_json(row))
+    return row
+
+
+def settle(row_id: str, outcome: str, detail: str = "", repo: Optional[str] = None) -> None:
+    """Record what became of an intended send, as a NEW append-only line.
+
+    The earlier `intended` line is never rewritten. An audit trail whose rows can be
+    edited in place is one where the interesting row is the one that was overwritten, so
+    `read_rows()` folds the latest settlement over the original instead."""
+    if outcome not in _SETTLED:
+        raise ValueError(f"outcome must be one of {sorted(_SETTLED)}, got {outcome!r}")
+    _append_line(ledger_path(repo), {
+        "schema": SCHEMA,
+        "settlement_for": row_id,
+        "outcome": outcome,
+        "settled_at": time.time(),
+        "detail": detail,
+    })
+
+
+def read_rows(repo: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Every row, settlements folded in, oldest first.
+
+    A malformed line is kept as `{"unparseable": <raw>}` rather than skipped. A ledger that
+    silently drops what it cannot read is a ledger that reports a clean history for a
+    corrupted one -- the same class as a plugin loader that skips a broken module
+    (`docs/e15-server-design.md` § 8)."""
+    path = ledger_path(repo)
+    if not path.is_file():
+        return []
+    rows: List[Dict[str, Any]] = []
+    index: Dict[str, int] = {}
+    settlements: List[Dict[str, Any]] = []
+    for raw in path.read_text(errors="replace").splitlines():
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw)
+        except json.JSONDecodeError:
+            rows.append({"unparseable": raw})
+            continue
+        if "settlement_for" in obj:
+            settlements.append(obj)
+            continue
+        index[obj.get("row_id", "")] = len(rows)
+        rows.append(obj)
+    for s in settlements:
+        i = index.get(s.get("settlement_for", ""))
+        if i is None:
+            rows.append({"orphan_settlement": s})
+            continue
+        rows[i]["outcome"] = s["outcome"]
+        rows[i]["settled_at"] = s["settled_at"]
+        rows[i]["detail"] = s.get("detail", "")
+    return rows
+
+
+def indeterminate(repo: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Rows still `intended`: we said we would send and never recorded an outcome.
+
+    These are reported, never resolved. At startup each one means a send that may or may
+    not have landed, and guessing either way is worse than saying so -- "delivered" would
+    invent an event and "abandoned" would erase one."""
+    return [r for r in read_rows(repo)
+            if r.get("outcome") == OUTCOME_INTENDED and "unparseable" not in r]
+
+
+def prune_outbox(retention_days: float = 7.0, repo: Optional[str] = None) -> List[str]:
+    """Delete outbox images older than `retention_days` whose row has SETTLED.
+
+    Two conditions, not one: an unsettled row's image is still live payload, so age alone
+    must not remove it. Returns what it deleted. Never touches the ledger."""
+    out = outbox_dir(repo)
+    if not out.is_dir():
+        return []
+    settled_paths = {
+        r.get("image_path") for r in read_rows(repo)
+        if r.get("outcome") in _SETTLED and r.get("image_path")
+    }
+    cutoff = time.time() - retention_days * 86400
+    removed: List[str] = []
+    for child in sorted(out.iterdir()):
+        if not child.is_file():
+            continue
+        if str(child) not in settled_paths:
+            continue
+        if child.stat().st_mtime >= cutoff:
+            continue
+        child.unlink()
+        removed.append(str(child))
+    return removed
+
+
+if __name__ == "__main__":
+    import sys
+    if "--indeterminate" in sys.argv:
+        for r in indeterminate():
+            print(json.dumps(r, sort_keys=True))
+    elif "--rows" in sys.argv:
+        for r in read_rows():
+            print(json.dumps(r, sort_keys=True))
+    elif "--ledger-path" in sys.argv:
+        print(ledger_path())
+    else:
+        print(__doc__.strip().splitlines()[0])
+        print(f"ledger: {ledger_path()}")
+        print(f"rows: {len(read_rows())}  indeterminate: {len(indeterminate())}")
