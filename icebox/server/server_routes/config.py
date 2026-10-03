@@ -22,7 +22,11 @@ ERRORS = frozenset({"bad_request", "stale_config", "write_failed"})
 def get_health(req):
     """Reads no registry footprint data and runs no scan, so it answers during a
     rescan (§ 5) — the only registry access is a single cheap read of `taken_at` from
-    the cache file, which os.replace() makes atomic against a concurrent rescan write."""
+    the cache file, which os.replace() makes atomic against a concurrent rescan write.
+
+    `parts` is `req.parts` (iahp_server.py's ServerContext, fixed at startup from what
+    the loader actually discovered — E15.13.a) — never recomputed or re-scanned here, so
+    it costs nothing and carries no liveness claim of its own."""
     cache = load_registry_cache(req.registry_cache_path)
     return 200, {
         "ok": True,
@@ -31,6 +35,7 @@ def get_health(req):
         "uptime_s": int(time.time() - req.started_at),
         "config_mtime_ns": req.config.config_mtime_ns(),
         "registry_taken_at": cache.get("taken_at"),
+        "parts": list(req.parts),
     }
 
 

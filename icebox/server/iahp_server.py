@@ -61,7 +61,7 @@ KNOWN_METHODS = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"})
 class Request:
     __slots__ = ("method", "path", "query", "json", "headers",
                  "config", "registry_cache_path", "server_repo_root", "scan_guard",
-                 "pid", "started_at")
+                 "pid", "started_at", "parts")
 
     def __init__(self, method, path, query, json_body, headers, ctx: "ServerContext"):
         self.method = method
@@ -75,6 +75,7 @@ class Request:
         self.scan_guard = ctx.scan_guard
         self.pid = ctx.pid
         self.started_at = ctx.started_at
+        self.parts = ctx.parts
 
 
 class ScanGuard:
@@ -99,13 +100,18 @@ class ScanGuard:
 
 
 class ServerContext:
-    def __init__(self, repo_root: str, runtime_dir: Path):
+    def __init__(self, repo_root: str, runtime_dir: Path, modules: "List[RouteModule]"):
         self.server_repo_root = repo_root
         self.config = sc.ConfigStore(repo_root)
         self.registry_cache_path = str(runtime_dir / "registry.json")
         self.scan_guard = ScanGuard()
         self.started_at = time.time()
         self.pid = os.getpid()
+        # Computed once from what the loader actually loaded (never a literal — § E15.13.a's
+        # whole point is that a hardcoded list is wrong the first time a module is added) and
+        # held here rather than recomputed per request, because it is startup-fixed data, not
+        # a liveness answer — GET /health must stay safe to read during a rescan (§ 5).
+        self.parts = tuple(sorted({rm.part for rm in modules}))
 
 
 # ---------------------------------------------------------------------------
@@ -381,12 +387,16 @@ def main():
     runtime_dir = runtime_dir_for(repo_root)
     lock_dir = acquire_singleton_lock(runtime_dir)
 
-    ctx = ServerContext(repo_root, runtime_dir)
+    # Loaded before the context exists: ServerContext.parts is derived from what the loader
+    # actually found, so there is no window where ctx carries a parts list the modules don't
+    # back yet (and no later mutation of ctx needed once request handling starts).
+    routes_dir = os.environ.get("IAHP_SERVER_ROUTES") or str(Path(__file__).resolve().parent / "server_routes")
+    modules = load_routes(routes_dir)
+
+    ctx = ServerContext(repo_root, runtime_dir, modules)
     resolved = ctx.config.resolve()
     port = int(os.environ.get("IAHP_SERVER_PORT") or resolved.config["port"])
 
-    routes_dir = os.environ.get("IAHP_SERVER_ROUTES") or str(Path(__file__).resolve().parent / "server_routes")
-    modules = load_routes(routes_dir)
     Handler.dispatch_table = build_dispatch_table(modules)
     Handler.ctx = ctx
 
