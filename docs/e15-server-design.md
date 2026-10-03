@@ -9,8 +9,13 @@ epic's give-up condition for E15.1 is a *drift* ("3 passes where configuration h
 migrated into a database") and a decision without a rejected alternative does not
 resist drift.
 
-Measured on this machine 2026-10-03 while writing this; the epic's own figures are
-older and have moved (§ Verification).
+Eight decisions. Seven were the original brief; **§ 8 (route registration) was added
+afterwards and is the one with a deadline attached** — it is what makes E15.4, E15.6 and
+E15.7 safe to build concurrently, so it has to be settled before those three are dispatched,
+not when they collide.
+
+Measured on this machine 2026-10-03 while writing this; the epic's own figures are older and
+have moved (§ Verification).
 
 ---
 
@@ -82,12 +87,20 @@ dependency is admitted.
 **Decision: flat files in `_shared/`, no new directory.**
 
 ```
-_shared/iahp_server.py       the HTTP layer: dispatch table, handlers, bind, pidfile
-_shared/server_config.py     resolve + reload + write the config overlay
-_shared/server_registry.py   discovery, footprints, watermark, inventory cache
-_shared/iahp-server.sh       start / stop / status wrapper (the only user entry point)
-_shared/test-server.sh       the suite
+_shared/iahp_server.py          the HTTP layer: bind, pidfile, request object, dispatch
+_shared/server_config.py        resolve + reload + write the config overlay; core error codes
+_shared/server_registry.py      discovery, footprints, watermark, inventory cache
+_shared/server_routes/          ONE MODULE PER EPIC PART — see § 8
+    config.py                     E15.1: /config, /config/reload, /health
+    projects.py                   E15.1: /projects, /rescan, /forget
+_shared/iahp-server.sh          start / stop / status wrapper (the only user entry point)
+_shared/test-server.sh          the core suite (loader, config, registry)
+_shared/test-server-routes.sh   the route-contract suite
 ```
+
+`server_routes/` is the one subdirectory, and § 8 is why: it is the partition that lets
+E15.4, E15.6 and E15.7 be built concurrently without any two agents editing one file. It is
+also the reason the "flat" preference below is a preference and not a rule.
 
 Chosen over a new top-level `server/` directory, and over `_shared/server/`.
 
@@ -103,11 +116,16 @@ with four.
 an earlier draft of this document got it wrong.** `_shared/` is *not* purely flat: it
 holds `fleet/` and `git-hooks/` alongside its 22 `.sh`, 10 `.md` and 4 `.py` files. So a
 subdirectory for a cohesive subsystem **is** precedented, and `run-suites.sh` finds suites
-at any depth, so nothing breaks either way. Flat wins on the narrower ground that the four
-existing `_shared/*.py` files are themselves a cohesive subsystem — `native_ax.py`,
-`app_profiles.py`, `supervisor.py` and `browser-resolve.py` are one native-app driving
-stack — and they stayed flat. Four well-named files do not need a directory. This is a
-weak preference, not a load-bearing decision: reverse it freely if the file count grows.
+at any depth, so nothing breaks either way. Flat wins for the **three core modules** on the narrower ground
+that the four existing `_shared/*.py` files are themselves a cohesive subsystem —
+`native_ax.py`, `app_profiles.py`, `supervisor.py` and `browser-resolve.py` are one
+native-app driving stack — and they stayed flat. Three well-named files do not need a
+directory.
+
+`server_routes/` **is** a directory, and for a structural reason rather than a tidiness one:
+it is a discovery surface, and § 8's loader globs it. `fleet/` is the precedent. So the rule
+this settles on is not "flat" but: **a directory when something enumerates its contents, flat
+otherwise.**
 
 Two details the layout is actually buying:
 
@@ -300,20 +318,60 @@ pressed forget` — no. So it is stored.
 `GET /projects` does not consult it, because a forgotten project is simply not in
 `registry`.
 
+**The four footprints the epic lists as equals are two classes, and the split decides
+what may be read for what** (measured on this machine, § Verification):
+
+| | footprint | lifetime | registration test? | watermark input? |
+|---|---|---|---|---|
+| durable | `iahp-claims/` | persists | **yes** | yes |
+| durable | `iahp-pm-coord.md` | persists | **yes** | yes |
+| transient | `iahp-parked` | `park_marker_clear` removes it on unpark | **no** | bonus only |
+| transient | `iahp-land-lock/` | created and `rm -rf`d inside one landing | **no** | bonus only |
+
+**0 of 68 repos carry either transient marker right now**, which is the expected steady
+state rather than evidence of disuse — both are held only for the seconds or hours an
+operation is in flight. So their **absence proves nothing**, and a registration test that
+reads them answers "no" for a repo an agent worked in yesterday. Register on the durable
+pair only.
+
+They stay safe as *watermark* inputs because the watermark is a `max()` over
+possibly-absent inputs: a missing input contributes nothing, so it can neither lower the
+floor nor raise it falsely. A presence **test** is what breaks. That asymmetry is the whole
+of the durable/transient distinction here.
+
 ```
 newest(project) = max over, in nanoseconds:
-    mtime_ns(<common>/iahp-claims)              the dir itself — mkdir of a claim bumps it
-    mtime_ns(<common>/iahp-claims/<id>)         each claim, for a re-claim inside one dir
-    parked_at from each <common>/worktrees/*/iahp-parked   content, not mtime
+    mtime_ns(<common>/iahp-claims)                  the store dir
+    mtime_ns(<common>/iahp-claims/<id>)             each claim entry
+    mtime_ns(<common>/iahp-claims/<id>/meta)        each entry's meta  ← heartbeat rewrites it
     mtime_ns(<common>/iahp-pm-coord.md)
-    mtime_ns(<common>/iahp-land-lock/pid)
+    parked_at from each <common>/worktrees/*/iahp-parked    bonus, content not mtime
+    mtime_ns(<common>/iahp-land-lock/pid)                   bonus, usually absent
 
-register(project) iff  key not in forgotten
+register(project) iff  origin == declared                ← a hand declaration outranks a forget
+                    or key not in forgotten
                     or forgotten[key].watermark is null
                     or newest(project) > forgotten[key].watermark
 
 on re-registration: delete forgotten[key]   — a stale floor must not re-suppress later
 ```
+
+**Why all three levels of the claim store are read, not just the directory.** Measured in
+this repo's own store: `iahp-claims/` has mtime Oct 2 15:31 while its one surviving entry
+`T-NAS-TAILNET/` and that entry's `meta` are both Sep 28 20:11. The directory's mtime moved
+on Oct 2 because a claim was created and removed beneath it — so "the store is written once
+and never updated" is **false**, and the directory alone is a live signal. But it is not
+sufficient either: `claim.sh`'s `write_meta` rewrites `meta` on every `heartbeat`, so a
+long-running claim advances `meta`'s mtime continuously while the directory's may not move
+at all. Reading only the directory misses an active agent; reading only the entries misses a
+completed claim's creation. The `max` over all three is the only form that catches both.
+
+**Two signals explicitly rejected, because a first pass at this reached the opposite
+conclusion by using them.** *Commit dates* (`git log -1`) are not a footprint: a repo takes
+commits constantly without any agent claiming anything, so commit recency re-registers every
+forgotten repo on the next scan and reproduces the theatre exactly. *Worktree directory
+mtimes* fail the same way, with the added defect that `git status` rewrites the index — § 7's
+instrument rule exists to stop the scan from bumping the very mtimes it reads.
 
 Four details that are the difference between this and the theatre the epic names
 ("forget, then the next scan sees the same old claim store and re-adds it"):
@@ -568,22 +626,74 @@ reapable, second run kept, forever." This design reads footprint mtimes as its
 registration and watermark signal (§ 4), so it is the same defect waiting in the same
 place. The instrument must not disturb what it measures.
 
-**Keying.** The registry key is the **resolved absolute git common dir**, which is
-unique per repo and stable across checkouts. It is deliberately **not**
-`apocrypha_repo_key()`: that function derives from `basename`, so `~/src/foo` and
-`~/work/foo` both key as `foo` and would collide in a machine-wide registry.
-`apocrypha_key` is carried as a *field* so a project can be joined to its apocrypha
-entry (E15.7), but it is not the identity. This is a latent collision in
-`_shared/apocrypha.sh` itself and is recorded in § Verification rather than fixed here.
+**Keying — one identity *function*, two fields, no second implementation.** The
+requirement that matters is that the server and apocrypha never disagree about what one
+repo is, and that disagreement arises from a **reimplementation**, not from a second field.
+So:
 
-**Registration is by footprint, never by agents reporting in.** A candidate registers
-if its common dir holds `iahp-claims/`, `iahp-pm-coord.md`, or any
-`worktrees/*/iahp-parked` — all four names verified present in code
-(`claim/claim.sh:93`, `pm/SKILL.md:106`, `park-marker.sh`,
-`_shared/land-from-worktree.sh:421`). No endpoint exists for an agent to announce
-itself, and that absence is the design: `claim/SKILL.md` forbids making a claiming path
-depend on an optional tool, and an agent that must call the server is a server that is
-no longer optional.
+- `_shared/apocrypha.sh`'s `apocrypha_repo_key()` is **called, never re-derived.** It
+  already solves the three-shape problem the naive rule gets wrong — ordinary
+  `<repo>/.git`, bare `<repo>.git`, and submodule `<super>/.git/modules/<name>`, which a
+  `basename $(dirname)` keys as `modules`, collapsing every submodule on the machine onto
+  one name. Its value is stored as `apocrypha_key` and is what E15.7 joins on.
+- The registry's **primary key** is the resolved absolute git common dir, because
+  `apocrypha_repo_key()` is `basename`-derived and therefore **not unique**: `~/src/foo`
+  and `~/work/foo` both key as `foo`, and a machine-wide registry cannot have two rows
+  collapse into one.
+
+These are not two identities in conflict — the common dir is the *row*, the apocrypha key
+is the *join*, and both come from one function. The useful consequence: because the server
+holds the common dirs, it is the first thing on this machine that **can detect** two repos
+sharing an apocrypha key, which apocrypha itself silently merges. `GET /projects` should
+therefore carry `apocrypha_key_shared_with: [...]` when non-empty — reporting a pre-existing
+defect rather than inheriting it. Fixing `apocrypha.sh` stays out of scope (§ Verification).
+
+**Submodules are discovered, and a `~/src/*/.git` glob does not find them.** A submodule's
+working tree holds a `.git` *file*, not a directory, and its common dir lives under
+`<super>/.git/modules/<name>` — so candidate enumeration resolves every candidate through
+`git -C <dir> rev-parse --git-common-dir` rather than trusting the glob, and walks
+`git -C <repo> submodule status` where there are submodules. Any count taken by globbing
+alone — including the 68 in § Verification — is a floor, not a total.
+
+**Registration is by footprint, never by agents reporting in.** No endpoint exists for an
+agent to announce itself, and that absence is the design: `claim/SKILL.md` forbids making a
+claiming path depend on an optional tool, and an agent that must call the server is a server
+that is no longer optional. The durable footprint names are verified present in code —
+`claim/claim.sh:93`, `pm/SKILL.md:106` — with the transient pair at `park-marker.sh` and
+`_shared/land-from-worktree.sh:421`.
+
+**But footprints are the increment, not the mechanism — measured, 8 of 68.** Only 8 repos
+under `~/src` carry any durable footprint (`iahp-claims`: beau, core, iahp-private,
+infrastructure-as-code, tumble, wikinaut; `iahp-pm-coord.md`: iahp-private,
+infrastructure-as-code, obsidian-tasks, snowcreeksoftware, tumble, wikinaut). The epic
+frames footprint discovery as *how projects get registered*; at 8/68 it cannot carry that
+load alone. So an entry has **one of three origins**, listed as distinct because the epic's
+two met-whens pull in opposite directions — "a repo carrying only a claim store is
+auto-registered" **and** "a `git init` in a scan root appears after one rescan", and a fresh
+`git init` has no footprint at all:
+
+| `origin` | how it got there | forgettable? | droppable by a scan? |
+|---|---|---|---|
+| `declared` | named in `config.managed` by hand | **no** | **no** |
+| `footprint` | durable footprint in its common dir | yes | no (union-merge) |
+| `discovered` | a repo in a scan root, no footprint yet | yes | no (union-merge) |
+
+**The precedence rule, because "auto-registered" and "declared in a file the user edits"
+will collide on the same repo and one must win: the declaration wins, in both
+directions.** Three consequences, stated so they are not re-litigated per endpoint:
+
+1. A `declared` project is **never** dropped by a scan, and `POST .../forget` **refuses**
+   it with `bad_request`. Dropping it is an edit to `config.managed`, which is the user's
+   own file.
+2. A project that was forgotten and is **later declared** becomes visible again
+   immediately, and its `forgotten` entry is deleted. The user's explicit hand edit outranks
+   their own earlier forget; the alternative is a declaration that silently does nothing,
+   which is unexplainable at the UI.
+3. A `discovered` project that is forgotten has **no footprint to compare against**, so its
+   watermark is the forget instant and it returns only when a *durable footprint* appears —
+   i.e. when an agent actually works there. That is exactly the epic's "comes back when a NEW
+   agent runs there", and it is why `discovered` and `footprint` are separate origins rather
+   than merged.
 
 **Invalidation is exactly one event.** `POST /rescan` rewrites `registry` and
 `taken_at`. `GET /projects` never scans. `stale` is reported from
@@ -601,7 +711,7 @@ data-loss-shaped failure:**
    request from the machine (does the common dir resolve, does `git -C` answer). So an
    unmounted volume shows `reachable: false` and keeps every other field — and there is
    no stored `reachable` to go stale, which is the `amux-rs workers list` defect.
-3. **`config.managed` entries are `declared: true` and are never removable by a scan,**
+3. **`origin: declared` entries are never removable by a scan,**
    and `POST .../forget` refuses them. A project the user named by hand outranks
    anything discovery concludes.
 
@@ -616,6 +726,139 @@ the home for "machine-local runtime **state**", and the repo already does exactl
 legibility cost is paid instead by the key split in § 3 and by the atomic
 digest-guarded write: the server touches `server.registry` and `server.forgotten` and
 provably nothing else.
+
+---
+
+## 8. Route registration: how a part adds an endpoint without a shared file
+
+**Decision: one module per part in `_shared/server_routes/`, discovered by globbing that
+directory at startup. A part lands exactly two files — `_shared/server_routes/<part>.py`
+and `_shared/test-server-<part>.sh` — and edits nothing that already exists. Discovery is
+validating and fails loud: any contract violation, and the server refuses to start.**
+
+**Why this is a hard requirement and not a preference.** E15.4, E15.6 and E15.7 are
+intended to be built by three **concurrent** agents in one tree. Concurrency is safe only
+under a partition where no two agents write the same file, and a central router that every
+part must edit to register itself is precisely the file that breaks the partition. It is not
+a hypothetical cost here: this repo has already paid it, when one agent's non-pathspec
+`git add` swept another's staged files. A shared router would put three agents on the same
+line range of the same file, with a merge conflict as the *good* outcome and a silent
+overwrite as the likely one.
+
+### The contract a module exports
+
+Three module-level names. Nothing else is read, and nothing is imported from the server to
+declare them — a module is plain data plus functions.
+
+```python
+# _shared/server_routes/projects.py
+PART   = "E15.1"                      # provenance, for GET /health and the 14-day gate
+ROUTES = [
+    ("GET",  r"^/projects$",                      list_projects),
+    ("POST", r"^/projects/(?P<key>[^/]+)/forget$", forget_project),
+]
+ERRORS = frozenset({"no_such_project", "not_a_repo"})   # codes THIS module may return
+```
+
+- `ROUTES` is a list of `(method, pattern, handler)`. `method` is an uppercase HTTP verb;
+  `pattern` is an anchored regex whose **named groups are the handler's keyword
+  arguments**; `handler` is `handler(req, **groups) -> (int, dict)`.
+- `req` is a small read-only request object the loader passes in (path, query, parsed JSON
+  body, headers). Handlers never touch `BaseHTTPRequestHandler` directly, so the HTTP layer
+  stays replaceable without editing a part's module.
+- `PART` is the epic part, so `GET /health` can report which parts are loaded and the
+  **14-day usage gate has something to attribute a request to** — which § Could-not-verify
+  flags as otherwise unmeasurable.
+- `ERRORS` keeps § 5's "route on the code, never the sentence" rule working without a
+  shared registry: the core codes live in `server_config.py` and are **read** by parts,
+  never edited, and a part's own codes are declared locally. Reading a shared file is not a
+  write collision.
+
+### How discovery works
+
+At startup, once: `sorted(glob('_shared/server_routes/*.py'))`, each loaded by
+`importlib.util.spec_from_file_location` (already in the repo's stdlib vocabulary), then
+validated, then composed into one dispatch table. Sorted so the table is deterministic and
+a failure is reproducible.
+
+**It is computed once at startup and is not re-scanned on `POST /config/reload`.** Adding an
+endpoint requires a restart. This is deliberate: a half-reloaded route table is a state
+nobody can reason about, and restarting is one idempotent command (§ 6). Per your framing,
+this does not collide with the epic's ban — the ban is on **cached liveness answers**, read
+from a record instead of from the machine. A module table is neither a liveness answer nor
+re-derivable from anything but the files themselves, and nothing routes a destructive verb
+off its freshness.
+
+### Failing loud, which is the harder half
+
+A plugin loader that skips a broken module gives you an endpoint that is **absent with no
+error** — a 404 indistinguishable from a path you typed wrong, and the part's author
+debugging their own code for an hour. So every one of these is a startup **refusal**
+(`SystemExit` naming the file and the reason, nonzero exit, nothing bound):
+
+1. A module raises on import.
+2. `PART`, `ROUTES` or `ERRORS` is missing, or has the wrong type.
+3. A `ROUTES` entry is not a 3-tuple, `method` is not a known verb, or `handler` is not
+   callable.
+4. `pattern` does not compile, or is not anchored (`^`…`$`) — an unanchored pattern
+   silently shadows another part's route.
+5. **Two modules claim the same `(method, pattern)`.** This is the one that actually catches
+   the concurrency accident: two agents independently adding `GET /projects` is a crash at
+   startup, not a coin flip at dispatch.
+6. A handler's named groups do not match its signature — caught by `inspect.signature` at
+   load, not by a `TypeError` on the first live request.
+7. **Zero modules discovered is also a refusal.** Lifted verbatim from
+   `_shared/run-suites.sh`'s "EMPTY IS A REFUSAL, NOT A PASS": a server that binds a port
+   having loaded no routes is the same lie as a test runner reporting green having executed
+   nothing.
+
+### What this was chosen over
+
+- **A central `ROUTES = [...]` in `iahp_server.py`.** The collision the partition exists to
+  prevent. Rejected outright.
+- **Decorator registration (`@route("/x")`) against a shared registry object.** Looks
+  decoupled and is not: the decorators only run if something imports the modules, so you
+  need a central import list — the same shared file, one layer less visible.
+- **Python entry points / plugin metadata.** Needs a packaging manifest, which § 1 rules
+  out, and would make the library pip-installable to be loadable.
+- **A JSON or TOML route manifest.** Two files per part instead of one, and the manifest is
+  the shared file again.
+- **Convention-based discovery inside one module** (functions named `get_projects`).
+  Encodes the path in a Python identifier, so `/projects/{key}/forget` is unexpressible, and
+  it is still one file.
+- **A flat `_shared/server_<part>.py` glob**, with no directory. This is the live
+  alternative — as of writing, `_shared/server_sessions.py`, `_shared/server_reap.py` and
+  `_shared/server_apocrypha.py` already exist on disk in that shape — and it is rejected for
+  a reason that is not tidiness. A flat glob cannot distinguish a route module from
+  `server_config.py` or `server_registry.py`, which legitimately export no `ROUTES`. So the
+  loader needs an **opt-in** marker and must **silently skip** anything without it — and a
+  module whose author typed `ROUTE =` instead of `ROUTES =` is then skipped with no error,
+  which is the exact failure mode § 8 is required to prevent. A dedicated directory makes
+  *"every module in here must satisfy the contract"* a **total** rule, and a total rule is
+  what licenses the loud failure. The directory is not decoration; it is what makes refusal
+  well-defined.
+
+  **Consequence for work already in flight:** those three files are route modules under a
+  convention this decision does not adopt. Reconciling them is a `git mv` into
+  `server_routes/` plus the `PART`/`ERRORS` names — cheap now, and cheaper than after they
+  have handlers. **Flagged to the epic's owner rather than acted on: they are another
+  agent's files and not mine to move.**
+
+### What this costs
+
+Import-time side effects in a part's module now run inside the server's startup, so a module
+doing real work at import can hang the boot — mitigated only by convention (modules declare,
+handlers do). And `glob` means a stray `.py` in that directory is a load attempt: a scratch
+file called `projects_old.py` is a duplicate-route crash. That is the loud failure working as
+designed, and it is worth saying out loud because it will happen to someone.
+
+### What it buys the three concurrent parts, concretely
+
+E15.4, E15.6 and E15.7 each add `_shared/server_routes/{sessions,reap,apocrypha}.py` plus
+`_shared/test-server-{sessions,reap,apocrypha}.sh`. **Six new files, zero shared edits, no
+possible merge conflict between the three** — and `run-suites.sh`'s `git ls-files --
+'*test*.sh'` picks each suite up with no registration step, so the test side is partitioned
+by the same mechanism as the code side.
 
 ---
 
@@ -639,6 +882,11 @@ Checked 2026-10-03 in this worktree.
 | `_shared/` is flat | **No** — it holds `fleet/` and `git-hooks/`. § 2 corrected. |
 | A declared Python version floor | **None anywhere.** Effective floor ~3.7; one hook pins system `/usr/bin/python3`. § 1 corrected. |
 | `setup.sh` installs or registers anything | **Neither.** It symlinks (`kb` → `~/.local/bin`), writes one git-hook shim, and writes no `.agents.json`. |
+| apocrypha is cloned | **Yes** — `~/src/apocrypha`, a git repo with 35 repo dirs under it. So `apocrypha_available()` is true and `apocrypha_dir()` returns the versioned path, not the common-dir fallback. |
+| `freeloadr` exists | **Yes** — `~/src/freeloadr`. E15.8 has a component to build against; § Could-not-verify revised. |
+| tmux present | **3.7c, ~10 live sessions.** E15.4/E15.5 need no missing-tool finding. |
+| Durable vs transient footprints | **0 of 68** repos carry `iahp-parked` or `iahp-land-lock`; **8 of 68** carry `iahp-claims/` or `iahp-pm-coord.md`. § 4 and § 7 rewritten on this. |
+| Claim-store recency is readable | **Yes** — store dir Oct 2 15:31 vs its only entry and that entry's `meta` both Sep 28 20:11, and `write_meta` rewrites `meta` per heartbeat. § 4. |
 
 **The two counts matter beyond pedantry.** They moved by +8% and +115% in roughly a
 day, which is itself the argument for § 7: the inventory is a moving target, so a
@@ -688,8 +936,10 @@ keying on the common dir — but it is a real bug in a file E15.7 will build on.
    `<common>/iahp-server/log` in a countable shape, or the gate cannot be applied to
    E15.1 — and an uncountable gate is how amux's 19-of-22 self-observation went
    unnoticed. **Flagged for the epic's owner; it is a gap in E15, not in this design.**
-3. **`freeloadr`** (E15.8) was not located, so § 1's claim that E15.8 must terminate TLS
-   in the tunnel is reasoning about a component I could not inspect.
+3. **`freeloadr` exists at `~/src/freeloadr` but I did not read it.** So § 1's claim that
+   E15.8 must terminate TLS and auth in the tunnel is a *requirement placed on* that
+   component, not an observation about what it does. Whoever takes E15.8 should confirm it
+   can before accepting § 1's loopback-only bound as sufficient.
 4. **`.agents.local.json` does not exist in this checkout**, so the overlay-merge path
    is documented in `AGENTS.md` and implemented once (for the `browser` key) but has no
    live instance here to test against. The server will be the file's first real
@@ -700,7 +950,10 @@ keying on the common dir — but it is a real bug in a file E15.7 will build on.
 
 ## Implementation tasks this design implies
 
-Four, each sized for one agent, each with the observable that proves it.
+Five, each sized for one agent, each with the observable that proves it. **T3 grew out of
+§ 8 and is the gate on concurrency:** until the route loader exists, E15.4/E15.6/E15.7 have
+nowhere to add an endpoint except a shared file, which is the collision § 8 exists to
+prevent. It is small and it blocks three parts, so it lands early and alone.
 
 **T1 — the config overlay loader/writer (`_shared/server_config.py`).** Resolve
 `.agents.json` + `.agents.local.json` into one config with per-key provenance; reload on
@@ -724,18 +977,31 @@ one rescan, the unreachable one stays listed, forget survives two rescans, and c
 a claim dir brings it back. Asserted on function returns, no HTTP. This is the part the
 epic's met-when is actually about.
 
-**T3 — the HTTP layer and the pidfile (`_shared/iahp_server.py`, `_shared/iahp-server.sh`).**
-Dispatch table, the nine endpoints, loopback bind, `mkdir` single-instance lock,
-detached start/stop/status, idempotent `start`. *Proven by:* the § 6 `kill -9`
-transcript — `curl /health` before and after, pid changed, `PATCH`ed value still in
-`.agents.local.json` read with `cat`; plus `/health` returning 200 while a rescan is
+**T3 — the validating route loader (`_shared/server_routes/` + the loader in
+`_shared/iahp_server.py`).** § 8's contract, discovery, and all seven refusals. **Unblocks
+the three concurrent parts, so it lands before them and is worth doing standalone even
+though it is the smallest task here.** *Proven by:* a fixture directory of deliberately
+broken modules — one raising on import, one missing `ROUTES`, one with an unanchored
+pattern, one whose handler signature does not match its named groups, two claiming the same
+`(method, pattern)`, and an empty directory — where the loader **exits nonzero naming the
+file and the reason for every one**, and the server never binds its port. A loader that
+merely logs and continues fails this test, which is the whole point.
+
+**T4 — the HTTP layer, pidfile and E15.1's own two route modules
+(`_shared/iahp_server.py`, `_shared/iahp-server.sh`, `server_routes/{config,projects}.py`).**
+Request object, loopback bind, `mkdir` single-instance lock, detached start/stop/status,
+idempotent `start`, and the nine endpoints as two modules under § 8's contract. *Proven by:*
+the § 6 `kill -9` transcript — `curl /health` before and after, pid changed, `PATCH`ed value
+still in `.agents.local.json` read with `cat`; plus `/health` returning 200 while a rescan is
 mid-flight, and a second `POST /rescan` getting 409 `scan_in_progress`.
 
-**T4 — `_shared/test-server.sh`, and the usage counter if the epic's owner wants the
-gate to be applicable.** The suite covering T1–T3 as one tracked file. *Proven by:*
-`_shared/run-suites.sh` picking it up with no registration edit, and the suite failing
-if the server is not running rather than reporting green on nothing — which is
-`run-suites.sh`'s own "EMPTY IS A REFUSAL, NOT A PASS" rule applied one level down.
+**T5 — `_shared/test-server.sh` and `_shared/test-server-routes.sh`.** The suites, plus the
+request-counter-by-`PART` if you want the 14-day gate to be applicable (§ Could-not-verify 2).
+*Proven by:* `_shared/run-suites.sh` picking both up with no registration edit, and each
+failing rather than reporting green when the server is not running — `run-suites.sh`'s own
+"EMPTY IS A REFUSAL, NOT A PASS" applied one level down.
 
-Order: T1 → T2 in parallel (no shared file), then T3, then T4. T2 is the risky one and
-carries the epic's give-up condition in § 4.
+Order: **T1 ∥ T2 ∥ T3** (three different files, no shared edits), then T4, then T5. Dispatch
+E15.4/E15.6/E15.7 only once T3 has landed. T2 is the risky one and carries the epic's give-up
+condition in § 4; T3 is the cheap one that determines whether the next three parts can run in
+parallel at all.
