@@ -89,7 +89,7 @@ dependency is admitted.
 ```
 _shared/iahp_server.py          the HTTP layer: bind, pidfile, request object, dispatch
 _shared/server_config.py        resolve + reload + write the config overlay; core error codes
-_shared/server_registry.py      discovery, footprints, watermark, inventory cache
+_shared/server_registry.py      discovery, footprints, watermark, the registry.json cache
 _shared/server_routes/          ONE MODULE PER EPIC PART — see § 8
     config.py                     E15.1: /config, /config/reload, /health
     projects.py                   E15.1: /projects, /rescan, /forget
@@ -177,10 +177,24 @@ only the second.**
                             "scanRoots":  ["/Users/<me>/src"],            │ half:
                             "managed":    ["/Users/<me>/src/foo"],        │ server never
                             "port":       4247,                          ─┘ writes these
-                            "registry":   { ... },                       ─┐ server-written
-                            "forgotten":  { ... }                        ─┘ half (§4, §7)
+                            "forgotten":  { "<common-dir>": {"at":…, "watermark":…} }
+                                        ─ INTENT. Server-written, but only on an
+                                          explicit forget/un-forget — never on a timer
+                                          and never on a rescan.
                         }
+
+<git-common-dir>/iahp-server/registry.json
+                      → the DERIVED inventory cache: 68+ entries, taken_at, first_seen.
+                        Rewritten wholesale by a rescan. Deletable. Never hand-edited.
 ```
+
+**Revised 2026-10-03 — the inventory cache moved out of `.agents.local.json`.** An earlier
+draft put `registry` in there beside the hand-written keys, and the objection that overturned
+it is right: § 3's central defence is that a hand edit takes effect with no API call, and that
+property is hard to hold in a file the server rewrites on every rescan. A `$EDITOR` save
+landing between a rescan's read and its write is a real race, and `$EDITOR` does not take an
+advisory lock, so no locking discipline on the server's side can see it coming. The full
+reasoning, and why this costs no new location, is in § 7 § *Where the cache lives*.
 
 No new dotfile. No new directory. `AGENTS.md § Per-Project Configuration` bans both
 in terms ("Not a new dotfile. Not a new directory"), and `.agents.local.json` is the
@@ -210,10 +224,17 @@ condition's actual defences:**
    mutated. This makes the round-trip proof structural rather than a test somebody
    remembers to write: if the write silently failed, `PATCH` cannot return a success
    body, because it has nothing to render one from.
-3. **The hand-written half and the server-written half are different keys, and the
-   writer is restricted to the second.** `registry` and `forgotten` are generated;
-   `apocrypha`, `scanRoots`, `managed`, `port` are the user's. A code path that writes
-   a user key is a bug with a name.
+3. **The writers are partitioned by file, and each file has exactly one kind of writer.**
+   `.agents.local.json` is written by **only** the two user-initiated endpoints —
+   `PATCH /config` and `forget`/un-forget — so every write to it answers a human action, and
+   a 409 on it always means two intents collided, which is exactly when a human should be
+   told. The derived cache is written by **only** `POST /rescan`, in a file no human edits.
+   Within `.agents.local.json` the hand keys (`apocrypha`, `scanRoots`, `managed`, `port`)
+   are still never written by the server; a code path that writes one is a bug with a name.
+
+   The consequence worth stating plainly: **a rescan does not touch the config file at
+   all**, so the race in defence 1 is not managed, it is *absent*. A rescan reads
+   `forgotten` — a read is never a conflict — and writes only its cache.
 
 **One simplification that is deliberately *not* taken:** `apocrypha` does not need a
 new config field at all — `_shared/apocrypha.sh` already reads
@@ -268,8 +289,8 @@ Its four parts are each lifted from something that already works here:
 **One compatibility check this design owes `setup/check-config.sh`.** That script
 already classifies keys as machine-local and **migrates them out of the committed file**:
 `STATE = {'state','checkpoint','tasks'}` per skill key, and
-`TOP = {'yolo','wordBudget','noFocusSteal'}` at top level. `server.registry` and
-`server.forgotten` are machine state by the same logic, so either those names are added to
+`TOP = {'yolo','wordBudget','noFocusSteal'}` at top level. `server.forgotten` is machine
+state by the same logic, so either that name is added to
 its `STATE` set, or a `server` block that lands in `.agents.json` by mistake stays there
 and becomes committed machine paths — the leak § 3 exists to prevent. **This is a
 one-line coordination point with `setup/check-config.sh`, and it is easy to miss;** it is
@@ -448,7 +469,7 @@ Writes the **file**. Body carries only hand-written keys and the digest it read:
 ```
 - 200 → the same body shape as `GET /config`, **rendered from a fresh read of the file.**
 - 409 `stale_config` → the file changed underneath; nothing was written.
-- 400 `bad_request` → a key outside the hand-written half (`registry`, `forgotten`), or
+- 400 `bad_request` → a key outside the hand-written half (`forgotten`), or
   a `scanRoots` entry that is not an existing directory.
 - 500 `write_failed` → the write did not land. There is no in-memory fallback: per the
   epic, "expose an edit that writes the file, or do not expose one."
@@ -462,8 +483,8 @@ Optional body `{"roots": [...]}` to scan a subset. 200 on completion:
  "skipped_forgotten": ["/Users/me/src/bar/.git"]}
 ```
 409 `scan_in_progress` with the running scan's `started_at` if one is already running —
-refused, not queued, because two concurrent writers of `registry` is the clobber this
-design spends § 3 avoiding.
+refused, not queued, because two concurrent writers of the cache is the clobber this design
+spends § 3 and § 7 avoiding.
 
 ### `GET /projects`
 200. Never scans.
@@ -485,7 +506,10 @@ that walks everything on every request is a scan that gets disabled."
 
 ### `POST /projects/<key>/forget`
 200 `{"forgotten": true, "key": "...", "watermark_ns": 1759499000123456789}`.
-Writes `.agents.local.json`. Removes the entry from `registry` and **nothing else**.
+Writes `.agents.local.json`. Removes the entry from the cached registry and **nothing
+else**. The watermark is computed **live** from the repo's footprints at that instant — a
+handful of `stat`s on one repo — never read from the cache, so a forget is correct even
+against a stale inventory.
 404 `no_such_project`. 400 `bad_request` on a `declared` (user-pinned) project — the
 user's own declaration is not something a display action overrides; editing `managed`
 is how you drop one.
@@ -603,7 +627,7 @@ re-reading, not by the server reporting that it saved."
 
 **Decision: a two-level scan — glob one directory deep for repos, then
 `git worktree list --porcelain` per repo — cached in
-`.agents.local.json → server.registry`, invalidated only by `POST /rescan`, and a
+`<git-common-dir>/iahp-server/registry.json`, invalidated only by `POST /rescan`, and a
 union-merge on every rescan so nothing offline is ever dropped.**
 
 Chosen over a recursive `find`, over re-scanning on each `GET /projects`, and over a
@@ -695,7 +719,7 @@ directions.** Three consequences, stated so they are not re-litigated per endpoi
    agent runs there", and it is why `discovered` and `footprint` are separate origins rather
    than merged.
 
-**Invalidation is exactly one event.** `POST /rescan` rewrites `registry` and
+**Invalidation is exactly one event.** `POST /rescan` rewrites `registry.json` and its
 `taken_at`. `GET /projects` never scans. `stale` is reported from
 `now - taken_at > staleAfterSeconds` and triggers nothing — an auto-rescan behind a
 read is how the 2-second cost gets attached to a request and the feature gets switched
@@ -704,7 +728,7 @@ off. "Last taken" is `taken_at`, returned by both `/health` and `/projects`.
 **How an offline project cannot be dropped — three independent nets, because this is a
 data-loss-shaped failure:**
 
-1. **A rescan is a union, not a replace.** `registry` after a scan is
+1. **A rescan is a union, not a replace.** The cache after a scan is
    `existing ∪ discovered`; `last_seen` advances only for the discovered. An entry that
    was not found this time keeps its record untouched.
 2. **Unreachability is answered live, never stored.** `reachable` is computed per
@@ -717,15 +741,56 @@ data-loss-shaped failure:**
 
 Removal has exactly two paths: an explicit `forget`, and a human editing the file.
 
-**Why not a separate cache file, which is the one real argument against § 3.** 68
-registry entries — 391 checkouts summarised — is generated bulk sitting in a file a
-human hand-edits, and separating them would keep the hand-edited file small. Rejected
-because `AGENTS.md` bans the new dotfile it would need, names `.agents.local.json` as
-the home for "machine-local runtime **state**", and the repo already does exactly this
-(`.agents.json` holds `pm.init`, and the documented example holds `forge.state`). The
-legibility cost is paid instead by the key split in § 3 and by the atomic
-digest-guarded write: the server touches `server.registry` and `server.forgotten` and
-provably nothing else.
+### Where the cache lives — `<git-common-dir>/iahp-server/registry.json`
+
+**Decision: the derived inventory is a cache file in the runtime directory § 6 already
+establishes, not a key in `.agents.local.json`. `forgotten` stays in `.agents.local.json`.**
+This reverses an earlier draft of § 3, and the reason it reverses is worth more than the
+decision.
+
+**The epic calls it a cache, in those words:** "Cache the inventory, invalidate on an
+explicit rescan, and say when it was last taken." What the epic requires to be a diffable
+file in a repo is the **configuration** — apocrypha's location, the managed list, the scan
+roots. A cache of a filesystem scan is not configuration, and treating it as one was the
+category error in the first draft. `forgotten` sits on the other side of that line because it
+is intent (§ 4), so it stays with the config.
+
+**It costs no new location, which is what decides it.** § 6 already puts the pidfile and log
+in `<git-common-dir>/iahp-server/`, so the cache lands in a directory this design had already
+specified and nothing is invented. That directory is also exactly where this library already
+keeps cross-worktree derived state: `claim/claim.sh` → `<common>/iahp-claims`,
+`_shared/land-from-worktree.sh` → `<common>/iahp-land-lock`, `apocrypha.sh`'s fallback →
+`<common>/apocrypha`. `AGENTS.md`'s "no new dotfile, no new directory" governs *skill config*
+— "If a skill needs per-project **config**" — and does not reach a derived cache in the git
+dir; if it did, the claim store would violate it.
+
+**Four properties the split buys, each of which the single-file version lacked:**
+
+1. **The hand-edit race disappears rather than being managed.** `$EDITOR` takes no advisory
+   lock, so a `flock` on the server's side cannot see a human save; only the digest guard can,
+   and only after the fact. With the writers partitioned by file, a rescan never
+   reads-modifies-writes the file a human edits, so there is nothing to lose the race to.
+2. **Deleting the cache is a safe, obvious operation.** `rm <common>/iahp-server/registry.json`
+   and the next rescan rebuilds it. The single-file version made cache invalidation require
+   surgery on the user's config, by hand, in JSON.
+3. **Cache deletion is non-destructive of intent.** Because `forgotten` lives in the other
+   file, throwing the cache away does **not** un-forget anything — the one durability property
+   § 4 actually needs, preserved by construction rather than by remembering to preserve it.
+4. **The config file stays legible.** 68 entries summarising 391 checkouts is bulk that would
+   have buried the four keys a human came to edit.
+
+**What it costs, said out loud:** `first_seen` is cache-lifetime, not durable — delete the
+cache and a project's `first_seen` resets to the next rescan. Accepted, because nothing gates
+on it; it is a display field. If something ever needs a durable first-seen, it is
+intent-shaped and belongs beside `forgotten`, not in the cache.
+
+**And the write discipline on the cache itself, since one writer is not zero writers:**
+`flock` + atomic `os.replace`, with the single-writer guarantee coming from two places already
+in the design — `POST /rescan` returns 409 `scan_in_progress` rather than queueing (§ 5), and
+§ 6's `mkdir` single-instance lock stops a second server existing. A corrupt or unparseable
+cache is treated as **absent**, not fatal: the server starts, `/projects` reports
+`taken_at: null` with an empty list, and the fix is one rescan. That is the correct failure
+mode for a cache and the wrong one for config — a third reason the two are not one file.
 
 ---
 
@@ -960,8 +1025,8 @@ prevent. It is small and it blocks three parts, so it lands early and alone.
 mtime change; `flock`-held, digest-guarded, re-read-before-write, atomically-replaced
 write that preserves foreign keys. Generalise `_shared/browser-resolve.py:157-166`'s merge
 off the `browser` key rather than writing a fifth reader. **Carries the
-`setup/check-config.sh` coordination point from § 3:** add `registry` and `forgotten` to
-its `STATE` set, or a misplaced `server` block becomes committed machine paths.
+`setup/check-config.sh` coordination point from § 3:** add `forgotten` to its `STATE` set,
+or a misplaced `server` block becomes committed machine paths.
 *Proven by:* a test that puts an unrelated key (`"pm": {...}`) in `.agents.local.json`,
 has the writer change `scanRoots`, and asserts the foreign key is **byte-identical**
 afterwards; a stale-digest case that raises rather than clobbers; and a two-writer race
