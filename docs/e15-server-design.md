@@ -438,11 +438,19 @@ sentence*, so rewording a reason silently changed a caller's behaviour. Clients 
 on `error`; `detail` is for a human and may be reworded freely.
 
 ### `GET /health`
-200. Reads no registry and runs no scan, so it answers during a rescan.
+200. Runs no scan, so it answers during a rescan. Its only registry access is one cheap read of
+`taken_at` — "reads no registry" was loose wording and is corrected here, since the example below
+has always carried `registry_taken_at` and that field cannot exist without it.
 ```json
 {"ok": true, "pid": 12345, "started_at": 1759500000, "uptime_s": 420,
- "config_mtime_ns": 1759500000123456789, "registry_taken_at": 1759499000}
+ "config_mtime_ns": 1759500000123456789, "registry_taken_at": 1759499000,
+ "parts": ["E15.1", "E15.10", "E15.2", "E15.4", "E15.6", "E15.7"]}
 ```
+`parts` is **derived from the loader's own output** — `sorted({rm.part for rm in modules})`, fixed
+once at startup (E15.13.a). It is deliberately not a literal: a hardcoded list would be correct
+today and wrong the first time a module is added, which would make the field a decoration rather
+than a measurement. It is not a liveness answer, so caching it at startup does not collide with
+§ The amux gate.
 
 ### `GET /config`
 200. The **resolved overlay**, plus where each key came from.
