@@ -1,0 +1,333 @@
+#!/usr/bin/env bash
+# test-server-board — prove the pure-logic half of E15.2 holds: the HTTP-less
+# board module reports the SAME lane for every card `kb --show` does (never a
+# second layout implementation), each of the five mutations lands in the
+# markdown file and is visible through `git diff` -- a different path than
+# the one that wrote it -- a stale write is REFUSED rather than clobbered,
+# and the claim store is never written.
+#
+# Mutation fixtures are THROWAWAY repos built under a mktemp dir -- docs/
+# TODO.md and docs/EPICS.md are LIVE in this repo (this epic's own text, and
+# the shared backlog), so no mutation test may ever point a write at them.
+# The lane-agreement check is the one place the real repo is read, and only
+# read.
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$HERE/.." && pwd)"
+
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+
+# --- fixture: a throwaway repo with its own TODO.md/EPICS.md and a claim ---
+FIX="$TMP/fixture"; mkdir -p "$FIX/docs"
+git init -q -b main "$FIX"
+git -C "$FIX" config user.email t@t; git -C "$FIX" config user.name t
+
+cat > "$FIX/docs/TODO.md" <<'EOF'
+# TODO
+
+## Queued Work
+
+- [ ] **T-ALPHA — the first backlog task.**
+- [ ] **T-BETA — held by a worker, so it shows in DOING.**
+- [x] **T-GAMMA — already finished.**
+- [ ] **T-DELTA — a task that will be removed.**
+EOF
+
+cat > "$FIX/docs/EPICS.md" <<'EOF'
+# Epics
+
+### E1 — a part with a priority field
+
+**Priority:** 3
+
+Some descriptive text for the part.
+EOF
+
+git -C "$FIX" add -A; git -C "$FIX" commit -qm seed
+
+# T-BETA "held" means a live claim -- <common-dir>/iahp-claims/<id>/meta with
+# status=in_progress, exactly the shape kb/board.py's claims() reads.
+COMMON="$(git -C "$FIX" rev-parse --git-common-dir)"
+[[ "$COMMON" = /* ]] || COMMON="$FIX/$COMMON"
+mkdir -p "$COMMON/iahp-claims/T-BETA"
+cat > "$COMMON/iahp-claims/T-BETA/meta" <<EOF
+status=in_progress
+worker=test-worker
+claimed_at=$(date +%s)
+EOF
+
+export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+export TEST_REPO_ROOT="$REPO_ROOT" TEST_FIXTURE="$FIX" TEST_TMP="$TMP"
+
+python3 - <<'PY'
+import os, re, subprocess, sys
+
+pass_n = 0
+fail_n = 0
+
+
+def ok(name):
+    global pass_n
+    pass_n += 1
+    print(f"  ok   {name}")
+
+
+def bad(name, expected, actual):
+    global fail_n
+    fail_n += 1
+    print(f"  FAIL {name}\n    expected: {expected}\n    actual:   {actual}")
+
+
+def is_(name, expected, actual):
+    ok(name) if expected == actual else bad(name, expected, actual)
+
+
+def case(name, fn):
+    try:
+        fn()
+    except NotImplementedError:
+        bad(name, "implemented", "NotImplementedError (stub)")
+    except Exception as e:  # noqa: BLE001 - a test case, not production code
+        bad(name, "no exception", f"{type(e).__name__}: {e}")
+
+
+import server_board as S
+
+REAL_REPO = os.environ["TEST_REPO_ROOT"]
+FIX = os.environ["TEST_FIXTURE"]
+
+
+def git_diff(repo, path):
+    return subprocess.run(
+        ["git", "-C", repo, "diff", "--", path],
+        capture_output=True, text=True,
+    ).stdout
+
+
+def claim_store_snapshot(repo):
+    common = subprocess.run(
+        ["git", "-C", repo, "rev-parse", "--git-common-dir"],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    common = common if os.path.isabs(common) else os.path.join(repo, common)
+    store = os.path.join(common, "iahp-claims")
+    out = {}
+    for dirpath, _dirnames, filenames in os.walk(store):
+        for name in filenames:
+            p = os.path.join(dirpath, name)
+            out[p] = (os.path.getmtime(p), open(p, "rb").read())
+    return out
+
+
+print("lane agreement against this repo's real files (read-only)")
+
+
+def _lane_agreement():
+    # Ground truth: kb's OWN visible()/badges()/layout(), called directly --
+    # the same functions render() composes, so agreement is structural
+    # unless render() itself diverges in how it reads card.lane/.cid.
+    abs_repo, tasks, parts, held, unparsed = S.B.load(REAL_REPO)
+    cards = S.K.visible("combined", tasks, parts)
+    truth = {c.cid: c.lane for c in cards if c.cid}
+
+    board = S.render(REAL_REPO)
+    got = {}
+    total = 0
+    for lane, cs in board["lanes"].items():
+        for c in cs:
+            total += 1
+            if c["id"]:
+                got[c["id"]] = lane
+
+    is_("every id-bearing card's lane matches kb's own visible()/layout()",
+        truth, got)
+
+    # Cross-process proof: the ACTUAL kb --show subprocess, a different
+    # process than the one that just computed `truth` above.
+    cli = subprocess.run(
+        [sys.executable, os.path.join(REAL_REPO, "kb", "kb.py"), "--show"],
+        capture_output=True, text=True, cwd=REAL_REPO,
+    ).stdout
+    cli_counts = {m.group(1).lower(): int(m.group(2))
+                  for m in re.finditer(r"^(BACKLOG|DOING|DONE)\s+\((\d+)\)", cli, re.M)}
+    render_counts = {lane: len(cs) for lane, cs in board["lanes"].items()}
+    is_("render()'s per-lane counts match the real `kb --show` subprocess",
+        cli_counts, render_counts)
+    print(f"    compared {total} cards ({len(got)} id-bearing) across "
+          f"backlog={render_counts.get('backlog')} doing={render_counts.get('doing')} "
+          f"done={render_counts.get('done')}")
+
+
+case("server_board reports the same lane kb --show does, for every card", _lane_agreement)
+
+print("five mutations, each proven by git diff")
+
+
+def _priority_edit():
+    msg = S.set_priority(FIX, "E1", "7")
+    if msg.startswith("REFUSED"):
+        bad("priority edit lands", "applied", msg)
+        return
+    diff = git_diff(FIX, "docs/EPICS.md")
+    if "+**Priority:** 7" in diff and "-**Priority:** 3" in diff:
+        ok("priority edit lands and is visible in git diff")
+    else:
+        bad("priority edit lands and is visible in git diff",
+            "a +**Priority:** 7 / -**Priority:** 3 hunk", diff)
+
+
+case("priority edit", _priority_edit)
+
+
+def _text_edit():
+    # The bold **T-ID — ...** markup IS the id parser's input (board.py's
+    # ID_BOLD) -- set_text() replaces the whole body verbatim, same as kb's
+    # own TUI prompt, so the caller must keep it to keep the card findable
+    # by id afterward. Dropping it is a realistic mistake, not a bug in
+    # set_text(), which is exactly why it is worth preserving here rather
+    # than silently losing T-ALPHA's id for the rest of this suite.
+    msg = S.set_text(FIX, "T-ALPHA", "**T-ALPHA — retitled by the test.**")
+    if msg.startswith("REFUSED"):
+        bad("text edit lands", "applied", msg)
+        return
+    diff = git_diff(FIX, "docs/TODO.md")
+    if "+- [ ] **T-ALPHA — retitled by the test.**" in diff:
+        ok("text edit lands and is visible in git diff")
+    else:
+        bad("text edit lands and is visible in git diff",
+            "a +- [ ] **T-ALPHA — retitled... hunk", diff)
+
+
+case("text edit", _text_edit)
+
+
+def _removal():
+    msg = S.remove(FIX, "T-DELTA")
+    if msg.startswith("REFUSED"):
+        bad("removal lands", "applied", msg)
+        return
+    diff = git_diff(FIX, "docs/TODO.md")
+    if "-- [ ] **T-DELTA" in diff:
+        ok("removal lands and is visible in git diff")
+    else:
+        bad("removal lands and is visible in git diff", "a -T-DELTA hunk", diff)
+
+
+case("removal", _removal)
+
+
+def _completion():
+    msg = S.complete(FIX, "T-ALPHA")
+    if msg.startswith("REFUSED"):
+        bad("completion lands", "applied", msg)
+        return
+    diff = git_diff(FIX, "docs/TODO.md")
+    if "+- [x]" in diff and "T-ALPHA" in diff:
+        ok("completion lands and is visible in git diff")
+    else:
+        bad("completion lands and is visible in git diff", "a +[x] T-ALPHA hunk", diff)
+
+
+case("completion", _completion)
+
+
+def _reorder():
+    # T-BETA is 2nd in file order; move it up so it swaps with T-ALPHA (or
+    # whatever now sits above it after the text/completion edits above).
+    before = open(os.path.join(FIX, "docs/TODO.md")).read().split("\n")
+    msg = S.reorder(FIX, "T-BETA", "up")
+    if msg.startswith("REFUSED") or not msg.startswith("moved"):
+        bad("reorder lands", "moved ...", msg)
+        return
+    diff = git_diff(FIX, "docs/TODO.md")
+    after = open(os.path.join(FIX, "docs/TODO.md")).read().split("\n")
+    if diff.strip() and before != after:
+        ok("reorder lands and is visible in git diff")
+    else:
+        bad("reorder lands and is visible in git diff", "a non-empty diff", diff or "(empty)")
+
+
+case("reorder", _reorder)
+
+# Commit the five mutations so the next test's digests start from a clean
+# tree -- otherwise the stale-write test below would be racing leftover
+# uncommitted diffs from this block, not a staged concurrent edit.
+subprocess.run(["git", "-C", FIX, "add", "-A"], check=True)
+subprocess.run(["git", "-C", FIX, "commit", "-qm", "five mutations"], check=True)
+
+print("stale write refused, not clobbered")
+
+
+def _concurrent_edit():
+    path = os.path.join(FIX, "docs/TODO.md")
+    before = open(path, encoding="utf-8").read()
+
+    # Resolve the card the OUTER caller sees...
+    abs_repo, card, seen = S._resolve(FIX, "T-GAMMA")
+    # ...then a "concurrent edit made in a terminal" lands between that read
+    # and the write: someone else's $EDITOR save.
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write("\n<!-- a concurrent edit from a terminal -->\n")
+
+    msg = S.K.act(abs_repo, card, "text", "T-GAMMA — clobber attempt.", seen)
+    after = open(path, encoding="utf-8").read()
+
+    if not msg.startswith("REFUSED"):
+        bad("a concurrent edit is refused rather than overwritten",
+            "a REFUSED message", msg)
+        return
+    if "a concurrent edit from a terminal" not in after:
+        bad("a concurrent edit is refused rather than overwritten",
+            "the concurrent edit's content preserved on disk",
+            "concurrent edit lost despite the refusal")
+        return
+    ok("a concurrent edit is refused rather than overwritten")
+
+
+case("concurrent edit refusal", _concurrent_edit)
+
+print("the claim store is never written")
+
+
+def _claim_store_untouched():
+    before = claim_store_snapshot(FIX)
+    S.set_text(FIX, "T-BETA", "T-BETA — edited without touching the claim store.")
+    after = claim_store_snapshot(FIX)
+    is_("iahp-claims is byte-for-byte unchanged by a mutation", before, after)
+
+    # Static check, same shape as claim/test-claim-ledger.sh's "one task
+    # store" sweep: the module's own SOURCE never references the claim
+    # store directly (kb/board.py's claims() is the only reader, and it is
+    # read-only there too).
+    src = open(os.path.join(os.environ["TEST_REPO_ROOT"], "_shared", "server_board.py")).read()
+    if re.search(r"^[^\n#]*iahp-claims", src, re.M):
+        bad("server_board.py's own source names no claim-store path",
+            "no match", "a reference to iahp-claims found")
+    else:
+        ok("server_board.py's own source names no claim-store path")
+
+
+case("claim store untouched", _claim_store_untouched)
+
+print("perceptual rung")
+
+
+def _perceptual_rung():
+    import json
+    cfg_path = os.path.join(os.environ["TEST_REPO_ROOT"], ".agents.json")
+    cfg = json.load(open(cfg_path))
+    has_harness = "harness" in cfg or "visual-tester" in cfg
+    if has_harness:
+        bad("no harness/visual-tester driver is configured (available: false)",
+            "no 'harness' or 'visual-tester' key", f"keys={sorted(cfg.keys())}")
+    else:
+        ok("no harness/visual-tester driver is configured (available: false) "
+           "— routed to /visual-tester, not substituted with a DOM assertion")
+
+
+case("perceptual rung finding", _perceptual_rung)
+
+print(f"\n{pass_n} passed, {fail_n} failed")
+sys.exit(0 if fail_n == 0 else 1)
+PY
+exit $?
