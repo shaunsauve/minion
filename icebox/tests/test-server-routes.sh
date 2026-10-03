@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# test-server-routes — the E15.1 route-contract suite: a REAL server process, started on
+# a non-default port against throwaway fixture repos, driven over real HTTP exactly the
+# way a client would. This is deliberately NOT the same suite as test-server.sh (which
+# calls server_config.py/server_registry.py's functions directly, no HTTP) — this one
+# proves the wiring: bind, dispatch, the kill-9 restart transcript docs/e15-server-
+# design.md § 6 specifies verbatim, and the met-when's full forget/rescan cycle through
+# the actual endpoints a client calls.
+#
+# EMPTY IS A REFUSAL HERE TOO: if the server fails to start, this suite reports FAILED
+# and exits nonzero — it does not skip quietly and call that a pass (run-suites.sh's own
+# rule, one level down, per docs/e15-server-design.md's T5).
+#
+# Binds 127.0.0.1 on a port far from the production default (4247, § 5) so a run of this
+# suite can never collide with a real server already running on this machine. Always
+# stops its own server on exit, success or failure — nothing is left behind.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="${PYTHON_UNDER_TEST:-python3}"
+SH="$HERE/iahp-server.sh"
+PORT=$(( 20000 + ($$ % 20000) ))  # far from 4247; varies per run to dodge a concurrent suite
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-routes-cal.XXXXXX")"
+FAILED=0; PASSED=0
+SERVER_STARTED=0
+
+export IAHP_SERVER_PORT="$PORT"
+
+cleanup() {
+  if [[ "$SERVER_STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
+  rm -rf "$ROOT"
+}
+trap cleanup EXIT
+
+assert() {  # assert <label> <expected> <actual>
+  if [[ "$2" == "$3" ]]; then PASSED=$((PASSED+1)); printf '  ok    %s\n' "$1"
+  else FAILED=$((FAILED+1)); printf '  FAIL  %s — expected %s, got %s\n' "$1" "$2" "$3"; fi
+}
+
+jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }  # jget '["key"]'
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
+mkrepo() {
+  git init -q "$1"
+  git -C "$1" config user.email t@t
+  git -C "$1" config user.name t
+  echo seed > "$1/f.txt"
+  git -C "$1" add -A
+  git -C "$1" commit -qm init
+}
+
+# -- fixtures: the server's OWN repo (config lives here), plus a scan root ------------
+FIXROOT="$ROOT/fixroot"
+mkdir -p "$FIXROOT"
+mkrepo "$FIXROOT"
+cat > "$FIXROOT/.agents.json" <<JSON
+{"server": {"port": $PORT, "staleAfterSeconds": 3600}, "landing": {"branch": "main", "durable": ["main"]}}
+JSON
+
+SCANROOT="$ROOT/scanroot"
+mkdir -p "$SCANROOT"
+mkrepo "$SCANROOT/discovered-plain"
+mkrepo "$SCANROOT/has-claims"
+mkdir -p "$SCANROOT/has-claims/.git/iahp-claims/T1"
+touch "$SCANROOT/has-claims/.git/iahp-claims/T1/meta"
+
+export IAHP_SERVER_REPO="$FIXROOT"
+
+# -- start: EMPTY IS A REFUSAL applies to the suite itself ----------------------------
+if "$SH" start; then
+  SERVER_STARTED=1
+else
+  echo "test-server-routes: the server would not start — refusing to report any pass" >&2
+  echo "  0 passed, 1 failed."
+  exit 1
+fi
+
+BASE="http://127.0.0.1:$PORT"
+
+# =============================================================================
+# /health
+# =============================================================================
+health="$(curl -s "$BASE/health")"
+assert "GET /health: ok=true" "True" "$(echo "$health" | jget '["ok"]')"
+PID1="$(echo "$health" | jget '["pid"]')"
+
+# =============================================================================
+# /config + PATCH /config (digest gate)
+# =============================================================================
+cfg="$(curl -s "$BASE/config")"
+assert "GET /config: port from .agents.json" "$PORT" "$(echo "$cfg" | jget '["config"]["port"]')"
+assert "GET /config: scanRoots sourced 'default' when unset" "default" "$(echo "$cfg" | jget '["sources"]["scanRoots"]')"
+DIGEST1="$(echo "$cfg" | jget '["digest"]')"
+
+patch1="$(curl -s -X PATCH "$BASE/config" -d "{\"digest\":\"$DIGEST1\",\"set\":{\"scanRoots\":[\"$SCANROOT\"]}}")"
+assert "PATCH /config: scanRoots round-trips in the response" "$SCANROOT" "$(echo "$patch1" | jget '["config"]["scanRoots"][0]')"
+DIGEST2="$(echo "$patch1" | jget '["digest"]')"
+
+status_stale="$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "$BASE/config" -d "{\"digest\":\"$DIGEST1\",\"set\":{\"port\":1}}")"
+assert "PATCH /config: a stale digest is refused (409)" "409" "$status_stale"
+
+status_bad="$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "$BASE/config" -d "{\"digest\":\"$DIGEST2\",\"set\":{\"forgotten\":{}}}")"
+assert "PATCH /config: a non-hand key is refused (400)" "400" "$status_bad"
+
+# =============================================================================
+# The kill-9 restart transcript, verbatim (§ 6)
+# =============================================================================
+kill -9 "$PID1"
+sleep 0.3
+health_after_kill="$(curl -s -m 1 "$BASE/health" 2>/dev/null || true)"
+assert "kill -9: /health does not answer right after SIGKILL" "" "$health_after_kill"
+
+"$SH" start >/dev/null
+health2="$(curl -s "$BASE/health")"
+PID2="$(echo "$health2" | jget '["pid"]')"
+if [[ "$PID1" != "$PID2" ]]; then PASSED=$((PASSED+1)); printf '  ok    kill -9 + restart: pid changed (%s -> %s)\n' "$PID1" "$PID2"
+else FAILED=$((FAILED+1)); printf '  FAIL  kill -9 + restart: pid did not change (%s)\n' "$PID1"; fi
+
+cfg_after_restart="$(curl -s "$BASE/config")"
+assert "kill -9 + restart: PATCHed scanRoots survived (via GET /config)" \
+  "$SCANROOT" "$(echo "$cfg_after_restart" | jget '["config"]["scanRoots"][0]')"
+on_disk="$("$PY" -c "import json; print(json.load(open('$FIXROOT/.agents.local.json'))['server']['scanRoots'][0])")"
+assert "kill -9 + restart: PATCHed scanRoots on disk via a DIFFERENT path (cat, not the server)" \
+  "$SCANROOT" "$on_disk"
+
+# =============================================================================
+# /rescan + /projects + forget/unforget, through real HTTP
+# =============================================================================
+rescan1="$(curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}")"
+assert "POST /rescan: counted.repos == 2" "2" "$(echo "$rescan1" | jget '["counted"]["repos"]')"
+
+projects1="$(curl -s "$BASE/projects")"
+names="$(echo "$projects1" | "$PY" -c "import json,sys; print(sorted(p['name'] for p in json.load(sys.stdin)['projects']))")"
+assert "GET /projects: both fixture repos listed" "['discovered-plain', 'has-claims']" "$names"
+
+# The registry's key is git's own resolved --git-common-dir, which canonicalises any
+# symlink in $TMPDIR (macOS: /var -> /private/var) -- hand-concatenating the path string
+# would silently build a key the server never registered under. Ask git, the same way
+# server_registry.py does, rather than re-deriving the resolution here.
+HAS_CLAIMS_COMMON="$(git -C "$SCANROOT/has-claims" rev-parse --path-format=absolute --git-common-dir)"
+HAS_CLAIMS_KEY="$("$PY" -c "import urllib.parse; print(urllib.parse.quote('$HAS_CLAIMS_COMMON', safe=''))")"
+origin="$(curl -s "$BASE/projects/$HAS_CLAIMS_KEY" | jget '["origin"]')"
+assert "GET /projects/<key>: the claim-store repo registered as origin=footprint" "footprint" "$origin"
+
+forget1="$(curl -s -X POST "$BASE/projects/$HAS_CLAIMS_KEY/forget")"
+assert "POST .../forget: forgotten=true" "True" "$(echo "$forget1" | jget '["forgotten"]')"
+[[ -d "$SCANROOT/has-claims/.git/iahp-claims/T1" ]] \
+  && { PASSED=$((PASSED+1)); printf '  ok    forget: the claim store itself is untouched on disk\n'; } \
+  || { FAILED=$((FAILED+1)); printf '  FAIL  forget: the claim store was touched or removed\n'; }
+
+names_after_forget="$(curl -s "$BASE/projects" | "$PY" -c "import json,sys; print(sorted(p['name'] for p in json.load(sys.stdin)['projects']))")"
+assert "GET /projects: forgotten repo absent immediately" "['discovered-plain']" "$names_after_forget"
+
+curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" >/dev/null
+curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" >/dev/null
+names_after_2_rescans="$(curl -s "$BASE/projects" | "$PY" -c "import json,sys; print(sorted(p['name'] for p in json.load(sys.stdin)['projects']))")"
+assert "POST /rescan x2 over the SAME footprints: still forgotten" "['discovered-plain']" "$names_after_2_rescans"
+
+sleep 0.05
+echo "new-agent-heartbeat" > "$SCANROOT/has-claims/.git/iahp-claims/T1/meta"
+curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" >/dev/null
+names_after_new_footprint="$(curl -s "$BASE/projects" | "$PY" -c "import json,sys; print(sorted(p['name'] for p in json.load(sys.stdin)['projects']))")"
+assert "POST /rescan: a NEW footprint brings the forgotten repo back" \
+  "['discovered-plain', 'has-claims']" "$names_after_new_footprint"
+
+DISCOVERED_COMMON="$(git -C "$SCANROOT/discovered-plain" rev-parse --path-format=absolute --git-common-dir)"
+DISCOVERED_KEY="$("$PY" -c "import urllib.parse; print(urllib.parse.quote('$DISCOVERED_COMMON', safe=''))")"
+curl -s -X POST "$BASE/projects/$DISCOVERED_KEY/forget" >/dev/null
+unforget="$(curl -s -X DELETE "$BASE/projects/$DISCOVERED_KEY/forget")"
+assert "DELETE .../forget: forgotten=false" "False" "$(echo "$unforget" | jget '["forgotten"]')"
+# un-forget clears only the floor (§5/§7: GET /projects never scans) -- it does not
+# re-add the entry itself, so one rescan is needed before "retained_unreachable" below
+# has anything to retain.
+curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" >/dev/null
+
+status_404="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/projects/%2Fno%2Fsuch%2Fthing")"
+assert "GET /projects/<key>: an unknown key is 404" "404" "$status_404"
+
+# =============================================================================
+# A `git init` in a scan root appears after one rescan, offline stays listed
+# =============================================================================
+mkrepo "$SCANROOT/brand-new"
+mv "$SCANROOT/discovered-plain" "$SCANROOT/.offline-tmp"
+curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" >/dev/null
+names_after_new_and_offline="$(curl -s "$BASE/projects" | "$PY" -c "import json,sys; print(sorted(p['name'] for p in json.load(sys.stdin)['projects']))")"
+assert "POST /rescan: a git-init'd repo appears after one rescan" \
+  "True" "$([[ "$names_after_new_and_offline" == *brand-new* ]] && echo True || echo False)"
+assert "POST /rescan: a now-unreachable repo stays listed (retained)" \
+  "True" "$([[ "$names_after_new_and_offline" == *discovered-plain* ]] && echo True || echo False)"
+mv "$SCANROOT/.offline-tmp" "$SCANROOT/discovered-plain"  # restore before teardown asserts below
+
+# =============================================================================
+# 409 scan_in_progress under real concurrency
+# =============================================================================
+concurrent="$("$PY" - "$PORT" "$SCANROOT" <<'PYEOF'
+import sys, threading, json, urllib.request, urllib.error
+port, scanroot = sys.argv[1], sys.argv[2]
+out = []
+def fire():
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/rescan",
+        data=json.dumps({"roots": [scanroot]}).encode(), method="POST")
+    try:
+        with urllib.request.urlopen(req) as r:
+            out.append(r.status)
+    except urllib.error.HTTPError as e:
+        out.append(e.code)
+threads = [threading.Thread(target=fire) for _ in range(5)]
+for t in threads: t.start()
+for t in threads: t.join()
+print(sorted(out))
+PYEOF
+)"
+assert "POST /rescan x5 concurrent: exactly one 200, rest 409" "[200, 409, 409, 409, 409]" "$concurrent"
+
+# /health answers promptly even with a rescan in flight (never shares the scan lock)
+curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" >/dev/null &
+BGPID=$!
+sleep 0.01
+health_status="$(curl -s -m 2 -o /dev/null -w '%{http_code}' "$BASE/health")"
+wait "$BGPID" 2>/dev/null
+assert "GET /health: answers 200 while a rescan is in flight" "200" "$health_status"
+
+echo
+echo "  ${PASSED} passed, ${FAILED} failed."
+[[ "$FAILED" -eq 0 ]]

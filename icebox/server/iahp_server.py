@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""iahp_server — the E15.1 HTTP layer: bind, pidfile, request object, and the validating
+route loader (docs/e15-server-design.md § 8).
+
+WHAT THIS FILE OWNS AND WHAT IT DELIBERATELY DOES NOT. It owns binding loopback-only,
+single-instance locking, parsing a raw HTTP request into a read-only `Request`, and
+discovering/validating/dispatching route modules. It owns NO endpoint logic at all — every
+handler lives in `_shared/server_routes/*.py`, so this file never grows a per-part branch
+and never becomes the shared file § 8 is built to avoid.
+
+THE LOADER'S WHOLE JOB IS FAILING LOUD (§ 8). A plugin loader that skips a broken module
+gives an endpoint that is absent with no error — a 404 indistinguishable from a typo. So
+every validation failure below is a startup refusal: `SystemExit` naming the file and the
+reason, nothing bound. This is tested directly by `_shared/test-server.sh` against a
+fixture directory of deliberately broken modules; a loader that merely logs and continues
+fails that test on purpose.
+
+See also:
+  _shared/server_config.py   - ConfigStore, ApiError, CORE_ERRORS; this file maps ApiError
+                                to an HTTP status and renders the closed error body.
+  _shared/server_registry.py - the registry cache this file never edits directly; routes do.
+  _shared/server_routes/*.py - the contract this file's loader validates (PART/ROUTES/ERRORS).
+  _shared/iahp-server.sh     - the start/stop/status wrapper that execs this file.
+  _shared/native_ax.py:319-323 - the exact Popen(start_new_session=True) detachment this
+                                file's wrapper reuses rather than inventing its own.
+"""
+
+from __future__ import annotations
+
+import glob
+import importlib.util
+import inspect
+import json
+import os
+import re
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+from urllib.parse import parse_qs, unquote, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import server_config as sc  # noqa: E402  (sys.path must be set first)
+import server_registry as sr  # noqa: E402
+
+KNOWN_METHODS = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"})
+
+
+# ---------------------------------------------------------------------------
+# Request: the only thing a route handler ever touches. Carries both the
+# HTTP-derived fields (method/path/query/json/headers) AND the shared services
+# a handler needs (config store, registry cache path, scan guard) as plain
+# attributes — so a route module can read `req.config` without importing this
+# file, which is what § 8 means by "nothing is imported from the server to
+# declare them": PART/ROUTES/ERRORS need no server import; reaching shared
+# state at call time is handed in, the same way path/body are.
+# ---------------------------------------------------------------------------
+
+class Request:
+    __slots__ = ("method", "path", "query", "json", "headers",
+                 "config", "registry_cache_path", "server_repo_root", "scan_guard",
+                 "pid", "started_at")
+
+    def __init__(self, method, path, query, json_body, headers, ctx: "ServerContext"):
+        self.method = method
+        self.path = path
+        self.query = query
+        self.json = json_body
+        self.headers = headers
+        self.config = ctx.config
+        self.registry_cache_path = ctx.registry_cache_path
+        self.server_repo_root = ctx.server_repo_root
+        self.scan_guard = ctx.scan_guard
+        self.pid = ctx.pid
+        self.started_at = ctx.started_at
+
+
+class ScanGuard:
+    """409 scan_in_progress, never a queue (§ 5: 'two concurrent writers of the cache is
+    the clobber this design spends § 3 and § 7 avoiding'). A plain non-blocking lock —
+    the second racer is refused immediately, not made to wait."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.started_at: Optional[int] = None
+
+    def start(self):
+        if not self._lock.acquire(blocking=False):
+            raise sc.ApiError(
+                "scan_in_progress",
+                f"a rescan is already running (started {self.started_at})")
+        self.started_at = int(time.time())
+
+    def finish(self):
+        self.started_at = None
+        self._lock.release()
+
+
+class ServerContext:
+    def __init__(self, repo_root: str, runtime_dir: Path):
+        self.server_repo_root = repo_root
+        self.config = sc.ConfigStore(repo_root)
+        self.registry_cache_path = str(runtime_dir / "registry.json")
+        self.scan_guard = ScanGuard()
+        self.started_at = time.time()
+        self.pid = os.getpid()
+
+
+# ---------------------------------------------------------------------------
+# The route loader. Discovery + all seven refusals from § 8.
+# ---------------------------------------------------------------------------
+
+class RouteModule:
+    __slots__ = ("part", "errors", "entries", "path")
+
+    def __init__(self, part, errors, entries, path):
+        self.part = part
+        self.errors = errors
+        self.entries = entries  # list of (method, pattern_str, compiled, group_names, handler)
+        self.path = path
+
+
+def _fail(path: str, reason: str):
+    raise SystemExit(f"iahp_server: refusing to start — {path}: {reason}")
+
+
+def _load_module(path: str):
+    spec = importlib.util.spec_from_file_location(f"server_routes_{Path(path).stem}", path)
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as e:  # noqa: BLE001 - any import-time failure is a startup refusal
+        _fail(path, f"raised on import: {e!r}")
+    return module
+
+
+def _validate_module(module, path: str) -> RouteModule:
+    part = getattr(module, "PART", None)
+    routes = getattr(module, "ROUTES", None)
+    errors = getattr(module, "ERRORS", None)
+
+    if not isinstance(part, str) or not part:
+        _fail(path, "PART is missing or not a non-empty string")
+    if not isinstance(routes, list):
+        _fail(path, "ROUTES is missing or not a list")
+    if not isinstance(errors, (set, frozenset)) or not all(isinstance(e, str) for e in errors):
+        _fail(path, "ERRORS is missing or not a set of strings")
+
+    entries = []
+    for i, item in enumerate(routes):
+        if not (isinstance(item, tuple) and len(item) == 3):
+            _fail(path, f"ROUTES[{i}] is not a 3-tuple")
+        method, pattern, handler = item
+        if not isinstance(method, str) or method.upper() not in KNOWN_METHODS:
+            _fail(path, f"ROUTES[{i}]: method {method!r} is not a known HTTP verb")
+        if not isinstance(pattern, str):
+            _fail(path, f"ROUTES[{i}]: pattern is not a string")
+        if not (pattern.startswith("^") and pattern.endswith("$")):
+            _fail(path, f"ROUTES[{i}]: pattern {pattern!r} is not anchored (^...$) — "
+                        f"an unanchored pattern can silently shadow another part's route")
+        try:
+            compiled = re.compile(pattern)
+        except re.error as e:
+            _fail(path, f"ROUTES[{i}]: pattern {pattern!r} does not compile: {e}")
+        if not callable(handler):
+            _fail(path, f"ROUTES[{i}]: handler is not callable")
+        group_names = frozenset(compiled.groupindex.keys())
+        _validate_signature(handler, group_names, path, pattern)
+        entries.append((method.upper(), pattern, compiled, group_names, handler))
+
+    return RouteModule(part=part, errors=frozenset(errors), entries=entries, path=path)
+
+
+def _validate_signature(handler, group_names, path, pattern):
+    try:
+        sig = inspect.signature(handler)
+    except (TypeError, ValueError) as e:
+        _fail(path, f"handler for {pattern!r} has no inspectable signature: {e}")
+    params = list(sig.parameters.values())
+    if not params:
+        _fail(path, f"handler for {pattern!r} takes no arguments (needs req as the first)")
+    rest = params[1:]
+    has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in rest)
+    named = {p.name for p in rest
+             if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)}
+    if not has_varkw and named != set(group_names):
+        _fail(path, f"handler for {pattern!r} expects keyword args {sorted(named)} but the "
+                    f"pattern's named groups are {sorted(group_names)}")
+
+
+def load_routes(routes_dir: str) -> List[RouteModule]:
+    """Discover, validate, and check for cross-module collisions. Sorted glob so the
+    result — and any failure — is reproducible (§ 8). Zero modules discovered is itself
+    a refusal, lifted verbatim from _shared/run-suites.sh's 'EMPTY IS A REFUSAL, NOT A
+    PASS': a server that binds a port having loaded no routes is the same lie as a test
+    runner reporting green having executed nothing."""
+    paths = sorted(glob.glob(os.path.join(routes_dir, "*.py")))
+    if not paths:
+        _fail(routes_dir, "zero route modules discovered — refusing to bind with no routes loaded")
+
+    modules = []
+    claimed: Dict[Tuple[str, str], str] = {}
+    for path in paths:
+        module = _load_module(path)
+        rm = _validate_module(module, path)
+        for method, pattern, _compiled, _groups, _handler in rm.entries:
+            claim_key = (method, pattern)
+            if claim_key in claimed:
+                _fail(path, f"{method} {pattern!r} is already claimed by {claimed[claim_key]} — "
+                            f"two modules cannot register the same (method, pattern)")
+            claimed[claim_key] = path
+        modules.append(rm)
+    return modules
+
+
+def build_dispatch_table(modules: List[RouteModule]):
+    """One flat list of (method, compiled, group_names, handler, part). Collisions were
+    already refused at load time, so order here only matters for determinism, not safety."""
+    table = []
+    for rm in modules:
+        for method, _pattern, compiled, group_names, handler in rm.entries:
+            table.append((method, compiled, group_names, handler, rm.part))
+    return table
+
+
+# ---------------------------------------------------------------------------
+# Error -> HTTP status mapping. Only this file knows the mapping; everything
+# upstream of it routes on `.code`, never a status number or a sentence.
+# ---------------------------------------------------------------------------
+
+_STATUS_FOR_CODE = {
+    "bad_request": 400,
+    "stale_config": 409,
+    "no_such_project": 404,
+    "not_a_repo": 400,
+    "scan_in_progress": 409,
+    "write_failed": 500,
+}
+
+
+def _status_for(code: str) -> int:
+    return _STATUS_FOR_CODE.get(code, 400)
+
+
+class Handler(BaseHTTPRequestHandler):
+    dispatch_table = []  # set once by main() before serve_forever()
+    ctx: Optional[ServerContext] = None
+
+    def log_message(self, fmt, *args):  # noqa: A003 - quiet by default; iahp-server.sh owns the log file
+        pass
+
+    def _send_json(self, status: int, body: Dict):
+        payload = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _read_json_body(self):
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        if length == 0:
+            return None
+        raw = self.rfile.read(length)
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise sc.ApiError("bad_request", "request body is not valid JSON")
+
+    def _dispatch(self, method: str):
+        split = urlsplit(self.path)
+        # Matched RAW (still percent-encoded): a project key is an absolute path like
+        # `/Users/me/src/foo/.git` (§ 5, "<key> is URL-encoded"), so unquoting the whole
+        # path before matching would put literal `/` characters back into it and break
+        # every `[^/]+` capture group — the key would stop matching one segment and the
+        # route would 404. Only the CAPTURED group values are unquoted, after matching.
+        raw_path = split.path
+        display_path = unquote(raw_path)  # for error messages only
+        query = {k: v[0] for k, v in parse_qs(split.query).items()}
+
+        try:
+            body = self._read_json_body()
+        except sc.ApiError as e:
+            self._send_json(_status_for(e.code), {"error": e.code, "detail": e.detail})
+            return
+
+        matched_other_method = False
+        for tbl_method, compiled, _group_names, handler, _part in self.dispatch_table:
+            m = compiled.match(raw_path)
+            if not m:
+                continue
+            if tbl_method != method:
+                matched_other_method = True
+                continue
+            groups = {k: unquote(v) for k, v in m.groupdict().items()}
+            req = Request(method, display_path, query, body, self.headers, self.ctx)
+            try:
+                status, resp_body = handler(req, **groups)
+            except sc.ApiError as e:
+                self._send_json(_status_for(e.code), {"error": e.code, "detail": e.detail})
+                return
+            except Exception as e:  # noqa: BLE001 - never let a handler bug hang the request
+                self._send_json(500, {"error": "write_failed", "detail": f"unhandled: {e!r}"})
+                return
+            self._send_json(status, resp_body)
+            return
+
+        if matched_other_method:
+            self._send_json(405, {"error": "bad_request", "detail": f"{method} not allowed on {display_path}"})
+        else:
+            self._send_json(404, {"error": "bad_request", "detail": f"no route matches {method} {display_path}"})
+
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_PATCH(self):
+        self._dispatch("PATCH")
+
+    def do_DELETE(self):
+        self._dispatch("DELETE")
+
+
+# ---------------------------------------------------------------------------
+# Single-instance lock and runtime dir (§ 6): <git-common-dir-of-THIS-repo>/iahp-server/
+# ---------------------------------------------------------------------------
+
+def runtime_dir_for(repo_root: str) -> Path:
+    common = sr.git_common_dir(repo_root)
+    d = Path(common) / "iahp-server"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def acquire_singleton_lock(runtime_dir: Path) -> Path:
+    """mkdir, copying iahp-land-lock exactly (§ 6): one racer succeeds, pid written
+    inside. A lock whose pid fails kill -0 is stale and is cleared — re-reading the
+    machine rather than trusting the lock's existence, same doctrine as land-lock and
+    worktree-reap.sh's liveness nets."""
+    lock_dir = runtime_dir / "lock"
+    try:
+        lock_dir.mkdir()
+    except FileExistsError:
+        pid_file = lock_dir / "pid"
+        try:
+            existing = int(pid_file.read_text().strip())
+        except (OSError, ValueError):
+            existing = None
+        if existing is not None and _pid_alive(existing):
+            raise SystemExit(f"iahp_server: already running (pid {existing})")
+        import shutil
+        shutil.rmtree(lock_dir, ignore_errors=True)
+        lock_dir.mkdir()
+    (lock_dir / "pid").write_text(str(os.getpid()))
+    return lock_dir
+
+
+def release_singleton_lock(lock_dir: Path):
+    import shutil
+    shutil.rmtree(lock_dir, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+
+def main():
+    repo_root = os.environ.get("IAHP_SERVER_REPO") or str(Path(__file__).resolve().parent.parent)
+    runtime_dir = runtime_dir_for(repo_root)
+    lock_dir = acquire_singleton_lock(runtime_dir)
+
+    ctx = ServerContext(repo_root, runtime_dir)
+    resolved = ctx.config.resolve()
+    port = int(os.environ.get("IAHP_SERVER_PORT") or resolved.config["port"])
+
+    routes_dir = os.environ.get("IAHP_SERVER_ROUTES") or str(Path(__file__).resolve().parent / "server_routes")
+    modules = load_routes(routes_dir)
+    Handler.dispatch_table = build_dispatch_table(modules)
+    Handler.ctx = ctx
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    httpd.daemon_threads = True
+    try:
+        httpd.serve_forever()
+    finally:
+        release_singleton_lock(lock_dir)
+
+
+if __name__ == "__main__":
+    main()
