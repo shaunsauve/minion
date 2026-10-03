@@ -24,10 +24,18 @@ HTTP, reproduced an uncaught `FileNotFoundError` from inside kb/edit.py on 2 of 
 requests — not kb.act()'s own `E.Stale`/`ValueError`, so it was reaching the generic
 500 in iahp_server.py. `_MUTATION_LOCK` below serialises this module's OWN calls into
 server_board so two HTTP requests can never race each other's read/replace of the
-same file; it touches no line of server_board.py or kb/edit.py, and a genuine
-single-writer violation from the TUI or a second process is still kb/edit.py's to
-refuse, unchanged — this lock only closes the race this module's own concurrency
-(not kb's) introduced.
+same file; it touches no line of server_board.py or kb/edit.py.
+
+WHAT THE LOCK COVERS AND WHAT IT DOES NOT, stated explicitly because the two
+mechanisms look similar and are not: `_MUTATION_LOCK` is an in-process `threading.Lock`
+— it serialises only THIS process's own worker threads against each other, and does
+nothing at all about a second writer outside this process: the TUI editing the same
+docs/TODO.md or docs/EPICS.md by hand, or a second `iahp_server.py` instance pointed
+at the same repo. Those cases are kb/edit.py's digest guard to catch, unchanged — it
+refuses a write whose digest has gone stale, regardless of who moved it. The lock
+closes the HTTP-concurrency race this module introduces; the digest guard closes
+every OTHER race. Either alone is a false sense of safety; relying on only the lock
+here would silently stop protecting the file the moment a second process touched it.
 
 See also:
   _shared/server_board.py          - render()/set_priority()/set_text()/remove()/
