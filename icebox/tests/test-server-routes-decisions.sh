@@ -214,23 +214,50 @@ print('DELETE' in {method for method, _p, _h in m.ROUTES})
 ")"
 assert "server_routes/decisions.py declares no DELETE route" "False" "$no_delete"
 
-# ABSENCE CHECK, extended to server_routes/ -- _shared/test-server-decisionlog.sh's own
-# absence check greps _shared/server_*.py and never looks inside server_routes/, so that
-# population was blind to every route module (this part's whole reason to exist is that
-# six modules were unreachable through exactly that kind of oversight). This file is
-# EXCLUDED from its own check, the same way server_decisionlog.py excludes itself from
-# the sibling check -- it is expected and required to mention laya, to carry and refuse
-# it; every OTHER route module must not.
-other_route_modules=$(ls "$HERE/server_routes"/*.py 2>/dev/null | grep -v '/decisions\.py$' || true)
-if [[ -n "$other_route_modules" ]]; then
-  laya_hits=$(grep -il "laya" $other_route_modules 2>/dev/null || true)
-else
-  laya_hits=""
-fi
+# ABSENCE CHECK, over the FULL population this suite can state -- T-ABSENCE-POPULATION's
+# half 1. The old version here greped only server_routes/*.py, and _shared/test-server-
+# decisionlog.sh's own check greped only server_*.py; neither looked at iahp_server.py,
+# which builds the dispatch table and routes every request. Both suites now enumerate the
+# SAME population: iahp_server.py + every server_*.py + every server_routes/*.py that
+# iahp_server.py's discover_routes() loads via glob -- globbed off disk, not a literal
+# count, so a new module joins the population the moment it lands rather than the moment
+# someone remembers to update a list.
+POPULATION=$(cd "$HERE" && { printf '%s\n' iahp_server.py; ls server_*.py; ls server_routes/*.py; } | sort)
+POP_COUNT=$(wc -l <<<"$POPULATION" | tr -d ' ')
+echo "    population ($POP_COUNT files, every file the server loads): $(tr '\n' ' ' <<<"$POPULATION")"
+
+# Two declared carriers, named rather than inferred: server_decisionlog.py implements
+# laya_suggestion, server_routes/decisions.py (this part's own route module) exposes it
+# over HTTP. Both are SUPPOSED to mention laya; every other file in the population is not.
+CARRIERS="server_decisionlog.py server_routes/decisions.py"
+CHECK_SET=$(comm -23 <(printf '%s\n' "$POPULATION") <(printf '%s\n' $CARRIERS | sort))
+CHECK_COUNT=$(wc -l <<<"$CHECK_SET" | tr -d ' ')
+
+echo
+echo "--- positive control: prove the SAME grep still catches a mention before trusting its silence ---"
+# Without this, a mistyped pattern or an empty glob reports the same clean green as a
+# genuinely clean codebase. Scratch copy only, built fresh under this suite's own $ROOT --
+# the real server_board.py is never touched, even temporarily.
+CONTROL_DIR="$ROOT/absence-control"; mkdir -p "$CONTROL_DIR"
+SEED_COPY="$CONTROL_DIR/server_board_seeded.py"
+cp "$HERE/server_board.py" "$SEED_COPY"
+echo "# control-only probe, never a real decision: laya_suggestion" >> "$SEED_COPY"
+RED_HIT=$(grep -il "laya" "$SEED_COPY" || true)
+echo "    scratch copy with a planted laya_suggestion line: $([[ -n "$RED_HIT" ]] && echo "caught" || echo "MISSED")"
+assert "RED: a planted laya mention in a scratch copy IS caught by the same grep" "caught" "$([[ -n "$RED_HIT" ]] && echo "caught" || echo "MISSED")"
+
+sed -i.bak '/laya_suggestion/d' "$SEED_COPY"
+GREEN_HIT=$(grep -il "laya" "$SEED_COPY" || true)
+echo "    same copy with the plant removed: $([[ -z "$GREEN_HIT" ]] && echo "clean" || echo "STILL_HIT")"
+assert "GREEN: with the plant removed, the same copy goes clean under the same grep" "clean" "$([[ -z "$GREEN_HIT" ]] && echo "clean" || echo "STILL_HIT")"
+
+echo
+echo "--- the real result: the stated population minus its two declared carriers ---"
+laya_hits=$(cd "$HERE" && grep -il "laya" $CHECK_SET 2>/dev/null || true)
 if [[ -z "$laya_hits" ]]; then
-  PASSED=$((PASSED+1)); printf '  ok    %s\n' "zero sibling server_routes/*.py modules mention laya (population: $(echo "$other_route_modules" | wc -w | tr -d ' ') file(s))"
+  assert "zero of $CHECK_COUNT non-carrier files in the full population mention laya" "zero" "zero"
 else
-  FAILED=$((FAILED+1)); printf '  FAIL  %s — found in: %s\n' "sibling server_routes/*.py modules mention laya" "$laya_hits"
+  assert "zero of $CHECK_COUNT non-carrier files in the full population mention laya" "zero" "found in: $laya_hits"
 fi
 
 echo

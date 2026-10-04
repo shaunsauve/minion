@@ -271,16 +271,51 @@ PYEOF
 assert "a never-written log reads as empty history, not a missing-file error" "0" "$OUT"
 
 echo
-echo "=== ABSENCE CHECK: no sibling server module consults laya (docs/EPICS.md § E15.10 PROVEN BY) ==="
-# The population this checks against, named so the claim is falsifiable and reproducible —
-# docs/e15-server-design.md's own precedent for this style (claim/test-claim-ledger.sh).
-POPULATION=$(cd "$HERE" && ls server_*.py | grep -v '^server_decisionlog\.py$' | sort | tr '\n' ' ')
-echo "    population checked: $POPULATION"
-HITS=$(cd "$HERE" && grep -il "laya" $(ls server_*.py | grep -v '^server_decisionlog\.py$') 2>/dev/null || true)
+echo "=== ABSENCE CHECK: no file the server loads consults laya (docs/EPICS.md § E15.10 PROVEN BY) ==="
+# ONE enumerated population: iahp_server.py (builds the dispatch table, routes every
+# request — previously omitted, which meant this "nothing consults laya" claim was never
+# actually checked over the thing that dispatches every request) + every top-level
+# server_*.py module + every server_routes/*.py module iahp_server.py's own discover_routes()
+# loads via glob. Enumerated by globbing what is actually on disk, not a literal count — a
+# literal "17" is correct today and wrong the first time a module lands, the same defect as
+# a hardcoded parts list (this is the fix for T-ABSENCE-POPULATION's half 1).
+POPULATION=$(cd "$HERE" && { printf '%s\n' iahp_server.py; ls server_*.py; ls server_routes/*.py; } | sort)
+POP_COUNT=$(wc -l <<<"$POPULATION" | tr -d ' ')
+echo "    population ($POP_COUNT files, every file the server loads): $(tr '\n' ' ' <<<"$POPULATION")"
+
+# The two declared carriers: server_decisionlog.py implements laya_suggestion, and its HTTP
+# route server_routes/decisions.py exposes it. Both are SUPPOSED to mention laya — named
+# explicitly here, not inferred from grep's own result, so excluding them is an auditable
+# decision rather than a side effect of the check.
+CARRIERS="server_decisionlog.py server_routes/decisions.py"
+CHECK_SET=$(comm -23 <(printf '%s\n' "$POPULATION") <(printf '%s\n' $CARRIERS | sort))
+CHECK_COUNT=$(wc -l <<<"$CHECK_SET" | tr -d ' ')
+
+echo
+echo "--- positive control (half 2 of the fix): prove the SAME grep still catches a mention before trusting its silence ---"
+# A mistyped pattern, a wrong directory, or a glob matching nothing would ALL report the
+# same clean green as a genuinely clean codebase — this is what tells them apart. Scratch
+# copy only; the real server_board.py is never touched.
+CONTROL_DIR="$TMP/absence-control"; mkdir -p "$CONTROL_DIR"
+SEED_COPY="$CONTROL_DIR/server_board_seeded.py"
+cp "$HERE/server_board.py" "$SEED_COPY"
+echo "# control-only probe, never a real decision: laya_suggestion" >> "$SEED_COPY"
+RED_HIT=$(grep -il "laya" "$SEED_COPY" || true)
+echo "    scratch copy with a planted laya_suggestion line: $([[ -n "$RED_HIT" ]] && echo "caught" || echo "MISSED")"
+assert "RED: a planted laya mention in a scratch copy IS caught by the same grep" "caught" "$([[ -n "$RED_HIT" ]] && echo "caught" || echo "MISSED")"
+
+sed -i.bak '/laya_suggestion/d' "$SEED_COPY"
+GREEN_HIT=$(grep -il "laya" "$SEED_COPY" || true)
+echo "    same copy with the plant removed: $([[ -z "$GREEN_HIT" ]] && echo "clean" || echo "STILL_HIT")"
+assert "GREEN: with the plant removed, the same copy goes clean under the same grep" "clean" "$([[ -z "$GREEN_HIT" ]] && echo "clean" || echo "STILL_HIT")"
+
+echo
+echo "--- the real result: the stated population minus its two declared carriers ---"
+HITS=$(cd "$HERE" && grep -il "laya" $CHECK_SET 2>/dev/null || true)
 if [[ -z "$HITS" ]]; then
-  assert "zero sibling server_*.py modules mention laya at all (so none can be gating on it)" "zero" "zero"
+  assert "zero of $CHECK_COUNT non-carrier files in the full population mention laya" "zero" "zero"
 else
-  assert "zero sibling server_*.py modules mention laya at all (so none can be gating on it)" "zero" "found in: $HITS"
+  assert "zero of $CHECK_COUNT non-carrier files in the full population mention laya" "zero" "found in: $HITS"
 fi
 
 echo
