@@ -446,6 +446,18 @@ has always carried `registry_taken_at` and that field cannot exist without it.
  "config_mtime_ns": 1759500000123456789, "registry_taken_at": 1759499000,
  "parts": ["E15.1", "E15.10", "E15.2", "E15.4", "E15.6", "E15.7"]}
 ```
+**`pid` has a second consumer as of 2026-10-03, and that changes what it is for.** It was
+documented as a field for a human reading the response; `_shared/iahp-server.sh` now reads it to
+verify **identity** — `status()` compares it against the pidfile, and `start()` compares it against
+the pid it spawned. The bug that forced this (`T-SERVER-FOREIGN-BIND`, `0111f72`): the script
+polled `/health` to decide startup succeeded without checking *whose* server answered, so a
+foreign process on the port produced a false success — and because it spawned *then* polled, the
+real process later bound the freed port and ran on as an untracked orphan. **So `pid` is now a
+contract rather than a convenience: removing it or making it optional breaks the start script's
+only means of telling its own server from someone else's.** This is the amux lesson again — a
+liveness answer must come from the subject, and "something is answering on this port" is not "my
+server started".
+
 `parts` is **derived from the loader's own output** — `sorted({rm.part for rm in modules})`, fixed
 once at startup (E15.13.a). It is deliberately not a literal: a hardcoded list would be correct
 today and wrong the first time a module is added, which would make the field a decoration rather
@@ -884,6 +896,15 @@ debugging their own code for an hour. So every one of these is a startup **refus
    `_shared/run-suites.sh`'s "EMPTY IS A REFUSAL, NOT A PASS": a server that binds a port
    having loaded no routes is the same lie as a test runner reporting green having executed
    nothing.
+8. **Every verb in `KNOWN_METHODS` has a `Handler.do_<METHOD>`** — asserted in
+   `_shared/test-server-routes.sh`, **added 2026-10-03 because rule 3 alone was the gap PUT fell
+   through.** `KNOWN_METHODS` admitted `PUT` while `Handler` had no `do_PUT`, so a `PUT` route
+   satisfied rule 3, loaded clean, and 501'd on every request — **this list's own failure mode,
+   delivered by the validator rather than around it.** Fixed by removing `PUT` (`0111f72`), but the
+   removal fixes one instance and the assertion closes the class: re-admitting a verb without its
+   handler now fails a test instead of shipping a dead endpoint. The general form, worth more than
+   the rule: **a validator that accepts from a set wider than the runtime serves fails open**, and
+   a list of refusals is itself a thing to check for completeness.
 
 ### What this was chosen over
 

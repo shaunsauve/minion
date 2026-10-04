@@ -66,14 +66,17 @@ def write_apocrypha(req, repo, relpath):
     """POST /apocrypha/<repo>/files/<relpath> — digest-gated write; the response
     carries the new digest only, never the content (see module docstring).
 
-    POST, not PUT, despite PUT being the more obvious verb for "replace this
-    resource": iahp_server.py's KNOWN_METHODS accepts PUT at route-load time
-    (§ 8's validator), but its Handler class defines do_GET/do_POST/do_PATCH/
-    do_DELETE and no do_PUT, so a PUT route loads clean and then 501s on every
-    real request — found by hitting it, not by reading the loader. That gap is
-    in iahp_server.py, outside this part's four files, so it is reported here
-    rather than patched; POST sidesteps it the same way /rescan and
-    /config/reload (also not idempotent-GET candidates) already do."""
+    POST, not PUT — and the reason has changed, so read this as history plus a
+    live constraint. Originally: KNOWN_METHODS accepted PUT at route-load time
+    while Handler defined no do_PUT, so a PUT route loaded clean and then 501'd
+    on every request. Found by hitting it here rather than by reading the
+    loader, reported as T-SERVER-PUT-DEAD, and FIXED in 0111f72 by removing PUT
+    from KNOWN_METHODS — a PUT route is now refused at startup naming the
+    method, and an assertion holds KNOWN_METHODS to Handler's do_* set.
+
+    So POST is no longer a workaround; it is the only admitted non-idempotent
+    verb, alongside /rescan and /config/reload. PUT cannot be used here unless
+    do_PUT is added in the same change that re-admits it."""
     body = req.json
     if not isinstance(body, dict) or "content" not in body or "expect_digest" not in body:
         raise ApiError("bad_request", 'body must be {"content": ..., "expect_digest": ...}')
