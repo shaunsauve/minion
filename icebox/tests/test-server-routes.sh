@@ -69,6 +69,19 @@ touch "$SCANROOT/has-claims/.git/iahp-claims/T1/meta"
 
 export IAHP_SERVER_REPO="$FIXROOT"
 
+# =============================================================================
+# KNOWN_METHODS structural guard (T-SERVER-PUT-DEAD): a method admitted by the
+# validator with no Handler.do_<METHOD> loads clean and 501s on every real
+# request -- the exact shape PUT was in. One assertion kills the whole class,
+# checked before the server even starts since it needs no running process.
+# =============================================================================
+missing_handlers="$("$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import iahp_server as S
+print(','.join(m for m in sorted(S.KNOWN_METHODS) if not hasattr(S.Handler, 'do_' + m)))
+")"
+assert "KNOWN_METHODS: every admitted method has a Handler.do_<METHOD>" "" "$missing_handlers"
+
 # -- start: EMPTY IS A REFUSAL applies to the suite itself ----------------------------
 if "$SH" start; then
   SERVER_STARTED=1
@@ -242,6 +255,38 @@ sleep 0.01
 health_status="$(curl -s -m 2 -o /dev/null -w '%{http_code}' "$BASE/health")"
 wait "$BGPID" 2>/dev/null
 assert "GET /health: answers 200 while a rescan is in flight" "200" "$health_status"
+
+# =============================================================================
+# T-SERVER-FOREIGN-BIND: a foreign process answering 200 on this port must not
+# be mistaken for the server this script launches. Stop our own server, let a
+# foreign HTTP stub (reporting a different pid) take the port, then prove
+# iahp-server.sh refuses rather than reporting false success -- the exact
+# false-success shape that was reproduced by hand before this fix landed.
+# =============================================================================
+"$SH" stop >/dev/null 2>&1 || true
+"$PY" -c "
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(b'{\"ok\": true, \"pid\": 999999999, \"foreign\": true}')
+    def log_message(self, *a): pass
+http.server.HTTPServer(('127.0.0.1', $PORT), H).serve_forever()
+" &
+FOREIGN_PID=$!
+sleep 0.3
+start_out="$("$SH" start 2>&1)"; start_rc=$?
+assert "foreign-bind: iahp-server.sh refuses rather than reporting success" "1" "$start_rc"
+assert "foreign-bind: refusal names the held port" "True" \
+  "$([[ "$start_out" == *"$PORT"* ]] && echo True || echo False)"
+kill "$FOREIGN_PID" 2>/dev/null; wait "$FOREIGN_PID" 2>/dev/null; sleep 0.2
+assert "foreign-bind: nothing was spawned while the port was foreign-held" "not running" "$("$SH" status 2>&1)"
+
+# Restore the real server so cleanup's stop (and anything added after this block) sees
+# consistent state -- SERVER_STARTED is already 1 from the suite's own bootstrap.
+"$SH" start >/dev/null
 
 echo
 echo "  ${PASSED} passed, ${FAILED} failed."

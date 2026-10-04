@@ -40,11 +40,25 @@ health_ok() {
     | grep -q '^200$'
 }
 
+# T-SERVER-FOREIGN-BIND: "something answers on this port" is not "my server answered" --
+# a foreign process bound to $PORT returns 200 on /health same as ours would. /health
+# already reports the answering process's own pid (docs/e15-server-design.md § 5), so
+# identity is a comparison against that field, never a second mechanism invented here.
+health_pid() {
+  curl -s -m 2 "http://127.0.0.1:$PORT/health" 2>/dev/null \
+    | python3 -c "import json,sys; print(json.load(sys.stdin).get('pid',''))" 2>/dev/null
+}
+
 status() {
   p="$(read_pid)"
   if pid_alive "$p" && health_ok; then
-    echo "running (pid $p, port $PORT)"
-    return 0
+    hp="$(health_pid)"
+    if [ "$hp" = "$p" ]; then
+      echo "running (pid $p, port $PORT)"
+      return 0
+    fi
+    echo "not running (port $PORT answers as pid ${hp:-unknown}, not our pid $p)"
+    return 1
   fi
   echo "not running"
   return 1
@@ -55,23 +69,52 @@ start() {
     echo "iahp-server: already running (pid $(read_pid)), port $PORT — no-op"
     return 0
   fi
-  IAHP_SERVER_REPO="$REPO_ROOT" IAHP_SERVER_PORT="$PORT" python3 - "$SERVER_PY" "$LOGFILE" <<'PY'
+  # status() failed, but something may still be answering /health -- distinguish
+  # "nothing is here" from "a foreign process already holds this port" BEFORE
+  # spawning a second process onto a port that may already be taken. Checking
+  # first (rather than spawning and sorting it out after) is what closes the race
+  # that let a foreign process's 200 read as success: spawn-then-poll can only ever
+  # learn the answer late, after the window the bug lives in.
+  if health_ok; then
+    foreign_pid="$(health_pid)"
+    our_pid="$(read_pid)"
+    echo "iahp-server: refusing to start — port $PORT is already held by pid ${foreign_pid:-unknown}, which is not this repo's server (pidfile: ${our_pid:-none}); stop that process or choose a different port" >&2
+    return 1
+  fi
+  SPAWNED_PID="$(IAHP_SERVER_REPO="$REPO_ROOT" IAHP_SERVER_PORT="$PORT" python3 - "$SERVER_PY" "$LOGFILE" <<'PY'
 import os, subprocess, sys
 server_py, logfile = sys.argv[1], sys.argv[2]
 log = open(logfile, "ab")
-subprocess.Popen([sys.executable, server_py], stdout=log, stderr=subprocess.STDOUT,
-                  start_new_session=True, env=os.environ.copy())
+p = subprocess.Popen([sys.executable, server_py], stdout=log, stderr=subprocess.STDOUT,
+                      start_new_session=True, env=os.environ.copy())
+print(p.pid)
 PY
+)"
   i=0
   while [ "$i" -lt 20 ]; do
     if health_ok; then
-      echo "iahp-server: started (pid $(read_pid)), port $PORT"
-      return 0
+      answered_pid="$(health_pid)"
+      if [ "$answered_pid" = "$SPAWNED_PID" ]; then
+        echo "iahp-server: started (pid $SPAWNED_PID), port $PORT"
+        return 0
+      fi
+      # Something answered, but not the process this script just spawned: a foreign
+      # process won the port in the window between the pre-spawn check above and now
+      # (e.g. it started concurrently). Kill the spawned process rather than leave a
+      # second, port-less instance to bind later once the foreign one happens to exit
+      # -- the exact leak this script produced the first time this was reproduced.
+      kill "$SPAWNED_PID" 2>/dev/null || true
+      echo "iahp-server: refusing to report success — port $PORT answers as pid ${answered_pid:-unknown}, not the process this script spawned (pid $SPAWNED_PID, now killed); a foreign process holds this port" >&2
+      return 1
+    fi
+    if ! pid_alive "$SPAWNED_PID"; then
+      echo "iahp-server: spawned process (pid $SPAWNED_PID) exited before /health answered — likely EADDRINUSE on port $PORT (a bind failure, not a generic startup failure); see $LOGFILE" >&2
+      return 1
     fi
     sleep 0.3
     i=$((i + 1))
   done
-  echo "iahp-server: started but /health did not answer within 6s — check $LOGFILE" >&2
+  echo "iahp-server: spawned (pid $SPAWNED_PID) but /health did not answer within 6s — check $LOGFILE" >&2
   return 1
 }
 

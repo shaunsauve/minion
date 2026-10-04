@@ -45,7 +45,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server_config as sc  # noqa: E402  (sys.path must be set first)
 import server_registry as sr  # noqa: E402
 
-KNOWN_METHODS = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"})
+# PUT excluded on purpose (T-SERVER-PUT-DEAD): admitting it here without a do_PUT on
+# Handler below let a route module declare PUT, load clean, pass validation, and 501
+# on every real request -- the loader's own refusal (§ 8) delivered through the
+# validator instead of around it. Nothing in this server needs PUT: /rescan and
+# /config/reload already express non-idempotent mutations as POST, so the fix is a
+# smaller admitted set rather than a new do_PUT. Adding PUT back requires adding
+# do_PUT to Handler in the same change, or this regresses silently.
+KNOWN_METHODS = frozenset({"GET", "POST", "PATCH", "DELETE"})
 
 
 # ---------------------------------------------------------------------------
