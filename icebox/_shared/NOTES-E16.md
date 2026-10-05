@@ -1,5 +1,13 @@
 # E16 working notes — the width arithmetic, which is the whole design constraint
 
+**SUPERSEDED, AND KEPT FOR THE MEASUREMENT.** The three-up layout this file reasons about
+was withdrawn by the user on 2026-10-04 — *"no need to show doing and backlog on the same
+screen, going right left can shift lists"* — and `columns()`/`lane_need()` went with it
+(T-KB-RETIRE-THREE-UP). One list is on screen at a time and it owns the whole width, so
+there is no allocation left to get right. What is still live below is the measurement and
+the rule it was serving: **no card id is ever cut off**, which is now `label()`'s own
+promise and is asserted over every card at every width in `kb/test-render.sh`.
+
 Measured on this repo's real backlog, 2026-10-03:
 
     longest id overall        27   T-SETUP-HOUSEKEEPER-OVERLAP  (DONE lane)
