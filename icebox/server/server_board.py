@@ -101,14 +101,10 @@ def render(repo, view="combined"):
 def set_priority(repo, cid, value):
     """An epic part's `**Priority:**` field, via `kb.act(..., 'priority', ...)`.
 
-    `kb.act()` itself does not guard this -- `kb/edit.py`'s `set_priority()`
-    will happily insert a `**Priority:**` line after whatever line it is
-    given, task or part. The guard lives in `kb.py`'s own callers (`run()`,
-    `cli()`), both checking `card.kind != 'part'` before calling act() at
-    all, so this calls the same check rather than skipping it because act()
-    itself does not enforce it -- that would be a silent corruption of a
-    task line, not a reuse of kb's behaviour. The message is copied
-    verbatim from `kb/kb.py`'s `run()` rather than reworded.
+    The kind check lives in `kb/edit.py` `set_priority()`, which raises on a
+    task line. This caller still checks first so the HTTP path returns the
+    same sentence the CLI prints. The message is copied from `kb/kb.py`'s
+    `prio` verb.
 
     Returns kb's own message string, including a `REFUSED ...` prefix on a
     stale write.

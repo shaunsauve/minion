@@ -181,11 +181,8 @@ case("priority edit", _priority_edit)
 
 def _text_edit():
     # The bold **T-ID — ...** markup IS the id parser's input (board.py's
-    # ID_BOLD) -- set_text() replaces the whole body verbatim, same as kb's
-    # own TUI prompt, so the caller must keep it to keep the card findable
-    # by id afterward. Dropping it is a realistic mistake, not a bug in
-    # set_text(), which is exactly why it is worth preserving here rather
-    # than silently losing T-ALPHA's id for the rest of this suite.
+    # ID_BOLD). set_text() refuses a body that drops that id, so this call
+    # keeps the wrapper. The refusal itself is the next case.
     msg = S.set_text(FIX, "T-ALPHA", "**T-ALPHA — retitled by the test.**")
     if msg.startswith("REFUSED"):
         bad("text edit lands", "applied", msg)
@@ -199,6 +196,22 @@ def _text_edit():
 
 
 case("text edit", _text_edit)
+
+
+def _text_drops_id():
+    msg = S.set_text(FIX, "T-ALPHA", "plain text with no wrapper")
+    if not msg.startswith("REFUSED"):
+        bad("dropping the id wrapper is refused", "a REFUSED message", msg)
+        return
+    text = open(os.path.join(FIX, "docs/TODO.md"), encoding="utf-8").read()
+    if "**T-ALPHA — retitled by the test.**" in text and "plain text with no wrapper" not in text:
+        ok("dropping the id wrapper is refused and the line is unchanged")
+    else:
+        bad("dropping the id wrapper is refused and the line is unchanged",
+            "the retitled line still present", text)
+
+
+case("text edit refuses a dropped id", _text_drops_id)
 
 
 def _removal():
@@ -291,7 +304,10 @@ print("the claim store is never written")
 
 def _claim_store_untouched():
     before = claim_store_snapshot(FIX)
-    S.set_text(FIX, "T-BETA", "T-BETA — edited without touching the claim store.")
+    msg = S.set_text(FIX, "T-BETA", "**T-BETA — edited without touching the claim store.**")
+    if msg.startswith("REFUSED"):
+        bad("a text edit lands so the claim-store check is not vacuous", "applied", msg)
+        return
     after = claim_store_snapshot(FIX)
     is_("iahp-claims is byte-for-byte unchanged by a mutation", before, after)
 
