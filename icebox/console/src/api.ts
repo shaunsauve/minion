@@ -1,0 +1,87 @@
+// The only place this page talks to the server.
+//
+// Every call returns the server's own sentence on failure rather than a thrown
+// string the page then has to invent words for: the status line is specified as
+// "the last sentence the server returned, including refusals", so a refusal that
+// arrives as an exception with a client-authored message would put words on
+// screen the server never said.
+//
+// Same origin, always. The page is served by the process it talks to, so there is
+// no base URL to configure and nothing to point at another machine.
+
+export interface Refusal {
+  ok: false
+  /** The server's error code, e.g. `stale_config`, `scan_in_progress`. */
+  code: string
+  /** The server's own detail sentence. Never rewritten here. */
+  detail: string
+  status: number
+}
+
+export interface Success<T> {
+  ok: true
+  value: T
+}
+
+export type Answer<T> = Success<T> | Refusal
+
+export interface Health {
+  ok: boolean
+  pid: number
+  started_at: number
+  uptime_s: number
+  config_mtime_ns: number
+  registry_taken_at: number | null
+  parts: string[]
+}
+
+export interface Project {
+  key: string
+  name: string
+  path: string
+  reachable: boolean
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (e) {
+    // The process is gone or never started. This is the one sentence on screen
+    // the server did not write, and it says so by naming the request instead of
+    // claiming a server answer.
+    return { ok: false, code: 'unreachable', detail: `${method} ${path} did not reach the server`, status: 0 }
+  }
+  const text = await res.text()
+  let parsed: unknown = null
+  try {
+    parsed = text.length > 0 ? JSON.parse(text) : null
+  } catch {
+    return { ok: false, code: 'bad_response', detail: `${method} ${path} answered with ${res.status} and a body that is not JSON`, status: res.status }
+  }
+  if (!res.ok) {
+    const obj = (parsed ?? {}) as { error?: string; detail?: string }
+    return {
+      ok: false,
+      code: obj.error ?? `http_${res.status}`,
+      detail: obj.detail ?? `${method} ${path} answered ${res.status}`,
+      status: res.status,
+    }
+  }
+  return { ok: true, value: parsed as T }
+}
+
+export const api = {
+  health: () => call<Health>('GET', '/health'),
+  config: () => call<Record<string, unknown>>('GET', '/config'),
+  projects: () => call<{ projects: Project[] }>('GET', '/projects'),
+  rescan: () => call<Record<string, unknown>>('POST', '/rescan'),
+  /** Any further read a domain needs. Kept generic while the domains that use it
+   *  are E15.26–E15.28's: a typed wrapper per route, written before the panel
+   *  that consumes it, is a shape guessed rather than observed. */
+  get: <T>(path: string) => call<T>('GET', path),
+}

@@ -447,7 +447,11 @@ result: the token in memory is the new preview's token; Apply stays unavailable
 
 ## What an implementation can wire today
 
-The server can serve this as one document and talk to the routes it already has. No new dependency belongs in that document.
+The server serves this as static files and talks to the routes it already has. The client is
+`@tswb/core`, resolved in the browser by an import map and compiled by `tsc`; nothing else is
+added. This replaces the earlier line that no dependency belonged in the document — that was
+written before the framework decision in `docs/EPICS.md` § E15.25 — The console shell, and a page carrying its own layout engine
+was the cost it was weighing.
 
 | Region | Live today | Drawn as unavailable |
 |---|---|---|

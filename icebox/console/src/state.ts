@@ -1,0 +1,180 @@
+import { api, type Health, type Project, type Refusal } from './api.js'
+import { ConsoleSelection } from './selection.js'
+import { DOMAINS, type Domain, type Row } from './domains.js'
+
+/** One line built only from fields the server actually sent. Returns null when the body
+ *  carried nothing to report, so the status line stays empty rather than claiming a
+ *  success nobody described. */
+function summarise(body: unknown): { text: string; kind: 'plain' } | null {
+  if (body === null || typeof body !== 'object') return null
+  const b = body as Record<string, unknown>
+  const parts: string[] = []
+  if (Array.isArray(b.roots)) parts.push(`${b.roots.length} root(s)`)
+  if (b.counted !== null && typeof b.counted === 'object') {
+    const c = b.counted as Record<string, unknown>
+    if (typeof c.repos === 'number') parts.push(`${c.repos} repo(s)`)
+    if (typeof c.checkouts === 'number') parts.push(`${c.checkouts} checkout(s)`)
+  }
+  if (Array.isArray(b.registered)) parts.push(`${b.registered.length} registered`)
+  if (typeof b.duration_ms === 'number') parts.push(`${b.duration_ms}ms`)
+  if (parts.length === 0) return null
+  return { text: `rescan: ${parts.join(', ')}`, kind: 'plain' }
+}
+
+/** live, unavailable, refused — docs/DESIGN.md § Capability of a control. The state
+ *  is written on the control, so it is a value the page carries, never a style. */
+export type Capability = 'live' | 'unavailable' | 'refused' | 'busy'
+
+type Listener = () => void
+
+/** Everything on screen is derived from this. One store rather than per-panel state
+ *  because the top bar, the nav and the domain body all answer from `parts` and the
+ *  current project, and three copies of that answer is three chances to disagree. */
+export class ConsoleState {
+  readonly selection = new ConsoleSelection()
+
+  health: Health | null = null
+  /** Why health is absent, when it is. The page says this rather than drawing a
+   *  server that is merely quiet. */
+  healthRefusal: Refusal | null = null
+  projects: Project[] = []
+  projectKey: string | null = null
+  domainId: string = DOMAINS[0].id
+  /** The last sentence the server returned, including refusals. Cleared when the
+   *  next request starts — never carried over, because a sentence from the previous
+   *  request reads as this one's answer. */
+  status: { text: string; kind: 'plain' | 'refused' } | null = null
+  rows: Row[] = []
+  rowsRefusal: Refusal | null = null
+  loadingRows = false
+  rescanning = false
+
+  private readonly listeners = new Set<Listener>()
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  changed(): void {
+    for (const l of this.listeners) l()
+  }
+
+  domain(id = this.domainId): Domain {
+    return DOMAINS.find((d) => d.id === id) ?? DOMAINS[0]
+  }
+
+  /** A domain is live when the part its routes ship in is loaded. The verdict comes
+   *  from the server's `parts`, never from the domain table. */
+  capability(d: Domain): Capability {
+    if (this.health === null) return 'unavailable'
+    return this.health.parts.includes(d.requires) ? 'live' : 'unavailable'
+  }
+
+  clearStatus(): void {
+    this.status = null
+  }
+
+  private note(answer: { ok: false } & Refusal): void {
+    this.status = { text: answer.detail, kind: 'refused' }
+  }
+
+  async loadHealth(): Promise<void> {
+    const answer = await api.health()
+    if (answer.ok) {
+      this.health = answer.value
+      this.healthRefusal = null
+    } else {
+      this.health = null
+      this.healthRefusal = answer
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async loadProjects(): Promise<void> {
+    const answer = await api.projects()
+    if (answer.ok) {
+      this.projects = answer.value.projects ?? []
+      if (this.projectKey === null) {
+        const here = this.projects.find((p) => p.reachable) ?? this.projects[0]
+        this.projectKey = here ? here.key : null
+      }
+    } else {
+      this.projects = []
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  /** The open domain's list. A domain with no `read` has a composed body instead
+   *  and holds no rows; it is not an error and it is not an empty list. */
+  async loadRows(): Promise<void> {
+    const d = this.domain()
+    this.rows = []
+    this.rowsRefusal = null
+    this.selection.set(null)
+    if (d.read === undefined || this.capability(d) !== 'live') {
+      this.changed()
+      return
+    }
+    const path = d.read.path(this.projectKey)
+    if (path === null) {
+      this.changed()
+      return
+    }
+    this.loadingRows = true
+    this.clearStatus()
+    this.changed()
+    const answer = await api.get<unknown>(path)
+    this.loadingRows = false
+    if (answer.ok) {
+      try {
+        this.rows = d.read.rows(answer.value)
+      } catch (e) {
+        // A read that answered in a shape this domain does not know is reported as
+        // itself. Drawing an empty list here would claim the server said "none".
+        this.rowsRefusal = { ok: false, code: 'unexpected_shape', detail: `${path} answered in a shape this page does not read yet`, status: 200 }
+      }
+    } else {
+      this.rowsRefusal = answer
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async openDomain(id: string): Promise<void> {
+    this.domainId = id
+    this.changed()
+    await this.loadRows()
+  }
+
+  async selectProject(key: string): Promise<void> {
+    this.projectKey = key
+    this.changed()
+    await this.loadRows()
+  }
+
+  /** Live. A second press while one is running is refused by the server with its
+   *  own 409 sentence, so the control reads "scanning" and does not send. */
+  async rescan(): Promise<void> {
+    if (this.rescanning) return
+    this.rescanning = true
+    this.clearStatus()
+    this.changed()
+    const answer = await api.rescan()
+    this.rescanning = false
+    if (answer.ok) {
+      // The status line carries what the server returned, not a word of this page's
+      // own — docs/DESIGN.md: "It never says success when the body was empty." So an
+      // empty body leaves the line empty rather than reading "rescan finished", which
+      // would be the page congratulating itself on a request whose answer it never
+      // looked at.
+      this.status = summarise(answer.value)
+      await this.loadProjects()
+    } else {
+      this.note(answer)
+      this.changed()
+    }
+  }
+}

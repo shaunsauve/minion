@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The iahp server console (docs/EPICS.md § E15.25, docs/DESIGN.md).
+
+  No bundler. `@tswb/core` is a browser ES module resolved by the import map
+  below; the Python process serves it out of console/node_modules, which npm
+  links to ../../tswb-pinned. The entry script is referenced by its PHYSICAL
+  path under /app so its own relative imports resolve without an alias per
+  file — wikinaut's server.js records what the fake-root alternative costs.
+-->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>iahp console</title>
+  <link rel="stylesheet" href="/@tswb/core/css/tokens.css">
+  <link rel="stylesheet" href="/@tswb/core/css/layout.css">
+  <link rel="stylesheet" href="/@tswb/core/css/panel-shell.css">
+  <link rel="stylesheet" href="/console/console.css">
+</head>
+<body>
+  <div id="iahp-console"></div>
+  <script type="importmap">
+  { "imports": { "@tswb/core": "/@tswb/core/index.js" } }
+  </script>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

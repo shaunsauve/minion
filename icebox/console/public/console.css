@@ -1,0 +1,373 @@
+/* The console's own tokens and shell rules.
+ *
+ * The scale is docs/DESIGN.md § Tokens, copied as custom properties so the page
+ * has exactly one spacing and colour ramp. The `--tswb-*` sheet loads first and
+ * supplies the framework's panel chrome; these are the host's semantic layer on
+ * top, and nothing here re-measures a panel (panel-shell.css owns that).
+ *
+ * Selection is weight and a mark, never a hue — a hue here reads as a lane
+ * colour, which is the one thing the board's colours have to mean.
+ */
+
+:root {
+  --c-cyan-500: #2CB5C8;
+  --c-yellow-500: #C9A227;
+  --c-green-500: #3D9A5F;
+  --c-red-500: #C4544A;
+  --c-gray-0: #14171C;
+  --c-gray-50: #1C2128;
+  --c-gray-100: #262C36;
+  --c-gray-200: #3A4250;
+  --c-gray-400: #8B95A7;
+  --c-gray-700: #C5CDD8;
+  --c-gray-900: #F2F4F7;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --font-size-sm: 12px;
+  --font-size-base: 14px;
+  --font-size-md: 16px;
+  --font-size-lg: 20px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  --surface-canvas: var(--c-gray-0);
+  --surface-panel: var(--c-gray-50);
+  --surface-raised: var(--c-gray-100);
+  --text-primary: var(--c-gray-900);
+  --text-muted: var(--c-gray-400);
+  --border-default: var(--c-gray-200);
+  --accent: var(--c-cyan-500);
+  --lane-backlog: var(--c-cyan-500);
+  --lane-doing: var(--c-yellow-500);
+  --lane-done: var(--c-green-500);
+  --status-refused: var(--c-red-500);
+  --status-live: var(--c-green-500);
+
+  --space-page: var(--space-4);
+  --space-stack: var(--space-3);
+  --space-inline: var(--space-2);
+
+  --font-body: var(--font-size-base);
+  --font-heading: var(--font-size-lg);
+  --font-meta: var(--font-size-sm);
+  --font-id: var(--font-size-base);
+
+  --interactive-hover: var(--c-gray-100);
+  --interactive-selected: var(--c-gray-200);
+  --interactive-disabled: var(--c-gray-400);
+
+  --sans: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Ids, paths, digests, pids and reap rows. An id is always the full string. */
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --topbar-h: 48px;
+  --status-h: 28px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: var(--sans);
+  font-size: var(--font-body);
+}
+
+#iahp-console {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* --- top bar ------------------------------------------------------------- */
+
+.ic-topbar {
+  flex: 0 0 var(--topbar-h);
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-page);
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--border-default);
+  /* The bar is 48 tall and stays 48. Under 800 the health readout is wider than the
+   * viewport, and wrapping it pushed half the bar out of its own region — so the bar
+   * scrolls sideways instead, which loses nothing. */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.ic-topbar > * { flex: 0 0 auto; }
+.ic-topbar .ic-switcher-current { white-space: nowrap; }
+.ic-health { white-space: nowrap; }
+
+.ic-mark {
+  font-family: var(--mono);
+  font-size: var(--font-size-md);
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.ic-topbar-spacer { flex: 1 1 auto; }
+
+.ic-switcher { position: relative; }
+
+.ic-switcher-current,
+.ic-button {
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+
+.ic-button[data-capability="unavailable"],
+.ic-button[data-capability="busy"] {
+  color: var(--interactive-disabled);
+  cursor: default;
+}
+
+.ic-button[data-capability="refused"] { border-color: var(--status-refused); }
+
+.ic-switcher-rows {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  min-width: 320px;
+  max-height: 60vh;
+  overflow-y: auto;
+  z-index: 20;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+}
+
+.ic-switcher-rows[hidden] { display: none; }
+
+.ic-switcher-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.ic-switcher-row:hover { background: var(--interactive-hover); }
+.ic-switcher-row[aria-current="true"] { background: var(--interactive-selected); font-weight: 600; }
+.ic-switcher-row .ic-path { font-family: var(--mono); font-size: var(--font-meta); color: var(--text-muted); }
+.ic-switcher-row .ic-reach { font-size: var(--font-meta); color: var(--text-muted); }
+
+.ic-health {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  font-size: var(--font-meta);
+  color: var(--text-muted);
+}
+
+.ic-health .ic-health-value { font-family: var(--mono); color: var(--text-primary); }
+.ic-health[data-state="live"] .ic-health-dot { color: var(--status-live); }
+.ic-health[data-state="down"] .ic-health-dot { color: var(--status-refused); }
+
+/* --- body: nav + the layout engine's root ------------------------------- */
+
+.ic-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.ic-nav {
+  flex: 0 0 168px;
+  width: 168px;
+  overflow-y: auto;
+  background: var(--surface-panel);
+  border-right: 1px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0;
+}
+
+.ic-nav-item {
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.ic-nav-item:hover { background: var(--interactive-hover); }
+
+/* Selection is weight and a leading mark. No hue. */
+.ic-nav-item[aria-current="true"] {
+  background: var(--interactive-selected);
+  font-weight: 600;
+  border-left-color: var(--c-gray-700);
+}
+
+.ic-nav-item .ic-nav-mark { font-family: var(--mono); color: var(--text-muted); width: 1ch; }
+.ic-nav-item[aria-current="true"] .ic-nav-mark { color: var(--text-primary); }
+.ic-nav-item[data-capability="unavailable"] { color: var(--interactive-disabled); }
+
+/* The engine's root must be a FLEX container: its own root split is `flex: 1 1 0`,
+ * so a block parent leaves it auto-height and the whole layout renders 0px tall.
+ * BaseRuntime's step 2 sets the same four properties on its layout container. */
+.ic-layout-root {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+/* --- domain panels ------------------------------------------------------ */
+
+/* The framework hands a panel a flex child with no definite height, so `height:100%`
+ * resolves to zero here — the panel has to claim its space as a flex item instead.
+ * Measured: the first build drew a correct DOM at 0px tall. */
+.ic-domain {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 0;
+  height: 100%;
+  background: var(--surface-canvas);
+}
+
+.ic-domain-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-page);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.ic-domain-head h2 { margin: 0; font-size: var(--font-heading); font-weight: 600; }
+.ic-domain-head .ic-counts { font-size: var(--font-meta); color: var(--text-muted); font-family: var(--mono); }
+
+.ic-domain-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: var(--space-page); }
+
+.ic-rows { display: flex; flex-direction: column; }
+
+.ic-row {
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  padding: var(--space-2) var(--space-2);
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.ic-row:hover { background: var(--interactive-hover); }
+.ic-row[aria-current="true"] { background: var(--interactive-selected); font-weight: 600; }
+.ic-row .ic-row-mark { font-family: var(--mono); width: 1ch; color: var(--text-muted); }
+.ic-row .ic-id { font-family: var(--mono); font-size: var(--font-id); white-space: nowrap; }
+.ic-row .ic-row-rest { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A domain whose route is missing keeps its place and names what is missing.
+ * It never looks like a control that will save. */
+.ic-unavailable {
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  color: var(--text-muted);
+  max-width: 68ch;
+}
+
+.ic-unavailable .ic-state {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: var(--font-meta);
+  color: var(--interactive-disabled);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.ic-unavailable .ic-missing { font-family: var(--mono); color: var(--text-primary); }
+
+.ic-detail { padding: var(--space-page); overflow-y: auto; flex: 1 1 auto; align-self: stretch; min-height: 0; height: 100%; }
+.ic-detail h3 { margin: 0 0 var(--space-2) 0; font-size: var(--font-size-md); }
+.ic-detail dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); }
+.ic-detail dt { color: var(--text-muted); font-size: var(--font-meta); }
+.ic-detail dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+.ic-empty { color: var(--text-muted); }
+
+/* --- status line -------------------------------------------------------- */
+
+.ic-status {
+  flex: 0 0 var(--status-h);
+  height: var(--status-h);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-page);
+  background: var(--surface-panel);
+  border-top: 1px solid var(--border-default);
+  font-size: var(--font-meta);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ic-status[data-kind="refused"] { color: var(--status-refused); }
+
+/* --- narrow: the nav is one row, the detail sits under the list ---------- */
+
+body[data-width="narrow"] .ic-body { flex-direction: column; }
+
+body[data-width="narrow"] .ic-nav {
+  flex: 0 0 auto;
+  width: auto;
+  flex-direction: row;
+  overflow-x: auto;
+  border-right: 0;
+  border-bottom: 1px solid var(--border-default);
+  padding: 0;
+}
+
+body[data-width="narrow"] .ic-nav-item {
+  border-left: 0;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+
+body[data-width="narrow"] .ic-nav-item[aria-current="true"] { border-bottom-color: var(--c-gray-700); }
+body[data-width="narrow"] .ic-nav-item .ic-nav-mark { display: none; }

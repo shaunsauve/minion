@@ -44,6 +44,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server_config as sc  # noqa: E402  (sys.path must be set first)
 import server_registry as sr  # noqa: E402
+from server_static import StaticBody  # noqa: E402
 
 # PUT excluded on purpose (T-SERVER-PUT-DEAD): admitting it here without a do_PUT on
 # Handler below let a route module declare PUT, load clean, pass validation, and 501
@@ -275,6 +276,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    def _send_static(self, status: int, body: "StaticBody"):
+        """The one non-JSON response path (E15.25). Kept beside _send_json rather than
+        inside the console route module because the dispatcher is the only place that
+        writes a response, and a second writer is how a route starts answering in a shape
+        the error mapping below never sees."""
+        self.send_response(status)
+        self.send_header("Content-Type", body.content_type)
+        self.send_header("Content-Length", str(len(body.data)))
+        # No-store, deliberately: the console is read off a developer's own machine while
+        # its build output is being rewritten, and a cached module graph showed a page
+        # that no file on disk matched.
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body.data)
+
     def _read_json_body(self):
         length = int(self.headers.get("Content-Length", 0) or 0)
         if length == 0:
@@ -320,7 +336,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001 - never let a handler bug hang the request
                 self._send_json(500, {"error": "write_failed", "detail": f"unhandled: {e!r}"})
                 return
-            self._send_json(status, resp_body)
+            if isinstance(resp_body, StaticBody):
+                self._send_static(status, resp_body)
+            else:
+                self._send_json(status, resp_body)
             return
 
         if matched_other_method:
