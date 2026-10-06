@@ -1,0 +1,466 @@
+# IAHP server console
+
+One operator, at a desktop browser on the same machine as the server. The page is how the operator watches agents and how agents register into one place. It does not keep a second copy of a board, a seat, a worktree, a reap row, or a file in apocrypha.
+
+Home is the dashboard. The other domains are Board, Sessions, Servers, Worktrees, Apocrypha, Schedule, Connectors, Laya, and Usage. An operation happens on the thing in front of you.
+
+Steering an agent means injecting into a tmux seat. When the project already has one, the operator picks it. When it has none, the operator picks the tmux name and the agent, and the server starts that seat in the project, then injects. A schedule carries its own tmux name and starts that session itself when it is not already running. The scheduler stores the prompt and does not interpret it. A prompt may name a login from the server's registry, and the fire sets that browser session up. A registered server is a recipe — how to invoke it, and from which directory — and start and stop are separate. Connectors are authenticated sessions the server holds. Agents and schedules borrow one by id. Laya has a control panel: what it is doing, its config, and whether it is off or proposing. It still never decides.
+
+The board region follows `kb`: one list at a time, all three counts always visible, no drag between lists, no id cut short, colour never the only signal.
+
+## Capability of a control
+
+Every control is in one of three states, and the state is written on the control.
+
+| State | Meaning |
+|---|---|
+| live | The server has a route, and the last answer was data. |
+| unavailable | The server has no route for this. The control stays visible and names what is missing. It does not pretend to save. |
+| refused | The server answered and declined. The control shows the server's own sentence. |
+
+A domain whose route is missing still has its place in the navigation. Hiding it would make the console look finished.
+
+## Tokens
+
+No existing palette. These exist so a later implementation has one scale. Lane colours match `kb` (`LANE_COLOUR`: backlog cyan, doing yellow, done green). Selection is weight and a mark, never a hue, so it cannot be read as a lane.
+
+```
+Primitive
+  color.cyan.500:     #2CB5C8
+  color.yellow.500:   #C9A227
+  color.green.500:    #3D9A5F
+  color.red.500:      #C4544A
+  color.gray.0:       #14171C
+  color.gray.50:      #1C2128
+  color.gray.100:     #262C36
+  color.gray.200:     #3A4250
+  color.gray.400:     #8B95A7
+  color.gray.700:     #C5CDD8
+  color.gray.900:     #F2F4F7
+  space.1: 4
+  space.2: 8
+  space.3: 12
+  space.4: 16
+  space.6: 24
+  space.8: 32
+  font.size.sm: 12
+  font.size.base: 14
+  font.size.md: 16
+  font.size.lg: 20
+  radius.sm: 4
+  radius.md: 6
+
+Semantic
+  color.surface.canvas:  color.gray.0
+  color.surface.panel:   color.gray.50
+  color.surface.raised:  color.gray.100
+  color.text.primary:    color.gray.900
+  color.text.muted:      color.gray.400
+  color.text.inverse:    color.gray.0
+  color.border.default:  color.gray.200
+  color.accent:          color.cyan.500
+  color.lane.backlog:    color.cyan.500
+  color.lane.doing:      color.yellow.500
+  color.lane.done:       color.green.500
+  color.status.refused:  color.red.500
+  color.status.live:     color.green.500
+  space.page:            space.4
+  space.stack:           space.3
+  space.inline:          space.2
+  font.body:             font.size.base
+  font.heading:          font.size.lg
+  font.meta:             font.size.sm
+  font.id:               font.size.base
+
+Interactive
+  color.interactive.hover:    color.gray.100
+  color.interactive.selected: color.gray.200
+  color.interactive.disabled: color.gray.400
+```
+
+Type is a plain sans for text and a monospace for ids, paths, digests, pids, and reap rows. An id is always the full string.
+
+## Shell
+
+```
++------------------------------------------------------------------+
+| mark   project-switcher              health          rescan      |
++--------+---------------------------------------------------------+
+| Home   |  domain heading                         counts / stamp  |
+| Board  |---------------------------------------------------------|
+| Sess.  |  list or cards (fill)     |  detail (fixed 420)         |
+| Servers|                           |                             |
+| Trees  |                           |                             |
+| Apoc.  |                           |                             |
+| Sched. |                           |                             |
+| Conn.  |                           |                             |
+| Laya   |                           |                             |
+| Usage  |                           |                             |
++--------+---------------------------------------------------------+
+| status line: last server sentence, or empty                      |
++------------------------------------------------------------------+
+```
+
+```
+layout: console
+direction: vertical
+sizing: fill
+children:
+  - region: topbar
+    sizing: fixed(48)
+    scroll: none
+  - region: body
+    direction: horizontal
+    sizing: fill
+    children:
+      - region: nav
+        sizing: fixed(168)
+        scroll: vertical
+      - region: domain
+        sizing: fill
+        direction: vertical
+        children:
+          - region: domain-head
+            sizing: hug
+          - region: domain-body
+            direction: horizontal
+            sizing: fill
+            children:
+              - region: list
+                sizing: fill
+                scroll: vertical
+              - region: detail
+                sizing: fixed(420)
+                scroll: vertical
+  - region: status
+    sizing: fixed(28)
+```
+
+Narrow width, under 800: the nav becomes a single row of the domain names under the top bar, and the detail sits under the list instead of beside it. The list keeps its rows. The detail is what scrolls.
+
+The top bar holds:
+
+- The word `iahp`, as a mark, not a logo.
+- The project switcher. Each row is the project's `name`, with `path` in `font.meta` underneath, and `reachable` as the words "here" or "unreachable". Unreachable stays in the list. The key sent to the server is the registry key, which is a filesystem path, never the display name.
+- Health, read from `GET /health`: pid, uptime, and the loaded `parts`. A missing part is how a domain knows it is unavailable.
+- Rescan. Live. While a rescan is running the control reads "scanning" and a second press is refused with the server's 409 sentence.
+
+The status line is the last sentence the server returned, including refusals. It clears when the next request starts. It never says success when the body was empty.
+
+When `scanRoots` and `managed` are both empty and the project list is empty, Board, Sessions, Worktrees, Apocrypha, and Schedule show the setup region. Servers still lists daemons registered by skills, because those do not need a project.
+
+## Setup
+
+```
+layout: setup
+direction: vertical
+sizing: fill
+children:
+  - region: explanation
+    sizing: hug
+  - region: roots
+    sizing: hug
+  - region: save
+    sizing: hug
+```
+
+Copy, in `font.body`: "This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan."
+
+The roots field is a list of directory strings. Save is `PATCH /config` with the digest from the last `GET /config`. A stale digest comes back as `stale_config`; the page re-reads config and asks again, and does not merge. After a successful save it runs rescan.
+
+`managed` is a second list on the same region, labelled "Managed, even if a scan would miss them." Sessions only lists seats whose cwd is inside this list, so an empty managed list is named on the Sessions screen as the reason the list is empty.
+
+## Board
+
+Domain head: the three counts (backlog, doing, done), the view control (todos, epics, combined), and "list 1 of 3" with a control to move to the next list. The list on screen is one of backlog, doing, done. The other two counts stay in the head.
+
+A card row, in this order, and the id is never elided:
+
+1. Held mark `@` plus the holder's name, or nothing.
+2. Priority badge. A task's badge is its rank, a bare number. An epic part's badge is `P` plus its priority field. Empty badge means the server sent an empty badge.
+3. The full id.
+4. As much of the title as the row has left.
+
+The selected row uses `color.interactive.selected` and a leading mark. Lane colour is a bar at the start of the row and the count in the head, and the lane name is also text.
+
+The detail shows the whole card text, the file and line, the rank or priority, the holder and since, and the lane name. Actions, each live today:
+
+- Move up, move down. For a task this changes rank. The detail then shows the new badge the server returned.
+- Set an epic part's priority. Refused on a task, with the server's sentence.
+- Edit the card's line.
+- Mark complete.
+- Delete, after a confirm that names the id.
+
+A refused write stays on the card and shows the server's `REFUSED` sentence. The page re-reads the board. It does not keep the typed value as if it had landed.
+
+There is no gesture that moves a card from one list to another. A card is in doing because something claimed it.
+
+## Home
+
+The dashboard. One card per registered project that is reachable. The card shows the project name and path, then three counts: seats whose cwd is inside that project, worktrees on that repo, and daemons that project registered. A count of zero is the digit `0`, not a hidden row.
+
+Under the counts, the card names up to three seats and up to three worktrees, each with its full name. The rest is a count, and choosing the card opens that project with the matching domain. Seats open Sessions. Worktrees open Worktrees. Daemons open Servers filtered to that project.
+
+A strip above the cards lists daemons a skill registered, because those have no project card. The same strip is absent when no skill has registered one.
+
+Unreachable projects sit below the cards, name and path only, with the word "unreachable". They are not dropped.
+
+```
+layout: home
+direction: vertical
+sizing: fill
+children:
+  - region: library-daemons
+    sizing: hug
+  - region: cards
+    direction: vertical
+    sizing: fill
+    scroll: vertical
+```
+
+## Sessions
+
+List rows: session name, cwd, created. A dead pane inside it is the word "dead" on that pane, from the server's `dead` field.
+
+Detail: each pane's pid, cwd, and whether it is active. Liveness is a separate read and the detail says when it was read. It is not stored.
+
+The primary action is Inject. It sends text, or a prompt, into the selected seat, and the detail shows the ledger line the server recorded: who sent it, and that it waited for a turn boundary. With seats listed, Inject requires one to be selected and uses that seat. With no seat in the project, Inject asks for a tmux name and which agent, starts that session with its cwd at the project, and then sends.
+
+Rename and terminate stay on the detail. Terminate confirms, names the session, and says a session may hold uncommitted work. A separate Start remains for an empty seat the operator wants before any prompt.
+
+An empty list while `managed` is empty says so, and points at setup. An empty list while `managed` has entries says "no seat is inside this project" and offers Inject, which is what starts one.
+
+## Servers
+
+A row is one registered daemon. Registration is the recipe, and the row exists while the process is stopped. It shows its id, where it was registered (the skill name, or the project name), the port if one has been assigned, the state, and the first token of its command. States are `stopped`, `starting`, `running`, `restarting`, and `exited`. An exited row also shows the exit code. A daemon that has never been started has no port.
+
+The detail shows the full argv, the working directory, the watch paths, the port, and why it last restarted or exited. Under that, the last lines of its combined stdout and stderr, in monospace. Actions:
+
+- Start, stop, and restart. Each is live once the supervisor exists.
+- Open `http://127.0.0.1:<port>` in the browser. Shown only when the state is `running`.
+
+The port is the one the server allocated. A restart keeps that port. The row never shows a port the process picked for itself.
+
+Registration is a file, not code the server imports. A skill registers by shipping `daemon.json` beside its `SKILL.md`. A managed project registers by shipping the same file at its root. The server re-reads those files on rescan. The file is an argv and a watch list:
+
+```
+{
+  "daemons": [
+    {
+      "id": "web",
+      "command": ["npm", "run", "dev", "--", "--port", "{port}", "--host", "127.0.0.1"],
+      "cwd": ".",
+      "watch": ["src", "index.html"],
+      "ready": { "path": "/" }
+    }
+  ]
+}
+```
+
+`command` is an argument list. `{port}` in any argument is replaced with the allocated port. The process also receives `PORT` and `IAHP_PORT`. `cwd` is relative to the skill or project directory. There is no shell string, so a Vite project, a Python module, and a Cargo binary each pass the argv their own runner already accepts.
+
+The server allocates the lowest free port in `4300`–`4399`, on `127.0.0.1` only, and never its own port. The assignment is remembered in the server's local config, keyed by source path plus `id`, and reused after the iahp server itself restarts. The process is started in its own session. Stop and restart send `SIGTERM` to that session, then start again on the same port.
+
+Watching is the server polling the mtimes of the declared paths. A change debounces briefly, then restarts, and the detail says which path changed. Directories named `node_modules`, `.git`, `dist`, and `__pycache__` are skipped even when a watch path contains them. A crash does not restart by itself. The row stays `exited` with the code, and Restart is the operator's control.
+
+The file is only the recipe: how to invoke it, the working directory, what to watch, and how to tell it is ready. Finding it lists the daemon as `stopped` and starts nothing. Start runs that argv with that cwd. Stop ends the process and leaves the recipe in place. The supervisor remembers which ones the operator started, and after the iahp server itself restarts it brings those back and leaves the others stopped.
+
+Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet. The list is empty rather than invented.
+
+## Worktrees
+
+Opening the domain runs `POST /reap/<repo>/preview` for the selected project. The list is the server's `rows`, in the order returned. A row shows branch, verdict, code, and reason. A row also listed in `needing_adjudication` carries the word "adjudicate" as text, not only a colour.
+
+The detail shows the same five fields in full, plus the raw preview behind a disclosure labelled "the reaper's own output". The raw text is monospace and unwrapped. The page does not recompute a verdict from it.
+
+Actions:
+
+- Refresh preview. Live. Replaces the rows and the token.
+- Apply. Unavailable. The label reads "The server checks the token and then refuses to delete." The control does not send the token.
+
+The token is kept only so a later apply can send the one this preview issued. It is not shown as a thing to copy.
+
+## Apocrypha
+
+List: filenames from `GET /apocrypha/<repo>/files`. Names only. The list does not preview contents.
+
+Detail: the file body and its digest, from the read route. The digest is monospace and full.
+
+Save sends the body and `expect_digest` of the digest currently shown. On `stale_apocrypha` the detail keeps the operator's text in the editor, shows the server's sentence, and offers "load what is on disk", which replaces the editor with a fresh read. It does not write again by itself.
+
+The list is grouped by project. A file's row shows its name and the first heading in the file, so the operator can see what knowledge is there before opening it. The heading is read from the file the server already returns. The page does not build a second index.
+
+A project with no `apocrypha_key` says "this project has no apocrypha key" and the list is empty.
+
+## Schedule
+
+The scheduler is dumb. A row is one schedule: a project, a tmux name, a time, a payload that is either a prompt or keys, and, when the payload is a prompt, an optional login from Connectors. The row shows the project name, the tmux name, the time, which of the two payloads it is, the login's label when one is set, and the last result (`fired`, `started`, `connector expired`, or `never`). `started` means the named tmux was not running and the fire created it before sending. The prompt is shown as text. The server does not interpret it. A manifest of watched items stays in the project that owns the prompt.
+
+The detail edits those fields. Save writes the definition into the target project, and the definition names no path on this machine. The prompt is a text area. The login is a choice from the registry, empty when the fire needs none. Keys still name the tmux session. They do not name a login. The agent to launch is chosen for the case where the tmux is absent.
+
+A fire looks for that tmux name. If the session is running, the server attaches and injects. If it is not, the server starts a session with that name, cwd at the project, and the agent the schedule names, then injects. Nobody is there to pick, so this start is automatic. When the row names a login and that login is `ready`, the seat is given that browser session before the prompt is injected. When the named login is expired or unknown, the result is `connector expired` and nothing is sent, and no session is started. The fire does not use the operator's own live browser.
+
+Until a schedule route exists, the nav entry is present and the body says the server does not store or fire schedules yet. The list is empty rather than filled with an example.
+
+## Connectors
+
+The server is the registry of authenticated sessions. A row is one login: platform, a label the operator chose (`work`, `personal`), and state (`ready`, `expired`, `unknown`). A platform may appear on several rows. Two Facebook accounts are two rows. An API account uses the same row.
+
+The detail shows the label, the platform, when the login was last accepted, and which schedules and agents last asked for it. The secret and the browser profile are not on the page and not in a project file. Establish and replace are the operator's actions, done once, at the browser. An agent does not get a control here. Agents and schedules ask the server for an id. They do not register their own copy, and a prompt does not carry the password.
+
+An empty list says no connector is established.
+
+## Laya
+
+The control panel for laya. Three regions, top to bottom: what it is doing, its config, and its operational behavior.
+
+```
+layout: laya
+direction: vertical
+sizing: fill
+scroll: vertical
+children:
+  - region: activity
+    sizing: hug
+  - region: config
+    sizing: hug
+  - region: behavior
+    sizing: hug
+```
+
+Activity names the state: `not configured`, `stopped`, `idle`, or `consulting`. Under that, the last consultation: when, the decision type, the option count, the confidence, the suggestion, and the human or skill that actually decided. The corpus count against 8,000 sits here, and so do the held-out figures the project already recorded (guardrails 0.762, routing 0.659, moderation 0.530). A consultation whose option count is above the ceiling is marked "outside the measured range" and was not sent to laya.
+
+Config is how the server reaches laya and what it will ask. The fields are the daemon id or the localhost endpoint, the corpus path, the option-count ceiling (starting at 20), and the minimum confidence a suggestion must have before the rest of the console shows it. Save is the same digest-gated write as the other server config, and it lands in the machine-local file. A laya that has never been configured shows the fields empty and the state `not configured`.
+
+Behavior is two choices, `off` and `propose`, plus the decision types propose applies to. `off` is the default. Decisions are still recorded. Laya is not consulted. `propose` attaches a suggestion and a confidence on the ticked types, and a person or a skill still makes the choice. A third control, `decide`, is drawn locked, with the reason "laya does not decide." Terminate, reap, and delete are listed under it and locked the same way. Turning behavior to `propose` does not train a model and does not let laya reorder a board on its own.
+
+## Usage
+
+One row per platform the server has a name for: Claude, Grok, Codex, Gemini, and any connector platform that has reported a figure. Each row has two numbers, labelled by where they came from.
+
+- Counted here: sends, scheduled fires, and dashboard reads the server itself performed for that platform.
+- Reported: a quota or a usage figure a connector returned. Absent when no connector reported one.
+
+The page does not estimate money and does not scrape a platform that has no connector. A zero that was counted is `0`. A figure nobody reported is the word "unreported".
+
+## Components
+
+```
+component: project-switcher
+role: input
+states: [default, open, empty, unreachable-selected]
+slots:
+  - name: current
+    content: text
+  - name: rows
+    content: component
+interactions:
+  - trigger: click
+    effect: open the list of registry entries
+  - trigger: click a row
+    effect: that project becomes current, and the open domain re-reads
+
+component: capability-button
+role: interactive
+states: [live, unavailable, refused, busy]
+slots:
+  - name: label
+    content: text
+  - name: reason
+    content: text
+interactions:
+  - trigger: click
+    effect: live runs the action; unavailable and refused do nothing and keep their reason visible
+
+component: card-row
+role: display
+states: [default, selected, held]
+slots:
+  - name: held
+    content: text
+  - name: badge
+    content: text
+  - name: id
+    content: text
+  - name: title
+    content: text
+  - name: lane-mark
+    content: icon
+
+component: confirm
+role: feedback
+states: [closed, open]
+slots:
+  - name: subject
+    content: text
+  - name: consequence
+    content: text
+interactions:
+  - trigger: click confirm
+    effect: the action runs
+  - trigger: click cancel
+    effect: nothing changes and the status line says "cancelled"
+
+component: digest-editor
+role: input
+states: [clean, dirty, conflict]
+slots:
+  - name: body
+    content: text
+  - name: digest
+    content: text
+interactions:
+  - trigger: click save
+    effect: write with the digest on screen
+  - trigger: click load what is on disk
+    effect: replace the editor from a fresh read
+```
+
+## Interactions
+
+```
+interaction: select-project
+trigger: choose a row in the project switcher
+feedback: the top bar shows the new name immediately
+result: the open domain discards its list and detail and reads again for that project
+
+interaction: shift-board-list
+trigger: the next-list control, or the left and right arrow while the board list is focused
+feedback: the head updates "list n of 3" and the lane colour
+result: the other list is shown; the selected card is the first card of that list, or none if it is empty
+
+interaction: rescan
+trigger: the rescan control
+feedback: the control reads "scanning" and ignores a second press
+result: the project switcher re-reads; a 409 shows the server's sentence and leaves the old list up
+
+interaction: stale-write
+trigger: a board edit or a config save whose digest no longer matches
+feedback: the status line shows the server's refusal
+result: the page re-reads; the operator's unsent board text is discarded because the board's source is the file, and the operator's unsent config is kept only inside the setup fields until they save again
+
+interaction: reap-refresh
+trigger: opening Worktrees, or Refresh
+feedback: the list shows the previous rows until the new preview arrives, then replaces them
+result: the token in memory is the new preview's token; Apply stays unavailable
+```
+
+## What an implementation can wire today
+
+The server can serve this as one document and talk to the routes it already has. No new dependency belongs in that document.
+
+| Region | Live today | Drawn as unavailable |
+|---|---|---|
+| Setup, health, rescan, project list | config, health, rescan, projects | — |
+| Board, including its edits | the board routes | moving a card between lists, which has no route and must not gain a gesture |
+| Home | project list, session list, reap preview, daemon list once each exists | the combined card, until those reads are joined |
+| Sessions list, liveness, start, rename, terminate | the session routes | inject, until the send route is attached |
+| Servers | — | the whole domain, until a supervisor route exists |
+| Worktrees preview | the preview route | apply, until E15.15 lands |
+| Apocrypha list, read, save | the apocrypha routes | — |
+| Schedule | — | the whole domain; a fire also needs inject |
+| Connectors | — | the whole domain |
+| Laya | decision list, and the refusal when `decided_by` is laya | the panel's activity, config, and behavior, until a laya config route exists |
+| Usage | — | the whole domain |
+
+The page reads `parts` on `/health` at load. A part that is absent marks its domain unavailable even if this table expected it live.
