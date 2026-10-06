@@ -101,10 +101,11 @@ assert "GET /health: ok=true" "True" "$(echo "$health" | jget '["ok"]')"
 PID1="$(echo "$health" | jget '["pid"]')"
 # E15.13.a: /health must report every part the loader actually discovered — not a
 # literal — against the REAL server_routes/ directory (IAHP_SERVER_ROUTES unset above),
-# so this is six parts if and only if all six route modules actually loaded.
+# so the reported set includes E15.19 once that module has loaded. config.py and
+# projects.py share the part name E15.1, and /health reports the set, not the files.
 parts="$(echo "$health" | "$PY" -c "import json,sys; print(sorted(json.load(sys.stdin)['parts']))")"
-assert "GET /health: parts lists all six loaded parts, not just E15.1" \
-  "['E15.1', 'E15.10', 'E15.2', 'E15.4', 'E15.6', 'E15.7']" "$parts"
+assert "GET /health: parts lists all seven loaded parts, not just E15.1" \
+  "['E15.1', 'E15.10', 'E15.19', 'E15.2', 'E15.4', 'E15.6', 'E15.7']" "$parts"
 
 # =============================================================================
 # /config + PATCH /config (digest gate)

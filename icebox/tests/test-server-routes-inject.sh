@@ -1,0 +1,468 @@
+#!/usr/bin/env bash
+# test-server-routes-inject — E15.19. A real server process, driven over HTTP, against
+# tmux seats this suite creates and reaps. Delivery goes through POST /inject, which
+# calls server_send.send_text (dry_run false). The suite does not send by calling
+# server_send itself, and it does not type the payload with tmux send-keys.
+#
+# SAFETY: every session this suite mutates matches $TESTPAT. real_sessions() excludes
+# that pattern on both sides of the before/after compare, by name, not by count.
+# A sweep keyed on this run's pid would leave an earlier run's fixture looking like
+# a real seat (test-server-routes-sessions.sh). Membership in $TESTPAT is the proof.
+#
+# The Claude seat is `claude` with --strict-mcp-config and --permission-mode plan.
+# A default `claude` on this machine puts `uv` in the pane's foreground process
+# group (user MCP servers). boundary_state treats that as busy and never reports a
+# boundary, so the REPL half would be the give-up. The binary is still claude, and
+# the recorded reason has to be the one send_text writes. If claude cannot start,
+# the suite writes the launcher's own error to $E1519_SCRATCH/e15-19-repl.txt when
+# that directory is set, and exits nonzero. A bash delivery is not that proof.
+#
+# EMPTY IS A REFUSAL: a server that will not start fails the suite.
+# Usage: test-server-routes-inject.sh [suite|launch]
+set -uo pipefail
+
+MODE="${1:-suite}"
+if [[ "$MODE" != "suite" && "$MODE" != "launch" ]]; then
+  echo "test-server-routes-inject: mode must be suite or launch, got $MODE" >&2
+  exit 1
+fi
+
+TESTPAT='e1519test-|e1519probe-'
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="${PYTHON_UNDER_TEST:-python3}"
+export PYTHONPATH="$HERE"
+SH="$HERE/iahp-server.sh"
+PORT=$(( 61000 + (($$ + 2250) % 4500) ))
+if (( PORT < 61000 || PORT > 65499 )); then
+  echo "test-server-routes-inject: PORT=$PORT is outside 61000-65499 — refusing" >&2
+  echo "  0 passed, 1 failed."
+  exit 1
+fi
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-routes-inject.XXXXXX")"
+FAILED=0
+PASSED=0
+SERVER_STARTED=0
+PREFIX="e1519test-$$"
+SCRATCH="${E1519_SCRATCH:-}"
+
+export IAHP_SERVER_PORT="$PORT"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
+kill_fixtures() {
+  local n
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT" || true)
+}
+
+cleanup() {
+  if [[ "$SERVER_STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
+  kill_fixtures
+  rm -rf "$ROOT"
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+
+assert() {
+  if [[ "$2" == "$3" ]]; then PASSED=$((PASSED+1)); printf '  ok    %s\n' "$1"
+  else FAILED=$((FAILED+1)); printf '  FAIL  %s — expected %s, got %s\n' "$1" "$2" "$3"; fi
+}
+
+jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }
+
+real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$TESTPAT" | sort; }
+
+git_repo() {
+  local dir="$1"
+  mkdir -p "$dir"
+  git init -q -b main "$dir"
+  git -C "$dir" config user.email t@t
+  git -C "$dir" config user.name t
+  echo seed > "$dir/f.txt"
+  git -C "$dir" add -A
+  git -C "$dir" commit -qm init
+}
+
+# A reader whose stdout is the pane (so capture-pane shows the payload) and whose
+# transcript records the arrival epoch from the seat itself.
+write_reader() {
+  local path="$1" transcript="$2"
+  cat > "$path" <<EOF
+#!/bin/bash
+T=$(printf '%q' "$transcript")
+while IFS= read -r line; do
+  printf 'arrived\t%s\t%s\n' "\$(date +%s.%N)" "\$line" >> "\$T"
+  printf '%s\n' "\$line"
+done
+EOF
+  chmod +x "$path"
+}
+
+post_inject() {
+  local project="$1" session="$2" text="$3" agent="${4:-}"
+  local body
+  body="$("$PY" -c 'import json,sys
+d={"project":sys.argv[1],"session":sys.argv[2],"text":sys.argv[3]}
+if sys.argv[4]:
+    d["agent"]=sys.argv[4]
+print(json.dumps(d))' "$project" "$session" "$text" "$agent")"
+  curl -s -m 45 -w '\n%{http_code}' -X POST "$BASE/inject" \
+    -H 'Content-Type: application/json' -d "$body"
+}
+
+split_resp() {
+  RESP_STATUS="$(echo "$1" | tail -1)"
+  RESP_BODY="$(echo "$1" | sed '$d')"
+}
+
+pane_has() {
+  tmux capture-pane -p -S - -t "$1" 2>/dev/null | grep -F -q -- "$2"
+}
+
+repl_fail() {
+  local why="$1"
+  local dest="${SCRATCH:-$ROOT}/e15-19-repl.txt"
+  {
+    echo "$why"
+    echo "--- tmux ---"
+    cat "$ROOT/claude-tmux.err" 2>/dev/null || true
+    echo "--- pane ---"
+    tmux capture-pane -p -S - -t "$CLAUDE_SESS" 2>&1 || true
+    echo "--- ps ---"
+    local tty
+    tty="$(tmux display-message -p -t "$CLAUDE_SESS" '#{pane_tty}' 2>/dev/null || true)"
+    if [[ -n "$tty" ]]; then
+      ps -t "${tty#/dev/}" -o stat=,comm=,args= 2>&1 || true
+    fi
+  } > "$dest"
+  echo "test-server-routes-inject: claude REPL proof stopped — $why" >&2
+  echo "  wrote $dest"
+  echo "  ${PASSED} passed, ${FAILED} failed."
+  exit 1
+}
+
+# -- fixtures -----------------------------------------------------------------
+FIXROOT="$ROOT/fixroot"
+git_repo "$FIXROOT"
+PROJECT_UP="$ROOT/project-up"
+PROJECT_NONE="$ROOT/project-none"
+PROJECT_EMPTY="$ROOT/project-empty"
+git_repo "$PROJECT_UP"
+git_repo "$PROJECT_NONE"
+git_repo "$PROJECT_EMPTY"
+
+"$PY" -c 'import json,sys; json.dump({"server":{"port":int(sys.argv[1]),"staleAfterSeconds":3600,"managed":[sys.argv[2],sys.argv[3],sys.argv[4]]},"landing":{"branch":"main","durable":["main"]}}, open(sys.argv[5],"w"))' \
+  "$PORT" "$PROJECT_UP" "$PROJECT_NONE" "$PROJECT_EMPTY" "$FIXROOT/.agents.json"
+
+export IAHP_SERVER_REPO="$FIXROOT"
+BASE="http://127.0.0.1:$PORT"
+
+real_before="$(real_sessions)"
+if "$SH" start; then
+  SERVER_STARTED=1
+else
+  echo "test-server-routes-inject: the server would not start — refusing to report any pass" >&2
+  echo "  0 passed, 1 failed."
+  exit 1
+fi
+
+HEALTH="$(curl -s -m 5 "$BASE/health")"
+SERVER_PID="$(echo "$HEALTH" | jget '["pid"]')"
+assert "GET /health names a pid" "True" "$([[ "$SERVER_PID" =~ ^[0-9]+$ ]] && echo True || echo False)"
+
+# =============================================================================
+# launch: one inject into a fresh already-up seat. The body must name the sender
+# and the session, and the pane must contain the text.
+# =============================================================================
+if [[ "$MODE" == "launch" ]]; then
+  LAUNCH_SESS="${PREFIX}-launch"
+  LAUNCH_TR="$ROOT/launch.txt"
+  : > "$LAUNCH_TR"
+  write_reader "$ROOT/launch-reader.sh" "$LAUNCH_TR"
+  tmux new-session -d -s "$LAUNCH_SESS" -c "$PROJECT_UP" "bash $ROOT/launch-reader.sh" 2>"$ROOT/launch-tmux.err"
+  sleep 0.5
+  TEXT="E1519-LAUNCH-${PREFIX}"
+  split_resp "$(post_inject "$PROJECT_UP" "$LAUNCH_SESS" "$TEXT")"
+  echo "$RESP_BODY"
+  assert "launch: HTTP 200" "200" "$RESP_STATUS"
+  assert "launch: body names the session" "$LAUNCH_SESS" "$(echo "$RESP_BODY" | jget '["session"]')"
+  assert "launch: delivered" "True" "$(echo "$RESP_BODY" | jget '["delivered"]')"
+  SENDER_PID="$(echo "$RESP_BODY" | jget '["sender"]["pid"]')"
+  assert "launch: body names the sender pid" "$SERVER_PID" "$SENDER_PID"
+  if pane_has "$LAUNCH_SESS" "$TEXT"; then
+    assert "launch: pane contains the sent text" "yes" "yes"
+  else
+    assert "launch: pane contains the sent text" "yes" "no"
+  fi
+  real_after="$(real_sessions)"
+  assert "launch: real tmux sessions unchanged" "$real_before" "$real_after"
+  echo "  ${PASSED} passed, ${FAILED} failed."
+  [[ "$FAILED" -eq 0 ]]
+  exit $?
+fi
+
+# =============================================================================
+# 1. Key sequence into a seat that was already running. Ledger row first.
+# =============================================================================
+KEYS_SESS="${PREFIX}-keys"
+KEYS_TR="$ROOT/keys.txt"
+: > "$KEYS_TR"
+write_reader "$ROOT/keys-reader.sh" "$KEYS_TR"
+tmux new-session -d -s "$KEYS_SESS" -c "$PROJECT_UP" "bash $ROOT/keys-reader.sh" 2>"$ROOT/keys-tmux.err"
+sleep 0.5
+KEYS_TEXT="C-c"
+split_resp "$(post_inject "$PROJECT_UP" "$KEYS_SESS" "$KEYS_TEXT")"
+assert "keys: HTTP 200" "200" "$RESP_STATUS"
+assert "keys: delivered" "True" "$(echo "$RESP_BODY" | jget '["delivered"]')"
+assert "keys: session is the one selected" "$KEYS_SESS" "$(echo "$RESP_BODY" | jget '["session"]')"
+assert "keys: this seat was already up" "False" "$(echo "$RESP_BODY" | jget '["started"]')"
+assert "keys: sender pid is the server" "$SERVER_PID" "$(echo "$RESP_BODY" | jget '["sender"]["pid"]')"
+assert "keys: sender user is non-empty" "True" \
+  "$(echo "$RESP_BODY" | "$PY" -c 'import json,sys; s=json.load(sys.stdin)["sender"]; print("True" if s.get("user") and s.get("argv0") and s.get("host") else "False")')"
+KEYS_ROW="$(echo "$RESP_BODY" | jget '["row_id"]')"
+if pane_has "$KEYS_SESS" "$KEYS_TEXT"; then
+  assert "keys: pane contains the key sequence" "yes" "yes"
+else
+  assert "keys: pane contains the key sequence" "yes" "no"
+fi
+ORDER="$("$PY" - "$PROJECT_UP" "$KEYS_ROW" "$KEYS_TR" "$KEYS_TEXT" <<'PY'
+import json, sys
+import server_sendlog as SL
+repo, row_id, transcript, text = sys.argv[1:]
+raw = open(SL.ledger_path(repo), encoding="utf-8").read().splitlines()
+intended = settle = None
+for i, line in enumerate(raw):
+    obj = json.loads(line)
+    if obj.get("row_id") == row_id and obj.get("outcome") == "intended":
+        intended = i
+    if obj.get("settlement_for") == row_id:
+        settle = i
+rows = [r for r in SL.read_rows(repo) if r.get("row_id") == row_id]
+arrived = None
+for line in open(transcript, encoding="utf-8"):
+    parts = line.rstrip("\n").split("\t")
+    if parts and parts[0] == "arrived" and text in line:
+        arrived = float(parts[1])
+row = rows[0] if rows else {}
+ok = (
+    intended is not None and settle is not None and intended < settle
+    and arrived is not None and arrived > float(row.get("at", 0))
+    and row.get("outcome") == "delivered"
+    and row.get("sender", {}).get("pid")
+)
+print("yes" if ok else f"no intended={intended} settle={settle} arrived={arrived} at={row.get('at')} outcome={row.get('outcome')}")
+PY
+)"
+assert "keys: ledger row is before the keystrokes and names the sender" "yes" "$ORDER"
+
+# =============================================================================
+# 2. Prompt into a seat whose foreground is claude. Boundary rests on pane
+#    stability. Setup keystrokes (trust the fresh folder) are not the payload.
+# =============================================================================
+CLAUDE_SESS="${PREFIX}-claude"
+: > "$ROOT/claude-tmux.err"
+if ! command -v claude >/dev/null 2>&1; then
+  FAILED=$((FAILED+1))
+  repl_fail "claude is not on PATH"
+fi
+if ! tmux new-session -d -s "$CLAUDE_SESS" -c "$PROJECT_UP" -- claude --strict-mcp-config --permission-mode plan \
+     2>"$ROOT/claude-tmux.err"; then
+  FAILED=$((FAILED+1))
+  repl_fail "tmux new-session for claude exited nonzero: $(cat "$ROOT/claude-tmux.err")"
+fi
+
+ready=""
+trusted=0
+for _ in $(seq 1 25); do
+  pane="$(tmux capture-pane -p -t "$CLAUDE_SESS" 2>/dev/null || true)"
+  if [[ "$trusted" == 0 ]] && printf '%s' "$pane" | grep -q "Yes, I trust"; then
+    tmux send-keys -t "$CLAUDE_SESS" Down
+    sleep 0.2
+    tmux send-keys -t "$CLAUDE_SESS" Enter
+    trusted=1
+    sleep 0.6
+    continue
+  fi
+  if printf '%s' "$pane" | grep -q "❯"; then
+    ready="yes"
+    break
+  fi
+  if ! tmux has-session -t "$CLAUDE_SESS" 2>/dev/null; then
+    break
+  fi
+  sleep 0.4
+done
+if [[ "$ready" != "yes" ]]; then
+  FAILED=$((FAILED+1))
+  repl_fail "claude did not reach a composer; launcher output follows"
+fi
+
+tty="$(tmux display-message -p -t "$CLAUDE_SESS" '#{pane_tty}' 2>/dev/null || true)"
+fg_comms="$(ps -t "${tty#/dev/}" -o stat=,comm= 2>/dev/null | awk '/\+/{print $2}' | xargs)"
+if [[ "$fg_comms" != "claude" ]]; then
+  FAILED=$((FAILED+1))
+  repl_fail "claude is up but the foreground process group is '$fg_comms', so a turn boundary cannot be told"
+fi
+
+PROMPT_TEXT="E1519-PROMPT-${PREFIX}"
+split_resp "$(post_inject "$PROJECT_UP" "$CLAUDE_SESS" "$PROMPT_TEXT")"
+assert "prompt: HTTP 200" "200" "$RESP_STATUS"
+assert "prompt: delivered" "True" "$(echo "$RESP_BODY" | jget '["delivered"]' 2>/dev/null || echo missing)"
+PROMPT_REASON="$(echo "$RESP_BODY" | jget '["reason"]' 2>/dev/null || echo missing)"
+assert "prompt: boundary rested on pane stability" "True" \
+  "$([[ "$PROMPT_REASON" == *"resting on pane stability alone"* && "$PROMPT_REASON" == *"claude"* ]] && echo True || echo False)"
+assert "prompt: session is the one selected" "$CLAUDE_SESS" "$(echo "$RESP_BODY" | jget '["session"]')"
+assert "prompt: sender pid is the server" "$SERVER_PID" "$(echo "$RESP_BODY" | jget '["sender"]["pid"]')"
+PROMPT_ROW="$(echo "$RESP_BODY" | jget '["row_id"]')"
+if pane_has "$CLAUDE_SESS" "$PROMPT_TEXT"; then
+  assert "prompt: pane contains the prompt" "yes" "yes"
+else
+  FAILED=$((FAILED+1))
+  printf '  FAIL  prompt: pane contains the prompt\n'
+  repl_fail "delivered response did not leave the prompt in the pane (reason=$PROMPT_REASON)"
+fi
+
+# =============================================================================
+# 3. A project with no seat: start the selected name and agent, then the payload.
+# =============================================================================
+NAMED_SESS="${PREFIX}-named"
+NAMED_TR="$ROOT/named.txt"
+: > "$NAMED_TR"
+write_reader "$PROJECT_NONE/agent.sh" "$NAMED_TR"
+NAMED_TEXT="E1519-NAMED-${PREFIX}"
+split_resp "$(post_inject "$PROJECT_NONE" "$NAMED_SESS" "$NAMED_TEXT" "$PROJECT_NONE/agent.sh")"
+assert "named: HTTP 200" "200" "$RESP_STATUS"
+assert "named: delivered" "True" "$(echo "$RESP_BODY" | jget '["delivered"]')"
+assert "named: started" "True" "$(echo "$RESP_BODY" | jget '["started"]')"
+assert "named: session name is the selection" "$NAMED_SESS" "$(echo "$RESP_BODY" | jget '["session"]')"
+assert "named: sender pid is the server" "$SERVER_PID" "$(echo "$RESP_BODY" | jget '["sender"]["pid"]')"
+NAMED_ROW="$(echo "$RESP_BODY" | jget '["row_id"]')"
+LIVE_NAME="$(tmux display-message -p -t "$NAMED_SESS" '#{session_name}' 2>/dev/null || echo missing)"
+assert "named: tmux session name equals the selection" "$NAMED_SESS" "$LIVE_NAME"
+CWD_OK="$("$PY" - "$PROJECT_NONE" "$(tmux display-message -p -t "$NAMED_SESS" '#{pane_current_path}' 2>/dev/null || true)" <<'PY'
+import sys
+from pathlib import Path
+print("yes" if Path(sys.argv[1]).resolve() == Path(sys.argv[2]).resolve() else "no")
+PY
+)"
+assert "named: pane cwd is the project" "yes" "$CWD_OK"
+AGENT_OK="$(ps -t "$(tmux display-message -p -t "$NAMED_SESS" '#{pane_tty}' | sed 's#/dev/##')" -o args= 2>/dev/null | grep -F -q "$PROJECT_NONE/agent.sh" && echo yes || echo no)"
+assert "named: the selected agent is the pane command" "yes" "$AGENT_OK"
+if pane_has "$NAMED_SESS" "$NAMED_TEXT"; then
+  assert "named: pane contains the payload" "yes" "yes"
+else
+  assert "named: pane contains the payload" "yes" "no"
+fi
+NAMED_ORDER="$("$PY" - "$PROJECT_NONE" "$NAMED_ROW" "$NAMED_TR" "$NAMED_TEXT" <<'PY'
+import json, sys
+import server_sendlog as SL
+repo, row_id, transcript, text = sys.argv[1:]
+raw = open(SL.ledger_path(repo), encoding="utf-8").read().splitlines()
+intended = settle = None
+for i, line in enumerate(raw):
+    obj = json.loads(line)
+    if obj.get("row_id") == row_id and obj.get("outcome") == "intended":
+        intended = i
+    if obj.get("settlement_for") == row_id:
+        settle = i
+rows = [r for r in SL.read_rows(repo) if r.get("row_id") == row_id]
+arrived = None
+for line in open(transcript, encoding="utf-8"):
+    parts = line.rstrip("\n").split("\t")
+    if parts and parts[0] == "arrived" and text in line:
+        arrived = float(parts[1])
+row = rows[0] if rows else {}
+ok = (
+    intended is not None and settle is not None and intended < settle
+    and arrived is not None and arrived > float(row.get("at", 0))
+    and row.get("sender", {}).get("user")
+)
+print("yes" if ok else "no")
+PY
+)"
+assert "named: ledger row is before the keystrokes and names the sender" "yes" "$NAMED_ORDER"
+
+# =============================================================================
+# 4. A name that is neither inventoried nor the empty-project start is refused.
+# =============================================================================
+REFUSED_TEXT="E1519-REFUSED-${PREFIX}"
+BEFORE_ROWS="$("$PY" -c 'import server_sendlog as SL,sys; print(len(SL.read_rows(sys.argv[1])))' "$PROJECT_UP")"
+split_resp "$(post_inject "$PROJECT_UP" "${PREFIX}-not-a-seat" "$REFUSED_TEXT")"
+assert "refuse: HTTP 400" "400" "$RESP_STATUS"
+assert "refuse: inject_refused" "inject_refused" "$(echo "$RESP_BODY" | jget '["error"]')"
+AFTER_ROWS="$("$PY" -c 'import server_sendlog as SL,sys; print(len(SL.read_rows(sys.argv[1])))' "$PROJECT_UP")"
+assert "refuse: no ledger row was added" "$BEFORE_ROWS" "$AFTER_ROWS"
+leaked="no"
+for sess in "$KEYS_SESS" "$CLAUDE_SESS" "$NAMED_SESS"; do
+  if pane_has "$sess" "$REFUSED_TEXT"; then leaked="yes"; fi
+done
+if grep -F -q -- "$REFUSED_TEXT" "$KEYS_TR" "$NAMED_TR" 2>/dev/null; then leaked="yes"; fi
+assert "refuse: payload is absent from every fixture pane" "no" "$leaked"
+tmux has-session -t "${PREFIX}-not-a-seat" 2>/dev/null
+assert "refuse: the refused name was not started" "1" "$?"
+
+# =============================================================================
+# 5. Empty start is a different action and adds no send row.
+# =============================================================================
+EMPTY_SESS="${PREFIX}-empty"
+split_resp "$(post_inject "$PROJECT_EMPTY" "$EMPTY_SESS" "E1519-SHOULD-NOT-SEND")"
+assert "empty project without an agent: 400, and not a send" "400" "$RESP_STATUS"
+tmux has-session -t "$EMPTY_SESS" 2>/dev/null
+assert "empty project without an agent: no session was created" "1" "$?"
+
+empty_body="$("$PY" -c 'import json,sys; print(json.dumps({"name":sys.argv[1],"cwd":sys.argv[2]}))' "$EMPTY_SESS" "$PROJECT_EMPTY")"
+EMPTY_RESP="$(curl -s -m 10 -w '\n%{http_code}' -X POST "$BASE/sessions" -H 'Content-Type: application/json' -d "$empty_body")"
+split_resp "$EMPTY_RESP"
+assert "empty start: HTTP 200" "200" "$RESP_STATUS"
+assert "empty start: started" "True" "$(echo "$RESP_BODY" | jget '["started"]')"
+tmux has-session -t "$EMPTY_SESS" 2>/dev/null
+assert "empty start: the session exists" "0" "$?"
+EMPTY_LEDGER="$PROJECT_EMPTY/.git/iahp-sendlog.jsonl"
+assert "empty start: no send ledger was created" "absent" "$([[ -f "$EMPTY_LEDGER" ]] && echo present || echo absent)"
+
+# =============================================================================
+# Evidence survives cleanup, then the real-session guard.
+# =============================================================================
+if [[ -n "$SCRATCH" ]]; then
+  mkdir -p "$SCRATCH/ledgers-$PREFIX"
+  cp "$PROJECT_UP/.git/iahp-sendlog.jsonl" "$SCRATCH/ledgers-$PREFIX/up.jsonl"
+  cp "$PROJECT_NONE/.git/iahp-sendlog.jsonl" "$SCRATCH/ledgers-$PREFIX/named.jsonl"
+  "$PY" - "$SCRATCH/e15-19-evidence-$PREFIX.json" "$KEYS_ROW" "$PROMPT_ROW" "$NAMED_ROW" \
+    "$SCRATCH/ledgers-$PREFIX/up.jsonl" "$SCRATCH/ledgers-$PREFIX/named.jsonl" \
+    "$NAMED_SESS" "$PROJECT_NONE" "$PROMPT_REASON" <<'PY'
+import json, sys
+dest, keys_row, prompt_row, named_row, up_path, named_path, session, project, reason = sys.argv[1:]
+def intended(path, row_id):
+    for line in open(path, encoding="utf-8"):
+        obj = json.loads(line)
+        if obj.get("row_id") == row_id and obj.get("outcome") == "intended":
+            return line.rstrip("\n")
+    return ""
+out = {
+    "named_session": session,
+    "named_project": project,
+    "prompt_reason": reason,
+    "lines": [
+        {"which": "keys", "row_id": keys_row, "line": intended(up_path, keys_row)},
+        {"which": "prompt", "row_id": prompt_row, "line": intended(up_path, prompt_row)},
+        {"which": "named", "row_id": named_row, "line": intended(named_path, named_row)},
+    ],
+}
+with open(dest, "w", encoding="utf-8") as fh:
+    json.dump(out, fh, indent=1)
+    fh.write("\n")
+PY
+fi
+
+real_after="$(real_sessions)"
+assert "real tmux sessions are unchanged" "$real_before" "$real_after"
+kill_fixtures
+leftover="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT" || true)"
+assert "no fixture session survives" "" "$leftover"
+
+echo
+echo "  ${PASSED} passed, ${FAILED} failed."
+[[ "$FAILED" -eq 0 ]]

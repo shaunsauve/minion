@@ -40,6 +40,9 @@ server-started seat identically (both are just a live process whose cwd matches)
 is no second class of seat at the layer this module operates on; only the tab-colour/title
 layer is missing, and nothing here needs it.
 
+`start_command()` is the only creator that names a process. It takes one command token
+and does not add that argument to `start()`, which stays the empty seat.
+
 `rename()`'s identity note, load-bearing for E15.5's ledger: a tmux session NAME is the one
 thing rename() changes, which makes it the wrong handle for a durable seat identity — it is
 reusable the moment it is given up, and nothing ties a later session claiming the same name
@@ -515,6 +518,54 @@ def start(name: str, cwd: StrPath) -> StartResult:
     if not check.allowed:
         return StartResult(started=False, session=name, reason=check.reason)
     proc = _run_tmux(["new-session", "-d", "-s", name, "-c", str(cwd)])
+    if proc.returncode != 0:
+        return StartResult(
+            started=False,
+            session=name,
+            reason=f"tmux new-session failed: {proc.stderr.strip() or '(no stderr)'}",
+        )
+    return StartResult(started=True, session=name, reason="created")
+
+
+# One argv token. A shell string is refused: tmux would not be the thing parsing it,
+# but a space or a metacharacter is how a selected "agent" becomes more than the
+# command the operator named. Leading "-" is a tmux flag, not a command.
+_COMMAND_TOKEN_CHARS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./:+@-"
+)
+
+
+def command_token_ok(command: str) -> bool:
+    """True when `command` is a single executable token, never a shell line."""
+    if not isinstance(command, str) or not command or len(command) > 256:
+        return False
+    if command.startswith("-") or command in (".", ".."):
+        return False
+    if any(ch not in _COMMAND_TOKEN_CHARS for ch in command):
+        return False
+    return ".." not in command.split("/")
+
+
+def start_command(name: str, cwd: StrPath, command: str) -> StartResult:
+    """Create a tmux session whose process is `command`, with cwd at `cwd`.
+
+    The named-start inject uses when a project has no seat. `start()` is unchanged
+    and still creates an empty seat: it takes no command, and this function does not
+    call it. `command` is exec'd by tmux as one token (`--` keeps it out of tmux's
+    own flags). A shell string is refused by `command_token_ok` before `start_check`.
+    """
+    if not command_token_ok(command):
+        return StartResult(
+            started=False,
+            session=name,
+            reason="agent must be a single command token",
+        )
+    check = start_check(name, cwd)
+    if not check.allowed:
+        return StartResult(started=False, session=name, reason=check.reason)
+    proc = _run_tmux(
+        ["new-session", "-d", "-s", name, "-c", str(cwd), "--", command]
+    )
     if proc.returncode != 0:
         return StartResult(
             started=False,

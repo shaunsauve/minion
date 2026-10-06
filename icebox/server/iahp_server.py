@@ -252,6 +252,7 @@ _STATUS_FOR_CODE = {
     "write_failed": 500,
     "not_found": 404,
     "method_not_allowed": 405,
+    "inject_refused": 400,
 }
 
 
