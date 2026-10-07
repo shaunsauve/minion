@@ -89,6 +89,31 @@ export interface Session {
   panes: Pane[]
 }
 
+/** The sender's measured credentials, as the ledger recorded them. An OBJECT, not a
+ *  string — rendering it with String() put `[object Object]` on screen where the part
+ *  asks for who sent it. */
+export interface Sender {
+  pid: number | null
+  uid: number | null
+  user: string | null
+  start_time: number | null
+  argv0: string | null
+  host: string | null
+  via: string | null
+}
+
+export interface LedgerRow {
+  row_id: string
+  at: number
+  outcome: string
+  kind: string
+  seat: { name_at_send?: string; cwd_at_send?: string; [k: string]: unknown }
+  sender: Sender
+  content: string | null
+  settled_at: number | null
+  detail: string
+}
+
 /** What POST /inject answers. `sender` and `reason` are the ledger's own words — who sent
  *  it, and what the boundary wait rested on — and the page prints them rather than
  *  summarising them. */
@@ -98,7 +123,16 @@ export interface InjectResult {
   started: boolean
   reason: string | null
   row_id: string | null
-  sender: string | null
+  sender: Sender | null
+}
+
+/** What GET /sessions/<name>/liveness answers. `pane_alive` is null when the session
+ *  exists but tmux reported no panes — a third state, not a false. The page prints the
+ *  server's `reason` rather than reducing the three to a boolean of its own. */
+export interface LivenessBody {
+  exists: boolean
+  pane_alive: boolean | null
+  reason: string
 }
 
 export interface ConfigBody {
@@ -121,7 +155,9 @@ export const api = {
   read: <T>(method: 'GET' | 'POST', path: string) => call<T>(method, path),
 
   sessions: () => call<{ sessions: Session[] }>('GET', '/sessions'),
-  liveness: (name: string) => call<Record<string, unknown>>('GET', `/sessions/${encodeURIComponent(name)}/liveness`),
+  sendlog: (repo: string, session: string) =>
+    call<{ rows: LedgerRow[] }>('GET', `/sendlog/${encodeURIComponent(repo)}?session=${encodeURIComponent(session)}`),
+  liveness: (name: string) => call<LivenessBody>('GET', `/sessions/${encodeURIComponent(name)}/liveness`),
   inject: (body: { project: string; session: string; text: string; agent?: string }) =>
     call<InjectResult>('POST', '/inject', body),
   startSeat: (name: string, cwd: string) => call<Record<string, unknown>>('POST', '/sessions', { name, cwd }),

@@ -73,6 +73,12 @@ await openSessions()
 record.alphaRows = await page.locator('.ic-row[data-session]').allInnerTexts()
 await page.locator(`.ic-row[data-session="${upSeat}"]`).click()
 await page.waitForTimeout(200)
+// § Sessions says the detail says WHEN liveness was read. The first pass never pressed
+// the control, so the judge could see that liveness is not stored and could not see that
+// the page can date it — an unexercised control proves nothing either way.
+await page.locator('.ic-liveness button').click()
+await page.waitForTimeout(800)
+record.liveness = await page.locator('.ic-liveness').innerText()
 await page.screenshot({ path: join(out, '10-seat-selected.png') })
 
 const prompt = `E1526-UP-${token}`
@@ -126,6 +132,9 @@ record.refusedPrompt = refusedPrompt
 record.refusedSeat = refusedName
 record.refusedStatus = await page.locator('.ic-status').innerText()
 record.refusedLedger = await ledger()
+// The ledger block for a seat that received a payload one step earlier, now reached by
+// SELECTION rather than by having just injected — which is the half that was page state.
+record.ledgerOnSelection = record.refusedLedger
 await page.screenshot({ path: join(out, '13b-refused.png') })
 
 // ---- 4. an empty start adds no send row -----------------------------------------

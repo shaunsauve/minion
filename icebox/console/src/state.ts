@@ -1,4 +1,4 @@
-import { api, type ConfigBody, type Health, type InjectResult, type Project, type Refusal, type Session } from './api.js'
+import { api, type ConfigBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -68,9 +68,15 @@ export class ConsoleState {
   /** Liveness, with the time it was READ. Never persisted and never merged into the
    *  session record: the amux gate forbids a stored status field, and a liveness answer
    *  without its read time is indistinguishable from one. */
-  liveness: Record<string, { alive: boolean; at: string }> = {}
-  /** The last inject's own answer, shown as the ledger line. */
+  liveness: Record<string, { exists: boolean; paneAlive: boolean | null; reason: string; at: string }> = {}
+  /** The last inject's own answer — the immediate outcome, which is a different claim
+   *  from the recorded row below and is kept separate from it. */
   lastInject: InjectResult | null = null
+  /** The ledger rows the SERVER recorded for the selected seat, re-read on selection.
+   *  Page state would show a line for the inject you just performed and nothing for a
+   *  seat you merely selected, which is not what "the ledger line the server recorded"
+   *  means. */
+  ledger: LedgerRow[] = []
   loadingRows = false
   rescanning = false
 
@@ -233,13 +239,31 @@ export class ConsoleState {
     return this.sessions.filter((s) => s.cwd === base || s.cwd.startsWith(base + '/'))
   }
 
+  /** The recorded rows for one seat, keyed by the project's working-tree path. */
+  async loadLedger(session: string): Promise<void> {
+    const project = this.project()
+    if (project === null) {
+      this.ledger = []
+      this.changed()
+      return
+    }
+    const answer = await api.sendlog(project.path, session)
+    this.ledger = answer.ok ? (answer.value.rows ?? []) : []
+    if (!answer.ok) this.note(answer)
+    this.changed()
+  }
+
   async readLiveness(name: string): Promise<void> {
     this.clearStatus()
     const answer = await api.liveness(name)
     if (answer.ok) {
-      const v = answer.value as Record<string, unknown>
+      // The three fields the route actually answers. The first version of this guessed
+      // `alive`/`live`/`running`, found none of them, and printed "not alive" about a
+      // seat that was running — a page asserting a state the server never reported.
       this.liveness[name] = {
-        alive: Boolean(v.alive ?? v.live ?? v.running),
+        exists: answer.value.exists,
+        paneAlive: answer.value.pane_alive,
+        reason: answer.value.reason,
         at: new Date().toISOString(),
       }
     } else {
@@ -277,6 +301,11 @@ export class ConsoleState {
       this.note(answer)
     }
     await this.loadSessions()
+    // The ledger is re-read for the SEAT ON SCREEN, never for the name that was typed. A
+    // refused inject names a target that does not exist, and reloading on that name wiped
+    // the recorded rows of the seat the operator was looking at.
+    const shown = this.selection.get()
+    await this.loadLedger(shown?.kind === 'sessions' ? shown.id : session)
   }
 
   async startSeat(name: string): Promise<void> {

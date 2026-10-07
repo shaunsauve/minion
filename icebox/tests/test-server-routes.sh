@@ -104,8 +104,8 @@ PID1="$(echo "$health" | jget '["pid"]')"
 # so the reported set includes E15.19 once that module has loaded. config.py and
 # projects.py share the part name E15.1, and /health reports the set, not the files.
 parts="$(echo "$health" | "$PY" -c "import json,sys; print(sorted(json.load(sys.stdin)['parts']))")"
-assert "GET /health: parts lists all eight loaded parts, not just E15.1" \
-  "['E15.1', 'E15.10', 'E15.19', 'E15.2', 'E15.25', 'E15.4', 'E15.6', 'E15.7']" "$parts"
+assert "GET /health: parts lists all nine loaded parts, not just E15.1" \
+  "['E15.1', 'E15.10', 'E15.19', 'E15.2', 'E15.25', 'E15.26', 'E15.4', 'E15.6', 'E15.7']" "$parts"
 
 # =============================================================================
 # /config + PATCH /config (digest gate)

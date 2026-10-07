@@ -17,6 +17,7 @@
 // own database is the defect, not the feature, so a pane's aliveness is asked for and
 // stamped rather than remembered.
 
+import type { Sender } from '../api.js'
 import type { ConsoleState } from '../state.js'
 
 function el(tag: string, cls?: string, text?: string): HTMLElement {
@@ -77,6 +78,9 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'sessions', id: s.name })
       state.changed()
+      // The recorded rows for THIS seat, re-read on selection. Without this the detail
+      // could only ever show the inject performed in this same selection.
+      void state.loadLedger(s.name)
     })
     list.appendChild(row)
   }
@@ -121,36 +125,77 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
     // The stamp is the point: a liveness answer with no read time is indistinguishable
     // from a stored one.
     liveBox.appendChild(el('span', 'ic-field-label', `liveness read at ${live.at}`))
-    liveBox.appendChild(el('span', 'ic-field-value', live.alive ? 'alive' : 'not alive'))
+    liveBox.appendChild(field('session', live.exists ? 'exists' : 'does not exist'))
+    liveBox.appendChild(field('pane', live.paneAlive === null ? 'no pane reported' : live.paneAlive ? 'alive' : 'dead'))
+    // The server's own sentence for why, never a word of this page's.
+    liveBox.appendChild(field('reason', live.reason))
   }
   const readLive = button('read liveness', () => void state.readLiveness(seat.name))
   liveBox.appendChild(readLive)
   root.appendChild(liveBox)
 
-  ledgerLine(state, root)
+  ledgerLine(state, root, seat.name)
   root.appendChild(injectForm(state, seat.name))
   root.appendChild(startForm(state))
   root.appendChild(renameForm(state, seat.name))
   root.appendChild(terminateControl(state, seat.name))
 }
 
-/** The ledger line for the last inject, directly under the seat it names. It sits ABOVE
- *  the four action forms because it is the outcome of the action just taken, and a result
- *  the operator has to scroll past a form to find reads as absent. */
-function ledgerLine(state: ConsoleState, root: HTMLElement): void {
+/** The ledger line the SERVER recorded for this seat, newest first.
+ *
+ *  Two different claims live here and they are kept apart. `lastInject` is what the
+ *  inject call answered a moment ago — an immediate outcome. The rows below are what the
+ *  ledger holds, re-read when the seat is selected, and they survive a reload and a
+ *  different operator. Showing only the first and calling it the ledger is what made the
+ *  block vanish from a seat that had received a payload one step earlier. */
+function ledgerLine(state: ConsoleState, root: HTMLElement, seat: string): void {
+  const row = state.ledger[0] ?? null
+  if (row === null && state.lastInject === null) return
+
+  const box = el('div', 'ic-ledger')
+  box.appendChild(el('div', 'ic-pane-head', row === null ? 'last inject (not yet in the ledger)' : 'ledger — last recorded send'))
+
+  if (row !== null) {
+    box.appendChild(field('seat', String(row.seat?.name_at_send ?? seat)))
+    box.appendChild(field('at', new Date(row.at * 1000).toISOString()))
+    box.appendChild(field('outcome', row.outcome))
+    // WHO SENT IT. The ledger records this as an object of measured credentials, so the
+    // page spells the fields out. Rendering it with String() printed "[object Object]" —
+    // which is worse than blank, because it tells the operator the field exists and that
+    // the console cannot read it.
+    box.appendChild(field('sender', describeSender(row.sender)))
+    // That it waited for a turn boundary — the server's own sentence, unparaphrased.
+    box.appendChild(field('boundary', row.detail))
+    box.appendChild(field('row', row.row_id))
+    if (row.content !== null) box.appendChild(field('text', row.content))
+    if (state.ledger.length > 1) {
+      box.appendChild(el('div', 'ic-pane-head', `${state.ledger.length - 1} earlier row(s) for this seat`))
+    }
+  }
+
   const l = state.lastInject
-  if (l === null) return
-  const ledger = el('div', 'ic-ledger')
-  ledger.appendChild(el('div', 'ic-pane-head', 'last inject'))
-  ledger.appendChild(field('session', l.session))
-  ledger.appendChild(field('delivered', l.delivered ? 'yes' : 'no'))
-  ledger.appendChild(field('started', l.started ? 'yes, this run' : 'no'))
-  // Who sent it, and what the boundary wait rested on — the server's own words from the
-  // ledger row, never this page's summary of them.
-  ledger.appendChild(field('sender', l.sender ?? '(none recorded)'))
-  ledger.appendChild(field('boundary', l.reason ?? ''))
-  ledger.appendChild(field('row', l.row_id ?? ''))
-  root.appendChild(ledger)
+  if (l !== null && (row === null || row.row_id !== l.row_id)) {
+    box.appendChild(el('div', 'ic-pane-head', 'this session'))
+    box.appendChild(field('delivered', l.delivered ? 'yes' : 'no'))
+    box.appendChild(field('started', l.started ? 'yes, this run' : 'no'))
+    box.appendChild(field('boundary', l.reason ?? ''))
+    box.appendChild(field('sender', describeSender(l.sender)))
+  }
+  root.appendChild(box)
+}
+
+/** Every field the ledger measured, in full. A pid and a uid are read character by
+ *  character or not at all, so nothing here is abbreviated to fit. */
+function describeSender(sender: Sender | null): string {
+  if (sender === null || sender === undefined) return '(none recorded)'
+  const parts: string[] = []
+  if (sender.user) parts.push(sender.user)
+  if (sender.argv0) parts.push(sender.argv0)
+  if (sender.pid !== null && sender.pid !== undefined) parts.push(`pid ${sender.pid}`)
+  if (sender.uid !== null && sender.uid !== undefined) parts.push(`uid ${sender.uid}`)
+  if (sender.via) parts.push(`via ${sender.via}`)
+  if (sender.host) parts.push(`on ${sender.host}`)
+  return parts.length === 0 ? '(recorded, but every field is empty)' : parts.join('  ')
 }
 
 function button(label: string, onClick: () => void, capability: 'live' | 'unavailable' = 'live'): HTMLElement {
