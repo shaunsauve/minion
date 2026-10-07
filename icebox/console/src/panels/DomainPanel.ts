@@ -1,6 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import { showsSetup, type ConsoleState } from '../state.js'
-import { renderApocryphaBody, renderDecisionsBody, renderWorktreesBody } from './access.js'
+import { renderApocryphaBody, renderDecisionsBody, renderUsageBody, renderWorktreesBody } from './access.js'
 import { renderBoardBody, renderBoardHead } from './board.js'
 import { renderSessionsBody } from './sessions.js'
 import type { Domain } from '../domains.js'
@@ -53,6 +53,8 @@ export class DomainPanel implements PanelInstance {
       ? `${this.state.reap?.rows.length ?? 0}`
       : this.domain.id === 'laya' && capability === 'live'
       ? `${this.state.decisions.length}`
+      : this.domain.id === 'usage' && capability === 'live'
+      ? `${this.state.usage?.platforms.length ?? 0} platform(s)`
       : showsSetup(this.domain.id, this.state)
       ? 'setup'
       : capability === 'live'
@@ -90,6 +92,7 @@ export class DomainPanel implements PanelInstance {
       if (this.domain.id === 'apocrypha') { renderApocryphaBody(this.state, body); return }
       if (this.domain.id === 'worktrees') { renderWorktreesBody(this.state, body); return }
       if (this.domain.id === 'laya') { renderDecisionsBody(this.state, body); return }
+      if (this.domain.id === 'usage') { renderUsageBody(this.state, body); return }
     }
     if (this.domain.id === 'sessions') {
       // Sessions is the first domain with actions rather than a list, so it owns its own

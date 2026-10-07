@@ -344,8 +344,12 @@ def _send(
         SL.settle(row.row_id, "failed", f"delivery error: {exc}", repo=repo)
         return SendResult(False, row.row_id, seat.seat_id, f"failed: {exc}", waited, image_path)
 
+    # The foreground goes in as a FIELD as well as inside the sentence: E15.24 counts usage
+    # per platform off it, and a number the epic's own survival gate depends on must not be
+    # recovered by parsing prose.
     SL.settle(row.row_id, "delivered",
-              f"at boundary -- {boundary.reason}; waited {waited:.2f}s", repo=repo)
+              f"at boundary -- {boundary.reason}; waited {waited:.2f}s", repo=repo,
+              foreground=boundary.foreground)
     return SendResult(True, row.row_id, seat.seat_id, boundary.reason, waited, image_path)
 
 

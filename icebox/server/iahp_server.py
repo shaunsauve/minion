@@ -45,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server_config as sc  # noqa: E402  (sys.path must be set first)
 import server_registry as sr  # noqa: E402
 from server_static import StaticBody  # noqa: E402
+import server_usage  # noqa: E402
 
 # PUT excluded on purpose (T-SERVER-PUT-DEAD): admitting it here without a do_PUT on
 # Handler below let a route module declare PUT, load clean, pass validation, and 501
@@ -69,7 +70,7 @@ KNOWN_METHODS = frozenset({"GET", "POST", "PATCH", "DELETE"})
 class Request:
     __slots__ = ("method", "path", "query", "json", "headers",
                  "config", "registry_cache_path", "server_repo_root", "scan_guard",
-                 "pid", "started_at", "parts")
+                 "pid", "started_at", "parts", "runtime_dir")
 
     def __init__(self, method, path, query, json_body, headers, ctx: "ServerContext"):
         self.method = method
@@ -78,6 +79,7 @@ class Request:
         self.json = json_body
         self.headers = headers
         self.config = ctx.config
+        self.runtime_dir = ctx.runtime_dir
         self.registry_cache_path = ctx.registry_cache_path
         self.server_repo_root = ctx.server_repo_root
         self.scan_guard = ctx.scan_guard
@@ -110,6 +112,7 @@ class ScanGuard:
 class ServerContext:
     def __init__(self, repo_root: str, runtime_dir: Path, modules: "List[RouteModule]"):
         self.server_repo_root = repo_root
+        self.runtime_dir = runtime_dir
         self.config = sc.ConfigStore(repo_root)
         self.registry_cache_path = str(runtime_dir / "registry.json")
         self.scan_guard = ScanGuard()
@@ -319,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         matched_other_method = False
-        for tbl_method, compiled, _group_names, handler, _part in self.dispatch_table:
+        for tbl_method, compiled, _group_names, handler, part in self.dispatch_table:
             m = compiled.match(raw_path)
             if not m:
                 continue
@@ -327,6 +330,16 @@ class Handler(BaseHTTPRequestHandler):
                 matched_other_method = True
                 continue
             groups = {k: unquote(v) for k, v in m.groupdict().items()}
+            # Counted HERE, where the matched route's part is known, and before the
+            # handler runs — a request this server served is a request it served whatever
+            # the handler then answers. E15.24's dashboard reads and the amux gate's
+            # per-part count are the same measurement; nothing was taking it.
+            try:
+                server_usage.record_request(
+                    self.ctx.runtime_dir, part,
+                    source=self.headers.get("X-Iahp-Source", "unknown"))
+            except Exception:  # noqa: BLE001 - a counter must never break a request
+                pass
             req = Request(method, display_path, query, body, self.headers, self.ctx)
             try:
                 status, resp_body = handler(req, **groups)

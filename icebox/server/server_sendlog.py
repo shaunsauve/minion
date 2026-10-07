@@ -432,6 +432,9 @@ class Row(NamedTuple):
     image_sha256: Optional[str]
     settled_at: Optional[float]
     detail: str
+    # What this send was delivered into, as measured. None on a row written before the
+    # field existed, and on one that never reached a boundary.
+    foreground: Optional[str] = None
 
 
 def _row_to_json(row: Row) -> Dict[str, Any]:
@@ -468,6 +471,7 @@ def _row_to_json(row: Row) -> Dict[str, Any]:
         "image_sha256": row.image_sha256,
         "settled_at": row.settled_at,
         "detail": row.detail,
+        "foreground": row.foreground,
     }
 
 
@@ -555,21 +559,32 @@ def append(
     return row
 
 
-def settle(row_id: str, outcome: str, detail: str = "", repo: Optional[str] = None) -> None:
+def settle(row_id: str, outcome: str, detail: str = "", repo: Optional[str] = None,
+           foreground: Optional[str] = None) -> None:
     """Record what became of an intended send, as a NEW append-only line.
 
     The earlier `intended` line is never rewritten. An audit trail whose rows can be
     edited in place is one where the interesting row is the one that was overwritten, so
-    `read_rows()` folds the latest settlement over the original instead."""
+    `read_rows()` folds the latest settlement over the original instead.
+
+    `foreground` is the command this send was delivered INTO, as the boundary check
+    measured it -- `claude`, `grok`, `bash`. It is a field rather than a sentence because
+    E15.24 counts usage per platform off it, and a number a survival gate depends on must
+    not be recovered by parsing prose: the detail string's wording is free to change and
+    would take the count with it, silently. Rows written before this field existed have
+    none, and the reader says `unattributed` rather than guessing (server_usage.py)."""
     if outcome not in _SETTLED:
         raise ValueError(f"outcome must be one of {sorted(_SETTLED)}, got {outcome!r}")
-    _append_line(ledger_path(repo), {
+    line = {
         "schema": SCHEMA,
         "settlement_for": row_id,
         "outcome": outcome,
         "settled_at": time.time(),
         "detail": detail,
-    })
+    }
+    if foreground is not None:
+        line["foreground"] = foreground
+    _append_line(ledger_path(repo), line)
 
 
 def read_rows(repo: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -606,6 +621,10 @@ def read_rows(repo: Optional[str] = None) -> List[Dict[str, Any]]:
         rows[i]["outcome"] = s["outcome"]
         rows[i]["settled_at"] = s["settled_at"]
         rows[i]["detail"] = s.get("detail", "")
+        # Absent on a settlement written before this field existed; the folded row then
+        # keeps whatever it had, which is None, and the usage reader says `unattributed`.
+        if "foreground" in s:
+            rows[i]["foreground"] = s["foreground"]
     return rows
 
 

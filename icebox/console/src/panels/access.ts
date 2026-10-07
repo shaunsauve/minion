@@ -319,3 +319,82 @@ export function renderDecisionsBody(state: ConsoleState, body: HTMLElement): voi
     body.appendChild(types)
   }
 }
+
+// --- usage -----------------------------------------------------------------
+
+/** E15.24's two tables, and the one word that is not a number.
+ *
+ * `unreported` is not `0`. A platform nobody has connected has told this server nothing,
+ * and printing a zero there would be the page inventing a measurement — the same class of
+ * claim as a status code read as an effect. The part says so outright: "a figure nobody
+ * reported is the word unreported".
+ *
+ * No money. The part forbids estimating it and there is nothing here to estimate from. */
+export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
+  if (state.usageRefusal !== null) {
+    body.appendChild(el('p', 'ic-empty', state.usageRefusal.detail))
+    return
+  }
+  const usage = state.usage
+  if (usage === null) {
+    body.appendChild(el('p', 'ic-empty', 'usage has not been read'))
+    return
+  }
+
+  const platforms = el('div', 'ic-form')
+  platforms.setAttribute('data-form', 'usage-platforms')
+  platforms.appendChild(el('div', 'ic-pane-head', 'per platform'))
+  for (const row of usage.platforms) {
+    const line = el('div', 'ic-row', undefined)
+    line.dataset.platform = row.platform
+    line.append(
+      el('span', 'ic-id', row.platform),
+      el('span', 'ic-row-rest', `counted here: ${row.counted_here.sends} send(s), ${row.counted_here.sends_delivered} delivered, ${row.counted_here.fires} fire(s)`),
+      // The word, not a zero.
+      el('span', 'ic-reported', row.reported === null ? 'unreported' : String(row.reported)),
+    )
+    platforms.appendChild(line)
+  }
+  platforms.appendChild(el('p', 'ic-empty', `fires: ${usage.platforms[0]?.counted_here.fires_unavailable_because ?? ''}`))
+  platforms.appendChild(el('p', 'ic-empty', `reported: ${usage.platforms[0]?.reported_unavailable_because ?? ''}`))
+  body.appendChild(platforms)
+
+  const reads = el('div', 'ic-form')
+  reads.setAttribute('data-form', 'usage-reads')
+  reads.appendChild(el('div', 'ic-pane-head', 'dashboard reads this server served'))
+  reads.appendChild(field('total', String(usage.dashboard_reads)))
+  reads.appendChild(field('counting since', usage.counting_since === null
+    ? 'nothing has been counted yet'
+    : new Date(usage.counting_since * 1000).toISOString()))
+  // Shown rather than folded away: a total that quietly excluded these would read as
+  // complete.
+  reads.appendChild(field('unattributed sends', String(usage.unattributed_sends)))
+  reads.appendChild(field('unparseable ledger rows', String(usage.unparseable_ledger_rows)))
+  body.appendChild(reads)
+
+  // The amux gate's own instrument. docs/EPICS.md § E15: fourteen days after a part lands,
+  // count the actions taken through it; a part at zero is removed, and a part whose only
+  // traffic is the server observing itself counts as zero. The source split is printed
+  // because judging that is the reader's job — a counter that discounted its own traffic
+  // silently is one nobody could check.
+  const parts = el('div', 'ic-form')
+  parts.setAttribute('data-form', 'usage-parts')
+  parts.appendChild(el('div', 'ic-pane-head', 'per part — the 14-day gate reads this'))
+  const names = Object.keys(usage.parts).sort()
+  if (names.length === 0) {
+    parts.appendChild(el('p', 'ic-empty', 'no request has been counted yet'))
+  }
+  for (const name of names) {
+    const row = usage.parts[name]
+    const sources = Object.entries(row.by_source).map(([k, v]) => `${k} ${v}`).join(', ')
+    const line = el('div', 'ic-row')
+    line.dataset.part = name
+    line.append(
+      el('span', 'ic-id', name),
+      el('span', 'ic-badge', String(row.total)),
+      el('span', 'ic-row-rest', sources),
+    )
+    parts.appendChild(line)
+  }
+  body.appendChild(parts)
+}

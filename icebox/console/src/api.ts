@@ -180,6 +180,28 @@ export interface DecisionType {
   logged_max_options: number
 }
 
+export interface PlatformRow {
+  platform: string
+  counted_here: {
+    sends: number
+    sends_delivered: number
+    fires: number
+    fires_unavailable_because: string
+  }
+  /** null means UNREPORTED — nobody told us — which is a different answer from 0. */
+  reported: number | null
+  reported_unavailable_because: string
+}
+
+export interface UsageBody {
+  platforms: PlatformRow[]
+  dashboard_reads: number
+  counting_since: number | null
+  unattributed_sends: number
+  unparseable_ledger_rows: number
+  parts: Record<string, { total: number; by_source: Record<string, number>; first_at: number; last_at: number | null }>
+}
+
 export interface ReapRow {
   repo: string
   verdict: string
@@ -230,6 +252,7 @@ export const api = {
   reapPreview: (repo: string) =>
     call<ReapPreview>('POST', `/reap/${encodeURIComponent(repo)}/preview`, {}),
 
+  usage: () => call<UsageBody>('GET', '/usage'),
   decisions: () => call<{ decisions: Record<string, unknown>[] }>('GET', '/decisions'),
   decisionTypes: () => call<{ types: DecisionType[] }>('GET', '/decision-types'),
   recordDecision: (body: unknown) => call<Record<string, unknown>>('POST', '/decisions', body),

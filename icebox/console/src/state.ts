@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type BoardBody, type ConfigBody, type DecisionType, type ReapPreview, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type BoardBody, type ConfigBody, type DecisionType, type ReapPreview, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -87,6 +87,8 @@ export class ConsoleState {
   decisions: Record<string, unknown>[] = []
   decisionsRefusal: Refusal | null = null
   decisionTypes: DecisionType[] = []
+  usage: UsageBody | null = null
+  usageRefusal: Refusal | null = null
   /** The decision form's draft, kept across a refusal. A page that clears the fields when
    *  the server declines makes the operator retype work the server never took — the
    *  opposite of what the apocrypha editor does two screens away. */
@@ -209,6 +211,13 @@ export class ConsoleState {
    *  and holds no rows; it is not an error and it is not an empty list. */
   async loadRows(): Promise<void> {
     const d = this.domain()
+    if (d.id === 'usage') {
+      this.rows = []
+      this.selection.set(null)
+      if (this.capability(d) === 'live') await this.loadUsage()
+      else this.changed()
+      return
+    }
     if (d.id === 'apocrypha' || d.id === 'worktrees' || d.id === 'laya') {
       this.rows = []
       this.selection.set(null)
@@ -376,6 +385,13 @@ export class ConsoleState {
     const answer = await api.reapPreview(p.path)
     if (answer.ok) { this.reap = answer.value; this.reapRefusal = null }
     else { this.reap = null; this.reapRefusal = answer; this.note(answer) }
+    this.changed()
+  }
+
+  async loadUsage(): Promise<void> {
+    const answer = await api.usage()
+    if (answer.ok) { this.usage = answer.value; this.usageRefusal = null }
+    else { this.usage = null; this.usageRefusal = answer; this.note(answer) }
     this.changed()
   }
 
