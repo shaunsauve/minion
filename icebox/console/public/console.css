@@ -313,6 +313,19 @@ html, body {
 .ic-row .ic-id { font-family: var(--mono); font-size: var(--font-id); white-space: nowrap; }
 .ic-row .ic-row-rest { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* A path and a timestamp in a row. The path WRAPS rather than ellipsising: a card's title
+ * can lose its tail and still be a title, a path that loses its tail is a different path.
+ * Mono, per § Tokens. */
+.ic-row { flex-wrap: wrap; }
+.ic-row .ic-row-path {
+  font-family: var(--mono);
+  font-size: var(--font-meta);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ic-row .ic-row-meta { font-family: var(--mono); font-size: var(--font-meta); color: var(--text-muted); }
+
 /* A domain whose route is missing keeps its place and names what is missing.
  * It never looks like a control that will save. */
 .ic-unavailable {

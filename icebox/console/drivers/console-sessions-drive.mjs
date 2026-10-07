@@ -90,6 +90,19 @@ record.upLedger = await ledger()
 record.upStatus = await page.locator('.ic-status').innerText()
 await page.screenshot({ path: join(out, '11-injected.png') })
 
+// ---- 1b. the terminate confirm, opened and cancelled ----------------------------
+// § Sessions requires terminate to confirm, name the session, and say work may be lost.
+// The first drive never pressed it, so the judge could only record "cannot judge" — an
+// unpressed control proves nothing. Cancelled rather than confirmed, because the seat is
+// still needed; the real terminate happens at the end against a seat nothing depends on.
+await page.locator('.ic-detail [data-form="terminate"] button').click()
+await page.waitForTimeout(300)
+record.terminateConfirm = await page.locator('.ic-detail [data-form="terminate"]').innerText()
+await page.screenshot({ path: join(out, '11b-terminate-confirm.png') })
+await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' }).click()
+await page.waitForTimeout(300)
+record.terminateCancelStatus = await page.locator('.ic-status').innerText()
+
 // ---- 2. a project with no seat --------------------------------------------------
 await openProject('beta')
 await openSessions()
@@ -151,7 +164,36 @@ record.startedSeat = startedSeat
 record.startStatus = await page.locator('.ic-status').innerText()
 await openSessions()
 record.afterStartRows = await page.locator('.ic-row[data-session]').allInnerTexts()
+// SELECT it, so the still shows the started seat's own ledger — which should be empty.
+// Leaving it unselected made the screenshot silent about the clause it was taken for.
+await page.locator(`.ic-row[data-session="${startedSeat}"]`).click()
+await page.waitForTimeout(600)
+record.startedSeatLedger = await ledger()
+record.startedSeatDetail = await page.locator('.ic-detail').innerText()
 await page.screenshot({ path: join(out, '14-empty-start.png') })
+
+// ---- 5. terminate, for real ------------------------------------------------------
+// On a seat created here for this and nothing else, in a project nothing else touches.
+// The harness asks tmux its questions after the drive finishes, so any seat this step
+// destroys cannot also be the subject of an "it exists" check — terminating beta's seat
+// made three earlier assertions fail for a reason unrelated to what they test.
+const doomed = `e1526-${token}-doomed`
+await openProject('delta')
+await openSessions()
+await page.locator('[data-form="start"] input[name="start-name"]').first().fill(doomed)
+await page.locator('[data-form="start"] button').first().click()
+await page.waitForTimeout(2500)
+await openSessions()
+await page.locator(`.ic-row[data-session="${doomed}"]`).click()
+await page.waitForTimeout(300)
+await page.locator('.ic-detail [data-form="terminate"] button').click()
+await page.waitForTimeout(300)
+await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'confirm terminate' }).click()
+await page.waitForTimeout(1500)
+record.terminatedSeat = doomed
+record.terminateStatus = await page.locator('.ic-status').innerText()
+await openSessions()
+await page.screenshot({ path: join(out, '15-terminated.png') })
 
 await ctx.close()
 await browser.close()

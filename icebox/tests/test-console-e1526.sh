@@ -76,6 +76,12 @@ mkrepo "$SCANROOT/beta"
 # start aimed at alpha or beta would be refused by that rule and the "adds no send row"
 # check would pass vacuously — the assertion's scope has to contain the case it is about.
 mkrepo "$SCANROOT/gamma"
+# A FOURTH project whose only purpose is the terminate flow. Every tmux assertion in this
+# script runs AFTER the drive, so a seat the drive destroys cannot also be the subject of
+# "it exists" — terminating beta's seat made three earlier checks fail for a reason that
+# had nothing to do with what they test. The doomed seat is created and killed inside
+# delta and nothing else looks at it.
+mkrepo "$SCANROOT/delta"
 
 # `managed` is what /sessions and /inject read — NOT scanRoots. A server that has scanned
 # a project but does not manage it lists no seats and refuses every inject into it, which
@@ -191,6 +197,28 @@ if [[ "$BETA_ROWS" -gt 0 ]]; then ok "the inject that delivered wrote a send row
 else bad "the inject that delivered wrote a send row" "no row in $BETA_LEDGER — the zero below would prove nothing"; fi
 if [[ "$ROWS_FOR_STARTED" == 0 ]]; then ok "the empty start wrote no send row"
 else bad "the empty start wrote no send row" "$ROWS_FOR_STARTED row(s) name $STARTED_SEAT"; fi
+
+# 5. terminate actually terminated — asked of tmux, not of the page
+TERMINATED="$(jget terminatedSeat)"
+if [[ -n "$TERMINATED" ]]; then
+  if tmux has-session -t "$TERMINATED" 2>/dev/null; then
+    bad "terminate killed the session" "$TERMINATED is still a session"
+  else ok "terminate killed the session"; fi
+fi
+
+CONFIRM="$(jget terminateConfirm)"
+case "$CONFIRM" in
+  *"$UP_SEAT"*) ok "the terminate confirm names the session" ;;
+  *) bad "the terminate confirm names the session" "confirm read: ${CONFIRM:-(absent)}" ;;
+esac
+case "$CONFIRM" in
+  *uncommitted*) ok "the terminate confirm says work may be lost" ;;
+  *) bad "the terminate confirm says work may be lost" "confirm read: ${CONFIRM:-(absent)}" ;;
+esac
+# And the cancelled one left the seat alone — a confirm that cancels but still acts is
+# worse than no confirm at all.
+if tmux has-session -t "$UP_SEAT" 2>/dev/null; then ok "cancelling the confirm left the seat running"
+else bad "cancelling the confirm left the seat running" "$UP_SEAT is gone"; fi
 
 # the guard that matters more than any assertion above
 REAL_AFTER="$(real_sessions)"

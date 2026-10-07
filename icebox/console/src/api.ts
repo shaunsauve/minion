@@ -42,7 +42,18 @@ export interface Project {
   reachable: boolean
 }
 
+/** Called as every request STARTS. docs/DESIGN.md § Shell: the status line "clears when
+ *  the next request starts" — a rule about requests, so it is enforced where requests
+ *  begin rather than at each of the dozen call sites. One of those sites was missed and a
+ *  delivery sentence about one project stayed on screen under another project's empty
+ *  list, which is the failure this placement makes impossible. */
+let onRequestStart: (() => void) | null = null
+export function setOnRequestStart(fn: () => void): void {
+  onRequestStart = fn
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+  onRequestStart?.()
   let res: Response
   try {
     res = await fetch(path, {

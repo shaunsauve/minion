@@ -61,6 +61,12 @@ export class ConsoleShell {
    *  remove that region without the width changing, and keying only on the width left
    *  a detail panel on screen for a domain that has none. */
   private appliedShape: string | null = null
+  /** Whether the project switcher is open. It lives HERE and not in the DOM, because the
+   *  top bar re-renders on every state change and a freshly built element starts closed —
+   *  so the list shut itself the moment anything else answered, including the health read
+   *  the page performs on its own. Measured: a click landed on a row that had vanished
+   *  between the open and the click. */
+  private switcherOpen = false
 
   constructor(root: HTMLElement) {
     root.innerHTML = ''
@@ -206,10 +212,11 @@ export class ConsoleShell {
     const selected = this.state.projects.find((p) => p.key === this.state.projectKey)
     current.textContent = selected ? selected.name : 'no project'
     current.addEventListener('click', () => {
-      this.switcherRows.hidden = !this.switcherRows.hidden
+      this.switcherOpen = !this.switcherOpen
+      this.switcherRows.hidden = !this.switcherOpen
     })
     this.switcherRows.className = 'ic-switcher-rows'
-    this.switcherRows.hidden = true
+    this.switcherRows.hidden = !this.switcherOpen
     this.switcherRows.innerHTML = ''
     for (const p of this.state.projects) {
       const row = document.createElement('button')
@@ -227,6 +234,7 @@ export class ConsoleShell {
       reach.textContent = p.reachable ? 'here' : 'unreachable'
       row.append(name, path, reach)
       row.addEventListener('click', () => {
+        this.switcherOpen = false
         this.switcherRows.hidden = true
         // The key sent to the server is the registry key, which is a filesystem
         // path, never the display name.

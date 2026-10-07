@@ -70,11 +70,19 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
     row.dataset.session = s.name
     const isSelected = selected?.kind === 'sessions' && selected.id === s.name
     if (isSelected) row.setAttribute('aria-current', 'true')
+    // The cwd is a PATH, so it is mono and complete — `ic-row-rest` ellipsises, which is
+    // right for a card title and wrong for the token that tells alpha from beta. § Tokens
+    // puts paths in monospace and says an id is always the full string; a path clipped at
+    // `.../projects/al…` has lost exactly the part that identifies it.
+    const cwd = el('span', 'ic-row-path', s.cwd)
+    const created = el('span', 'ic-row-meta', String(s.created))
     row.append(
       el('span', 'ic-row-mark', isSelected ? '>' : ''),
       el('span', 'ic-id', s.name),
-      el('span', 'ic-row-rest', `${s.cwd}${s.panes.some((p) => p.dead) ? '  dead' : ''}`),
+      cwd,
+      created,
     )
+    if (s.panes.some((p) => p.dead)) row.append(el('span', 'ic-row-meta', 'dead'))
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'sessions', id: s.name })
       state.changed()

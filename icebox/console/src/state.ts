@@ -1,4 +1,4 @@
-import { api, type ConfigBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type ConfigBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -81,6 +81,13 @@ export class ConsoleState {
   rescanning = false
 
   private readonly listeners = new Set<Listener>()
+
+  constructor() {
+    // Every request clears the line. A sentence left over from the previous request reads
+    // as this one's answer, and across a project switch it reads as a delivery into a
+    // project that never received one.
+    setOnRequestStart(() => { this.status = null })
+  }
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn)
@@ -287,6 +294,14 @@ export class ConsoleState {
       { project: project.path, session, text }
     if (agent !== null && agent !== '') body.agent = agent
     const answer = await api.inject(body)
+    // The refreshes run FIRST and the sentence is set LAST. Clearing on request start is
+    // the right rule — a sentence from the previous request reads as this one's answer —
+    // but an action that refreshes after itself would then erase its own refusal before
+    // the operator ever saw it. Measured: the server's decline was on screen for about
+    // 40ms.
+    await this.loadSessions()
+    const shown = this.selection.get()
+    await this.loadLedger(shown?.kind === 'sessions' ? shown.id : session)
     if (answer.ok) {
       this.lastInject = answer.value
       // A 200 that did not deliver is not a success, and the server says which it was.
@@ -300,12 +315,7 @@ export class ConsoleState {
       this.lastInject = null
       this.note(answer)
     }
-    await this.loadSessions()
-    // The ledger is re-read for the SEAT ON SCREEN, never for the name that was typed. A
-    // refused inject names a target that does not exist, and reloading on that name wiped
-    // the recorded rows of the seat the operator was looking at.
-    const shown = this.selection.get()
-    await this.loadLedger(shown?.kind === 'sessions' ? shown.id : session)
+    this.changed()
   }
 
   async startSeat(name: string): Promise<void> {
@@ -317,18 +327,20 @@ export class ConsoleState {
     }
     this.clearStatus()
     const answer = await api.startSeat(name, project.path)
+    await this.loadSessions()
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
       this.status = { text: `start ${name}: ${String(v.reason ?? (v.started ? 'started' : 'no reason given'))}`, kind: 'plain' }
     } else {
       this.note(answer)
     }
-    await this.loadSessions()
+    this.changed()
   }
 
   async renameSeat(name: string, next: string): Promise<void> {
     this.clearStatus()
     const answer = await api.renameSeat(name, next)
+    await this.loadSessions()
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
       this.status = { text: `rename ${name}: ${String(v.reason ?? 'done')}`, kind: 'plain' }
@@ -336,12 +348,13 @@ export class ConsoleState {
     } else {
       this.note(answer)
     }
-    await this.loadSessions()
+    this.changed()
   }
 
   async terminateSeat(name: string): Promise<void> {
     this.clearStatus()
     const answer = await api.terminateSeat(name)
+    await this.loadSessions()
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
       this.status = { text: `terminate ${name}: ${String(v.reason ?? 'done')}`, kind: 'plain' }
@@ -349,7 +362,7 @@ export class ConsoleState {
     } else {
       this.note(answer)
     }
-    await this.loadSessions()
+    this.changed()
   }
 
   async openDomain(id: string): Promise<void> {
