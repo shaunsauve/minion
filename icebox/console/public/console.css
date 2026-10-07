@@ -619,3 +619,14 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 .ic-usage-head .ic-usage-cell, .ic-usage-head .ic-reported { color: var(--text-muted); }
 /* A part at zero is the thing the gate looks for, so it is not dimmed out of the way. */
 .ic-row[data-total="0"] .ic-row-rest { color: var(--text-muted); }
+
+/* --- servers ------------------------------------------------------------ */
+
+.ic-daemon { grid-template-columns: 1ch 12rem 10rem 4rem 7rem 1fr; display: grid; gap: var(--space-2); align-items: baseline; }
+.ic-daemon-state { font-family: var(--mono); font-size: var(--font-meta); }
+/* The state is a word first. Colour agrees with it and never carries it alone. */
+.ic-row[data-state="running"] .ic-daemon-state { color: var(--status-live); }
+.ic-row[data-state="exited"] .ic-daemon-state { color: var(--status-refused); }
+.ic-row[data-state="invalid"] .ic-daemon-state { color: var(--status-refused); }
+.ic-row[data-state="stopped"] .ic-daemon-state { color: var(--text-muted); }
+a.ic-button { text-decoration: none; display: inline-block; }

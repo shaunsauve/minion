@@ -461,3 +461,112 @@ function byPartNumber(a: string, b: string): number {
   if (ka === null || kb === null) return a.localeCompare(b)
   return ka[0] - kb[0] || ka[1] - kb[1]
 }
+
+// --- servers ---------------------------------------------------------------
+
+/** § Servers. A row is one REGISTERED DAEMON, and it exists while the process is stopped —
+ *  registration is the recipe, not a claim that something should be running.
+ *
+ *  The row shows the first token of the command rather than the whole argv, because the
+ *  whole argv is the detail's job and a list whose rows wrap is a list nobody scans. The
+ *  PORT is the one the server allocated: a row never shows a port the process picked for
+ *  itself, and a daemon that has never been started has none. */
+export function renderServersBody(state: ConsoleState, body: HTMLElement): void {
+  if (state.daemonsRefusal !== null) {
+    body.appendChild(el('p', 'ic-empty', state.daemonsRefusal.detail))
+    return
+  }
+  if (state.daemons.length === 0) {
+    body.appendChild(el('p', 'ic-empty', 'no skill or managed project ships a daemon.json'))
+    return
+  }
+  const list = el('div', 'ic-rows')
+  const selected = state.selection.get()
+  for (const d of state.daemons) {
+    const row = document.createElement('button')
+    row.type = 'button'
+    row.className = 'ic-row ic-daemon'
+    row.dataset.daemon = d.key ?? d.id ?? ''
+    row.dataset.state = d.state
+    const isSelected = selected?.kind === 'servers' && selected.id === (d.key ?? '')
+    if (isSelected) row.setAttribute('aria-current', 'true')
+    row.append(
+      el('span', 'ic-row-mark', isSelected ? '>' : ''),
+      el('span', 'ic-id', d.id ?? '(unnamed)'),
+      el('span', 'ic-row-meta', d.source ?? ''),
+      // No port until the first start. An empty cell here is a fact about this daemon,
+      // not a missing value.
+      el('span', 'ic-row-meta', d.port === null || d.port === undefined ? '' : String(d.port)),
+      // The state as a WORD, never only a colour.
+      el('span', 'ic-daemon-state', d.state + (d.state === 'exited' && d.exit_code !== null && d.exit_code !== undefined ? ` (${d.exit_code})` : '')),
+      el('span', 'ic-row-rest', Array.isArray(d.command) ? String(d.command[0] ?? '') : ''),
+    )
+    row.addEventListener('click', () => {
+      state.selection.set({ kind: 'servers', id: d.key ?? '' })
+      state.changed()
+      void state.loadDaemonLog(d.key ?? '')
+    })
+    list.appendChild(row)
+  }
+  body.appendChild(list)
+  body.appendChild(el('p', 'ic-empty', `ports are allocated from ${state.daemonPortRange?.join('–') ?? '4300–4399'}, on 127.0.0.1, at first start`))
+}
+
+export function renderServersDetail(state: ConsoleState, root: HTMLElement): void {
+  const selected = state.selection.get()
+  const d = selected?.kind === 'servers'
+    ? state.daemons.find((x) => (x.key ?? '') === selected.id) ?? null
+    : null
+  if (d === null) {
+    root.appendChild(el('p', 'ic-empty', 'no daemon is selected'))
+    return
+  }
+  root.appendChild(el('h4', undefined, String(d.id ?? '')))
+  if (d.state === 'invalid') {
+    // A recipe that does not parse keeps its row and says why. Dropping it would make a
+    // registration that failed look like one nobody wrote.
+    root.appendChild(field('registration', String(d.path ?? '')))
+    root.appendChild(el('p', 'ic-inline-refusal', `this daemon.json does not register: ${String(d.invalid ?? '')}`))
+    return
+  }
+  root.appendChild(field('registered by', String(d.source ?? '')))
+  root.appendChild(field('recipe', String(d.path ?? '')))
+  root.appendChild(field('argv', Array.isArray(d.command) ? d.command.join(' ') : ''))
+  root.appendChild(field('cwd', String(d.cwd ?? '')))
+  root.appendChild(field('watch', Array.isArray(d.watch) && d.watch.length > 0 ? d.watch.join(', ') : 'nothing'))
+  root.appendChild(field('port', d.port === null || d.port === undefined ? 'none allocated yet' : String(d.port)))
+  root.appendChild(field('state', String(d.state)))
+  if (d.pid !== null && d.pid !== undefined) root.appendChild(field('pid', String(d.pid)))
+  if (d.exit_code !== null && d.exit_code !== undefined) root.appendChild(field('exit code', String(d.exit_code)))
+  // Why it last restarted or exited — § Servers asks for it by name, and "it restarted"
+  // with no reason is a restart the operator cannot account for.
+  if (d.last_restart_reason) root.appendChild(field('last start', String(d.last_restart_reason)))
+
+  const actions = el('div', 'ic-form')
+  actions.setAttribute('data-form', 'daemon')
+  actions.appendChild(button('start', () => void state.daemonAction(String(d.key), 'start')))
+  actions.appendChild(button('stop', () => void state.daemonAction(String(d.key), 'stop')))
+  actions.appendChild(button('restart', () => void state.daemonAction(String(d.key), 'restart')))
+  // Shown ONLY when the state is running: a link to a port nothing is listening on is an
+  // error the operator did not make.
+  if (d.state === 'running' && d.port) {
+    const open = document.createElement('a')
+    open.className = 'ic-button'
+    open.href = `http://127.0.0.1:${d.port}`
+    open.target = '_blank'
+    open.rel = 'noreferrer'
+    open.textContent = `open 127.0.0.1:${d.port}`
+    actions.appendChild(open)
+  }
+  root.appendChild(actions)
+
+  const log = el('div', 'ic-form')
+  log.setAttribute('data-form', 'daemon-log')
+  log.appendChild(el('div', 'ic-pane-head', 'its own output, stdout and stderr together'))
+  const pre = document.createElement('pre')
+  pre.className = 'ic-raw-body'
+  pre.textContent = state.daemonLog || '(nothing yet)'
+  log.appendChild(pre)
+  log.appendChild(button('refresh output', () => void state.loadDaemonLog(String(d.key))))
+  root.appendChild(log)
+}

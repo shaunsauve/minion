@@ -89,6 +89,10 @@ export class ConsoleState {
   decisionTypes: DecisionType[] = []
   usage: UsageBody | null = null
   usageRefusal: Refusal | null = null
+  daemons: Record<string, any>[] = []
+  daemonsRefusal: Refusal | null = null
+  daemonPortRange: number[] | null = null
+  daemonLog = ''
   /** The decision form's draft, kept across a refusal. A page that clears the fields when
    *  the server declines makes the operator retype work the server never took — the
    *  opposite of what the apocrypha editor does two screens away. */
@@ -211,6 +215,14 @@ export class ConsoleState {
    *  and holds no rows; it is not an error and it is not an empty list. */
   async loadRows(): Promise<void> {
     const d = this.domain()
+    if (d.id === 'servers') {
+      this.rows = []
+      this.selection.set(null)
+      this.daemonLog = ''
+      if (this.capability(d) === 'live') await this.loadDaemons()
+      else this.changed()
+      return
+    }
     if (d.id === 'usage') {
       this.rows = []
       this.selection.set(null)
@@ -385,6 +397,42 @@ export class ConsoleState {
     const answer = await api.reapPreview(p.path)
     if (answer.ok) { this.reap = answer.value; this.reapRefusal = null }
     else { this.reap = null; this.reapRefusal = answer; this.note(answer) }
+    this.changed()
+  }
+
+  async loadDaemons(): Promise<void> {
+    const answer = await api.daemons()
+    if (answer.ok) {
+      this.daemons = answer.value.daemons ?? []
+      this.daemonPortRange = answer.value.port_range ?? null
+      this.daemonsRefusal = null
+    } else {
+      this.daemons = []
+      this.daemonsRefusal = answer
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async loadDaemonLog(key: string): Promise<void> {
+    const answer = await api.daemonLog(key)
+    this.daemonLog = answer.ok ? (answer.value.log ?? '') : ''
+    if (!answer.ok) this.note(answer)
+    this.changed()
+  }
+
+  /** start, stop, restart. The list is re-read afterwards and the sentence set LAST, so an
+   *  action's own refresh cannot clear the answer it just produced. */
+  async daemonAction(key: string, verb: string): Promise<void> {
+    const answer = await api.daemonAction(key, verb)
+    await this.loadDaemons()
+    await this.loadDaemonLog(key)
+    if (answer.ok) {
+      const v = answer.value as Record<string, unknown>
+      this.status = { text: String(v.reason ?? `${verb} done`), kind: 'plain' }
+    } else {
+      this.note(answer)
+    }
     this.changed()
   }
 

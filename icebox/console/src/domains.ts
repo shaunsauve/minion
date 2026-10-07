@@ -94,6 +94,10 @@ export const DOMAINS: Domain[] = [
     label: 'Servers',
     requires: 'E15.16',
     missing: 'no supervisor route exists (E15.16), so a registered daemon cannot be listed, started or stopped',
+    // Servers has a detail region but no generic `read`: the panel owns the call, and
+    // § Shell deliberately keeps Servers OUT of the setup set, because a daemon a skill
+    // registered needs no project.
+    read: { request: () => ({ method: 'GET', url: '/daemons' }), rows: () => [] },
   },
   {
     id: 'worktrees',

@@ -266,6 +266,10 @@ export const api = {
     call<ReapPreview>('POST', `/reap/${encodeURIComponent(repo)}/preview`, {}),
 
   usage: () => call<UsageBody>('GET', '/usage'),
+  daemons: () => call<{ daemons: Record<string, any>[]; port_range: number[] }>('GET', '/daemons'),
+  daemonLog: (key: string) => call<{ log: string }>('GET', `/daemons/${encodeURIComponent(key)}/log`),
+  daemonAction: (key: string, verb: string) =>
+    call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/${verb}`, {}),
   decisions: () => call<{ decisions: Record<string, unknown>[] }>('GET', '/decisions'),
   decisionTypes: () => call<{ types: DecisionType[] }>('GET', '/decision-types'),
   recordDecision: (body: unknown) => call<Record<string, unknown>>('POST', '/decisions', body),

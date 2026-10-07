@@ -37,6 +37,11 @@ from typing import Dict, List, Optional
 PORT_RANGE = range(4300, 4400)
 STATE_BASENAME = "daemons.json"
 RECIPE_BASENAME = "daemon.json"
+LOG_DIRNAME = "daemon-logs"
+# What the detail shows. Bounded on READ rather than on write: a daemon's own output is its
+# business and truncating the file would lose the line somebody needs; reading the tail
+# costs the same whether the file is a kilobyte or a gigabyte.
+LOG_TAIL_BYTES = 16384
 
 # Skipped when walking a watch path, even when the path names one of them. A watcher that
 # stats node_modules is a watcher nobody will leave running.
@@ -109,6 +114,31 @@ def discover(repo_root: str, managed_projects: Optional[List[str]] = None) -> Li
 
 def state_path(runtime_dir) -> Path:
     return Path(runtime_dir) / STATE_BASENAME
+
+
+def log_path(runtime_dir, key: str) -> Path:
+    """One file per daemon, stdout and stderr COMBINED — the order they were written in is
+    information, and two files lose it."""
+    safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in key)
+    return Path(runtime_dir) / LOG_DIRNAME / f"{safe}.log"
+
+
+def log_tail(runtime_dir, key: str, limit: int = LOG_TAIL_BYTES) -> str:
+    path = log_path(runtime_dir, key)
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - limit))
+            data = fh.read()
+    except OSError:
+        return ""
+    text = data.decode("utf-8", errors="replace")
+    if size > limit:
+        # Said outright. A tail presented as the whole output is a reader concluding the
+        # daemon printed nothing before this point.
+        text = f"[... {size - limit} earlier bytes not shown ...]\n" + text
+    return text
 
 
 def _read_state(runtime_dir) -> Dict:
@@ -287,8 +317,16 @@ def start(runtime_dir, repo_root: str, key: str, managed_projects=None,
     try:
         # Its own session, so a stop can end the whole process group rather than orphaning
         # whatever the daemon spawned.
+        logfile = log_path(runtime_dir, key)
+        logfile.parent.mkdir(parents=True, exist_ok=True)
+        # Appended, never truncated: a restart's output belongs after the output of the run
+        # that preceded it, and the banner below is what tells them apart. Overwriting
+        # would delete the crash the operator is restarting because of.
+        handle = open(logfile, "ab", buffering=0)
+        handle.write(f"\n=== {time.strftime('%Y-%m-%dT%H:%M:%S')} start: {' '.join(argv)} (cwd {cwd}, port {port}, {reason}) ===\n".encode())
         proc = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                stdout=handle, stderr=subprocess.STDOUT)
+        handle.close()
     except OSError as exc:
         raise DaemonError(f"could not start {recipe['id']}: {exc}") from exc
     # Held so liveness can be read by poll() rather than by kill -0, which cannot tell a

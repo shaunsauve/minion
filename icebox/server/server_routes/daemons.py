@@ -37,6 +37,12 @@ def list_daemons(req):
                                                  server_daemons.PORT_RANGE.stop - 1]}
 
 
+def get_log(req, key):
+    """The daemon's own combined output, tail-first-bounded. § Servers puts the last lines
+    under the detail, in monospace, and this is where they come from."""
+    return 200, {"key": key, "log": server_daemons.log_tail(req.runtime_dir, key)}
+
+
 def _act(req, key, verb):
     try:
         if verb == "start":
@@ -69,6 +75,7 @@ def restart_daemon(req, key):
 
 ROUTES = [
     ("GET", r"^/daemons$", list_daemons),
+    ("GET", r"^/daemons/(?P<key>[^/]+)/log$", get_log),
     ("POST", r"^/daemons/(?P<key>[^/]+)/start$", start_daemon),
     ("POST", r"^/daemons/(?P<key>[^/]+)/stop$", stop_daemon),
     ("POST", r"^/daemons/(?P<key>[^/]+)/restart$", restart_daemon),
