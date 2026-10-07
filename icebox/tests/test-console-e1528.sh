@@ -67,6 +67,19 @@ echo "work" > "$ROOT/seat/scratch.txt"
 git -C "$ROOT/seat" add -A
 git -C "$ROOT/seat" commit -qm "unlanded work" >/dev/null
 
+# A QUARANTINE branch WITH UNLANDED CONTENT, so "a quarantine row has no delete" is
+# exercised rather than asserted about a preview that produced none. The content matters:
+# worktree-reap.sh gives a `wip/quarantine/*` branch whose commits already landed the code
+# `spent` and reaps it, deliberately — "a quarantine ref is a claim to adjudicate, not a
+# grave". Only an UNLANDED one gets the `quarantine` code, and an empty branch therefore
+# produced a row the page was right not to flag.
+QUAR_BRANCH="wip/quarantine/$(date -u +%Y%m%dT%H%M%SZ)"
+git -C "$SCANROOT/$PROJ" checkout -q -b "$QUAR_BRANCH"
+echo "unadjudicated" > "$SCANROOT/$PROJ/quarantined.txt"
+git -C "$SCANROOT/$PROJ" add -A
+git -C "$SCANROOT/$PROJ" commit -qm "dirty state nobody has judged"
+git -C "$SCANROOT/$PROJ" checkout -q main 2>/dev/null || git -C "$SCANROOT/$PROJ" checkout -q master
+
 cat > "$FIXROOT/.agents.json" <<JSON
 {
   "server": { "port": $PORT, "staleAfterSeconds": 3600, "scanRoots": ["$SCANROOT"], "apocrypha": "$APO" },
@@ -150,6 +163,21 @@ else
   bad "the rows on screen are the reaper's rows" "reaper: '$REAPER_BRANCHES' page: '$PAGE_BRANCHES'"
 fi
 
+# The quarantine row: present, flagged, and carrying NO delete affordance.
+QUAR_ROWS="$(python3 -c "
+import json
+rows=json.load(open('$J')).get('quarantineRows') or []
+print(len(rows), '|', ' '.join(rows))")"
+if [[ "${QUAR_ROWS%% *}" != 0 ]]; then ok "the preview produced a quarantine row: ${QUAR_ROWS#*| }"
+else bad "the preview produced a quarantine row" "none — the no-delete rule is untested"; fi
+if [[ "$(jget quarantineDeleteControls)" == 0 ]]; then ok "a quarantine row carries no delete control"
+else bad "a quarantine row carries no delete control" "$(jget quarantineDeleteControls) delete control(s)"; fi
+QUAR_TEXT="$(jget quarantineDetail)"
+case "$QUAR_TEXT" in
+  *adjudicat*) ok "the quarantine row says it is adjudicated, never deleted" ;;
+  *) bad "the quarantine row says it is adjudicated, never deleted" "detail read: ${QUAR_TEXT:-(absent)}" ;;
+esac
+
 APPLY="$(jget applyControl)"
 case "$APPLY" in
   *E15.15*) ok "apply is drawn and names what is missing: $APPLY" ;;
@@ -170,6 +198,28 @@ rows=json.load(open('$J')).get('decisionsAfter') or []
 print(sum(1 for r in rows if 'laya' in str(r).lower()))")"
 if [[ "$LAYA_ROWS" == 0 ]]; then ok "no laya-decided row reached the decision list"
 else bad "no laya-decided row reached the decision list" "$LAYA_ROWS row(s) name laya"; fi
+
+# The screen that delivers the decision list must not ship a JS coercion as body text.
+# This is the SECOND time [object Object] reached this console, so it is a check now.
+TYPES_SHOWN="$(jget typesShown)"
+case "$TYPES_SHOWN" in
+  *"[object Object]"*) bad "the known types render as names" "$TYPES_SHOWN" ;;
+  *seat_attention*)    ok "the known types render as names, with their option counts" ;;
+  *)                   bad "the known types render as names" "read: ${TYPES_SHOWN:-(absent)}" ;;
+esac
+
+# A refusal must not cost the operator their typing, and must be legible AT the control —
+# the status line is a thousand pixels away on a tall screen.
+if [[ "$(jget draftAfterRefusal)" == "laya" ]]; then ok "the refusal kept the operator's input"
+else bad "the refusal kept the operator's input" "the field holds '$(jget draftAfterRefusal)'"; fi
+NEAR="$(jget refusalNearForm)"
+case "$NEAR" in
+  *laya*) ok "the refusal is shown beside the form that caused it" ;;
+  *) bad "the refusal is shown beside the form that caused it" "read: ${NEAR:-(absent)}" ;;
+esac
+
+if [[ -n "$(jget rawDisclosure)" ]]; then ok "the reaper's own output is available on the page"
+else bad "the reaper's own output is available on the page" "no disclosure found"; fi
 
 # And the counterpart that makes that zero mean something: a decision with a HUMAN decider
 # is accepted, so the refusal above is about laya and not about the form being broken.

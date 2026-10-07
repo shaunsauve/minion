@@ -168,6 +168,18 @@ export interface BoardBody {
   unparsed: number
 }
 
+/** `/decision-types` answers OBJECTS, not names. Typing this `string[]` and joining it is
+ *  how `[object Object]` reached the screen for the second time in this console — the
+ *  first was the ledger's sender. Both were untyped because nobody had opened the route.
+ *  `logged_max_options` is the proof value § E15.10 asks for: counted from the log, never
+ *  a restatement of the declared ceiling. */
+export interface DecisionType {
+  name: string
+  description: string
+  declared_max_options: number
+  logged_max_options: number
+}
+
 export interface ReapRow {
   repo: string
   verdict: string
@@ -219,7 +231,7 @@ export const api = {
     call<ReapPreview>('POST', `/reap/${encodeURIComponent(repo)}/preview`, {}),
 
   decisions: () => call<{ decisions: Record<string, unknown>[] }>('GET', '/decisions'),
-  decisionTypes: () => call<{ types?: string[]; decision_types?: string[] }>('GET', '/decision-types'),
+  decisionTypes: () => call<{ types: DecisionType[] }>('GET', '/decision-types'),
   recordDecision: (body: unknown) => call<Record<string, unknown>>('POST', '/decisions', body),
 
   board: (key: string, view: string) =>

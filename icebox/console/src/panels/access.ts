@@ -18,6 +18,16 @@
 
 import type { ConsoleState } from '../state.js'
 
+/** The server's refusal, shown BESIDE the control that caused it. The status line is the
+ *  other half and keeps its job; on a tall screen it is a thousand pixels from the button,
+ *  and § Apocrypha asks for the sentence in the detail. */
+function refusalNear(state: ConsoleState, where: string): HTMLElement | null {
+  const r = state.lastRefusal
+  if (r === null || r.where !== where) return null
+  const box = el('p', 'ic-inline-refusal', r.text)
+  return box
+}
+
 function el(tag: string, cls?: string, text?: string): HTMLElement {
   const e = document.createElement(tag)
   if (cls !== undefined) e.className = cls
@@ -44,7 +54,10 @@ function unavailableButton(label: string, reason: string): HTMLElement {
   b.dataset.capability = 'unavailable'
   b.disabled = true
   b.textContent = label
-  wrap.append(b, el('span', 'ic-field-label', reason))
+  // The WORD, on the control. § Capability is unconditional about it and the nav already
+  // writes it for the four routeless domains; a control that said only "greyed out" would
+  // be the one place on the page where the state is a colour.
+  wrap.append(b, el('span', 'ic-state', 'unavailable'), el('span', 'ic-field-label', reason))
   return wrap
 }
 
@@ -74,7 +87,13 @@ export function renderApocryphaBody(state: ConsoleState, body: HTMLElement): voi
     row.dataset.file = f
     const isSelected = selected?.kind === 'apocrypha' && selected.id === f
     if (isSelected) row.setAttribute('aria-current', 'true')
-    row.append(el('span', 'ic-row-mark', isSelected ? '>' : ''), el('span', 'ic-id', f))
+    row.append(
+      el('span', 'ic-row-mark', isSelected ? '>' : ''),
+      el('span', 'ic-id', f),
+      // § Apocrypha: a file's row shows its name AND the first heading in the file. The
+      // heading is what tells two notes apart when both are called notes.md.
+      el('span', 'ic-row-rest', state.apocryphaHeadings[f] ?? ''),
+    )
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'apocrypha', id: f })
       state.changed()
@@ -97,7 +116,12 @@ export function renderApocryphaDetail(state: ConsoleState, root: HTMLElement): v
   // The digest is shown in full. It is the thing the save is gated on, so an operator who
   // cannot read it cannot understand a refusal when one arrives.
   root.appendChild(field('digest', open.digest))
-  root.appendChild(field('state', open.dirty ? 'dirty' : 'clean'))
+  // Three states, per § Components, and `conflict` is not a flavour of `dirty`: one says
+  // the operator has unsaved work, the other says the server refused it, and the operator
+  // does different things about each.
+  root.appendChild(field('state', open.conflict ? 'conflict' : open.dirty ? 'dirty' : 'clean'))
+  const nearby = refusalNear(state, 'apocrypha')
+  if (nearby !== null) root.appendChild(nearby)
 
   const form = el('div', 'ic-form')
   form.setAttribute('data-form', 'apocrypha')
@@ -148,7 +172,10 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
       // The reaper's own verdict word, relayed. The page does not re-derive it: a second
       // landed-check computed here would call squash-merged work stranded, which is the
       // defect the delegate's own classification exists to catch.
-      el('span', 'ic-row-rest', `${r.verdict} — ${r.reason}`),
+      // The verdict is its own field. Rendered inside the reason sentence it read as part
+      // of the prose rather than as the reaper's classification.
+      el('span', 'ic-verdict', r.verdict),
+      el('span', 'ic-row-rest', r.reason),
     )
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'worktrees', id: r.branch })
@@ -157,7 +184,26 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
     list.appendChild(row)
   }
   body.appendChild(list)
-  body.appendChild(button('refresh', () => void state.loadReap()))
+  const actions = el('div', 'ic-form')
+  actions.setAttribute('data-form', 'reap-domain')
+  actions.appendChild(button('refresh', () => void state.loadReap()))
+  // Apply is a DOMAIN action, so it is on the domain — not hidden until a row happens to
+  // be selected, which made a control the prose lists look absent.
+  actions.appendChild(unavailableButton('apply', 'The server checks the token and then refuses to delete. — E15.15'))
+  body.appendChild(actions)
+
+  // § Worktrees asks for the reaper's own output to be available, not merely parsed. The
+  // rows above are a view of this; this is the thing itself.
+  const raw = document.createElement('details')
+  raw.className = 'ic-raw'
+  const summary = document.createElement('summary')
+  summary.textContent = "the reaper's own output"
+  raw.appendChild(summary)
+  const pre = document.createElement('pre')
+  pre.className = 'ic-raw-body'
+  pre.textContent = preview.raw
+  raw.appendChild(pre)
+  body.appendChild(raw)
 }
 
 export function renderWorktreesDetail(state: ConsoleState, root: HTMLElement): void {
@@ -189,7 +235,7 @@ export function renderWorktreesDetail(state: ConsoleState, root: HTMLElement): v
     // and a greyed button invites that judgement to be made by clicking it.
     actions.appendChild(el('p', 'ic-empty', 'A quarantined branch is adjudicated, never deleted from here.'))
   } else {
-    actions.appendChild(unavailableButton('apply', 'the server performs no deletion yet — E15.15'))
+    actions.appendChild(el('p', 'ic-empty', 'Apply is on the domain, below the list.'))
   }
   root.appendChild(actions)
 }
@@ -221,26 +267,35 @@ export function renderDecisionsBody(state: ConsoleState, body: HTMLElement): voi
   const form = el('div', 'ic-form')
   form.setAttribute('data-form', 'decision')
   form.appendChild(el('div', 'ic-pane-head', 'record a decision'))
+  const draft = state.decisionDraft
   const type = document.createElement('input')
   type.type = 'text'
   type.className = 'ic-input'
   type.name = 'type'
   type.placeholder = 'type'
+  type.value = draft.type
+  type.addEventListener('input', () => { draft.type = type.value })
   const options = document.createElement('input')
   options.type = 'text'
   options.className = 'ic-input'
   options.name = 'options'
   options.placeholder = 'options, comma separated'
+  options.value = draft.options
+  options.addEventListener('input', () => { draft.options = options.value })
   const chosen = document.createElement('input')
   chosen.type = 'text'
   chosen.className = 'ic-input'
   chosen.name = 'chosen'
   chosen.placeholder = 'chosen'
+  chosen.value = draft.chosen
+  chosen.addEventListener('input', () => { draft.chosen = chosen.value })
   const by = document.createElement('input')
   by.type = 'text'
   by.className = 'ic-input'
   by.name = 'decided_by'
   by.placeholder = 'decided by'
+  by.value = draft.decided_by
+  by.addEventListener('input', () => { draft.decided_by = by.value })
   form.append(type, options, chosen, by)
   form.appendChild(button('record', () => void state.recordDecision({
     type: type.value,
@@ -248,9 +303,19 @@ export function renderDecisionsBody(state: ConsoleState, body: HTMLElement): voi
     chosen: chosen.value,
     decided_by: by.value,
   })))
+  const nearby = refusalNear(state, 'decision')
+  if (nearby !== null) form.appendChild(nearby)
   body.appendChild(form)
 
   if (state.decisionTypes.length > 0) {
-    body.appendChild(el('p', 'ic-empty', `known types: ${state.decisionTypes.join(', ')}`))
+    const types = el('div', 'ic-form')
+    types.setAttribute('data-form', 'decision-types')
+    types.appendChild(el('div', 'ic-pane-head', 'known decision types'))
+    for (const t of state.decisionTypes) {
+      // Each type's NAME, and the option-count pair § E15.10 calls the proof value — the
+      // ceiling it declares against the largest set the log has actually carried.
+      types.appendChild(field(t.name, `declared max ${t.declared_max_options} · logged max ${t.logged_max_options}`))
+    }
+    body.appendChild(types)
   }
 }

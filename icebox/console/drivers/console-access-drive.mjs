@@ -100,15 +100,30 @@ if (record.reapBranches.length > 0) {
   await page.locator('.ic-row[data-branch]').first().click()
   await page.waitForTimeout(400)
   record.reapDetail = await page.locator('.ic-detail').innerText()
-  const apply = page.locator('.ic-detail .ic-unavailable-control')
-  record.applyControl = await apply.count() > 0 ? await apply.innerText() : ''
-  record.applyDisabled = await apply.count() > 0
-    ? await apply.locator('button').isDisabled()
-    : null
-  // A quarantine row, if the preview produced one, must have no delete at all.
   record.deleteControls = await page.locator('.ic-detail button', { hasText: 'delete' }).count()
   await page.screenshot({ path: join(out, '34-worktree-row.png') })
 }
+
+// The quarantine row specifically — selected, so the no-delete rule is exercised on the
+// row it is about rather than asserted about a preview that happened to produce none.
+record.quarantineRows = await page.locator('.ic-row[data-quarantine="true"]').evaluateAll(
+  (rows) => rows.map((r) => r.dataset.branch))
+if (record.quarantineRows.length > 0) {
+  await page.locator('.ic-row[data-quarantine="true"]').first().click()
+  await page.waitForTimeout(400)
+  record.quarantineDetail = await page.locator('.ic-detail').innerText()
+  record.quarantineDeleteControls = await page.locator('.ic-detail button', { hasText: 'delete' }).count()
+  await page.screenshot({ path: join(out, '34b-quarantine-row.png') })
+} else {
+  record.quarantineDeleteControls = null
+}
+
+// The apply control lives on the DOMAIN now, so it is read there.
+const applyCtl = page.locator('.ic-domain-body .ic-unavailable-control')
+record.applyControl = await applyCtl.count() > 0 ? await applyCtl.innerText() : ''
+record.applyDisabled = await applyCtl.count() > 0 ? await applyCtl.locator('button').isDisabled() : null
+record.rawDisclosure = await page.locator('.ic-raw summary').count() > 0
+  ? await page.locator('.ic-raw summary').innerText() : ''
 
 // ---- 3. decisions: laya is refused, a human is not ------------------------------
 await open('laya')
@@ -131,6 +146,14 @@ async function recordDecision(by) {
 
 record.layaStatus = await recordDecision('laya')
 await page.screenshot({ path: join(out, '35-laya-refused.png') })
+// The draft must survive the refusal — a page that clears the fields makes the operator
+// retype work the server never took.
+record.draftAfterRefusal = await page.locator('[data-form="decision"] input[name="decided_by"]').inputValue()
+record.typesShown = await page.locator('[data-form="decision-types"]').count() > 0
+  ? await page.locator('[data-form="decision-types"]').innerText() : ''
+record.refusalNearForm = await page.locator('[data-form="decision"] .ic-inline-refusal').count() > 0
+  ? await page.locator('[data-form="decision"] .ic-inline-refusal').innerText() : ''
+
 record.humanStatus = await recordDecision('e1528-human')
 await page.waitForTimeout(400)
 record.decisionsAfter = await page.locator('.ic-row[data-decision]').allInnerTexts()

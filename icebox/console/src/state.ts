@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type BoardBody, type ConfigBody, type ReapPreview, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type BoardBody, type ConfigBody, type DecisionType, type ReapPreview, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -74,13 +74,27 @@ export class ConsoleState {
   lastInject: InjectResult | null = null
   /** E15.28's three readers. */
   apocryphaFiles: string[] = []
+  /** The first heading in each private file, which § Apocrypha puts on the row beside the
+   *  name. Read per file rather than guessed from the filename: two notes called notes.md
+   *  in different projects are told apart by what is inside them. */
+  apocryphaHeadings: Record<string, string> = {}
   apocryphaRefusal: Refusal | null = null
-  apocryphaOpen: { path: string; content: string; draft: string; digest: string; dirty: boolean } | null = null
+  /** `conflict` is its own state, not a flavour of dirty — § Components names three and a
+   *  refused save renders identically to an unsaved edit without it. */
+  apocryphaOpen: { path: string; content: string; draft: string; digest: string; dirty: boolean; conflict: boolean } | null = null
   reap: ReapPreview | null = null
   reapRefusal: Refusal | null = null
   decisions: Record<string, unknown>[] = []
   decisionsRefusal: Refusal | null = null
-  decisionTypes: string[] = []
+  decisionTypes: DecisionType[] = []
+  /** The decision form's draft, kept across a refusal. A page that clears the fields when
+   *  the server declines makes the operator retype work the server never took — the
+   *  opposite of what the apocrypha editor does two screens away. */
+  decisionDraft = { type: '', options: '', chosen: '', decided_by: '' }
+  /** The last refusal, held BESIDE the control that caused it. The status line is a
+   *  thousand pixels from the button on a tall screen, and § Apocrypha asks for the
+   *  server's sentence in the detail. */
+  lastRefusal: { where: string; text: string } | null = null
 
   /** The board, and which of its three lists is on screen. One at a time, per § Board. */
   board: BoardBody | null = null
@@ -300,6 +314,17 @@ export class ConsoleState {
     if (answer.ok) { this.apocryphaFiles = answer.value.files ?? []; this.apocryphaRefusal = null }
     else { this.apocryphaFiles = []; this.apocryphaRefusal = answer; this.note(answer) }
     this.changed()
+    // The headings arrive after the list, so the rows render immediately and fill in. The
+    // list route carries filenames only, by that module's own design — content is an
+    // explicit ask, one file at a time.
+    this.apocryphaHeadings = {}
+    for (const f of this.apocryphaFiles) {
+      const one = await api.apocryphaRead(p.path, f)
+      if (!one.ok) continue
+      const heading = one.value.content.split('\n').find((l) => l.trim().length > 0) ?? ''
+      this.apocryphaHeadings[f] = heading.replace(/^#+\s*/, '').trim()
+      this.changed()
+    }
   }
 
   async openApocrypha(rel: string): Promise<void> {
@@ -313,6 +338,7 @@ export class ConsoleState {
         draft: answer.value.content,
         digest: answer.value.digest,
         dirty: false,
+        conflict: false,
       }
     } else {
       this.apocryphaOpen = null
@@ -329,12 +355,17 @@ export class ConsoleState {
     if (answer.ok) {
       // The new digest replaces the old one, so a second save from the same editor is
       // gated on what the first one produced rather than on a digest that is now stale.
-      this.apocryphaOpen = { ...open, content: open.draft, digest: answer.value.digest, dirty: false }
+      this.apocryphaOpen = { ...open, content: open.draft, digest: answer.value.digest, dirty: false, conflict: false }
       this.status = { text: `saved ${open.path}`, kind: 'plain' }
+      this.lastRefusal = null
     } else {
       // NOT merged, and the draft is kept. § Interactions: the operator's unsent text is
-      // theirs; a merge nobody asked for is a write nobody authored.
+      // theirs; a merge nobody asked for is a write nobody authored. The state becomes
+      // CONFLICT — distinct from dirty, because "I have not saved" and "the server
+      // rejected me" are different situations and the operator acts differently on each.
+      this.apocryphaOpen = { ...open, conflict: true }
       this.note(answer)
+      this.lastRefusal = { where: 'apocrypha', text: answer.detail }
     }
     this.changed()
   }
@@ -353,10 +384,7 @@ export class ConsoleState {
     if (answer.ok) { this.decisions = answer.value.decisions ?? []; this.decisionsRefusal = null }
     else { this.decisions = []; this.decisionsRefusal = answer; this.note(answer) }
     const types = await api.decisionTypes()
-    if (types.ok) {
-      const v = types.value
-      this.decisionTypes = v.types ?? v.decision_types ?? []
-    }
+    if (types.ok) this.decisionTypes = types.value.types ?? []
     this.changed()
   }
 
@@ -365,8 +393,13 @@ export class ConsoleState {
     await this.loadDecisions()
     if (answer.ok) {
       this.status = { text: `recorded a ${body.type} decision`, kind: 'plain' }
+      this.lastRefusal = null
+      this.decisionDraft = { type: '', options: '', chosen: '', decided_by: '' }
     } else {
       this.note(answer)
+      // Beside the form AND in the status line. The draft is untouched: the server
+      // refused the write, so there is nothing to clear.
+      this.lastRefusal = { where: 'decision', text: answer.detail }
     }
     this.changed()
   }
