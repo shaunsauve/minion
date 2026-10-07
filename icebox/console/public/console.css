@@ -587,18 +587,30 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 /* GRIDS, so a column head sits over its own number whatever the row is called. As flex,
  * the offset tracked the name's length: `grok` sat a character left of the others, and in
  * the parts table E15.1's number sat left of E15.10's. */
+/* The tracks are in REM, not CH, and that is the whole fix for the second round of this
+ * defect. `ch` is relative to the element's OWN font-size — the header row is in
+ * `--font-meta` and the data rows are in `--font-body`, so `14ch` meant two different
+ * widths and the heads drifted a full column left of the numbers they name by the
+ * right-hand end. Read down from `reported` and you landed on `n/a`.
+ *
+ * A header that does not sit over its column is worse than no header: it is readable, and
+ * it is wrong. rem is root-relative, so both rows agree about what a column is whatever
+ * size their own text happens to be. */
 [data-form="usage-platforms"] .ic-row {
   display: grid;
-  grid-template-columns: 14ch repeat(4, 8ch) 12ch;
+  grid-template-columns: 9rem repeat(4, 5rem) 7rem;
   gap: var(--space-2);
   align-items: baseline;
 }
 [data-form="usage-parts"] .ic-row {
   display: grid;
-  grid-template-columns: 14ch 8ch 1fr;
+  grid-template-columns: 9rem 5rem 1fr;
   gap: var(--space-2);
   align-items: baseline;
 }
+/* The head's cells right-align with the data's, so the comparison the eye makes is the
+ * one the grid guarantees. */
+.ic-usage-head .ic-usage-cell, .ic-usage-head .ic-reported { text-align: right; }
 .ic-usage-cell { font-family: var(--mono); text-align: right; }
 .ic-usage-head { color: var(--text-muted); font-size: var(--font-meta); border-bottom: 1px solid var(--border-default); }
 .ic-usage-head .ic-usage-cell, .ic-usage-head .ic-reported { color: var(--text-muted); }

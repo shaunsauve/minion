@@ -176,6 +176,34 @@ for i in $(seq 1 "$SENDS"); do
 done
 echo "console-e1524: $DELIVERED_COUNT of $SENDS prompts delivered"
 
+# DELIBERATELY ABANDON ONE. The line that explains where a missing send went had nothing
+# to explain on a clean run, so the judge could only mark it unproven — and a line that
+# appears by accident is not a feature anyone has tested. This fires a prompt and then
+# another immediately, while the REPL is still consuming the first: the second finds no
+# turn boundary, settles `abandoned`, carries no foreground, and is correctly absent from
+# every platform row. That is the case the explanatory line exists for.
+# The first of the pair lands and therefore COUNTS — the expectation tracks what the
+# server confirmed, not what the loop above happened to send. Forgetting this made the
+# page's correct 3 read as a failure against a hard-coded 2.
+BUSY="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
+  -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
+  -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SEAT\", \"text\": \"E1524-$TOKEN-busy\"}")"
+if [[ "$(printf '%s' "$BUSY" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")" == "True" ]]; then
+  DELIVERED_COUNT=$((DELIVERED_COUNT+1))
+fi
+ABANDON="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
+  -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
+  -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SEAT\", \"text\": \"E1524-$TOKEN-abandoned\"}")"
+ABANDONED_OK="$(printf '%s' "$ABANDON" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")"
+echo "console-e1524: the deliberate second send delivered=$ABANDONED_OK (False is the case under test)"
+if [[ "$ABANDONED_OK" == "True" ]]; then
+  # It landed, so nothing was abandoned and the orphan line has nothing to explain. Say so
+  # rather than letting the check below fail as though the page were at fault.
+  echo "console-e1524: the REPL was idle enough to take both — the orphan case did not occur this run" >&2
+fi
+echo "console-e1524: $DELIVERED_COUNT deliveries counted in total"
+sleep 6
+
 node "$HERE/console-usage-drive.mjs" "http://127.0.0.1:$PORT" "$OUT"
 DRIVE=$?
 [[ "$DRIVE" == 0 ]] || { echo "console-e1524: the drive script exited $DRIVE" >&2; exit 2; }
@@ -288,6 +316,17 @@ if [[ "$UNKNOWN_LEFT" == 0 ]]; then ok "no part's traffic is left unattributed"
 else bad "no part's traffic is left unattributed" "$UNKNOWN_LEFT row(s) still read unknown"; fi
 
 # The reads cell must not repeat a server-wide number per platform.
+# The orphan line: a reader holding a ledger of N sends against a page showing fewer needs
+# a path on screen between the two numbers.
+if [[ "$(jget headAligned)" == "True" ]]; then ok "every column head sits over its own column"
+else bad "every column head sits over its own column" "the head row and the data rows do not line up"; fi
+
+ORPHAN="$(jget orphanLine)"
+case "$ORPHAN" in
+  *"in no row above"*) ok "the page explains where a send that is in no row went: $ORPHAN" ;;
+  *) bad "the page explains where a send that is in no row went" "read: ${ORPHAN:-(absent)}" ;;
+esac
+
 READS_CELL="$(python3 -c "
 import json
 rows=json.load(open('$J')).get('platformRows') or []

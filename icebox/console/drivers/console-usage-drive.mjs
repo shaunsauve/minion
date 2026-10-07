@@ -57,6 +57,19 @@ record.platformRows = await page.locator('[data-form="usage-platforms"] .ic-row[
     reported: r.dataset.reported,
   })))
 record.partsShown = await page.locator('[data-form="usage-parts"]').innerText()
+record.orphanLine = await page.locator('[data-form="usage-platforms"] p', { hasText: 'in no row above' }).count() > 0
+  ? await page.locator('[data-form="usage-platforms"] p', { hasText: 'in no row above' }).innerText()
+  : ''
+// The header must sit over its own columns. Measured, because the first fix put the grid
+// on the data rows only and `ch` meant two different widths at two font sizes.
+record.headAligned = await page.evaluate(() => {
+  const head = document.querySelector('[data-form="usage-platforms"] .ic-usage-head')
+  const row = document.querySelector('[data-form="usage-platforms"] .ic-row[data-platform]')
+  if (head === null || row === null) return null
+  const rights = (el) => [...el.children].map((c) => Math.round(c.getBoundingClientRect().right))
+  const a = rights(head); const b = rights(row)
+  return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 1)
+})
 record.partRows = await page.locator('[data-form="usage-parts"] .ic-row[data-part]').evaluateAll(
   (rows) => rows.map((r) => ({ part: r.dataset.part, total: r.dataset.total })))
 record.partSources = record.partsShown

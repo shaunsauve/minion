@@ -46,6 +46,7 @@ import server_config as sc  # noqa: E402  (sys.path must be set first)
 import server_registry as sr  # noqa: E402
 from server_static import StaticBody  # noqa: E402
 import server_usage  # noqa: E402
+import server_daemons  # noqa: E402
 
 # PUT excluded on purpose (T-SERVER-PUT-DEAD): admitting it here without a do_PUT on
 # Handler below let a route module declare PUT, load clean, pass validation, and 501
@@ -430,6 +431,60 @@ def release_singleton_lock(lock_dir: Path):
 
 # ---------------------------------------------------------------------------
 
+def _watch_daemons(runtime_dir, repo_root, resolved, own_port, interval=1.0, debounce=0.75):
+    """Poll the mtimes of each RUNNING daemon's watch paths and restart it when they move.
+
+    A crash does NOT restart. The row stays `exited` with its code and Restart is the
+    operator's control — docs/DESIGN.md § Servers is explicit, and a supervisor that
+    revives a crashing process turns one failure into a loop nobody is watching.
+
+    The debounce exists because an editor writes a file in several syscalls; without it a
+    single save restarts the daemon two or three times. The detail records WHICH path
+    changed, because "something changed" is a restart the operator cannot account for.
+    """
+    managed = resolved.config.get("managed") or []
+    prints = {}
+    while True:
+        time.sleep(interval)
+        try:
+            rows = server_daemons.view(runtime_dir, repo_root, managed, own_port)
+        except Exception:  # noqa: BLE001 - the watcher never takes the server down
+            continue
+        for row in rows:
+            key = row.get("key")
+            if key is None or row.get("state") != "running" or not row.get("watch"):
+                prints.pop(key, None)
+                continue
+            try:
+                now = server_daemons.watch_fingerprint(row)
+            except Exception:  # noqa: BLE001
+                continue
+            previous = prints.get(key)
+            prints[key] = now
+            if previous is None:
+                continue
+            changed = server_daemons.changed_paths(previous, now)
+            if not changed:
+                continue
+            time.sleep(debounce)
+            try:
+                settled = server_daemons.watch_fingerprint(row)
+            except Exception:  # noqa: BLE001
+                continue
+            if server_daemons.changed_paths(now, settled):
+                # Still moving. Leave it for the next pass rather than restarting into the
+                # middle of a write.
+                prints[key] = settled
+                continue
+            prints[key] = settled
+            try:
+                server_daemons.stop(runtime_dir, repo_root, key, managed)
+                server_daemons.start(runtime_dir, repo_root, key, managed, own_port,
+                                     reason=f"watched path changed: {changed[0]}")
+            except Exception as exc:  # noqa: BLE001
+                print(f"iahp-server: watch restart of {key} failed: {exc!r}", flush=True)
+
+
 def main():
     repo_root = os.environ.get("IAHP_SERVER_REPO") or str(Path(__file__).resolve().parent.parent)
     runtime_dir = runtime_dir_for(repo_root)
@@ -447,6 +502,24 @@ def main():
 
     Handler.dispatch_table = build_dispatch_table(modules)
     Handler.ctx = ctx
+
+    # E15.16's supervisor, in this order on purpose: bring back what the operator had
+    # started BEFORE accepting requests, so the first read of /daemons is not a snapshot
+    # taken mid-restore that shows a started daemon as stopped. Only daemons carrying the
+    # operator's intent come back; the rest stay stopped, which is the whole reason intent
+    # is recorded rather than inferred.
+    try:
+        restored = server_daemons.restore(runtime_dir, repo_root,
+                                          resolved.config.get("managed") or [], port)
+        for r in restored:
+            print(f"iahp-server: restored {r.get('key')}: {r.get('reason')}", flush=True)
+    except Exception as exc:  # noqa: BLE001 - a daemon must never stop the server starting
+        print(f"iahp-server: restore failed, daemons stay stopped: {exc!r}", flush=True)
+
+    watcher = threading.Thread(
+        target=_watch_daemons, args=(runtime_dir, repo_root, resolved, port),
+        daemon=True, name="daemon-watch")
+    watcher.start()
 
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.daemon_threads = True
