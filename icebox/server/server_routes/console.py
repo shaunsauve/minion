@@ -29,6 +29,7 @@ output is gitignored, so a fresh clone that has not run `just console-build` ask
 `/app/ConsoleRuntime.js` and must be told that, not handed an empty page.
 """
 
+import os
 from pathlib import Path
 
 from server_static import Mount, resolve
@@ -42,6 +43,14 @@ def _repo(req) -> Path:
 
 
 def _console_dir(req) -> Path:
+    """`IAHP_CONSOLE_DIR` exists for the same reason `IAHP_SERVER_ROUTES` does: a test or a
+    capture needs this server's REAL page against a DIFFERENT registry and config, and those
+    two things are both resolved from the repo root. Without the override the only way to
+    photograph a populated console is to point the server at the operator's own machine
+    state, or to copy a linked dependency tree per run."""
+    override = os.environ.get("IAHP_CONSOLE_DIR")
+    if override:
+        return Path(override)
     return _repo(req) / "console"
 
 

@@ -168,7 +168,7 @@ export class DomainPanel implements PanelInstance {
    *  sent is the inversion § A Mechanism That Reports Success and Does Nothing warns
    *  about, in miniature. */
   private emptyReason(): string {
-    if (this.domain.read !== undefined && this.domain.read.path(this.state.projectKey) === null) {
+    if (this.domain.read !== undefined && this.domain.read.request(this.state.project()) === null) {
       return 'no project is selected, so this read was not sent'
     }
     return 'the server answered with no rows'

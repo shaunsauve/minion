@@ -85,8 +85,12 @@ export const api = {
   config: () => call<ConfigBody>('GET', '/config'),
   projects: () => call<{ projects: Project[] }>('GET', '/projects'),
   rescan: () => call<Record<string, unknown>>('POST', '/rescan'),
-  /** Any further read a domain needs. Kept generic while the domains that use it
-   *  are E15.26–E15.28's: a typed wrapper per route, written before the panel
-   *  that consumes it, is a shape guessed rather than observed. */
-  get: <T>(path: string) => call<T>('GET', path),
+  /** A domain's own read. Generic on purpose while the per-domain screens are
+   *  E15.26–E15.28's — but the METHOD and the PATH are now observed from the route
+   *  modules rather than assumed. Three of the four were assumed first and all three
+   *  were wrong: the reap preview is a POST under /reap/<path>/preview, apocrypha
+   *  lists under /apocrypha/<path>/files, and the board answers `lanes` rather than
+   *  `cards`. None of it showed up until a server with real projects existed, because
+   *  with no project selected the page never sent the request at all. */
+  read: <T>(method: 'GET' | 'POST', path: string) => call<T>(method, path),
 }

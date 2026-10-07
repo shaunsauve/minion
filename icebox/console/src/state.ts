@@ -78,6 +78,13 @@ export class ConsoleState {
     return DOMAINS.find((d) => d.id === id) ?? DOMAINS[0]
   }
 
+  /** The selected project's whole record. A domain's read needs both identifiers — the
+   *  registry key for the board, the working-tree path for reap and apocrypha — so
+   *  carrying only the key is what made three of the four reads unsendable. */
+  project(): Project | null {
+    return this.projects.find((p) => p.key === this.projectKey) ?? null
+  }
+
   /** docs/DESIGN.md § Shell: "When `scanRoots` and `managed` are both empty and the
    *  project list is empty, Board, Sessions, Worktrees, Apocrypha, and Schedule show
    *  the setup region." A server with nothing to scan has nothing for those five to
@@ -155,15 +162,15 @@ export class ConsoleState {
       this.changed()
       return
     }
-    const path = d.read.path(this.projectKey)
-    if (path === null) {
+    const request = d.read.request(this.project())
+    if (request === null) {
       this.changed()
       return
     }
     this.loadingRows = true
     this.clearStatus()
     this.changed()
-    const answer = await api.get<unknown>(path)
+    const answer = await api.read<unknown>(request.method, request.url)
     this.loadingRows = false
     if (answer.ok) {
       try {
@@ -171,7 +178,7 @@ export class ConsoleState {
       } catch (e) {
         // A read that answered in a shape this domain does not know is reported as
         // itself. Drawing an empty list here would claim the server said "none".
-        this.rowsRefusal = { ok: false, code: 'unexpected_shape', detail: `${path} answered in a shape this page does not read yet`, status: 200 }
+        this.rowsRefusal = { ok: false, code: 'unexpected_shape', detail: `${request.url} answered in a shape this page does not read yet`, status: 200 }
       }
     } else {
       this.rowsRefusal = answer

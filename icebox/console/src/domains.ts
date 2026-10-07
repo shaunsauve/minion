@@ -1,3 +1,5 @@
+import type { Project } from './api.js'
+
 // The nav, as data.
 //
 // A domain's capability is read from `parts` on GET /health, never decided here:
@@ -24,15 +26,40 @@ export interface Domain {
    *  body is its own composition (Home, Setup) rather than a list. A domain with no
    *  `read` also has NO detail region — docs/DESIGN.md § Home declares only
    *  library-daemons and cards, so a detail panel there is a region its own layout
-   *  block does not have. */
-  read?: { path: (projectKey: string | null) => string | null; rows: (body: any) => Row[] }
+   *  block does not have.
+   *
+   *  `request` returns null when the read cannot be sent — no project selected, or no
+   *  apocrypha key on this one. That is a different state from "the server answered
+   *  with none" and the page says so. */
+  read?: {
+    request: (p: Project | null) => { method: 'GET' | 'POST'; url: string } | null
+    rows: (body: any) => Row[]
+  }
 }
+
+// The registry's two identifiers are NOT interchangeable, and getting them backwards is
+// a 404 per domain: `key` is the git common dir, which /projects and the board take;
+// `path` is the working tree, which the reap and apocrypha routes take.
 
 export interface Row {
   /** The full id. Never elided. */
   id: string
   rest: string
   record: Record<string, unknown>
+}
+
+/** A card's `text` is the whole source line — `**T-ID — the title.**` — so printing it
+ *  raw puts markdown asterisks on screen and repeats the id the row already shows in
+ *  full beside it. The id column is the id; this is what is left.
+ *
+ *  The holder mark and the priority badge § Board puts before the id are E15.27's, with
+ *  the row shape they need. */
+function title(text: string, id: string): string {
+  let t = text.trim()
+  if (t.startsWith('**')) t = t.slice(2)
+  if (t.endsWith('**')) t = t.slice(0, -2)
+  if (t.startsWith(id)) t = t.slice(id.length).replace(/^\s*[—–-]\s*/, '')
+  return t.trim()
 }
 
 function rowsFrom(items: any[], id: (x: any) => string, rest: (x: any) => string): Row[] {
@@ -58,8 +85,11 @@ export const DOMAINS: Domain[] = [
     requires: 'E15.2',
     missing: 'the board routes (E15.2) are not loaded',
     read: {
-      path: (key) => (key ? `/projects/${encodeURIComponent(key)}/board` : null),
-      rows: (b) => rowsFrom(b?.cards ?? [], (c) => String(c.id), (c) => String(c.title ?? '')),
+      request: (p) => (p ? { method: 'GET', url: `/projects/${encodeURIComponent(p.key)}/board` } : null),
+      // The board answers `lanes`, one array per lane — never a flat `cards`. § Board
+      // puts ONE list on screen at a time with the other two counts in the head, so
+      // this takes the backlog lane; the list control and the three counts are E15.27's.
+      rows: (b) => rowsFrom(b?.lanes?.backlog ?? [], (c) => String(c.id), (c) => title(String(c.text ?? ''), String(c.id))),
     },
   },
   {
@@ -68,7 +98,7 @@ export const DOMAINS: Domain[] = [
     requires: 'E15.4',
     missing: 'the session routes (E15.4) are not loaded',
     read: {
-      path: () => '/sessions',
+      request: () => ({ method: 'GET', url: '/sessions' }),
       rows: (b) => rowsFrom(b?.sessions ?? [], (s) => String(s.name), (s) => String(s.cwd ?? '')),
     },
   },
@@ -84,8 +114,10 @@ export const DOMAINS: Domain[] = [
     requires: 'E15.6',
     missing: 'the reap preview route (E15.6) is not loaded',
     read: {
-      path: (key) => (key ? `/projects/${encodeURIComponent(key)}/reap` : null),
-      rows: (b) => rowsFrom(b?.rows ?? b?.branches ?? [], (r) => String(r.branch ?? r.id ?? ''), (r) => String(r.verdict ?? r.reason ?? '')),
+      // POST, not GET: the preview issues the one-time token an apply would need, so it
+      // is not a safe read and the route says so by its method.
+      request: (p) => (p ? { method: 'POST', url: `/reap/${encodeURIComponent(p.path)}/preview` } : null),
+      rows: (b) => rowsFrom(b?.rows ?? [], (r) => String(r.branch ?? r.id ?? ''), (r) => String(r.verdict ?? r.reason ?? '')),
     },
   },
   {
@@ -94,8 +126,10 @@ export const DOMAINS: Domain[] = [
     requires: 'E15.7',
     missing: 'the apocrypha routes (E15.7) are not loaded',
     read: {
-      path: (key) => (key ? `/projects/${encodeURIComponent(key)}/apocrypha` : null),
-      rows: (b) => rowsFrom(b?.files ?? b?.entries ?? [], (f) => String(f.path ?? f.name ?? ''), (f) => String(f.bytes ?? '')),
+      // Keyed by the WORKING TREE path, not the registry key: apocrypha_dir_for() takes
+      // a working tree.
+      request: (p) => (p ? { method: 'GET', url: `/apocrypha/${encodeURIComponent(p.path)}/files` } : null),
+      rows: (b) => rowsFrom(b?.files ?? [], (f) => String(f), () => ''),
     },
   },
   {
@@ -116,7 +150,7 @@ export const DOMAINS: Domain[] = [
     requires: 'E15.10',
     missing: 'the decision routes (E15.10) are not loaded',
     read: {
-      path: () => '/decisions',
+      request: () => ({ method: 'GET', url: '/decisions' }),
       rows: (b) => rowsFrom(b?.decisions ?? [], (d) => String(d.id), (d) => String(d.type ?? d.decided_by ?? '')),
     },
   },
