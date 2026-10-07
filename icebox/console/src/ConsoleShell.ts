@@ -34,8 +34,13 @@ const NARROW_MAX = 800
  * size, and a layout tree expresses sizes. Putting the nav in the tree would have
  * bought one concept and cost the narrow case.
  *
- * Commands exist only for actions the page is allowed to perform — so the registry
- * below holds rescan and the two navigations, and nothing that has no route.
+ * The CommandRegistry below is CONSTRUCTED AND EMPTY. It is handed to the panels in
+ * their context so a later part can register against it without rewiring anything, but
+ * nothing is registered yet: rescan, project selection and navigation are plain click
+ * handlers on this page. So the "command bus in front of real routes" this host is
+ * meant to exercise for tswb is NOT exercised by E15.25 — that starts with E15.26,
+ * where the first action a command would front (inject) exists. Said plainly because
+ * an empty registry handed around reads like a wired one.
  */
 export class ConsoleShell {
   private readonly state = new ConsoleState()
