@@ -176,6 +176,11 @@ await page.locator('[data-form="start"] button').first().click()
 await page.waitForTimeout(2500)
 record.startedSeat = startedSeat
 record.startStatus = await page.locator('.ic-status').innerText()
+// Shot taken HERE, before anything else is clicked. The status line clears when the next
+// request starts, and selecting the new seat to show its empty ledger is a request — so
+// the previous capture proved the empty ledger and lost the sentence that said the seat
+// was created. Two shots, each taken where its own evidence exists.
+await page.screenshot({ path: join(out, '14a-start-said.png') })
 await openSessions()
 record.afterStartRows = await page.locator('.ic-row[data-session]').allInnerTexts()
 // SELECT it, so the still shows the started seat's own ledger — which should be empty.
@@ -206,6 +211,7 @@ await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'conf
 await page.waitForTimeout(1500)
 record.terminatedSeat = doomed
 record.terminateStatus = await page.locator('.ic-status').innerText()
+await page.screenshot({ path: join(out, '15a-terminate-said.png') })
 await openSessions()
 await page.screenshot({ path: join(out, '15-terminated.png') })
 

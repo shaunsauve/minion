@@ -206,6 +206,19 @@ if [[ -n "$TERMINATED" ]]; then
   else ok "terminate killed the session"; fi
 fi
 
+# The two world-changing actions must SAY so. Captured at the moment they happen, because
+# the next request clears the line and the operator's next click is a request.
+START_SAID="$(jget startStatus)"
+case "$START_SAID" in
+  *"$STARTED_SEAT"*) ok "the page said what the start did: $START_SAID" ;;
+  *) bad "the page said what the start did" "status read: ${START_SAID:-(empty)}" ;;
+esac
+TERM_SAID="$(jget terminateStatus)"
+case "$TERM_SAID" in
+  *terminate*) ok "the page said what the terminate did: $TERM_SAID" ;;
+  *) bad "the page said what the terminate did" "status read: ${TERM_SAID:-(empty)}" ;;
+esac
+
 CONFIRM="$(jget terminateConfirm)"
 case "$CONFIRM" in
   *"$UP_SEAT"*) ok "the terminate confirm names the session" ;;
