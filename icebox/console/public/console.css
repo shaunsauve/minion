@@ -543,9 +543,13 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 .ic-button[disabled] { color: var(--interactive-disabled); cursor: default; }
 
 /* A quarantined row is marked in text as well as by its border: colour is never the only
- * signal, and this row's whole point is that it is waiting on a judgement. */
+ * signal, and this row's whole point is that it is waiting on a judgement.
+ *
+ * The marker is the word ADJUDICATE, which is what § Worktrees asks for and what the row
+ * is for. It used to repeat the code word — `quarantine quarantine` — which stuttered and
+ * said nothing the code column had not already said. */
 .ic-row[data-quarantine="true"] { border-left: 3px solid var(--status-refused); }
-.ic-row[data-quarantine="true"] .ic-badge::after { content: " quarantine"; color: var(--status-refused); }
+.ic-row[data-quarantine="true"] .ic-badge::after { content: " adjudicate"; color: var(--status-refused); }
 
 /* A refusal beside the control that caused it. The status line keeps its job; this is the
  * other half, because on a tall screen the footer is a thousand pixels from the button. */

@@ -49,6 +49,7 @@ await page.waitForTimeout(500)
 // ---- 1. apocrypha: open a file, read it, save a change --------------------------
 await open('apocrypha')
 record.apocryphaFiles = await page.locator('.ic-row[data-file]').allInnerTexts()
+record.headingShown = await page.locator('.ic-row[data-file="notes.md"] .ic-row-rest').innerText()
 await page.locator(`.ic-row[data-file="${file}"]`).click()
 await page.waitForTimeout(800)
 record.openedContent = await page.locator('.ic-detail textarea[name="content"]').inputValue()
@@ -124,6 +125,14 @@ record.applyControl = await applyCtl.count() > 0 ? await applyCtl.innerText() : 
 record.applyDisabled = await applyCtl.count() > 0 ? await applyCtl.locator('button').isDisabled() : null
 record.rawDisclosure = await page.locator('.ic-raw summary').count() > 0
   ? await page.locator('.ic-raw summary').innerText() : ''
+// OPEN it. A disclosure nobody opens is a summary line with an unknown behind it, and the
+// judge said so: its existence was all the evidence showed.
+if (await page.locator('.ic-raw summary').count() > 0) {
+  await page.locator('.ic-raw summary').click()
+  await page.waitForTimeout(300)
+  record.rawBody = await page.locator('.ic-raw-body').innerText()
+  await page.screenshot({ path: join(out, '33b-reaper-raw.png') })
+}
 
 // ---- 3. decisions: laya is refused, a human is not ------------------------------
 await open('laya')

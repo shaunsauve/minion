@@ -109,7 +109,10 @@ print(apo.apocrypha_dir_for("$SCANROOT/$PROJ"))
 PY
 )"
 mkdir -p "$PRIVATE_DIR"
-printf 'the original line\n' > "$PRIVATE_DIR/notes.md"
+# A REAL markdown heading, so "the row shows the first heading in the file" is tested as
+# heading extraction rather than as first-line extraction — with no `#` anywhere the two
+# are indistinguishable and the check proves whichever one the page happens to do.
+printf '# Notes On The Subject\n\nthe original line\n' > "$PRIVATE_DIR/notes.md"
 # A SECOND file for the stale-digest case. Sharing one file made the stale test overwrite
 # the saved edit before the harness could read it, so "the save round-tripped" failed on
 # evidence the harness had destroyed itself.
@@ -220,6 +223,20 @@ esac
 
 if [[ -n "$(jget rawDisclosure)" ]]; then ok "the reaper's own output is available on the page"
 else bad "the reaper's own output is available on the page" "no disclosure found"; fi
+# OPENED, and holding the reaper's real text — a disclosure nobody opens is a summary line
+# with an unknown behind it.
+RAW_BODY="$(jget rawBody)"
+case "$RAW_BODY" in
+  *"wip/quarantine"*) ok "the disclosure holds the reaper's own rows" ;;
+  *) bad "the disclosure holds the reaper's own rows" "read: ${RAW_BODY:0:120}" ;;
+esac
+
+# The heading on the row is a HEADING, with its marker stripped — not the first line.
+HEADING="$(jget headingShown)"
+case "$HEADING" in
+  "Notes On The Subject") ok "a file's row carries the first heading, markers stripped" ;;
+  *) bad "a file's row carries the first heading" "row read: ${HEADING:-(absent)}" ;;
+esac
 
 # And the counterpart that makes that zero mean something: a decision with a HUMAN decider
 # is accepted, so the refusal above is about laya and not about the form being broken.
