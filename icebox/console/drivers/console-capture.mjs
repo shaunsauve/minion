@@ -13,7 +13,8 @@
 // and exits 3 saying so when it is absent, because an absent rung is data.
 //
 // usage: node _shared/console-capture.mjs <base-url> <out-dir>
-// exit:  0 every shot taken · 2 the page reported an error · 3 no playwright
+// exit:  0 every shot taken and nothing clipped · 2 the page reported an error, or
+//         something was cut off or off screen · 3 no playwright
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -57,6 +58,34 @@ async function session(viewport) {
 }
 
 const shots = []
+// Nothing may leave the screen or be cut to fit. This is measured on every capture
+// rather than left to the eye, because it is exactly what the eye missed once: at 760
+// the nav dropped the Usage domain off the viewport and the health bar truncated its
+// last part id to a bare "E15". "They stay in the nav" and "an id is always the full
+// string" are both unconditional in docs/DESIGN.md, so a shot taken over a clipped
+// page is evidence of nothing.
+const clipping = []
+
+async function checkNothingIsCut(page, label) {
+  const found = await page.evaluate(() => {
+    const overflows = (e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1
+    const problems = []
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    for (const item of document.querySelectorAll('.ic-nav-item')) {
+      const r = item.getBoundingClientRect()
+      if (r.right > vw + 0.5 || r.bottom > vh + 0.5 || r.width === 0) {
+        problems.push(`nav entry off screen: ${item.innerText.trim()}`)
+      }
+    }
+    for (const sel of ['.ic-topbar', '.ic-health', '.ic-nav']) {
+      const e = document.querySelector(sel)
+      if (e !== null && overflows(e)) problems.push(`${sel} is cut off`)
+    }
+    return problems
+  })
+  for (const f of found) clipping.push(`${label}: ${f}`)
+}
 
 async function shot(page, name) {
   const file = join(out, name)
@@ -67,6 +96,7 @@ async function shot(page, name) {
 // 1. Open the console, and read the health pid.
 {
   const { ctx, page } = await session(WIDE)
+  await checkNothingIsCut(page, 'wide')
   await shot(page, '01-open.png')
   const health = await page.locator('.ic-health').innerText()
   writeFileSync(join(out, 'health.txt'), health + '\n')
@@ -78,7 +108,7 @@ async function shot(page, name) {
   // a claim about the other three that nothing measured.
   const reasons = []
   for (const name of ['Servers', 'Schedule', 'Connectors', 'Usage']) {
-    await page.getByRole('button', { name, exact: true }).click()
+    await page.locator(`.ic-nav-item[data-domain="${name.toLowerCase()}"]`).click()
     await page.waitForSelector('.ic-unavailable')
     await shot(page, `03-unavailable-${name.toLowerCase()}.png`)
     reasons.push(`${name}\n${await page.locator('.ic-unavailable').innerText()}\n`)
@@ -86,7 +116,7 @@ async function shot(page, name) {
   writeFileSync(join(out, 'unavailable-reasons.txt'), reasons.join('\n'))
 
   // Back on Servers for the shot the flow in PROVEN BY names.
-  await page.getByRole('button', { name: 'Servers', exact: true }).click()
+  await page.locator('.ic-nav-item[data-domain="servers"]').click()
   await page.waitForSelector('.ic-unavailable')
   await shot(page, '03-servers.png')
 
@@ -99,8 +129,10 @@ async function shot(page, name) {
 // 3. Narrow, under 800: the nav is one row and the detail sits under the list.
 {
   const { ctx, page } = await session(NARROW)
-  await page.getByRole('button', { name: 'Sessions' }).click()
+  await checkNothingIsCut(page, 'narrow')
+  await page.locator('.ic-nav-item[data-domain="sessions"]').click()
   await page.waitForTimeout(250)
+  await checkNothingIsCut(page, 'narrow, Sessions open')
   await shot(page, '04-narrow.png')
   const navBox = await page.locator('.ic-nav').boundingBox()
   const listBox = await page.locator('.ic-domain').first().boundingBox()
@@ -111,9 +143,16 @@ async function shot(page, name) {
 
 await browser.close()
 writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n')
+writeFileSync(join(out, 'clipping.txt'), (clipping.length === 0 ? 'nothing is cut off at either width' : clipping.join('\n')) + '\n')
 
 const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('error') || n.startsWith('requestfailed'))
 console.log(`shots: ${shots.join(' ')}`)
+if (clipping.length > 0) {
+  console.error(`${clipping.length} thing(s) cut off or off screen:`)
+  for (const c of clipping) console.error(`  ${c}`)
+  process.exit(2)
+}
+console.log('nothing is cut off at either width')
 if (errors.length > 0) {
   console.error(`the page reported ${errors.length}:`)
   for (const e of errors) console.error(`  ${e}`)

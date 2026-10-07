@@ -102,12 +102,13 @@ html, body {
   padding: 0 var(--space-page);
   background: var(--surface-panel);
   border-bottom: 1px solid var(--border-default);
-  /* The bar is 48 tall and stays 48. Under 800 the health readout is wider than the
-   * viewport, and wrapping it pushed half the bar out of its own region — so the bar
-   * scrolls sideways instead, which loses nothing. */
+  /* The bar is 48 tall and stays 48. Nothing in it is ever cut off: a sideways scroll
+   * was the first attempt and it clipped the last part id to a bare "E15" at 760,
+   * which § Tokens forbids outright — an id is always the full string. The narrow
+   * rules below stack the bar into two 24px rows instead, so every id stays on screen
+   * inside the same 48. */
   flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
 }
 
 .ic-topbar > * { flex: 0 0 auto; }
@@ -186,6 +187,7 @@ html, body {
 }
 
 .ic-health .ic-health-value { font-family: var(--mono); color: var(--text-primary); }
+.ic-health .ic-health-word { color: var(--text-primary); }
 .ic-health[data-state="live"] .ic-health-dot { color: var(--status-live); }
 .ic-health[data-state="down"] .ic-health-dot { color: var(--status-refused); }
 
@@ -235,7 +237,18 @@ html, body {
 
 .ic-nav-item .ic-nav-mark { font-family: var(--mono); color: var(--text-muted); width: 1ch; }
 .ic-nav-item[aria-current="true"] .ic-nav-mark { color: var(--text-primary); }
-.ic-nav-item[data-capability="unavailable"] { color: var(--interactive-disabled); }
+
+/* An unavailable domain is NOT disabled — it opens, and its body is where the missing
+ * part is named. It used to be drawn in `color.interactive.disabled` and nothing else,
+ * which said "disabled" in the one token that means exactly that. The label keeps the
+ * ordinary text colour; the word on the entry carries the state, per § Capability. */
+.ic-nav-item .ic-nav-text { display: flex; flex-direction: column; min-width: 0; }
+.ic-nav-item .ic-nav-label { color: var(--text-primary); }
+.ic-nav-item .ic-nav-state {
+  font-family: var(--mono);
+  font-size: var(--font-meta);
+  color: var(--text-muted);
+}
 
 /* The engine's root must be a FLEX container: its own root split is `flex: 1 1 0`,
  * so a block parent leaves it auto-height and the whole layout renders 0px tall.
@@ -349,15 +362,49 @@ html, body {
 
 .ic-status[data-kind="refused"] { color: var(--status-refused); }
 
-/* --- narrow: the nav is one row, the detail sits under the list ---------- */
+/* --- narrow: the nav is one row, the detail sits under the list ----------
+ *
+ * The governing constraint is that nothing leaves the screen. "They stay in the nav"
+ * and "an id is always the full string" are both unconditional in the prose, so a
+ * horizontal scroll is not an acceptable degradation here — a domain the operator
+ * cannot see has left the nav whether or not a scrollbar could reach it. Measured at
+ * 760: Usage was off-screen entirely and `Laya` was sliced mid-word.
+ *
+ * So the narrow nav shrinks to the meta size and tightens its padding, which fits all
+ * eleven names across 760, and WRAPS rather than clips if a narrower viewport or a
+ * longer name ever exceeds that. One row is the spec's shape and it is what you get;
+ * a second row is the degradation, and it keeps every domain reachable. */
 
 body[data-width="narrow"] .ic-body { flex-direction: column; }
+
+/* The bar becomes two 24px rows inside its 48: the mark, the switcher and rescan on
+ * the first, the whole health readout on the second. */
+body[data-width="narrow"] .ic-topbar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: 24px 24px;
+  align-items: center;
+  gap: 0 var(--space-2);
+  padding: 0 var(--space-2);
+}
+
+body[data-width="narrow"] .ic-mark { grid-row: 1; grid-column: 1; }
+body[data-width="narrow"] .ic-switcher { grid-row: 1; grid-column: 2; }
+body[data-width="narrow"] .ic-topbar-spacer { display: none; }
+body[data-width="narrow"] .ic-button { grid-row: 1; grid-column: 3; }
+body[data-width="narrow"] .ic-health {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  min-width: 0;
+}
 
 body[data-width="narrow"] .ic-nav {
   flex: 0 0 auto;
   width: auto;
   flex-direction: row;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  overflow: visible;
   border-right: 0;
   border-bottom: 1px solid var(--border-default);
   padding: 0;
@@ -367,7 +414,13 @@ body[data-width="narrow"] .ic-nav-item {
   border-left: 0;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
+  font-size: var(--font-meta);
+  padding: var(--space-1) var(--space-2);
 }
 
 body[data-width="narrow"] .ic-nav-item[aria-current="true"] { border-bottom-color: var(--c-gray-700); }
 body[data-width="narrow"] .ic-nav-item .ic-nav-mark { display: none; }
+/* The narrow nav is a row of NAMES by § Shell's own sentence, so the state word is not
+ * on the entry here; it is in the domain head the moment the domain is opened, and the
+ * entry no longer claims to be disabled either way. */
+body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }

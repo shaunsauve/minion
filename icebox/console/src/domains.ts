@@ -21,7 +21,10 @@ export interface Domain {
    *  Shown verbatim in the domain body; it names the part. */
   missing: string
   /** Reads this domain performs once its part is loaded. Empty for a domain whose
-   *  body is its own composition (Home, Setup) rather than a list. */
+   *  body is its own composition (Home, Setup) rather than a list. A domain with no
+   *  `read` also has NO detail region — docs/DESIGN.md § Home declares only
+   *  library-daemons and cards, so a detail panel there is a region its own layout
+   *  block does not have. */
   read?: { path: (projectKey: string | null) => string | null; rows: (body: any) => Row[] }
 }
 

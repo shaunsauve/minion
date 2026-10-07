@@ -5,6 +5,21 @@ import { ConsoleState } from './state.js'
 import { DomainPanel } from './panels/DomainPanel.js'
 import { DetailPanel } from './panels/DetailPanel.js'
 
+/** `E15.10` sorts before `E15.2` as a string, which reads as wrong to an operator
+ *  scanning for a number. Order by the numbers, fall back to the string for anything
+ *  that is not `E<major>.<minor>` rather than dropping it. */
+function orderParts(parts: string[]): string[] {
+  const key = (p: string): [number, number] | null => {
+    const m = /^E(\d+)\.(\d+)$/.exec(p)
+    return m === null ? null : [Number(m[1]), Number(m[2])]
+  }
+  return [...parts].sort((a, b) => {
+    const ka = key(a); const kb = key(b)
+    if (ka === null || kb === null) return a.localeCompare(b)
+    return ka[0] - kb[0] || ka[1] - kb[1]
+  })
+}
+
 /** Under this width the nav is one row of names and the detail sits under the list.
  *  docs/EPICS.md § E15.25 states the number, so it is the number, and the two presets
  *  below are the only two layouts this page has. */
@@ -37,7 +52,10 @@ export class ConsoleShell {
   /** The arrangement currently applied, so a resize that stays on one side of 800
    *  does not re-apply a tree (which would rebuild every panel and lose the
    *  selection). */
-  private applied: 'wide' | 'narrow' | null = null
+  /** Arrangement plus whether a detail region is present — a domain change can add or
+   *  remove that region without the width changing, and keying only on the width left
+   *  a detail panel on screen for a domain that has none. */
+  private appliedShape: string | null = null
 
   constructor(root: HTMLElement) {
     root.innerHTML = ''
@@ -95,6 +113,11 @@ export class ConsoleShell {
     // button and no add button on a page where a region cannot be closed or added.
     const list = { type: 'leaf' as const, panels: [this.state.domainId], activePanel: this.state.domainId, dedicated: true, dismissable: false, joinable: false }
     const detail = { type: 'leaf' as const, panels: ['detail'], activePanel: 'detail', dedicated: true, dismissable: false, joinable: false }
+    // A domain with no rows has nothing to show the detail OF, and § Home's layout block
+    // declares only library-daemons and cards — so a detail panel there is a region its
+    // own layout does not have. Drawing one invents a region and fills it with "nothing
+    // is selected", which is a claim about a selection the domain cannot make.
+    if (!this.hasDetail()) return list
     if (arrangement === 'wide') {
       return {
         type: 'split',
@@ -115,6 +138,11 @@ export class ConsoleShell {
     }
   }
 
+  private hasDetail(): boolean {
+    const d = this.state.domain()
+    return d.read !== undefined && this.state.capability(d) === 'live'
+  }
+
   private arrangement(): 'wide' | 'narrow' {
     return window.innerWidth < NARROW_MAX ? 'narrow' : 'wide'
   }
@@ -122,8 +150,9 @@ export class ConsoleShell {
   private applyArrangement(): void {
     const want = this.arrangement()
     document.body.dataset.width = want
-    if (this.applied === want) return
-    this.applied = want
+    const shape = `${want}:${this.hasDetail()}`
+    if (this.appliedShape === shape) return
+    this.appliedShape = shape
     this.engine.applyLayout(this.tree(want))
   }
 
@@ -131,7 +160,9 @@ export class ConsoleShell {
    *  different panel in the list leaf. */
   private openDomain(id: string): void {
     void this.state.openDomain(id).then(() => {
-      this.engine.applyLayout(this.tree(this.applied ?? this.arrangement()))
+      const want = this.arrangement()
+      this.appliedShape = `${want}:${this.hasDetail()}`
+      this.engine.applyLayout(this.tree(want))
     })
   }
 
@@ -209,6 +240,13 @@ export class ConsoleShell {
     dot.className = 'ic-health-dot'
     dot.textContent = h === null ? '×' : '●'
     el.appendChild(dot)
+    // The dot carries liveness in colour; the word carries it for anyone the colour
+    // does not reach. Colour is never the only signal here, the same rule the board's
+    // lanes keep.
+    const word = document.createElement('span')
+    word.className = 'ic-health-word'
+    word.textContent = h === null ? 'down' : 'live'
+    el.appendChild(word)
     if (h === null) {
       const why = document.createElement('span')
       why.textContent = this.state.healthRefusal?.detail ?? 'health has not answered'
@@ -217,7 +255,7 @@ export class ConsoleShell {
     }
     el.appendChild(this.field('pid', String(h.pid)))
     el.appendChild(this.field('uptime', `${h.uptime_s}s`))
-    el.appendChild(this.field('parts', h.parts.join(' ')))
+    el.appendChild(this.field('parts', orderParts(h.parts).join(' ')))
     return el
   }
 
@@ -255,13 +293,30 @@ export class ConsoleShell {
       item.className = 'ic-nav-item'
       const capability = this.state.capability(d)
       item.dataset.capability = capability
+      // A stable hook for the capture. The accessible name now reads "Servers
+      // unavailable" — correct, and the reason a name-based selector cannot address
+      // these entries.
+      item.dataset.domain = d.id
       if (d.id === this.state.domainId) item.setAttribute('aria-current', 'true')
       const mark = document.createElement('span')
       mark.className = 'ic-nav-mark'
       mark.textContent = d.id === this.state.domainId ? '>' : ''
+      const text = document.createElement('span')
+      text.className = 'ic-nav-text'
       const label = document.createElement('span')
+      label.className = 'ic-nav-label'
       label.textContent = d.label
-      item.append(mark, label)
+      text.appendChild(label)
+      item.append(mark, text)
+      // § Capability of a control: the state is written on the control. Greying the
+      // label was the whole encoding and it reads as DISABLED — which is a different
+      // claim, and the wrong one: an unavailable domain still opens.
+      if (capability !== 'live') {
+        const tag = document.createElement('span')
+        tag.className = 'ic-nav-state'
+        tag.textContent = 'unavailable'
+        text.appendChild(tag)
+      }
       // A domain whose route is missing keeps its entry and opens: its body is where
       // the missing part is named.
       item.addEventListener('click', () => this.openDomain(d.id))
