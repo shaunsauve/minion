@@ -268,8 +268,11 @@ export const api = {
   usage: () => call<UsageBody>('GET', '/usage'),
   daemons: () => call<{ daemons: Record<string, any>[]; port_range: number[] }>('GET', '/daemons'),
   daemonLog: (key: string) => call<{ log: string }>('GET', `/daemons/${encodeURIComponent(key)}/log`),
-  daemonAction: (key: string, verb: string) =>
-    call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/${verb}`, {}),
+  // Named for the same reason as the board writes above: a verb built from a variable is
+  // a path the contract check cannot answer for.
+  daemonStart: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/start`, {}),
+  daemonStop: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/stop`, {}),
+  daemonRestart: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/restart`, {}),
   decisions: () => call<{ decisions: Record<string, unknown>[] }>('GET', '/decisions'),
   decisionTypes: () => call<{ types: DecisionType[] }>('GET', '/decision-types'),
   recordDecision: (body: unknown) => call<Record<string, unknown>>('POST', '/decisions', body),
@@ -277,9 +280,21 @@ export const api = {
   board: (key: string, view: string) =>
     call<BoardBody>('GET', `/projects/${encodeURIComponent(key)}/board?view=${encodeURIComponent(view)}`),
   /** Every board write answers `{message}` — kb's own string, which carries a `REFUSED `
-   *  prefix on a stale write rather than raising. A 200 here is not a success. */
-  boardWrite: (key: string, cid: string, verb: string, body: unknown) =>
-    call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}/${verb}`, body),
+   *  prefix on a stale write rather than raising. A 200 here is not a success.
+   *
+   *  FOUR NAMED CALLS, not one with the verb interpolated. The verb was a parameter and
+   *  `_shared/console-contract.py` could not check the resulting path against the route
+   *  table — a call site assembled from a variable is exactly the shape whose wrong verb
+   *  and wrong path cost this drive six defects. Naming them makes every one checkable
+   *  without a browser. */
+  boardPriority: (key: string, cid: string, value: string) =>
+    call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}/priority`, { value }),
+  boardText: (key: string, cid: string, value: string) =>
+    call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}/text`, { value }),
+  boardComplete: (key: string, cid: string) =>
+    call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}/complete`, {}),
+  boardReorder: (key: string, cid: string, direction: 'up' | 'down', view: string) =>
+    call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}/reorder`, { direction, view }),
   boardDelete: (key: string, cid: string) =>
     call<{ message: string }>('DELETE', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}`),
   sendlog: (repo: string, session: string) =>

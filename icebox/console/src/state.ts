@@ -423,8 +423,10 @@ export class ConsoleState {
 
   /** start, stop, restart. The list is re-read afterwards and the sentence set LAST, so an
    *  action's own refresh cannot clear the answer it just produced. */
-  async daemonAction(key: string, verb: string): Promise<void> {
-    const answer = await api.daemonAction(key, verb)
+  async daemonAction(key: string, verb: 'start' | 'stop' | 'restart'): Promise<void> {
+    const answer = verb === 'start' ? await api.daemonStart(key)
+      : verb === 'stop' ? await api.daemonStop(key)
+      : await api.daemonRestart(key)
     await this.loadDaemons()
     await this.loadDaemonLog(key)
     if (answer.ok) {
@@ -512,25 +514,25 @@ export class ConsoleState {
   async moveCard(cid: string, direction: 'up' | 'down'): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('move', () => api.boardWrite(p.key, cid, 'reorder', { direction, view: this.boardView }))
+    await this.boardWrite('move', () => api.boardReorder(p.key, cid, direction, this.boardView))
   }
 
   async setCardPriority(cid: string, value: string): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('priority', () => api.boardWrite(p.key, cid, 'priority', { value }))
+    await this.boardWrite('priority', () => api.boardPriority(p.key, cid, value))
   }
 
   async setCardText(cid: string, value: string): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('text', () => api.boardWrite(p.key, cid, 'text', { value }))
+    await this.boardWrite('text', () => api.boardText(p.key, cid, value))
   }
 
   async completeCard(cid: string): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('complete', () => api.boardWrite(p.key, cid, 'complete', {}))
+    await this.boardWrite('complete', () => api.boardComplete(p.key, cid))
   }
 
   async deleteCard(cid: string): Promise<void> {
