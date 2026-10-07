@@ -608,8 +608,11 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
   gap: var(--space-2);
   align-items: baseline;
 }
-/* The head's cells right-align with the data's, so the comparison the eye makes is the
- * one the grid guarantees. */
+/* Head AND data right-align, in every numeric column and in `reported`. Aligning only the
+ * head left the `reported` head about four characters right of the word `unreported`
+ * beneath it — they overlapped, so nothing misled, but the one column whose head and value
+ * did not share an edge was the one a reader would check last. */
+[data-form="usage-platforms"] .ic-reported { text-align: right; }
 .ic-usage-head .ic-usage-cell, .ic-usage-head .ic-reported { text-align: right; }
 .ic-usage-cell { font-family: var(--mono); text-align: right; }
 .ic-usage-head { color: var(--text-muted); font-size: var(--font-meta); border-bottom: 1px solid var(--border-default); }

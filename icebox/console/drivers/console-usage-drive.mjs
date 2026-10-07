@@ -66,9 +66,40 @@ record.headAligned = await page.evaluate(() => {
   const head = document.querySelector('[data-form="usage-platforms"] .ic-usage-head')
   const row = document.querySelector('[data-form="usage-platforms"] .ic-row[data-platform]')
   if (head === null || row === null) return null
-  const rights = (el) => [...el.children].map((c) => Math.round(c.getBoundingClientRect().right))
-  const a = rights(head); const b = rights(row)
-  return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 1)
+  // THE GLYPHS, not the track. Measuring the cell's own box says the GRID lines up, which
+  // it does by construction the moment both rows share a template — so that assertion
+  // could never fail and therefore proved nothing about what a reader sees. A Range over
+  // the cell's contents gives the box of the rendered text, which is the thing that
+  // drifted. The judge spotted this from a screenshot while the box measurement read
+  // flush, which is the whole argument for measuring the subject rather than its
+  // container.
+  // Compare the edge the column's own alignment makes meaningful. A right-aligned column
+  // agrees on its right edge; a left-aligned one agrees on its left. Comparing rights
+  // everywhere called `platform`/`claude` misaligned when they were correctly flush left
+  // — an assertion that fails on correct output is as useless as one that passes on
+  // broken output, and costs more.
+  const edge = (cell) => {
+    const range = document.createRange()
+    range.selectNodeContents(cell)
+    const r = range.getBoundingClientRect()
+    const align = getComputedStyle(cell).textAlign
+    return { value: Math.round(align === 'right' ? r.right : r.left), align }
+  }
+  const a = [...head.children].map(edge)
+  const b = [...row.children].map(edge)
+  return a.length === b.length
+    && a.every((h, i) => h.align === b[i].align && Math.abs(h.value - b[i].value) <= 2)
+})
+record.headGlyphEdges = await page.evaluate(() => {
+  const box = (sel) => [...document.querySelectorAll(sel)].map((cell) => {
+    const range = document.createRange()
+    range.selectNodeContents(cell)
+    return `${cell.textContent}:${Math.round(range.getBoundingClientRect().right)}`
+  })
+  return {
+    head: box('[data-form="usage-platforms"] .ic-usage-head > *'),
+    row: box('[data-form="usage-platforms"] .ic-row[data-platform] > *').slice(0, 6),
+  }
 })
 record.partRows = await page.locator('[data-form="usage-parts"] .ic-row[data-part]').evaluateAll(
   (rows) => rows.map((r) => ({ part: r.dataset.part, total: r.dataset.total })))
