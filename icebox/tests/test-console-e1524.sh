@@ -134,8 +134,8 @@ echo "console-e1524: port $PORT, seat $SEAT, $SENDS sends"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
-curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1524: no server on $PORT" >&2; exit 2; }
-curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
+curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1524: no server on $PORT" >&2; exit 2; }
+curl -sf -X POST -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 
 # THE KNOWN NUMBER. Sent through the server's own route, into a seat whose foreground is
 # `bash` — so `bash` is the platform the ledger will record, and that is the honest answer
@@ -275,10 +275,29 @@ case "$SOURCES" in
   *console*) ok "the per-part table names the console as a source" ;;
   *) bad "the per-part table names the console as a source" "sources read: ${SOURCES:0:160}" ;;
 esac
+# E15.25's traffic is the page fetching its own document and assets. Left as `unknown` it
+# made the console the busiest part on the board; named, it is what the gate calls a zero.
+case "$SOURCES" in
+  *"page load"*) ok "the console's own page loads are named, not left unknown" ;;
+  *) bad "the console's own page loads are named" "no 'page load' source in the table" ;;
+esac
+UNKNOWN_LEFT="$(python3 -c "
+import json
+print(json.load(open('$J')).get('partsShown','').count('unknown'))")"
+if [[ "$UNKNOWN_LEFT" == 0 ]]; then ok "no part's traffic is left unattributed"
+else bad "no part's traffic is left unattributed" "$UNKNOWN_LEFT row(s) still read unknown"; fi
+
+# The reads cell must not repeat a server-wide number per platform.
+READS_CELL="$(python3 -c "
+import json
+rows=json.load(open('$J')).get('platformRows') or []
+print(sorted({str(r.get('reads')) for r in rows}))")"
+if [[ "$READS_CELL" == "['n/a']" ]]; then ok "the reads cell says n/a rather than a server-wide number"
+else bad "the reads cell says n/a rather than a server-wide number" "cells read: $READS_CELL"; fi
 
 # Every LOADED part is in the table, including the ones at zero — a gate that looks for a
 # part at zero cannot read a table that omits them.
-LOADED="$(curl -sf "http://127.0.0.1:$PORT/health" | python3 -c "import json,sys;print(len(json.load(sys.stdin)['parts']))")"
+LOADED="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" | python3 -c "import json,sys;print(len(json.load(sys.stdin)['parts']))")"
 LISTED="$(python3 -c "
 import json
 print(len(json.load(open('$J')).get('partRows') or []))")"
@@ -293,11 +312,11 @@ else bad "a part nothing has touched shows as zero" "no zero row — the gate ha
 
 # A 14-day gate reading a counter that dies with the process is not a gate. Restart and
 # check the number survived.
-BEFORE_RESTART="$(curl -sf "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
+BEFORE_RESTART="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" "$SH" start >/dev/null 2>&1
 sleep 1
-AFTER_RESTART="$(curl -sf "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
+AFTER_RESTART="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
 if [[ -n "$AFTER_RESTART" && "$AFTER_RESTART" -ge "$BEFORE_RESTART" ]]; then
   ok "the count survives a server restart: $BEFORE_RESTART -> $AFTER_RESTART"
 else

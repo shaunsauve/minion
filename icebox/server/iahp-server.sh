@@ -11,6 +11,11 @@
 # no equivalent primitive.
 #
 # IDEMPOTENT START, in the shape _shared/browser-resolve.py's `--ensure` already
+# This script's own /health polls declare `X-Iahp-Source: server start`. They are the
+# launcher checking the process it just spawned — the textbook case of the server observing
+# itself, which the 14-day usage gate counts as zero. Unlabelled they were `unknown`, and an
+# unknown is traffic the gate can neither keep nor discount.
+#
 # established: check the pidfile, `kill -0` it, curl /health, no-op if it answers. Any
 # caller may invoke `start` unconditionally.
 #
@@ -36,7 +41,7 @@ read_pid() { [ -f "$PIDFILE" ] && cat "$PIDFILE" 2>/dev/null || true; }
 pid_alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
 
 health_ok() {
-  curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health" 2>/dev/null \
+  curl -s -m 2 -H 'X-Iahp-Source: server start' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health" 2>/dev/null \
     | grep -q '^200$'
 }
 
@@ -45,7 +50,7 @@ health_ok() {
 # already reports the answering process's own pid (docs/e15-server-design.md § 5), so
 # identity is a comparison against that field, never a second mechanism invented here.
 health_pid() {
-  curl -s -m 2 "http://127.0.0.1:$PORT/health" 2>/dev/null \
+  curl -s -m 2 -H 'X-Iahp-Source: server start' "http://127.0.0.1:$PORT/health" 2>/dev/null \
     | python3 -c "import json,sys; print(json.load(sys.stdin).get('pid',''))" 2>/dev/null
 }
 

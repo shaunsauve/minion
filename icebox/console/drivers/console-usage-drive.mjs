@@ -50,7 +50,10 @@ record.platformRows = await page.locator('[data-form="usage-platforms"] .ic-row[
     sends: Number(r.dataset.sent),
     delivered: Number(r.dataset.delivered),
     fires: Number(r.dataset.fires),
-    reads: Number(r.dataset.reads),
+    // A STRING: the cell says `n/a` now, and Number('n/a') is NaN, which serialises to
+    // null and reads as "the harness could not see it" rather than "the page said n/a".
+    reads: r.dataset.reads,
+    readsServerWide: Number(r.dataset.readsServerWide),
     reported: r.dataset.reported,
   })))
 record.partsShown = await page.locator('[data-form="usage-parts"]').innerText()

@@ -130,13 +130,20 @@ class ServerContext:
 # ---------------------------------------------------------------------------
 
 class RouteModule:
-    __slots__ = ("part", "errors", "entries", "path")
+    __slots__ = ("part", "errors", "entries", "path", "default_source")
 
-    def __init__(self, part, errors, entries, path):
+    def __init__(self, part, errors, entries, path, default_source="unknown"):
         self.part = part
         self.errors = errors
         self.entries = entries  # list of (method, pattern_str, compiled, group_names, handler)
         self.path = path
+        # What a request to this module IS, when the caller declared nothing. Optional, and
+        # `unknown` unless a module knows better. The console's static routes know exactly:
+        # a browser fetching the page's own document and assets. Recording that as `unknown`
+        # was more ignorant than the server actually is, and it hid the thing the 14-day
+        # gate turns on — the console loading its own JS is the server observing itself,
+        # which is the shape 19 of amux's 22 board cards had.
+        self.default_source = default_source
 
 
 def _fail(path: str, reason: str):
@@ -187,7 +194,8 @@ def _validate_module(module, path: str) -> RouteModule:
         _validate_signature(handler, group_names, path, pattern)
         entries.append((method.upper(), pattern, compiled, group_names, handler))
 
-    return RouteModule(part=part, errors=frozenset(errors), entries=entries, path=path)
+    return RouteModule(part=part, errors=frozenset(errors), entries=entries, path=path,
+                       default_source=getattr(module, "DEFAULT_SOURCE", "unknown"))
 
 
 def _validate_signature(handler, group_names, path, pattern):
@@ -238,7 +246,7 @@ def build_dispatch_table(modules: List[RouteModule]):
     table = []
     for rm in modules:
         for method, _pattern, compiled, group_names, handler in rm.entries:
-            table.append((method, compiled, group_names, handler, rm.part))
+            table.append((method, compiled, group_names, handler, rm.part, rm.default_source))
     return table
 
 
@@ -322,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         matched_other_method = False
-        for tbl_method, compiled, _group_names, handler, part in self.dispatch_table:
+        for tbl_method, compiled, _group_names, handler, part, default_source in self.dispatch_table:
             m = compiled.match(raw_path)
             if not m:
                 continue
@@ -337,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 server_usage.record_request(
                     self.ctx.runtime_dir, part,
-                    source=self.headers.get("X-Iahp-Source", "unknown"))
+                    source=self.headers.get("X-Iahp-Source") or default_source)
             except Exception:  # noqa: BLE001 - a counter must never break a request
                 pass
             req = Request(method, display_path, query, body, self.headers, self.ctx)

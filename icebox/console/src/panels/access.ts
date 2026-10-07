@@ -366,14 +366,20 @@ export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
     line.dataset.sent = String(row.counted_here.sends)
     line.dataset.delivered = String(row.counted_here.sends_delivered)
     line.dataset.fires = String(row.counted_here.fires)
-    line.dataset.reads = String(row.counted_here.dashboard_reads)
+    line.dataset.reads = 'n/a'
+    line.dataset.readsServerWide = String(row.counted_here.dashboard_reads)
     line.dataset.reported = row.reported === null ? 'unreported' : String(row.reported)
     line.append(
       el('span', 'ic-id', row.platform),
       el('span', 'ic-usage-cell', String(row.counted_here.sends)),
       el('span', 'ic-usage-cell', String(row.counted_here.sends_delivered)),
       el('span', 'ic-usage-cell', String(row.counted_here.fires)),
-      el('span', 'ic-usage-cell', String(row.counted_here.dashboard_reads)),
+      // `n/a`, NOT the server-wide number. Printing the same 64 in all four rows made a
+      // server-wide figure read as a per-platform one, with a footnote three lines below
+      // as the only thing standing against it — the column summed to 256 for a server
+      // that served 64. The column stays, because § Usage puts reads inside this row;
+      // what it says is that this row cannot carry one. The total is on its own line.
+      el('span', 'ic-usage-cell', 'n/a'),
       // The word, never a zero — and beside its own column head, so it is labelled.
       el('span', 'ic-reported', row.reported === null ? 'unreported' : String(row.reported)),
     )
@@ -382,8 +388,15 @@ export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
   const first = usage.platforms[0]
   if (first !== undefined) {
     platforms.appendChild(el('p', 'ic-empty', `sent: ledger rows whose delivery foreground was measured. delivered: those whose outcome was delivered.`))
+    // A reader holding a ledger of three sends against a page showing two needs a path on
+    // screen from one number to the other. Without this the shortfall sat in a different
+    // panel with nothing tying it to the row it is missing from.
+    if (usage.sends_without_a_measured_foreground > 0) {
+      platforms.appendChild(el('p', 'ic-empty',
+        `${usage.sends_without_a_measured_foreground} send(s) are in no row above: the ledger never recorded what they went into, usually because the seat never reached a turn boundary. They are counted under "sends with no measured foreground" below.`))
+    }
     platforms.appendChild(el('p', 'ic-empty', `fires: ${first.counted_here.fires_unavailable_because}`))
-    platforms.appendChild(el('p', 'ic-empty', `reads: ${first.counted_here.dashboard_reads_scope}`))
+    platforms.appendChild(el('p', 'ic-empty', `reads: ${first.counted_here.dashboard_reads_scope} — the server-wide total is below`))
     platforms.appendChild(el('p', 'ic-empty', `reported: ${first.reported_unavailable_because}`))
   }
   body.appendChild(platforms)

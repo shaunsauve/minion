@@ -37,6 +37,13 @@ from server_static import Mount, resolve
 PART = "E15.25"
 ERRORS = frozenset({"bad_request", "not_found"})
 
+# Every request this module serves with no declared source is a browser fetching the
+# console's own document, script or stylesheet. That is not an operator doing work through
+# E15.25 — it is the page loading itself, which the 14-day gate counts as ZERO. Recording
+# it as `unknown` was more ignorant than this server is: nothing else serves these routes,
+# so the label is a fact about the module rather than a guess about the caller.
+DEFAULT_SOURCE = "page load"
+
 
 def _repo(req) -> Path:
     return Path(req.server_repo_root)
