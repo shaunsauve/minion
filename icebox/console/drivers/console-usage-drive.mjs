@@ -62,7 +62,20 @@ record.nonPlatform = await page.locator('[data-form="usage-reads"]').innerText()
 record.rowHasReads = await page.locator('[data-form="usage-platforms"] .ic-row[data-platform] .ic-usage-cell').count() >= 4
 record.readsBefore = await page.locator('[data-form="usage-reads"] [data-reads]').evaluate(
   (e) => Number(e.dataset.reads))
-await page.screenshot({ path: join(out, '40-usage.png') })
+// FULL PAGE, and the per-part panel measured as in-frame. The viewport shot cut the panel
+// off at the fold, so the fix to the gate's own table was unphotographed — and the
+// perceptual channel judges pixels, not sidecars.
+await page.screenshot({ path: join(out, '40-usage.png'), fullPage: true })
+// A dedicated frame with the panel scrolled into view, and the measurement taken AFTER
+// the scroll — the question is whether a capture exists that shows it, not whether it
+// happens to fit above the fold on first paint.
+await page.locator('[data-form="usage-parts"]').scrollIntoViewIfNeeded()
+await page.waitForTimeout(250)
+record.partsPanelInFrame = await page.locator('[data-form="usage-parts"]').evaluate((el) => {
+  const r = el.getBoundingClientRect()
+  return r.top >= -1 && r.bottom <= window.innerHeight + 1
+})
+await page.screenshot({ path: join(out, '40b-usage-parts.png') })
 
 // Use the page some more, then re-read. A counter that is present but constant is not a
 // counter, and nothing here would have noticed.
@@ -75,7 +88,7 @@ record.bodyAfter = await page.locator('.ic-domain-body').innerText()
 record.readsAfter = await page.locator('[data-form="usage-reads"] [data-reads]').evaluate(
   (e) => Number(e.dataset.reads))
 record.partsAfter = await page.locator('[data-form="usage-parts"]').innerText()
-await page.screenshot({ path: join(out, '41-usage-after-use.png') })
+await page.screenshot({ path: join(out, '41-usage-after-use.png'), fullPage: true })
 
 await ctx.close()
 await browser.close()
