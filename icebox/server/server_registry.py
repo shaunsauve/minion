@@ -237,7 +237,16 @@ def discover_candidates(scan_roots: List[str]) -> List[Dict]:
         if common in seen:
             return
         seen.add(common)
-        out.append({"path": path, "common_dir": common})
+        # RESOLVED, and this is a join requirement rather than tidiness. A session's cwd
+        # comes from tmux, which always reports a resolved path; a scan root typed as
+        # `/tmp/x` or `/var/folders/...` is a symlink on macOS. Reporting the unresolved
+        # form here made /projects say `/var/...` and /sessions say `/private/var/...`
+        # about the same directory, so no client could tell which seats belonged to which
+        # project — and the client cannot fix that, because only one of the two strings
+        # is a filesystem fact. Measured 2026-10-07 against a fixture whose scan root was
+        # under TMPDIR. The apocrypha key is unaffected: it is computed by running a
+        # function with cwd set to this directory, which resolves the same either way.
+        out.append({"path": os.path.realpath(path), "common_dir": common})
         for sub in _submodule_paths(path):
             if os.path.isdir(sub):
                 add(sub)

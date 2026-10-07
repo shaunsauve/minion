@@ -1,5 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import type { ConsoleState } from '../state.js'
+import { renderSessionsDetail } from './sessions.js'
 
 /** The read side of the selected row. Every value is a full string — an id, a path or
  *  a digest is never shortened to make the column fit, which is why this panel is
@@ -28,6 +29,10 @@ export class DetailPanel implements PanelInstance {
     const heading = document.createElement('h3')
     heading.textContent = 'Detail'
     this.element.appendChild(heading)
+    if (this.state.domainId === 'sessions') {
+      renderSessionsDetail(this.state, this.element)
+      return
+    }
     if (selected === null) {
       const empty = document.createElement('p')
       empty.className = 'ic-empty'

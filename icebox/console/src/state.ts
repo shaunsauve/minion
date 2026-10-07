@@ -1,4 +1,4 @@
-import { api, type ConfigBody, type Health, type Project, type Refusal } from './api.js'
+import { api, type ConfigBody, type Health, type InjectResult, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -60,6 +60,17 @@ export class ConsoleState {
   status: { text: string; kind: 'plain' | 'refused' } | null = null
   rows: Row[] = []
   rowsRefusal: Refusal | null = null
+
+  /** The Sessions screen's own state. It is here rather than in the panel because the
+   *  list and the detail are siblings in the layout tree, not parent and child. */
+  sessions: Session[] = []
+  sessionsRefusal: Refusal | null = null
+  /** Liveness, with the time it was READ. Never persisted and never merged into the
+   *  session record: the amux gate forbids a stored status field, and a liveness answer
+   *  without its read time is indistinguishable from one. */
+  liveness: Record<string, { alive: boolean; at: string }> = {}
+  /** The last inject's own answer, shown as the ledger line. */
+  lastInject: InjectResult | null = null
   loadingRows = false
   rescanning = false
 
@@ -155,6 +166,13 @@ export class ConsoleState {
    *  and holds no rows; it is not an error and it is not an empty list. */
   async loadRows(): Promise<void> {
     const d = this.domain()
+    if (d.id === 'sessions') {
+      this.rows = []
+      this.selection.set(null)
+      if (this.capability(d) === 'live' && !showsSetup(d.id, this)) await this.loadSessions()
+      else this.changed()
+      return
+    }
     this.rows = []
     this.rowsRefusal = null
     this.selection.set(null)
@@ -185,6 +203,124 @@ export class ConsoleState {
       this.note(answer)
     }
     this.changed()
+  }
+
+  /** Sessions lists seats whose cwd is inside a MANAGED root — not a scan root. A server
+   *  that has scanned projects but manages none lists nothing, and that is a configuration
+   *  answer rather than an empty inventory, which is why § Sessions gives it its own
+   *  sentence. */
+  async loadSessions(): Promise<void> {
+    const answer = await api.sessions()
+    if (answer.ok) {
+      this.sessions = answer.value.sessions ?? []
+      this.sessionsRefusal = null
+    } else {
+      this.sessions = []
+      this.sessionsRefusal = answer
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  /** `/sessions` answers every seat under every managed root, with no project parameter.
+   *  The screen is per project — § Sessions' empty sentence is "no seat is inside this
+   *  project" — so the narrowing happens here. Matched on a path BOUNDARY, not a bare
+   *  prefix: `/src/alpha-two` must not count as a seat inside `/src/alpha`. */
+  sessionsHere(): Session[] {
+    const project = this.project()
+    if (project === null) return this.sessions
+    const base = project.path.replace(/\/+$/, '')
+    return this.sessions.filter((s) => s.cwd === base || s.cwd.startsWith(base + '/'))
+  }
+
+  async readLiveness(name: string): Promise<void> {
+    this.clearStatus()
+    const answer = await api.liveness(name)
+    if (answer.ok) {
+      const v = answer.value as Record<string, unknown>
+      this.liveness[name] = {
+        alive: Boolean(v.alive ?? v.live ?? v.running),
+        at: new Date().toISOString(),
+      }
+    } else {
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  /** `project` is the working-tree PATH, which is what /inject takes — and it must be
+   *  inside a managed root or the server refuses it by its own rule. */
+  async inject(session: string, text: string, agent: string | null): Promise<void> {
+    const project = this.project()
+    if (project === null) {
+      this.status = { text: 'no project is selected, so there is nothing to inject into', kind: 'refused' }
+      this.changed()
+      return
+    }
+    this.clearStatus()
+    this.changed()
+    const body: { project: string; session: string; text: string; agent?: string } =
+      { project: project.path, session, text }
+    if (agent !== null && agent !== '') body.agent = agent
+    const answer = await api.inject(body)
+    if (answer.ok) {
+      this.lastInject = answer.value
+      // A 200 that did not deliver is not a success, and the server says which it was.
+      this.status = {
+        text: answer.value.delivered
+          ? `delivered to ${answer.value.session}: ${answer.value.reason ?? ''}`
+          : `not delivered: ${answer.value.reason ?? 'no reason given'}`,
+        kind: answer.value.delivered ? 'plain' : 'refused',
+      }
+    } else {
+      this.lastInject = null
+      this.note(answer)
+    }
+    await this.loadSessions()
+  }
+
+  async startSeat(name: string): Promise<void> {
+    const project = this.project()
+    if (project === null) {
+      this.status = { text: 'no project is selected, so there is nowhere to start a seat', kind: 'refused' }
+      this.changed()
+      return
+    }
+    this.clearStatus()
+    const answer = await api.startSeat(name, project.path)
+    if (answer.ok) {
+      const v = answer.value as Record<string, unknown>
+      this.status = { text: `start ${name}: ${String(v.reason ?? (v.started ? 'started' : 'no reason given'))}`, kind: 'plain' }
+    } else {
+      this.note(answer)
+    }
+    await this.loadSessions()
+  }
+
+  async renameSeat(name: string, next: string): Promise<void> {
+    this.clearStatus()
+    const answer = await api.renameSeat(name, next)
+    if (answer.ok) {
+      const v = answer.value as Record<string, unknown>
+      this.status = { text: `rename ${name}: ${String(v.reason ?? 'done')}`, kind: 'plain' }
+      this.selection.set({ kind: 'sessions', id: next })
+    } else {
+      this.note(answer)
+    }
+    await this.loadSessions()
+  }
+
+  async terminateSeat(name: string): Promise<void> {
+    this.clearStatus()
+    const answer = await api.terminateSeat(name)
+    if (answer.ok) {
+      const v = answer.value as Record<string, unknown>
+      this.status = { text: `terminate ${name}: ${String(v.reason ?? 'done')}`, kind: 'plain' }
+      this.selection.set(null)
+    } else {
+      this.note(answer)
+    }
+    await this.loadSessions()
   }
 
   async openDomain(id: string): Promise<void> {

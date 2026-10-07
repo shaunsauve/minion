@@ -1,0 +1,159 @@
+// Drive E15.26's four flows through the PAGE, not through HTTP.
+//
+// E15.19 already proved the route. What this proves is that an operator can reach it: a
+// seat selected on screen receives a prompt, a project with no seat gets the session the
+// operator named and then the payload, a refused target does not receive it, and an empty
+// start adds no send row.
+//
+// WHAT THIS FILE DOES NOT DO: it never asserts a pane's contents. The page cannot see a
+// tmux pane and neither can this script honestly — a browser reading its own fetch
+// response and calling that delivery is the status-as-effect inversion the whole project
+// is written against. The shell wrapper owns `tmux capture-pane` and makes that call; here
+// the job is to drive the UI and record what the UI said.
+//
+// EVERY tmux name this script invents is `e1526-<token>-<what>`, in that order, because
+// the wrapper kills by the prefix `^e1526-<token>-` and nothing else. Two names here were
+// `e1526-<what>-<token>` and one of them leaked a live session into the operator's list;
+// the wrapper's before/after guard caught it, which is the only reason it was noticed.
+//
+// usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <seat> <beta-seat> <token>
+// exit:  0 every flow driven · 2 the page errored, or a flow could not be driven
+
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [base, out, upSeat, newSeat, token] = process.argv.slice(2)
+if (!base || !out || !upSeat || !newSeat || !token) {
+  console.error('usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <seat> <beta-seat> <token>')
+  process.exit(64)
+}
+
+let chromium
+try {
+  ({ chromium } = await import('playwright'))
+} catch {
+  console.error('playwright is not importable from here — the L0 rung is unavailable, not failed')
+  process.exit(3)
+}
+
+mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ headless: true })
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+const page = await ctx.newPage()
+const noise = []
+page.on('console', (m) => noise.push(`${m.type()}: ${m.text()}`))
+page.on('pageerror', (e) => noise.push(`pageerror: ${e.message}`))
+page.on('requestfailed', (r) => noise.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
+
+const record = {}
+
+async function openProject(name) {
+  await page.locator('.ic-switcher-current').click()
+  await page.locator('.ic-switcher-row', { hasText: name }).first().click()
+  await page.waitForTimeout(400)
+}
+
+async function openSessions() {
+  await page.locator('.ic-nav-item[data-domain="sessions"]').click()
+  await page.waitForTimeout(400)
+}
+
+async function ledger() {
+  const box = page.locator('.ic-ledger')
+  if (await box.count() === 0) return null
+  return (await box.innerText()).replace(/\s*\n\s*/g, ' | ')
+}
+
+await page.goto(base, { waitUntil: 'load' })
+await page.waitForSelector('.ic-health .ic-health-value')
+
+// ---- 1. a seat that was already running ------------------------------------------
+await openProject('alpha')
+await openSessions()
+record.alphaRows = await page.locator('.ic-row[data-session]').allInnerTexts()
+await page.locator(`.ic-row[data-session="${upSeat}"]`).click()
+await page.waitForTimeout(200)
+await page.screenshot({ path: join(out, '10-seat-selected.png') })
+
+const prompt = `E1526-UP-${token}`
+await page.locator('.ic-detail [data-form="inject"] input[name="text"]').fill(prompt)
+await page.locator('.ic-detail [data-form="inject"] button').click()
+await page.waitForTimeout(2500)
+record.upPrompt = prompt
+record.upLedger = await ledger()
+record.upStatus = await page.locator('.ic-status').innerText()
+await page.screenshot({ path: join(out, '11-injected.png') })
+
+// ---- 2. a project with no seat --------------------------------------------------
+await openProject('beta')
+await openSessions()
+record.betaEmptyBody = await page.locator('.ic-domain-body').innerText()
+await page.screenshot({ path: join(out, '12-no-seat.png') })
+
+const betaPrompt = `E1526-NEW-${token}`
+const betaForm = page.locator('.ic-domain-body [data-form="inject"]')
+await betaForm.locator('input[name="session"]').fill(newSeat)
+await betaForm.locator('input[name="agent"]').fill('bash')
+await betaForm.locator('input[name="text"]').fill(betaPrompt)
+await betaForm.locator('button').click()
+await page.waitForTimeout(4000)
+record.betaPrompt = betaPrompt
+record.betaSeat = newSeat
+// Read BEFORE re-opening the domain: opening one clears the status line, which is
+// correct behaviour (a sentence from the previous request reads as this one's answer)
+// and would otherwise make this record an empty string about a request that succeeded.
+record.betaStatus = await page.locator('.ic-status').innerText()
+record.betaLedger = await ledger()
+await openSessions()
+record.betaRows = await page.locator('.ic-row[data-session]').allInnerTexts()
+await page.screenshot({ path: join(out, '13-started-and-sent.png') })
+
+// ---- 3. a target that is neither ------------------------------------------------
+// beta now HAS a seat, so a name that is not it is refused by the server's own rule.
+// Typed into the form on screen rather than posted around it: the claim being tested is
+// that the refusal reaches the operator, and a fetch the page never shows would prove the
+// route and nothing about the screen.
+const refusedName = `e1526-${token}-nope`
+const refusedPrompt = `E1526-REFUSED-${token}`
+await page.locator(`.ic-row[data-session="${newSeat}"]`).click()
+await page.waitForTimeout(200)
+const injectForm = page.locator('.ic-detail [data-form="inject"]')
+await injectForm.locator('input[name="session"]').fill(refusedName)
+await injectForm.locator('input[name="text"]').fill(refusedPrompt)
+await injectForm.locator('button').click()
+await page.waitForTimeout(2000)
+record.refusedPrompt = refusedPrompt
+record.refusedSeat = refusedName
+record.refusedStatus = await page.locator('.ic-status').innerText()
+record.refusedLedger = await ledger()
+await page.screenshot({ path: join(out, '13b-refused.png') })
+
+// ---- 4. an empty start adds no send row -----------------------------------------
+// On GAMMA, which has no seat: start() refuses a second live pane in a project that
+// already has one, so doing this on alpha or beta would test that refusal instead and
+// the "no send row" check would pass for the wrong reason.
+await openProject('gamma')
+await openSessions()
+const startedSeat = `e1526-${token}-empty`
+await page.locator('[data-form="start"] input[name="start-name"]').first().fill(startedSeat)
+await page.locator('[data-form="start"] button').first().click()
+await page.waitForTimeout(2500)
+record.startedSeat = startedSeat
+record.startStatus = await page.locator('.ic-status').innerText()
+await openSessions()
+record.afterStartRows = await page.locator('.ic-row[data-session]').allInnerTexts()
+await page.screenshot({ path: join(out, '14-empty-start.png') })
+
+await ctx.close()
+await browser.close()
+
+writeFileSync(join(out, 'drive.json'), JSON.stringify(record, null, 1) + '\n')
+writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n')
+
+const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
+if (errors.length > 0) {
+  console.error(`the page reported ${errors.length}:`)
+  for (const e of errors) console.error(`  ${e}`)
+  process.exit(2)
+}
+console.log('drove four flows; evidence in drive.json')

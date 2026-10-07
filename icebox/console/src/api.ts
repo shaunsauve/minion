@@ -75,6 +75,32 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<An
   return { ok: true, value: parsed as T }
 }
 
+export interface Pane {
+  pid: number | null
+  cwd: string | null
+  active: boolean
+  dead: boolean
+}
+
+export interface Session {
+  name: string
+  cwd: string
+  created: string
+  panes: Pane[]
+}
+
+/** What POST /inject answers. `sender` and `reason` are the ledger's own words — who sent
+ *  it, and what the boundary wait rested on — and the page prints them rather than
+ *  summarising them. */
+export interface InjectResult {
+  delivered: boolean
+  session: string
+  started: boolean
+  reason: string | null
+  row_id: string | null
+  sender: string | null
+}
+
 export interface ConfigBody {
   config: { scanRoots?: string[]; managed?: string[]; [k: string]: unknown }
   digest: string
@@ -93,4 +119,14 @@ export const api = {
    *  `cards`. None of it showed up until a server with real projects existed, because
    *  with no project selected the page never sent the request at all. */
   read: <T>(method: 'GET' | 'POST', path: string) => call<T>(method, path),
+
+  sessions: () => call<{ sessions: Session[] }>('GET', '/sessions'),
+  liveness: (name: string) => call<Record<string, unknown>>('GET', `/sessions/${encodeURIComponent(name)}/liveness`),
+  inject: (body: { project: string; session: string; text: string; agent?: string }) =>
+    call<InjectResult>('POST', '/inject', body),
+  startSeat: (name: string, cwd: string) => call<Record<string, unknown>>('POST', '/sessions', { name, cwd }),
+  renameSeat: (name: string, next: string) =>
+    call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/rename`, { new: next }),
+  terminateSeat: (name: string) =>
+    call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/terminate`, {}),
 }

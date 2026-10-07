@@ -1,5 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import { showsSetup, type ConsoleState } from '../state.js'
+import { renderSessionsBody } from './sessions.js'
 import type { Domain } from '../domains.js'
 
 /** The list half of a domain: its head, then either its rows or the sentence that
@@ -42,7 +43,9 @@ export class DomainPanel implements PanelInstance {
     head.appendChild(title)
     const counts = document.createElement('span')
     counts.className = 'ic-counts'
-    counts.textContent = showsSetup(this.domain.id, this.state)
+    counts.textContent = this.domain.id === 'sessions' && !showsSetup(this.domain.id, this.state) && capability === 'live'
+      ? `${this.state.sessionsHere().length}`
+      : showsSetup(this.domain.id, this.state)
       ? 'setup'
       : capability === 'live'
         ? (this.domain.read === undefined ? '' : `${this.state.rows.length}`)
@@ -65,6 +68,13 @@ export class DomainPanel implements PanelInstance {
     }
     if (capability !== 'live') {
       body.appendChild(this.unavailableBody())
+      return
+    }
+    if (this.domain.id === 'sessions') {
+      // Sessions is the first domain with actions rather than a list, so it owns its own
+      // body. The generic path below stays what every other domain uses until its own
+      // part arrives (E15.27, E15.28).
+      renderSessionsBody(this.state, body)
       return
     }
     if (this.domain.read === undefined) {

@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# console-e1526 — E15.26's four flows, driven from the page, judged against tmux.
+#
+# THE DIVISION OF LABOUR IS THE POINT. The browser script drives the UI and records what
+# the UI said. This script owns tmux and answers the only question that matters: did the
+# text ARRIVE. A page reading its own fetch response and reporting "delivered" is a system
+# reporting on itself, which is the inversion docs/VISION.md names first.
+#
+# SEATS. Every tmux session this script touches is one it created, named `e1526-<token>-*`,
+# and it kills only names matching that pattern. It records the operator's real sessions
+# before and after and fails if that set changed — the same guard _shared/test-server-
+# routes-inject.sh keeps, for the same reason: a suite that can kill the user's work is a
+# worse defect than anything it tests.
+#
+# usage: _shared/console-e1526.sh <out-dir>
+# exit:  0 all four flows pass · 1 a flow failed · 2 the harness could not run
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+SH="$HERE/iahp-server.sh"
+OUT="${1:-}"
+[[ -n "$OUT" ]] || { echo "usage: $0 <out-dir>" >&2; exit 64; }
+
+TOKEN="$$"
+PORT=$(( 26000 + ($$ % 8000) ))
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1526.XXXXXX")"
+FIXROOT="$ROOT/server-repo"
+SCANROOT="$ROOT/projects"
+SEATPAT="^e1526-${TOKEN}-"
+UP_SEAT="e1526-${TOKEN}-up"
+NEW_SEAT="e1526-${TOKEN}-new"
+STARTED=0
+PASS=0
+FAIL=0
+
+mkdir -p "$OUT"
+
+real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$SEATPAT" | sort; }
+
+cleanup() {
+  if [[ "$STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SEATPAT" || true)
+  rm -rf "$ROOT"
+}
+trap cleanup EXIT
+
+ok()   { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
+bad()  { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+
+pane_has() {  # pane_has <session> <needle>
+  tmux capture-pane -p -S - -t "$1" 2>/dev/null | grep -F -q -- "$2"
+}
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
+mkrepo() {
+  git init -q "$1"
+  git -C "$1" config user.email t@t
+  git -C "$1" config user.name t
+  echo "# $(basename "$1")" > "$1/README.md"
+  git -C "$1" add -A
+  git -C "$1" commit -qm init
+}
+
+mkdir -p "$SCANROOT" "$FIXROOT"
+mkrepo "$FIXROOT"
+mkrepo "$SCANROOT/alpha"
+mkrepo "$SCANROOT/beta"
+# A THIRD project, with no seat and no inject, exists for one assertion: `server_sessions
+# .start()` refuses a second seat in a project that already has a live pane, so an empty
+# start aimed at alpha or beta would be refused by that rule and the "adds no send row"
+# check would pass vacuously — the assertion's scope has to contain the case it is about.
+mkrepo "$SCANROOT/gamma"
+
+# `managed` is what /sessions and /inject read — NOT scanRoots. A server that has scanned
+# a project but does not manage it lists no seats and refuses every inject into it, which
+# is the server's rule and not a bug to work around.
+cat > "$FIXROOT/.agents.json" <<JSON
+{
+  "server": {
+    "port": $PORT,
+    "staleAfterSeconds": 3600,
+    "scanRoots": ["$SCANROOT"],
+    "managed": ["$SCANROOT"]
+  },
+  "landing": { "branch": "main", "durable": ["main"] }
+}
+JSON
+git -C "$FIXROOT" add -A
+git -C "$FIXROOT" commit -qm "fixture config"
+
+[[ -d "$REPO/console/dist" ]] || { echo "console-e1526: run 'just console-build' first" >&2; exit 2; }
+
+REAL_BEFORE="$(real_sessions)"
+
+# The seat that is ALREADY running when the operator opens the page. A plain shell that
+# reads forever: it has to be at a turn boundary and stay alive, and `cat` is the smallest
+# thing that is both.
+tmux new-session -d -s "$UP_SEAT" -c "$SCANROOT/alpha" "bash -c 'while :; do read -r line || sleep 1; done'" 2>"$ROOT/tmux.err" \
+  || { echo "console-e1526: could not create the seat: $(cat "$ROOT/tmux.err")" >&2; exit 2; }
+
+echo "console-e1526: port $PORT, seat $UP_SEAT"
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+  "$SH" start >/dev/null 2>&1
+STARTED=1
+curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1526: no server on $PORT" >&2; exit 2; }
+curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
+
+node "$HERE/console-sessions-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$UP_SEAT" "$NEW_SEAT" "$TOKEN"
+DRIVE=$?
+if [[ "$DRIVE" != 0 ]]; then
+  echo "console-e1526: the drive script exited $DRIVE" >&2
+  exit 2
+fi
+
+J="$OUT/drive.json"
+jget() { python3 -c "import json,sys;print(json.load(open('$J')).get('$1',''))"; }
+
+printf '== what arrived ==\n'
+
+# 1. the already-running seat
+UP_PROMPT="$(jget upPrompt)"
+if pane_has "$UP_SEAT" "$UP_PROMPT"; then ok "the prompt reached the seat that was already running"
+else bad "the prompt reached the seat that was already running" "'$UP_PROMPT' is not in $UP_SEAT"; fi
+
+UP_LEDGER="$(jget upLedger)"
+case "$UP_LEDGER" in
+  *sender*) ok "the page showed a ledger line naming the sender" ;;
+  *) bad "the page showed a ledger line naming the sender" "ledger was: ${UP_LEDGER:-(absent)}" ;;
+esac
+
+# 2. the project with no seat
+if tmux has-session -t "$NEW_SEAT" 2>/dev/null; then ok "the session the operator named exists"
+else bad "the session the operator named exists" "$NEW_SEAT is not a session"; fi
+
+NEW_CWD="$(tmux display-message -p -t "$NEW_SEAT" '#{pane_current_path}' 2>/dev/null || true)"
+if [[ "$NEW_CWD" == "$(cd "$SCANROOT/beta" && pwd -P)" ]]; then ok "its cwd is the project"
+else bad "its cwd is the project" "got '$NEW_CWD'"; fi
+
+BETA_PROMPT="$(jget betaPrompt)"
+if pane_has "$NEW_SEAT" "$BETA_PROMPT"; then ok "the payload reached the session it just started"
+else bad "the payload reached the session it just started" "'$BETA_PROMPT' is not in $NEW_SEAT"; fi
+
+# 3. the refused target — absent from EVERY pane, not merely from the one it named
+REFUSED_PROMPT="$(jget refusedPrompt)"
+LEAKED=""
+while IFS= read -r n; do
+  [[ -z "$n" ]] && continue
+  if pane_has "$n" "$REFUSED_PROMPT"; then LEAKED="$n"; fi
+done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)
+if [[ -z "$LEAKED" ]]; then ok "the refused payload is in no pane"
+else bad "the refused payload is in no pane" "found in $LEAKED"; fi
+
+REFUSED_STATUS="$(jget refusedStatus)"
+if [[ -n "$REFUSED_STATUS" ]]; then ok "the page showed the server's refusal: $REFUSED_STATUS"
+else bad "the page showed the server's refusal" "the status line was empty"; fi
+
+if tmux has-session -t "$(jget refusedSeat)" 2>/dev/null; then
+  bad "the refused target started nothing" "$(jget refusedSeat) exists"
+else ok "the refused target started nothing"; fi
+
+# 4. an empty start adds no send row
+STARTED_SEAT="$(jget startedSeat)"
+if tmux has-session -t "$STARTED_SEAT" 2>/dev/null; then ok "the empty start created its session"
+else bad "the empty start created its session" "$STARTED_SEAT is not a session"; fi
+
+# The ledger is `<git-common-dir>/iahp-sendlog.jsonl`, named by server_sendlog.py — read
+# the real file rather than globbing for something that looks like one. A glob that finds
+# nothing answers "no rows" for both of the reasons that matter, and only one of them is a
+# pass.
+GAMMA_LEDGER="$(cd "$SCANROOT/gamma" && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/iahp-sendlog.jsonl"
+if [[ -f "$GAMMA_LEDGER" ]]; then
+  ROWS_FOR_STARTED="$(grep -c -F "$STARTED_SEAT" "$GAMMA_LEDGER" 2>/dev/null)"
+  ROWS_FOR_STARTED="${ROWS_FOR_STARTED:-0}"
+else
+  ROWS_FOR_STARTED=0
+fi
+# And the counterpart that makes the zero mean something: the ledger DID gain rows for the
+# two injects, so "no row for the empty start" is a measured absence rather than a ledger
+# nobody ever wrote to.
+BETA_LEDGER="$(cd "$SCANROOT/beta" && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/iahp-sendlog.jsonl"
+BETA_ROWS=0
+[[ -f "$BETA_LEDGER" ]] && BETA_ROWS="$(grep -c -F "$(jget betaSeat)" "$BETA_LEDGER" 2>/dev/null)"
+BETA_ROWS="${BETA_ROWS:-0}"
+if [[ "$BETA_ROWS" -gt 0 ]]; then ok "the inject that delivered wrote a send row ($BETA_ROWS)"
+else bad "the inject that delivered wrote a send row" "no row in $BETA_LEDGER — the zero below would prove nothing"; fi
+if [[ "$ROWS_FOR_STARTED" == 0 ]]; then ok "the empty start wrote no send row"
+else bad "the empty start wrote no send row" "$ROWS_FOR_STARTED row(s) name $STARTED_SEAT"; fi
+
+# the guard that matters more than any assertion above
+REAL_AFTER="$(real_sessions)"
+if [[ "$REAL_BEFORE" == "$REAL_AFTER" ]]; then ok "the operator's own tmux sessions are untouched"
+else bad "the operator's own tmux sessions are untouched" "before: $REAL_BEFORE / after: $REAL_AFTER"; fi
+
+printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
+[[ "$FAIL" == 0 ]] || exit 1

@@ -424,3 +424,48 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-mark { display: none; }
  * on the entry here; it is in the domain head the moment the domain is opened, and the
  * entry no longer claims to be disabled either way. */
 body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
+
+/* --- sessions: forms, panes, the ledger line ---------------------------- */
+
+.ic-field { display: flex; gap: var(--space-2); align-items: baseline; }
+.ic-field-label { color: var(--text-muted); font-size: var(--font-meta); min-width: 7ch; }
+/* Mono, and never shortened: a pid, a cwd and a ledger row id are all read character by
+ * character or not at all. */
+.ic-field-value { font-family: var(--mono); overflow-wrap: anywhere; }
+
+.ic-pane, .ic-liveness, .ic-form, .ic-ledger {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  margin-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ic-pane-head {
+  font-size: var(--font-meta);
+  color: var(--text-muted);
+  text-transform: lowercase;
+}
+
+.ic-input {
+  font: inherit;
+  font-family: var(--mono);
+  color: var(--text-primary);
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.ic-input:read-only { color: var(--text-muted); }
+
+.ic-form .ic-button { align-self: flex-start; }
+
+.ic-confirm-subject { margin: 0; font-weight: 600; }
+.ic-confirm-consequence { margin: 0; color: var(--text-muted); font-size: var(--font-meta); }
+
+.ic-ledger { border-color: var(--accent); }
+.ic-detail h4 { margin: 0 0 var(--space-1) 0; font-family: var(--mono); font-size: var(--font-id); }
