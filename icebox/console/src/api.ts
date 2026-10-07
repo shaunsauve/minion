@@ -75,9 +75,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<An
   return { ok: true, value: parsed as T }
 }
 
+export interface ConfigBody {
+  config: { scanRoots?: string[]; managed?: string[]; [k: string]: unknown }
+  digest: string
+}
+
 export const api = {
   health: () => call<Health>('GET', '/health'),
-  config: () => call<Record<string, unknown>>('GET', '/config'),
+  config: () => call<ConfigBody>('GET', '/config'),
   projects: () => call<{ projects: Project[] }>('GET', '/projects'),
   rescan: () => call<Record<string, unknown>>('POST', '/rescan'),
   /** Any further read a domain needs. Kept generic while the domains that use it

@@ -120,9 +120,42 @@ async function shot(page, name) {
   await page.waitForSelector('.ic-unavailable')
   await shot(page, '03-servers.png')
 
+  // § Shell's setup rule: with no scanRoots, no managed projects and an empty project
+  // list, Board, Sessions, Worktrees, Apocrypha and Schedule show the setup region. The
+  // shot is of Board; the sidecar records what the server's own config says, because
+  // whether the rule APPLIES is not readable from a picture.
+  await page.locator('.ic-nav-item[data-domain="board"]').click()
+  await page.waitForTimeout(250)
+  await shot(page, '06-setup-region.png')
+  const configState = await page.evaluate(async () => {
+    const r = await fetch('/config')
+    const b = await r.json()
+    return { scanRoots: b?.config?.scanRoots ?? null, managed: b?.config?.managed ?? null }
+  })
+  const projectCount = await page.evaluate(async () => {
+    const r = await fetch('/projects')
+    const b = await r.json()
+    return (b?.projects ?? []).length
+  })
+  writeFileSync(join(out, 'setup-state.json'),
+    JSON.stringify({ ...configState, projects: projectCount,
+      body: await page.locator('.ic-domain-body').innerText() }, null, 1) + '\n')
+
+  // A domain that HAS a detail region, open at 1440, so `detail: fixed(420)` is
+  // evidenced. Not every domain has one — Home's layout block declares none, and the
+  // five § Shell sends to setup have nothing to show the detail of — so the wide shot
+  // of Home proves the column widths and nothing about 420. Laya is the one domain that
+  // is live, keeps its list, and is not in the setup set.
+  await page.locator('.ic-nav-item[data-domain="laya"]').click()
+  await page.waitForSelector('.ic-detail')
+  await shot(page, '05-detail-wide.png')
+
   // The nav is a vertical column here, which is the thing the narrow shot changes.
   const navBox = await page.locator('.ic-nav').boundingBox()
-  writeFileSync(join(out, 'nav-wide.json'), JSON.stringify(navBox) + '\n')
+  const detailWide = await page.locator('.ic-detail').boundingBox()
+  const listWide = await page.locator('.ic-domain').first().boundingBox()
+  writeFileSync(join(out, 'nav-wide.json'),
+    JSON.stringify({ navBox, listWide, detailWide, domain: 'laya' }, null, 1) + '\n')
   await ctx.close()
 }
 
@@ -130,12 +163,15 @@ async function shot(page, name) {
 {
   const { ctx, page } = await session(NARROW)
   await checkNothingIsCut(page, 'narrow')
-  await page.locator('.ic-nav-item[data-domain="sessions"]').click()
-  await page.waitForTimeout(250)
-  await checkNothingIsCut(page, 'narrow, Sessions open')
+  // Laya, not Sessions: the stacking to be shown is list-above-detail, and Sessions is
+  // one of the five § Shell sends to the setup region on a server with no roots, which
+  // has no detail region to stack.
+  await page.locator('.ic-nav-item[data-domain="laya"]').click()
+  await page.waitForSelector('.ic-detail')
+  await checkNothingIsCut(page, 'narrow, Laya open')
   await shot(page, '04-narrow.png')
   const navBox = await page.locator('.ic-nav').boundingBox()
-  const listBox = await page.locator('.ic-domain').first().boundingBox()
+  const listBox = await page.locator('.ic-domain').first().boundingBox()  // eslint-disable-line
   const detailBox = await page.locator('.ic-detail').boundingBox()
   writeFileSync(join(out, 'narrow-boxes.json'), JSON.stringify({ navBox, listBox, detailBox }, null, 1) + '\n')
   await ctx.close()

@@ -1,5 +1,5 @@
 import type { PanelInstance } from '@tswb/core'
-import type { ConsoleState } from '../state.js'
+import { showsSetup, type ConsoleState } from '../state.js'
 import type { Domain } from '../domains.js'
 
 /** The list half of a domain: its head, then either its rows or the sentence that
@@ -11,6 +11,11 @@ import type { Domain } from '../domains.js'
  * domain is data — docs/DESIGN.md's per-domain head and actions arrive with
  * E15.26–E15.28, in this panel, driven from the same table.
  */
+/** "0 project(s)" is the lazy form and an operator reads it as unfinished copy. */
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`
+}
+
 export class DomainPanel implements PanelInstance {
   readonly element: HTMLElement
   private readonly unsubscribe: () => void
@@ -37,9 +42,11 @@ export class DomainPanel implements PanelInstance {
     head.appendChild(title)
     const counts = document.createElement('span')
     counts.className = 'ic-counts'
-    counts.textContent = capability === 'live'
-      ? (this.domain.read === undefined ? '' : `${this.state.rows.length}`)
-      : 'unavailable'
+    counts.textContent = showsSetup(this.domain.id, this.state)
+      ? 'setup'
+      : capability === 'live'
+        ? (this.domain.read === undefined ? '' : `${this.state.rows.length}`)
+        : 'unavailable'
     head.appendChild(counts)
     this.element.appendChild(head)
 
@@ -47,6 +54,15 @@ export class DomainPanel implements PanelInstance {
     body.className = 'ic-domain-body'
     this.element.appendChild(body)
 
+    // Setup outranks both, and § Shell is explicit about which domains: a server with
+    // no roots and no managed projects has nothing for these five to show, and the
+    // actionable sentence is "add a directory", not "this part is missing". A domain
+    // that is ALSO unavailable keeps that fact on a line underneath — two true things,
+    // neither hidden by the other.
+    if (showsSetup(this.domain.id, this.state)) {
+      body.appendChild(this.setupBody(capability))
+      return
+    }
     if (capability !== 'live') {
       body.appendChild(this.unavailableBody())
       return
@@ -68,6 +84,28 @@ export class DomainPanel implements PanelInstance {
       return
     }
     body.appendChild(this.rowList())
+  }
+
+  /** § Setup's copy, verbatim, in the domains § Shell sends here. */
+  private setupBody(capability: string): HTMLElement {
+    const wrap = document.createElement('div')
+    const box = document.createElement('div')
+    box.className = 'ic-unavailable'
+    const state = document.createElement('span')
+    state.className = 'ic-state'
+    state.textContent = 'setup'
+    box.appendChild(state)
+    const copy = document.createElement('p')
+    copy.textContent = 'This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan.'
+    box.appendChild(copy)
+    if (capability !== 'live') {
+      const also = document.createElement('p')
+      also.className = 'ic-missing'
+      also.textContent = `this domain also has no route yet — missing part: ${this.domain.requires}`
+      box.appendChild(also)
+    }
+    wrap.appendChild(box)
+    return wrap
   }
 
   /** The control stays visible and names what is missing. It does not pretend to save. */
@@ -95,16 +133,16 @@ export class DomainPanel implements PanelInstance {
     const wrap = document.createElement('div')
     if (this.domain.id === 'setup') {
       const roots = document.createElement('p')
-      roots.textContent = this.state.projects.length === 0
+      roots.textContent = this.state.needsSetup()
         ? 'This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan.'
-        : `${this.state.projects.length} project(s) are registered. The roots field and its digest-gated save arrive with E15.28.`
+        : `${count(this.state.projects.length, 'project')} registered, ${count(this.state.scanRoots.length, 'scan root')}. The roots field and its digest-gated save arrive with E15.28.`
       wrap.appendChild(roots)
       return wrap
     }
     const reachable = this.state.projects.filter((p) => p.reachable)
     const unreachable = this.state.projects.filter((p) => !p.reachable)
     const summary = document.createElement('p')
-    summary.textContent = `${reachable.length} reachable project(s), ${unreachable.length} unreachable. The per-project cards and their counts arrive with E15.28.`
+    summary.textContent = `${count(reachable.length, 'reachable project')}, ${unreachable.length} unreachable. The per-project cards and their counts arrive with E15.28.`
     wrap.appendChild(summary)
     const list = document.createElement('div')
     list.className = 'ic-rows'

@@ -1,7 +1,7 @@
 import { LayoutEngine, PanelRegistry, CommandRegistry } from '@tswb/core'
 import type { LayoutNode, PanelContext } from '@tswb/core'
 import { DOMAINS } from './domains.js'
-import { ConsoleState } from './state.js'
+import { ConsoleState, showsSetup } from './state.js'
 import { DomainPanel } from './panels/DomainPanel.js'
 import { DetailPanel } from './panels/DetailPanel.js'
 
@@ -100,6 +100,7 @@ export class ConsoleShell {
     this.applyArrangement()
     this.renderChrome()
     await this.state.loadHealth()
+    await this.state.loadConfig()
     await this.state.loadProjects()
     await this.state.openDomain(this.state.domainId)
     this.applyArrangement()
@@ -140,6 +141,7 @@ export class ConsoleShell {
 
   private hasDetail(): boolean {
     const d = this.state.domain()
+    if (showsSetup(d.id, this.state)) return false
     return d.read !== undefined && this.state.capability(d) === 'live'
   }
 

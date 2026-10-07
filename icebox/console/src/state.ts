@@ -1,4 +1,4 @@
-import { api, type Health, type Project, type Refusal } from './api.js'
+import { api, type ConfigBody, type Health, type Project, type Refusal } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -21,6 +21,14 @@ function summarise(body: unknown): { text: string; kind: 'plain' } | null {
   return { text: `rescan: ${parts.join(', ')}`, kind: 'plain' }
 }
 
+/** The five domains § Shell names. Servers is not one of them, by that section's own
+ *  sentence. */
+const SETUP_DOMAINS = new Set(['board', 'sessions', 'worktrees', 'apocrypha', 'schedule'])
+
+export function showsSetup(domainId: string, state: { needsSetup(): boolean }): boolean {
+  return SETUP_DOMAINS.has(domainId) && state.needsSetup()
+}
+
 /** live, unavailable, refused — docs/DESIGN.md § Capability of a control. The state
  *  is written on the control, so it is a value the page carries, never a style. */
 export type Capability = 'live' | 'unavailable' | 'refused' | 'busy'
@@ -39,6 +47,12 @@ export class ConsoleState {
   healthRefusal: Refusal | null = null
   projects: Project[] = []
   projectKey: string | null = null
+  /** `scanRoots` and `managed` from GET /config. The shell needs both to answer the
+   *  setup question below, which is why config is read at load rather than when the
+   *  Setup domain is opened. */
+  scanRoots: string[] = []
+  managed: string[] = []
+  configDigest: string | null = null
   domainId: string = DOMAINS[0].id
   /** The last sentence the server returned, including refusals. Cleared when the
    *  next request starts — never carried over, because a sentence from the previous
@@ -62,6 +76,16 @@ export class ConsoleState {
 
   domain(id = this.domainId): Domain {
     return DOMAINS.find((d) => d.id === id) ?? DOMAINS[0]
+  }
+
+  /** docs/DESIGN.md § Shell: "When `scanRoots` and `managed` are both empty and the
+   *  project list is empty, Board, Sessions, Worktrees, Apocrypha, and Schedule show
+   *  the setup region." A server with nothing to scan has nothing for those five to
+   *  list, and an empty list there would read as "none found" rather than "nothing was
+   *  ever looked at" — which is the inversion the whole page is built to avoid. Servers
+   *  is deliberately not in the set: a daemon a skill registered needs no project. */
+  needsSetup(): boolean {
+    return this.scanRoots.length === 0 && this.managed.length === 0 && this.projects.length === 0
   }
 
   /** A domain is live when the part its routes ship in is loaded. The verdict comes
@@ -92,6 +116,19 @@ export class ConsoleState {
     this.changed()
   }
 
+  async loadConfig(): Promise<void> {
+    const answer = await api.config()
+    if (answer.ok) {
+      const c = (answer.value as ConfigBody).config ?? {}
+      this.scanRoots = Array.isArray(c.scanRoots) ? c.scanRoots : []
+      this.managed = Array.isArray(c.managed) ? c.managed : []
+      this.configDigest = (answer.value as ConfigBody).digest ?? null
+    } else {
+      this.note(answer)
+    }
+    this.changed()
+  }
+
   async loadProjects(): Promise<void> {
     const answer = await api.projects()
     if (answer.ok) {
@@ -114,7 +151,7 @@ export class ConsoleState {
     this.rows = []
     this.rowsRefusal = null
     this.selection.set(null)
-    if (d.read === undefined || this.capability(d) !== 'live') {
+    if (d.read === undefined || this.capability(d) !== 'live' || showsSetup(d.id, this)) {
       this.changed()
       return
     }
