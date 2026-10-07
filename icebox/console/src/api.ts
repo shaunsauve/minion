@@ -168,6 +168,22 @@ export interface BoardBody {
   unparsed: number
 }
 
+export interface ReapRow {
+  repo: string
+  verdict: string
+  branch: string
+  code: string
+  reason: string
+}
+
+export interface ReapPreview {
+  repo: string
+  token: string
+  raw: string
+  rows: ReapRow[]
+  needing_adjudication: ReapRow[]
+}
+
 export interface ConfigBody {
   config: { scanRoots?: string[]; managed?: string[]; [k: string]: unknown }
   digest: string
@@ -188,6 +204,23 @@ export const api = {
   read: <T>(method: 'GET' | 'POST', path: string) => call<T>(method, path),
 
   sessions: () => call<{ sessions: Session[] }>('GET', '/sessions'),
+
+  apocryphaList: (repo: string) =>
+    call<{ files: string[] }>('GET', `/apocrypha/${encodeURIComponent(repo)}/files`),
+  apocryphaRead: (repo: string, rel: string) =>
+    call<{ content: string; digest: string }>('GET', `/apocrypha/${encodeURIComponent(repo)}/files/${encodeURIComponent(rel)}`),
+  /** Digest-gated. A stale digest comes back as the server's refusal and the page does
+   *  not merge — the operator's unsent text stays theirs to resend. */
+  apocryphaWrite: (repo: string, rel: string, content: string, expectDigest: string) =>
+    call<{ digest: string }>('POST', `/apocrypha/${encodeURIComponent(repo)}/files/${encodeURIComponent(rel)}`,
+      { content, expect_digest: expectDigest }),
+
+  reapPreview: (repo: string) =>
+    call<ReapPreview>('POST', `/reap/${encodeURIComponent(repo)}/preview`, {}),
+
+  decisions: () => call<{ decisions: Record<string, unknown>[] }>('GET', '/decisions'),
+  decisionTypes: () => call<{ types?: string[]; decision_types?: string[] }>('GET', '/decision-types'),
+  recordDecision: (body: unknown) => call<Record<string, unknown>>('POST', '/decisions', body),
 
   board: (key: string, view: string) =>
     call<BoardBody>('GET', `/projects/${encodeURIComponent(key)}/board?view=${encodeURIComponent(view)}`),

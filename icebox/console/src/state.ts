@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type BoardBody, type ConfigBody, type ReapPreview, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -72,6 +72,16 @@ export class ConsoleState {
   /** The last inject's own answer — the immediate outcome, which is a different claim
    *  from the recorded row below and is kept separate from it. */
   lastInject: InjectResult | null = null
+  /** E15.28's three readers. */
+  apocryphaFiles: string[] = []
+  apocryphaRefusal: Refusal | null = null
+  apocryphaOpen: { path: string; content: string; draft: string; digest: string; dirty: boolean } | null = null
+  reap: ReapPreview | null = null
+  reapRefusal: Refusal | null = null
+  decisions: Record<string, unknown>[] = []
+  decisionsRefusal: Refusal | null = null
+  decisionTypes: string[] = []
+
   /** The board, and which of its three lists is on screen. One at a time, per § Board. */
   board: BoardBody | null = null
   boardRefusal: Refusal | null = null
@@ -185,6 +195,15 @@ export class ConsoleState {
    *  and holds no rows; it is not an error and it is not an empty list. */
   async loadRows(): Promise<void> {
     const d = this.domain()
+    if (d.id === 'apocrypha' || d.id === 'worktrees' || d.id === 'laya') {
+      this.rows = []
+      this.selection.set(null)
+      if (this.capability(d) !== 'live' || showsSetup(d.id, this)) { this.changed(); return }
+      if (d.id === 'apocrypha') await this.loadApocrypha()
+      if (d.id === 'worktrees') await this.loadReap()
+      if (d.id === 'laya') await this.loadDecisions()
+      return
+    }
     if (d.id === 'board') {
       this.rows = []
       this.selection.set(null)
@@ -270,6 +289,85 @@ export class ConsoleState {
     const answer = await api.sendlog(project.path, session)
     this.ledger = answer.ok ? (answer.value.rows ?? []) : []
     if (!answer.ok) this.note(answer)
+    this.changed()
+  }
+
+  async loadApocrypha(): Promise<void> {
+    const p = this.project()
+    this.apocryphaOpen = null
+    if (p === null) { this.apocryphaFiles = []; this.changed(); return }
+    const answer = await api.apocryphaList(p.path)
+    if (answer.ok) { this.apocryphaFiles = answer.value.files ?? []; this.apocryphaRefusal = null }
+    else { this.apocryphaFiles = []; this.apocryphaRefusal = answer; this.note(answer) }
+    this.changed()
+  }
+
+  async openApocrypha(rel: string): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    const answer = await api.apocryphaRead(p.path, rel)
+    if (answer.ok) {
+      this.apocryphaOpen = {
+        path: rel,
+        content: answer.value.content,
+        draft: answer.value.content,
+        digest: answer.value.digest,
+        dirty: false,
+      }
+    } else {
+      this.apocryphaOpen = null
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async saveApocrypha(): Promise<void> {
+    const p = this.project()
+    const open = this.apocryphaOpen
+    if (p === null || open === null) return
+    const answer = await api.apocryphaWrite(p.path, open.path, open.draft, open.digest)
+    if (answer.ok) {
+      // The new digest replaces the old one, so a second save from the same editor is
+      // gated on what the first one produced rather than on a digest that is now stale.
+      this.apocryphaOpen = { ...open, content: open.draft, digest: answer.value.digest, dirty: false }
+      this.status = { text: `saved ${open.path}`, kind: 'plain' }
+    } else {
+      // NOT merged, and the draft is kept. § Interactions: the operator's unsent text is
+      // theirs; a merge nobody asked for is a write nobody authored.
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async loadReap(): Promise<void> {
+    const p = this.project()
+    if (p === null) { this.reap = null; this.changed(); return }
+    const answer = await api.reapPreview(p.path)
+    if (answer.ok) { this.reap = answer.value; this.reapRefusal = null }
+    else { this.reap = null; this.reapRefusal = answer; this.note(answer) }
+    this.changed()
+  }
+
+  async loadDecisions(): Promise<void> {
+    const answer = await api.decisions()
+    if (answer.ok) { this.decisions = answer.value.decisions ?? []; this.decisionsRefusal = null }
+    else { this.decisions = []; this.decisionsRefusal = answer; this.note(answer) }
+    const types = await api.decisionTypes()
+    if (types.ok) {
+      const v = types.value
+      this.decisionTypes = v.types ?? v.decision_types ?? []
+    }
+    this.changed()
+  }
+
+  async recordDecision(body: { type: string; options: string[]; chosen: string; decided_by: string }): Promise<void> {
+    const answer = await api.recordDecision(body)
+    await this.loadDecisions()
+    if (answer.ok) {
+      this.status = { text: `recorded a ${body.type} decision`, kind: 'plain' }
+    } else {
+      this.note(answer)
+    }
     this.changed()
   }
 

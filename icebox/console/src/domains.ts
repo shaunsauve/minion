@@ -100,11 +100,12 @@ export const DOMAINS: Domain[] = [
     label: 'Worktrees',
     requires: 'E15.6',
     missing: 'the reap preview route (E15.6) is not loaded',
+    // POST, not GET: the preview issues the one-time token an apply would need, so it is
+    // not a safe read and the route says so by its method. The panel owns the call; this
+    // declaration only keeps the detail region.
     read: {
-      // POST, not GET: the preview issues the one-time token an apply would need, so it
-      // is not a safe read and the route says so by its method.
       request: (p) => (p ? { method: 'POST', url: `/reap/${encodeURIComponent(p.path)}/preview` } : null),
-      rows: (b) => rowsFrom(b?.rows ?? [], (r) => String(r.branch ?? r.id ?? ''), (r) => String(r.verdict ?? r.reason ?? '')),
+      rows: () => [],
     },
   },
   {
@@ -112,11 +113,11 @@ export const DOMAINS: Domain[] = [
     label: 'Apocrypha',
     requires: 'E15.7',
     missing: 'the apocrypha routes (E15.7) are not loaded',
+    // Keyed by the WORKING TREE path, not the registry key: apocrypha_dir_for() takes a
+    // working tree. The panel owns the call; this keeps the detail region.
     read: {
-      // Keyed by the WORKING TREE path, not the registry key: apocrypha_dir_for() takes
-      // a working tree.
       request: (p) => (p ? { method: 'GET', url: `/apocrypha/${encodeURIComponent(p.path)}/files` } : null),
-      rows: (b) => rowsFrom(b?.files ?? [], (f) => String(f), () => ''),
+      rows: () => [],
     },
   },
   {
@@ -136,10 +137,9 @@ export const DOMAINS: Domain[] = [
     label: 'Laya',
     requires: 'E15.10',
     missing: 'the decision routes (E15.10) are not loaded',
-    read: {
-      request: () => ({ method: 'GET', url: '/decisions' }),
-      rows: (b) => rowsFrom(b?.decisions ?? [], (d) => String(d.id), (d) => String(d.type ?? d.decided_by ?? '')),
-    },
+    // Laya's body is a list plus the record form, and it has no detail region: the page
+    // shows the decision list E15.28 asks for, while § Laya's three-region control panel
+    // is E15.22's. Declaring no `read` is what keeps the detail region away.
   },
   {
     id: 'usage',

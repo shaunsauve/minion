@@ -536,3 +536,13 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
   font-size: var(--font-meta);
   overflow-wrap: anywhere;
 }
+
+/* --- unavailable controls, quarantine rows ------------------------------ */
+
+.ic-unavailable-control { display: inline-flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
+.ic-button[disabled] { color: var(--interactive-disabled); cursor: default; }
+
+/* A quarantined row is marked in text as well as by its border: colour is never the only
+ * signal, and this row's whole point is that it is waiting on a judgement. */
+.ic-row[data-quarantine="true"] { border-left: 3px solid var(--status-refused); }
+.ic-row[data-quarantine="true"] .ic-badge::after { content: " quarantine"; color: var(--status-refused); }
