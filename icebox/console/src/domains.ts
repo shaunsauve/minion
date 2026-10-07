@@ -48,20 +48,6 @@ export interface Row {
   record: Record<string, unknown>
 }
 
-/** A card's `text` is the whole source line — `**T-ID — the title.**` — so printing it
- *  raw puts markdown asterisks on screen and repeats the id the row already shows in
- *  full beside it. The id column is the id; this is what is left.
- *
- *  The holder mark and the priority badge § Board puts before the id are E15.27's, with
- *  the row shape they need. */
-function title(text: string, id: string): string {
-  let t = text.trim()
-  if (t.startsWith('**')) t = t.slice(2)
-  if (t.endsWith('**')) t = t.slice(0, -2)
-  if (t.startsWith(id)) t = t.slice(id.length).replace(/^\s*[—–-]\s*/, '')
-  return t.trim()
-}
-
 function rowsFrom(items: any[], id: (x: any) => string, rest: (x: any) => string): Row[] {
   return items.map((x) => ({ id: id(x), rest: rest(x), record: x as Record<string, unknown> }))
 }
@@ -84,12 +70,13 @@ export const DOMAINS: Domain[] = [
     label: 'Board',
     requires: 'E15.2',
     missing: 'the board routes (E15.2) are not loaded',
+    // Board owns its own panel from E15.27 — the generic list cannot express one list at
+    // a time with the other two counts in the head. `read` stays declared so the domain
+    // still has a detail region and the capability check is unchanged; `loadRows` routes
+    // past it.
     read: {
       request: (p) => (p ? { method: 'GET', url: `/projects/${encodeURIComponent(p.key)}/board` } : null),
-      // The board answers `lanes`, one array per lane — never a flat `cards`. § Board
-      // puts ONE list on screen at a time with the other two counts in the head, so
-      // this takes the backlog lane; the list control and the three counts are E15.27's.
-      rows: (b) => rowsFrom(b?.lanes?.backlog ?? [], (c) => String(c.id), (c) => title(String(c.text ?? ''), String(c.id))),
+      rows: () => [],
     },
   },
   {

@@ -482,3 +482,36 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
 
 .ic-ledger { border-color: var(--accent); }
 .ic-detail h4 { margin: 0 0 var(--space-1) 0; font-family: var(--mono); font-size: var(--font-id); }
+
+/* --- board ------------------------------------------------------------- */
+
+.ic-list-nav, .ic-view-control { display: flex; gap: var(--space-2); align-items: baseline; }
+.ic-lane-name { font-weight: 600; }
+.ic-view-control .ic-button { padding: 0 var(--space-2); font-size: var(--font-meta); }
+.ic-view-control .ic-button[aria-current="true"] { background: var(--interactive-selected); font-weight: 600; }
+
+/* The lane is a bar at the start of the row AND the lane name is text in the head —
+ * colour is never the only signal. */
+.ic-card .ic-lane-bar { width: 3px; align-self: stretch; border-radius: 2px; background: var(--border-default); }
+.ic-card[data-lane="backlog"] .ic-lane-bar { background: var(--lane-backlog); }
+.ic-card[data-lane="doing"] .ic-lane-bar { background: var(--lane-doing); }
+.ic-card[data-lane="done"] .ic-lane-bar { background: var(--lane-done); }
+
+.ic-card .ic-held { font-family: var(--mono); font-size: var(--font-meta); color: var(--text-muted); }
+.ic-card .ic-badge {
+  font-family: var(--mono);
+  font-size: var(--font-meta);
+  color: var(--text-muted);
+  min-width: 3ch;
+  text-align: right;
+}
+/* The id takes the width it needs and never shrinks; the title takes what is left. */
+.ic-card .ic-id { flex: 0 0 auto; }
+.ic-card .ic-row-rest { flex: 1 1 auto; }
+
+.ic-card-text {
+  margin: 0 0 var(--space-2) 0;
+  font-family: var(--mono);
+  font-size: var(--font-meta);
+  overflow-wrap: anywhere;
+}

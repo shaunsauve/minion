@@ -146,6 +146,28 @@ export interface LivenessBody {
   reason: string
 }
 
+export interface Card {
+  id: string
+  kind: string
+  lane: string
+  /** The whole source line, markdown and all. */
+  text: string
+  /** The BADGE STRING the server composed — a task's rank, or `P` plus an epic part's
+   *  priority field. Empty means the server sent an empty badge, not a missing value. */
+  priority: string
+  holder: string | null
+  since: string | null
+  path: string
+  line: number
+}
+
+export interface BoardBody {
+  repo: string
+  view: string
+  lanes: Record<string, Card[]>
+  unparsed: number
+}
+
 export interface ConfigBody {
   config: { scanRoots?: string[]; managed?: string[]; [k: string]: unknown }
   digest: string
@@ -166,6 +188,15 @@ export const api = {
   read: <T>(method: 'GET' | 'POST', path: string) => call<T>(method, path),
 
   sessions: () => call<{ sessions: Session[] }>('GET', '/sessions'),
+
+  board: (key: string, view: string) =>
+    call<BoardBody>('GET', `/projects/${encodeURIComponent(key)}/board?view=${encodeURIComponent(view)}`),
+  /** Every board write answers `{message}` — kb's own string, which carries a `REFUSED `
+   *  prefix on a stale write rather than raising. A 200 here is not a success. */
+  boardWrite: (key: string, cid: string, verb: string, body: unknown) =>
+    call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}/${verb}`, body),
+  boardDelete: (key: string, cid: string) =>
+    call<{ message: string }>('DELETE', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}`),
   sendlog: (repo: string, session: string) =>
     call<{ rows: LedgerRow[] }>('GET', `/sendlog/${encodeURIComponent(repo)}?session=${encodeURIComponent(session)}`),
   liveness: (name: string) => call<LivenessBody>('GET', `/sessions/${encodeURIComponent(name)}/liveness`),

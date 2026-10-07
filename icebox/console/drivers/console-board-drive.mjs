@@ -1,0 +1,137 @@
+// Drive E15.27's flow through the PAGE: list the projects, rescan to pick up a repo that
+// was created after the server started, open it, open its board, change one card's
+// priority.
+//
+// WHAT THIS FILE DOES NOT DO: it never reads the TODO file. Whether the priority change
+// landed is a question about a file on disk, and a page confirming its own write is the
+// inversion this project is written against. The shell wrapper reads the file, before and
+// after, and makes that call.
+//
+// usage: node _shared/console-board-drive.mjs <base-url> <out-dir> <new-project> <card-id>
+// exit:  0 the flow was driven · 2 the page errored or a step could not be driven
+
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [base, out, newProject, cardId] = process.argv.slice(2)
+if (!base || !out || !newProject || !cardId) {
+  console.error('usage: node _shared/console-board-drive.mjs <base-url> <out-dir> <new-project> <card-id>')
+  process.exit(64)
+}
+
+let chromium
+try {
+  ({ chromium } = await import('playwright'))
+} catch {
+  console.error('playwright is not importable from here — the L0 rung is unavailable, not failed')
+  process.exit(3)
+}
+
+mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ headless: true })
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+const page = await ctx.newPage()
+const noise = []
+page.on('console', (m) => noise.push(`${m.type()}: ${m.text()}`))
+page.on('pageerror', (e) => noise.push(`pageerror: ${e.message}`))
+page.on('requestfailed', (r) => noise.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
+
+const record = {}
+
+async function openProject(name) {
+  await page.locator('.ic-switcher-current').click()
+  await page.locator('.ic-switcher-row', { hasText: name }).first().click()
+  await page.waitForTimeout(500)
+}
+
+async function openBoard() {
+  await page.locator('.ic-nav-item[data-domain="board"]').click()
+  await page.waitForTimeout(600)
+}
+
+async function switcherNames() {
+  await page.locator('.ic-switcher-current').click()
+  await page.waitForTimeout(200)
+  const names = await page.locator('.ic-switcher-row').allInnerTexts()
+  await page.locator('.ic-switcher-current').click()
+  await page.waitForTimeout(150)
+  return names
+}
+
+await page.goto(base, { waitUntil: 'load' })
+await page.waitForSelector('.ic-health .ic-health-value')
+
+// 1. the project list BEFORE the rescan — the new repo must be absent, or the rescan
+// below proves nothing.
+record.projectsBefore = await switcherNames()
+await page.screenshot({ path: join(out, '20-projects-before.png') })
+
+// 2. rescan, from the page
+await page.getByRole('button', { name: 'rescan' }).click()
+await page.waitForTimeout(2500)
+record.rescanStatus = await page.locator('.ic-status').innerText()
+await page.screenshot({ path: join(out, '21-rescanned.png') })
+record.projectsAfter = await switcherNames()
+
+// 3. open the repo that appeared, and its board
+await openProject(newProject)
+await openBoard()
+record.boardHead = await page.locator('.ic-domain-head').innerText()
+record.cardRows = await page.locator('.ic-row[data-card]').allInnerTexts()
+record.lanesVisible = await page.locator('.ic-rows').count()
+await page.screenshot({ path: join(out, '22-board.png') })
+
+// Which lists are reachable, and that only ONE is on screen at a time.
+record.listSequence = []
+for (let i = 0; i < 3; i++) {
+  record.listSequence.push({
+    head: await page.locator('.ic-list-nav').innerText(),
+    cards: await page.locator('.ic-row[data-card]').allInnerTexts(),
+  })
+  await page.locator('.ic-list-nav button').click()
+  await page.waitForTimeout(300)
+  // Shot of a list that is NOT the first one, taken while it is up.
+  if (i === 1) await page.screenshot({ path: join(out, '23-third-list.png') })
+}
+// The loop above already clicked three times, which is one full cycle — backlog, doing,
+// done and back. A fourth click would land on `doing`, where the card under test is not.
+
+// 4. change one card's priority — by moving it, which for a task IS its priority
+await page.locator(`.ic-row[data-card="${cardId}"]`).click()
+await page.waitForTimeout(300)
+record.badgeBefore = await page.locator(`.ic-row[data-card="${cardId}"] .ic-badge`).innerText()
+record.detailBefore = await page.locator('.ic-detail').innerText()
+await page.screenshot({ path: join(out, '24-card-selected.png') })
+
+await page.locator('.ic-detail [data-form="move"] button', { hasText: 'move up' }).click()
+await page.waitForTimeout(1500)
+record.moveStatus = await page.locator('.ic-status').innerText()
+await page.screenshot({ path: join(out, '25-moved.png') })
+record.cardRowsAfter = await page.locator('.ic-row[data-card]').allInnerTexts()
+record.badgeAfter = await page.locator(`.ic-row[data-card="${cardId}"] .ic-badge`).innerText()
+
+// 5. the id is complete — measured, not eyeballed. A row whose rendered id is shorter
+// than the id it claims has elided it.
+record.idWidths = await page.evaluate(() => {
+  return [...document.querySelectorAll('.ic-row[data-card]')].map((row) => {
+    const idEl = row.querySelector('.ic-id')
+    return {
+      claimed: row.dataset.card,
+      rendered: idEl?.textContent ?? '',
+      overflowing: idEl !== null && idEl.scrollWidth > idEl.clientWidth + 1,
+    }
+  })
+})
+
+await ctx.close()
+await browser.close()
+writeFileSync(join(out, 'drive.json'), JSON.stringify(record, null, 1) + '\n')
+writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n')
+
+const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
+if (errors.length > 0) {
+  console.error(`the page reported ${errors.length}:`)
+  for (const e of errors) console.error(`  ${e}`)
+  process.exit(2)
+}
+console.log('drove the board flow; evidence in drive.json')

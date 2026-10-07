@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type ConfigBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -72,6 +72,12 @@ export class ConsoleState {
   /** The last inject's own answer — the immediate outcome, which is a different claim
    *  from the recorded row below and is kept separate from it. */
   lastInject: InjectResult | null = null
+  /** The board, and which of its three lists is on screen. One at a time, per § Board. */
+  board: BoardBody | null = null
+  boardRefusal: Refusal | null = null
+  lane: 'backlog' | 'doing' | 'done' = 'backlog'
+  boardView = 'combined'
+
   /** The ledger rows the SERVER recorded for the selected seat, re-read on selection.
    *  Page state would show a line for the inject you just performed and nothing for a
    *  seat you merely selected, which is not what "the ledger line the server recorded"
@@ -179,6 +185,13 @@ export class ConsoleState {
    *  and holds no rows; it is not an error and it is not an empty list. */
   async loadRows(): Promise<void> {
     const d = this.domain()
+    if (d.id === 'board') {
+      this.rows = []
+      this.selection.set(null)
+      if (this.capability(d) === 'live' && !showsSetup(d.id, this)) await this.loadBoard()
+      else this.changed()
+      return
+    }
     if (d.id === 'sessions') {
       this.rows = []
       this.selection.set(null)
@@ -258,6 +271,78 @@ export class ConsoleState {
     this.ledger = answer.ok ? (answer.value.rows ?? []) : []
     if (!answer.ok) this.note(answer)
     this.changed()
+  }
+
+  async loadBoard(): Promise<void> {
+    const project = this.project()
+    if (project === null) {
+      this.board = null
+      this.changed()
+      return
+    }
+    const answer = await api.board(project.key, this.boardView)
+    if (answer.ok) {
+      this.board = answer.value
+      this.boardRefusal = null
+    } else {
+      this.board = null
+      this.boardRefusal = answer
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async setBoardView(view: string): Promise<void> {
+    this.boardView = view
+    this.selection.set(null)
+    await this.loadBoard()
+  }
+
+  /** Every board write goes through here, because they all share the one thing that makes
+   *  them dangerous: a 200 whose `message` begins `REFUSED` is a refusal, and a page that
+   *  read the status code would record a stale write as done. The sentence on screen is
+   *  kb's own, either way. */
+  private async boardWrite(label: string, run: () => Promise<{ ok: true; value: { message: string } } | Refusal>): Promise<void> {
+    const answer = await run()
+    await this.loadBoard()
+    if (answer.ok) {
+      const message = answer.value.message ?? ''
+      this.status = { text: message, kind: message.startsWith('REFUSED') ? 'refused' : 'plain' }
+    } else {
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async moveCard(cid: string, direction: 'up' | 'down'): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    await this.boardWrite('move', () => api.boardWrite(p.key, cid, 'reorder', { direction, view: this.boardView }))
+  }
+
+  async setCardPriority(cid: string, value: string): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    await this.boardWrite('priority', () => api.boardWrite(p.key, cid, 'priority', { value }))
+  }
+
+  async setCardText(cid: string, value: string): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    await this.boardWrite('text', () => api.boardWrite(p.key, cid, 'text', { value }))
+  }
+
+  async completeCard(cid: string): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    await this.boardWrite('complete', () => api.boardWrite(p.key, cid, 'complete', {}))
+  }
+
+  async deleteCard(cid: string): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    this.selection.set(null)
+    await this.boardWrite('delete', () => api.boardDelete(p.key, cid))
   }
 
   async readLiveness(name: string): Promise<void> {

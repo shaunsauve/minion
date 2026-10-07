@@ -1,5 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import { showsSetup, type ConsoleState } from '../state.js'
+import { renderBoardBody, renderBoardHead } from './board.js'
 import { renderSessionsBody } from './sessions.js'
 import type { Domain } from '../domains.js'
 
@@ -50,7 +51,11 @@ export class DomainPanel implements PanelInstance {
       : capability === 'live'
         ? (this.domain.read === undefined ? '' : `${this.state.rows.length}`)
         : 'unavailable'
-    head.appendChild(counts)
+    if (this.domain.id === 'board' && capability === 'live' && !showsSetup(this.domain.id, this.state)) {
+      renderBoardHead(this.state, head)
+    } else {
+      head.appendChild(counts)
+    }
     this.element.appendChild(head)
 
     const body = document.createElement('div')
@@ -68,6 +73,10 @@ export class DomainPanel implements PanelInstance {
     }
     if (capability !== 'live') {
       body.appendChild(this.unavailableBody())
+      return
+    }
+    if (this.domain.id === 'board' && capability === 'live' && !showsSetup(this.domain.id, this.state)) {
+      renderBoardBody(this.state, body)
       return
     }
     if (this.domain.id === 'sessions') {

@@ -1,5 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import type { ConsoleState } from '../state.js'
+import { renderBoardDetail } from './board.js'
 import { renderSessionsDetail } from './sessions.js'
 
 /** The read side of the selected row. Every value is a full string — an id, a path or
@@ -31,6 +32,10 @@ export class DetailPanel implements PanelInstance {
     this.element.appendChild(heading)
     if (this.state.domainId === 'sessions') {
       renderSessionsDetail(this.state, this.element)
+      return
+    }
+    if (this.state.domainId === 'board') {
+      renderBoardDetail(this.state, this.element)
       return
     }
     if (selected === null) {
