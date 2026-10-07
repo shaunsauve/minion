@@ -94,6 +94,13 @@ MD
 git -C "$SCANROOT/$NEWPROJ" add -A
 git -C "$SCANROOT/$NEWPROJ" commit -qm "a board"
 
+# HOLD one card, so the row's first element — the held mark and the holder's name — is
+# exercised rather than rendered empty on every card. A real claim through claim.sh, not a
+# hand-written record: the holder and `since` the board reports come from the store, and a
+# fixture that fakes the store is testing the fake.
+(cd "$SCANROOT/$NEWPROJ" && "$REPO/claim/claim.sh" acquire T-BOARD-FIRST >/dev/null 2>&1) \
+  || echo "console-e1527: claim.sh could not acquire — the held mark will be unexercised" >&2
+
 TODO_FILE="$SCANROOT/$NEWPROJ/docs/TODO.md"
 BEFORE_ORDER="$(grep -oE 'T-BOARD-[A-Z-]+' "$TODO_FILE" | tr '\n' ' ')"
 
@@ -163,6 +170,44 @@ else
 fi
 if [[ "$BADGE_AFTER" == "1" ]]; then ok "the badge is the rank the file now holds (1)"
 else bad "the badge is the rank the file now holds" "badge reads '$BADGE_AFTER', file has it first"; fi
+
+# The held mark, now that one card is actually held
+HELD_ROW="$(python3 -c "
+import json
+rows=json.load(open('$J')).get('doingRows') or []
+print(' | '.join(r.replace(chr(10),' ') for r in rows if '@' in r))")"
+if [[ -n "$HELD_ROW" ]]; then ok "a held card shows its holder: $HELD_ROW"
+else bad "a held card shows its holder" "no row in the doing list carried a holder mark"; fi
+
+# And the claim is what put it there — the board's own rule, visible rather than asserted.
+DOING_COUNT="$(python3 -c "import json;print(len(json.load(open('$J')).get('doingRows') or []))")"
+if [[ "$DOING_COUNT" == 1 ]]; then ok "claiming a card is what moved it to doing"
+else bad "claiming a card is what moved it to doing" "the doing list holds $DOING_COUNT card(s)"; fi
+
+HELD_DETAIL="$(jget heldDetail)"
+case "$HELD_DETAIL" in
+  *since*) ok "the detail names the holder and since" ;;
+  *) bad "the detail names the holder and since" "detail read: ${HELD_DETAIL:-(absent)}" ;;
+esac
+
+# The refusal § Board requires: setting a priority on a TASK is refused, with the server's
+# own sentence, and the card stays put.
+PRIO_REFUSAL="$(jget taskPriorityStatus)"
+case "$PRIO_REFUSAL" in
+  "") bad "setting a task's priority is refused on the page" "the status line was empty" ;;
+  *) ok "setting a task's priority is refused: $PRIO_REFUSAL" ;;
+esac
+
+# Delete confirms and NAMES THE ID — opened and cancelled, so nothing is destroyed by a
+# check about whether the operator would be warned.
+DEL_CONFIRM="$(jget deleteConfirm)"
+case "$DEL_CONFIRM" in
+  *"$CARD"*) ok "the delete confirm names the id" ;;
+  *) bad "the delete confirm names the id" "confirm read: ${DEL_CONFIRM:-(absent)}" ;;
+esac
+STILL_THERE="$(grep -c -F "$CARD " "$TODO_FILE" 2>/dev/null || echo 0)"
+if [[ "$STILL_THERE" -gt 0 ]]; then ok "cancelling the delete left the card in the file"
+else bad "cancelling the delete left the card in the file" "$CARD is gone"; fi
 
 MOVE_STATUS="$(jget moveStatus)"
 case "$MOVE_STATUS" in

@@ -178,8 +178,9 @@ export function renderBoardDetail(state: ConsoleState, root: HTMLElement): void 
   const edit = el('div', 'ic-form')
   edit.setAttribute('data-form', 'text')
   edit.appendChild(el('div', 'ic-pane-head', "the card's line"))
-  const textInput = document.createElement('input')
-  textInput.type = 'text'
+  // A textarea, not a one-line input: a card's line is long by construction, and an
+  // editor that clips mid-string shows about half of the thing it edits.
+  const textInput = document.createElement('textarea')
   textInput.className = 'ic-input'
   textInput.name = 'text'
   textInput.value = card.text

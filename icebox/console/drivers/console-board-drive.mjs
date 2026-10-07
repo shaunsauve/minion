@@ -110,7 +110,47 @@ await page.screenshot({ path: join(out, '25-moved.png') })
 record.cardRowsAfter = await page.locator('.ic-row[data-card]').allInnerTexts()
 record.badgeAfter = await page.locator(`.ic-row[data-card="${cardId}"] .ic-badge`).innerText()
 
-// 5. the id is complete — measured, not eyeballed. A row whose rendered id is shorter
+// 5. the held card — which is in DOING, not backlog, because that is what holding one
+// means: "a card is in doing because something claimed it". The first version of this
+// looked for it in the backlog list and reported the held mark missing, which was the
+// check being wrong about the product rather than the product being wrong.
+await page.locator('.ic-list-nav button').click()   // backlog -> doing
+await page.waitForTimeout(400)
+record.doingRows = await page.locator('.ic-row[data-card]').allInnerTexts()
+const heldRow = page.locator('.ic-row[data-card="T-BOARD-FIRST"]')
+if (await heldRow.count() > 0) {
+  await heldRow.click()
+  await page.waitForTimeout(300)
+  record.heldDetail = await page.locator('.ic-detail').innerText()
+  await page.screenshot({ path: join(out, '26-held-card.png') })
+}
+// back to backlog for the refusal checks below, which use a card that lives there
+await page.locator('.ic-list-nav button').click()
+await page.locator('.ic-list-nav button').click()
+await page.waitForTimeout(400)
+
+// 6. the refusals, both of them, because a refusal nobody triggers is a path nobody has
+// seen. Setting a priority on a TASK is refused by kb itself, and the page must show the
+// server's sentence rather than greying the control out.
+await page.locator(`.ic-row[data-card="${cardId}"]`).click()
+await page.waitForTimeout(300)
+await page.locator('.ic-detail [data-form="priority"] input[name="priority"]').fill('9')
+await page.locator('.ic-detail [data-form="priority"] button').click()
+await page.waitForTimeout(1200)
+record.taskPriorityStatus = await page.locator('.ic-status').innerText()
+await page.screenshot({ path: join(out, '27-priority-refused.png') })
+
+// Delete confirms by id. Opened and CANCELLED — the question is whether the operator is
+// warned, and destroying a card to find out would be answering a different one.
+await page.locator('.ic-detail [data-form="delete"] button').click()
+await page.waitForTimeout(300)
+record.deleteConfirm = await page.locator('.ic-detail [data-form="delete"]').innerText()
+await page.screenshot({ path: join(out, '28-delete-confirm.png') })
+await page.locator('.ic-detail [data-form="delete"] button', { hasText: 'cancel' }).click()
+await page.waitForTimeout(300)
+record.deleteCancelStatus = await page.locator('.ic-status').innerText()
+
+// 7. the id is complete — measured, not eyeballed. A row whose rendered id is shorter
 // than the id it claims has elided it.
 record.idWidths = await page.evaluate(() => {
   return [...document.querySelectorAll('.ic-row[data-card]')].map((row) => {

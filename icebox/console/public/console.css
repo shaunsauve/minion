@@ -462,6 +462,10 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
   text-transform: lowercase;
 }
 
+/* A line editor that clips mid-string shows about half of the one thing it edits. */
+.ic-form .ic-input { width: 100%; }
+textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; }
+
 .ic-input {
   font: inherit;
   font-family: var(--mono);
@@ -505,9 +509,26 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
   min-width: 3ch;
   text-align: right;
 }
-/* The id takes the width it needs and never shrinks; the title takes what is left. */
-.ic-card .ic-id { flex: 0 0 auto; }
-.ic-card .ic-row-rest { flex: 1 1 auto; }
+/* A GRID, not a flex row. Flex wrapping put a long card's title on a second line that
+ * started at the row's far-left gutter — left of the badge, ~260px left of the title
+ * column — so it read as a free-floating sentence under the card rather than part of it.
+ * In a grid the title wraps inside its own column and stays aligned under itself. */
+.ic-card {
+  display: grid;
+  grid-template-columns: 3px 1ch max-content max-content max-content 1fr;
+  gap: var(--space-2);
+  align-items: baseline;
+  text-align: left;
+}
+.ic-card .ic-lane-bar { grid-column: 1; }
+.ic-card .ic-id { white-space: nowrap; }
+.ic-card .ic-row-rest { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* The framework draws a focus ring on the leaf that has focus. In a LOCKED layout there
+ * is nothing to focus a leaf for — no tab dragging, no docking — and an accent frame
+ * around the detail column reads as selection, which § Tokens says is weight and a mark
+ * and never a hue. It is an inline style, so this needs the override. */
+.ic-layout-root .lt-leaf { box-shadow: none !important; }
 
 .ic-card-text {
   margin: 0 0 var(--space-2) 0;
