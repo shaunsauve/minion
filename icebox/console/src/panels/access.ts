@@ -344,57 +344,107 @@ export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
   const platforms = el('div', 'ic-form')
   platforms.setAttribute('data-form', 'usage-platforms')
   platforms.appendChild(el('div', 'ic-pane-head', 'per platform'))
+  // Column heads, because a bare number whose population nobody states is not a
+  // measurement. `sent` and `delivered` are different populations and the heads say so.
+  const head = el('div', 'ic-row ic-usage-head')
+  head.append(
+    el('span', 'ic-id', 'platform'),
+    el('span', 'ic-usage-cell', 'sent'),
+    el('span', 'ic-usage-cell', 'delivered'),
+    el('span', 'ic-usage-cell', 'fires'),
+    el('span', 'ic-usage-cell', 'reads'),
+    el('span', 'ic-reported', 'reported'),
+  )
+  platforms.appendChild(head)
   for (const row of usage.platforms) {
-    const line = el('div', 'ic-row', undefined)
+    const line = el('div', 'ic-row')
     line.dataset.platform = row.platform
+    // The numbers as DATA as well as as text. A harness reading them out of rendered prose
+    // is the same fragility as a count recovered by parsing the ledger's detail sentence —
+    // the wording is free to change and takes the reading with it. This is the second time
+    // that lesson has come up in this epic, so it is applied here rather than relearned.
+    line.dataset.sent = String(row.counted_here.sends)
+    line.dataset.delivered = String(row.counted_here.sends_delivered)
+    line.dataset.fires = String(row.counted_here.fires)
+    line.dataset.reads = String(row.counted_here.dashboard_reads)
+    line.dataset.reported = row.reported === null ? 'unreported' : String(row.reported)
     line.append(
       el('span', 'ic-id', row.platform),
-      el('span', 'ic-row-rest', `counted here: ${row.counted_here.sends} send(s), ${row.counted_here.sends_delivered} delivered, ${row.counted_here.fires} fire(s)`),
-      // The word, not a zero.
+      el('span', 'ic-usage-cell', String(row.counted_here.sends)),
+      el('span', 'ic-usage-cell', String(row.counted_here.sends_delivered)),
+      el('span', 'ic-usage-cell', String(row.counted_here.fires)),
+      el('span', 'ic-usage-cell', String(row.counted_here.dashboard_reads)),
+      // The word, never a zero — and beside its own column head, so it is labelled.
       el('span', 'ic-reported', row.reported === null ? 'unreported' : String(row.reported)),
     )
     platforms.appendChild(line)
   }
-  platforms.appendChild(el('p', 'ic-empty', `fires: ${usage.platforms[0]?.counted_here.fires_unavailable_because ?? ''}`))
-  platforms.appendChild(el('p', 'ic-empty', `reported: ${usage.platforms[0]?.reported_unavailable_because ?? ''}`))
+  const first = usage.platforms[0]
+  if (first !== undefined) {
+    platforms.appendChild(el('p', 'ic-empty', `sent: ledger rows whose delivery foreground was measured. delivered: those whose outcome was delivered.`))
+    platforms.appendChild(el('p', 'ic-empty', `fires: ${first.counted_here.fires_unavailable_because}`))
+    platforms.appendChild(el('p', 'ic-empty', `reads: ${first.counted_here.dashboard_reads_scope}`))
+    platforms.appendChild(el('p', 'ic-empty', `reported: ${first.reported_unavailable_because}`))
+  }
   body.appendChild(platforms)
 
   const reads = el('div', 'ic-form')
   reads.setAttribute('data-form', 'usage-reads')
-  reads.appendChild(el('div', 'ic-pane-head', 'dashboard reads this server served'))
-  reads.appendChild(field('total', String(usage.dashboard_reads)))
+  reads.appendChild(el('div', 'ic-pane-head', 'what was counted, and over what'))
+  const readsTotal = field('dashboard reads', String(usage.dashboard_reads))
+  readsTotal.dataset.reads = String(usage.dashboard_reads)
+  reads.appendChild(readsTotal)
   reads.appendChild(field('counting since', usage.counting_since === null
     ? 'nothing has been counted yet'
     : new Date(usage.counting_since * 1000).toISOString()))
-  // Shown rather than folded away: a total that quietly excluded these would read as
-  // complete.
-  reads.appendChild(field('unattributed sends', String(usage.unattributed_sends)))
+  reads.appendChild(field('ledgers read', String(usage.ledgers_read)))
+  // Two different senses of "not attributed", kept apart and both shown. A zero for one
+  // beside an all-unknown table for the other reads as completeness.
+  reads.appendChild(field('sends with no measured foreground', String(usage.sends_without_a_measured_foreground)))
+  const nonPlatform = Object.entries(usage.sends_into_a_non_platform)
+  reads.appendChild(field('sends into a non-platform',
+    nonPlatform.length === 0 ? '0' : nonPlatform.map(([k, v]) => `${k} ${v}`).join(', ')))
   reads.appendChild(field('unparseable ledger rows', String(usage.unparseable_ledger_rows)))
   body.appendChild(reads)
 
-  // The amux gate's own instrument. docs/EPICS.md § E15: fourteen days after a part lands,
-  // count the actions taken through it; a part at zero is removed, and a part whose only
-  // traffic is the server observing itself counts as zero. The source split is printed
-  // because judging that is the reader's job — a counter that discounted its own traffic
-  // silently is one nobody could check.
   const parts = el('div', 'ic-form')
   parts.setAttribute('data-form', 'usage-parts')
   parts.appendChild(el('div', 'ic-pane-head', 'per part — the 14-day gate reads this'))
-  const names = Object.keys(usage.parts).sort()
-  if (names.length === 0) {
-    parts.appendChild(el('p', 'ic-empty', 'no request has been counted yet'))
-  }
-  for (const name of names) {
+  parts.appendChild(el('p', 'ic-empty', usage.parts_population))
+  const partHead = el('div', 'ic-row ic-usage-head')
+  partHead.append(
+    el('span', 'ic-id', 'part'),
+    el('span', 'ic-usage-cell', 'requests'),
+    el('span', 'ic-row-rest', 'by source — the gate discounts traffic that is the server observing itself'),
+  )
+  parts.appendChild(partHead)
+  // Numerically, not lexically: E15.19 above E15.2 reads as corrupt ordering.
+  for (const name of Object.keys(usage.parts).sort(byPartNumber)) {
     const row = usage.parts[name]
     const sources = Object.entries(row.by_source).map(([k, v]) => `${k} ${v}`).join(', ')
     const line = el('div', 'ic-row')
     line.dataset.part = name
+    line.dataset.total = String(row.total)
     line.append(
       el('span', 'ic-id', name),
-      el('span', 'ic-badge', String(row.total)),
-      el('span', 'ic-row-rest', sources),
+      el('span', 'ic-usage-cell', String(row.total)),
+      // A part at zero is what the gate looks for, so it says so in words rather than
+      // leaving an empty cell that reads as missing data.
+      el('span', 'ic-row-rest', row.total === 0 ? 'nothing has been done through this part' : sources),
     )
     parts.appendChild(line)
   }
   body.appendChild(parts)
+}
+
+/** `E15.10` sorts before `E15.2` as a string. The health bar already orders by number and
+ *  a second ordering on the same page would be the page disagreeing with itself. */
+function byPartNumber(a: string, b: string): number {
+  const key = (p: string): [number, number] | null => {
+    const m = /^E(\d+)\.(\d+)$/.exec(p)
+    return m === null ? null : [Number(m[1]), Number(m[2])]
+  }
+  const ka = key(a); const kb = key(b)
+  if (ka === null || kb === null) return a.localeCompare(b)
+  return ka[0] - kb[0] || ka[1] - kb[1]
 }

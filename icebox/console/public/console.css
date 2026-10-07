@@ -581,3 +581,11 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 /* `unreported` is a word, not a number, and it is styled as one — a figure nobody sent is
  * not a zero, and the two must not look alike. */
 .ic-reported { font-family: var(--mono); color: var(--text-muted); }
+
+/* A usage table has columns, and columns have heads. A bare number whose population
+ * nobody states is not a measurement. */
+.ic-usage-cell { font-family: var(--mono); min-width: 7ch; text-align: right; }
+.ic-usage-head { color: var(--text-muted); font-size: var(--font-meta); border-bottom: 1px solid var(--border-default); }
+.ic-usage-head .ic-usage-cell, .ic-usage-head .ic-reported { color: var(--text-muted); }
+/* A part at zero is the thing the gate looks for, so it is not dimmed out of the way. */
+.ic-row[data-total="0"] .ic-row-rest { color: var(--text-muted); }

@@ -45,7 +45,24 @@ def _repos(req):
 
 def get_usage(req):
     body = server_usage.platform_rows(req.runtime_dir, repos=_repos(req))
-    body["parts"] = server_usage.part_counts(req.runtime_dir)["parts"]
+    counted = server_usage.part_counts(req.runtime_dir)["parts"]
+    # EVERY LOADED PART, including the ones nothing has touched. The gate looks for a part
+    # at ZERO, so a table that lists only the parts with traffic cannot answer it — and it
+    # put two disagreeing populations on one screen, since /health's `parts` listed ten
+    # while the table listed four. Same population now, and a zero is a finding rather than
+    # an absence.
+    rows = {}
+    for part in req.parts:
+        row = counted.get(part)
+        if not isinstance(row, dict):
+            row = {"total": 0, "by_source": {}, "first_at": None, "last_at": None}
+        rows[part] = row
+    # A part that was counted but is no longer loaded still belongs: its history did not
+    # stop being true because the module was removed.
+    for part, row in counted.items():
+        rows.setdefault(part, row)
+    body["parts"] = rows
+    body["parts_population"] = "every part this server loaded, plus any part the counter remembers"
     return 200, body
 
 

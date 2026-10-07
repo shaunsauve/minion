@@ -58,7 +58,15 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<An
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: {
+        // The console says who it is on every request. Without it the usage counter's
+        // source split was 100% `unknown`, so the gate's rule — a part whose only traffic
+        // is the server observing itself counts as zero — could not be applied to any
+        // part either way. A caller that does not declare itself is still counted, as
+        // `unknown`; this makes the console's own traffic nameable.
+        'X-Iahp-Source': 'console',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (e) {
@@ -187,6 +195,8 @@ export interface PlatformRow {
     sends_delivered: number
     fires: number
     fires_unavailable_because: string
+    dashboard_reads: number
+    dashboard_reads_scope: string
   }
   /** null means UNREPORTED — nobody told us — which is a different answer from 0. */
   reported: number | null
@@ -197,9 +207,12 @@ export interface UsageBody {
   platforms: PlatformRow[]
   dashboard_reads: number
   counting_since: number | null
-  unattributed_sends: number
+  sends_without_a_measured_foreground: number
+  sends_into_a_non_platform: Record<string, number>
   unparseable_ledger_rows: number
-  parts: Record<string, { total: number; by_source: Record<string, number>; first_at: number; last_at: number | null }>
+  ledgers_read: number
+  parts_population: string
+  parts: Record<string, { total: number; by_source: Record<string, number>; first_at: number | null; last_at: number | null }>
 }
 
 export interface ReapRow {

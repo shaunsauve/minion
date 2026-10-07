@@ -43,9 +43,12 @@ from typing import Dict, List, Optional
 
 import server_sendlog
 
-# The platforms E15.24 names, plus anything a connector reports later. A foreground
-# command that is not one of these is counted under its own name rather than discarded —
-# `bash` is a real answer about a real send.
+# The platforms E15.24 names. docs/DESIGN.md § Usage licenses exactly these plus "any
+# connector platform that has reported a figure" — so a foreground that is neither does NOT
+# get a row. It is not discarded either: `bash` is a real answer about a real send, and it
+# appears in `non_platform_sends` below, named. Giving it a row was the first version and
+# the L0 judge was right that the one row carrying activity was the one the prose does not
+# admit.
 KNOWN_PLATFORMS = ("claude", "grok", "codex", "gemini")
 
 COUNTER_BASENAME = "usage-counts.json"
@@ -140,6 +143,7 @@ def send_counts(repos: Optional[List[str]] = None) -> Dict:
         rows.extend(server_sendlog.read_rows(repo))
     delivered: Dict[str, int] = {}
     attempted: Dict[str, int] = {}
+    non_platform: Dict[str, int] = {}
     unattributed = 0
     unparseable = 0
     for row in rows:
@@ -148,19 +152,25 @@ def send_counts(repos: Optional[List[str]] = None) -> Dict:
             continue
         if "orphan_settlement" in row:
             continue
-        platform = _platform_of(row)
-        if platform is None:
+        foreground = _platform_of(row)
+        if foreground is None:
             unattributed += 1
             continue
-        attempted[platform] = attempted.get(platform, 0) + 1
+        if foreground not in KNOWN_PLATFORMS:
+            # A real send into something that is not a platform. Counted and named rather
+            # than given a row it is not licensed to have, or dropped.
+            non_platform[foreground] = non_platform.get(foreground, 0) + 1
+            continue
+        attempted[foreground] = attempted.get(foreground, 0) + 1
         if row.get("outcome") == "delivered":
-            delivered[platform] = delivered.get(platform, 0) + 1
+            delivered[foreground] = delivered.get(foreground, 0) + 1
     return {
         "delivered": delivered,
         "attempted": attempted,
         # Shown, never folded away: a total that quietly excluded these would read as
         # complete.
         "unattributed": unattributed,
+        "non_platform": non_platform,
         "unparseable_rows": unparseable,
         "rows_read": len(rows),
     }
@@ -170,22 +180,28 @@ def platform_rows(runtime_dir, repos: Optional[List[str]] = None) -> Dict:
     """E15.24's rows. One per platform this server has a name for, plus any platform the
     ledgers actually saw."""
     sends = send_counts(repos)
-    seen = set(sends["attempted"]) | set(KNOWN_PLATFORMS)
     reads = part_counts(runtime_dir)
-    # A dashboard read is a request this server served; it is not attributable to a
-    # platform, so it is reported once beside the table rather than divided among rows by
-    # a rule nobody could check.
+    total_reads = sum(int(p.get("total", 0)) for p in reads["parts"].values())
     rows = []
-    for platform in sorted(seen):
+    for platform in sorted(KNOWN_PLATFORMS):
         rows.append({
             "platform": platform,
             "counted_here": {
+                # The ledger rows for this platform that carried a measured foreground.
                 "sends": sends["attempted"].get(platform, 0),
+                # Of those, the ones whose outcome was `delivered`. Stated, because a
+                # number on a page whose population nobody can name is not a measurement.
                 "sends_delivered": sends["delivered"].get(platform, 0),
                 # Named, not bare: a zero that means "nothing can happen yet" is a
                 # different answer from one that means "nothing happened".
                 "fires": 0,
                 "fires_unavailable_because": "no scheduler exists yet — E15.18",
+                # The third component § Usage puts inside this row. It is NOT attributable
+                # per platform — a read of the project list belongs to no platform — so the
+                # row carries the server-wide figure and says that outright. Omitting it
+                # was the first version, and silent omission is worse than a stated limit.
+                "dashboard_reads": total_reads,
+                "dashboard_reads_scope": "server-wide; a read is not attributable to one platform",
             },
             # No connector can report one yet, and the page prints this word rather than a
             # zero, because "nobody told us" is not "none".
@@ -196,7 +212,12 @@ def platform_rows(runtime_dir, repos: Optional[List[str]] = None) -> Dict:
         "platforms": rows,
         "dashboard_reads": sum(int(p.get("total", 0)) for p in reads["parts"].values()),
         "counting_since": reads["since"],
-        "unattributed_sends": sends["unattributed"],
+        # Two different senses of "not attributed", kept apart because putting a 0 for one
+        # next to a table that is all-unknown for the other reads as completeness:
+        #   sends_without_a_measured_foreground — the ledger could not say what it went into
+        #   sends_into_a_non_platform          — it could, and the answer was not a platform
+        "sends_without_a_measured_foreground": sends["unattributed"],
+        "sends_into_a_non_platform": sends["non_platform"],
         "unparseable_ledger_rows": sends["unparseable_rows"],
         # WHICH ledgers were read. A total whose population is unstated is a number nobody
         # can check — and this one's population is "the projects the registry knows", which

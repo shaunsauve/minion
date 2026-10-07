@@ -41,15 +41,27 @@ await openUsage()
 
 record.navState = await page.locator('.ic-nav-item[data-domain="usage"]').innerText()
 record.bodyText = await page.locator('.ic-domain-body').innerText()
-record.platformRows = await page.locator('[data-form="usage-platforms"] .ic-row').evaluateAll(
+// Read from DATA ATTRIBUTES, not from rendered text. The first version matched a regex
+// against innerText; the layout gained column heads and every number read -1, which is a
+// harness that fails when the page changes wording rather than when it changes behaviour.
+record.platformRows = await page.locator('[data-form="usage-platforms"] .ic-row[data-platform]').evaluateAll(
   (rows) => rows.map((r) => ({
     platform: r.dataset.platform,
-    text: r.innerText.replace(/\s+/g, ' '),
-    sends: Number((r.innerText.match(/counted here: (\d+) send/) ?? [])[1] ?? -1),
-    reported: r.querySelector('.ic-reported')?.textContent ?? '',
+    sends: Number(r.dataset.sent),
+    delivered: Number(r.dataset.delivered),
+    fires: Number(r.dataset.fires),
+    reads: Number(r.dataset.reads),
+    reported: r.dataset.reported,
   })))
 record.partsShown = await page.locator('[data-form="usage-parts"]').innerText()
-record.readsBefore = Number((record.bodyText.match(/total\s+(\d+)/) ?? [])[1] ?? -1)
+record.partRows = await page.locator('[data-form="usage-parts"] .ic-row[data-part]').evaluateAll(
+  (rows) => rows.map((r) => ({ part: r.dataset.part, total: r.dataset.total })))
+record.partSources = record.partsShown
+// The "what was counted" panel, which carries both senses of not-attributed.
+record.nonPlatform = await page.locator('[data-form="usage-reads"]').innerText()
+record.rowHasReads = await page.locator('[data-form="usage-platforms"] .ic-row[data-platform] .ic-usage-cell').count() >= 4
+record.readsBefore = await page.locator('[data-form="usage-reads"] [data-reads]').evaluate(
+  (e) => Number(e.dataset.reads))
 await page.screenshot({ path: join(out, '40-usage.png') })
 
 // Use the page some more, then re-read. A counter that is present but constant is not a
@@ -60,7 +72,8 @@ for (const domain of ['sessions', 'board', 'worktrees', 'home']) {
 }
 await openUsage()
 record.bodyAfter = await page.locator('.ic-domain-body').innerText()
-record.readsAfter = Number((record.bodyAfter.match(/total\s+(\d+)/) ?? [])[1] ?? -1)
+record.readsAfter = await page.locator('[data-form="usage-reads"] [data-reads]').evaluate(
+  (e) => Number(e.dataset.reads))
 record.partsAfter = await page.locator('[data-form="usage-parts"]').innerText()
 await page.screenshot({ path: join(out, '41-usage-after-use.png') })
 
