@@ -215,6 +215,12 @@ case "$CONFIRM" in
   *uncommitted*) ok "the terminate confirm says work may be lost" ;;
   *) bad "the terminate confirm says work may be lost" "confirm read: ${CONFIRM:-(absent)}" ;;
 esac
+# Both buttons of a destructive confirm must be ON SCREEN the moment it opens. Measured by
+# the drive against the panel's own box, asserted here so it cannot regress quietly.
+IN_VIEW="$(python3 -c "import json;d=json.load(open('$J')).get('confirmButtonsInView') or [];print(sum(1 for b in d if not b.get('inView')))")"
+if [[ "$IN_VIEW" == 0 ]]; then ok "both confirm buttons are on screen when the confirm opens"
+else bad "both confirm buttons are on screen when the confirm opens" "$IN_VIEW button(s) below the fold"; fi
+
 # And the cancelled one left the seat alone — a confirm that cancels but still acts is
 # worse than no confirm at all.
 if tmux has-session -t "$UP_SEAT" 2>/dev/null; then ok "cancelling the confirm left the seat running"

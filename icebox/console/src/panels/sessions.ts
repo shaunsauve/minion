@@ -288,6 +288,11 @@ function terminateControl(state: ConsoleState, seat: string): HTMLElement {
       state.status = { text: 'cancelled', kind: 'plain' }
       state.changed()
     }))
+    // A confirm whose buttons are below the fold is a dialog the operator has to go
+    // looking for, and the one it guards is destructive. The detail scrolls, so the
+    // control brings itself into view at the moment it appears rather than trusting that
+    // it was already visible.
+    box.scrollIntoView({ block: 'nearest' })
   })
   box.appendChild(ask)
   return box

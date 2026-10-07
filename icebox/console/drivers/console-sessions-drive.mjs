@@ -98,6 +98,20 @@ await page.screenshot({ path: join(out, '11-injected.png') })
 await page.locator('.ic-detail [data-form="terminate"] button').click()
 await page.waitForTimeout(300)
 record.terminateConfirm = await page.locator('.ic-detail [data-form="terminate"]').innerText()
+// Whether the buttons are actually ON SCREEN when the confirm opens, measured rather than
+// eyeballed: a destructive control whose buttons sit below the fold is a dialog the
+// operator has to go looking for.
+record.confirmButtonsInView = await page.evaluate(() => {
+  const box = document.querySelector('.ic-detail [data-form="terminate"]')
+  if (box === null) return null
+  const panel = box.closest('.ic-detail')
+  if (panel === null) return null
+  const pr = panel.getBoundingClientRect()
+  return [...box.querySelectorAll('button')].map((b) => {
+    const r = b.getBoundingClientRect()
+    return { label: b.textContent, inView: r.top >= pr.top - 0.5 && r.bottom <= pr.bottom + 0.5 }
+  })
+})
 await page.screenshot({ path: join(out, '11b-terminate-confirm.png') })
 await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' }).click()
 await page.waitForTimeout(300)
