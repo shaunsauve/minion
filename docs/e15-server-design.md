@@ -112,8 +112,7 @@ is not a skill persona: nothing loads it to adopt a voice. So a top-level `serve
 either need a `SKILL.md` it has no content for, or would be the fifth exception to a rule
 with four.
 
-**Flat rather than `_shared/server/`, and the precedent cuts both ways — stated because
-an earlier draft of this document got it wrong.** `_shared/` is *not* purely flat: it
+**Flat rather than `_shared/server/`, though the precedent cuts both ways.** `_shared/` is *not* purely flat: it
 holds `fleet/` and `git-hooks/` alongside its 22 `.sh`, 10 `.md` and 4 `.py` files. So a
 subdirectory for a cohesive subsystem **is** precedented, and `run-suites.sh` finds suites
 at any depth, so nothing breaks either way. Flat wins for the **three core modules** on the narrower ground
@@ -188,13 +187,12 @@ only the second.**
                         Rewritten wholesale by a rescan. Deletable. Never hand-edited.
 ```
 
-**Revised 2026-10-03 — the inventory cache moved out of `.agents.local.json`.** An earlier
-draft put `registry` in there beside the hand-written keys, and the objection that overturned
-it is right: § 3's central defence is that a hand edit takes effect with no API call, and that
-property is hard to hold in a file the server rewrites on every rescan. A `$EDITOR` save
-landing between a rescan's read and its write is a real race, and `$EDITOR` does not take an
-advisory lock, so no locking discipline on the server's side can see it coming. The full
-reasoning, and why this costs no new location, is in § 7 § *Where the cache lives*.
+**The inventory cache does not live in `.agents.local.json`, beside the hand-written keys.**
+§ 3's central defence is that a hand edit takes effect with no API call, and that property is
+hard to hold in a file the server rewrites on every rescan. A `$EDITOR` save landing between a
+rescan's read and its write is a real race, and `$EDITOR` does not take an advisory lock, so no
+locking discipline on the server's side can see it coming. The full reasoning, and why this
+costs no new location, is in § 7 § *Where the cache lives*.
 
 No new dotfile. No new directory. `AGENTS.md § Per-Project Configuration` bans both
 in terms ("Not a new dotfile. Not a new directory"), and `.agents.local.json` is the
@@ -446,17 +444,15 @@ has always carried `registry_taken_at` and that field cannot exist without it.
  "config_mtime_ns": 1759500000123456789, "registry_taken_at": 1759499000,
  "parts": ["E15.1", "E15.10", "E15.2", "E15.4", "E15.6", "E15.7"]}
 ```
-**`pid` has a second consumer as of 2026-10-03, and that changes what it is for.** It was
-documented as a field for a human reading the response; `_shared/iahp-server.sh` now reads it to
-verify **identity** — `status()` compares it against the pidfile, and `start()` compares it against
-the pid it spawned. The bug that forced this (`T-SERVER-FOREIGN-BIND`, `0111f72`): the script
-polled `/health` to decide startup succeeded without checking *whose* server answered, so a
-foreign process on the port produced a false success — and because it spawned *then* polled, the
-real process later bound the freed port and ran on as an untracked orphan. **So `pid` is now a
-contract rather than a convenience: removing it or making it optional breaks the start script's
-only means of telling its own server from someone else's.** This is the amux lesson again — a
-liveness answer must come from the subject, and "something is answering on this port" is not "my
-server started".
+**`pid` is a contract, not a convenience.** `_shared/iahp-server.sh` reads it to verify
+**identity** — `status()` compares it against the pidfile, and `start()` compares it against the
+pid it spawned — because polling `/health` to decide startup succeeded, without checking *whose*
+server answered, lets a foreign process on the port produce a false success; and because the real
+process would then bind the freed port later, it runs on as an untracked orphan
+(`T-SERVER-FOREIGN-BIND`). Removing `pid` or making it optional breaks the start script's only
+means of telling its own server from someone else's. This is the amux lesson again — a liveness
+answer must come from the subject, and "something is answering on this port" is not "my server
+started".
 
 `parts` is **derived from the loader's own output** — `sorted({rm.part for rm in modules})`, fixed
 once at startup (E15.13.a). It is deliberately not a literal: a hardcoded list would be correct
@@ -765,15 +761,12 @@ Removal has exactly two paths: an explicit `forget`, and a human editing the fil
 
 **Decision: the derived inventory is a cache file in the runtime directory § 6 already
 establishes, not a key in `.agents.local.json`. `forgotten` stays in `.agents.local.json`.**
-This reverses an earlier draft of § 3, and the reason it reverses is worth more than the
-decision.
 
 **The epic calls it a cache, in those words:** "Cache the inventory, invalidate on an
 explicit rescan, and say when it was last taken." What the epic requires to be a diffable
 file in a repo is the **configuration** — apocrypha's location, the managed list, the scan
-roots. A cache of a filesystem scan is not configuration, and treating it as one was the
-category error in the first draft. `forgotten` sits on the other side of that line because it
-is intent (§ 4), so it stays with the config.
+roots. A cache of a filesystem scan is not configuration. `forgotten` sits on the other side
+of that line because it is intent (§ 4), so it stays with the config.
 
 **It costs no new location, which is what decides it.** § 6 already puts the pidfile and log
 in `<git-common-dir>/iahp-server/`, so the cache lands in a directory this design had already
@@ -897,14 +890,12 @@ debugging their own code for an hour. So every one of these is a startup **refus
    having loaded no routes is the same lie as a test runner reporting green having executed
    nothing.
 8. **Every verb in `KNOWN_METHODS` has a `Handler.do_<METHOD>`** — asserted in
-   `_shared/test-server-routes.sh`, **added 2026-10-03 because rule 3 alone was the gap PUT fell
-   through.** `KNOWN_METHODS` admitted `PUT` while `Handler` had no `do_PUT`, so a `PUT` route
-   satisfied rule 3, loaded clean, and 501'd on every request — **this list's own failure mode,
-   delivered by the validator rather than around it.** Fixed by removing `PUT` (`0111f72`), but the
-   removal fixes one instance and the assertion closes the class: re-admitting a verb without its
-   handler now fails a test instead of shipping a dead endpoint. The general form, worth more than
-   the rule: **a validator that accepts from a set wider than the runtime serves fails open**, and
-   a list of refusals is itself a thing to check for completeness.
+   `_shared/test-server-routes.sh`. Rule 3 alone does not catch this: `KNOWN_METHODS` can admit a
+   verb like `PUT` with no `Handler.do_PUT`, so a `PUT` route satisfies rule 3, loads clean, and
+   501s on every request — this list's own failure mode, delivered by the validator rather than
+   around it. The general form, worth more than the rule: **a validator that accepts from a set
+   wider than the runtime serves fails open**, and a list of refusals is itself a thing to check
+   for completeness.
 
 ### What this was chosen over
 
@@ -973,13 +964,13 @@ Checked 2026-10-03 in this worktree.
 | `launchctl` present | Present — so launchd is declined on policy, not availability. |
 | Something here already runs an HTTP server | **No.** Zero first-party hits for `http.server`, `socketserver`, `BaseHTTPRequestHandler`, `.plist`, `pidfile`. The only `HTTPServer` is in vendored `synced/`. |
 | A shared `.agents.json` reader/writer exists | **No writer at all**, and one partial merger (`_shared/browser-resolve.py:157-166`, `browser` key only). See § 3. |
-| `_shared/` is flat | **No** — it holds `fleet/` and `git-hooks/`. § 2 corrected. |
-| A declared Python version floor | **None anywhere.** Effective floor ~3.7; one hook pins system `/usr/bin/python3`. § 1 corrected. |
+| `_shared/` is flat | **No** — it holds `fleet/` and `git-hooks/`. |
+| A declared Python version floor | **None anywhere.** Effective floor ~3.7; one hook pins system `/usr/bin/python3`. |
 | `setup.sh` installs or registers anything | **Neither.** It symlinks (`kb` → `~/.local/bin`), writes one git-hook shim, and writes no `.agents.json`. |
 | apocrypha is cloned | **Yes** — `~/src/apocrypha`, a git repo with 35 repo dirs under it. So `apocrypha_available()` is true and `apocrypha_dir()` returns the versioned path, not the common-dir fallback. |
-| `freeloadr` exists | **Yes** — `~/src/freeloadr`. E15.8 has a component to build against; § Could-not-verify revised. |
+| `freeloadr` exists | **Yes** — `~/src/freeloadr`. E15.8 has a component to build against. |
 | tmux present | **3.7c, ~10 live sessions.** E15.4/E15.5 need no missing-tool finding. |
-| Durable vs transient footprints | **0 of 68** repos carry `iahp-parked` or `iahp-land-lock`; **8 of 68** carry `iahp-claims/` or `iahp-pm-coord.md`. § 4 and § 7 rewritten on this. |
+| Durable vs transient footprints | **0 of 68** repos carry `iahp-parked` or `iahp-land-lock`; **8 of 68** carry `iahp-claims/` or `iahp-pm-coord.md`. |
 | Claim-store recency is readable | **Yes** — store dir Oct 2 15:31 vs its only entry and that entry's `meta` both Sep 28 20:11, and `write_meta` rewrites `meta` per heartbeat. § 4. |
 
 **The two counts matter beyond pedantry.** They moved by +8% and +115% in roughly a
@@ -1167,8 +1158,7 @@ two of its own sessions in one directory and shows they share a `common_dir` and
 `server_sendlog.py` reads panes through `server_sessions.list_panes()` instead of running
 `tmux list-panes` itself, and takes the representative pane from `Pane.active`, which already
 encodes "active window's active pane". A second parse of the same tmux output is exactly how
-two components come to disagree, and this module had one before this revision. `session_id` is
-the one field still fetched directly, because E15.4's `Session` does not expose it — a
+two components come to disagree. `session_id` is the one field still fetched directly, because E15.4's `Session` does not expose it — a
 different query, not a duplicated parse.
 
 **`#{session_path}` is never read for identity, and the suite proves the resolution follows
@@ -1360,8 +1350,8 @@ no attributed route" through "...no way to be accountable for either."):
 > it is quicker than writing a file is how an attributed channel becomes an unattributed habit.
 >
 > **One historical caution, because this route has been built before.** amux met this same bar
-> and was removed 2026-10-02 having gone unused. A channel that qualifies is not thereby
-> justified; `docs/EPICS.md § The amux gate` applies to this one too.
+> and went unused. A channel that qualifies is not thereby justified; `docs/EPICS.md § The amux
+> gate` applies to this one too.
 
 **Site 2 — replacing the `Refused` row of the table at `isolation.md:286`:**
 
@@ -1693,10 +1683,8 @@ is unpredictable in both directions. Retention is **7 days AND the row settled**
 enforced rather than documented — the suite ages a file 40 days, prunes, and asserts the file
 is gone while `image_sha256` remains in the ledger, so **attribution outlives the bytes**.
 
-**A real leak this caught.** The first version staged the copy under a temp name, appended the
-row, then renamed to `<row_id><ext>` — so the row recorded a path that no longer existed, and
-`prune_outbox()` matches files against the path their row names. **Nothing would ever have been
-pruned**: every image sent would have stayed on disk forever, which is exactly the disk leak
-§ E15.5 warns about, reached by accident rather than by neglect. The file is now named before
-the row is written, so the two cannot disagree. The fix is in `server_send.py`; the ledger was
-not touched.
+**Why the file is named before the row is written.** `prune_outbox()` matches files against the
+path their row names. Staging the copy under a temp name and renaming it afterward would let the
+row record a path that does not yet match the file on disk, and nothing would ever be pruned:
+every image sent would stay on disk forever, which is exactly the disk leak § E15.5 warns about.
+Naming the file before the row is written is what keeps the two from being able to disagree.

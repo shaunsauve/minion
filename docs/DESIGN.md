@@ -276,7 +276,7 @@ The detail shows the same five fields in full, plus the raw preview behind a dis
 Actions:
 
 - Refresh preview. Live. Replaces the rows and the token.
-- Apply. Unavailable. The label reads "The server can apply; this page does not send it yet — the confirmation step is undecided." The control does not send the token. **The server-side apply exists as of E15.15** — `POST /reap/<repo>/apply` deletes exactly what its preview named, refuses a preview the repo has moved under, and cannot touch a quarantine row. What is undecided is the page's affordance: this is the library's only deleting verb, and whether a single click is enough, or it needs a confirm step or a typed confirmation, is a product decision rather than wiring. Until that is answered the control stays drawn and inert, and the label says which of the two is missing.
+- Apply. Unavailable. The label reads "The server can apply; this page does not send it yet — the confirmation step is undecided." The control does not send the token. **The server-side apply exists** — `POST /reap/<repo>/apply` deletes exactly what its preview named, refuses a preview the repo has moved under, and cannot touch a quarantine row. What is undecided is the page's affordance: this is the library's only deleting verb, and whether a single click is enough, or it needs a confirm step or a typed confirmation, is a product decision rather than wiring. Until that is answered the control stays drawn and inert, and the label says which of the two is missing.
 
 The token is kept only so a later apply can send the one this preview issued. It is not shown as a thing to copy.
 
@@ -449,9 +449,8 @@ result: the token in memory is the new preview's token; Apply stays unavailable
 
 The server serves this as static files and talks to the routes it already has. The client is
 `@tswb/core`, resolved in the browser by an import map and compiled by `tsc`; nothing else is
-added. This replaces the earlier line that no dependency belonged in the document — that was
-written before the framework decision in `docs/EPICS.md` § E15.25 — The console shell, and a page carrying its own layout engine
-was the cost it was weighing.
+added — the alternative is a page carrying its own layout engine, which is the cost `@tswb/core`
+buys out of (`docs/EPICS.md` § E15.25).
 
 | Region | Live today | Drawn as unavailable |
 |---|---|---|
