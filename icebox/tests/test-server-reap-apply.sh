@@ -48,6 +48,27 @@ spent_branch() {  # fully merged into main — the reapable shape
   git -C "$ROOT/$r" merge -q --no-ff "$b" -m "merge $b"
 }
 
+spent_worktree() {  # a spent branch that also has a real checkout — so the apply must
+                    # remove a WORKTREE, not just delete a ref
+  local r="$1" b="$2"
+  spent_branch "$r" "$b"
+  git -C "$ROOT/$r" worktree add -q "$ROOT/$r-wt-$b" "$b"
+}
+
+squash_landed_branch() {  # the discriminating fixture: its content is on main under a NEW
+                          # sha, so `git rev-list` counts it as unlanded while `git cherry`
+                          # marks it already landed. A re-derivation calls this stranded.
+  local r="$1" b="$2"
+  git -C "$ROOT/$r" checkout -q -b "$b" main
+  echo "$b-one" >> "$ROOT/$r/file.txt"
+  git -C "$ROOT/$r" commit -qam "$b part one"
+  echo "$b-two" >> "$ROOT/$r/file.txt"
+  git -C "$ROOT/$r" commit -qam "$b part two"
+  git -C "$ROOT/$r" checkout -q main
+  git -C "$ROOT/$r" merge -q --squash "$b" >/dev/null
+  git -C "$ROOT/$r" commit -qm "squash $b"
+}
+
 unlanded_branch() {  # one commit main never got — must survive every apply
   local r="$1" b="$2"
   git -C "$ROOT/$r" checkout -q -b "$b" main
@@ -59,6 +80,16 @@ unlanded_branch() {  # one commit main never got — must survive every apply
 branches() {  # every branch, sorted, one per line — the collateral instrument
   git -C "$ROOT/$1" for-each-ref --format='%(refname:short)' refs/heads | sort
 }
+
+worktrees() {  # every worktree path, sorted — the other half of A44's read-back
+  git -C "$ROOT/$1" worktree list --porcelain | sed -n 's/^worktree //p' | sort
+}
+
+# A freshly-created worktree is held by the reaper's recency net ("touched 0m ago — assume
+# someone is working in it"), which is correct in the field and makes a worktree unreapable
+# in a test that just built one. REAP_IDLE_MINUTES is that net's own documented override, so
+# the fixture lowers the threshold rather than ageing the directory or stubbing the net.
+export REAP_IDLE_MINUTES=0
 
 # =============================================================================
 # 1. The happy path: apply deletes exactly the preview's reapable set
@@ -97,6 +128,40 @@ assert "git agrees exactly those branches are gone" "worktree-spent-one,worktree
 survived="$(echo "$after" | tr '\n' ',' | sed 's/,$//')"
 assert "the unlanded branch and main survived — collateral enumerated, not assumed" \
   "keep-me-unlanded,main" "$survived"
+
+# =============================================================================
+# 1b. A WORKTREE, not just a ref. A44's read-back names "the repo's full branch AND
+#     worktree list"; a fixture with no worktree proves only half the deletion path, and
+#     the worktree half is the one with the `git worktree remove` refusals behind it.
+# =============================================================================
+mkrepo repoW
+spent_worktree  repoW worktree-with-checkout
+unlanded_branch repoW keep-me-w
+
+wt_before="$(worktrees repoW)"
+assert "the fixture actually has a second worktree (else § 1b is vacuous)" \
+  "2" "$(echo "$wt_before" | wc -l | tr -d ' ')"
+result="$(HERE="$HERE" REPO="$ROOT/repoW" "$PY" - <<'PY'
+import os, sys
+sys.path.insert(0, os.environ["HERE"])
+import server_reap
+r = os.environ["REPO"]
+pv = server_reap.preview(r)
+res = server_reap.apply(r, pv.token)
+print("REAPED:" + ",".join(sorted(x.branch for x in res.reaped)))
+print("UNEXPECTED:" + ",".join(sorted(x.branch for x in res.unexpected)))
+PY
+)"
+assert "apply reaped the branch that had a checkout" \
+  "worktree-with-checkout" "$(sed -n 's/^REAPED://p' <<<"$result")"
+assert "apply reports no unexpected deletions (worktree case)" \
+  "" "$(sed -n 's/^UNEXPECTED://p' <<<"$result")"
+assert "git agrees the worktree is gone, not merely the ref" \
+  "1" "$(worktrees repoW | wc -l | tr -d ' ')"
+assert "the worktree's directory is actually removed from disk" \
+  "absent" "$([[ -d "$ROOT/repoW-wt-worktree-with-checkout" ]] && echo present || echo absent)"
+assert "the unlanded branch survived the worktree reap" \
+  "keep-me-w,main" "$(branches repoW | tr '\n' ',' | sed 's/,$//')"
 
 # =============================================================================
 # 2. Staleness: the repo moves between preview and apply, and the apply refuses
@@ -169,6 +234,50 @@ PY
 )"
 assert "a token consumed by a stale refusal cannot be retried" "CONSUMED" "$retry"
 
+# -- 2b. the OTHER move the part names: a worktree goes dirty between preview and apply --
+# E15.15's PROVEN BY names two ways to move the repo — "add a commit to a candidate branch,
+# dirty a worktree". A gate proven against only the first is proven against half the case,
+# and the dirty one is the one a live session actually produces.
+mkrepo repoE
+spent_worktree repoE worktree-goes-dirty
+wt_before_e="$(worktrees repoE)"
+br_before_e="$(branches repoE)"
+result="$(HERE="$HERE" REPO="$ROOT/repoE" DIRTY="$ROOT/repoE-wt-worktree-goes-dirty" "$PY" - <<'PY'
+import os, sys
+sys.path.insert(0, os.environ["HERE"])
+import server_reap
+r = os.environ["REPO"]
+pv = server_reap.preview(r)
+approved = sorted(x.branch for x in pv.rows if x.verdict == "reapable")
+# The checkout the preview just called disposable now has uncommitted work in it: the
+# live-session-checkout-queued-as-reapable case that the reaper preview caught once,
+# arriving in the window a token cannot see.
+# NO APOSTROPHES IN THIS HEREDOC. It sits inside $( ), where bash scans the body for the
+# closing paren and counts quotes it has no business reading — and an apostrophe whose
+# partner is swallowed by a double-quoted span opens a string that never closes, failing
+# the whole file at EOF with no line number near the cause. Recorded in
+# baseline/references/isolation.md; paid for again here on 2026-10-08.
+open(os.path.join(os.environ["DIRTY"], "file.txt"), "a").write("someone is working here\n")
+try:
+    server_reap.apply(r, pv.token)
+    print("APPLIED — NOT REFUSED")
+except server_reap.StalePreview as e:
+    print("REFUSED")
+    print("REASON:" + str(e))
+except Exception as e:
+    print(f"WRONG EXCEPTION: {type(e).__name__}")
+print("APPROVED:" + ",".join(approved))
+PY
+)"
+assert "the preview had called the clean checkout reapable (else § 2b is vacuous)" \
+  "worktree-goes-dirty" "$(sed -n 's/^APPROVED://p' <<<"$result")"
+assert "a worktree that went dirty between preview and apply is refused" \
+  "REFUSED" "$(grep -c '^REFUSED$' <<<"$result" | tr -d ' ' | sed 's/^1$/REFUSED/')"
+assert "the dirty-worktree refusal deleted no branch" "$br_before_e" "$(branches repoE)"
+assert "the dirty-worktree refusal removed no worktree" "$wt_before_e" "$(worktrees repoE)"
+assert "the dirty work is still on disk, unharmed" "present" \
+  "$(grep -q 'someone is working here' "$ROOT/repoE-wt-worktree-goes-dirty/file.txt" && echo present || echo absent)"
+
 # =============================================================================
 # 3. Quarantine: never deletable through this path
 # =============================================================================
@@ -196,6 +305,80 @@ assert "apply reaped only the ordinary spent branch" \
   "worktree-spent-c" "$(sed -n 's/^REAPED://p' <<<"$result")"
 assert "the quarantine branch is still there afterwards, per git" \
   "main,wip/quarantine/stashed-work" "$(echo "$after_c" | tr '\n' ',' | sed 's/,$//')"
+
+# =============================================================================
+# 4. The apply acts on the RELAYED rows, never on rows it recomputed (A83)
+# =============================================================================
+# The discriminating fixture the part names itself: a squash-landed branch. `git rev-list`
+# counts SHAs, so it reads as "2 commits not on main" while `git cherry` marks the patch
+# already landed. Anything that re-derives a verdict with the cheap check calls this
+# stranded and keeps it; the reaper's own second opinion reaps it. Whatever the preview
+# says, the apply must agree with THAT — which is the property under test.
+mkrepo repoS
+squash_landed_branch repoS worktree-squashed
+unlanded_branch      repoS keep-me-s
+before_s="$(branches repoS)"
+
+result="$(HERE="$HERE" REPO="$ROOT/repoS" "$PY" - <<'PY'
+import os, sys
+sys.path.insert(0, os.environ["HERE"])
+import server_reap
+r = os.environ["REPO"]
+pv = server_reap.preview(r)
+verdicts = {x.branch: f"{x.verdict}/{x.code}" for x in pv.rows}
+res = server_reap.apply(r, pv.token)
+print("PREVIEW:" + ",".join(f"{b}={v}" for b, v in sorted(verdicts.items())))
+print("REAPED:" + ",".join(sorted(x.branch for x in res.reaped)))
+print("UNEXPECTED:" + ",".join(sorted(x.branch for x in res.unexpected)))
+PY
+)"
+preview_s="$(sed -n 's/^PREVIEW://p' <<<"$result")"
+reaped_s="$(sed -n 's/^REAPED://p' <<<"$result")"
+# The reaper's cherry check is what decides this; the test asserts agreement, not an
+# expected answer, because the verdict belongs to the script and re-stating it here would
+# be the second copy this whole module exists to avoid.
+expected_s="$("$PY" - "$preview_s" <<'PY'
+import sys
+pairs = dict(p.split("=", 1) for p in sys.argv[1].split(",") if p)
+print(",".join(sorted(b for b, v in pairs.items() if v.startswith("reapable/"))))
+PY
+)"
+assert "the squash-landed fixture is classified by the reaper, not re-derived here" \
+  "True" "$([[ -n "$preview_s" ]] && echo True || echo False)"
+assert "the apply's deletions match the preview's reapable set exactly (squash case)" \
+  "$expected_s" "$reaped_s"
+assert "no unexpected deletions on the squash case" "" "$(sed -n 's/^UNEXPECTED://p' <<<"$result")"
+gone_s="$(comm -23 <(echo "$before_s") <(branches repoS) | tr '\n' ',' | sed 's/,$//')"
+assert "git agrees: exactly the preview's reapable set is gone (squash case)" \
+  "$expected_s" "$gone_s"
+
+# -- 4b. the absence check: no second classification on the apply path -------------
+# A83 asks for the apply path enumerated with its population stated, showing no call that
+# re-runs classification. The population is every git-invoking call reachable from apply():
+# it calls raw() (the dry run), raw_apply() (the script's own --apply), and nothing else.
+apply_git_calls="$("$PY" - "$HERE/server_reap.py" <<'PY'
+import ast, sys
+tree = ast.parse(open(sys.argv[1]).read())
+fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "apply")
+called = sorted({
+    n.func.id for n in ast.walk(fn)
+    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+})
+print(",".join(called))
+PY
+)"
+# The allowed set, each entry justified rather than pasted from the output: `raw` is the
+# dry-run relay, `raw_apply` is the script running its own --apply, `_parse` splits the
+# script's rows into fields without judging them, `_describe_drift` builds the refusal
+# sentence, and the four remaining names are the result and exception constructors. Not one
+# of them classifies a branch. A new name appearing here is the finding — it means something
+# on the apply path started deciding, which is what this criterion exists to detect.
+assert "apply() calls only the two script relays and its own helpers — no classifier" \
+  "ApplyResult,PreviewNotFound,RepoMismatch,StalePreview,_describe_drift,_parse,raw,raw_apply" \
+  "$apply_git_calls"
+subprocess_sites="$(grep -c 'subprocess.run' "$HERE/server_reap.py")"
+assert "the module has exactly two subprocess sites: the dry run and the apply" \
+  "2" "$subprocess_sites"
 
 # =============================================================================
 # 4. RED PROOF: without the staleness gate, the drift case deletes unapproved work
