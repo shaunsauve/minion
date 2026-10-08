@@ -476,13 +476,20 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
     body.appendChild(el('p', 'ic-empty', state.daemonsRefusal.detail))
     return
   }
-  if (state.daemons.length === 0) {
-    body.appendChild(el('p', 'ic-empty', 'no skill or managed project ships a daemon.json'))
+  // Home's daemon count opens this domain "already filtered to the project" — applied
+  // here, against the same `source` field the count itself was computed from, so the
+  // number the operator clicked and the rows they land on agree by construction.
+  const filter = state.serversProjectFilter
+  const rows = filter === null ? state.daemons : state.daemons.filter((d) => d.source === `project:${filter}`)
+  if (rows.length === 0) {
+    body.appendChild(el('p', 'ic-empty', filter === null
+      ? 'no skill or managed project ships a daemon.json'
+      : `${filter} registers no daemon`))
     return
   }
   const list = el('div', 'ic-rows')
   const selected = state.selection.get()
-  for (const d of state.daemons) {
+  for (const d of rows) {
     const row = document.createElement('button')
     row.type = 'button'
     row.className = 'ic-row ic-daemon'

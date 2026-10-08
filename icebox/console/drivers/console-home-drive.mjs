@@ -1,0 +1,88 @@
+// Drive E15.17's flow: open Home, read both cards, click a count, and land in that domain
+// already filtered to the project.
+//
+// It records what the UI said — the rendered counts and named rows. Whether those numbers
+// agree with tmux, `git worktree list`, and the daemon registry is the shell wrapper's
+// question, asked of each directly.
+//
+// usage: node _shared/console-home-drive.mjs <base-url> <out-dir> <full-project> <empty-project>
+
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [base, out, fullProject, emptyProject] = process.argv.slice(2)
+if (!base || !out || !fullProject || !emptyProject) {
+  console.error('usage: node _shared/console-home-drive.mjs <base-url> <out-dir> <full-project> <empty-project>')
+  process.exit(64)
+}
+
+let chromium
+try { ({ chromium } = await import('playwright')) } catch {
+  console.error('playwright is not importable from here — the L0 rung is unavailable, not failed')
+  process.exit(3)
+}
+
+mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ headless: true })
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+const page = await ctx.newPage()
+const noise = []
+page.on('console', (m) => noise.push(`${m.type()}: ${m.text()}`))
+page.on('pageerror', (e) => noise.push(`pageerror: ${e.message}`))
+page.on('requestfailed', (r) => noise.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
+
+const record = {}
+const card = (name) => page.locator('.ic-home-card').filter({ hasText: name }).first()
+const counts = async (name) => {
+  const c = card(name)
+  const texts = await c.locator('.ic-home-count').allInnerTexts()
+  return texts.map((t) => t.replace(/\s+/g, ' ').trim())
+}
+
+await page.goto(base, { waitUntil: 'load' })
+await page.waitForSelector('.ic-health .ic-health-value')
+await page.waitForTimeout(1200) // the worktree preview per card is a real subprocess
+
+record.fullCounts = await counts(fullProject)
+record.fullNamed = await card(fullProject).locator('.ic-home-named .ic-row-meta').allInnerTexts()
+record.emptyCounts = await counts(emptyProject)
+record.unreachableText = await page.locator('.ic-home-unreachable').count() > 0
+  ? await page.locator('.ic-home-unreachable').innerText() : ''
+record.libraryStrip = await page.locator('.ic-home-strip').count() > 0
+  ? await page.locator('.ic-home-strip').innerText() : ''
+await page.screenshot({ path: join(out, '60-home.png'), fullPage: true })
+
+// Click the seats count on the full project and confirm the landing is filtered.
+await card(fullProject).locator('.ic-home-count').first().click()
+await page.waitForTimeout(900)
+record.afterSeatsClick = {
+  domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
+  project: await page.locator('.ic-switcher-current').innerText(),
+  rows: await page.locator('.ic-row[data-session]').count(),
+}
+await page.screenshot({ path: join(out, '61-after-seats-click.png') })
+
+// Back to Home, click the daemon count, confirm Servers lands filtered.
+await page.locator('.ic-nav-item[data-domain="home"]').click()
+await page.waitForTimeout(900)
+await card(fullProject).locator('.ic-home-count').nth(2).click()
+await page.waitForTimeout(900)
+record.afterDaemonClick = {
+  domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
+  filterNote: await page.locator('.ic-home-filter-note').count() > 0
+    ? await page.locator('.ic-home-filter-note').innerText() : '',
+  rows: await page.locator('.ic-row[data-daemon]').count(),
+}
+await page.screenshot({ path: join(out, '62-after-daemon-click.png') })
+
+await ctx.close()
+await browser.close()
+writeFileSync(join(out, 'drive.json'), JSON.stringify(record, null, 1) + '\n')
+writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n')
+const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
+if (errors.length > 0) {
+  console.error(`the page reported ${errors.length}:`)
+  for (const e of errors) console.error(`  ${e}`)
+  process.exit(2)
+}
+console.log('drove the home flow; evidence in drive.json')

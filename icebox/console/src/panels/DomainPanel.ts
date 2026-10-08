@@ -1,6 +1,7 @@
 import type { PanelInstance } from '@tswb/core'
 import { showsSetup, type ConsoleState } from '../state.js'
 import { renderApocryphaBody, renderDecisionsBody, renderServersBody, renderUsageBody, renderWorktreesBody } from './access.js'
+import { renderHomeBody } from './home.js'
 import { renderBoardBody, renderBoardHead } from './board.js'
 import { renderSessionsBody } from './sessions.js'
 import type { Domain } from '../domains.js'
@@ -56,7 +57,7 @@ export class DomainPanel implements PanelInstance {
       : this.domain.id === 'usage' && capability === 'live'
       ? `${this.state.usage?.platforms.length ?? 0} platform(s)`
       : this.domain.id === 'servers' && capability === 'live'
-      ? `${this.state.daemons.length}`
+      ? `${this.state.serversProjectFilter === null ? this.state.daemons.length : this.state.daemons.filter((d) => d.source === `project:${this.state.serversProjectFilter}`).length}`
       : showsSetup(this.domain.id, this.state)
       ? 'setup'
       : capability === 'live'
@@ -86,6 +87,15 @@ export class DomainPanel implements PanelInstance {
       body.appendChild(this.unavailableBody())
       return
     }
+    if (this.domain.id === 'home') {
+      renderHomeBody(this.state, body, (id) => {
+        // Through the SHELL's hook, never state.openDomain() directly — see state.ts
+        // § onNavigate for why calling it directly left the layout engine still showing
+        // the Home panel while the nav and the project switcher both said otherwise.
+        this.state.onNavigate?.(id)
+      })
+      return
+    }
     if (this.domain.id === 'board' && capability === 'live' && !showsSetup(this.domain.id, this.state)) {
       renderBoardBody(this.state, body)
       return
@@ -95,7 +105,26 @@ export class DomainPanel implements PanelInstance {
       if (this.domain.id === 'worktrees') { renderWorktreesBody(this.state, body); return }
       if (this.domain.id === 'laya') { renderDecisionsBody(this.state, body); return }
       if (this.domain.id === 'usage') { renderUsageBody(this.state, body); return }
-      if (this.domain.id === 'servers') { renderServersBody(this.state, body); return }
+      if (this.domain.id === 'servers') {
+        if (this.state.serversProjectFilter !== null) {
+          const note = document.createElement('div')
+          note.className = 'ic-home-filter-note'
+          const f = document.createElement('span')
+          f.textContent = `showing only: ${this.state.serversProjectFilter}`
+          const clear = document.createElement('button')
+          clear.type = 'button'
+          clear.className = 'ic-button'
+          clear.textContent = 'show all'
+          clear.addEventListener('click', () => {
+            this.state.serversProjectFilter = null
+            this.state.changed()
+          })
+          note.append(f, clear)
+          body.appendChild(note)
+        }
+        renderServersBody(this.state, body)
+        return
+      }
     }
     if (this.domain.id === 'sessions') {
       // Sessions is the first domain with actions rather than a list, so it owns its own

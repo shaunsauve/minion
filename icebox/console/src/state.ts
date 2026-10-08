@@ -93,6 +93,25 @@ export class ConsoleState {
   daemonsRefusal: Refusal | null = null
   daemonPortRange: number[] | null = null
   daemonLog = ''
+  /** Set once, by ConsoleShell, to the thing that actually swaps the visible panel. State
+   *  alone can change `domainId` and reload rows, but it has no access to the layout
+   *  engine — only the shell does. A caller OTHER than the nav itself (Home's count
+   *  buttons are the first) must go through this, not through `openDomain` directly:
+   *  calling `openDomain` alone moves the data and the nav highlight but leaves whatever
+   *  panel was already mounted on screen, which is a page that LOOKS like it navigated
+   *  and did not. */
+  onNavigate: ((id: string) => void) | null = null
+
+  /** Filter set when Home's daemon count sends the operator to Servers. Cleared when the
+   *  operator opens Servers any other way — a filter that outlives its own reason is a
+   *  filter the operator forgot is there. */
+  serversProjectFilter: string | null = null
+  /** One reap preview per reachable project, cached until the next rescan. docs/DESIGN.md
+   *  § Home needs a worktree COUNT per card; the only route that answers is the one E15.28
+   *  already pays for, so Home reuses it rather than inventing a cheaper one that does not
+   *  exist. Undefined means "not read yet", not zero — the card says "reading…" rather
+   *  than claiming a count it has not asked for. */
+  homeWorktrees: Record<string, ReapPreview> = {}
   /** The decision form's draft, kept across a refusal. A page that clears the fields when
    *  the server declines makes the operator retype work the server never took — the
    *  opposite of what the apocrypha editor does two screens away. */
@@ -239,6 +258,14 @@ export class ConsoleState {
       if (d.id === 'laya') await this.loadDecisions()
       return
     }
+    if (d.id === 'home') {
+      this.rows = []
+      this.selection.set(null)
+      await this.loadSessions()
+      await this.loadDaemons()
+      await this.loadHomeWorktrees()
+      return
+    }
     if (d.id === 'board') {
       this.rows = []
       this.selection.set(null)
@@ -289,6 +316,25 @@ export class ConsoleState {
    *  that has scanned projects but manages none lists nothing, and that is a configuration
    *  answer rather than an empty inventory, which is why § Sessions gives it its own
    *  sentence. */
+  /** Every reachable project's worktree preview, fetched once and cached. Called from
+   *  Home's own load so the dashboard's three counts arrive together rather than one
+   *  domain's read silently depending on another domain having been opened first. */
+  async loadHomeWorktrees(): Promise<void> {
+    const reachable = this.projects.filter((p) => p.reachable)
+    for (const p of reachable) {
+      if (this.homeWorktrees[p.key] !== undefined) continue
+      const answer = await api.reapPreview(p.path)
+      if (answer.ok) {
+        this.homeWorktrees[p.key] = answer.value
+        this.changed()
+      }
+      // A refusal here is not surfaced as the page's own status — Home reads many
+      // projects in one visit, and one failed preview must not overwrite the sentence a
+      // different card's read just set. The card shows "reading…" forever instead,
+      // which is honest: a read that never finished looks exactly like one not yet sent.
+    }
+  }
+
   async loadSessions(): Promise<void> {
     const answer = await api.sessions()
     if (answer.ok) {
@@ -649,6 +695,9 @@ export class ConsoleState {
 
   async openDomain(id: string): Promise<void> {
     this.domainId = id
+    // The filter is only ever set by Home, in the same breath as the navigation it
+    // precedes. Opening Servers any other way must not inherit a stale one.
+    if (id !== 'servers') this.serversProjectFilter = null
     this.changed()
     await this.loadRows()
   }
@@ -675,6 +724,9 @@ export class ConsoleState {
       // would be the page congratulating itself on a request whose answer it never
       // looked at.
       this.status = summarise(answer.value)
+      // A rescan can change which repos exist; a cached worktree count from before it is
+      // a count of the wrong state.
+      this.homeWorktrees = {}
       await this.loadProjects()
     } else {
       this.note(answer)

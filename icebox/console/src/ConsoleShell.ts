@@ -105,6 +105,10 @@ export class ConsoleShell {
 
     this.state.subscribe(() => this.renderChrome())
     window.addEventListener('resize', () => this.applyArrangement())
+    // The one door into navigation that also moves the layout. The nav's own click
+    // handler already calls openDomain() directly because it has `this`; anything that
+    // does not — Home's count buttons — goes through this instead.
+    this.state.onNavigate = (id) => this.openDomain(id)
   }
 
   async start(): Promise<void> {

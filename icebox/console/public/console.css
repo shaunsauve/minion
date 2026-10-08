@@ -630,3 +630,32 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 .ic-row[data-state="invalid"] .ic-daemon-state { color: var(--status-refused); }
 .ic-row[data-state="stopped"] .ic-daemon-state { color: var(--text-muted); }
 a.ic-button { text-decoration: none; display: inline-block; }
+
+/* --- home ---------------------------------------------------------------- */
+
+.ic-home-strip { margin-bottom: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-default); }
+.ic-home-strip-item { display: inline-flex; gap: var(--space-2); margin-right: var(--space-4); }
+
+.ic-home-cards { display: flex; flex-direction: column; gap: var(--space-4); }
+.ic-home-card { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-3); }
+
+.ic-home-counts { display: flex; gap: var(--space-4); margin: var(--space-2) 0; }
+.ic-home-count {
+  font: inherit;
+  background: none;
+  border: 0;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 0;
+}
+.ic-home-count:hover { text-decoration: underline; }
+.ic-home-count-n { font-family: var(--mono); font-size: var(--font-heading); font-weight: 600; }
+
+.ic-home-named { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-1); }
+
+.ic-home-unreachable { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-default); color: var(--text-muted); }
+
+.ic-home-filter-note { display: flex; gap: var(--space-3); align-items: baseline; margin-bottom: var(--space-3); color: var(--text-muted); font-size: var(--font-meta); }
