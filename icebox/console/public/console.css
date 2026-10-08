@@ -442,7 +442,16 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
 /* --- sessions: forms, panes, the ledger line ---------------------------- */
 
 .ic-field { display: flex; gap: var(--space-2); align-items: baseline; }
-.ic-field-label { color: var(--text-muted); font-size: var(--font-meta); min-width: 7ch; }
+/* `flex-shrink: 0` matters: `min-width` sets the floor for alignment but does not stop flex
+ * from squeezing a label wider than 7ch down to it, and the text then overflows its own box
+ * and sits against the value with no gutter — `registration/var/folders/...` reads as one
+ * string. A label is short enough to always render whole. */
+.ic-field-label {
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+  min-width: 7ch;
+  flex-shrink: 0;
+}
 /* Mono, and never shortened: a pid, a cwd and a ledger row id are all read character by
  * character or not at all. */
 .ic-field-value { font-family: var(--mono); overflow-wrap: anywhere; }

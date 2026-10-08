@@ -75,7 +75,7 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 git -C "$FIXROOT" add -A; git -C "$FIXROOT" commit -qm "fixture config"
 
-[[ -d "$REPO/console/dist" ]] || { echo "console-e1524: run 'just console-build' first" >&2; exit 2; }
+bash "$HERE/console-dist-current.sh" "$REPO" console-e1524 || exit 2
 
 # A seat whose FOREGROUND IS A PLATFORM. docs/DESIGN.md § Usage licenses a row only for
 # Claude, Grok, Codex, Gemini or a connector platform — so a send into a `bash` seat is a

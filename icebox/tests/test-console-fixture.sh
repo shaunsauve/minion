@@ -102,6 +102,28 @@ if [[ ! -d "$REPO/console/dist" ]]; then
   exit 1
 fi
 
+# A BUNDLE THAT EXISTS IS NOT A BUNDLE THAT IS CURRENT. The page under test is `dist`, never
+# `src`, so a harness that only checks the directory exists will drive LAST BUILD'S code and
+# report green on it — the gate passes while the change it is meant to judge was never loaded.
+# Every console verdict is worth exactly nothing in that state, so this refuses rather than warns.
+#
+# The comparison is against the newest FILE IN `dist`, never against `dist` itself: a directory's
+# mtime only moves when an entry is added or removed, so a rebuild that overwrites the same
+# filenames leaves it untouched and a `-newer dist` test refuses forever once src is touched.
+NEWEST_DIST="$(find "$REPO/console/dist" -name '*.js' -print0 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -1)"
+if [[ -z "$NEWEST_DIST" ]]; then
+  echo "console-fixture: REFUSED — console/dist holds no built .js at all." >&2
+  echo "  Run 'just console-build' (or 'npm run build' in console/) and try again." >&2
+  exit 2
+fi
+NEWER_SRC="$(find "$REPO/console/src" -name '*.ts' -newer "$NEWEST_DIST" -print -quit 2>/dev/null)"
+if [[ -n "$NEWER_SRC" ]]; then
+  echo "console-fixture: REFUSED — console/src is newer than console/dist." >&2
+  echo "  $NEWER_SRC has changed since the last build, so the page would be last build's code." >&2
+  echo "  Run 'just console-build' (or 'npm run build' in console/) and try again." >&2
+  exit 2
+fi
+
 echo "console-fixture: port $PORT, scan root $SCANROOT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1

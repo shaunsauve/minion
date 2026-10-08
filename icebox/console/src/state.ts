@@ -532,6 +532,15 @@ export class ConsoleState {
   }
 
   async loadDaemonLog(key: string): Promise<void> {
+    // A daemon whose recipe does not parse has no key, and `GET /daemons//log` has no route.
+    // Without this gate, selecting that row puts a server error in the status line on the one
+    // screen whose whole job is explaining the bad file — an error the operator did not cause
+    // and cannot act on. Having no key means there is no log to fetch, which is not a failure.
+    if (key === '') {
+      this.daemonLog = ''
+      this.changed()
+      return
+    }
     const answer = await api.daemonLog(key)
     this.daemonLog = answer.ok ? (answer.value.log ?? '') : ''
     if (!answer.ok) this.note(answer)
@@ -765,9 +774,10 @@ export class ConsoleState {
     this.clearStatus()
     const answer = await api.liveness(name)
     if (answer.ok) {
-      // The three fields the route actually answers. The first version of this guessed
-      // `alive`/`live`/`running`, found none of them, and printed "not alive" about a
-      // seat that was running — a page asserting a state the server never reported.
+      // The three fields the route actually answers: exists, pane_alive, reason. Guessing
+      // other names (e.g. `alive`/`live`/`running`) finds none of them and lets this print
+      // "not alive" about a seat that is running — a page asserting a state the server
+      // never reported.
       this.liveness[name] = {
         exists: answer.value.exists,
         paneAlive: answer.value.pane_alive,
@@ -798,8 +808,7 @@ export class ConsoleState {
     // The refreshes run FIRST and the sentence is set LAST. Clearing on request start is
     // the right rule — a sentence from the previous request reads as this one's answer —
     // but an action that refreshes after itself would then erase its own refusal before
-    // the operator ever saw it. Measured: the server's decline was on screen for about
-    // 40ms.
+    // the operator ever saw it.
     await this.loadSessions()
     const shown = this.selection.get()
     await this.loadLedger(shown?.kind === 'sessions' ? shown.id : session)

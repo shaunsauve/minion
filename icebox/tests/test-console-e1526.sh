@@ -100,7 +100,7 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-[[ -d "$REPO/console/dist" ]] || { echo "console-e1526: run 'just console-build' first" >&2; exit 2; }
+bash "$HERE/console-dist-current.sh" "$REPO" console-e1526 || exit 2
 
 REAL_BEFORE="$(real_sessions)"
 

@@ -42,7 +42,7 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-[[ -d "$REPO/console/dist" ]] || { echo "console-e1522: run 'just console-build' first" >&2; exit 2; }
+bash "$HERE/console-dist-current.sh" "$REPO" console-e1522 || exit 2
 
 echo "console-e1522: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" "$SH" start >/dev/null 2>&1
