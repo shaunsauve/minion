@@ -259,6 +259,7 @@ def build_dispatch_table(modules: List[RouteModule]):
 _STATUS_FOR_CODE = {
     "bad_request": 400,
     "stale_config": 409,
+    "stale_preview": 409,
     "no_such_project": 404,
     "not_a_repo": 400,
     "scan_in_progress": 409,

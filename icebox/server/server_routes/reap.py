@@ -9,17 +9,19 @@ server_reap.preview() call, so the parsed view cannot drift from the bytes; a
 client that wants the calibrated byte-for-byte contract reads `raw`, one that
 wants fields reads `rows`. Nothing here calls `git` itself.
 
-PREVIEW BEFORE APPLY, STRUCTURALLY. server_reap.apply() already refuses any
-token it did not just issue to this exact repo (PreviewNotFound/RepoMismatch);
-this module's only job is to let an HTTP caller reach that gate, not to
-reimplement it. A valid (repo, token) pair still only proves the gate — it
-hits `apply()`'s own `NotImplementedError`, which this handler deliberately
-does NOT catch and convert. docs/EPICS.md § E15.6: "do NOT implement an apply
-that actually deletes anything in this part" — catching the NotImplementedError
-and giving it a friendlier shape would be the first step toward quietly
-papering over that boundary. It is left to propagate to iahp_server.py's
-generic handler, which answers 500 write_failed naming the exception — an
-honest "this capability does not exist yet", not a 2xx.
+PREVIEW BEFORE APPLY, STRUCTURALLY. server_reap.apply() refuses any token it did
+not just issue to this exact repo (PreviewNotFound/RepoMismatch) and any preview
+the repo has since moved under (StalePreview); this module's only job is to let
+an HTTP caller reach those gates, not to reimplement them. Nothing here decides
+what may be deleted.
+
+THIS ROUTE DELETES, as of E15.15. Through E15.6 it ended in a deliberate 500 —
+`apply()` raised NotImplementedError and this handler let it propagate rather
+than dress it up. That boundary is now lifted by the part that was cut to carry
+it, and the refusals that replaced it are narrower and louder: `stale_preview`
+names what moved under the caller, and the response enumerates what was deleted
+AND what was refused at delete time, because "the target is gone" is half a
+proof and the half that matters is that nothing else went with it.
 
 See also:
   _shared/server_reap.py - the module this file is a thin HTTP shape over;
@@ -35,9 +37,7 @@ import server_reap as reap
 from server_config import ApiError
 
 PART = "E15.6"
-# "not_implemented" deliberately absent: apply()'s NotImplementedError is left
-# uncaught (see module docstring) rather than reshaped into a declared code.
-ERRORS = frozenset({"bad_request", "no_preview", "repo_mismatch"})
+ERRORS = frozenset({"bad_request", "no_preview", "repo_mismatch", "stale_preview"})
 
 
 def _row_view(row):
@@ -67,20 +67,30 @@ def preview_reap(req, repo):
 
 
 def apply_reap(req, repo):
-    """POST /reap/<repo>/apply — the gate only; see module docstring for why a
-    passed gate still ends in a 500, by design, rather than a deletion."""
+    """POST /reap/<repo>/apply — runs the deletion behind the gate, and relays what the
+    script reports it did. `reaped` is what went; `refused` is what the script's own nets
+    declined at delete time, which is a result rather than an error; `unexpected` is the
+    collateral enumeration and is empty on every correct run."""
     body = req.json or {}
     token = body.get("token")
     if not isinstance(token, str) or not token:
         raise ApiError("bad_request", 'body must be {"token": "..."}')
     try:
-        reap.apply(repo, token)
+        result = reap.apply(repo, token)
     except reap.PreviewNotFound as e:
         raise ApiError("no_preview", str(e)) from e
     except reap.RepoMismatch as e:
         raise ApiError("repo_mismatch", str(e)) from e
-    # reap.apply() always raises (NotImplementedError on a passed gate) — there is
-    # no success return to shape a 200 body for.
+    except reap.StalePreview as e:
+        raise ApiError("stale_preview", str(e)) from e
+    return 200, {
+        "repo": result.repo,
+        "raw": result.raw,
+        "rows": [_row_view(r) for r in result.rows],
+        "reaped": [_row_view(r) for r in result.reaped],
+        "refused": [_row_view(r) for r in result.refused],
+        "unexpected": [_row_view(r) for r in result.unexpected],
+    }
 
 
 ROUTES = [

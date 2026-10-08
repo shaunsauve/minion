@@ -10,8 +10,9 @@
 #
 # NEVER applies anything real: worktree-reap.sh is only ever invoked here via this
 # server's --porcelain preview path, through fixture repos built fresh under $TMPDIR and
-# torn down on exit. apply() always ends in a refusal or a 500 (NotImplementedError) —
-# deletion is out of scope for E15.6 and stays unimplemented (docs/EPICS.md § E15.6).
+# torn down on exit. apply() either refuses (bogus token, wrong repo, reused token, a preview
+# the repo has moved under) or DELETES — E15.15 carries the deletion that E15.6 deliberately
+# stopped short of, and § 4 below asserts the 200 path against git rather than the response.
 #
 # EMPTY IS A REFUSAL HERE TOO (run-suites.sh's own rule): if the server fails to start,
 # this suite reports FAILED and exits nonzero rather than skipping quietly.
@@ -72,6 +73,15 @@ unlanded_branch() {  # unlanded_branch <repo> <branch> -- one commit main never 
   git -C "$ROOT/$r" checkout -q main
 }
 
+spent_branch() {  # spent_branch <repo> <branch> -- fully merged into main, so REAPABLE
+  local r="$1" b="$2"
+  git -C "$ROOT/$r" checkout -q -b "$b" main
+  echo "$b" >> "$ROOT/$r/file.txt"
+  git -C "$ROOT/$r" commit -qam "$b work"
+  git -C "$ROOT/$r" checkout -q main
+  git -C "$ROOT/$r" merge -q --no-ff "$b" -m "merge $b"
+}
+
 # -- fixtures: the server's OWN repo (config lives here), plus two reap targets ------
 FIXROOT="$ROOT/fixroot"
 mkdir -p "$FIXROOT"
@@ -82,6 +92,10 @@ JSON
 
 mkrepo repoA
 unlanded_branch repoA worktree-stranded
+# A branch that is actually reapable, so § 4's apply has something to delete. Without one,
+# "apply reaped exactly what the preview approved" compares "" to "" and passes vacuously —
+# which it did until 2026-10-08, when the empty `git agrees ... is gone` loop gave it away.
+spent_branch repoA worktree-spent
 
 mkrepo repoB
 unlanded_branch repoB worktree-other-stranded
@@ -151,15 +165,47 @@ IFS=$'\t' read -r status body <<< "$(post_with_status "$BASE/reap/$keyA/apply" '
 assert "POST .../apply with no token in body: error=bad_request" "bad_request" "$(echo "$body" | jget '["error"]')"
 
 # =============================================================================
-# 4. preview() then apply() in the SAME logical request pair passes the gate, and
-#    the gate still ends in a 500 (NotImplementedError) — never a deletion, never a 2xx.
+# 4. preview() then apply() in the SAME logical request pair passes the gate and
+#    DELETES — E15.15. Through E15.6 this ended in a deliberate 500; the part that
+#    was cut to carry the deletion has landed, so the 200 and its enumeration are
+#    the contract now. The deletion itself is proved against real git state in
+#    _shared/test-server-reap-apply.sh; here the claim is the HTTP shape.
 # =============================================================================
 preview1="$(curl -s -X POST "$BASE/reap/$keyA/preview")"
 token1="$(echo "$preview1" | jget '["token"]')"
+approved1="$(echo "$preview1" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(",".join(sorted(r["branch"] for r in d["rows"] if r["verdict"]=="reapable")))')"
+# Refuse to report green on an empty set: with nothing reapable the three assertions below
+# compare "" to "" and prove nothing. The fixture must carry a reapable branch for this
+# section to mean anything, so its absence is a failure of the suite, not a quiet pass.
+assert "the fixture actually has something reapable (else § 4 is vacuous)" \
+  "True" "$([[ -n "$approved1" ]] && echo True || echo False)"
 IFS=$'\t' read -r status body <<< "$(post_with_status "$BASE/reap/$keyA/apply" "{\"token\":\"$token1\"}")"
-assert "POST .../apply with a token from preview(): gate passes, 500 (not implemented)" "500" "$status"
-assert "POST .../apply gate pass: error=write_failed naming the real NotImplementedError" \
-  "True" "$([[ "$(echo "$body" | jget '["detail"]')" == *NotImplementedError* ]] && echo True || echo False)"
+assert "POST .../apply with a token from preview(): 200" "200" "$status"
+reaped1="$(echo "$body" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(",".join(sorted(r["branch"] for r in d["reaped"])))')"
+assert "POST .../apply reaped exactly what the preview listed as reapable" "$approved1" "$reaped1"
+assert "POST .../apply reports no unexpected deletions" \
+  "" "$(echo "$body" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(",".join(sorted(r["branch"] for r in d["unexpected"])))')"
+# git is asked directly — the response above is the server's claim about itself.
+for b in ${approved1//,/ }; do
+  assert "git agrees $b is gone" "gone" \
+    "$(git -C "$ROOT/repoA" rev-parse --verify --quiet "$b" >/dev/null 2>&1 && echo present || echo gone)"
+done
+
+# -- 4a. a preview the repo has moved under is refused, not reconciled -------------
+preview_stale="$(curl -s -X POST "$BASE/reap/$keyA/preview")"
+token_stale="$(echo "$preview_stale" | jget '["token"]')"
+git -C "$ROOT/repoA" checkout -q -b drifted-after-preview
+git -C "$ROOT/repoA" commit -q --allow-empty -m "drift"
+git -C "$ROOT/repoA" checkout -q main
+git -C "$ROOT/repoA" merge -q --no-ff drifted-after-preview -m "merge drift"
+IFS=$'\t' read -r status body <<< "$(post_with_status "$BASE/reap/$keyA/apply" "{\"token\":\"$token_stale\"}")"
+assert "POST .../apply after the repo moved: 409" "409" "$status"
+assert "POST .../apply after the repo moved: error=stale_preview" \
+  "stale_preview" "$(echo "$body" | jget '["error"]')"
+assert "the stale refusal names the branch that appeared" "True" \
+  "$([[ "$(echo "$body" | jget '["detail"]')" == *drifted-after-preview* ]] && echo True || echo False)"
+assert "the drifted branch still exists — the refusal deleted nothing" "present" \
+  "$(git -C "$ROOT/repoA" rev-parse --verify --quiet drifted-after-preview >/dev/null 2>&1 && echo present || echo gone)"
 
 # -- 4b. the same token cannot be replayed — it was already consumed above ----------
 IFS=$'\t' read -r status body <<< "$(post_with_status "$BASE/reap/$keyA/apply" "{\"token\":\"$token1\"}")"

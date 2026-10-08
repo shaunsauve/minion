@@ -124,7 +124,10 @@ PY
   )"
 assert "apply() without preview() is refused" "REFUSED" "$result"
 
-# --- 5. apply() after preview() passes the gate, but still never deletes ---
+# --- 5. apply() after preview() passes the gate and returns a result -------
+# E15.15 replaced the NotImplementedError this used to assert. The deletion itself is
+# proved against real git state in _shared/test-server-reap-apply.sh; here the claim is
+# only that a valid token reaches a result rather than an exception.
 result="$(HERE="$HERE" REPO="$ROOT/repoA" "$PY" - <<'PY'
 import os, sys
 sys.path.insert(0, os.environ["HERE"])
@@ -132,15 +135,13 @@ import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
 try:
-    server_reap.apply(r, pv.token)
-    print("APPLIED — SHOULD NEVER HAPPEN IN E15.6")
-except NotImplementedError:
-    print("GATED-NOT-IMPLEMENTED")
+    res = server_reap.apply(r, pv.token)
+    print("APPLIED" if isinstance(res, server_reap.ApplyResult) else f"WRONG TYPE: {type(res)}")
 except Exception as e:
-    print(f"WRONG EXCEPTION: {type(e).__name__}")
+    print(f"WRONG EXCEPTION: {type(e).__name__}: {e}")
 PY
   )"
-assert "apply() with a valid token passes the gate, raises NotImplementedError" "GATED-NOT-IMPLEMENTED" "$result"
+assert "apply() with a valid token passes the gate and returns an ApplyResult" "APPLIED" "$result"
 
 # --- 6. a token is scoped to the repo it was issued for --------------------
 result="$(HERE="$HERE" REPOA="$ROOT/repoA" REPOB="$ROOT/repoB" "$PY" - <<'PY'
@@ -164,10 +165,7 @@ sys.path.insert(0, os.environ["HERE"])
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
-try:
-    server_reap.apply(r, pv.token)
-except NotImplementedError:
-    pass
+server_reap.apply(r, pv.token)
 try:
     server_reap.apply(r, pv.token)
     print("NOT REFUSED")
@@ -186,20 +184,31 @@ if [[ "${1:-}" == "--mutations" ]]; then
   cp "$HERE/server_reap.py" "$mutant_dir/server_reap.py"
   # Remove the refusal: apply() now treats a bogus token as if preview() had issued it,
   # by substituting a fabricated repo binding instead of raising PreviewNotFound.
-  python3 - "$mutant_dir/server_reap.py" <<'PY'
+  python3 - "$mutant_dir/server_reap.py" "$HERE/worktree-reap.sh" <<'PY'
 import sys
-p = sys.argv[1]
+p, real_script = sys.argv[1], sys.argv[2]
 src = open(p).read()
+# The mutant lives in a scratch dir, so its _SHARED_DIR-relative path to worktree-reap.sh
+# does not resolve — and apply() now runs that script. Point the copy at the real one:
+# the mutation under test is the removed token guard, not where the script lives, and a
+# mutant that dies on a missing file demonstrates nothing.
+path_needle = '_WORKTREE_REAP = _SHARED_DIR / "worktree-reap.sh"'
+assert path_needle in src, "script-path line changed shape — mutation setup is stale"
+src = src.replace(path_needle, f'_WORKTREE_REAP = Path({real_script!r})')
 needle = (
     "        try:\n"
-    "            issued_repo = _tokens.pop(token)\n"
+    "            issued_repo, issued_raw = _tokens.pop(token)\n"
     "        except KeyError:\n"
     "            raise PreviewNotFound(\n"
     "                f\"no preview issued token {token!r} (or it was already used)\"\n"
     "            ) from None\n"
 )
+# A bogus token is silently treated as valid. The fabricated binding also supplies a raw
+# that matches the repo's current state, so the mutant fails at the TOKEN gate rather than
+# being caught downstream by the staleness gate — a mutation that trips a different net
+# proves that net, not the one it removed.
 mutated = (
-    "        issued_repo = _tokens.pop(token, repo)\n"  # bogus token silently treated as valid
+    "        issued_repo, issued_raw = _tokens.pop(token, (repo, raw(repo)))\n"
 )
 assert needle in src, "mutation point not found — server_reap.py changed shape"
 open(p, "w").write(src.replace(needle, mutated))
@@ -213,8 +222,10 @@ try:
     print("NOT REFUSED")
 except server_reap.PreviewNotFound:
     print("REFUSED")
-except NotImplementedError:
-    print("NOT REFUSED")
+except Exception:
+    # Any OTHER exception means a different net caught it, which does not demonstrate
+    # the removed one. Reported as its own string so it cannot be read as a pass.
+    print("CAUGHT BY A DIFFERENT NET")
 PY
   )"
   assert "MUTANT (guard removed): apply() without preview() wrongly passes" "NOT REFUSED" "$mutant_result"

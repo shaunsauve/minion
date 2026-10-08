@@ -276,7 +276,7 @@ The detail shows the same five fields in full, plus the raw preview behind a dis
 Actions:
 
 - Refresh preview. Live. Replaces the rows and the token.
-- Apply. Unavailable. The label reads "The server checks the token and then refuses to delete." The control does not send the token.
+- Apply. Unavailable. The label reads "The server can apply; this page does not send it yet — the confirmation step is undecided." The control does not send the token. **The server-side apply exists as of E15.15** — `POST /reap/<repo>/apply` deletes exactly what its preview named, refuses a preview the repo has moved under, and cannot touch a quarantine row. What is undecided is the page's affordance: this is the library's only deleting verb, and whether a single click is enough, or it needs a confirm step or a typed confirmation, is a product decision rather than wiring. Until that is answered the control stays drawn and inert, and the label says which of the two is missing.
 
 The token is kept only so a later apply can send the one this preview issued. It is not shown as a thing to copy.
 

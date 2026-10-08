@@ -5,8 +5,10 @@
 // over a route that exists, plus the two refusals the prose requires to be VISIBLE rather
 // than designed away:
 //
-//   - Apply is drawn, and says it is unavailable until E15.15. Hiding it would make the
-//     worktree screen look finished.
+//   - Apply is drawn, and says it is unavailable. Hiding it would make the worktree screen
+//     look finished. As of E15.15 the SERVER can apply; the page still does not send it,
+//     pending a decision on what confirmation a one-click delete needs — so the label names
+//     that, rather than a server refusal that no longer happens.
 //   - A quarantine row has no delete. Not a disabled delete — no delete, because the row
 //     is waiting on a judgement nobody has made and a greyed button invites the judgement
 //     to be made by clicking.
@@ -223,7 +225,13 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
   actions.appendChild(button('refresh', () => void state.loadReap()))
   // Apply is a DOMAIN action, so it is on the domain — not hidden until a row happens to
   // be selected, which made a control the prose lists look absent.
-  actions.appendChild(unavailableButton('apply', 'The server checks the token and then refuses to delete. — E15.15'))
+  // The SERVER can apply as of E15.15 — `POST /reap/<repo>/apply` deletes behind a one-time
+  // token and a staleness gate. The PAGE still does not send it, and that is a deliberate
+  // stop rather than missing wiring: putting the library's only deleting verb behind a
+  // single click is a safety-affordance decision (confirm step? typed confirmation? none?)
+  // that docs/DESIGN.md § Worktrees currently answers "unavailable", and the label must not
+  // claim a refusal that no longer happens.
+  actions.appendChild(unavailableButton('apply', 'The server can apply; this page does not send it yet — the confirmation step is undecided.'))
   body.appendChild(actions)
 
   // § Worktrees asks for the reaper's own output to be available, not merely parsed. The
