@@ -129,6 +129,13 @@ export const DOMAINS: Domain[] = [
     label: 'Schedule',
     requires: 'E15.18',
     missing: 'the server does not store or fire schedules yet (E15.18), and a fire also needs the send route',
+    // Keyed by the WORKING TREE path, same reason as Apocrypha and Worktrees: the
+    // definition lives IN the project (docs/DESIGN.md § Schedule), not under the
+    // registry key. The panel owns the call; this keeps the detail region.
+    read: {
+      request: (p) => (p ? { method: 'GET', url: `/schedule/${encodeURIComponent(p.path)}` } : null),
+      rows: () => [],
+    },
   },
   {
     id: 'connectors',

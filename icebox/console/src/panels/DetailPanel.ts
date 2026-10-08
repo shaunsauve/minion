@@ -1,6 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import type { ConsoleState } from '../state.js'
-import { renderApocryphaDetail, renderConnectorsDetail, renderServersDetail, renderWorktreesDetail } from './access.js'
+import { renderApocryphaDetail, renderConnectorsDetail, renderScheduleDetail, renderServersDetail, renderWorktreesDetail } from './access.js'
 import { renderBoardDetail } from './board.js'
 import { renderSessionsDetail } from './sessions.js'
 
@@ -53,6 +53,10 @@ export class DetailPanel implements PanelInstance {
     }
     if (this.state.domainId === 'connectors') {
       renderConnectorsDetail(this.state, this.element)
+      return
+    }
+    if (this.state.domainId === 'schedule') {
+      renderScheduleDetail(this.state, this.element)
       return
     }
     if (selected === null) {

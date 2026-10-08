@@ -699,3 +699,121 @@ export function renderConnectorsDetail(state: ConsoleState, root: HTMLElement): 
   form.appendChild(button('replace', () => void state.replaceConnector(c.id)))
   root.appendChild(form)
 }
+
+// --- schedule ----------------------------------------------------------------
+
+function selectInput(name: string, value: string, options: Array<{ value: string; label: string }>, onInput: (v: string) => void): HTMLElement {
+  const select = document.createElement('select')
+  select.className = 'ic-input'
+  select.name = name
+  const blank = document.createElement('option')
+  blank.value = ''
+  blank.textContent = '(none)'
+  select.appendChild(blank)
+  for (const o of options) {
+    const opt = document.createElement('option')
+    opt.value = o.value
+    opt.textContent = o.label
+    if (o.value === value) opt.selected = true
+    select.appendChild(opt)
+  }
+  select.value = value
+  select.addEventListener('change', () => onInput(select.value))
+  return select
+}
+
+export function renderScheduleBody(state: ConsoleState, body: HTMLElement): void {
+  if (state.schedulesRefusal !== null) {
+    body.appendChild(el('p', 'ic-empty', state.schedulesRefusal.detail))
+    return
+  }
+  if (state.schedules.length === 0) {
+    body.appendChild(el('p', 'ic-empty', 'no schedule is saved for this project'))
+  } else {
+    const list = el('div', 'ic-rows')
+    const selected = state.selection.get()
+    for (const s of state.schedules) {
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'ic-row ic-schedule'
+      row.dataset.schedule = s.id
+      const isSelected = selected?.kind === 'schedule' && selected.id === s.id
+      if (isSelected) row.setAttribute('aria-current', 'true')
+      row.append(
+        el('span', 'ic-row-mark', isSelected ? '>' : ''),
+        el('span', 'ic-id', s.tmux),
+        el('span', 'ic-row-meta', s.time),
+        el('span', 'ic-row-meta', s.payload.kind),
+        el('span', 'ic-schedule-result', s.last_result),
+      )
+      row.addEventListener('click', () => {
+        state.selection.set({ kind: 'schedule', id: s.id })
+        state.changed()
+      })
+      list.appendChild(row)
+    }
+    body.appendChild(list)
+  }
+
+  const nearby = refusalNear(state, 'schedule')
+  if (nearby !== null) body.appendChild(nearby)
+
+  const form = el('div', 'ic-form')
+  form.setAttribute('data-form', 'schedule-create')
+  form.appendChild(el('div', 'ic-pane-head', 'save a schedule'))
+  form.appendChild(textInput('tmux', state.scheduleDraft.tmux, 'tmux name', (v) => {
+    state.scheduleDraft = { ...state.scheduleDraft, tmux: v }
+    state.changed()
+  }))
+  form.appendChild(textInput('time', state.scheduleDraft.time, 'time', (v) => {
+    state.scheduleDraft = { ...state.scheduleDraft, time: v }
+    state.changed()
+  }))
+  form.appendChild(selectInput('kind', state.scheduleDraft.kind,
+    [{ value: 'prompt', label: 'prompt' }, { value: 'keys', label: 'keys' }], (v) => {
+      state.scheduleDraft = { ...state.scheduleDraft, kind: v as 'prompt' | 'keys' }
+      state.changed()
+    }))
+  form.appendChild(textInput('text', state.scheduleDraft.text, 'prompt text, or keys', (v) => {
+    state.scheduleDraft = { ...state.scheduleDraft, text: v }
+    state.changed()
+  }))
+  form.appendChild(textInput('agent', state.scheduleDraft.agent, 'agent to launch if absent', (v) => {
+    state.scheduleDraft = { ...state.scheduleDraft, agent: v }
+    state.changed()
+  }))
+  // Keys name no login (docs/DESIGN.md § Schedule) — the field still renders so switching
+  // kind back to prompt does not lose what was typed, but it is visibly a prompt-only
+  // field by sitting beside the kind selector that gates whether it is honoured.
+  form.appendChild(selectInput('login_id', state.scheduleDraft.loginId,
+    state.connectors.map((c) => ({ value: c.id, label: `${c.platform}/${c.label}` })), (v) => {
+      state.scheduleDraft = { ...state.scheduleDraft, loginId: v }
+      state.changed()
+    }))
+  form.appendChild(button('save', () => void state.createSchedule()))
+  body.appendChild(form)
+}
+
+export function renderScheduleDetail(state: ConsoleState, root: HTMLElement): void {
+  const selected = state.selection.get()
+  const s = selected?.kind === 'schedule'
+    ? state.schedules.find((x) => x.id === selected.id) ?? null
+    : null
+  if (s === null) {
+    root.appendChild(el('p', 'ic-empty', 'no schedule is selected'))
+    return
+  }
+  root.appendChild(el('h4', undefined, s.tmux))
+  root.appendChild(field('time', s.time))
+  root.appendChild(field('payload', s.payload.kind))
+  root.appendChild(field('text', s.payload.text))
+  root.appendChild(field('agent', s.agent ?? '(none — this tmux must already exist)'))
+  root.appendChild(field('login', s.login_id ?? '(none)'))
+  root.appendChild(field('last result', s.last_result))
+
+  const actions = el('div', 'ic-form')
+  actions.setAttribute('data-form', 'schedule-actions')
+  actions.appendChild(button('fire now', () => void state.fireSchedule(s.id)))
+  actions.appendChild(button('delete', () => void state.deleteSchedule(s.id)))
+  root.appendChild(actions)
+}

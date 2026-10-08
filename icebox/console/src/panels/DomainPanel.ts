@@ -1,6 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import { showsSetup, type ConsoleState } from '../state.js'
-import { renderApocryphaBody, renderConnectorsBody, renderDecisionsBody, renderServersBody, renderUsageBody, renderWorktreesBody } from './access.js'
+import { renderApocryphaBody, renderConnectorsBody, renderDecisionsBody, renderScheduleBody, renderServersBody, renderUsageBody, renderWorktreesBody } from './access.js'
 import { renderHomeBody } from './home.js'
 import { renderBoardBody, renderBoardHead } from './board.js'
 import { renderSessionsBody } from './sessions.js'
@@ -60,6 +60,8 @@ export class DomainPanel implements PanelInstance {
       ? `${this.state.serversProjectFilter === null ? this.state.daemons.length : this.state.daemons.filter((d) => d.source === `project:${this.state.serversProjectFilter}`).length}`
       : this.domain.id === 'connectors' && capability === 'live'
       ? `${this.state.connectors.length}`
+      : this.domain.id === 'schedule' && capability === 'live' && !showsSetup(this.domain.id, this.state)
+      ? `${this.state.schedules.length}`
       : showsSetup(this.domain.id, this.state)
       ? 'setup'
       : capability === 'live'
@@ -108,6 +110,7 @@ export class DomainPanel implements PanelInstance {
       if (this.domain.id === 'laya') { renderDecisionsBody(this.state, body); return }
       if (this.domain.id === 'usage') { renderUsageBody(this.state, body); return }
       if (this.domain.id === 'connectors') { renderConnectorsBody(this.state, body); return }
+      if (this.domain.id === 'schedule') { renderScheduleBody(this.state, body); return }
       if (this.domain.id === 'servers') {
         if (this.state.serversProjectFilter !== null) {
           const note = document.createElement('div')

@@ -355,7 +355,9 @@ def peer_from_unix_socket(conn: socket.socket) -> Peer:
 
 
 def peer_from_current_process() -> Peer:
-    """This process as the sender, for a send originating inside the server itself."""
+    """This process as the sender, for a send originating inside the server itself —
+    an operator's own /inject request, delivered synchronously within the request that
+    asked for it."""
     pid = os.getpid()
     uid = os.getuid()
     return Peer(
@@ -366,6 +368,32 @@ def peer_from_current_process() -> Peer:
         argv0=_process_argv0(pid),
         host=socket.gethostname(),
         via="current_process",
+        token=_DERIVATION_TOKEN,
+    )
+
+
+def peer_from_scheduled_fire() -> Peer:
+    """This process as the sender, same as `peer_from_current_process()` in every
+    kernel-derived field (pid, uid, start_time, argv0, host) — it is still this server
+    process typing. Only `via` differs, and that is the whole point: E15.18's own text
+    (docs/EPICS.md) names the gap this closes — "every row reads `via current_process`
+    with the console server's own pid, because the console IS the only sender. That is
+    the correct answer for one sender and it stops being correct the moment a fire sends
+    on nobody's behalf." Once a schedule's fire ALSO calls send_text() in-process, an
+    operator's direct inject and an unattended fire become indistinguishable rows unless
+    something here says which this was. This does not weaken attribution — the sender is
+    exactly as true as `peer_from_current_process()`'s, verified the identical way by
+    `_verify_peer()` below — it only names which internal caller asked for the send."""
+    pid = os.getpid()
+    uid = os.getuid()
+    return Peer(
+        pid=pid,
+        uid=uid,
+        user=_user_of_uid(uid),
+        start_time=_process_start_time(pid),
+        argv0=_process_argv0(pid),
+        host=socket.gethostname(),
+        via="scheduled_fire",
         token=_DERIVATION_TOKEN,
     )
 

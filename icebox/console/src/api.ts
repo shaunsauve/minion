@@ -241,6 +241,21 @@ export interface ConfigBody {
  *  fields entirely, rather than typing them `string | undefined` and inviting a reader
  *  to wonder whether an absent value in one response means something different from an
  *  absent one in another. */
+export interface SchedulePayload {
+  kind: 'prompt' | 'keys'
+  text: string
+}
+
+export interface Schedule {
+  id: string
+  tmux: string
+  time: string
+  payload: SchedulePayload
+  agent: string | null
+  login_id: string | null
+  last_result: 'never' | 'fired' | 'started' | 'connector expired'
+}
+
 export interface Connector {
   id: string
   platform: string
@@ -321,6 +336,19 @@ export const api = {
     call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/rename`, { new: next }),
   terminateSeat: (name: string) =>
     call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/terminate`, {}),
+
+  schedules: (repo: string) => call<{ schedules: Schedule[] }>('GET', `/schedule/${encodeURIComponent(repo)}`),
+  scheduleCreate: (repo: string, tmux: string, time: string, payload: SchedulePayload, agent?: string, loginId?: string) =>
+    call<Schedule>('POST', `/schedule/${encodeURIComponent(repo)}`,
+      { tmux, time, payload, agent, login_id: loginId }),
+  scheduleUpdate: (repo: string, id: string, tmux: string, time: string, payload: SchedulePayload, agent?: string, loginId?: string) =>
+    call<Schedule>('POST', `/schedule/${encodeURIComponent(repo)}/${encodeURIComponent(id)}`,
+      { tmux, time, payload, agent, login_id: loginId }),
+  scheduleDelete: (repo: string, id: string) =>
+    call<{ deleted: string }>('DELETE', `/schedule/${encodeURIComponent(repo)}/${encodeURIComponent(id)}`),
+  scheduleFire: (repo: string, id: string) =>
+    call<{ result: string; row_id: string | null; sender: Record<string, unknown> | null }>(
+      'POST', `/schedule/${encodeURIComponent(repo)}/${encodeURIComponent(id)}/fire`, {}),
 
   connectors: () => call<{ connectors: Connector[] }>('GET', '/connectors'),
   connectorDetail: (id: string) => call<Connector>('GET', `/connectors/${encodeURIComponent(id)}`),

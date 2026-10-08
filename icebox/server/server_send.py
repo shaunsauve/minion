@@ -296,6 +296,12 @@ def _deliver_literal(session: str, text: str) -> None:
         raise RuntimeError(f"tmux send-keys Enter failed: {proc.stderr.strip() or '(no stderr)'}")
 
 
+_ORIGINS = {
+    "console": SL.peer_from_current_process,
+    "scheduled_fire": SL.peer_from_scheduled_fire,
+}
+
+
 def _send(
     session: str,
     managed_roots: Iterable[StrPath],
@@ -307,9 +313,16 @@ def _send(
     dry_run: bool,
     debounce_s: float,
     timeout_s: float,
+    origin: str = "console",
 ) -> SendResult:
     seat = resolve_target(session, managed_roots)          # rail A, before anything else
-    peer = SL.peer_from_current_process()                  # condition 2: kernel-derived
+    # `origin` selects WHICH kernel-derived constructor runs, never a Peer a caller built
+    # itself -- the two conditions (durable identity, ledger row first) hold identically
+    # either way. See server_sendlog.py's peer_from_scheduled_fire() for why this exists.
+    try:
+        peer = _ORIGINS[origin]()                          # condition 2: kernel-derived
+    except KeyError:
+        raise ValueError(f"origin must be one of {sorted(_ORIGINS)}, got {origin!r}") from None
     row = SL.append(seat, peer, kind=kind, content=content,
                     image_path=image_path, repo=repo)      # condition 2: row FIRST, fsynced
 
@@ -361,17 +374,23 @@ def send_text(
     dry_run: bool = True,
     debounce_s: float = DEFAULT_DEBOUNCE_S,
     timeout_s: float = DEFAULT_BOUNDARY_TIMEOUT_S,
+    origin: str = "console",
 ) -> SendResult:
     """Send `text` to `session` at its next turn boundary, recording it first.
 
     `dry_run` DEFAULTS TO TRUE. Every path but the keystroke runs, and the row settles
     `refused: dry run`. The default is deliberate: the boundary predicate is a heuristic over
     a REPL this library does not control (`boundary_state`), and the cost of being wrong is
-    an instruction a live agent may act on. A caller asking for delivery says so explicitly."""
+    an instruction a live agent may act on. A caller asking for delivery says so explicitly.
+
+    `origin` names WHY this call happened, not who is sending — it is still this server
+    process either way. "console" (default) is an operator's own /inject. "scheduled_fire"
+    is E15.18's scheduler, so the ledger can tell an unattended fire apart from a direct
+    ask — see server_sendlog.peer_from_scheduled_fire()."""
     if not text:
         raise TargetRefused("refusing to send empty text")
     return _send(session, managed_roots, SL.KIND_TEXT, text, None, text,
-                 repo, dry_run, debounce_s, timeout_s)
+                 repo, dry_run, debounce_s, timeout_s, origin=origin)
 
 
 def send_image(

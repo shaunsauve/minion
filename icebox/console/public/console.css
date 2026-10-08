@@ -639,6 +639,11 @@ a.ic-button { text-decoration: none; display: inline-block; }
 .ic-row[data-state="expired"] .ic-connector-state { color: var(--status-refused); }
 .ic-row[data-state="unknown"] .ic-connector-state { color: var(--text-muted); }
 
+/* --- schedule --------------------------------------------------------------- */
+
+.ic-schedule { grid-template-columns: 1ch 12rem 10rem 6rem 1fr; display: grid; gap: var(--space-2); align-items: baseline; }
+.ic-schedule-result { font-family: var(--mono); font-size: var(--font-meta); }
+
 /* --- home ---------------------------------------------------------------- */
 
 .ic-home-strip { margin-bottom: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-default); }

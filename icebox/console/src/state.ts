@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type ReapPreview, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type ReapPreview, type Schedule, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -106,6 +106,12 @@ export class ConsoleState {
   /** The replace form's draft, keyed by connector id so switching the selected row does
    *  not carry one row's half-typed secret onto another's. */
   connectorReplaceDraft: Record<string, string> = {}
+
+  schedules: Schedule[] = []
+  schedulesRefusal: Refusal | null = null
+  /** The create form's own draft. Cleared on a successful create. */
+  scheduleDraft: { tmux: string; time: string; kind: 'prompt' | 'keys'; text: string; agent: string; loginId: string } =
+    { tmux: '', time: '', kind: 'prompt', text: '', agent: '', loginId: '' }
   /** Set once, by ConsoleShell, to the thing that actually swaps the visible panel. State
    *  alone can change `domainId` and reload rows, but it has no access to the layout
    *  engine — only the shell does. A caller OTHER than the nav itself (Home's count
@@ -298,6 +304,19 @@ export class ConsoleState {
       this.selection.set(null)
       if (this.capability(d) === 'live' && !showsSetup(d.id, this)) await this.loadSessions()
       else this.changed()
+      return
+    }
+    if (d.id === 'schedule') {
+      this.rows = []
+      this.selection.set(null)
+      if (this.capability(d) === 'live' && !showsSetup(d.id, this)) {
+        await this.loadSchedules()
+        // The login field is a CHOICE from the registry (docs/DESIGN.md § Schedule), so
+        // the form needs the list even though Connectors is a different domain.
+        await this.loadConnectors()
+      } else {
+        this.changed()
+      }
       return
     }
     this.rows = []
@@ -569,6 +588,66 @@ export class ConsoleState {
 
   /** Replace keeps the SAME row — same id, same platform and label, a fresh secret. The
    *  operator reaches for this once a login shows `expired`, not to make a second row. */
+  async loadSchedules(): Promise<void> {
+    const p = this.project()
+    if (p === null) { this.schedules = []; this.changed(); return }
+    const answer = await api.schedules(p.path)
+    if (answer.ok) { this.schedules = answer.value.schedules ?? []; this.schedulesRefusal = null }
+    else { this.schedules = []; this.schedulesRefusal = answer; this.note(answer) }
+    this.changed()
+  }
+
+  async createSchedule(): Promise<void> {
+    const p = this.project()
+    if (p === null) {
+      this.status = { text: 'no project is selected, so there is nowhere to save this schedule', kind: 'refused' }
+      this.changed()
+      return
+    }
+    const d = this.scheduleDraft
+    const payload = { kind: d.kind, text: d.text }
+    const answer = await api.scheduleCreate(p.path, d.tmux, d.time, payload, d.agent || undefined, d.loginId || undefined)
+    if (answer.ok) {
+      this.scheduleDraft = { tmux: '', time: '', kind: 'prompt', text: '', agent: '', loginId: '' }
+      this.status = { text: `saved schedule for ${answer.value.tmux}`, kind: 'plain' }
+      await this.loadSchedules()
+      this.selection.set({ kind: 'schedule', id: answer.value.id })
+    } else {
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  async deleteSchedule(id: string): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    const answer = await api.scheduleDelete(p.path, id)
+    if (answer.ok) {
+      this.status = { text: 'schedule deleted', kind: 'plain' }
+      this.selection.set(null)
+      await this.loadSchedules()
+    } else {
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  /** Fire NOW, not at the stored time — the operator's own "run it" action, same row this
+   *  reads `last_result` from afterward, so the page shows the result it just caused rather
+   *  than one left over from whenever the schedule last actually fired on its own. */
+  async fireSchedule(id: string): Promise<void> {
+    const p = this.project()
+    if (p === null) return
+    const answer = await api.scheduleFire(p.path, id)
+    if (answer.ok) {
+      this.status = { text: `fire: ${answer.value.result}`, kind: answer.value.result === 'connector expired' ? 'refused' : 'plain' }
+      await this.loadSchedules()
+    } else {
+      this.note(answer)
+    }
+    this.changed()
+  }
+
   async replaceConnector(id: string): Promise<void> {
     const secret = this.connectorReplaceDraft[id] ?? ''
     const answer = await api.connectorReplace(id, secret)
