@@ -4,7 +4,7 @@
 #
 # WHY THIS EXISTS. Every console capture until now photographed a server with `scanRoots: []`,
 # `managed: []` and no registered projects, because that is what this machine's own server has.
-# Three consequences, all measured 2026-10-07 while E15.25 was being judged:
+# Three consequences, each of which showed up while E15.25 was being judged:
 #   - five domains sit in docs/DESIGN.md § Shell's setup region, so three of them were never
 #     captured at all and the L0 judge correctly refused to score them;
 #   - no list anywhere had a row, so the card row, the selection mark and the populated detail
