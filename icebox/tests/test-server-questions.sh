@@ -88,8 +88,9 @@ assert "the options are reap/SKILL.md's own three" \
 reaper_reason="$("$HERE/worktree-reap.sh" "$ROOT/repoQ" --porcelain \
   | awk -F'\t' '$3=="wip/quarantine/needs-a-human" {print $5}')"
 because="$(sed -n 's/^BECAUSE:the reaper flagged it: //p' <<<"$result")"
-assert "the reaper actually produced a reason for that branch (else the check is vacuous)" \
-  "True" "$([[ -n "$reaper_reason" ]] && echo True || echo False)"
+[[ -n "$reaper_reason" ]] || {
+  echo "  ABORT  the reaper produced no reason for that branch — the comparison below is vacuous" >&2
+  exit 1; }
 assert "'because' quotes the reaper's own reason verbatim" "$reaper_reason" "$because"
 
 # =============================================================================
@@ -132,8 +133,8 @@ names = sorted(s.name for s in server_sessions.inventory([os.environ["MANAGED"]]
 print(",".join(names))
 PY
 )"
-assert "the inventory did see the healthy seat (else the zero is vacuous)" \
-  "$SEAT_CLEAN" "$seen"
+[[ "$seen" == "$SEAT_CLEAN" ]] || {
+  echo "  ABORT  inventory did not see the healthy seat — the zero above is vacuous" >&2; exit 1; }
 
 # =============================================================================
 # 4. A seat idle past the threshold raises exactly one question, with the live

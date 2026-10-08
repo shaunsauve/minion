@@ -139,8 +139,11 @@ spent_worktree  repoW worktree-with-checkout
 unlanded_branch repoW keep-me-w
 
 wt_before="$(worktrees repoW)"
-assert "the fixture actually has a second worktree (else § 1b is vacuous)" \
-  "2" "$(echo "$wt_before" | wc -l | tr -d ' ')"
+# Precondition, not a product claim: an abort rather than a counted check. A fixture that
+# failed to build is a broken suite, and reporting it alongside product failures both inflates
+# the test population and buries the real signal.
+[[ "$(echo "$wt_before" | wc -l | tr -d ' ')" == "2" ]] || {
+  echo "  ABORT  repoW has no second worktree — § 1b would be vacuous" >&2; exit 1; }
 result="$(HERE="$HERE" REPO="$ROOT/repoW" "$PY" - <<'PY'
 import os, sys
 sys.path.insert(0, os.environ["HERE"])
@@ -269,8 +272,9 @@ except Exception as e:
 print("APPROVED:" + ",".join(approved))
 PY
 )"
-assert "the preview had called the clean checkout reapable (else § 2b is vacuous)" \
-  "worktree-goes-dirty" "$(sed -n 's/^APPROVED://p' <<<"$result")"
+[[ "$(sed -n 's/^APPROVED://p' <<<"$result")" == "worktree-goes-dirty" ]] || {
+  echo "  ABORT  the preview did not call the clean checkout reapable — § 2b would be vacuous" >&2
+  exit 1; }
 assert "a worktree that went dirty between preview and apply is refused" \
   "REFUSED" "$(grep -c '^REFUSED$' <<<"$result" | tr -d ' ' | sed 's/^1$/REFUSED/')"
 assert "the dirty-worktree refusal deleted no branch" "$br_before_e" "$(branches repoE)"

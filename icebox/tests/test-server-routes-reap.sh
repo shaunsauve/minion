@@ -12,7 +12,10 @@
 # server's --porcelain preview path, through fixture repos built fresh under $TMPDIR and
 # torn down on exit. apply() either refuses (bogus token, wrong repo, reused token, a preview
 # the repo has moved under) or DELETES — E15.15 carries the deletion that E15.6 deliberately
-# stopped short of, and § 4 below asserts the 200 path against git rather than the response.
+# stopped short of. § 4 asserts the HTTP SHAPE of that: the status, the error code, the body's
+# own fields. It deliberately does not re-prove the behaviour against git — that is
+# test-server-reap-apply.sh's job, and proving it in both places grows the test population
+# without adding coverage.
 #
 # EMPTY IS A REFUSAL HERE TOO (run-suites.sh's own rule): if the server fails to start,
 # this suite reports FAILED and exits nonzero rather than skipping quietly.
@@ -174,22 +177,27 @@ assert "POST .../apply with no token in body: error=bad_request" "bad_request" "
 preview1="$(curl -s -X POST "$BASE/reap/$keyA/preview")"
 token1="$(echo "$preview1" | jget '["token"]')"
 approved1="$(echo "$preview1" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(",".join(sorted(r["branch"] for r in d["rows"] if r["verdict"]=="reapable")))')"
-# Refuse to report green on an empty set: with nothing reapable the three assertions below
-# compare "" to "" and prove nothing. The fixture must carry a reapable branch for this
-# section to mean anything, so its absence is a failure of the suite, not a quiet pass.
-assert "the fixture actually has something reapable (else § 4 is vacuous)" \
-  "True" "$([[ -n "$approved1" ]] && echo True || echo False)"
 IFS=$'\t' read -r status body <<< "$(post_with_status "$BASE/reap/$keyA/apply" "{\"token\":\"$token1\"}")"
 assert "POST .../apply with a token from preview(): 200" "200" "$status"
 reaped1="$(echo "$body" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(",".join(sorted(r["branch"] for r in d["reaped"])))')"
 assert "POST .../apply reaped exactly what the preview listed as reapable" "$approved1" "$reaped1"
 assert "POST .../apply reports no unexpected deletions" \
   "" "$(echo "$body" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(",".join(sorted(r["branch"] for r in d["unexpected"])))')"
-# git is asked directly — the response above is the server's claim about itself.
-for b in ${approved1//,/ }; do
-  assert "git agrees $b is gone" "gone" \
-    "$(git -C "$ROOT/repoA" rev-parse --verify --quiet "$b" >/dev/null 2>&1 && echo present || echo gone)"
-done
+# Deliberately NOT re-asserted here: that git agrees the branches are gone, that the drifted
+# branch survived the refusal, and that the refusal names what moved. All three are proved
+# against real git state in _shared/test-server-reap-apply.sh, which is where the behaviour
+# lives. This file's own header says it — "here the claim is the HTTP shape" — and the first
+# draft asserted them anyway, which is how one behaviour ends up with two suites and the test
+# population grows without any coverage being added. The shape assertions above are this
+# file's whole job.
+#
+# The one thing worth keeping from that impulse: a non-vacuity floor, so a green here cannot
+# mean "there was nothing to delete". It is an abort rather than a check — a fixture
+# precondition is not a product claim and should not be counted as one.
+if [[ -z "$approved1" ]]; then
+  echo "  ABORT  fixture carries nothing reapable, so § 4 would pass vacuously" >&2
+  exit 1
+fi
 
 # -- 4a. a preview the repo has moved under is refused, not reconciled -------------
 preview_stale="$(curl -s -X POST "$BASE/reap/$keyA/preview")"
@@ -202,10 +210,6 @@ IFS=$'\t' read -r status body <<< "$(post_with_status "$BASE/reap/$keyA/apply" "
 assert "POST .../apply after the repo moved: 409" "409" "$status"
 assert "POST .../apply after the repo moved: error=stale_preview" \
   "stale_preview" "$(echo "$body" | jget '["error"]')"
-assert "the stale refusal names the branch that appeared" "True" \
-  "$([[ "$(echo "$body" | jget '["detail"]')" == *drifted-after-preview* ]] && echo True || echo False)"
-assert "the drifted branch still exists — the refusal deleted nothing" "present" \
-  "$(git -C "$ROOT/repoA" rev-parse --verify --quiet drifted-after-preview >/dev/null 2>&1 && echo present || echo gone)"
 
 # -- 4b. the same token cannot be replayed — it was already consumed above ----------
 IFS=$'\t' read -r status body <<< "$(post_with_status "$BASE/reap/$keyA/apply" "{\"token\":\"$token1\"}")"
