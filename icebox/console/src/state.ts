@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type ReapPreview, type Schedule, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type LayaBehavior, type LayaConfig, type LayaState, type ReapPreview, type Schedule, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -87,9 +87,9 @@ export class ConsoleState {
   apocryphaOpen: { projectPath: string; path: string; content: string; draft: string; digest: string; dirty: boolean; conflict: boolean } | null = null
   reap: ReapPreview | null = null
   reapRefusal: Refusal | null = null
-  decisions: Record<string, unknown>[] = []
-  decisionsRefusal: Refusal | null = null
   decisionTypes: DecisionType[] = []
+  laya: LayaState | null = null
+  layaRefusal: Refusal | null = null
   usage: UsageBody | null = null
   usageRefusal: Refusal | null = null
   daemons: Record<string, any>[] = []
@@ -131,10 +131,6 @@ export class ConsoleState {
    *  exist. Undefined means "not read yet", not zero — the card says "reading…" rather
    *  than claiming a count it has not asked for. */
   homeWorktrees: Record<string, ReapPreview> = {}
-  /** The decision form's draft, kept across a refusal. A page that clears the fields when
-   *  the server declines makes the operator retype work the server never took — the
-   *  opposite of what the apocrypha editor does two screens away. */
-  decisionDraft = { type: '', options: '', chosen: '', decided_by: '' }
   /** The last refusal, held BESIDE the control that caused it. The status line is a
    *  thousand pixels from the button on a tall screen, and § Apocrypha asks for the
    *  server's sentence in the detail. */
@@ -275,13 +271,19 @@ export class ConsoleState {
       else this.changed()
       return
     }
-    if (d.id === 'apocrypha' || d.id === 'worktrees' || d.id === 'laya') {
+    if (d.id === 'apocrypha' || d.id === 'worktrees') {
       this.rows = []
       this.selection.set(null)
       if (this.capability(d) !== 'live' || showsSetup(d.id, this)) { this.changed(); return }
       if (d.id === 'apocrypha') await this.loadApocryphaAll()
       if (d.id === 'worktrees') await this.loadReap()
-      if (d.id === 'laya') await this.loadDecisions()
+      return
+    }
+    if (d.id === 'laya') {
+      this.rows = []
+      this.selection.set(null)
+      if (this.capability(d) === 'live') await this.loadLaya()
+      else this.changed()
       return
     }
     if (d.id === 'home') {
@@ -661,27 +663,28 @@ export class ConsoleState {
     this.changed()
   }
 
-  async loadDecisions(): Promise<void> {
-    const answer = await api.decisions()
-    if (answer.ok) { this.decisions = answer.value.decisions ?? []; this.decisionsRefusal = null }
-    else { this.decisions = []; this.decisionsRefusal = answer; this.note(answer) }
+  /** docs/DESIGN.md § Laya: three regions, no list. `decisionTypes` is read alongside —
+   *  not because Laya owns the decision log, but because Behavior's "which decision types
+   *  propose covers" is a set of checkboxes over those same type names. */
+  async loadLaya(): Promise<void> {
+    const answer = await api.laya()
+    if (answer.ok) { this.laya = answer.value; this.layaRefusal = null }
+    else { this.laya = null; this.layaRefusal = answer; this.note(answer) }
     const types = await api.decisionTypes()
     if (types.ok) this.decisionTypes = types.value.types ?? []
     this.changed()
   }
 
-  async recordDecision(body: { type: string; options: string[]; chosen: string; decided_by: string }): Promise<void> {
-    const answer = await api.recordDecision(body)
-    await this.loadDecisions()
+  async saveLaya(configPatch?: Partial<LayaConfig>, behaviorPatch?: Partial<LayaBehavior>): Promise<void> {
+    if (this.laya === null) return
+    const answer = await api.layaSave(this.laya.digest, configPatch, behaviorPatch)
     if (answer.ok) {
-      this.status = { text: `recorded a ${body.type} decision`, kind: 'plain' }
+      this.laya = answer.value
+      this.status = { text: behaviorPatch !== undefined ? 'laya behavior saved' : 'laya config saved', kind: 'plain' }
       this.lastRefusal = null
-      this.decisionDraft = { type: '', options: '', chosen: '', decided_by: '' }
     } else {
       this.note(answer)
-      // Beside the form AND in the status line. The draft is untouched: the server
-      // refused the write, so there is nothing to clear.
-      this.lastRefusal = { where: 'decision', text: answer.detail }
+      this.lastRefusal = { where: 'laya', text: answer.detail }
     }
     this.changed()
   }

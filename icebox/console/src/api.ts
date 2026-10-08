@@ -241,6 +241,38 @@ export interface ConfigBody {
  *  fields entirely, rather than typing them `string | undefined` and inviting a reader
  *  to wonder whether an absent value in one response means something different from an
  *  absent one in another. */
+export interface LayaConfig {
+  daemon_id: string | null
+  endpoint: string | null
+  corpus_path: string | null
+  option_ceiling: number
+  min_confidence: number
+}
+
+export interface LayaBehavior {
+  mode: 'off' | 'propose'
+  types: string[]
+}
+
+export interface LayaConsultation {
+  at: string
+  type: string
+  option_count: number
+  confidence: number
+  suggested: string
+  decided_by: string
+}
+
+export interface LayaState {
+  config: LayaConfig
+  behavior: LayaBehavior
+  digest: string
+  corpus_count: number
+  corpus_target: number
+  held_out: Record<string, number>
+  last_consultation: LayaConsultation | null
+}
+
 export interface SchedulePayload {
   kind: 'prompt' | 'keys'
   text: string
@@ -302,9 +334,13 @@ export const api = {
   daemonStart: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/start`, {}),
   daemonStop: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/stop`, {}),
   daemonRestart: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/restart`, {}),
-  decisions: () => call<{ decisions: Record<string, unknown>[] }>('GET', '/decisions'),
   decisionTypes: () => call<{ types: DecisionType[] }>('GET', '/decision-types'),
-  recordDecision: (body: unknown) => call<Record<string, unknown>>('POST', '/decisions', body),
+  laya: () => call<LayaState>('GET', '/laya'),
+  /** One combined save for both regions, same posture as § Laya: "the same digest-gated
+   *  write as the other server config." Either patch may be omitted — a behavior-only
+   *  save does not have to restate the config fields it is not changing. */
+  layaSave: (digest: string, configPatch?: Partial<LayaConfig>, behaviorPatch?: Partial<LayaBehavior>) =>
+    call<LayaState>('POST', '/laya', { digest, config: configPatch, behavior: behaviorPatch }),
 
   board: (key: string, view: string) =>
     call<BoardBody>('GET', `/projects/${encodeURIComponent(key)}/board?view=${encodeURIComponent(view)}`),

@@ -59,6 +59,7 @@ See also:
 from pathlib import Path
 
 import server_decisionlog as dl
+import server_laya
 import server_registry as sr
 from server_config import ApiError
 
@@ -191,6 +192,13 @@ def create_decision(req):
             confidence=laya_raw["confidence"],
             suggested=laya_raw["suggested"],
         )
+    else:
+        # E15.22: no caller-supplied suggestion -- ask laya's own panel whether its
+        # current behavior (off/propose, which types are ticked, the option ceiling)
+        # says to attach one. None of this reads a laya field to DECIDE anything (GUARD
+        # 2 below still runs); it only decides whether a suggestion rides along at all.
+        # `options` is validated as a non-empty list of strings above this point.
+        laya_suggestion = server_laya.maybe_consult(req.runtime_dir, type_name, options)
 
     # GUARD 2: laya never decides. LayaMayNotDecide is server_decisionlog.py's own
     # refusal when decided_by names laya -- mapped here to a structured 400, not a 500.

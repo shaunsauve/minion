@@ -227,10 +227,13 @@ else
   POP_COUNT=$(wc -l <<<"$POPULATION" | tr -d ' ')
   echo "    population ($POP_COUNT files, every file the server loads): $(tr '\n' ' ' <<<"$POPULATION")"
 
-  # Two declared carriers, named rather than inferred: server_decisionlog.py implements
+  # Four declared carriers, named rather than inferred: server_decisionlog.py implements
   # laya_suggestion, server_routes/decisions.py (this part's own route module) exposes it
-  # over HTTP. Both are SUPPOSED to mention laya; every other file in the population is not.
-  CARRIERS="server_decisionlog.py server_routes/decisions.py"
+  # over HTTP. server_laya.py (E15.22) is laya's control panel — config, behavior, and the
+  # maybe_consult() stub that decides whether to attach a suggestion — and
+  # server_routes/laya.py is its HTTP exposure. All four are SUPPOSED to mention laya;
+  # every other file in the population is not.
+  CARRIERS="server_decisionlog.py server_routes/decisions.py server_laya.py server_routes/laya.py"
   CHECK_SET=$(comm -23 <(printf '%s\n' "$POPULATION") <(printf '%s\n' $CARRIERS | sort))
   CHECK_COUNT=$(wc -l <<<"$CHECK_SET" | tr -d ' ')
 

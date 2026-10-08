@@ -282,11 +282,13 @@ else
   POP_COUNT=$(wc -l <<<"$POPULATION" | tr -d ' ')
   echo "    population ($POP_COUNT files, every file the server loads): $(tr '\n' ' ' <<<"$POPULATION")"
 
-  # The two declared carriers: server_decisionlog.py implements laya_suggestion, and its HTTP
-  # route server_routes/decisions.py exposes it. Both are SUPPOSED to mention laya — named
+  # The four declared carriers: server_decisionlog.py implements laya_suggestion, its HTTP
+  # route server_routes/decisions.py exposes it, server_laya.py (E15.22) is laya's control
+  # panel and its maybe_consult() stub, and server_routes/laya.py is that panel's HTTP
+  # exposure. All four are SUPPOSED to mention laya — named
   # explicitly here, not inferred from grep's own result, so excluding them is an auditable
   # decision rather than a side effect of the check.
-  CARRIERS="server_decisionlog.py server_routes/decisions.py"
+  CARRIERS="server_decisionlog.py server_routes/decisions.py server_laya.py server_routes/laya.py"
   CHECK_SET=$(comm -23 <(printf '%s\n' "$POPULATION") <(printf '%s\n' $CARRIERS | sort))
   CHECK_COUNT=$(wc -l <<<"$CHECK_SET" | tr -d ' ')
 

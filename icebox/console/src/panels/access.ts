@@ -67,6 +67,22 @@ function field(label: string, value: string): HTMLElement {
   return wrap
 }
 
+/** A control this page will NEVER enable, regardless of config or behavior — docs/DESIGN.md
+ *  § Laya: "decide is shown locked. Terminate, reap, and delete stay locked." Distinct from
+ *  `unavailableButton`: that one names a MISSING route; this one names a route this page
+ *  refuses to use on principle, which is why the state word is `locked`, not `unavailable`. */
+function lockedButton(label: string, reason: string): HTMLElement {
+  const wrap = el('span', 'ic-unavailable-control')
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'ic-button'
+  b.dataset.capability = 'locked'
+  b.disabled = true
+  b.textContent = label
+  wrap.append(b, el('span', 'ic-state', 'locked'), el('span', 'ic-field-label', reason))
+  return wrap
+}
+
 // --- apocrypha -------------------------------------------------------------
 
 export function renderApocryphaBody(state: ConsoleState, body: HTMLElement): void {
@@ -260,82 +276,103 @@ export function renderWorktreesDetail(state: ConsoleState, root: HTMLElement): v
 
 // --- decisions -------------------------------------------------------------
 
-export function renderDecisionsBody(state: ConsoleState, body: HTMLElement): void {
-  if (state.decisionsRefusal !== null) {
-    body.appendChild(el('p', 'ic-empty', state.decisionsRefusal.detail))
-  } else if (state.decisions.length === 0) {
-    body.appendChild(el('p', 'ic-empty', 'no decision has been recorded'))
-  } else {
-    const list = el('div', 'ic-rows')
-    for (const d of state.decisions) {
-      const row = el('div', 'ic-row')
-      row.dataset.decision = String(d.id ?? '')
-      row.append(
-        el('span', 'ic-id', String(d.id ?? '')),
-        el('span', 'ic-row-rest', `${String(d.type ?? '')} — chosen ${String(d.chosen ?? '')} by ${String(d.decided_by ?? '')}`),
-      )
-      list.appendChild(row)
-    }
-    body.appendChild(list)
+/** docs/DESIGN.md § Laya: three hug regions, top to bottom — activity, config, behavior —
+ *  and explicitly NO list and no detail region. `T-CONSOLE-LAYA-REGIONS` (docs/TODO.md) is
+ *  the defect this replaces: the generic list body claimed Laya was live while showing a
+ *  shape its own section does not have. */
+export function renderLayaBody(state: ConsoleState, body: HTMLElement): void {
+  if (state.layaRefusal !== null) {
+    body.appendChild(el('p', 'ic-empty', state.layaRefusal.detail))
+    return
+  }
+  const laya = state.laya
+  if (laya === null) {
+    body.appendChild(el('p', 'ic-empty', 'reading'))
+    return
   }
 
-  // The refusal this part exists to show. A decision whose decider is laya is refused by
-  // the SERVER, with its own sentence — so the form offers the field rather than
-  // withholding it, exactly as the inject target is editable on the Sessions screen.
-  const form = el('div', 'ic-form')
-  form.setAttribute('data-form', 'decision')
-  form.appendChild(el('div', 'ic-pane-head', 'record a decision'))
-  const draft = state.decisionDraft
-  const type = document.createElement('input')
-  type.type = 'text'
-  type.className = 'ic-input'
-  type.name = 'type'
-  type.placeholder = 'type'
-  type.value = draft.type
-  type.addEventListener('input', () => { draft.type = type.value })
-  const options = document.createElement('input')
-  options.type = 'text'
-  options.className = 'ic-input'
-  options.name = 'options'
-  options.placeholder = 'options, comma separated'
-  options.value = draft.options
-  options.addEventListener('input', () => { draft.options = options.value })
-  const chosen = document.createElement('input')
-  chosen.type = 'text'
-  chosen.className = 'ic-input'
-  chosen.name = 'chosen'
-  chosen.placeholder = 'chosen'
-  chosen.value = draft.chosen
-  chosen.addEventListener('input', () => { draft.chosen = chosen.value })
-  const by = document.createElement('input')
-  by.type = 'text'
-  by.className = 'ic-input'
-  by.name = 'decided_by'
-  by.placeholder = 'decided by'
-  by.value = draft.decided_by
-  by.addEventListener('input', () => { draft.decided_by = by.value })
-  form.append(type, options, chosen, by)
-  form.appendChild(button('record', () => void state.recordDecision({
-    type: type.value,
-    options: options.value.split(',').map((o) => o.trim()).filter((o) => o.length > 0),
-    chosen: chosen.value,
-    decided_by: by.value,
+  // --- activity ---------------------------------------------------------------
+  const activity = el('div', 'ic-form')
+  activity.setAttribute('data-form', 'laya-activity')
+  activity.appendChild(el('div', 'ic-pane-head', 'activity'))
+  const configured = laya.config.daemon_id !== null || laya.config.endpoint !== null
+  activity.appendChild(field('state', configured ? 'idle' : 'not configured'))
+  const lc = laya.last_consultation
+  activity.appendChild(field('last consultation', lc === null
+    ? 'none yet'
+    : `${lc.at} — ${lc.type}, option count ${lc.option_count}, confidence ${lc.confidence}, suggested ${lc.suggested}, decided by ${lc.decided_by}`))
+  activity.appendChild(field('corpus', `${laya.corpus_count} / ~${laya.corpus_target}`))
+  activity.appendChild(field('held-out', Object.entries(laya.held_out).map(([k, v]) => `${k} ${v}`).join(' · ')))
+  body.appendChild(activity)
+
+  // --- config -------------------------------------------------------------
+  const configForm = el('div', 'ic-form')
+  configForm.setAttribute('data-form', 'laya-config')
+  configForm.appendChild(el('div', 'ic-pane-head', 'config'))
+  const daemonId = textInput('daemon_id', laya.config.daemon_id ?? '', 'daemon id or localhost endpoint', (v) => {
+    if (state.laya !== null) state.laya = { ...state.laya, config: { ...state.laya.config, daemon_id: v || null } }
+    state.changed()
+  })
+  const corpusPath = textInput('corpus_path', laya.config.corpus_path ?? '', 'corpus path', (v) => {
+    if (state.laya !== null) state.laya = { ...state.laya, config: { ...state.laya.config, corpus_path: v || null } }
+    state.changed()
+  })
+  const ceiling = textInput('option_ceiling', String(laya.config.option_ceiling), 'option-count ceiling', (v) => {
+    if (state.laya !== null) state.laya = { ...state.laya, config: { ...state.laya.config, option_ceiling: Number(v) || 0 } }
+    state.changed()
+  })
+  const minConfidence = textInput('min_confidence', String(laya.config.min_confidence), 'minimum confidence to surface', (v) => {
+    if (state.laya !== null) state.laya = { ...state.laya, config: { ...state.laya.config, min_confidence: Number(v) || 0 } }
+    state.changed()
+  })
+  configForm.append(daemonId, corpusPath, ceiling, minConfidence)
+  configForm.appendChild(button('save config', () => void state.saveLaya({
+    daemon_id: laya.config.daemon_id, endpoint: laya.config.endpoint, corpus_path: laya.config.corpus_path,
+    option_ceiling: laya.config.option_ceiling, min_confidence: laya.config.min_confidence,
   })))
-  const nearby = refusalNear(state, 'decision')
-  if (nearby !== null) form.appendChild(nearby)
-  body.appendChild(form)
+  const nearby = refusalNear(state, 'laya')
+  if (nearby !== null) configForm.appendChild(nearby)
+  body.appendChild(configForm)
 
-  if (state.decisionTypes.length > 0) {
-    const types = el('div', 'ic-form')
-    types.setAttribute('data-form', 'decision-types')
-    types.appendChild(el('div', 'ic-pane-head', 'known decision types'))
-    for (const t of state.decisionTypes) {
-      // Each type's NAME, and the option-count pair § E15.10 calls the proof value — the
-      // ceiling it declares against the largest set the log has actually carried.
-      types.appendChild(field(t.name, `declared max ${t.declared_max_options} · logged max ${t.logged_max_options}`))
-    }
-    body.appendChild(types)
+  // --- behavior -------------------------------------------------------------
+  const behaviorForm = el('div', 'ic-form')
+  behaviorForm.setAttribute('data-form', 'laya-behavior')
+  behaviorForm.appendChild(el('div', 'ic-pane-head', 'behavior'))
+  behaviorForm.appendChild(selectInput('mode', laya.behavior.mode,
+    [{ value: 'off', label: 'off' }, { value: 'propose', label: 'propose' }], (v) => {
+      if (state.laya !== null) state.laya = { ...state.laya, behavior: { ...state.laya.behavior, mode: v as 'off' | 'propose' } }
+      state.changed()
+    }))
+  for (const t of state.decisionTypes) {
+    const row = el('label', 'ic-field')
+    const cb = document.createElement('input')
+    cb.type = 'checkbox'
+    cb.checked = laya.behavior.types.includes(t.name)
+    cb.addEventListener('change', () => {
+      if (state.laya === null) return
+      const types = cb.checked
+        ? [...state.laya.behavior.types, t.name]
+        : state.laya.behavior.types.filter((x) => x !== t.name)
+      state.laya = { ...state.laya, behavior: { ...state.laya.behavior, types } }
+      state.changed()
+    })
+    row.append(cb, el('span', 'ic-field-label', t.name))
+    behaviorForm.appendChild(row)
   }
+  behaviorForm.appendChild(button('save behavior', () => void state.saveLaya(undefined, {
+    mode: laya.behavior.mode, types: laya.behavior.types,
+  })))
+  body.appendChild(behaviorForm)
+
+  // Shown unconditionally, never gated on config or behavior — docs/DESIGN.md: "decide is
+  // shown locked. Terminate, reap, and delete stay locked."
+  const locked = el('div', 'ic-form')
+  locked.setAttribute('data-form', 'laya-locked')
+  locked.appendChild(lockedButton('decide', 'laya may propose and rank, never decide'))
+  locked.appendChild(lockedButton('terminate', 'a destructive verb never reads a laya answer'))
+  locked.appendChild(lockedButton('reap', 'a destructive verb never reads a laya answer'))
+  locked.appendChild(lockedButton('delete', 'a destructive verb never reads a laya answer'))
+  body.appendChild(locked)
 }
 
 // --- usage -----------------------------------------------------------------

@@ -138,7 +138,8 @@ html, body {
 }
 
 .ic-button[data-capability="unavailable"],
-.ic-button[data-capability="busy"] {
+.ic-button[data-capability="busy"],
+.ic-button[data-capability="locked"] {
   color: var(--interactive-disabled);
   cursor: default;
 }
