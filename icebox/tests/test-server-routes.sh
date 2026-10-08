@@ -104,8 +104,40 @@ PID1="$(echo "$health" | jget '["pid"]')"
 # so the reported set includes E15.19 once that module has loaded. config.py and
 # projects.py share the part name E15.1, and /health reports the set, not the files.
 parts="$(echo "$health" | "$PY" -c "import json,sys; print(sorted(json.load(sys.stdin)['parts']))")"
-assert "GET /health: parts lists all fourteen loaded parts, not just E15.1" \
-  "['E15.1', 'E15.10', 'E15.16', 'E15.18', 'E15.19', 'E15.2', 'E15.20', 'E15.22', 'E15.24', 'E15.25', 'E15.26', 'E15.4', 'E15.6', 'E15.7']" "$parts"
+# The expectation is DERIVED from the route modules on disk, not restated as a literal.
+# A literal here went stale twice on 2026-10-08 alone, each time a part landed — and a list
+# that must be hand-edited to stay true tests the editor's memory, not the server.
+#
+# This is not tautological: the two sides come from different paths. The server's `parts` is
+# what its loader actually IMPORTED and registered at runtime; this side reads every
+# `server_routes/*.py` PART declaration straight off disk with the AST. A module that exists
+# and did not load shows up as a difference — which is exactly the E15.13 defect (six verified
+# modules unreachable through the server they were parts of) that the old literal could not
+# have caught, because a hand-written list is updated from the same belief that the module is
+# wired up.
+#
+# Not oversold: the loader refuses to START on a module that fails its PART/ROUTES/ERRORS
+# contract, so the commonest "on disk, not loaded" case aborts the server rather than reaching
+# this assertion. What this still catches that the literal did not is a module whose PART
+# changed, one added without the suite being told, and any future path where a module is
+# skipped rather than refused.
+declared_parts="$("$PY" - "$HERE/server_routes" <<'PY'
+import ast, pathlib, sys
+parts = set()
+for p in sorted(pathlib.Path(sys.argv[1]).glob("*.py")):
+    tree = ast.parse(p.read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "PART" for t in node.targets
+        ) and isinstance(node.value, ast.Constant):
+            parts.add(node.value.value)
+print(sorted(parts))
+PY
+)"
+assert "GET /health: parts is every part declared by a route module on disk, not just E15.1" \
+  "$declared_parts" "$parts"
+assert "and that set is more than one part (the original claim this replaced)" \
+  "True" "$("$PY" -c "import sys; print(len(eval(sys.argv[1])) > 1)" "$parts")"
 
 # =============================================================================
 # /config + PATCH /config (digest gate)
