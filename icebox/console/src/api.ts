@@ -236,6 +236,20 @@ export interface ConfigBody {
   digest: string
 }
 
+/** A row the server never sends `secret` or `browser_profile` on — see
+ *  `_shared/server_connectors.py`'s `_public()`. The type says so by omitting both
+ *  fields entirely, rather than typing them `string | undefined` and inviting a reader
+ *  to wonder whether an absent value in one response means something different from an
+ *  absent one in another. */
+export interface Connector {
+  id: string
+  platform: string
+  label: string
+  state: 'ready' | 'expired' | 'unknown'
+  last_accepted: string
+  recent_uses: Array<{ by: string; at: string }>
+}
+
 export const api = {
   health: () => call<Health>('GET', '/health'),
   config: () => call<ConfigBody>('GET', '/config'),
@@ -253,7 +267,7 @@ export const api = {
   sessions: () => call<{ sessions: Session[] }>('GET', '/sessions'),
 
   apocryphaList: (repo: string) =>
-    call<{ files: string[] }>('GET', `/apocrypha/${encodeURIComponent(repo)}/files`),
+    call<{ files: string[]; apocrypha_key: string | null }>('GET', `/apocrypha/${encodeURIComponent(repo)}/files`),
   apocryphaRead: (repo: string, rel: string) =>
     call<{ content: string; digest: string }>('GET', `/apocrypha/${encodeURIComponent(repo)}/files/${encodeURIComponent(rel)}`),
   /** Digest-gated. A stale digest comes back as the server's refusal and the page does
@@ -307,4 +321,11 @@ export const api = {
     call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/rename`, { new: next }),
   terminateSeat: (name: string) =>
     call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/terminate`, {}),
+
+  connectors: () => call<{ connectors: Connector[] }>('GET', '/connectors'),
+  connectorDetail: (id: string) => call<Connector>('GET', `/connectors/${encodeURIComponent(id)}`),
+  connectorEstablish: (platform: string, label: string, secret: string, browserProfile?: string) =>
+    call<Connector>('POST', '/connectors', { platform, label, secret, browser_profile: browserProfile }),
+  connectorReplace: (id: string, secret: string, browserProfile?: string) =>
+    call<Connector>('POST', `/connectors/${encodeURIComponent(id)}/replace`, { secret, browser_profile: browserProfile }),
 }

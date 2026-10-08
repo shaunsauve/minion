@@ -631,6 +631,14 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 .ic-row[data-state="stopped"] .ic-daemon-state { color: var(--text-muted); }
 a.ic-button { text-decoration: none; display: inline-block; }
 
+/* --- connectors ----------------------------------------------------------- */
+
+.ic-connector { grid-template-columns: 1ch 12rem 10rem 1fr; display: grid; gap: var(--space-2); align-items: baseline; }
+.ic-connector-state { font-family: var(--mono); font-size: var(--font-meta); }
+.ic-row[data-state="ready"] .ic-connector-state { color: var(--status-live); }
+.ic-row[data-state="expired"] .ic-connector-state { color: var(--status-refused); }
+.ic-row[data-state="unknown"] .ic-connector-state { color: var(--text-muted); }
+
 /* --- home ---------------------------------------------------------------- */
 
 .ic-home-strip { margin-bottom: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-default); }
@@ -659,3 +667,8 @@ a.ic-button { text-decoration: none; display: inline-block; }
 .ic-home-unreachable { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-default); color: var(--text-muted); }
 
 .ic-home-filter-note { display: flex; gap: var(--space-3); align-items: baseline; margin-bottom: var(--space-3); color: var(--text-muted); font-size: var(--font-meta); }
+
+/* --- apocrypha, grouped by project ---------------------------------------- */
+
+.ic-apocrypha-group { margin-bottom: var(--space-4); }
+.ic-apocrypha-group:last-child { margin-bottom: 0; }

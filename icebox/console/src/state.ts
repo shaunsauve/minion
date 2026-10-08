@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type BoardBody, type ConfigBody, type DecisionType, type ReapPreview, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type ReapPreview, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -72,16 +72,19 @@ export class ConsoleState {
   /** The last inject's own answer — the immediate outcome, which is a different claim
    *  from the recorded row below and is kept separate from it. */
   lastInject: InjectResult | null = null
-  /** E15.28's three readers. */
-  apocryphaFiles: string[] = []
-  /** The first heading in each private file, which § Apocrypha puts on the row beside the
-   *  name. Read per file rather than guessed from the filename: two notes called notes.md
-   *  in different projects are told apart by what is inside them. */
-  apocryphaHeadings: Record<string, string> = {}
+  /** § Apocrypha: "The list is grouped by project." One entry per REGISTERED project —
+   *  including an unreachable one, unlike Home's cards — cached until the next rescan.
+   *  `hasKey` is what lets the page say "this project has no apocrypha key" rather than
+   *  showing an empty list indistinguishable from a project that has a key and zero
+   *  files; see `loadApocryphaAll` for why unreachable is exactly that case. */
+  apocryphaGroups: Record<string, { path: string; name: string; hasKey: boolean; files: Array<{ name: string; heading: string }> }> = {}
   apocryphaRefusal: Refusal | null = null
   /** `conflict` is its own state, not a flavour of dirty — § Components names three and a
-   *  refused save renders identically to an unsaved edit without it. */
-  apocryphaOpen: { path: string; content: string; draft: string; digest: string; dirty: boolean; conflict: boolean } | null = null
+   *  refused save renders identically to an unsaved edit without it. The open file carries
+   *  its OWN project path, independent of whichever project is selected elsewhere on the
+   *  page — the list spans every project at once, so the open file does not move if the
+   *  operator switches the project selector. */
+  apocryphaOpen: { projectPath: string; path: string; content: string; draft: string; digest: string; dirty: boolean; conflict: boolean } | null = null
   reap: ReapPreview | null = null
   reapRefusal: Refusal | null = null
   decisions: Record<string, unknown>[] = []
@@ -93,6 +96,16 @@ export class ConsoleState {
   daemonsRefusal: Refusal | null = null
   daemonPortRange: number[] | null = null
   daemonLog = ''
+  connectors: Connector[] = []
+  connectorsRefusal: Refusal | null = null
+  /** The establish form's own draft — a platform/label/secret the operator is typing,
+   *  not yet sent. Cleared on a successful establish; kept on a refusal, same as
+   *  apocrypha's draft, so a rejected secret is not retyped from scratch. */
+  connectorDraft: { platform: string; label: string; secret: string; browserProfile: string } =
+    { platform: '', label: '', secret: '', browserProfile: '' }
+  /** The replace form's draft, keyed by connector id so switching the selected row does
+   *  not carry one row's half-typed secret onto another's. */
+  connectorReplaceDraft: Record<string, string> = {}
   /** Set once, by ConsoleShell, to the thing that actually swaps the visible panel. State
    *  alone can change `domainId` and reload rows, but it has no access to the layout
    *  engine — only the shell does. A caller OTHER than the nav itself (Home's count
@@ -249,11 +262,18 @@ export class ConsoleState {
       else this.changed()
       return
     }
+    if (d.id === 'connectors') {
+      this.rows = []
+      this.selection.set(null)
+      if (this.capability(d) === 'live') await this.loadConnectors()
+      else this.changed()
+      return
+    }
     if (d.id === 'apocrypha' || d.id === 'worktrees' || d.id === 'laya') {
       this.rows = []
       this.selection.set(null)
       if (this.capability(d) !== 'live' || showsSetup(d.id, this)) { this.changed(); return }
-      if (d.id === 'apocrypha') await this.loadApocrypha()
+      if (d.id === 'apocrypha') await this.loadApocryphaAll()
       if (d.id === 'worktrees') await this.loadReap()
       if (d.id === 'laya') await this.loadDecisions()
       return
@@ -373,33 +393,55 @@ export class ConsoleState {
     this.changed()
   }
 
-  async loadApocrypha(): Promise<void> {
-    const p = this.project()
-    this.apocryphaOpen = null
-    if (p === null) { this.apocryphaFiles = []; this.changed(); return }
+  /** One list of files per reachable project — the group § Apocrypha asks for — cached
+   *  until the next rescan. A project with no key is recorded with `hasKey: false` and no
+   *  file read is attempted against it, because `apocrypha_dir_for` falls back to TMPDIR
+   *  for a repo with no key and listing that is not "this project's" knowledge. */
+  /** One project's group, (re)loaded unconditionally — the per-file loop that follows a
+   *  save calls this directly rather than going through the "only if missing" cache rule
+   *  `loadApocryphaAll` uses, or a save that invalidated its own cache entry would leave
+   *  that project's list simply gone until some OTHER trigger happened to repopulate it. */
+  private async loadApocryphaGroup(p: Project): Promise<void> {
     const answer = await api.apocryphaList(p.path)
-    if (answer.ok) { this.apocryphaFiles = answer.value.files ?? []; this.apocryphaRefusal = null }
-    else { this.apocryphaFiles = []; this.apocryphaRefusal = answer; this.note(answer) }
+    if (!answer.ok) {
+      this.apocryphaRefusal = answer
+      this.changed()
+      return
+    }
+    const hasKey = answer.value.apocrypha_key !== null
+    const files: Array<{ name: string; heading: string }> = []
+    this.apocryphaGroups[p.key] = { path: p.path, name: p.name, hasKey, files }
     this.changed()
-    // The headings arrive after the list, so the rows render immediately and fill in. The
-    // list route carries filenames only, by that module's own design — content is an
-    // explicit ask, one file at a time.
-    this.apocryphaHeadings = {}
-    for (const f of this.apocryphaFiles) {
+    if (!hasKey) return
+    for (const f of answer.value.files ?? []) {
       const one = await api.apocryphaRead(p.path, f)
-      if (!one.ok) continue
-      const heading = one.value.content.split('\n').find((l) => l.trim().length > 0) ?? ''
-      this.apocryphaHeadings[f] = heading.replace(/^#+\s*/, '').trim()
+      const heading = one.ok
+        ? (one.value.content.split('\n').find((l) => l.trim().length > 0) ?? '').replace(/^#+\s*/, '').trim()
+        : ''
+      files.push({ name: f, heading })
       this.changed()
     }
   }
 
-  async openApocrypha(rel: string): Promise<void> {
-    const p = this.project()
-    if (p === null) return
-    const answer = await api.apocryphaRead(p.path, rel)
+  /** EVERY registered project, reachable or not — unlike Home, which only cards a
+   *  reachable one. `reachable()` and `apocrypha_repo_key()` resolve from the SAME git
+   *  call (both run `git rev-parse --git-common-dir` and fail together), so a project
+   *  whose git broke after it was registered is simultaneously "unreachable" and "has no
+   *  apocrypha key" — the one state § Apocrypha's own sentence is for. Excluding
+   *  unreachable projects here would make that sentence unreachable too. */
+  async loadApocryphaAll(): Promise<void> {
+    this.apocryphaOpen = null
+    for (const p of this.projects) {
+      if (this.apocryphaGroups[p.key] !== undefined) continue
+      await this.loadApocryphaGroup(p)
+    }
+  }
+
+  async openApocrypha(projectPath: string, rel: string): Promise<void> {
+    const answer = await api.apocryphaRead(projectPath, rel)
     if (answer.ok) {
       this.apocryphaOpen = {
+        projectPath,
         path: rel,
         content: answer.value.content,
         draft: answer.value.content,
@@ -415,16 +457,24 @@ export class ConsoleState {
   }
 
   async saveApocrypha(): Promise<void> {
-    const p = this.project()
     const open = this.apocryphaOpen
-    if (p === null || open === null) return
-    const answer = await api.apocryphaWrite(p.path, open.path, open.draft, open.digest)
+    if (open === null) return
+    const answer = await api.apocryphaWrite(open.projectPath, open.path, open.draft, open.digest)
     if (answer.ok) {
       // The new digest replaces the old one, so a second save from the same editor is
       // gated on what the first one produced rather than on a digest that is now stale.
       this.apocryphaOpen = { ...open, content: open.draft, digest: answer.value.digest, dirty: false, conflict: false }
       this.status = { text: `saved ${open.path}`, kind: 'plain' }
       this.lastRefusal = null
+      // The group's own heading list may now be stale (a save can change the first
+      // line), so this project's group is RE-READ now, not merely dropped — a dropped
+      // entry with nothing to repopulate it left every other file in this project
+      // invisible until some unrelated trigger happened to reload the whole cache.
+      const owner = this.projects.find((p) => p.path === open.projectPath)
+      if (owner !== undefined) {
+        delete this.apocryphaGroups[owner.key]
+        await this.loadApocryphaGroup(owner)
+      }
     } else {
       // NOT merged, and the draft is kept. § Interactions: the operator's unsent text is
       // theirs; a merge nobody asked for is a write nobody authored. The state becomes
@@ -488,6 +538,47 @@ export class ConsoleState {
     const answer = await api.usage()
     if (answer.ok) { this.usage = answer.value; this.usageRefusal = null }
     else { this.usage = null; this.usageRefusal = answer; this.note(answer) }
+    this.changed()
+  }
+
+  async loadConnectors(): Promise<void> {
+    const answer = await api.connectors()
+    if (answer.ok) { this.connectors = answer.value.connectors ?? []; this.connectorsRefusal = null }
+    else { this.connectors = []; this.connectorsRefusal = answer; this.note(answer) }
+    this.changed()
+  }
+
+  /** Establish is a NEW row, always — never an update to one already selected. §
+   *  Connectors: "Two Facebook accounts are two rows." A successful establish clears the
+   *  draft (there is nothing left unsent) and selects the row it just created, so the
+   *  operator lands on what they just made rather than wherever the list happened to put
+   *  it. */
+  async establishConnector(): Promise<void> {
+    const { platform, label, secret, browserProfile } = this.connectorDraft
+    const answer = await api.connectorEstablish(platform, label, secret, browserProfile || undefined)
+    if (answer.ok) {
+      this.connectorDraft = { platform: '', label: '', secret: '', browserProfile: '' }
+      this.status = { text: `established ${answer.value.platform}/${answer.value.label}`, kind: 'plain' }
+      await this.loadConnectors()
+      this.selection.set({ kind: 'connectors', id: answer.value.id })
+    } else {
+      this.note(answer)
+    }
+    this.changed()
+  }
+
+  /** Replace keeps the SAME row — same id, same platform and label, a fresh secret. The
+   *  operator reaches for this once a login shows `expired`, not to make a second row. */
+  async replaceConnector(id: string): Promise<void> {
+    const secret = this.connectorReplaceDraft[id] ?? ''
+    const answer = await api.connectorReplace(id, secret)
+    if (answer.ok) {
+      delete this.connectorReplaceDraft[id]
+      this.status = { text: `replaced the login for ${answer.value.platform}/${answer.value.label}`, kind: 'plain' }
+      await this.loadConnectors()
+    } else {
+      this.note(answer)
+    }
     this.changed()
   }
 
@@ -727,6 +818,7 @@ export class ConsoleState {
       // A rescan can change which repos exist; a cached worktree count from before it is
       // a count of the wrong state.
       this.homeWorktrees = {}
+      this.apocryphaGroups = {}
       await this.loadProjects()
     } else {
       this.note(answer)

@@ -48,9 +48,15 @@ await page.waitForTimeout(500)
 
 // ---- 1. apocrypha: open a file, read it, save a change --------------------------
 await open('apocrypha')
+// The list now spans every reachable project (E15.21), and each project's headings are
+// read one file at a time after its own listing — wait for BOTH fixture files by name
+// rather than a fixed delay, since the number of reachable projects (and hence the
+// number of sequential reads ahead of this one) is not fixed either.
+await page.waitForSelector('.ic-row[data-file$="::notes.md"]')
+await page.waitForSelector('.ic-row[data-file$="::stale.md"]')
 record.apocryphaFiles = await page.locator('.ic-row[data-file]').allInnerTexts()
-record.headingShown = await page.locator('.ic-row[data-file="notes.md"] .ic-row-rest').innerText()
-await page.locator(`.ic-row[data-file="${file}"]`).click()
+record.headingShown = await page.locator('.ic-row[data-file$="::notes.md"] .ic-row-rest').innerText()
+await page.locator(`.ic-row[data-file$="::${file}"]`).click()
 await page.waitForTimeout(800)
 record.openedContent = await page.locator('.ic-detail textarea[name="content"]').inputValue()
 record.openedDigest = await page.locator('.ic-detail').innerText()
@@ -70,7 +76,7 @@ await page.screenshot({ path: join(out, '31-apocrypha-saved.png') })
 // refused rather than silently winning. Written through the SERVER so nothing in this
 // script needs to know where apocrypha lives on disk.
 // On a SECOND file, so the stale case cannot destroy the evidence for the save above.
-await page.locator(`.ic-row[data-file="${staleFile}"]`).click()
+await page.locator(`.ic-row[data-file$="::${staleFile}"]`).click()
 await page.waitForTimeout(800)
 await page.evaluate(async ([proj, rel]) => {
   const list = await (await fetch('/projects')).json()

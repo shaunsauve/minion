@@ -135,6 +135,10 @@ export const DOMAINS: Domain[] = [
     label: 'Connectors',
     requires: 'E15.20',
     missing: 'the login registry (E15.20) does not exist yet, so no authenticated session is held here',
+    // Global, like Servers: a connector is the server's own registry, not a per-project
+    // read, so it is not in SETUP_DOMAINS and needs no project selected. The panel owns
+    // the call; this declaration only keeps the detail region.
+    read: { request: () => ({ method: 'GET', url: '/connectors' }), rows: () => [] },
   },
   {
     id: 'laya',

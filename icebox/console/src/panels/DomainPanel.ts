@@ -1,6 +1,6 @@
 import type { PanelInstance } from '@tswb/core'
 import { showsSetup, type ConsoleState } from '../state.js'
-import { renderApocryphaBody, renderDecisionsBody, renderServersBody, renderUsageBody, renderWorktreesBody } from './access.js'
+import { renderApocryphaBody, renderConnectorsBody, renderDecisionsBody, renderServersBody, renderUsageBody, renderWorktreesBody } from './access.js'
 import { renderHomeBody } from './home.js'
 import { renderBoardBody, renderBoardHead } from './board.js'
 import { renderSessionsBody } from './sessions.js'
@@ -49,7 +49,7 @@ export class DomainPanel implements PanelInstance {
     counts.textContent = this.domain.id === 'sessions' && !showsSetup(this.domain.id, this.state) && capability === 'live'
       ? `${this.state.sessionsHere().length}`
       : this.domain.id === 'apocrypha' && capability === 'live'
-      ? `${this.state.apocryphaFiles.length}`
+      ? `${Object.values(this.state.apocryphaGroups).reduce((n, g) => n + g.files.length, 0)}`
       : this.domain.id === 'worktrees' && capability === 'live'
       ? `${this.state.reap?.rows.length ?? 0}`
       : this.domain.id === 'laya' && capability === 'live'
@@ -58,6 +58,8 @@ export class DomainPanel implements PanelInstance {
       ? `${this.state.usage?.platforms.length ?? 0} platform(s)`
       : this.domain.id === 'servers' && capability === 'live'
       ? `${this.state.serversProjectFilter === null ? this.state.daemons.length : this.state.daemons.filter((d) => d.source === `project:${this.state.serversProjectFilter}`).length}`
+      : this.domain.id === 'connectors' && capability === 'live'
+      ? `${this.state.connectors.length}`
       : showsSetup(this.domain.id, this.state)
       ? 'setup'
       : capability === 'live'
@@ -105,6 +107,7 @@ export class DomainPanel implements PanelInstance {
       if (this.domain.id === 'worktrees') { renderWorktreesBody(this.state, body); return }
       if (this.domain.id === 'laya') { renderDecisionsBody(this.state, body); return }
       if (this.domain.id === 'usage') { renderUsageBody(this.state, body); return }
+      if (this.domain.id === 'connectors') { renderConnectorsBody(this.state, body); return }
       if (this.domain.id === 'servers') {
         if (this.state.serversProjectFilter !== null) {
           const note = document.createElement('div')

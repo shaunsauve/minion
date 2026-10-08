@@ -45,8 +45,13 @@ ERRORS = frozenset({"bad_request", "not_found", "stale_apocrypha"})
 
 def list_apocrypha(req, repo):
     """GET /apocrypha/<repo>/files — filenames only (see module docstring);
-    structurally cannot carry file content."""
-    return 200, {"files": apo.list_private(repo)}
+    structurally cannot carry file content.
+
+    `apocrypha_key` is included so a CALLER can tell "no key" apart from "key exists,
+    zero files" — docs/DESIGN.md § Apocrypha: "A project with no `apocrypha_key` says
+    'this project has no apocrypha key'". Without this field the two states are the
+    same empty list, and E15.21's whole DONE clause is distinguishing them."""
+    return 200, {"files": apo.list_private(repo), "apocrypha_key": apo.apocrypha_repo_key(repo)}
 
 
 def read_apocrypha(req, repo, relpath):

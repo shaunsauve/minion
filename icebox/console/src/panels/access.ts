@@ -72,36 +72,54 @@ function field(label: string, value: string): HTMLElement {
 export function renderApocryphaBody(state: ConsoleState, body: HTMLElement): void {
   if (state.apocryphaRefusal !== null) {
     body.appendChild(el('p', 'ic-empty', state.apocryphaRefusal.detail))
+  }
+  const groups = Object.entries(state.apocryphaGroups)
+  if (groups.length === 0) {
+    body.appendChild(el('p', 'ic-empty', 'reading\u2026'))
     return
   }
-  if (state.apocryphaFiles.length === 0) {
-    body.appendChild(el('p', 'ic-empty', 'this project has no private material'))
-    return
-  }
-  const list = el('div', 'ic-rows')
   const selected = state.selection.get()
-  for (const f of state.apocryphaFiles) {
-    const row = document.createElement('button')
-    row.type = 'button'
-    row.className = 'ic-row'
-    row.dataset.file = f
-    const isSelected = selected?.kind === 'apocrypha' && selected.id === f
-    if (isSelected) row.setAttribute('aria-current', 'true')
-    row.append(
-      el('span', 'ic-row-mark', isSelected ? '>' : ''),
-      el('span', 'ic-id', f),
-      // § Apocrypha: a file's row shows its name AND the first heading in the file. The
-      // heading is what tells two notes apart when both are called notes.md.
-      el('span', 'ic-row-rest', state.apocryphaHeadings[f] ?? ''),
-    )
-    row.addEventListener('click', () => {
-      state.selection.set({ kind: 'apocrypha', id: f })
-      state.changed()
-      void state.openApocrypha(f)
-    })
-    list.appendChild(row)
+  for (const [projectKey, group] of groups) {
+    const section = el('div', 'ic-apocrypha-group')
+    section.appendChild(el('div', 'ic-pane-head', group.name))
+    if (!group.hasKey) {
+      // § Apocrypha's own sentence, verbatim — a project with no key is not an empty
+      // list, it is a different fact about the project.
+      section.appendChild(el('p', 'ic-empty', 'this project has no apocrypha key'))
+      body.appendChild(section)
+      continue
+    }
+    if (group.files.length === 0) {
+      section.appendChild(el('p', 'ic-empty', 'no private material'))
+      body.appendChild(section)
+      continue
+    }
+    const list = el('div', 'ic-rows')
+    for (const f of group.files) {
+      const id = `${projectKey}::${f.name}`
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'ic-row'
+      row.dataset.file = id
+      const isSelected = selected?.kind === 'apocrypha' && selected.id === id
+      if (isSelected) row.setAttribute('aria-current', 'true')
+      row.append(
+        el('span', 'ic-row-mark', isSelected ? '>' : ''),
+        el('span', 'ic-id', f.name),
+        // The heading comes from the file itself — "the page does not build a second
+        // index" (§ Apocrypha) — so an empty heading is shown as empty, never guessed.
+        el('span', 'ic-row-rest', f.heading),
+      )
+      row.addEventListener('click', () => {
+        state.selection.set({ kind: 'apocrypha', id })
+        state.changed()
+        void state.openApocrypha(group.path, f.name)
+      })
+      list.appendChild(row)
+    }
+    section.appendChild(list)
+    body.appendChild(section)
   }
-  body.appendChild(list)
 }
 
 /** The digest editor: body, the digest it was read at, save, and a reload that replaces
@@ -137,7 +155,7 @@ export function renderApocryphaDetail(state: ConsoleState, root: HTMLElement): v
   form.appendChild(button('save', () => void state.saveApocrypha()))
   // § Components names this one "load what is on disk" — the operator's escape from a
   // conflict, and the only correct one, because the page must not merge.
-  form.appendChild(button('load what is on disk', () => void state.openApocrypha(open.path)))
+  form.appendChild(button('load what is on disk', () => void state.openApocrypha(open.projectPath, open.path)))
   root.appendChild(form)
 }
 
@@ -576,4 +594,108 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   log.appendChild(pre)
   log.appendChild(button('refresh output', () => void state.loadDaemonLog(String(d.key))))
   root.appendChild(log)
+}
+
+// --- connectors --------------------------------------------------------------
+
+function textInput(name: string, value: string, placeholder: string, onInput: (v: string) => void): HTMLElement {
+  const input = document.createElement('input')
+  input.className = 'ic-input'
+  input.type = name === 'secret' ? 'password' : 'text'
+  input.name = name
+  input.placeholder = placeholder
+  input.value = value
+  input.addEventListener('input', () => onInput(input.value))
+  return input
+}
+
+export function renderConnectorsBody(state: ConsoleState, body: HTMLElement): void {
+  if (state.connectorsRefusal !== null) {
+    body.appendChild(el('p', 'ic-empty', state.connectorsRefusal.detail))
+    return
+  }
+  if (state.connectors.length === 0) {
+    body.appendChild(el('p', 'ic-empty', 'no connector is established'))
+  } else {
+    const list = el('div', 'ic-rows')
+    const selected = state.selection.get()
+    for (const c of state.connectors) {
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'ic-row ic-connector'
+      row.dataset.connector = c.id
+      row.dataset.state = c.state
+      const isSelected = selected?.kind === 'connectors' && selected.id === c.id
+      if (isSelected) row.setAttribute('aria-current', 'true')
+      row.append(
+        el('span', 'ic-row-mark', isSelected ? '>' : ''),
+        el('span', 'ic-id', c.label),
+        el('span', 'ic-row-meta', c.platform),
+        // The state as a WORD, same posture as the daemon row above it.
+        el('span', 'ic-connector-state', c.state),
+      )
+      row.addEventListener('click', () => {
+        state.selection.set({ kind: 'connectors', id: c.id })
+        state.changed()
+      })
+      list.appendChild(row)
+    }
+    body.appendChild(list)
+  }
+
+  const nearby = refusalNear(state, 'connectors')
+  if (nearby !== null) body.appendChild(nearby)
+
+  // Establish: always a NEW row. § Connectors — "Two Facebook accounts are two rows" —
+  // so this form has no id field and never updates one already on the list; replacing an
+  // existing login's secret is the detail panel's own form, beside the row it replaces.
+  const form = el('div', 'ic-form')
+  form.setAttribute('data-form', 'connector-establish')
+  form.appendChild(el('div', 'ic-pane-head', 'establish a login'))
+  form.appendChild(textInput('platform', state.connectorDraft.platform, 'platform, e.g. facebook', (v) => {
+    state.connectorDraft = { ...state.connectorDraft, platform: v }
+    state.changed()
+  }))
+  form.appendChild(textInput('label', state.connectorDraft.label, 'label, e.g. work', (v) => {
+    state.connectorDraft = { ...state.connectorDraft, label: v }
+    state.changed()
+  }))
+  form.appendChild(textInput('secret', state.connectorDraft.secret, 'secret', (v) => {
+    state.connectorDraft = { ...state.connectorDraft, secret: v }
+    state.changed()
+  }))
+  form.appendChild(button('establish', () => void state.establishConnector()))
+  body.appendChild(form)
+}
+
+export function renderConnectorsDetail(state: ConsoleState, root: HTMLElement): void {
+  const selected = state.selection.get()
+  const c = selected?.kind === 'connectors'
+    ? state.connectors.find((x) => x.id === selected.id) ?? null
+    : null
+  if (c === null) {
+    root.appendChild(el('p', 'ic-empty', 'no connector is selected'))
+    return
+  }
+  root.appendChild(el('h4', undefined, `${c.platform} / ${c.label}`))
+  root.appendChild(field('platform', c.platform))
+  root.appendChild(field('label', c.label))
+  root.appendChild(field('state', c.state))
+  root.appendChild(field('last accepted', c.last_accepted))
+  // § Connectors — "the detail shows ... which schedules and agents last asked for it."
+  // Never the secret: this row, same as the list, came from the server's `_public()` view,
+  // which structurally cannot carry one.
+  root.appendChild(field('last asked by', c.recent_uses.length === 0
+    ? 'nothing yet'
+    : c.recent_uses.map((u) => `${u.by} (${u.at})`).join(', ')))
+
+  const form = el('div', 'ic-form')
+  form.setAttribute('data-form', 'connector-replace')
+  form.appendChild(el('div', 'ic-pane-head', 'replace this login'))
+  form.appendChild(textInput('secret', state.connectorReplaceDraft[c.id] ?? '', 'new secret', (v) => {
+    state.connectorReplaceDraft = { ...state.connectorReplaceDraft, [c.id]: v }
+    state.changed()
+  }))
+  form.appendChild(button('replace', () => void state.replaceConnector(c.id)))
+  root.appendChild(form)
 }
