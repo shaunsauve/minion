@@ -179,5 +179,20 @@ DAEMON_ROWS="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))[
 [[ "$DAEMON_ROWS" == "$DIRECT_DAEMONS" ]] && ok "Servers lists exactly this project's daemons, not every daemon" \
   || bad "Servers lists exactly this project's daemons" "rows=$DAEMON_ROWS expected=$DIRECT_DAEMONS"
 
+printf '== E15.23: the dashboard worktree count opens Worktrees already filtered ==\n'
+WT_DOMAIN="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterWorktreesClick']['domain'])")"
+case "$WT_DOMAIN" in
+  *Worktrees*) ok "clicking worktrees landed on Worktrees" ;;
+  *) bad "clicking worktrees landed on Worktrees" "landed on: $WT_DOMAIN" ;;
+esac
+WT_PROJECT="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterWorktreesClick']['project'])")"
+case "$WT_PROJECT" in
+  *"$FULL"*) ok "and the project switcher shows $FULL" ;;
+  *) bad "and the project switcher shows $FULL" "switcher reads: $WT_PROJECT" ;;
+esac
+WT_ROWS="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterWorktreesClick']['rows'])")"
+[[ "$WT_ROWS" == "$DIRECT_WORKTREES" ]] && ok "Worktrees lists exactly this project's rows ($WT_ROWS)" \
+  || bad "Worktrees lists exactly this project's rows" "rows=$WT_ROWS expected=$DIRECT_WORKTREES"
+
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
 [[ "$FAIL" == 0 ]] || exit 1

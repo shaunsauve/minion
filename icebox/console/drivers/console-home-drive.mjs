@@ -75,6 +75,20 @@ record.afterDaemonClick = {
 }
 await page.screenshot({ path: join(out, '62-after-daemon-click.png') })
 
+// E15.23's own clause: the dashboard's worktree count opens Worktrees already filtered
+// to the project it was clicked from — back to Home first, since the daemon click above
+// already navigated away.
+await page.locator('.ic-nav-item[data-domain="home"]').click()
+await page.waitForTimeout(900)
+await card(fullProject).locator('.ic-home-count').nth(1).click()
+await page.waitForTimeout(900)
+record.afterWorktreesClick = {
+  domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
+  project: await page.locator('.ic-switcher-current').innerText(),
+  rows: await page.locator('.ic-row[data-branch]').count(),
+}
+await page.screenshot({ path: join(out, '63-after-worktrees-click.png') })
+
 await ctx.close()
 await browser.close()
 writeFileSync(join(out, 'drive.json'), JSON.stringify(record, null, 1) + '\n')
