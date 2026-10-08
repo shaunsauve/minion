@@ -46,9 +46,8 @@ import server_sendlog
 # The platforms E15.24 names. docs/DESIGN.md § Usage licenses exactly these plus "any
 # connector platform that has reported a figure" — so a foreground that is neither does NOT
 # get a row. It is not discarded either: `bash` is a real answer about a real send, and it
-# appears in `non_platform_sends` below, named. Giving it a row was the first version and
-# the L0 judge was right that the one row carrying activity was the one the prose does not
-# admit.
+# appears in `non_platform_sends` below, named, rather than silently folded into a platform
+# row it is not licensed to have.
 KNOWN_PLATFORMS = ("claude", "grok", "codex", "gemini")
 
 COUNTER_BASENAME = "usage-counts.json"
@@ -133,10 +132,9 @@ def send_counts(repos: Optional[List[str]] = None) -> Dict:
 
     The ledger is per repo — `<git-common-dir>/iahp-sendlog.jsonl`, deliberately, because a
     send is an event in a project's history and belongs beside that project. A per-SERVER
-    number therefore has to enumerate the projects and add them up. Reading only the server's
-    own repo was the first version of this, and it reported zero sends while three sat in a
-    project's ledger: a total that counts one of N sources is not a smaller total, it is a
-    wrong one.
+    number therefore has to enumerate the projects and add them up. Reading only the
+    server's own repo would undercount: a total that counts one of N sources is not a
+    smaller total, it is a wrong one.
     """
     rows: List[Dict] = []
     for repo in (repos or [None]):
@@ -198,8 +196,8 @@ def platform_rows(runtime_dir, repos: Optional[List[str]] = None) -> Dict:
                 "fires_unavailable_because": "no scheduler exists yet — E15.18",
                 # The third component § Usage puts inside this row. It is NOT attributable
                 # per platform — a read of the project list belongs to no platform — so the
-                # row carries the server-wide figure and says that outright. Omitting it
-                # was the first version, and silent omission is worse than a stated limit.
+                # row carries the server-wide figure and says that outright: silent omission
+                # is worse than a stated limit.
                 "dashboard_reads": total_reads,
                 "dashboard_reads_scope": "server-wide; a read is not attributable to one platform",
             },

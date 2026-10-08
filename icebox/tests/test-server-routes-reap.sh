@@ -96,8 +96,7 @@ JSON
 mkrepo repoA
 unlanded_branch repoA worktree-stranded
 # A branch that is actually reapable, so § 4's apply has something to delete. Without one,
-# "apply reaped exactly what the preview approved" compares "" to "" and passes vacuously —
-# which it did until 2026-10-08, when the empty `git agrees ... is gone` loop gave it away.
+# "apply reaped exactly what the preview approved" compares "" to "" and passes vacuously.
 spent_branch repoA worktree-spent
 
 mkrepo repoB
@@ -186,10 +185,8 @@ assert "POST .../apply reports no unexpected deletions" \
 # Deliberately NOT re-asserted here: that git agrees the branches are gone, that the drifted
 # branch survived the refusal, and that the refusal names what moved. All three are proved
 # against real git state in _shared/test-server-reap-apply.sh, which is where the behaviour
-# lives. This file's own header says it — "here the claim is the HTTP shape" — and the first
-# draft asserted them anyway, which is how one behaviour ends up with two suites and the test
-# population grows without any coverage being added. The shape assertions above are this
-# file's whole job.
+# lives. Re-asserting them here would grow the test population without adding coverage — this
+# file's whole job is the shape assertions above, not the behaviour itself.
 #
 # The one thing worth keeping from that impulse: a non-vacuity floor, so a green here cannot
 # mean "there was nothing to delete". It is an abort rather than a check — a fixture

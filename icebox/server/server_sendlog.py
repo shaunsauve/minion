@@ -22,7 +22,7 @@ THE TWO DECISIONS THAT MAKE THIS A LICENCE RATHER THAN LOGGING
    other end of the socket) or `peer_from_current_process()`. Hand-constructing one raises
    `ForgedSender`.
 
-   Measured on this machine 2026-10-03, which is why the transport decision follows from it:
+   Confirmed on macOS, which is why the transport decision follows from it:
    on a UNIX domain socket macOS answers `getsockopt(SOL_LOCAL, LOCAL_PEERPID)` with the
    connecting process's pid and `LOCAL_PEERCRED` with its uid, both filled in by the kernel
    and unsettable by the client. **Loopback TCP offers no equivalent**, so the send endpoint
@@ -81,7 +81,7 @@ import server_sessions as SS
 
 # macOS <sys/un.h>: SOL_LOCAL is 0, LOCAL_PEERCRED 0x001, LOCAL_PEERPID 0x002. Python
 # defines no constants for these, so they are spelled out with the header they came from.
-# Verified working 2026-10-03 on darwin 25.5.0 / Python 3.14.3.
+# Verified against darwin 25.5.0 / Python 3.14.3.
 _SOL_LOCAL = 0
 _LOCAL_PEERCRED = 0x001
 _LOCAL_PEERPID = 0x002
@@ -139,15 +139,15 @@ class Seat(NamedTuple):
     than merely trusted: anyone can recompute `seat_id` from them. A bare hash would be
     unauditable.
 
-    MEASURED 2026-10-03, and it is why `cwd` and `common_dir` are join fields rather than
-    the key: of 17 live sessions on this machine, the git common dir collapses FOUR distinct
-    seats onto one value (`infra`, `infra1`, `infra2`, `infra3` all resolve to
-    `infrastructure-as-code/.git`) and two more onto another (`iahp`, `iahp2`). Six of
-    seventeen seats would be unaddressable, and a ledger row could not say which of four
-    received a send -- the same attribution failure as keying on the name, reached by a
-    different door. Exact pane cwd happened to be unique in that sample (0 collisions), but
-    only incidentally: it is mutable (a `cd` moves it) and one session already reports two
-    distinct pane cwds, so "the" cwd of a seat is not even well defined.
+    This is why `cwd` and `common_dir` are join fields rather than the key: on a machine
+    running 17 live sessions, the git common dir collapses FOUR distinct seats onto one
+    value (`infra`, `infra1`, `infra2`, `infra3` all resolve to `infrastructure-as-code/.git`)
+    and two more onto another (`iahp`, `iahp2`). Six of seventeen seats would be
+    unaddressable, and a ledger row could not say which of four received a send -- the same
+    attribution failure as keying on the name, reached by a different door. Exact pane cwd
+    happens to be unique in that sample (0 collisions), but only incidentally: it is mutable
+    (a `cd` moves it) and one session already reports two distinct pane cwds, so "the" cwd
+    of a seat is not even well defined.
 
     Both fields are still recorded, because joining a send to a PROJECT is a real need --
     just not the identity question."""

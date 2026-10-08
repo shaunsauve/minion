@@ -39,7 +39,7 @@ B. RE-RESOLUTION IMMEDIATELY BEFORE DELIVERY. Between resolving the target and r
    itself the window in which a send lands in the wrong seat, which is exactly the failure
    keying on a durable identity was supposed to prevent.
 
-MEASURED, AND IT IS WHY THE BOUNDARY PREDICATE IS SHAPED THE WAY IT IS (2026-10-03):
+MEASURED, AND IT IS WHY THE BOUNDARY PREDICATE IS SHAPED THE WAY IT IS:
   - `#{pane_pid}` is the SHELL, not the agent: a real Claude seat shows `-zsh` with `claude`
     as its child. So "the pane's process has no children" is not an idle test.
   - An IDLE Claude seat can carry a benign long-lived child -- one measured here had
@@ -87,12 +87,11 @@ IDLE_COMMANDS = frozenset({"zsh", "bash", "sh", "fish", "dash", "ksh", "-zsh", "
 # that degradation is visible in the refusal reason rather than silent.
 REPL_COMMANDS = frozenset({"claude", "node", "python", "python3", "grok", "codex"})
 
-# 2.0s, not less, and the reason is measured. `#{window_activity}` carries only
-# WHOLE-SECOND granularity, so a seat emitting once a second reads as "silent for 1.9s" in
-# the window just before its next line -- which made a 1.5s debounce declare a boundary
-# mid-turn and deliver into a running loop. Caught by `test-server-send.sh`; see
-# `docs/e15-server-design.md` § 9.8. The predicate below no longer reads that field at all,
-# but the debounce still has to exceed the gap between a busy seat's outputs.
+# 2.0s, not less: `#{window_activity}` carries only WHOLE-SECOND granularity, so a seat
+# emitting once a second reads as "silent for 1.9s" in the window just before its next
+# line. A shorter debounce can declare a boundary mid-turn and deliver into a running loop
+# (see `docs/e15-server-design.md` § 9.8). The predicate below no longer reads that field
+# at all, but the debounce still has to exceed the gap between a busy seat's outputs.
 DEFAULT_DEBOUNCE_S = 2.0
 DEFAULT_BOUNDARY_TIMEOUT_S = 30.0
 
@@ -140,8 +139,8 @@ def _capture_hash(session: str) -> str:
     This is the conjunct that carries the predicate, and it is used because it measures the
     actual question -- is output still appearing -- rather than a proxy for it. It works
     whether or not a client is attached, and it has no timestamp granularity to be defeated
-    by. Verified 2026-10-03: three different digests across a busy loop, byte-identical
-    digests once the seat was waiting on `read`."""
+    by. Across a busy loop it produces different digests; once the seat is waiting on
+    `read`, successive digests are byte-identical."""
     proc = _tmux(["capture-pane", "-p", "-t", session])
     if proc.returncode != 0:
         return ""
@@ -199,10 +198,9 @@ def boundary_state(
     existing regardless -- a misjudged boundary with a ledger is a diagnosable incident,
     without one it is a seat that mysteriously misbehaved.
 
-    Two signals deliberately NOT used, each because it was measured and failed:
+    Two signals deliberately NOT used, each because it fails this predicate:
       - `#{window_activity}`: whole-second granularity, so a once-a-second emitter looks
-        silent for up to 1.9s. This produced a real mid-turn delivery before the suite
-        caught it.
+        silent for up to 1.9s, which can produce a mid-turn delivery.
       - `#{pane_current_command}`: reports the script's shell, not the running child,
         because a non-interactive shell uses no job control."""
     fg = _foreground_commands(session)
@@ -422,13 +420,11 @@ def send_image(
     seat = resolve_target(session, managed_roots)
     out = SL.outbox_dir(repo)
     out.mkdir(parents=True, exist_ok=True)
-    # THE NAME IS CHOSEN BEFORE THE ROW IS WRITTEN, and that ordering is a bug fix rather
-    # than a style. An earlier version staged the copy under a temp name, appended the row,
-    # then renamed to `<row_id><ext>` -- so the row recorded the STAGING path, which no
-    # longer existed. `SL.prune_outbox()` matches a file against the `image_path` its row
-    # names, so nothing ever matched and every image sent would have stayed on disk forever:
-    # exactly the disk leak § E15.5 warns about, arrived at by accident. Caught by
-    # `test-server-send.sh` § 7. The file is named here, copied here, and the row names the
+    # THE NAME IS CHOSEN BEFORE THE ROW IS WRITTEN. Staging the copy under a temp name and
+    # renaming afterward would leave the row naming a STAGING path that no longer exists;
+    # since `SL.prune_outbox()` matches a file against the `image_path` its row names,
+    # nothing would ever match and every image sent would stay on disk forever -- the disk
+    # leak § E15.5 warns about. The file is named here, copied here, and the row names the
     # real path, so there is no window in which the two disagree.
     final = out / f"send-{int(time.time()*1000)}-{os.urandom(4).hex()}{src.suffix}"
     shutil.copy2(src, final)
