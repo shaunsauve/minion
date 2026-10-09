@@ -72,39 +72,6 @@ export function renderBoardHead(state: ConsoleState, head: HTMLElement): void {
   head.appendChild(views)
 }
 
-/** The add form. A LIST-LEVEL action, not a per-card one, so it lives in the body rather
- *  than the detail pane: there is no card selected when you are creating one.
- *
- *  THE PLACEHOLDER CARRIES THE ID CONVENTION, because the server will not invent one.
- *  `kb.act_add()` appends whatever text it is given, and `claim.sh` reads the id out of
- *  the line — so a card added without one renders fine and can never be claimed by name.
- *  The terminal front-end's own prompt says the same thing; this is the same guidance in
- *  the same words, not a second rule. */
-function addForm(state: ConsoleState): HTMLElement {
-  const form = el('div', 'ic-form')
-  form.setAttribute('data-form', 'add')
-  form.appendChild(el('div', 'ic-pane-head', 'a new task, appended to Queued Work'))
-  const input = document.createElement('input')
-  input.type = 'text'
-  input.className = 'ic-input'
-  input.name = 'add'
-  input.placeholder = 'id first, e.g. T-FOO — what it is and why'
-  form.appendChild(input)
-  const send = (): void => {
-    const text = input.value.trim()
-    if (text === '') return
-    input.value = ''
-    void state.addCard(text)
-  }
-  // Enter submits as well as the button: this is the one board control whose whole job is
-  // typing, and reaching for the mouse to commit a line you just typed is a tax.
-  input.addEventListener('keydown', (e) => {
-    if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); send() }
-  })
-  form.appendChild(button('add task', send))
-  return form
-}
-
 export function renderBoardBody(state: ConsoleState, body: HTMLElement): void {
   if (state.boardRefusal !== null) {
     body.appendChild(el('p', 'ic-empty', state.boardRefusal.detail))
@@ -118,9 +85,6 @@ export function renderBoardBody(state: ConsoleState, body: HTMLElement): void {
   const cards = board.lanes[state.lane] ?? []
   if (cards.length === 0) {
     body.appendChild(el('p', 'ic-empty', `the ${state.lane} list is empty`))
-    // STILL OFFERED HERE. An empty backlog is exactly when someone wants to add to it, and
-    // returning early before the form is why an empty list used to be a dead end.
-    body.appendChild(addForm(state))
     return
   }
 
@@ -151,7 +115,6 @@ export function renderBoardBody(state: ConsoleState, body: HTMLElement): void {
     list.appendChild(row)
   }
   body.appendChild(list)
-  body.appendChild(addForm(state))
 }
 
 /** A card's `text` is the whole source line, so the id and the markdown emphasis are

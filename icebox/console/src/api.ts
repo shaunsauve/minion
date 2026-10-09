@@ -352,9 +352,6 @@ export const api = {
    *  table — a call site assembled from a variable is exactly the shape whose wrong verb
    *  and wrong path cost this drive six defects. Naming them makes every one checkable
    *  without a browser. */
-  // No cid: the id does not exist until this creates it, and it lives inside `text`.
-  boardAdd: (key: string, text: string) =>
-    call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/cards`, { text }),
   boardPriority: (key: string, cid: string, value: string) =>
     call<{ message: string }>('POST', `/projects/${encodeURIComponent(key)}/board/${encodeURIComponent(cid)}/priority`, { value }),
   boardText: (key: string, cid: string, value: string) =>

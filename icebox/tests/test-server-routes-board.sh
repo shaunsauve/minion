@@ -202,35 +202,6 @@ assert "unknown card id: error=bad_request" "bad_request" "$err_no_card"
 missing_value="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/projects/$KEY/board/T-BETA/text" -d '{}')"
 assert "missing required field: 400" "400" "$missing_value"
 
-# =============================================================================
-# add: the one board route with no <cid>, because the id does not exist yet
-# =============================================================================
-# THE WITNESS IS THE FILE, not the response and not the render. A write route that is
-# believed on its own 200 is the shape every other assertion here avoids: the card has to
-# be in docs/TODO.md, in the file's own `- [ ] **...**` shape, under Queued Work.
-add_status="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/projects/$KEY/board/cards" \
-  -d '{"text": "T-ADDED — created over HTTP"}')"
-assert "add: 200" "200" "$add_status"
-assert "add: the line is in docs/TODO.md, in the file's own shape" "1" \
-  "$(grep -cxF -- '- [ ] **T-ADDED — created over HTTP**' "$PROJECT/docs/TODO.md")"
-assert "add: and the board now renders it" "T-ADDED" \
-  "$(curl -s "$BASE/projects/$KEY/board" | "$PY" -c "
-import json,sys
-b=json.load(sys.stdin)
-print(next((c['id'] for c in b['lanes']['backlog'] if c['id']=='T-ADDED'), 'MISSING'))")"
-
-# The must-fail set. A create route that accepts anything writes garbage into the one file
-# claim.sh reads, so each refusal is checked for its CODE and not merely for non-200.
-add_no_text="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/projects/$KEY/board/cards" -d '{}')"
-assert "add: missing text is 400, never a 500" "400" "$add_no_text"
-add_blank="$(curl -s -X POST "$BASE/projects/$KEY/board/cards" -d '{"text": "   "}' | jget '["error"]')"
-assert "add: whitespace-only text is refused as bad_request" "bad_request" "$add_blank"
-add_nonstr="$(curl -s -X POST "$BASE/projects/$KEY/board/cards" -d '{"text": 42}' | jget '["error"]')"
-assert "add: a non-string text is refused as bad_request" "bad_request" "$add_nonstr"
-# And a refusal must not have written: the file is the witness here too.
-assert "add: a refused create wrote nothing" "0" \
-  "$(grep -c '^- \[ \] \*\*42\*\*$' "$PROJECT/docs/TODO.md")"
-
 echo
 echo "  ${PASSED} passed, ${FAILED} failed."
 [[ "$FAILED" -eq 0 ]]

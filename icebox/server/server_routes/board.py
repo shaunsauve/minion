@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """server_routes/board.py — E15.2's /projects/<key>/board and its five mutations
-(priority, text, delete, complete, reorder, add).
+(priority, text, delete, complete, reorder).
 
 THIN ON PURPOSE (docs/EPICS.md § E15.13): every real decision — which lane a card is
 in, how a mutation is written, the stale-write refusal — lives in server_board.py (and,
@@ -139,33 +139,8 @@ def reorder_card(req, key, cid):
     return 200, {"message": message}
 
 
-def add_card(req, key):
-    """POST /projects/<key>/board/cards — a new task line.
-
-    The ONLY board route with no `<cid>` in its path, because the id does not exist until
-    this call creates it, and it is the caller's to supply inside `text` (kb never invents
-    one -- `claim.sh` reads the id out of the line, so a made-up id is a card nobody can
-    claim by name). Collection-scoped as `/board/cards` rather than POSTing to `/board`,
-    which is the GET that renders the whole thing.
-    """
-    repo = _resolve_repo(req, key)
-    body = req.json or {}
-    if not isinstance(body, dict) or "text" not in body:
-        raise ApiError("bad_request", 'body must be {"text": ...}')
-    text = body["text"]
-    if not isinstance(text, str) or not text.strip():
-        raise ApiError("bad_request", '"text" must be a non-empty string')
-    try:
-        with _MUTATION_LOCK:
-            message = server_board.add(repo, text.strip())
-    except ValueError as e:
-        raise ApiError("bad_request", str(e))
-    return 200, {"message": message}
-
-
 ROUTES = [
     ("GET",    r"^/projects/(?P<key>[^/]+)/board$",                           get_board),
-    ("POST",   r"^/projects/(?P<key>[^/]+)/board/cards$",                      add_card),
     ("POST",   r"^/projects/(?P<key>[^/]+)/board/(?P<cid>[^/]+)/priority$",   set_priority),
     ("POST",   r"^/projects/(?P<key>[^/]+)/board/(?P<cid>[^/]+)/text$",       set_text),
     ("DELETE", r"^/projects/(?P<key>[^/]+)/board/(?P<cid>[^/]+)$",            remove_card),

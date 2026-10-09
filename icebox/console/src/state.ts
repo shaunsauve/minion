@@ -754,12 +754,6 @@ export class ConsoleState {
     this.changed()
   }
 
-  async addCard(text: string): Promise<void> {
-    const p = this.project()
-    if (p === null) return
-    await this.boardWrite('add', () => api.boardAdd(p.key, text))
-  }
-
   async moveCard(cid: string, direction: 'up' | 'down'): Promise<void> {
     const p = this.project()
     if (p === null) return
