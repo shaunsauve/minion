@@ -60,6 +60,8 @@ def read_apocrypha(req, repo, relpath):
     so a relative path with slashes survives as one route-dispatch segment."""
     try:
         content, digest = apo.read_private(repo, relpath)
+    except apo.NoApocryphaKey as e:
+        raise ApiError("not_found", str(e)) from e
     except PermissionError as e:
         raise ApiError("bad_request", str(e)) from e
     except FileNotFoundError as e:
@@ -91,6 +93,8 @@ def write_apocrypha(req, repo, relpath):
         raise ApiError("bad_request", '"content" and "expect_digest" must both be strings')
     try:
         digest = apo.write_private(repo, relpath, content, expect_digest)
+    except apo.NoApocryphaKey as e:
+        raise ApiError("not_found", str(e)) from e
     except PermissionError as e:
         raise ApiError("bad_request", str(e)) from e
     except apo.WriteConflict as e:

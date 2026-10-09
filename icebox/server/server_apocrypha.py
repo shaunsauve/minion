@@ -87,16 +87,33 @@ def apocrypha_repo_key(repo):
     return base[:-len(".git")] if base.endswith(".git") else base
 
 
+class NoApocryphaKey(Exception):
+    """`repo` is not a git working tree, so it has no apocrypha directory."""
+
+
 def apocrypha_dir_for(repo):
-    """The directory for `repo`'s private material. Always answers (falls
-    back to TMPDIR if `repo` is not a git working tree at all, matching
-    apocrypha.sh's own failure rung); creates nothing. Ported from
-    apocrypha.sh's apocrypha_dir(), parameterized by `repo` instead of
-    relying on the caller's cwd.
+    """The directory for `repo`'s private material; creates nothing. Raises
+    NoApocryphaKey when `repo` has no key.
+
+    IT USED TO FALL BACK TO TMPDIR, and over HTTP that is a different question
+    answered confidently. With no key the root became the system temp directory,
+    so `list_private()` walked it and returned every file under it, and
+    `read_private()` -- whose `_confine()` only checks the path stays inside the
+    ROOT it is given -- would hand back the contents of anything in there. On a
+    shared machine that is other processes' scratch, served to any caller that
+    asked about a non-git path.
+
+    The console never showed it, because it hides `files` when `apocrypha_key`
+    is null, so the exposure was reachable only by calling the route directly --
+    a mitigation in one client, in front of a server that still computed and
+    returned the answer. The refusal belongs here, where every caller inherits
+    it (`baseline § Naming One Is a Claim About All`).
     """
     key = apocrypha_repo_key(repo)
     if key is None:
-        return os.environ.get("TMPDIR", "/tmp")
+        raise NoApocryphaKey(
+            f"{repo!r} is not a git working tree, so it has no apocrypha directory"
+        )
     if _apocrypha_available():
         return os.path.join(_apocrypha_root(), "repos", key)
     common = _git_common_dir(repo)
@@ -134,7 +151,14 @@ def list_private(repo):
     point of this function existing -- and never reachable from a general
     listing path.
     """
-    root = apocrypha_dir_for(repo)
+    # NO KEY IS NO FILES, not an error: docs/DESIGN.md § Apocrypha wants a project with no
+    # key to SAY so, and the route carries `apocrypha_key: null` beside this empty list to
+    # tell it apart from "key exists, zero files". Reading or writing still refuses -- there
+    # is no directory to confine a path to.
+    try:
+        root = apocrypha_dir_for(repo)
+    except NoApocryphaKey:
+        return []
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
         # apocrypha's own .git plumbing is not "private material" to browse

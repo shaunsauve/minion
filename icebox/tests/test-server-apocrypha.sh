@@ -36,7 +36,7 @@ export TEST_PROJECT="$PROJECT" TEST_WORKTREE="$WORKTREE" TEST_SUB="$SUB" \
        TEST_APOCRYPHA_SH="$HERE/apocrypha.sh"
 
 python3 - <<'PY'
-import os, subprocess, sys, inspect
+import os, shutil, subprocess, sys, tempfile, inspect
 
 pass_n = 0
 fail_n = 0
@@ -254,6 +254,47 @@ def _population_sweep():
         label = f"{name}: {'can' if should_leak else 'cannot'} return apocrypha content"
         is_(label, should_leak, leaks)
 
+
+def _no_key_refuses():
+    """A path that is not a git working tree has NO apocrypha directory, and must not be
+    answered with the system temp directory.
+
+    This is the one case where falling back is a data exposure rather than a convenience:
+    with TMPDIR as the root, `list_private` walks it and returns every file under it, and
+    `read_private`'s confinement check only keeps a path INSIDE the root it was handed --
+    so anything in there, including another process's scratch, comes back to any caller
+    that asked about a non-git path. Only the console hid it, by not showing `files` when
+    the key is null, which is a mitigation in one client in front of a server that still
+    computed the answer.
+    """
+    outside = tempfile.mkdtemp(prefix="apo-notgit-")
+    planted = os.path.join(os.environ.get("TMPDIR", "/tmp"), "apo-probe-not-mine.txt")
+    with open(planted, "w") as fh:
+        fh.write("CONTENT THAT IS NOT THIS REPO'S APOCRYPHA\n")
+    try:
+        is_("a non-git path has no key", None, M.apocrypha_repo_key(outside))
+        is_("list_private answers EMPTY for it, never the temp directory's contents",
+            [], M.list_private(outside))
+        try:
+            M.read_private(outside, os.path.basename(planted))
+            leaked = True
+        except M.NoApocryphaKey:
+            leaked = False
+        except Exception:
+            leaked = False
+        is_("read_private REFUSES rather than reading a file outside any repo", False, leaked)
+        try:
+            M.apocrypha_dir_for(outside)
+            answered = True
+        except M.NoApocryphaKey:
+            answered = False
+        is_("apocrypha_dir_for refuses to name a directory at all", False, answered)
+    finally:
+        os.path.exists(planted) and os.remove(planted)
+        shutil.rmtree(outside, ignore_errors=True)
+
+
+case("a path with no apocrypha key is refused, not answered with TMPDIR", _no_key_refuses)
 
 case("population sweep: only read_private can return apocrypha content", _population_sweep)
 
