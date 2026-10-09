@@ -50,6 +50,16 @@ record.unreachableText = await page.locator('.ic-home-unreachable').count() > 0
   ? await page.locator('.ic-home-unreachable').innerText() : ''
 record.libraryStrip = await page.locator('.ic-home-strip').count() > 0
   ? await page.locator('.ic-home-strip').innerText() : ''
+// WAIT FOR THE COUNT, NOT FOR THE CLOCK. The worktree count costs a reap subprocess per
+// project and renders `…` until it lands, so a fixed sleep reads whatever happens to be on
+// screen — which is how this recorded `0 worktrees` against git's 1.
+await page.waitForFunction(
+  () => !Array.from(document.querySelectorAll('.ic-home-count')).some((b) => b.dataset.pending === 'true'),
+  null,
+  { timeout: 15000 },
+).catch(() => {})
+record.fullCounts = await card(fullProject).locator('.ic-home-count').allInnerTexts()
+record.fullNamed = await card(fullProject).locator('.ic-home-named .ic-row-meta').allInnerTexts()
 await page.screenshot({ path: join(out, '60-home.png'), fullPage: true })
 
 // Click the seats count on the full project and confirm the landing is filtered.

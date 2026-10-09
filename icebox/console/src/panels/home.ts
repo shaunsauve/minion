@@ -27,11 +27,20 @@ function basename(path: string): string {
 /** A count that is also a button — clicking it opens the matching domain, filtered to
  *  this project. A count of zero is the digit `0`, not a hidden row, and it is still
  *  clickable: opening Sessions on a project with no seats is how the operator starts one. */
-function countButton(label: string, n: number, onClick: () => void): HTMLElement {
+function countButton(label: string, n: number | null, onClick: () => void): HTMLElement {
   const b = document.createElement('button')
   b.type = 'button'
   b.className = 'ic-home-count'
-  b.append(el('span', 'ic-home-count-n', String(n)), el('span', 'ic-field-label', ` ${label}`))
+  // `null` IS NOT ZERO. The worktree count costs a reap subprocess per project, so it is not
+  // known at first paint — and rendering `0` for "not read yet" states a fact the page does
+  // not have. docs/DESIGN.md § Tokens wants zero distinguishable from absent, and this is the
+  // one count where they differ: a project with no worktrees and a project whose worktrees
+  // have not been counted would otherwise read identically.
+  if (n === null) b.dataset.pending = 'true'
+  b.append(
+    el('span', 'ic-home-count-n', n === null ? '…' : String(n)),
+    el('span', 'ic-field-label', ` ${label}`),
+  )
   b.addEventListener('click', onClick)
   return b
 }
@@ -80,24 +89,29 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
     head.append(el('span', 'ic-id', p.name), el('span', 'ic-row-meta', p.path))
     card.appendChild(head)
 
+    // ONE READ, OF THE DESTINATION. Going through `selectProject` here read HOME first --
+    // sessions, daemons and a reap preview per project -- and opened the destination only
+    // after that resolved, so the press paid for the list it was leaving and the nav moved
+    // a second or more late. `setProjectForNavigation` sets the project without reading.
     const counts = el('div', 'ic-home-counts')
     counts.appendChild(countButton('seats', seats.length, () => {
-      void state.selectProject(p.key).then(() => openDomain('sessions'))
+      state.setProjectForNavigation(p.key)
+      openDomain('sessions')
     }))
-    counts.appendChild(countButton('worktrees', worktrees?.rows.length ?? 0, () => {
-      void state.selectProject(p.key).then(() => openDomain('worktrees'))
+    counts.appendChild(countButton('worktrees', worktrees === undefined ? null : worktrees.rows.length, () => {
+      state.setProjectForNavigation(p.key)
+      openDomain('worktrees')
     }))
     counts.appendChild(countButton('daemons', daemonCount, () => {
       state.serversProjectFilter = base
-      void state.selectProject(p.key).then(() => openDomain('servers'))
+      state.setProjectForNavigation(p.key)
+      openDomain('servers')
     }))
     card.appendChild(counts)
 
     if (seats.length > 0) card.appendChild(namedList('seats', seats.map((s) => s.name)))
     if (worktrees !== undefined && worktrees.rows.length > 0) {
       card.appendChild(namedList('worktrees', worktrees.rows.map((r) => r.branch)))
-    } else if (worktrees === undefined) {
-      card.appendChild(el('p', 'ic-empty', 'reading worktrees…'))
     }
     cards.appendChild(card)
   }

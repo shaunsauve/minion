@@ -247,7 +247,22 @@ export class ConsoleState {
 
   /** The open domain's list. A domain with no `read` has a composed body instead
    *  and holds no rows; it is not an error and it is not an empty list. */
+  /** The list for the current domain, with the loading flag GUARANTEED to clear.
+   *
+   *  The flag is cleared in a `finally` rather than at each exit because `loadRowsFor` has
+   *  one early return per domain and several of them never touched it. Setting it before the
+   *  first render (which `openDomain` must do, so the nav highlight moves at once) would
+   *  otherwise strand those domains reading "reading" with nothing ever arriving. */
   async loadRows(): Promise<void> {
+    try {
+      await this.loadRowsFor()
+    } finally {
+      this.loadingRows = false
+      this.changed()
+    }
+  }
+
+  private async loadRowsFor(): Promise<void> {
     const d = this.domain()
     if (d.id === 'servers') {
       this.rows = []
@@ -880,12 +895,35 @@ export class ConsoleState {
     // The filter is only ever set by Home, in the same breath as the navigation it
     // precedes. Opening Servers any other way must not inherit a stale one.
     if (id !== 'servers') this.serversProjectFilter = null
+    // RENDER AT ONCE, BUT WITH THE ROWS MARKED LOADING. Both halves matter and each was
+    // wrong on its own. Rendering without the flag draws the NEW domain's panel while `rows`
+    // still holds the OLD domain's answer, so the list takes its empty branch and states
+    // "the server answered with no rows" about a request that has not been sent — the page
+    // asserting what it cannot know. Deferring the render until the load finishes instead
+    // leaves the NAV HIGHLIGHT on the domain being left for as long as the read takes, so a
+    // click looks like it did nothing. One frame of either is enough to be read.
+    this.loadingRows = true
     this.changed()
     await this.loadRows()
   }
 
+  /** Set the project WITHOUT reading, for a caller that is about to navigate.
+   *
+   *  `selectProject` reads the current domain's rows, which is right when the operator
+   *  switches project while staying put. It is wrong for Home's count buttons: they read
+   *  HOME — three sequential loads, one of them a reap subprocess per project — and only
+   *  then open the destination, so the click pays for a list it is leaving and the nav moves
+   *  a second or more after the press. Pair this with the navigation instead: one read, of
+   *  the destination. */
+  setProjectForNavigation(key: string): void {
+    this.projectKey = key
+  }
+
   async selectProject(key: string): Promise<void> {
     this.projectKey = key
+    // Same reason: the rows on screen belong to the project being navigated away from, so
+    // rendering them against this project would show another project's answer as this one's.
+    this.loadingRows = true
     this.changed()
     await this.loadRows()
   }
