@@ -10,6 +10,18 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+// WAIT FOR THE ROW, THEN COUNT. A fixed sleep is a guess about a subprocess: the worktree list
+// comes from a reap preview that forks git per repo, and 900ms is sometimes enough and
+// sometimes not -- this read reported an empty list on a project with one worktree about every
+// other run. `waitFor` polls for the first matching row and gives up after the timeout, so the
+// count that follows is still the real count: if no row ever arrives this returns 0 and the
+// assertion fails, which is the honest outcome. It cannot manufacture a row that is not there.
+async function rowsAfter(page, selector) {
+  await page.locator(selector).first().waitFor({ timeout: 15000 }).catch(() => {})
+  return await page.locator(selector).count()
+}
+
+
 const [base, out, fullProject, emptyProject] = process.argv.slice(2)
 if (!base || !out || !fullProject || !emptyProject) {
   console.error('usage: node _shared/console-home-drive.mjs <base-url> <out-dir> <full-project> <empty-project>')
@@ -68,7 +80,7 @@ await page.waitForTimeout(900)
 record.afterSeatsClick = {
   domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
   project: await page.locator('.ic-switcher-current').innerText(),
-  rows: await page.locator('.ic-row[data-session]').count(),
+  rows: await rowsAfter(page, '.ic-row[data-session]'),
 }
 await page.screenshot({ path: join(out, '61-after-seats-click.png') })
 
@@ -81,7 +93,7 @@ record.afterDaemonClick = {
   domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
   filterNote: await page.locator('.ic-home-filter-note').count() > 0
     ? await page.locator('.ic-home-filter-note').innerText() : '',
-  rows: await page.locator('.ic-row[data-daemon]').count(),
+  rows: await rowsAfter(page, '.ic-row[data-daemon]'),
 }
 await page.screenshot({ path: join(out, '62-after-daemon-click.png') })
 
@@ -95,7 +107,7 @@ await page.waitForTimeout(900)
 record.afterWorktreesClick = {
   domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
   project: await page.locator('.ic-switcher-current').innerText(),
-  rows: await page.locator('.ic-row[data-branch]').count(),
+  rows: await rowsAfter(page, '.ic-row[data-branch]'),
 }
 await page.screenshot({ path: join(out, '63-after-worktrees-click.png') })
 

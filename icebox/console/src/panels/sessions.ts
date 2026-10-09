@@ -75,7 +75,10 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
     // puts paths in monospace and says an id is always the full string; a path clipped at
     // `.../projects/al…` has lost exactly the part that identifies it.
     const cwd = el('span', 'ic-row-path', s.cwd)
-    const created = el('span', 'ic-row-meta', String(s.created))
+    // LABELLED, because a bare number directly after a path reads as part of the path. § Sessions
+    // asks for "created" by name, and `.../projects/full-project 1791507583` gives the operator
+    // a 10-digit token with nothing saying what it counts.
+    const created = el('span', 'ic-row-meta', `created ${String(s.created)}`)
     row.append(
       el('span', 'ic-row-mark', isSelected ? '>' : ''),
       el('span', 'ic-id', s.name),

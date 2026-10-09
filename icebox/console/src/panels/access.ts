@@ -254,16 +254,18 @@ export function renderWorktreesDetail(state: ConsoleState, root: HTMLElement): v
   const row = preview !== null && selected?.kind === 'worktrees'
     ? preview.rows.find((r) => r.branch === selected.id) ?? null
     : null
-  if (preview !== null) {
-    // The token this preview issued. Apply would need it; Apply does not exist.
-    root.appendChild(field('preview token', preview.token))
-  }
   if (row === null) {
     root.appendChild(el('p', 'ic-empty', 'no row is selected'))
     return
   }
   const quarantined = (preview?.needing_adjudication ?? []).some((r) => r.branch === row.branch)
   root.appendChild(el('h4', undefined, row.branch))
+  // AFTER THE EARLY RETURN, so the token is never shown beside "no row is selected". A detail
+  // panel states what the operator picked; a value sitting there while nothing is picked reads
+  // as a fact about nothing, and this one is a 32-character hex string that looks like it
+  // identifies the thing on screen. The token belongs to the preview, but it is only
+  // actionable per row -- Apply would send it with a branch.
+  if (preview !== null) root.appendChild(field('preview token', preview.token))
   root.appendChild(field('verdict', row.verdict))
   root.appendChild(field('code', row.code))
   root.appendChild(field('reason', row.reason))
