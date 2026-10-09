@@ -89,7 +89,7 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1528 || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" console-e1528 "$OUT" || exit 2
 
 echo "console-e1528: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \

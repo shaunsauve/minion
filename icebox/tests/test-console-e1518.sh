@@ -58,7 +58,7 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1518 || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" console-e1518 "$OUT" || exit 2
 
 # The "already running" target is pre-started, in project-one, so its fire must read
 # 'fired', not 'started'. project-two holds the cold-start target: server_sessions'

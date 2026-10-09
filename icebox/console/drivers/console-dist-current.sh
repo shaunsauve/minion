@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # console-dist-current — refuse to drive the console page unless the bundle is CURRENT.
 #
-#   console-dist-current.sh <repo-root> <caller-name>
+#   console-dist-current.sh <repo-root> <caller-name> [out-dir]
 #
 # The page under test is `console/dist`, never `console/src`. A harness that only checks the
 # directory EXISTS will happily drive last build's code and report green on it — the gate passes
@@ -35,4 +35,25 @@ if [[ -n "$NEWER_SRC" ]]; then
   echo "  $NEWER_SRC changed since the last build, so the page would be last build's code." >&2
   echo "  Run 'just console-build' (or 'npm run build' in console/) and try again." >&2
   exit 2
+fi
+
+# AND THE CAPTURE DIRECTORY MUST BE EMPTY, because an L0 judge reads the WHOLE directory and
+# cannot tell one run's frames from another's. No harness cleared its out dir, so a second run
+# into the same path left stale PNGs beside fresh ones and the judge scored a mixture: E15.17's
+# verdict caught it only because the server pid is drawn in the header — 60-home.png carried
+# pid 90827 while 61 and 62 carried 7637, so no sequence in that set showed a click and its
+# consequence. Every console verdict taken into a reused directory has that exposure.
+#
+# IT REFUSES RATHER THAN DELETING. The out dir is caller-supplied, and `rm -rf` on an argument
+# is how a harness erases something that was never scratch.
+OUT_DIR="${3:-}"
+if [[ -n "$OUT_DIR" && -d "$OUT_DIR" ]]; then
+  if [[ -n "$(ls -A "$OUT_DIR" 2>/dev/null)" ]]; then
+    echo "$WHO: REFUSED — the capture directory already holds files:" >&2
+    echo "    $OUT_DIR" >&2
+    echo "  An L0 judge reads the whole directory, so frames from an earlier run would be" >&2
+    echo "  scored alongside this one's. Point at a fresh directory, or empty this one" >&2
+    echo "  yourself after checking what is in it." >&2
+    exit 2
+  fi
 fi

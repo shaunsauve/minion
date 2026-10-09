@@ -36,8 +36,13 @@ function countButton(label: string, n: number, onClick: () => void): HTMLElement
   return b
 }
 
-function namedList(names: string[], cap = 3): HTMLElement {
+/** A labelled group of names. THE LABEL IS THE POINT: seats and worktrees are two groups in
+ *  § Home, and rendered as two bare lists they are indistinguishable — a tmux seat named
+ *  `e1517-90690-seat` and a worktree branch named `wip/e1517-seat` both end in `-seat`, so
+ *  without a label the operator cannot tell which list they are reading. */
+function namedList(label: string, names: string[], cap = 3): HTMLElement {
   const wrap = el('div', 'ic-home-named')
+  wrap.appendChild(el('span', 'ic-field-label', label))
   for (const n of names.slice(0, cap)) wrap.appendChild(el('span', 'ic-row-meta', n))
   return wrap
 }
@@ -67,7 +72,11 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
 
     const card = el('div', 'ic-home-card')
     card.dataset.project = p.key
-    const head = el('div', 'ic-pane-head')
+    // ITS OWN CLASS, not the bare `ic-pane-head`, because § Home asks for two facts — the
+    // project's name and its path — and that class sets no gap: the two spans render as one
+    // unbroken string (`full-project/private/var/folders/…`), which reads as a single path
+    // whose first segment happens to be the name.
+    const head = el('div', 'ic-pane-head ic-home-card-head')
     head.append(el('span', 'ic-id', p.name), el('span', 'ic-row-meta', p.path))
     card.appendChild(head)
 
@@ -84,9 +93,9 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
     }))
     card.appendChild(counts)
 
-    if (seats.length > 0) card.appendChild(namedList(seats.map((s) => s.name)))
+    if (seats.length > 0) card.appendChild(namedList('seats', seats.map((s) => s.name)))
     if (worktrees !== undefined && worktrees.rows.length > 0) {
-      card.appendChild(namedList(worktrees.rows.map((r) => r.branch)))
+      card.appendChild(namedList('worktrees', worktrees.rows.map((r) => r.branch)))
     } else if (worktrees === undefined) {
       card.appendChild(el('p', 'ic-empty', 'reading worktrees…'))
     }

@@ -662,11 +662,21 @@ a.ic-button { text-decoration: none; display: inline-block; }
 .ic-home-cards { display: flex; flex-direction: column; gap: var(--space-4); }
 .ic-home-card { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-3); }
 
+/* NAME AND PATH ARE TWO FACTS. `.ic-pane-head` sets no gap, so two spans inside it render
+ * as one unbroken token and the project name reads as the path's first segment. */
+.ic-home-card-head { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
+
 .ic-home-counts { display: flex; gap: var(--space-4); margin: var(--space-2) 0; }
+/* THE COUNTS ARE HOME'S PRIMARY NAVIGATION, so they carry a control's affordance AT REST,
+ * not only on hover. `border: 0; background: none` with a hover underline renders the one
+ * thing the operator is meant to click as plain text — `docs/DESIGN.md § Capability` puts
+ * the state on the control, and a control with no resting affordance has none to put it on. */
 .ic-home-count {
   font: inherit;
-  background: none;
-  border: 0;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
   color: var(--text-primary);
   cursor: pointer;
   display: flex;
