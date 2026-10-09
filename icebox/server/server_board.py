@@ -139,6 +139,24 @@ def complete(repo, cid):
     return K.act_toggle(abs_repo, card, seen)
 
 
+def add(repo, text):
+    """A new task card, via `kb.act_add()`. Returns kb's own message string.
+
+    NO `cid` TO RESOLVE, so this is the one writer here that cannot go through `_resolve()`:
+    the card does not exist yet. It still takes `seen` the same way, freshly, because the
+    staleness guard is what stops an append landing on top of an edit someone else made
+    between the read and the write -- `kb/edit.py`'s digest contract is the only thing
+    deciding that, and it decides it for this verb exactly as for the others.
+
+    THE ID IS THE CALLER'S, and kb refuses to invent one: this repo's convention is named
+    ids (`T-FOO`), `claim.sh` reads them out of the line, and a card whose id the board made
+    up is a card nobody can claim by name. `text` is therefore the whole line's content,
+    id first, exactly as the terminal front-end's add prompt takes it.
+    """
+    abs_repo, tasks, parts, held, unparsed = B.load(repo)
+    return K.act_add(abs_repo, text, _seen(abs_repo))
+
+
 def reorder(repo, cid, direction, view="combined"):
     """Move a card up or down within its own file and kind, via
     `kb.act_move()`. Returns kb's own message string, including the
