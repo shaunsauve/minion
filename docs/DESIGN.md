@@ -87,23 +87,28 @@ Type is a plain sans for text and a monospace for ids, paths, digests, pids, and
 ## Shell
 
 ```
-+------------------------------------------------------------------+
-| mark   project-switcher              health          rescan      |
-+--------+---------------------------------------------------------+
-| Home   |  domain heading                         counts / stamp  |
-| Board  |---------------------------------------------------------|
-| Sess.  |  list or cards (fill)     |  detail (fixed 420)         |
-| Servers|                           |                             |
-| Trees  |                           |                             |
-| Apoc.  |                           |                             |
-| Sched. |                           |                             |
-| Conn.  |                           |                             |
-| Laya   |                           |                             |
-| Usage  |                           |                             |
-+--------+---------------------------------------------------------+
-| status line: last server sentence, or empty                      |
-+------------------------------------------------------------------+
++---------------------------------------------------------------------+
+| mark   project-switcher               health            rescan      |
++------------+--------------------------------------------------------+
+| Home       |  domain heading                       counts / stamp   |
+| Setup      |--------------------------------------------------------|
+| Board      |  list or cards (fill)    |  detail (fixed 420)         |
+| Sessions   |                          |                             |
+| Servers    |                          |                             |
+| Worktrees  |                          |                             |
+| Apocrypha  |                          |                             |
+| Schedule   |                          |                             |
+| Connectors |                          |                             |
+| Laya       |                          |                             |
+| Usage      |                          |                             |
++------------+--------------------------------------------------------+
+| status line: last server sentence, or empty                         |
++---------------------------------------------------------------------+
 ```
+
+The nav carries the full word for every domain, Setup among them: eleven entries, in this
+order. The sketch is normative about which entries exist and what they are called, and
+illustrative about everything else — a box drawing cannot be read for spacing.
 
 ```
 layout: console
@@ -273,9 +278,9 @@ Until the supervisor route exists, the nav entry is present and the domain body 
 
 ## Worktrees
 
-Opening the domain runs `POST /reap/<repo>/preview` for the selected project. The list is the server's `rows`, in the order returned. A row shows branch, verdict, code, and reason. A row also listed in `needing_adjudication` carries the word "adjudicate" as text, not only a colour.
+Opening the domain runs `POST /reap/<repo>/preview` for the selected project. The list is the server's `rows`, in the order returned. A row shows, in this order: the code as a badge, the branch, the verdict, and the reason — the badge-before-id order § Board states, so a row reads the same way on every screen that has one. A row also listed in `needing_adjudication` carries the word "adjudicate" as text, not only a colour.
 
-The detail shows the same five fields in full, plus the raw preview behind a disclosure labelled "the reaper's own output". The raw text is monospace and unwrapped. The page does not recompute a verdict from it.
+The detail shows five fields in full — the preview token, the verdict, the code, the reason, and the repo — with the branch as its heading, plus the raw preview behind a disclosure labelled "the reaper's own output". They are not the row's four: three overlap, the branch becomes a heading, and the token and the repo appear only here. The raw text is monospace and unwrapped. The page does not recompute a verdict from it.
 
 Actions:
 
@@ -332,7 +337,7 @@ children:
     sizing: hug
 ```
 
-Activity names the state: `not configured`, `stopped`, `idle`, or `consulting`. Under that, the last consultation: when, the decision type, the option count, the confidence, the suggestion, and the human or skill that actually decided. The corpus count against 8,000 sits here, and so do the held-out figures the project already recorded (guardrails 0.762, routing 0.659, moderation 0.530). A consultation whose option count is above the ceiling is marked "outside the measured range" and was not sent to laya.
+Activity names the state: `not configured`, `stopped`, `idle`, or `consulting`. Under that, the last consultation: when, the decision type, the option count, the confidence, the suggestion, and the human or skill that actually decided. The corpus count against 8,000 sits here, and so do the held-out figures the project already recorded (guardrails 0.762, routing 0.659, moderation 0.530). **They are labelled as a recorded measurement, with when** — `recorded 2026-09-30, not measured here`. Without that they sit directly under a state that reads `not configured` and a corpus of `0`, where three decimals read as something this server produced; an L0 judge read them exactly that way and called them "three scores for a model this machine has never run". The figures stay because they bound what laya may claim, which is the reason they are on the screen at all. A consultation whose option count is above the ceiling is marked "outside the measured range" and was not sent to laya.
 
 Config is how the server reaches laya and what it will ask. The fields are the daemon id or the localhost endpoint, the corpus path, the option-count ceiling (starting at 20), and the minimum confidence a suggestion must have before the rest of the console shows it. Save is the same digest-gated write as the other server config, and it lands in the machine-local file. A laya that has never been configured shows the fields empty and the state `not configured`.
 

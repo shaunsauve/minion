@@ -144,12 +144,24 @@ if (await first.count() > 0) {
   // output was ever captured and the one thing § Worktrees says about it — monospace, unwrapped
   // — could not be judged at all. A capture that cannot answer the question it was taken for is
   // the gap this frame closes.
+  //
+  // SET IT OPEN, DO NOT CLICK IT. A click TOGGLES, and this panel re-renders whenever its
+  // state changes — a late preview response landing between the click and the read closes the
+  // disclosure again, and the read then returns nothing from a frame that shows nothing. That
+  // is intermittent by construction: the same harness passed twice and failed once on the same
+  // code. Setting `open` is idempotent, and setting it inside the wait means a re-render that
+  // closes it is simply re-opened on the next poll.
   const d = page.locator('.ic-detail .ic-raw, .ic-raw').first()
   if (await d.count() > 0) {
-    await d.locator('summary').click().catch(() => {})
-    await page.waitForTimeout(300)
-    record.detail.rawTextVisible = await page.locator('.ic-raw-body').first()
-      .innerText().catch(() => '')
+    record.detail.rawTextVisible = await page.waitForFunction(() => {
+      const box = document.querySelector('.ic-detail .ic-raw') || document.querySelector('.ic-raw')
+      if (box !== null) box.open = true
+      const body = document.querySelector('.ic-raw-body')
+      const text = (body?.textContent || '').trim()
+      return text.length > 0 ? text : false
+    }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => '')
+    // And the frame is taken with it open, because the clause this capture exists for —
+    // monospace and unwrapped — is a statement about pixels, not about textContent.
     await page.screenshot({ path: join(out, '91b-worktrees-raw-open.png'), fullPage: true })
   }
 }

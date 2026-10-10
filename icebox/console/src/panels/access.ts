@@ -355,7 +355,12 @@ export function renderLayaBody(state: ConsoleState, body: HTMLElement): void {
     ? 'none yet'
     : `${lc.at} — ${lc.type}, option count ${lc.option_count}, confidence ${lc.confidence}, suggested ${lc.suggested}, decided by ${lc.decided_by}`))
   activity.appendChild(field('corpus', `${laya.corpus_count} / ~${laya.corpus_target}`))
-  activity.appendChild(field('held-out', Object.entries(laya.held_out).map(([k, v]) => `${k} ${v}`).join(' · ')))
+  // LABELLED AS A RECORDED MEASUREMENT, with when. § Laya asks for the wording: these three
+  // numbers sit directly under a state that reads `not configured` and a corpus of `0`, and an
+  // L0 judge reading the screen called them "three scores for a model this machine has never
+  // run". They are the project's own historical figures — `server_laya.py` shows them verbatim
+  // and recomputes nothing — and the label is what keeps the screen from claiming otherwise.
+  activity.appendChild(field('held-out', `${Object.entries(laya.held_out).map(([k, v]) => `${k} ${v}`).join(' · ')} — recorded 2026-09-30, not measured here`))
   body.appendChild(activity)
 
   // --- config -------------------------------------------------------------
