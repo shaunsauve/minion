@@ -158,6 +158,18 @@ grep -qiE "does not send|undecided|confirmation" <<<"$A_TEXT" \
   && ok "and its label names the confirmation step as the undecided half" \
   || bad "apply label" "label does not say which half is missing: $(cut -c1-80 <<<"$A_TEXT")"
 
+# AND IT MUST BE TRUE OF THIS SCREEN, not just of the server. The sentence rendered unchanged on
+# a project with zero rows and on one whose only row is a `keep` — true of the server, false of
+# anything on screen, and an operator can read it as "there is something here apply would act on".
+Q_APPLY="$(jq_ "d['92-worktrees-quarantine']['applyText'].replace(chr(10),' ')")"
+N_APPLY="$(jq_ "d['94-worktrees-nothing']['applyText'].replace(chr(10),' ')")"
+grep -qi "nothing here to apply" <<<"$Q_APPLY" \
+  && ok "on a keep-only project it says there is nothing here to apply" \
+  || bad "apply scope (quarantine)" "claims the server can apply where no row is reapable: $(cut -c1-70 <<<"$Q_APPLY")"
+grep -qi "nothing here to apply" <<<"$N_APPLY" \
+  && ok "and the same on a project with no rows at all" \
+  || bad "apply scope (empty)" "claims applicability on an empty screen: $(cut -c1-70 <<<"$N_APPLY")"
+
 echo "== the raw preview is available, not merely parsed =="
 RAW="$(jq_ "' '.join(d.get('detail',{}).get('rawDisclosure',[]))")"
 grep -qF "the reaper's own output" <<<"$RAW" \

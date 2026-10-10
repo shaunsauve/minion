@@ -179,6 +179,26 @@ export function renderApocryphaDetail(state: ConsoleState, root: HTMLElement): v
 
 // --- worktrees -------------------------------------------------------------
 
+/** Apply's label, scoped to what is actually on this screen.
+ *
+ *  THE SENTENCE WAS TRUE OF THE SERVER AND FALSE OF THE SCREEN. "The server can apply" rendered
+ *  unchanged on a project with zero rows and on one whose only row is a `keep`, where there is
+ *  nothing for an apply to act on — and an L0 judge named why that ordering matters: a token
+ *  that is too prominent misleads a reader about the PAGE, while this misleads them about the
+ *  REPOSITORY. On the library's only deleting verb that is the worse of the two.
+ *
+ *  Both halves stay true at once: the server's capability is still stated, because the label
+ *  must not claim a refusal that no longer happens, and the screen's own emptiness is stated
+ *  first because that is the part an operator is about to act on. */
+function applyReason(reapableHere: number): string {
+  if (reapableHere === 0) {
+    return 'Nothing on this screen is reapable, so there is nothing here to apply. '
+      + 'The server can apply where there is; this page does not send it yet — '
+      + 'the confirmation step is undecided.'
+  }
+  return 'The server can apply; this page does not send it yet — the confirmation step is undecided.'
+}
+
 export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): void {
   if (state.reapRefusal !== null) {
     body.appendChild(el('p', 'ic-empty', state.reapRefusal.detail))
@@ -201,8 +221,7 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
     const none = el('div', 'ic-form')
     none.setAttribute('data-form', 'reap-domain')
     none.appendChild(button('refresh', () => void state.loadReap()))
-    none.appendChild(unavailableButton('apply',
-      'The server can apply; this page does not send it yet — the confirmation step is undecided.'))
+    none.appendChild(unavailableButton('apply', applyReason(0)))
     body.appendChild(none)
     return
   }
@@ -247,7 +266,10 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
   // single click is a safety-affordance decision (confirm step? typed confirmation? none?)
   // that docs/DESIGN.md § Worktrees currently answers "unavailable", and the label must not
   // claim a refusal that no longer happens.
-  actions.appendChild(unavailableButton('apply', 'The server can apply; this page does not send it yet — the confirmation step is undecided.'))
+  // Counted from the reaper's own verdict word, not from the row count: a screen full of
+  // `keep` rows has rows and nothing to apply to, which is the case that misled.
+  const reapableHere = preview.rows.filter((r) => r.verdict === 'reapable').length
+  actions.appendChild(unavailableButton('apply', applyReason(reapableHere)))
   body.appendChild(actions)
 
 }
