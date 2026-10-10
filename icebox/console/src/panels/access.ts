@@ -190,6 +190,22 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
     body.appendChild(button('refresh', () => void state.loadReap()))
     return
   }
+  // A PREVIEW THAT FOUND NOTHING IS A RESULT, AND SAYS SO. Without this the rows loop runs
+  // zero times, an empty list is appended, and the screen is blank — indistinguishable from
+  // "the preview has not been read" above, which is the one state it most needs to differ from.
+  // docs/DESIGN.md § Tokens wants zero distinguishable from absent, and on the only screen in
+  // the console that fronts a deleting verb the two readings are "there is nothing to delete"
+  // and "I do not know yet".
+  if (preview.rows.length === 0) {
+    body.appendChild(el('p', 'ic-empty', 'the preview found nothing to reap in this project'))
+    const none = el('div', 'ic-form')
+    none.setAttribute('data-form', 'reap-domain')
+    none.appendChild(button('refresh', () => void state.loadReap()))
+    none.appendChild(unavailableButton('apply',
+      'The server can apply; this page does not send it yet — the confirmation step is undecided.'))
+    body.appendChild(none)
+    return
+  }
   const quarantined = new Set((preview.needing_adjudication ?? []).map((r) => r.branch))
   const list = el('div', 'ic-rows')
   const selected = state.selection.get()

@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# console-e1801 — E18.1's Worktrees flow: the deleting surface, in all three states it has.
+#
+#   console-e1801.sh <out-dir>     builds three throwaway projects, drives the page, asserts
+#
+# exit:  0 every check passes · 1 a check failed · 2 the harness could not run · 3 rung absent
+#
+# THREE PROJECTS, DELIBERATELY, and each is a different question:
+#   reapable    a branch whose work is already on main — the reaper calls it `spent`, so the
+#               page has rows and a verdict to show
+#   quarantine  a `wip/quarantine/...` branch with stranded work — `keep`, code `quarantine`,
+#               and `docs/DESIGN.md` § Worktrees requires the row to say "adjudicate" as TEXT
+#               and nothing here to offer deleting it
+#   nothing     a clean repo — no rows at all, which must read as "nothing to do" rather than
+#               as "not read yet"
+#
+# A deleting surface seen only with rows has its empty and refusing states unjudged, and those
+# are the two a person meets when something has gone wrong.
+#
+# THE PAGE IS JUDGED AGAINST THE REAPER, NEVER AGAINST ITSELF. Every row assertion compares what
+# rendered to `_shared/worktree-reap.sh --porcelain` for the same repo — the page relays that
+# script's rows and must not re-derive a verdict (§ Worktrees says so outright).
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+SH="$HERE/iahp-server.sh"
+OUT="${1:?usage: console-e1801.sh <out-dir>}"
+PY="${PYTHON_UNDER_TEST:-python3}"
+
+PORT=$(( 44000 + ($$ % 2000) ))
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1801.XXXXXX")"
+FIXROOT="$ROOT/server-repo"
+SCANROOT="$ROOT/projects"
+PASS=0; FAIL=0; STARTED=0
+
+cleanup() {
+  if [[ "$STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
+  rm -rf "$ROOT"
+}
+trap cleanup EXIT
+
+ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
+mkrepo() {
+  git init -q -b main "$1"; git -C "$1" config user.email t@t; git -C "$1" config user.name t
+  echo seed > "$1/f"; git -C "$1" add -A; git -C "$1" commit -qm init
+}
+
+mkdir -p "$SCANROOT" "$FIXROOT"
+mkrepo "$FIXROOT"
+mkrepo "$SCANROOT/reapable-project"
+mkrepo "$SCANROOT/quarantine-project"
+mkrepo "$SCANROOT/nothing-project"
+
+# reapable: the branch's work is already on main, so it is `spent`
+git -C "$SCANROOT/reapable-project" checkout -q -b spent/landed-work main
+echo more > "$SCANROOT/reapable-project/f2"
+git -C "$SCANROOT/reapable-project" add -A
+git -C "$SCANROOT/reapable-project" commit -qm "work that landed"
+git -C "$SCANROOT/reapable-project" checkout -q main
+git -C "$SCANROOT/reapable-project" merge -q --no-ff spent/landed-work -m "land it"
+
+# quarantine: stranded work on a quarantine-named branch
+git -C "$SCANROOT/quarantine-project" checkout -q -b wip/quarantine/needs-a-human main
+echo stranded >> "$SCANROOT/quarantine-project/f"
+git -C "$SCANROOT/quarantine-project" commit -qam "work only here"
+git -C "$SCANROOT/quarantine-project" checkout -q main
+
+R_PATH="$(cd "$SCANROOT/reapable-project" && pwd -P)"
+Q_PATH="$(cd "$SCANROOT/quarantine-project" && pwd -P)"
+N_PATH="$(cd "$SCANROOT/nothing-project" && pwd -P)"
+
+cat > "$FIXROOT/.agents.json" <<JSON
+{"server":{"port":$PORT,"staleAfterSeconds":3600,"scanRoots":["$SCANROOT"],
+  "managed":["$R_PATH","$Q_PATH","$N_PATH"]},
+ "landing":{"branch":"main","durable":["main"]}}
+JSON
+git -C "$FIXROOT" add -A
+git -C "$FIXROOT" commit -qm "fixture config"
+
+bash "$HERE/console-dist-current.sh" "$REPO" console-e1801 "$OUT" || exit 2
+
+echo "console-e1801: port $PORT"
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+  "$SH" start >/dev/null 2>&1
+STARTED=1
+BASE="http://127.0.0.1:$PORT"
+curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" >/dev/null \
+  || { echo "console-e1801: no server on $PORT" >&2; exit 2; }
+curl -sf -X POST -H 'X-Iahp-Source: harness' "$BASE/rescan" >/dev/null
+
+# EVIDENCE INTEGRITY, measured rather than assumed. Every frame must come from ONE server
+# process: E15.17's first L0 verdict failed because a Home frame and two landing frames carried
+# different pids, so no sequence showed a click and its consequence.
+PID_BEFORE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" \
+  | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
+
+node "$HERE/console-worktrees-drive.mjs" "$BASE" "$OUT" \
+  reapable-project quarantine-project nothing-project
+rc=$?
+[[ "$rc" -eq 3 ]] && { echo "console-e1801: the capture rung is unavailable, not failed" >&2; exit 3; }
+[[ "$rc" -ne 0 ]] && echo "console-e1801: the driver reported $rc — see console-messages.txt" >&2
+
+PID_AFTER="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" \
+  | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
+
+jq_() { "$PY" -c "import json;d=json.load(open('$OUT/drive.json'));print($1)"; }
+
+echo "== the page against the reaper's own rows =="
+
+# The ground truth each assertion is measured against — the script the page relays.
+REAP_BRANCH="$(bash "$HERE/worktree-reap.sh" "$R_PATH" --porcelain 2>/dev/null \
+  | awk -F'\t' '$2=="reapable"{print $3; exit}')"
+Q_CODE="$(bash "$HERE/worktree-reap.sh" "$Q_PATH" --porcelain 2>/dev/null \
+  | awk -F'\t' '$3 ~ /quarantine/ {print $4; exit}')"
+
+[[ -n "$REAP_BRANCH" ]] || { echo "  ABORT  the reaper found nothing reapable in the fixture — every row check below would be vacuous" >&2; exit 1; }
+[[ "$Q_CODE" == "quarantine" ]] || { echo "  ABORT  the quarantine fixture did not produce code=quarantine (got '${Q_CODE:-none}')" >&2; exit 1; }
+
+R_ROWS="$(jq_ "d['90-worktrees-reapable']['rowCount']")"
+[[ "${R_ROWS:-0}" -ge 1 ]] && ok "the reapable project shows a row ($R_ROWS)" \
+  || bad "reapable rows" "page showed $R_ROWS where the reaper names $REAP_BRANCH"
+
+R_TEXT="$(jq_ "' '.join(d['90-worktrees-reapable']['rows'])")"
+grep -qF -- "$REAP_BRANCH" <<<"$R_TEXT" \
+  && ok "and the row names the branch the REAPER named, not one the page derived" \
+  || bad "row branch" "reaper says $REAP_BRANCH; page rows read: $(cut -c1-70 <<<"$R_TEXT")"
+
+Q_TEXT="$(jq_ "' '.join(d['92-worktrees-quarantine']['rows']) + ' ' + d['92-worktrees-quarantine']['bodyText']")"
+grep -qi "adjudicate" <<<"$Q_TEXT" \
+  && ok "a quarantine row says 'adjudicate' as TEXT, not only as a colour" \
+  || bad "quarantine wording" "no 'adjudicate' in the rendered row: $(cut -c1-80 <<<"$Q_TEXT")"
+
+QD="$(jq_ "d.get('quarantineDetail','')")"
+grep -qi "never deleted" <<<"$QD" \
+  && ok "and its detail says a quarantined branch is never deleted from here" \
+  || bad "quarantine detail" "detail does not refuse deletion: $(cut -c1-80 <<<"$QD")"
+
+N_ROWS="$(jq_ "d['94-worktrees-nothing']['rowCount']")"
+N_TEXT="$(jq_ "' '.join(d['94-worktrees-nothing']['emptyText'])")"
+[[ "${N_ROWS:-1}" -eq 0 ]] && ok "the nothing-to-reap project shows no rows" \
+  || bad "empty rows" "expected 0 rows, page showed $N_ROWS"
+[[ -n "${N_TEXT// /}" ]] && ok "and says something rather than rendering blank: $(cut -c1-54 <<<"$N_TEXT")" \
+  || bad "empty state" "the body was empty, so 'nothing to do' is indistinguishable from 'not read yet'"
+
+echo "== Apply: drawn, inert, and saying which half is missing =="
+A_PRESENT="$(jq_ "d['90-worktrees-reapable']['applyPresent']")"
+A_TEXT="$(jq_ "d['90-worktrees-reapable']['applyText']")"
+[[ "$A_PRESENT" == "True" ]] && ok "Apply is drawn rather than hidden" \
+  || bad "apply present" "no Apply control rendered; § Worktrees says hiding it is wrong"
+grep -qiE "does not send|undecided|confirmation" <<<"$A_TEXT" \
+  && ok "and its label names the confirmation step as the undecided half" \
+  || bad "apply label" "label does not say which half is missing: $(cut -c1-80 <<<"$A_TEXT")"
+
+echo "== the raw preview is available, not merely parsed =="
+RAW="$(jq_ "' '.join(d.get('detail',{}).get('rawDisclosure',[]))")"
+grep -qF "the reaper's own output" <<<"$RAW" \
+  && ok "the raw preview sits behind a disclosure with the label § Worktrees specifies" \
+  || bad "raw disclosure" "label read: '$RAW'"
+MONO="$(jq_ "d.get('detail',{}).get('rawIsMono','')")"
+grep -qiE "mono|consol|menlo|courier" <<<"$MONO" \
+  && ok "and it renders in monospace" || bad "raw font" "computed family: $MONO"
+
+echo "== evidence integrity =="
+[[ -n "$PID_BEFORE" && "$PID_BEFORE" == "$PID_AFTER" ]] \
+  && ok "every frame came from ONE server process (pid $PID_BEFORE)" \
+  || bad "one process" "pid was $PID_BEFORE before the drive and $PID_AFTER after"
+
+printf '\n  %s passed, %s failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
+[[ "$FAIL" -eq 0 ]]
