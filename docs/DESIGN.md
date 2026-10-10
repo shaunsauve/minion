@@ -306,7 +306,7 @@ Until a schedule route exists, the nav entry is present and the body says the se
 
 The server is the registry of authenticated sessions. A row is one login: platform, a label the operator chose (`work`, `personal`), and state (`ready`, `expired`, `unknown`). A platform may appear on several rows. Two Facebook accounts are two rows. An API account uses the same row.
 
-The detail shows the label, the platform, when the login was last accepted, and which schedules and agents last asked for it. The secret and the browser profile are not on the page and not in a project file. Establish and replace are the operator's actions, done once, at the browser. An agent does not get a control here. Agents and schedules ask the server for an id. They do not register their own copy, and a prompt does not carry the password.
+The detail shows the label, the platform, when the login was last accepted, and which schedules and agents last asked for it. **A secret is written here and never read back.** Establish and replace each take one, masked, at the operator's own hand; nothing afterwards renders, echoes, logs or returns it. It is not in a project file — the registry is machine-local — it is not in any response body, including the one that answers the write, and the call that resolves a secret for use has no route at all. The browser profile is not on the page. An agent does not get a control here. Agents and schedules ask the server for an id. They do not register their own copy, and a prompt does not carry the password.
 
 An empty list says no connector is established.
 
