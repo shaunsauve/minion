@@ -187,45 +187,39 @@ case "$QUAR_TEXT" in
   *) bad "the quarantine row says it is adjudicated, never deleted" "detail read: ${QUAR_TEXT:-(absent)}" ;;
 esac
 
+# § Worktrees SPECIFIES THIS SENTENCE, so the sentence is what is asserted — not an epic id,
+# which is what this check used to look for and which the design never asked to appear on
+# screen. Both label variants carry the clause; the one shown where nothing is reapable adds a
+# first sentence saying so, because a label promising the server could act here when there is
+# nothing to act on misleads about the repository rather than about the page.
 APPLY="$(jget applyControl)"
 case "$APPLY" in
-  *E15.15*) ok "apply is drawn and names what is missing: $APPLY" ;;
-  *) bad "apply is drawn and names what is missing" "read: ${APPLY:-(absent)}" ;;
+  *"this page does not send it yet"*"confirmation step is undecided"*)
+    ok "apply is drawn and names which of the two halves is missing" ;;
+  *) bad "apply is drawn and names which of the two halves is missing" "read: ${APPLY:-(absent)}" ;;
 esac
 if [[ "$(jget applyDisabled)" == "True" ]]; then ok "apply cannot be pressed"
 else bad "apply cannot be pressed" "it is pressable"; fi
 
-# 3. decisions: laya is refused, and NOTHING is appended to the log
-LAYA_STATUS="$(jget layaStatus)"
-case "$LAYA_STATUS" in
-  "") bad "a laya-decided decision is refused on the page" "the status line was empty" ;;
-  *) ok "a laya-decided decision is refused: $LAYA_STATUS" ;;
+# 3. Laya has three regions and neither of the two surfaces § Laya does not give it.
+#
+# WHAT THIS USED TO CHECK, AND WHY IT DOES NOT. It drove a decision-recording form on the page
+# and asserted that a laya-attributed decision was refused there. E15.22 replaced that form with
+# § Laya's three hug regions, which declare no list and no detail — so the form has not existed
+# for weeks, and this harness died on a thirty-second wait for one of its inputs. The refusal is
+# proven at the rung it belongs to: `_shared/test-server-routes-decisions.sh` asserts `POST
+# /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, red-proofed there.
+# Laya's regions and its locked controls are driven by `_shared/console-e1522.sh`.
+REGIONS="$(jget layaRegions)"
+case "$REGIONS" in
+  *laya-activity*laya-config*laya-behavior*) ok "Laya draws its three regions in order: $REGIONS" ;;
+  *) bad "Laya draws its three regions in order" "read: ${REGIONS:-(none)}" ;;
 esac
-LAYA_ROWS="$(python3 -c "
-import json
-rows=json.load(open('$J')).get('decisionsAfter') or []
-print(sum(1 for r in rows if 'laya' in str(r).lower()))")"
-if [[ "$LAYA_ROWS" == 0 ]]; then ok "no laya-decided row reached the decision list"
-else bad "no laya-decided row reached the decision list" "$LAYA_ROWS row(s) name laya"; fi
-
-# The screen that delivers the decision list must not ship a JS coercion as body text.
-# This is the SECOND time [object Object] reached this console, so it is a check now.
-TYPES_SHOWN="$(jget typesShown)"
-case "$TYPES_SHOWN" in
-  *"[object Object]"*) bad "the known types render as names" "$TYPES_SHOWN" ;;
-  *seat_attention*)    ok "the known types render as names, with their option counts" ;;
-  *)                   bad "the known types render as names" "read: ${TYPES_SHOWN:-(absent)}" ;;
-esac
-
-# A refusal must not cost the operator their typing, and must be legible AT the control —
-# the status line is a thousand pixels away on a tall screen.
-if [[ "$(jget draftAfterRefusal)" == "laya" ]]; then ok "the refusal kept the operator's input"
-else bad "the refusal kept the operator's input" "the field holds '$(jget draftAfterRefusal)'"; fi
-NEAR="$(jget refusalNearForm)"
-case "$NEAR" in
-  *laya*) ok "the refusal is shown beside the form that caused it" ;;
-  *) bad "the refusal is shown beside the form that caused it" "read: ${NEAR:-(absent)}" ;;
-esac
+# And the absences, as numbers: a page that grows a decision form or a decision list fails here.
+if [[ "$(jget layaDecisionForm)" == 0 ]]; then ok "and no decision-recording form, which § Laya does not give it"
+else bad "no decision-recording form on Laya" "$(jget layaDecisionForm) found — § Laya declares three hug regions and no more"; fi
+if [[ "$(jget layaDecisionRows)" == 0 ]]; then ok "and no decision list, which § Laya says it does not have"
+else bad "no decision list on Laya" "$(jget layaDecisionRows) row(s) found"; fi
 
 if [[ -n "$(jget rawDisclosure)" ]]; then ok "the reaper's own output is available on the page"
 else bad "the reaper's own output is available on the page" "no disclosure found"; fi
@@ -244,15 +238,10 @@ case "$HEADING" in
   *) bad "a file's row carries the first heading" "row read: ${HEADING:-(absent)}" ;;
 esac
 
-# And the counterpart that makes that zero mean something: a decision with a HUMAN decider
-# is accepted, so the refusal above is about laya and not about the form being broken.
-HUMAN_STATUS="$(jget humanStatus)"
-HUMAN_ROWS="$(python3 -c "
-import json
-rows=json.load(open('$J')).get('decisionsAfter') or []
-print(sum(1 for r in rows if 'e1528-human' in str(r)))")"
-if [[ "$HUMAN_ROWS" -gt 0 ]]; then ok "a human-decided decision IS recorded: $HUMAN_STATUS"
-else bad "a human-decided decision IS recorded" "the form may simply be broken; status was: ${HUMAN_STATUS:-(empty)}"; fi
+# The counterpart that used to make the laya refusal mean something — a HUMAN-decided decision
+# being accepted — moved with it. Both halves now live in
+# `_shared/test-server-routes-decisions.sh`, where the pair is what proves the refusal is about
+# laya rather than about a broken form, and neither half needs a page.
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
 [[ "$FAIL" == 0 ]] || exit 1

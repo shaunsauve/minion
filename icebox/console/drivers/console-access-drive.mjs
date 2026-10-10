@@ -131,39 +131,28 @@ if (await page.locator('.ic-raw summary').count() > 0) {
   await page.screenshot({ path: join(out, '33b-reaper-raw.png') })
 }
 
-// ---- 3. decisions: laya is refused, a human is not ------------------------------
+// ---- 3. Laya, which has no decision form and must not grow one ------------------
+//
+// THE SUBJECT HERE CHANGED AND THIS SECTION FOLLOWED IT. E15.22 replaced the decision-recording
+// form with § Laya's three hug regions — activity, config, behavior — and that section declares
+// **no list and no detail region**. This driver went on filling `[data-form="decision"]` for
+// weeks afterwards, and nothing noticed because console harnesses are run by hand: the harness
+// died on a thirty-second wait for an input the design had removed.
+//
+// So what is recorded is the shape, and the absence. The laya-decides refusal it used to drive
+// from the page is proven where it belongs — `_shared/test-server-routes-decisions.sh` asserts
+// `POST /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, which is a claim
+// about what the server answers and needs no browser (`.agents.json` -> harness.escalationRule).
+// Laya's own three regions are driven by `_shared/console-e1522.sh`.
 await open('laya')
-record.decisionTypesShown = await page.locator('.ic-domain-body').innerText()
-
-// `routing` is not a type this server knows, and using it made BOTH the laya attempt and
-// the human one fail with "unknown decision type" — so the laya refusal passed for a
-// reason that had nothing to do with laya. The counterpart check (a human decision must
-// succeed) is what exposed it. `seat_attention` is a type the server actually registers.
-async function recordDecision(by) {
-  const form = page.locator('[data-form="decision"]')
-  await form.locator('input[name="type"]').fill('seat_attention')
-  await form.locator('input[name="options"]').fill('seat-one, seat-two')
-  await form.locator('input[name="chosen"]').fill('seat-one')
-  await form.locator('input[name="decided_by"]').fill(by)
-  await form.locator('button').click()
-  await page.waitForTimeout(1200)
-  return page.locator('.ic-status').innerText()
-}
-
-record.layaStatus = await recordDecision('laya')
-await page.screenshot({ path: join(out, '35-laya-refused.png') })
-// The draft must survive the refusal — a page that clears the fields makes the operator
-// retype work the server never took.
-record.draftAfterRefusal = await page.locator('[data-form="decision"] input[name="decided_by"]').inputValue()
-record.typesShown = await page.locator('[data-form="decision-types"]').count() > 0
-  ? await page.locator('[data-form="decision-types"]').innerText() : ''
-record.refusalNearForm = await page.locator('[data-form="decision"] .ic-inline-refusal').count() > 0
-  ? await page.locator('[data-form="decision"] .ic-inline-refusal').innerText() : ''
-
-record.humanStatus = await recordDecision('e1528-human')
-await page.waitForTimeout(400)
-record.decisionsAfter = await page.locator('.ic-row[data-decision]').allInnerTexts()
-await page.screenshot({ path: join(out, '36-decision-recorded.png') })
+record.layaBody = await page.locator('.ic-domain-body').innerText()
+record.layaRegions = await page.locator('[data-form^="laya-"]').evaluateAll(
+  (els) => els.map((e) => e.getAttribute('data-form')))
+// The two surfaces § Laya does not have. Recorded as counts so a page that grows either one
+// fails here rather than in whoever reads the screenshot.
+record.layaDecisionForm = await page.locator('[data-form="decision"]').count()
+record.layaDecisionRows = await page.locator('.ic-row[data-decision]').count()
+await page.screenshot({ path: join(out, '35-laya-regions.png'), fullPage: true })
 
 await ctx.close()
 await browser.close()
