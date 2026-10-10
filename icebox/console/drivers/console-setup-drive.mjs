@@ -33,7 +33,7 @@ page.on('console', (m) => noise.push(`${m.type()}: ${m.text()}`))
 page.on('pageerror', (e) => noise.push(`pageerror: ${e.message}`))
 page.on('requestfailed', (r) => noise.push(`requestfailed: ${r.url()}`))
 
-const record = { fallback: {} }
+const record = { fallback: {}, card: {}, headMeta: {} }
 
 // The setup fallback is rendered synchronously from state the shell already holds — there is no
 // per-domain read to wait on, which is why this waits for the body to carry text rather than for
@@ -66,15 +66,28 @@ for (const d of ['board', 'sessions', 'worktrees', 'apocrypha', 'schedule']) {
   await page.locator(`.ic-nav-item[data-domain="${d}"]`).click()
   const text = await bodyText()
   record.fallback[d] = text
+  // THE CARD ALONE, WITHOUT THE DOMAIN HEADING. Comparing whole-body text makes any two
+  // domains differ on the heading word, so "Sessions says something Board does not" passed
+  // while the two screens were identical below the title — the third vacuous pass in this
+  // harness, and the same mistake each time: asserting on a string that carries the answer.
+  record.card[d] = await page.locator('.ic-unavailable').first().innerText()
+    .then((t) => t.replace(/\s+/g, ' ').trim()).catch(() => '')
+  record.headMeta[d] = await page.locator('.ic-counts, .ic-pane-head').first().innerText()
+    .then((t) => t.trim()).catch(() => '')
   await page.screenshot({ path: join(out, `96-fallback-${d}.png`), fullPage: true })
 }
 
-// 3. Sessions specifically: § Setup says an empty managed list is named ON the Sessions screen as
-//    the reason its list is empty. That is a different sentence from the generic fallback, and
-//    the only way to tell them apart is to read the screen.
-await page.locator('.ic-nav-item[data-domain="sessions"]').click()
-record.sessionsText = await bodyText()
-await page.screenshot({ path: join(out, '97-sessions-empty-managed.png'), fullPage: true })
+// 3. Sessions specifically: § Setup says an empty managed list is named ON the Sessions screen
+//    as the reason its list is empty. That is a DIFFERENT sentence from the generic fallback,
+//    so it is recorded beside the generic one and compared — not screenshotted again.
+//
+//    NO SECOND FRAME. This used to re-capture Sessions under a second filename, and the two
+//    files came out byte-identical: one observation filed twice, which an L0 judge caught by
+//    hashing them. A capture set that contains the same frame under two names invites a reader
+//    to count it as two pieces of evidence.
+record.sessionsText = record.fallback.sessions
+record.genericFallback = record.fallback.board
+record.sessionsDiffersFromGeneric = record.card.sessions !== record.card.board
 
 await ctx.close()
 await browser.close()

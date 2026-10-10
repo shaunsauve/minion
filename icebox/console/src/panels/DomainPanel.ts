@@ -46,7 +46,18 @@ export class DomainPanel implements PanelInstance {
     head.appendChild(title)
     const counts = document.createElement('span')
     counts.className = 'ic-counts'
-    counts.textContent = this.domain.id === 'sessions' && !showsSetup(this.domain.id, this.state) && capability === 'live'
+    // THE SETUP GUARD IS HOISTED, because three of the per-domain branches below remembered it
+    // and two did not: apocrypha and worktrees checked only `capability === 'live'` and so
+    // computed a count in the setup state, printing `0` where board, sessions and schedule
+    // printed `setup`. Two screens then reported "I looked and found none" for a list they were
+    // not showing, one line above a body saying the server has nothing to look in — a stronger
+    // claim than the page can support, and the zero-vs-absent ambiguity § Tokens names.
+    // Found by an L0 judge comparing the five fallback frames against each other.
+    //
+    // A guard every branch must repeat is a guard some branch will omit, so it is asked once.
+    counts.textContent = showsSetup(this.domain.id, this.state)
+      ? 'setup'
+      : this.domain.id === 'sessions' && capability === 'live'
       ? `${this.state.sessionsHere().length}`
       : this.domain.id === 'apocrypha' && capability === 'live'
       ? `${Object.values(this.state.apocryphaGroups).reduce((n, g) => n + g.files.length, 0)}`
@@ -60,10 +71,8 @@ export class DomainPanel implements PanelInstance {
       ? `${this.state.serversProjectFilter === null ? this.state.daemons.length : this.state.daemons.filter((d) => d.source === `project:${this.state.serversProjectFilter}`).length}`
       : this.domain.id === 'connectors' && capability === 'live'
       ? `${this.state.connectors.length}`
-      : this.domain.id === 'schedule' && capability === 'live' && !showsSetup(this.domain.id, this.state)
+      : this.domain.id === 'schedule' && capability === 'live'
       ? `${this.state.schedules.length}`
-      : showsSetup(this.domain.id, this.state)
-      ? 'setup'
       : capability === 'live'
         ? (this.domain.read === undefined ? '' : `${this.state.rows.length}`)
         : 'unavailable'

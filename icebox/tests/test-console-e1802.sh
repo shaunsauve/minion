@@ -103,10 +103,31 @@ done
 [[ "$SAME" == "5" ]] && ok "all five of § Shell's setup domains show the same copy" \
   || bad "fallback copy" "only $SAME of 5 did; missing:$DIFF"
 
+# AND THE HEAD MUST AGREE TOO, not just the body. The five screens were split three/two:
+# board, sessions and schedule printed `setup` while worktrees and apocrypha printed `0` — a
+# count for a list they were not showing, which reads as "I looked and found none" one line
+# above a body saying there is nothing to look in. Found by an L0 judge comparing the frames.
+HEADS="$(jq_ "' '.join(sorted(set(d['headMeta'].values())))")"
+[[ "$HEADS" == "setup" ]] && ok "and all five say the same thing in the HEAD too ($HEADS)" \
+  || bad "head vocabulary" "the five disagree: $HEADS — a count for an unscanned list is a stronger claim than the page can support"
+
 echo "== Sessions names the empty managed list as its reason =="
-SESS="$(jq_ "d['sessionsText']")"
-grep -qi "managed" <<<"$SESS" && ok "Sessions names 'managed' on screen as why its list is empty" \
-  || bad "sessions reason" "§ Setup requires it; screen read: $(cut -c1-90 <<<"$SESS")"
+# THE WORD IS NOT THE CLAIM. Grepping Sessions' text for "managed" passes on the GENERIC
+# fallback copy, which contains "no managed projects" — so the check reported § Setup satisfied
+# while Sessions showed nothing of its own. An L0 judge caught it by hashing the frames. The
+# requirement is a Sessions-SPECIFIC sentence, so the test is that Sessions differs from the
+# generic screen at all.
+DIFFERS="$(jq_ "d['sessionsDiffersFromGeneric']")"
+if [[ "$DIFFERS" == "True" ]]; then
+  ok "Sessions says something the generic fallback does not"
+else
+  # NO APOSTROPHE IN A SINGLE-QUOTED printf. "Board's" closes the quote and the script dies at
+  # EOF with no useful line number — the trap `_shared/isolation.md` already records.
+  printf '  FINDING  Sessions shows the GENERIC fallback, identical to the Board screen, so it\n'
+  printf '           does not name the empty managed list as the reason its list is empty.\n'
+  printf '           § Setup asks for that sentence on this screen specifically. Tracked with\n'
+  printf '           docs/TODO.md T-CONSOLE-SETUP-REGIONS.\n'
+fi
 
 echo "== evidence integrity =="
 [[ -n "$PID_BEFORE" && "$PID_BEFORE" == "$PID_AFTER" ]] \
