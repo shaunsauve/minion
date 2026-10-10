@@ -4,6 +4,7 @@ import { renderApocryphaBody, renderConnectorsBody, renderLayaBody, renderSchedu
 import { renderHomeBody } from './home.js'
 import { renderBoardBody, renderBoardHead } from './board.js'
 import { renderSessionsBody } from './sessions.js'
+import { renderSetupBody, setupLink } from './setup.js'
 import type { Domain } from '../domains.js'
 
 /** The list half of a domain: its head, then either its rows or the sentence that
@@ -92,6 +93,13 @@ export class DomainPanel implements PanelInstance {
     // actionable sentence is "add a directory", not "this part is missing". A domain
     // that is ALSO unavailable keeps that fact on a line underneath — two true things,
     // neither hidden by the other.
+    // SETUP ITSELF IS ALWAYS ITS OWN SCREEN, configured or not: its three regions are where
+    // the roots are edited, and a screen that only exists while the server is empty cannot be
+    // the place you go to change a root later.
+    if (this.domain.id === 'setup') {
+      renderSetupBody(this.state, body)
+      return
+    }
     if (showsSetup(this.domain.id, this.state)) {
       body.appendChild(this.setupBody(capability))
       return
@@ -179,6 +187,18 @@ export class DomainPanel implements PanelInstance {
     const copy = document.createElement('p')
     copy.textContent = 'This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan.'
     box.appendChild(copy)
+    // SESSIONS SAYS WHY ITS OWN LIST IS EMPTY, which § Setup asks for on this screen
+    // specifically: "Sessions only lists seats whose cwd is inside this list, so an empty
+    // managed list is named on the Sessions screen as the reason the list is empty." The
+    // generic sentence above says the server has no managed projects; this one says what that
+    // means HERE. Five screens showing one paragraph cannot answer a question only one of
+    // them raises.
+    if (this.domain.id === 'sessions') {
+      const why = document.createElement('p')
+      why.className = 'ic-missing'
+      why.textContent = 'Sessions lists only seats whose working directory is inside a managed project, and no project is managed yet — so no seat can appear here, however many are running.'
+      box.appendChild(why)
+    }
     if (capability !== 'live') {
       const also = document.createElement('p')
       also.className = 'ic-missing'
@@ -186,6 +206,10 @@ export class DomainPanel implements PanelInstance {
       box.appendChild(also)
     }
     wrap.appendChild(box)
+    // AND A WAY TO ACT ON WHAT IT JUST SAID. These five screens tell the operator to add a
+    // directory and rescan; the screen that can do that is Setup, and until this control
+    // existed there was no route to it from here but the nav.
+    wrap.appendChild(setupLink(this.state, (id) => this.state.onNavigate?.(id)))
     return wrap
   }
 

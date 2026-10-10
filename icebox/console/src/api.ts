@@ -308,6 +308,17 @@ export const api = {
   // The same route, read on a timer by the shell. Same answer, and no effect on the line.
   healthQuietly: () => call<Health>('GET', '/health', undefined, { background: true }),
   config: () => call<ConfigBody>('GET', '/config'),
+  /** The same read, when the page is re-reading on the operator's behalf rather than at their
+   *  request — after a refused save, so the next attempt is gated on what is on disk now. It
+   *  must not clear the status line, or the refusal it was triggered by is wiped by the
+   *  reaction to it. */
+  configQuietly: () => call<ConfigBody>('GET', '/config', undefined, { background: true }),
+  /** Digest-gated, like the apocrypha editor: the write carries the digest the read
+   *  returned, and a stale one comes back as the server's own `stale_config` sentence. The
+   *  page re-reads and asks again; it never merges. `set` carries only hand-written keys —
+   *  the server refuses any other, which is what keeps a derived key from being saved back. */
+  configPatch: (digest: string, set: Record<string, unknown>) =>
+    call<ConfigBody>('PATCH', '/config', { digest, set }),
   projects: () => call<{ projects: Project[] }>('GET', '/projects'),
   rescan: () => call<Record<string, unknown>>('POST', '/rescan'),
   /** A domain's own read. Generic on purpose while the per-domain screens are

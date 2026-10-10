@@ -7,15 +7,15 @@
 // recorded the other three as unjudged. Five domains sharing one fallback either say the same
 // thing or they do not, and that is only answerable by looking at all five.
 //
-// usage: node _shared/console-setup-drive.mjs <base-url> <out-dir>
+// usage: node _shared/console-setup-drive.mjs <base-url> <out-dir> <directory-to-add>
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openPage, pageErrors } from './harness-rung.mjs'
 
-const [base, out] = process.argv.slice(2)
-if (!base || !out) {
-  console.error('usage: node _shared/console-setup-drive.mjs <base-url> <out-dir>')
+const [base, out, addRoot] = process.argv.slice(2)
+if (!base || !out || !addRoot) {
+  console.error('usage: node _shared/console-setup-drive.mjs <base-url> <out-dir> <directory-to-add>')
   process.exit(64)
 }
 
@@ -81,6 +81,57 @@ for (const d of ['board', 'sessions', 'worktrees', 'apocrypha', 'schedule']) {
 record.sessionsText = record.fallback.sessions
 record.genericFallback = record.fallback.board
 record.sessionsDiffersFromGeneric = record.card.sessions !== record.card.board
+
+// 4. THE SAVE, which is the half of this screen that was missing. The operator types a real
+//    directory and presses save; § Setup makes the rescan part of that press.
+await page.locator('.ic-nav-item[data-domain="setup"]').click()
+await bodyText()
+await page.locator('[data-form="setup-roots"] textarea[name="scanRoots"]').fill(addRoot)
+await page.locator('[data-form="setup-roots"] textarea[name="managed"]').fill(addRoot)
+record.beforeSave = {
+  stateWord: await page.locator('[data-form="setup-save"]').innerText().catch(() => ''),
+}
+await page.locator('[data-form="setup-save"] button', { hasText: 'save and rescan' }).click()
+// The rescan is a real registry walk, so this waits for the page to say something rather than
+// for a fixed interval — but it is bounded, because a save that never answers is a finding.
+await page.waitForFunction(() => (document.querySelector('.ic-status')?.textContent || '').trim().length > 0,
+  null, { timeout: 20000 }).catch(() => {})
+await page.waitForTimeout(1500)
+record.afterSave = {
+  status: await page.locator('.ic-status').innerText().then((t) => t.trim()).catch(() => ''),
+  stateWord: await page.locator('[data-form="setup-save"]').innerText().then((t) => t.replace(/\s+/g, ' ').trim()).catch(() => ''),
+  rootsText: await page.locator('[data-form="setup-roots"] textarea[name="scanRoots"]').inputValue().catch(() => ''),
+}
+await page.screenshot({ path: join(out, '97-setup-saved.png'), fullPage: true })
+
+// 5. ANOTHER WRITER MOVES THE FILE UNDERNEATH, and the page's next save must be refused.
+//
+//    The second writer is a real `PATCH /config` from this origin, not a stub: the digest gate
+//    exists for a concurrent write or a human's editor save between the page's read and its
+//    write, and the only way to prove the gate is to be that second writer. § Setup is explicit
+//    about what must then happen — the page re-reads and asks again, and does not merge.
+record.outOfBand = await page.evaluate(async () => {
+  const cur = await (await fetch('/config')).json()
+  const res = await fetch('/config', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ digest: cur.digest, set: { managed: [] } }),
+  })
+  return { status: res.status, digestBefore: cur.digest }
+})
+// The page still holds the digest from ITS last read, which is now stale. Type something and
+// save: the refusal is the subject, and so is what happens to the typing.
+await page.locator('[data-form="setup-roots"] textarea[name="scanRoots"]').fill(addRoot + '\n')
+await page.locator('[data-form="setup-save"] button', { hasText: 'save and rescan' }).click()
+await page.waitForTimeout(2000)
+record.afterStale = {
+  status: await page.locator('.ic-status').innerText().then((t) => t.trim()).catch(() => ''),
+  inlineRefusal: await page.locator('[data-form="setup-save"] .ic-inline-refusal').innerText()
+    .then((t) => t.trim()).catch(() => ''),
+  stateWord: await page.locator('[data-form="setup-save"]').innerText().then((t) => t.replace(/\s+/g, ' ').trim()).catch(() => ''),
+  rootsText: await page.locator('[data-form="setup-roots"] textarea[name="scanRoots"]').inputValue().catch(() => ''),
+}
+await page.screenshot({ path: join(out, '98-setup-stale.png'), fullPage: true })
 
 await ctx.close()
 await browser.close()

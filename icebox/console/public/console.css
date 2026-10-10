@@ -459,6 +459,12 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
 /* A labelled input row. The label takes its own column and the input takes the rest, so a
  * filled field still says what it is — `.ic-field`'s baseline alignment is for text against
  * text, and an input box sitting on it reads as hanging. */
+/* A labelled block: the label on its own line above a field that wants the full width, which
+ * a list of directory strings does — a path is long and wrapping it mid-string makes two paths
+ * out of one. */
+.ic-field-block { display: flex; flex-direction: column; gap: var(--space-1); }
+.ic-field-block .ic-input { width: 100%; font-family: var(--mono); }
+
 .ic-field-input { align-items: center; }
 .ic-field-input .ic-input { flex: 1 1 auto; min-width: 0; }
 

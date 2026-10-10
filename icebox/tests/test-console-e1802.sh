@@ -47,6 +47,19 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 git -C "$FIXROOT" add -A; git -C "$FIXROOT" commit -qm "fixture config: nothing registered"
 
+# A DIRECTORY FOR THE SAVE TO POINT AT, holding one repo. It exists before the server starts and
+# is NOT in the config — the whole point is that the operator adds it from the page. The server
+# refuses a scanRoots entry that is not an existing directory, so a fixture that pointed at a
+# path that does not exist would prove the refusal rather than the save.
+SCANROOT="$ROOT/projects"
+mkdir -p "$SCANROOT/added-from-the-page"
+git init -q -b main "$SCANROOT/added-from-the-page"
+git -C "$SCANROOT/added-from-the-page" config user.email t@t
+git -C "$SCANROOT/added-from-the-page" config user.name t
+echo seed > "$SCANROOT/added-from-the-page/f"
+git -C "$SCANROOT/added-from-the-page" add -A
+git -C "$SCANROOT/added-from-the-page" commit -qm init
+
 bash "$HERE/console-dist-current.sh" "$REPO" console-e1802 "$OUT" || exit 2
 echo "console-e1802: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
@@ -65,7 +78,7 @@ NROOTS="$("$PY" -c "import json,sys;d=json.loads(sys.argv[1] or '{}');c=d.get('c
   || bad "precondition" "the server reports $NROOTS scan root(s) — the fallback is NOT what would be judged"
 
 PID_BEFORE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
-node "$HERE/console-setup-drive.mjs" "$BASE" "$OUT"
+node "$HERE/console-setup-drive.mjs" "$BASE" "$OUT" "$SCANROOT"
 rc=$?
 [[ "$rc" -eq 3 ]] && { echo "console-e1802: the capture rung is unavailable, not failed" >&2; exit 3; }
 [[ "$rc" -ne 0 ]] && echo "console-e1802: the driver reported $rc — see console-messages.txt" >&2
@@ -134,6 +147,58 @@ else
   printf '           § Setup asks for that sentence on this screen specifically. Tracked with\n'
   printf '           docs/TODO.md T-CONSOLE-SETUP-REGIONS.\n'
 fi
+
+echo "== the save writes, and the refused save writes nothing =="
+
+# GROUND TRUTH IS THE SERVER, READ BACK THROUGH A DIFFERENT PATH than the one that wrote it.
+# The page saving and the page then showing what it saved would agree with any bug they shared,
+# so what the operator typed is compared against `GET /config` over curl and against the
+# registry the rescan produced.
+AFTER="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/config" 2>/dev/null)"
+SAVED_ROOTS="$("$PY" -c "
+import json,sys
+d = json.loads(sys.argv[1] or '{}')
+c = d.get('config', d)
+print(' '.join((c.get('server', {}).get('scanRoots') or c.get('scanRoots') or [])))" "$AFTER")"
+case "$SAVED_ROOTS" in
+  *"$SCANROOT"*) ok "the directory typed on the page is in the server's own config" ;;
+  *) bad "the save reached the server's config" "GET /config reports scanRoots '${SAVED_ROOTS:-(none)}'" ;;
+esac
+
+# AND THE RESCAN RAN, which § Setup makes part of the save: a saved root changes nothing an
+# operator can see until the registry is rebuilt, so a page that saved and stopped would look
+# broken while being correct.
+REGISTERED="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/projects" \
+  | "$PY" -c 'import json,sys;print(len(json.load(sys.stdin).get("projects") or []))' 2>/dev/null || echo 0)"
+[[ "${REGISTERED:-0}" -ge 1 ]] && ok "and the save ran a rescan: $REGISTERED project(s) registered" \
+  || bad "the save runs a rescan" "no project is registered, so the root was saved and nothing looked at it"
+
+# THE STALE PATH, which § Setup specifies and which no check has ever driven: another writer
+# moves the file underneath, and the page's next save must be refused, must keep the operator's
+# text, and must write NOTHING.
+STALE_STATUS="$(jq_ "d.get('afterStale', {}).get('status', '')")"
+case "$STALE_STATUS" in
+  *stale*|*changed*) ok "a save against a digest another writer moved is refused: $(cut -c1-70 <<<"$STALE_STATUS")" ;;
+  *) bad "a stale digest is refused" "the page said '${STALE_STATUS:-(nothing)}'" ;;
+esac
+STALE_STATE="$(jq_ "d.get('afterStale', {}).get('stateWord', '')")"
+[[ "$STALE_STATE" == *conflict* ]] && ok "and the editor says conflict, which is not the same as dirty" \
+  || bad "the editor says conflict" "it reads '${STALE_STATE:-(nothing)}'"
+STALE_TEXT="$(jq_ "d.get('afterStale', {}).get('rootsText', '')")"
+case "$STALE_TEXT" in
+  *"$SCANROOT"*) ok "and the operator's typing survived the refusal" ;;
+  *) bad "the refusal kept the operator's typing" "the field holds '$(cut -c1-70 <<<"$STALE_TEXT")'" ;;
+esac
+# THE WRITE THAT WAS REFUSED DID NOT HAPPEN. The out-of-band writer set `managed` to empty; if
+# the page's refused save had landed anyway, managed would hold what the page tried to send.
+FINAL_MANAGED="$("$PY" -c "
+import json,sys
+d = json.loads(sys.argv[1] or '{}')
+c = d.get('config', d)
+print(len(c.get('server', {}).get('managed') or c.get('managed') or []))" \
+  "$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/config" 2>/dev/null)")"
+[[ "${FINAL_MANAGED:-9}" == "0" ]] && ok "and the refused save wrote nothing: managed is still what the other writer left" \
+  || bad "a refused save writes nothing" "managed holds $FINAL_MANAGED entr(y/ies) — the refusal landed anyway"
 
 echo "== evidence integrity =="
 [[ -n "$PID_BEFORE" && "$PID_BEFORE" == "$PID_AFTER" ]] \

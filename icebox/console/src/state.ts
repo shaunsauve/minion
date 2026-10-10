@@ -53,6 +53,13 @@ export class ConsoleState {
   scanRoots: string[] = []
   managed: string[] = []
   configDigest: string | null = null
+  /** The Setup screen's two lists while they are being edited, as the text on screen
+   *  rather than as arrays: one directory per line is what the operator types, and
+   *  splitting on every keystroke would discard a half-typed line's trailing newline.
+   *  `conflict` is not a flavour of `dirty` — one says there is unsaved work, the other
+   *  says the server refused the write, and the operator does something different about
+   *  each (§ Components, digest-editor). */
+  setupDraft: { roots: string; managed: string; dirty: boolean; conflict: boolean } | null = null
   domainId: string = DOMAINS[0].id
   /** The last sentence the server returned, including refusals. Cleared when the
    *  next request starts — never carried over, because a sentence from the previous
@@ -219,8 +226,12 @@ export class ConsoleState {
     this.changed()
   }
 
-  async loadConfig(): Promise<void> {
-    const answer = await api.config()
+  /** `quietly` leaves the status line alone — used when the page re-reads on the operator's
+   *  behalf rather than at their request. Re-reading after a refused save through the ordinary
+   *  path wiped the refusal that caused the re-read: the sentence was on screen for as long as
+   *  one request took. */
+  async loadConfig(quietly = false): Promise<void> {
+    const answer = quietly ? await api.configQuietly() : await api.config()
     if (answer.ok) {
       const c = (answer.value as ConfigBody).config ?? {}
       this.scanRoots = Array.isArray(c.scanRoots) ? c.scanRoots : []
@@ -229,6 +240,72 @@ export class ConsoleState {
     } else {
       this.note(answer)
     }
+    this.changed()
+  }
+
+  /** The draft, seeded from what the server last answered. Called when Setup is drawn and
+   *  by "load what is on disk" — never on every render, or a fresh read would wipe what
+   *  the operator is typing. */
+  seedSetupDraft(): void {
+    this.setupDraft = {
+      roots: this.scanRoots.join('\n'),
+      managed: this.managed.join('\n'),
+      dirty: false,
+      conflict: false,
+    }
+  }
+
+  /** "load what is on disk" — a fresh read, then the editor is replaced from it. The one
+   *  correct escape from a conflict, because the page must not merge (§ Setup). */
+  async reloadSetup(): Promise<void> {
+    await this.loadConfig()
+    this.seedSetupDraft()
+    this.lastRefusal = null
+    this.changed()
+  }
+
+  /** § Setup: save is `PATCH /config` with the digest from the last `GET /config`; a stale
+   *  digest comes back `stale_config`, the page re-reads and asks again and does not merge;
+   *  after a successful save it runs rescan.
+   *
+   *  THE RESCAN IS PART OF THE SAVE, not a thing to remember afterwards. A saved scan root
+   *  changes nothing an operator can see until the registry is rebuilt, and a screen that
+   *  accepted a directory and then showed the same empty list is a screen that looks broken
+   *  while being correct. */
+  async saveSetup(): Promise<void> {
+    const draft = this.setupDraft
+    if (draft === null) return
+    if (this.configDigest === null) {
+      this.status = { text: 'config has not been read yet, so there is no digest to save against', kind: 'refused' }
+      this.changed()
+      return
+    }
+    const lines = (t: string): string[] => t.split('\n').map((l) => l.trim()).filter((l) => l.length > 0)
+    const answer = await api.configPatch(this.configDigest, {
+      scanRoots: lines(draft.roots),
+      managed: lines(draft.managed),
+    })
+    if (answer.ok) {
+      const c = answer.value.config ?? {}
+      this.scanRoots = Array.isArray(c.scanRoots) ? c.scanRoots : []
+      this.managed = Array.isArray(c.managed) ? c.managed : []
+      // The digest the write RETURNED, so a second save from the same editor is gated on
+      // what the first one produced rather than on one that is now stale.
+      this.configDigest = answer.value.digest ?? null
+      this.seedSetupDraft()
+      this.lastRefusal = null
+      this.status = { text: 'saved — rescanning', kind: 'plain' }
+      this.changed()
+      await this.rescan()
+      return
+    }
+    // NOT merged, and the typed text is kept: the operator's unsent work is theirs. A
+    // stale digest additionally re-reads the config, so the next attempt is gated on what
+    // is on disk now — the re-read replaces the digest, never the draft.
+    draft.conflict = true
+    this.note(answer)
+    this.lastRefusal = { where: 'setup', text: answer.detail }
+    if (answer.code === 'stale_config') await this.loadConfig(true)
     this.changed()
   }
 
