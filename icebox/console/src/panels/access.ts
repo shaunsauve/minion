@@ -688,6 +688,14 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
 
 // --- connectors --------------------------------------------------------------
 
+/** A field with its name BESIDE it, not only inside it.
+ *
+ *  A placeholder is gone the moment the field has a value, so a filled input is anonymous:
+ *  Laya's config rendered `20` and `0` one above the other with nothing to say which was the
+ *  option-count ceiling and which the minimum confidence, and the operator was asked to press
+ *  "save config" on them. An L0 judge of the whole-shell strip ranked it second of five —
+ *  "the operator saves values they cannot name". The placeholder stays, because it is the hint
+ *  that belongs in an empty field. */
 function textInput(name: string, value: string, placeholder: string, onInput: (v: string) => void): HTMLElement {
   const input = document.createElement('input')
   input.className = 'ic-input'
@@ -696,7 +704,10 @@ function textInput(name: string, value: string, placeholder: string, onInput: (v
   input.placeholder = placeholder
   input.value = value
   input.addEventListener('input', () => onInput(input.value))
-  return input
+  const row = document.createElement('label')
+  row.className = 'ic-field ic-field-input'
+  row.append(el('span', 'ic-field-label', placeholder), input)
+  return row
 }
 
 export function renderConnectorsBody(state: ConsoleState, body: HTMLElement): void {

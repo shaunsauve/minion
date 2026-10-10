@@ -228,6 +228,38 @@ elif [[ "$CARD_AFTER" == *T-SEQ-ONE* ]]; then
   ok "selecting the first card brings T-SEQ-ONE into a detail that did not name it before"
 else bad "selecting a card puts that card in the detail" "after the click the detail reads '$CARD_AFTER'"; fi
 
+echo "== a refusal reaches the status line, and stays there =="
+
+# § Shell: the status line holds the last sentence the server returned, INCLUDING REFUSALS. A
+# walk that never gets refused never shows one, and an L0 judge of this strip said so outright —
+# it could not judge that clause from fifteen frames. Setting a priority on a task is refused by
+# kb itself (§ Board), so this is the design's own refusal rather than a manufactured one.
+#
+# TWO FRAMES AGAIN: empty before, carrying the sentence after. And the "before" half is what
+# catches a background read clearing the line — a liveness poll on a timer once capped every
+# refusal's life on screen at ten seconds and wiped some within one.
+BEFORE_STATUS="$(q "by_action['select-board-card'].get('status', '')")"
+AFTER_STATUS="$(q "by_action.get('refuse-task-priority', {}).get('status', '')")"
+if [[ -z "$AFTER_STATUS" ]]; then
+  bad "the refusal reaches the status line" "nothing was on the line after the refused write"
+elif [[ "$BEFORE_STATUS" == "$AFTER_STATUS" ]]; then
+  bad "the refusal reaches the status line" "the line already read '$BEFORE_STATUS' before it"
+else
+  ok "a refused write puts the server's sentence on the status line: $AFTER_STATUS"
+fi
+
+# AND IT SURVIVES THE SHELL'S OWN TRAFFIC. The frame below was taken twelve seconds later with
+# nothing touched, so at least one liveness read happened in between: only a request the PERSON
+# makes may clear the line. Measured rather than hoped — a poll added for the uptime field once
+# capped every server sentence at ten seconds on screen.
+NEXT_STATUS="$(q "by_action.get('status-after-a-liveness-tick', {}).get('status', '')")"
+if [[ "$NEXT_STATUS" == "$AFTER_STATUS" ]]; then
+  ok "and it survives a liveness tick twelve seconds later, with nothing touched"
+else
+  bad "the refusal survives the shell's own traffic" \
+    "after the refusal '$AFTER_STATUS', twelve seconds later '$NEXT_STATUS'"
+fi
+
 echo "== crossing the shell and coming back changes nothing =="
 
 # 7. HOME SAYS WHAT IT SAID. A tour is read-only; a count that moved means the page re-derived

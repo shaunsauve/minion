@@ -86,6 +86,13 @@ async function step(action) {
       .then((t) => t.replace(/\s+/g, ' ').trim()).catch(() => ''),
     detailHeading: await page.locator('.ic-detail').innerText()
       .then((t) => t.split('\n').map((l) => l.trim()).filter(Boolean)[0] || '').catch(() => ''),
+    // THE STATUS LINE, on every step. § Shell: it holds the last sentence the server returned,
+    // including refusals, and clears when the next request starts. Recorded per step because
+    // that is a claim about TWO frames — empty before the refusal, carrying the server's
+    // sentence after it — and because a background read that cleared it would show up here as
+    // a sentence that vanished between steps.
+    status: await page.locator('.ic-status').innerText()
+      .then((t) => t.replace(/\s+/g, ' ').trim()).catch(() => ''),
     // ZERO VS ABSENT (docs/DESIGN.md § Tokens): a screen still saying "reading" when its step
     // ended is a screen whose number nobody may quote.
     saysReading: /\breading\b/i.test(body),
@@ -155,6 +162,29 @@ if (await firstCard.count() > 0) {
   await firstCard.click()
   const sel = await step('select-board-card')
   sel.clickedRow = label
+}
+
+// 5b. PROVOKE A REFUSAL, because the status line's whole job is to carry the server's last
+//     sentence "including refusals" (§ Shell) and a walk that never gets refused never shows
+//     one. Setting a priority on a TASK is refused by kb itself, which § Board names — so this
+//     is a refusal the design asks for rather than one manufactured by breaking something.
+//
+//     It is also the only beat that can see a sentence being wiped: a background read clears
+//     the line, and a liveness poll on a timer once gave every refusal a life of ten seconds.
+const prio = page.locator('.ic-detail [data-form="priority"]')
+if (await prio.count() > 0) {
+  await prio.locator('input[name="priority"]').fill('9')
+  await prio.locator('button').click()
+  await page.waitForTimeout(1200)
+  await step('refuse-task-priority')
+
+  // THEN WAIT OUT A LIVENESS TICK WITHOUT TOUCHING ANYTHING. The shell re-reads `/health` every
+  // ten seconds; twelve seconds of doing nothing guarantees at least one of those reads happened
+  // between this frame and the last. If the shell's own traffic can wipe the line, it is wiped
+  // here — which is not a hypothetical: a poll added for the uptime field did exactly that, and
+  // gave every server sentence a life of at most ten seconds.
+  await page.waitForTimeout(12000)
+  await step('status-after-a-liveness-tick')
 }
 
 // 6. EVERY REMAINING DOMAIN, in nav order. Most have no state in this fixture and that is the

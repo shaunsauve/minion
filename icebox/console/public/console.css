@@ -456,6 +456,12 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
  * character or not at all. */
 .ic-field-value { font-family: var(--mono); overflow-wrap: anywhere; }
 
+/* A labelled input row. The label takes its own column and the input takes the rest, so a
+ * filled field still says what it is — `.ic-field`'s baseline alignment is for text against
+ * text, and an input box sitting on it reads as hanging. */
+.ic-field-input { align-items: center; }
+.ic-field-input .ic-input { flex: 1 1 auto; min-width: 0; }
+
 .ic-pane, .ic-liveness, .ic-form, .ic-ledger {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
