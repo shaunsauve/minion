@@ -52,8 +52,14 @@ export function setOnRequestStart(fn: () => void): void {
   onRequestStart = fn
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
-  onRequestStart?.()
+/** `background: true` means the person did not ask for this read, so it must not clear the
+ *  status line. § Shell says the line holds "the last sentence the server returned" and clears
+ *  when the next request starts — a clause written when every request was a user action. A
+ *  liveness poll on a timer is not one, and clearing on it capped every refusal's life on screen
+ *  at the poll interval: a board refusal read 1.2s after the click was already gone. */
+async function call<T>(method: string, path: string, body?: unknown,
+                       opts?: { background?: boolean }): Promise<Answer<T>> {
+  if (opts?.background !== true) onRequestStart?.()
   let res: Response
   try {
     res = await fetch(path, {
@@ -299,6 +305,8 @@ export interface Connector {
 
 export const api = {
   health: () => call<Health>('GET', '/health'),
+  // The same route, read on a timer by the shell. Same answer, and no effect on the line.
+  healthQuietly: () => call<Health>('GET', '/health', undefined, { background: true }),
   config: () => call<ConfigBody>('GET', '/config'),
   projects: () => call<{ projects: Project[] }>('GET', '/projects'),
   rescan: () => call<Record<string, unknown>>('POST', '/rescan'),

@@ -140,7 +140,10 @@ export class ConsoleShell {
     this.renderChrome()
     await this.state.loadHealth()
     setInterval(() => {
-      void this.state.loadHealth().then(() => this.renderTopbar())
+      // QUIETLY: this read is the shell's, not the person's. A request clears the status line
+      // (§ Shell), so polling through the ordinary path gave every server sentence a life of at
+      // most ten seconds and wiped some of them within one.
+      void this.state.loadHealth(true).then(() => this.renderTopbar())
     }, ConsoleShell.HEALTH_INTERVAL_MS)
     await this.state.loadConfig()
     await this.state.loadProjects()

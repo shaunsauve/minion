@@ -18,6 +18,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { openPage, openPageIn } from './harness-rung.mjs'
 
 const base = process.argv[2]
 const out = process.argv[3]
@@ -26,27 +27,28 @@ if (!base || !out) {
   process.exit(64)
 }
 
-let chromium
-try {
-  ({ chromium } = await import('playwright'))
-} catch {
-  console.error('playwright is not importable from here — the L0 rung is unavailable, not failed')
-  process.exit(3)
-}
-
 mkdirSync(out, { recursive: true })
 
-const WIDE = { width: 1440, height: 900 }
-// Under 800, which is the number E15.25 states. 760 rather than 799 so the shot is
-// unmistakably on the narrow side of the boundary.
+// THE WIDE SHOT IS THE DECLARED VIEWPORT, so there is no number for it here —
+// `session()` with no argument takes `.agents.json` -> harness.viewport. NARROW is this
+// file's own subject and so is stated: it has to be under 800, which is the number E15.25
+// states, and 760 rather than 799 puts the shot unmistakably on the narrow side.
 const NARROW = { width: 760, height: 900 }
 
-const browser = await chromium.launch({ headless: true })
 const noise = []
+let browser = null
 
+// ONE BROWSER, TWO CONTEXTS. The first session opens the browser on the declared rung and the
+// second reuses it: two launches would be two processes, and a reader could not tell the wide
+// and narrow frames came from one run — the evidence-integrity defect that sank E15.17's first
+// verdict.
 async function session(viewport) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 })
-  const page = await ctx.newPage()
+  const opts = viewport ? { viewport } : {}
+  const opened = browser === null ? await openPage(opts) : await openPageIn(browser, opts)
+  browser = opened.browser
+  const { ctx, page } = opened
+  // One list for both sessions' complaints: the driver writes a single console-messages.txt.
+  for (const n of opened.noise) noise.push(n)
   page.on('console', (m) => noise.push(`${m.type()}: ${m.text()}`))
   page.on('pageerror', (e) => noise.push(`pageerror: ${e.message}`))
   page.on('requestfailed', (r) => noise.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
@@ -95,7 +97,7 @@ async function shot(page, name) {
 
 // 1. Open the console, and read the health pid.
 {
-  const { ctx, page } = await session(WIDE)
+  const { ctx, page } = await session()
   await checkNothingIsCut(page, 'wide')
   await shot(page, '01-open.png')
   const health = await page.locator('.ic-health').innerText()

@@ -204,8 +204,10 @@ export class ConsoleState {
     this.status = { text: answer.detail, kind: 'refused' }
   }
 
-  async loadHealth(): Promise<void> {
-    const answer = await api.health()
+  /** `quietly` is for the shell's liveness timer: the read happens, the status line is left
+   *  alone. A poll that cleared it would wipe the sentence the person is reading. */
+  async loadHealth(quietly = false): Promise<void> {
+    const answer = quietly ? await api.healthQuietly() : await api.health()
     if (answer.ok) {
       this.health = answer.value
       this.healthRefusal = null
