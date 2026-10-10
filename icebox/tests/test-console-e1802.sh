@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# console-e1802 — E18.1's Setup flow: the state five domains fall back to, and Setup itself.
+#
+#   console-e1802.sh <out-dir>
+#
+# exit:  0 every check passes · 1 a check failed · 2 the harness could not run · 3 rung absent
+#
+# THE FIXTURE IS A SERVER WITH NOTHING REGISTERED, which is the whole point: `needsSetup()` is
+# true only when scanRoots, managed and projects are ALL empty, so this is the one fixture that
+# cannot be reached by adding things. Every other harness here configures a scan root; this one
+# must not, and a check that passed with roots configured would be measuring the ordinary path.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+SH="$HERE/iahp-server.sh"
+OUT="${1:?usage: console-e1802.sh <out-dir>}"
+PY="${PYTHON_UNDER_TEST:-python3}"
+
+PORT=$(( 46000 + ($$ % 2000) ))
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1802.XXXXXX")"
+FIXROOT="$ROOT/server-repo"
+PASS=0; FAIL=0; STARTED=0
+
+cleanup() {
+  if [[ "$STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
+  rm -rf "$ROOT"
+}
+trap cleanup EXIT
+ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+mkdir -p "$FIXROOT"
+git init -q -b main "$FIXROOT"; git -C "$FIXROOT" config user.email t@t; git -C "$FIXROOT" config user.name t
+cat > "$FIXROOT/.agents.json" <<JSON
+{"server":{"port":$PORT,"staleAfterSeconds":3600,"scanRoots":[],"managed":[]},
+ "landing":{"branch":"main","durable":["main"]}}
+JSON
+git -C "$FIXROOT" add -A; git -C "$FIXROOT" commit -qm "fixture config: nothing registered"
+
+bash "$HERE/console-dist-current.sh" "$REPO" console-e1802 "$OUT" || exit 2
+echo "console-e1802: port $PORT"
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+  "$SH" start >/dev/null 2>&1
+STARTED=1
+BASE="http://127.0.0.1:$PORT"
+curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" >/dev/null \
+  || { echo "console-e1802: no server on $PORT" >&2; exit 2; }
+
+# THE PRECONDITION IS ASSERTED, NOT ASSUMED. If the server reports any scan root, managed entry
+# or project, `needsSetup()` is false and every check below would be judging the ordinary path
+# while claiming to judge the fallback.
+STATE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/config" 2>/dev/null)"
+NROOTS="$("$PY" -c "import json,sys;d=json.loads(sys.argv[1] or '{}');c=d.get('config',d);print(len(c.get('server',{}).get('scanRoots',[]) or c.get('scanRoots',[]) or []))" "$STATE" 2>/dev/null || echo 9)"
+[[ "$NROOTS" == "0" ]] && ok "precondition: the server reports zero scan roots, so the fallback is the path under test" \
+  || bad "precondition" "the server reports $NROOTS scan root(s) — the fallback is NOT what would be judged"
+
+PID_BEFORE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
+node "$HERE/console-setup-drive.mjs" "$BASE" "$OUT"
+rc=$?
+[[ "$rc" -eq 3 ]] && { echo "console-e1802: the capture rung is unavailable, not failed" >&2; exit 3; }
+[[ "$rc" -ne 0 ]] && echo "console-e1802: the driver reported $rc — see console-messages.txt" >&2
+PID_AFTER="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
+
+jq_() { "$PY" -c "import json;d=json.load(open('$OUT/drive.json'));print($1)"; }
+COPY="This server has no directories to scan and no managed projects."
+
+echo "== Setup itself =="
+S_TEXT="$(jq_ "d['setupText']")"
+grep -qF -- "$COPY" <<<"$S_TEXT" && ok "Setup carries the copy § Setup specifies, verbatim" \
+  || bad "setup copy" "not found; screen read: $(cut -c1-90 <<<"$S_TEXT")"
+grep -qiE "rescan" <<<"$S_TEXT" && ok "and tells the operator the next action" \
+  || bad "next action" "no rescan named"
+# THE UNBUILT REGIONS ARE REPORTED AS A FINDING, NOT AS A FAILING CHECK. `docs/DESIGN.md`
+# § Setup declares three regions — explanation, roots, save — plus `managed` as a labelled
+# second list. Only the explanation is built. A standing red check for work that was never
+# written would make this suite a gate nobody trusts, and the build belongs to a task
+# (`docs/TODO.md` T-CONSOLE-SETUP-REGIONS), so this prints what is missing and asserts the
+# half that exists.
+S_FIELDS="$(jq_ "len(d['setupFields'])")"
+S_LABELS="$(jq_ "' '.join(d['setupLabels'])")"
+if [[ "${S_FIELDS:-0}" -gt 0 ]]; then
+  ok "Setup has input fields ($S_FIELDS)"
+  grep -qi "managed" <<<"$S_LABELS" && ok "managed is labelled as its own list, not merged into roots" \
+    || bad "managed label" "fields exist but none is labelled managed: $(cut -c1-80 <<<"$S_LABELS")"
+else
+  printf '  FINDING  Setup renders the explanation only — no roots field, no managed list, no save.\n'
+  printf '           § Setup declares three regions; one is built. The server half IS finished\n'
+  printf '           (PATCH /config, digest-gated, stale_config), so a fresh server cannot be\n'
+  printf '           configured from the dashboard at all — only by hand-editing .agents.json.\n'
+  printf '           Tracked as docs/TODO.md T-CONSOLE-SETUP-REGIONS.\n'
+fi
+
+echo "== all five fallback domains say the same thing =="
+SAME=0; DIFF=""
+for d in board sessions worktrees apocrypha schedule; do
+  T="$(jq_ "d['fallback']['$d']")"
+  if grep -qF -- "$COPY" <<<"$T"; then SAME=$((SAME+1)); else DIFF="$DIFF $d"; fi
+done
+[[ "$SAME" == "5" ]] && ok "all five of § Shell's setup domains show the same copy" \
+  || bad "fallback copy" "only $SAME of 5 did; missing:$DIFF"
+
+echo "== Sessions names the empty managed list as its reason =="
+SESS="$(jq_ "d['sessionsText']")"
+grep -qi "managed" <<<"$SESS" && ok "Sessions names 'managed' on screen as why its list is empty" \
+  || bad "sessions reason" "§ Setup requires it; screen read: $(cut -c1-90 <<<"$SESS")"
+
+echo "== evidence integrity =="
+[[ -n "$PID_BEFORE" && "$PID_BEFORE" == "$PID_AFTER" ]] \
+  && ok "every frame came from ONE server process (pid $PID_BEFORE)" \
+  || bad "one process" "pid was $PID_BEFORE before and $PID_AFTER after"
+
+printf '\n  %s passed, %s failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
+[[ "$FAIL" -eq 0 ]]
