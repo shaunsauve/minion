@@ -111,10 +111,37 @@ export class ConsoleShell {
     this.state.onNavigate = (id) => this.openDomain(id)
   }
 
+  /** HEALTH IS RE-READ, because a single read at startup is a cache in front of it.
+   *
+   *  `docs/e15-server-design.md` marks `GET /health` `no-cache` and says why: it is "the
+   *  canonical liveness answer (`pid`, `uptime_s`, `registry_taken_at`) — the exact shape of the
+   *  amux `workers list` defect if a cache ever sat in front of it". Reading it once and never
+   *  again IS that cache, relocated from an HTTP layer into the browser tab. Two independent
+   *  perceptual judges found the symptom before anyone found the rule: `uptime` identical across
+   *  every frame of two different capture sets, one of them spanning five seconds of wall clock.
+   *
+   *  ON A TIMER, not only on navigation. Re-reading when the operator moves between domains
+   *  leaves the domain they are SITTING IN stale, which is where a frozen liveness number is
+   *  read most and trusted most.
+   *
+   *  `parts` rides along and that is a bonus, not the reason. The same document is explicit that
+   *  `parts` is "fixed once at startup" and "not a liveness answer, so caching it at startup does
+   *  not collide with § The amux gate" — so within one server process it cannot go stale. The
+   *  case where it could is a server RESTART while the page is open, and then `pid` changes too,
+   *  which the liveness rule above already covers.
+   *
+   *  Ten seconds because the server describes this route as running no scan and doing one cheap
+   *  read. It is a liveness readout; a number that updates slower than a person notices is the
+   *  thing being fixed. */
+  private static readonly HEALTH_INTERVAL_MS = 10_000
+
   async start(): Promise<void> {
     this.applyArrangement()
     this.renderChrome()
     await this.state.loadHealth()
+    setInterval(() => {
+      void this.state.loadHealth().then(() => this.renderTopbar())
+    }, ConsoleShell.HEALTH_INTERVAL_MS)
     await this.state.loadConfig()
     await this.state.loadProjects()
     await this.state.openDomain(this.state.domainId)
