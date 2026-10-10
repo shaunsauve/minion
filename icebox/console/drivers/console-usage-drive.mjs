@@ -109,20 +109,31 @@ record.nonPlatform = await page.locator('[data-form="usage-reads"]').innerText()
 record.rowHasReads = await page.locator('[data-form="usage-platforms"] .ic-row[data-platform] .ic-usage-cell').count() >= 4
 record.readsBefore = await page.locator('[data-form="usage-reads"] [data-reads]').evaluate(
   (e) => Number(e.dataset.reads))
-// FULL PAGE, and the per-part panel measured as in-frame. The viewport shot cut the panel
-// off at the fold, so the fix to the gate's own table was unphotographed — and the
-// perceptual channel judges pixels, not sidecars.
+// FULL PAGE: the screen as a whole. The per-part panel gets its own frame below, because
+// the perceptual channel judges pixels and this one does not fit in this frame.
 await page.screenshot({ path: join(out, '40-usage.png'), fullPage: true })
-// A dedicated frame with the panel scrolled into view, and the measurement taken AFTER
-// the scroll — the question is whether a capture exists that shows it, not whether it
-// happens to fit above the fold on first paint.
-await page.locator('[data-form="usage-parts"]').scrollIntoViewIfNeeded()
-await page.waitForTimeout(250)
-record.partsPanelInFrame = await page.locator('[data-form="usage-parts"]').evaluate((el) => {
+// A dedicated frame with the panel scrolled into view: the question is whether a capture
+// exists that shows it, not whether it happens to fit above the fold on first paint. A
+// fullPage shot does not answer it — this panel sits inside an `overflow: auto` region, and
+// fullPage expands the document rather than that region, so its lower half stays clipped.
+//
+// SCROLL AND MEASURE IN ONE EVALUATE, then capture at once. Measuring in a later call
+// read the panel back at its unscrolled position every time — the container's scrollTop
+// does not survive between calls here — so the numbers and the frame have to be taken in
+// the same breath as the scroll, and the scrollTop is re-read afterwards to prove the
+// capture was taken scrolled rather than back at the top.
+record.partsPanelRect = await page.locator('[data-form="usage-parts"]').evaluate((el) => {
+  el.scrollIntoView({ block: 'center' })
   const r = el.getBoundingClientRect()
-  return r.top >= -1 && r.bottom <= window.innerHeight + 1
+  const body = el.closest('.ic-domain-body')
+  return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
+    viewport: window.innerHeight, scrollTop: body ? body.scrollTop : null }
 })
+record.partsPanelInFrame = record.partsPanelRect.top >= -1
+  && record.partsPanelRect.bottom <= record.partsPanelRect.viewport + 1
 await page.screenshot({ path: join(out, '40b-usage-parts.png') })
+record.partsPanelScrollAtCapture = await page.evaluate(() => {
+  const b = document.querySelector('.ic-domain-body'); return b ? b.scrollTop : null })
 
 // Use the page some more, then re-read. A counter that is present but constant is not a
 // counter, and nothing here would have noticed.

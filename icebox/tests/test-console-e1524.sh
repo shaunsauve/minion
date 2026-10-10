@@ -282,6 +282,19 @@ esac
 # 5. the gate's own instrument: per-part counts exist and move
 if [[ "$(jget partsPanelInFrame)" == "True" ]]; then ok "the per-part panel is inside the captured frame"
 else bad "the per-part panel is inside the captured frame" "below the fold — the fix to it is unphotographed"; fi
+# AND THE FRAME IS THE ONE THAT WAS MEASURED. The panel sits in a scrolling region whose
+# position did not survive between driver calls, so an in-frame measurement taken at one
+# scroll position and a capture taken at another would read as proof while photographing
+# the top of the page.
+SCROLL_MEASURED="$(python3 -c "
+import json; print(json.load(open('$J'))['partsPanelRect']['scrollTop'])")"
+SCROLL_CAPTURE="$(jget partsPanelScrollAtCapture)"
+if [[ -n "$SCROLL_CAPTURE" && "$SCROLL_CAPTURE" == "$SCROLL_MEASURED" ]]; then
+  ok "and the capture was taken at the scroll position that was measured ($SCROLL_CAPTURE)"
+else
+  bad "and the capture was taken at the scroll position that was measured" \
+    "measured at '$SCROLL_MEASURED', captured at '$SCROLL_CAPTURE'"
+fi
 
 PARTS_SHOWN="$(jget partsShown)"
 case "$PARTS_SHOWN" in

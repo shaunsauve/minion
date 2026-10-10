@@ -396,6 +396,12 @@ sleep 0.5
 left="$(fixtures_alive)"
 # This assertion is why filtering is safe. Excluding $TESTPAT from the comparison would
 # otherwise HIDE a fixture this suite failed to reap; here a leak is its own failure.
+#
+# A SEAT FROM ANOTHER HARNESS reads as a change to the user's table and fails this check —
+# measured, with an `e1524-*` seat belonging to a console harness running at the same time.
+# That is the right answer for the question being asked (the table did change under it) and
+# the wrong diagnosis to act on, so: run this suite serially with anything that creates
+# seats. The suite runner already does; a hand-run harness alongside it does not.
 is "every fixture this suite created was reaped (none left)" "0" "$left"
 cmp6="$(compare_real "$SNAP_BEFORE")"
 is "the real session table is byte-identical after teardown" "OK" "$cmp6"
