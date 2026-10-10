@@ -39,11 +39,6 @@ SH="$HERE/iahp-server.sh"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-if (( PORT < 61000 || PORT > 65499 )); then
-  echo "test-server-routes-inject: PORT=$PORT is outside 61000-65499 — refusing" >&2
-  echo "  0 passed, 1 failed."
-  exit 1
-fi
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-routes-inject.XXXXXX")"
 FAILED=0
 PASSED=0

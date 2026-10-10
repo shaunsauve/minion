@@ -329,19 +329,36 @@ print("perceptual rung")
 
 
 def _perceptual_rung():
+    """The perceptual rung is DECLARED, with a probe — not improvised per harness.
+
+    This check used to assert the opposite: that `.agents.json` carried no `harness` key, which
+    was the finding at the time ("routed to /visual-tester, not substituted with a DOM
+    assertion"). The block now exists, so the thing worth holding is that it still names a
+    rung for pixels and a command that says whether that rung is there — a declaration with no
+    probe is a standing `available: true` nobody re-checks, which is the trap
+    `baseline/SKILL.md § Harness Defaults` calls worse than a `false`.
+    """
     import json
     cfg_path = os.path.join(os.environ["TEST_REPO_ROOT"], ".agents.json")
     cfg = json.load(open(cfg_path))
-    has_harness = "harness" in cfg or "visual-tester" in cfg
-    if has_harness:
-        bad("no harness/visual-tester driver is configured (available: false)",
-            "no 'harness' or 'visual-tester' key", f"keys={sorted(cfg.keys())}")
+    harness = cfg.get("harness")
+    if not isinstance(harness, dict):
+        bad("a perceptual rung is declared in .agents.json", "a harness block",
+            f"keys={sorted(cfg.keys())}")
+        return
+    tiers = harness.get("engineTiers") or []
+    rung = next((t for t in tiers if isinstance(t, dict) and t.get("id") == "console-l0"), None)
+    if rung is None:
+        bad("a perceptual rung is declared in .agents.json", "an engineTiers entry id=console-l0",
+            f"ids={[t.get('id') for t in tiers if isinstance(t, dict)]}")
+    elif not rung.get("probe"):
+        bad("and the perceptual rung carries a probe", "a probe command",
+            "the rung declares none, so `available` could only be trusted from the file")
     else:
-        ok("no harness/visual-tester driver is configured (available: false) "
-           "— routed to /visual-tester, not substituted with a DOM assertion")
+        ok("a perceptual rung is declared, with a probe — the route is read, not retyped")
 
 
-case("perceptual rung finding", _perceptual_rung)
+case("perceptual rung declared", _perceptual_rung)
 
 print(f"\n{pass_n} passed, {fail_n} failed")
 sys.exit(0 if fail_n == 0 else 1)
