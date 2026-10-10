@@ -129,6 +129,14 @@ await page.locator('.ic-detail [data-form="priority"] input[name="priority"]').f
 await page.locator('.ic-detail [data-form="priority"] button').click()
 await page.waitForTimeout(1200)
 record.taskPriorityStatus = await page.locator('.ic-status').innerText()
+// AND ON THE CARD, which § Board asks for in its own words — "a refused write stays on the
+// card and shows the server's REFUSED sentence". The status line is not on the card and the
+// next request clears it, so a check that only read the line would pass on a page that showed
+// the operator nothing where they were looking.
+record.taskPriorityOnCard = await page.locator('.ic-detail [data-form="priority"] .ic-inline-refusal')
+  .innerText().then((t) => t.replace(/\s+/g, ' ').trim()).catch(() => '')
+record.taskPriorityStateWord = await page.locator('.ic-detail [data-form="priority"] .ic-state')
+  .innerText().then((t) => t.trim()).catch(() => '')
 await page.screenshot({ path: join(out, '27-priority-refused.png') })
 
 // Delete confirms by id. Opened and CANCELLED — the question is whether the operator is

@@ -138,10 +138,12 @@ export class ConsoleState {
    *  exist. Undefined means "not read yet", not zero — the card says "reading…" rather
    *  than claiming a count it has not asked for. */
   homeWorktrees: Record<string, ReapPreview> = {}
-  /** The last refusal, held BESIDE the control that caused it. The status line is a
-   *  thousand pixels from the button on a tall screen, and § Apocrypha asks for the
-   *  server's sentence in the detail. */
-  lastRefusal: { where: string; text: string } | null = null
+  /** The last refusal, held BESIDE the control that caused it. The status line is a thousand
+   *  pixels from the button on a tall screen, § Apocrypha asks for the server's sentence in the
+   *  detail, and § Board asks for it on the card. `subject` scopes it to one row where a domain
+   *  has rows — a refusal about the card you were looking at a moment ago, still on screen
+   *  beside the card you are looking at now, is a claim about the wrong thing. */
+  lastRefusal: { where: string; text: string; subject?: string } | null = null
 
   /** The board, and which of its three lists is on screen. One at a time, per § Board. */
   board: BoardBody | null = null
@@ -821,14 +823,21 @@ export class ConsoleState {
    *  them dangerous: a 200 whose `message` begins `REFUSED` is a refusal, and a page that
    *  read the status code would record a stale write as done. The sentence on screen is
    *  kb's own, either way. */
-  private async boardWrite(label: string, run: () => Promise<{ ok: true; value: { message: string } } | Refusal>): Promise<void> {
+  private async boardWrite(label: string, cid: string, run: () => Promise<{ ok: true; value: { message: string } } | Refusal>): Promise<void> {
     const answer = await run()
     await this.loadBoard()
     if (answer.ok) {
       const message = answer.value.message ?? ''
-      this.status = { text: message, kind: message.startsWith('REFUSED') ? 'refused' : 'plain' }
+      const refused = message.startsWith('REFUSED')
+      this.status = { text: message, kind: refused ? 'refused' : 'plain' }
+      // § Board: "A refused write stays on the card and shows the server's REFUSED sentence."
+      // The status line alone does not satisfy that — it is not on the card, and the next
+      // request clears it. The sentence is kb's own either way; the page never writes its own
+      // version of it, which would fork one rule across two owners.
+      this.lastRefusal = refused ? { where: `board:${label}`, text: message, subject: cid } : null
     } else {
       this.note(answer)
+      this.lastRefusal = { where: `board:${label}`, text: answer.detail, subject: cid }
     }
     this.changed()
   }
@@ -836,32 +845,32 @@ export class ConsoleState {
   async moveCard(cid: string, direction: 'up' | 'down'): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('move', () => api.boardReorder(p.key, cid, direction, this.boardView))
+    await this.boardWrite('move', cid, () => api.boardReorder(p.key, cid, direction, this.boardView))
   }
 
   async setCardPriority(cid: string, value: string): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('priority', () => api.boardPriority(p.key, cid, value))
+    await this.boardWrite('priority', cid, () => api.boardPriority(p.key, cid, value))
   }
 
   async setCardText(cid: string, value: string): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('text', () => api.boardText(p.key, cid, value))
+    await this.boardWrite('text', cid, () => api.boardText(p.key, cid, value))
   }
 
   async completeCard(cid: string): Promise<void> {
     const p = this.project()
     if (p === null) return
-    await this.boardWrite('complete', () => api.boardComplete(p.key, cid))
+    await this.boardWrite('complete', cid, () => api.boardComplete(p.key, cid))
   }
 
   async deleteCard(cid: string): Promise<void> {
     const p = this.project()
     if (p === null) return
     this.selection.set(null)
-    await this.boardWrite('delete', () => api.boardDelete(p.key, cid))
+    await this.boardWrite('delete', cid, () => api.boardDelete(p.key, cid))
   }
 
   async readLiveness(name: string): Promise<void> {

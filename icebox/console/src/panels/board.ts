@@ -170,9 +170,23 @@ export function renderBoardDetail(state: ConsoleState, root: HTMLElement): void 
   prioInput.name = 'priority'
   prioInput.placeholder = 'priority'
   prio.appendChild(prioInput)
-  // Live for a part, refused for a task — and the refusal is the SERVER's sentence, not a
-  // disabled button. A control the page greys out teaches the operator nothing about why.
+  // LIVE UNTIL THE SERVER SAYS OTHERWISE, and then the state word and the server's sentence sit
+  // ON the control. § Capability defines its three states in the past tense of an answer
+  // already received — `live` is "the last answer was data", `refused` is "the server answered
+  // and declined" — so they are states the page has observed, not ones it predicts. Marking
+  // this refused up front, on a card whose `kind` is task, would be the page writing its own
+  // copy of kb's rule, and § Components is explicit that a refused control keeps *their*
+  // reason visible: a sentence the page was given, never one it composed.
+  //
+  // What § Board asks for and the status line alone could not give: "A refused write stays on
+  // the card and shows the server's REFUSED sentence."
   prio.appendChild(button('set priority', () => void state.setCardPriority(card.id, prioInput.value)))
+  const refusal = state.lastRefusal
+  if (refusal !== null && refusal.where === 'board:priority' && refusal.subject === card.id) {
+    const state_ = el('span', 'ic-state', 'refused')
+    prio.appendChild(state_)
+    prio.appendChild(el('p', 'ic-inline-refusal', refusal.text))
+  }
   root.appendChild(prio)
 
   const edit = el('div', 'ic-form')

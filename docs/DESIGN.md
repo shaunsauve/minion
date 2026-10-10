@@ -10,13 +10,17 @@ The board region follows `kb`: one list at a time, all three counts always visib
 
 ## Capability of a control
 
-Every control is in one of three states, and the state is written on the control.
+Every control is in one of these states, and **the state is written on the control — except `live`, which is written by silence.** A word on every working control is noise, and the four that matter are the four where something is not as it looks.
 
 | State | Meaning |
 |---|---|
-| live | The server has a route, and the last answer was data. |
+| live | The server has a route, and the last answer was data. Nothing is written; the control simply works. |
 | unavailable | The server has no route for this. The control stays visible and names what is missing. It does not pretend to save. |
-| refused | The server answered and declined. The control shows the server's own sentence. |
+| refused | The server answered and declined. The control shows the server's own sentence, beside the control and not only on the status line. |
+| locked | The server has a route and this page will not use it. Not a gap — a decision, and the control names it. § Laya's `decide`, `terminate`, `reap` and `delete` are the four. |
+| busy | The request is in flight. A second press is not a second request. |
+
+**These are states the page has OBSERVED, not states it predicts.** `live` is defined by the last answer being data and `refused` by the server having answered and declined — both in the past tense of a reply already received. So a control the page believes will be refused still renders live until it has been: marking it refused in advance means the page writing its own copy of a rule the server owns, and two owners of one rule drift. The refusal, when it arrives, is the server's own sentence and stays on the control.
 
 A domain whose route is missing still has its place in the navigation. Hiding it would make the console look finished.
 
@@ -341,7 +345,7 @@ One row per platform the server has a name for: Claude, Grok, Codex, Gemini, and
 - Counted here: sends, scheduled fires, and dashboard reads the server itself performed for that platform.
 - Reported: a quota or a usage figure a connector returned. Absent when no connector reported one.
 
-The page does not estimate money and does not scrape a platform that has no connector. A zero that was counted is `0`. A figure nobody reported is the word "unreported".
+The page does not estimate money and does not scrape a platform that has no connector. A zero that was counted is `0`. A figure nobody reported is the word "unreported". **A figure that exists but is not this row's is `n/a`** — dashboard reads are counted server-wide and cannot be split per platform, so the cell says it cannot carry one and the total sits on its own line. These three are the whole vocabulary: a counted nothing, an unreported nothing, and a number that belongs to a different population. Printing the server-wide figure in each row instead was measured once and made a column of four rows sum to 256 for a server that had served 64.
 
 ## Components
 

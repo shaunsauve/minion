@@ -203,6 +203,19 @@ case "$PRIO_REFUSAL" in
   "") bad "setting a task's priority is refused on the page" "the status line was empty" ;;
   *) ok "setting a task's priority is refused: $PRIO_REFUSAL" ;;
 esac
+# AND IT STAYS ON THE CARD. § Board: "A refused write stays on the card and shows the server's
+# REFUSED sentence." The status line is a thousand pixels away on a tall screen and the next
+# request clears it, so the line alone leaves the operator with nothing where they were looking.
+ON_CARD="$(jget taskPriorityOnCard)"
+case "$ON_CARD" in
+  *REFUSED*|*priority*) ok "and the refusal is on the card, in the server's own words" ;;
+  *) bad "the refusal stays on the card" "the control shows '${ON_CARD:-(nothing)}'" ;;
+esac
+# With the state word beside it, because § Capability writes the state on the control — and
+# `refused` is the one state the page can only be in after the server has spoken.
+STATE_WORD="$(jget taskPriorityStateWord)"
+[[ "$STATE_WORD" == "refused" ]] && ok "and the control says which state it is in: $STATE_WORD" \
+  || bad "the control writes its state" "it reads '${STATE_WORD:-(nothing)}'"
 
 # Delete confirms and NAMES THE ID — opened and cancelled, so nothing is destroyed by a
 # check about whether the operator would be warned.

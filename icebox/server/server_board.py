@@ -108,10 +108,18 @@ def set_priority(repo, cid, value):
 
     Returns kb's own message string, including a `REFUSED ...` prefix on a
     stale write.
+
+    AND ON THIS ONE, which is composed here rather than by kb. A refusal over HTTP is a 200
+    whose message begins `REFUSED` -- that prefix is the only thing that distinguishes a
+    declined write from a completed one, because the status code is 200 either way. Without it
+    the console rendered this refusal as an ordinary status sentence: the write did not happen,
+    nothing on screen said so in the page's own vocabulary, and the card kept no sign of it.
+    kb's terminal prints the bare sentence because a human reading a terminal has the context;
+    a client parsing a string does not.
     """
     abs_repo, card, seen = _resolve(repo, cid)
     if card.kind != "part":
-        return "priority is a field on epics only — for a task, u/d IS its priority"
+        return "REFUSED priority is a field on epics only — for a task, u/d IS its priority"
     return K.act(abs_repo, card, "priority", value, seen)
 
 
