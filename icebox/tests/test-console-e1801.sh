@@ -163,9 +163,15 @@ RAW="$(jq_ "' '.join(d.get('detail',{}).get('rawDisclosure',[]))")"
 grep -qF "the reaper's own output" <<<"$RAW" \
   && ok "the raw preview sits behind a disclosure with the label § Worktrees specifies" \
   || bad "raw disclosure" "label read: '$RAW'"
-MONO="$(jq_ "d.get('detail',{}).get('rawIsMono','')")"
-grep -qiE "mono|consol|menlo|courier" <<<"$MONO" \
-  && ok "and it renders in monospace" || bad "raw font" "computed family: $MONO"
+# IN THE DETAIL, per § Worktrees, and with the raw text actually CAPTURED rather than inferred
+# from a computed font stack. An L0 judge refused that stack as a DOM claim and was right: the
+# disclosure was collapsed in every frame, so the monospace requirement was never on a pixel.
+IN_DETAIL="$(jq_ "d.get('detail',{}).get('rawInDetail',0)")"
+[[ "${IN_DETAIL:-0}" -ge 1 ]] && ok "the disclosure is in the DETAIL, where § Worktrees puts it" \
+  || bad "raw placement" "not inside .ic-detail — § Worktrees says the detail carries it"
+RAWTEXT="$(jq_ "d.get('detail',{}).get('rawTextVisible','')")"
+[[ -n "${RAWTEXT// /}" ]] && ok "and opening it shows the reaper's output as text ($(printf %s "$RAWTEXT" | wc -c | tr -d " ") bytes captured)" \
+  || bad "raw text" "the disclosure opened to nothing, so monospace is still unjudgeable"
 
 echo "== evidence integrity =="
 [[ -n "$PID_BEFORE" && "$PID_BEFORE" == "$PID_AFTER" ]] \

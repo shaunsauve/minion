@@ -250,18 +250,6 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
   actions.appendChild(unavailableButton('apply', 'The server can apply; this page does not send it yet — the confirmation step is undecided.'))
   body.appendChild(actions)
 
-  // § Worktrees asks for the reaper's own output to be available, not merely parsed. The
-  // rows above are a view of this; this is the thing itself.
-  const raw = document.createElement('details')
-  raw.className = 'ic-raw'
-  const summary = document.createElement('summary')
-  summary.textContent = "the reaper's own output"
-  raw.appendChild(summary)
-  const pre = document.createElement('pre')
-  pre.className = 'ic-raw-body'
-  pre.textContent = preview.raw
-  raw.appendChild(pre)
-  body.appendChild(raw)
 }
 
 export function renderWorktreesDetail(state: ConsoleState, root: HTMLElement): void {
@@ -282,6 +270,23 @@ export function renderWorktreesDetail(state: ConsoleState, root: HTMLElement): v
   // identifies the thing on screen. The token belongs to the preview, but it is only
   // actionable per row -- Apply would send it with a branch.
   if (preview !== null) root.appendChild(field('preview token', preview.token))
+  // IN THE DETAIL, because § Worktrees puts it there: "the detail shows the same five fields
+  // in full, plus the raw preview behind a disclosure". It sat in the list column below Apply,
+  // which is the page contradicting its own section — found by an L0 judge reading the frames
+  // against the prose rather than against the code.
+  // The rows are a view of this output; this is the thing itself.
+  if (preview !== null) {
+    const raw = document.createElement('details')
+    raw.className = 'ic-raw'
+    const summary = document.createElement('summary')
+    summary.textContent = "the reaper's own output"
+    raw.appendChild(summary)
+    const pre = document.createElement('pre')
+    pre.className = 'ic-raw-body'
+    pre.textContent = preview.raw
+    raw.appendChild(pre)
+    root.appendChild(raw)
+  }
   root.appendChild(field('verdict', row.verdict))
   root.appendChild(field('code', row.code))
   root.appendChild(field('reason', row.reason))

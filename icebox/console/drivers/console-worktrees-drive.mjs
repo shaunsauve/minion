@@ -136,10 +136,29 @@ if (await first.count() > 0) {
     text: await page.locator('.ic-detail').innerText().catch(() => ''),
     // § Worktrees: the raw preview sits behind a disclosure labelled "the reaper's own output".
     rawDisclosure: await page.locator('.ic-raw summary').allInnerTexts().catch(() => []),
-    rawIsMono: await page.locator('.ic-raw-body').first().evaluate(
+    // Recorded, but NOT evidence for a perceptual verdict. A computed fontFamily is a DOM
+    // claim; an L0 judge reading these frames rejected it as hearsay and was right to —
+    // "monospace and unwrapped" is a statement about pixels. The capture below is what can
+    // actually settle it.
+    rawFontClaim: await page.locator('.ic-raw-body').first().evaluate(
       (el) => getComputedStyle(el).fontFamily, ).catch(() => ''),
+    // Is the disclosure inside the DETAIL, where § Worktrees puts it, or in the list column?
+    rawInDetail: await page.locator('.ic-detail .ic-raw').count().catch(() => 0),
   }
   await page.screenshot({ path: join(out, '91-worktrees-detail.png'), fullPage: true })
+
+  // OPEN IT. Every previous frame had the disclosure collapsed, so no pixel of the reaper's
+  // output was ever captured and the one thing § Worktrees says about it — monospace, unwrapped
+  // — could not be judged at all. A capture that cannot answer the question it was taken for is
+  // the gap this frame closes.
+  const d = page.locator('.ic-detail .ic-raw, .ic-raw').first()
+  if (await d.count() > 0) {
+    await d.locator('summary').click().catch(() => {})
+    await page.waitForTimeout(300)
+    record.detail.rawTextVisible = await page.locator('.ic-raw-body').first()
+      .innerText().catch(() => '')
+    await page.screenshot({ path: join(out, '91b-worktrees-raw-open.png'), fullPage: true })
+  }
 }
 
 // 2. A project whose branch is quarantined. § Worktrees: the row carries "adjudicate" as TEXT,
