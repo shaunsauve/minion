@@ -57,3 +57,37 @@ if [[ -n "$OUT_DIR" && -d "$OUT_DIR" ]]; then
     exit 2
   fi
 fi
+
+# AND EVERY `file:` DEPENDENCY MUST STILL BE THERE, because the page is served from it rather
+# than bundled into dist. `console/node_modules/@tswb/core` is a symlink into a sibling checkout;
+# when that checkout's working tree lost the package, `dist` was current, the server started, the
+# health route answered — and the page served a blank body with four 404s on its stylesheets and
+# its one import. Every console harness then sat for thirty seconds and died on
+# `waitForSelector('.ic-health .ic-health-value')`, which names nothing a reader can act on.
+#
+# The dependency names come from `console/package.json`, never from this file: a second list of
+# packages is a second thing to forget to update.
+PKG="$REPO/console/package.json"
+if [[ -f "$PKG" ]]; then
+  while IFS= read -r dep; do
+    [[ -n "$dep" ]] || continue
+    target="$REPO/console/node_modules/$dep"
+    if [[ ! -e "$target" ]]; then
+      echo "$WHO: REFUSED — the page's dependency $dep is not there." >&2
+      if [[ -L "$target" ]]; then
+        echo "  $target is a symlink whose target is gone:" >&2
+        echo "    $(readlink "$target")" >&2
+        echo "  The page would serve a blank body and 404 on its stylesheets and its import," >&2
+        echo "  and the driver would die on a thirty-second wait for the health readout." >&2
+      else
+        echo "  $target does not exist — run 'npm install' in console/." >&2
+      fi
+      exit 2
+    fi
+  done < <("${PYTHON_UNDER_TEST:-python3}" -c "
+import json
+deps = json.load(open('$PKG')).get('dependencies') or {}
+for name, spec in deps.items():
+    if str(spec).startswith('file:'):
+        print(name)")
+fi
