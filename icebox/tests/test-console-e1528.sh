@@ -20,7 +20,13 @@ SH="$HERE/iahp-server.sh"
 OUT="${1:-}"
 [[ -n "$OUT" ]] || { echo "usage: $0 <out-dir>" >&2; exit 64; }
 
-PORT=$(( 31000 + ($$ % 3000) ))
+# THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
+# before it is returned, and never one of `harness.reservedPorts` — which is where the
+# operator's own server lives. Twenty-three scripts each had their own base and span, every one
+# commented "far from 4247", and one of them overflowed past 65535.
+# shellcheck source=/dev/null
+source "$HERE/harness-rung.sh"
+PORT="$(harness_port)" || exit 2
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1528.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"

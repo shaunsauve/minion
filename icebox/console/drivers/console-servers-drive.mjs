@@ -8,6 +8,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { openPage, pageErrors } from './harness-rung.mjs'
 
 // TWO PHASES, because the shell asks `ps` its questions and `ps` can only answer them
 // while the process is alive. A single pass that started and stopped the daemon left the
@@ -20,20 +21,12 @@ if (!base || !out || !daemonId) {
   process.exit(64)
 }
 
-let chromium
-try { ({ chromium } = await import('playwright')) } catch {
-  console.error('playwright is not importable from here — the L0 rung is unavailable, not failed')
-  process.exit(3)
-}
-
+// THE CAPTURE RUNG IS DECLARED, NOT TYPED HERE: engine, headless, viewport and the page's
+// own complaint log all come from `.agents.json` -> harness, and the rung is probed on every
+// run (`_shared/harness-rung.mjs`). A missing engine exits 3 from there — unavailable, not
+// failed.
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ headless: true })
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
-const page = await ctx.newPage()
-const noise = []
-page.on('console', (m) => noise.push(`${m.type()}: ${m.text()}`))
-page.on('pageerror', (e) => noise.push(`pageerror: ${e.message}`))
-page.on('requestfailed', (r) => noise.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
+const { browser, ctx, page, noise } = await openPage()
 
 // Phase 2 reads what phase 1 wrote and adds to it, so one drive.json describes the whole
 // flow however many processes produced it.
@@ -118,7 +111,7 @@ await ctx.close()
 await browser.close()
 writeFileSync(join(out, 'drive.json'), JSON.stringify(record, null, 1) + '\n')
 writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n')
-const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
+const errors = pageErrors(noise)
 if (errors.length > 0) {
   console.error(`the page reported ${errors.length}:`)
   for (const e of errors) console.error(`  ${e}`)

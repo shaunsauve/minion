@@ -28,7 +28,13 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 SH="$HERE/iahp-server.sh"
-PORT=$(( 40000 + ($$ % 10000) ))  # own range, distinct from test-server-routes{,-reap}.sh
+# THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
+# before it is returned, and never one of `harness.reservedPorts` — which is where the
+# operator's own server lives. Twenty-three scripts each had their own base and span, every one
+# commented "far from 4247", and one of them overflowed past 65535.
+# shellcheck source=/dev/null
+source "$HERE/harness-rung.sh"
+PORT="$(harness_port)" || exit 2
 SCRATCH_BASE="/private/tmp/claude-501/-Users-user-src-iahp-private/322cb579-e7ec-4c8b-aacb-f58959276e95/scratchpad"
 OWNER_DIR="$SCRATCH_BASE/apocrypha-route-fixture-owner-route-reap-apocrypha"
 mkdir -p "$OWNER_DIR"

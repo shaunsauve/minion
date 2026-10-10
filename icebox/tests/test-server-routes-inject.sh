@@ -32,7 +32,13 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 export PYTHONPATH="$HERE"
 SH="$HERE/iahp-server.sh"
-PORT=$(( 61000 + (($$ + 2250) % 4500) ))
+# THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
+# before it is returned, and never one of `harness.reservedPorts` — which is where the
+# operator's own server lives. Twenty-three scripts each had their own base and span, every one
+# commented "far from 4247", and one of them overflowed past 65535.
+# shellcheck source=/dev/null
+source "$HERE/harness-rung.sh"
+PORT="$(harness_port)" || exit 2
 if (( PORT < 61000 || PORT > 65499 )); then
   echo "test-server-routes-inject: PORT=$PORT is outside 61000-65499 — refusing" >&2
   echo "  0 passed, 1 failed."

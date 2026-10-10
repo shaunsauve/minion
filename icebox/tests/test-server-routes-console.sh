@@ -18,7 +18,13 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 SH="$HERE/iahp-server.sh"
-PORT=$(( 20000 + (($$ + 7) % 20000) ))
+# THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
+# before it is returned, and never one of `harness.reservedPorts` — which is where the
+# operator's own server lives. Twenty-three scripts each had their own base and span, every one
+# commented "far from 4247", and one of them overflowed past 65535.
+# shellcheck source=/dev/null
+source "$HERE/harness-rung.sh"
+PORT="$(harness_port)" || exit 2
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-console.XXXXXX")"
 FAILED=0; PASSED=0
 SERVER_STARTED=0

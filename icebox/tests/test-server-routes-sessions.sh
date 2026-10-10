@@ -30,7 +30,13 @@ TESTPAT='e1513test-'
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 SH="$HERE/iahp-server.sh"
-PORT=$(( 61000 + ($$ % 4500) ))  # 61000-65499: a %9000 span here overflowed past 65535
+# THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
+# before it is returned, and never one of `harness.reservedPorts` — which is where the
+# operator's own server lives. Twenty-three scripts each had their own base and span, every one
+# commented "far from 4247", and one of them overflowed past 65535.
+# shellcheck source=/dev/null
+source "$HERE/harness-rung.sh"
+PORT="$(harness_port)" || exit 2
                                  # on a high pid (OverflowError: bind(): port must be
                                  # 0-65535) -- the guard below makes that class of
                                  # mistake a loud refusal rather than a pid-dependent flake.
