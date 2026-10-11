@@ -21,8 +21,10 @@ See also:
   kb/board.py - parses docs/TODO.md, docs/EPICS.md and the claim store into
                 Card objects; reused unchanged, never reimplemented.
   kb/kb.py    - visible()/badges()/layout() decide lane and display; act() /
-                act_move() / act_toggle() / act_add() are the five mutations'
-                actual writers, reused unchanged.
+                act_move() / act_toggle() are the five mutations' actual
+                writers, reused unchanged. The interactive terminal board
+                (T-KB-TWO-FRONT-ENDS) is gone; this module never depended on
+                it -- it always called the library functions directly.
   kb/edit.py  - the digest()/Stale/os.replace contract kb.py's act* functions
                 already apply; this module never touches it directly.
   docs/e15-server-design.md § 2 - the flat sys.path-insertion constraint this

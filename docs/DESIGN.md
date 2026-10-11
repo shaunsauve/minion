@@ -6,7 +6,7 @@ Home is the dashboard. The other domains are Board, Sessions, Servers, Worktrees
 
 Steering an agent means injecting into a tmux seat. When the project already has one, the operator picks it. When it has none, the operator picks the tmux name and the agent, and the server starts that seat in the project, then injects. A schedule carries its own tmux name and starts that session itself when it is not already running. The scheduler stores the prompt and does not interpret it. A prompt may name a login from the server's registry, and the fire sets that browser session up. A registered server is a recipe — how to invoke it, and from which directory — and start and stop are separate. Connectors are authenticated sessions the server holds. Agents and schedules borrow one by id. Laya has a control panel: what it is doing, its config, and whether it is off or proposing. It still never decides.
 
-The board region follows `kb`: one list at a time, all three counts always visible, no drag between lists, no id cut short, colour never the only signal.
+The board region keeps the conventions `kb`'s retired interactive board established: one list at a time, all three counts always visible, no drag between lists, no id cut short, colour never the only signal.
 
 ## Capability of a control
 
@@ -26,7 +26,7 @@ A domain whose route is missing still has its place in the navigation. Hiding it
 
 ## Tokens
 
-No existing palette. These exist so a later implementation has one scale. Lane colours match `kb` (`LANE_COLOUR`: backlog cyan, doing yellow, done green). Selection is weight and a mark, never a hue, so it cannot be read as a lane.
+No existing palette. These exist so a later implementation has one scale. Lane colours match the scheme `kb`'s retired interactive board used: backlog cyan, doing yellow, done green. Selection is weight and a mark, never a hue, so it cannot be read as a lane.
 
 ```
 Primitive
