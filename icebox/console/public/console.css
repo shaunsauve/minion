@@ -675,8 +675,16 @@ a.ic-button { text-decoration: none; display: inline-block; }
 .ic-home-card { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-3); }
 
 /* NAME AND PATH ARE TWO FACTS. `.ic-pane-head` sets no gap, so two spans inside it render
- * as one unbroken token and the project name reads as the path's first segment. */
-.ic-home-card-head { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
+ * as one unbroken token and the project name reads as the path's first segment.
+ *
+ * text-transform: none UNDOES `.ic-pane-head`'s lowercase (T-CONSOLE-TOKEN-CASING). That
+ * rule is right for a prose label like "ledger — last recorded send", and wrong for the two
+ * spans this div actually holds here: a project name and a path, both tokens docs/DESIGN.md
+ * § Tokens says are read character by character. Inherited lowercase was rendering a
+ * correctly-cased path (verified byte-identical to the Sessions row's own render of the same
+ * directory, server-side and in the DOM) as if it had been normalised — it never was; only
+ * the pixels were. */
+.ic-home-card-head { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; text-transform: none; }
 
 .ic-home-counts { display: flex; gap: var(--space-4); margin: var(--space-2) 0; }
 /* THE COUNTS ARE HOME'S PRIMARY NAVIGATION, so they carry a control's affordance AT REST,

@@ -65,6 +65,10 @@ await page.waitForFunction(
 ).catch(() => {})
 record.fullCounts = await card(fullProject).locator('.ic-home-count').allInnerTexts()
 record.fullNamed = await card(fullProject).locator('.ic-home-named .ic-row-meta').allInnerTexts()
+// T-CONSOLE-TOKEN-CASING: the card head's second span IS the project path (home.ts's
+// `head.append(... p.path)`), read as a DOM string rather than a screenshot so a future
+// normalising call shows up as an unequal string, not a glyph an L0 judge has to squint at.
+record.homeProjectPath = await card(fullProject).locator('.ic-home-card-head .ic-row-meta').innerText()
 await page.screenshot({ path: join(out, '60-home.png'), fullPage: true })
 
 // Click the seats count on the full project and confirm the landing is filtered.
@@ -74,6 +78,9 @@ record.afterSeatsClick = {
   domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
   project: await page.locator('.ic-switcher-current').innerText(),
   rows: await rowsAfter(page, '.ic-row[data-session]'),
+  // The same project's path, read off the Sessions row (sessions.ts's `s.cwd`) rather than
+  // the Home card above -- same directory, two independent renders.
+  rowPath: await page.locator('.ic-row[data-session] .ic-row-path').first().innerText(),
 }
 await page.screenshot({ path: join(out, '61-after-seats-click.png') })
 

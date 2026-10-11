@@ -171,6 +171,16 @@ AFTER_ROWS="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['
 [[ "$AFTER_ROWS" == "$DIRECT_SEATS" ]] && ok "Sessions lists exactly the seats this project has" \
   || bad "Sessions lists exactly the seats this project has" "rows=$AFTER_ROWS expected=$DIRECT_SEATS"
 
+# T-CONSOLE-TOKEN-CASING: Home (home.ts `p.path`) and Sessions (sessions.ts `s.cwd`) render
+# the SAME project directory from two independent reads (the registry's realpath and tmux's
+# pane_current_path). Compared as DOM strings, not screenshot glyphs -- this is the check the
+# row asked for before any casing fix was allowed, and it never went red: both reads already
+# agree, so the two-casings look in the capture was a font-legibility read, not a data bug.
+HOME_PATH="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['homeProjectPath'])")"
+SESSIONS_ROW_PATH="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSeatsClick']['rowPath'])")"
+[[ "$HOME_PATH" == "$SESSIONS_ROW_PATH" ]] && ok "Home and Sessions render the same project path string" \
+  || bad "Home and Sessions render the same project path string" "home=$HOME_PATH sessions=$SESSIONS_ROW_PATH"
+
 DAEMON_DOMAIN="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterDaemonClick']['domain'])")"
 case "$DAEMON_DOMAIN" in
   *Servers*) ok "clicking daemons landed on Servers" ;;
