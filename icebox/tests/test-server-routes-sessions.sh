@@ -45,7 +45,9 @@ if (( PORT < 1 || PORT > 65535 )); then
   echo "  0 passed, 1 failed."
   exit 1
 fi
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-routes-sessions.XXXXXX")"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+ROOT="$(fixture_mktemp server-routes-sessions test-server-routes-sessions)" || exit $?
 FAILED=0; PASSED=0
 SERVER_STARTED=0
 PREFIX="${TESTPAT}$$"       # this run's own fixtures: still unique per-run (no two

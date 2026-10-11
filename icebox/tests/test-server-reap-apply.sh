@@ -18,7 +18,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-reap-apply.XXXXXX")"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+ROOT="$(fixture_mktemp server-reap-apply test-server-reap-apply)" || exit $?
 FAILED=0; PASSED=0
 cleanup() { rm -rf "$ROOT"; }
 trap cleanup EXIT

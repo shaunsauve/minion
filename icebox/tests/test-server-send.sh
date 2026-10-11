@@ -29,7 +29,10 @@ skipm(){ skip=$((skip+1)); printf '  skip %s (%s)\n' "$1" "$2"; }
 
 command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — cannot test a send"; exit 2; }
 
-TMP="$(cd "$(mktemp -d)" && pwd -P)"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+TMP="$(fixture_mktemp test-server-send test-server-send)" || exit $?
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="sendtest-$$"
 CANARY="guardcanary-$$"
 IN="$TMP/managed"; OUT="$TMP/unmanaged"
@@ -52,7 +55,9 @@ real_sessions > "$SNAP_BEFORE"
 # 17 before and 17 after would pass while one real seat had been killed and a fixture left
 # in its place, which is the failure this guard exists to catch.
 compare_real(){
-  local b="$1" a rc; a="$(mktemp)"
+  # Explicit template for the same reason as fixture_mktemp: a bare `mktemp` inherits
+  # $TMPDIR, so this snapshot file could land in a real checkout.
+  local b="$1" a rc; a="$(mktemp "${TMPDIR:-$TMP}/sessionsnap.XXXXXX")"
   real_sessions > "$a"
   if diff -q "$b" "$a" >/dev/null 2>&1; then printf 'OK\n'; else diff "$b" "$a" | head -8; fi
   rm -f "$a"

@@ -26,7 +26,9 @@ SH="$HERE/iahp-server.sh"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-routes-board.XXXXXX")"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+ROOT="$(fixture_mktemp server-routes-board test-server-routes-board)" || exit $?
 FAILED=0; PASSED=0
 SERVER_STARTED=0
 

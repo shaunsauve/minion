@@ -38,7 +38,9 @@ PORT="$(harness_port)" || exit 2
 SCRATCH_BASE="/private/tmp/claude-501/-Users-user-src-iahp-private/322cb579-e7ec-4c8b-aacb-f58959276e95/scratchpad"
 OWNER_DIR="$SCRATCH_BASE/apocrypha-route-fixture-owner-route-reap-apocrypha"
 mkdir -p "$OWNER_DIR"
-ROOT="$(mktemp -d "$OWNER_DIR/run.XXXXXX")"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+ROOT="$(fixture_mktemp run test-server-routes-apocrypha "$OWNER_DIR")" || exit $?
 FAILED=0; PASSED=0
 SERVER_STARTED=0
 

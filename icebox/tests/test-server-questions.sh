@@ -18,7 +18,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/server-questions.XXXXXX")"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+ROOT="$(fixture_mktemp server-questions test-server-questions)" || exit $?
 FAILED=0; PASSED=0
 SEAT_CLEAN="q-clean-$$"
 SEAT_DEAD="q-dead-$$"

@@ -21,7 +21,10 @@ bad(){  fail=$((fail+1)); printf '  FAIL %s\n    expected: %s\n    actual:   %s\
 is(){   [[ "$2" == "$3" ]] && ok "$1" || bad "$1" "$2" "$3"; }
 skipm(){ skip=$((skip+1)); printf '  skip %s (%s)\n' "$1" "$2"; }
 
-TMP="$(cd "$(mktemp -d)" && pwd -P)"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+TMP="$(fixture_mktemp test-server-sendlog test-server-sendlog)" || exit $?
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 SESS="sendlog-test-$$"
 cleanup(){
   # Only ever our own session name. Never a pattern, never another seat.

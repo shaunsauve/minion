@@ -32,7 +32,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-TMP="$(cd "$(mktemp -d)" && pwd -P)"
+# fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
+. "$HERE/fixture-root.sh"
+TMP="$(fixture_mktemp test-server-sessions test-server-sessions)" || exit $?
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 mk_repo() {  # mk_repo <dir> — a minimal committed repo, nothing dirty yet
   git init -q -b main "$1"
