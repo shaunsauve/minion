@@ -19,12 +19,15 @@ generic-exception 500 one layer up. Nothing in this module calls `tmux kill-sess
 See also:
   _shared/server_sessions.py       - inventory()/liveness()/terminate()/start()/
                                       rename() and their *_check() gates, unchanged.
+  _shared/server_agentstate.py      - E19.3a's per-agent fields, read fresh from the
+                                      machine on every call, like everything else here.
   _shared/server_routes/config.py  - req.config, the shared ConfigStore read here for
                                       the `managed` roots inventory() is scoped to.
   docs/e15-server-design.md § 8    - the route contract this module satisfies.
 """
 
 import server_sessions
+import server_agentstate
 from server_config import ApiError
 
 PART = "E15.4"
@@ -84,10 +87,35 @@ def do_terminate(req, name):
     return 200, result._asdict()
 
 
+def _prompt_index(req):
+    """The prompt selector, `?prompt=<n>`: 0 is the session's FIRST typed prompt, -1 its
+    last. A selector rather than "the first user record" because a session's first user
+    record is often a system blob, which is not a prompt (E19.3a)."""
+    raw = req.query.get("prompt")
+    if raw in (None, ""):
+        return 0
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise ApiError("bad_request", f"prompt must be an integer, got {raw!r}")
+
+
+def get_agent(req, name):
+    """E19.3a's per-agent surface for one seat. Thin like everything else here: every
+    decision — which transcript belongs to this seat, whether it is too stale to serve,
+    which field is absent and why — is server_agentstate's, read from the machine fresh on
+    every call. A refusal is an ordinary 200 body for the same reason terminate()'s is: a
+    seat with no attributable transcript is a structured answer, not an exception, and
+    turning it into one would lose the named absence to the generic 500 one layer up."""
+    return 200, server_agentstate.from_session(
+        name, prompt_index=_prompt_index(req)).as_payload()
+
+
 ROUTES = [
     ("GET",  r"^/sessions$",                                list_sessions),
     ("POST", r"^/sessions$",                                do_start),
     ("GET",  r"^/sessions/(?P<name>[^/]+)/liveness$",       get_liveness),
     ("POST", r"^/sessions/(?P<name>[^/]+)/rename$",         do_rename),
     ("POST", r"^/sessions/(?P<name>[^/]+)/terminate$",      do_terminate),
+    ("GET",  r"^/sessions/(?P<name>[^/]+)/agent$",          get_agent),
 ]
