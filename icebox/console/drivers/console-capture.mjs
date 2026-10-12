@@ -47,7 +47,8 @@
 //      operator to debug the product, and one that reads as a pass is a lie.
 //  64  usage error
 
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { openPage, pageErrors } from './harness-rung.mjs'
@@ -66,6 +67,7 @@ if (!base || !out) {
  *  13 × the fixed cost for a difference no verdict can see. */
 const missing = []
 const shots = []
+const digests = new Map()   // sha1 -> the frame that first showed this exact image
 const notes = []
 
 async function settle(page, entry) {
@@ -104,6 +106,21 @@ async function shoot(page, entry, name, prefix) {
 async function navDomains(page) {
   return page.locator('.ic-nav-item').evaluateAll((els) =>
     els.map((e) => e.getAttribute('data-domain')).filter(Boolean))
+}
+
+
+/** What a judge reads, as a string: the domain body plus the detail column, whitespace
+ *  collapsed. Deliberately EXCLUDES the top bar, the nav and the status line — the liveness
+ *  clock, uptime and pid live there and change between two shots of an identical page, so
+ *  including them makes every fingerprint unique and the comparison worthless. */
+async function contentFingerprint(page, selector) {
+  const scope = selector || '.ic-domain-body'
+  const el = page.locator(scope).first()
+  const body = (await el.count()) ? (await el.innerText().catch(() => '')) : ''
+  const detail = (await page.locator('.ic-detail, .ic-detail-pane').count())
+    ? await page.locator('.ic-detail, .ic-detail-pane').first().innerText().catch(() => '')
+    : ''
+  return `${body}\n--detail--\n${detail}`.replace(/\s+/g, ' ').trim()
 }
 
 let manifest
@@ -153,10 +170,37 @@ try {
       if (entry.states) {
         // A domain may be captured more than once — an empty server and a populated one are
         // different evidence, and E19.1 needs both.
+        //
+        // A STATE MUST CHANGE THE PAGE, AND THE RUNNER PROVES IT. Measured 2026-10-12:
+        // `frame-03-board-empty.png` and `frame-03-board-list.png` were BYTE-IDENTICAL
+        // (md5 330cffc9…) and this runner reported MATCHED, because it counted files
+        // written rather than states captured. A capture that photographs the same DOM twice
+        // under two names is worse than one that photographs it once: it reads as two
+        // independent pieces of evidence, and a judge reasoning from it reasons from a copy.
+        // So each state records a fingerprint of its own CONTENT and a state that matches
+        // its predecessor is reported MISSING, whatever the DOM did.
+        //
+        // HASHING THE PNG IS NOT ENOUGH, and that is the second lesson of the same incident.
+        // The first attempt digested the written file and reported MATCHED on a state known
+        // to be a duplicate: the top bar's liveness clock ticks every 10s, so two shots of an
+        // unchanged page differ in a handful of pixels and every digest is unique. **A
+        // fingerprint of bytes measures the clock.** What has to be compared is the page's
+        // own content — text and geometry — which is what a judge actually reads.
         for (const st of entry.states) {
           if (st.apply) await st.apply(page)
           await settle(page, { domain, waitFor: st.waitFor ?? ['.ic-domain-body'], timeout: st.timeout })
-          await shoot(page, entry, `${id}-${domain}-${st.name}`, 'frame')
+          const file = await shoot(page, entry, `${id}-${domain}-${st.name}`, 'frame')
+          if (file) {
+            const fingerprint = await contentFingerprint(page, entry.fingerprint)
+            const digest = createHash('sha1').update(fingerprint).digest('hex')
+            if (digests.has(digest)) {
+              missing.push(`${domain}/${st.name}: this frame renders the SAME CONTENT as ` +
+                `${digests.get(digest)} — the state did not change the page, so this is one piece ` +
+                `of evidence named twice`)
+            } else {
+              digests.set(digest, `${domain}/${st.name}`)
+            }
+          }
         }
       } else {
         await shoot(page, entry, `${id}-${domain}`, 'frame')

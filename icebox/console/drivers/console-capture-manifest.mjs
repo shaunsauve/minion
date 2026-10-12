@@ -32,12 +32,22 @@ export default [
   {
     domain: 'board',
     waitFor: ['.ic-board-list', '.ic-domain-body', '.ic-unavailable'],
-    // The Board has no detail pane today (`grep -c DetailPanel board.ts` → 0), so there is
-    // nothing to open. E19.3 adds one; until then this entry is honest about it rather than
-    // waiting on a selector the page cannot render.
+    // TWO STATES ONLY IF EACH ONE ACTUALLY CHANGES THE PAGE. The first version of this entry
+    // declared `list` and `empty` with no `apply()` on either, so both photographed the same
+    // DOM and produced BYTE-IDENTICAL files (md5 330cffc9..., 2026-10-12) while the runner
+    // reported MATCHED. A state that does not move the page is one piece of evidence named
+    // twice, and it now fails the capture rather than inflating it.
     states: [
-      { name: 'list', waitFor: ['.ic-board-list', '.ic-domain-body'] },
-      { name: 'empty', waitFor: ['.ic-domain-body'] },
+      { name: 'combined', waitFor: ['.ic-board-list', '.ic-domain-body'] },
+      {
+        name: 'backlog',
+        waitFor: ['.ic-board-list', '.ic-domain-body'],
+        apply: async (page) => {
+          await page.locator('.ic-board-lane, [data-lane], .ic-lane').first().click().catch(async () => {
+            await page.getByText('backlog', { exact: true }).first().click()
+          })
+        },
+      },
     ],
     record: '.ic-domain-body',
   },
