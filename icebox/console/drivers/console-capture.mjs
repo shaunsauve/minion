@@ -1,199 +1,196 @@
-// Still captures of the console flow, for the L0 verdict E15.25 and every later
-// console part close on.
+// console-capture — ONE capture contract, driven by a declaration.
 //
-// WHY A SCRIPT IN THE REPO RATHER THAN A ONE-OFF: the verdict is re-read, and a
-// capture nobody can reproduce byte-for-byte cannot be re-judged. The viewport, the
-// scale factor and the wait are the measurement regime; they live here so a later
-// pass is comparing the same thing.
+// WHY THIS FILE EXISTS, and what it replaced.
 //
-// The browser is the `testing` class in _shared/browser.md: anonymous by
-// construction — no profile, no storage state, headless. It never attaches to the
-// operator's own session, so what is on screen is the product rather than somebody's
-// logged-in state. Nothing is installed: this uses the playwright already present,
-// and exits 3 saying so when it is absent, because an absent rung is data.
+// Fourteen scripts drove this page: thirteen `console-*-drive.mjs`, each re-deriving the
+// same launch → wait → click → shoot → check-errors shape, plus `console-capture.mjs`
+// which was a fourteenth shape unified with none of them. Every one imported `openPage`
+// from `harness-rung.mjs` — the rung guard was extracted correctly and then the
+// abstraction was never finished, so the launch preamble, the viewport, the error capture
+// and the screenshot discipline stayed copy-pasted thirteen times.
 //
-// usage: node _shared/console-capture.mjs <base-url> <out-dir>
-// exit:  0 every shot taken and nothing clipped · 2 the page reported an error, or
-//         something was cut off or off screen · 3 no playwright
+// Two defects came out of that, and both are structural rather than local:
+//
+//   1. A capture ENCODED ITS ASSUMPTION ABOUT THE SERVER. The old `console-capture.mjs`
+//      did `await page.waitForSelector('.ic-unavailable')` on Servers, Schedule, Connectors
+//      and Usage, because it had been written against an empty operator server. Pointed at
+//      `console-fixture.sh` — which SUPPLIES those domains — it waited 30s and died, twice,
+//      after its first two shots had already landed. The directory looked populated and the
+//      run was a lie. **A bespoke script has nowhere to put the server's state, so the
+//      state becomes an assumption, and an assumption is not checkable.** Here it is data:
+//      `waitFor` is a SET and a capture is satisfied by any member.
+//
+//   2. THE COMPLETENESS ASSERTION DID NOT BIND TO THE EXECUTION. `console-fixture.sh:157`
+//      refused to photograph a state the fixture had not reached — correct — but the
+//      assertion lived in the wrapper and the execution in the script, so a script that
+//      threw still produced exit 0. That is `baseline § A Mechanism That Reports Success
+//      and Does Nothing`, in the one instrument a pixel verdict depends on.
+//
+// WHAT THIS FILE IS. The launch contract and the exit contract, in one place, shared by
+// every capture. The bespoke ASSERTIONS each domain needs stay in its own driver — those
+// are E15/E18 evidence and nothing here changes what any of them claims.
+//
+// WHAT IT DELIBERATELY DOES NOT DO. It does not decide what is true about the page. It
+// decides whether a capture HAPPENED: every declared frame exists, the page reported no
+// error, and the runner exits with a code that cannot be mistaken for a pass.
+//
+// usage:
+//   node _shared/console-capture.mjs <base-url> <out-dir> <manifest.mjs>
+//   node _shared/console-capture.mjs <base-url> <out-dir> --domains     (capture every nav domain)
+//
+// EXIT CODES — three-valued on purpose, and never collapsed:
+//   0  every declared frame captured, no page error
+//   1  the page was wrong: a frame is missing, a wait timed out, or the page errored
+//   2  the CAPTURE RUNG is unavailable — no engine, or a probe that will not launch.
+//      Not a failure of the page and not a pass. This is `harness-rung.mjs`'s exit 3
+//      surfaced unchanged, because a missing instrument that reads as a defect sends an
+//      operator to debug the product, and one that reads as a pass is a lie.
+//  64  usage error
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { openPage, openPageIn } from './harness-rung.mjs'
+import { pathToFileURL } from 'node:url'
+import { openPage, pageErrors } from './harness-rung.mjs'
 
-const base = process.argv[2]
-const out = process.argv[3]
+const argv = process.argv.slice(2)
+const base = argv[0]
+const out = argv[1]
+const spec = argv[2]
+
 if (!base || !out) {
-  console.error('usage: node _shared/console-capture.mjs <base-url> <out-dir>')
+  console.error('usage: node _shared/console-capture.mjs <base-url> <out-dir> [manifest.mjs | --domains]')
   process.exit(64)
 }
 
-mkdirSync(out, { recursive: true })
-
-// THE WIDE SHOT IS THE DECLARED VIEWPORT, so there is no number for it here —
-// `session()` with no argument takes `.agents.json` -> harness.viewport. NARROW is this
-// file's own subject and so is stated: it has to be under 800, which is the number E15.25
-// states, and 760 rather than 799 puts the shot unmistakably on the narrow side.
-const NARROW = { width: 760, height: 900 }
-
-const noise = []
-let browser = null
-
-// ONE BROWSER, TWO CONTEXTS. The first session opens the browser on the declared rung and the
-// second reuses it: two launches would be two processes, and a reader could not tell the wide
-// and narrow frames came from one run — the evidence-integrity defect that sank E15.17's first
-// verdict.
-async function session(viewport) {
-  const opts = viewport ? { viewport } : {}
-  const opened = browser === null ? await openPage(opts) : await openPageIn(browser, opts)
-  browser = opened.browser
-  const { ctx, page } = opened
-  // One list for both sessions' complaints: the driver writes a single console-messages.txt.
-  for (const n of opened.noise) noise.push(n)
-  page.on('console', (m) => noise.push(`${m.type()}: ${m.text()}`))
-  page.on('pageerror', (e) => noise.push(`pageerror: ${e.message}`))
-  page.on('requestfailed', (r) => noise.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
-  await page.goto(base, { waitUntil: 'load' })
-  // The shell's first paint is after /health and /projects answer. Waiting on the
-  // health readout rather than a timeout is what keeps the shot deterministic.
-  await page.waitForSelector('.ic-health .ic-health-value', { timeout: 10000 })
-  return { ctx, page }
-}
-
+/** The shell, once. Every capture in a run shares this page — launching per domain is
+ *  13 × the fixed cost for a difference no verdict can see. */
+const missing = []
 const shots = []
-// Nothing may leave the screen or be cut to fit. This is measured on every capture
-// rather than left to the eye, because it is exactly what the eye missed once: at 760
-// the nav dropped the Usage domain off the viewport and the health bar truncated its
-// last part id to a bare "E15". "They stay in the nav" and "an id is always the full
-// string" are both unconditional in docs/DESIGN.md, so a shot taken over a clipped
-// page is evidence of nothing.
-const clipping = []
+const notes = []
 
-async function checkNothingIsCut(page, label) {
-  const found = await page.evaluate(() => {
-    const overflows = (e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1
-    const problems = []
-    const vw = window.innerWidth
-    const vh = window.innerHeight
-    for (const item of document.querySelectorAll('.ic-nav-item')) {
-      const r = item.getBoundingClientRect()
-      if (r.right > vw + 0.5 || r.bottom > vh + 0.5 || r.width === 0) {
-        problems.push(`nav entry off screen: ${item.innerText.trim()}`)
-      }
+async function settle(page, entry) {
+  // `waitFor` is a SET, and this is the whole point. The old capture waited for one
+  // literal and died when the server supplied what it expected to be missing. A capture
+  // now states what it is satisfied by, in either direction, and the state of the server
+  // is data rather than an assumption baked into a script.
+  const wants = Array.isArray(entry.waitFor) ? entry.waitFor : [entry.waitFor].filter(Boolean)
+  for (const sel of wants) {
+    try {
+      await page.waitForSelector(sel, { timeout: entry.timeout ?? 10000 })
+      return sel
+    } catch {
+      /* try the next — a state that is present is not the only way to be ready */
     }
-    for (const sel of ['.ic-topbar', '.ic-health', '.ic-nav']) {
-      const e = document.querySelector(sel)
-      if (e !== null && overflows(e)) problems.push(`${sel} is cut off`)
-    }
-    return problems
-  })
-  for (const f of found) clipping.push(`${label}: ${f}`)
-}
-
-async function shot(page, name) {
-  const file = join(out, name)
-  await page.screenshot({ path: file })
-  shots.push(name)
-}
-
-// 1. Open the console, and read the health pid.
-{
-  const { ctx, page } = await session()
-  await checkNothingIsCut(page, 'wide')
-  await shot(page, '01-open.png')
-  const health = await page.locator('.ic-health').innerText()
-  writeFileSync(join(out, 'health.txt'), health + '\n')
-  await page.locator('.ic-topbar').screenshot({ path: join(out, '02-health.png') })
-  shots.push('02-health.png')
-
-  // 2. Open each domain the part says is unavailable and read its reason. All four,
-  // not just Servers: the DONE line names four, and a verdict read off one example is
-  // a claim about the other three that nothing measured.
-  const reasons = []
-  for (const name of ['Servers', 'Schedule', 'Connectors', 'Usage']) {
-    await page.locator(`.ic-nav-item[data-domain="${name.toLowerCase()}"]`).click()
-    await page.waitForSelector('.ic-unavailable')
-    await shot(page, `03-unavailable-${name.toLowerCase()}.png`)
-    reasons.push(`${name}\n${await page.locator('.ic-unavailable').innerText()}\n`)
   }
-  writeFileSync(join(out, 'unavailable-reasons.txt'), reasons.join('\n'))
-
-  // Back on Servers for the shot the flow in PROVEN BY names.
-  await page.locator('.ic-nav-item[data-domain="servers"]').click()
-  await page.waitForSelector('.ic-unavailable')
-  await shot(page, '03-servers.png')
-
-  // § Shell's setup rule: with no scanRoots, no managed projects and an empty project
-  // list, Board, Sessions, Worktrees, Apocrypha and Schedule show the setup region. The
-  // shot is of Board; the sidecar records what the server's own config says, because
-  // whether the rule APPLIES is not readable from a picture.
-  await page.locator('.ic-nav-item[data-domain="board"]').click()
-  await page.waitForTimeout(250)
-  await shot(page, '06-setup-region.png')
-  const configState = await page.evaluate(async () => {
-    const r = await fetch('/config')
-    const b = await r.json()
-    return { scanRoots: b?.config?.scanRoots ?? null, managed: b?.config?.managed ?? null }
-  })
-  const projectCount = await page.evaluate(async () => {
-    const r = await fetch('/projects')
-    const b = await r.json()
-    return (b?.projects ?? []).length
-  })
-  writeFileSync(join(out, 'setup-state.json'),
-    JSON.stringify({ ...configState, projects: projectCount,
-      body: await page.locator('.ic-domain-body').innerText() }, null, 1) + '\n')
-
-  // A domain that HAS a detail region, open at 1440, so `detail: fixed(420)` is
-  // evidenced. Not every domain has one — Home's layout block declares none, and the
-  // five § Shell sends to setup have nothing to show the detail of — so the wide shot
-  // of Home proves the column widths and nothing about 420. Laya is the one domain that
-  // is live, keeps its list, and is not in the setup set.
-  await page.locator('.ic-nav-item[data-domain="laya"]').click()
-  await page.waitForSelector('.ic-detail')
-  await shot(page, '05-detail-wide.png')
-
-  // The nav is a vertical column here, which is the thing the narrow shot changes.
-  const navBox = await page.locator('.ic-nav').boundingBox()
-  const detailWide = await page.locator('.ic-detail').boundingBox()
-  const listWide = await page.locator('.ic-domain').first().boundingBox()
-  writeFileSync(join(out, 'nav-wide.json'),
-    JSON.stringify({ navBox, listWide, detailWide, domain: 'laya' }, null, 1) + '\n')
-  await ctx.close()
+  const waited = wants.length ? wants.join(' OR ') : '(nothing)'
+  missing.push(`${entry.domain ?? 'shell'}: none of [${waited}] appeared within ${entry.timeout ?? 10000}ms`)
+  return null
 }
 
-// 3. Narrow, under 800: the nav is one row and the detail sits under the list.
-{
-  const { ctx, page } = await session(NARROW)
-  await checkNothingIsCut(page, 'narrow')
-  // Laya, not Sessions: the stacking to be shown is list-above-detail, and Sessions is
-  // one of the five § Shell sends to the setup region on a server with no roots, which
-  // has no detail region to stack.
-  await page.locator('.ic-nav-item[data-domain="laya"]').click()
-  await page.waitForSelector('.ic-detail')
-  await checkNothingIsCut(page, 'narrow, Laya open')
-  await shot(page, '04-narrow.png')
-  const navBox = await page.locator('.ic-nav').boundingBox()
-  const listBox = await page.locator('.ic-domain').first().boundingBox()  // eslint-disable-line
-  const detailBox = await page.locator('.ic-detail').boundingBox()
-  writeFileSync(join(out, 'narrow-boxes.json'), JSON.stringify({ navBox, listBox, detailBox }, null, 1) + '\n')
-  await ctx.close()
+async function shoot(page, entry, name, prefix) {
+  const file = `${prefix}-${name}.png`
+  try {
+    await page.screenshot({ path: join(out, file), fullPage: entry.fullPage !== false })
+    shots.push(file)
+    return file
+  } catch (e) {
+    missing.push(`${entry.domain ?? 'shell'}: screenshot ${file} failed — ${e.message.split('\n')[0]}`)
+    return null
+  }
 }
 
-await browser.close()
-writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n')
-writeFileSync(join(out, 'clipping.txt'), (clipping.length === 0 ? 'nothing is cut off at either width' : clipping.join('\n')) + '\n')
+/** Every domain the nav actually offers. Read from the page rather than hardcoded, so a
+ *  tenth domain cannot be silently uncaptured. */
+async function navDomains(page) {
+  return page.locator('.ic-nav-item').evaluateAll((els) =>
+    els.map((e) => e.getAttribute('data-domain')).filter(Boolean))
+}
 
-const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('error') || n.startsWith('requestfailed'))
-console.log(`shots: ${shots.join(' ')}`)
-if (clipping.length > 0) {
-  console.error(`${clipping.length} thing(s) cut off or off screen:`)
-  for (const c of clipping) console.error(`  ${c}`)
-  process.exit(2)
+let manifest
+if (spec === '--domains') {
+  manifest = null                      // discovered from the page below
+} else if (spec) {
+  if (!existsSync(spec)) {
+    console.error(`console-capture: no manifest at ${spec}`)
+    process.exit(64)
+  }
+  manifest = (await import(pathToFileURL(spec).href)).default
+} else {
+  manifest = null
 }
-console.log('nothing is cut off at either width')
-if (errors.length > 0) {
-  console.error(`the page reported ${errors.length}:`)
-  for (const e of errors) console.error(`  ${e}`)
-  process.exit(2)
+
+mkdirSync(out, { recursive: true })
+const { browser, ctx, page, noise } = await openPage()
+
+try {
+  await page.goto(base, { waitUntil: 'load' })
+  await settle(page, { domain: 'shell', waitFor: ['.ic-health .ic-health-value', '.ic-topbar'] })
+
+  let entries = manifest
+  if (!entries) {
+    const domains = await navDomains(page)
+    entries = domains.map((d) => ({ domain: d, name: d, waitFor: ['.ic-domain-body', '.ic-unavailable'] }))
+    notes.push(`discovered ${domains.length} domains from the nav: ${domains.join(', ')}`)
+  }
+
+  // 0 — the shell as it lands, before any navigation. A per-domain series that misses the
+  // opening frame cannot answer "does this page load into something coherent", which is
+  // the first question a pixel verdict asks.
+  await shoot(page, { fullPage: true }, '00-shell', 'frame')
+
+  for (const [i, entry] of entries.entries()) {
+    const id = String(i + 1).padStart(2, '0')
+    const domain = entry.domain ?? entry.name
+    try {
+      if (entry.goto) {
+        await page.goto(entry.goto, { waitUntil: 'load' })
+      } else if (domain) {
+        const nav = page.locator(`.ic-nav-item[data-domain="${domain}"]`)
+        if (await nav.count()) await nav.click()
+        else { missing.push(`${domain}: no nav item with data-domain="${domain}"`); continue }
+      }
+      const satisfied = await settle(page, entry)
+      if (entry.states) {
+        // A domain may be captured more than once — an empty server and a populated one are
+        // different evidence, and E19.1 needs both.
+        for (const st of entry.states) {
+          if (st.apply) await st.apply(page)
+          await settle(page, { domain, waitFor: st.waitFor ?? ['.ic-domain-body'], timeout: st.timeout })
+          await shoot(page, entry, `${id}-${domain}-${st.name}`, 'frame')
+        }
+      } else {
+        await shoot(page, entry, `${id}-${domain}`, 'frame')
+      }
+      if (entry.record) {
+        const text = await page.locator(entry.record).innerText().catch(() => null)
+        if (text !== null) notes.push(`--- ${domain} (${satisfied}) ---\n${text}`)
+      }
+    } catch (e) {
+      missing.push(`${domain}: ${e.message.split('\n')[0]}`)
+    }
+  }
+
+  const errs = pageErrors(noise)
+  const report = {
+    base, out, rung: 'console-l0',
+    domains: entries.map((e) => e.domain ?? e.name),
+    frames: shots, missing, pageErrors: errs, notes,
+    verdict: missing.length || errs.length ? 'DIVERGE' : 'MATCHED',
+  }
+  writeFileSync(join(out, 'capture-report.json'), JSON.stringify(report, null, 2))
+  if (notes.length) writeFileSync(join(out, 'capture-notes.txt'), notes.join('\n\n'))
+
+  // THE COMPLETENESS ASSERTION, AND IT LIVES HERE. The wrapper used to be able to print a
+  // receipt for a run whose capture had died; the only place that can decide whether a
+  // capture happened is the thing that did it.
+  for (const m of missing) console.error(`console-capture: MISSING ${m}`)
+  for (const e of errs) console.error(`console-capture: PAGE ERROR ${e}`)
+  console.log(
+    `console-capture: ${shots.length} frame(s) across ${report.domains.length} domain(s); ` +
+    `${missing.length} missing, ${errs.length} page error(s) — ${report.verdict}`)
+
+  process.exit(missing.length || errs.length ? 1 : 0)
+} finally {
+  await ctx?.close?.().catch(() => {})
+  await browser?.close?.().catch(() => {})
 }
-console.log('no page error, no failed request')

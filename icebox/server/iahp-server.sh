@@ -25,6 +25,29 @@
 # second copy of the doctrine the lock already enforces once.
 set -eu
 
+# THE PORT IS NOT A DEFAULT, IT IS A REQUIREMENT.
+#
+# This line was `PORT="${IAHP_SERVER_PORT:-4247}"`, and that one character of convenience is
+# a landmine: **an empty `IAHP_SERVER_PORT` silently became 4247 — the OPERATOR'S OWN SERVER.**
+# Measured 2026-10-12: a fixture whose `harness_port` call failed produced an empty string,
+# the server started on 4247 at 12:52:03, and nothing in the stack said so. It had to be
+# found by noticing a listener that should not exist.
+#
+# WHY THE FAILURE REACHED IT AT ALL. `harness_port` in `harness-rung.sh` excludes
+# `reservedPorts` — and it worked; it was never reached. The real chain is: a caller fails to
+# allocate → gets an EMPTY STRING → `${VAR:-default}` cannot distinguish that from unset →
+# binds the one port `.agents.json` says in capitals that no harness may bind. **An empty
+# value and an unset variable are the same thing to `:-`, and they must not be.**
+#
+# So this is `${VAR:?}` and not `${VAR:-}`. An unset or empty port now refuses with the
+# remedy, before a socket exists. There is no default, because a default IS the bug.
+#
+# This is the same shape as the capture consolidation E19 started: a bespoke line ASSUMED
+# something about its environment instead of DECLARING it, and the assumption was invisible
+# until it destroyed something. `_shared/harness-rung.sh § harness_reserved_check` is the
+# second line of defence and it is wired below — it was written, correct, and had ZERO
+# callers, which is `baseline § A Mechanism That Reports Success and Does Nothing` wearing a
+# refusal.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="${IAHP_SERVER_REPO:-$(cd "$HERE/.." && pwd)}"
 SERVER_PY="$HERE/iahp_server.py"
@@ -33,7 +56,27 @@ COMMON="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 
 RUNTIME_DIR="$COMMON/iahp-server"
 PIDFILE="$RUNTIME_DIR/lock/pid"
 LOGFILE="$RUNTIME_DIR/log"
-PORT="${IAHP_SERVER_PORT:-4247}"
+
+# Second line of defence, and the one that does not depend on any caller behaving.
+# `harness_reserved_check` refuses a port in `harness.reservedPorts` outright. It existed,
+# correct, and had ZERO callers — written to prevent exactly the accident above and never
+# invoked. Called here, at the only point where a port becomes a socket, so no fixture can
+# reach the operator's server by ANY route: not a failed allocation, not a hardcoded 4247,
+# not a stale export inherited from a parent shell.
+# shellcheck source=/dev/null
+[ -r "$HERE/harness-rung.sh" ] && . "$HERE/harness-rung.sh"
+if [[ -z "${IAHP_SERVER_PORT:-}" ]]; then
+  echo "iahp-server.sh: IAHP_SERVER_PORT must be set. It has no default on purpose." >&2
+  echo "  The old default was 4247 -- the OPERATOR'S OWN SERVER -- and an empty value silently" >&2
+  echo "  became it (2026-10-12). Allocate a port with:" >&2
+  echo "    source _shared/harness-rung.sh; IAHP_SERVER_PORT=\$(harness_port)" >&2
+  exit 2
+fi
+PORT="$IAHP_SERVER_PORT"
+if declare -F harness_reserved_check >/dev/null 2>&1; then
+  harness_reserved_check "$PORT" \
+    || { echo "iahp-server.sh: REFUSED — $PORT is in harness.reservedPorts (the operator's own server)" >&2; exit 2; }
+fi
 
 mkdir -p "$RUNTIME_DIR"
 
