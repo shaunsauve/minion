@@ -82,6 +82,30 @@ Interactive
   color.interactive.disabled: color.gray.400
 ```
 
+**On `border.default`, which is the quietest thing on the page — a decision, measured 2026-10-12.**
+An L0 judge measured every structural boundary against its backdrop from decoded pixels and found
+that **`color.border.default` on `color.surface.canvas` is 1.77:1, and the list/detail split is
+1.25:1 — three times fainter than the card borders beside it.** WCAG 2.2 SC 1.4.11 asks 3:1 for
+a control's boundary and for a region edge that carries structure, so this is below the standard
+and it is recorded rather than left implicit.
+
+**The call is to keep it quiet, and here is why.** The two edges are not the same kind of thing.
+A card's border delimits a **row of data**; the list/detail split delimits a **pane**, and the
+panes are already separated by three things that carry no colour at all — a fixed 418px width, a
+different surface token, and the detail column's own heading. The divider is a **hint, not a wall**:
+raising it would put a visible line between two regions that are already unambiguous, and lines
+that compete with data are how a quiet palette becomes a loud one.
+
+**What this costs, stated so a later reader can disagree.** Below 3:1 the split is not reliably
+perceivable on a low-quality display, so a reader who needs the pane boundary told explicitly must
+get it from the heading rather than from the line. **That is the thing this decision trades**, and
+it is a trade rather than a defect because the boundary is redundant, not absent.
+
+**If this is ever revisited, the fact to re-measure is the pair** — `border.default` against
+`surface.canvas`, and `border.default` against `surface.panel` — because raising it moves EVERY
+border on the page, not just this one. A fix scoped to one edge is a different decision and should
+be argued as one.
+
 Type is a plain sans for text and a monospace for ids, paths, digests, pids, and reap rows. An id is always the full string.
 
 ## Shell
