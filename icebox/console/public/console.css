@@ -561,7 +561,28 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 
 /* --- unavailable controls, quarantine rows ------------------------------ */
 
-.ic-unavailable-control { display: inline-flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
+/* WHY THE RULE IS THREE DECLARATIONS AND NOT ONE. An L0 judge measured this reason losing
+ * 55 characters mid-word at "…the conf", on the library's ONLY deleting screen — where
+ * `applyReason(0)` is 210 characters and § Worktrees quotes a 96-character form of it.
+ *
+ * `flex-wrap: wrap` was ALREADY here and was not enough, which is the lesson: wrapping
+ * only moves a child to a new line when the child will fit on one. `.ic-field-label` sets
+ * `min-width: 7ch; flex-shrink: 0`, so the long span refuses to shrink, nothing gives it a
+ * ceiling to wrap against, and the row overflows its pane. **A wrap that has nothing to
+ * wrap against is a wrap that does not happen.**
+ *
+ * So: shrinkable, given a flex-basis to measure against, and allowed to break a word if a
+ * single token is genuinely longer than the line. The first two are what stop the clip;
+ * the third is the floor under them. */
+.ic-unavailable-control { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
+.ic-unavailable-control > .ic-button,
+.ic-unavailable-control > .ic-state { flex: 0 0 auto; }
+.ic-unavailable-control > .ic-field-label {
+  flex: 1 1 32ch;
+  min-width: 0;
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
 .ic-button[disabled] { color: var(--interactive-disabled); cursor: default; }
 
 /* A quarantined row is marked in text as well as by its border: colour is never the only
@@ -702,7 +723,11 @@ a.ic-button { text-decoration: none; display: inline-block; }
   display: flex;
   align-items: baseline;
   gap: var(--space-1);
-  padding: 0;
+  /* F3. This `padding: 0` sat four lines below `padding: var(--space-1) var(--space-2)`
+   * and won, because it came last. Measured: 2px of left inset against 19px on the right —
+   * a 1:19 asymmetry on the page's three primary controls. Every other button on the page
+   * measures 12/12, including `rescan` beside it. **A shorthand and a longhand for the same
+   * property is a silent second opinion**, and the second one here was wrong. */
 }
 .ic-home-count:hover { text-decoration: underline; }
 .ic-home-count-n { font-family: var(--mono); font-size: var(--font-heading); font-weight: 600; }

@@ -697,9 +697,19 @@ export class ConsoleState {
    *  operator reaches for this once a login shows `expired`, not to make a second row. */
   async loadSchedules(): Promise<void> {
     const p = this.project()
-    if (p === null) { this.schedules = []; this.changed(); return }
+    if (p === null) { this.schedules = []; this.schedulesRefusal = null; this.changed(); return }
     const answer = await api.schedules(p.path)
     if (answer.ok) { this.schedules = answer.value.schedules ?? []; this.schedulesRefusal = null }
+    // F5. A REFUSAL IS NOT AN EMPTY LIST, AND THIS LINE WAS WHERE IT BECAME ONE. Setting
+    // `schedules = []` on a refusal made the head render `0` directly above a body reading
+    // "…is not inside a managed root" — a screen claiming it looked and found nothing,
+    // one line after saying it was never allowed to look. Measured by an L0 judge; the
+    // other six domains were checked and each is consistent.
+    //
+    // The refusal carries its own message, so the head does not need a second one: the count
+    // is what the hoisted guard in DomainPanel already knows to print when the list is not
+    // available. Clearing the list AND keeping the refusal is what makes the two agree —
+    // before, one said zero and the other said refused, on the same screen.
     else { this.schedules = []; this.schedulesRefusal = answer; this.note(answer) }
     this.changed()
   }

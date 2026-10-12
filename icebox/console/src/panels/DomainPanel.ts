@@ -73,7 +73,18 @@ export class DomainPanel implements PanelInstance {
       : this.domain.id === 'connectors' && capability === 'live'
       ? `${this.state.connectors.length}`
       : this.domain.id === 'schedule' && capability === 'live'
-      ? `${this.state.schedules.length}`
+      ? this.state.schedulesRefusal !== null
+        // F5. A COUNT OVER A LIST THAT WAS NEVER FETCHED. The hoisted guard above handles
+        // `needsSetup()`, and this domain has a second unavailability the guard cannot see:
+        // the server REFUSES, which arrives as `schedulesRefusal` with the list cleared. The
+        // head read `.length` regardless and printed `0` directly above a body saying "…is
+        // not inside a managed root" — two claims about the same list, one of them a guess.
+        //
+        // The same shape could recur for any domain that gains a refusal later, so the rule
+        // is general: **a domain with a refusal field must not print a count while one is
+        // held.** `unavailable` is the word § Capability already owns for that.
+        ? 'unavailable'
+        : `${this.state.schedules.length}`
       : capability === 'live'
         ? (this.domain.read === undefined ? '' : `${this.state.rows.length}`)
         : 'unavailable'
