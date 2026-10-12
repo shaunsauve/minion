@@ -16,8 +16,14 @@ import type { Domain } from '../domains.js'
  * domain is data — docs/DESIGN.md's per-domain head and actions arrive with
  * E15.26–E15.28, in this panel, driven from the same table.
  */
-/** "0 project(s)" is the lazy form and an operator reads it as unfinished copy. */
-function count(n: number, noun: string): string {
+/** "0 project(s)" is the lazy form and an operator reads it as unfinished copy. *
+ *
+ *  F12 — EXPORTED, AND THAT IS THE ACTUAL FIX. This was module-private, and `setup.ts`
+ *  needed the same wording for "2 project(s) registered from 1 scan root(s)". Being unable
+ *  to reach it is why that sentence was hand-written with the exact form this function's own
+ *  comment calls out. **A helper that is correct but unreachable gets reimplemented wrong**
+ *  — so the export is the fix and the call site is the consequence. */
+export function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`
 }
 

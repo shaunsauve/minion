@@ -49,12 +49,25 @@ export function renderBoardHead(state: ConsoleState, head: HTMLElement): void {
     // All three, always — the two lists that are not on screen are still part of the
     // picture, and a count that appears only when its list does is a count nobody can
     // use to decide what to look at.
-    counts.textContent = LANES.map((l) => `${l} ${board.lanes[l]?.length ?? 0}`).join('   ')
+    // F7. THE LANE NAME WAS PRINTED TWICE. `counts` reads "backlog 1  doing 0  done 0" and
+    // the list nav then printed the active lane's name again — measured 30px apart, with
+    // weight as the only separator between a muted count key and a bold active lane. Two
+    // readings of one word, and the reader has to work out which is which.
+    //
+    // The active lane is now marked IN PLACE, by weight, on its own count. § Tokens makes
+    // weight (not hue) the selection encoding, and this removes a duplicate rather than
+    // adding a mark — the rhythm half of this finding (every group in the head sits at the
+    // same spacing, so control groups are not distinguishable) is a DESIGN decision and is
+    // recorded beside F2 rather than guessed at here.
+    counts.textContent = ''
+    for (const l of LANES) {
+      counts.appendChild(el('span', state.lane === l ? 'ic-lane-count is-active' : 'ic-lane-count',
+        `${l} ${board.lanes[l]?.length ?? 0}`))
+    }
   }
   head.appendChild(counts)
 
   const nav = el('span', 'ic-list-nav')
-  nav.appendChild(el('span', 'ic-lane-name', state.lane))
   nav.appendChild(el('span', 'ic-field-label', `list ${LANES.indexOf(state.lane) + 1} of 3`))
   nav.appendChild(button('next list', () => {
     state.lane = LANES[(LANES.indexOf(state.lane) + 1) % LANES.length]

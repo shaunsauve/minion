@@ -336,6 +336,33 @@ html, body {
   color: var(--text-muted);
   max-width: 68ch;
 }
+/* F10. THE SAME BOX, IN TWO GRAMMARS. `.ic-unavailable` is DASHED, and § Capability defines
+ * that treatment as "this route does not exist". Setup's explanation region used it for the
+ * whole life of the page — including once the server WAS configured, where the box then
+ * carried a success fact ("2 projects registered from 1 scan root") in the visual grammar
+ * of a missing capability. Same pixels, opposite meaning, and the dash is the only thing
+ * carrying the claim.
+ *
+ * `.ic-note` is identical geometry with a SOLID border: a fact, not an absence. The colour is
+ * the same token as `.ic-unavailable` uses, so this decides WHICH GRAMMAR applies and nothing
+ * about contrast — F2, which is a contrast question and therefore not mine to answer, is
+ * untouched by this rule. */
+/* F7. The lane counts are now separate elements so the ACTIVE one can carry weight, which is
+ * § Tokens' selection encoding — weight, not hue. The gap is the space scale's, not a number
+ * chosen here; the rhythm BETWEEN control groups is the half of this finding that is a design
+ * decision and is recorded beside F2. */
+.ic-lane-count { margin-right: var(--space-2); }
+.ic-lane-count.is-active { font-weight: 600; color: var(--text-primary); }
+
+.ic-note {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  color: var(--text-muted);
+  max-width: 68ch;
+}
+.ic-note .ic-state { color: var(--text-muted); }
+
 
 .ic-unavailable .ic-state {
   display: inline-block;

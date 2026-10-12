@@ -20,6 +20,7 @@
 // keeps the operator's text exactly as typed and re-reads only the digest.
 
 import type { ConsoleState } from '../state.js'
+import { count } from './DomainPanel.js'
 
 function el(tag: string, cls?: string, text?: string): HTMLElement {
   const e = document.createElement(tag)
@@ -72,11 +73,19 @@ export function renderSetupBody(state: ConsoleState, body: HTMLElement): void {
   // fallback domains show, because they are showing THIS screen's explanation. Once there is
   // something registered the sentence would be false, so the region says what is configured
   // instead; the region itself never disappears.
-  const explain = el('div', 'ic-unavailable')
+  // F10. The box's BORDER GRAMMAR follows what it is holding: dashed while the server is
+  // unconfigured (an absence, which is what § Capability's dashed treatment means), solid
+  // once something is registered (a fact). Carrying a success fact in the dashed box made
+  // the same pixels say two opposite things.
+  const explain = el('div', state.needsSetup() ? 'ic-unavailable' : 'ic-note')
   explain.appendChild(el('span', 'ic-state', 'setup'))
   explain.appendChild(el('p', undefined, state.needsSetup()
     ? 'This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan.'
-    : `${state.projects.length} project(s) registered from ${state.scanRoots.length} scan root(s), with ${state.managed.length} managed.`))
+    // F12. This sentence hand-wrote `2 project(s)` — the exact lazy form
+    // `DomainPanel.count()`'s own comment names as reading as unfinished copy. It hand-wrote
+    // it because that helper was module-private, so the fix is the call now that it is
+    // exported; a correct helper nobody can reach is a helper that gets reimplemented wrong.
+    : `${count(state.projects.length, 'project')} registered from ${count(state.scanRoots.length, 'scan root')}, with ${count(state.managed.length, 'managed project')}.`))
   body.appendChild(explain)
 
   // --- roots ----------------------------------------------------------------

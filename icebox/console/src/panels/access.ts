@@ -89,7 +89,7 @@ function lockedButton(label: string, reason: string): HTMLElement {
 
 export function renderApocryphaBody(state: ConsoleState, body: HTMLElement): void {
   if (state.apocryphaRefusal !== null) {
-    body.appendChild(el('p', 'ic-empty', state.apocryphaRefusal.detail))
+    body.appendChild(el('p', 'ic-inline-refusal', state.apocryphaRefusal.detail))
   }
   const groups = Object.entries(state.apocryphaGroups)
   if (groups.length === 0) {
@@ -201,7 +201,7 @@ function applyReason(reapableHere: number): string {
 
 export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): void {
   if (state.reapRefusal !== null) {
-    body.appendChild(el('p', 'ic-empty', state.reapRefusal.detail))
+    body.appendChild(el('p', 'ic-inline-refusal', state.reapRefusal.detail))
     return
   }
   const preview = state.reap
@@ -335,7 +335,7 @@ export function renderWorktreesDetail(state: ConsoleState, root: HTMLElement): v
  *  shape its own section does not have. */
 export function renderLayaBody(state: ConsoleState, body: HTMLElement): void {
   if (state.layaRefusal !== null) {
-    body.appendChild(el('p', 'ic-empty', state.layaRefusal.detail))
+    body.appendChild(el('p', 'ic-inline-refusal', state.layaRefusal.detail))
     return
   }
   const laya = state.laya
@@ -445,7 +445,7 @@ export function renderLayaBody(state: ConsoleState, body: HTMLElement): void {
  * No money. The part forbids estimating it and there is nothing here to estimate from. */
 export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
   if (state.usageRefusal !== null) {
-    body.appendChild(el('p', 'ic-empty', state.usageRefusal.detail))
+    body.appendChild(el('p', 'ic-inline-refusal', state.usageRefusal.detail))
     return
   }
   const usage = state.usage
@@ -701,7 +701,7 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
  *  "save config" on them. An L0 judge of the whole-shell strip ranked it second of five —
  *  "the operator saves values they cannot name". The placeholder stays, because it is the hint
  *  that belongs in an empty field. */
-function textInput(name: string, value: string, placeholder: string, onInput: (v: string) => void): HTMLElement {
+function textInput(name: string, value: string, placeholder: string, onInput: (v: string) => void, label: string = placeholder): HTMLElement {
   const input = document.createElement('input')
   input.className = 'ic-input'
   input.type = name === 'secret' ? 'password' : 'text'
@@ -709,9 +709,18 @@ function textInput(name: string, value: string, placeholder: string, onInput: (v
   input.placeholder = placeholder
   input.value = value
   input.addEventListener('input', () => onInput(input.value))
+  // F11. THE LABEL WAS THE PLACEHOLDER STRING. Every empty field therefore read its own name
+  // twice — once as the muted label beside the box and once in mono inside it. Measured on
+  // Connectors ("platform, e.g. facebook" beside a placeholder of the same text) and Laya
+  // ("daemon id or localhost endpoint" / "corpus path"). The outside label is right once the
+  // field is filled; while empty it is doubled.
+  //
+  // The fix is a separate LABEL argument, defaulting to the placeholder so every existing
+  // call site keeps working and no form loses its name. `placeholder` stays the hint that
+  // belongs in an empty field — it is the one that disappears when the value lands.
   const row = document.createElement('label')
   row.className = 'ic-field ic-field-input'
-  row.append(el('span', 'ic-field-label', placeholder), input)
+  row.append(el('span', 'ic-field-label', label), input)
   return row
 }
 
@@ -830,7 +839,7 @@ function selectInput(name: string, value: string, options: Array<{ value: string
 
 export function renderScheduleBody(state: ConsoleState, body: HTMLElement): void {
   if (state.schedulesRefusal !== null) {
-    body.appendChild(el('p', 'ic-empty', state.schedulesRefusal.detail))
+    body.appendChild(el('p', 'ic-inline-refusal', state.schedulesRefusal.detail))
     return
   }
   if (state.schedules.length === 0) {
