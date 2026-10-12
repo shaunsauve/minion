@@ -73,7 +73,7 @@ export class DomainPanel implements PanelInstance {
       : this.domain.id === 'laya' && capability === 'live'
       ? `${this.state.laya?.behavior.mode ?? ''}`
       : this.domain.id === 'usage' && capability === 'live'
-      ? `${this.state.usage?.platforms.length ?? 0} platform(s)`
+      ? count(this.state.usage?.platforms.length ?? 0, 'platform')
       : this.domain.id === 'servers' && capability === 'live'
       ? `${this.state.serversProjectFilter === null ? this.state.daemons.length : this.state.daemons.filter((d) => d.source === `project:${this.state.serversProjectFilter}`).length}`
       : this.domain.id === 'connectors' && capability === 'live'
@@ -89,7 +89,11 @@ export class DomainPanel implements PanelInstance {
         // The same shape could recur for any domain that gains a refusal later, so the rule
         // is general: **a domain with a refusal field must not print a count while one is
         // held.** `unavailable` is the word § Capability already owns for that.
-        ? 'unavailable'
+        // CORRECTED: this said 'unavailable', which § Capability defines as "the server has no
+        // route for this" — the Worktrees Apply meaning. A refusal is `refused`: "the server
+        // answered and declined." The same word for two different facts, in the slot an operator
+        // scans first. Caught by the E19.2 audit, on the finding my own F5 fix introduced.
+        ? 'refused'
         : `${this.state.schedules.length}`
       : capability === 'live'
         ? (this.domain.read === undefined ? '' : `${this.state.rows.length}`)
