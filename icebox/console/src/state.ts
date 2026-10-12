@@ -1,4 +1,4 @@
-import { api, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type LayaBehavior, type LayaConfig, type LayaState, type ReapPreview, type Schedule, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, sessionAgent, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type LayaBehavior, type LayaConfig, type LayaState, type ReapPreview, type Schedule, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -232,6 +232,18 @@ export class ConsoleState {
    *  behalf rather than at their request. Re-reading after a refused save through the ordinary
    *  path wiped the refusal that caused the re-read: the sentence was on screen for as long as
    *  one request took. */
+  /** E19.3. Per SELECTION, not per poll: this reads a whole transcript, and the list already
+   *  polls on a timer. */
+  agentState: Record<string, { loading: boolean; data: unknown }> = {}
+  async loadAgentState(name: string): Promise<void> {
+    if (this.agentState[name]?.loading) return
+    this.agentState[name] = { loading: true, data: null }
+    this.changed()
+    const data = await sessionAgent(name).catch((e) => ({ ok: false, reason: String(e) }))
+    this.agentState[name] = { loading: false, data }
+    this.changed()
+  }
+
   async loadConfig(quietly = false): Promise<void> {
     const answer = quietly ? await api.configQuietly() : await api.config()
     if (answer.ok) {

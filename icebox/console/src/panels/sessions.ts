@@ -117,6 +117,38 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
   root.appendChild(field('cwd', seat.cwd))
   root.appendChild(field('created', String(seat.created)))
 
+  // E19.3 — the per-agent surface. Every row renders a VALUE OR A NAMED ABSENCE, never a
+  // blank where a zero belongs: an empty cell next to a real one reads as "measured, and the
+  // answer is nothing", which is a different claim from "not measurable". The provenance line
+  // is what makes this panel auditable rather than decorative — it names the file the number
+  // came from, so an operator can open it and check.
+  void state.loadAgentState(seat.name)
+  const a = state.agentState[seat.name]
+  if (a === undefined || a.loading) {
+    root.appendChild(el('p', 'ic-empty', 'reading the agent transcript…'))
+  } else {
+    const d = (a.data ?? {}) as Record<string, unknown>
+    if (d.ok !== true) {
+      root.appendChild(el('p', 'ic-inline-refusal',
+        typeof d.reason === 'string' ? d.reason : 'no agent state for this seat'))
+    } else {
+      const det = (d.detail ?? {}) as Record<string, unknown>
+      const f = (k: string, label: string) =>
+        root.appendChild(field(label, det[k] === undefined || det[k] === null || det[k] === ''
+          ? 'not reported' : String(det[k])))
+      f('model', 'model')
+      f('effort', 'reasoning')
+      f('branch', 'branch')
+      f('tokens_in', 'tokens in')
+      f('tokens_out', 'tokens out')
+      f('last_message', 'last message')
+      f('prompt', 'prompt')
+      if (typeof det.source_path === 'string') {
+        root.appendChild(el('p', 'ic-field-label', `read ${det.read_at ?? '—'} · ${det.source_path}`))
+      }
+    }
+  }
+
   for (const [i, pane] of seat.panes.entries()) {
     const box = el('div', 'ic-pane')
     box.append(

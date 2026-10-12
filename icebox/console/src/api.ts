@@ -411,4 +411,21 @@ export const api = {
     call<Connector>('POST', '/connectors', { platform, label, secret, browser_profile: browserProfile }),
   connectorReplace: (id: string, secret: string, browserProfile?: string) =>
     call<Connector>('POST', `/connectors/${encodeURIComponent(id)}/replace`, { secret, browser_profile: browserProfile }),
+
+}
+
+/** E19.3 — the per-agent surface. Read-only, and every field carries `read_at` and
+ *  `source_path` so the pane can show where a number came from. A refusal is an ANSWER, not
+ *  an error: the pane renders a named absence rather than an empty row. */
+export interface AgentState {
+  ok: boolean
+  reason?: string
+  detail?: Record<string, unknown>
+  [k: string]: unknown
+}
+
+export async function sessionAgent(name: string, signal?: AbortSignal): Promise<AgentState> {
+  const res = await fetch(`/sessions/${encodeURIComponent(name)}/agent`, { signal })
+  if (!res.ok) return { ok: false, reason: `route answered ${res.status}` }
+  return (await res.json()) as AgentState
 }
