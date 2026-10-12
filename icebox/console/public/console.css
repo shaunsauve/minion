@@ -441,7 +441,36 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
 
 /* --- sessions: forms, panes, the ledger line ---------------------------- */
 
-.ic-field { display: flex; gap: var(--space-2); align-items: baseline; }
+/* F4. THE COMMENT ABOVE THIS USED TO CLAIM A COLUMN THAT DID NOT EXIST.
+ *
+ * "The label takes its own column and the input takes the rest" is a GRID statement, and
+ * the rule was `display: flex`. Flex has no columns: each row sizes to its own content, so
+ * a value sits wherever its own label happens to end. Measured on the Usage pane — five
+ * values at x = 297, 284, 272, 405 and 348, **133px of ragged range inside one bordered
+ * box** — and on Connectors, whose three input left-edges sat at 334, 289 and 256.
+ *
+ * `display: grid; grid-template-columns: auto 1fr` IS the column, and it needs no number:
+ * every direct child of the container shares one track set, and `auto` sizes that track to
+ * the WIDEST label present. A per-row `min-width: 7ch` cannot do this — it is a floor, so a
+ * 20ch label pushes its own value right and leaves the rows below misaligned against it.
+ *
+ * `max-content` on the label track is what lets the label wrap rather than widen the column
+ * to fit one outlier; `minmax(0, 1fr)` on the value is what lets a long pid or path shrink
+ * and wrap instead of overflowing the pane.
+ */
+.ic-field {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: baseline;
+}
+/* A row with a trailing control (a button, a badge) gets a third track rather than having
+ * the control squeezed into the value column. */
+.ic-field > :nth-child(3) { grid-column: 3; }
+.ic-field { grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; }
+/* Rows that are genuinely a single labelled input keep the input in the value column. */
+.ic-field-input { align-items: center; }
+.ic-field-input .ic-input { width: 100%; min-width: 0; }
 /* `flex-shrink: 0` matters: `min-width` sets the floor for alignment but does not stop flex
  * from squeezing a label wider than 7ch down to it, and the text then overflows its own box
  * and sits against the value with no gutter — `registration/var/folders/...` reads as one
@@ -473,6 +502,20 @@ body[data-width="narrow"] .ic-nav-item .ic-nav-state { display: none; }
   border-radius: var(--radius-sm);
   padding: var(--space-2);
   margin-top: var(--space-3);
+  /* F8. THIS MARGIN SEPARATES STACKED PANES, AND THE FIRST PANE HAS NOTHING ABOVE IT.
+   * Measured: Laya and Usage open with a `.ic-form` and their first block landed at y=116,
+   * while Home and Setup — which open with something else — landed at y=104. Navigating
+   * sideways moved the content's top-left corner by 12px, and the domain was the only thing
+   * that changed. The body's own padding already separates the first block from the head
+   * rule, so the margin here was double-counting the same gap. */
+}
+.ic-domain-body > :first-child.ic-pane,
+.ic-domain-body > :first-child.ic-liveness,
+.ic-domain-body > :first-child.ic-form,
+.ic-domain-body > :first-child.ic-ledger { margin-top: 0; }
+
+/* the pane rule, continued */
+.ic-pane, .ic-liveness, .ic-form, .ic-ledger {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
