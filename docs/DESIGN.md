@@ -2,6 +2,36 @@
 
 One operator, at a desktop browser on the same machine as the server. The page is how the operator watches agents and how agents register into one place. It does not keep a second copy of a board, a seat, a worktree, a reap row, or a file in apocrypha.
 
+## What this is FOR — the questions it exists to answer
+
+**E20.3 (2026-12-13). This section was missing, and its absence was measurable.** Everything
+below this line described *each screen in turn* and nothing said what the product is for — so a
+new agent reading this document learned what every screen is and nothing about why it exists,
+which is exactly why *"which one do I invoke"* kept needing an answer, and why `AGENTS.md` has to
+carry a routing table to stand in for the thing that should have been written here.
+
+**Four questions, in the order an operator actually asks them.**
+
+1. **What is running right now, and where?** → Sessions, Home.
+2. **What is left to do, and who is holding it?** → Board.
+3. **What can be cleaned up, and is it safe to?** → Worktrees, Servers.
+4. **Where did that decision come from?** → Apocrypha, Schedule, Laya, Decisions.
+
+**The test every screen is judged against: could the operator have answered the question another
+way, faster?** Where the answer is already in a terminal — `claim.sh`, `git worktree list`,
+`tmux ls` — this page has to earn its place by being *comparable* across many projects, not by
+existing. That is the whole design constraint, and it is why Home renders a card per project
+rather than a summary of one: **the question is rarely "is this repo fine?" and usually "which of
+my thirty repos has an agent in it right now?"** — which `E20.1` measured at 40 projects, and
+which is why a count that lies (`E19.1` finding 1, `E20.2` assertion A2) is the worst defect
+this product can ship.
+
+**Setup is not one of the four, and that is deliberate.** It is where a server becomes
+configured, which happens about once. It is a screen, not a destination.
+
+**Usage is not one of the four either.** It answers "what has this cost me", which is asked
+monthly, and it is the only domain that reads across projects rather than within one.
+
 Home is the dashboard. The other domains are Board, Sessions, Servers, Worktrees, Apocrypha, Schedule, Connectors, Laya, and Usage. An operation happens on the thing in front of you.
 
 Steering an agent means injecting into a tmux seat. When the project already has one, the operator picks it. When it has none, the operator picks the tmux name and the agent, and the server starts that seat in the project, then injects. A schedule carries its own tmux name and starts that session itself when it is not already running. The scheduler stores the prompt and does not interpret it. A prompt may name a login from the server's registry, and the fire sets that browser session up. A registered server is a recipe — how to invoke it, and from which directory — and start and stop are separate. Connectors are authenticated sessions the server holds. Agents and schedules borrow one by id. Laya has a control panel: what it is doing, its config, and whether it is off or proposing. It still never decides.
