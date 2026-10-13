@@ -282,8 +282,45 @@ def inventory(managed_roots: Iterable[StrPath]) -> List[Session]:
     return [
         s
         for s in sessions
-        if any(_is_within(Path(p.cwd), root) for p in s.panes for root in roots)
+        if any(_pane_is_engaged(p.cwd, roots) for p in s.panes)
     ]
+
+
+def _pane_is_engaged(cwd: str, roots: List[Path]) -> bool:
+    """Is this pane inside a managed root — asking git when the answer is not a path prefix?
+
+    E20.5, measured 2026-12-13 on a 24-repo fleet: 8 live seats, every one inside a LINKED
+    WORKTREE, and `/sessions` reported **zero**. A linked worktree's path does not start with its
+    repo's — the worktree lives BESIDE the repo — so `_is_within` said no, and **the seat was
+    filtered out of `inventory()` before any caller could attribute it.** Everything downstream
+    (`_keys_for_cwd`, Home's seat count, `E20.2`'s A2) was correct about a session that had
+    already been dropped.
+
+    **So the fix belongs HERE, not in the route.** A route that attributes seats perfectly still
+    reports nothing, because this list is what it was given. `E20.2` closed the same defect one
+    layer out and the fleet found the residue, which is what this comment exists to prevent being
+    rediscovered a third time.
+
+    Rule 1 is the path test, unchanged. Rule 2 asks git once per pane that fails it — the pane's
+    `git rev-parse --git-common-dir`, which for a worktree resolves to its OWN repo's common
+    directory, and that is inside a managed root.
+    """
+    if not cwd:
+        return False
+    for root in roots:
+        if _is_within(Path(cwd), root):
+            return True
+    try:
+        proc = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, timeout=5,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return False
+        common = Path(proc.stdout.strip())
+    except Exception:
+        return False
+    return any(_is_within(common, root) for root in roots)
 
 
 def _pid_alive(pid: int) -> bool:

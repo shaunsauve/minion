@@ -44,6 +44,7 @@ See also:
   docs/e15-server-design.md § 8    - the route contract this module satisfies.
 """
 
+import os
 import server_sessions
 import server_agentstate
 import server_registry as sr
@@ -99,10 +100,19 @@ def _keys_for_cwd(cwd: str, entries: Dict[str, Dict]) -> List[str]:
     A cwd that is neither — not a repo at all, or a repo nobody registered — answers with no
     keys, which is a fact and not a failure: the seat is real, and it belongs to nothing this
     server knows about."""
+    # E20.5: RESOLVE BOTH SIDES BEFORE COMPARING, or the comparison is a symlink test.
+    # `server_registry` stores `os.path.realpath(...)` for every registered path, and a pane's
+    # cwd arrives as tmux reports it — which on macOS is the unresolved form. `/var` is a
+    # symlink to `/private/var`, so `mktemp`'s `/var/folders/...` NEVER string-matched the
+    # stored `/private/var/folders/...`, and rule 1 fell through to rule 2 on every seat.
+    # Measured 2026-12-13 on a 24-repo fleet: 8 live seats, every one invisible to Sessions.
+    # This is not the worktree problem rule 2 exists for — the two paths differ only by a
+    # symlink prefix — and it is invisible to any fixture built outside /private.
+    rcwd = os.path.realpath(cwd) if cwd else cwd
     best: Optional[Tuple[str, int]] = None
     for key, entry in entries.items():
-        base = str(entry.get("path") or "").rstrip("/")
-        if base and (cwd == base or cwd.startswith(base + "/")):
+        base = os.path.realpath(str(entry.get("path") or "")).rstrip("/")
+        if base and (rcwd == base or rcwd.startswith(base + "/")):
             if best is None or len(base) > best[1]:
                 best = (key, len(base))
     if best is not None:
@@ -111,7 +121,18 @@ def _keys_for_cwd(cwd: str, entries: Dict[str, Dict]) -> List[str]:
         common = sr.git_common_dir(cwd)
     except ApiError:
         return []
-    return [common] if common in entries else []
+    # The same resolution rule as rule 1, for the same reason: `git_common_dir` answers with a
+    # resolved path and the registry keys are resolved paths, so this one is only safe because
+    # both sides already agree. It is checked explicitly rather than assumed, because an entry
+    # whose key was written unresolved would otherwise be a silent miss — the exact defect rule 1
+    # just had.
+    if common in entries:
+        return [common]
+    rc = os.path.realpath(common)
+    for key in entries:
+        if os.path.realpath(key) == rc:
+            return [key]
+    return []
 
 
 def _session_view(s, entries: Dict[str, Dict]) -> dict:
