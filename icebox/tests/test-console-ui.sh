@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-console-ui — E20.2's gate: five assertions about the RENDERED console, driven through
+# test-console-ui — E20.2's gate: ELEVEN assertions about the RENDERED console, driven through
 # the page, with a red-proof for each one.
 #
 # WHAT THIS IS FOR. `_shared/console-contract.py` is the route gate and it is not replaced: it
@@ -249,14 +249,66 @@ run_suite() {  # run_suite <label> [args...]  -> 0 pass · 1 assertion failed ·
   return $rc
 }
 
-printf '\n== the five assertions, on the whole page ==\n'
+printf '\n== the eleven assertions, on the whole page ==\n'
 run_suite clean
 CLEAN=$?
 if [[ "$CLEAN" == 0 ]]; then
-  ok "all five assertions hold on a whole page"
+  ok "all eleven assertions hold on a whole page"
 else
-  bad "all five assertions hold on a whole page" "see $OUT/clean.log (the named assertion is the FAIL line above)"
+  bad "all eleven assertions hold on a whole page" "see $OUT/clean.log (the named assertion is the FAIL line above)"
 fi
+
+# ---------------------------------------------------------------------------
+# THE TWO INSTRUMENTS THAT WERE RUN BY HAND, 2026-12-13.
+#
+# `fleet-probe.mjs` measures the page at scale and `e205-tasks.mjs` asks whether the four
+# real questions are answerable. Both were built during E20.1/E20.5 and **neither ran on a
+# commit** — which is `baseline § A Mechanism That Reports Success and Does Nothing` with a
+# measurement attached. They live HERE because this harness already owns the two things they
+# both need and neither of them may rebuild: a fixture holding real state, and a server on its
+# own port with the operator's 4247 untouched.
+#
+# They are read-only, so they join the same parallel batch as the red-proofs rather than
+# adding serial passes to a suite already twice its wall-clock target.
+# ---------------------------------------------------------------------------
+probe_fleet() {
+  node "$HERE/fleet-probe.mjs" "$BASE" "$OUT/fleet-probe.json" >"$OUT/fleet-probe.log" 2>&1
+  local rc=$?
+  local cards settled
+  cards=$(python3 -c "
+import json
+try:
+    d = json.load(open('$OUT/fleet-probe.json'))
+    print(d.get('projectCount', -1))
+except Exception:
+    print(-1)" 2>/dev/null)
+  settled=$(python3 -c "
+import json
+try:
+    print(json.load(open('$OUT/fleet-probe.json')).get('cardsSettled'))
+except Exception:
+    print('?')" 2>/dev/null)
+  if [[ "$rc" == 0 && "$cards" -gt 0 ]]; then
+    ok "fleet-probe: $cards project card(s) on Home, settled=$settled"
+  else
+    bad "fleet-probe: the page answers at fleet size" "$(tail -2 "$OUT/fleet-probe.log" | tr '\n' ' ')"
+  fi
+}
+
+probe_tasks() {
+  # Exits non-zero when a question is unanswerable, so the gate is honest by construction
+  # rather than by a summary line that cannot contradict the report above it.
+  node "$HERE/e205-tasks.mjs" "$BASE" >"$OUT/e205-tasks.log" 2>&1
+  local rc=$?
+  sed 's/^/    /' "$OUT/e205-tasks.log" | grep -E '^\s+(ok|GAP)' || true
+  local score
+  score=$(grep -oE '[0-9]+/[0-9]+ answerable' "$OUT/e205-tasks.log" | head -1)
+  if [[ "$rc" == 0 ]]; then
+    ok "e205-tasks: all four real questions answerable ($score)"
+  else
+    bad "e205-tasks: the four real questions" "$score — $(grep -m1 '    ·' "$OUT/e205-tasks.log" | sed 's/^ *//')"
+  fi
+}
 
 # ---------------------------------------------------------------------------
 # THE RED-PROOFS. One per assertion, each reverting a behaviour this project has shipped.
@@ -264,7 +316,7 @@ fi
 # THEY RUN CONCURRENTLY, and that is a budget decision with a cost stated: six serial driver
 # runs cost 1m52s, which is nearly twice the whole suite's 60s wall-clock target for a gate
 # that `tester/SKILL.md § The Budget` says must run on every commit — and a gate too slow to
-# run is the gate that does not run. Five read-only passes against one fixture server in
+# run is the gate that does not run. Thirteen read-only passes against one fixture server in
 # parallel cost about as much as one of them serially. Nothing here writes: the one write in
 # the suite is A3's priority set, which kb REFUSES, so no file and no card moves.
 # ---------------------------------------------------------------------------
@@ -301,6 +353,15 @@ for pair in "${MUTANTS[@]}"; do
     > "$OUT/red-$m.log" 2>&1 &
   MUT_PIDS+=("$!")
 done
+# THE TWO PROBES JOIN THE SAME PARALLEL BATCH. Serialised they would add their cost to a
+# suite already twice its wall-clock target, and a gate too slow to run is the gate that does
+# not run — which is this file's own header. They are NOT mutations, so they get no verdict
+# from the loop below; their own ok/bad lines are what the report carries.
+probe_fleet >"$OUT/probe-fleet.log" 2>&1 &
+MUT_PIDS+=("$!")
+probe_tasks >"$OUT/probe-tasks.log" 2>&1 &
+MUT_PIDS+=("$!")
+
 # EACH JOB'S OWN STATUS, waited for one at a time — `wait` with no argument returns the last
 # job's status, which is how a red-proof that passed would be reported as a failure and a
 # green one as a pass.
@@ -345,6 +406,8 @@ print(next((a['why'] for a in d['assertions'] if a['id'] == '$want' and not a['o
   fi
 done
 
+# The two probes ran in the same batch as the red-proofs; their own ok/bad lines are already
+# printed above. They are not mutations and are not graded here.
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
 [[ "$FAIL" == 0 ]] || exit 1
 exit 0
