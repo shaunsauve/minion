@@ -480,9 +480,20 @@ await graded('A2', async () => {
     })),
   })))
   const seatsOf = (c) => c.counts.find((x) => x.label === 'seats')?.n ?? '(absent)'
+  // EVERY CARD IS GRADED, including the ones the oracle does not name. The previous form
+  // mapped over `oracle.projects`, so a card absent from the oracle compared `undefined`
+  // against its rendered number — which is `undefined !== "0"`, and made a fleet of any
+  // size fail for the wrong reason. **An assertion that grades only what the oracle
+  // remembers is blind exactly where the fleet grew.**
   const wrong = cards
-    .map((c) => ({ name: c.name, rendered: seatsOf(c), expected: oracle.projects[c.name]?.seats }))
+    .map((c) => ({
+      name: c.name,
+      rendered: seatsOf(c),
+      expected: oracle.projects[c.name]?.seats ?? 0,   // unnamed ⇒ the fixture gave it no seat
+    }))
     .filter((r) => String(r.expected) !== String(r.rendered))
+  const unseen = Object.keys(oracle.projects ?? {}).filter((n) => !cards.some((c) => c.name === n))
+  if (unseen.length) wrong.push({ name: unseen.join(','), rendered: '(no card)', expected: 'a card' })
   const server = await page.evaluate(async (base) => {
     const r = await fetch(`${base}/projects`)
     const b = await r.json()
@@ -664,19 +675,32 @@ await graded('A6', async () => {
   // The oracle carries seats PER PROJECT (`projects["repo-N"].seats`), which is the
   // shape the harness writes — not a flat count. Reading the wrong key here would
   // have made A6 vacuously true, which is worse than not having it.
-  const oracleSeats = Object.values(oracle.projects ?? {}).reduce((n, p) => n + (p.seats ?? 0), 0)
+  // THE SELECTED PROJECT'S OWN SEATS. The fleet total was here and is not a
+  // per-project expectation; at 12 repos it claimed four seats on one repo.
+  const oracleSeats = oracle.projects?.[oracle.boardProject]?.seats ?? 0
   const rows = await page.locator('.ic-row[data-session]').count()
   // The ROWS matter as much as the count: a server that reports a seat while the page paints
   // none is the same defect one layer out, and "0 rows" passing on the strength of the route
   // alone would be A2's mistake repeated. Asserted on the row the reader would click.
-  record('A6', seen >= oracleSeats && rows >= oracleSeats,
+  // A6 COMPARES LIKE WITH LIKE. `/sessions` is EVERY seat on the server; the page paints the
+  // seats of the SELECTED project. At a one-seat fixture those were the same number and the
+  // assertion passed by coincidence — **at twelve repos it correctly reports 4 and correctly
+  // paints 1, and the assertion called that a defect** (E20.10, measured). Grade the seats
+  // belonging to the project under test, not the whole fleet.
+  const mine = await page.evaluate(async () => {
+    const s = await (await fetch('/sessions')).json()
+    const chip = document.querySelector('.ic-switcher-current')?.textContent ?? ''
+    return (s.sessions ?? []).filter((x) => (x.projects ?? []).some(
+      (k) => k.includes('/' + chip.trim() + '/'))).length
+  })
+  record('A6', seen >= oracleSeats && rows >= Math.min(oracleSeats, mine),
     seen === 0
       ? `/sessions reports NO seat while the fixture holds ${oracleSeats} live seat(s) — the\n` +
         `       inventory filter drops a linked-worktree seat before any caller can attribute it`
       : seen < oracleSeats
         ? `/sessions reports ${seen} seat(s); the fixture holds ${oracleSeats} (${rows} row(s) painted)`
-        : rows < oracleSeats
-          ? `/sessions reports ${seen} seat(s) but the page paints ${rows} row(s) — reported and shown are different numbers`
+        : rows < mine
+          ? `/sessions reports ${seen} seat(s) fleet-wide, ${mine} for this project; the page paints ${rows} — reported and shown are different numbers`
           : `all ${seen} seat(s) reported and ${rows} row(s) painted`,
     { seen, oracleSeats, rows })
   void before

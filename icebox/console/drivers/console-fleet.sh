@@ -62,7 +62,14 @@ mkdir -p "$SCAN"
 
 t0=$(python3 -c 'import time;print(time.time())')
 built=0; seats=0
-for i in $(seq -w 1 "$N"); do
+# THE NAME MUST NOT DEPEND ON THE COUNT. `seq -w 1 3` gives 1/2/3 and `seq -w 1 12`
+# gives 01..12, so a fixture that worked at three repos named itself differently at twelve
+# and every caller that assumed `repo-3` broke. **`FLEET_N` was a decorative parameter on
+# the suite for exactly this reason** (2026-12-13): the suite passed at 3 and could not be
+# raised. The width is now stated, not inferred from the count.
+_width="${#N}"
+for i in $(seq 1 "$N"); do
+  printf -v i "%0${_width}d" "$i"
   R="$SCAN/repo-$i"
   git init -q -b main "$R" || { echo "console-fleet: repo-$i failed to init" >&2; exit 3; }
   git -C "$R" config user.email "f$i@fleet.test"; git -C "$R" config user.name "Fleet $i"

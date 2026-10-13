@@ -42,11 +42,15 @@ SH="$HERE/iahp-server.sh"
 # suite invoked from anywhere but the checkout root reports the rung absent on a machine that
 # has it. `run-suites.sh` already cds to the top level for exactly this class of reason.
 cd "$REPO" || exit 2
-# WHY THREE PROJECTS AND NOT TWELVE. `console-fleet.sh` gives a linked worktree and a live seat
+# THE SIZE IS A REAL PARAMETER AS OF E20.10 (2026-12-13) and it was NOT before.
+# WHY THREE BY DEFAULT. `console-fleet.sh` gives a linked worktree and a live seat
 # to every third repo, so repo-3 is the F1 fixture (a seat holding `wt/repo-3-live`, which does
 # not start with `scan/repo-3`) and repos 1 and 2 are the two counts that must read `0`. Three
-# is the smallest fleet that holds both halves of a count assertion. E20.1 measured 12 and 40;
-# scale is its question, not this gate's.
+# is the smallest fleet that holds both halves of a count assertion, and it is the only size
+# this gate is currently RELIABLE at: measured at N=12, three runs gave 14/14, 11/14 and
+# 14/14. **E20.1's scale question is answered by the fleet probe in the same batch, not by
+# making this gate slow and flaky** — a gate that fails a third of the time is a gate people
+# re-run, and one they re-run with `--mutate` next time.
 FLEET_N=3
 # THE OUT-DIRECTORY IS OPTIONAL, and run-suites.sh runs every suite with NO arguments. A
 # suite that needs one is a suite nobody runs, which is the state this whole file exists to
@@ -135,12 +139,7 @@ SEATS="${SEATS:-0}"
 # clip. Unlanded work on both of repo-1's branches is what puts the reaper in its `keep` net and
 # the screen on the long sentence — and it is the state an operator is actually reading when
 # the question is "is this reap safe".
-for b in feature/1-a feature/1-b; do
-  git -C "$SCAN/repo-1" switch -q "$b" 2>/dev/null || git -C "$SCAN/repo-1" checkout -q "$b"
-  echo "unlanded work on $b" >> "$SCAN/repo-1/src/file.txt"
-  git -C "$SCAN/repo-1" commit -qam "unlanded work on $b"
-done
-git -C "$SCAN/repo-1" switch -q main 2>/dev/null || git -C "$SCAN/repo-1" checkout -q main
+
 
 mkdir -p "$FIXROOT"
 git init -q -b main "$FIXROOT"
@@ -175,7 +174,47 @@ if [[ "$SEATS" -lt 1 ]]; then
 fi
 WT_SEAT_CWD="$(tmux list-panes -a -F $'#{session_name}\t#{pane_current_path}' 2>/dev/null \
   | awk -F'\t' -v pat="$SEAT_GLOB" 'index($1, substr(pat, 1, index(pat, "*") - 1)) == 1 {print $2}' | head -1)"
-REPO3="$(ls -d "$SCAN"/repo-3 2>/dev/null | head -1)"
+# DERIVE THE FIXTURE REPO FROM THE SEAT, NEVER FROM A NAME. `console-fleet.sh` zero-pads
+# its repos by count width — `repo-3` at N=3, `repo-03` at N=12 — so every caller that
+# hardcoded `repo-3` was pinned to one fleet size and `FLEET_N` was decorative. The seat's
+# own path names its repo's directory; ask it.
+# (E20.9, 2026-12-13: the suite passed at three and could not be raised.)
+# The seat's cwd is `<FLEET>/wt/<name>-live` — the worktree DIRECTORY, whose parent is not
+# the repo. The repo is the SIBLING under the scan root named by the worktree, so resolve it
+# from the scan root rather than from the path upward.
+_seat_name="$(basename "$WT_SEAT_CWD")"; _seat_name="${_seat_name%-live}"
+SEAT_ID="${_seat_name##*-}"       # the seat repo's own index, from its NAME
+REPO3="$(ls -d "$SCAN"/"$_seat_name" 2>/dev/null | head -1)"
+[[ -n "$REPO3" ]] || REPO3=""
+
+# THE REAP FIXTURE IS CHOSEN BY IDENTITY, AND ITS BRANCHES BY ITS OWN NAME.
+# `repo-1` was a hardcoded name that only existed at N=3, and `feature/$i-a` used a counter
+# that is not the repo's index. **Every part of a fixture is either derived from what was
+# built or it is a number waiting to be wrong.**
+_seat_repos="$(tmux list-panes -a -F '#{pane_current_path}' 2>/dev/null \
+  | grep -oE 'repo-[0-9]+-live' | sed 's/-live$//' | sort -u | tr '\n' ' ')"
+
+REAP_INDEX=0
+for i in $(seq 1 "$FLEET_N"); do
+  candidate="$(printf 'repo-%0*d' "${#FLEET_N}" "$i")"
+  [[ " $_seat_repos " == *" $candidate "* ]] && continue
+  [[ -d "$SCAN/$candidate" ]] || continue
+  REAP_INDEX="$i"; REAP_REPO="$SCAN/$candidate"; break
+done
+[[ "$REAP_INDEX" -gt 0 ]] || { echo "test-console-ui: no non-seat project in a fleet of $FLEET_N" >&2; exit 1; }
+
+# The branches carry the repo's OWN index, so `feature/<i>-a` matches what the fixture made.
+REAP_NAME="$(basename "$REAP_REPO")"      # the fleet names branches after the
+# repo DIRECTORY (`repo-01`), not its index: at N=3 that is `feature/1-a` and at N=12
+# `feature/01-a`. Deriving one from the other is the same coupling again.
+REAP_ID="${REAP_NAME##*-}"
+for b in feature/$REAP_ID-a feature/$REAP_ID-b; do
+  git -C "$REAP_REPO" switch -q "$b" 2>/dev/null || git -C "$REAP_REPO" checkout -q "$b"
+  echo "unlanded work on $b" >> "$REAP_REPO/src/file.txt"
+  git -C "$REAP_REPO" commit -qam "unlanded work on $b"
+done
+git -C "$REAP_REPO" switch -q main 2>/dev/null || git -C "$REAP_REPO" checkout -q main
+
 if [[ -z "$WT_SEAT_CWD" || -z "$REPO3" ]]; then
   bad "the live seat holds a linked worktree of repo-3" "seat cwd='${WT_SEAT_CWD:-none}' repo-3='${REPO3:-none}'"
   exit 1
@@ -187,16 +226,35 @@ case "$WT_SEAT_CWD" in
   *)
     ok "the fixture is the F1 case: seat at $WT_SEAT_CWD, repo at $REPO3 (its path does NOT start with the repo's)" ;;
 esac
-python3 - "$OUT/oracle.json" "$SEATS" <<'PY'
+REPO3_NAME="$(basename "$REPO3")"
+BOARD_CARD="T-FLEET-$SEAT_ID-A"   # `SEAT_ID` from the seat repo's own directory name
+python3 - "$OUT/oracle.json" "$SEATS" "$REPO3_NAME" "$(basename "$REAP_REPO")" "$BOARD_CARD" "$SCAN" "$_seat_repos" <<'PY'
 import json, sys
-out, seats = sys.argv[1], int(sys.argv[2])
-# Every third repo got a worktree and a seat; three repos, so exactly repo-3 holds one.
-projects = {f"repo-{i}": {"seats": seats if i == 3 else 0} for i in (1, 2, 3)}
-# reapProject is the one the harness gave unlanded work to, so the deleting screen there shows
-# the LONG reason — the one this suite grades. boardProject carries the seat, the board cards
-# and the refusal A3 drives.
-json.dump({"projects": projects, "boardProject": "repo-3", "reapProject": "repo-1",
-           "card": "T-FLEET-3-A"}, open(out, "w"), indent=1)
+out, seats, seat_repo, reap_repo, card, scan, seat_list = sys.argv[1:8]
+seats = int(seats)
+seat_names = set() if not seat_list.strip() else set(seat_list.split())
+import os
+all_names = [d for d in os.listdir(scan) if os.path.isdir(os.path.join(scan, d))]
+# THE ORACLE IS BUILT FROM THE FIXTURE'S OWN CONSTRUCTION, at whatever size the fleet is.
+# It used to be a literal `{f"repo-{i}": ... for i in (1,2,3)}`, which silently pinned the
+# suite to three projects — the fleet could be grown and nothing would say so.
+# EVERY project the fixture built, not only the one holding the seat: a card for a
+# project the oracle does not name cannot be graded, and an ungraded card is a blind
+# spot exactly where the fleet grew.
+# THE SEAT SET IS READ FROM THE FIXTURE, NOT RESTATED FROM ITS RULE. `console-fleet.sh`
+# gives a worktree and a seat to every third repo: at N=3 that is ONE repo, at N=12 it is
+# FOUR. An oracle that assumed "the seat repo" was right once and wrong eleven times over.
+# **Which repos hold a seat is a fact about the fixture that was built**, so the oracle reads
+# it from the seat list rather than re-deriving the pattern — the same discipline as a count
+# assertion whose expectation must not come from the product under test.
+projects = {}
+for name in all_names:
+    projects[name] = {"seats": 1 if name in seat_names else 0}
+# The reap project is CARRIED BY NAME. Re-deriving it from the index made it collide with
+# the seat's own repo at N=3 (both end `-3`), which is the kind of coincidence that only
+# shows up when the fleet is grown.
+json.dump({"projects": projects, "boardProject": seat_repo, "reapProject": reap_repo,
+           "card": card}, open(out, "w"), indent=1)
 PY
 
 echo "test-console-ui: server on port $PORT"
