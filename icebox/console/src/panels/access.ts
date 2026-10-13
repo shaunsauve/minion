@@ -206,9 +206,35 @@ export function renderWorktreesBody(state: ConsoleState, body: HTMLElement): voi
   }
   const preview = state.reap
   if (preview === null) {
-    body.appendChild(el('p', 'ic-empty', 'the preview has not been read'))
+    // SAY WHAT IS HAPPENING, AND WHY IT IS NOT AN ANSWER. E20.5: this screen opened on
+    // exactly this sentence for about a second, because the preview is a POST that shells
+    // out to the reaper. On the one screen that fronts a DELETING verb, "the preview has
+    // not been read" and "there is nothing to delete" must not look alike — and a reader
+    // who acts on the first reading of an empty deleting screen is the failure this
+    // console exists to prevent.
+    body.appendChild(el('p', 'ic-empty', 'reading the preview — this shells out to the reaper, which is why it takes a moment'))
     body.appendChild(button('refresh', () => void state.loadReap()))
     return
+  }
+
+  // THE ONE-LINE ANSWER. E20.5 asked "can I delete anything without losing work?" and the
+  // answer existed only as a per-row verdict — correct, and useless at a glance on a screen
+  // whose whole purpose is deciding whether to press the only deleting button in the
+  // product. A verdict nobody has to read a table to reach is the difference between a
+  // verdict and a table.
+  {
+    const rows = preview.rows ?? []
+    const byVerdict = new Map<string, number>()
+    for (const r of rows) byVerdict.set(r.verdict, (byVerdict.get(r.verdict) ?? 0) + 1)
+    const parts = [...byVerdict.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${n} ${v}`)
+    const line = rows.length === 0
+      ? 'nothing here is reapable'
+      : `${parts.join(' · ')} — ${byVerdict.get('reapable') === rows.length ? 'every seat is clear'
+        : byVerdict.get('reapable') === 0 ? 'nothing may be deleted safely as it stands'
+        : 'some may not'}`
+    body.appendChild(el('p', 'ic-pane-head', 'verdict'))
+    body.appendChild(el('p', byVerdict.get('reapable') === rows.length && rows.length > 0
+      ? 'ic-field-value' : 'ic-field-label', line))
   }
   // A PREVIEW THAT FOUND NOTHING IS A RESULT, AND SAYS SO. Without this the rows loop runs
   // zero times, an empty list is appended, and the screen is blank — indistinguishable from
