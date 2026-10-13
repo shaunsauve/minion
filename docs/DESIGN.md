@@ -197,7 +197,15 @@ children:
     sizing: hug
 ```
 
-Copy, in `font.body`: "This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan."
+Copy, in `font.body` — **two states, not one** (E20.3, 2026-12-13; this section described only
+the empty case and the page has shipped both since `E15.22`):
+
+  - **unconfigured** — a `setup` chip and *"This server has no directories to scan and no managed projects."*
+  - **configured** — a `solid`-bordered note (E19.4 F10 — a dashed border is set by the Capability section
+    grammar for *this route does not exist*, and must not carry a success fact) naming what is
+    registered: `N project(s) registered from M scan root(s), with K managed.`
+
+  The empty case reads: "This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan."
 
 The roots field is a list of directory strings. Save is `PATCH /config` with the digest from the last `GET /config`. A stale digest comes back as `stale_config`; the page re-reads config and asks again, and does not merge. After a successful save it runs rescan.
 
@@ -231,6 +239,25 @@ There is no gesture that moves a card from one list to another. A card is in doi
 ## Home
 
 The dashboard. One card per registered project that is reachable. The card shows the project name and path, then three counts: seats whose cwd is inside that project, worktrees on that repo, and daemons that project registered. A count of zero is the digit `0`, not a hidden row.
+
+**A COUNT MAY CLAIM THREE THINGS, AND ONLY THREE. (E20.3, 2026-12-13 — this rule was MISSING,
+and its absence cost a real defect.)** The page has had three count states all along and this
+section described two:
+
+| state | when | why it is not the others |
+|---|---|---|
+| a number | the answer was fetched | the only state that claims a fact |
+| `…` | the fetch has not landed | **"not yet" is not "none"** — a pending count and a zero look identical otherwise |
+| absent | the source cannot answer at all (no worktrees route, say) | says nothing rather than claiming a zero |
+
+**Nothing renders a count it has not fetched.** E19.1 found the failure this rule exists to
+prevent: a repo with a live agent in a linked worktree rendered **`0 seats`**, because the page
+matched a seat to a repo by path prefix and a worktree's path does not start with its repo's.
+**The server already knew — the project row carried `checkouts: 2` — so the page was not missing
+data, it was choosing a wrong way to count it.** Fixed by moving attribution to the server; and
+`E20.2`'s `A2` now asserts it against a real fixture on every commit.
+
+**A count of zero is a claim and must be earned.** It is not the absence of an answer.
 
 Under the counts, the card names up to three seats and up to three worktrees, each with its full name. The rest is a count, and choosing the card opens that project with the matching domain. Seats open Sessions. Worktrees open Worktrees. Daemons open Servers filtered to that project.
 
@@ -323,7 +350,7 @@ Save sends the body and `expect_digest` of the digest currently shown. On `stale
 
 The list is grouped by project. A file's row shows its name and the first heading in the file, so the operator can see what knowledge is there before opening it. The heading is read from the file the server already returns. The page does not build a second index.
 
-A project with no `apocrypha_key` says "this project has no apocrypha key" and the list is empty.
+A project with no `apocrypha_key` says "`no private material`" and the list is empty.
 
 ## Schedule
 
@@ -333,7 +360,13 @@ The detail edits those fields. Save writes the definition into the target projec
 
 A fire looks for that tmux name. If the session is running, the server attaches and injects. If it is not, the server starts a session with that name, cwd at the project, and the agent the schedule names, then injects. Nobody is there to pick, so this start is automatic. When the row names a login and that login is `ready`, the seat is given that browser session before the prompt is injected. When the named login is expired or unknown, the result is `connector expired` and nothing is sent, and no session is started. The fire does not use the operator's own live browser.
 
-Until a schedule route exists, the nav entry is present and the body says the server does not store or fire schedules yet. The list is empty rather than filled with an example.
+**E20.3 (2026-12-13): this paragraph described an earlier product and was corrected, not the
+page.** `E15.3` was superseded on 2026-10-08 to `E15.18` ("a schedule injects, and starts
+its named session when it must") and `E15.18` is **DONE** — the route exists, the detail edits and
+`save` writes, and the E20.2 suite drives all of it. **The document was the stale side and
+would have told every future agent to draw an unavailable box where a working editor belongs.**
+The same correction applies to the Servers section's "this server cannot ship a daemon.json"
+form, which the page renders as `no skill or managed project ships a daemon.json`.hedules yet. The list is empty rather than filled with an example.
 
 ## Connectors
 
@@ -345,7 +378,19 @@ An empty list says no connector is established.
 
 ## Laya
 
-The control panel for laya. Three regions, top to bottom: what it is doing, its config, and its operational behavior.
+The control panel for laya. **FOUR regions, top to bottom** (E20.3, 2026-12-13 — this section
+said three and omitted the fourth, which `E15.22` built and shipped):
+
+1. **activity** — what it is doing
+2. **config** — its config
+3. **behavior** — what it may do when consulted
+4. **locked** — the verbs it may NOT do, each carrying the word `locked`
+
+**Region four is not decoration and its absence from this document was a real gap.** § Capability
+defines `locked` as "the server has a route and this page will not use it — not a gap, a
+decision", and a locked control must *name* what it would do if it were used. A panel with no
+such region tells an operator that laya has no verbs rather than that it has four and holds
+three of them. The original three-region text predates `E15.22` and was never revisited.onal behavior.
 
 ```
 layout: laya
@@ -358,6 +403,7 @@ children:
   - region: config
     sizing: hug
   - region: behavior
+  - region: locked        # E15.22; the verbs laya may never take, each named
     sizing: hug
 ```
 
@@ -365,11 +411,19 @@ Activity names the state: `not configured`, `stopped`, `idle`, or `consulting`. 
 
 Config is how the server reaches laya and what it will ask. The fields are the daemon id or the localhost endpoint, the corpus path, the option-count ceiling (starting at 20), and the minimum confidence a suggestion must have before the rest of the console shows it. Save is the same digest-gated write as the other server config, and it lands in the machine-local file. A laya that has never been configured shows the fields empty and the state `not configured`.
 
-Behavior is two choices, `off` and `propose`, plus the decision types propose applies to. `off` is the default. Decisions are still recorded. Laya is not consulted. `propose` attaches a suggestion and a confidence on the ticked types, and a person or a skill still makes the choice. A third control, `decide`, is drawn locked, with the reason "laya does not decide." Terminate, reap, and delete are listed under it and locked the same way. Turning behavior to `propose` does not train a model and does not let laya reorder a board on its own.
+Behavior is two choices, `off` and `propose`, plus the decision types propose applies to. `off` is the default. Decisions are still recorded. Laya is not consulted. `propose` attaches a suggestion and a confidence on the ticked types, and a person or a skill still makes the choice. A third control, `decide`, is drawn locked, with the reason "`laya may propose and rank, never decide`" Terminate, reap, and delete are listed under it and locked the same way. Turning behavior to `propose` does not train a model and does not let laya reorder a board on its own.
 
 ## Usage
 
-One row per platform the server has a name for: Claude, Grok, Codex, Gemini, and any connector platform that has reported a figure. Each row has two numbers, labelled by where they came from.
+One row per platform the server has a name for: Claude, Grok, Codex, Gemini, and any connector platform
+
+**FIVE columns, not two** (E20.3, 2026-12-13 — this section said *two numbers* and the page has
+shipped five since `E15.24`): `sent`, `delivered`, `fires`, `reads`, `reported`. `delivered`
+carries a definition on the page (*those whose outcome was delivered*) and this document did
+not have it. `fires` reads `no scheduler exists yet`. `reads` is `n/a` per platform — a read is
+not attributable to one — and the server-wide total sits on its own line below, because
+printing the server-wide figure in each row is what made four rows sum to 256 for a server
+that had served 64 (`T-CONSOLE-USAGE-THIRD-WORD`). that has reported a figure. Each row has two numbers, labelled by where they came from.
 
 - Counted here: sends, scheduled fires, and dashboard reads the server itself performed for that platform.
 - Reported: a quota or a usage figure a connector returned. Absent when no connector reported one.
