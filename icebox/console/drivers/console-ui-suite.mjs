@@ -173,6 +173,30 @@ const MUTATIONS = {
     to: "verdict and a table.\n    { const line = 'nothing here is reapable'; void line; }",
   },
 
+  // A10. THE AGENT PANEL FETCHES ONCE PER SEAT. The shipped defect was a fetch keyed on a
+  // RENDER with a guard that blocked only CONCURRENT calls — measured at 17 requests in 4
+  // seconds, with the pane stuck on "reading the agent transcript…" because the request
+  // that would settle it re-triggered the render that made it. **A fetch keyed on a render
+  // rather than a selection never finishes.**
+  'agent-fetch-storm': {
+    kind: 'js',
+    url: '/app/state.js',
+    applies: "loadAgentState's guard in the served bundle",
+    from: /if \(this\.agentState\[name\] && !force\) return;/,
+    to: 'if (this.agentState[name]?.loading) return;',
+  },
+  // A11. THE PANEL READS THE ROUTE'S OWN SHAPE. `server_agentstate.as_payload()` sends
+  // `attribution` and no `ok`; the page tested `d.ok !== true`, so the refusal branch could
+  // never fire and the pane spun forever. **A panel reading a field the route does not send
+  // is a panel that cannot say "no"** — which is the one property E19.3a was built for.
+  'agent-refusal-unread': {
+    kind: 'js',
+    url: '/app/panels/sessions.js',
+    applies: "the refusal branch in the served bundle's seat detail",
+    from: /const refusal = typeof d\.attribution === 'string' && d\.attribution\.startsWith\('refused'\)/,
+    to: "const refusal = d.ok === false",
+  },
+
   'no-detail-fill': {
     kind: 'css',
     applies: 'every rule in the shipped stylesheet',
@@ -287,6 +311,21 @@ async function openDomain(id) {
   await body.waitFor({ state: 'visible', timeout: 20000 })
   await settledText(body)
   return body
+}
+
+/** Wait until the page stops changing, or give up. The console polls its routes, so
+ *  anything measured the instant a domain opens measures the previous domain's emptiness.
+ *  `e205-tasks.mjs` learned this the hard way and it did not transfer, so it lives here too. */
+async function settle(probe, ms = 8000) {
+  const t0 = Date.now()
+  let last = null
+  while (Date.now() - t0 < ms) {
+    const v = await probe()
+    if (v && v === last) return v
+    last = v
+    await page.waitForTimeout(250)
+  }
+  return last
 }
 
 async function selectProject(name) {
@@ -696,6 +735,49 @@ await graded('A9', async () => {
       : `one line answers it: "${verdict.slice(0, 60)}" (body ink ${ink.fraction.toFixed(5)})`,
     { verdict, ink: ink.fraction })
 })
+
+// ===========================================================================
+// A10 & A11 — FOUND 2026-12-13 BY A PROBE THAT WAS BEING REPAIRED, not by an assertion.
+// Neither is visible to A1: the panel renders, and renders "reading the agent transcript..."
+// while asking for the same thing seventeen times. Both were invisible because no assertion
+// ever SELECTED a seat and read its detail pane.
+// ===========================================================================
+
+// A10. ONE FETCH PER SEAT. Counted on the wire, not inferred: a missing load-once guard
+// produces N requests in a fixed window, and N is not 1.
+await graded('A10', async () => {
+  let n = 0
+  const count = (r) => { if (r.url().includes('/agent')) n++ }
+  page.on('request', count)
+  await selectProject(oracle.boardProject)
+  await openDomain('sessions')
+  if (await settle(async () => (await page.locator('.ic-row[data-session]').count()) > 0 ? 'rows' : null)) {
+    await page.locator('.ic-row[data-session]').first().click()
+  }
+  await page.waitForTimeout(3000)
+  page.off('request', count)
+  // THREE is generous: one fetch, and a re-render or two that must NOT refetch.
+  record('A10', n > 0 && n <= 3,
+    n === 0 ? 'the agent route was never requested - the panel does not fetch at all'
+      : n <= 3 ? `${n} request(s) for one selection - the fetch is keyed to the seat`
+      : `${n} requests in 3s for ONE selection - the fetch is keyed to the render`,
+    { requests: n })
+})
+
+// A11. THE PANEL ANSWERS. Either a value or a NAMED ABSENCE - never an indefinite
+// "reading...". The shipped defect had no `ok` field to test, so the refusal branch could
+// not fire and the pane waited forever on a fetch that had already answered.
+await graded('A11', async () => {
+  const t = await page.locator('.ic-detail').innerText().catch(() => '')
+  const stuck = /reading the agent transcript/i.test(t)
+  const answers = /\bmodel\b/i.test(t) || /no agent state/i.test(t)
+  record('A11', answers && !stuck,
+    stuck ? 'the pane is still reading - it never resolved, on a seat it did fetch'
+      : answers ? `the pane answers: ${(t.match(/no agent state[^\n]*/i) || ['a value'])[0].slice(0, 60)}`
+      : 'the pane neither reports a value nor names an absence',
+    { stuck, answers })
+})
+
 
 // ---------------------------------------------------------------------------
 // A route mutation is only proved by the page ACTUALLY asking for it. Checked here rather

@@ -283,7 +283,12 @@ MUTANTS=(
   # the shipped defect was in the inventory filter BOTH depend on. Emptying /sessions breaks
   # both, and a ratchet that demanded one-to-one here would be demanding that a defect have
   # exactly one symptom.
-  "worktree-seat-invisible:A6:A2"
+  # ONE CAUSE, FOUR SYMPTOMS. Emptying /sessions removes the seat A2 counts on a card, the
+  # seat A6 grades the route for, AND the seat A10 selects to prove one fetch per selection
+  # and A11 reads to prove the pane answers. All four are the same line of server code, and
+  # a ratchet that demanded otherwise would be demanding that a defect have exactly one
+  # symptom — which is its own small lie about how defects arrive.
+  "worktree-seat-invisible:A6:A2,A10,A11"
   "laya-precision-lost:A7"
   "lane-word-removed:A8"
   "reap-summary-removed:A9"
@@ -324,10 +329,12 @@ print(next((a['why'] for a in d['assertions'] if a['id'] == '$want' and not a['o
   elif [[ "$rc" == 0 ]]; then
     bad "red-proof: $m breaks $want" "the suite stayed GREEN with the product broken — $want could not see it"
   elif [[ -n "$also" ]]; then
-    # Sorted set equality against the ids this mutation is DECLARED to break.
-    if [[ "$(printf '%s\n' "$broke" | tr ',' '\n' | sort | tr '\n' ' ')" == \
-          "$(printf '%s\n%s\n' "$want" "$also" | sort | tr '\n' ' ')" ]]; then
-      ok "red-proof: $m breaks $want and $also — one defect, ${broke} symptoms: ${why:0:130}"
+    # Sorted set equality against every id this mutation is DECLARED to break. One cause can
+    # have several symptoms, and a defect with exactly one symptom is the rare case.
+    expected="$(printf '%s,%s' "$want" "$also" | tr ',' '\n' | sort | tr '\n' ' ')"
+    actual="$(printf '%s\n' "$broke" | tr ',' '\n' | sort | tr '\n' ' ')"
+    if [[ "$actual" == "$expected" ]]; then
+      ok "red-proof: $m breaks $want+$also — one defect, ${broke} symptoms: ${why:0:130}"
     else
       bad "red-proof: $m breaks $want+$also" "it broke: ${broke:-nothing}"
     fi
