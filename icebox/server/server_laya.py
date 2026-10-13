@@ -30,7 +30,14 @@ DECISIONS_BASENAME = "decisions.jsonl"  # same file server_routes/decisions.py's
 
 # Shown verbatim in Activity — docs/EPICS.md § E15.22: "the held-out figures 0.762 / 0.659 /
 # 0.530." Measured once, historically; this module does not recompute them.
-HELD_OUT = {"guardrails": 0.762, "routing": 0.659, "moderation": 0.530}
+# E20.3 #7: THE PRECISION WAS LOST HERE, NOT ON THE PAGE. These were float literals, and
+# Python renders 0.530 as 0.53 — so DESIGN.md's Laya argument ("three decimals read as a
+# measured figure, two read as something this server produced") was already untrue at the
+# source. A page cannot recover a digit the number never carried, and the E20.2 audit blamed
+# the page for it. These are MEASURED figures shown verbatim and recomputed by nothing, so
+# they are STRINGS: a recorded measurement is a record, and a float is a re-interpretation of
+# one.
+HELD_OUT = {"guardrails": "0.762", "routing": "0.659", "moderation": "0.530"}
 CORPUS_TARGET = 8000
 
 _DEFAULT_CONFIG = {

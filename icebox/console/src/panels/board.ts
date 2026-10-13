@@ -114,6 +114,13 @@ export function renderBoardBody(state: ConsoleState, body: HTMLElement): void {
 
     // § Board's row order, exactly: held mark, badge, the full id, then the title.
     row.append(el('span', 'ic-lane-bar', ''))
+    // § Board is unconditional: colour is NEVER the only signal, and the lane's bar was
+    // carrying it alone. The E19.2 audit found no lane word anywhere on a row — and E19.4's
+    // F7 fix made that worse by design, moving the lane name out of the nav so it stopped
+    // printing twice. Both were right; together they left the row with no lane signal at all.
+    // The word is the signal, the bar is the decoration, and only one of them survives
+    // greyscale, a projector or a colour-blind reader.
+    row.append(el('span', 'ic-lane-name', c.lane))
     row.append(el('span', 'ic-row-mark', isSelected ? '>' : ''))
     row.append(el('span', 'ic-held', c.holder ? `@${c.holder}` : ''))
     // An empty badge means the server sent an empty badge — it is not a missing value the

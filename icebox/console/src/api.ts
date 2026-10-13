@@ -287,7 +287,11 @@ export interface LayaState {
   digest: string
   corpus_count: number
   corpus_target: number
-  held_out: Record<string, number>
+  /** The held-out figures as STRINGS. They are recorded measurements shown verbatim and
+   *  recomputed by nothing, so they carry the precision they were measured at: a float
+   *  renders 0.530 as 0.53, and DESIGN.md's Laya argument is exactly that the difference
+   *  matters. `string` is the honest type for a recorded measurement. */
+  held_out: Record<string, string>
   last_consultation: LayaConsultation | null
 }
 
