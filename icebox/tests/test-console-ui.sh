@@ -276,6 +276,17 @@ MUTANTS=(
   "silent-refusal:A3"
   "clip-apply-reason:A4"
   "no-detail-fill:A5"
+  # The four found by hand on 2026-12-13. Each was a domain that rendered PERFECTLY and was
+  # wrong, which is the case A1 cannot see.
+  # A6's mutation legitimately breaks A2 as well, and that is CORRECT rather than a sloppy
+  # overlap: A2 grades the count Home renders and A6 grades the count the route reports, and
+  # the shipped defect was in the inventory filter BOTH depend on. Emptying /sessions breaks
+  # both, and a ratchet that demanded one-to-one here would be demanding that a defect have
+  # exactly one symptom.
+  "worktree-seat-invisible:A6:A2"
+  "laya-precision-lost:A7"
+  "lane-word-removed:A8"
+  "reap-summary-removed:A9"
 )
 MUT_PIDS=()
 MUT_RC=()
@@ -290,7 +301,12 @@ done
 # green one as a pass.
 for i in "${!MUT_PIDS[@]}"; do wait "${MUT_PIDS[$i]}"; MUT_RC+=("$?"); done
 for i in "${!MUTANTS[@]}"; do
-  pair="${MUTANTS[$i]}"; m="${pair%%:*}"; want="${pair##*:}"; rc="${MUT_RC[$i]}"
+  # `mutation:PRIMARY[:ALSO-BROKEN]`. A mutation may legitimately break more than one
+  # assertion when the defect has more than one symptom — and demanding one-to-one would be
+  # demanding that a defect have exactly one symptom, which is its own small lie.
+  pair="${MUTANTS[$i]}"; m="${pair%%:*}"; rest="${pair#*:}"
+  want="${rest%%:*}"; also="${rest#*:}"; [[ "$also" == "$rest" ]] && also=""
+  rc="${MUT_RC[$i]}"
   if [[ ! -f "$OUT/red-$m/ui-suite.json" ]]; then
     bad "red-proof: $m breaks $want" "the driver died before writing a report (exit $rc): $(tail -3 "$OUT/red-$m.log" | head -1)"
     continue
@@ -307,6 +323,14 @@ print(next((a['why'] for a in d['assertions'] if a['id'] == '$want' and not a['o
     bad "red-proof: $m breaks $want" "the mutation could not be applied — see $OUT/red-$m.log"
   elif [[ "$rc" == 0 ]]; then
     bad "red-proof: $m breaks $want" "the suite stayed GREEN with the product broken — $want could not see it"
+  elif [[ -n "$also" ]]; then
+    # Sorted set equality against the ids this mutation is DECLARED to break.
+    if [[ "$(printf '%s\n' "$broke" | tr ',' '\n' | sort | tr '\n' ' ')" == \
+          "$(printf '%s\n%s\n' "$want" "$also" | sort | tr '\n' ' ')" ]]; then
+      ok "red-proof: $m breaks $want and $also — one defect, ${broke} symptoms: ${why:0:130}"
+    else
+      bad "red-proof: $m breaks $want+$also" "it broke: ${broke:-nothing}"
+    fi
   elif [[ "$broke" != "$want" ]]; then
     bad "red-proof: $m breaks only $want" "it broke: ${broke:-nothing}"
   else

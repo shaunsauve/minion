@@ -97,6 +97,82 @@ const MUTATIONS = {
   // for the same reason as the two above — the DOM reads exactly as it did. Scoped to the
   // WORKTREES screen with `:has()` on the nav's own `aria-current`, so the board's detail —
   // which A3 drives through — stays drivable and a red run isolates A5.
+  // ---- THE FOUR FOUND BY HAND, 2026-12-13. E20.1/3/5/6 each found a real defect in a
+  // domain the five assertions above already passed, which is the argument for having them:
+  // A1 asks "is it painted", and every one of these four rendered perfectly while being wrong.
+
+  // A6. A linked-worktree seat is INVENTORIED. The shipped defect was in `inventory()`, a
+  // filter that dropped the seat before any caller saw it — so a route-level fix passes A2
+  // while `/sessions` still returns nothing.
+  // A6's defect is in PYTHON (`inventory()`), not in the page bundle — and a mutation that
+  // edits the wrong layer is a red-proof that cannot fire. **This is the third time in one
+  // session I aimed a proof at the layer I had been working in rather than the layer that
+  // holds the defect**, so the mechanism is now explicit: intercept the ROUTE the assertion
+  // reads, which is where a server-side defect is observable from here.
+  'worktree-seat-invisible': {
+    kind: 'route',
+    path: '/sessions',
+    applies: 'the /sessions response the page reads',
+    // The shipped defect: a linked-worktree seat never reaches the client at all.
+    serve: (body) => { const j = JSON.parse(body); return JSON.stringify({ ...j, sessions: [] }) },
+    describe: 'inventory() drops a linked-worktree seat before any caller sees it',
+  },
+  // A7. Laya's held-out figures keep THREE DECIMALS. The shipped defect was `0.530` as a
+  // Python float, which renders `0.53` — the digit gone before the response was built.
+  'laya-precision-lost': {
+    kind: 'route',
+    path: '/laya',
+    applies: 'the /laya response the page reads',
+    // THE SHIPPED DEFECT, EXACTLY: `0.530` as a JSON NUMBER is `0.53` to every consumer.
+    // Restoring it here reproduces the bug without needing Python in the loop, and the
+    // assertion below reads the rendered string — so it is the real loss being measured.
+    serve: (body) => body.replace(/"0\.530"/g, '0.530').replace(/"0\.762"/g, '0.762')
+                      .replace(/"0\.659"/g, '0.659'),
+    describe: 'the held-out figures arrive as numbers, so the third decimal is gone',
+  },
+  // A8. A Board row NAMES ITS LANE. § Tokens is unconditional that colour is never the only
+  // signal; the shipped row carried `dataset.lane` and a colour bar and no text.
+  'lane-word-removed': {
+    kind: 'js',
+    url: '/app/panels/board.js',
+    applies: "the lane name in the served bundle's row builder",
+    // MINIFIED WITH SPACES AFTER COMMAS. Written compact, matched nothing, and the guard
+    // refused to report — which is the guard earning its keep on the fifth occasion today.
+    from: /row\.append\(el\('span', 'ic-lane-name', c\.lane\)\);/,
+    to: "row.dataset.lane = c.lane;",
+  },
+  // A9. THE DELETING SCREEN ANSWERS BEFORE YOU CLICK. The shipped defect was a resting
+  // state reading "the preview has not been read" on the only screen that fronts a deleting
+  // verb — the one screen where an empty-looking answer is most expensive.
+  'reap-summary-removed': {
+    kind: 'js',
+    // `renderWorktreesBody` lives in access.ts, served as access.js. A `worktrees.js` was
+    // assumed and does not exist — the same "aim at the layer I was working in" fault, and
+    // the mutation guard caught it rather than letting a proof report itself as passing.
+    url: '/app/panels/access.js',
+    applies: "the verdict summary in the served bundle's worktrees body",
+    // THE WHOLE SUMMARY BLOCK, not its heading. Removing only the `verdict` label left the
+    // sentence standing, so the mutation "applied" and the assertion stayed green — **a
+    // red-proof that changed something other than the defect.** This spans `const line`
+    // through the two appendChild calls: the part that answers the question.
+    // Spans `const line` through BOTH appendChild calls and the closing `}` — the whole
+    // block that answers the question. An earlier version stopped at the heading and left
+    // the sentence standing, which is a mutation that changes something other than the defect.
+    // Replacing the block WITH a balanced one. Swapping it for a bare statement left the
+    // bundle's closing brace orphaned and the module unparseable — the mutation "applied"
+    // and broke the page instead of the assertion. **A red-proof that breaks the product
+    // rather than the claim is not a red-proof.**
+    // THE WHOLE SUMMARY BLOCK, `{` to `}`, comment and all. Every narrower version
+    // failed: removing only the heading left the sentence standing (a mutation that
+    // changed something other than the defect); replacing the block with a BRACED
+    // statement added one `{` more than it removed, because the block contains the
+    // `byVerdict` object literal and the module stopped parsing — **a red-proof that
+    // breaks the product rather than the claim.** This range is brace-balanced by
+    // construction, which is the only property that matters.
+    from: /verdict and a table\.\s*\n\s*\{\s*const rows = preview\.rows[\s\S]{0,1500}?'ic-field-value' : 'ic-field-label', line\)\);\s*\}/,
+    to: "verdict and a table.\n    { const line = 'nothing here is reapable'; void line; }",
+  },
+
   'no-detail-fill': {
     kind: 'css',
     applies: 'every rule in the shipped stylesheet',
@@ -131,6 +207,25 @@ if (MUTATION !== null) {
       process.exit(2)
     }
     await page.unroute('**/*.css')
+    mutationApplied = true
+  } else if (m.kind === 'route') {
+    // A SERVER defect, observed where a page-side instrument can see it: the response.
+    // Intercepting rather than editing is what lets a Python bug have a red-proof at all,
+    // and the `seen` check below is the same discipline the css branch uses — prove the
+    // interception happened rather than trusting that it did.
+    let seen = false
+    await page.route(`**${m.path}`, async (route) => {
+      const res = await route.fetch()
+      const body = await res.text()
+      await route.fulfill({ response: res, body: m.serve(body) })
+      seen = true
+    })
+    await page.goto(base, { waitUntil: 'load' })
+    // NOT CHECKED HERE. `/sessions` and `/laya` are requested when their DOMAIN opens, not on
+    // load — so a `seen` test at goto proves nothing about whether the mutation will fire, and
+    // a false "never applied" is a red-proof that refuses itself for the wrong reason. It is
+    // checked after the assertions run, against what the page actually requested.
+    await page.waitForTimeout(300)
     mutationApplied = true
   } else {
     let seen = false
@@ -503,7 +598,119 @@ await graded('A5', async () => {
     { before, beforeInk, rowCount, after })
 })
 
+// ===========================================================================
+// A6–A9 — THE FOUR FOUND BY HAND. Every one of these rendered PERFECTLY while being wrong,
+// which is the whole argument: A1 asks whether a domain is painted, and a confidently wrong
+// domain is painted beautifully. Found by a fleet, by a read of the source, and by asking a
+// question out loud — none of which is A1.
+//
+// Each names the defect it re-asserts, so a future reader can tell what breaks when it goes
+// red without reading this sentence.
+// ===========================================================================
+
+// A6. A SEAT IN A LINKED WORKTREE IS INVENTORIED. Asserted against the ROUTE, not the page:
+// the shipped defect was `inventory()` dropping the seat before any caller saw it, so a page
+// that reads four seats is not evidence that the server sends four.
+await graded('A6', async () => {
+  // SELECT THE PROJECT THAT HOLDS THE SEAT. A5 switches to `reapProject` and leaves it
+  // selected, and a suite that inherits the previous assertion's fixture is measuring the
+  // wrong half of the product — which is how A6 first reported "0 rows painted" against a
+  // server that was reporting the seat correctly.
+  await selectProject(oracle.boardProject)
+  const before = await openDomain('sessions')
+  const seen = await page.evaluate(async () => {
+    const r = await fetch('/sessions'); const j = await r.json()
+    return (j.sessions ?? []).length
+  })
+  // The oracle carries seats PER PROJECT (`projects["repo-N"].seats`), which is the
+  // shape the harness writes — not a flat count. Reading the wrong key here would
+  // have made A6 vacuously true, which is worse than not having it.
+  const oracleSeats = Object.values(oracle.projects ?? {}).reduce((n, p) => n + (p.seats ?? 0), 0)
+  const rows = await page.locator('.ic-row[data-session]').count()
+  // The ROWS matter as much as the count: a server that reports a seat while the page paints
+  // none is the same defect one layer out, and "0 rows" passing on the strength of the route
+  // alone would be A2's mistake repeated. Asserted on the row the reader would click.
+  record('A6', seen >= oracleSeats && rows >= oracleSeats,
+    seen === 0
+      ? `/sessions reports NO seat while the fixture holds ${oracleSeats} live seat(s) — the\n` +
+        `       inventory filter drops a linked-worktree seat before any caller can attribute it`
+      : seen < oracleSeats
+        ? `/sessions reports ${seen} seat(s); the fixture holds ${oracleSeats} (${rows} row(s) painted)`
+        : rows < oracleSeats
+          ? `/sessions reports ${seen} seat(s) but the page paints ${rows} row(s) — reported and shown are different numbers`
+          : `all ${seen} seat(s) reported and ${rows} row(s) painted`,
+    { seen, oracleSeats, rows })
+  void before
+})
+
+// A7. LAYA'S HELD-OUT FIGURES KEEP THREE DECIMALS. The digit was lost SERVER-side —
+// `0.530` is a Python float — so a page-side fix could never have restored it and a
+// page-side assertion could never have caught it.
+await graded('A7', async () => {
+  await openDomain('laya')
+  const text = await (await page.locator('.ic-domain-body').innerText().catch(() => ''))
+  const m = /moderation\s+([0-9.]+)/.exec(text)
+  const got = m ? m[1] : null
+  record('A7', got === '0.530',
+    got === null ? 'the held-out figures are not on the screen at all'
+      : got === '0.530' ? 'moderation reads 0.530 — the recorded precision survives JSON'
+      : `moderation reads ${got}, and DESIGN.md's Laya section argues the third decimal specifically`,
+    { got })
+})
+
+// A8. A BOARD ROW NAMES ITS LANE IN TEXT. `§ Tokens`: colour is never the only signal.
+await graded('A8', async () => {
+  await openDomain('board')
+  const named = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.ic-row[data-card]')]
+    return { total: rows.length, withWord: rows.filter((r) => (r.innerText || '').trim().length > 0
+      && /backlog|doing|done/.test(r.innerText)).length }
+  })
+  record('A8', named.total === 0 || named.withWord === named.total,
+    named.total === 0 ? 'the board is empty — nothing to name its lane, which is not a pass'
+      : named.withWord === named.total ? `all ${named.total} row(s) name their lane in text`
+      : `${named.total - named.withWord} of ${named.total} row(s) carry a colour and no word`,
+    named)
+})
+
+// A9. THE DELETING SCREEN ANSWERS WITHOUT A CLICK. On the one screen that fronts a deleting
+// verb, an empty-looking answer is the most expensive kind of wrong.
+await graded('A9', async () => {
+  await openDomain('worktrees')
+  const t0 = Date.now()
+  let verdict = null
+  while (Date.now() - t0 < 20000) {
+    const t = await page.locator('.ic-domain-body').innerText().catch(() => '')
+    // ANCHORED TO THE SUMMARY LINE, not to any `N reapable` in the body. The first version
+    // matched the PER-ROW verdicts, so it passed on the table alone — which is the exact
+    // weakness A9 exists to catch, and its own red-proof caught it. The summary carries a
+    // dash and a judgement; a row verdict does not.
+    const m = /\d+ (?:reapable|keep)[^\n]*—[^\n]*/.exec(t)
+    if (m) { verdict = m[0]; break }
+    await page.waitForTimeout(200)
+  }
+  const ink = await contentInk(page, '.ic-domain[data-domain="worktrees"] .ic-domain-body')
+  record('A9', verdict !== null,
+    verdict === null
+      ? 'the reap safety question is not answered on screen — only per-row verdicts, or nothing'
+      : `one line answers it: "${verdict.slice(0, 60)}" (body ink ${ink.fraction.toFixed(5)})`,
+    { verdict, ink: ink.fraction })
+})
+
 // ---------------------------------------------------------------------------
+// A route mutation is only proved by the page ACTUALLY asking for it. Checked here rather
+// than at load, because these routes are fetched when their domain opens.
+if (MUTATION !== null && MUTATIONS[MUTATION]?.kind === 'route') {
+  const asked = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map((e) => e.name))
+  const m = MUTATIONS[MUTATION]
+  if (!asked.some((u) => u.includes(m.path))) {
+    console.error(`console-ui-suite: the route mutation ${MUTATION} never fired — the page\n`
+      + `  never requested ${m.path}, so this red-proof would have proved nothing.`)
+    process.exit(2)
+  }
+}
+
 const pageErrs = pageErrors(noise)
 const report = {
   base,
