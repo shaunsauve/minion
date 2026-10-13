@@ -499,13 +499,19 @@ export class ConsoleState {
 
   /** `/sessions` answers every seat under every managed root, with no project parameter.
    *  The screen is per project — § Sessions' empty sentence is "no seat is inside this
-   *  project" — so the narrowing happens here. Matched on a path BOUNDARY, not a bare
-   *  prefix: `/src/alpha-two` must not count as a seat inside `/src/alpha`. */
+   *  project" — so the narrowing happens here.
+   *
+   *  BY THE KEY THE SERVER CARRIED, and that is the same rule Home's seat count uses. It
+   *  used to be a path test here and in `home.ts`, in two places that could disagree: a seat
+   *  holding a LINKED WORKTREE of this project has a cwd that does not start with the
+   *  project's path, so the count said `1` and the list it opened said "no seat is inside
+   *  this project". Clicking a number has to land on the rows that number counts, so there
+   *  is one rule and it is `Session.projects` — computed once, on the server, where git can
+   *  be asked. */
   sessionsHere(): Session[] {
     const project = this.project()
     if (project === null) return this.sessions
-    const base = project.path.replace(/\/+$/, '')
-    return this.sessions.filter((s) => s.cwd === base || s.cwd.startsWith(base + '/'))
+    return this.sessions.filter((s) => s.projects.includes(project.key))
   }
 
   /** The recorded rows for one seat, keyed by the project's working-tree path. */

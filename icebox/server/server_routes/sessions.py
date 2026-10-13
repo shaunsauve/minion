@@ -16,6 +16,22 @@ turning it into one here would be the thing that risks losing the reason to the
 generic-exception 500 one layer up. Nothing in this module calls `tmux kill-session`,
 `new-session` or `rename-session` directly — only server_sessions' own gated functions.
 
+WHY EVERY SESSION CARRIES ITS `projects`. The page cannot work this out for itself, and
+getting it wrong is a count that lies (docs/EPICS.md § E20.1 FINDING 1): a seat holding a
+LINKED WORKTREE of a registered repo has a cwd that does not start with the repo's path —
+the worktree lives BESIDE the repo, which is the entire point of `git worktree add` — so a
+prefix match reports zero seats over a live one. The page cannot ask git anything, and the
+facts it does hold cannot answer it: `/reap/<repo>/preview` rows carry `branch`, `verdict`,
+`code`, `reason` and the `repo` the preview was issued FOR, which is the same string on every
+row and never a worktree path. So the answer is computed here, once, and carried, and every
+consumer of `/sessions` (Home's count and Sessions' per-project list) reads the same carried
+keys rather than re-deriving the rule in two places that can disagree with each other.
+
+THE COST, STATED. One `git rev-parse --git-common-dir` per seat whose cwd is not inside a
+registered project's working tree, on a route the page polls. That is paid only by the seats
+this whole field exists for; the ordinary case — a seat in the project's own working tree —
+is answered by a string comparison against the registry cache, with no subprocess at all.
+
 See also:
   _shared/server_sessions.py       - inventory()/liveness()/terminate()/start()/
                                       rename() and their *_check() gates, unchanged.
@@ -23,12 +39,16 @@ See also:
                                       machine on every call, like everything else here.
   _shared/server_routes/config.py  - req.config, the shared ConfigStore read here for
                                       the `managed` roots inventory() is scoped to.
+  _shared/server_registry.py       - git_common_dir(), the one resolver for which repo a
+                                      path belongs to, read here rather than re-derived.
   docs/e15-server-design.md § 8    - the route contract this module satisfies.
 """
 
 import server_sessions
 import server_agentstate
+import server_registry as sr
 from server_config import ApiError
+from typing import Dict, List, Optional, Tuple
 
 PART = "E15.4"
 ERRORS = frozenset({"bad_request"})
@@ -56,10 +76,68 @@ def _session_dict(s):
     }
 
 
+def _keys_for_cwd(cwd: str, entries: Dict[str, Dict]) -> List[str]:
+    """The registry keys `cwd` belongs to, in two rules, cheap one first.
+
+    Rule 1 answers every seat sitting in a project's own working tree: a cwd that IS, or is
+    inside, a registered project's `path` belongs to that project, matched on a path BOUNDARY
+    so `/src/alpha-two` is never counted inside `/src/alpha`. No subprocess — the registry
+    cache is already in hand.
+
+    THE LONGEST MATCH WINS, not the first: a registry can hold a repo and a vendored or
+    submodule repo INSIDE it, and a seat in the inner one is inside the outer one's path too.
+    Whichever the dict happened to yield first would then decide what the count says, which is
+    the same defect one level down.
+
+    Rule 2 is the one this function exists for: a LINKED WORKTREE's path does not start with
+    its repo's, because the worktree lives beside the repo. Nothing about the two paths says
+    they are the same checkout, so git is asked — once, for this cwd, rather than once per
+    registered project. `server_registry.git_common_dir` is that resolver and is read here
+    rather than re-derived, for the same reason every other route relays instead of
+    re-implementing (docs/e15-server-design.md § 7).
+
+    A cwd that is neither — not a repo at all, or a repo nobody registered — answers with no
+    keys, which is a fact and not a failure: the seat is real, and it belongs to nothing this
+    server knows about."""
+    best: Optional[Tuple[str, int]] = None
+    for key, entry in entries.items():
+        base = str(entry.get("path") or "").rstrip("/")
+        if base and (cwd == base or cwd.startswith(base + "/")):
+            if best is None or len(base) > best[1]:
+                best = (key, len(base))
+    if best is not None:
+        return [best[0]]
+    try:
+        common = sr.git_common_dir(cwd)
+    except ApiError:
+        return []
+    return [common] if common in entries else []
+
+
+def _session_view(s, entries: Dict[str, Dict]) -> dict:
+    """One session, with the registry keys it belongs to.
+
+    EVERY PANE, not the representative one: `inventory()` already admits a session because
+    ANY pane is inside a managed root, so a two-window seat with one window in each of two
+    projects belongs to both, and a single-project filter over the representative pane would
+    hide a seat from one of them."""
+    keys = set()
+    for p in s.panes:
+        if p.cwd:
+            keys.update(_keys_for_cwd(p.cwd, entries))
+    view = _session_dict(s)
+    view["projects"] = sorted(keys)
+    return view
+
+
 def list_sessions(req):
     managed = req.config.resolve().config["managed"]
     sessions = server_sessions.inventory(managed)
-    return 200, {"sessions": [_session_dict(s) for s in sessions]}
+    # THE REGISTRY CACHE, read exactly as server_routes/projects.py reads it — GET /projects
+    # never scans either, and a second way to enumerate projects is a second thing to keep
+    # correct.
+    entries = sr.load_registry_cache(req.registry_cache_path).get("entries", {})
+    return 200, {"sessions": [_session_view(s, entries) for s in sessions]}
 
 
 def get_liveness(req, name):

@@ -112,6 +112,18 @@ export interface Session {
   cwd: string
   created: string
   panes: Pane[]
+  /** The registry keys (`GET /projects` → `key`) this seat belongs to, carried by the
+   *  server rather than worked out here.
+   *
+   *  The page cannot derive this. A seat holding a LINKED WORKTREE of a registered repo has
+   *  a cwd that does not start with the repo's path — the worktree lives beside the repo,
+   *  which is what `git worktree add` means — so matching `cwd` against `path` renders a
+   *  confident `0 seats` over a live agent, while the same server's project row carries
+   *  `checkouts: 2` (docs/EPICS.md § E20.1 FINDING 1). The alternative the page *does*
+   *  hold, `/reap/<repo>/preview`'s rows, carries `branch`/`verdict`/`code`/`reason` and
+   *  the repo the preview was issued for — never a worktree path. So the server resolves it
+   *  (`_shared/server_routes/sessions.py` § `_keys_for_cwd`) and the page reads the answer. */
+  projects: string[]
 }
 
 /** The sender's measured credentials, as the ledger recorded them. An OBJECT, not a

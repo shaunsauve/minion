@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+# test-console-ui — E20.2's gate: five assertions about the RENDERED console, driven through
+# the page, with a red-proof for each one.
+#
+# WHAT THIS IS FOR. `_shared/console-contract.py` is the route gate and it is not replaced: it
+# answers "does every call the bundle makes name a route the server has", which is the cheapest
+# question about this product and catches six of seven defects found during E15. It cannot see
+# a count that lies, a body that renders nothing, a refusal nobody can read, a sentence clipped
+# away, or a detail pane that never fills. This is the page layer above it, and the five
+# assertions are `docs/EPICS.md § E20.2`'s, in its order, not re-derived here.
+#
+# WHY IT WAS NOT WIRED BEFORE. `grep -rln 'console-e15' _shared/run-suites.sh` returned nothing:
+# ten harnesses existed and none of them ran on a commit. This file is discovered by
+# `git ls-files -- '*test*.sh'`, which is how run-suites.sh finds every suite — so once this
+# file is TRACKED it runs with the rest, and no change to the runner was needed. An untracked
+# copy is invisible to that glob, which is the same reason `find` was replaced with
+# `git ls-files`: what the runner reads is what it will run.
+#
+# THE RED-PROOFS ARE NOT OPTIONAL. Each assertion is run once more against a mutation that
+# reverts ONE real product behaviour, and the suite REQUIRES the named assertion to go red and
+# every other to stay green. A mutation that cannot be applied makes the driver exit 2 and this
+# suite fail: "the defect is gone" and "my mutation did not land" are different facts, and a
+# red-proof that silently proves nothing is worse than no red-proof at all.
+#
+# THE FIXTURE IS THE EXISTING ONE. `_shared/console-fleet.sh` builds real repos, real branches,
+# real linked worktrees and real live tmux seats; this harness does not rebuild any of that. It
+# gives the server a scan root AND a managed root over the fleet, because `/sessions` only
+# inventories seats under MANAGED roots, and the seat that makes the count assertion falsifiable
+# lives in a linked worktree BESIDE its repo.
+#
+# usage: _shared/test-console-ui.sh [out-dir]
+# exit:  0 every assertion passed and every mutation went red as required
+#        1 an assertion failed, or a mutation did not
+#        2 the harness could not run (stale bundle, no rung, fixture refused)
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+SH="$HERE/iahp-server.sh"
+# THE PROBE INHERITS THIS DIRECTORY. `harness-rung.mjs` spawns each rung's own probe with
+# `/bin/sh -c`, and ESM resolves `playwright` by walking UP FROM THE WORKING DIRECTORY — so a
+# suite invoked from anywhere but the checkout root reports the rung absent on a machine that
+# has it. `run-suites.sh` already cds to the top level for exactly this class of reason.
+cd "$REPO" || exit 2
+# WHY THREE PROJECTS AND NOT TWELVE. `console-fleet.sh` gives a linked worktree and a live seat
+# to every third repo, so repo-3 is the F1 fixture (a seat holding `wt/repo-3-live`, which does
+# not start with `scan/repo-3`) and repos 1 and 2 are the two counts that must read `0`. Three
+# is the smallest fleet that holds both halves of a count assertion. E20.1 measured 12 and 40;
+# scale is its question, not this gate's.
+FLEET_N=3
+# THE OUT-DIRECTORY IS OPTIONAL, and run-suites.sh runs every suite with NO arguments. A
+# suite that needs one is a suite nobody runs, which is the state this whole file exists to
+# end — so a bare invocation gets a fresh directory under the same mktemp the fixture uses,
+# and the receipt names it so the frames and reports can be read afterwards.
+PASS=0
+FAIL=0
+
+ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+
+# shellcheck source=/dev/null
+[ -r "$HERE/fixture-root.sh" ] && . "$HERE/fixture-root.sh"
+# shellcheck source=/dev/null
+[ -r "$HERE/harness-rung.sh" ] && . "$HERE/harness-rung.sh"
+
+OUT="${1:-}"
+if [[ -z "$OUT" ]]; then
+  OUT="$(fixture_mktemp console-ui-out "test-console-ui")" || exit 2
+  echo "test-console-ui: evidence in $OUT"
+fi
+mkdir -p "$OUT"
+
+# THE BUNDLE IS THE PAGE UNDER TEST, and driving last build's code is how ten harnesses once
+# reported green on a change that was never loaded. Refused, not warned.
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-ui "$OUT" || exit 2
+
+PORT="$(harness_port)" || exit 2
+
+# THE PIXEL RUNG IS PROBED BEFORE THE FIXTURE IS BUILT. `harness-rung.mjs` exits 3 when the
+# engine cannot launch, and 3 means "this rung does not exist on this machine" — not a failed
+# check. It is still a red suite here, because a gate that did not run is the one thing
+# run-suites.sh exists to prevent; the line says which instrument was absent so the reader can
+# fix the machine rather than chase a phantom product defect.
+if ! node --input-type=module -e "
+import { probe } from '$HERE/harness-rung.mjs'
+probe('console-l0')
+" 2>"$OUT/rung.txt"; then
+  sed 's/^/  rung: /' "$OUT/rung.txt" >&2
+  bad "the console-l0 pixel rung is available" "$(head -1 "$OUT/rung.txt")"
+  printf '\n%d passed, %d failed — the pixel assertions did not run\n' "$PASS" "$FAIL"
+  exit 2
+fi
+
+PORT="$(harness_port)" || exit 2
+ROOT="$(fixture_mktemp test-console-ui "test-console-ui")" || exit 2
+FIXROOT="$ROOT/server-repo"
+FLEET="$ROOT/fleet"
+STARTED=0
+SEAT_GLOB=""
+
+cleanup() {
+  if [[ "$STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
+  # THE FLEET'S SEATS OUTLIVE ITS BUILD ON PURPOSE, so the caller owns them. This caller is a
+  # suite that runs on every commit: leaving a seat behind would put a fixture tmux session
+  # next to the operator's own, which is the collision `_shared/test-server-send.sh`'s session
+  # guard exists to catch.
+  [[ -n "$SEAT_GLOB" ]] && tmux kill-session -t "$SEAT_GLOB" 2>/dev/null
+  return 0
+}
+trap cleanup EXIT
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
+echo "test-console-ui: building a $FLEET_N-project fleet under $ROOT"
+SCAN="$("$HERE/console-fleet.sh" "$FLEET_N" "$FLEET" 2>"$OUT/fleet.txt")" || {
+  sed 's/^/  fleet: /' "$OUT/fleet.txt" >&2; bad "the fleet built" "see fleet.txt"; exit 1
+}
+sed 's/^/  fleet: /' "$OUT/fleet.txt"
+# The seat names are namespaced by the fleet's own pid and printed on its receipt; that glob is
+# how this harness can kill exactly its own seats and nobody else's.
+# (`$'…\t…'` and not `"…\t…"`: tmux does NOT expand `\t` in a format string, so a quoted one
+# yields one field containing a literal backslash-t, and every `-F'\t'` after it splits nothing.)
+SEAT_GLOB="$(sed -n 's/.*kill them with: tmux kill-session -t //p' "$OUT/fleet.txt" | head -1)"
+SEATS="$(grep -oE '[0-9]+ live seat' "$OUT/fleet.txt" | grep -oE '^[0-9]+' | head -1)"
+SEATS="${SEATS:-0}"
+
+# A PROJECT WITH NOTHING REAPABLE ON IT, because the reason A4 grades only exists there.
+#
+# `applyReason(n)` is 90 characters when the screen holds something reapable and 210 when it
+# holds nothing — and the 210-character form is the one that lost 55 characters mid-word before
+# `32f498b`. In a fleet where every branch has landed, the screen shows the short form on every
+# project, so A4 would be grading a sentence that fits and its red-proof would have nothing to
+# clip. Unlanded work on both of repo-1's branches is what puts the reaper in its `keep` net and
+# the screen on the long sentence — and it is the state an operator is actually reading when
+# the question is "is this reap safe".
+for b in feature/1-a feature/1-b; do
+  git -C "$SCAN/repo-1" switch -q "$b" 2>/dev/null || git -C "$SCAN/repo-1" checkout -q "$b"
+  echo "unlanded work on $b" >> "$SCAN/repo-1/src/file.txt"
+  git -C "$SCAN/repo-1" commit -qam "unlanded work on $b"
+done
+git -C "$SCAN/repo-1" switch -q main 2>/dev/null || git -C "$SCAN/repo-1" checkout -q main
+
+mkdir -p "$FIXROOT"
+git init -q -b main "$FIXROOT"
+git -C "$FIXROOT" config user.email t@t
+git -C "$FIXROOT" config user.name t
+echo "# fixture server repo" > "$FIXROOT/README.md"
+# MANAGED IS THE FLEET ROOT, NOT THE SCAN ROOT. `/sessions` inventories seats under MANAGED
+# roots (server_sessions.inventory), and the seat that makes the count falsifiable lives at
+# `$FLEET/wt/repo-3-live` — a linked worktree BESIDE its repo, which is the whole point of
+# `git worktree add` and the whole reason a path-prefix count reads it as zero.
+cat > "$FIXROOT/.agents.json" <<JSON
+{
+  "server": {
+    "port": $PORT,
+    "staleAfterSeconds": 3600,
+    "scanRoots": ["$SCAN"],
+    "managed": ["$FLEET"]
+  },
+  "landing": { "branch": "main", "durable": ["main"] }
+}
+JSON
+git -C "$FIXROOT" add -A
+git -C "$FIXROOT" commit -qm "fixture config"
+
+# THE ORACLE, WRITTEN BEFORE THE PAGE IS EVER OPENED, from the FIXTURE'S OWN CONSTRUCTION and
+# not from the server. `console-fleet.sh` gives a linked worktree and a live seat to every third
+# repo, so exactly one project holds one seat — in a worktree, not in its working tree. A count
+# assertion whose expectation comes from the product under test is a restatement of it.
+if [[ "$SEATS" -lt 1 ]]; then
+  bad "the fixture holds a live seat to count" "console-fleet.sh built $SEATS — the count assertion would be vacuous"
+  exit 1
+fi
+WT_SEAT_CWD="$(tmux list-panes -a -F $'#{session_name}\t#{pane_current_path}' 2>/dev/null \
+  | awk -F'\t' -v pat="$SEAT_GLOB" 'index($1, substr(pat, 1, index(pat, "*") - 1)) == 1 {print $2}' | head -1)"
+REPO3="$(ls -d "$SCAN"/repo-3 2>/dev/null | head -1)"
+if [[ -z "$WT_SEAT_CWD" || -z "$REPO3" ]]; then
+  bad "the live seat holds a linked worktree of repo-3" "seat cwd='${WT_SEAT_CWD:-none}' repo-3='${REPO3:-none}'"
+  exit 1
+fi
+case "$WT_SEAT_CWD" in
+  "$REPO3"/*)
+    bad "the fixture is the F1 case (seat beside the repo, not inside it)" \
+        "the seat's cwd $WT_SEAT_CWD is INSIDE $REPO3, so a path-prefix count would be right and the assertion would prove nothing" ;;
+  *)
+    ok "the fixture is the F1 case: seat at $WT_SEAT_CWD, repo at $REPO3 (its path does NOT start with the repo's)" ;;
+esac
+python3 - "$OUT/oracle.json" "$SEATS" <<'PY'
+import json, sys
+out, seats = sys.argv[1], int(sys.argv[2])
+# Every third repo got a worktree and a seat; three repos, so exactly repo-3 holds one.
+projects = {f"repo-{i}": {"seats": seats if i == 3 else 0} for i in (1, 2, 3)}
+# reapProject is the one the harness gave unlanded work to, so the deleting screen there shows
+# the LONG reason — the one this suite grades. boardProject carries the seat, the board cards
+# and the refusal A3 drives.
+json.dump({"projects": projects, "boardProject": "repo-3", "reapProject": "repo-1",
+           "card": "T-FLEET-3-A"}, open(out, "w"), indent=1)
+PY
+
+echo "test-console-ui: server on port $PORT"
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+  "$SH" start >/dev/null 2>&1
+STARTED=1
+BASE="http://127.0.0.1:$PORT"
+curl -sf "$BASE/health" >/dev/null || { echo "test-console-ui: no server on $PORT" >&2; exit 2; }
+curl -sf -X POST "$BASE/rescan" >/dev/null || { echo "test-console-ui: rescan failed" >&2; exit 2; }
+
+# THE FIXTURE MUST HAVE ACTUALLY REACHED THE SERVER. A suite that measures a page with an
+# empty registry proves nothing about counts, and the empty page passes every other assertion.
+REGISTERED="$(curl -sf "$BASE/projects" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("projects", [])))')"
+if [[ "${REGISTERED:-0}" -lt 3 ]]; then
+  bad "the server registered all $FLEET_N projects" "it registered ${REGISTERED:-0}"
+  exit 1
+fi
+ok "the server registered $REGISTERED project(s)"
+LIVED="$(curl -sf "$BASE/sessions" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("sessions", [])))')"
+if [[ "${LIVED:-0}" -lt 1 ]]; then
+  bad "the server sees the fleet's live seat" "/sessions holds ${LIVED:-0} — the count assertion would pass on an empty inventory"
+  exit 1
+fi
+ok "the server sees $LIVED live seat(s) — a count can now be wrong here, which is the point"
+
+# AND THE PROJECT A4 GRADES REALLY IS THE ONE WITH NOTHING REAPABLE ON IT — checked against
+# the server's own preview rather than assumed from the fixture. A fixture that intended the
+# long reason and produced the short one would leave A4 grading a sentence that fits, and
+# nothing in the assertion's own output would say so.
+REAP_URL="$BASE/reap/$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$SCAN/repo-1")/preview"
+REAPABLE="$(curl -sf -X POST "$REAP_URL" \
+  | python3 -c 'import json,sys; print(sum(1 for r in json.load(sys.stdin).get("rows",[]) if r["verdict"]=="reapable"))')"
+if [[ "$REAPABLE" == 0 ]]; then
+  ok "repo-1 has nothing reapable, so the deleting screen renders its 210-character reason"
+else
+  bad "repo-1 has nothing reapable on it" "its preview still holds $REAPABLE reapable row(s) — A4 would grade the short reason"
+  exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# THE SUITE, ONCE CLEAN.
+# ---------------------------------------------------------------------------
+run_suite() {  # run_suite <label> [args...]  -> 0 pass · 1 assertion failed · 2 could not run
+  local label="$1"; shift
+  mkdir -p "$OUT/$label"
+  node "$HERE/console-ui-suite.mjs" "$BASE" "$OUT/$label" "$OUT/oracle.json" "$@" \
+    > "$OUT/$label.log" 2>&1
+  local rc=$?
+  sed 's/^/    /' "$OUT/$label.log"
+  return $rc
+}
+
+printf '\n== the five assertions, on the whole page ==\n'
+run_suite clean
+CLEAN=$?
+if [[ "$CLEAN" == 0 ]]; then
+  ok "all five assertions hold on a whole page"
+else
+  bad "all five assertions hold on a whole page" "see $OUT/clean.log (the named assertion is the FAIL line above)"
+fi
+
+# ---------------------------------------------------------------------------
+# THE RED-PROOFS. One per assertion, each reverting a behaviour this project has shipped.
+#
+# THEY RUN CONCURRENTLY, and that is a budget decision with a cost stated: six serial driver
+# runs cost 1m52s, which is nearly twice the whole suite's 60s wall-clock target for a gate
+# that `tester/SKILL.md § The Budget` says must run on every commit — and a gate too slow to
+# run is the gate that does not run. Five read-only passes against one fixture server in
+# parallel cost about as much as one of them serially. Nothing here writes: the one write in
+# the suite is A3's priority set, which kb REFUSES, so no file and no card moves.
+# ---------------------------------------------------------------------------
+printf '\n== red-proofs: each mutation must turn its own assertion red ==\n'
+# mutation:assertion — the assertion the mutation is REQUIRED to break.
+MUTANTS=(
+  "count-lies:A2"
+  "blank-body:A1"
+  "silent-refusal:A3"
+  "clip-apply-reason:A4"
+  "no-detail-fill:A5"
+)
+MUT_PIDS=()
+MUT_RC=()
+for pair in "${MUTANTS[@]}"; do
+  m="${pair%%:*}"
+  node "$HERE/console-ui-suite.mjs" "$BASE" "$OUT/red-$m" "$OUT/oracle.json" "--mutate=$m" \
+    > "$OUT/red-$m.log" 2>&1 &
+  MUT_PIDS+=("$!")
+done
+# EACH JOB'S OWN STATUS, waited for one at a time — `wait` with no argument returns the last
+# job's status, which is how a red-proof that passed would be reported as a failure and a
+# green one as a pass.
+for i in "${!MUT_PIDS[@]}"; do wait "${MUT_PIDS[$i]}"; MUT_RC+=("$?"); done
+for i in "${!MUTANTS[@]}"; do
+  pair="${MUTANTS[$i]}"; m="${pair%%:*}"; want="${pair##*:}"; rc="${MUT_RC[$i]}"
+  if [[ ! -f "$OUT/red-$m/ui-suite.json" ]]; then
+    bad "red-proof: $m breaks $want" "the driver died before writing a report (exit $rc): $(tail -3 "$OUT/red-$m.log" | head -1)"
+    continue
+  fi
+  broke="$(python3 -c "
+import json
+d = json.load(open('$OUT/red-$m/ui-suite.json'))
+print(','.join(a['id'] for a in d['assertions'] if not a['ok']))" 2>/dev/null)"
+  why="$(python3 -c "
+import json
+d = json.load(open('$OUT/red-$m/ui-suite.json'))
+print(next((a['why'] for a in d['assertions'] if a['id'] == '$want' and not a['ok']), ''))" 2>/dev/null)"
+  if [[ "$rc" == 2 ]]; then
+    bad "red-proof: $m breaks $want" "the mutation could not be applied — see $OUT/red-$m.log"
+  elif [[ "$rc" == 0 ]]; then
+    bad "red-proof: $m breaks $want" "the suite stayed GREEN with the product broken — $want could not see it"
+  elif [[ "$broke" != "$want" ]]; then
+    bad "red-proof: $m breaks only $want" "it broke: ${broke:-nothing}"
+  else
+    ok "red-proof: $m breaks $want and nothing else — ${why:0:150}"
+  fi
+done
+
+printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
+[[ "$FAIL" == 0 ]] || exit 1
+exit 0

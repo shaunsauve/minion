@@ -1,9 +1,9 @@
 // The dashboard (docs/EPICS.md § E15.17, docs/DESIGN.md § Home).
 //
-// One card per REACHABLE project: three counts — seats whose cwd is inside it, worktrees
-// on that repo, daemons that project registered — and under them, up to three named seats
-// and up to three named worktrees. Choosing a count opens that domain already filtered to
-// the project. Unreachable projects stay listed, below the cards, name and path only.
+// One card per REACHABLE project: three counts — the seats the SERVER attributes to it,
+// worktrees on that repo, daemons that project registered — and under them, up to three named
+// seats and up to three named worktrees. Choosing a count opens that domain already filtered
+// to the project. Unreachable projects stay listed, below the cards, name and path only.
 //
 // THE WORKTREE COUNT COSTS A REAL SUBPROCESS PER CARD. It is the same `/reap/<path>/preview`
 // route E15.28 already pays for, run once per reachable project and cached until the next
@@ -75,7 +75,16 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
   const cards = el('div', 'ic-home-cards')
   for (const p of reachable) {
     const base = basename(p.path)
-    const seats = state.sessions.filter((s) => s.cwd === p.path || s.cwd.startsWith(p.path.replace(/\/+$/, '') + '/'))
+    // THE COUNT READS THE SERVER'S ATTRIBUTION, NOT A PATH. It used to be
+    // `s.cwd === p.path || s.cwd.startsWith(p.path + '/')`, and that is wrong in a way the
+    // page cannot see its way out of: a linked worktree of this repo lives BESIDE it, so its
+    // cwd does not start with the repo's path and the card rendered `0 seats` over a live
+    // agent — while the same server's project row carried `checkouts: 2`. The server already
+    // knows which registered projects a seat belongs to and now says so on `/sessions`
+    // (`Session.projects`), because the only map this page held — the reap preview's rows —
+    // carries branch names, never worktree paths. A count that cannot be computed from what
+    // the page has is a count that will eventually be computed from something it does not.
+    const seats = state.sessions.filter((s) => s.projects.includes(p.key))
     const worktrees = state.homeWorktrees[p.key]
     const daemonCount = state.daemons.filter((d) => d.source === `project:${base}`).length
 
