@@ -124,13 +124,21 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
   // came from, so an operator can open it and check.
   void state.loadAgentState(seat.name)
   const a = state.agentState[seat.name]
-  if (a === undefined || a.loading) {
+  if (a === undefined) {
+    root.appendChild(el('p', 'ic-empty', 'reading the agent transcript…'))
+  } else if (a.loading && a.data === null) {
     root.appendChild(el('p', 'ic-empty', 'reading the agent transcript…'))
   } else {
     const d = (a.data ?? {}) as Record<string, unknown>
-    if (d.ok !== true) {
-      root.appendChild(el('p', 'ic-inline-refusal',
-        typeof d.reason === 'string' ? d.reason : 'no agent state for this seat'))
+    // THE ROUTE'S OWN SHAPE. `server_agentstate.as_payload()` returns `attribution`, NOT
+    // `ok`/`reason` — so the old `d.ok !== true` test never fired for a refusal and the
+    // pane sat on the loading sentence indefinitely. **A panel reading a field the route
+    // does not send is a panel that cannot say "no".**
+    const refusal = typeof d.attribution === 'string' && d.attribution.startsWith('refused')
+    if (refusal || d.ok === false) {
+      const why = typeof d.attribution === 'string' ? d.attribution.replace(/^refused:?\s*/, '')
+        : (typeof d.reason === 'string' ? d.reason : 'no agent state for this seat')
+      root.appendChild(el('p', 'ic-inline-refusal', `no agent state: ${why}`))
     } else {
       const det = (d.detail ?? {}) as Record<string, unknown>
       const f = (k: string, label: string) =>

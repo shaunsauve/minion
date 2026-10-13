@@ -235,9 +235,16 @@ export class ConsoleState {
   /** E19.3. Per SELECTION, not per poll: this reads a whole transcript, and the list already
    *  polls on a timer. */
   agentState: Record<string, { loading: boolean; data: unknown }> = {}
-  async loadAgentState(name: string): Promise<void> {
-    if (this.agentState[name]?.loading) return
-    this.agentState[name] = { loading: true, data: null }
+
+  /** E20.8: FETCH ONCE PER SEAT, NOT ONCE PER RENDER. `loadAgentState` was called from
+   *  the render path with a guard that only blocked CONCURRENT calls, so a completed fetch
+   *  was repeated on every render — **measured at 17 requests in 4 seconds** while the pane
+   *  sat on "reading the agent transcript…" forever, because the request that would have
+   *  settled it also re-triggered the render that made it. A fetch keyed on a RENDER rather
+   *  than on a SELECTION is a fetch that never finishes. */
+  async loadAgentState(name: string, force = false): Promise<void> {
+    if (this.agentState[name] && !force) return
+    this.agentState[name] = { loading: true, data: this.agentState[name]?.data ?? null }
     this.changed()
     const data = await sessionAgent(name).catch((e) => ({ ok: false, reason: String(e) }))
     this.agentState[name] = { loading: false, data }
