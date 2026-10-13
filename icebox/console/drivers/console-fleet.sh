@@ -97,7 +97,11 @@ for i in $(seq -w 1 "$N"); do
 
   # a linked worktree, so Sessions and Worktrees have rows. Only every third repo: 40 seats
   # would measure tmux's ceiling rather than the page's.
-  if (( i % 3 == 0 )); then
+  # `(( i % 3 ))` where i is ZERO-PADDED ("08") is an OCTAL parse error in bash, and
+  # `set -u` is not the only thing that stops here: repos 08 and 09 silently got no
+  # worktree and no seat. A fixture that quietly drops what it meant to build measures
+  # less than it claims. 10# forces base ten.
+  if (( 10#$i % 3 == 0 )); then
     git -C "$R" worktree add -q "$OUT/wt/repo-$i-live" "feature/$i-a" 2>/dev/null \
       && mkdir -p "$(dirname "$OUT/wt/repo-$i-live")"
     # a REAL seat holding that cwd — this is what "many agents" means here, and it is the only
