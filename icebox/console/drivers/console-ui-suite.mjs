@@ -276,7 +276,13 @@ if (MUTATION !== null) {
   await page.goto(base, { waitUntil: 'load' })
 }
 
-await page.waitForSelector('.ic-health .ic-health-value', { timeout: 20000 })
+// WAIT ON THE SHELL, AND KNOW WHY A TIMEOUT HERE IS NOT ABOUT THE PAGE. `.ic-health-value`
+// is a poll of /health and NO mutation in this file touches it — so if this times out, the
+// only explanation is that fourteen browsers are contending for one server, each of which
+// loads Worktrees and therefore shells out to the reaper (measured 1.0s per preview).
+// **A gate whose timeout fires for a reason unrelated to what it grades is a gate that
+// reports contention as a defect.** Hence: wait long enough for contention, and say so.
+await page.waitForSelector('.ic-health .ic-health-value', { timeout: 60000 })
 // A control that cannot be clicked in eight seconds is a finding about the page, not a reason
 // to wait thirty. The default was the 30s that turns one broken mutation into a minute of
 // silence, and a suite nobody waits for is a suite nobody runs.

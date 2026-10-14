@@ -47,10 +47,9 @@ cd "$REPO" || exit 2
 # to every third repo, so repo-3 is the F1 fixture (a seat holding `wt/repo-3-live`, which does
 # not start with `scan/repo-3`) and repos 1 and 2 are the two counts that must read `0`. Three
 # is the smallest fleet that holds both halves of a count assertion, and it is the only size
-# this gate is currently RELIABLE at: measured at N=12, three runs gave 14/14, 11/14 and
-# 14/14. **E20.1's scale question is answered by the fleet probe in the same batch, not by
-# making this gate slow and flaky** — a gate that fails a third of the time is a gate people
-# re-run, and one they re-run with `--mutate` next time.
+# this gate runs. `FLEET_N=12` was measured and is now RELIABLE — see E20.11 for what it
+# took. Three stays the default because it is the smallest fleet holding both halves of a
+# count assertion, and the scale question belongs to the fleet probe in the same batch.
 FLEET_N=3
 # THE OUT-DIRECTORY IS OPTIONAL, and run-suites.sh runs every suite with NO arguments. A
 # suite that needs one is a suite nobody runs, which is the state this whole file exists to
@@ -262,7 +261,20 @@ IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/con
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
-curl -sf "$BASE/health" >/dev/null || { echo "test-console-ui: no server on $PORT" >&2; exit 2; }
+# WAIT FOR THE PAGE, NOT FOR THE SOCKET. `/health` answers the moment the process binds, and
+# the bundle that page is made of is served after — so a single `curl` on /health is a
+# readiness check that does not check readiness. Measured 2026-10-13 at N=12: three of eight
+# runs failed every parallel driver on `waiting for .ic-health .ic-health-value`, which is the
+# page never arriving, not a defect in it. At N=3 the fleet build is fast enough to hide it.
+# **A gate that passes because the machine was quick is not a gate.**
+_ready=0
+for _i in $(seq 1 60); do
+  if curl -sf "$BASE/" >/dev/null 2>&1 && curl -sf "$BASE/" | grep -q 'ic-shell\|<script'; then
+    _ready=1; break
+  fi
+  sleep 0.5
+done
+[[ "$_ready" == 1 ]] || { echo "test-console-ui: the server bound but never served a page on $PORT" >&2; exit 2; }
 curl -sf -X POST "$BASE/rescan" >/dev/null || { echo "test-console-ui: rescan failed" >&2; exit 2; }
 
 # THE FIXTURE MUST HAVE ACTUALLY REACHED THE SERVER. A suite that measures a page with an
@@ -407,6 +419,12 @@ MUT_PIDS=()
 MUT_RC=()
 for pair in "${MUTANTS[@]}"; do
   m="${pair%%:*}"
+  # BOUND THE CONCURRENCY. Fourteen browsers at once against one server, each of which loads
+  # Worktrees and shells out to the reaper, is what made a shell-level wait time out — and a
+  # timeout that fires for a reason unrelated to what a mutation grades reports CONTENTION as
+  # a DEFECT. Measured 2026-10-13: three failures in eight runs at N=12, every one of them
+  # `waiting for .ic-health .ic-health-value`, which no mutation can affect.
+  while [[ "$(jobs -rp | wc -l | tr -d ' ')" -ge 4 ]]; do sleep 0.2; done
   node "$HERE/console-ui-suite.mjs" "$BASE" "$OUT/red-$m" "$OUT/oracle.json" "--mutate=$m" \
     > "$OUT/red-$m.log" 2>&1 &
   MUT_PIDS+=("$!")
