@@ -98,6 +98,27 @@ def reachable(path_or_common_dir: str) -> bool:
     return out.returncode == 0
 
 
+def unreachable_paths(paths) -> List[str]:
+    """The entries of `paths` that are not an existing directory RIGHT NOW — ONE rule, for
+    BOTH hand keys, because one form asking the same question of two fields and getting
+    two answers is the defect (T-SWEEP-17).
+
+    WHY `scanRoots` REFUSES SUCH AN ENTRY AND `managed` KEEPS IT, which is a decision and
+    not an oversight. A scan root is walked the instant the server runs, so a root that is
+    not there is a dead input with no reading under which it helps. `managed` is a
+    DECLARATION — DESIGN.md § Setup labels it "Managed, even if a scan would miss them" —
+    and a declared project on an unmounted volume, or one not cloned yet, is a legitimate
+    intended state: EPICS.md E15.1 asks that "regenerating it must never drop a managed
+    project that is merely offline", and this whole module's union-merge and its
+    `retained_unreachable` bucket exist to hold exactly that. Refusing would make those
+    repos unmanageable.
+
+    What was NOT legitimate is that the acceptance arrived as a clean save, so this
+    function exists to make it visible rather than to stop it.
+    """
+    return [p for p in (paths or []) if not os.path.isdir(p)]
+
+
 # -- footprints and the watermark (§ 4) --------------------------------------
 
 def _mtime_ns(path: Path) -> int:
@@ -317,11 +338,17 @@ def rescan(scan_roots: List[str], managed_paths: List[str], config_store,
     taken_at = int(time.time())
 
     declared_commons: Dict[str, str] = {}
+    declared_unreachable: List[str] = []
     for p in managed_paths:
         try:
             declared_commons[git_common_dir(p)] = p
         except ApiError:
-            continue  # a declared path that does not currently resolve is not fatal here
+            # NOT FATAL, and never was — `managed` is a declaration, and a declared
+            # project that is offline is the case the union-merge above exists for. What
+            # WAS missing is that the skip was SILENT, so a declaration that reached no
+            # repository read as a rescan that found everything it was told to find
+            # (T-SWEEP-17). The skip stays; the path is now named in the result.
+            declared_unreachable.append(p)
 
     candidates = {c["common_dir"]: c for c in discover_candidates(scan_roots)}
     for common, path in declared_commons.items():
@@ -370,6 +397,12 @@ def rescan(scan_roots: List[str], managed_paths: List[str], config_store,
         "counted": {"repos": len(entries), "checkouts": checkouts_counted},
         "registered": registered,
         "retained_unreachable": retained_unreachable,
+        # A DECLARATION THAT REACHED NOTHING, which is a different failure from the line
+        # above: `retained_unreachable` is an entry the cache is keeping alive across a
+        # rescan that did not find it, and this is a path the operator typed that never
+        # resolved at all. Both are honest states, and reporting only the first made the
+        # second read as a clean save (T-SWEEP-17).
+        "declared_unreachable": declared_unreachable,
         "skipped_forgotten": skipped_forgotten,
     }
 

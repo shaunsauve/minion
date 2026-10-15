@@ -255,8 +255,17 @@ class ConfigStore:
             if not isinstance(roots, list) or not all(isinstance(r, str) for r in roots):
                 raise ApiError("bad_request", "scanRoots must be a list of strings")
             for r in roots:
+                # REFUSED FOR `scanRoots` AND NOT FOR `managed`, and the sentence says so,
+                # because a form holding both fields answers the same question two ways
+                # otherwise. A root is walked the moment the server runs; a `managed`
+                # declaration may name a repo that is offline, and `unreachable` in this
+                # response says which ones currently are (T-SWEEP-17).
                 if not os.path.isdir(r):
-                    raise ApiError("bad_request", f"scanRoots entry is not an existing directory: {r}")
+                    raise ApiError(
+                        "bad_request",
+                        f"scanRoots entry is not an existing directory: {r} — a `managed` "
+                        f"entry may be absent (a declared project can be offline), a scan "
+                        f"root cannot")
 
         def mutate(data):
             current = self.resolve(force=True)

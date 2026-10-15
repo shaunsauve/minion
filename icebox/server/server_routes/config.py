@@ -13,7 +13,7 @@ See also:
 
 import time
 
-from server_registry import load_registry_cache
+from server_registry import load_registry_cache, unreachable_paths
 
 PART = "E15.1"
 ERRORS = frozenset({"bad_request", "stale_config", "write_failed"})
@@ -45,6 +45,22 @@ def _config_body(resolved):
         "sources": resolved.sources,
         "paths": resolved.paths,
         "digest": resolved.digest,
+        # BOTH HAND KEYS, ANSWERED BY ONE RULE. `scanRoots` refuses a directory that is
+        # not there with a 400; `managed` keeps it, because a declared project that is
+        # merely offline is a legitimate intended state (EPICS.md E15.1, and
+        # `server_registry.unreachable_paths()` says why in full). That difference is a
+        # decision, so it is SHOWN here rather than left for the operator to infer from a
+        # clean save — one form asking "does this path exist" of two fields and getting
+        # two answers is T-SWEEP-17.
+        #
+        # COMPUTED ON EVERY READ, never stored, for the reason `reachable` is computed
+        # live per project: a path can be unmounted between two reads, and a status field
+        # the server owns would go stale (EPICS.md § The amux gate — "a status field in
+        # the server's own database is the defect, not the feature").
+        "unreachable": {
+            "scanRoots": unreachable_paths(resolved.config.get("scanRoots")),
+            "managed": unreachable_paths(resolved.config.get("managed")),
+        },
     }
 
 

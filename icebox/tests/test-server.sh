@@ -136,6 +136,16 @@ with open(os.path.join(root4, ".agents.local.json"), "w") as f:
     json.dump({"server": {"port": 7777}}, f)
 _, changed = cs4.reload()
 report("reload(): reports exactly the changed key", changed == ["port"], repr(changed))
+
+# T-SWEEP-17: `managed` REFUSES NOTHING and the response's `unreachable` map names what
+# it could not reach instead. Asserted at the store so a later "make the two fields
+# agree" edit has to come back here and say why it decided the declaration should be
+# refused — EPICS.md E15.1 asks that a merely-offline managed project survive, and this
+# is the line that would stop it.
+r5 = cs4.patch_hand_keys(cs4.resolve(force=True).digest, {"managed": ["/no/such/dir/at/all"]})
+report("patch_hand_keys(): a managed entry that does not exist is ACCEPTED, not refused "
+       "(a declaration may name an offline project)",
+       r5.config["managed"] == ["/no/such/dir/at/all"], repr(r5.config.get("managed")))
 PY
 
 # =============================================================================
@@ -290,6 +300,18 @@ r7 = sr.rescan([scanroot], [outer], cs, cache_path)
 report("rescan(): an unreachable repo is RETAINED, not dropped",
        offline_common in r7["retained_unreachable"] and
        offline_common in sr.load_registry_cache(cache_path)["entries"])
+
+# T-SWEEP-17: and a DECLARED path that reaches nothing is named rather than skipped in
+# silence. `retained_unreachable` above is a different failure — an entry the cache keeps
+# alive across a rescan that did not find it — and reporting only that one made a
+# declaration that never resolved read as a rescan that found everything it was told to.
+GHOST = "/no/such/dir/at/all"
+r8 = sr.rescan([scanroot], [outer, GHOST], cs, cache_path)
+# `.get`, NOT `[...]`: a missing key here would raise and take every later case in this
+# block with it, and run_cases() cannot see an assertion that never printed — which would
+# make this guard pass by not running.
+report("rescan(): a declared path that reaches nothing is NAMED, not silently dropped",
+       r8.get("declared_unreachable") == [GHOST], repr(r8.get("declared_unreachable")))
 PY
 
 # =============================================================================

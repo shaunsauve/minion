@@ -71,7 +71,20 @@ def render(repo, view="combined"):
              'lanes': {lane: [<card dict>, ...] for each of kb.LANES},
              'unparsed': <count of unparsed epic headings>}
     card dict: id, kind, lane, text, priority (the badge string, '' if none),
-               holder, since, path (repo-relative), line (0-indexed).
+               holder, since, path (repo-relative), line (0-indexed),
+               raw_id (what the LINE wrote), collides_with (the sibling cards
+               carrying the same raw_id).
+
+    THE LAST TWO ARE THE AMBIGUITY, CARRIED AS DATA (T-SWEEP-13). `id` for a colliding
+    line is a positional `T001@TODO.md:12`, which reads as an ordinary qualified id to
+    anyone who has not read `kb/board.py`'s `_identify()` — and the write on that same
+    raw `T001` is refused precisely BECAUSE two cards carry it, so the board already
+    treats the collision as real while rendering it as unremarkable. A panel cannot mark
+    a row from `id` alone, and re-deriving the rule in TypeScript would be a second
+    answer to a question the parser has already answered (see `_shared/server_board.py`'s
+    own module rule about not re-deriving kb's). `collides_with` is `[]` on a card whose
+    id is unique and on a line that wrote none, so a panel branches on emptiness rather
+    than on parsing the id.
     """
     abs_repo, tasks, parts, held, unparsed = B.load(repo)
     cards = K.visible(view, tasks, parts)
@@ -94,6 +107,10 @@ def render(repo, view="combined"):
                 "since": c.since,
                 "path": os.path.relpath(c.path, abs_repo),
                 "line": c.line,
+                # kb's own answer, copied not computed: `kb/board.py` `_identify()` is
+                # the single place that knows which cards share a written id.
+                "raw_id": c.raw_id,
+                "collides_with": list(c.collides_with),
             }
             for c in col
         ]

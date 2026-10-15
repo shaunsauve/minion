@@ -27,6 +27,23 @@ LOCAL TIME, AS CRON MEANS IT. `matches()` takes a naive `datetime` and the calle
 the machine's own local now. A cron that silently ran in UTC while its author wrote it
 against a wall clock would fire an hour off, and nothing on the page would say so.
 
+A DATE THAT CANNOT OCCUR IS REFUSED BY NAME (T-SWEEP-16). Every field is range-checked, and
+a range check cannot see that `30` is a legal day-of-month that February does not have: `0
+0 30 2 *`, `0 0 31 2 *` and `0 0 31 4 *` all parsed, were stored with HTTP 200, and sat at
+`last_result: never` forever — the same stored-but-inert `time` this module exists to
+remove, reached through a range check rather than through a missing one. So `parse()` also
+asks whether the expression can EVER match, and when it cannot, the refusal names the date
+("February never has a 30th day") rather than saying "invalid", because a refusal whose
+cause the operator cannot act on is half a fix.
+
+THE crontab(5) OR IS WHAT KEEPS MOST OF THESE REACHABLE, so it gates the refusal too. When
+day-of-month and day-of-week are BOTH restricted the day matches if EITHER does, so `0 0 31
+2 3` fires on every Wednesday in February and is refused by nothing. Only the case where
+day-of-week is `*` can be dead, and `0 0 29-31 2 *` and `0 0 30,31 4 *` are alive too —
+April's 30th and February's leap-day 29th. The control half of the test is those
+near-misses, because a blunt "day-of-month must be <= 28" rule would pass the three
+expressions above by refusing eleven that work.
+
 See also:
   _shared/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
                                 honour, and calls `matches()` once per minute to fire.
@@ -38,7 +55,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import FrozenSet, NamedTuple, Sequence
+from typing import FrozenSet, List, NamedTuple, Sequence
 
 # field order, bounds, and the name each is told by in a refusal. The names are what the
 # operator reads, so they are spelled the way crontab(5) spells them and not the way the
@@ -61,6 +78,34 @@ SUPPORTED = ("five space-separated fields — minute hour day-of-month month day
              "(`*/n` or `a-b/n`)")
 
 _ITEM = re.compile(r"^(?P<base>\*|\d+(?:-\d+)?)(?:/(?P<step>\d+))?$")
+
+# WHAT A MONTH CAN ACTUALLY HOLD, spelled the way an operator writes the month. February
+# is 29 rather than 28 on purpose: a leap year gives it a 29th, so `0 0 29 2 *` is a real
+# schedule that fires every four years and must survive the refusal below.
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+           "September", "October", "November", "December")
+_DAYS_IN_MONTH = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+
+def _ordinal(day: int) -> str:
+    """`30th`, `31st`, `1st` — how an operator writes the day they typed."""
+    if 10 <= day % 100 <= 20:
+        return f"{day}th"
+    return f"{day}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(day % 10, 'th') }"
+
+
+def _impossible_months(cron: "Cron") -> List[int]:
+    """The named months that cannot hold even the EARLIEST day the day-of-month field
+    names, in month order.
+
+    The EARLIEST is what decides reachability: a month of length L contains day d iff
+    d <= L, so one named day within range makes that month alive — which is why `0 0 30,31
+    4 *` is NOT a dead schedule and `0 0 31 * *` is not either (January has a 31st). The
+    caller refuses only when EVERY named month comes back here, which is the only case in
+    which nothing is left for the expression to match.
+    """
+    earliest = min(cron.days_of_month)
+    return [m for m in sorted(cron.months) if earliest > _DAYS_IN_MONTH[m - 1]]
 
 
 class CronError(ValueError):
@@ -158,7 +203,7 @@ def parse(expression: str) -> Cron:
     parsed = [_parse_field(f, i) for i, f in enumerate(fields)]
     dom_i = _FIELDS.index(("day of month", 1, 31))
     dow_i = _FIELDS.index(("day of week", 0, 7))
-    return Cron(
+    cron = Cron(
         minutes=parsed[0][0],
         hours=parsed[1][0],
         days_of_month=parsed[dom_i][0],
@@ -167,6 +212,26 @@ def parse(expression: str) -> Cron:
         dom_restricted=parsed[dom_i][1],
         dow_restricted=parsed[dow_i][1],
     )
+    # IS THERE A DATE THIS CAN EVER MATCH? Checked last, so a range error is still
+    # reported as the range error it is — the operator's typo is the likelier one and the
+    # one a range refusal already explains.
+    #
+    # ONLY WHEN day-of-week IS `*`. A restricted day-of-week is itself a way to be due:
+    # crontab(5)'s OR means `0 0 31 2 3` fires on every Wednesday in February, and
+    # day-of-week `*` is the only field left that cannot supply a day of its own.
+    if cron.dom_restricted and not cron.dow_restricted:
+        impossible = _impossible_months(cron)
+        if len(impossible) == len(cron.months):
+            subject = " and ".join(_MONTHS[m - 1] for m in impossible)
+            day = _ordinal(min(cron.days_of_month))
+            raise CronError(
+                f"{expression!r} can never fire: {subject} "
+                f"{'has' if len(impossible) == 1 else 'have'} no {day} day, and the "
+                f"day-of-week field is `*`, so no other day can match it. Write a "
+                f"day-of-month that does occur, or name a day-of-week — cron matches "
+                f"EITHER field when both are restricted, which is the other way an "
+                f"expression like this can fire.")
+    return cron
 
 
 def due(expression: str, when: datetime) -> bool:
