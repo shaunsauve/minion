@@ -1,7 +1,22 @@
 #!/usr/bin/env python3
 """server_sessions — the pure-logic half of E15.4: inventory the tmux sessions that are
-iahp-engaged, read their liveness fresh every time, start and rename seats, and gate the
+iahp-engaged, read their liveness fresh every time, start and rename sessions, and gate the
 one destructive verb (terminate) behind the same question /reap asks.
+
+WHAT A SESSION IS, since this module decides what exists. A session is THE TOP-LEVEL AGENT
+running in its own tmux — nothing else is a session, and nothing that is a session is
+anything other than that. How many background agents it orchestrates is not part of the
+definition: a top-level agent that has fanned out six subagents is ONE session, because its
+subagents are work it is doing, not sessions it is running. **Every agent working on a
+project originates from a session**, which is the invariant the old noun (`session`) hid — a
+parent fanning out six subagents read as one session and nothing said that was intended.
+
+SO EVERY COUNT DERIVED FROM `inventory()` COUNTS TOP-LEVEL AGENTS ONLY. A caller that wants
+"how many agents are running" has to ask its subagents, and nothing here will answer it.
+
+This module was already named `Session` in code and `session` in prose; 2026-10-15 made the
+prose match the code. `session` still means a git WORKTREE elsewhere in this library (reap, pm,
+sync, park, claim) and those two never shared a sentence.
 
 The amux lesson this module is built to not repeat (docs/EPICS.md § "The amux gate"):
 `amux-rs workers list` reported empty while a worker ran, and `running: true` for a pane
@@ -13,7 +28,7 @@ share a snapshot a caller might hold onto past its freshness.
 
 "iahp-engaged" is defined by what is TRUE of a session, not by how it was named: a live
 process whose cwd resolves, via tmux's own panes, inside one of the caller's managed
-roots. `rtmux`/`tm`/`rtm` (dotfiles `shell.aliases`) are how seats are started today; this
+roots. `rtmux`/`tm`/`rtm` (dotfiles `shell.aliases`) are how sessions are started today; this
 module inventories whatever exists, including a session nothing here ever heard of.
 
 A finding worth recording because it is the whole reason § cwd resolution reads panes and
@@ -25,7 +40,7 @@ every pane now sits in `.../iahp-private/.claude/worktrees/iahp-private-2` still
 
 A second finding, this one about `start()`: `tmux new-session -c <dir>` does NOT fail when
 `<dir>` does not exist — measured on this machine, it silently falls back to `$HOME` and
-reports exit 0. A `start()` that trusted that exit code would create a seat that LOOKS
+reports exit 0. A `start()` that trusted that exit code would create a session that LOOKS
 started and sits outside every managed root, with no error anywhere. `start_check()`
 stats `cwd` itself before asking tmux for exactly this reason.
 
@@ -35,16 +50,16 @@ carrying SSH-host resolution, per-host tab colour memory and remote directory-me
 convenience for a human's terminal, not session substance, and not something a stdlib-only
 local server should depend on (docs/internal/E15-server-design.md § 1) or could even run
 headless. docs/EPICS.md § E15.4 itself draws this line: "the server inventories them rather
-than replacing that" — inventory() already treats an alias-started seat and a
-server-started seat identically (both are just a live process whose cwd matches), so there
-is no second class of seat at the layer this module operates on; only the tab-colour/title
+than replacing that" — inventory() already treats an alias-started session and a
+server-started session identically (both are just a live process whose cwd matches), so there
+is no second class of session at the layer this module operates on; only the tab-colour/title
 layer is missing, and nothing here needs it.
 
 `start_command()` is the only creator that names a process. It takes one command token
-and does not add that argument to `start()`, which stays the empty seat.
+and does not add that argument to `start()`, which stays the empty session.
 
 `rename()`'s identity note, load-bearing for E15.5's ledger: a tmux session NAME is the one
-thing rename() changes, which makes it the wrong handle for a durable seat identity — it is
+thing rename() changes, which makes it the wrong handle for a durable session identity — it is
 reusable the moment it is given up, and nothing ties a later session claiming the same name
 back to this one. What DOES survive a rename, untouched: the pid, the cwd, and every
 pane/window under it — `rename-session` touches tmux's name table only. A caller needing an
@@ -271,8 +286,8 @@ def inventory(managed_roots: Iterable[StrPath]) -> List[Session]:
     `managed_roots`. Resolves cwd from tmux's own panes, every call — never from a naming
     convention, and never from a list this module or a caller kept from a previous call.
 
-    A session qualifies if ANY pane's cwd is inside ANY managed root — a multi-window seat
-    with one window elsewhere is still an iahp-engaged seat, because each pane is its own
+    A session qualifies if ANY pane's cwd is inside ANY managed root — a multi-window session
+    with one window elsewhere is still an iahp-engaged session, because each pane is its own
     live process and "a live process whose cwd is inside a managed project" (docs/EPICS.md
     § E15.4) does not require every pane to agree."""
     roots = [Path(r).resolve() for r in managed_roots]
@@ -289,14 +304,14 @@ def inventory(managed_roots: Iterable[StrPath]) -> List[Session]:
 def _pane_is_engaged(cwd: str, roots: List[Path]) -> bool:
     """Is this pane inside a managed root — asking git when the answer is not a path prefix?
 
-    E20.5, measured 2026-12-13 on a 24-repo fleet: 8 live seats, every one inside a LINKED
+    E20.5, measured 2026-12-13 on a 24-repo fleet: 8 live sessions, every one inside a LINKED
     WORKTREE, and `/sessions` reported **zero**. A linked worktree's path does not start with its
-    repo's — the worktree lives BESIDE the repo — so `_is_within` said no, and **the seat was
+    repo's — the worktree lives BESIDE the repo — so `_is_within` said no, and **the session was
     filtered out of `inventory()` before any caller could attribute it.** Everything downstream
-    (`_keys_for_cwd`, Home's seat count, `E20.2`'s A2) was correct about a session that had
+    (`_keys_for_cwd`, Home's session count, `E20.2`'s A2) was correct about a session that had
     already been dropped.
 
-    **So the fix belongs HERE, not in the route.** A route that attributes seats perfectly still
+    **So the fix belongs HERE, not in the route.** A route that attributes sessions perfectly still
     reports nothing, because this list is what it was given. `E20.2` closed the same defect one
     layer out and the fleet found the residue, which is what this comment exists to prevent being
     rediscovered a third time.
@@ -388,7 +403,7 @@ def _git_dir(path: Path) -> Optional[str]:
 
 
 def _park_marker_summary(path: Path) -> Optional[str]:
-    """Shell into `_shared/park-marker.sh` and ask it, in `path`, whether this seat is
+    """Shell into `_shared/park-marker.sh` and ask it, in `path`, whether this session is
     parked — never re-derives the marker format. Returns the one-line summary
     (`park_marker_summary`) when parked, else None. `park-marker.sh` is written to be
     sourced, not executed, so this sources it inside a throwaway bash -c."""
@@ -429,14 +444,14 @@ def _classify_dirty(path: Path) -> Tuple[Tuple[str, ...], bool]:
 
 
 def terminate_check(session: str) -> Refusal:
-    """The gate. Refuses when `session`'s seat — any of its panes' distinct cwds that
+    """The gate. Refuses when `session`'s session — any of its panes' distinct cwds that
     resolve to a git worktree — carries a park marker or holds tracked, uncommitted dirt.
     Gitignored build output never counts: classify-dirty.sh's rows come from `git status
     --porcelain`, which already excludes ignored paths, so a nonempty row set is tracked
     dirt by construction, never a build artifact.
 
     Checks every distinct pane cwd in the session, not just the representative one — a
-    multi-window seat with dirty work in a second window is still a seat terminate must
+    multi-window session with dirty work in a second window is still a session terminate must
     not destroy. First refusal found wins; evidence carries exactly what was read."""
     proc = _run_tmux(["has-session", "-t", session])
     if proc.returncode != 0:
@@ -465,7 +480,7 @@ def terminate_check(session: str) -> Refusal:
         if marker is not None:
             return Refusal(
                 allowed=False,
-                reason=f"{cwd}: seat is parked — {marker}",
+                reason=f"{cwd}: session is parked — {marker}",
                 evidence=(marker,),
             )
         rows, could_not_verify = _classify_dirty(path)
@@ -509,12 +524,12 @@ def start_check(name: str, cwd: StrPath) -> Refusal:
     """The gate for start(). Refuses when:
       - `cwd` is not a real, existing directory — checked here because `tmux new-session -c
         <dir>` does NOT fail on a missing directory; measured on this machine it silently
-        falls back to `$HOME` and exits 0, which would otherwise create a seat that looks
+        falls back to `$HOME` and exits 0, which would otherwise create a session that looks
         started and sits outside every managed root with no error anywhere.
-      - `name` already names a live session — start() creates a NEW seat; it never attaches
+      - `name` already names a live session — start() creates a NEW session; it never attaches
         to or repurposes an existing one (tmux itself would refuse this too, but the refusal
         comes back structured here rather than as raw tmux stderr).
-      - `cwd`, resolved, is already another live session's pane cwd — two seats pointed at
+      - `cwd`, resolved, is already another live session's pane cwd — two sessions pointed at
         the exact same directory is not destructive (nothing here is lost by proceeding
         anyway), but it is a cheap, real confusion this module can catch before creating a
         second one.
@@ -541,14 +556,14 @@ def start_check(name: str, cwd: StrPath) -> Refusal:
                 evidence=(f"{p.session}\t{p.cwd}",),
             )
 
-    return Refusal(allowed=True, reason="name is free and the directory holds no live seat", evidence=())
+    return Refusal(allowed=True, reason="name is free and the directory holds no live session", evidence=())
 
 
 def start(name: str, cwd: StrPath) -> StartResult:
     """Create a bare tmux session named `name` in `cwd`, only after start_check() passes.
     Deliberately NOT a call into dotfiles `shell.aliases`' `rtmux`/`tm`/`rtm` — see the
     module docstring for why those are the wrong layer for a headless server to depend on.
-    inventory() treats whatever this creates exactly like an alias-started seat: both are
+    inventory() treats whatever this creates exactly like an alias-started session: both are
     just a live process whose cwd matches, which is the whole point of defining
     "iahp-engaged" by what is true of a session rather than how it was started."""
     check = start_check(name, cwd)
@@ -586,8 +601,8 @@ def command_token_ok(command: str) -> bool:
 def start_command(name: str, cwd: StrPath, command: str) -> StartResult:
     """Create a tmux session whose process is `command`, with cwd at `cwd`.
 
-    The named-start inject uses when a project has no seat. `start()` is unchanged
-    and still creates an empty seat: it takes no command, and this function does not
+    The named-start inject uses when a project has no session. `start()` is unchanged
+    and still creates an empty session: it takes no command, and this function does not
     call it. `command` is exec'd by tmux as one token (`--` keeps it out of tmux's
     own flags). A shell string is refused by `command_token_ok` before `start_check`.
     """

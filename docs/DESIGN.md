@@ -1,6 +1,6 @@
 # IAHP server console
 
-One operator, at a desktop browser on the same machine as the server. The page is how the operator watches agents and how agents register into one place. It does not keep a second copy of a board, a seat, a worktree, a reap row, or a file in apocrypha.
+One operator, at a desktop browser on the same machine as the server. The page is how the operator watches agents and how agents register into one place. It does not keep a second copy of a board, a session, a worktree, a reap row, or a file in apocrypha.
 
 ## What this is FOR — the questions it exists to answer
 
@@ -34,7 +34,7 @@ monthly, and it is the only domain that reads across projects rather than within
 
 Home is the dashboard. The other domains are Board, Sessions, Servers, Worktrees, Apocrypha, Schedule, Connectors, Laya, and Usage. An operation happens on the thing in front of you.
 
-Steering an agent means injecting into a tmux seat. When the project already has one, the operator picks it. When it has none, the operator picks the tmux name and the agent, and the server starts that seat in the project, then injects. A schedule carries its own tmux name and starts that session itself when it is not already running. The scheduler stores the prompt and does not interpret it. A prompt may name a login from the server's registry, and the fire sets that browser session up. A registered server is a recipe — how to invoke it, and from which directory — and start and stop are separate. Connectors are authenticated sessions the server holds. Agents and schedules borrow one by id. Laya has a control panel: what it is doing, its config, and whether it is off or proposing. It still never decides.
+Steering an agent means injecting into a tmux session. When the project already has one, the operator picks it. When it has none, the operator picks the tmux name and the agent, and the server starts that session in the project, then injects. A schedule carries its own tmux name and starts that session itself when it is not already running. The scheduler stores the prompt and does not interpret it. A prompt may name a login from the server's registry, and the fire sets that browser session up. A registered server is a recipe — how to invoke it, and from which directory — and start and stop are separate. Connectors are authenticated sessions the server holds. Agents and schedules borrow one by id. Laya has a control panel: what it is doing, its config, and whether it is off or proposing. It still never decides.
 
 The board region keeps the conventions `kb`'s retired interactive board established: one list at a time, all three counts always visible, no drag between lists, no id cut short, colour never the only signal.
 
@@ -308,7 +308,7 @@ the empty case and the page has shipped both since `E15.22`):
 
 The roots field is a list of directory strings. Save is `PATCH /config` with the digest from the last `GET /config`. A stale digest comes back as `stale_config`; the page re-reads config and asks again, and does not merge. After a successful save it runs rescan.
 
-`managed` is a second list on the same region, labelled "Managed, even if a scan would miss them." Sessions only lists seats whose cwd is inside this list, so an empty managed list is named on the Sessions screen as the reason the list is empty.
+`managed` is a second list on the same region, labelled "Managed, even if a scan would miss them." Sessions only lists sessions whose cwd is inside this list, so an empty managed list is named on the Sessions screen as the reason the list is empty.
 
 **The two lists are validated differently, and the region shows it rather than deciding it.** A `scanRoots` entry that is not an existing directory is refused by `PATCH /config` with a `bad_request` — a root is walked the moment the server runs, so one that is not there is dead input. A `managed` entry that is not there is **accepted**: a declared project on an unmounted volume, or one not cloned yet, is a legitimate intended state (`docs/EPICS.md` E15.1 asks that a merely-offline managed project survive a rescan, and `POST /rescan` answers with `declared_unreachable` naming it). So the save is not a refusal and not a clean success either — the region marks every path in the response's `unreachable` map beside the list it belongs to, and a save whose only new entry is unreachable says so. The map is computed per read, never stored: a path can be unmounted between two reads.
 
@@ -393,7 +393,7 @@ There is no gesture that moves a card from one list to another. A card is in doi
 
 ## Home
 
-The dashboard. One card per registered project that is reachable. The card shows the project name and path, then three counts: seats whose cwd is inside that project, worktrees on that repo, and daemons that project registered. A count of zero is the digit `0`, not a hidden row.
+The dashboard. One card per registered project that is reachable. The card shows the project name and path, then three counts: sessions whose cwd is inside that project, worktrees on that repo, and daemons that project registered. A count of zero is the digit `0`, not a hidden row.
 
 **A COUNT MAY CLAIM THREE THINGS, AND ONLY THREE. (E20.3, 2026-12-13 — this rule was MISSING,
 and its absence cost a real defect.)** The page has had three count states all along and this
@@ -406,15 +406,15 @@ section described two:
 | absent | the source cannot answer at all (no worktrees route, say) | says nothing rather than claiming a zero |
 
 **Nothing renders a count it has not fetched.** E19.1 found the failure this rule exists to
-prevent: a repo with a live agent in a linked worktree rendered **`0 seats`**, because the page
-matched a seat to a repo by path prefix and a worktree's path does not start with its repo's.
+prevent: a repo with a live agent in a linked worktree rendered **`0 sessions`**, because the page
+matched a session to a repo by path prefix and a worktree's path does not start with its repo's.
 **The server already knew — the project row carried `checkouts: 2` — so the page was not missing
 data, it was choosing a wrong way to count it.** Fixed by moving attribution to the server; and
 `E20.2`'s `A2` now asserts it against a real fixture on every commit.
 
 **A count of zero is a claim and must be earned.** It is not the absence of an answer.
 
-Under the counts, the card names up to three seats and up to three worktrees, each with its full name. The rest is a count, and choosing the card opens that project with the matching domain. Seats open Sessions. Worktrees open Worktrees. Daemons open Servers filtered to that project.
+Under the counts, the card names up to three sessions and up to three worktrees, each with its full name. The rest is a count, and choosing the card opens that project with the matching domain. Sessions open Sessions. Worktrees open Worktrees. Daemons open Servers filtered to that project.
 
 A strip above the cards lists daemons a skill registered, because those have no project card. The same strip is absent when no skill has registered one.
 
@@ -435,15 +435,29 @@ children:
 
 ## Sessions
 
+**A SESSION IS THE TOP-LEVEL AGENT, AND NOTHING ELSE IS ONE.** A session is the agent
+running in its own tmux, identified by that tmux session's name. How many background agents
+it orchestrates is not part of the definition: a top-level agent that has fanned out six
+subagents is still ONE session, because its subagents are work it is doing, not sessions it
+is running. **Every agent working on a project originates from a session** — an agent with
+no session of its own is not something this page can list, steer, or count.
+
+The count therefore counts TOP-LEVEL agents only. A session with six subagents behind it
+counts once, and `GET /sessions` is the route that answers it.
+
+The noun was `session` until 2026-10-15. `session` still means one other thing in this library —
+a git worktree, in `reap`/`pm`/`sync`/`park`/`claim` — and those two meanings never
+overlapped in a sentence; splitting them is the point of the change.
+
 List rows: session name, cwd, created. A dead pane inside it is the word "dead" on that pane, from the server's `dead` field.
 
 Detail: each pane's pid, cwd, and whether it is active. Liveness is a separate read and the detail says when it was read. It is not stored.
 
-The primary action is Inject. It sends text, or a prompt, into the selected seat, and the detail shows the ledger line the server recorded: who sent it, and that it waited for a turn boundary. With seats listed, Inject requires one to be selected and uses that seat. With no seat in the project, Inject asks for a tmux name and which agent, starts that session with its cwd at the project, and then sends.
+The primary action is Inject. It sends text, or a prompt, into the selected session, and the detail shows the ledger line the server recorded: who sent it, and that it waited for a turn boundary. With sessions listed, Inject requires one to be selected and uses that session. With no session in the project, Inject asks for a tmux name and which agent, starts that session with its cwd at the project, and then sends.
 
-Rename and terminate stay on the detail. Terminate confirms, names the session, and says a session may hold uncommitted work. A separate Start remains for an empty seat the operator wants before any prompt.
+Rename and terminate stay on the detail. Terminate confirms, names the session, and says a session may hold uncommitted work. A separate Start remains for an empty session the operator wants before any prompt.
 
-An empty list while `managed` is empty says so, and points at setup. An empty list while `managed` has entries says "no seat is inside this project" and offers Inject, which is what starts one.
+An empty list while `managed` is empty says so, and points at setup. An empty list while `managed` has entries says "no session is inside this project" and offers Inject, which is what starts one.
 
 ## Servers
 
@@ -530,7 +544,7 @@ The scheduler is dumb. A row is one schedule: a project, a tmux name, a time, a 
 
 The detail edits those fields. Save writes the definition into the target project, and the definition names no path on this machine. The prompt is a text area. The login is a choice from the registry, empty when the fire needs none. Keys still name the tmux session. They do not name a login. The agent to launch is chosen for the case where the tmux is absent.
 
-A fire looks for that tmux name. If the session is running, the server attaches and injects. If it is not, the server starts a session with that name, cwd at the project, and the agent the schedule names, then injects. Nobody is there to pick, so this start is automatic. When the row names a login and that login is `ready`, the seat is given that browser session before the prompt is injected. When the named login is expired or unknown, the result is `connector expired` and nothing is sent, and no session is started. The fire does not use the operator's own live browser.
+A fire looks for that tmux name. If the session is running, the server attaches and injects. If it is not, the server starts a session with that name, cwd at the project, and the agent the schedule names, then injects. Nobody is there to pick, so this start is automatic. When the row names a login and that login is `ready`, the session is given that browser session before the prompt is injected. When the named login is expired or unknown, the result is `connector expired` and nothing is sent, and no session is started. The fire does not use the operator's own live browser.
 
 **E20.3 (2026-12-13): this paragraph described an earlier product and was corrected, not the
 page.** `E15.3` was superseded on 2026-10-08 to `E15.18` ("a schedule injects, and starts

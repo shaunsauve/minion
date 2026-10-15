@@ -5,20 +5,20 @@ derived: model, reasoning effort, branch, last message, prompt, and a token sum.
 READ-ONLY, ABSOLUTELY. Every function here opens a transcript with mode "r" and nothing
 else; there is no write, truncate, append or rename anywhere in this file. A transcript
 belongs to a session that is very likely mid-write while this module reads it, and a
-console that edited one would corrupt a live seat's own record of itself.
+console that edited one would corrupt a live session's own record of itself.
 
 THE JOIN IS A HEURISTIC AND THE PAYLOAD SAYS SO. There is **no pid -> sessionId binding**
-for a foreground seat: argv carries no id, the environment carries no `CLAUDE_SESSION_ID`,
+for a foreground session: argv carries no id, the environment carries no `CLAUDE_SESSION_ID`,
 and `lsof` shows the process holding **no handle at all** on its own transcript (measured —
 docs/EPICS.md § E19.3a). Attribution is therefore cwd + newest mtime, and it **refuses
 rather than guesses**: when the newest transcript carrying that cwd is older than
 `max_age_s`, the answer is a named absence, not the stale file. The threshold is
-calibrated by the measured gap — a live seat 107s old against a next candidate 147,292s
+calibrated by the measured gap — a live session 107s old against a next candidate 147,292s
 old — so DEFAULT_MAX_AGE_S sits inside that gap with ~2 orders of magnitude of head room
-each way rather than at its edge: an hour's idle seat is still that seat, and yesterday's
+each way rather than at its edge: an hour's idle session is still that session, and yesterday's
 file is not.
 
-**`CLAUDE_CONFIG_DIR` IS PER-DOMAIN, AND THAT IS THE TRAP.** Measured: 8 of 8 live seats
+**`CLAUDE_CONFIG_DIR` IS PER-DOMAIN, AND THAT IS THE TRAP.** Measured: 8 of 8 live sessions
 carry one, none uses `~/.claude`, and a naive `~/.claude` read finds a transcript 1,196
 hours stale where the live one is 107 seconds old. So the directory slug is **not**
 re-derived: every `*/projects/*/` directory under every config root is globbed and matched
@@ -47,9 +47,9 @@ EVERY FIELD IS A VALUE OR A NAMED ABSENCE — never a blank, and never a blank w
 belongs. Every one carries `read_at` AND `source_path`, so the page shows where a number
 came from and the operator can open that file.
 
-SCOPE. This module reads Claude Code transcripts. grok/opencode seats (9 of 17 live panes
+SCOPE. This module reads Claude Code transcripts. grok/opencode sessions (9 of 17 live panes
 here) are not served by it — the epic names `~/.grok/active_sessions.json` as the reader
-for those, which is a different module. A seat with no matching transcript gets a named
+for those, which is a different module. A session with no matching transcript gets a named
 absence, which is the honest answer rather than a second reader bolted on here.
 
 See also:
@@ -73,8 +73,8 @@ import server_sessions
 
 StrPath = Union[str, "os.PathLike[str]"]
 
-# Six hours. Chosen from the measured gap (live seat 107s, next candidate 147,292s) with
-# room on both sides: long enough that a seat idle while a human thinks still answers for
+# Six hours. Chosen from the measured gap (live session 107s, next candidate 147,292s) with
+# room on both sides: long enough that a session idle while a human thinks still answers for
 # itself, short enough that yesterday's transcript is a refusal rather than a number. The
 # caller may pass its own; it is a parameter, not a constant, precisely because that
 # calibration is a judgement a test has to be able to exercise from both sides.
@@ -82,7 +82,7 @@ DEFAULT_MAX_AGE_S = 21600.0
 
 # How much of each candidate transcript is read while deciding whether it belongs to this
 # cwd. The head because a session records its cwd from its first record; the tail because a
-# seat that `cd`s mid-session leaves its newest record carrying a different cwd than the
+# session that `cd`s mid-session leaves its newest record carrying a different cwd than the
 # oldest, and the pane's live cwd matches whichever it is sitting in now. Bounded so
 # attribution stays a stat-per-file cost, not a full parse of every transcript on the box.
 HEAD_RECORDS = 24
@@ -105,7 +105,7 @@ ABSENCE = {
         "is per-domain, and none of the roots this machine would search exist"
     ),
     "no_transcript_for_cwd": (
-        "no transcript under any config dir records this seat's cwd as its own"
+        "no transcript under any config dir records this session's cwd as its own"
     ),
     "transcript_too_old": (
         "the newest transcript for this cwd is older than the staleness threshold, so it is "
@@ -141,7 +141,7 @@ ABSENCE = {
         "the requested prompt index is outside the range of typed prompts in this transcript"
     ),
     "not_a_git_worktree": (
-        "the seat's cwd is not inside a git worktree, so there is no branch to read; the "
+        "the session's cwd is not inside a git worktree, so there is no branch to read; the "
         "transcript's own gitBranch field is not used because it was measured alternating "
         "50x mid-session"
     ),
@@ -234,7 +234,7 @@ def _now_iso() -> str:
 def _config_roots(home: Optional[StrPath] = None) -> List[Path]:
     """Every place a per-domain Claude config directory could be, not one of them guessed.
 
-    `~/.claude` plus each `~/.claude-domains/*/` — measured 8 of 8 live seats carry a
+    `~/.claude` plus each `~/.claude-domains/*/` — measured 8 of 8 live sessions carry a
     per-domain one and none uses `~/.claude` — plus `CLAUDE_CONFIG_DIR` when this process
     itself has one. A caller passing explicit `roots` bypasses this entirely, which is how
     the suite points the whole module at a fixture.
@@ -330,7 +330,7 @@ def _cwds_in(path: StrPath) -> set:
     Matched on the field INSIDE the records rather than on the directory name, because the
     directory slug is Claude Code's own naming scheme and re-implementing it is how a
     `~/.claude` read ends up 1,196 hours stale (module docstring). The tail is consulted
-    only when the head missed: a seat that `cd`s mid-session leaves its newest record
+    only when the head missed: a session that `cd`s mid-session leaves its newest record
     carrying a different cwd than the oldest, and the pane's live cwd matches whichever it
     is sitting in now — but reading the tail of every candidate on the machine turns a
     200ms miss into a 400ms one for no answer. A truncated final line simply yields no
@@ -358,7 +358,7 @@ def attribute(cwd: StrPath, roots: Sequence[StrPath],
     Walks the candidates newest-first and stops at the FIRST cwd match, which is the
     newest match by construction. That match is then held to the staleness threshold:
     refusing here rather than serving is the whole point, because a stale file is not a
-    smaller answer, it is a different seat's answer.
+    smaller answer, it is a different session's answer.
 
     `max_age_s` is a parameter so the suite can prove the guard both ways — serve the same
     fixture with the threshold neutralized and watch the refusal disappear.
@@ -629,11 +629,11 @@ def _prompt_field(records: Sequence[dict], path: str, read_at: str,
 
 
 def _git_branch(cwd: StrPath, read_at: str) -> Field:
-    """The branch, from git, at the seat's LIVE cwd.
+    """The branch, from git, at the session's LIVE cwd.
 
     The transcript's own `gitBranch` field was measured alternating 50x mid-session, so it
     is not consulted. `git -C <pane cwd>` is the authority because the pane's cwd is what
-    the seat is actually sitting in right now.
+    the session is actually sitting in right now.
     """
     try:
         proc = subprocess.run(
@@ -676,7 +676,7 @@ def _fields_for_transcript(transcript: Transcript, read_at: str, prompt_index: i
 def _all_absent(code: str, source: str, source_path: str, read_at: str,
                 prompt_index: int) -> Dict[str, Field]:
     """Every field answered, all of them absent, when there is no transcript to read.
-    Silence would be the defect: the page must be able to say "this seat answered nothing"
+    Silence would be the defect: the page must be able to say "this session answered nothing"
     rather than render six blank rows indistinguishable from six zeros."""
     fields = {
         "model": _absent("model", code, source, source_path, read_at),
@@ -697,14 +697,14 @@ def agent_state(session: str = "", cwd: Optional[StrPath] = None,
                 roots: Optional[Sequence[StrPath]] = None,
                 max_age_s: float = DEFAULT_MAX_AGE_S, prompt_index: int = 0,
                 pane_command: str = "") -> AgentState:
-    """One seat's live agent state, read now.
+    """One session's live agent state, read now.
 
     `cwd` given, the whole module works against it — which is how the suite drives a
-    fixture without a tmux seat. `cwd` omitted, it is resolved through server_sessions,
+    fixture without a tmux session. `cwd` omitted, it is resolved through server_sessions,
     which owns the pane table and is never re-derived here.
 
     `joined` is False whenever no transcript was served, and every field is then a named
-    absence naming WHICH refusal it was. A payload is never half-joined: either the seat
+    absence naming WHICH refusal it was. A payload is never half-joined: either the session
     has a transcript within the threshold and its fields are values, or the reason it does
     not is named on every field.
     """
@@ -767,7 +767,7 @@ def agent_state(session: str = "", cwd: Optional[StrPath] = None,
 def from_session(session: str, prompt_index: int = 0,
                  max_age_s: float = DEFAULT_MAX_AGE_S) -> AgentState:
     """`agent_state` for a tmux session name, resolving the pane cwd through server_sessions
-    and reading the pane's live foreground command so the page can show what the seat is
+    and reading the pane's live foreground command so the page can show what the session is
     actually running (9 of 17 live panes here are grok/opencode, not claude — this module
     reads claude transcripts and says so by answering nothing for the others)."""
     cwd = ""

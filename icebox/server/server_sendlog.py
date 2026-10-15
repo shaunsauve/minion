@@ -2,13 +2,13 @@
 """server_sendlog — the LEDGER half of E15.5. It records sends; it does not send.
 
 THIS MODULE DELIBERATELY CONTAINS NO DELIVERY. No `tmux send-keys`, no pane write, no
-subprocess that could type into a seat. `docs/EPICS.md` § E15.5 orders it that way --
+subprocess that could type into a session. `docs/EPICS.md` § E15.5 orders it that way --
 "Build the record first and the send second. A send that works before the ledger does is
 the forbidden thing with a nicer interface, and it will be kept." The ledger is not a
 feature of that part, it is its LICENCE: `baseline/references/isolation.md` refuses
 `tmux send-keys` into another session's pane precisely because the channel cannot say who
 typed, and names the three things a replacement must provide -- a durable identity for the
-receiving seat, delivery at a turn boundary, and a ledger row recording the TRUE sender.
+receiving session, delivery at a turn boundary, and a ledger row recording the TRUE sender.
 This module is the third, and it carries the first. The second is specified in
 `docs/e15-server-design.md` § 9 and implemented by nobody yet.
 
@@ -50,7 +50,7 @@ See also:
   docs/EPICS.md § E15.5                     the spec, and the ban it has to earn past.
   baseline/references/isolation.md          the refusal, and the three conditions.
   docs/e15-server-design.md § 9             the channel design; § 3/§ 4 for the state rules.
-  _shared/server_sessions.py                E15.4's inventory; seat resolution reads tmux
+  _shared/server_sessions.py                E15.4's inventory; session resolution reads tmux
                                             the same way, and never caches liveness.
   _shared/test-server-sendlog.sh            this module's suite.
 """
@@ -72,7 +72,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 # Flat import, the convention `kb/edit.py` (`import board as B`) and `_shared/native_ax.py`
 # (`import supervisor`) already follow in this repo. E15.4's module is the ONE parser of
 # tmux's pane table; this module asks it rather than running `list-panes` itself, because a
-# second parser of the same output is how two components come to disagree about what a seat
+# second parser of the same output is how two components come to disagree about what a session
 # is -- the defect `docs/e15-server-design.md` § 7 avoids for repo identity by calling
 # `apocrypha_repo_key()` instead of re-deriving it.
 if str(Path(__file__).resolve().parent) not in sys.path:
@@ -103,8 +103,8 @@ VIA_SCHEDULED_FIRE = "scheduled_fire"
 OUTCOME_INTENDED = "intended"
 OUTCOMES = frozenset({
     OUTCOME_INTENDED,     # written, not yet delivered. The pre-delivery state.
-    "delivered",          # keystrokes/path handed to the seat at a turn boundary.
-    "refused",            # a gate said no (seat gone, not at a boundary in time, policy).
+    "delivered",          # keystrokes/path handed to the session at a turn boundary.
+    "refused",            # a gate said no (session gone, not at a boundary in time, policy).
     "failed",             # delivery was attempted and errored.
     "abandoned",          # never attempted; the boundary never arrived before the timeout.
 })
@@ -126,7 +126,7 @@ class ForgedSender(RuntimeError):
 
 
 class SessionUnresolvable(RuntimeError):
-    """The target seat's durable identity could not be read from tmux right now."""
+    """The target session's durable identity could not be read from tmux right now."""
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +139,7 @@ class Session(NamedTuple):
     `session_id` is the identity. `name` and `cwd` are evidence for a human reading the
     ledger and are explicitly NOT identity: a tmux session name is renameable with
     `tmux rename-session` and reusable after the session dies, so keying on it means a
-    later audit can point at a different seat than the one that was written about --
+    later audit can point at a different session than the one that was written about --
     which is the attribution failure this whole part exists to close.
 
     The four components are stored alongside the digest so a row can be VERIFIED rather
@@ -147,14 +147,14 @@ class Session(NamedTuple):
     unauditable.
 
     This is why `cwd` and `common_dir` are join fields rather than the key: on a machine
-    running 17 live sessions, the git common dir collapses FOUR distinct seats onto one
+    running 17 live sessions, the git common dir collapses FOUR distinct sessions onto one
     value (`infra`, `infra1`, `infra2`, `infra3` all resolve to `infrastructure-as-code/.git`)
-    and two more onto another (`iahp`, `iahp2`). Six of seventeen seats would be
+    and two more onto another (`iahp`, `iahp2`). Six of seventeen sessions would be
     unaddressable, and a ledger row could not say which of four received a send -- the same
     attribution failure as keying on the name, reached by a different door. Exact pane cwd
     happens to be unique in that sample (0 collisions), but only incidentally: it is mutable
     (a `cd` moves it) and one session already reports two distinct pane cwds, so "the" cwd
-    of a seat is not even well defined.
+    of a session is not even well defined.
 
     Both fields are still recorded, because joining a send to a PROJECT is a real need --
     just not the identity question."""
@@ -169,7 +169,7 @@ class Session(NamedTuple):
     session_created: int     # tmux `#{session_created}`, epoch seconds
     name: str                # at resolve time only. NOT identity.
     cwd: str                 # at resolve time only. NOT identity -- see MEASURED below.
-    common_dir: str          # the seat's repo, for joining. NOT identity -- see MEASURED.
+    common_dir: str          # the session's repo, for joining. NOT identity -- see MEASURED.
 
 
 def _tmux(args: List[str], timeout: float = 5.0) -> subprocess.CompletedProcess:
@@ -189,7 +189,7 @@ def resolve_session(session: str) -> Session:
     Reads it fresh on every call and caches nothing, for the reason
     `_shared/server_sessions.py` documents at length: `amux-rs workers list` reported
     `running: true` for a pane that died at launch, so any answer about a live thing must
-    come from the thing. A stored seat-id-to-name map would be exactly that cached answer,
+    come from the thing. A stored session-id-to-name map would be exactly that cached answer,
     and would additionally inherit the name's mutability -- which is what makes it a worse
     identity than this derivation rather than a convenience on top of it."""
     fmt = "#{session_id}\t#{session_name}\t#{session_created}"
@@ -230,13 +230,13 @@ def session_id_of(host: str, server_pid: int, session_id: str, session_created: 
       - `session_id` ("$112") is immutable for the session's life and survives a rename,
         which `session_name` does not. It is tmux's own handle, not a convention.
       - `session_created` disambiguates across tmux SERVER restarts, after which ids
-        restart from `$0` and `$7` may name a different seat than it did yesterday.
+        restart from `$0` and `$7` may name a different session than it did yesterday.
       - `tmux_server_pid` separates two tmux servers alive at once (different sockets),
         where ids collide by construction.
       - `host` because a ledger synced through apocrypha reaches a second machine, and two
         machines mint the same ids independently.
     Truncated to 16 hex characters: this is a collision-resistance problem over a handful
-    of seats on one machine, not an adversarial one, and the four components travel in the
+    of sessions on one machine, not an adversarial one, and the four components travel in the
     row anyway so the digest is a join key rather than the evidence."""
     material = "\0".join([host, str(server_pid), session_id, str(session_created)])
     return hashlib.sha256(material.encode()).hexdigest()[:16]
@@ -250,7 +250,7 @@ def _session_paths(session: str) -> Tuple[str, str]:
     pane-table parse, and `#{session_path}` is STALE -- it reports the directory a session
     was created in, not where it is (measured: a session reporting `/Users/user` while every
     live pane sat inside a worktree). Only `pane_current_path` is live, and `Pane.cwd` is
-    already that field. Keying a seat through `session_path` would attribute it to the wrong
+    already that field. Keying a session through `session_path` would attribute it to the wrong
     project, or to none.
 
     The representative pane is the active window's active pane, else the first listed --

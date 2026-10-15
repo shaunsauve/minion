@@ -19,7 +19,7 @@ ORDER OF OPERATIONS ON A FIRE, and why it is this order and not "start, then che
 login": docs/DESIGN.md says a named login that is `expired` or `unknown` means "nothing is
 sent, and no session is started" — so the login is checked FIRST, before any tmux is
 touched, not as a late refusal after a cold start already happened. Starting a session only
-to then refuse to send into it would leave a seat running for no reason the operator asked
+to then refuse to send into it would leave a session running for no reason the operator asked
 for.
 
 EVERY FIRE GOES THROUGH `server_send.send_text(..., origin="scheduled_fire")` — the same
@@ -222,9 +222,9 @@ def fire(runtime_dir, project: str, schedule_id: str, managed_roots) -> Dict:
 
     tmux = row["tmux"]
     project_s = str(Path(project).resolve())
-    seats = server_sessions.inventory([project_s])
+    sessions = server_sessions.inventory([project_s])
     started = False
-    if tmux not in {s.name for s in seats}:
+    if tmux not in {s.name for s in sessions}:
         agent = row.get("agent")
         if not agent:
             raise ScheduleError(f"schedule {schedule_id!r} names no agent to start {tmux!r} with")

@@ -9,7 +9,7 @@ This file only shapes HTTP bodies.
 
 TERMINATE IS THE ONE DESTRUCTIVE VERB. `do_terminate` calls server_sessions.terminate(),
 which runs terminate_check()'s gate internally and returns a TerminateResult —
-`terminated=False` with its `reason` whenever the seat is parked or dirty. That result
+`terminated=False` with its `reason` whenever the session is parked or dirty. That result
 is returned as an ordinary 200 body, exactly as server_board.py passes through a
 `REFUSED ...` message: a refusal is a normal, structured answer, not an exception, and
 turning it into one here would be the thing that risks losing the reason to the
@@ -17,19 +17,19 @@ generic-exception 500 one layer up. Nothing in this module calls `tmux kill-sess
 `new-session` or `rename-session` directly — only server_sessions' own gated functions.
 
 WHY EVERY SESSION CARRIES ITS `projects`. The page cannot work this out for itself, and
-getting it wrong is a count that lies (docs/EPICS.md § E20.1 FINDING 1): a seat holding a
+getting it wrong is a count that lies (docs/EPICS.md § E20.1 FINDING 1): a session holding a
 LINKED WORKTREE of a registered repo has a cwd that does not start with the repo's path —
 the worktree lives BESIDE the repo, which is the entire point of `git worktree add` — so a
-prefix match reports zero seats over a live one. The page cannot ask git anything, and the
+prefix match reports zero sessions over a live one. The page cannot ask git anything, and the
 facts it does hold cannot answer it: `/reap/<repo>/preview` rows carry `branch`, `verdict`,
 `code`, `reason` and the `repo` the preview was issued FOR, which is the same string on every
 row and never a worktree path. So the answer is computed here, once, and carried, and every
 consumer of `/sessions` (Home's count and Sessions' per-project list) reads the same carried
 keys rather than re-deriving the rule in two places that can disagree with each other.
 
-THE COST, STATED. One `git rev-parse --git-common-dir` per seat whose cwd is not inside a
-registered project's working tree, on a route the page polls. That is paid only by the seats
-this whole field exists for; the ordinary case — a seat in the project's own working tree —
+THE COST, STATED. One `git rev-parse --git-common-dir` per session whose cwd is not inside a
+registered project's working tree, on a route the page polls. That is paid only by the sessions
+this whole field exists for; the ordinary case — a session in the project's own working tree —
 is answered by a string comparison against the registry cache, with no subprocess at all.
 
 See also:
@@ -80,13 +80,13 @@ def _session_dict(s):
 def _keys_for_cwd(cwd: str, entries: Dict[str, Dict]) -> List[str]:
     """The registry keys `cwd` belongs to, in two rules, cheap one first.
 
-    Rule 1 answers every seat sitting in a project's own working tree: a cwd that IS, or is
+    Rule 1 answers every session sitting in a project's own working tree: a cwd that IS, or is
     inside, a registered project's `path` belongs to that project, matched on a path BOUNDARY
     so `/src/alpha-two` is never counted inside `/src/alpha`. No subprocess — the registry
     cache is already in hand.
 
     THE LONGEST MATCH WINS, not the first: a registry can hold a repo and a vendored or
-    submodule repo INSIDE it, and a seat in the inner one is inside the outer one's path too.
+    submodule repo INSIDE it, and a session in the inner one is inside the outer one's path too.
     Whichever the dict happened to yield first would then decide what the count says, which is
     the same defect one level down.
 
@@ -98,14 +98,14 @@ def _keys_for_cwd(cwd: str, entries: Dict[str, Dict]) -> List[str]:
     re-implementing (docs/e15-server-design.md § 7).
 
     A cwd that is neither — not a repo at all, or a repo nobody registered — answers with no
-    keys, which is a fact and not a failure: the seat is real, and it belongs to nothing this
+    keys, which is a fact and not a failure: the session is real, and it belongs to nothing this
     server knows about."""
     # E20.5: RESOLVE BOTH SIDES BEFORE COMPARING, or the comparison is a symlink test.
     # `server_registry` stores `os.path.realpath(...)` for every registered path, and a pane's
     # cwd arrives as tmux reports it — which on macOS is the unresolved form. `/var` is a
     # symlink to `/private/var`, so `mktemp`'s `/var/folders/...` NEVER string-matched the
-    # stored `/private/var/folders/...`, and rule 1 fell through to rule 2 on every seat.
-    # Measured 2026-12-13 on a 24-repo fleet: 8 live seats, every one invisible to Sessions.
+    # stored `/private/var/folders/...`, and rule 1 fell through to rule 2 on every session.
+    # Measured 2026-12-13 on a 24-repo fleet: 8 live sessions, every one invisible to Sessions.
     # This is not the worktree problem rule 2 exists for — the two paths differ only by a
     # symlink prefix — and it is invisible to any fixture built outside /private.
     rcwd = os.path.realpath(cwd) if cwd else cwd
@@ -139,9 +139,9 @@ def _session_view(s, entries: Dict[str, Dict]) -> dict:
     """One session, with the registry keys it belongs to.
 
     EVERY PANE, not the representative one: `inventory()` already admits a session because
-    ANY pane is inside a managed root, so a two-window seat with one window in each of two
+    ANY pane is inside a managed root, so a two-window session with one window in each of two
     projects belongs to both, and a single-project filter over the representative pane would
-    hide a seat from one of them."""
+    hide a session from one of them."""
     keys = set()
     for p in s.panes:
         if p.cwd:
@@ -200,11 +200,11 @@ def _prompt_index(req):
 
 
 def get_agent(req, name):
-    """E19.3a's per-agent surface for one seat. Thin like everything else here: every
-    decision — which transcript belongs to this seat, whether it is too stale to serve,
+    """E19.3a's per-agent surface for one session. Thin like everything else here: every
+    decision — which transcript belongs to this session, whether it is too stale to serve,
     which field is absent and why — is server_agentstate's, read from the machine fresh on
     every call. A refusal is an ordinary 200 body for the same reason terminate()'s is: a
-    seat with no attributable transcript is a structured answer, not an exception, and
+    session with no attributable transcript is a structured answer, not an exception, and
     turning it into one would lose the named absence to the generic 500 one layer up."""
     return 200, server_agentstate.from_session(
         name, prompt_index=_prompt_index(req)).as_payload()

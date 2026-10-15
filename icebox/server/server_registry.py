@@ -262,7 +262,7 @@ def discover_candidates(scan_roots: List[str]) -> List[Dict]:
         # comes from tmux, which always reports a resolved path; a scan root typed as
         # `/tmp/x` or `/var/folders/...` is a symlink on macOS. Reporting the unresolved
         # form here would make /projects say `/var/...` and /sessions say
-        # `/private/var/...` about the same directory, so no client could tell which seats
+        # `/private/var/...` about the same directory, so no client could tell which sessions
         # belonged to which project — and the client cannot fix that, because only one of
         # the two strings is a filesystem fact. The apocrypha key is unaffected: it is
         # computed by running a function with cwd set to this directory, which resolves

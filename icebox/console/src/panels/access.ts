@@ -532,7 +532,7 @@ export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
     // panel with nothing tying it to the row it is missing from.
     if (usage.sends_without_a_measured_foreground > 0) {
       platforms.appendChild(el('p', 'ic-empty',
-        `${usage.sends_without_a_measured_foreground} send(s) are in no row above: the ledger never recorded what they went into, usually because the seat never reached a turn boundary. They are counted under "sends with no measured foreground" below.`))
+        `${usage.sends_without_a_measured_foreground} send(s) are in no row above: the ledger never recorded what they went into, usually because the session never reached a turn boundary. They are counted under "sends with no measured foreground" below.`))
     }
     platforms.appendChild(el('p', 'ic-empty', `fires: ${first.counted_here.fires_counted_from}`))
     platforms.appendChild(el('p', 'ic-empty', `reads: ${first.counted_here.dashboard_reads_scope} — the server-wide total is below`))

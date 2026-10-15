@@ -3,13 +3,13 @@
 
 THIN ON PURPOSE. Delivery, the turn-boundary wait, and the ledger row that names
 the sender all stay in server_send.send_text(). This module only decides which
-seat is legal, starts the named session when the project has none, and then calls
+session is legal, starts the named session when the project has none, and then calls
 that path with delivery on. dry_run stays the default for every other caller.
 
 A legal target is one of two things:
   - a session inventory() already lists for this project, or
   - the session named in the body, and only when that inventory is empty.
-Anything else is inject_refused and send_text is not called. An empty seat with
+Anything else is inject_refused and send_text is not called. An empty session with
 no payload is POST /sessions (server_routes/sessions.py), not this route, and
 this route never calls start().
 
@@ -100,19 +100,19 @@ def do_inject(req):
         raise ApiError("inject_refused", f"{path} is not inside a managed root")
     project_s = str(path.resolve())
 
-    seats = server_sessions.inventory([project_s])
+    sessions = server_sessions.inventory([project_s])
     started = False
-    if seats:
-        if session not in {s.name for s in seats}:
+    if sessions:
+        if session not in {s.name for s in sessions}:
             raise ApiError(
                 "inject_refused",
-                f"{session!r} is not an inventoried seat of this project, "
-                f"and the project already has a seat",
+                f"{session!r} is not an inventoried session of this project, "
+                f"and the project already has a session",
             )
     else:
         agent = body.get("agent")
         if not isinstance(agent, str) or not agent:
-            raise ApiError("bad_request", "a project with no seat needs an agent")
+            raise ApiError("bad_request", "a project with no session needs an agent")
         if not server_sessions.command_token_ok(agent):
             raise ApiError("bad_request", "agent must be a single command token")
         created = server_sessions.start_command(session, project_s, agent)
@@ -121,7 +121,7 @@ def do_inject(req):
         if not _wait_until_inventoried(session, project_s):
             return _result(
                 False, session, True,
-                "started but the seat never entered the project inventory",
+                "started but the session never entered the project inventory",
                 None, None,
             )
         started = True

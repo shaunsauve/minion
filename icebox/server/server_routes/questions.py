@@ -53,7 +53,7 @@ def _projects(req):
 def list_questions(req):
     """GET /questions — every open decision, computed now from the reaper's rows and tmux's
     own tables. An empty list is the correct and common answer: a clean repo with a healthy
-    seat has nothing to decide, and inventing something to show would be exactly the corpus
+    session has nothing to decide, and inventing something to show would be exactly the corpus
     of non-decisions docs/EPICS.md § E15.10 names as fatal."""
     managed = req.config.resolve().config.get("managed") or []
     questions = server_questions.open_questions(_projects(req), managed)

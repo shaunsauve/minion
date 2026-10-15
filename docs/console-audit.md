@@ -88,7 +88,7 @@ Pill interior spans y282–345, centre y313.5 (all device px, dpr 2).
 
 | pill | ink extent | height | colour | centre |
 |---|---|---|---|---|
-| `seats` `0` | x414–433, y297–328 | 32 px | `#F2F4F7` | y312.5 |
+| `sessions` `0` | x414–433, y297–328 | 32 px | `#F2F4F7` | y312.5 |
 | `worktrees` mark | x618–641, y320–327 | **8 px** | `#8B95A7` | y323.5 |
 | `daemons` `0` | x832–851, y297–328 | 32 px | `#F2F4F7` | y312.5 |
 
@@ -166,12 +166,12 @@ confirm the text is absent but not what it looks like with three.
 Both empty cases are implemented exactly as DESIGN.md § Sessions specifies, and I confirmed both by driving
 them, because the capture only holds one:
 
-- `managed` empty (`frame-04`): "No managed roots are configured, so no seat can be inside one.
+- `managed` empty (`frame-04`): "No managed roots are configured, so no session can be inside one.
   Add one in Setup." — names the condition and points at setup, as required.
-- `managed` populated (driven): "no seat is inside this project" with `inject — starts a session`
-  and a separate `start an empty seat`, as required.
+- `managed` populated (driven): "no session is inside this project" with `inject — starts a session`
+  and a separate `start an empty session`, as required.
 
-I cannot put a pass on the populated state otherwise — no seats exist in either fixture, so the row,
+I cannot put a pass on the populated state otherwise — no sessions exist in either fixture, so the row,
 the `dead` marker, the pane detail, the liveness read, Inject's ledger line, Rename and Terminate
 are all **unjudged**. Stating that plainly: Sessions is the domain the captures tell me least about
 and the one I am least entitled to call clean.

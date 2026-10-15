@@ -16,15 +16,15 @@ database, still reporting a question answered an hour ago, or missing one raised
 itself ... never from a cached record of it").
 
 A QUESTION WITH NO SIGNAL BEHIND IT IS NOT RAISED. E15.10's give-up condition is a corpus of
-non-decisions, and the cheapest way to build one is a surface that asks "which seat wants
-attention?" every time anyone looks. A clean repo and a healthy seat produce zero questions.
+non-decisions, and the cheapest way to build one is a surface that asks "which session wants
+attention?" every time anyone looks. A clean repo and a healthy session produce zero questions.
 
 See also:
   _shared/server_decisionlog.py - the recorder an answer goes to; owns the type registry and
                            the refusal § E15.10 requires. This module registers no types.
   _shared/server_reap.py   - relays the reaper's rows; `needing_adjudication` is the candidate
                            set for the quarantine question, never recomputed here.
-  _shared/server_sessions.py - inventory() and liveness(), the live seat table.
+  _shared/server_sessions.py - inventory() and liveness(), the live session table.
   reap/SKILL.md            - owns merge/delete/escalate, the quarantine option vocabulary.
 """
 
@@ -38,7 +38,7 @@ import server_decisionlog as dl
 import server_reap
 import server_sessions
 
-# A seat quiet for longer than this is a candidate for the attention question. Deliberately
+# A session quiet for longer than this is a candidate for the attention question. Deliberately
 # generous: the cost of asking too often is a corpus of non-decisions, which E15.10 names as
 # fatal, and the cost of asking too rarely is a question raised on the next look.
 IDLE_SECONDS = 1800
@@ -111,7 +111,7 @@ def quarantine_questions(projects: List[str]) -> List[Question]:
 
 
 def session_attention_questions(managed_roots: List[str], now: Optional[float] = None) -> List[Question]:
-    """At most ONE question: "which of these seats wants attention", raised only when at least
+    """At most ONE question: "which of these sessions wants attention", raised only when at least
     one of them shows a real stall signal.
 
     Two signals, both read from the machine: a session whose pane is dead (tmux still lists the
@@ -119,7 +119,7 @@ def session_attention_questions(managed_roots: List[str], now: Optional[float] =
     own `session_activity`. With neither present the question is not raised at all — a healthy
     fleet produces an empty list, which is the case that fails if this surface is noise.
 
-    The options are the live seats, capped at the registered type's own maximum. The cap is the
+    The options are the live sessions, capped at the registered type's own maximum. The cap is the
     type's, not this function's invention: accuracy collapses above roughly twenty options,
     which is why the type declares a cap at all (docs/EPICS.md § E15.10)."""
     sessions = server_sessions.inventory(managed_roots)
@@ -152,7 +152,7 @@ def session_attention_questions(managed_roots: List[str], now: Optional[float] =
 
 
 def open_questions(projects: List[str], managed_roots: List[str]) -> List[Question]:
-    """Every open question, computed now. The order is stable (quarantine first, then seats) so
+    """Every open question, computed now. The order is stable (quarantine first, then sessions) so
     a caller rendering it twice gets the same order, but it carries no ranking — nothing here
     says which question matters more, because that judgement is exactly what this part refuses
     to make on the operator's behalf."""

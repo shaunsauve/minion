@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""server_send — the attributed send E15.5's ledger licenses. Text and images, to a seat.
+"""server_send — the attributed send E15.5's ledger licenses. Text and images, to a session.
 
 READ `baseline/references/isolation.md` BEFORE CHANGING ANYTHING HERE. That file refuses
 `tmux send-keys` into another session's pane and names the three conditions a replacement
 must meet. This module is legitimate only while it meets all three, and each is a code path
 below rather than a claim:
 
-  1. DURABLE IDENTITY for the receiving seat -- `server_sendlog.resolve_session()`, which keys
+  1. DURABLE IDENTITY for the receiving session -- `server_sendlog.resolve_session()`, which keys
      on tmux's own immutable `session_id` plus `session_created`, never the renameable name.
      A target it cannot resolve is REFUSED: a send with no identity is the unattributed send
      the library forbids.
@@ -29,20 +29,20 @@ A. MANAGED-ROOT MEMBERSHIP. `send_text`/`send_image` take `managed_roots` and re
    what makes a misaimed send impossible rather than unlikely. This machine carries 17 of
    the user's real sessions, several of them live agents that would ACT on arriving text,
    and that is not undoable. A caller that passes `~/src` as a root is choosing to reach
-   every seat on the machine; a test that passes its own temp directory structurally cannot
-   reach any real seat, whatever bug it contains.
+   every session on the machine; a test that passes its own temp directory structurally cannot
+   reach any real session, whatever bug it contains.
 
 B. RE-RESOLUTION IMMEDIATELY BEFORE DELIVERY. Between resolving the target and reaching the
-   boundary, an arbitrary amount of time passes -- the seat can die, and a NEW session can
-   take its released name. So the seat is re-resolved and its `seat_id` compared right before
+   boundary, an arbitrary amount of time passes -- the session can die, and a NEW session can
+   take its released name. So the session is re-resolved and its `seat_id` compared right before
    the keystrokes go out; a mismatch is a refusal. Without this, waiting for a boundary is
-   itself the window in which a send lands in the wrong seat, which is exactly the failure
+   itself the window in which a send lands in the wrong session, which is exactly the failure
    keying on a durable identity was supposed to prevent.
 
 MEASURED, AND IT IS WHY THE BOUNDARY PREDICATE IS SHAPED THE WAY IT IS:
-  - `#{pane_pid}` is the SHELL, not the agent: a real Claude seat shows `-zsh` with `claude`
+  - `#{pane_pid}` is the SHELL, not the agent: a real Claude session shows `-zsh` with `claude`
     as its child. So "the pane's process has no children" is not an idle test.
-  - An IDLE Claude seat can carry a benign long-lived child -- one measured here had
+  - An IDLE Claude session can carry a benign long-lived child -- one measured here had
     `caffeinate`. So descendant-PRESENCE cannot mean "mid-turn" either, and rescuing it
     needs an allowlist of benign child names, which is the sort of guess that is wrong
     later. Descendant counting is therefore NOT used.
@@ -87,11 +87,11 @@ IDLE_COMMANDS = frozenset({"zsh", "bash", "sh", "fish", "dash", "ksh", "-zsh", "
 # that degradation is visible in the refusal reason rather than silent.
 REPL_COMMANDS = frozenset({"claude", "node", "python", "python3", "grok", "codex"})
 
-# 2.0s, not less: `#{window_activity}` carries only WHOLE-SECOND granularity, so a seat
+# 2.0s, not less: `#{window_activity}` carries only WHOLE-SECOND granularity, so a session
 # emitting once a second reads as "silent for 1.9s" in the window just before its next
 # line. A shorter debounce can declare a boundary mid-turn and deliver into a running loop
 # (see `docs/e15-server-design.md` § 9.8). The predicate below no longer reads that field
-# at all, but the debounce still has to exceed the gap between a busy seat's outputs.
+# at all, but the debounce still has to exceed the gap between a busy session's outputs.
 DEFAULT_DEBOUNCE_S = 2.0
 DEFAULT_BOUNDARY_TIMEOUT_S = 30.0
 
@@ -139,7 +139,7 @@ def _capture_hash(session: str) -> str:
     This is the conjunct that carries the predicate, and it is used because it measures the
     actual question -- is output still appearing -- rather than a proxy for it. It works
     whether or not a client is attached, and it has no timestamp granularity to be defeated
-    by. Across a busy loop it produces different digests; once the seat is waiting on
+    by. Across a busy loop it produces different digests; once the session is waiting on
     `read`, successive digests are byte-identical."""
     proc = _tmux(["capture-pane", "-p", "-t", session])
     if proc.returncode != 0:
@@ -187,16 +187,16 @@ def boundary_state(
       1. THE FOREGROUND PROCESS GROUP HOLDS NOTHING BUT THE SHELL OR THE REPL. Anything
          else in it -- a `sleep`, a compiler, a tool subprocess -- is a process that would
          swallow the keystrokes, and its presence means a command is running.
-      2. THE RENDERED PANE IS UNCHANGED ACROSS `debounce_s`. A seat mid-turn emits, so a
+      2. THE RENDERED PANE IS UNCHANGED ACROSS `debounce_s`. A session mid-turn emits, so a
          stable pane is the evidence that nothing is in flight.
 
     DEGRADES, and reports it: for a REPL in `REPL_COMMANDS` conjunct 1 cannot discriminate
     (the REPL is foreground whether or not it is thinking), so the answer rests on conjunct
     2. `degraded=True` lets a caller lengthen the debounce or refuse. The honest limit: a
-    seat thinking WITHOUT emitting for longer than the debounce reads as idle. Mitigations
+    session thinking WITHOUT emitting for longer than the debounce reads as idle. Mitigations
     are a conservative debounce, no automatic retry, dry-run by default, and the ledger row
     existing regardless -- a misjudged boundary with a ledger is a diagnosable incident,
-    without one it is a seat that mysteriously misbehaved.
+    without one it is a session that mysteriously misbehaved.
 
     Two signals deliberately NOT used, each because it fails this predicate:
       - `#{window_activity}`: whole-second granularity, so a once-a-second emitter looks
@@ -243,15 +243,15 @@ def _await_boundary(session: str, debounce_s: float, timeout_s: float) -> Tuple[
 
 
 # ---------------------------------------------------------------------------
-# Rail A: the target must be a managed seat with a durable identity
+# Rail A: the target must be a managed session with a durable identity
 # ---------------------------------------------------------------------------
 
 def resolve_target(session: str, managed_roots: Iterable[StrPath]) -> SL.Session:
-    """The seat, or `TargetRefused`. Both refusals happen before anything is delivered.
+    """The session, or `TargetRefused`. Both refusals happen before anything is delivered.
 
     Membership is answered by `server_sessions.inventory()` -- E15.4's own definition of an
-    iahp-engaged seat -- rather than re-derived here, so the send and the inventory cannot
-    disagree about which seats exist."""
+    iahp-engaged session -- rather than re-derived here, so the send and the inventory cannot
+    disagree about which sessions exist."""
     roots = [str(Path(r).resolve()) for r in managed_roots]
     if not roots:
         raise TargetRefused(
@@ -269,7 +269,7 @@ def resolve_target(session: str, managed_roots: Iterable[StrPath]) -> SL.Session
     if target.name not in managed:
         raise TargetRefused(
             f"{target.name!r} is not inside any managed root {roots}; refusing. This is the "
-            f"rail that stops a misaimed send reaching a seat doing real work"
+            f"rail that stops a misaimed send reaching a session doing real work"
         )
     return target
 
@@ -282,7 +282,7 @@ def _deliver_literal(session: str, text: str) -> None:
     """Hand `text` to the pane as LITERAL characters, then a single Enter.
 
     `-l` matters for safety, not tidiness: without it tmux parses its argument as KEY NAMES,
-    so content containing `C-c` would send an interrupt to the seat rather than the two
+    so content containing `C-c` would send an interrupt to the session rather than the two
     characters. `--` stops a leading `-` in the content being read as a flag. The newline is
     a separate, explicit `Enter` so the submit is one deliberate act rather than something
     smuggled inside the payload."""
@@ -335,19 +335,19 @@ def _send(
         return SendResult(False, row.row_id, target.session_id,
                           f"abandoned: {boundary.reason}", waited, image_path)
 
-    # Rail B: the seat we are about to type into must still be the seat we recorded.
+    # Rail B: the session we are about to type into must still be the session we recorded.
     try:
         again = SL.resolve_session(session)
     except SL.SessionUnresolvable as exc:
-        SL.settle(row.row_id, "refused", f"seat vanished while waiting: {exc}", repo=repo)
+        SL.settle(row.row_id, "refused", f"session vanished while waiting: {exc}", repo=repo)
         return SendResult(False, row.row_id, target.session_id,
-                          f"refused: seat vanished while waiting ({exc})", waited, image_path)
+                          f"refused: session vanished while waiting ({exc})", waited, image_path)
     if again.session_id != target.session_id:
         SL.settle(row.row_id, "refused",
-                  f"seat identity changed while waiting ({target.session_id} -> {again.session_id}); "
-                  f"the name now belongs to a different seat", repo=repo)
+                  f"session identity changed while waiting ({target.session_id} -> {again.session_id}); "
+                  f"the name now belongs to a different session", repo=repo)
         return SendResult(False, row.row_id, target.session_id,
-                          "refused: seat identity changed while waiting", waited, image_path)
+                          "refused: session identity changed while waiting", waited, image_path)
 
     try:
         _deliver_literal(session, payload_to_type)
@@ -402,12 +402,12 @@ def send_image(
     retention_days: float = 7.0,
     message: Optional[str] = None,
 ) -> SendResult:
-    """Put `image` where the seat can read it and send the PATH, never the bytes.
+    """Put `image` where the session can read it and send the PATH, never the bytes.
 
     "The location is the interface, not the bytes" (§ E15.5). The bytes are copied into
     `<git-common-dir>/iahp-server/outbox/<row_id><ext>` -- deliberately NOT `/tmp`, because
     an image whose lifetime is "until someone reboots" is unpredictable in both directions:
-    gone before the seat reads it, or resident for a month on a machine that stays up. The
+    gone before the session reads it, or resident for a month on a machine that stays up. The
     retention rule is explicit instead, and `prune_outbox()` is called on every image send so
     it is real rather than aspirational: files are removed once they are older than
     `retention_days` AND their row has settled. The row keeps `image_sha256`, so attribution
@@ -453,7 +453,7 @@ def send_image(
     try:
         again = SL.resolve_session(session)
         if again.session_id != target.session_id:
-            raise TargetRefused("seat identity changed while waiting")
+            raise TargetRefused("session identity changed while waiting")
         _deliver_literal(session, payload)
     except Exception as exc:
         SL.settle(row.row_id, "refused", f"{exc}; image at {final}", repo=repo)
@@ -468,7 +468,7 @@ def send_image(
 
 if __name__ == "__main__":
     import argparse, json
-    ap = argparse.ArgumentParser(description="attributed send to a managed seat")
+    ap = argparse.ArgumentParser(description="attributed send to a managed session")
     ap.add_argument("session")
     ap.add_argument("--text")
     ap.add_argument("--image")

@@ -1108,43 +1108,43 @@ intent.
 and the part has not landed while no send exists. Amending now would make the doctrine false
 in the other direction — advertising a route nobody can take.
 
-### 9.1 Durable seat identity
+### 9.1 Durable session identity
 
 **Decision: `seat_id = sha256(host \0 tmux_server_pid \0 session_id \0 session_created)[:16]`,
 with all four components stored in the row beside the digest.**
 
-`isolation.md` demands "a durable identity for the receiving seat" and the demand has teeth:
-if a ledger row names a seat by something mutable, a later audit points at a *different*
-seat than the one that was written about, which is the attribution failure the whole part
+`isolation.md` demands "a durable identity for the receiving session" and the demand has teeth:
+if a ledger row names a session by something mutable, a later audit points at a *different*
+session than the one that was written about, which is the attribution failure the whole part
 exists to close.
 
 | candidate | why not |
 |---|---|
-| `session_name` | **Renameable and reusable.** `tmux rename-session` changes it; after a session dies the name is free for the next seat. E15.4's own spec says a session qualifies by what is *true* of it, not by a name it was started with. Proven non-identity in the suite: after a rename the old name does not resolve at all. |
+| `session_name` | **Renameable and reusable.** `tmux rename-session` changes it; after a session dies the name is free for the next session. E15.4's own spec says a session qualifies by what is *true* of it, not by a name it was started with. Proven non-identity in the suite: after a rename the old name does not resolve at all. |
 | pane pid | pids are recycled. Durable process identity is `(pid, start_time)`, not pid. |
-| pane cwd | several seats share one, and a seat can `cd`. `server_sessions.py` already records that tmux's own `#{session_path}` goes stale for exactly this reason. |
+| pane cwd | several sessions share one, and a session can `cd`. `server_sessions.py` already records that tmux's own `#{session_path}` goes stale for exactly this reason. |
 | a server-minted UUID in a registry | needs a stored map from id to a mutable name, so it **inherits** the name's mutability, and the map is a cached answer about a live thing — banned by § 4. |
-| **resolved cwd, or the git common dir beneath it** | **Not unique per seat — measured.** See below; this was proposed and is rejected as the *key* while adopted as a *join field*. |
+| **resolved cwd, or the git common dir beneath it** | **Not unique per session — measured.** See below; this was proposed and is rejected as the *key* while adopted as a *join field*. |
 
 **The cwd / common-dir proposal, settled by measurement rather than by argument.** It was
 proposed that the ledger key on the resolved cwd or the git common dir, on the good ground
 that `inventory()` already matches on it, so the ledger and the inventory would agree about
-what a seat is instead of disagreeing the way a second parser would. That principle is right
+what a session is instead of disagreeing the way a second parser would. That principle is right
 and is adopted (below). The key is not, and the reason is countable — of 17 live sessions on
 this machine:
 
 | key | collisions |
 |---|---|
-| git common dir | **4 seats collapse onto one value** (`infra`, `infra1`, `infra2`, `infra3` → `infrastructure-as-code/.git`), and 2 more onto another (`iahp`, `iahp2` → `iahp-private/.git`). **6 of 17 seats unaddressable.** |
+| git common dir | **4 sessions collapse onto one value** (`infra`, `infra1`, `infra2`, `infra3` → `infrastructure-as-code/.git`), and 2 more onto another (`iahp`, `iahp2` → `iahp-private/.git`). **6 of 17 sessions unaddressable.** |
 | exact pane cwd | 0 today — but incidentally, not structurally |
 
 A common dir is shared by **every worktree of one repo**, which is the normal way this library
 is used, so the collision is structural rather than bad luck. A ledger row keyed that way
-could not say which of four seats received a send, which is the same attribution failure as
+could not say which of four sessions received a send, which is the same attribution failure as
 keying on the name, reached through a different door. Exact pane cwd happened to be unique in
 that sample, but it is **mutable** — a `cd` moves it, and the staleness of `#{session_path}`
 is itself proof that panes move — and one session already reports two distinct pane cwds, so
-"the" cwd of a seat is not even well defined. An identity that changes when someone `cd`s
+"the" cwd of a session is not even well defined. An identity that changes when someone `cd`s
 cannot anchor a row written an hour earlier.
 
 **So: composite as the key, cwd and `common_dir` recorded as join fields**, which is what
@@ -1164,13 +1164,13 @@ different query, not a duplicated parse.
 **`#{session_path}` is never read for identity, and the suite proves the resolution follows
 the pane.** It reports the directory a session was *created* in; after a second window is
 opened elsewhere and made active, `session_path` still names the birth directory while the
-resolved cwd follows the pane. Keying through `session_path` would attribute a seat to the
+resolved cwd follows the pane. Keying through `session_path` would attribute a session to the
 wrong project, or to none.
 
 Why the four components, each closing a specific hole: `session_id` (`$112`) is tmux's own
 handle, immutable for the session's life and **unchanged by a rename**; `session_created`
 disambiguates across tmux **server** restarts, after which ids restart from `$0` and `$7` may
-name a different seat than yesterday; `tmux_server_pid` separates two tmux servers alive at
+name a different session than yesterday; `tmux_server_pid` separates two tmux servers alive at
 once on different sockets, where ids collide by construction; `host` because a ledger synced
 through apocrypha reaches a second machine, and two machines mint ids independently.
 
@@ -1180,7 +1180,7 @@ recorded as `name_at_send` / `cwd_at_send` — explicitly context, explicitly no
 naming is load-bearing: it is what stops a future reader from joining on the name because it
 happens to be there.
 
-Resolution reads tmux fresh on every call and caches nothing, for § 4's reason: a stored seat
+Resolution reads tmux fresh on every call and caches nothing, for § 4's reason: a stored session
 table is a cached answer about a live thing, which is the `amux-rs workers list` defect.
 
 ### 9.2 The true sender
@@ -1284,7 +1284,7 @@ a *different question*, silently. Nothing in the receiving session can distingui
 user's own input; that is the original sin the ban names. It is unrecoverable and invisible
 from the receiver's side, **which is precisely why the ledger row must exist first**: the
 ledger is then the only record that the injection happened at all. A misjudged boundary with a
-ledger is a diagnosable incident; without one it is a seat that mysteriously did the wrong
+ledger is a diagnosable incident; without one it is a session that mysteriously did the wrong
 thing.
 
 Both halves are heuristics over a REPL this library does not control, so the honest posture is
@@ -1296,7 +1296,7 @@ human has watched it land.
 ### 9.5 Images — the location is the interface, and the retention
 
 **Decision: bytes go to `<git-common-dir>/iahp-server/outbox/<row_id>.<ext>`, the path is
-passed to the seat, and retention is 7 days *and* settled — `server.imageRetentionDays`,
+passed to the session, and retention is 7 days *and* settled — `server.imageRetentionDays`,
 default 7.**
 
 The epic fixes the interface ("the location is the interface, not the bytes") and demands the
@@ -1304,7 +1304,7 @@ retention be stated. Four decisions:
 
 - **Not `/tmp`.** The epic says `/tmp` clearing on reboot is "a property to rely on
   deliberately or not at all." **This does not rely on it.** An image whose lifetime is "until
-  someone reboots" is unpredictable in both directions: gone before the seat reads it, or
+  someone reboots" is unpredictable in both directions: gone before the session reads it, or
   resident for a month on a machine that stays up. The runtime dir is pruned on a stated rule
   instead. It is inside the deletable area, which is correct here — the bytes are payload, not
   attribution.
@@ -1326,7 +1326,7 @@ To be applied **only when a send exists and E15.5 lands.** Two sites need it, no
 no attributed route" through "...no way to be accountable for either."):
 
 > **There is one attributed route, and it is a server, not a command.** The iahp server's
-> `send` endpoint qualifies: it resolves the receiving seat to a durable identity derived from
+> `send` endpoint qualifies: it resolves the receiving session to a durable identity derived from
 > tmux (`session_id` + `session_created` + server pid + host, never the session *name*, which
 > is renameable and reusable); it delivers only at a turn boundary, never into a live keystroke
 > stream; and it appends a row to `<git-common-dir>/iahp-sendlog.jsonl` naming the **true**
@@ -1345,7 +1345,7 @@ no attributed route" through "...no way to be accountable for either."):
 > **Coordinate through disk first; the attributed send is the narrow exception.** The claim
 > store and the PM coordination ledger remain the default: they are attributed, durable,
 > already there, and a peer reads them when it is ready, which injects nothing into anybody's
-> session. The send exists for the case disk cannot serve — a seat mid-turn that will not read
+> session. The send exists for the case disk cannot serve — a session mid-turn that will not read
 > disk until it finishes, where the instruction is time-sensitive. Reaching for a send because
 > it is quicker than writing a file is how an attributed channel becomes an unattributed habit.
 >
@@ -1355,7 +1355,7 @@ no attributed route" through "...no way to be accountable for either."):
 
 **Site 2 — replacing the `Refused` row of the table at `isolation.md:286`:**
 
-> | **Refused** | mutating another session's *live runtime*: its `jobs`, `tasks`, `teams`, `sessions`, its job supervisor, `pkill claude`, and **any send that does not go through the attributed route** | blocked. The **one exception** is the iahp server's `send` endpoint, which carries a durable seat identity, turn-boundary delivery and a ledger row naming the true sender — the three conditions spelled out under **Driving or corrupting another live session** above. `tmux send-keys` by hand, or any wrapper that delivers before recording, remains refused |
+> | **Refused** | mutating another session's *live runtime*: its `jobs`, `tasks`, `teams`, `sessions`, its job supervisor, `pkill claude`, and **any send that does not go through the attributed route** | blocked. The **one exception** is the iahp server's `send` endpoint, which carries a durable session identity, turn-boundary delivery and a ledger row naming the true sender — the three conditions spelled out under **Driving or corrupting another live session** above. `tmux send-keys` by hand, or any wrapper that delivers before recording, remains refused |
 
 ### 9.7 What is wrong on contact with `isolation.md` as it reads today
 
@@ -1447,7 +1447,7 @@ Chosen over, each with what ruled it out:
   it would be enforcement this design writes and owns inside a Go function compiled against a
   third-party SDK, which is exactly the "authentication as an afterthought bolted onto a
   function" shape the epic's own production deployment moved away from for equivalent risk.
-  It also means the entire auth story for steering a seat, running a reap, and reading the
+  It also means the entire auth story for steering a session, running a reap, and reading the
   user's real private notes would rest on a hand-written `if req.Auth == nil { return 401 }` in
   new code nobody has reviewed under load, rather than on `sshd`, which already is.
 - **The `X-API-Key` / `SiteKeyStore` mechanism.** Rejected outright: it is wired only onto the
@@ -1552,7 +1552,7 @@ has implemented an HTTP route for yet:
 - **E15.4 (session inventory and lifecycle, per the epic's own text, not this session's work):**
   the list of every live tmux session across every managed project — which is a real-time map
   of what the operator is doing — plus start, rename, and **terminate**, a destructive verb
-  against a seat that may hold uncommitted work.
+  against a session that may hold uncommitted work.
 - **E15.5 (the attributed channel, designed in § 9, explicitly not built and not exposed):**
   were it ever reachable, the ability to inject keystrokes into a live agent session — remote
   instruction injection into a running tool-using process. § 9.3 already puts this endpoint on
@@ -1604,25 +1604,25 @@ because each is the kind of thing a design assumes and a reader would otherwise 
 
 | signal | verdict | measurement |
 |---|---|---|
-| descendant processes | **unusable** | `#{pane_pid}` is the *shell*, not the agent: a real Claude seat shows `-zsh` with `claude` as its child, so "no descendants" is never true. Worse, an **idle** Claude seat was carrying a benign long-lived `caffeinate` child — so descendant *presence* does not mean mid-turn either. Rescuing it needs an allowlist of benign child names, which is a guess that goes stale. |
-| `#{window_activity}` | **unusable** | **Whole-second granularity.** A seat emitting once a second reads as "silent for up to 1.9 s" in the window before its next line, so a 1.5 s debounce declared a boundary mid-turn and delivered into a running loop. This was a real mid-turn delivery, found by the suite, not reasoned about. |
+| descendant processes | **unusable** | `#{pane_pid}` is the *shell*, not the agent: a real Claude session shows `-zsh` with `claude` as its child, so "no descendants" is never true. Worse, an **idle** Claude session was carrying a benign long-lived `caffeinate` child — so descendant *presence* does not mean mid-turn either. Rescuing it needs an allowlist of benign child names, which is a guess that goes stale. |
+| `#{window_activity}` | **unusable** | **Whole-second granularity.** A session emitting once a second reads as "silent for up to 1.9 s" in the window before its next line, so a 1.5 s debounce declared a boundary mid-turn and delivered into a running loop. This was a real mid-turn delivery, found by the suite, not reasoned about. |
 | `#{pane_current_command}` | **unusable alone** | Reported `bash` both busy and idle. A non-interactive script runs **without job control**, so it never moves a child into its own process group and tmux's single-command answer cannot see the `sleep`. |
 | **the tty's foreground process group** | **works** | `ps -t <tty> -o stat=,comm=`, keeping rows whose state carries `+`. Measured `[bash sleep]` while busy, `[bash]` while waiting on `read`. This is semantically the right question: it is literally *what would consume the keystrokes*. |
-| **rendered-pane stability** | **works** | A digest of `capture-pane -p`, sampled twice across the debounce. Three different digests across a busy loop; byte-identical once the seat was waiting. No timestamp granularity to defeat it and it is unaffected by whether a client is attached. |
+| **rendered-pane stability** | **works** | A digest of `capture-pane -p`, sampled twice across the debounce. Three different digests across a busy loop; byte-identical once the session was waiting. No timestamp granularity to defeat it and it is unaffected by whether a client is attached. |
 
 So the predicate is: **nothing but the shell or the REPL in the foreground process group, AND
 the rendered pane unchanged across the debounce.** `boundary_state()` therefore *blocks* for
 the debounce, because "nothing is being emitted" is a claim about an interval, not an instant.
-Debounce default is **2.0 s** — it must exceed the gap between a busy seat's outputs.
+Debounce default is **2.0 s** — it must exceed the gap between a busy session's outputs.
 
 **Where it still degrades, reported rather than hidden.** For a REPL the foreground conjunct
 cannot discriminate — `claude` is foreground whether or not it is thinking — so the answer
-rests on pane stability alone, and `Boundary.degraded` says so. A seat **thinking without
+rests on pane stability alone, and `Boundary.degraded` says so. A session **thinking without
 emitting** for longer than the debounce reads as idle. That is not solved. What makes it
 survivable: a conservative debounce, no automatic retry, `dry_run=True` as the default, and
 the ledger row existing regardless — a misjudged boundary with a ledger is a diagnosable
-incident; without one it is a seat that mysteriously did the wrong thing. **The foreground
-conjunct is verified for a shell seat and unverified for a live Claude seat**, because
+incident; without one it is a session that mysteriously did the wrong thing. **The foreground
+conjunct is verified for a shell session and unverified for a live Claude session**, because
 verifying it would mean driving one of the user's real sessions.
 
 ### 9.9 The send, as built
@@ -1641,18 +1641,18 @@ Boundary per § 9.8, which refuses rather than forcing when the boundary never a
 1. **Managed-root membership.** `send_text`/`send_image` take `managed_roots` and refuse any
    target outside them, answered by `server_sessions.inventory()` rather than re-derived. This
    is what makes a misaimed send *impossible* rather than unlikely: the suite passes only its
-   own temp directory, so no bug in it can reach a real seat, which live in `~/src`.
+   own temp directory, so no bug in it can reach a real session, which live in `~/src`.
 2. **Re-resolution immediately before delivery.** Between resolving the target and reaching
-   the boundary, the seat can die and a **new session can take its released name**. The seat is
+   the boundary, the session can die and a **new session can take its released name**. The session is
    re-resolved and its `seat_id` compared right before the keystrokes go out; a mismatch
    refuses. Without this, waiting for a boundary is itself the window in which a send lands in
-   the wrong seat — the exact failure a durable identity was supposed to prevent.
+   the wrong session — the exact failure a durable identity was supposed to prevent.
 
 **Delivery is literal.** `send-keys -t … -l -- <text>` then a separate `Enter`. Without `-l`
 tmux parses its argument as **key names**, so content containing `C-c` would interrupt the
-seat instead of delivering two characters; `--` stops a leading `-` being read as a flag. The
+session instead of delivering two characters; `--` stops a leading `-` being read as a flag. The
 submit is a separate explicit `Enter` so it cannot be smuggled inside the payload. Asserted:
-`C-c and $(whoami) and -n DELTA` arrives byte-for-byte and the seat survives.
+`C-c and $(whoami) and -n DELTA` arrives byte-for-byte and the session survives.
 
 **`dry_run` defaults to True.** Every path but the keystroke runs and the row settles
 `refused: dry run`. Deliberate, because the boundary predicate is a heuristic over a REPL this
@@ -1663,7 +1663,7 @@ library does not control and the cost of being wrong is an instruction a live ag
 - *Two independent records of one event.* The target runs a reader that appends what it reads
   to its own transcript — a file written by the target's process, not by the sender — and the
   ledger row is read back from disk by row id. Both carry the same text; the row also carries
-  the seat id and the true sender pid.
+  the session id and the true sender pid.
 - *Mid-turn delivery lands after the turn.* The target emits once a second for six seconds,
   then records `turn-ended`, then reads. The send is initiated mid-turn (asserted: the
   predicate reads `False`, foreground `[bash,sleep]`). It waited **6.7 s**, and the target's own
@@ -1674,7 +1674,7 @@ library does not control and the cost of being wrong is an instruction a live ag
 - *Refusals, red then green.* An unresolvable target is refused naming that reason. Then the
   dangerous case: a session that **exists** but sits outside every managed root. A raw
   `send-keys` **does** reach it (RED — the danger is real, proven on a session the suite
-  created), and `send_text` refuses the same seat (GREEN), with nothing arriving.
+  created), and `send_text` refuses the same session (GREEN), with nothing arriving.
 
 **The image half.** Bytes are copied to `<git-common-dir>/iahp-server/outbox/send-<ts>-<rand><ext>`
 and the **path** is delivered, never the bytes — asserted from the target's transcript. **Not

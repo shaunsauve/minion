@@ -12,7 +12,7 @@ THE SECRET NEVER CROSSES INTO AN HTTP RESPONSE. Every read in this module (`list
 `detail`) returns through `_public()`, which drops `secret` and `browser_profile` before the
 caller ever sees the dict — there is exactly one place a leak could start, and exactly one
 place to check it. The one function that returns the full row, `resolve_for_use()`, is an
-in-process call for whatever actually sets up a seat's browser session (E15.18's schedule
+in-process call for whatever actually sets up a session's browser session (E15.18's schedule
 fire is the intended caller) and is deliberately NOT wired to any route — serializing its
 return value over HTTP is the bug this module exists to make impossible by construction,
 not by discipline.
@@ -136,7 +136,7 @@ def replace(runtime_dir, connector_id: str, secret: str,
 
 
 def resolve_for_use(runtime_dir, connector_id: str, used_by: Optional[str] = None) -> Dict:
-    """The full row — secret included — for whatever sets up a seat's browser session.
+    """The full row — secret included — for whatever sets up a session's browser session.
     In-process only: there is no route that calls this and returns its result, because a
     caller that did would be handing the secret back over HTTP, which is exactly what
     DESIGN.md's "a prompt does not carry the password" forbids. Records `used_by` (a
