@@ -906,10 +906,24 @@ export function renderScheduleBody(state: ConsoleState, body: HTMLElement): void
     state.scheduleDraft = { ...state.scheduleDraft, tmux: v }
     state.changed()
   }))
-  form.appendChild(textInput('time', state.scheduleDraft.time, 'time', (v) => {
-    state.scheduleDraft = { ...state.scheduleDraft, time: v }
-    state.changed()
-  }))
+  // THE PLACEHOLDER NAMED THE FIELD AND NOTHING ELSE. `time` is a placeholder instant: the
+  // field was a field nothing read (T-SWEEP-3), a `*/1 * * * *` schedule sat across three
+  // wall-clock minutes and added no ledger row, and the expression was shown under a neutral
+  // word. It is now the five-field cron subset `_shared/server_cron.SUPPORTED` names, and an
+  // expression outside it is REFUSED at save with that same subset in the message — so the
+  // field states the order rather than leaving the operator to guess it and read a 400 to learn
+  // it. Spelled the way `server_cron._FIELDS` and its refusals spell it to the reader, which is
+  // crontab(5)'s spelling.
+  //
+  // THE LABEL IS PASSED EXPLICITLY, because it used to default to the placeholder and F11 is the
+  // defect that made it default there: an empty field reading its own name twice, and a filled
+  // one anonymous. Leaving the label to follow the new placeholder would put a fifty-character
+  // cron grammar beside every box instead of the field's name.
+  form.appendChild(textInput('time', state.scheduleDraft.time,
+    'cron: minute hour day-of-month month day-of-week', (v) => {
+      state.scheduleDraft = { ...state.scheduleDraft, time: v }
+      state.changed()
+    }, 'time'))
   form.appendChild(selectInput('kind', state.scheduleDraft.kind,
     [{ value: 'prompt', label: 'prompt' }, { value: 'keys', label: 'keys' }], (v) => {
       state.scheduleDraft = { ...state.scheduleDraft, kind: v as 'prompt' | 'keys' }
