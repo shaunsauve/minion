@@ -558,10 +558,10 @@ export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
     nonPlatform.length === 0 ? '0' : nonPlatform.map(([k, v]) => `${k} ${v}`).join(', ')))
   // THE FIRES TWINS OF THE TWO LINES ABOVE, in the same shape for the same reason. `server_usage
   // .platform_rows()` sends all three of these (T-SWEEP-4) and the panel drew none of them: a page
-  // whose fires all went into a plain shell read as four per-platform zeros, a zero total implied
-  // by their sum, and a real fire sitting in the ledger — the same "nothing happened" answer the
-  // sweep found on the screen while the ledger said otherwise. The total first, because it is the
-  // number that says whether the column above is a count of zero or a count of nothing.
+  // whose fires all went into a plain shell read as four per-platform zeros with no total
+  // anywhere to say otherwise — the same "nothing happened" answer the sweep found on the screen
+  // while the ledger held a real fire. The total goes first, because it is the number that says
+  // whether the column above counts zero or counts nothing.
   reads.appendChild(field('scheduled fires', String(usage.scheduled_fires)))
   const firesNonPlatform = Object.entries(usage.fires_into_a_non_platform)
   reads.appendChild(field('fires into a non-platform',
