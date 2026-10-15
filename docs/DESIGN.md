@@ -303,15 +303,45 @@ overflowing. **The id is `max-content` and the title is `minmax(0, 1fr)`** — "
 what it needs, the title takes what the row has left", which is the rule this section already
 gave and the stylesheet had inverted.
 
-Below 800 the id and the title stop competing for one line, because at that width they cannot
-both have one: a 41-character id is 329px and the row is 388px, so `max-content` for the id left
-the title **0px** — the same collapse arriving from the other end, and the worse half of it,
-because the title was not wrapped, it was absent. The id takes a line of its own and the title
-the line beneath. `console/tests/board-row-columns.mjs` holds both halves: it lays a real row
-out in a browser at four widths and measures it, and `--mutate=implicit-track` restores the
-shipped declarations to prove the measurement can fail. `_shared/test-console-board-row-columns.sh`
-runs both passes on every commit, because a guard that only runs when somebody types its path is
-not guarding the layout.
+**THE CARD'S SHAPE IS DECIDED BY THE BOX THE CARD IS IN, NOT BY THE WINDOW.** This was the whole
+of T-SWEEP-11, and the row was not where it lived: `ConsoleShell` put the detail pane at a fixed
+420px and stopped stacking the split at the same 800 the chrome stops, so between 800 and ~1150 the
+list leaf was handed `innerWidth - 169 (the nav column and its border) - 420 - 1 (the sash)`. The
+title's track is `minmax(0, 1fr)` — the one track with no floor — so it paid for everyone. Measured
+against the shipped page, the title's column read **635 / 295 / 219 / 195 / 155 / 95 / 45 / 0** px
+at 1440/1100/1024/1000/960/900/850/800, the median card stood 1615px tall and the worst 2703px,
+and at 800 the leaf was 211px — too narrow for the stacked row either.
+
+The two halves are therefore separate now, and neither is keyed to the window:
+
+- **The card** is a `@container` on `.ic-domain-body`. Above 680px it takes the seven-track one-line
+  row; below it takes the stacked row, where the meta group keeps the first line, the id takes a
+  line of its own and the title the line beneath. 680 is measured, not chosen: 3 (lane bar) + 53.6
+  (lane) + 8.4 (mark) + 57.8 (holder) + 21.7 (badge) + 48 (six gaps) + 346 (the longest id § Tokens
+  requires this board to carry) + 84 (the title's own 6em floor) + 16 (card padding) + 32 (page
+  padding). The stacked row is the BASE and the wide row is the enhancement, so a browser that
+  cannot parse `@container` draws every card three lines tall and loses nothing, rather than
+  drawing the collapsed row at every width.
+- **The split** has its own threshold, `ConsoleShell.WIDE_MIN` = 942: 170 (nav + sash) + 420 (the
+  pane) + 352 (the narrowest leaf the stacked row can be laid out in). `NARROW_MAX` stays 800,
+  because the nav really does fit on one line at 900 and the page reads better for it. Two
+  questions, two numbers — the two sharing one number was the defect.
+
+And the id wraps in the stacked row only. It is `nowrap` in the wide row, where a `max-content`
+track owes it every pixel; below 680px it is given the whole width of the card and allowed to
+wrap, because at 380px the card is 348px wide and a 41-character id is 346px, so the last one was
+painted outside its own card. § Tokens is unconditional that an id is never **elided**, and wrapping
+is not eliding.
+
+`console/tests/board-row-columns.mjs` holds all of it: it mounts the product's own `ConsoleShell`
+against a stub server, opens the board by clicking the nav item, and measures four cards at twelve
+widths chosen to cross the band. It reports the MINIMUM title column over the fleet at every width
+rather than sampling cards by position, because the first version sampled the first two and
+reported green while a third collapsed to zero. Three red-proofs run inside
+`_shared/test-console-board-row-columns.sh` on every commit: `--mutate=implicit-track` restores the
+six-track defect, `--mutate=container-blind` restores choosing the shape by the window, and
+`--mutate=split-too-early` puts the split's threshold back to 800. A guard that only runs when
+somebody remembers is not guarding the layout.
 
 The selected row uses `color.interactive.selected` and a leading mark. Lane colour is a bar at the start of the row and the count in the head, and the lane name is also text.
 

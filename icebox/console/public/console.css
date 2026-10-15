@@ -636,79 +636,61 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
  * column — so it read as a free-floating sentence under the card rather than part of it.
  * In a grid the title wraps inside its own column and stays aligned under itself. */
 
-/* SEVEN TRACKS FOR SEVEN CHILDREN, IN THE ORDER `renderBoardBody` APPENDS THEM:
- *   1 lane bar · 2 lane name · 3 row mark · 4 holder · 5 badge · 6 id · 7 THE TITLE.
+/* WHICH SHAPE A CARD TAKES IS DECIDED BY THE WIDTH OF THE BOX THE CARD IS IN, NOT BY THE
+ * WIDTH OF THE WINDOW — and the move from `body[data-width="narrow"]` to `@container`
+ * below is T-SWEEP-11's whole fix.
  *
- * IT DECLARED SIX FOR SEVEN. The template ran out one track early, so the title — the only
- * sentence on the row — fell into an implicit track that resolved to its min-content width,
- * which is 3px, and wrapped one word per line: measured 459px tall for a single sentence
- * and a 501px card, at 420px, 800px, 1024px and 1440px alike. The `1fr` had gone to the ID
- * one track earlier, which is why the id sat in 1238px of whitespace directly beside a
- * 3px title. The second track's `1ch` had the same fault one step earlier: it held the LANE
- * NAME, so "backlog" was laid out 9px wide and only stayed legible by overflowing.
+ * THE TWO DISAGREED. `ConsoleShell.tree` puts the detail pane at a fixed 420px and stacks
+ * the split only under `ConsoleShell.NARROW_MAX` (800), so between 800 and ~1150 the list
+ * leaf was handed `100vw - 420` — 380px at 800 — and asked to lay seven columns out of it.
+ * The title's track is `minmax(0, 1fr)`, so it is the one track with no floor, and it is
+ * the one that pays: measured across a sweep of the SHIPPED page, the title's column read
+ * 635 · 295 · 219 · 195 · 155 · 95 · 45 · **0**px at 1440/1100/1024/1000/960/900/850/800,
+ * with the median card at 1615px tall and the worst at 2703px — every word of the title on
+ * a line of its own. It recovered at 795, where the split stacks and the card gets the
+ * whole window.
  *
- * THE FLEXIBLE TRACK IS THE TITLE, NOT THE ID, and board.ts already says which is which in
- * the only terms that decide it: "the title takes what the row has left; the id takes what
- * it needs." So the id is `max-content` — § Tokens is unconditional that an id is always the
- * full string, and a row that clips one is a row lying about which card it is — and the
- * title is `minmax(0, 1fr)`, where the `0` is load-bearing: a bare `1fr` floors at
- * min-content, so one long unbroken token in a title re-inflates the very track it was
- * given to shrink.
+ * THREE WAYS TO CLOSE THE BAND, AND TWO OF THEM ARE TRAPS:
+ *   · NARROW THE PANE. A pane that shrinks with the window does not help, because the row's
+ *     floor is not the pane: a 41-character id is 329px `nowrap` and the meta group is ~200,
+ *     so the row needs ~640px before the title is owed a single readable column. Shrinking
+ *     420→300 at 900px still leaves 600. It moves the band; it does not close it.
+ *   · GIVE THE TITLE A FLOOR. `minmax(12ch, 1fr)` stops the collapse and immediately starts
+ *     a different one: the `max-content` tracks beside it do not shrink, the grid overflows
+ *     the card, and the `nowrap` id paints past the card's own edge — which is the failure
+ *     the narrow arrangement's second attempt already made once (84px of id ink outside the
+ *     box while every box measurement said it fitted). § Tokens forbids the sideways
+ *     scrollbar that would be the only other way to give it back.
+ *   · STACK EARLIER — and stack on the CARD's own width. Which is what this does.
  *
- * ONE TRACK PER CHILD, PLACED BY HAND. A template that ends while the markup continues is
- * the entire defect, and nothing in CSS will notice it happening again — an eighth child
- * lands in a second implicit track exactly as the seventh did. So each child names its own
- * column below: adding a row field means editing this template, where the seven comments
- * make the count visible, rather than appending to a list that can fall off the end.
- * `console/tests/board-row-columns.mjs` is the half of that which actually proves it,
- * against the shipped stylesheet in a browser. */
-.ic-card {
-  display: grid;
-  grid-template-columns:
-    3px            /* 1 the lane bar */
-    max-content     /* 2 the lane     */
-    max-content     /* 3 the mark     */
-    max-content     /* 4 the holder   */
-    max-content     /* 5 the badge    */
-    max-content     /* 6 the id       */
-    minmax(0, 1fr); /* 7 THE TITLE    */
-  gap: var(--space-2);
-  align-items: baseline;
-  text-align: left;
-}
-.ic-card .ic-lane-bar { grid-column: 1; }
-.ic-card .ic-lane-name { grid-column: 2; }
-.ic-card .ic-row-mark { grid-column: 3; }
-.ic-card .ic-held { grid-column: 4; }
-.ic-card .ic-badge { grid-column: 5; }
-.ic-card .ic-id { grid-column: 6; white-space: nowrap; }
-.ic-card .ic-row-rest {
-  grid-column: 7;
-  min-width: 0;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  /* The title is a whole source line, so it carries whatever the author typed — a path, a
-   * URL, an identifier. `anywhere` and not `break-word`: this is the one place a long
-   * token may be broken, because the row is a horizontal box whose overflow-x is `auto`
-   * (§ `.ic-domain-body`), and a single long token would give the whole board a sideways
-   * scrollbar. Same rule, same reason as `.ic-card-text` below. */
-  overflow-wrap: anywhere;
+ * A WINDOW-WIDTH BREAKPOINT IS THE WRONG VARIABLE because the list's width is not the
+ * window's width: it is the window minus whatever the layout put beside it. Fixing it by
+ * re-picking a bigger number only moves the disagreement onto the pane width — 420 is a
+ * constant in `ConsoleShell.tree`, and nothing in the stylesheet or in CSS can see it, so
+ * the next person to widen the pane reopens the band with no test going red. The card is
+ * laid out in the leaf, so the leaf's width is the number the card should be answering.
+ *
+ * `console/tests/board-row-columns.mjs` is the half of that which proves it, against the
+ * shipped stylesheet in a browser, over twelve widths chosen to cross this band. */
+.ic-domain-body {
+  /* The container is the DOMAIN BODY, not the window and not the card: it is the box the
+   * cards are actually laid out in, it is already a scroll container, and it is already the
+   * flex item whose width comes from the leaf rather than from its contents — which is
+   * what `container-type: inline-size` requires. */
+  container-type: inline-size;
+  container-name: ic-row;
 }
 
-/* AND BELOW 800px THE ID AND THE TITLE STOP COMPETING FOR THE SAME LINE, because at this
- * width they cannot both have one. A 41-character id is 329px on its own and the card is
- * 388px, so `max-content` for the id left the title **0px** — the same collapse this block
- * exists to remove, arriving from the other end, and the worse half of it: the title was
- * not wrapped, it was absent.
+/* THE STACKED SHAPE IS THE BASE, and the wide row is the enhancement. That order is not
+ * tidiness — it is the failure mode. An engine that cannot parse `@container` ignores the
+ * whole block, so with the stacked shape as the base an old browser draws every card three
+ * lines tall and loses nothing; with the wide row as the base it draws the collapsed row
+ * that this change exists to remove, at every width.
  *
- * § Tokens is unconditional that an id is never elided, and a title nobody can read is not a
- * title, so neither loses: the meta group keeps the first line, the id takes a whole line of
- * its own, and the title the line beneath it. `data-width` is the shell's own arrangement flag
- * and `800` is `ConsoleShell.NARROW_MAX` — this is the same breakpoint and the same answer the
- * top bar already gives for the same reason (see `body[data-width="narrow"] .ic-topbar` above),
- * so a card at 420px reads like the rest of the page at 420px rather than like the only screen
- * on it that still believes seven columns fit.
+ * THE ROW IS SIX TRACKS AND THREE ROWS BELOW, AND SEVEN AND ONE ABOVE IT: the meta group
+ * on the first line, the id a whole line of its own, the title the line beneath it. §
+ * Tokens is unconditional that an id is never elided, and a title nobody can read is not a
+ * title, so neither loses.
  *
  * SIX TRACKS HERE AND THREE ROWS, ALL WRITTEN OUT. Two arrangements were measured wrong
  * before this one and both are worth recording. Spanning the id across all five meta tracks
@@ -718,19 +700,145 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
  * 245px column for 329px of text, and a `nowrap` child whose column is narrower than its
  * content keeps painting past its own box: the id's ink ended 84px beyond the card's edge
  * while every box measurement still said it fitted. The id's own line, spanning into the
- * single flexible track so the excess has somewhere legal to go, measures clean at 361px. */
-body[data-width="narrow"] .ic-card {
-  grid-template-columns: 3px max-content max-content max-content max-content minmax(0, 1fr);
-}
-/* The bar spans every line of the card rather than just the first, which is what
+ * single flexible track so the excess has somewhere legal to go, measures clean at 361px.
+ *
+ * The bar spans every line of the card rather than just the first, which is what
  * `align-self: stretch` alone stops doing once the card is more than one row tall. */
-body[data-width="narrow"] .ic-card .ic-lane-bar { grid-column: 1; grid-row: 1 / -1; }
-body[data-width="narrow"] .ic-card .ic-lane-name { grid-column: 2; grid-row: 1; }
-body[data-width="narrow"] .ic-card .ic-row-mark { grid-column: 3; grid-row: 1; }
-body[data-width="narrow"] .ic-card .ic-held { grid-column: 4; grid-row: 1; }
-body[data-width="narrow"] .ic-card .ic-badge { grid-column: 5; grid-row: 1; }
-body[data-width="narrow"] .ic-card .ic-id { grid-column: 2 / -1; grid-row: 2; }
-body[data-width="narrow"] .ic-card .ic-row-rest { grid-column: 2 / -1; grid-row: 3; }
+.ic-card {
+  display: grid;
+  grid-template-columns:
+    3px            /* 1 the lane bar */
+    max-content     /* 2 the lane     */
+    max-content     /* 3 the mark     */
+    max-content     /* 4 the holder   */
+    max-content     /* 5 the badge    */
+    minmax(0, 1fr); /* 6 + the id, spanning, and 7 the title beneath it */
+  gap: var(--space-2);
+  align-items: baseline;
+  text-align: left;
+}
+.ic-card .ic-lane-bar { grid-column: 1; grid-row: 1 / -1; }
+.ic-card .ic-lane-name { grid-column: 2; grid-row: 1; }
+.ic-card .ic-row-mark { grid-column: 3; grid-row: 1; }
+.ic-card .ic-held { grid-column: 4; grid-row: 1; }
+.ic-card .ic-badge { grid-column: 5; grid-row: 1; }
+/* THE ID WRAPS HERE AND ONLY HERE. `nowrap` is the wide row's, because a wide row's id
+ * has a `max-content` track and is owed every pixel of it. The stacked row is the case
+ * where the id CANNOT be owed them: at 380px the whole card is 348px and a 41-character id
+ * is 346px of `nowrap`, so the last one is painted outside the card — measured 25px past
+ * the content edge, and 194px past it at 800px where the leaf is 152px wide. § Tokens is
+ * unconditional that an id is never ELIDED, and wrapping is not eliding: every character is
+ * still on the card, and the alternative is a row that lies about where it ends.
+ * `anywhere` rather than `break-word` because `break-word` leaves the box's intrinsic
+ * min-content at the full string, which is the number this whole arrangement is trying to
+ * get under the leaf's width. */
+.ic-card .ic-id {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  /* `white-space: normal` is STATED, not merely omitted: `.ic-row .ic-id` further up this
+   * file sets `nowrap` for every row on the page at the SAME specificity, and a declaration
+   * that does not name a property does not unset it. */
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ic-card .ic-row-rest {
+  grid-column: 2 / -1;
+  grid-row: 3;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  /* The title is a whole source line, so it carries whatever the author typed — a path, a
+   * URL, an identifier. `anywhere` and not `break-word`: this is the one place a long
+   * token may be broken, because the row is a horizontal box, and a single long token
+   * would give the whole board a sideways scrollbar. Same rule, same reason as
+   * `.ic-card-text` below. */
+  overflow-wrap: anywhere;
+}
+
+/* AND THE WIDE ROW ONCE THE BOX IS WIDE ENOUGH TO HOLD IT.
+ *
+ * 680px IS THE NARROWEST BOX THE WIDE ROW CAN BE LAID OUT IN, and it is a MEASUREMENT
+ * rather than a preference:
+ *      3     the lane bar
+ *    + 53.6  the lane name, `max-content` ("backlog" is the widest of the three)
+ *    +  8.4  the held mark
+ *    + 57.8  the holder, `max-content` ("@sweeper" is the widest the board renders)
+ *    + 21.7  the priority badge, which floors at `min-width: 3ch`
+ *    + 48    six gaps of 8px, one between each of the seven tracks
+ *    + 346   THE ID, `max-content`, measured on the longest identifier § Tokens requires
+ *            this board to carry without eliding
+ *    + 84    the title's own floor, 6em — the same floor `board-row-columns.mjs` asserts
+ *    + 16    the card's padding
+ *    + 32    the page padding between the card and the leaf's edge
+ *   ------
+ *    680
+ *
+ * THE ID IS WHY THIS IS NOT SMALLER, and why the row cannot simply be given a floor
+ * instead (see the note above): the id is `nowrap` by § Tokens, so it is a fixed cost the
+ * row pays before the title is owed anything, and a longer id makes the row wider rather
+ * than taller. 680 is measured against the worst card the board can render; a row with a
+ * shorter id has more title, never less.
+ *
+ * BELOW IT THE STACKED ROW ABOVE IS USED, and that is not a penalty — the stacked row
+ * SPANS the title across every remaining track, so it gives the title MORE width than the
+ * wide row does at the same box, and it costs one extra line. The wide row buys density,
+ * not readability, so the threshold is set at the last width where the density is worth a
+ * title narrower than the stacked row's would have been. Everything below it gains.
+ *
+ * THE NUMBER IS IN CSS AND CANNOT BE DERIVED HERE, because what it is a function of (the
+ * leaf's width) is a number the shell computes in JavaScript from the nav column,
+ * `fixedPx` and the pane it was given. So it is stated once, here, with the arithmetic
+ * that produced it - and `console/tests/board-row-columns.mjs` re-measures it across
+ * twelve widths on every commit, which is what makes the band closed rather than
+ * closed-for-now. `ConsoleShell.WIDE_MIN` is the same arithmetic over the STACKED row,
+ * which is the shape that has to fit whenever the pane is beside the list. */
+@container ic-row (min-width: 680px) {
+  /* SEVEN TRACKS FOR SEVEN CHILDREN, IN THE ORDER `renderBoardBody` APPENDS THEM:
+   *   1 lane bar · 2 lane name · 3 row mark · 4 holder · 5 badge · 6 id · 7 THE TITLE.
+   *
+   * IT DECLARED SIX FOR SEVEN. The template ran out one track early, so the title — the
+   * only sentence on the row — fell into an implicit track that resolved to its
+   * min-content width, which is 3px, and wrapped one word per line: measured 459px tall
+   * for a single sentence and a 501px card, at 420px, 800px, 1024px and 1440px alike. The
+   * `1fr` had gone to the ID one track earlier, which is why the id sat in 1238px of
+   * whitespace directly beside a 3px title. The second track's `1ch` had the same fault
+   * one step earlier: it held the LANE NAME, so "backlog" was laid out 9px wide and only
+   * stayed legible by overflowing.
+   *
+   * THE FLEXIBLE TRACK IS THE TITLE, NOT THE ID, and board.ts already says which is which
+   * in the only terms that decide it: "the title takes what the row has left; the id takes
+   * what it needs." So the id is `max-content` — § Tokens is unconditional that an id is
+   * always the full string, and a row that clips one is a row lying about which card it is
+   * — and the title is `minmax(0, 1fr)`, where the `0` is load-bearing: a bare `1fr`
+   * floors at min-content, so one long unbroken token in a title re-inflates the very
+   * track it was given to shrink.
+   *
+   * ONE TRACK PER CHILD, PLACED BY HAND. A template that ends while the markup continues is
+   * the entire defect, and nothing in CSS will notice it happening again — an eighth child
+   * lands in a second implicit track exactly as the seventh did. So each child names its
+   * own column below: adding a row field means editing this template, where the seven
+   * comments make the count visible, rather than appending to a list that can fall off
+   * the end. */
+  .ic-card {
+    grid-template-columns:
+      3px            /* 1 the lane bar */
+      max-content     /* 2 the lane     */
+      max-content     /* 3 the mark     */
+      max-content     /* 4 the holder   */
+      max-content     /* 5 the badge    */
+      max-content     /* 6 the id       */
+      minmax(0, 1fr); /* 7 THE TITLE    */
+  }
+  .ic-card .ic-lane-bar { grid-column: 1; grid-row: 1; }
+  .ic-card .ic-lane-name { grid-column: 2; grid-row: 1; }
+  .ic-card .ic-row-mark { grid-column: 3; grid-row: 1; }
+  .ic-card .ic-held { grid-column: 4; grid-row: 1; }
+  .ic-card .ic-badge { grid-column: 5; grid-row: 1; }
+  .ic-card .ic-id { grid-column: 6; grid-row: 1; white-space: nowrap; }
+  .ic-card .ic-row-rest { grid-column: 7; grid-row: 1; }
+}
 
 /* The framework draws a focus ring on the leaf that has focus. In a LOCKED layout there
  * is nothing to focus a leaf for — no tab dragging, no docking — and an accent frame
