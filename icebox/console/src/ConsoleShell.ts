@@ -143,8 +143,8 @@ export class ConsoleShell {
   /** The health readout's own nodes, so the liveness poll can WRITE into them instead of
    *  rebuilding the bar. `null` until the first render. See `paintHealth`. */
   private healthNodes:
-    | { state: 'live'; root: HTMLElement; pid: HTMLElement; uptime: HTMLElement; partsCount: HTMLElement; list: HTMLElement }
-    | { state: 'down'; root: HTMLElement; why: HTMLElement }
+    | { state: 'live'; pid: HTMLElement; uptime: HTMLElement; partsCount: HTMLElement; list: HTMLElement }
+    | { state: 'down'; why: HTMLElement }
     | null = null
 
   async start(): Promise<void> {
@@ -397,7 +397,7 @@ export class ConsoleShell {
       const why = document.createElement('span')
       why.textContent = this.state.healthRefusal?.detail ?? 'health has not answered'
       el.appendChild(why)
-      this.healthNodes = { state: 'down', root: el, why }
+      this.healthNodes = { state: 'down', why }
       return el
     }
     const pid = this.field('pid', String(h.pid))
@@ -406,7 +406,6 @@ export class ConsoleShell {
     el.append(pid.wrap, uptime.wrap, disclosure.wrap)
     this.healthNodes = {
       state: 'live',
-      root: el,
       pid: pid.value,
       uptime: uptime.value,
       partsCount: disclosure.toggle,
