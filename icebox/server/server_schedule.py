@@ -130,6 +130,9 @@ def save(project: str, schedule_id: Optional[str], tmux: str, time_str: str, pay
     # presented under a neutral label, so an expression this server would silently never
     # act on looked exactly like one it would. A 400 naming the supported subset is the
     # whole honesty fix — there is then no stored-but-inert field for a page to display.
+    # `parse()` carries the second gate too (T-SWEEP-16): an expression whose date cannot
+    # occur is refused there too, so `0 0 30 2 *` is a 400 rather than a row that reads
+    # `last_result: never` for the life of the project.
     try:
         server_cron.parse(time_str)
     except server_cron.CronError as exc:

@@ -84,10 +84,15 @@ CASES = [
     ("*/5 * * * *", True),
     ("0 9 * * 1-5", True),
     ("0,30 0 1 1 *", True),
-    ("2026-10-08T12:00:00Z", False),   # an ISO instant is a moment, not an interval
+    ("0 0 29 2 *", True),              # a leap day CAN occur — see the probe_cron table
+    ("0 0 31 * *", True),              # …and a 31st is fine in the months that have one
+    ("2026-10-08T12:00:00Z", False),    # an ISO instant is a moment, not an interval
     ("0 0 1 1 * 2026", False),         # six fields is not the supported five
     ("*/0 * * * *", False),            # a zero step
     ("70 * * * *", False),             # minute 70
+    ("0 0 30 2 *", False),             # T-SWEEP-16: a day-of-month the month never has
+    ("0 0 31 2 *", False),
+    ("0 0 31 4 *", False),
     ("every morning", False),
     ("", False),
 ]
@@ -172,6 +177,38 @@ for expr in ("*/5 * * * *", "5-59/2 * * * *", "0-59/2 * * * *"):
         C.parse(expr)
     except C.CronError as exc:
         print("REFUSED:" + expr)
+# T-SWEEP-16: A DATE THAT CANNOT OCCUR IS REFUSED, and the refusal NAMES IT. Field ranges
+# are not the only way an expression can be unrunnable — `30` is a legal day-of-month and
+# February has no 30th — so a schedule whose date never occurs was accepted, stored, and
+# sat at last_result: never forever. The reason is emitted on its own line below the
+# expression, because "the message names the month" is the claim worth making: a bare
+# "invalid" would be a refusal whose cause the operator cannot act on.
+for expr in ("0 0 30 2 *", "0 0 31 2 *", "0 0 31 4 *", "0 0 30-31 2 *"):
+    try:
+        C.parse(expr)
+        print("REACHABLE:" + expr)
+    except C.CronError as exc:
+        print("WHY:" + expr)
+        print("SAYS:" + str(exc))
+# …and the near-misses that CAN fire, which a blanket "day-of-month must be <= 28" rule
+# would refuse. crontab(5)'s day-of-month/day-of-week OR is what makes several of them
+# reachable, so this half is the control for the refusal above, not an extra case.
+import calendar
+for expr in ("0 0 31 * *", "0 0 29 2 *", "0 0 29-31 2 *", "0 0 30,31 4 *",
+            "0 0 31 2 3", "0 0 31 2,4 5", "0 0 */2 2 *", "0 0 30-31 2,4 *"):
+    try:
+        c = C.parse(expr)
+        # …and a reachable expression really does match SOMEWHERE across nine years, which
+        # is the property the refusal above is standing in for. Nine covers a leap year,
+        # which is the only thing that makes `0 0 29 2 *` reachable at all.
+        hit = any(c.matches(datetime.datetime(y, m, d, 0, 0))
+                  for y in range(2024, 2033)
+                  for m in range(1, 13)
+                  for d in range(1, calendar.monthrange(y, m)[1] + 1))
+        if not hit:
+            print("NEVER_MATCHES:" + expr)
+    except C.CronError as exc:
+        print("REFUSED:" + expr)
 PY
 
 # ---- probe: one scheduler pass at a supplied minute ------------------------------
@@ -239,7 +276,7 @@ while IFS= read -r row; do
   fi
 done <<<"$(grep '^CASE:' <<<"$saved")"
 is "nothing refused was written to schedule.json" \
-  "['* * * * *', '*/5 * * * *', '0 9 * * 1-5', '0,30 0 1 1 *']" \
+  "['* * * * *', '*/5 * * * *', '0 0 29 2 *', '0 0 31 * *', '0 9 * * 1-5', '0,30 0 1 1 *']" \
   "$(sed -n 's/^STORED://p' <<<"$saved")"
 # The refusal has to NAME what it does honour, or it is a bare "no".
 msg="$(sed -n 's/^MSG://p' <<<"$saved" | head -1)"
@@ -256,7 +293,24 @@ is "…and no supported step form was refused along with them" "" \
   "$(sed -n 's/^REFUSED://p' <<<"$matched")"
 
 echo
-echo "3. a due schedule FIRES on its own time — real project, real tmux, real ledger"
+echo "3. a date that cannot occur is refused by name — and a date that CAN is not"
+is "no impossible date was accepted as a runnable schedule" "" \
+  "$(sed -n 's/^REACHABLE://p' <<<"$matched")"
+is "…and every near-miss that can fire still parses" "" \
+  "$(sed -n 's/^REFUSED://p' <<<"$matched")$(sed -n 's/^NEVER_MATCHES://p' <<<"$matched")"
+# The refusal must NAME the date it is refusing, or it is a "no" the operator cannot act
+# on. One lookup per expression, so each message is matched against its own expression
+# rather than against the blob — a message that named the wrong month would otherwise pass.
+says_for(){ awk -v e="WHY:$1" '$0==e{getline; sub(/^SAYS:/, ""); print; exit}' <<<"$matched"; }
+has "a February-30 refusal says February has no 30th" "February" "$(says_for '0 0 30 2 *')"
+has "…and names the 30th" "30th" "$(says_for '0 0 30 2 *')"
+has "a February-31 refusal says February has no 31st" "February" "$(says_for '0 0 31 2 *')"
+has "…and names the 31st" "31st" "$(says_for '0 0 31 2 *')"
+has "an April-31 refusal says APRIL has no 31st, not February" "April" "$(says_for '0 0 31 4 *')"
+has "…and it says the expression can never fire" "can never fire" "$(says_for '0 0 31 4 *')"
+
+echo
+echo "4. a due schedule FIRES on its own time — real project, real tmux, real ledger"
 SEAT="$PREFIX-seat"
 tmux new-session -d -s "$SEAT" -c "$PROJECT" "bash $TMP/reader.sh $TRANSCRIPT" 2>/dev/null
 sleep 2   # let window_activity go stale so the boundary is genuinely reached
@@ -320,7 +374,7 @@ print("STARTED:%s" % [t.name for t in threading.enumerate() if t.name == "schedu
 print("DAEMON:%s" % [t.daemon for t in threading.enumerate() if t.name == "schedule"])
 PY
 
-echo "4. the interval: once per matching minute, and never when it is not due"
+echo "5. the interval: once per matching minute, and never when it is not due"
 state_of(){ HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$PROJECT" "$SEAT" 2>&1 \
              | sed -n "s/^$1://p"; }
 t2="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" 0 2>&1)"
@@ -343,7 +397,7 @@ is "the not-due schedule is still stored - an interval, not a one-shot" "1" \
   "$(state_of NEVER_DUE_STORED)"
 
 echo
-echo "5. the background pass is wired: it finds the projects and runs as a daemon thread"
+echo "6. the background pass is wired: it finds the projects and runs as a daemon thread"
 mkdir -p "$TMP/outside"
 git init -q -b main "$TMP/outside" >/dev/null 2>&1
 HERE="$HERE" "$PY" -c "
@@ -364,7 +418,7 @@ is "…and it is a daemon, so it can never hold the process open" "DAEMON:[True]
   "$(grep '^DAEMON:' <<<"$thread")"
 
 echo
-echo "6. the user own real tmux sessions are untouched"
+echo "7. the user own real tmux sessions are untouched"
 SNAP_AFTER="$TMP/real.after"
 real_sessions > "$SNAP_AFTER"
 if diff -q "$SNAP_BEFORE" "$SNAP_AFTER" >/dev/null 2>&1; then
