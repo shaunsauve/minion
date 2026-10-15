@@ -140,6 +140,13 @@ export class ConsoleShell {
    *  thing being fixed. */
   private static readonly HEALTH_INTERVAL_MS = 10_000
 
+  /** The health readout's own nodes, so the liveness poll can WRITE into them instead of
+   *  rebuilding the bar. `null` until the first render. See `paintHealth`. */
+  private healthNodes:
+    | { state: 'live'; root: HTMLElement; pid: HTMLElement; uptime: HTMLElement; partsCount: HTMLElement; list: HTMLElement }
+    | { state: 'down'; root: HTMLElement; why: HTMLElement }
+    | null = null
+
   async start(): Promise<void> {
     this.applyArrangement()
     this.renderChrome()
@@ -148,12 +155,45 @@ export class ConsoleShell {
       // QUIETLY: this read is the shell's, not the person's. A request clears the status line
       // (§ Shell), so polling through the ordinary path gave every server sentence a life of at
       // most ten seconds and wiped some of them within one.
-      void this.state.loadHealth(true).then(() => this.renderTopbar())
+      void this.state.loadHealth(true).then(() => this.paintHealth())
     }, ConsoleShell.HEALTH_INTERVAL_MS)
     await this.state.loadConfig()
     await this.state.loadProjects()
     await this.state.openDomain(this.state.domainId)
     this.applyArrangement()
+  }
+
+  /** THE LIVENESS POLL'S WRITE. The numbers change; the bar does not have to.
+   *
+   *  The one case it hands back to a full render is liveness flipping between `live` and
+   *  `down`, because those are two different readouts — the live one carries pid, uptime and
+   *  the disclosure, the down one carries the server's sentence — and a reader cannot be
+   *  told the server went away by clearing a field that is not there. That rebuild is rare
+   *  and it is caused by the server rather than by a timer, which is the only thing that
+   *  makes it worth a whole bar.
+   *
+   *  `partsOpen` is deliberately NOT part of that decision. The press already updates the
+   *  disclosure in place; making the open state a reason to rebuild would hand the poll back
+   *  the exact focus theft this exists to stop, ten seconds after the operator opened it. */
+  private paintHealth(): void {
+    const nodes = this.healthNodes
+    const h = this.state.health
+    const shape = h === null ? 'down' : 'live'
+    if (nodes === null || nodes.state !== shape) {
+      this.renderTopbar()
+      return
+    }
+    if (nodes.state === 'down') {
+      nodes.why.textContent = this.state.healthRefusal?.detail ?? 'health has not answered'
+      return
+    }
+    nodes.pid.textContent = String(h!.pid)
+    nodes.uptime.textContent = `${h!.uptime_s}s`
+    // The count IS the disclosure's accessible name, so it is written as a count and not as
+    // a bare number. `aria-expanded` and `aria-controls` need no attention at all here: the
+    // button they belong to is the one still on screen, and it was never replaced.
+    nodes.partsCount.textContent = `${h!.parts.length} ${h!.parts.length === 1 ? 'part' : 'parts'}`
+    nodes.list.textContent = orderParts(h!.parts).join(' ')
   }
 
   /** One preset per side of 800. Both are the same two regions; what changes is the
@@ -209,13 +249,26 @@ export class ConsoleShell {
   }
 
   /** Re-applies the tree when the open domain changes — a different domain is a
-   *  different panel in the list leaf. */
+   *  different panel in the list leaf.
+   *
+   *  THE ARRANGEMENT IS APPLIED BEFORE THE READ, NOT AFTER IT. It used to be the `.then()`
+   *  of the read, which left a measured hole: `DomainPanel.render` empties itself the
+   *  moment `state.domainId` stops naming it, so the outgoing panel was already blank and
+   *  nothing was mounted in its place until the read landed — 1040-1360ms of empty domain
+   *  area across seven trials, and about 3.0s going to Home, which reads four things in
+   *  series. The nav highlight moved immediately, which is exactly the half of the frame
+   *  that made it read as a stall rather than as a broken layout.
+   *
+   *  `ConsoleState.openDomain` sets `domainId` and flags `loadingRows` synchronously before
+   *  its first `await`, so the incoming panel can be mounted on the same tick as the click.
+   *  It then renders its own pre-read state — `reading` on the generic path and the
+   *  domain's own "not been read" sentence on the composed ones. Both are true, and
+   *  neither is an empty area. */
   private openDomain(id: string): void {
-    void this.state.openDomain(id).then(() => {
-      const want = this.arrangement()
-      this.appliedShape = `${want}:${this.hasDetail()}`
-      this.engine.applyLayout(this.tree(want))
-    })
+    void this.state.openDomain(id)
+    const want = this.arrangement()
+    this.appliedShape = `${want}:${this.hasDetail()}`
+    this.engine.applyLayout(this.tree(want))
   }
 
   private renderChrome(): void {
@@ -285,6 +338,17 @@ export class ConsoleShell {
     return wrap
   }
 
+  /** Builds the readout AND records its nodes on `this.healthNodes`, so the liveness poll
+   *  can write new numbers into the same elements instead of replacing them. The nodes are
+   *  a field rather than an argument because the one caller that matters is the poll, ten
+   *  seconds away, and threading them through `renderTopbar` would make every rebuild look
+   *  like the poll's business.
+   *
+   *  THE TWO SHAPES ARE SEPARATE CASES BECAUSE THEY ARE TWO DIFFERENT READOUTS. A live
+   *  server shows pid, uptime and the disclosure; a down one shows the server's sentence
+   *  and has no fields to clear. Encoding that as a union rather than as one bag of
+   *  possibly-absent nodes is what lets `paintHealth` decide in one comparison whether it
+   *  can write, and what stops it reaching for a field that was never built. */
   private healthReadout(): HTMLElement {
     const el = document.createElement('div')
     el.className = 'ic-health'
@@ -305,11 +369,21 @@ export class ConsoleShell {
       const why = document.createElement('span')
       why.textContent = this.state.healthRefusal?.detail ?? 'health has not answered'
       el.appendChild(why)
+      this.healthNodes = { state: 'down', root: el, why }
       return el
     }
-    el.appendChild(this.field('pid', String(h.pid)))
-    el.appendChild(this.field('uptime', `${h.uptime_s}s`))
-    el.appendChild(this.partsDisclosure(h.parts))
+    const pid = this.field('pid', String(h.pid))
+    const uptime = this.field('uptime', `${h.uptime_s}s`)
+    const disclosure = this.partsDisclosure(h.parts)
+    el.append(pid.wrap, uptime.wrap, disclosure.wrap)
+    this.healthNodes = {
+      state: 'live',
+      root: el,
+      pid: pid.value,
+      uptime: uptime.value,
+      partsCount: disclosure.toggle,
+      list: disclosure.list,
+    }
     return el
   }
 
@@ -330,8 +404,18 @@ export class ConsoleShell {
    *  button that was just pressed and drop keyboard focus onto `<body>` — the control would
    *  work with a mouse and lose its place in the tab order the moment someone used it the way
    *  the markup says to. `partsOpen` still records the answer, so the next full re-render
-   *  rebuilds it in the state it was left in. */
-  private partsDisclosure(parts: string[]): HTMLElement {
+   *  rebuilds it in the state it was left in.
+   *
+   *  THE TEN-SECOND POLL IS THE OTHER HALF OF THAT PROMISE. It used to re-render the bar on
+   *  every tick, which destroyed this button every ten seconds and dropped focus onto
+   *  `<body>` — the press was safe and the operator's own page was not. `paintHealth` now
+   *  writes into the nodes returned here, so the control the operator is standing on is the
+   *  control the poll updates. It also means the poll has to be able to RE-NAME the button,
+   *  because the count is the button's accessible name: a server restart loads a different
+   *  set of parts and the disclosure must say so rather than keep announcing the old count.
+   *
+   *  Returns its own elements rather than only the wrapper, for that reason. */
+  private partsDisclosure(parts: string[]): { wrap: HTMLElement; toggle: HTMLElement; list: HTMLElement } {
     const wrap = document.createElement('span')
     wrap.className = 'ic-health-info'
 
@@ -354,10 +438,14 @@ export class ConsoleShell {
     })
 
     wrap.append(toggle, list)
-    return wrap
+    return { wrap, toggle, list }
   }
 
-  private field(label: string, value: string): HTMLElement {
+  /** The label/value pair, with the VALUE NODE HANDED BACK so the poll can write into it.
+   *  `querySelector('.ic-health-value')` out of the wrapper would have been one line shorter
+   *  and would have needed a cast to say what is true: the caller has to have this node, not
+   *  a promise about where it might be. */
+  private field(label: string, value: string): { wrap: HTMLElement; value: HTMLElement } {
     const wrap = document.createElement('span')
     const l = document.createElement('span')
     l.textContent = `${label} `
@@ -365,7 +453,7 @@ export class ConsoleShell {
     v.className = 'ic-health-value'
     v.textContent = value
     wrap.append(l, v)
-    return wrap
+    return { wrap, value: v }
   }
 
   private rescanButton(): HTMLElement {
