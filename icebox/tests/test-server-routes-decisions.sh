@@ -107,8 +107,8 @@ assert "GET /decision-types: quarantine_adjudication declared_max_options=3" \
   "3" "$(echo "$types0" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([t for t in d['types'] if t['name']=='quarantine_adjudication'][0]['declared_max_options'])")"
 assert "GET /decision-types: quarantine_adjudication logged_max_options=0 before any decision" \
   "0" "$(echo "$types0" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([t for t in d['types'] if t['name']=='quarantine_adjudication'][0]['logged_max_options'])")"
-assert "GET /decision-types: seat_attention declared_max_options=20" \
-  "20" "$(echo "$types0" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([t for t in d['types'] if t['name']=='seat_attention'][0]['declared_max_options'])")"
+assert "GET /decision-types: session_attention declared_max_options=20" \
+  "20" "$(echo "$types0" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([t for t in d['types'] if t['name']=='session_attention'][0]['declared_max_options'])")"
 
 # =============================================================================
 # GUARD 1 (red before, green after — see report for the actual red/green transcript,
@@ -128,10 +128,10 @@ assert "POST /decisions with 'outcome' in the body: error=bad_request" \
 # with its own structured code, never a 500.
 # =============================================================================
 laya_decide_status="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/decisions" \
-  -d '{"type":"seat_attention","options":["seat-a","seat-b","seat-c"],"chosen":"seat-b","decided_by":"laya-v0"}')"
+  -d '{"type":"session_attention","options":["session-a","session-b","session-c"],"chosen":"session-b","decided_by":"laya-v0"}')"
 assert "POST /decisions with decided_by=laya: refused, not a 500" "400" "$laya_decide_status"
 laya_decide_body="$(curl -s -X POST "$BASE/decisions" \
-  -d '{"type":"seat_attention","options":["seat-a","seat-b","seat-c"],"chosen":"seat-b","decided_by":"laya-v0"}')"
+  -d '{"type":"session_attention","options":["session-a","session-b","session-c"],"chosen":"session-b","decided_by":"laya-v0"}')"
 assert "POST /decisions with decided_by=laya: error=laya_may_not_decide" \
   "laya_may_not_decide" "$(echo "$laya_decide_body" | jget '["error"]')"
 
@@ -150,7 +150,7 @@ assert "POST /decisions: outcome is None at creation (no outcome parameter exist
   "None" "$(echo "$create1" | jget '["outcome"]')"
 
 create2="$(curl -s -X POST "$BASE/decisions" \
-  -d '{"type":"seat_attention","options":["seat-a","seat-b","seat-c"],"chosen":"seat-b","decided_by":"agent:route-decisionlog"}')"
+  -d '{"type":"session_attention","options":["session-a","session-b","session-c"],"chosen":"session-b","decided_by":"agent:route-decisionlog"}')"
 ID2="$(echo "$create2" | jget '["id"]')"
 
 # =============================================================================
@@ -159,8 +159,8 @@ ID2="$(echo "$create2" | jget '["id"]')"
 list_all="$(curl -s "$BASE/decisions")"
 assert "GET /decisions: both recorded decisions present" "2" "$(echo "$list_all" | jget '["decisions"]' | "$PY" -c "import ast,sys; print(len(ast.literal_eval(sys.stdin.read())))" 2>/dev/null || echo "$list_all" | "$PY" -c "import json,sys; print(len(json.load(sys.stdin)['decisions']))")"
 
-list_filtered="$(curl -s "$BASE/decisions?type=seat_attention")"
-assert "GET /decisions?type=seat_attention: only the seat_attention decision" \
+list_filtered="$(curl -s "$BASE/decisions?type=session_attention")"
+assert "GET /decisions?type=session_attention: only the session_attention decision" \
   "1" "$(echo "$list_filtered" | "$PY" -c "import json,sys; print(len(json.load(sys.stdin)['decisions']))")"
 
 list_pending="$(curl -s "$BASE/decisions?pending=true")"
@@ -178,16 +178,16 @@ assert "GET /decisions/<unknown id>: error=no_such_decision" "no_such_decision" 
 # =============================================================================
 # THE PROOF VALUE: per-type option counts COMPUTED from the log, not declared.
 # quarantine_adjudication was logged with 3 options (its declared cap, no signal either
-# way); seat_attention was logged with 3 options despite a declared cap of 20 -- the
+# way); session_attention was logged with 3 options despite a declared cap of 20 -- the
 # computed value must reflect the 3 actually written, never the 20 declared.
 # =============================================================================
 types1="$(curl -s "$BASE/decision-types")"
 assert "GET /decision-types: quarantine_adjudication logged_max_options=3 after one decision" \
   "3" "$(echo "$types1" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([t for t in d['types'] if t['name']=='quarantine_adjudication'][0]['logged_max_options'])")"
-assert "GET /decision-types: seat_attention logged_max_options=3 (computed), not 20 (declared)" \
-  "3" "$(echo "$types1" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([t for t in d['types'] if t['name']=='seat_attention'][0]['logged_max_options'])")"
+assert "GET /decision-types: session_attention logged_max_options=3 (computed), not 20 (declared)" \
+  "3" "$(echo "$types1" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([t for t in d['types'] if t['name']=='session_attention'][0]['logged_max_options'])")"
 assert "GET /decisions: option_counts (list envelope) agrees with /decision-types" \
-  "3" "$(echo "$list_all" | "$PY" -c "import json,sys; print(json.load(sys.stdin)['option_counts']['seat_attention'])")"
+  "3" "$(echo "$list_all" | "$PY" -c "import json,sys; print(json.load(sys.stdin)['option_counts']['session_attention'])")"
 
 # =============================================================================
 # POST /decisions/<id>/complete — the ONLY way an outcome is ever attached, always a

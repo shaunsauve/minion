@@ -22,7 +22,7 @@ source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1522.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
-TICK_TYPE="seat_attention"
+TICK_TYPE="session_attention"
 PASS=0; FAIL=0; STARTED=0
 mkdir -p "$OUT" "$FIXROOT"
 

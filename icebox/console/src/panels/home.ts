@@ -1,8 +1,8 @@
 // The dashboard (docs/EPICS.md § E15.17, docs/DESIGN.md § Home).
 //
-// One card per REACHABLE project: three counts — the seats the SERVER attributes to it,
+// One card per REACHABLE project: three counts — the sessions the SERVER attributes to it,
 // worktrees on that repo, daemons that project registered — and under them, up to three named
-// seats and up to three named worktrees. Choosing a count opens that domain already filtered
+// sessions and up to three named worktrees. Choosing a count opens that domain already filtered
 // to the project. Unreachable projects stay listed, below the cards, name and path only.
 //
 // THE WORKTREE COUNT COSTS A REAL SUBPROCESS PER CARD. It is the same `/reap/<path>/preview`
@@ -26,7 +26,7 @@ function basename(path: string): string {
 
 /** A count that is also a button — clicking it opens the matching domain, filtered to
  *  this project. A count of zero is the digit `0`, not a hidden row, and it is still
- *  clickable: opening Sessions on a project with no seats is how the operator starts one. */
+ *  clickable: opening Sessions on a project with no sessions is how the operator starts one. */
 function countButton(label: string, n: number | null, onClick: () => void): HTMLElement {
   const b = document.createElement('button')
   b.type = 'button'
@@ -45,10 +45,10 @@ function countButton(label: string, n: number | null, onClick: () => void): HTML
   return b
 }
 
-/** A labelled group of names. THE LABEL IS THE POINT: seats and worktrees are two groups in
- *  § Home, and rendered as two bare lists they are indistinguishable — a tmux seat named
- *  `e1517-90690-seat` and a worktree branch named `wip/e1517-seat` both end in `-seat`, so
- *  without a label the operator cannot tell which list they are reading. */
+/** A labelled group of names. THE LABEL IS THE POINT: sessions and worktrees are two groups in
+ *  § Home, and rendered as two bare lists they are indistinguishable — `_shared/console-e1517.sh`
+ *  builds one of each deliberately, and a reader given two bare name lists has no way to tell
+ *  which is the live agent and which is the checkout. */
 function namedList(label: string, names: string[], cap = 3): HTMLElement {
   const wrap = el('div', 'ic-home-named')
   wrap.appendChild(el('span', 'ic-field-label', label))
@@ -78,13 +78,13 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
     // THE COUNT READS THE SERVER'S ATTRIBUTION, NOT A PATH. It used to be
     // `s.cwd === p.path || s.cwd.startsWith(p.path + '/')`, and that is wrong in a way the
     // page cannot see its way out of: a linked worktree of this repo lives BESIDE it, so its
-    // cwd does not start with the repo's path and the card rendered `0 seats` over a live
+    // cwd does not start with the repo's path and the card rendered `0 sessions` over a live
     // agent — while the same server's project row carried `checkouts: 2`. The server already
-    // knows which registered projects a seat belongs to and now says so on `/sessions`
+    // knows which registered projects a session belongs to and now says so on `/sessions`
     // (`Session.projects`), because the only map this page held — the reap preview's rows —
     // carries branch names, never worktree paths. A count that cannot be computed from what
     // the page has is a count that will eventually be computed from something it does not.
-    const seats = state.sessions.filter((s) => s.projects.includes(p.key))
+    const sessions = state.sessions.filter((s) => s.projects.includes(p.key))
     const worktrees = state.homeWorktrees[p.key]
     const daemonCount = state.daemons.filter((d) => d.source === `project:${base}`).length
 
@@ -103,7 +103,7 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
     // after that resolved, so the press paid for the list it was leaving and the nav moved
     // a second or more late. `setProjectForNavigation` sets the project without reading.
     const counts = el('div', 'ic-home-counts')
-    counts.appendChild(countButton('seats', seats.length, () => {
+    counts.appendChild(countButton('sessions', sessions.length, () => {
       state.setProjectForNavigation(p.key)
       openDomain('sessions')
     }))
@@ -118,7 +118,7 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
     }))
     card.appendChild(counts)
 
-    if (seats.length > 0) card.appendChild(namedList('seats', seats.map((s) => s.name)))
+    if (sessions.length > 0) card.appendChild(namedList('sessions', sessions.map((s) => s.name)))
     if (worktrees !== undefined && worktrees.rows.length > 0) {
       card.appendChild(namedList('worktrees', worktrees.rows.map((r) => r.branch)))
     }

@@ -2,14 +2,14 @@
 //
 // Inject is the primary action here, and the shape of this screen follows from one fact
 // about the route behind it: `POST /inject` behaves differently depending on whether the
-// project already has a seat. With seats, the target must BE one of them and the agent is
+// project already has a session. With sessions, the target must BE one of them and the agent is
 // irrelevant. With none, the operator's chosen tmux name and agent start a session and
 // then the payload goes in. So the form asks for exactly what that case needs and no
-// more — asking for an agent while a seat is selected would collect a field the server
+// more — asking for an agent while a session is selected would collect a field the server
 // ignores, which reads as a choice the operator made.
 //
 // Start and Inject stay separate. An empty start is `POST /sessions`, writes no send row,
-// and § Sessions keeps it as its own action for the operator who wants a seat before any
+// and § Sessions keeps it as its own action for the operator who wants a session before any
 // prompt.
 //
 // Liveness is a separate read and the detail says WHEN it was read. It is never stored:
@@ -43,18 +43,18 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
   const here = state.sessionsHere()
   if (here.length === 0) {
     // Two different empties, and § Sessions gives them different sentences. An
-    // unconfigured server is a setup problem; a configured one with no seat is an
+    // unconfigured server is a setup problem; a configured one with no session is an
     // invitation to start one, which is what Inject does.
     if (state.managed.length === 0) {
-      const p = el('p', 'ic-empty', 'No managed roots are configured, so no seat can be inside one. Add one in Setup.')
+      const p = el('p', 'ic-empty', 'No managed roots are configured, so no session can be inside one. Add one in Setup.')
       body.appendChild(p)
       return
     }
-    body.appendChild(el('p', 'ic-empty', 'no seat is inside this project'))
+    body.appendChild(el('p', 'ic-empty', 'no session is inside this project'))
     body.appendChild(injectForm(state, null))
     // Start belongs here too, and this is the case § Sessions wrote it for: "a separate
-    // Start remains for an empty seat the operator wants before any prompt". Putting it
-    // only on the detail made it reachable exactly when a seat already existed, which is
+    // Start remains for an empty session the operator wants before any prompt". Putting it
+    // only on the detail made it reachable exactly when a session already existed, which is
     // when it is least useful — and the server refuses a second live pane in a project
     // that has one, so the control was unreachable in every state it could succeed in.
     body.appendChild(startForm(state))
@@ -89,7 +89,7 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'sessions', id: s.name })
       state.changed()
-      // The recorded rows for THIS seat, re-read on selection. Without this the detail
+      // The recorded rows for THIS session, re-read on selection. Without this the detail
       // could only ever show the inject performed in this same selection.
       void state.loadLedger(s.name)
     })
@@ -98,32 +98,32 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
   body.appendChild(list)
 }
 
-/** The detail half: the selected seat's panes, its liveness read, and the actions. */
+/** The detail half: the selected session's panes, its liveness read, and the actions. */
 export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): void {
   const selected = state.selection.get()
-  const seat = selected?.kind === 'sessions'
+  const session = selected?.kind === 'sessions'
     ? state.sessionsHere().find((s) => s.name === selected.id) ?? null
     : null
 
-  if (seat === null) {
-    root.appendChild(el('p', 'ic-empty', 'no seat is selected'))
+  if (session === null) {
+    root.appendChild(el('p', 'ic-empty', 'no session is selected'))
     if (state.sessionsHere().length === 0 && state.managed.length > 0) {
       root.appendChild(el('p', 'ic-empty', 'Inject starts one.'))
     }
     return
   }
 
-  root.appendChild(el('h4', undefined, seat.name))
-  root.appendChild(field('cwd', seat.cwd))
-  root.appendChild(field('created', String(seat.created)))
+  root.appendChild(el('h4', undefined, session.name))
+  root.appendChild(field('cwd', session.cwd))
+  root.appendChild(field('created', String(session.created)))
 
   // E19.3 — the per-agent surface. Every row renders a VALUE OR A NAMED ABSENCE, never a
   // blank where a zero belongs: an empty cell next to a real one reads as "measured, and the
   // answer is nothing", which is a different claim from "not measurable". The provenance line
   // is what makes this panel auditable rather than decorative — it names the file the number
   // came from, so an operator can open it and check.
-  void state.loadAgentState(seat.name)
-  const a = state.agentState[seat.name]
+  void state.loadAgentState(session.name)
+  const a = state.agentState[session.name]
   if (a === undefined) {
     root.appendChild(el('p', 'ic-empty', 'reading the agent transcript…'))
   } else if (a.loading && a.data === null) {
@@ -137,7 +137,7 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
     const refusal = typeof d.attribution === 'string' && d.attribution.startsWith('refused')
     if (refusal || d.ok === false) {
       const why = typeof d.attribution === 'string' ? d.attribution.replace(/^refused:?\s*/, '')
-        : (typeof d.reason === 'string' ? d.reason : 'no agent state for this seat')
+        : (typeof d.reason === 'string' ? d.reason : 'no agent state for this session')
       root.appendChild(el('p', 'ic-inline-refusal', `no agent state: ${why}`))
     } else {
       const det = (d.detail ?? {}) as Record<string, unknown>
@@ -157,7 +157,7 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
     }
   }
 
-  for (const [i, pane] of seat.panes.entries()) {
+  for (const [i, pane] of session.panes.entries()) {
     const box = el('div', 'ic-pane')
     box.append(
       el('div', 'ic-pane-head', `pane ${i}${pane.dead ? ' — dead' : ''}`),
@@ -168,7 +168,7 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
     root.appendChild(box)
   }
 
-  const live = state.liveness[seat.name]
+  const live = state.liveness[session.name]
   const liveBox = el('div', 'ic-liveness')
   if (live === undefined) {
     liveBox.appendChild(el('span', 'ic-field-label', 'liveness not read'))
@@ -181,25 +181,25 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
     // The server's own sentence for why, never a word of this page's.
     liveBox.appendChild(field('reason', live.reason))
   }
-  const readLive = button('read liveness', () => void state.readLiveness(seat.name))
+  const readLive = button('read liveness', () => void state.readLiveness(session.name))
   liveBox.appendChild(readLive)
   root.appendChild(liveBox)
 
-  ledgerLine(state, root, seat.name)
-  root.appendChild(injectForm(state, seat.name))
+  ledgerLine(state, root, session.name)
+  root.appendChild(injectForm(state, session.name))
   root.appendChild(startForm(state))
-  root.appendChild(renameForm(state, seat.name))
-  root.appendChild(terminateControl(state, seat.name))
+  root.appendChild(renameForm(state, session.name))
+  root.appendChild(terminateControl(state, session.name))
 }
 
-/** The ledger line the SERVER recorded for this seat, newest first.
+/** The ledger line the SERVER recorded for this session, newest first.
  *
  *  Two different claims live here and they are kept apart. `lastInject` is what the
  *  inject call answered a moment ago — an immediate outcome. The rows below are what the
- *  ledger holds, re-read when the seat is selected, and they survive a reload and a
+ *  ledger holds, re-read when the session is selected, and they survive a reload and a
  *  different operator. Showing only the first and calling it the ledger is what made the
- *  block vanish from a seat that had received a payload one step earlier. */
-function ledgerLine(state: ConsoleState, root: HTMLElement, seat: string): void {
+ *  block vanish from a session that had received a payload one step earlier. */
+function ledgerLine(state: ConsoleState, root: HTMLElement, session: string): void {
   const row = state.ledger[0] ?? null
   if (row === null && state.lastInject === null) return
 
@@ -207,7 +207,7 @@ function ledgerLine(state: ConsoleState, root: HTMLElement, seat: string): void 
   box.appendChild(el('div', 'ic-pane-head', row === null ? 'last inject (not yet in the ledger)' : 'ledger — last recorded send'))
 
   if (row !== null) {
-    box.appendChild(field('seat', String(row.seat?.name_at_send ?? seat)))
+    box.appendChild(field('session', String(row.session?.name_at_send ?? session)))
     box.appendChild(field('at', new Date(row.at * 1000).toISOString()))
     box.appendChild(field('outcome', row.outcome))
     // WHO SENT IT. The ledger records this as an object of measured credentials, so the
@@ -220,7 +220,7 @@ function ledgerLine(state: ConsoleState, root: HTMLElement, seat: string): void 
     box.appendChild(field('row', row.row_id))
     if (row.content !== null) box.appendChild(field('text', row.content))
     if (state.ledger.length > 1) {
-      box.appendChild(el('div', 'ic-pane-head', `${state.ledger.length - 1} earlier row(s) for this seat`))
+      box.appendChild(el('div', 'ic-pane-head', `${state.ledger.length - 1} earlier row(s) for this session`))
     }
   }
 
@@ -268,26 +268,26 @@ function input(name: string, placeholder: string): HTMLInputElement {
   return i
 }
 
-/** With a seat named, this sends into it. With none, it collects the tmux name and the
+/** With a session named, this sends into it. With none, it collects the tmux name and the
  *  agent the server needs to start one first. */
-function injectForm(state: ConsoleState, seat: string | null): HTMLElement {
+function injectForm(state: ConsoleState, session: string | null): HTMLElement {
   const form = el('form', 'ic-form')
   form.setAttribute('data-form', 'inject')
-  form.appendChild(el('div', 'ic-pane-head', seat === null ? 'inject — starts a session' : 'inject'))
+  form.appendChild(el('div', 'ic-pane-head', session === null ? 'inject — starts a session' : 'inject'))
   const name = input('session', 'tmux name')
   const agent = input('agent', 'agent, one command token')
-  // EDITABLE even when a seat is selected, and prefilled with it. Locking the field would
+  // EDITABLE even when a session is selected, and prefilled with it. Locking the field would
   // make the PAGE the thing that refuses a bad target, and then "a target that is neither
-  // an inventoried seat nor that named start is refused" would be true of a control that
+  // an inventoried session nor that named start is refused" would be true of a control that
   // never asked. The server owns that refusal, and § Capability says a refused control
   // shows the server's own sentence — which it cannot do if the request is never sent.
-  if (seat !== null) name.value = seat
+  if (session !== null) name.value = session
   form.appendChild(name)
-  if (seat === null) form.appendChild(agent)
+  if (session === null) form.appendChild(agent)
   const text = input('text', 'prompt')
   form.appendChild(text)
   form.appendChild(button('inject', () => {
-    void state.inject(name.value, text.value, seat === null ? agent.value : null)
+    void state.inject(name.value, text.value, session === null ? agent.value : null)
   }))
   form.addEventListener('submit', (e) => e.preventDefault())
   return form
@@ -297,21 +297,21 @@ function injectForm(state: ConsoleState, seat: string | null): HTMLElement {
 function startForm(state: ConsoleState): HTMLElement {
   const form = el('form', 'ic-form')
   form.setAttribute('data-form', 'start')
-  form.appendChild(el('div', 'ic-pane-head', 'start an empty seat'))
+  form.appendChild(el('div', 'ic-pane-head', 'start an empty session'))
   const name = input('start-name', 'tmux name')
   form.appendChild(name)
-  form.appendChild(button('start', () => void state.startSeat(name.value)))
+  form.appendChild(button('start', () => void state.startSession(name.value)))
   form.addEventListener('submit', (e) => e.preventDefault())
   return form
 }
 
-function renameForm(state: ConsoleState, seat: string): HTMLElement {
+function renameForm(state: ConsoleState, session: string): HTMLElement {
   const form = el('form', 'ic-form')
   form.setAttribute('data-form', 'rename')
   form.appendChild(el('div', 'ic-pane-head', 'rename'))
   const next = input('rename-to', 'new name')
   form.appendChild(next)
-  form.appendChild(button('rename', () => void state.renameSeat(seat, next.value)))
+  form.appendChild(button('rename', () => void state.renameSession(session, next.value)))
   form.addEventListener('submit', (e) => e.preventDefault())
   return form
 }
@@ -319,14 +319,14 @@ function renameForm(state: ConsoleState, seat: string): HTMLElement {
 /** Terminate confirms, names the session, and says a session may hold uncommitted work.
  *  The confirm is in the page rather than a browser dialog on purpose: a `confirm()`
  *  blocks every later automation event, and this screen is driven by one. */
-function terminateControl(state: ConsoleState, seat: string): HTMLElement {
+function terminateControl(state: ConsoleState, session: string): HTMLElement {
   const box = el('div', 'ic-form')
   box.setAttribute('data-form', 'terminate')
   const ask = button('terminate', () => {
     box.innerHTML = ''
-    box.appendChild(el('p', 'ic-confirm-subject', `Terminate ${seat}?`))
+    box.appendChild(el('p', 'ic-confirm-subject', `Terminate ${session}?`))
     box.appendChild(el('p', 'ic-confirm-consequence', 'A session may hold uncommitted work.'))
-    box.appendChild(button('confirm terminate', () => void state.terminateSeat(seat)))
+    box.appendChild(button('confirm terminate', () => void state.terminateSession(session)))
     box.appendChild(button('cancel', () => {
       state.status = { text: 'cancelled', kind: 'plain' }
       state.changed()

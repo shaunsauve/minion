@@ -28,7 +28,7 @@ bad(){ fail=$((fail+1)); printf '  FAIL %s\n    expected: %s\n    actual:   %s\n
 is(){  [[ "$2" == "$3" ]] && ok "$1" || bad "$1" "$2" "$3"; }
 has(){ [[ "$3" == *"$2"* ]] && ok "$1" || bad "$1" "…$2…" "$3"; }
 
-command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — a ledger row needs a real seat"; exit 2; }
+command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — a ledger row needs a real session"; exit 2; }
 
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
@@ -36,7 +36,7 @@ TMP="$(fixture_mktemp test-server-usage test-server-usage)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="usagetest-$$"
 TESTPAT='usagetest-'
-PROJECT="$TMP/project"; RUNTIME="$TMP/runtime"; SEAT="$PREFIX-seat"
+PROJECT="$TMP/project"; RUNTIME="$TMP/runtime"; SESSION="$PREFIX-session"
 mkdir -p "$PROJECT" "$RUNTIME"
 git init -q -b main "$PROJECT" >/dev/null 2>&1
 
@@ -54,9 +54,9 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
-tmux new-session -d -s "$SEAT" -c "$PROJECT" bash 2>/dev/null
+tmux new-session -d -s "$SESSION" -c "$PROJECT" bash 2>/dev/null
 sleep 0.4
-tmux has-session -t "$SEAT" 2>/dev/null || { echo "could not create seat $SEAT" >&2; exit 2; }
+tmux has-session -t "$SESSION" 2>/dev/null || { echo "could not create session $SESSION" >&2; exit 2; }
 
 # ---- probe: write real scheduled_fire rows, then read the counter back -----------
 cat > "$TMP/probe_fires.py" <<'PY'
@@ -64,8 +64,8 @@ import os, sys
 sys.path.insert(0, os.environ["HERE"])
 import server_sendlog as SL, server_usage
 
-project, runtime, seat = sys.argv[1], sys.argv[2], sys.argv[3]
-st = SL.resolve_seat(seat)
+project, runtime, session = sys.argv[1], sys.argv[2], sys.argv[3]
+st = SL.resolve_session(session)
 
 # One fire into a known platform, and one into a plain shell. Recorded through the module
 # that owns the ledger and the constructor that names a fire. console-e1524.sh sets the
@@ -117,7 +117,7 @@ PY
 g(){ sed -n "s/^$1://p" <<<"$2"; }
 
 echo "1. a recorded scheduled fire is counted as a fire, and the number is not a constant"
-out="$(HERE="$HERE" "$PY" "$TMP/probe_fires.py" "$PROJECT" "$RUNTIME" "$SEAT" 2>&1)"
+out="$(HERE="$HERE" "$PY" "$TMP/probe_fires.py" "$PROJECT" "$RUNTIME" "$SESSION" 2>&1)"
 is "the platform row counts the fire into it"                 "1" "$(g CLAUDE_FIRES "$out")"
 is "a platform with no fire reads zero — and is not the only number on the page" \
   "0" "$(g GEMINI_FIRES "$out")"

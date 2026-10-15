@@ -6,7 +6,7 @@ READ `baseline/references/isolation.md` BEFORE CHANGING ANYTHING HERE. That file
 must meet. This module is legitimate only while it meets all three, and each is a code path
 below rather than a claim:
 
-  1. DURABLE IDENTITY for the receiving seat -- `server_sendlog.resolve_seat()`, which keys
+  1. DURABLE IDENTITY for the receiving seat -- `server_sendlog.resolve_session()`, which keys
      on tmux's own immutable `session_id` plus `session_created`, never the renameable name.
      A target it cannot resolve is REFUSED: a send with no identity is the unattributed send
      the library forbids.
@@ -114,7 +114,7 @@ class Boundary(NamedTuple):
 class SendResult(NamedTuple):
     delivered: bool
     row_id: str
-    seat_id: str
+    session_id: str
     reason: str
     waited_s: float
     image_path: Optional[str] = None
@@ -246,7 +246,7 @@ def _await_boundary(session: str, debounce_s: float, timeout_s: float) -> Tuple[
 # Rail A: the target must be a managed seat with a durable identity
 # ---------------------------------------------------------------------------
 
-def resolve_target(session: str, managed_roots: Iterable[StrPath]) -> SL.Seat:
+def resolve_target(session: str, managed_roots: Iterable[StrPath]) -> SL.Session:
     """The seat, or `TargetRefused`. Both refusals happen before anything is delivered.
 
     Membership is answered by `server_sessions.inventory()` -- E15.4's own definition of an
@@ -259,19 +259,19 @@ def resolve_target(session: str, managed_roots: Iterable[StrPath]) -> SL.Seat:
             "rather than defaulting to the whole machine"
         )
     try:
-        seat = SL.resolve_seat(session)
-    except SL.SeatUnresolvable as exc:
+        target = SL.resolve_session(session)
+    except SL.SessionUnresolvable as exc:
         raise TargetRefused(
             f"no durable identity for {session!r} ({exc}); a send without an identity is "
             f"the unattributed send isolation.md refuses"
         ) from exc
     managed = {s.name for s in SS.inventory(roots)}
-    if seat.name not in managed:
+    if target.name not in managed:
         raise TargetRefused(
-            f"{seat.name!r} is not inside any managed root {roots}; refusing. This is the "
+            f"{target.name!r} is not inside any managed root {roots}; refusing. This is the "
             f"rail that stops a misaimed send reaching a seat doing real work"
         )
-    return seat
+    return target
 
 
 # ---------------------------------------------------------------------------
@@ -313,7 +313,7 @@ def _send(
     timeout_s: float,
     origin: str = "console",
 ) -> SendResult:
-    seat = resolve_target(session, managed_roots)          # rail A, before anything else
+    target = resolve_target(session, managed_roots)          # rail A, before anything else
     # `origin` selects WHICH kernel-derived constructor runs, never a Peer a caller built
     # itself -- the two conditions (durable identity, ledger row first) hold identically
     # either way. See server_sendlog.py's peer_from_scheduled_fire() for why this exists.
@@ -321,39 +321,39 @@ def _send(
         peer = _ORIGINS[origin]()                          # condition 2: kernel-derived
     except KeyError:
         raise ValueError(f"origin must be one of {sorted(_ORIGINS)}, got {origin!r}") from None
-    row = SL.append(seat, peer, kind=kind, content=content,
+    row = SL.append(target, peer, kind=kind, content=content,
                     image_path=image_path, repo=repo)      # condition 2: row FIRST, fsynced
 
     if dry_run:
         SL.settle(row.row_id, "refused", "dry run: nothing delivered", repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id, "dry run", 0.0, image_path)
+        return SendResult(False, row.row_id, target.session_id, "dry run", 0.0, image_path)
 
     boundary, waited = _await_boundary(session, debounce_s, timeout_s)  # condition 3
     if not boundary.at_boundary:
         SL.settle(row.row_id, "abandoned",
                   f"no turn boundary within {timeout_s}s: {boundary.reason}", repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id,
+        return SendResult(False, row.row_id, target.session_id,
                           f"abandoned: {boundary.reason}", waited, image_path)
 
     # Rail B: the seat we are about to type into must still be the seat we recorded.
     try:
-        again = SL.resolve_seat(session)
-    except SL.SeatUnresolvable as exc:
+        again = SL.resolve_session(session)
+    except SL.SessionUnresolvable as exc:
         SL.settle(row.row_id, "refused", f"seat vanished while waiting: {exc}", repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id,
+        return SendResult(False, row.row_id, target.session_id,
                           f"refused: seat vanished while waiting ({exc})", waited, image_path)
-    if again.seat_id != seat.seat_id:
+    if again.session_id != target.session_id:
         SL.settle(row.row_id, "refused",
-                  f"seat identity changed while waiting ({seat.seat_id} -> {again.seat_id}); "
+                  f"seat identity changed while waiting ({target.session_id} -> {again.session_id}); "
                   f"the name now belongs to a different seat", repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id,
+        return SendResult(False, row.row_id, target.session_id,
                           "refused: seat identity changed while waiting", waited, image_path)
 
     try:
         _deliver_literal(session, payload_to_type)
     except Exception as exc:
         SL.settle(row.row_id, "failed", f"delivery error: {exc}", repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id, f"failed: {exc}", waited, image_path)
+        return SendResult(False, row.row_id, target.session_id, f"failed: {exc}", waited, image_path)
 
     # The foreground goes in as a FIELD as well as inside the sentence: E15.24 counts usage
     # per platform off it, and a number the epic's own survival gate depends on must not be
@@ -361,7 +361,7 @@ def _send(
     SL.settle(row.row_id, "delivered",
               f"at boundary -- {boundary.reason}; waited {waited:.2f}s", repo=repo,
               foreground=boundary.foreground)
-    return SendResult(True, row.row_id, seat.seat_id, boundary.reason, waited, image_path)
+    return SendResult(True, row.row_id, target.session_id, boundary.reason, waited, image_path)
 
 
 def send_text(
@@ -417,7 +417,7 @@ def send_image(
         raise TargetRefused(f"no such image: {image}")
 
     # Resolve and gate BEFORE copying anything, so a refused send leaves no litter.
-    seat = resolve_target(session, managed_roots)
+    target = resolve_target(session, managed_roots)
     out = SL.outbox_dir(repo)
     out.mkdir(parents=True, exist_ok=True)
     # THE NAME IS CHOSEN BEFORE THE ROW IS WRITTEN. Staging the copy under a temp name and
@@ -430,7 +430,7 @@ def send_image(
     shutil.copy2(src, final)
     try:
         peer = SL.peer_from_current_process()
-        row = SL.append(seat, peer, kind=SL.KIND_IMAGE, image_path=str(final), repo=repo)
+        row = SL.append(target, peer, kind=SL.KIND_IMAGE, image_path=str(final), repo=repo)
     except Exception:
         final.unlink(missing_ok=True)   # a refused send leaves no litter
         raise
@@ -440,7 +440,7 @@ def send_image(
         SL.settle(row.row_id, "refused", f"dry run: nothing delivered; image at {final}",
                   repo=repo)
         SL.prune_outbox(retention_days, repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id, "dry run", 0.0, str(final))
+        return SendResult(False, row.row_id, target.session_id, "dry run", 0.0, str(final))
 
     boundary, waited = _await_boundary(session, debounce_s, timeout_s)
     if not boundary.at_boundary:
@@ -448,22 +448,22 @@ def send_image(
                   f"no turn boundary within {timeout_s}s: {boundary.reason}; image at {final}",
                   repo=repo)
         SL.prune_outbox(retention_days, repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id,
+        return SendResult(False, row.row_id, target.session_id,
                           f"abandoned: {boundary.reason}", waited, str(final))
     try:
-        again = SL.resolve_seat(session)
-        if again.seat_id != seat.seat_id:
+        again = SL.resolve_session(session)
+        if again.session_id != target.session_id:
             raise TargetRefused("seat identity changed while waiting")
         _deliver_literal(session, payload)
     except Exception as exc:
         SL.settle(row.row_id, "refused", f"{exc}; image at {final}", repo=repo)
         SL.prune_outbox(retention_days, repo=repo)
-        return SendResult(False, row.row_id, seat.seat_id, f"refused: {exc}", waited, str(final))
+        return SendResult(False, row.row_id, target.session_id, f"refused: {exc}", waited, str(final))
 
     SL.settle(row.row_id, "delivered",
               f"path delivered at boundary -- {boundary.reason}; image at {final}", repo=repo)
     SL.prune_outbox(retention_days, repo=repo)
-    return SendResult(True, row.row_id, seat.seat_id, boundary.reason, waited, str(final))
+    return SendResult(True, row.row_id, target.session_id, boundary.reason, waited, str(final))
 
 
 if __name__ == "__main__":

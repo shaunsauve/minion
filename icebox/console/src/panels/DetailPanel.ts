@@ -9,7 +9,7 @@ import { renderSessionsDetail } from './sessions.js'
  *  fixed at 420 and scrolls rather than eliding.
  *
  * The fields are whatever the server sent. Per-domain detail — the board card's
- * file and line, a seat's panes, a reap row's verdict — is E15.26–E15.28's, and
+ * file and line, a session's panes, a reap row's verdict — is E15.26–E15.28's, and
  * shaping it here before those reads are wired would be a guess at a record this
  * page has not yet asked for. */
 export class DetailPanel implements PanelInstance {

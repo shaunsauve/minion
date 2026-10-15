@@ -98,7 +98,7 @@ export function renderSetupBody(state: ConsoleState, body: HTMLElement): void {
     state.changed()
   }))
   // § Setup names this label in full, and the reason it exists is on the Sessions screen:
-  // Sessions only lists seats whose cwd is inside this list.
+  // Sessions only lists sessions whose cwd is inside this list.
   roots.appendChild(listField('managed', 'Managed, even if a scan would miss them.', draft.managed, (v) => {
     draft.managed = v
     draft.dirty = true

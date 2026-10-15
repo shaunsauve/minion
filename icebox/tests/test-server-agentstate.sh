@@ -59,13 +59,13 @@ TMP="$(fixture_mktemp test-server-agentstate test-server-agentstate)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 # ---------------------------------------------------------------------------
-# The fixture config dir and the seat directories. CLAUDE_CONFIG_DIR is pointed here for
+# The fixture config dir and the session directories. CLAUDE_CONFIG_DIR is pointed here for
 # every module-level call AND for the fixture server process, which is the point: the live
 # transcripts on this machine are under ~/.claude-domains/*, none under ~/.claude, and a
 # reader that only knows ~/.claude finds nothing real.
 # ---------------------------------------------------------------------------
 FIXCFG="$TMP/cfg"
-mkdir -p "$FIXCFG/projects/-fixture-seat"
+mkdir -p "$FIXCFG/projects/-fixture-session"
 FIXROOT="$TMP/server-repo"; mkdir -p "$FIXROOT"
 git init -q -b main "$FIXROOT"
 git -C "$FIXROOT" config user.email t@t
@@ -74,17 +74,17 @@ echo "# agentstate fixture" > "$FIXROOT/README.md"
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm seed
 
-SEAT="$TMP/seat"; mkdir -p "$SEAT"; SEAT="$(cd "$SEAT" && pwd -P)"
-for d in main trunc notyped zeros stale nogit; do mkdir -p "$SEAT/$d"; done
-# One seat is a real git worktree on a branch that is NOT the branch every transcript record
+SESSION="$TMP/session"; mkdir -p "$SESSION"; SESSION="$(cd "$SESSION" && pwd -P)"
+for d in main trunc notyped zeros stale nogit; do mkdir -p "$SESSION/$d"; done
+# One session is a real git worktree on a branch that is NOT the branch every transcript record
 # claims, so the branch assertion can tell "read from git" from "read from gitBranch".
-git init -q -b main "$SEAT/main"
-git -C "$SEAT/main" config user.email t@t
-git -C "$SEAT/main" config user.name t
-echo seed > "$SEAT/main/seed.txt"
-git -C "$SEAT/main" add -A
-git -C "$SEAT/main" commit -qm seed
-git -C "$SEAT/main" checkout -q -b feature/agent-surface
+git init -q -b main "$SESSION/main"
+git -C "$SESSION/main" config user.email t@t
+git -C "$SESSION/main" config user.name t
+echo seed > "$SESSION/main/seed.txt"
+git -C "$SESSION/main" add -A
+git -C "$SESSION/main" commit -qm seed
+git -C "$SESSION/main" checkout -q -b feature/agent-surface
 
 # ---------------------------------------------------------------------------
 # mkfixture <name> <cwd-to-record> <mode> [age-hours]
@@ -101,7 +101,7 @@ git -C "$SEAT/main" checkout -q -b feature/agent-surface
 # against a distinct count.
 # ---------------------------------------------------------------------------
 mkfixture() {
-  "$PY" - "$FIXCFG/projects/-fixture-seat/$1.jsonl" "$2" "$3" "${4:-0}" <<'PYEOF'
+  "$PY" - "$FIXCFG/projects/-fixture-session/$1.jsonl" "$2" "$3" "${4:-0}" <<'PYEOF'
 import json, os, sys, time
 out, cwd, mode, age_h = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
 now = "2026-10-12T18:00:00.000Z"
@@ -186,14 +186,14 @@ if age_h:
 PYEOF
 }
 
-# ask <seat-subdir> <python-expr over `st`> [prompt-index] — the field reader every
+# ask <session-subdir> <python-expr over `st`> [prompt-index] — the field reader every
 # assertion below goes through, so no assertion reaches into a private helper.
 ask() {
-  PIDX="${3:-}" "$PY" - "$SEAT/$1" "$FIXCFG" "$2" <<'PYEOF'
+  PIDX="${3:-}" "$PY" - "$SESSION/$1" "$FIXCFG" "$2" <<'PYEOF'
 import os, sys
 sys.path.insert(0, os.environ["HERE"])
 import server_agentstate as sas
-st = sas.agent_state("fixture-seat", cwd=sys.argv[1], roots=[sys.argv[2]],
+st = sas.agent_state("fixture-session", cwd=sys.argv[1], roots=[sys.argv[2]],
                      prompt_index=int(os.environ.get("PIDX") or 0))
 print(eval(sys.argv[3]))
 PYEOF
@@ -201,13 +201,13 @@ PYEOF
 CODE='lambda f: f"{f.kind}:{f.value}"'
 CODE_ABSENT='lambda f: f"{f.kind}:{f.reason.split(chr(58))[0].strip()}"'
 
-mkfixture main      "$SEAT/main"    main
-mkfixture trunc     "$SEAT/trunc"   truncated
-mkfixture notyped   "$SEAT/notyped" notyped
-mkfixture zeros     "$SEAT/zeros"   zeros
-mkfixture nogit     "$SEAT/nogit"   main
+mkfixture main      "$SESSION/main"    main
+mkfixture trunc     "$SESSION/trunc"   truncated
+mkfixture notyped   "$SESSION/notyped" notyped
+mkfixture zeros     "$SESSION/zeros"   zeros
+mkfixture nogit     "$SESSION/nogit"   main
 # Its OWN cwd, and aged, so this transcript is the newest — and only — match for it.
-mkfixture stale     "$SEAT/stale"   main 10
+mkfixture stale     "$SESSION/stale"   main 10
 
 echo "=== field: model — the LAST REAL model wins; <synthetic> never does ==="
 # u-a5 carries <synthetic> and is the last model-bearing record; serving it would be the
@@ -228,7 +228,7 @@ assert "a null on the last record is recorded as a null, not rendered as one" "T
 
 echo
 echo "=== field: branch — read from git at the LIVE cwd, never from gitBranch ==="
-# Every record's gitBranch says "main"; this seat's worktree is on feature/agent-surface.
+# Every record's gitBranch says "main"; this session's worktree is on feature/agent-surface.
 # git is the authority because that field was measured alternating 50x mid-session.
 assert "branch comes from the live worktree, not the transcript's gitBranch" \
   "value:feature/agent-surface" "$(ask main "($CODE)(st.fields['branch'])")"
@@ -280,7 +280,7 @@ echo "=== THE TRAP: every duplicate-bearing record has a DISTINCT uuid ==="
 # Measured on the real transcript: 203 message.ids written more than once, 0 duplicated
 # uuids. So "count the distinct uuids" returns 6 — a clean-looking distinct count that is
 # nonetheless 2.6x the true total. The assertion the code must pass is the STATED TOTAL.
-FIXCOUNT=$("$PY" - "$FIXCFG/projects/-fixture-seat/main.jsonl" <<'PYEOF'
+FIXCOUNT=$("$PY" - "$FIXCFG/projects/-fixture-session/main.jsonl" <<'PYEOF'
 import json, sys
 uuids, mids, naive = set(), set(), 0
 for line in open(sys.argv[1], encoding="utf-8"):
@@ -331,12 +331,12 @@ if cmp -s "$HERE/server_agentstate.py" "$MUTANT/server_agentstate.py"; then
 else
   PASSED=$((PASSED+1)); printf '  ok    the mutant actually changed the dedup key\n'
 fi
-MUTANT_TOTAL=$("$PY" - "$MUTANT" "$SEAT/main" "$FIXCFG" <<'PYEOF'
+MUTANT_TOTAL=$("$PY" - "$MUTANT" "$SESSION/main" "$FIXCFG" <<'PYEOF'
 import os, sys
 sys.path.insert(0, os.environ["HERE"])
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
-st = sas.agent_state("fixture-seat", cwd=sys.argv[2], roots=[sys.argv[3]])
+st = sas.agent_state("fixture-session", cwd=sys.argv[2], roots=[sys.argv[3]])
 print(st.fields["tokens"].detail["total"])
 PYEOF
 )
@@ -348,18 +348,18 @@ assert "THE SAME ASSERTION FAILS on the uuid-dedup mutant" "different" \
 
 echo
 echo "=== THE STALENESS GUARD: a stale transcript is refused, not served ==="
-STALE=$("$PY" - "$HERE" "$SEAT/stale" "$FIXCFG" <<'PYEOF'
+STALE=$("$PY" - "$HERE" "$SESSION/stale" "$FIXCFG" <<'PYEOF'
 import json, sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
-st = sas.agent_state("fixture-seat", cwd=sys.argv[2], roots=[sys.argv[3]])
+st = sas.agent_state("fixture-session", cwd=sys.argv[2], roots=[sys.argv[3]])
 print(f"{st.joined}|{st.fields['model'].kind}|"
       f"{st.fields['model'].reason.split(':')[0].strip()}|"
       f"{'LEAKED' if 'claude-' in json.dumps(st._asdict()) else 'clean'}")
 PYEOF
 )
-echo "    seat whose only transcript is 10h old -> $STALE"
-assert "a seat whose newest transcript is 10h old is NOT joined" "False" "$(echo "$STALE" | cut -d'|' -f1)"
+echo "    session whose only transcript is 10h old -> $STALE"
+assert "a session whose newest transcript is 10h old is NOT joined" "False" "$(echo "$STALE" | cut -d'|' -f1)"
 assert "every field answers with the staleness refusal" "absent|transcript_too_old" \
   "$(echo "$STALE" | cut -d'|' -f2,3)"
 assert "no model name from the stale file leaks into the payload" "clean" \
@@ -369,11 +369,11 @@ echo
 echo "=== THE SAME GUARD, NEUTRALISED: the refusal is the guard, not the fixture ==="
 # Identical fixture, identical call, only the threshold differs. Without this pair the
 # refusal above proves nothing — an unreadable fixture would refuse too.
-UNGUARDED=$("$PY" - "$HERE" "$SEAT/stale" "$FIXCFG" <<'PYEOF'
+UNGUARDED=$("$PY" - "$HERE" "$SESSION/stale" "$FIXCFG" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
-st = sas.agent_state("fixture-seat", cwd=sys.argv[2], roots=[sys.argv[3]],
+st = sas.agent_state("fixture-session", cwd=sys.argv[2], roots=[sys.argv[3]],
                       max_age_s=10 ** 9)
 print(f"{st.joined}|{st.fields['model'].value}")
 PYEOF
@@ -383,7 +383,7 @@ assert "with the threshold neutralised the very same fixture IS served" \
 
 echo
 echo "=== ATTRIBUTION: the recorded cwd, never the directory slug ==="
-# Every fixture lives under projects/-fixture-seat, a slug that is NOT derived from any cwd
+# Every fixture lives under projects/-fixture-session, a slug that is NOT derived from any cwd
 # it records. A module that re-derived the slug would find nothing at all.
 assert "a transcript whose records carry the cwd is found under a mismatched slug" "True" \
   "$(ask main "str(st.joined)")"
@@ -393,7 +393,7 @@ NOCWD=$("$PY" - "$HERE" "$FIXCFG" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
-st = sas.agent_state("fixture-seat", cwd="/no/such/cwd/anywhere", roots=[sys.argv[2]])
+st = sas.agent_state("fixture-session", cwd="/no/such/cwd/anywhere", roots=[sys.argv[2]])
 print(f"{st.fields['model'].reason.split(':')[0].strip()}|{len(st.fields)}|"
       f"{'clean' if all(f.kind == 'absent' and f.reason and f.source_path for f in st.fields.values()) else 'dirty'}")
 PYEOF
@@ -403,11 +403,11 @@ assert "a cwd no transcript records is refused by name, not guessed at" \
 
 echo
 echo "=== EVERY FIELD: a value or a named absence, with read_at AND source_path ==="
-SHAPE=$("$PY" - "$HERE" "$SEAT/main" "$FIXCFG" <<'PYEOF'
+SHAPE=$("$PY" - "$HERE" "$SESSION/main" "$FIXCFG" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
-st = sas.agent_state("fixture-seat", cwd=sys.argv[2], roots=[sys.argv[3]])
+st = sas.agent_state("fixture-session", cwd=sys.argv[2], roots=[sys.argv[3]])
 bad = []
 for name, f in st.fields.items():
     if f.kind not in ("value", "absent"):
@@ -432,11 +432,11 @@ assert "its reason names why rather than approximating" "True" \
 
 echo
 echo "=== THE ROUTE, OVER REAL HTTP, AGAINST THE SAME FIXTURE ==="
-# A tmux seat in the fixture's own repo so the route resolves a REAL pane cwd, a fixture
+# A tmux session in the fixture's own repo so the route resolves a REAL pane cwd, a fixture
 # server on its own port, and CLAUDE_CONFIG_DIR pointed at the fixture — the per-domain
 # config dir the module honours, exercised this time across the process boundary.
-NAME="${PREFIX}seat"
-tmux new-session -d -s "$NAME" -c "$SEAT/main"
+NAME="${PREFIX}session"
+tmux new-session -d -s "$NAME" -c "$SESSION/main"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 if ! PORT="$(harness_port)"; then
@@ -479,7 +479,7 @@ PYEOF
     "Implement the per-agent surface" "$R_PROMPT"
   assert "the route names the tool's own token total absent" "absent" "$R_TOOL"
   assert "every field off the route carries read_at and source_path" "yes" "$R_PROV"
-  assert "the route reports the seat as joined" "True" "$R_JOINED"
+  assert "the route reports the session as joined" "True" "$R_JOINED"
 
   BODY2="$(curl -s --max-time 10 "http://127.0.0.1:$PORT/sessions/$NAME/agent?prompt=-1")"
   R2="$(BODY="$BODY2" "$PY" - <<'PYEOF'
@@ -504,7 +504,7 @@ print(f"{b['joined']}|{b['fields']['model']['kind']}|"
 PYEOF
 )"
   echo "    GET /sessions/${PREFIX}nosuchseat/agent -> $UNKNOWN"
-  assert "a seat with no pane is refused by name, not served blank" \
+  assert "a session with no pane is refused by name, not served blank" \
     "False|absent|no_pane_cwd" "$UNKNOWN"
 else
   assert "the fixture server started" "started" "start failed on port $PORT — see the server log"

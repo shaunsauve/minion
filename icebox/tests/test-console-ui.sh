@@ -23,9 +23,9 @@
 # red-proof that silently proves nothing is worse than no red-proof at all.
 #
 # THE FIXTURE IS THE EXISTING ONE. `_shared/console-fleet.sh` builds real repos, real branches,
-# real linked worktrees and real live tmux seats; this harness does not rebuild any of that. It
+# real linked worktrees and real live tmux sessions; this harness does not rebuild any of that. It
 # gives the server a scan root AND a managed root over the fleet, because `/sessions` only
-# inventories seats under MANAGED roots, and the seat that makes the count assertion falsifiable
+# inventories sessions under MANAGED roots, and the session that makes the count assertion falsifiable
 # lives in a linked worktree BESIDE its repo.
 #
 # usage: _shared/test-console-ui.sh [out-dir]
@@ -43,8 +43,8 @@ SH="$HERE/iahp-server.sh"
 # has it. `run-suites.sh` already cds to the top level for exactly this class of reason.
 cd "$REPO" || exit 2
 # THE SIZE IS A REAL PARAMETER AS OF E20.10 (2026-12-13) and it was NOT before.
-# WHY THREE BY DEFAULT. `console-fleet.sh` gives a linked worktree and a live seat
-# to every third repo, so repo-3 is the F1 fixture (a seat holding `wt/repo-3-live`, which does
+# WHY THREE BY DEFAULT. `console-fleet.sh` gives a linked worktree and a live session
+# to every third repo, so repo-3 is the F1 fixture (a session holding `wt/repo-3-live`, which does
 # not start with `scan/repo-3`) and repos 1 and 2 are the two counts that must read `0`. Three
 # is the smallest fleet that holds both halves of a count assertion, and it is the only size
 # this gate runs. `FLEET_N=12` was measured and is now RELIABLE — see E20.11 for what it
@@ -99,17 +99,17 @@ ROOT="$(fixture_mktemp test-console-ui "test-console-ui")" || exit 2
 FIXROOT="$ROOT/server-repo"
 FLEET="$ROOT/fleet"
 STARTED=0
-SEAT_GLOB=""
+SESSION_GLOB=""
 
 cleanup() {
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
-  # THE FLEET'S SEATS OUTLIVE ITS BUILD ON PURPOSE, so the caller owns them. This caller is a
-  # suite that runs on every commit: leaving a seat behind would put a fixture tmux session
+  # THE FLEET'S SESSIONS OUTLIVE ITS BUILD ON PURPOSE, so the caller owns them. This caller is a
+  # suite that runs on every commit: leaving a session behind would put a fixture tmux session
   # next to the operator's own, which is the collision `_shared/test-server-send.sh`'s session
   # guard exists to catch.
-  [[ -n "$SEAT_GLOB" ]] && tmux kill-session -t "$SEAT_GLOB" 2>/dev/null
+  [[ -n "$SESSION_GLOB" ]] && tmux kill-session -t "$SESSION_GLOB" 2>/dev/null
   return 0
 }
 trap cleanup EXIT
@@ -121,13 +121,13 @@ SCAN="$("$HERE/console-fleet.sh" "$FLEET_N" "$FLEET" 2>"$OUT/fleet.txt")" || {
   sed 's/^/  fleet: /' "$OUT/fleet.txt" >&2; bad "the fleet built" "see fleet.txt"; exit 1
 }
 sed 's/^/  fleet: /' "$OUT/fleet.txt"
-# The seat names are namespaced by the fleet's own pid and printed on its receipt; that glob is
-# how this harness can kill exactly its own seats and nobody else's.
+# The session names are namespaced by the fleet's own pid and printed on its receipt; that glob is
+# how this harness can kill exactly its own sessions and nobody else's.
 # (`$'…\t…'` and not `"…\t…"`: tmux does NOT expand `\t` in a format string, so a quoted one
 # yields one field containing a literal backslash-t, and every `-F'\t'` after it splits nothing.)
-SEAT_GLOB="$(sed -n 's/.*kill them with: tmux kill-session -t //p' "$OUT/fleet.txt" | head -1)"
-SEATS="$(grep -oE '[0-9]+ live seat' "$OUT/fleet.txt" | grep -oE '^[0-9]+' | head -1)"
-SEATS="${SEATS:-0}"
+SESSION_GLOB="$(sed -n 's/.*kill them with: tmux kill-session -t //p' "$OUT/fleet.txt" | head -1)"
+SESSIONS="$(grep -oE '[0-9]+ live session' "$OUT/fleet.txt" | grep -oE '^[0-9]+' | head -1)"
+SESSIONS="${SESSIONS:-0}"
 
 # A PROJECT WITH NOTHING REAPABLE ON IT, because the reason A4 grades only exists there.
 #
@@ -145,8 +145,8 @@ git init -q -b main "$FIXROOT"
 git -C "$FIXROOT" config user.email t@t
 git -C "$FIXROOT" config user.name t
 echo "# fixture server repo" > "$FIXROOT/README.md"
-# MANAGED IS THE FLEET ROOT, NOT THE SCAN ROOT. `/sessions` inventories seats under MANAGED
-# roots (server_sessions.inventory), and the seat that makes the count falsifiable lives at
+# MANAGED IS THE FLEET ROOT, NOT THE SCAN ROOT. `/sessions` inventories sessions under MANAGED
+# roots (server_sessions.inventory), and the session that makes the count falsifiable lives at
 # `$FLEET/wt/repo-3-live` — a linked worktree BESIDE its repo, which is the whole point of
 # `git worktree add` and the whole reason a path-prefix count reads it as zero.
 cat > "$FIXROOT/.agents.json" <<JSON
@@ -164,43 +164,43 @@ git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
 # THE ORACLE, WRITTEN BEFORE THE PAGE IS EVER OPENED, from the FIXTURE'S OWN CONSTRUCTION and
-# not from the server. `console-fleet.sh` gives a linked worktree and a live seat to every third
-# repo, so exactly one project holds one seat — in a worktree, not in its working tree. A count
+# not from the server. `console-fleet.sh` gives a linked worktree and a live session to every third
+# repo, so exactly one project holds one session — in a worktree, not in its working tree. A count
 # assertion whose expectation comes from the product under test is a restatement of it.
-if [[ "$SEATS" -lt 1 ]]; then
-  bad "the fixture holds a live seat to count" "console-fleet.sh built $SEATS — the count assertion would be vacuous"
+if [[ "$SESSIONS" -lt 1 ]]; then
+  bad "the fixture holds a live session to count" "console-fleet.sh built $SESSIONS — the count assertion would be vacuous"
   exit 1
 fi
-WT_SEAT_CWD="$(tmux list-panes -a -F $'#{session_name}\t#{pane_current_path}' 2>/dev/null \
-  | awk -F'\t' -v pat="$SEAT_GLOB" 'index($1, substr(pat, 1, index(pat, "*") - 1)) == 1 {print $2}' | head -1)"
-# DERIVE THE FIXTURE REPO FROM THE SEAT, NEVER FROM A NAME. `console-fleet.sh` zero-pads
+WT_SESSION_CWD="$(tmux list-panes -a -F $'#{session_name}\t#{pane_current_path}' 2>/dev/null \
+  | awk -F'\t' -v pat="$SESSION_GLOB" 'index($1, substr(pat, 1, index(pat, "*") - 1)) == 1 {print $2}' | head -1)"
+# DERIVE THE FIXTURE REPO FROM THE SESSION, NEVER FROM A NAME. `console-fleet.sh` zero-pads
 # its repos by count width — `repo-3` at N=3, `repo-03` at N=12 — so every caller that
-# hardcoded `repo-3` was pinned to one fleet size and `FLEET_N` was decorative. The seat's
+# hardcoded `repo-3` was pinned to one fleet size and `FLEET_N` was decorative. The session's
 # own path names its repo's directory; ask it.
 # (E20.9, 2026-12-13: the suite passed at three and could not be raised.)
-# The seat's cwd is `<FLEET>/wt/<name>-live` — the worktree DIRECTORY, whose parent is not
+# The session's cwd is `<FLEET>/wt/<name>-live` — the worktree DIRECTORY, whose parent is not
 # the repo. The repo is the SIBLING under the scan root named by the worktree, so resolve it
 # from the scan root rather than from the path upward.
-_seat_name="$(basename "$WT_SEAT_CWD")"; _seat_name="${_seat_name%-live}"
-SEAT_ID="${_seat_name##*-}"       # the seat repo's own index, from its NAME
-REPO3="$(ls -d "$SCAN"/"$_seat_name" 2>/dev/null | head -1)"
+_session_name="$(basename "$WT_SESSION_CWD")"; _session_name="${_session_name%-live}"
+SESSION_ID="${_session_name##*-}"       # the session repo's own index, from its NAME
+REPO3="$(ls -d "$SCAN"/"$_session_name" 2>/dev/null | head -1)"
 [[ -n "$REPO3" ]] || REPO3=""
 
 # THE REAP FIXTURE IS CHOSEN BY IDENTITY, AND ITS BRANCHES BY ITS OWN NAME.
 # `repo-1` was a hardcoded name that only existed at N=3, and `feature/$i-a` used a counter
 # that is not the repo's index. **Every part of a fixture is either derived from what was
 # built or it is a number waiting to be wrong.**
-_seat_repos="$(tmux list-panes -a -F '#{pane_current_path}' 2>/dev/null \
+_session_repos="$(tmux list-panes -a -F '#{pane_current_path}' 2>/dev/null \
   | grep -oE 'repo-[0-9]+-live' | sed 's/-live$//' | sort -u | tr '\n' ' ')"
 
 REAP_INDEX=0
 for i in $(seq 1 "$FLEET_N"); do
   candidate="$(printf 'repo-%0*d' "${#FLEET_N}" "$i")"
-  [[ " $_seat_repos " == *" $candidate "* ]] && continue
+  [[ " $_session_repos " == *" $candidate "* ]] && continue
   [[ -d "$SCAN/$candidate" ]] || continue
   REAP_INDEX="$i"; REAP_REPO="$SCAN/$candidate"; break
 done
-[[ "$REAP_INDEX" -gt 0 ]] || { echo "test-console-ui: no non-seat project in a fleet of $FLEET_N" >&2; exit 1; }
+[[ "$REAP_INDEX" -gt 0 ]] || { echo "test-console-ui: no non-session project in a fleet of $FLEET_N" >&2; exit 1; }
 
 # The branches carry the repo's OWN index, so `feature/<i>-a` matches what the fixture made.
 REAP_NAME="$(basename "$REAP_REPO")"      # the fleet names branches after the
@@ -214,45 +214,45 @@ for b in feature/$REAP_ID-a feature/$REAP_ID-b; do
 done
 git -C "$REAP_REPO" switch -q main 2>/dev/null || git -C "$REAP_REPO" checkout -q main
 
-if [[ -z "$WT_SEAT_CWD" || -z "$REPO3" ]]; then
-  bad "the live seat holds a linked worktree of repo-3" "seat cwd='${WT_SEAT_CWD:-none}' repo-3='${REPO3:-none}'"
+if [[ -z "$WT_SESSION_CWD" || -z "$REPO3" ]]; then
+  bad "the live session holds a linked worktree of repo-3" "session cwd='${WT_SESSION_CWD:-none}' repo-3='${REPO3:-none}'"
   exit 1
 fi
-case "$WT_SEAT_CWD" in
+case "$WT_SESSION_CWD" in
   "$REPO3"/*)
-    bad "the fixture is the F1 case (seat beside the repo, not inside it)" \
-        "the seat's cwd $WT_SEAT_CWD is INSIDE $REPO3, so a path-prefix count would be right and the assertion would prove nothing" ;;
+    bad "the fixture is the F1 case (session beside the repo, not inside it)" \
+        "the session's cwd $WT_SESSION_CWD is INSIDE $REPO3, so a path-prefix count would be right and the assertion would prove nothing" ;;
   *)
-    ok "the fixture is the F1 case: seat at $WT_SEAT_CWD, repo at $REPO3 (its path does NOT start with the repo's)" ;;
+    ok "the fixture is the F1 case: session at $WT_SESSION_CWD, repo at $REPO3 (its path does NOT start with the repo's)" ;;
 esac
 REPO3_NAME="$(basename "$REPO3")"
-BOARD_CARD="T-FLEET-$SEAT_ID-A"   # `SEAT_ID` from the seat repo's own directory name
-python3 - "$OUT/oracle.json" "$SEATS" "$REPO3_NAME" "$(basename "$REAP_REPO")" "$BOARD_CARD" "$SCAN" "$_seat_repos" <<'PY'
+BOARD_CARD="T-FLEET-$SESSION_ID-A"   # `SESSION_ID` from the session repo's own directory name
+python3 - "$OUT/oracle.json" "$SESSIONS" "$REPO3_NAME" "$(basename "$REAP_REPO")" "$BOARD_CARD" "$SCAN" "$_session_repos" <<'PY'
 import json, sys
-out, seats, seat_repo, reap_repo, card, scan, seat_list = sys.argv[1:8]
-seats = int(seats)
-seat_names = set() if not seat_list.strip() else set(seat_list.split())
+out, sessions, session_repo, reap_repo, card, scan, session_list = sys.argv[1:8]
+sessions = int(sessions)
+session_names = set() if not session_list.strip() else set(session_list.split())
 import os
 all_names = [d for d in os.listdir(scan) if os.path.isdir(os.path.join(scan, d))]
 # THE ORACLE IS BUILT FROM THE FIXTURE'S OWN CONSTRUCTION, at whatever size the fleet is.
 # It used to be a literal `{f"repo-{i}": ... for i in (1,2,3)}`, which silently pinned the
 # suite to three projects — the fleet could be grown and nothing would say so.
-# EVERY project the fixture built, not only the one holding the seat: a card for a
+# EVERY project the fixture built, not only the one holding the session: a card for a
 # project the oracle does not name cannot be graded, and an ungraded card is a blind
 # spot exactly where the fleet grew.
-# THE SEAT SET IS READ FROM THE FIXTURE, NOT RESTATED FROM ITS RULE. `console-fleet.sh`
-# gives a worktree and a seat to every third repo: at N=3 that is ONE repo, at N=12 it is
-# FOUR. An oracle that assumed "the seat repo" was right once and wrong eleven times over.
-# **Which repos hold a seat is a fact about the fixture that was built**, so the oracle reads
-# it from the seat list rather than re-deriving the pattern — the same discipline as a count
+# THE SESSION SET IS READ FROM THE FIXTURE, NOT RESTATED FROM ITS RULE. `console-fleet.sh`
+# gives a worktree and a session to every third repo: at N=3 that is ONE repo, at N=12 it is
+# FOUR. An oracle that assumed "the session repo" was right once and wrong eleven times over.
+# **Which repos hold a session is a fact about the fixture that was built**, so the oracle reads
+# it from the session list rather than re-deriving the pattern — the same discipline as a count
 # assertion whose expectation must not come from the product under test.
 projects = {}
 for name in all_names:
-    projects[name] = {"seats": 1 if name in seat_names else 0}
+    projects[name] = {"sessions": 1 if name in session_names else 0}
 # The reap project is CARRIED BY NAME. Re-deriving it from the index made it collide with
-# the seat's own repo at N=3 (both end `-3`), which is the kind of coincidence that only
+# the session's own repo at N=3 (both end `-3`), which is the kind of coincidence that only
 # shows up when the fleet is grown.
-json.dump({"projects": projects, "boardProject": seat_repo, "reapProject": reap_repo,
+json.dump({"projects": projects, "boardProject": session_repo, "reapProject": reap_repo,
            "card": card}, open(out, "w"), indent=1)
 PY
 
@@ -287,10 +287,10 @@ fi
 ok "the server registered $REGISTERED project(s)"
 LIVED="$(curl -sf "$BASE/sessions" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("sessions", [])))')"
 if [[ "${LIVED:-0}" -lt 1 ]]; then
-  bad "the server sees the fleet's live seat" "/sessions holds ${LIVED:-0} — the count assertion would pass on an empty inventory"
+  bad "the server sees the fleet's live session" "/sessions holds ${LIVED:-0} — the count assertion would pass on an empty inventory"
   exit 1
 fi
-ok "the server sees $LIVED live seat(s) — a count can now be wrong here, which is the point"
+ok "the server sees $LIVED live session(s) — a count can now be wrong here, which is the point"
 
 # AND THE PROJECT A4 GRADES REALLY IS THE ONE WITH NOTHING REAPABLE ON IT — checked against
 # the server's own preview rather than assumed from the fixture. A fixture that intended the
@@ -405,12 +405,12 @@ MUTANTS=(
   # the shipped defect was in the inventory filter BOTH depend on. Emptying /sessions breaks
   # both, and a ratchet that demanded one-to-one here would be demanding that a defect have
   # exactly one symptom.
-  # ONE CAUSE, FOUR SYMPTOMS. Emptying /sessions removes the seat A2 counts on a card, the
-  # seat A6 grades the route for, AND the seat A10 selects to prove one fetch per selection
+  # ONE CAUSE, FOUR SYMPTOMS. Emptying /sessions removes the session A2 counts on a card, the
+  # session A6 grades the route for, AND the session A10 selects to prove one fetch per selection
   # and A11 reads to prove the pane answers. All four are the same line of server code, and
   # a ratchet that demanded otherwise would be demanding that a defect have exactly one
   # symptom — which is its own small lie about how defects arrive.
-  "worktree-seat-invisible:A6:A2,A10,A11"
+  "worktree-session-invisible:A6:A2,A10,A11"
   "laya-precision-lost:A7"
   "lane-word-removed:A8"
   "reap-summary-removed:A9"

@@ -39,8 +39,8 @@ const oracle = JSON.parse(readFileSync(oraclePath, 'utf8'))
 // THE MUTATIONS. Each one reverts ONE real product behaviour to a state this project has
 // actually shipped, by rewriting the product's OWN bytes on their way to the browser — never
 // by changing what the assertions look at. The stylesheet is intercepted and extended; the
-// count's attribution is rewritten back to the path-prefix rule that rendered `0 seats` over a
-// live seat holding a linked worktree.
+// count's attribution is rewritten back to the path-prefix rule that rendered `0 sessions` over a
+// live session holding a linked worktree.
 //
 // WHICH ASSERTION EACH ONE MUST BREAK is not recorded here. The shell harness that runs these
 // owns that mapping, so there is one list of it rather than two that can disagree about which
@@ -71,7 +71,7 @@ const MUTATIONS = {
     css: '.ic-detail [data-form="priority"] .ic-inline-refusal, .ic-detail [data-form="priority"] .ic-state { opacity: 0 !important; }',
   },
   // A2. The count is computed by PATH PREFIX again — the shipped defect, restored exactly:
-  // a linked worktree's path does not start with its repo's, so a live seat renders `0`.
+  // a linked worktree's path does not start with its repo's, so a live session renders `0`.
   'count-lies': {
     kind: 'js',
     url: '/app/panels/home.js',
@@ -79,8 +79,8 @@ const MUTATIONS = {
     // Matched, not replaced blind: if the product is not in the shape this mutation reverts,
     // the mutation REFUSES. A mutation that silently does nothing is a red-proof that proves
     // nothing while reporting that it proved something.
-    from: /const seats = state\.sessions\.filter\([^;]*\);/,
-    to: "const seats = state.sessions.filter((s) => s.cwd === p.path || s.cwd.startsWith(p.path.replace(/\\/+$/, '') + '/'));",
+    from: /const sessions = state\.sessions\.filter\([^;]*\);/,
+    to: "const sessions = state.sessions.filter((s) => s.cwd === p.path || s.cwd.startsWith(p.path.replace(/\\/+$/, '') + '/'));",
   },
   // A4. `32f498b`'s own pre-fix declarations for this control, restored: the container goes
   // back to `inline-flex`, the label loses the basis the fix gave it to wrap against and the
@@ -101,21 +101,21 @@ const MUTATIONS = {
   // domain the five assertions above already passed, which is the argument for having them:
   // A1 asks "is it painted", and every one of these four rendered perfectly while being wrong.
 
-  // A6. A linked-worktree seat is INVENTORIED. The shipped defect was in `inventory()`, a
-  // filter that dropped the seat before any caller saw it — so a route-level fix passes A2
+  // A6. A linked-worktree session is INVENTORIED. The shipped defect was in `inventory()`, a
+  // filter that dropped the session before any caller saw it — so a route-level fix passes A2
   // while `/sessions` still returns nothing.
   // A6's defect is in PYTHON (`inventory()`), not in the page bundle — and a mutation that
   // edits the wrong layer is a red-proof that cannot fire. **This is the third time in one
   // session I aimed a proof at the layer I had been working in rather than the layer that
   // holds the defect**, so the mechanism is now explicit: intercept the ROUTE the assertion
   // reads, which is where a server-side defect is observable from here.
-  'worktree-seat-invisible': {
+  'worktree-session-invisible': {
     kind: 'route',
     path: '/sessions',
     applies: 'the /sessions response the page reads',
-    // The shipped defect: a linked-worktree seat never reaches the client at all.
+    // The shipped defect: a linked-worktree session never reaches the client at all.
     serve: (body) => { const j = JSON.parse(body); return JSON.stringify({ ...j, sessions: [] }) },
-    describe: 'inventory() drops a linked-worktree seat before any caller sees it',
+    describe: 'inventory() drops a linked-worktree session before any caller sees it',
   },
   // A7. Laya's held-out figures keep THREE DECIMALS. The shipped defect was `0.530` as a
   // Python float, which renders `0.53` — the digit gone before the response was built.
@@ -173,7 +173,7 @@ const MUTATIONS = {
     to: "verdict and a table.\n    { const line = 'nothing here is reapable'; void line; }",
   },
 
-  // A10. THE AGENT PANEL FETCHES ONCE PER SEAT. The shipped defect was a fetch keyed on a
+  // A10. THE AGENT PANEL FETCHES ONCE PER SESSION. The shipped defect was a fetch keyed on a
   // RENDER with a guard that blocked only CONCURRENT calls — measured at 17 requests in 4
   // seconds, with the pane stuck on "reading the agent transcript…" because the request
   // that would settle it re-triggered the render that made it. **A fetch keyed on a render
@@ -192,7 +192,7 @@ const MUTATIONS = {
   'agent-refusal-unread': {
     kind: 'js',
     url: '/app/panels/sessions.js',
-    applies: "the refusal branch in the served bundle's seat detail",
+    applies: "the refusal branch in the served bundle's session detail",
     from: /const refusal = typeof d\.attribution === 'string' && d\.attribution\.startsWith\('refused'\)/,
     to: "const refusal = d.ok === false",
   },
@@ -428,7 +428,7 @@ async function graded(id, fn) {
 }
 
 // The project every assertion runs against, chosen BEFORE anything is measured: repo-3 is the
-// one with a live seat in a linked worktree, so it is the only project whose Sessions list and
+// one with a live session in a linked worktree, so it is the only project whose Sessions list and
 // Home counts have a row in them. Measuring the first project alphabetically would grade an
 // empty half of the product.
 await selectProject(oracle.boardProject)
@@ -468,7 +468,7 @@ await graded('A1', async () => {
 //
 // The expected numbers come from the FIXTURE'S OWN CONSTRUCTION (oracle.json, written by the
 // harness before the page was opened), not from the server and not from the page: repo-3 got
-// a linked worktree and a live tmux seat holding it, repos 1 and 2 got neither. The server's
+// a linked worktree and a live tmux session holding it, repos 1 and 2 got neither. The server's
 // own `checkouts` row rides along as the fact the page is contradicting.
 // ===========================================================================
 await graded('A2', async () => {
@@ -485,7 +485,7 @@ await graded('A2', async () => {
       n: b.querySelector('.ic-home-count-n')?.textContent ?? '',
     })),
   })))
-  const seatsOf = (c) => c.counts.find((x) => x.label === 'seats')?.n ?? '(absent)'
+  const sessionsOf = (c) => c.counts.find((x) => x.label === 'sessions')?.n ?? '(absent)'
   // EVERY CARD IS GRADED, including the ones the oracle does not name. The previous form
   // mapped over `oracle.projects`, so a card absent from the oracle compared `undefined`
   // against its rendered number — which is `undefined !== "0"`, and made a fleet of any
@@ -494,8 +494,8 @@ await graded('A2', async () => {
   const wrong = cards
     .map((c) => ({
       name: c.name,
-      rendered: seatsOf(c),
-      expected: oracle.projects[c.name]?.seats ?? 0,   // unnamed ⇒ the fixture gave it no seat
+      rendered: sessionsOf(c),
+      expected: oracle.projects[c.name]?.sessions ?? 0,   // unnamed ⇒ the fixture gave it no session
     }))
     .filter((r) => String(r.expected) !== String(r.rendered))
   const unseen = Object.keys(oracle.projects ?? {}).filter((n) => !cards.some((c) => c.name === n))
@@ -507,8 +507,8 @@ await graded('A2', async () => {
   }, base)
   record('A2', wrong.length === 0 && cards.length > 0,
     wrong.length === 0 && cards.length > 0
-      ? `seats on every card equal the fixture: ${cards.map((c) => `${c.name}=${seatsOf(c)}`).join(' ')} (server checkouts: ${server.map((s) => `${s.name}=${s.checkouts}`).join(' ')})`
-      : `a seat count contradicts the fixture: ${wrong.map((w) => `${w.name} rendered ${w.rendered}, the fixture holds ${w.expected}`).join('; ')}`,
+      ? `sessions on every card equal the fixture: ${cards.map((c) => `${c.name}=${sessionsOf(c)}`).join(' ')} (server checkouts: ${server.map((s) => `${s.name}=${s.checkouts}`).join(' ')})`
+      : `a session count contradicts the fixture: ${wrong.map((w) => `${w.name} rendered ${w.rendered}, the fixture holds ${w.expected}`).join('; ')}`,
     { cards, server })
 })
 
@@ -626,7 +626,7 @@ await graded('A4', async () => {
 // ===========================================================================
 await graded('A5', async () => {
   const before = (await page.locator('.ic-detail').innerText()).replace(/\s+/g, ' ').trim()
-  const NAMED_EMPTY = /^(Detail\s+)?(no row is selected|no seat is selected|no card is selected|no daemon is selected|no connector is selected|no schedule is selected|nothing is selected|no file is open)/
+  const NAMED_EMPTY = /^(Detail\s+)?(no row is selected|no session is selected|no card is selected|no daemon is selected|no connector is selected|no schedule is selected|nothing is selected|no file is open)/
   const namedBefore = NAMED_EMPTY.test(before)
   const beforeInk = await contentInk(page, '.ic-detail')
   const rows = page.locator('.ic-domain[data-domain="worktrees"] .ic-row[data-branch]')
@@ -664,34 +664,34 @@ await graded('A5', async () => {
 // red without reading this sentence.
 // ===========================================================================
 
-// A6. A SEAT IN A LINKED WORKTREE IS INVENTORIED. Asserted against the ROUTE, not the page:
-// the shipped defect was `inventory()` dropping the seat before any caller saw it, so a page
-// that reads four seats is not evidence that the server sends four.
+// A6. A SESSION IN A LINKED WORKTREE IS INVENTORIED. Asserted against the ROUTE, not the page:
+// the shipped defect was `inventory()` dropping the session before any caller saw it, so a page
+// that reads four sessions is not evidence that the server sends four.
 await graded('A6', async () => {
-  // SELECT THE PROJECT THAT HOLDS THE SEAT. A5 switches to `reapProject` and leaves it
+  // SELECT THE PROJECT THAT HOLDS THE SESSION. A5 switches to `reapProject` and leaves it
   // selected, and a suite that inherits the previous assertion's fixture is measuring the
   // wrong half of the product — which is how A6 first reported "0 rows painted" against a
-  // server that was reporting the seat correctly.
+  // server that was reporting the session correctly.
   await selectProject(oracle.boardProject)
   const before = await openDomain('sessions')
   const seen = await page.evaluate(async () => {
     const r = await fetch('/sessions'); const j = await r.json()
     return (j.sessions ?? []).length
   })
-  // The oracle carries seats PER PROJECT (`projects["repo-N"].seats`), which is the
+  // The oracle carries sessions PER PROJECT (`projects["repo-N"].sessions`), which is the
   // shape the harness writes — not a flat count. Reading the wrong key here would
   // have made A6 vacuously true, which is worse than not having it.
-  // THE SELECTED PROJECT'S OWN SEATS. The fleet total was here and is not a
-  // per-project expectation; at 12 repos it claimed four seats on one repo.
-  const oracleSeats = oracle.projects?.[oracle.boardProject]?.seats ?? 0
+  // THE SELECTED PROJECT'S OWN SESSIONS. The fleet total was here and is not a
+  // per-project expectation; at 12 repos it claimed four sessions on one repo.
+  const oracleSessions = oracle.projects?.[oracle.boardProject]?.sessions ?? 0
   const rows = await page.locator('.ic-row[data-session]').count()
-  // The ROWS matter as much as the count: a server that reports a seat while the page paints
+  // The ROWS matter as much as the count: a server that reports a session while the page paints
   // none is the same defect one layer out, and "0 rows" passing on the strength of the route
   // alone would be A2's mistake repeated. Asserted on the row the reader would click.
-  // A6 COMPARES LIKE WITH LIKE. `/sessions` is EVERY seat on the server; the page paints the
-  // seats of the SELECTED project. At a one-seat fixture those were the same number and the
+  // A6 COMPARES LIKE WITH LIKE. `/sessions` is EVERY session on the server; the page paints the
+  // sessions of the SELECTED project. At a one-session fixture those were the same number and the
   // assertion passed by coincidence — **at twelve repos it correctly reports 4 and correctly
-  // paints 1, and the assertion called that a defect** (E20.10, measured). Grade the seats
+  // paints 1, and the assertion called that a defect** (E20.10, measured). Grade the sessions
   // belonging to the project under test, not the whole fleet.
   const mine = await page.evaluate(async () => {
     const s = await (await fetch('/sessions')).json()
@@ -699,16 +699,16 @@ await graded('A6', async () => {
     return (s.sessions ?? []).filter((x) => (x.projects ?? []).some(
       (k) => k.includes('/' + chip.trim() + '/'))).length
   })
-  record('A6', seen >= oracleSeats && rows >= Math.min(oracleSeats, mine),
+  record('A6', seen >= oracleSessions && rows >= Math.min(oracleSessions, mine),
     seen === 0
-      ? `/sessions reports NO seat while the fixture holds ${oracleSeats} live seat(s) — the\n` +
-        `       inventory filter drops a linked-worktree seat before any caller can attribute it`
-      : seen < oracleSeats
-        ? `/sessions reports ${seen} seat(s); the fixture holds ${oracleSeats} (${rows} row(s) painted)`
+      ? `/sessions reports NO session while the fixture holds ${oracleSessions} live session(s) — the\n` +
+        `       inventory filter drops a linked-worktree session before any caller can attribute it`
+      : seen < oracleSessions
+        ? `/sessions reports ${seen} session(s); the fixture holds ${oracleSessions} (${rows} row(s) painted)`
         : rows < mine
-          ? `/sessions reports ${seen} seat(s) fleet-wide, ${mine} for this project; the page paints ${rows} — reported and shown are different numbers`
-          : `all ${seen} seat(s) reported and ${rows} row(s) painted`,
-    { seen, oracleSeats, rows })
+          ? `/sessions reports ${seen} session(s) fleet-wide, ${mine} for this project; the page paints ${rows} — reported and shown are different numbers`
+          : `all ${seen} session(s) reported and ${rows} row(s) painted`,
+    { seen, oracleSessions, rows })
   void before
 })
 
@@ -770,10 +770,10 @@ await graded('A9', async () => {
 // A10 & A11 — FOUND 2026-12-13 BY A PROBE THAT WAS BEING REPAIRED, not by an assertion.
 // Neither is visible to A1: the panel renders, and renders "reading the agent transcript..."
 // while asking for the same thing seventeen times. Both were invisible because no assertion
-// ever SELECTED a seat and read its detail pane.
+// ever SELECTED a session and read its detail pane.
 // ===========================================================================
 
-// A10. ONE FETCH PER SEAT. Counted on the wire, not inferred: a missing load-once guard
+// A10. ONE FETCH PER SESSION. Counted on the wire, not inferred: a missing load-once guard
 // produces N requests in a fixed window, and N is not 1.
 await graded('A10', async () => {
   let n = 0
@@ -789,7 +789,7 @@ await graded('A10', async () => {
   // THREE is generous: one fetch, and a re-render or two that must NOT refetch.
   record('A10', n > 0 && n <= 3,
     n === 0 ? 'the agent route was never requested - the panel does not fetch at all'
-      : n <= 3 ? `${n} request(s) for one selection - the fetch is keyed to the seat`
+      : n <= 3 ? `${n} request(s) for one selection - the fetch is keyed to the session`
       : `${n} requests in 3s for ONE selection - the fetch is keyed to the render`,
     { requests: n })
 })
@@ -802,7 +802,7 @@ await graded('A11', async () => {
   const stuck = /reading the agent transcript/i.test(t)
   const answers = /\bmodel\b/i.test(t) || /no agent state/i.test(t)
   record('A11', answers && !stuck,
-    stuck ? 'the pane is still reading - it never resolved, on a seat it did fetch'
+    stuck ? 'the pane is still reading - it never resolved, on a session it did fetch'
       : answers ? `the pane answers: ${(t.match(/no agent state[^\n]*/i) || ['a value'])[0].slice(0, 60)}`
       : 'the pane neither reports a value nor names an absence',
     { stuck, answers })

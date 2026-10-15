@@ -238,9 +238,9 @@ export class ConsoleState {
   lane: 'backlog' | 'doing' | 'done' = 'backlog'
   boardView = 'combined'
 
-  /** The ledger rows the SERVER recorded for the selected seat, re-read on selection.
+  /** The ledger rows the SERVER recorded for the selected session, re-read on selection.
    *  Page state would show a line for the inject you just performed and nothing for a
-   *  seat you merely selected, which is not what "the ledger line the server recorded"
+   *  session you merely selected, which is not what "the ledger line the server recorded"
    *  means. */
   ledger: LedgerRow[] = []
   loadingRows = false
@@ -370,7 +370,7 @@ export class ConsoleState {
    *  polls on a timer. */
   agentState: Record<string, { loading: boolean; data: unknown }> = {}
 
-  /** E20.8: FETCH ONCE PER SEAT, NOT ONCE PER RENDER. `loadAgentState` was called from
+  /** E20.8: FETCH ONCE PER SESSION, NOT ONCE PER RENDER. `loadAgentState` was called from
    *  the render path with a guard that only blocked CONCURRENT calls, so a completed fetch
    *  was repeated on every render — **measured at 17 requests in 4 seconds** while the pane
    *  sat on "reading the agent transcript…" forever, because the request that would have
@@ -602,7 +602,7 @@ export class ConsoleState {
     this.changed()
   }
 
-  /** Sessions lists seats whose cwd is inside a MANAGED root — not a scan root. A server
+  /** Sessions lists sessions whose cwd is inside a MANAGED root — not a scan root. A server
    *  that has scanned projects but manages none lists nothing, and that is a configuration
    *  answer rather than an empty inventory, which is why § Sessions gives it its own
    *  sentence. */
@@ -638,14 +638,14 @@ export class ConsoleState {
     this.changed()
   }
 
-  /** `/sessions` answers every seat under every managed root, with no project parameter.
-   *  The screen is per project — § Sessions' empty sentence is "no seat is inside this
+  /** `/sessions` answers every session under every managed root, with no project parameter.
+   *  The screen is per project — § Sessions' empty sentence is "no session is inside this
    *  project" — so the narrowing happens here.
    *
-   *  BY THE KEY THE SERVER CARRIED, and that is the same rule Home's seat count uses. It
-   *  used to be a path test here and in `home.ts`, in two places that could disagree: a seat
+   *  BY THE KEY THE SERVER CARRIED, and that is the same rule Home's session count uses. It
+   *  used to be a path test here and in `home.ts`, in two places that could disagree: a session
    *  holding a LINKED WORKTREE of this project has a cwd that does not start with the
-   *  project's path, so the count said `1` and the list it opened said "no seat is inside
+   *  project's path, so the count said `1` and the list it opened said "no session is inside
    *  this project". Clicking a number has to land on the rows that number counts, so there
    *  is one rule and it is `Session.projects` — computed once, on the server, where git can
    *  be asked. */
@@ -655,7 +655,7 @@ export class ConsoleState {
     return this.sessions.filter((s) => s.projects.includes(project.key))
   }
 
-  /** The recorded rows for one seat, keyed by the project's working-tree path. */
+  /** The recorded rows for one session, keyed by the project's working-tree path. */
   async loadLedger(session: string): Promise<void> {
     const project = this.project()
     if (project === null) {
@@ -1102,7 +1102,7 @@ async loadReap(quietly = false): Promise<void> {
     if (answer.ok) {
       // The three fields the route actually answers: exists, pane_alive, reason. Guessing
       // other names (e.g. `alive`/`live`/`running`) finds none of them and lets this print
-      // "not alive" about a seat that is running — a page asserting a state the server
+      // "not alive" about a session that is running — a page asserting a state the server
       // never reported.
       this.liveness[name] = {
         exists: answer.value.exists,
@@ -1154,15 +1154,15 @@ async loadReap(quietly = false): Promise<void> {
     this.changed()
   }
 
-  async startSeat(name: string): Promise<void> {
+  async startSession(name: string): Promise<void> {
     const project = this.project()
     if (project === null) {
-      this.status = { text: 'no project is selected, so there is nowhere to start a seat', kind: 'refused' }
+      this.status = { text: 'no project is selected, so there is nowhere to start a session', kind: 'refused' }
       this.changed()
       return
     }
     this.clearStatus()
-    const answer = await api.startSeat(name, project.path)
+    const answer = await api.startSession(name, project.path)
     await this.loadSessions()
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
@@ -1173,9 +1173,9 @@ async loadReap(quietly = false): Promise<void> {
     this.changed()
   }
 
-  async renameSeat(name: string, next: string): Promise<void> {
+  async renameSession(name: string, next: string): Promise<void> {
     this.clearStatus()
-    const answer = await api.renameSeat(name, next)
+    const answer = await api.renameSession(name, next)
     await this.loadSessions()
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
@@ -1187,9 +1187,9 @@ async loadReap(quietly = false): Promise<void> {
     this.changed()
   }
 
-  async terminateSeat(name: string): Promise<void> {
+  async terminateSession(name: string): Promise<void> {
     this.clearStatus()
-    const answer = await api.terminateSeat(name)
+    const answer = await api.terminateSession(name)
     await this.loadSessions()
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>

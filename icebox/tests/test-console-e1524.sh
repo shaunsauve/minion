@@ -4,7 +4,7 @@
 # THE CIRCULARITY THIS AVOIDS. The page derives its numbers from the ledger, so a harness
 # that also derived the expected numbers from the ledger would be comparing one reading of
 # a file against another reading of the same file and would agree with any bug they shared.
-# So the expected count comes from WHAT THIS SCRIPT DID: it creates a seat, sends a known
+# So the expected count comes from WHAT THIS SCRIPT DID: it creates a session, sends a known
 # number of prompts into it, and asserts the page reports that number. The ledger is then
 # read as a second, independent opinion.
 #
@@ -32,15 +32,15 @@ PORT="$(harness_port)" || exit 2
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1524.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
-SEATPAT="^e1524-${TOKEN}-"
-SEAT="e1524-${TOKEN}-claude"
+SESSIONPAT="^e1524-${TOKEN}-"
+SESSION="e1524-${TOKEN}-claude"
 SENDS=2  # two, not three: each one costs a real model turn, and two is enough to tell a count from a constant
 STARTED=0
 PASS=0
 FAIL=0
 mkdir -p "$OUT"
 
-real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$SEATPAT" | sort; }
+real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$SESSIONPAT" | sort; }
 
 cleanup() {
   if [[ "$STARTED" == 1 ]]; then
@@ -48,7 +48,7 @@ cleanup() {
   fi
   while IFS= read -r n; do
     [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SEATPAT" || true)
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
   rm -rf "$ROOT"
 }
 trap cleanup EXIT
@@ -83,14 +83,14 @@ git -C "$FIXROOT" add -A; git -C "$FIXROOT" commit -qm "fixture config"
 
 bash "$HERE/console-dist-current.sh" "$REPO" console-e1524 "$OUT" || exit 2
 
-# A seat whose FOREGROUND IS A PLATFORM. docs/DESIGN.md § Usage licenses a row only for
-# Claude, Grok, Codex, Gemini or a connector platform — so a send into a `bash` seat is a
+# A session whose FOREGROUND IS A PLATFORM. docs/DESIGN.md § Usage licenses a row only for
+# Claude, Grok, Codex, Gemini or a connector platform — so a send into a `bash` session is a
 # real send into no platform, and it has no row. The fixture therefore provides a program
 # actually named `claude`: a shim that reads lines forever. This is not faking the
 # platform, it is satisfying the measurement — the boundary check asks what command
 # occupies the foreground, and the honest way to make that answer `claude` is for the
 # foreground command to be called claude.
-# THE SEAT IS A REAL CLAUDE REPL, and that is the L0 judge's ruling rather than my
+# THE SESSION IS A REAL CLAUDE REPL, and that is the L0 judge's ruling rather than my
 # preference. The first version used a plain shell and proved the platform row against the
 # counter instead. The judge overruled it on two grounds worth keeping: this part's
 # PROVEN BY names a reading ON THE PAGE, so a number proved only against the counter
@@ -110,7 +110,7 @@ command -v claude >/dev/null 2>&1 || {
   echo "console-e1524: claude is not on PATH — this part's proof needs the real REPL" >&2
   exit 2
 }
-tmux new-session -d -s "$SEAT" -c "$SCANROOT/used" -- claude --strict-mcp-config --permission-mode plan \
+tmux new-session -d -s "$SESSION" -c "$SCANROOT/used" -- claude --strict-mcp-config --permission-mode plan \
   2>"$ROOT/claude-tmux.err" || {
   echo "console-e1524: tmux could not start claude: $(cat "$ROOT/claude-tmux.err")" >&2
   exit 2
@@ -121,31 +121,31 @@ tmux new-session -d -s "$SEAT" -c "$SCANROOT/used" -- claude --strict-mcp-config
 ready=""
 trusted=0
 for _ in $(seq 1 30); do
-  pane="$(tmux capture-pane -p -t "$SEAT" 2>/dev/null || true)"
+  pane="$(tmux capture-pane -p -t "$SESSION" 2>/dev/null || true)"
   if [[ "$trusted" == 0 ]] && printf '%s' "$pane" | grep -q "Yes, I trust"; then
-    tmux send-keys -t "$SEAT" Down; sleep 0.2
-    tmux send-keys -t "$SEAT" Enter; trusted=1; sleep 0.6; continue
+    tmux send-keys -t "$SESSION" Down; sleep 0.2
+    tmux send-keys -t "$SESSION" Enter; trusted=1; sleep 0.6; continue
   fi
   if printf '%s' "$pane" | grep -q "❯"; then ready="yes"; break; fi
-  tmux has-session -t "$SEAT" 2>/dev/null || break
+  tmux has-session -t "$SESSION" 2>/dev/null || break
   sleep 0.4
 done
 [[ "$ready" == "yes" ]] || {
   echo "console-e1524: claude did not reach a composer; pane follows" >&2
-  tmux capture-pane -p -t "$SEAT" 2>&1 | tail -20 >&2
+  tmux capture-pane -p -t "$SESSION" 2>&1 | tail -20 >&2
   exit 2
 }
 
-echo "console-e1524: port $PORT, seat $SEAT, $SENDS sends"
+echo "console-e1524: port $PORT, session $SESSION, $SENDS sends"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1524: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 
-# THE KNOWN NUMBER. Sent through the server's own route, into a seat whose foreground is
+# THE KNOWN NUMBER. Sent through the server's own route, into a session whose foreground is
 # `bash` — so `bash` is the platform the ledger will record, and that is the honest answer
-# rather than a Claude seat this harness would have to fake.
+# rather than a Claude session this harness would have to fake.
 PROJECT_PATH="$(cd "$SCANROOT/used" && pwd -P)"
 # Each send is CHECKED and RETRIED until it lands, and the suite stops if one never does.
 #
@@ -154,7 +154,7 @@ PROJECT_PATH="$(cd "$SCANROOT/used" && pwd -P)"
 # ['caffeinate'], which would consume the keystrokes". That refusal is the server working,
 # not failing: the row settles `abandoned`, carries no foreground, and the counter does not
 # count it. So a loop that fired and forgot would expect N and measure fewer, and the
-# honest fix is to wait for the seat rather than to lower the expectation.
+# honest fix is to wait for the session rather than to lower the expectation.
 #
 # The expectation stays "what this script did": a send is counted here only once the server
 # has said `delivered`, and the number asserted against the page is the number of sends this
@@ -165,7 +165,7 @@ for i in $(seq 1 "$SENDS"); do
   for attempt in $(seq 1 20); do
     RESP="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
       -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
-      -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SEAT\", \"text\": \"E1524-$TOKEN-$i\"}")" \
+      -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SESSION\", \"text\": \"E1524-$TOKEN-$i\"}")" \
       || { echo "console-e1524: inject $i did not reach the server" >&2; exit 2; }
     if [[ "$(printf '%s' "$RESP" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")" == "True" ]]; then
       landed="yes"; DELIVERED_COUNT=$((DELIVERED_COUNT+1)); break
@@ -193,13 +193,13 @@ echo "console-e1524: $DELIVERED_COUNT of $SENDS prompts delivered"
 # page's correct 3 read as a failure against a hard-coded 2.
 BUSY="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
   -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
-  -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SEAT\", \"text\": \"E1524-$TOKEN-busy\"}")"
+  -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SESSION\", \"text\": \"E1524-$TOKEN-busy\"}")"
 if [[ "$(printf '%s' "$BUSY" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")" == "True" ]]; then
   DELIVERED_COUNT=$((DELIVERED_COUNT+1))
 fi
 ABANDON="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
   -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
-  -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SEAT\", \"text\": \"E1524-$TOKEN-abandoned\"}")"
+  -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SESSION\", \"text\": \"E1524-$TOKEN-abandoned\"}")"
 ABANDONED_OK="$(printf '%s' "$ABANDON" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")"
 echo "console-e1524: the deliberate second send delivered=$ABANDONED_OK (False is the case under test)"
 if [[ "$ABANDONED_OK" == "True" ]]; then
@@ -221,7 +221,7 @@ printf '== counted here ==\n'
 
 # 1. the number on the page is the number this script sent
 # THE NUMBER ON THE PAGE, for a platform this server used. This is the clause the first
-# pass could not render, and the reason the seat is a real REPL.
+# pass could not render, and the reason the session is a real REPL.
 PAGE_CLAUDE="$(python3 -c "
 import json
 rows=json.load(open('$J')).get('platformRows') or []
@@ -398,11 +398,11 @@ import server_sendlog as SL
 import server_usage
 
 peer = SL.peer_from_current_process()
-seat = SL.resolve_seat("$SEAT")
+session = SL.resolve_session("$SESSION")
 # Recorded through the module that OWNS the ledger. Hand-written JSON here would be this
 # harness agreeing with its own idea of the format rather than with the writer's.
 for i in range(2):
-    row = SL.append(seat, peer, content="platform-row-check-%d" % i, repo="$PROJECT_PATH")
+    row = SL.append(session, peer, content="platform-row-check-%d" % i, repo="$PROJECT_PATH")
     SL.settle(row.row_id, "delivered", "synthetic row: counted, never delivered",
               repo="$PROJECT_PATH", foreground="claude")
 

@@ -49,7 +49,7 @@ def get_sendlog(req, repo):
         # `name_at_send` rather than the seat's current name: the ledger records what the
         # seat was CALLED when the text went in, and a rename afterwards must not detach a
         # row from the send it describes.
-        rows = [r for r in rows if r.get("seat", {}).get("name_at_send") == session]
+        rows = [r for r in rows if r.get("session", {}).get("name_at_send") == session]
     # Newest first — a detail panel reads the top row, and oldest-first would make the one
     # row anybody wants the hardest to reach.
     rows = list(reversed(rows))[:limit]

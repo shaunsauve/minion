@@ -3,7 +3,7 @@
 // fire each from the page, and read back the three results.
 //
 // The cold target lives in a SECOND project: server_sessions.start_check() refuses to start
-// a second tmux seat whose cwd is already another live session's pane (E15.4's "cheap, real
+// a second tmux session whose cwd is already another live session's pane (E15.4's "cheap, real
 // confusion" guard), so a cold-start schedule cannot share a project with an already-running
 // one — that is a real product rule, not a thing this driver works around.
 //

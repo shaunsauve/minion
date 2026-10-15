@@ -4,7 +4,7 @@
 # SAFETY, AND IT IS STRUCTURAL RATHER THAN CAREFUL. This machine carries 17 of the user's
 # real tmux sessions, several of them live agents that would ACT on arriving text. Two
 # independent things stop this suite reaching one:
-#   1. Every managed root passed to the send is inside $TMP. Real seats live in ~/src, so
+#   1. Every managed root passed to the send is inside $TMP. Real sessions live in ~/src, so
 #      resolve_target() refuses them BY CONSTRUCTION -- a bug in this file cannot reach one.
 #   2. Every tmux command names a session this file created, with the prefix below. No
 #      pattern matching, no `kill-server`, no iteration over other sessions.
@@ -44,7 +44,7 @@ SNAP_BEFORE="$TMP/real.before"; SNAP_AFTER="$TMP/real.after"
 # exists when the "before" is taken and is gone by the "after", the comparison reports a
 # change in the real table that did not happen. Measured: that false failure appeared once
 # the suite was run back to back. Both sides are filtered identically so the assertion is
-# about real seats only, and is order-independent.
+# about real sessions only, and is order-independent.
 TESTPAT='sendtest-|sendlog-test-|probe-'
 real_sessions(){ tmux list-sessions -F '#{session_id}|#{session_name}|#{session_created}' 2>/dev/null \
                    | grep -vE "$TESTPAT" | sort; }
@@ -52,7 +52,7 @@ real_sessions > "$SNAP_BEFORE"
 
 # Compare the real table against a snapshot. Name-exact and line-exact on purpose: an
 # APPEARANCE, a DISAPPEARANCE and a RENAME must each show up. Deliberately NOT a count --
-# 17 before and 17 after would pass while one real seat had been killed and a fixture left
+# 17 before and 17 after would pass while one real session had been killed and a fixture left
 # in its place, which is the failure this guard exists to catch.
 compare_real(){
   # Explicit template for the same reason as fixture_mktemp: a bare `mktemp` inherits
@@ -88,7 +88,7 @@ mine(){ printf '%s-%s' "$PREFIX" "$1"; }
 cleanup(){
   kill_fixtures
   # The guard self-test's canaries are deliberately named OUTSIDE $TESTPAT so the guard
-  # treats them as real seats. That makes reaping them here mandatory, not tidy: one left
+  # treats them as real sessions. That makes reaping them here mandatory, not tidy: one left
   # behind would look like a real session appearing, to this suite and to the next one.
   for c in "$CANARY" "${CANARY}-renamed"; do
     tmux has-session -t "$c" 2>/dev/null && tmux kill-session -t "$c" 2>/dev/null
@@ -156,14 +156,14 @@ sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as SL
 rows = [r for r in SL.read_rows(sys.argv[1]) if r.get("row_id") == sys.argv[2]]
 r = rows[0]
-print(f'{r["outcome"]} {r["content"]} {r["sender"]["pid"]} {r["seat"]["seat_id"]}')
+print(f'{r["outcome"]} {r["content"]} {r["sender"]["pid"]} {r["session"]["session_id"]}')
 D2
 )
   read -r oc content spid sid <<<"$led"
   is "RECORD 2 — the ledger row settled 'delivered'" "delivered" "$oc"
   is "the ledger row carries the same content the target received" "LEDGER-PROOF-ALPHA" "$content"
-  [[ -n "$sid" && "$sid" != "None" ]] && ok "the ledger row names a durable seat_id ($sid)" \
-    || bad "no seat_id on the row" "a seat id" "$sid"
+  [[ -n "$sid" && "$sid" != "None" ]] && ok "the ledger row names a durable session_id ($sid)" \
+    || bad "no session_id on the row" "a session id" "$sid"
   [[ "$spid" -gt 0 ]] && ok "the ledger row names the true sender pid ($spid)" \
     || bad "no sender pid" ">0" "$spid"
 fi
@@ -185,7 +185,7 @@ print(f"{b.at_boundary} {b.foreground}")
 B0
 )
   read -r atb fg <<<"$pre"
-  is "the seat reads as NOT at a boundary while mid-turn (foreground=$fg)" "False" "$atb"
+  is "the session reads as NOT at a boundary while mid-turn (foreground=$fg)" "False" "$atb"
   # Watch the target's RENDERED pane while the send waits. If the text were delivered
   # mid-turn the tty would echo it on screen, so its absence is target-side evidence.
   ( for _ in $(seq 1 10); do
@@ -262,7 +262,7 @@ else
   tmux send-keys -t "$(mine unmanaged)" Enter 2>/dev/null
   sleep 1
   grep -q "RAW-REACHES-IT" "$TR3" \
-    && ok "RED — a raw send-keys DOES reach an out-of-root seat, so the danger is real" \
+    && ok "RED — a raw send-keys DOES reach an out-of-root session, so the danger is real" \
     || bad "raw send-keys did not reach our own session; the red half is unproven" "arrival" "$(cat "$TR3")"
   green=$(py - "$(mine unmanaged)" "$IN" <<'R2'
 import sys, os
@@ -275,11 +275,11 @@ except S.TargetRefused as e:
     print("REFUSED_UNMANAGED" if "not inside any managed root" in str(e) else f"OTHER {e}")
 R2
 )
-  is "GREEN — the send refuses the same seat because it is outside the managed roots" \
+  is "GREEN — the send refuses the same session because it is outside the managed roots" \
      "REFUSED_UNMANAGED" "$green"
   grep -q "GUARDED-GAMMA" "$TR3" \
-    && bad "the refused text reached the seat anyway" "no arrival" "$(cat "$TR3")" \
-    || ok "nothing from the refused send reached the seat"
+    && bad "the refused text reached the session anyway" "no arrival" "$(cat "$TR3")" \
+    || ok "nothing from the refused send reached the session"
 fi
 
 echo
@@ -302,8 +302,8 @@ L1
     && ok "the payload arrived byte-for-byte, unexpanded and uninterpreted" \
     || bad "payload was altered in flight" 'C-c and $(whoami) and -n DELTA' "$(cat "$TR4")"
   tmux has-session -t "$(mine literal)" 2>/dev/null \
-    && ok "the seat survived — 'C-c' was not delivered as an interrupt" \
-    || bad "the seat died; C-c was interpreted as a key" "alive" "dead"
+    && ok "the session survived — 'C-c' was not delivered as an interrupt" \
+    || bad "the session died; C-c was interpreted as a key" "alive" "dead"
 fi
 
 echo
@@ -322,7 +322,7 @@ read -r ddel doc <<<"$dry"
 is "send_text with no dry_run= argument does NOT deliver" "False" "$ddel"
 is "and the row is settled 'refused' with the dry-run reason" "refused" "$doc"
 grep -q "DRYRUN-EPSILON" "$TR5" 2>/dev/null \
-  && bad "a dry run reached the seat" "no arrival" "$(cat "$TR5")" \
+  && bad "a dry run reached the session" "no arrival" "$(cat "$TR5")" \
   || ok "the dry-run text never reached the target"
 
 echo
@@ -353,7 +353,7 @@ IMG
 g(){ echo "$img" | py -c "import sys,json;print(json.load(sys.stdin)['$1'])"; }
 is "the image send delivered" "True" "$(g delivered)"
 is "the bytes landed in the outbox, not /tmp" "True" "$(g in_outbox)"
-is "the file is there for the seat to read" "True" "$(g exists)"
+is "the file is there for the session to read" "True" "$(g exists)"
 is "the ledger row records the image digest" "True" "$(g digest_matches)"
 is "the row is kind=image with no inline content" "image" "$(g kind)"
 is "and content is null — the bytes are never in the ledger" "True" "$(g content_is_none)"
@@ -402,11 +402,11 @@ left="$(fixtures_alive)"
 # This assertion is why filtering is safe. Excluding $TESTPAT from the comparison would
 # otherwise HIDE a fixture this suite failed to reap; here a leak is its own failure.
 #
-# A SEAT FROM ANOTHER HARNESS reads as a change to the user's table and fails this check —
-# measured, with an `e1524-*` seat belonging to a console harness running at the same time.
+# A SESSION FROM ANOTHER HARNESS reads as a change to the user's table and fails this check —
+# measured, with an `e1524-*` session belonging to a console harness running at the same time.
 # That is the right answer for the question being asked (the table did change under it) and
 # the wrong diagnosis to act on, so: run this suite serially with anything that creates
-# seats. The suite runner already does; a hand-run harness alongside it does not.
+# sessions. The suite runner already does; a hand-run harness alongside it does not.
 is "every fixture this suite created was reaped (none left)" "0" "$left"
 cmp6="$(compare_real "$SNAP_BEFORE")"
 is "the real session table is byte-identical after teardown" "OK" "$cmp6"
@@ -415,34 +415,34 @@ is "the real session table is byte-identical after teardown" "OK" "$cmp6"
 echo
 echo "8. the guard itself goes RED when a real session changes — red-then-green"
 # The canary is named outside $TESTPAT, so this suite's own guard treats it as one of the
-# user's seats. That is the point: it lets the guard be tested without touching a real one.
+# user's sessions. That is the point: it lets the guard be tested without touching a real one.
 tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null
 sleep 0.5
 if ! tmux has-session -t "$CANARY" 2>/dev/null; then
   skipm "guard self-test" "could not create the canary session"
 else
   CB="$TMP/canary.before"; real_sessions > "$CB"
-  grep -q "$CANARY" "$CB" && ok "the canary is treated as a REAL seat by the guard" \
+  grep -q "$CANARY" "$CB" && ok "the canary is treated as a REAL session by the guard" \
     || bad "canary was filtered out; the self-test would be vacuous" "present" "absent"
   is "GREEN — with nothing changed, the guard passes" "OK" "$(compare_real "$CB")"
 
   tmux kill-session -t "$CANARY" 2>/dev/null; sleep 0.5
   killed="$(compare_real "$CB")"
-  [[ "$killed" != "OK" ]] && ok "RED on DISAPPEARANCE — a killed seat is detected" \
+  [[ "$killed" != "OK" ]] && ok "RED on DISAPPEARANCE — a killed session is detected" \
     || bad "guard missed a killed session" "a diff" "OK"
 
   tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null; sleep 0.5
   CB2="$TMP/canary.before2"; real_sessions > "$CB2"
   tmux rename-session -t "$CANARY" "${CANARY}-renamed" 2>/dev/null; sleep 0.5
   renamed="$(compare_real "$CB2")"
-  [[ "$renamed" != "OK" ]] && ok "RED on RENAME — the same seat under a new name is detected" \
+  [[ "$renamed" != "OK" ]] && ok "RED on RENAME — the same session under a new name is detected" \
     || bad "guard missed a rename" "a diff" "OK"
   tmux kill-session -t "${CANARY}-renamed" 2>/dev/null; sleep 0.5
 
   CB3="$TMP/canary.before3"; real_sessions > "$CB3"
   tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null; sleep 0.5
   appeared="$(compare_real "$CB3")"
-  [[ "$appeared" != "OK" ]] && ok "RED on APPEARANCE — a new seat is detected" \
+  [[ "$appeared" != "OK" ]] && ok "RED on APPEARANCE — a new session is detected" \
     || bad "guard missed a new session" "a diff" "OK"
   tmux kill-session -t "$CANARY" 2>/dev/null; sleep 0.5
 

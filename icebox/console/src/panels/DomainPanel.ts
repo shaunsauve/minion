@@ -209,7 +209,7 @@ export class DomainPanel implements PanelInstance {
     copy.textContent = 'This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan.'
     box.appendChild(copy)
     // SESSIONS SAYS WHY ITS OWN LIST IS EMPTY, which § Setup asks for on this screen
-    // specifically: "Sessions only lists seats whose cwd is inside this list, so an empty
+    // specifically: "Sessions only lists sessions whose cwd is inside this list, so an empty
     // managed list is named on the Sessions screen as the reason the list is empty." The
     // generic sentence above says the server has no managed projects; this one says what that
     // means HERE. Five screens showing one paragraph cannot answer a question only one of
@@ -217,7 +217,7 @@ export class DomainPanel implements PanelInstance {
     if (this.domain.id === 'sessions') {
       const why = document.createElement('p')
       why.className = 'ic-missing'
-      why.textContent = 'Sessions lists only seats whose working directory is inside a managed project, and no project is managed yet — so no seat can appear here, however many are running.'
+      why.textContent = 'Sessions lists only sessions whose working directory is inside a managed project, and no project is managed yet — so no session can appear here, however many are running.'
       box.appendChild(why)
     }
     if (capability !== 'live') {

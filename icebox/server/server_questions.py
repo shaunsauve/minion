@@ -110,7 +110,7 @@ def quarantine_questions(projects: List[str]) -> List[Question]:
     return out
 
 
-def seat_attention_questions(managed_roots: List[str], now: Optional[float] = None) -> List[Question]:
+def session_attention_questions(managed_roots: List[str], now: Optional[float] = None) -> List[Question]:
     """At most ONE question: "which of these seats wants attention", raised only when at least
     one of them shows a real stall signal.
 
@@ -122,10 +122,10 @@ def seat_attention_questions(managed_roots: List[str], now: Optional[float] = No
     The options are the live seats, capped at the registered type's own maximum. The cap is the
     type's, not this function's invention: accuracy collapses above roughly twenty options,
     which is why the type declares a cap at all (docs/EPICS.md § E15.10)."""
-    seats = server_sessions.inventory(managed_roots)
-    if not seats:
+    sessions = server_sessions.inventory(managed_roots)
+    if not sessions:
         return []
-    names = [s.name for s in seats]
+    names = [s.name for s in sessions]
     activity = {s["name"]: s["activity"] for s in _tmux_sessions()}
     stamp = time.time() if now is None else now
 
@@ -142,10 +142,10 @@ def seat_attention_questions(managed_roots: List[str], now: Optional[float] = No
     if not stalled:
         return []
 
-    cap = dl.SEAT_ATTENTION.max_options
+    cap = dl.SESSION_ATTENTION.max_options
     return [Question(
-        type=dl.SEAT_ATTENTION.name,
-        subject="which seat wants attention",
+        type=dl.SESSION_ATTENTION.name,
+        subject="which session wants attention",
         options=names[:cap],
         because="; ".join(stalled),
     )]
@@ -156,4 +156,4 @@ def open_questions(projects: List[str], managed_roots: List[str]) -> List[Questi
     a caller rendering it twice gets the same order, but it carries no ranking — nothing here
     says which question matters more, because that judgement is exactly what this part refuses
     to make on the operator's behalf."""
-    return quarantine_questions(projects) + seat_attention_questions(managed_roots)
+    return quarantine_questions(projects) + session_attention_questions(managed_roots)

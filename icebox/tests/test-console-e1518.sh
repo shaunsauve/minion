@@ -68,7 +68,7 @@ bash "$HERE/console-dist-current.sh" "$REPO" console-e1518 "$OUT" || exit 2
 
 # The "already running" target is pre-started, in project-one, so its fire must read
 # 'fired', not 'started'. project-two holds the cold-start target: server_sessions'
-# start_check() refuses a second seat whose cwd is already another live session's pane, so
+# start_check() refuses a second session whose cwd is already another live session's pane, so
 # the cold target cannot share project-one with the already-running one.
 tmux new-session -d -s "$ALREADY_TMUX" -c "$PROJECT1_PATH" bash
 sleep 0.3
@@ -108,7 +108,7 @@ ROW_COUNT2="$(jget rowCountProject2)"
   && ok "two schedules saved in project-one, one in project-two" \
   || bad "two schedules saved in project-one, one in project-two" "read: project-one=$ROW_COUNT1 project-two=$ROW_COUNT2"
 
-# 2. Already-running fire reads 'fired', and the seat that was already there is still there
+# 2. Already-running fire reads 'fired', and the session that was already there is still there
 # (this fire must not have killed and restarted it).
 DETAIL_ALREADY="$(jget detailAlready)"
 case "$DETAIL_ALREADY" in

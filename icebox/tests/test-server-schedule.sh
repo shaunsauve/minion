@@ -11,7 +11,7 @@
 #   1. a `time` the scheduler cannot honour is REFUSED at save, so an inert field cannot be
 #      stored at all — and the refusal names the subset that IS honoured;
 #   2. a schedule whose `time` is due DOES fire, through the real `fire()` path, into a real
-#      tmux seat, recorded in the real append-only send-log under `via: scheduled_fire`,
+#      tmux session, recorded in the real append-only send-log under `via: scheduled_fire`,
 #      with the TARGET's own transcript as an independent second record.
 #
 # SAFETY, inherited from test-server-send.sh: every managed root is inside $TMP, every
@@ -63,7 +63,7 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 # A target that writes its OWN transcript — the independent record. The file is written by
-# the seat process from what it read on its stdin, not by the sender, which is
+# the session process from what it read on its stdin, not by the sender, which is
 # test-server-send.sh rule: attribution proven from one side only is the wrong subject.
 cat > "$TMP/reader.sh" <<'READER'
 T="$1"
@@ -217,7 +217,7 @@ import datetime, os, sys
 sys.path.insert(0, os.environ["HERE"])
 import server_schedule as SS
 
-project, runtime, seat = sys.argv[1], sys.argv[2], sys.argv[3]
+project, runtime, session = sys.argv[1], sys.argv[2], sys.argv[3]
 offset = float(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] != "-" else None
 
 if offset is None:
@@ -242,7 +242,7 @@ import os, sys
 sys.path.insert(0, os.environ["HERE"])
 import server_schedule as SS, server_sendlog as SL
 
-project, ledger_repo, seat = sys.argv[1], sys.argv[2], sys.argv[3]
+project, ledger_repo, session = sys.argv[1], sys.argv[2], sys.argv[3]
 fires = [r for r in SL.read_rows(ledger_repo)
          if (r.get("sender") or {}).get("via") == SL.VIA_SCHEDULED_FIRE
          and "unparseable" not in r and "orphan_settlement" not in r]
@@ -251,16 +251,16 @@ if fires:
     row = fires[-1]
     print("CONTENT:" + str(row["content"]))
     print("OUTCOME:" + str(row["outcome"]))
-    # A seat id is 16 hex characters by construction (server_sendlog.seat_id_of), so the
+    # A session id is 16 hex characters by construction (server_sendlog.session_id_of), so the
     # shape is the assertion — a non-empty string would pass on a placeholder.
-    sid = str(row["seat"]["seat_id"])
+    sid = str(row["session"]["session_id"])
     print("SEAT_OK:%s" % (len(sid) == 16 and all(c in "0123456789abcdef" for c in sid)))
 schedules = SS.list_schedules(project)
 print("SCHEDULES:%d" % len(schedules))
 print("NEVER_DUE_STORED:%d"
       % sum(1 for r in schedules if r["time"] == "0 0 1 1 *"))
 for row in schedules:
-    if row["tmux"] == seat:
+    if row["tmux"] == session:
         print("LAST:%s FIRED:%s" % (row["last_result"], bool(row.get("last_fired_at"))))
 PY
 
@@ -311,28 +311,28 @@ has "…and it says the expression can never fire" "can never fire" "$(says_for 
 
 echo
 echo "4. a due schedule FIRES on its own time — real project, real tmux, real ledger"
-SEAT="$PREFIX-seat"
-tmux new-session -d -s "$SEAT" -c "$PROJECT" "bash $TMP/reader.sh $TRANSCRIPT" 2>/dev/null
+SESSION="$PREFIX-session"
+tmux new-session -d -s "$SESSION" -c "$PROJECT" "bash $TMP/reader.sh $TRANSCRIPT" 2>/dev/null
 sleep 2   # let window_activity go stale so the boundary is genuinely reached
-tmux has-session -t "$SEAT" 2>/dev/null || { echo "could not create seat $SEAT" >&2; exit 2; }
+tmux has-session -t "$SESSION" 2>/dev/null || { echo "could not create session $SESSION" >&2; exit 2; }
 : > "$TRANSCRIPT"
 
 HERE="$HERE" "$PY" -c "
 import os, sys
 sys.path.insert(0, '$HERE')
 import server_schedule as SS
-SS.save('$PROJECT', None, '$SEAT', '* * * * *', {'kind': 'prompt', 'text': 'SCHED-PROOF-ALPHA'})
+SS.save('$PROJECT', None, '$SESSION', '* * * * *', {'kind': 'prompt', 'text': 'SCHED-PROOF-ALPHA'})
 "
-t1="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" 0 2>&1)"
+t1="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SESSION" 0 2>&1)"
 is "the pass that finds the schedule due fires exactly one schedule" "1" "$(sed -n 's/^COUNT://p' <<<"$t1")"
-is "…and the fire reused the existing seat rather than starting one" "fired" "$(sed -n 's/^RESULT://p' <<<"$t1")"
+is "…and the fire reused the existing session rather than starting one" "fired" "$(sed -n 's/^RESULT://p' <<<"$t1")"
 sleep 0.5
-state="$(HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$PROJECT" "$SEAT" 2>&1)"
+state="$(HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$PROJECT" "$SESSION" 2>&1)"
 is "the REAL send-log gained exactly one scheduled_fire row" "1" "$(sed -n 's/^LEDGER_FIRES://p' <<<"$state")"
 is "the ledger row carries the schedule exact stored bytes" "SCHED-PROOF-ALPHA" "$(sed -n 's/^CONTENT://p' <<<"$state")"
 is "the fire settled DELIVERED" "delivered" "$(sed -n 's/^OUTCOME://p' <<<"$state")"
-is "the row names a durable 16-hex seat id" "True" "$(sed -n 's/^SEAT_OK://p' <<<"$state")"
-# The independent record: the seat OWN transcript, written by the seat process.
+is "the row names a durable 16-hex session id" "True" "$(sed -n 's/^SEAT_OK://p' <<<"$state")"
+# The independent record: the session OWN transcript, written by the session process.
 if grep -q "SCHED-PROOF-ALPHA" "$TRANSCRIPT"; then
   ok "RECORD 2 — the TARGET own transcript has the schedule text"
 else
@@ -375,12 +375,12 @@ print("DAEMON:%s" % [t.daemon for t in threading.enumerate() if t.name == "sched
 PY
 
 echo "5. the interval: once per matching minute, and never when it is not due"
-state_of(){ HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$PROJECT" "$SEAT" 2>&1 \
+state_of(){ HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$PROJECT" "$SESSION" 2>&1 \
              | sed -n "s/^$1://p"; }
-t2="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" 0 2>&1)"
+t2="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SESSION" 0 2>&1)"
 is "a second pass INSIDE the same matching minute fires nothing" "0" "$(sed -n 's/^COUNT://p' <<<"$t2")"
 is "…and the ledger is still one row" "1" "$(state_of LEDGER_FIRES)"
-t3="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" 1 2>&1)"
+t3="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SESSION" 1 2>&1)"
 is "a pass in the NEXT matching minute fires again" "1" "$(sed -n 's/^COUNT://p' <<<"$t3")"
 is "…and the ledger is two rows" "2" "$(state_of LEDGER_FIRES)"
 
@@ -390,7 +390,7 @@ sys.path.insert(0, '$HERE')
 import server_schedule as SS
 SS.save('$PROJECT', None, 'sess-never', '0 0 1 1 *', {'kind': 'prompt', 'text': 'NEVER-FIRES'})
 "
-t4="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" - 2>&1)"
+t4="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SESSION" - 2>&1)"
 is "a schedule whose time is not due fires NOTHING at the real clock" "0" "$(sed -n 's/^COUNT://p' <<<"$t4")"
 is "…and no row for it reached the ledger" "2" "$(state_of LEDGER_FIRES)"
 is "the not-due schedule is still stored - an interval, not a one-shot" "1" \

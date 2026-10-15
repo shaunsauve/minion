@@ -1,7 +1,7 @@
 // Drive E15.26's four flows through the PAGE, not through HTTP.
 //
 // E15.19 already proved the route. What this proves is that an operator can reach it: a
-// seat selected on screen receives a prompt, a project with no seat gets the session the
+// session selected on screen receives a prompt, a project with no session gets the session the
 // operator named and then the payload, a refused target does not receive it, and an empty
 // start adds no send row.
 //
@@ -16,16 +16,16 @@
 // `e1526-<what>-<token>` and one of them leaked a live session into the operator's list;
 // the wrapper's before/after guard caught it, which is the only reason it was noticed.
 //
-// usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <seat> <beta-seat> <token>
+// usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <session> <beta-session> <token>
 // exit:  0 every flow driven · 2 the page errored, or a flow could not be driven
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openPage, pageErrors } from './harness-rung.mjs'
 
-const [base, out, upSeat, newSeat, token] = process.argv.slice(2)
-if (!base || !out || !upSeat || !newSeat || !token) {
-  console.error('usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <seat> <beta-seat> <token>')
+const [base, out, upSession, newSession, token] = process.argv.slice(2)
+if (!base || !out || !upSession || !newSession || !token) {
+  console.error('usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <session> <beta-session> <token>')
   process.exit(64)
 }
 
@@ -58,11 +58,11 @@ async function ledger() {
 await page.goto(base, { waitUntil: 'load' })
 await page.waitForSelector('.ic-health .ic-health-value')
 
-// ---- 1. a seat that was already running ------------------------------------------
+// ---- 1. a session that was already running ------------------------------------------
 await openProject('alpha')
 await openSessions()
 record.alphaRows = await page.locator('.ic-row[data-session]').allInnerTexts()
-await page.locator(`.ic-row[data-session="${upSeat}"]`).click()
+await page.locator(`.ic-row[data-session="${upSession}"]`).click()
 await page.waitForTimeout(200)
 // § Sessions says the detail says WHEN liveness was read. The first pass never pressed
 // the control, so the judge could see that liveness is not stored and could not see that
@@ -70,7 +70,7 @@ await page.waitForTimeout(200)
 await page.locator('.ic-liveness button').click()
 await page.waitForTimeout(800)
 record.liveness = await page.locator('.ic-liveness').innerText()
-await page.screenshot({ path: join(out, '10-seat-selected.png') })
+await page.screenshot({ path: join(out, '10-session-selected.png') })
 
 const prompt = `E1526-UP-${token}`
 await page.locator('.ic-detail [data-form="inject"] input[name="text"]').fill(prompt)
@@ -84,8 +84,8 @@ await page.screenshot({ path: join(out, '11-injected.png') })
 // ---- 1b. the terminate confirm, opened and cancelled ----------------------------
 // § Sessions requires terminate to confirm, name the session, and say work may be lost.
 // The first drive never pressed it, so the judge could only record "cannot judge" — an
-// unpressed control proves nothing. Cancelled rather than confirmed, because the seat is
-// still needed; the real terminate happens at the end against a seat nothing depends on.
+// unpressed control proves nothing. Cancelled rather than confirmed, because the session is
+// still needed; the real terminate happens at the end against a session nothing depends on.
 await page.locator('.ic-detail [data-form="terminate"] button').click()
 await page.waitForTimeout(300)
 record.terminateConfirm = await page.locator('.ic-detail [data-form="terminate"]').innerText()
@@ -108,21 +108,21 @@ await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'canc
 await page.waitForTimeout(300)
 record.terminateCancelStatus = await page.locator('.ic-status').innerText()
 
-// ---- 2. a project with no seat --------------------------------------------------
+// ---- 2. a project with no session --------------------------------------------------
 await openProject('beta')
 await openSessions()
 record.betaEmptyBody = await page.locator('.ic-domain-body').innerText()
-await page.screenshot({ path: join(out, '12-no-seat.png') })
+await page.screenshot({ path: join(out, '12-no-session.png') })
 
 const betaPrompt = `E1526-NEW-${token}`
 const betaForm = page.locator('.ic-domain-body [data-form="inject"]')
-await betaForm.locator('input[name="session"]').fill(newSeat)
+await betaForm.locator('input[name="session"]').fill(newSession)
 await betaForm.locator('input[name="agent"]').fill('bash')
 await betaForm.locator('input[name="text"]').fill(betaPrompt)
 await betaForm.locator('button').click()
 await page.waitForTimeout(4000)
 record.betaPrompt = betaPrompt
-record.betaSeat = newSeat
+record.betaSession = newSession
 // Read BEFORE re-opening the domain: opening one clears the status line, which is
 // correct behaviour (a sentence from the previous request reads as this one's answer)
 // and would otherwise make this record an empty string about a request that succeeded.
@@ -133,13 +133,13 @@ record.betaRows = await page.locator('.ic-row[data-session]').allInnerTexts()
 await page.screenshot({ path: join(out, '13-started-and-sent.png') })
 
 // ---- 3. a target that is neither ------------------------------------------------
-// beta now HAS a seat, so a name that is not it is refused by the server's own rule.
+// beta now HAS a session, so a name that is not it is refused by the server's own rule.
 // Typed into the form on screen rather than posted around it: the claim being tested is
 // that the refusal reaches the operator, and a fetch the page never shows would prove the
 // route and nothing about the screen.
 const refusedName = `e1526-${token}-nope`
 const refusedPrompt = `E1526-REFUSED-${token}`
-await page.locator(`.ic-row[data-session="${newSeat}"]`).click()
+await page.locator(`.ic-row[data-session="${newSession}"]`).click()
 await page.waitForTimeout(200)
 const injectForm = page.locator('.ic-detail [data-form="inject"]')
 await injectForm.locator('input[name="session"]').fill(refusedName)
@@ -147,45 +147,45 @@ await injectForm.locator('input[name="text"]').fill(refusedPrompt)
 await injectForm.locator('button').click()
 await page.waitForTimeout(2000)
 record.refusedPrompt = refusedPrompt
-record.refusedSeat = refusedName
+record.refusedSession = refusedName
 record.refusedStatus = await page.locator('.ic-status').innerText()
 record.refusedLedger = await ledger()
-// The ledger block for a seat that received a payload one step earlier, now reached by
+// The ledger block for a session that received a payload one step earlier, now reached by
 // SELECTION rather than by having just injected — which is the half that was page state.
 record.ledgerOnSelection = record.refusedLedger
 await page.screenshot({ path: join(out, '13b-refused.png') })
 
 // ---- 4. an empty start adds no send row -----------------------------------------
-// On GAMMA, which has no seat: start() refuses a second live pane in a project that
+// On GAMMA, which has no session: start() refuses a second live pane in a project that
 // already has one, so doing this on alpha or beta would test that refusal instead and
 // the "no send row" check would pass for the wrong reason.
 await openProject('gamma')
 await openSessions()
-const startedSeat = `e1526-${token}-empty`
-await page.locator('[data-form="start"] input[name="start-name"]').first().fill(startedSeat)
+const startedSession = `e1526-${token}-empty`
+await page.locator('[data-form="start"] input[name="start-name"]').first().fill(startedSession)
 await page.locator('[data-form="start"] button').first().click()
 await page.waitForTimeout(2500)
-record.startedSeat = startedSeat
+record.startedSession = startedSession
 record.startStatus = await page.locator('.ic-status').innerText()
 // Shot taken HERE, before anything else is clicked. The status line clears when the next
-// request starts, and selecting the new seat to show its empty ledger is a request — so
-// the previous capture proved the empty ledger and lost the sentence that said the seat
+// request starts, and selecting the new session to show its empty ledger is a request — so
+// the previous capture proved the empty ledger and lost the sentence that said the session
 // was created. Two shots, each taken where its own evidence exists.
 await page.screenshot({ path: join(out, '14a-start-said.png') })
 await openSessions()
 record.afterStartRows = await page.locator('.ic-row[data-session]').allInnerTexts()
-// SELECT it, so the still shows the started seat's own ledger — which should be empty.
+// SELECT it, so the still shows the started session's own ledger — which should be empty.
 // Leaving it unselected made the screenshot silent about the clause it was taken for.
-await page.locator(`.ic-row[data-session="${startedSeat}"]`).click()
+await page.locator(`.ic-row[data-session="${startedSession}"]`).click()
 await page.waitForTimeout(600)
-record.startedSeatLedger = await ledger()
-record.startedSeatDetail = await page.locator('.ic-detail').innerText()
+record.startedSessionLedger = await ledger()
+record.startedSessionDetail = await page.locator('.ic-detail').innerText()
 await page.screenshot({ path: join(out, '14-empty-start.png') })
 
 // ---- 5. terminate, for real ------------------------------------------------------
-// On a seat created here for this and nothing else, in a project nothing else touches.
-// The harness asks tmux its questions after the drive finishes, so any seat this step
-// destroys cannot also be the subject of an "it exists" check — terminating beta's seat
+// On a session created here for this and nothing else, in a project nothing else touches.
+// The harness asks tmux its questions after the drive finishes, so any session this step
+// destroys cannot also be the subject of an "it exists" check — terminating beta's session
 // made three earlier assertions fail for a reason unrelated to what they test.
 const doomed = `e1526-${token}-doomed`
 await openProject('delta')
@@ -200,7 +200,7 @@ await page.locator('.ic-detail [data-form="terminate"] button').click()
 await page.waitForTimeout(300)
 await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'confirm terminate' }).click()
 await page.waitForTimeout(1500)
-record.terminatedSeat = doomed
+record.terminatedSession = doomed
 record.terminateStatus = await page.locator('.ic-status').innerText()
 await page.screenshot({ path: join(out, '15a-terminate-said.png') })
 await openSessions()

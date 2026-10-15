@@ -137,13 +137,13 @@ export interface Session {
   cwd: string
   created: string
   panes: Pane[]
-  /** The registry keys (`GET /projects` → `key`) this seat belongs to, carried by the
+  /** The registry keys (`GET /projects` → `key`) this session belongs to, carried by the
    *  server rather than worked out here.
    *
-   *  The page cannot derive this. A seat holding a LINKED WORKTREE of a registered repo has
+   *  The page cannot derive this. A session holding a LINKED WORKTREE of a registered repo has
    *  a cwd that does not start with the repo's path — the worktree lives beside the repo,
    *  which is what `git worktree add` means — so matching `cwd` against `path` renders a
-   *  confident `0 seats` over a live agent, while the same server's project row carries
+   *  confident `0 sessions` over a live agent, while the same server's project row carries
    *  `checkouts: 2` (docs/EPICS.md § E20.1 FINDING 1). The alternative the page *does*
    *  hold, `/reap/<repo>/preview`'s rows, carries `branch`/`verdict`/`code`/`reason` and
    *  the repo the preview was issued for — never a worktree path. So the server resolves it
@@ -169,7 +169,7 @@ export interface LedgerRow {
   at: number
   outcome: string
   kind: string
-  seat: { name_at_send?: string; cwd_at_send?: string; [k: string]: unknown }
+  session: { name_at_send?: string; cwd_at_send?: string; [k: string]: unknown }
   sender: Sender
   content: string | null
   settled_at: number | null
@@ -442,10 +442,10 @@ export const api = {
   liveness: (name: string) => call<LivenessBody>('GET', `/sessions/${encodeURIComponent(name)}/liveness`),
   inject: (body: { project: string; session: string; text: string; agent?: string }) =>
     call<InjectResult>('POST', '/inject', body),
-  startSeat: (name: string, cwd: string) => call<Record<string, unknown>>('POST', '/sessions', { name, cwd }),
-  renameSeat: (name: string, next: string) =>
+  startSession: (name: string, cwd: string) => call<Record<string, unknown>>('POST', '/sessions', { name, cwd }),
+  renameSession: (name: string, next: string) =>
     call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/rename`, { new: next }),
-  terminateSeat: (name: string) =>
+  terminateSession: (name: string) =>
     call<Record<string, unknown>>('POST', `/sessions/${encodeURIComponent(name)}/terminate`, {}),
 
   schedules: (repo: string) => call<{ schedules: Schedule[] }>('GET', `/schedule/${encodeURIComponent(repo)}`),

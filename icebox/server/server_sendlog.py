@@ -125,25 +125,25 @@ class ForgedSender(RuntimeError):
     than a fact, and a claim must not reach the ledger."""
 
 
-class SeatUnresolvable(RuntimeError):
+class SessionUnresolvable(RuntimeError):
     """The target seat's durable identity could not be read from tmux right now."""
 
 
 # ---------------------------------------------------------------------------
-# Durable seat identity
+# Durable session identity
 # ---------------------------------------------------------------------------
 
-class Seat(NamedTuple):
-    """A seat's DURABLE identity, plus the mutable context it had when resolved.
+class Session(NamedTuple):
+    """A session's DURABLE identity, plus the mutable context it had when resolved.
 
-    `seat_id` is the identity. `name` and `cwd` are evidence for a human reading the
+    `session_id` is the identity. `name` and `cwd` are evidence for a human reading the
     ledger and are explicitly NOT identity: a tmux session name is renameable with
     `tmux rename-session` and reusable after the session dies, so keying on it means a
     later audit can point at a different seat than the one that was written about --
     which is the attribution failure this whole part exists to close.
 
     The four components are stored alongside the digest so a row can be VERIFIED rather
-    than merely trusted: anyone can recompute `seat_id` from them. A bare hash would be
+    than merely trusted: anyone can recompute `session_id` from them. A bare hash would be
     unauditable.
 
     This is why `cwd` and `common_dir` are join fields rather than the key: on a machine
@@ -158,10 +158,14 @@ class Seat(NamedTuple):
 
     Both fields are still recorded, because joining a send to a PROJECT is a real need --
     just not the identity question."""
-    seat_id: str
+    session_id: str
     host: str
     tmux_server_pid: int
-    session_id: str          # tmux `#{session_id}`, e.g. "$112" -- immutable per session
+    # tmux's own handle for the session, `#{session_id}` ("$112"). RENAMED from `session_id`
+    # to `tmux_session_id`: `session_id` became `session_id`, and two fields in one row cannot
+    # answer to one name. Nothing is lost — both are recorded — and `#{session_id}` inside a
+    # tmux format string is still tmux's word.
+    tmux_session_id: str     # immutable per the session's life
     session_created: int     # tmux `#{session_created}`, epoch seconds
     name: str                # at resolve time only. NOT identity.
     cwd: str                 # at resolve time only. NOT identity -- see MEASURED below.
@@ -175,11 +179,11 @@ def _tmux(args: List[str], timeout: float = 5.0) -> subprocess.CompletedProcess:
 def _tmux_server_pid() -> int:
     proc = _tmux(["display-message", "-p", "#{pid}"])
     if proc.returncode != 0 or not proc.stdout.strip():
-        raise SeatUnresolvable("no tmux server is running")
+        raise SessionUnresolvable("no tmux server is running")
     return int(proc.stdout.strip())
 
 
-def resolve_seat(session: str) -> Seat:
+def resolve_session(session: str) -> Session:
     """Read `session`'s durable identity from tmux, right now.
 
     Reads it fresh on every call and caches nothing, for the reason
@@ -191,7 +195,7 @@ def resolve_seat(session: str) -> Seat:
     fmt = "#{session_id}\t#{session_name}\t#{session_created}"
     proc = _tmux(["list-sessions", "-F", fmt])
     if proc.returncode != 0:
-        raise SeatUnresolvable(
+        raise SessionUnresolvable(
             f"tmux list-sessions failed: {proc.stderr.strip() or '(no stderr)'}"
         )
     server_pid = _tmux_server_pid()
@@ -201,25 +205,25 @@ def resolve_seat(session: str) -> Seat:
             continue
         parts = line.split("\t")
         if len(parts) != 3:
-            raise SeatUnresolvable(f"unexpected tmux list-sessions row: {line!r}")
+            raise SessionUnresolvable(f"unexpected tmux list-sessions row: {line!r}")
         sid, name, created = parts[0], parts[1], int(parts[2])
         if name != session and sid != session:
             continue
-        cwd, common_dir = _seat_paths(name)
-        return Seat(
-            seat_id=seat_id_of(host, server_pid, sid, created),
+        cwd, common_dir = _session_paths(name)
+        return Session(
+            session_id=session_id_of(host, server_pid, sid, created),
             host=host,
             tmux_server_pid=server_pid,
-            session_id=sid,
+            tmux_session_id=sid,
             session_created=created,
             name=name,
             cwd=cwd,
             common_dir=common_dir,
         )
-    raise SeatUnresolvable(f"no tmux session matches {session!r}")
+    raise SessionUnresolvable(f"no tmux session matches {session!r}")
 
 
-def seat_id_of(host: str, server_pid: int, session_id: str, session_created: int) -> str:
+def session_id_of(host: str, server_pid: int, session_id: str, session_created: int) -> str:
     """The durable identity, as a pure function of four things tmux and the OS report.
 
     Why these four and not fewer:
@@ -238,7 +242,7 @@ def seat_id_of(host: str, server_pid: int, session_id: str, session_created: int
     return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 
-def _seat_paths(session: str) -> Tuple[str, str]:
+def _session_paths(session: str) -> Tuple[str, str]:
     """(representative pane cwd, that cwd's git common dir) for `session`.
 
     Reads panes through `server_sessions.list_panes()` rather than shelling out to tmux
@@ -460,7 +464,7 @@ class Row(NamedTuple):
     at: float
     outcome: str
     kind: str
-    seat: Seat
+    session: Session
     peer: Peer
     content: Optional[str]
     image_path: Optional[str]
@@ -479,15 +483,15 @@ def _row_to_json(row: Row) -> Dict[str, Any]:
         "at": row.at,
         "outcome": row.outcome,
         "kind": row.kind,
-        "seat": {
-            "seat_id": row.seat.seat_id,
-            "host": row.seat.host,
-            "tmux_server_pid": row.seat.tmux_server_pid,
-            "session_id": row.seat.session_id,
-            "session_created": row.seat.session_created,
-            "name_at_send": row.seat.name,
-            "cwd_at_send": row.seat.cwd,
-            "common_dir": row.seat.common_dir,
+        "session": {
+            "session_id": row.session.session_id,
+            "host": row.session.host,
+            "tmux_server_pid": row.session.tmux_server_pid,
+            "tmux_session_id": row.session.tmux_session_id,
+            "session_created": row.session.session_created,
+            "name_at_send": row.session.name,
+            "cwd_at_send": row.session.cwd,
+            "common_dir": row.session.common_dir,
         },
         # The sender's measured credentials. `token` is deliberately NOT serialised: it is
         # a process-lifetime guard, not evidence, and writing it down would both leak it
@@ -531,7 +535,7 @@ def _append_line(path: Path, obj: Dict[str, Any]) -> None:
 
 
 def append(
-    seat: Seat,
+    session: Session,
     peer: Peer,
     kind: str = KIND_TEXT,
     content: Optional[str] = None,
@@ -577,12 +581,12 @@ def append(
     now = time.time()
     row = Row(
         row_id=hashlib.sha256(
-            f"{now}\0{seat.seat_id}\0{peer.pid}\0{os.urandom(8).hex()}".encode()
+            f"{now}\0{session.session_id}\0{peer.pid}\0{os.urandom(8).hex()}".encode()
         ).hexdigest()[:16],
         at=now,
         outcome=OUTCOME_INTENDED,
         kind=kind,
-        seat=seat,
+        session=session,
         peer=peer,
         content=content,
         image_path=str(image_path) if image_path else None,

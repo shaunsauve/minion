@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # test-server-routes-inject — E15.19. A real server process, driven over HTTP, against
-# tmux seats this suite creates and reaps. Delivery goes through POST /inject, which
+# tmux sessions this suite creates and reaps. Delivery goes through POST /inject, which
 # calls server_send.send_text (dry_run false). The suite does not send by calling
 # server_send itself, and it does not type the payload with tmux send-keys.
 #
 # SAFETY: every session this suite mutates matches $TESTPAT. real_sessions() excludes
 # that pattern on both sides of the before/after compare, by name, not by count.
 # A sweep keyed on this run's pid would leave an earlier run's fixture looking like
-# a real seat (test-server-routes-sessions.sh). Membership in $TESTPAT is the proof.
+# a real session (test-server-routes-sessions.sh). Membership in $TESTPAT is the proof.
 #
-# The Claude seat is `claude` with --strict-mcp-config and --permission-mode plan.
+# The Claude session is `claude` with --strict-mcp-config and --permission-mode plan.
 # A default `claude` on this machine puts `uv` in the pane's foreground process
 # group (user MCP servers). boundary_state treats that as busy and never reports a
 # boundary, so the REPL half would be the give-up. The binary is still claude, and
@@ -97,7 +97,7 @@ git_repo() {
 }
 
 # A reader whose stdout is the pane (so capture-pane shows the payload) and whose
-# transcript records the arrival epoch from the seat itself.
+# transcript records the arrival epoch from the session itself.
 write_reader() {
   local path="$1" transcript="$2"
   cat > "$path" <<EOF
@@ -189,7 +189,7 @@ SERVER_PID="$(echo "$HEALTH" | jget '["pid"]')"
 assert "GET /health names a pid" "True" "$([[ "$SERVER_PID" =~ ^[0-9]+$ ]] && echo True || echo False)"
 
 # =============================================================================
-# launch: one inject into a fresh already-up seat. The body must name the sender
+# launch: one inject into a fresh already-up session. The body must name the sender
 # and the session, and the pane must contain the text.
 # =============================================================================
 if [[ "$MODE" == "launch" ]]; then
@@ -220,7 +220,7 @@ if [[ "$MODE" == "launch" ]]; then
 fi
 
 # =============================================================================
-# 1. Key sequence into a seat that was already running. Ledger row first.
+# 1. Key sequence into a session that was already running. Ledger row first.
 # =============================================================================
 KEYS_SESS="${PREFIX}-keys"
 KEYS_TR="$ROOT/keys.txt"
@@ -233,7 +233,7 @@ split_resp "$(post_inject "$PROJECT_UP" "$KEYS_SESS" "$KEYS_TEXT")"
 assert "keys: HTTP 200" "200" "$RESP_STATUS"
 assert "keys: delivered" "True" "$(echo "$RESP_BODY" | jget '["delivered"]')"
 assert "keys: session is the one selected" "$KEYS_SESS" "$(echo "$RESP_BODY" | jget '["session"]')"
-assert "keys: this seat was already up" "False" "$(echo "$RESP_BODY" | jget '["started"]')"
+assert "keys: this session was already up" "False" "$(echo "$RESP_BODY" | jget '["started"]')"
 assert "keys: sender pid is the server" "$SERVER_PID" "$(echo "$RESP_BODY" | jget '["sender"]["pid"]')"
 assert "keys: sender user is non-empty" "True" \
   "$(echo "$RESP_BODY" | "$PY" -c 'import json,sys; s=json.load(sys.stdin)["sender"]; print("True" if s.get("user") and s.get("argv0") and s.get("host") else "False")')"
@@ -274,7 +274,7 @@ PY
 assert "keys: ledger row is before the keystrokes and names the sender" "yes" "$ORDER"
 
 # =============================================================================
-# 2. Prompt into a seat whose foreground is claude. Boundary rests on pane
+# 2. Prompt into a session whose foreground is claude. Boundary rests on pane
 #    stability. Setup keystrokes (trust the fresh folder) are not the payload.
 # =============================================================================
 CLAUDE_SESS="${PREFIX}-claude"
@@ -341,7 +341,7 @@ else
 fi
 
 # =============================================================================
-# 3. A project with no seat: start the selected name and agent, then the payload.
+# 3. A project with no session: start the selected name and agent, then the payload.
 # =============================================================================
 NAMED_SESS="${PREFIX}-named"
 NAMED_TR="$ROOT/named.txt"
@@ -405,7 +405,7 @@ assert "named: ledger row is before the keystrokes and names the sender" "yes" "
 # =============================================================================
 REFUSED_TEXT="E1519-REFUSED-${PREFIX}"
 BEFORE_ROWS="$("$PY" -c 'import server_sendlog as SL,sys; print(len(SL.read_rows(sys.argv[1])))' "$PROJECT_UP")"
-split_resp "$(post_inject "$PROJECT_UP" "${PREFIX}-not-a-seat" "$REFUSED_TEXT")"
+split_resp "$(post_inject "$PROJECT_UP" "${PREFIX}-not-a-session" "$REFUSED_TEXT")"
 assert "refuse: HTTP 400" "400" "$RESP_STATUS"
 assert "refuse: inject_refused" "inject_refused" "$(echo "$RESP_BODY" | jget '["error"]')"
 AFTER_ROWS="$("$PY" -c 'import server_sendlog as SL,sys; print(len(SL.read_rows(sys.argv[1])))' "$PROJECT_UP")"
@@ -416,7 +416,7 @@ for sess in "$KEYS_SESS" "$CLAUDE_SESS" "$NAMED_SESS"; do
 done
 if grep -F -q -- "$REFUSED_TEXT" "$KEYS_TR" "$NAMED_TR" 2>/dev/null; then leaked="yes"; fi
 assert "refuse: payload is absent from every fixture pane" "no" "$leaked"
-tmux has-session -t "${PREFIX}-not-a-seat" 2>/dev/null
+tmux has-session -t "${PREFIX}-not-a-session" 2>/dev/null
 assert "refuse: the refused name was not started" "1" "$?"
 
 # =============================================================================

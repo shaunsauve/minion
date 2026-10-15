@@ -2,7 +2,7 @@
 # console-e1517 — E15.17's flow, driven from Home, judged against tmux, `git worktree
 # list`, and the daemon registry directly.
 #
-# Two projects: one with a seat, a worktree and a daemon all at once, one with none of the
+# Two projects: one with a session, a worktree and a daemon all at once, one with none of the
 # three. Without the empty one, "a count of zero is the digit 0" has no subject.
 #
 # usage: _shared/console-e1517.sh <out-dir>
@@ -28,7 +28,7 @@ FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 FULL="full-project"
 EMPTY="empty-project"
-SEAT="e1517-${TOKEN}-seat"
+SESSION="e1517-${TOKEN}-session"
 PASS=0; FAIL=0; STARTED=0
 mkdir -p "$OUT"
 
@@ -36,7 +36,7 @@ cleanup() {
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
-  tmux kill-session -t "$SEAT" 2>/dev/null
+  tmux kill-session -t "$SESSION" 2>/dev/null
   pkill -f "e1517-daemon-marker-$$" 2>/dev/null
   rm -rf "$ROOT"
 }
@@ -60,10 +60,10 @@ mkrepo "$FIXROOT"
 mkrepo "$SCANROOT/$FULL"
 mkrepo "$SCANROOT/$EMPTY"
 
-# A seat whose cwd is inside $FULL.
+# A session whose cwd is inside $FULL.
 FULL_PATH="$(cd "$SCANROOT/$FULL" && pwd -P)"
-tmux new-session -d -s "$SEAT" -c "$FULL_PATH" "bash -c 'while :; do read -r l || sleep 1; done'" \
-  || { echo "console-e1517: could not create the seat" >&2; exit 2; }
+tmux new-session -d -s "$SESSION" -c "$FULL_PATH" "bash -c 'while :; do read -r l || sleep 1; done'" \
+  || { echo "console-e1517: could not create the session" >&2; exit 2; }
 
 # An unlanded worktree branch on $FULL.
 git -C "$SCANROOT/$FULL" worktree add -q -b "wip/e1517-seat" "$ROOT/seat" >/dev/null 2>&1
@@ -117,14 +117,14 @@ DRIVE=$?
 
 printf '== page counts vs direct reads ==\n'
 
-DIRECT_SEATS="$(tmux list-sessions -F '#{session_name} #{pane_start_path}' 2>/dev/null | grep -c "^$SEAT ")"
+DIRECT_SESSIONS="$(tmux list-sessions -F '#{session_name} #{pane_start_path}' 2>/dev/null | grep -c "^$SESSION ")"
 DIRECT_WORKTREES="$(git -C "$SCANROOT/$FULL" worktree list --porcelain | grep -c '^worktree ')"
 DIRECT_WORKTREES=$((DIRECT_WORKTREES - 1))  # the main checkout is not a worktree E15.6 lists
 DIRECT_DAEMONS="$(curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/daemons" \
   | "$PY" -c "import json,sys;print(sum(1 for d in json.load(sys.stdin)['daemons'] if d.get('source')=='project:$FULL'))")"
 
-PAGE_SEATS="$(jget fullCounts | python3 -c "import sys,ast; print(ast.literal_eval(sys.stdin.read())[0].split()[0])" 2>/dev/null || true)"
-PAGE_SEATS="$(python3 -c "
+PAGE_SESSIONS="$(jget fullCounts | python3 -c "import sys,ast; print(ast.literal_eval(sys.stdin.read())[0].split()[0])" 2>/dev/null || true)"
+PAGE_SESSIONS="$(python3 -c "
 import json
 d=json.load(open('$OUT/drive.json'))
 print(d['fullCounts'][0].split()[0])")"
@@ -137,39 +137,39 @@ import json
 d=json.load(open('$OUT/drive.json'))
 print(d['fullCounts'][2].split()[0])")"
 
-[[ "$PAGE_SEATS" == "$DIRECT_SEATS" ]] && ok "seats: page $PAGE_SEATS matches tmux $DIRECT_SEATS" \
-  || bad "seats: page vs tmux" "page=$PAGE_SEATS tmux=$DIRECT_SEATS"
+[[ "$PAGE_SESSIONS" == "$DIRECT_SESSIONS" ]] && ok "sessions: page $PAGE_SESSIONS matches tmux $DIRECT_SESSIONS" \
+  || bad "sessions: page vs tmux" "page=$PAGE_SESSIONS tmux=$DIRECT_SESSIONS"
 [[ "$PAGE_WORKTREES" == "$DIRECT_WORKTREES" ]] && ok "worktrees: page $PAGE_WORKTREES matches git $DIRECT_WORKTREES" \
   || bad "worktrees: page vs git" "page=$PAGE_WORKTREES git=$DIRECT_WORKTREES"
 [[ "$PAGE_DAEMONS" == "$DIRECT_DAEMONS" ]] && ok "daemons: page $PAGE_DAEMONS matches registry $DIRECT_DAEMONS" \
   || bad "daemons: page vs registry" "page=$PAGE_DAEMONS registry=$DIRECT_DAEMONS"
 
-EMPTY_SEATS="$(python3 -c "import json;d=json.load(open('$OUT/drive.json'));print(d['emptyCounts'][0].split()[0])")"
+EMPTY_SESSIONS="$(python3 -c "import json;d=json.load(open('$OUT/drive.json'));print(d['emptyCounts'][0].split()[0])")"
 EMPTY_WT="$(python3 -c "import json;d=json.load(open('$OUT/drive.json'));print(d['emptyCounts'][1].split()[0])")"
 EMPTY_D="$(python3 -c "import json;d=json.load(open('$OUT/drive.json'));print(d['emptyCounts'][2].split()[0])")"
-[[ "$EMPTY_SEATS" == 0 && "$EMPTY_WT" == 0 && "$EMPTY_D" == 0 ]] && ok "the project with nothing shows 0, 0, 0" \
-  || bad "the project with nothing shows 0, 0, 0" "seats=$EMPTY_SEATS worktrees=$EMPTY_WT daemons=$EMPTY_D"
+[[ "$EMPTY_SESSIONS" == 0 && "$EMPTY_WT" == 0 && "$EMPTY_D" == 0 ]] && ok "the project with nothing shows 0, 0, 0" \
+  || bad "the project with nothing shows 0, 0, 0" "sessions=$EMPTY_SESSIONS worktrees=$EMPTY_WT daemons=$EMPTY_D"
 
 NAMED="$(jget fullNamed)"
 case "$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['fullNamed'])")" in
-  *"$SEAT"*) ok "the seat is named under the card" ;;
-  *) bad "the seat is named under the card" "named rows: $(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['fullNamed'])")" ;;
+  *"$SESSION"*) ok "the session is named under the card" ;;
+  *) bad "the session is named under the card" "named rows: $(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['fullNamed'])")" ;;
 esac
 
 printf '== choosing a count opens that domain already filtered ==\n'
-AFTER_DOMAIN="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSeatsClick']['domain'])")"
+AFTER_DOMAIN="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSessionsClick']['domain'])")"
 case "$AFTER_DOMAIN" in
-  *Sessions*) ok "clicking seats landed on Sessions" ;;
-  *) bad "clicking seats landed on Sessions" "landed on: $AFTER_DOMAIN" ;;
+  *Sessions*) ok "clicking sessions landed on Sessions" ;;
+  *) bad "clicking sessions landed on Sessions" "landed on: $AFTER_DOMAIN" ;;
 esac
-AFTER_PROJECT="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSeatsClick']['project'])")"
+AFTER_PROJECT="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSessionsClick']['project'])")"
 case "$AFTER_PROJECT" in
   *"$FULL"*) ok "and the project switcher shows $FULL" ;;
   *) bad "and the project switcher shows $FULL" "switcher reads: $AFTER_PROJECT" ;;
 esac
-AFTER_ROWS="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSeatsClick']['rows'])")"
-[[ "$AFTER_ROWS" == "$DIRECT_SEATS" ]] && ok "Sessions lists exactly the seats this project has" \
-  || bad "Sessions lists exactly the seats this project has" "rows=$AFTER_ROWS expected=$DIRECT_SEATS"
+AFTER_ROWS="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSessionsClick']['rows'])")"
+[[ "$AFTER_ROWS" == "$DIRECT_SESSIONS" ]] && ok "Sessions lists exactly the sessions this project has" \
+  || bad "Sessions lists exactly the sessions this project has" "rows=$AFTER_ROWS expected=$DIRECT_SESSIONS"
 
 # T-CONSOLE-TOKEN-CASING: Home (home.ts `p.path`) and Sessions (sessions.ts `s.cwd`) render
 # the SAME project directory from two independent reads (the registry's realpath and tmux's
@@ -177,7 +177,7 @@ AFTER_ROWS="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['
 # row asked for before any casing fix was allowed, and it never went red: both reads already
 # agree, so the two-casings look in the capture was a font-legibility read, not a data bug.
 HOME_PATH="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['homeProjectPath'])")"
-SESSIONS_ROW_PATH="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSeatsClick']['rowPath'])")"
+SESSIONS_ROW_PATH="$(python3 -c "import json;print(json.load(open('$OUT/drive.json'))['afterSessionsClick']['rowPath'])")"
 [[ "$HOME_PATH" == "$SESSIONS_ROW_PATH" ]] && ok "Home and Sessions render the same project path string" \
   || bad "Home and Sessions render the same project path string" "home=$HOME_PATH sessions=$SESSIONS_ROW_PATH"
 

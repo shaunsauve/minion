@@ -47,7 +47,7 @@ See also:
   _shared/server_decisionlog.py       - record_decision()/complete_decision()/
                                          read_entries()/compute_option_counts(); the two
                                          registered types, QUARANTINE_ADJUDICATION and
-                                         SEAT_ATTENTION, this module exposes by name.
+                                         SESSION_ATTENTION, this module exposes by name.
   _shared/server_routes/projects.py   - the do_rescan()-style precedent for a route
                                          computing a little orchestration glue (here:
                                          the log path) rather than being a bare passthrough.
@@ -79,7 +79,7 @@ ERRORS = frozenset({
 # module-level register_decision_type() calls, run once at import). Looked up by name
 # from the HTTP body rather than re-registering anything here — registration is that
 # module's job, not this one's (§ 8: "calling the existing module and adding no logic").
-_KNOWN_TYPES = {t.name: t for t in (dl.QUARANTINE_ADJUDICATION, dl.SEAT_ATTENTION)}
+_KNOWN_TYPES = {t.name: t for t in (dl.QUARANTINE_ADJUDICATION, dl.SESSION_ATTENTION)}
 
 
 def _log_path(req) -> str:

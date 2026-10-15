@@ -4,12 +4,12 @@
 # THE FOUR THINGS THIS PROVES, in the order the part's licence depends on them:
 #   1. a row is on disk BEFORE delivery, and `intended` is a real state read back from the file
 #   2. the sender CANNOT be forged by the caller  (red: forged is rejected / green: derived works)
-#   3. the seat's durable identity survives a RENAME, which a session name does not
+#   3. the session's durable identity survives a RENAME, which a session name does not
 #   4. a pid recycled under a Peer is caught rather than attributed to the newcomer
 #
 # tmux discipline: this suite creates its own sessions with a distinctive prefix and kills
 # only those. It never issues a mutating tmux command against a session it did not create --
-# the machine carries ~10 of the user's real seats.
+# the machine carries ~10 of the user's real sessions.
 #
 # git discipline: one `git init` inside a mktemp directory, to give `git_common_dir()`
 # something to resolve. No git command here touches the repo under test.
@@ -27,7 +27,7 @@ TMP="$(fixture_mktemp test-server-sendlog test-server-sendlog)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 SESS="sendlog-test-$$"
 cleanup(){
-  # Only ever our own session name. Never a pattern, never another seat.
+  # Only ever our own session name. Never a pattern, never another session.
   tmux has-session -t "$SESS" 2>/dev/null && tmux kill-session -t "$SESS" 2>/dev/null
   tmux has-session -t "${SESS}-renamed" 2>/dev/null && tmux kill-session -t "${SESS}-renamed" 2>/dev/null
   tmux has-session -t "${SESS}-b" 2>/dev/null && tmux kill-session -t "${SESS}-b" 2>/dev/null
@@ -46,10 +46,10 @@ import sys, json, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
 repo = sys.argv[1]
-seat = S.Seat(seat_id=S.seat_id_of("h", 1, "$9", 123), host="h", tmux_server_pid=1,
-              session_id="$9", session_created=123, name="whatever", cwd="/tmp", common_dir="/tmp/.git")
+session = S.Session(session_id=S.session_id_of("h", 1, "$9", 123), host="h", tmux_server_pid=1,
+              tmux_session_id="$9", session_created=123, name="whatever", cwd="/tmp", common_dir="/tmp/.git")
 peer = S.peer_from_current_process()
-row = S.append(seat, peer, kind="text", content="hello seat", repo=repo)
+row = S.append(session, peer, kind="text", content="hello session", repo=repo)
 # Read the file directly, not the return value: a row the function remembers is not a row
 # on disk, and "written before delivery" is a claim about the disk.
 path = S.ledger_path(repo)
@@ -83,13 +83,13 @@ red=$(py - "$R" <<'PY'
 import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
-seat = S.Seat(seat_id="x"*16, host="h", tmux_server_pid=1, session_id="$9",
+session = S.Session(session_id="x"*16, host="h", tmux_server_pid=1, tmux_session_id="$9",
               session_created=123, name="n", cwd="/tmp", common_dir="/tmp/.git")
 # The forgery the give-up condition is about: a caller naming whoever it likes.
 forged = S.Peer(pid=1, uid=0, user="root", start_time="whenever",
                 argv0="innocent", host="h", via="unix_socket")
 try:
-    S.append(seat, forged, kind="text", content="I am root", repo=sys.argv[1])
+    S.append(session, forged, kind="text", content="I am root", repo=sys.argv[1])
     print("ACCEPTED")
 except S.ForgedSender as e:
     print("REJECTED")
@@ -102,9 +102,9 @@ green=$(py - "$R" <<'PY'
 import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
-seat = S.Seat(seat_id="y"*16, host="h", tmux_server_pid=1, session_id="$9",
+session = S.Session(session_id="y"*16, host="h", tmux_server_pid=1, tmux_session_id="$9",
               session_created=123, name="n", cwd="/tmp", common_dir="/tmp/.git")
-row = S.append(seat, S.peer_from_current_process(), kind="text",
+row = S.append(session, S.peer_from_current_process(), kind="text",
                content="derived", repo=sys.argv[1])
 rows = S.read_rows(sys.argv[1])
 me = [r for r in rows if r.get("row_id") == row.row_id][0]
@@ -131,7 +131,7 @@ PY
 is "peer_from_unix_socket reads the pid the KERNEL reports, not one passed in" "OK" "$sock"
 
 echo
-echo "3. the durable seat identity survives a rename"
+echo "3. the durable session identity survives a rename"
 if ! command -v tmux >/dev/null 2>&1; then
   skipm "rename test" "tmux not on PATH"
 else
@@ -143,7 +143,7 @@ else
 import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
-s = S.resolve_seat(sys.argv[1]); print(f"{s.seat_id} {s.session_id} {s.name}")
+s = S.resolve_session(sys.argv[1]); print(f"{s.session_id} {s.tmux_session_id} {s.name}")
 PY
 )
     tmux rename-session -t "$SESS" "${SESS}-renamed" 2>/dev/null
@@ -151,11 +151,11 @@ PY
 import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
-s = S.resolve_seat(sys.argv[1]); print(f"{s.seat_id} {s.session_id} {s.name}")
+s = S.resolve_session(sys.argv[1]); print(f"{s.session_id} {s.tmux_session_id} {s.name}")
 PY
 )
-    is "seat_id is unchanged by a rename" "$(echo "$before" | cut -d' ' -f1)" "$(echo "$after" | cut -d' ' -f1)"
-    is "session_id is unchanged by a rename"  "$(echo "$before" | cut -d' ' -f2)" "$(echo "$after" | cut -d' ' -f2)"
+    is "session_id is unchanged by a rename" "$(echo "$before" | cut -d' ' -f1)" "$(echo "$after" | cut -d' ' -f1)"
+    is "tmux_session_id is unchanged by a rename"  "$(echo "$before" | cut -d' ' -f2)" "$(echo "$after" | cut -d' ' -f2)"
     bn=$(echo "$before" | cut -d' ' -f3); an=$(echo "$after" | cut -d' ' -f3)
     [[ "$bn" != "$an" ]] && ok "the NAME did change ($bn -> $an), so the test is not vacuous" \
                          || bad "rename did not take effect; test proves nothing" "different names" "$bn == $an"
@@ -165,8 +165,8 @@ import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
 try:
-    S.resolve_seat(sys.argv[1]); print("STILL_RESOLVES")
-except S.SeatUnresolvable:
+    S.resolve_session(sys.argv[1]); print("STILL_RESOLVES")
+except S.SessionUnresolvable:
     print("GONE")
 PY
 )
@@ -183,10 +183,10 @@ import server_sendlog as S
 real = S.peer_from_current_process()
 # Same pid and token, but the start time we measured no longer matches the process.
 stale = real._replace(start_time="Thu  1 Jan 00:00:00 1970")
-seat = S.Seat(seat_id="z"*16, host="h", tmux_server_pid=1, session_id="$9",
+session = S.Session(session_id="z"*16, host="h", tmux_server_pid=1, tmux_session_id="$9",
               session_created=123, name="n", cwd="/tmp", common_dir="/tmp/.git")
 try:
-    S.append(seat, stale, kind="text", content="stale", repo=sys.argv[1])
+    S.append(session, stale, kind="text", content="stale", repo=sys.argv[1])
     print("ACCEPTED")
 except S.ForgedSender:
     print("REJECTED")
@@ -202,7 +202,7 @@ sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
 repo = sys.argv[1]
 before = len(S.indeterminate(repo))
-row = S.append(S.Seat(seat_id="w"*16, host="h", tmux_server_pid=1, session_id="$9",
+row = S.append(S.Session(session_id="w"*16, host="h", tmux_server_pid=1, tmux_session_id="$9",
                       session_created=1, name="n", cwd="/tmp", common_dir="/tmp/.git"),
                S.peer_from_current_process(), kind="text", content="x", repo=repo)
 mid = len(S.indeterminate(repo))
@@ -257,9 +257,9 @@ AST
 )
 is "no send-keys/paste-buffer outside the docstring, and no delivery call" "CLEAN" "$nosend"
 echo
-echo "7. two seats in the SAME directory are distinguishable — why cwd is a join, not a key"
+echo "7. two sessions in the SAME directory are distinguishable — why cwd is a join, not a key"
 # The directive this answers: key the ledger on the resolved cwd / git common dir. Measured
-# on this machine, the common dir collapses four live seats (infra, infra1, infra2, infra3)
+# on this machine, the common dir collapses four live sessions (infra, infra1, infra2, infra3)
 # onto one value. This reproduces the collision deliberately with two of OUR OWN sessions in
 # one directory, and asserts the composite still tells them apart.
 if ! command -v tmux >/dev/null 2>&1; then
@@ -274,24 +274,24 @@ else
 import sys, os
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
-a = S.resolve_seat(sys.argv[1]); b = S.resolve_seat(sys.argv[2])
-print(f"{a.common_dir == b.common_dir} {a.cwd == b.cwd} {a.seat_id != b.seat_id} {a.session_id != b.session_id}")
+a = S.resolve_session(sys.argv[1]); b = S.resolve_session(sys.argv[2])
+print(f"{a.common_dir == b.common_dir} {a.cwd == b.cwd} {a.session_id != b.session_id} {a.tmux_session_id != b.tmux_session_id}")
 COLL
 )
     read -r same_common same_cwd diff_id diff_sid <<<"$coll"
-    is "both seats DO share one git common dir (the collision, reproduced)" "True" "$same_common"
-    is "both seats DO share one cwd" "True" "$same_cwd"
-    is "yet seat_id distinguishes them — so cwd cannot be the key" "True" "$diff_id"
-    is "because session_id differs, which is what carries the identity" "True" "$diff_sid"
+    is "both sessions DO share one git common dir (the collision, reproduced)" "True" "$same_common"
+    is "both sessions DO share one cwd" "True" "$same_cwd"
+    is "yet session_id distinguishes them — so cwd cannot be the key" "True" "$diff_id"
+    is "because tmux_session_id differs, which is what carries the identity" "True" "$diff_sid"
     # And the recorded join field is still present and correct.
     joined=$(py - "${SESS}" "$R" <<'JOIN'
 import sys, os, json
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
-seat = S.resolve_seat(sys.argv[1])
-row = S.append(seat, S.peer_from_current_process(), kind="text", content="j", repo=sys.argv[2])
+session = S.resolve_session(sys.argv[1])
+row = S.append(session, S.peer_from_current_process(), kind="text", content="j", repo=sys.argv[2])
 got = [r for r in S.read_rows(sys.argv[2]) if r.get("row_id") == row.row_id][0]
-print("OK" if got["seat"]["common_dir"] == seat.common_dir and got["seat"]["common_dir"] else f"BAD {got['seat']}")
+print("OK" if got["session"]["common_dir"] == session.common_dir and got["session"]["common_dir"] else f"BAD {got['session']}")
 JOIN
 )
     is "the row records common_dir so a send can be joined to its project" "OK" "$joined"
@@ -306,11 +306,11 @@ JOIN
 import sys, os, subprocess
 sys.path.insert(0, os.environ["PYTHONPATH"])
 import server_sendlog as S
-seat = S.resolve_seat(sys.argv[1])
+session = S.resolve_session(sys.argv[1])
 want = os.path.realpath(sys.argv[2])
 sp = subprocess.run(["tmux", "display-message", "-p", "-t", sys.argv[1], "#{session_path}"],
                     capture_output=True, text=True).stdout.strip()
-print(f"{os.path.realpath(seat.cwd) == want} {os.path.realpath(sp) != want}")
+print(f"{os.path.realpath(session.cwd) == want} {os.path.realpath(sp) != want}")
 PANED
 )
     read -r follows_pane sp_differs <<<"$paned"

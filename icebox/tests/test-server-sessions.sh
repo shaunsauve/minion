@@ -4,7 +4,7 @@
 #
 # SAFETY, ABSOLUTE: every fixture session this suite creates is named
 # "iahptest-$$-<case>" — $$ is this run's own pid, so no name here can ever collide with
-# a real seat (iahp, iahp2, infra, bedbidder, gym, tether, texder, tumble, ...). No line in
+# a real session (iahp, iahp2, infra, bedbidder, gym, tether, texder, tumble, ...). No line in
 # this file calls `tmux kill-session` / `send-keys` / `rename-session` / `set-option`
 # against a session this suite did not itself create inside this run. Teardown sweeps only
 # that prefix, both on normal exit and on failure (`trap ... EXIT`).
@@ -111,7 +111,7 @@ assert "a managed root is never a string prefix of a sibling project's path" "ab
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo
-echo "=== liveness: a freshly created seat is exists=True, pane_alive=True ==="
+echo "=== liveness: a freshly created session is exists=True, pane_alive=True ==="
 NAME="${PREFIX}alive"
 D="$TMP/alive"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$D"
@@ -122,7 +122,7 @@ lv = ss.liveness("$NAME")
 print(f"{lv.exists}:{lv.pane_alive}")
 PYEOF
 )
-assert "a live seat reads exists=True pane_alive=True" "True:True" "$OUT"
+assert "a live session reads exists=True pane_alive=True" "True:True" "$OUT"
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo
@@ -157,7 +157,7 @@ lv = ss.liveness("$NAME")
 print(f"{lv.exists}:{lv.pane_alive}:{lv.reason}")
 PYEOF
 )
-echo "    tmux has-session still exits $HASSESSION (0=exists) for this seat"
+echo "    tmux has-session still exits $HASSESSION (0=exists) for this session"
 echo "    liveness() -> $OUT"
 case "$OUT" in True:False:*) assert "amux trap: pane_alive is False even though has-session still says the session exists" "True:False" "True:False" ;;
   *) assert "amux trap: pane_alive is False even though has-session still says the session exists" "True:False" "$OUT" ;; esac
@@ -165,10 +165,10 @@ tmux kill-session -t "$NAME" 2>/dev/null
 
 echo
 echo "=== OBSERVATION 2: a session killed OUTSIDE the module disappears on the next read ==="
-ROOT2="$TMP/managed2"; mkdir -p "$ROOT2/seat"; ROOT2="$(cd "$ROOT2" && pwd -P)"
-mk_repo "$ROOT2/seat"
+ROOT2="$TMP/managed2"; mkdir -p "$ROOT2/session"; ROOT2="$(cd "$ROOT2" && pwd -P)"
+mk_repo "$ROOT2/session"
 NAME="${PREFIX}willbekilled"
-tmux new-session -d -s "$NAME" -c "$ROOT2/seat"
+tmux new-session -d -s "$NAME" -c "$ROOT2/session"
 BEFORE_LV=$("$PY" - <<PYEOF
 import sys; sys.path.insert(0, "$HERE")
 import server_sessions as ss
@@ -203,7 +203,7 @@ assert "an externally killed session reads exists=False on the very next livenes
 assert "an externally killed session is gone from the very next inventory() call" "False" "$AFTER_INV"
 
 echo
-echo "=== terminate_check: a clean worktree seat is allowed ==="
+echo "=== terminate_check: a clean worktree session is allowed ==="
 NAME="${PREFIX}clean"
 R="$TMP/clean_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$R"
@@ -214,7 +214,7 @@ rc = ss.terminate_check("$NAME")
 print(rc.allowed)
 PYEOF
 )
-assert "a clean worktree's seat is allowed to terminate" "True" "$OUT"
+assert "a clean worktree's session is allowed to terminate" "True" "$OUT"
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo
@@ -232,8 +232,8 @@ print(("refused:" + rc.reason) if ok else "WRONG:" + repr(rc))
 PYEOF
 )
 echo "    $OUT"
-case "$OUT" in refused:*) assert "a parked seat is refused with the park-marker summary as its reason" "refused" "refused" ;;
-  *) assert "a parked seat is refused with the park-marker summary as its reason" "refused" "$OUT" ;; esac
+case "$OUT" in refused:*) assert "a parked session is refused with the park-marker summary as its reason" "refused" "refused" ;;
+  *) assert "a parked session is refused with the park-marker summary as its reason" "refused" "$OUT" ;; esac
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo
@@ -257,7 +257,7 @@ case "$OUT" in refused:*) assert "a dirty tracked file refuses terminate, with c
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo
-echo "=== terminate_check: gitignored build output does not hold the seat ==="
+echo "=== terminate_check: gitignored build output does not hold the session ==="
 NAME="${PREFIX}ignored"
 R="$TMP/ignored_repo"; mk_repo "$R"
 echo "build/" > "$R/.gitignore"; git -C "$R" add .gitignore; git -C "$R" commit -qm "ignore build/"
@@ -271,7 +271,7 @@ rc = ss.terminate_check("$NAME")
 print(rc.allowed)
 PYEOF
 )
-assert "gitignored build output never holds the seat" "True" "$OUT"
+assert "gitignored build output never holds the session" "True" "$OUT"
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo
@@ -304,7 +304,7 @@ print(f"{res.terminated}|{res.reason}")
 PYEOF
 )
 STILL_RC=0; tmux has-session -t "$NAME" 2>/dev/null || STILL_RC=1
-assert "terminate() refuses a dirty seat" "False" "${OUT%%|*}"
+assert "terminate() refuses a dirty session" "False" "${OUT%%|*}"
 assert "the session is still alive after a refused terminate()" "0" "$STILL_RC"
 tmux kill-session -t "$NAME" 2>/dev/null
 
@@ -321,7 +321,7 @@ print(f"{res.terminated}|{res.reason}")
 PYEOF
 )
 GONE_RC=0; tmux has-session -t "$NAME" 2>/dev/null || GONE_RC=1
-assert "terminate() kills a clean seat" "True" "${OUT%%|*}"
+assert "terminate() kills a clean session" "True" "${OUT%%|*}"
 assert "the session is gone after a passed terminate()" "1" "$GONE_RC"
 tmux kill-session -t "$NAME" 2>/dev/null  # no-op if terminate() already did it
 
@@ -370,19 +370,19 @@ tmux kill-session -t "$OCCUPIED" 2>/dev/null
 
 echo
 echo "=== start(): creates a session that inventory() then recognises ==="
-ROOT3="$TMP/managed3"; mkdir -p "$ROOT3/seat"; ROOT3="$(cd "$ROOT3" && pwd -P)"
-mk_repo "$ROOT3/seat"
+ROOT3="$TMP/managed3"; mkdir -p "$ROOT3/session"; ROOT3="$(cd "$ROOT3" && pwd -P)"
+mk_repo "$ROOT3/session"
 NAME="${PREFIX}started"
 OUT=$("$PY" - <<PYEOF
 import sys; sys.path.insert(0, "$HERE")
 import server_sessions as ss
-res = ss.start("$NAME", "$ROOT3/seat")
+res = ss.start("$NAME", "$ROOT3/session")
 names = {s.name for s in ss.inventory(["$ROOT3"])}
 print(f"{res.started}:{'$NAME' in names}")
 PYEOF
 )
 echo "    start()+inventory() -> $OUT"
-assert "start() creates a seat that inventory() immediately recognises" "True:True" "$OUT"
+assert "start() creates a session that inventory() immediately recognises" "True:True" "$OUT"
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo

@@ -51,7 +51,7 @@ See also:
                                          module's eventual HTTP half will have to follow.
   _shared/server_reap.py              - quarantine_adjudication's source: reap/SKILL.md §
                                          Quarantine branches' merge/delete/escalate judgement.
-  _shared/server_sessions.py          - seat_attention's source: inventory()'s live session
+  _shared/server_sessions.py          - session_attention's source: inventory()'s live session
                                          list is exactly the candidate set that decision ranks.
   _shared/test-server-decisionlog.sh  - this module's suite.
 """
@@ -421,8 +421,8 @@ QUARANTINE_ADJUDICATION = register_decision_type(
     max_options=3,
 )
 
-SEAT_ATTENTION = register_decision_type(
-    "seat_attention",
+SESSION_ATTENTION = register_decision_type(
+    "session_attention",
     "Which live iahp-engaged tmux session — the exact candidate set server_sessions.py's "
     "inventory() returns — is worth a human's attention right now?",
     max_options=_MAX_OPTIONS_HARD_CEILING,

@@ -71,10 +71,10 @@ record.fullNamed = await card(fullProject).locator('.ic-home-named .ic-row-meta'
 record.homeProjectPath = await card(fullProject).locator('.ic-home-card-head .ic-row-meta').innerText()
 await page.screenshot({ path: join(out, '60-home.png'), fullPage: true })
 
-// Click the seats count on the full project and confirm the landing is filtered.
+// Click the sessions count on the full project and confirm the landing is filtered.
 await card(fullProject).locator('.ic-home-count').first().click()
 await page.waitForTimeout(900)
-record.afterSeatsClick = {
+record.afterSessionsClick = {
   domain: await page.locator('.ic-nav-item[aria-current="true"]').innerText(),
   project: await page.locator('.ic-switcher-current').innerText(),
   rows: await rowsAfter(page, '.ic-row[data-session]'),
@@ -82,7 +82,7 @@ record.afterSeatsClick = {
   // the Home card above -- same directory, two independent renders.
   rowPath: await page.locator('.ic-row[data-session] .ic-row-path').first().innerText(),
 }
-await page.screenshot({ path: join(out, '61-after-seats-click.png') })
+await page.screenshot({ path: join(out, '61-after-sessions-click.png') })
 
 // Back to Home, click the daemon count, confirm Servers lands filtered.
 await page.locator('.ic-nav-item[data-domain="home"]').click()

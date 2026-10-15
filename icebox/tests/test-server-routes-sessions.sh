@@ -120,7 +120,7 @@ export IAHP_SERVER_REPO="$FIXROOT"
 # -- SAFETY SNAPSHOT: the real sessions on this machine, before we touch anything ----
 # Excludes EVERY session matching $TESTPAT, not just this run's $PREFIX — a fixture
 # left behind by an earlier, abnormally-killed run is still a fixture, not a real
-# seat, and must not leak into either side of the comparison below (see header).
+# session, and must not leak into either side of the comparison below (see header).
 real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$TESTPAT" | sort; }
 real_before="$(real_sessions)"
 
@@ -167,7 +167,7 @@ echo dirty > "$PROJECT/dirty.txt"
 git -C "$PROJECT" add -A
 
 refused="$(curl -s -X POST "$BASE/sessions/$RENAMED/terminate")"
-assert "terminate on a dirty seat: terminated=false" "False" "$(echo "$refused" | jget '["terminated"]')"
+assert "terminate on a dirty session: terminated=false" "False" "$(echo "$refused" | jget '["terminated"]')"
 reason="$(echo "$refused" | jget '["reason"]')"
 assert "terminate refusal: reason names the dirty tracked path count" "True" \
   "$([[ "$reason" == *"tracked path"* ]] && echo True || echo False)"
@@ -176,14 +176,14 @@ sessions_after_refusal="$(curl -s "$BASE/sessions" | "$PY" -c "import json,sys; 
 assert "terminate refusal: the session is still in the inventory" "['$RENAMED']" "$sessions_after_refusal"
 
 # =============================================================================
-# clean the seat, then terminate succeeds and the session leaves the inventory
+# clean the session, then terminate succeeds and the session leaves the inventory
 # on the very next read — "externally killed disappears on the next read"
 # (docs/EPICS.md § E15.4's own PROVEN BY), proven here via the server's own verb.
 # =============================================================================
-git -C "$PROJECT" -c user.email=t@t -c user.name=t commit -qm "clean the seat"
+git -C "$PROJECT" -c user.email=t@t -c user.name=t commit -qm "clean the session"
 
 ok_terminate="$(curl -s -X POST "$BASE/sessions/$RENAMED/terminate")"
-assert "terminate on a clean seat: terminated=true" "True" "$(echo "$ok_terminate" | jget '["terminated"]')"
+assert "terminate on a clean session: terminated=true" "True" "$(echo "$ok_terminate" | jget '["terminated"]')"
 
 sessions_after_terminate="$(curl -s "$BASE/sessions")"
 assert "GET /sessions: empty immediately after terminate" "[]" \
@@ -211,7 +211,7 @@ assert "rename with no 'new' field: 400, never a 500" "400" "$bad_rename"
 # =============================================================================
 # SAFETY: the real sessions on this machine are byte-identical before and after —
 # EQUALITY, matching _shared/test-server-send.sh's own compare_real(). Deliberately
-# NOT a count: 17 before and 17 after would pass while one real seat was killed and
+# NOT a count: 17 before and 17 after would pass while one real session was killed and
 # a fixture left in its place, which is exactly the failure this guard exists to
 # catch. This is sound here specifically BECAUSE real_sessions() excludes every
 # session matching $TESTPAT from both snapshots, not just this run's own $PREFIX —

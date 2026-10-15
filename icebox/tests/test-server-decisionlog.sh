@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-server-decisionlog — proves server_decisionlog.py's structural guards against the
 # REAL module (no mock): the option-count ceiling, the per-type cap, laya kept out of the
-# decider seat, outcomes attached only later, and the per-type counts computed from the log
+# decider session, outcomes attached only later, and the per-type counts computed from the log
 # itself rather than from what was declared at registration (docs/EPICS.md § E15.10's own
 # PROVEN BY wording).
 #
@@ -241,7 +241,7 @@ OUT=$("$PY" - <<PYEOF
 import sys; sys.path.insert(0, "$HERE")
 import server_decisionlog as dl
 dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"], "merge", "agent:a")
-dl.record_decision("$LOG", dl.SEAT_ATTENTION, ["iahp", "iahp2", "infra"], "iahp2", "human:shaun")
+dl.record_decision("$LOG", dl.SESSION_ATTENTION, ["iahp", "iahp2", "infra"], "iahp2", "human:shaun")
 counts = dl.compute_option_counts(dl.read_entries("$LOG"))
 print("all_under_20" if all(c < 20 for c in counts.values()) and counts else "WRONG:" + repr(counts))
 PYEOF
