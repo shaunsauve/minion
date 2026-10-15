@@ -48,6 +48,25 @@ EOF
 
 git -C "$FIX" add -A; git -C "$FIX" commit -qm seed
 
+# A SECOND fixture, so the duplicate-id check cannot perturb the five mutations above by
+# adding rows to the repo they write into. Its own throwaway repo, same rules.
+DUP="$TMP/dup"; mkdir -p "$DUP/docs"
+git init -q -b main "$DUP"
+git -C "$DUP" config user.email t@t; git -C "$DUP" config user.name t
+cat > "$DUP/docs/TODO.md" <<'EOF'
+# TODO
+
+## Queued Work
+
+- [ ] T001: the first card carrying this id.
+- [ ] T002: a card whose id nothing else carries.
+- [ ] T001: the second card carrying the same id.
+EOF
+cat > "$DUP/docs/EPICS.md" <<'EOF'
+# Epics
+EOF
+git -C "$DUP" add -A; git -C "$DUP" commit -qm seed
+
 # T-BETA "held" means a live claim -- <common-dir>/iahp-claims/<id>/meta with
 # status=in_progress, exactly the shape kb/board.py's claims() reads.
 COMMON="$(git -C "$FIX" rev-parse --git-common-dir)"
@@ -60,7 +79,7 @@ claimed_at=$(date +%s)
 EOF
 
 export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
-export TEST_REPO_ROOT="$REPO_ROOT" TEST_FIXTURE="$FIX" TEST_TMP="$TMP"
+export TEST_REPO_ROOT="$REPO_ROOT" TEST_FIXTURE="$FIX" TEST_DUP="$DUP" TEST_TMP="$TMP"
 
 python3 - <<'PY'
 import os, re, subprocess, sys
@@ -98,6 +117,7 @@ import server_board as S
 
 REAL_REPO = os.environ["TEST_REPO_ROOT"]
 FIX = os.environ["TEST_FIXTURE"]
+DUP = os.environ["TEST_DUP"]
 
 
 def git_diff(repo, path):
@@ -327,6 +347,55 @@ def _claim_store_untouched():
 
 
 case("claim store untouched", _claim_store_untouched)
+
+print("a duplicate id is VISIBLE in what the panel is given (T-SWEEP-13)")
+
+
+def _duplicate_visibility():
+    board = S.render(DUP)
+    cards = [c for lane in board["lanes"].values() for c in lane]
+    dup = [c for c in cards if c["id"].startswith("T001@")]
+    if len(dup) != 2:
+        bad("a duplicate id is visible in the data the panel receives",
+            "2 cards carrying a minted T001 id", f"{len(dup)}: {[c['id'] for c in cards]}")
+        return
+    # THE POINT OF THE FIX, asserted on the DATA rather than on a refusal: a write being
+    # refused is a different fact from the board saying which ids collide, and only the
+    # second one reaches a panel nobody has clicked anything on yet.
+    if (sorted(dup[0]["collides_with"]) != [dup[1]["id"]]
+            or sorted(dup[1]["collides_with"]) != [dup[0]["id"]]):
+        bad("each colliding card names the OTHER one in collides_with",
+            f"{[dup[1]['id']]} and {[dup[0]['id']]}",
+            f"{dup[0]['collides_with']} and {dup[1]['collides_with']}")
+        return
+    ok("each colliding card names the OTHER one, so the panel can mark the collision")
+    is_("…and both name the WRITTEN id, not just the positional one",
+         ["T001", "T001"], [dup[0]["raw_id"], dup[1]["raw_id"]])
+    uniq = [c for c in cards if c["id"] == "T002"]
+    is_("…and a card whose id is unique carries an EMPTY list, so a panel can branch on it "
+         "rather than on 'is this id positional'",
+        [[]], [c["collides_with"] for c in uniq])
+
+    # THE WRITE REFUSAL STILL HOLDS, which is the half the positional fix was not allowed
+    # to cost: two cards carry `T001`, so a write naming the raw id is ambiguous and must
+    # not pick one.
+    try:
+        S.complete(DUP, "T001")
+        bad("a write naming the RAW duplicate id is still refused", "a ValueError", "accepted")
+    except ValueError as exc:
+        is_("a write naming the RAW duplicate id is still refused, and says how many",
+             True, "appears 2 times" in str(exc))
+    # …while the positional identity still reaches exactly the card it names, which is
+    # the console's own path and the reason the row has to carry the collision.
+    msg = S.complete(DUP, dup[0]["id"])
+    if msg.startswith("REFUSED"):
+        bad("the positional id still resolves to its own card", "toggled", msg)
+        return
+    done = [c for c in cards if c["id"] == dup[0]["id"]][0]["id"]
+    ok(f"the positional id still resolves to its own card ({done}) — only the RAW id is refused")
+
+
+case("duplicate id is visible, and the raw-id refusal still holds", _duplicate_visibility)
 
 print("perceptual rung")
 
