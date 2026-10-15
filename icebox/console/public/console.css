@@ -95,9 +95,8 @@ html, body {
 
 .ic-topbar {
   /* 48 IS THE CLOSED BAR. It grows only while the parts disclosure is open, because a list
-   * that does not fit is a list nobody can read — § Tokens' "an id is always the full
-   * string" forbids clipping half of them, and a sideways scroll hides the rest. Collapsed,
-   * this is exactly the 48 the layout block names. */
+   * that does not fit is one nobody can read — see the overflow note below. Collapsed, this
+   * is exactly the 48 the layout block names. */
   flex: 0 0 auto;
   min-height: var(--topbar-h);
   display: flex;
@@ -106,11 +105,11 @@ html, body {
   padding: 0 var(--space-page);
   background: var(--surface-panel);
   border-bottom: 1px solid var(--border-default);
-  /* The bar is 48 tall and stays 48. Nothing in it is ever cut off: a sideways scroll
-   * was the first attempt and it clipped the last part id to a bare "E15" at 760,
-   * which § Tokens forbids outright — an id is always the full string. The narrow
-   * rules below stack the bar into two 24px rows instead, so every id stays on screen
-   * inside the same 48. */
+  /* Nothing in here is ever cut off, and nothing may scroll sideways: a scrollbar was the
+   * first attempt and it clipped the last part id to a bare "E15" at 760, which § Tokens
+   * forbids outright — an id is always the full string. So the bar stacks rather than
+   * scrolls — one row when wide, two when narrow — and grows rather than clipping when the
+   * parts list needs more than one line. */
   flex-wrap: nowrap;
   overflow: hidden;
 }
