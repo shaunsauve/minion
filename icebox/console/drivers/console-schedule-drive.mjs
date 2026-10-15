@@ -39,7 +39,13 @@ async function switchProject(name) {
 
 async function save(tmux, text, agentValue, loginId) {
   await page.locator('[data-form="schedule-create"] input[name="tmux"]').fill(tmux)
-  await page.locator('[data-form="schedule-create"] input[name="time"]').fill('2026-10-08T12:00:00Z')
+  // A real five-field cron time, not a placeholder instant. `server_schedule.save()`
+  // REFUSES an expression outside the supported subset (T-SWEEP-3) rather than storing
+  // one it would never act on, so a driver that filled `2026-10-08T12:00:00Z` now got a
+  // 400 and saved nothing. `* * * * *` is in the subset and says the same thing here:
+  // these schedules are fired from the page by hand, and the interval itself is
+  // `_shared/test-server-schedule.sh`'s job.
+  await page.locator('[data-form="schedule-create"] input[name="time"]').fill('* * * * *')
   await page.locator('[data-form="schedule-create"] input[name="text"]').fill(text)
   if (agentValue) await page.locator('[data-form="schedule-create"] input[name="agent"]').fill(agentValue)
   if (loginId) await page.locator('[data-form="schedule-create"] select[name="login_id"]').selectOption(loginId)

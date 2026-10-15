@@ -109,18 +109,24 @@ import datetime, os, sys
 sys.path.insert(0, os.environ["HERE"])
 import server_cron as C
 
-# Wednesday 2026-10-14 09:05:00 local, and the Tuesday before it.
+# Wednesday 2026-10-14 09:05 local, and the same Wednesday at midnight. Two reference
+# moments, because the day-of-month/day-of-week OR rule can only be read at a minute the
+# expression actually names.
 WED = datetime.datetime(2026, 10, 14, 9, 5)
+MID = datetime.datetime(2026, 10, 14, 0, 0)
 CASES = [
     ("* * * * *", WED, True),
     ("*/5 * * * *", WED, True),        # 5 is a multiple of 5
     ("*/7 * * * *", WED, False),
     ("0 * * * *", WED, False),
     ("5 * * * *", WED, True),
-    ("5,10,15 * * * *", WED, False),
-    ("9-9 * * * *", WED, True),
-    ("9-12 * * * *", WED, True),
-    ("10-12 * * * *", WED, False),
+    ("5,10,15 * * * *", WED, True),    # 5 is one of the listed minutes
+    ("6,10,15 * * * *", WED, False),
+    ("5-5 * * * *", WED, True),        # a one-value range
+    ("5-8 * * * *", WED, True),
+    ("6-8 * * * *", WED, False),
+    ("5-9/2 * * * *", WED, True),      # 5, 7, 9
+    ("6-9/2 * * * *", WED, False),     # 6, 8
     ("* 9 * * *", WED, True),
     ("* 10 * * *", WED, False),
     ("* * 14 * *", WED, True),
@@ -131,10 +137,18 @@ CASES = [
     ("* * * * 4", WED, False),
     ("* * * * 0", WED, False),
     ("* * * * 7", WED, False),         # Sunday, spelled the other legal way
-    ("0 0 1 1 *", WED, False),
-    # cron ORs a restricted day-of-month with a restricted day-of-week
-    ("0 0 1 * 3", WED, True),
-    ("0 0 2 * 3", WED, False),
+    ("0 0 14 10 *", MID, True),        # every field agreeing — the AND case
+    ("0 0 15 10 *", MID, False),
+    # crontab(5): when BOTH day fields are restricted the day matches if EITHER does, so
+    # these fire on the named day AND on every named weekday — 2026-10-14 IS a Wednesday.
+    ("0 0 14 * 3", MID, True),        # both match
+    ("0 0 15 * 3", MID, True),        # only the weekday matches
+    ("0 0 16 * 3", MID, True),        # only the weekday matches
+    ("0 0 14 * 4", MID, True),        # only the day-of-month matches
+    ("0 0 16 * 4", MID, False),       # neither matches
+    ("0 0 2 * 3", MID, True),         # only the weekday matches
+    ("0 0 2 * 4", MID, False),        # neither matches
+    ("0 0 1 1 *", MID, False),         # 1 January only, and it is not January
 ]
 bad = 0
 for expr, when, want in CASES:
@@ -183,8 +197,8 @@ import os, sys
 sys.path.insert(0, os.environ["HERE"])
 import server_schedule as SS, server_sendlog as SL
 
-project, ledger = sys.argv[1], sys.argv[2]
-fires = [r for r in SL.read_rows(ledger)
+project, ledger_repo, seat = sys.argv[1], sys.argv[2], sys.argv[3]
+fires = [r for r in SL.read_rows(ledger_repo)
          if (r.get("sender") or {}).get("via") == SL.VIA_SCHEDULED_FIRE
          and "unparseable" not in r and "orphan_settlement" not in r]
 print("LEDGER_FIRES:%d" % len(fires))
@@ -192,11 +206,16 @@ if fires:
     row = fires[-1]
     print("CONTENT:" + str(row["content"]))
     print("OUTCOME:" + str(row["outcome"]))
-    print("SEAT:" + str(row["seat"]["seat_id"]))
+    # A seat id is 16 hex characters by construction (server_sendlog.seat_id_of), so the
+    # shape is the assertion — a non-empty string would pass on a placeholder.
+    sid = str(row["seat"]["seat_id"])
+    print("SEAT_OK:%s" % (len(sid) == 16 and all(c in "0123456789abcdef" for c in sid)))
 schedules = SS.list_schedules(project)
 print("SCHEDULES:%d" % len(schedules))
+print("NEVER_DUE_STORED:%d"
+      % sum(1 for r in schedules if r["time"] == "0 0 1 1 *"))
 for row in schedules:
-    if row["time"] == "* * * * *":
+    if row["tmux"] == seat:
         print("LAST:%s FIRED:%s" % (row["last_result"], bool(row.get("last_fired_at"))))
 PY
 
@@ -211,7 +230,9 @@ while IFS= read -r row; do
     is "save() refuses $expr rather than storing it inert" "refused" "$want"
   fi
 done <<<"$(grep '^CASE:' <<<"$saved")"
-is "nothing refused was written to schedule.json" "STORED:['* * * * *']" "$(grep '^STORED:' <<<"$saved")"
+is "nothing refused was written to schedule.json" \
+  "['* * * * *', '*/5 * * * *', '0 9 * * 1-5', '0,30 0 1 1 *']" \
+  "$(sed -n 's/^STORED://p' <<<"$saved")"
 # The refusal has to NAME what it does honour, or it is a bare "no".
 msg="$(sed -n 's/^MSG://p' <<<"$saved" | head -1)"
 has "the refusal names the five cron fields it honours" "minute hour" "$msg"
@@ -239,14 +260,14 @@ import server_schedule as SS
 SS.save('$PROJECT', None, '$SEAT', '* * * * *', {'kind': 'prompt', 'text': 'SCHED-PROOF-ALPHA'})
 "
 t1="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" 0 2>&1)"
-is "the pass that finds the schedule due fires exactly one schedule" "COUNT:1" "$(sed -n 's/^COUNT://p' <<<"$t1")"
+is "the pass that finds the schedule due fires exactly one schedule" "1" "$(sed -n 's/^COUNT://p' <<<"$t1")"
 is "…and the fire reused the existing seat rather than starting one" "fired" "$(sed -n 's/^RESULT://p' <<<"$t1")"
 sleep 0.5
-state="$(HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$LEDGER" 2>&1)"
+state="$(HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$PROJECT" "$SEAT" 2>&1)"
 is "the REAL send-log gained exactly one scheduled_fire row" "1" "$(sed -n 's/^LEDGER_FIRES://p' <<<"$state")"
-is "the ledger row carries the schedule exact stored bytes" "CONTENT:SCHED-PROOF-ALPHA" "$(grep '^CONTENT:' <<<"$state")"
-is "the fire settled DELIVERED" "OUTCOME:delivered" "$(grep '^OUTCOME:' <<<"$state")"
-has "the row names a durable seat id" "SEAT:" "$(grep '^SEAT:' <<<"$state" | sed 's/^SEAT://')"
+is "the ledger row carries the schedule exact stored bytes" "SCHED-PROOF-ALPHA" "$(sed -n 's/^CONTENT://p' <<<"$state")"
+is "the fire settled DELIVERED" "delivered" "$(sed -n 's/^OUTCOME://p' <<<"$state")"
+is "the row names a durable 16-hex seat id" "True" "$(sed -n 's/^SEAT_OK://p' <<<"$state")"
 # The independent record: the seat OWN transcript, written by the seat process.
 if grep -q "SCHED-PROOF-ALPHA" "$TRANSCRIPT"; then
   ok "RECORD 2 — the TARGET own transcript has the schedule text"
@@ -257,15 +278,47 @@ is "the stored schedule reads last_result=fired and carries when it last fired" 
   "LAST:fired FIRED:True" "$(grep '^LAST:' <<<"$state")"
 
 echo
+# ---- probe: which projects the background pass actually looks at -----------------
+cat > "$TMP/probe_discovery.py" <<'PY'
+import os, sys
+sys.path.insert(0, os.environ["HERE"])
+import server_registry, server_schedule
+
+runtime, project, outside = sys.argv[1], sys.argv[2], sys.argv[3]
+# The registry cache is what server_routes/usage.py already answers "which projects does
+# this server know about" from, and the thread reads the same one rather than deriving a
+# second answer by scanning.
+cache = {"taken_at": 1, "entries": {
+    "a": {"path": project},        # managed, has a schedule.json
+    "b": {"path": outside},        # has one, but OUTSIDE every managed root
+}}
+server_registry.save_registry_cache(os.path.join(runtime, "registry.json"), cache)
+print("FOUND:%s" % (server_schedule.managed_schedule_projects(runtime, [project]) == [project]))
+# Drop the schedule.json and the project must leave the pass.
+os.remove(os.path.join(project, "schedule.json"))
+print("WITHOUT:%s" % (server_schedule.managed_schedule_projects(runtime, [project]) == []))
+PY
+
+# ---- probe: the server starts the pass as a daemon thread -----------------------
+cat > "$TMP/probe_thread.py" <<'PY'
+import os, sys, threading
+sys.path.insert(0, os.environ["HERE"])
+import iahp_server
+
+iahp_server._run_schedules(sys.argv[1], [sys.argv[2]], interval=3600)
+print("STARTED:%s" % [t.name for t in threading.enumerate() if t.name == "schedule"])
+print("DAEMON:%s" % [t.daemon for t in threading.enumerate() if t.name == "schedule"])
+PY
+
 echo "4. the interval: once per matching minute, and never when it is not due"
+state_of(){ HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$PROJECT" "$SEAT" 2>&1 \
+             | sed -n "s/^$1://p"; }
 t2="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" 0 2>&1)"
-is "a second pass INSIDE the same matching minute fires nothing" "COUNT:0" "$(sed -n 's/^COUNT://p' <<<"$t2")"
-is "…and the ledger is still one row" "1" \
-  "$(sed -n 's/^LEDGER_FIRES://p' <<<"$(HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$LEDGER" 2>&1)")"
+is "a second pass INSIDE the same matching minute fires nothing" "0" "$(sed -n 's/^COUNT://p' <<<"$t2")"
+is "…and the ledger is still one row" "1" "$(state_of LEDGER_FIRES)"
 t3="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" 1 2>&1)"
-is "a pass in the NEXT matching minute fires again" "COUNT:1" "$(sed -n 's/^COUNT://p' <<<"$t3")"
-is "…and the ledger is two rows" "2" \
-  "$(sed -n 's/^LEDGER_FIRES://p' <<<"$(HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$LEDGER" 2>&1)")"
+is "a pass in the NEXT matching minute fires again" "1" "$(sed -n 's/^COUNT://p' <<<"$t3")"
+is "…and the ledger is two rows" "2" "$(state_of LEDGER_FIRES)"
 
 HERE="$HERE" "$PY" -c "
 import os, sys
@@ -274,14 +327,34 @@ import server_schedule as SS
 SS.save('$PROJECT', None, 'sess-never', '0 0 1 1 *', {'kind': 'prompt', 'text': 'NEVER-FIRES'})
 "
 t4="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SEAT" - 2>&1)"
-state4="$(HERE="$HERE" "$PY" "$TMP/probe_state.py" "$PROJECT" "$LEDGER" 2>&1)"
-is "a schedule whose time is not due fires NOTHING at the real clock" "COUNT:0" "$(sed -n 's/^COUNT://p' <<<"$t4")"
-is "…and no row for it reached the ledger" "2" "$(sed -n 's/^LEDGER_FIRES://p' <<<"$state4")"
-is "the not-due schedule is still stored — an interval, not a one-shot" "SCHEDULES:2" \
-  "$(sed -n 's/^SCHEDULES://p' <<<"$state4")"
+is "a schedule whose time is not due fires NOTHING at the real clock" "0" "$(sed -n 's/^COUNT://p' <<<"$t4")"
+is "…and no row for it reached the ledger" "2" "$(state_of LEDGER_FIRES)"
+is "the not-due schedule is still stored - an interval, not a one-shot" "1" \
+  "$(state_of NEVER_DUE_STORED)"
 
 echo
-echo "5. the user own real tmux sessions are untouched"
+echo "5. the background pass is wired: it finds the projects and runs as a daemon thread"
+mkdir -p "$TMP/outside"
+git init -q -b main "$TMP/outside" >/dev/null 2>&1
+HERE="$HERE" "$PY" -c "
+import sys
+sys.path.insert(0, '$HERE')
+import server_schedule as SS
+SS.save('$TMP/outside', None, 'sess', '* * * * *', {'kind': 'prompt', 'text': 't'})
+" >/dev/null 2>&1
+found="$(HERE="$HERE" "$PY" "$TMP/probe_discovery.py" "$RUNTIME" "$PROJECT" "$TMP/outside" 2>&1)"
+is "the pass finds the managed project that has a schedule.json" "True" \
+  "$(sed -n 's/^FOUND://p' <<<"$found")"
+is "…and stops finding it once the schedule.json is gone" "True" \
+  "$(sed -n 's/^WITHOUT://p' <<<"$found")"
+thread="$(HERE="$HERE" "$PY" "$TMP/probe_thread.py" "$RUNTIME" "$TMP/outside" 2>&1)"
+is "the server starts a thread named schedule" "STARTED:['schedule']" \
+  "$(grep '^STARTED:' <<<"$thread")"
+is "…and it is a daemon, so it can never hold the process open" "DAEMON:[True]" \
+  "$(grep '^DAEMON:' <<<"$thread")"
+
+echo
+echo "6. the user own real tmux sessions are untouched"
 SNAP_AFTER="$TMP/real.after"
 real_sessions > "$SNAP_AFTER"
 if diff -q "$SNAP_BEFORE" "$SNAP_AFTER" >/dev/null 2>&1; then

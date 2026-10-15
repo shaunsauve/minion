@@ -47,6 +47,7 @@ import server_registry as sr  # noqa: E402
 from server_static import StaticBody  # noqa: E402
 import server_usage  # noqa: E402
 import server_daemons  # noqa: E402
+import server_schedule  # noqa: E402
 
 # PUT excluded on purpose (T-SERVER-PUT-DEAD): admitting it here without a do_PUT on
 # Handler below let a route module declare PUT, load clean, pass validation, and 501
@@ -486,6 +487,26 @@ def _watch_daemons(runtime_dir, repo_root, resolved, own_port, interval=1.0, deb
                 print(f"iahp-server: watch restart of {key} failed: {exc!r}", flush=True)
 
 
+def _run_schedules(runtime_dir, managed_roots, interval=None):
+    """Start E15.18's scheduler pass.
+
+    A thread beside `daemon-watch`, not a new architecture: same shape (sleep, act,
+    swallow), same daemon flag, same failure posture — a pass that raises prints and the
+    next one tries again. It is started here rather than inside `server_schedule` because
+    this file owns what the process runs, and a module that started its own thread on
+    import would start it in every test that imported it.
+
+    `managed_roots` is snapshotted at startup exactly as it is for `_watch_daemons`, and for
+    the same reason: this is startup configuration, and a config reload re-reads it on the
+    routes that serve it. A schedule in a root added later is picked up on the next restart,
+    which is stated rather than hidden.
+    """
+    kwargs = {} if interval is None else {"interval": interval}
+    threading.Thread(target=server_schedule.run_forever,
+                     args=(runtime_dir, managed_roots), kwargs=kwargs,
+                     daemon=True, name="schedule").start()
+
+
 def main():
     repo_root = os.environ.get("IAHP_SERVER_REPO") or str(Path(__file__).resolve().parent.parent)
     runtime_dir = runtime_dir_for(repo_root)
@@ -521,6 +542,11 @@ def main():
         target=_watch_daemons, args=(runtime_dir, repo_root, resolved, port),
         daemon=True, name="daemon-watch")
     watcher.start()
+
+    # E15.18's interval (T-SWEEP-3). Started AFTER the daemon restore so a schedule that
+    # fires on its minute cannot start a session while the supervisor is still deciding
+    # which daemons came back — the same ordering rule the restore comment above states.
+    _run_schedules(runtime_dir, resolved.config.get("managed") or [])
 
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.daemon_threads = True
