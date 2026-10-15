@@ -166,6 +166,34 @@ status_bad="$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "$BASE/config" -d 
 assert "PATCH /config: a non-hand key is refused (400)" "400" "$status_bad"
 
 # =============================================================================
+# T-SWEEP-17: `managed` KEEPS a path that is not there, and SAYS SO.
+#
+# Two lines above, `scanRoots` answers 400 for a directory that does not exist; here the
+# same class of input in `managed` answered 200 with a clean save, and the path vanished
+# from the rescan result entirely. One form, two verdicts about whether a path exists.
+#
+# THE ASYMMETRY IS DELIBERATE AND STAYS. A scan root is walked the moment the server runs,
+# so a root that is not there is a dead input; `managed` is a DECLARATION, and a declared
+# project on an unmounted volume is exactly the case docs/EPICS.md E15.1 calls out
+# ("regenerating it must never drop a managed project that is merely offline") and that
+# `rescan()`'s union-merge and its `retained_unreachable` bucket exist to survive.
+# Refusing would make those repos unmanageable. What was wrong is that the acceptance
+# reached the operator as a silent success — so the verdict is added, not the refusal.
+# =============================================================================
+ABSENT="$FIXROOT/never-created"
+managed_patch="$(curl -s -X PATCH "$BASE/config" -d "{\"digest\":\"$DIGEST2\",\"set\":{\"managed\":[\"$ABSENT\"]}}")"
+assert "PATCH /config: a declared path that does not exist is still ACCEPTED (managed is a declaration)" \
+  "$ABSENT" "$(echo "$managed_patch" | jget '["config"]["managed"][0]')"
+assert "PATCH /config: …and the response NAMES it rather than reporting a clean save" \
+  "['$ABSENT']" "$(echo "$managed_patch" | jget '["unreachable"]["managed"]')"
+assert "PATCH /config: …and the OTHER field answers the same question the same way (both [], or both named)" \
+  "[]" "$(echo "$managed_patch" | jget '["unreachable"]["scanRoots"]')"
+DIGEST3="$(echo "$managed_patch" | jget '["digest"]')"
+# Left in place through the restart and the rescan below, because a verdict asserted
+# once is a claim about one moment; what has to hold is that every surface keeps saying
+# it until the path goes away. It is cleared there.
+
+# =============================================================================
 # The kill-9 restart transcript, verbatim (§ 6)
 # =============================================================================
 kill -9 "$PID1"
@@ -191,6 +219,18 @@ assert "kill -9 + restart: PATCHed scanRoots on disk via a DIFFERENT path (cat, 
 # =============================================================================
 rescan1="$(curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}")"
 assert "POST /rescan: counted.repos == 2" "2" "$(echo "$rescan1" | jget '["counted"]["repos"]')"
+# The same verdict on the other surface the operator's save triggers. `rescan()` already
+# skipped a declared path it could not resolve — deliberately, per the union-merge — but
+# it skipped it SILENTLY, so a declaration that reached nothing read as a rescan that
+# found everything it was told to look for. It survives the restart above, so this also
+# proves the verdict is computed from the config rather than from the write that made it.
+assert "POST /rescan: a declared path that resolves to nothing is NAMED, not silently dropped" \
+  "['$ABSENT']" "$(echo "$rescan1" | jget '["declared_unreachable"]')"
+managed_clear="$(curl -s -X PATCH "$BASE/config" -d "{\"digest\":\"$DIGEST3\",\"set\":{\"managed\":[]}}")"
+assert "…and it is recomputed, not stamped — dropping the declaration clears it" \
+  "[]" "$(echo "$managed_clear" | jget '["unreachable"]["managed"]')"
+assert "POST /rescan: …on the rescan surface too" \
+  "[]" "$(curl -s -X POST "$BASE/rescan" -d "{\"roots\":[\"$SCANROOT\"]}" | jget '["declared_unreachable"]')"
 
 projects1="$(curl -s "$BASE/projects")"
 names="$(echo "$projects1" | "$PY" -c "import json,sys; print(sorted(p['name'] for p in json.load(sys.stdin)['projects']))")"

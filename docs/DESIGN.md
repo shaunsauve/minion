@@ -278,6 +278,8 @@ The roots field is a list of directory strings. Save is `PATCH /config` with the
 
 `managed` is a second list on the same region, labelled "Managed, even if a scan would miss them." Sessions only lists seats whose cwd is inside this list, so an empty managed list is named on the Sessions screen as the reason the list is empty.
 
+**The two lists are validated differently, and the region shows it rather than deciding it.** A `scanRoots` entry that is not an existing directory is refused by `PATCH /config` with a `bad_request` — a root is walked the moment the server runs, so one that is not there is dead input. A `managed` entry that is not there is **accepted**: a declared project on an unmounted volume, or one not cloned yet, is a legitimate intended state (`docs/EPICS.md` E15.1 asks that a merely-offline managed project survive a rescan, and `POST /rescan` answers with `declared_unreachable` naming it). So the save is not a refusal and not a clean success either — the region marks every path in the response's `unreachable` map beside the list it belongs to, and a save whose only new entry is unreachable says so. The map is computed per read, never stored: a path can be unmounted between two reads.
+
 ## Board
 
 Domain head: the three counts (backlog, doing, done), the view control (todos, epics, combined), and "list 1 of 3" with a control to move to the next list. The list on screen is one of backlog, doing, done. The other two counts stay in the head.
