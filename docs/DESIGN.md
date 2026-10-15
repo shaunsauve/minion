@@ -309,7 +309,9 @@ the title **0px** — the same collapse arriving from the other end, and the wor
 because the title was not wrapped, it was absent. The id takes a line of its own and the title
 the line beneath. `console/tests/board-row-columns.mjs` holds both halves: it lays a real row
 out in a browser at four widths and measures it, and `--mutate=implicit-track` restores the
-shipped declarations to prove the measurement can fail.
+shipped declarations to prove the measurement can fail. `_shared/test-console-board-row-columns.sh`
+runs both passes on every commit, because a guard that only runs when somebody types its path is
+not guarding the layout.
 
 The selected row uses `color.interactive.selected` and a leading mark. Lane colour is a bar at the start of the row and the count in the head, and the lane name is also text.
 
