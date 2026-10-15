@@ -21,6 +21,24 @@ function summarise(body: unknown): { text: string; kind: 'plain' } | null {
   return { text: `rescan: ${parts.join(', ')}`, kind: 'plain' }
 }
 
+/** The reap preview, in the status line. The reaper's OWN verdict words, counted — the same
+ *  rule `renderWorktreesBody`'s verdict line follows, because a summary that re-derived the
+ *  verdicts here would be a second implementation of the classification whose whole purpose
+ *  is that one exists. Reaped first, because that is the number the operator pressed refresh
+ *  to move.
+ *
+ *  Returns the empty string rather than a null-ish sentinel for an empty preview, and the
+ *  caller states that in words: "0 worktrees" and "nothing here is reapable" are different
+ *  facts about the same project and § Tokens wants zero distinguishable from absent. */
+function summariseReap(body: ReapPreview): string {
+  const rows = body.rows ?? []
+  const byVerdict = new Map<string, number>()
+  for (const r of rows) byVerdict.set(r.verdict, (byVerdict.get(r.verdict) ?? 0) + 1)
+  if (rows.length === 0) return 'preview re-read — the reaper found nothing in this project'
+  const parts = [...byVerdict.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${n} ${v}`)
+  return `preview re-read: ${parts.join(', ')}`
+}
+
 /** The five domains § Shell names. Servers is not one of them, by that section's own
  *  sentence. */
 const SETUP_DOMAINS = new Set(['board', 'sessions', 'worktrees', 'apocrypha', 'schedule'])
@@ -214,9 +232,27 @@ export class ConsoleState {
   }
 
   /** `quietly` is for the shell's liveness timer: the read happens, the status line is left
-   *  alone. A poll that cleared it would wipe the sentence the person is reading. */
+   *  alone. A poll that cleared it would wipe the sentence the person is reading.
+   *
+   *  AND A QUIET POLL THAT CHANGED NOTHING DOES NOT WAKE ANY LISTENER. This is the second
+   *  half of T-SWEEP-6 and the larger one: fixing the timer to call `paintHealth` instead
+   *  of `renderTopbar` changed nothing, because `changed()` at the bottom of this function
+   *  re-rendered the whole chrome anyway and the bar went with it — measured, focus still
+   *  on `<body>` ten seconds after the press.
+   *
+   *  What a poll can change is pid and uptime, and the only things on the page that read
+   *  them are the top bar's readout (`ConsoleShell.paintHealth`, which writes them in
+   *  place) and `capability()`, which reads `parts` and whether health is null — nothing
+   *  else. So a poll whose `parts` are the same list and whose liveness has not flipped has
+   *  changed nothing any other listener can see, and telling them so costs a rebuild of
+   *  every panel to say "the number went up".
+   *
+   *  A poll that DOES change `parts` — a server restart — or liveness falls through to
+   *  `changed()`, because that genuinely re-decides which domains are available and every
+   *  screen has to redraw. */
   async loadHealth(quietly = false): Promise<void> {
     const answer = quietly ? await api.healthQuietly() : await api.health()
+    const partsBefore = this.health === null ? null : this.health.parts.join(' ')
     if (answer.ok) {
       this.health = answer.value
       this.healthRefusal = null
@@ -225,7 +261,8 @@ export class ConsoleState {
       this.healthRefusal = answer
       this.note(answer)
     }
-    this.changed()
+    const partsAfter = this.health === null ? null : this.health.parts.join(' ')
+    if (!quietly || partsAfter !== partsBefore) this.changed()
   }
 
   /** `quietly` leaves the status line alone — used when the page re-reads on the operator's
@@ -391,7 +428,7 @@ export class ConsoleState {
       this.selection.set(null)
       if (this.capability(d) !== 'live' || showsSetup(d.id, this)) { this.changed(); return }
       if (d.id === 'apocrypha') await this.loadApocryphaAll()
-      if (d.id === 'worktrees') await this.loadReap()
+      if (d.id === 'worktrees') await this.loadReap(true)
       return
     }
     if (d.id === 'laya') {
@@ -629,12 +666,29 @@ export class ConsoleState {
     this.changed()
   }
 
-  async loadReap(): Promise<void> {
+  /** `quietly` is the shell's liveness timer and the reads a NAVIGATION makes on its own:
+   *  a refresh the operator asked for is answered, one the page asked for itself is not.
+   *  A refusal is never quiet — § Shell's rule is that the status line carries the server's
+   *  sentence, and a sentence nobody is waiting for is the only kind worth keeping. */
+async loadReap(quietly = false): Promise<void> {
     const p = this.project()
     if (p === null) { this.reap = null; this.changed(); return }
     const answer = await api.reapPreview(p.path)
-    if (answer.ok) { this.reap = answer.value; this.reapRefusal = null }
-    else { this.reap = null; this.reapRefusal = answer; this.note(answer) }
+    if (answer.ok) {
+      this.reap = answer.value
+      this.reapRefusal = null
+      // A refresh that came back 200 and re-read the preview DID something, and the status
+      // line is where this page reports what it did. It was empty: the operator pressed
+      // `refresh`, the screen visibly re-read, and the line at the foot of the page said
+      // nothing at all — a control that works and a page that reports neither way. The
+      // sentence is built from the body the server just sent, the same rule `summarise`
+      // follows for a rescan: one the page can quote, never one it congratulates itself on.
+      if (!quietly) this.status = { text: summariseReap(answer.value), kind: 'plain' }
+    } else {
+      this.reap = null
+      this.reapRefusal = answer
+      this.note(answer)
+    }
     this.changed()
   }
 
@@ -652,7 +706,10 @@ export class ConsoleState {
     this.changed()
   }
 
-  async loadDaemonLog(key: string): Promise<void> {
+  /** `quietly` because `daemonAction` refreshes the log and then states the ACTION's own
+   *  sentence — a refresh sentence in between would be the two racing, and the action is
+   *  what the operator pressed. */
+  async loadDaemonLog(key: string, quietly = false): Promise<void> {
     // A daemon whose recipe does not parse has no key, and `GET /daemons//log` has no route.
     // Without this gate, selecting that row puts a server error in the status line on the one
     // screen whose whole job is explaining the bad file — an error the operator did not cause
@@ -665,6 +722,11 @@ export class ConsoleState {
     const answer = await api.daemonLog(key)
     this.daemonLog = answer.ok ? (answer.value.log ?? '') : ''
     if (!answer.ok) this.note(answer)
+    // THE SAME GAP `loadReap` HAD, on the same screen's other refresh control: a real 200 and
+    // a fresh read, and the status line said nothing. `refresh output` is a request for an
+    // answer, so it gets one — built from the key that was read, not from the log's length,
+    // which says nothing about whether the read worked.
+    else if (!quietly) this.status = { text: `log re-read for ${key}`, kind: 'plain' }
     this.changed()
   }
 
@@ -675,7 +737,7 @@ export class ConsoleState {
       : verb === 'stop' ? await api.daemonStop(key)
       : await api.daemonRestart(key)
     await this.loadDaemons()
-    await this.loadDaemonLog(key)
+    await this.loadDaemonLog(key, true)
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
       this.status = { text: String(v.reason ?? `${verb} done`), kind: 'plain' }
