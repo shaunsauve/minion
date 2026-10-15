@@ -5,8 +5,8 @@ Two tables, because the epic needs two different counts and only one of them is 
 this part's own text:
 
   `platforms` is E15.24's — sends counted from the ledger's measured `foreground`, fires
-  at zero with the reason named, and a connector figure that is `null` meaning unreported
-  rather than `0` meaning none.
+  counted from the ledger's `sender.via`, and a connector figure that is `null` meaning
+  unreported rather than `0` meaning none.
 
   `parts` is the amux gate's. docs/EPICS.md § E15 says every part is removed fourteen days
   after it lands if the actions taken through it are zero, and until now NOTHING counted

@@ -21,9 +21,16 @@ WHAT IS COUNTED, AND WHAT IS NOT:
     read as complete.
   - Dashboard reads come from the request counter below, which the dispatcher increments
     per part. A read is a request this server served, nothing more.
-  - Scheduled fires are zero, and the reason is named rather than the zero left bare: no
-    scheduler exists (E15.18). A zero that means "nothing has happened" and a zero that
-    means "nothing can happen" are different answers to the gate.
+  - Scheduled fires are COUNTED, from the send-log rows whose `sender.via` is
+    `scheduled_fire` (T-SWEEP-4). They used to be a hardcoded `0` beside the sentence
+    "no scheduler exists yet — E15.18", which was false twice over: E15.18 was loaded,
+    its domain read `live`, and the ledgers this very module reads held real fires. A
+    counter that is hardcoded is not a counter, and an explanation that names a condition
+    which has ended is worse than none — both make one screen state two contradictory
+    truths. A fire is counted per platform by the same MEASURED foreground sends are, so
+    a fire into something that is not one of the four platforms is named in
+    `fires_into_a_non_platform` rather than dropped: that was exactly where the sweep's
+    own evidence went, visible two lines below a column of zeros.
   - A connector figure is `unreported` until connectors exist (E15.20). The page does not
     estimate money and this module does not invent a number to estimate it from.
 
@@ -127,6 +134,76 @@ def _platform_of(row: Dict) -> Optional[str]:
     return os.path.basename(fg).lstrip("-").lower()
 
 
+def _scheduled_fire_rows(repos: Optional[List[str]] = None) -> List[Dict]:
+    """Every ledger row a schedule's `fire()` caused, across EVERY ledger this server can
+    see — the same population `send_counts()` reads, and for the same reason: a per-SERVER
+    number that counts one of N sources is a wrong number, not a smaller one.
+
+    Selected by the one field that distinguishes a fire from an operator's own inject:
+    `sender.via`, which `server_sendlog.peer_from_scheduled_fire()` is the sole writer of.
+    A manual `/fire` and a schedule's own `time` both write it — both ARE the scheduler
+    acting — so nothing here distinguishes them, and this module does not pretend to.
+    """
+    rows: List[Dict] = []
+    for repo in (repos or [None]):
+        for row in server_sendlog.read_rows(repo):
+            if "unparseable" in row or "orphan_settlement" in row:
+                continue
+            sender = row.get("sender")
+            via = sender.get("via") if isinstance(sender, dict) else None
+            if via == server_sendlog.VIA_SCHEDULED_FIRE:
+                rows.append(row)
+    return rows
+
+
+def fire_counts(repos: Optional[List[str]] = None) -> Dict:
+    """Scheduled fires, split by the platform each one was MEASURED delivered into.
+
+    The split mirrors `send_counts()` exactly — same `_platform_of()`, same
+    `KNOWN_PLATFORMS` gate, same three buckets — because a reader comparing the `sends`
+    and `fires` columns has to be comparing two answers to the same question.
+    """
+    per_platform: Dict[str, int] = {}
+    non_platform: Dict[str, int] = {}
+    unattributed = 0
+    total = 0
+    for row in _scheduled_fire_rows(repos):
+        total += 1
+        foreground = _platform_of(row)
+        if foreground is None:
+            unattributed += 1
+            continue
+        bucket = per_platform if foreground in KNOWN_PLATFORMS else non_platform
+        bucket[foreground] = bucket.get(foreground, 0) + 1
+    return {
+        "per_platform": per_platform,
+        "non_platform": non_platform,
+        "unattributed": unattributed,
+        "total": total,
+    }
+
+
+def _fires_note(fires: Dict) -> str:
+    """The sentence the console prints under the `fires` column (`fires: <this>`).
+
+    It exists because the console prints ONE note for the column, and that note used to
+    be "no scheduler exists yet — E15.18" — a condition that had ended while the column it
+    annotated stayed hardcoded at zero. So the note says what the column is COUNTED FROM,
+    which stays true whatever the number is, and then says what the number currently is.
+    A zero that means "nothing has fired yet" and a zero that means "nothing could fire"
+    are different answers to the gate, and only one of them is ever true now.
+    """
+    counted_from = f"counted from send-log rows whose sender.via is {server_sendlog.VIA_SCHEDULED_FIRE}"
+    if fires["total"] == 0:
+        return (f"{counted_from}; none recorded yet — a schedule fires on its stored time "
+                f"or from the fire-now control, and both write the same kind of row")
+    elsewhere = sum(fires["non_platform"].values())
+    tail = ("" if elsewhere == 0 else
+            f", {elsewhere} of them into something that is not one of the four platforms "
+            f"(named below)")
+    return f"{counted_from}; {fires['total']} recorded{tail}"
+
+
 def send_counts(repos: Optional[List[str]] = None) -> Dict:
     """Sends per platform, across EVERY ledger this server can see.
 
@@ -178,6 +255,8 @@ def platform_rows(runtime_dir, repos: Optional[List[str]] = None) -> Dict:
     """E15.24's rows. One per platform this server has a name for, plus any platform the
     ledgers actually saw."""
     sends = send_counts(repos)
+    fires = fire_counts(repos)
+    fires_note = _fires_note(fires)
     reads = part_counts(runtime_dir)
     total_reads = sum(int(p.get("total", 0)) for p in reads["parts"].values())
     rows = []
@@ -190,10 +269,14 @@ def platform_rows(runtime_dir, repos: Optional[List[str]] = None) -> Dict:
                 # Of those, the ones whose outcome was `delivered`. Stated, because a
                 # number on a page whose population nobody can name is not a measurement.
                 "sends_delivered": sends["delivered"].get(platform, 0),
-                # Named, not bare: a zero that means "nothing can happen yet" is a
-                # different answer from one that means "nothing happened".
-                "fires": 0,
-                "fires_unavailable_because": "no scheduler exists yet — E15.18",
+                # Scheduled fires into THIS platform, counted off `sender.via` in the same
+                # ledgers the sends above come from (T-SWEEP-4). Was a hardcoded 0.
+                "fires": fires["per_platform"].get(platform, 0),
+                # Renamed on the console's side when that side is free: this key is
+                # `..._because` for historical reasons and now carries the counting rule
+                # plus the current state. The value is a sentence either way, because the
+                # console prints it verbatim under the column.
+                "fires_unavailable_because": fires_note,
                 # The third component § Usage puts inside this row. It is NOT attributable
                 # per platform — a read of the project list belongs to no platform — so the
                 # row carries the server-wide figure and says that outright: silent omission
@@ -210,6 +293,14 @@ def platform_rows(runtime_dir, repos: Optional[List[str]] = None) -> Dict:
         "platforms": rows,
         "dashboard_reads": sum(int(p.get("total", 0)) for p in reads["parts"].values()),
         "counting_since": reads["since"],
+        # The fires total and its own two unattributed buckets, server-wide and stated
+        # ONCE rather than repeated per row. Without them a page whose only fires went
+        # into a plain shell reads as four zeros and a zero total, which is the same
+        # "nothing happened" answer the sweep found sitting there while a fire was in the
+        # ledger (T-SWEEP-4).
+        "scheduled_fires": fires["total"],
+        "fires_into_a_non_platform": fires["non_platform"],
+        "fires_without_a_measured_foreground": fires["unattributed"],
         # Two different senses of "not attributed", kept apart because putting a 0 for one
         # next to a table that is all-unknown for the other reads as completeness:
         #   sends_without_a_measured_foreground — the ledger could not say what it went into

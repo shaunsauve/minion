@@ -90,6 +90,13 @@ LEDGER_BASENAME = "iahp-sendlog.jsonl"
 OUTBOX_DIRNAME = "outbox"
 SCHEMA = 1
 
+# The `sender.via` vocabulary, declared in the ONE place that writes it. `peer_from_*()`
+# below selects from it and `server_usage.fire_counts()` reads it, so the name a fire is
+# counted under is a value this module owns rather than a string two modules each spell
+# out — which is the drift that left Usage reporting `fires 0` beside a send-log that held
+# the fire. T-SWEEP-4.
+VIA_SCHEDULED_FIRE = "scheduled_fire"
+
 # The only outcomes a row may settle to. Declared as a closed set for the same reason
 # `_shared/worktree-reap.sh` declares REAP_CODES: a consumer routes on the value, so an
 # undeclared one is a silent new branch in somebody else's logic.
@@ -393,7 +400,7 @@ def peer_from_scheduled_fire() -> Peer:
         start_time=_process_start_time(pid),
         argv0=_process_argv0(pid),
         host=socket.gethostname(),
-        via="scheduled_fire",
+        via=VIA_SCHEDULED_FIRE,
         token=_DERIVATION_TOKEN,
     )
 

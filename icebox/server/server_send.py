@@ -296,7 +296,7 @@ def _deliver_literal(session: str, text: str) -> None:
 
 _ORIGINS = {
     "console": SL.peer_from_current_process,
-    "scheduled_fire": SL.peer_from_scheduled_fire,
+    SL.VIA_SCHEDULED_FIRE: SL.peer_from_scheduled_fire,
 }
 
 
