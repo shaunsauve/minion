@@ -216,6 +216,37 @@ The top bar holds:
 
 The status line is the last sentence the server returned, including refusals. It clears when the next request starts. It never says success when the body was empty.
 
+**A REFRESH IS AN ACTION AND IS ANSWERED LIKE ONE.** `refresh` on Worktrees and `refresh
+output` on Servers both returned 200, both re-read, and both left the line empty — a control
+that works, a page that reports neither way. Each now states what the body said: the reap
+preview names the reaper's own verdict words and their counts, because a summary that
+re-derived them would be a second implementation of the classification whose purpose is that
+one exists. This is not the rule above being overridden. That rule forbids **success on an
+empty body**; these bodies are not empty, and the sentence is built out of what the server
+sent. A read the page made **on its own** — arriving at a domain, a liveness poll — says
+nothing. A refusal is never quiet on either path.
+
+**THE TOP BAR NEVER TAKES KEYBOARD FOCUS FROM A CONTROL THE OPERATOR IS ON.** The bar is
+rebuilt from scratch on every state change, so a rebuild used to destroy whichever control in
+it had focus and drop focus onto `<body>`: the open parts disclosure survived, `aria-expanded`
+stayed `true`, and `document.activeElement` went `ic-button` → `BODY`. A click-driven sweep
+measured that at every ten-second tick and attributed it to the liveness poll, which is what a
+sweep sees — but a stack through the rebuilt bar reads `renderChrome → changed → loadBoard`,
+so it happened on every read that landed and every row that was clicked too, which is the more
+common cause of the same destruction. Each control carries a `data-focus` key and the rebuild
+re-focuses it by name, so a control works with a keyboard for as long as it is on the page. The
+poll does not rebuild the bar at all: it writes the new pid, uptime and parts into the nodes
+already there, because a poll whose `parts` and liveness have not changed has told no panel
+anything any of them can show.
+
+**A DOMAIN CHANGE PAINTS THE INCOMING PANEL, NOT AN EMPTY AREA.** The layout is applied on
+the same tick as the click rather than when the read lands, because the outgoing panel empties
+itself the moment `domainId` stops naming it — applying afterwards left the domain area showing
+nothing at all for the whole read. Measured 1040-1360ms across seven trials, about 3.0s going
+to Home, which reads four things in series. The incoming panel renders its own pre-read state:
+`reading` on the generic path, and the domain's own "not been read" sentence on the composed
+ones. Neither is empty, and both are true.
+
 When `scanRoots` and `managed` are both empty and the project list is empty, Board, Sessions, Worktrees, Apocrypha, and Schedule show the setup region. Servers still lists daemons registered by skills, because those do not need a project.
 
 ## Setup
@@ -253,10 +284,32 @@ Domain head: the three counts (backlog, doing, done), the view control (todos, e
 
 A card row, in this order, and the id is never elided:
 
-1. Held mark `@` plus the holder's name, or nothing.
-2. Priority badge. A task's badge is its rank, a bare number. An epic part's badge is `P` plus its priority field. Empty badge means the server sent an empty badge.
-3. The full id.
-4. As much of the title as the row has left.
+1. The lane's bar, 3px, carrying the lane's colour.
+2. The lane's name, in text — colour is never the only signal.
+3. Held mark `@` plus the holder's name, or nothing.
+4. Priority badge. A task's badge is its rank, a bare number. An epic part's badge is `P` plus its priority field. Empty badge means the server sent an empty badge.
+5. The full id.
+6. As much of the title as the row has left.
+
+**EVERY FIELD GETS ITS OWN COLUMN, AND THE TITLE IS THE FLEXIBLE ONE.** Seven fields, seven
+grid tracks, and the track that grows is the title's. This was not what the page did: the row
+declared six tracks for seven fields, so the title — the only sentence on the row — fell into
+an undeclared track that resolved to its min-content width, **3px**, and wrapped one word per
+line. Measured against the shipped stylesheet in chromium: the title 3px wide and 459px tall,
+the card 501px, at 420, 800, 1024 and 1440px alike. The flexible track had gone to the id one
+field earlier, which put the id in 1238px of whitespace directly beside a 3px title, and the
+lane name's track was `1ch`, which laid "backlog" out 9px wide where it stayed legible only by
+overflowing. **The id is `max-content` and the title is `minmax(0, 1fr)`** — "the id takes
+what it needs, the title takes what the row has left", which is the rule this section already
+gave and the stylesheet had inverted.
+
+Below 800 the id and the title stop competing for one line, because at that width they cannot
+both have one: a 41-character id is 329px and the row is 388px, so `max-content` for the id left
+the title **0px** — the same collapse arriving from the other end, and the worse half of it,
+because the title was not wrapped, it was absent. The id takes a line of its own and the title
+the line beneath. `console/tests/board-row-columns.mjs` holds both halves: it lays a real row
+out in a browser at four widths and measures it, and `--mutate=implicit-track` restores the
+shipped declarations to prove the measurement can fail.
 
 The selected row uses `color.interactive.selected` and a leading mark. Lane colour is a bar at the start of the row and the count in the head, and the lane name is also text.
 
