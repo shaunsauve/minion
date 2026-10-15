@@ -214,7 +214,39 @@ The top bar holds:
   on the page is an id that may not be cut.
 - Rescan. Live. While a rescan is running the control reads "scanning" and a second press is refused with the server's 409 sentence.
 
-The status line is the last sentence the server returned, including refusals. It clears when the next request starts. It never says success when the body was empty.
+The status line is the last sentence the server returned, including refusals. It clears when the next **operator** request starts. It never says success when the body was empty.
+
+**AND IT HAS A LIFETIME, WHICH IS NOT "UNTIL SOMETHING HAPPENS" (T-SWEEP-14).** Three
+separate things decide how long a sentence lives, and before this change none of them was
+written down, which is why the line could be gone in a second on one path and permanent on
+another. All three are load-bearing and all three are in `console/src/state.ts`:
+
+- **A read the page sent on its own never clears it.** `api.asBackground(fn)` marks
+  everything sent inside it — the liveness poll, the Schedule poll — and `call` asks that
+  counter rather than asking the call site. This replaced `api.healthQuietly` and
+  `api.configQuietly`, which were the same rule expressed as two extra method names: a
+  second name is a promise to remember, and the next read added to a timer would have had
+  to remember on its own. Measured: a reap sentence and a `stale_config` refusal both now
+  survive four ten-second ticks with nothing else touching the page.
+- **An action's own follow-up read does not clear it either, because the sentence goes last.**
+  `daemonAction` already worked this way ("the list is re-read afterwards and the sentence
+  set LAST"); `createSchedule`, `deleteSchedule`, `fireSchedule`, `establishConnector`,
+  `replaceConnector` and `saveApocrypha` set the answer and *then* re-read the list they had
+  changed, so the re-read's own request-start wiped a sentence that had never been painted.
+  Measured: pressing `fire now` produced no sentence at all, at any sampling rate. Marking
+  those re-reads as background would also stop it and would be wrong — they are the reaction
+  to the operator's press, and this rule exists so the line belongs to the request they are
+  waiting for.
+- **Thirty seconds, when nothing replaces it.** `ConsoleState.STATUS_TTL_MS`, and the field
+  is a property with a setter so that all twenty-odd writes arm the expiry rather than the
+  twenty-odd places having to remember. Thirty is not a round number chosen for symmetry: it
+  is under the twelve seconds `_shared/console-ui-suite.mjs` already spent waiting out a
+  liveness tick to assert a refusal was still readable, plus the time an operator spends
+  looking away from the line to act on it. It is not infinite because the line is not a log:
+  thirty seconds after the operator stopped asking anything, the sentence is not the answer
+  to a live question, and a line still carrying one reads as a server that is still
+  refusing. The operator's next action replaces it immediately — the sentence they are
+  waiting for is never the one this timer takes away.
 
 **A REFRESH IS AN ACTION AND IS ANSWERED LIKE ONE.** `refresh` on Worktrees and `refresh
 output` on Servers both returned 200, both re-read, and both left the line empty — a control
@@ -474,6 +506,23 @@ The list is grouped by project. A file's row shows its name and the first headin
 A project with no `apocrypha_key` says "`no private material`" and the list is empty.
 
 ## Schedule
+
+**THE LIST RIDES THE LIVENESS TICK, AND THE ROW LEARNS THAT IT FIRED (T-SWEEP-15).** The
+interval worked underneath and the page never learned: a `* * * * *` schedule fired three
+times under a page held open for 165 seconds — three rows in the send log, about forty-five
+seconds apart — and this screen read `never` for the whole of it, because the only things
+that re-read the list are a navigation and a press, and the operator was doing neither. A row
+that says `never` beside a schedule that has demonstrably fired is this page asserting
+something false. `ConsoleShell.pollSchedule` therefore runs on the **same ten-second tick as
+the health poll**, not on a timer of its own — a second interval would be a second thing to
+start, stop and reason about, and the two would drift; `_shared/server_schedule.py` asks its
+own question every twenty seconds (`DEFAULT_PASS_INTERVAL_S`), so the read is comfortably more
+often than the thing it watches. It reads only while the Schedule domain is on screen, it
+reads through the same `asBackground` window, and a poll whose answer is unchanged does not
+wake a listener (`ConsoleState.loadSchedules` compares a fingerprint of every field the row
+draws, `last_result` included, which is the field a fire changes). Measured in chromium: the
+row read `never`, the server's answer changed underneath the page, and the row read `fired`
+at +9.3s with no reload and no press.
 
 The scheduler is dumb. A row is one schedule: a project, a tmux name, a time, a payload that is either a prompt or keys, and, when the payload is a prompt, an optional login from Connectors. The row shows the project name, the tmux name, the time, which of the two payloads it is, the login's label when one is set, and the last result (`fired`, `started`, `connector expired`, or `never`). `started` means the named tmux was not running and the fire created it before sending. The prompt is shown as text. The server does not interpret it. A manifest of watched items stays in the project that owns the prompt.
 

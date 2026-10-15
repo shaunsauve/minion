@@ -1,5 +1,6 @@
 import { LayoutEngine, PanelRegistry, CommandRegistry } from '@tswb/core'
 import type { LayoutNode, PanelContext } from '@tswb/core'
+import { asBackground } from './api.js'
 import { DOMAINS } from './domains.js'
 import { ConsoleState, showsSetup } from './state.js'
 import { DomainPanel } from './panels/DomainPanel.js'
@@ -174,6 +175,25 @@ export class ConsoleShell {
    *  thing being fixed. */
   private static readonly HEALTH_INTERVAL_MS = 10_000
 
+  /** THE SCHEDULE LIST RIDES THE SAME TICK, and not a timer of its own. A second interval
+   *  would be a second thing to start, stop and reason about, and the two would drift;
+   *  `_shared/server_schedule.py`'s pass asks its question every 20 seconds
+   *  (`DEFAULT_PASS_INTERVAL_S`), so a ten-second read is comfortably more often than the
+   *  thing it is watching. It is the same clock, the same "the page asked, not the operator"
+   *  wrapper, and the same rule that a poll which changed nothing does not wake anyone —
+   *  which is T-SWEEP-15, where a `* * * * *` schedule fired three times under a page held
+   *  open for 165 seconds and the screen read `never` for all of it. */
+  private async pollSchedule(): Promise<void> {
+    // Only while the Schedule domain is ON SCREEN. Every other domain re-reads on navigation,
+    // which is the whole of its freshness story, and a poll for a screen nobody is looking
+    // at is a request nobody asked for.
+    if (this.state.domainId !== 'schedule') return
+    const d = this.state.domain()
+    if (this.state.capability(d) !== 'live') return
+    if (showsSetup(d.id, this.state)) return
+    await this.state.loadSchedules(true)
+  }
+
   /** The health readout's own nodes, so the liveness poll can WRITE into them instead of
    *  rebuilding the bar. `null` until the first render. See `paintHealth`. */
   private healthNodes:
@@ -189,7 +209,13 @@ export class ConsoleShell {
       // QUIETLY: this read is the shell's, not the person's. A request clears the status line
       // (§ Shell), so polling through the ordinary path gave every server sentence a life of at
       // most ten seconds and wiped some of them within one.
-      void this.state.loadHealth(true).then(() => this.paintHealth())
+      // ONE CLOCK, TWO READS, AND BOTH OF THEM THE PAGE'S OWN. `asBackground` is what says
+      // so, and it says it for every read inside the window rather than for the two routes
+      // that happened to have a quiet twin of their own.
+      void asBackground(async () => {
+        await this.state.loadHealth(true)
+        await this.pollSchedule()
+      }).then(() => this.paintHealth())
     }, ConsoleShell.HEALTH_INTERVAL_MS)
     await this.state.loadConfig()
     await this.state.loadProjects()
