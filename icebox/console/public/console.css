@@ -703,20 +703,22 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
  * not wrapped, it was absent.
  *
  * § Tokens is unconditional that an id is never elided, and a title nobody can read is not a
- * title, so neither loses: the id takes the rest of the FIRST line, beside the lane, holder
- * and badge, and the title takes a whole line of its own beneath it. `data-width` is the
- * shell's own arrangement flag and `800` is `ConsoleShell.NARROW_MAX` — this is the same
- * breakpoint and the same answer the top bar already gives for the same reason (see
- * `body[data-width="narrow"] .ic-topbar` above), so a card at 420px reads like the rest of
- * the page at 420px rather than like the only screen on it that still believes seven
- * columns fit.
+ * title, so neither loses: the meta group keeps the first line, the id takes a whole line of
+ * its own, and the title the line beneath it. `data-width` is the shell's own arrangement flag
+ * and `800` is `ConsoleShell.NARROW_MAX` — this is the same breakpoint and the same answer the
+ * top bar already gives for the same reason (see `body[data-width="narrow"] .ic-topbar` above),
+ * so a card at 420px reads like the rest of the page at 420px rather than like the only screen
+ * on it that still believes seven columns fit.
  *
- * SIX TRACKS HERE, AND THE ROW NUMBERS ARE WRITTEN OUT. The first attempt spanned the id and
- * the title across all five meta tracks, and a spanning item distributes its min-content
- * across every track it spans — so a `nowrap` id inflated four `max-content` tracks to
- * 208/163/227/176px and pushed the card 266px past its own edge, which is the same defect
- * once more. Pinning both rows and letting the id share the ONE flexible track is what keeps
- * the excess in a track that is allowed to absorb it. */
+ * SIX TRACKS HERE AND THREE ROWS, ALL WRITTEN OUT. Two arrangements were measured wrong
+ * before this one and both are worth recording. Spanning the id across all five meta tracks
+ * distributed its min-content across every one of them — a `nowrap` id inflated four
+ * `max-content` tracks to 208/163/227/176px and pushed the card 266px past its own edge.
+ * Leaving the id in a `minmax(0, 1fr)` beside the meta inflated nothing but gave the id a
+ * 245px column for 329px of text, and a `nowrap` child whose column is narrower than its
+ * content keeps painting past its own box: the id's ink ended 84px beyond the card's edge
+ * while every box measurement still said it fitted. The id's own line, spanning into the
+ * single flexible track so the excess has somewhere legal to go, measures clean at 361px. */
 body[data-width="narrow"] .ic-card {
   grid-template-columns: 3px max-content max-content max-content max-content minmax(0, 1fr);
 }
@@ -727,8 +729,8 @@ body[data-width="narrow"] .ic-card .ic-lane-name { grid-column: 2; grid-row: 1; 
 body[data-width="narrow"] .ic-card .ic-row-mark { grid-column: 3; grid-row: 1; }
 body[data-width="narrow"] .ic-card .ic-held { grid-column: 4; grid-row: 1; }
 body[data-width="narrow"] .ic-card .ic-badge { grid-column: 5; grid-row: 1; }
-body[data-width="narrow"] .ic-card .ic-id { grid-column: 6 / -1; grid-row: 1; }
-body[data-width="narrow"] .ic-card .ic-row-rest { grid-column: 2 / -1; grid-row: 2; }
+body[data-width="narrow"] .ic-card .ic-id { grid-column: 2 / -1; grid-row: 2; }
+body[data-width="narrow"] .ic-card .ic-row-rest { grid-column: 2 / -1; grid-row: 3; }
 
 /* The framework draws a focus ring on the leaf that has focus. In a LOCKED layout there
  * is nothing to focus a leaf for — no tab dragging, no docking — and an accent frame
