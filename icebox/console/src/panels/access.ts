@@ -534,7 +534,7 @@ export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
       platforms.appendChild(el('p', 'ic-empty',
         `${usage.sends_without_a_measured_foreground} send(s) are in no row above: the ledger never recorded what they went into, usually because the seat never reached a turn boundary. They are counted under "sends with no measured foreground" below.`))
     }
-    platforms.appendChild(el('p', 'ic-empty', `fires: ${first.counted_here.fires_unavailable_because}`))
+    platforms.appendChild(el('p', 'ic-empty', `fires: ${first.counted_here.fires_counted_from}`))
     platforms.appendChild(el('p', 'ic-empty', `reads: ${first.counted_here.dashboard_reads_scope} — the server-wide total is below`))
     platforms.appendChild(el('p', 'ic-empty', `reported: ${first.reported_unavailable_because}`))
   }
@@ -556,6 +556,17 @@ export function renderUsageBody(state: ConsoleState, body: HTMLElement): void {
   const nonPlatform = Object.entries(usage.sends_into_a_non_platform)
   reads.appendChild(field('sends into a non-platform',
     nonPlatform.length === 0 ? '0' : nonPlatform.map(([k, v]) => `${k} ${v}`).join(', ')))
+  // THE FIRES TWINS OF THE TWO LINES ABOVE, in the same shape for the same reason. `server_usage
+  // .platform_rows()` sends all three of these (T-SWEEP-4) and the panel drew none of them: a page
+  // whose fires all went into a plain shell read as four per-platform zeros, a zero total implied
+  // by their sum, and a real fire sitting in the ledger — the same "nothing happened" answer the
+  // sweep found on the screen while the ledger said otherwise. The total first, because it is the
+  // number that says whether the column above is a count of zero or a count of nothing.
+  reads.appendChild(field('scheduled fires', String(usage.scheduled_fires)))
+  const firesNonPlatform = Object.entries(usage.fires_into_a_non_platform)
+  reads.appendChild(field('fires into a non-platform',
+    firesNonPlatform.length === 0 ? '0' : firesNonPlatform.map(([k, v]) => `${k} ${v}`).join(', ')))
+  reads.appendChild(field('fires with no measured foreground', String(usage.fires_without_a_measured_foreground)))
   reads.appendChild(field('unparseable ledger rows', String(usage.unparseable_ledger_rows)))
   body.appendChild(reads)
 

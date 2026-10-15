@@ -272,11 +272,15 @@ def platform_rows(runtime_dir, repos: Optional[List[str]] = None) -> Dict:
                 # Scheduled fires into THIS platform, counted off `sender.via` in the same
                 # ledgers the sends above come from (T-SWEEP-4). Was a hardcoded 0.
                 "fires": fires["per_platform"].get(platform, 0),
-                # Renamed on the console's side when that side is free: this key is
-                # `..._because` for historical reasons and now carries the counting rule
-                # plus the current state. The value is a sentence either way, because the
-                # console prints it verbatim under the column.
-                "fires_unavailable_because": fires_note,
+                # RENAMED, which is what the comment here deferred to the console's side
+                # ("when that side is free") and what `console/src/api.ts` `PlatformRow`
+                # now declares. It was `..._because` for historical reasons and the SENTENCE
+                # it held — "no scheduler exists yet — E15.18" — had stopped being true while
+                # the column it annotated stayed hardcoded at zero. So the key said
+                # `unavailable_because` and carried a counting rule, which is the kind of type
+                # an agent reads as an excuse and never re-opens. The value is a sentence
+                # either way, because the console prints it verbatim under the column.
+                "fires_counted_from": fires_note,
                 # The third component § Usage puts inside this row. It is NOT attributable
                 # per platform — a read of the project list belongs to no platform — so the
                 # row carries the server-wide figure and says that outright: silent omission
