@@ -1,4 +1,4 @@
-import { api, sessionAgent, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type LayaBehavior, type LayaConfig, type LayaState, type ReapPreview, type Schedule, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
+import { api, asBackground, sessionAgent, setOnRequestStart, type BoardBody, type ConfigBody, type Connector, type DecisionType, type LayaBehavior, type LayaConfig, type LayaState, type ReapPreview, type Schedule, type UsageBody, type Health, type InjectResult, type LedgerRow, type Project, type Refusal, type Session } from './api.js'
 import { ConsoleSelection } from './selection.js'
 import { DOMAINS, type Domain, type Row } from './domains.js'
 
@@ -39,6 +39,14 @@ function summariseReap(body: ReapPreview): string {
   return `preview re-read: ${parts.join(', ')}`
 }
 
+/** Everything the Schedule screen draws about one row, in one string. A poll compares these
+ *  rather than comparing object identity, because the server sends a fresh array every time
+ *  and identity would report a change on every tick. `last_result` is in here on purpose: it
+ *  is the field a fire changes, so it is what makes the page learn. */
+function scheduleFingerprint(s: Schedule): string {
+  return [s.id, s.tmux, s.time, s.payload.kind, s.payload.text, s.agent ?? '', s.login_id ?? '', s.last_result].join('')
+}
+
 /** The five domains § Shell names. Servers is not one of them, by that section's own
  *  sentence. */
 const SETUP_DOMAINS = new Set(['board', 'sessions', 'worktrees', 'apocrypha', 'schedule'])
@@ -52,6 +60,10 @@ export function showsSetup(domainId: string, state: { needsSetup(): boolean }): 
 export type Capability = 'live' | 'unavailable' | 'refused' | 'busy'
 
 type Listener = () => void
+
+/** What the status line carries. `plain` is an answer, `refused` is the server declining —
+ *  § Capability of a control's two states, written on the line itself. */
+export type Status = { text: string; kind: 'plain' | 'refused' }
 
 /** Everything on screen is derived from this. One store rather than per-panel state
  *  because the top bar, the nav and the domain body all answer from `parts` and the
@@ -79,10 +91,67 @@ export class ConsoleState {
    *  each (§ Components, digest-editor). */
   setupDraft: { roots: string; managed: string; dirty: boolean; conflict: boolean } | null = null
   domainId: string = DOMAINS[0].id
-  /** The last sentence the server returned, including refusals. Cleared when the
-   *  next request starts — never carried over, because a sentence from the previous
-   *  request reads as this one's answer. */
-  status: { text: string; kind: 'plain' | 'refused' } | null = null
+  /** The last sentence the server returned, including refusals. Cleared when the next
+   *  OPERATOR request starts — never carried over, because a sentence from the previous
+   *  request reads as this one's answer.
+   *
+   *  A PROPERTY WITH A SETTER RATHER THAN A PLAIN FIELD, and that is the whole of the second
+   *  half of T-SWEEP-14. The line's lifetime used to be an accident of the page's traffic:
+   *  it lasted until the next request the page happened to send, so a message could be gone
+   *  in a second or sit there for a minute with nothing deciding which. There are about
+   *  twenty writes to this field across this file and two more in the panels, and arming a
+   *  timer in each of them would be twenty-two places to forget — so the field IS the seam:
+   *  every write, from anywhere, goes through the setter and therefore through the lifetime.
+   *
+   *  `docs/DESIGN.md` § Shell still says the line clears when the next request starts, and
+   *  that is unchanged and still true: `api`'s `asBackground` is what keeps the page's OWN
+   *  reads from being that next request. What this adds is the answer to the question § Shell
+   *  does not ask — how long the line holds when nothing else happens. */
+  private _status: Status | null = null
+  private statusExpires: ReturnType<typeof setTimeout> | null = null
+
+  get status(): Status | null {
+    return this._status
+  }
+
+  set status(next: Status | null) {
+    // ONE TIMER, RE-ARMED, NEVER STACKED. Every write cancels the previous expiry, so a
+    // burst of actions cannot leave an old timer to clear a sentence that arrived after it.
+    if (this.statusExpires !== null) {
+      clearTimeout(this.statusExpires)
+      this.statusExpires = null
+    }
+    this._status = next
+    if (next === null) return
+    this.statusExpires = setTimeout(() => {
+      this.statusExpires = null
+      this._status = null
+      this.changed()
+    }, ConsoleState.STATUS_TTL_MS)
+  }
+
+  /** HOW LONG A SENTENCE STAYS ON THE LINE WHEN NOTHING REPLACES IT, and why it is not
+   *  infinite and not two seconds.
+   *
+   *  The defect (T-SWEEP-14) is not that the line cleared; it is that nothing decided. A
+   *  reap sentence measured visible at +1500ms and gone by +2500ms, and an operator reading
+   *  the verdict a beat late saw nothing at all — a refusal that arrives, says its piece
+   *  and leaves before it has been read is not a refusal anybody acted on.
+   *
+   *  THIRTY SECONDS IS THE FLOOR UNDER "LONG ENOUGH TO READ", and it is not a round number
+   *  chosen for symmetry: the refusals this line exists to carry are sentences, not words
+   *  (`the time field takes a cron subset, and "whenever" is not one`), and the operator
+   *  holding one generally has to look away from the line to act on it — at the board, at
+   *  the row, at a form 1000px up on a tall screen. `_shared/console-ui-suite.mjs` already
+   *  asserts the line still carries a board refusal twelve seconds after a liveness tick, so
+   *  anything under that was already out of contract before this number existed.
+   *
+   *  AND IT IS NOT INFINITE because the line is not a log. Its claim is "the last sentence
+   *  the server returned"; thirty seconds after the operator stopped asking anything, the
+   *  sentence is no longer the answer to a live question, and a line still carrying one reads
+   *  as a server that is still refusing. The operator's next action replaces it immediately
+   *  — the sentence they are waiting for is never the one this timer takes away. */
+  private static readonly STATUS_TTL_MS = 30_000
   rows: Row[] = []
   rowsRefusal: Refusal | null = null
 
@@ -234,6 +303,31 @@ export class ConsoleState {
   /** `quietly` is for the shell's liveness timer: the read happens, the status line is left
    *  alone. A poll that cleared it would wipe the sentence the person is reading.
    *
+   *  T-SWEEP-14 IS THIS, THE ORDER BELOW, AND `STATUS_TTL_MS`, and all three are needed: a
+   *  poll that clears the line removes the sentence, the order decides whether the action's
+   *  OWN re-read removes it, and the TTL decides how long it lives when nothing does.
+   *  AND THE OTHER HALF OF THAT RULE IS THE ORDER OF THE TWO LINES IN AN ACTION. Read
+   *  `asBackground` in `api.ts` for why a page-sent read does not count as "the next
+   *  request"; read `STATUS_TTL_MS` for how long a sentence lives when nothing replaces it;
+   *  and read the setter above for why the lifetime is not an accident of the page's
+   *  traffic.
+   *
+   *  THE SENTENCE GOES AFTER THE REFRESH, NOT BEFORE IT. § Shell says the status line clears
+   *  when the next request starts, so an action that sets its answer and THEN re-reads the
+   *  list it changed sends a request one line later and wipes what it just said — measured
+   *  at 100ms, which is the round trip of the re-read and not anything a person did.
+   *  `daemonAction` already states the rule and already follows it ("the list is re-read
+   *  afterwards and the sentence set LAST, so an action's own refresh cannot clear the
+   *  answer it just produced"); five other actions had the other order, and the line is
+   *  shared by every one of them, so fixing one would have looked like a fixed page while
+   *  the next press of a different button put the sentence back to zero.
+   *
+   *  THE ORDER IS THE FIX, NOT A FLAG ON THE REFRESH. Marking those five re-reads as
+   *  background would also stop the wipe, and it would be wrong: they ARE the reaction to
+   *  the operator's own press, and § Shell's rule exists so the sentence on screen belongs
+   *  to the request the person is waiting for.
+   *
+   *
    *  AND A QUIET POLL THAT CHANGED NOTHING DOES NOT WAKE ANY LISTENER. This is the second
    *  half of T-SWEEP-6 and the larger one: fixing the timer to call `paintHealth` instead
    *  of `renderTopbar` changed nothing, because `changed()` at the bottom of this function
@@ -251,7 +345,10 @@ export class ConsoleState {
    *  `changed()`, because that genuinely re-decides which domains are available and every
    *  screen has to redraw. */
   async loadHealth(quietly = false): Promise<void> {
-    const answer = quietly ? await api.healthQuietly() : await api.health()
+    // `asBackground` rather than a quiet twin of the route: see api.ts. The count of
+    // background reads is what `call` asks, so a read added to the timer later is quiet
+    // without anybody remembering that it has to be.
+    const answer = quietly ? await asBackground(() => api.health()) : await api.health()
     const partsBefore = this.health === null ? null : this.health.parts.join(' ')
     if (answer.ok) {
       this.health = answer.value
@@ -289,7 +386,7 @@ export class ConsoleState {
   }
 
   async loadConfig(quietly = false): Promise<void> {
-    const answer = quietly ? await api.configQuietly() : await api.config()
+    const answer = quietly ? await asBackground(() => api.config()) : await api.config()
     if (answer.ok) {
       const c = (answer.value as ConfigBody).config ?? {}
       this.scanRoots = Array.isArray(c.scanRoots) ? c.scanRoots : []
@@ -643,7 +740,6 @@ export class ConsoleState {
       // The new digest replaces the old one, so a second save from the same editor is
       // gated on what the first one produced rather than on a digest that is now stale.
       this.apocryphaOpen = { ...open, content: open.draft, digest: answer.value.digest, dirty: false, conflict: false }
-      this.status = { text: `saved ${open.path}`, kind: 'plain' }
       this.lastRefusal = null
       // The group's own heading list may now be stale (a save can change the first
       // line), so this project's group is RE-READ now, not merely dropped — a dropped
@@ -654,6 +750,8 @@ export class ConsoleState {
         delete this.apocryphaGroups[owner.key]
         await this.loadApocryphaGroup(owner)
       }
+      // Last, so the group's own re-read above cannot clear it — see `loadHealth`.
+      this.status = { text: `saved ${open.path}`, kind: 'plain' }
     } else {
       // NOT merged, and the draft is kept. § Interactions: the operator's unsent text is
       // theirs; a merge nobody asked for is a write nobody authored. The state becomes
@@ -771,8 +869,9 @@ async loadReap(quietly = false): Promise<void> {
     const answer = await api.connectorEstablish(platform, label, secret, browserProfile || undefined)
     if (answer.ok) {
       this.connectorDraft = { platform: '', label: '', secret: '', browserProfile: '' }
-      this.status = { text: `established ${answer.value.platform}/${answer.value.label}`, kind: 'plain' }
       await this.loadConnectors()
+      // Last, so the re-read above cannot clear it — see `loadHealth`.
+      this.status = { text: `established ${answer.value.platform}/${answer.value.label}`, kind: 'plain' }
       this.selection.set({ kind: 'connectors', id: answer.value.id })
     } else {
       this.note(answer)
@@ -782,11 +881,34 @@ async loadReap(quietly = false): Promise<void> {
 
   /** Replace keeps the SAME row — same id, same platform and label, a fresh secret. The
    *  operator reaches for this once a login shows `expired`, not to make a second row. */
-  async loadSchedules(): Promise<void> {
+  /** `quietly` is the shell's poll, not the operator: this read must not clear the status
+   *  line, and a refusal it meets is held beside the domain rather than written over whatever
+   *  the operator is reading — the same rule `loadHealth` and `loadConfig` already follow.
+   *
+   *  T-SWEEP-15. A `* * * * *` schedule fired three times underneath a page held open for
+   *  165 seconds — three rows in the send log, thirty seconds apart — and the Schedule screen
+   *  read `never` for the whole of it. The interval worked underneath; the page never
+   *  learned, because the only thing that re-read this list is a navigation or a press, and
+   *  the operator was doing neither. A row that says `never` beside a schedule that has
+   *  demonstrably fired is the page asserting something false, and it is the sort of false
+   *  this console is built against.
+   *
+   *  THE FINGERPRINT IS WHY A POLL THAT CHANGED NOTHING STAYS QUIET. Re-rendering every
+   *  panel every ten seconds to say the number did not move is the cost `loadHealth` already
+   *  declined to pay (`ConsoleState.loadHealth`: "a poll whose `parts` are the same list
+   *  ... has changed nothing any other listener can see"). The same list of ids, times,
+   *  payloads and results is the same answer, so it does not wake anyone. A fire changes a
+   *  `last_result`, which changes the fingerprint, which is what wakes the screen. */
+  async loadSchedules(quietly = false): Promise<void> {
     const p = this.project()
     if (p === null) { this.schedules = []; this.schedulesRefusal = null; this.changed(); return }
-    const answer = await api.schedules(p.path)
-    if (answer.ok) { this.schedules = answer.value.schedules ?? []; this.schedulesRefusal = null }
+    const answer = quietly ? await asBackground(() => api.schedules(p.path)) : await api.schedules(p.path)
+    if (answer.ok) {
+      const next = answer.value.schedules ?? []
+      if (quietly && next.map(scheduleFingerprint).join(' ') === this.schedules.map(scheduleFingerprint).join(' ')) return
+      this.schedules = next
+      this.schedulesRefusal = null
+    }
     // F5. A REFUSAL IS NOT AN EMPTY LIST, AND THIS LINE WAS WHERE IT BECAME ONE. Setting
     // `schedules = []` on a refusal made the head render `0` directly above a body reading
     // "…is not inside a managed root" — a screen claiming it looked and found nothing,
@@ -813,8 +935,9 @@ async loadReap(quietly = false): Promise<void> {
     const answer = await api.scheduleCreate(p.path, d.tmux, d.time, payload, d.agent || undefined, d.loginId || undefined)
     if (answer.ok) {
       this.scheduleDraft = { tmux: '', time: '', kind: 'prompt', text: '', agent: '', loginId: '' }
-      this.status = { text: `saved schedule for ${answer.value.tmux}`, kind: 'plain' }
       await this.loadSchedules()
+      // Last, so the re-read above cannot clear it — see `loadHealth`.
+      this.status = { text: `saved schedule for ${answer.value.tmux}`, kind: 'plain' }
       this.selection.set({ kind: 'schedule', id: answer.value.id })
     } else {
       this.note(answer)
@@ -827,9 +950,10 @@ async loadReap(quietly = false): Promise<void> {
     if (p === null) return
     const answer = await api.scheduleDelete(p.path, id)
     if (answer.ok) {
-      this.status = { text: 'schedule deleted', kind: 'plain' }
       this.selection.set(null)
       await this.loadSchedules()
+      // Last, so the re-read above cannot clear it — see `loadHealth`.
+      this.status = { text: 'schedule deleted', kind: 'plain' }
     } else {
       this.note(answer)
     }
@@ -844,8 +968,9 @@ async loadReap(quietly = false): Promise<void> {
     if (p === null) return
     const answer = await api.scheduleFire(p.path, id)
     if (answer.ok) {
-      this.status = { text: `fire: ${answer.value.result}`, kind: answer.value.result === 'connector expired' ? 'refused' : 'plain' }
       await this.loadSchedules()
+      // Last, so the re-read above cannot clear it — see `loadHealth`.
+      this.status = { text: `fire: ${answer.value.result}`, kind: answer.value.result === 'connector expired' ? 'refused' : 'plain' }
     } else {
       this.note(answer)
     }
@@ -857,8 +982,9 @@ async loadReap(quietly = false): Promise<void> {
     const answer = await api.connectorReplace(id, secret)
     if (answer.ok) {
       delete this.connectorReplaceDraft[id]
-      this.status = { text: `replaced the login for ${answer.value.platform}/${answer.value.label}`, kind: 'plain' }
       await this.loadConnectors()
+      // Last, so the re-read above cannot clear it — see `loadHealth`.
+      this.status = { text: `replaced the login for ${answer.value.platform}/${answer.value.label}`, kind: 'plain' }
     } else {
       this.note(answer)
     }

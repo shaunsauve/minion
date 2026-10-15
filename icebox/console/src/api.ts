@@ -42,24 +42,49 @@ export interface Project {
   reachable: boolean
 }
 
-/** Called as every request STARTS. docs/DESIGN.md § Shell: the status line "clears when
- *  the next request starts" — a rule about requests, so it is enforced where requests
+/** Called as every OPERATOR request STARTS. docs/DESIGN.md § Shell: the status line "clears
+ *  when the next request starts" — a rule about requests, so it is enforced where requests
  *  begin rather than at each of the dozen call sites. One of those sites was missed and a
  *  delivery sentence about one project stayed on screen under another project's empty
- *  list, which is the failure this placement makes impossible. */
+ *  list, which is the failure this placement makes impossible.
+ *
+ *  "OPERATOR" IS NOT A PROPERTY OF THE ROUTE, IT IS A PROPERTY OF THE CALLER, and the
+ *  distinction is carried by `backgroundDepth` below rather than by which of two spellings
+ *  of a method was called. */
 let onRequestStart: (() => void) | null = null
 export function setOnRequestStart(fn: () => void): void {
   onRequestStart = fn
 }
 
-/** `background: true` means the person did not ask for this read, so it must not clear the
- *  status line. § Shell says the line holds "the last sentence the server returned" and clears
- *  when the next request starts — a clause written when every request was a user action. A
- *  liveness poll on a timer is not one, and clearing on it capped every refusal's life on screen
- *  at the poll interval: a board refusal read 1.2s after the click was already gone. */
-async function call<T>(method: string, path: string, body?: unknown,
-                       opts?: { background?: boolean }): Promise<Answer<T>> {
-  if (opts?.background !== true) onRequestStart?.()
+/** How many reads the PAGE sent on its own are in flight.
+ *
+ *  § Shell's "the last sentence the server returned, including refusals" was written when
+ *  every request was a user action, and a timer-driven read is not one — so a read the page
+ *  sent on its own clock must not clear the line an operator is reading. That was fixed by
+ *  giving `/health` and `/config` a SECOND METHOD each (`healthQuietly`, `configQuietly`),
+ *  and a second method is a promise to remember: the next read added to a timer has to
+ *  remember to have a quiet twin, and nothing anywhere says it has to.
+ *
+ *  SO THE FLAG IS A WINDOW, NOT A NAME. `asBackground` marks everything sent inside it,
+ *  including routes that do not exist yet, and `call` asks the counter rather than the call
+ *  site. Adding a read to the liveness tick cannot regress the status line, because there
+ *  is nothing to regress — which is the difference between a rule and a habit.
+ *
+ *  A COUNTER rather than a boolean because the shell's tick reads more than one route and an
+ *  early throw must not leave the page permanently quiet, which would look exactly like a
+ *  status line nobody can clear. */
+let backgroundDepth = 0
+export async function asBackground<T>(read: () => Promise<T>): Promise<T> {
+  backgroundDepth += 1
+  try {
+    return await read()
+  } finally {
+    backgroundDepth -= 1
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+  if (backgroundDepth === 0) onRequestStart?.()
   let res: Response
   try {
     res = await fetch(path, {
@@ -337,15 +362,13 @@ export interface Connector {
 }
 
 export const api = {
+  // NO `healthQuietly` / `configQuietly` TWINS, and that is the first half of T-SWEEP-14:
+  // the shell wraps its timer in `asBackground(...)`, so every read it makes is quiet
+  // because of WHERE IT WAS CALLED FROM rather than because someone remembered to call the
+  // quiet twin of that route. Those two names were the whole mechanism, and it was two names
+  // — which is why a third read added to the timer later would have had to remember on its own.
   health: () => call<Health>('GET', '/health'),
-  // The same route, read on a timer by the shell. Same answer, and no effect on the line.
-  healthQuietly: () => call<Health>('GET', '/health', undefined, { background: true }),
   config: () => call<ConfigBody>('GET', '/config'),
-  /** The same read, when the page is re-reading on the operator's behalf rather than at their
-   *  request — after a refused save, so the next attempt is gated on what is on disk now. It
-   *  must not clear the status line, or the refusal it was triggered by is wiped by the
-   *  reaction to it. */
-  configQuietly: () => call<ConfigBody>('GET', '/config', undefined, { background: true }),
   /** Digest-gated, like the apocrypha editor: the write carries the digest the read
    *  returned, and a stale one comes back as the server's own `stale_config` sentence. The
    *  page re-reads and asks again; it never merges. `set` carries only hand-written keys —

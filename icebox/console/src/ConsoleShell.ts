@@ -1,5 +1,6 @@
 import { LayoutEngine, PanelRegistry, CommandRegistry } from '@tswb/core'
 import type { LayoutNode, PanelContext } from '@tswb/core'
+import { asBackground } from './api.js'
 import { DOMAINS } from './domains.js'
 import { ConsoleState, showsSetup } from './state.js'
 import { DomainPanel } from './panels/DomainPanel.js'
@@ -20,10 +21,44 @@ function orderParts(parts: string[]): string[] {
   })
 }
 
-/** Under this width the nav is one row of names and the detail sits under the list.
- *  docs/EPICS.md § E15.25 states the number, so it is the number, and the two presets
- *  below are the only two layouts this page has. */
+/** Under this width the nav is one row of names. docs/EPICS.md § E15.25 states the number,
+ *  so it is the number, and it is the answer to ONE question: does the chrome fit on one
+ *  line. It is not the answer to "is there room for the detail pane beside the list", which
+ *  is a different question with a different number - see `WIDE_MIN`. */
 const NARROW_MAX = 800
+
+/** The narrowest LEAF the list can be given and still draw a board row. `console.css`'s
+ *  `@container ic-row (min-width: 320px)` is the same floor for the card, and it is 32px
+ *  smaller because the page padding sits between the leaf's edge and the card's own;
+ *  320 + 32 = this. The 320 is measured, not chosen - `console.css` carries the
+ *  arithmetic, and `console/tests/board-row-columns.mjs` re-measures the result across
+ *  twelve widths on every commit. */
+const LIST_LEAF_MIN = 352
+
+/** THE WIDTH AT WHICH THE SPLIT MAY PUT THE DETAIL PANE BESIDE THE LIST, and it is not
+ *  `NARROW_MAX`, which is the entire T-SWEEP-11 defect.
+ *
+ *  THE TWO QUESTIONS USED TO SHARE ONE NUMBER, AND 800 WAS THE ANSWER TO THE WRONG ONE.
+ *  `arrangement()` asked `window.innerWidth < 800` and drove both the chrome and the split,
+ *  so at 900px the shell drew a nav column (168px + its border) AND a 420px detail pane
+ *  side by side, and the list leaf was left with 900 - 169 - 420 - 1 = 310px. Measured on
+ *  the shipped page, the board row's title column read 635 / 295 / 219 / 195 / 155 / 95 /
+ *  45 / ZERO px at 1440/1100/1024/1000/960/900/850/800, with the median card at 1615px
+ *  tall and the worst at 2703px. At 800 the leaf was 211px, too narrow even for the
+ *  STACKED row, so the card's own container query could not save it either.
+ *
+ *  So the split gets its own threshold, built out of the widths the shell actually hands
+ *  out rather than out of the window:
+ *      168 nav + 1 its border + 1 the sash + 420 the pane + 352 the narrowest usable leaf
+ *  The nav's 168 is `console.css`'s `.ic-nav` and the leaf's 352 is `LIST_LEAF_MIN`; both
+ *  are stated once and both are measured. `NARROW_MAX` stays 800 because the nav really
+ *  does fit on one line at 900 and the page reads better for it: one question, one answer,
+ *  and this is no longer two questions sharing a number.
+ *
+ *  THE CARD DEPENDS ON NEITHER. Its arrangement is `@container` on the leaf, so a layout
+ *  that hands it a narrow box gets the stacked row whether or not this number agrees,
+ *  which is what makes the band closed rather than closed-until-someone-re-picks 942. */
+const WIDE_MIN = 170 + 420 + LIST_LEAF_MIN
 
 /** The locked console. docs/DESIGN.md § Shell.
  *
@@ -140,6 +175,25 @@ export class ConsoleShell {
    *  thing being fixed. */
   private static readonly HEALTH_INTERVAL_MS = 10_000
 
+  /** THE SCHEDULE LIST RIDES THE SAME TICK, and not a timer of its own. A second interval
+   *  would be a second thing to start, stop and reason about, and the two would drift;
+   *  `_shared/server_schedule.py`'s pass asks its question every 20 seconds
+   *  (`DEFAULT_PASS_INTERVAL_S`), so a ten-second read is comfortably more often than the
+   *  thing it is watching. It is the same clock, the same "the page asked, not the operator"
+   *  wrapper, and the same rule that a poll which changed nothing does not wake anyone —
+   *  which is T-SWEEP-15, where a `* * * * *` schedule fired three times under a page held
+   *  open for 165 seconds and the screen read `never` for all of it. */
+  private async pollSchedule(): Promise<void> {
+    // Only while the Schedule domain is ON SCREEN. Every other domain re-reads on navigation,
+    // which is the whole of its freshness story, and a poll for a screen nobody is looking
+    // at is a request nobody asked for.
+    if (this.state.domainId !== 'schedule') return
+    const d = this.state.domain()
+    if (this.state.capability(d) !== 'live') return
+    if (showsSetup(d.id, this.state)) return
+    await this.state.loadSchedules(true)
+  }
+
   /** The health readout's own nodes, so the liveness poll can WRITE into them instead of
    *  rebuilding the bar. `null` until the first render. See `paintHealth`. */
   private healthNodes:
@@ -155,7 +209,13 @@ export class ConsoleShell {
       // QUIETLY: this read is the shell's, not the person's. A request clears the status line
       // (§ Shell), so polling through the ordinary path gave every server sentence a life of at
       // most ten seconds and wiped some of them within one.
-      void this.state.loadHealth(true).then(() => this.paintHealth())
+      // ONE CLOCK, TWO READS, AND BOTH OF THEM THE PAGE'S OWN. `asBackground` is what says
+      // so, and it says it for every read inside the window rather than for the two routes
+      // that happened to have a quiet twin of their own.
+      void asBackground(async () => {
+        await this.state.loadHealth(true)
+        await this.pollSchedule()
+      }).then(() => this.paintHealth())
     }, ConsoleShell.HEALTH_INTERVAL_MS)
     await this.state.loadConfig()
     await this.state.loadProjects()
@@ -196,7 +256,7 @@ export class ConsoleShell {
     nodes.list.textContent = orderParts(h!.parts).join(' ')
   }
 
-  /** One preset per side of 800. Both are the same two regions; what changes is the
+  /** One preset per side of `WIDE_MIN`. Both are the same two regions; what changes is the
    *  split direction and which one is fixed. */
   private tree(arrangement: 'wide' | 'narrow'): LayoutNode {
     // `dedicated` is what makes this the LOCKED layout rather than a workbench: the
@@ -235,17 +295,31 @@ export class ConsoleShell {
     return d.read !== undefined && this.state.capability(d) === 'live'
   }
 
-  private arrangement(): 'wide' | 'narrow' {
+  /** The CHROME's arrangement: does the nav and the top bar go to one row. `data-width`
+   *  is this flag and nothing else reads it but the stylesheet's own chrome rules and the
+   *  card row's, and the card no longer uses it - see `WIDE_MIN`. */
+  private chromeArrangement(): 'wide' | 'narrow' {
     return window.innerWidth < NARROW_MAX ? 'narrow' : 'wide'
   }
 
+  /** The SPLIT's arrangement: is there room beside the list for the detail pane. Separate
+   *  from `chromeArrangement` because the two answer different questions and have always
+   *  needed different numbers; sharing one was T-SWEEP-11. */
+  private splitArrangement(): 'wide' | 'narrow' {
+    return window.innerWidth < WIDE_MIN ? 'narrow' : 'wide'
+  }
+
   private applyArrangement(): void {
-    const want = this.arrangement()
-    document.body.dataset.width = want
-    const shape = `${want}:${this.hasDetail()}`
+    // The chrome flag is written EVERY time, because the stylesheet's rules for it are not
+    // the ones this method keys the tree on: a resize from 850 to 790 changes `data-width`
+    // and nothing else, and skipping the write there left the nav as a column at a width
+    // its own rule says it cannot be.
+    document.body.dataset.width = this.chromeArrangement()
+    const split = this.splitArrangement()
+    const shape = `${split}:${this.hasDetail()}`
     if (this.appliedShape === shape) return
     this.appliedShape = shape
-    this.engine.applyLayout(this.tree(want))
+    this.engine.applyLayout(this.tree(split))
   }
 
   /** Re-applies the tree when the open domain changes — a different domain is a
@@ -266,9 +340,9 @@ export class ConsoleShell {
    *  neither is an empty area. */
   private openDomain(id: string): void {
     void this.state.openDomain(id)
-    const want = this.arrangement()
-    this.appliedShape = `${want}:${this.hasDetail()}`
-    this.engine.applyLayout(this.tree(want))
+    const split = this.splitArrangement()
+    this.appliedShape = `${split}:${this.hasDetail()}`
+    this.engine.applyLayout(this.tree(split))
   }
 
   private renderChrome(): void {

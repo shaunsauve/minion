@@ -214,7 +214,39 @@ The top bar holds:
   on the page is an id that may not be cut.
 - Rescan. Live. While a rescan is running the control reads "scanning" and a second press is refused with the server's 409 sentence.
 
-The status line is the last sentence the server returned, including refusals. It clears when the next request starts. It never says success when the body was empty.
+The status line is the last sentence the server returned, including refusals. It clears when the next **operator** request starts. It never says success when the body was empty.
+
+**AND IT HAS A LIFETIME, WHICH IS NOT "UNTIL SOMETHING HAPPENS" (T-SWEEP-14).** Three
+separate things decide how long a sentence lives, and before this change none of them was
+written down, which is why the line could be gone in a second on one path and permanent on
+another. All three are load-bearing and all three are in `console/src/state.ts`:
+
+- **A read the page sent on its own never clears it.** `api.asBackground(fn)` marks
+  everything sent inside it — the liveness poll, the Schedule poll — and `call` asks that
+  counter rather than asking the call site. This replaced `api.healthQuietly` and
+  `api.configQuietly`, which were the same rule expressed as two extra method names: a
+  second name is a promise to remember, and the next read added to a timer would have had
+  to remember on its own. Measured: a reap sentence and a `stale_config` refusal both now
+  survive four ten-second ticks with nothing else touching the page.
+- **An action's own follow-up read does not clear it either, because the sentence goes last.**
+  `daemonAction` already worked this way ("the list is re-read afterwards and the sentence
+  set LAST"); `createSchedule`, `deleteSchedule`, `fireSchedule`, `establishConnector`,
+  `replaceConnector` and `saveApocrypha` set the answer and *then* re-read the list they had
+  changed, so the re-read's own request-start wiped a sentence that had never been painted.
+  Measured: pressing `fire now` produced no sentence at all, at any sampling rate. Marking
+  those re-reads as background would also stop it and would be wrong — they are the reaction
+  to the operator's press, and this rule exists so the line belongs to the request they are
+  waiting for.
+- **Thirty seconds, when nothing replaces it.** `ConsoleState.STATUS_TTL_MS`, and the field
+  is a property with a setter so that all twenty-odd writes arm the expiry rather than the
+  twenty-odd places having to remember. Thirty is not a round number chosen for symmetry: it
+  is under the twelve seconds `_shared/console-ui-suite.mjs` already spent waiting out a
+  liveness tick to assert a refusal was still readable, plus the time an operator spends
+  looking away from the line to act on it. It is not infinite because the line is not a log:
+  thirty seconds after the operator stopped asking anything, the sentence is not the answer
+  to a live question, and a line still carrying one reads as a server that is still
+  refusing. The operator's next action replaces it immediately — the sentence they are
+  waiting for is never the one this timer takes away.
 
 **A REFRESH IS AN ACTION AND IS ANSWERED LIKE ONE.** `refresh` on Worktrees and `refresh
 output` on Servers both returned 200, both re-read, and both left the line empty — a control
@@ -305,15 +337,45 @@ overflowing. **The id is `max-content` and the title is `minmax(0, 1fr)`** — "
 what it needs, the title takes what the row has left", which is the rule this section already
 gave and the stylesheet had inverted.
 
-Below 800 the id and the title stop competing for one line, because at that width they cannot
-both have one: a 41-character id is 329px and the row is 388px, so `max-content` for the id left
-the title **0px** — the same collapse arriving from the other end, and the worse half of it,
-because the title was not wrapped, it was absent. The id takes a line of its own and the title
-the line beneath. `console/tests/board-row-columns.mjs` holds both halves: it lays a real row
-out in a browser at four widths and measures it, and `--mutate=implicit-track` restores the
-shipped declarations to prove the measurement can fail. `_shared/test-console-board-row-columns.sh`
-runs both passes on every commit, because a guard that only runs when somebody types its path is
-not guarding the layout.
+**THE CARD'S SHAPE IS DECIDED BY THE BOX THE CARD IS IN, NOT BY THE WINDOW.** This was the whole
+of T-SWEEP-11, and the row was not where it lived: `ConsoleShell` put the detail pane at a fixed
+420px and stopped stacking the split at the same 800 the chrome stops, so between 800 and ~1150 the
+list leaf was handed `innerWidth - 169 (the nav column and its border) - 420 - 1 (the sash)`. The
+title's track is `minmax(0, 1fr)` — the one track with no floor — so it paid for everyone. Measured
+against the shipped page, the title's column read **635 / 295 / 219 / 195 / 155 / 95 / 45 / 0** px
+at 1440/1100/1024/1000/960/900/850/800, the median card stood 1615px tall and the worst 2703px,
+and at 800 the leaf was 211px — too narrow for the stacked row either.
+
+The two halves are therefore separate now, and neither is keyed to the window:
+
+- **The card** is a `@container` on `.ic-domain-body`. Above 680px it takes the seven-track one-line
+  row; below it takes the stacked row, where the meta group keeps the first line, the id takes a
+  line of its own and the title the line beneath. 680 is measured, not chosen: 3 (lane bar) + 53.6
+  (lane) + 8.4 (mark) + 57.8 (holder) + 21.7 (badge) + 48 (six gaps) + 346 (the longest id § Tokens
+  requires this board to carry) + 84 (the title's own 6em floor) + 16 (card padding) + 32 (page
+  padding). The stacked row is the BASE and the wide row is the enhancement, so a browser that
+  cannot parse `@container` draws every card three lines tall and loses nothing, rather than
+  drawing the collapsed row at every width.
+- **The split** has its own threshold, `ConsoleShell.WIDE_MIN` = 942: 170 (nav + sash) + 420 (the
+  pane) + 352 (the narrowest leaf the stacked row can be laid out in). `NARROW_MAX` stays 800,
+  because the nav really does fit on one line at 900 and the page reads better for it. Two
+  questions, two numbers — the two sharing one number was the defect.
+
+And the id wraps in the stacked row only. It is `nowrap` in the wide row, where a `max-content`
+track owes it every pixel; below 680px it is given the whole width of the card and allowed to
+wrap, because at 380px the card is 348px wide and a 41-character id is 346px, so the last one was
+painted outside its own card. § Tokens is unconditional that an id is never **elided**, and wrapping
+is not eliding.
+
+`console/tests/board-row-columns.mjs` holds all of it: it mounts the product's own `ConsoleShell`
+against a stub server, opens the board by clicking the nav item, and measures four cards at twelve
+widths chosen to cross the band. It reports the MINIMUM title column over the fleet at every width
+rather than sampling cards by position, because the first version sampled the first two and
+reported green while a third collapsed to zero. Three red-proofs run inside
+`_shared/test-console-board-row-columns.sh` on every commit: `--mutate=implicit-track` restores the
+six-track defect, `--mutate=container-blind` restores choosing the shape by the window, and
+`--mutate=split-too-early` puts the split's threshold back to 800. A guard that only runs when
+somebody remembers is not guarding the layout.
 
 The selected row uses `color.interactive.selected` and a leading mark. Lane colour is a bar at the start of the row and the count in the head, and the lane name is also text.
 
@@ -446,6 +508,23 @@ The list is grouped by project. A file's row shows its name and the first headin
 A project with no `apocrypha_key` says "`no private material`" and the list is empty.
 
 ## Schedule
+
+**THE LIST RIDES THE LIVENESS TICK, AND THE ROW LEARNS THAT IT FIRED (T-SWEEP-15).** The
+interval worked underneath and the page never learned: a `* * * * *` schedule fired three
+times under a page held open for 165 seconds — three rows in the send log, about forty-five
+seconds apart — and this screen read `never` for the whole of it, because the only things
+that re-read the list are a navigation and a press, and the operator was doing neither. A row
+that says `never` beside a schedule that has demonstrably fired is this page asserting
+something false. `ConsoleShell.pollSchedule` therefore runs on the **same ten-second tick as
+the health poll**, not on a timer of its own — a second interval would be a second thing to
+start, stop and reason about, and the two would drift; `_shared/server_schedule.py` asks its
+own question every twenty seconds (`DEFAULT_PASS_INTERVAL_S`), so the read is comfortably more
+often than the thing it watches. It reads only while the Schedule domain is on screen, it
+reads through the same `asBackground` window, and a poll whose answer is unchanged does not
+wake a listener (`ConsoleState.loadSchedules` compares a fingerprint of every field the row
+draws, `last_result` included, which is the field a fire changes). Measured in chromium: the
+row read `never`, the server's answer changed underneath the page, and the row read `fired`
+at +9.3s with no reload and no press.
 
 The scheduler is dumb. A row is one schedule: a project, a tmux name, a time, a payload that is either a prompt or keys, and, when the payload is a prompt, an optional login from Connectors. The row shows the project name, the tmux name, the time, which of the two payloads it is, the login's label when one is set, and the last result (`fired`, `started`, `connector expired`, or `never`). `started` means the named tmux was not running and the fire created it before sending. The prompt is shown as text. The server does not interpret it. A manifest of watched items stays in the project that owns the prompt.
 
