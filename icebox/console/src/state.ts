@@ -232,9 +232,27 @@ export class ConsoleState {
   }
 
   /** `quietly` is for the shell's liveness timer: the read happens, the status line is left
-   *  alone. A poll that cleared it would wipe the sentence the person is reading. */
+   *  alone. A poll that cleared it would wipe the sentence the person is reading.
+   *
+   *  AND A QUIET POLL THAT CHANGED NOTHING DOES NOT WAKE ANY LISTENER. This is the second
+   *  half of T-SWEEP-6 and the larger one: fixing the timer to call `paintHealth` instead
+   *  of `renderTopbar` changed nothing, because `changed()` at the bottom of this function
+   *  re-rendered the whole chrome anyway and the bar went with it — measured, focus still
+   *  on `<body>` ten seconds after the press.
+   *
+   *  What a poll can change is pid and uptime, and the only things on the page that read
+   *  them are the top bar's readout (`ConsoleShell.paintHealth`, which writes them in
+   *  place) and `capability()`, which reads `parts` and whether health is null — nothing
+   *  else. So a poll whose `parts` are the same list and whose liveness has not flipped has
+   *  changed nothing any other listener can see, and telling them so costs a rebuild of
+   *  every panel to say "the number went up".
+   *
+   *  A poll that DOES change `parts` — a server restart — or liveness falls through to
+   *  `changed()`, because that genuinely re-decides which domains are available and every
+   *  screen has to redraw. */
   async loadHealth(quietly = false): Promise<void> {
     const answer = quietly ? await api.healthQuietly() : await api.health()
+    const partsBefore = this.health === null ? null : this.health.parts.join(' ')
     if (answer.ok) {
       this.health = answer.value
       this.healthRefusal = null
@@ -243,7 +261,8 @@ export class ConsoleState {
       this.healthRefusal = answer
       this.note(answer)
     }
-    this.changed()
+    const partsAfter = this.health === null ? null : this.health.parts.join(' ')
+    if (!quietly || partsAfter !== partsBefore) this.changed()
   }
 
   /** `quietly` leaves the status line alone — used when the page re-reads on the operator's

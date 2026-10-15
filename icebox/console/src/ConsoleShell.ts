@@ -278,6 +278,25 @@ export class ConsoleShell {
   }
 
   private renderTopbar(): void {
+    // THE REBUILD CARRIES KEYBOARD FOCUS WITH IT. Every `state.changed()` empties this
+    // bar, so every one of them dropped whatever in it the operator was standing on onto
+    // `<body>`: a read landing, a row clicked, a rescan answering — not only the ten-second
+    // poll this was first measured against. The sweep named the poll because the poll is
+    // the one that happens while nobody is doing anything, but a stack through the rebuilt
+    // bar reads `renderChrome → changed → loadBoard`, which is the same destruction with a
+    // more ordinary cause.
+    //
+    // So the bar re-focuses what it replaced, by a stable `data-focus` key rather than by
+    // position — a rebuilt bar has the same three controls in the same order, and matching
+    // on position would put focus on a neighbour if one of them ever went away. If the
+    // control is genuinely GONE — the health flipped to `down` and took the disclosure with
+    // it — focus stays on `<body>`, because there is nothing left to be standing on and
+    // silently landing it on the rescan button would be a different lie.
+    const active = document.activeElement
+    const focusedKey = active instanceof HTMLElement && this.topbar.contains(active)
+      ? active.dataset.focus
+      : undefined
+
     this.topbar.innerHTML = ''
 
     const mark = document.createElement('span')
@@ -293,6 +312,12 @@ export class ConsoleShell {
 
     this.topbar.appendChild(this.healthReadout())
     this.topbar.appendChild(this.rescanButton())
+
+    if (focusedKey !== undefined) {
+      const back = this.topbar.querySelector<HTMLElement>(`[data-focus="${focusedKey}"]`)
+      // `preventScroll` because a bar rebuild must not also move the operator's viewport.
+      back?.focus({ preventScroll: true })
+    }
   }
 
   private projectSwitcher(): HTMLElement {
@@ -301,6 +326,9 @@ export class ConsoleShell {
     const current = document.createElement('button')
     current.type = 'button'
     current.className = 'ic-switcher-current'
+    // See `renderTopbar`: the bar is rebuilt on every state change and has to be able to
+    // find this control again by name rather than by position.
+    current.dataset.focus = 'switcher'
     const selected = this.state.projects.find((p) => p.key === this.state.projectKey)
     current.textContent = selected ? selected.name : 'no project'
     current.addEventListener('click', () => {
@@ -428,6 +456,7 @@ export class ConsoleShell {
     const toggle = document.createElement('button')
     toggle.type = 'button'
     toggle.className = 'ic-button'
+    toggle.dataset.focus = 'parts'
     toggle.setAttribute('aria-expanded', String(this.partsOpen))
     toggle.setAttribute('aria-controls', list.id)
     toggle.textContent = `${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`
@@ -460,6 +489,7 @@ export class ConsoleShell {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'ic-button'
+    btn.dataset.focus = 'rescan'
     const busy = this.state.rescanning
     btn.dataset.capability = busy ? 'busy' : 'live'
     btn.textContent = busy ? 'scanning' : 'rescan'
