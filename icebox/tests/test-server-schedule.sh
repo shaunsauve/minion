@@ -158,12 +158,20 @@ for expr, when, want in CASES:
         print("BAD %s @ %s want=%s got=%s" % (expr, when, want, got))
 print("CASES:%d" % len(CASES))
 print("MISMATCHES:%d" % bad)
-for expr in ("*/0 * * * *", "* * * * 8", "1-2-3 * * * *", "* * * *", "x * * * *"):
+for expr in ("*/0 * * * *", "* * * * 8", "1-2-3 * * * *", "* * * *", "x * * * *",
+             "5/2 * * * *", "1 2 3 4 5 6"):
     try:
         C.parse(expr)
         print("ACCEPTED:" + expr)
     except C.CronError:
         pass
+# …and the two that MUST be accepted, so the step guard is not a blanket refusal:
+# a step on `*` and a step on a RANGE are both supported forms.
+for expr in ("*/5 * * * *", "5-59/2 * * * *", "0-59/2 * * * *"):
+    try:
+        C.parse(expr)
+    except C.CronError as exc:
+        print("REFUSED:" + expr)
 PY
 
 # ---- probe: one scheduler pass at a supplied minute ------------------------------
@@ -244,6 +252,8 @@ matched="$(HERE="$HERE" "$PY" "$TMP/probe_cron.py" 2>&1)"
 is "every cron construct matches (or refuses) as documented" "0" "$(sed -n 's/^MISMATCHES://p' <<<"$matched")"
 printf '  ..   %s matcher cases\n' "$(sed -n 's/^CASES://p' <<<"$matched")"
 is "no malformed expression was quietly accepted" "" "$(sed -n 's/^ACCEPTED://p' <<<"$matched")"
+is "…and no supported step form was refused along with them" "" \
+  "$(sed -n 's/^REFUSED://p' <<<"$matched")"
 
 echo
 echo "3. a due schedule FIRES on its own time — real project, real tmux, real ledger"

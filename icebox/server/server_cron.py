@@ -114,6 +114,15 @@ def _parse_field(raw: str, index: int) -> "tuple[FrozenSet[int], bool]":
         step = int(m.group("step")) if m.group("step") is not None else None
         if step is not None and step < 1:
             raise CronError(f"the {name} field has a step of {step} in {item!r}; a step is 1 or more")
+        if step is not None and base not in ("*",) and "-" not in base:
+            # crontab(5) reads a step on a BARE NUMBER as `n-max/n` — `5/2` there means
+            # 5,7,9,...,59. Interpreting it as just `5` would be a schedule that quietly
+            # runs once an hour for someone who asked for every other minute from five,
+            # which is the exact shape of the bug this module exists to remove. Refused
+            # rather than guessed: `5-59/2` is the same schedule, written out.
+            raise CronError(
+                f"a step on a single number ({item!r}) is not supported, because cron reads "
+                f"it as {base}-{{max}}/{step}; write the range out, as {base}-{_FIELDS[index][2]}/{step}")
         if base == "*":
             start, end = low, high
             restricted = restricted or step is not None
