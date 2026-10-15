@@ -6,21 +6,6 @@ import { ConsoleState, showsSetup } from './state.js'
 import { DomainPanel } from './panels/DomainPanel.js'
 import { DetailPanel } from './panels/DetailPanel.js'
 
-/** `E15.10` sorts before `E15.2` as a string, which reads as wrong to an operator
- *  scanning for a number. Order by the numbers, fall back to the string for anything
- *  that is not `E<major>.<minor>` rather than dropping it. */
-function orderParts(parts: string[]): string[] {
-  const key = (p: string): [number, number] | null => {
-    const m = /^E(\d+)\.(\d+)$/.exec(p)
-    return m === null ? null : [Number(m[1]), Number(m[2])]
-  }
-  return [...parts].sort((a, b) => {
-    const ka = key(a); const kb = key(b)
-    if (ka === null || kb === null) return a.localeCompare(b)
-    return ka[0] - kb[0] || ka[1] - kb[1]
-  })
-}
-
 /** Under this width the nav is one row of names. docs/EPICS.md § E15.25 states the number,
  *  so it is the number, and it is the answer to ONE question: does the chrome fit on one
  *  line. It is not the answer to "is there room for the detail pane beside the list", which
@@ -102,11 +87,6 @@ export class ConsoleShell {
    *  the page performs on its own. Measured: a click landed on a row that had vanished
    *  between the open and the click. */
   private switcherOpen = false
-  /** Whether the loaded-parts list is revealed. Collapsed by default, and for the same
-   *  reason `switcherOpen` lives here: the top bar is rebuilt on every state change, so
-   *  an open flag written on the element closes itself the moment the ten-second liveness
-   *  read answers. */
-  private partsOpen = false
 
   constructor(root: HTMLElement) {
     root.innerHTML = ''
@@ -197,7 +177,7 @@ export class ConsoleShell {
   /** The health readout's own nodes, so the liveness poll can WRITE into them instead of
    *  rebuilding the bar. `null` until the first render. See `paintHealth`. */
   private healthNodes:
-    | { state: 'live'; pid: HTMLElement; uptime: HTMLElement; partsCount: HTMLElement; list: HTMLElement }
+    | { state: 'live'; pid: HTMLElement; uptime: HTMLElement }
     | { state: 'down'; why: HTMLElement }
     | null = null
 
@@ -226,15 +206,15 @@ export class ConsoleShell {
   /** THE LIVENESS POLL'S WRITE. The numbers change; the bar does not have to.
    *
    *  The one case it hands back to a full render is liveness flipping between `live` and
-   *  `down`, because those are two different readouts — the live one carries pid, uptime and
-   *  the disclosure, the down one carries the server's sentence — and a reader cannot be
-   *  told the server went away by clearing a field that is not there. That rebuild is rare
-   *  and it is caused by the server rather than by a timer, which is the only thing that
-   *  makes it worth a whole bar.
+   *  `down`, because those are two different readouts — the live one carries pid and
+   *  uptime, the down one carries the server's sentence — and a reader cannot be told the
+   *  server went away by clearing a field that is not there. That rebuild is rare and it is
+   *  caused by the server rather than by a timer, which is the only thing that makes it
+   *  worth a whole bar.
    *
-   *  `partsOpen` is deliberately NOT part of that decision. The press already updates the
-   *  disclosure in place; making the open state a reason to rebuild would hand the poll back
-   *  the exact focus theft this exists to stop, ten seconds after the operator opened it. */
+   *  Nothing else here draws `health.parts`. The loaded-parts list left the top bar; the
+   *  nav still reads the same field through `ConsoleState.capability`, and Usage still
+   *  draws the per-part table, so this stops painting it without touching the data. */
   private paintHealth(): void {
     const nodes = this.healthNodes
     const h = this.state.health
@@ -249,11 +229,6 @@ export class ConsoleShell {
     }
     nodes.pid.textContent = String(h!.pid)
     nodes.uptime.textContent = `${h!.uptime_s}s`
-    // The count IS the disclosure's accessible name, so it is written as a count and not as
-    // a bare number. `aria-expanded` and `aria-controls` need no attention at all here: the
-    // button they belong to is the one still on screen, and it was never replaced.
-    nodes.partsCount.textContent = `${h!.parts.length} ${h!.parts.length === 1 ? 'part' : 'parts'}`
-    nodes.list.textContent = orderParts(h!.parts).join(' ')
   }
 
   /** One preset per side of `WIDE_MIN`. Both are the same two regions; what changes is the
@@ -361,11 +336,11 @@ export class ConsoleShell {
     // more ordinary cause.
     //
     // So the bar re-focuses what it replaced, by a stable `data-focus` key rather than by
-    // position — a rebuilt bar has the same three controls in the same order, and matching
+    // position — a rebuilt bar has the same two controls in the same order, and matching
     // on position would put focus on a neighbour if one of them ever went away. If the
-    // control is genuinely GONE — the health flipped to `down` and took the disclosure with
-    // it — focus stays on `<body>`, because there is nothing left to be standing on and
-    // silently landing it on the rescan button would be a different lie.
+    // control is genuinely GONE — the health flipped to `down` — focus stays on `<body>`,
+    // because there is nothing left to be standing on and silently landing it on the
+    // rescan button would be a different lie.
     const active = document.activeElement
     const focusedKey = active instanceof HTMLElement && this.topbar.contains(active)
       ? active.dataset.focus
@@ -447,10 +422,10 @@ export class ConsoleShell {
    *  like the poll's business.
    *
    *  THE TWO SHAPES ARE SEPARATE CASES BECAUSE THEY ARE TWO DIFFERENT READOUTS. A live
-   *  server shows pid, uptime and the disclosure; a down one shows the server's sentence
-   *  and has no fields to clear. Encoding that as a union rather than as one bag of
-   *  possibly-absent nodes is what lets `paintHealth` decide in one comparison whether it
-   *  can write, and what stops it reaching for a field that was never built. */
+   *  server shows pid and uptime; a down one shows the server's sentence and has no fields
+   *  to clear. Encoding that as a union rather than as one bag of possibly-absent nodes is
+   *  what lets `paintHealth` decide in one comparison whether it can write, and what stops
+   *  it reaching for a field that was never built. */
   private healthReadout(): HTMLElement {
     const el = document.createElement('div')
     el.className = 'ic-health'
@@ -476,71 +451,9 @@ export class ConsoleShell {
     }
     const pid = this.field('pid', String(h.pid))
     const uptime = this.field('uptime', `${h.uptime_s}s`)
-    const disclosure = this.partsDisclosure(h.parts)
-    el.append(pid.wrap, uptime.wrap, disclosure.wrap)
-    this.healthNodes = {
-      state: 'live',
-      pid: pid.value,
-      uptime: uptime.value,
-      partsCount: disclosure.toggle,
-      list: disclosure.list,
-    }
+    el.append(pid.wrap, uptime.wrap)
+    this.healthNodes = { state: 'live', pid: pid.value, uptime: uptime.value }
     return el
-  }
-
-  /** The loaded `parts`, behind a disclosure anchored to the health readout.
-   *
-   *  FIFTEEN IDS IS THE WIDEST THING ON THE BAR and the operator reads it about never, but
-   *  it is not decoration: it is how a domain knows it is unavailable (`ConsoleState
-   *  .capability` asks `health.parts`, § Capability of a control), so it stays on the page
-   *  and the page stops spending the whole bar on it. The COUNT stays visible — "15 parts"
-   *  is what tells an operator whether this server loaded the part their domain needs.
-   *
-   *  A BUTTON WITH `aria-expanded` + `aria-controls`, not a click handler on a span: the
-   *  control has to be reachable by keyboard and has to announce its state. Its name is the
-   *  visible count, so a screen reader announces what pressing it will show.
-   *
-   *  THE PRESS UPDATES THE ELEMENTS IN PLACE rather than calling `renderTopbar()`. The bar
-   *  is rebuilt from scratch on every state change, so a re-render here would destroy the
-   *  button that was just pressed and drop keyboard focus onto `<body>` — the control would
-   *  work with a mouse and lose its place in the tab order the moment someone used it the way
-   *  the markup says to. `partsOpen` still records the answer, so the next full re-render
-   *  rebuilds it in the state it was left in.
-   *
-   *  THE TEN-SECOND POLL IS THE OTHER HALF OF THAT PROMISE. It used to re-render the bar on
-   *  every tick, which destroyed this button every ten seconds and dropped focus onto
-   *  `<body>` — the press was safe and the operator's own page was not. `paintHealth` now
-   *  writes into the nodes returned here, so the control the operator is standing on is the
-   *  control the poll updates. It also means the poll has to be able to RE-NAME the button,
-   *  because the count is the button's accessible name: a server restart loads a different
-   *  set of parts and the disclosure must say so rather than keep announcing the old count.
-   *
-   *  Returns its own elements rather than only the wrapper, for that reason. */
-  private partsDisclosure(parts: string[]): { wrap: HTMLElement; toggle: HTMLElement; list: HTMLElement } {
-    const wrap = document.createElement('span')
-    wrap.className = 'ic-health-info'
-
-    const list = document.createElement('span')
-    list.id = 'ic-health-parts'
-    list.className = 'ic-health-value'
-    list.hidden = !this.partsOpen
-    list.textContent = orderParts(parts).join(' ')
-
-    const toggle = document.createElement('button')
-    toggle.type = 'button'
-    toggle.className = 'ic-button'
-    toggle.dataset.focus = 'parts'
-    toggle.setAttribute('aria-expanded', String(this.partsOpen))
-    toggle.setAttribute('aria-controls', list.id)
-    toggle.textContent = `${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`
-    toggle.addEventListener('click', () => {
-      this.partsOpen = !this.partsOpen
-      toggle.setAttribute('aria-expanded', String(this.partsOpen))
-      list.hidden = !this.partsOpen
-    })
-
-    wrap.append(toggle, list)
-    return { wrap, toggle, list }
   }
 
   /** The label/value pair, with the VALUE NODE HANDED BACK so the poll can write into it.

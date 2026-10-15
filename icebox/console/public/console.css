@@ -94,9 +94,8 @@ html, body {
 /* --- top bar ------------------------------------------------------------- */
 
 .ic-topbar {
-  /* 48 IS THE CLOSED BAR. It grows only while the parts disclosure is open, because a list
-   * that does not fit is one nobody can read — see the overflow note below. Collapsed, this
-   * is exactly the 48 the layout block names. */
+  /* 48 IS THE BAR. It never grows: nothing in it wraps, and the narrow arrangement gives
+   * the health readout a second grid row rather than a taller first one. */
   flex: 0 0 auto;
   min-height: var(--topbar-h);
   display: flex;
@@ -106,10 +105,9 @@ html, body {
   background: var(--surface-panel);
   border-bottom: 1px solid var(--border-default);
   /* Nothing in here is ever cut off, and nothing may scroll sideways: a scrollbar was the
-   * first attempt and it clipped the last part id to a bare "E15" at 760, which § Tokens
-   * forbids outright — an id is always the full string. So the bar stacks rather than
-   * scrolls — one row when wide, two when narrow — and grows rather than clipping when the
-   * parts list needs more than one line. */
+   * first attempt and it clipped content at 760, which § Tokens forbids outright. So the bar
+   * clips rather than scrolls — one row when wide, two when narrow — and never grows to
+   * accommodate something that does not fit. */
   flex-wrap: nowrap;
   overflow: hidden;
 }
@@ -117,9 +115,10 @@ html, body {
 .ic-topbar > * { flex: 0 0 auto; }
 .ic-topbar .ic-switcher-current { white-space: nowrap; }
 .ic-health { white-space: nowrap; }
-/* The health readout is the ONE thing in the bar allowed to give up width, and only so an
- * expanded parts list can wrap inside the space that is actually left. Everything beside it
- * is `flex: 0 0 auto` and cannot shrink, so this absorbs the whole deficit. */
+/* The health readout is the ONE thing in the bar allowed to give up width, and only so a
+ * sentence longer than the row — the down state's refusal, the one piece of unbounded text
+ * left in the bar now that the loaded-parts disclosure is gone — can give way instead of
+ * pushing everything beside it off the edge. Everything beside it is `flex: 0 0 auto`. */
 .ic-topbar > .ic-health { flex: 0 1 auto; min-width: 0; }
 
 .ic-mark {
@@ -198,27 +197,6 @@ html, body {
 .ic-health .ic-health-word { color: var(--text-primary); }
 .ic-health[data-state="live"] .ic-health-dot { color: var(--status-live); }
 .ic-health[data-state="down"] .ic-health-dot { color: var(--status-refused); }
-
-/* The parts disclosure. One wrapper: the control, and the list it reveals on a second row
- * while it is open. `ic-health` itself stays a single row of liveness, so dot / word / pid /
- * uptime do not move when the list opens. */
-.ic-health-info {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  /* The one place in the bar that is allowed to wrap. `hidden` needs no rule of its own:
-   * the list carries no author `display`, so the UA's `[hidden] { display: none }` stands
-   * and a collapsed list is not laid out at all. */
-  white-space: normal;
-  min-width: 0;
-}
-
-.ic-health-info .ic-button {
-  align-self: flex-start;
-  padding: 0 var(--space-2);
-  font-size: var(--font-meta);
-}
 
 /* --- body: nav + the layout engine's root ------------------------------- */
 
@@ -448,8 +426,8 @@ body[data-width="narrow"] .ic-body { flex-direction: column; }
 
 /* The bar becomes two 24px rows inside its 48: the mark, the switcher and rescan on
  * the first, the whole health readout on the second. The second row is `auto`, not `24px`,
- * so the bar is still exactly 48 with the disclosure closed — a grid stretches its `auto`
- * tracks to fill the container's min-height — and grows only while the list is open. */
+ * so the bar is still exactly 48 for the numbers it carries, and grows only if the down
+ * state's refusal sentence needs a line the first row cannot give it. */
 body[data-width="narrow"] .ic-topbar {
   display: grid;
   grid-template-columns: auto 1fr auto;

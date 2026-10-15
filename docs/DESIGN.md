@@ -205,13 +205,13 @@ The top bar holds:
 
 - The word `iahp`, as a mark, not a logo.
 - The project switcher. Each row is the project's `name`, with `path` in `font.meta` underneath, and `reachable` as the words "here" or "unreachable". Unreachable stays in the list. The key sent to the server is the registry key, which is a filesystem path, never the display name.
-- Health, read from `GET /health`: pid and uptime, and the loaded `parts` behind a
-  disclosure that is collapsed by default and labelled with the count — "15 parts". The
-  list is on the page rather than in the always-visible row because a missing part is how a
-  domain knows it is unavailable, and the nav reads `parts` itself, not this control: what
-  is drawn where changes nothing about what a domain reports. The bar is 48 tall whenever
-  the disclosure is closed and grows only while it is open, because an id that does not fit
-  on the page is an id that may not be cut.
+- Health, read from `GET /health`: pid and uptime, and the liveness dot and word. The
+  loaded `parts` are NOT drawn here. `/health` still reports them and the nav still reads
+  them — a missing part is how a domain knows it is unavailable, and that read is unchanged
+  — but the top bar no longer carries a "15 parts" disclosure, because the list behind it
+  is fifteen ids nobody reads on a bar that also has to hold the mark, the switcher and
+  rescan. The page draws the parts where they are read: Usage, per part, as the table the
+  14-day gate reads. The bar is 48 tall and does not grow, because nothing in it wraps.
 - Rescan. Live. While a rescan is running the control reads "scanning" and a second press is refused with the server's 409 sentence.
 
 The status line is the last sentence the server returned, including refusals. It clears when the next **operator** request starts. It never says success when the body was empty.
@@ -267,9 +267,10 @@ sweep sees — but a stack through the rebuilt bar reads `renderChrome → chang
 so it happened on every read that landed and every row that was clicked too, which is the more
 common cause of the same destruction. Each control carries a `data-focus` key and the rebuild
 re-focuses it by name, so a control works with a keyboard for as long as it is on the page. The
-poll does not rebuild the bar at all: it writes the new pid, uptime and parts into the nodes
-already there, because a poll whose `parts` and liveness have not changed has told no panel
-anything any of them can show.
+poll does not rebuild the bar at all: it writes the new pid and uptime into the nodes already
+there, because a poll whose `parts` and liveness have not changed has told no panel anything
+any of them can show. (The disclosure that carried the third `data-focus` key is gone; the
+rule is unchanged and still applies to the two controls the bar has.)
 
 **A DOMAIN CHANGE PAINTS THE INCOMING PANEL, NOT AN EMPTY AREA.** The layout is applied on
 the same tick as the click rather than when the read lands, because the outgoing panel empties
@@ -739,4 +740,4 @@ buys out of (`docs/EPICS.md` § E15.25).
 | Laya | decision list, and the refusal when `decided_by` is laya | the panel's activity, config, and behavior, until a laya config route exists |
 | Usage | — | the whole domain |
 
-The page reads `parts` on `/health` at load. A part that is absent marks its domain unavailable even if this table expected it live.
+The page reads `parts` on `/health` at load. A part that is absent marks its domain unavailable even if this table expected it live. Nothing on the top bar draws `parts`; this read is what remains of it, and Usage is the only place the list is drawn.
