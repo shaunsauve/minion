@@ -170,7 +170,7 @@ direction: vertical
 sizing: fill
 children:
   - region: topbar
-    sizing: fixed(48)
+    sizing: hug at least 48
     scroll: none
   - region: body
     direction: horizontal
@@ -205,7 +205,13 @@ The top bar holds:
 
 - The word `iahp`, as a mark, not a logo.
 - The project switcher. Each row is the project's `name`, with `path` in `font.meta` underneath, and `reachable` as the words "here" or "unreachable". Unreachable stays in the list. The key sent to the server is the registry key, which is a filesystem path, never the display name.
-- Health, read from `GET /health`: pid, uptime, and the loaded `parts`. A missing part is how a domain knows it is unavailable.
+- Health, read from `GET /health`: pid and uptime, and the loaded `parts` behind a
+  disclosure that is collapsed by default and labelled with the count — "15 parts". The
+  list is on the page rather than in the always-visible row because a missing part is how a
+  domain knows it is unavailable, and the nav reads `parts` itself, not this control: what
+  is drawn where changes nothing about what a domain reports. The bar is 48 tall whenever
+  the disclosure is closed and grows only while it is open, because an id that does not fit
+  on the page is an id that may not be cut.
 - Rescan. Live. While a rescan is running the control reads "scanning" and a second press is refused with the server's 409 sentence.
 
 The status line is the last sentence the server returned, including refusals. It clears when the next request starts. It never says success when the body was empty.
