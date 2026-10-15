@@ -96,7 +96,7 @@ print("CLAUDE_SENDS:%d" % counted("claude")["sends"])
 print("GEMINI_FIRES:%d" % counted("gemini")["fires"])
 print("TOTAL:%d" % body["scheduled_fires"])
 print("NONPLATFORM:%d" % body["fires_into_a_non_platform"].get("bash", 0))
-print("WHY:%s" % counted("claude")["fires_unavailable_because"])
+print("WHY:%s" % counted("claude")["fires_counted_from"])
 PY
 
 # ---- probe: an empty ledger, so a zero is not read as "impossible" ---------------
@@ -111,7 +111,7 @@ body = server_usage.platform_rows(sys.argv[2], repos=[sys.argv[1]])
 claude = [r for r in body["platforms"] if r["platform"] == "claude"][0]["counted_here"]
 print("FIRES:%d" % claude["fires"])
 print("TOTAL:%d" % body["scheduled_fires"])
-print("WHY:%s" % claude["fires_unavailable_because"])
+print("WHY:%s" % claude["fires_counted_from"])
 PY
 
 g(){ sed -n "s/^$1://p" <<<"$2"; }

@@ -212,7 +212,14 @@ export interface PlatformRow {
     sends: number
     sends_delivered: number
     fires: number
-    fires_unavailable_because: string
+    /** What the `fires` column is COUNTED FROM, plus the current state — `_shared/server_usage.py`
+     *  `_fires_note()`, printed verbatim under the column. It was `fires_unavailable_because` and
+     *  held the sentence "no scheduler exists yet — E15.18", which stopped being true while the
+     *  column it annotated stayed hardcoded at zero (T-SWEEP-4). A key that reads as an excuse
+     *  and carries a counting rule is a type an agent skips re-opening, so the server deferred the
+     *  rename to this side and it landed here. `reported_unavailable_because` below is NOT the
+     *  same case and keeps its name: that value really is an unavailability. */
+    fires_counted_from: string
     dashboard_reads: number
     dashboard_reads_scope: string
   }
@@ -227,6 +234,16 @@ export interface UsageBody {
   counting_since: number | null
   sends_without_a_measured_foreground: number
   sends_into_a_non_platform: Record<string, number>
+  /** Every scheduled fire across every ledger, stated ONCE rather than per row (T-SWEEP-4).
+   *  Without it a page whose fires all went into a plain shell reads as four per-platform
+   *  zeros and nothing else — the same "nothing happened" answer the sweep found sitting
+   *  there while a fire was in the ledger. Its two unattributed buckets follow, and they are
+   *  the fires-side twins of the two sends-side keys above: both senses of "not attributed"
+   *  are shown, because a zero for one beside an all-unknown table for the other reads as
+   *  completeness. */
+  scheduled_fires: number
+  fires_into_a_non_platform: Record<string, number>
+  fires_without_a_measured_foreground: number
   unparseable_ledger_rows: number
   ledgers_read: number
   parts_population: string
