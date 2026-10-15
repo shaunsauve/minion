@@ -318,42 +318,40 @@ export class ConsoleShell {
    *  FIFTEEN IDS IS THE WIDEST THING ON THE BAR and the operator reads it about never, but
    *  it is not decoration: it is how a domain knows it is unavailable (`ConsoleState
    *  .capability` asks `health.parts`, § Capability of a control), so it stays on the page
-   *  and the page just stops spending the whole top bar on it. The count stays visible —
-   *  "15 parts" tells an operator whether the server they are looking at loaded the part
-   *  their domain needs, which is the one thing in this list they came for.
+   *  and the page stops spending the whole bar on it. The COUNT stays visible — "15 parts"
+   *  is what tells an operator whether this server loaded the part their domain needs.
    *
    *  A BUTTON WITH `aria-expanded` + `aria-controls`, not a click handler on a span: the
-   *  control has to be reachable by keyboard and has to announce its state, and a div that
-   *  toggles a class announces neither. The name is the visible count, so a screen reader
-   *  says what pressing it will show rather than a bare "info".
+   *  control has to be reachable by keyboard and has to announce its state. Its name is the
+   *  visible count, so a screen reader announces what pressing it will show.
    *
-   *  THE PRESS UPDATES THE ELEMENTS IN PLACE rather than calling `renderTopbar()`. The
-   *  bar is rebuilt from scratch on every state change, so a re-render here would destroy
-   *  the very button that was pressed and drop keyboard focus onto `<body>` — the control
-   *  would work with a mouse and lose its place in the tab order the moment someone used
-   *  it the way the markup says to. `partsOpen` still records the answer, so the next full
-   *  re-render rebuilds it in the state it was left in. */
+   *  THE PRESS UPDATES THE ELEMENTS IN PLACE rather than calling `renderTopbar()`. The bar
+   *  is rebuilt from scratch on every state change, so a re-render here would destroy the
+   *  button that was just pressed and drop keyboard focus onto `<body>` — the control would
+   *  work with a mouse and lose its place in the tab order the moment someone used it the way
+   *  the markup says to. `partsOpen` still records the answer, so the next full re-render
+   *  rebuilds it in the state it was left in. */
   private partsDisclosure(parts: string[]): HTMLElement {
     const wrap = document.createElement('span')
     wrap.className = 'ic-health-info'
-
-    const toggle = document.createElement('button')
-    toggle.type = 'button'
-    toggle.className = 'ic-button'
-    toggle.setAttribute('aria-expanded', String(this.partsOpen))
-    toggle.setAttribute('aria-controls', 'ic-health-parts')
-    toggle.textContent = `${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`
-    toggle.addEventListener('click', () => {
-      this.partsOpen = !this.partsOpen
-      toggle.setAttribute('aria-expanded', String(this.partsOpen))
-      list.hidden = !this.partsOpen
-    })
 
     const list = document.createElement('span')
     list.id = 'ic-health-parts'
     list.className = 'ic-health-value'
     list.hidden = !this.partsOpen
     list.textContent = orderParts(parts).join(' ')
+
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'ic-button'
+    toggle.setAttribute('aria-expanded', String(this.partsOpen))
+    toggle.setAttribute('aria-controls', list.id)
+    toggle.textContent = `${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`
+    toggle.addEventListener('click', () => {
+      this.partsOpen = !this.partsOpen
+      toggle.setAttribute('aria-expanded', String(this.partsOpen))
+      list.hidden = !this.partsOpen
+    })
 
     wrap.append(toggle, list)
     return wrap
