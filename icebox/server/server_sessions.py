@@ -8,14 +8,14 @@ running in its own tmux — nothing else is a session, and nothing that is a ses
 anything other than that. How many background agents it orchestrates is not part of the
 definition: a top-level agent that has fanned out six subagents is ONE session, because its
 subagents are work it is doing, not sessions it is running. **Every agent working on a
-project originates from a session**, which is the invariant the old noun (`session`) hid — a
-parent fanning out six subagents read as one session and nothing said that was intended.
+project originates from a session**, which is the invariant the old noun hid — a
+parent fanning out six subagents read as one entry and nothing said that was intended.
 
 SO EVERY COUNT DERIVED FROM `inventory()` COUNTS TOP-LEVEL AGENTS ONLY. A caller that wants
 "how many agents are running" has to ask its subagents, and nothing here will answer it.
 
-This module was already named `Session` in code and `session` in prose; 2026-10-15 made the
-prose match the code. `session` still means a git WORKTREE elsewhere in this library (reap, pm,
+This module was already named `Session` in code and `seat` in prose; 2026-10-15 made the
+prose match the code. `seat` still means a git WORKTREE elsewhere in this library (reap, pm,
 sync, park, claim) and those two never shared a sentence.
 
 The amux lesson this module is built to not repeat (docs/EPICS.md § "The amux gate"):
