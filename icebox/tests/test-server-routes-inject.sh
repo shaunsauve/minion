@@ -63,7 +63,14 @@ cleanup() {
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
   kill_fixtures
-  rm -rf "$ROOT"
+  # A repl_fail() stop exists TO LEAVE EVIDENCE, so its fixture survives. Every
+  # other exit is an ordinary run whose per-check detail is already in the output
+  # above, and its root is a mktemp dir nobody needs.
+  if [[ "${KEEP_ROOT:-0}" == 1 ]]; then
+    echo "test-server-routes-inject: kept $ROOT — the panes, logs and ps output under it are the evidence" >&2
+  else
+    rm -rf "$ROOT"
+  fi
 }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
@@ -127,7 +134,12 @@ pane_has() {
 
 repl_fail() {
   local why="$1"
+  # Default INTO $ROOT, because the panes, tmux logs and ps output beside this
+  # file are the whole reason someone reads it — and KEEP_ROOT is set below so
+  # cleanup does not delete them on the same line that reports writing them.
+  # E1519_SCRATCH overrides the location; the file's header says when to use it.
   local dest="${SCRATCH:-$ROOT}/e15-19-repl.txt"
+  [[ -n "${SCRATCH:-}" ]] || KEEP_ROOT=1
   {
     echo "$why"
     echo "--- tmux ---"
