@@ -1,0 +1,506 @@
+// JOURNEY: an operator can take one directory entry out of Setup, and nothing can empty
+// the registration by accident. The real console bundle, the real save path, a stub server
+// that answers only what the server answers, and the gestures an operator makes.
+//
+// WHAT THIS GUARDS, and why it is a journey rather than a unit test: every claim here is
+// about the PAGE, not about a function. "clear all needs a confirmation" is a claim about a
+// press that must not wipe; "a remove stages rather than saves" is a claim about which
+// requests leave the browser; "a conflict keeps the operator's text" is a claim about two
+// reads of one textarea across a refused write. None of them is observable by calling
+// anything, and none is observable without the bundle the server actually ships.
+//
+// THE PROJECT PATHS ARE THE SERVER'S REALPATHS AND THE SCAN ROOT IS NOT. `/tmp/projects`
+// is what an operator types; `/private/tmp/projects/alpha` is what `server_registry`
+// reports, because it resolves every path through `os.path.realpath`. That gap is the whole
+// reason the counts below come from the server's `origin` and not from a path comparison, and
+// a fixture that made the two agree would let a `startsWith` implementation pass while
+// reporting 0 for every entry on a Mac. So the fixture keeps the gap, and the scan row is
+// asserted at the number only a server attribution can produce.
+//
+// THE MUTATIONS ARE THE POINT. `--mutate=stray-wipe` gives the clear button the behaviour
+// the confirm exists to prevent — one press, lists emptied — which is the defect a stray
+// Enter key would cause. `--mutate=save-on-clear` makes the confirm write immediately, which
+// is the second way this can go wrong (a second entry point into the digest-gated write).
+// A mutation that cannot be applied exits 2 rather than passing: "the defect is gone" and
+// "my mutation did not land" are different facts.
+//
+// usage:  node console/tests/setup-unregister.mjs [--mutate=stray-wipe|save-on-clear]
+// exit:   0 every assertion passed
+//         1 an assertion failed
+//         2 the check could not run (stale bundle, mutation would not apply)
+//         3 the pixel rung is absent — an unavailable instrument, not a failed check
+
+import { createServer } from 'node:http'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
+const DIST = join(CONSOLE, 'dist')
+const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
+const ALLOWED_MUTATIONS = ['stray-wipe', 'save-on-clear']
+
+let pass = 0
+let fail = 0
+const ok = (name, detail = '') => { pass++; console.log(`  ok    ${name}${detail ? '  — ' + detail : ''}`) }
+const bad = (name, why) => { fail++; console.log(`  FAIL  ${name} — ${why}`) }
+
+// --- the rung, and the refusal that is not a failure -------------------------
+let chromium
+try {
+  const pw = await import('playwright')
+  chromium = pw.chromium
+} catch {
+  console.log('setup-unregister: playwright is not installed here — an unavailable instrument, not a failed check')
+  process.exit(3)
+}
+if (!existsSync(join(DIST, 'main.js'))) {
+  console.log(`setup-unregister: ${DIST} has no main.js — run \`npm run build\` in console/ first`)
+  process.exit(2)
+}
+const PKG = join(CONSOLE, 'node_modules/@tswb/core')
+if (!existsSync(join(PKG, 'dist', 'index.js'))) {
+  console.log(`setup-unregister: ${PKG} has no dist/index.js — the layout engine is not installed here`)
+  process.exit(2)
+}
+
+const INDEX_HTML = readFileSync(join(CONSOLE, 'index.html'), 'utf8')
+let setupJs = readFileSync(join(DIST, 'panels', 'setup.js'), 'utf8')
+
+// HALF THE MUTATIONS: the behaviour the confirm exists to prevent, restored onto the
+// COMPILED panel. Never onto the assertions — a red-proof that changed what it looks at
+// proves nothing about the page.
+if (MUTATE === 'stray-wipe') {
+  const before = setupJs
+  setupJs = setupJs.replace(
+    "const press = button('clear all', () => openClear());",
+    "const press = button('clear all', () => { stageClear(); openClear(); });",
+  )
+  if (setupJs === before) {
+    console.log('setup-unregister: --mutate=stray-wipe did not match the shipped clear button — refusing to report green')
+    process.exit(2)
+  }
+} else if (MUTATE === 'save-on-clear') {
+  const before = setupJs
+  setupJs = setupJs.replace(
+    "button('confirm clear all', () => stageClear())",
+    "button('confirm clear all', () => { stageClear(); state.saveSetup(); })",
+  )
+  if (setupJs === before) {
+    console.log('setup-unregister: --mutate=save-on-clear did not match the shipped confirm — refusing to report green')
+    process.exit(2)
+  }
+} else if (MUTATE !== '') {
+  console.log(`setup-unregister: no mutation named "${MUTATE}" (${ALLOWED_MUTATIONS.join(' | ')}) — refusing to report green`)
+  process.exit(2)
+}
+
+const readAsset = (url) => {
+  if (url === '/' || url.startsWith('/?')) return INDEX_HTML
+  if (url === '/app/panels/setup.js') return setupJs
+  if (url.startsWith('/app/')) return readFileSync(join(DIST, url.slice(5)), 'utf8')
+  if (url.startsWith('/console/')) return readFileSync(join(CONSOLE, 'public', url.slice(9)), 'utf8')
+  if (url.startsWith('/@tswb/core/')) {
+    const rest = url.slice('/@tswb/core/'.length)
+    for (const dir of [join(PKG, 'dist'), PKG]) {
+      try { return readFileSync(join(dir, rest), 'utf8') } catch { /* try the next mount */ }
+    }
+    return null
+  }
+  return null
+}
+
+// --- the stub server --------------------------------------------------------
+// THE SHAPES ARE THE SERVER'S. `_shared/server_routes/config.py` § `_config_body` is where
+// `unreachable` and `digest` come from and `_shared/server_routes/projects.py` §
+// `_project_view` is where `origin` comes from; `rescan` is a union merge, so the save the
+// page makes afterwards answers with the same five projects it already had.
+const SCAN_ROOT = '/tmp/projects'                       // what the operator types
+const MANAGED = '/private/tmp/elsewhere-repo'           // a declaration, verbatim
+const ALPHA = '/private/tmp/projects/alpha'             // found by the scan AND declared, in section 3
+const project = (key, name, path, origin) => ({ key, name, path, origin, reachable: true })
+const PROJECTS = [
+  project('/private/tmp/projects/.git', 'alpha', '/private/tmp/projects/alpha', 'footprint'),
+  project('/private/tmp/projects/bravo/.git', 'bravo', '/private/tmp/projects/bravo', 'discovered'),
+  project('/private/tmp/projects/charlie/.git', 'charlie', '/private/tmp/projects/charlie', 'footprint'),
+  project('/private/tmp/projects/delta/.git', 'delta', '/private/tmp/projects/delta', 'discovered'),
+  project('/private/tmp/elsewhere-repo/.git', 'elsewhere-repo', MANAGED, 'declared'),
+]
+
+let config = { scanRoots: [SCAN_ROOT], managed: [MANAGED] }
+let digest = 'd1'
+let refuse = false
+let registered = PROJECTS
+/** Every write the browser made, in order. An empty list here IS the assertion that a
+ *  staged edit sent nothing — which is the whole of the "removing an entry is not a save"
+ *  decision, and the one a test that only looked at the screen could not tell from a save. */
+const writes = []
+const rescanCalls = []
+
+const json = (res, body, status = 200) => {
+  res.writeHead(status, { 'content-type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
+
+const server = createServer((req, res) => {
+  const url = req.url ?? '/'
+  if (url.startsWith('/health')) {
+    return json(res, {
+      ok: true, pid: 4242, started_at: 0, uptime_s: 12, config_mtime_ns: 0, registry_taken_at: 0,
+      parts: ['E15.1', 'E15.2', 'E15.4', 'E15.6', 'E15.7', 'E15.10', 'E15.16', 'E15.18', 'E15.20', 'E15.24', 'E15.26', 'E15.27', 'E15.28'],
+    })
+  }
+  if (url === '/config' && req.method === 'PATCH') {
+    let body = ''
+    req.on('data', (c) => { body += c })
+    req.on('end', () => {
+      const sent = JSON.parse(body)
+      writes.push(sent)
+      if (refuse) {
+        // The server's own refusal, in the shape `iahp_server.py` emits: a 409 carrying the
+        // code the page branches on and the sentence it shows at the control.
+        return json(res, { error: 'stale_config', detail: `config changed: had '${sent.digest}', now 'd9'` }, 409)
+      }
+      config = { ...config, ...sent.set }
+      digest = 'd2'
+      return json(res, { config, sources: {}, paths: {}, digest, unreachable: { scanRoots: [], managed: [] } })
+    })
+    return
+  }
+  if (url.startsWith('/config')) {
+    return json(res, { config, sources: {}, paths: {}, digest, unreachable: { scanRoots: [], managed: [] } })
+  }
+  if (url === '/rescan') {
+    rescanCalls.push(Date.now())
+    return json(res, { taken_at: 1, duration_ms: 3, roots: config.scanRoots, counted: { repos: PROJECTS.length, checkouts: 5 }, registered: PROJECTS.map((p) => p.key), retained_unreachable: [], declared_unreachable: [], skipped_forgotten: [] })
+  }
+  if (url === '/projects' || url === '/projects?') return json(res, { taken_at: 1, stale: false, projects: registered })
+  if (url.includes('/reap/')) return json(res, { repo: 'x', token: 't', raw: '', rows: [], needing_adjudication: [] })
+  if (url === '/sessions') return json(res, { sessions: [] })
+  if (url.startsWith('/daemons')) return json(res, { daemons: [], port_range: [40000, 40100] })
+  if (url === '/usage') return json(res, { platforms: [] })
+  if (url === '/schedules') return json(res, { schedules: [] })
+  if (url === '/connectors') return json(res, { connectors: [] })
+  const body = readAsset(url)
+  if (body === null) { res.writeHead(404); return res.end('no route') }
+  const type = url.endsWith('.css') ? 'text/css' : url.endsWith('.js') ? 'text/javascript' : 'text/html'
+  res.writeHead(200, { 'content-type': type })
+  res.end(body)
+}).listen(0, '127.0.0.1')
+await new Promise((r) => server.once('listening', r))
+const base = `http://127.0.0.1:${server.address().port}/`
+
+const browser = await chromium.launch({ headless: true })
+console.log(`setup-unregister: ${MUTATE ? `mutation "${MUTATE}" (a shipped defect, restored)` : 'shipped panel and shipped save path'} — ${PROJECTS.length} registered projects`)
+
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+const page = await ctx.newPage()
+const noise = []
+page.on('pageerror', (e) => noise.push(String(e)))
+
+async function openSetup() {
+  await page.goto(base)
+  await page.waitForFunction(() => document.querySelector('.ic-nav-item[data-domain="setup"]') !== null)
+  await page.locator('.ic-nav-item[data-domain="setup"]').click()
+  await page.waitForSelector('[data-form="setup-save"] button')
+}
+
+const scanRoots = () => page.locator('[data-form="setup-roots"] textarea[name="scanRoots"]')
+const managed = () => page.locator('[data-form="setup-roots"] textarea[name="managed"]')
+const entryRows = () => page.locator('.ic-entry')
+const status = () => page.locator('.ic-status').innerText().then((t) => t.trim()).catch(() => '')
+const lastWrite = () => writes[writes.length - 1]
+
+/** Waits on what the SERVER received, not on the status line.
+ *
+ *  The status line is not an observable signal for "the save went through", and this is not a
+ *  guess about it: `ConsoleState.rescan()` clears the line when it starts, and the
+ *  `GET /projects` it makes afterwards clears it again by starting its own request
+ *  (`api.call` → `onRequestStart`). A shipped setup save therefore ENDS with an empty status
+ *  line, and a check that waited for text there would sit until its timeout on a page that
+ *  saved correctly. The digest the save came back with, and the write the stub received, are
+ *  the facts. */
+/** A press that records its own absence instead of throwing.
+ *
+ *  A mutation run is expected to break the page, and a `.click()` on a control the mutation
+ *  removed spent 30 seconds in Playwright's locator timeout and then died with a stack trace
+ *  — an exit code of 1, but a report that stops at the first casualty instead of counting
+ *  them. Every optional press goes through here so a red run finishes the whole journey and
+ *  prints what it found. */
+async function pressRole(name) {
+  const locator = page.getByRole('button', { name })
+  if (await locator.count() === 0) {
+    bad(`the "${name}" control is on the page`, 'it is not there')
+    return false
+  }
+  await locator.click()
+  return true
+}
+
+async function waitFor(what, test, ms = 10000) {
+  const until = Date.now() + ms
+  while (Date.now() < until) {
+    if (test()) return true
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  bad(`waited for ${what}`, 'it never happened')
+  return false
+}
+
+// --- 1. what each entry contributes, from the server's own answer --------------
+await openSetup()
+
+const counts = await entryRows().locator('.ic-entry-count').allInnerTexts()
+if (counts[0] === 'registers 4 projects by scanning') {
+  ok('the scan row counts the four projects a scan registered')
+} else {
+  bad('the scan row counts the four projects a scan registered', `read "${counts[0]}"`)
+}
+if (counts[1] === 'registers 1 project') {
+  ok('the managed row counts the one project only its declaration registers')
+} else {
+  bad('the managed row counts the one project only its declaration registers', `read "${counts[1]}"`)
+}
+
+// A managed path that a scan ALSO finds must read zero: removing it drops nothing. This is
+// the half of the attribution that a count computed by path containment gets wrong in the
+// other direction — `/private/tmp/projects/alpha` is under the scan root, so a prefix test
+// would happily report it for both entries and the operator would press on a wrong number.
+config = { scanRoots: [SCAN_ROOT], managed: [MANAGED, '/private/tmp/projects/alpha'] }
+await openSetup()
+const dup = await entryRows().locator('.ic-entry-count').allInnerTexts()
+if (dup[2] === 'registers nothing on its own') {
+  ok('a managed entry a scan also finds reads zero, not one')
+} else {
+  bad('a managed entry a scan also finds reads zero, not one', `read "${dup[2]}"`)
+}
+
+// --- 2. the controls are named, and reachable by keyboard ---------------------
+// BY ACCESSIBLE NAME, through Playwright's role+name query, so this fails if the name is
+// absent rather than asserting that a string exists in a file.
+for (const [label, entry] of [['scan roots', SCAN_ROOT], ['managed projects', MANAGED]]) {
+  const ctl = page.getByRole('button', { name: `remove ${entry} from ${label}` })
+  if (await ctl.count() === 1) ok(`a remove control names the entry it removes (${label})`)
+  else bad(`a remove control names the entry it removes (${label})`, `${await ctl.count()} matched`)
+}
+
+// Tab reaches it: focus the control before it and press Tab, rather than calling `.focus()`
+// and calling that keyboard reachability. The scan root's LAST row is followed by the managed
+// field, so that pair is what a Tab has to cross.
+await page.getByRole('button', { name: `remove ${SCAN_ROOT} from scan roots` }).focus()
+await page.keyboard.press('Tab')
+const landed = await page.evaluate(() => document.activeElement?.getAttribute('data-setup-focus') ?? document.activeElement?.tagName ?? '')
+if (landed === 'textarea-managed') ok('Tab carries focus off a remove control into the next field')
+else bad('Tab carries focus off a remove control into the next field', `focus landed on ${landed}`)
+// And Shift+Tab comes back, which is the half a keyboard operator notices when it is
+// missing: a control reachable in one direction only is a control half the page cannot use.
+await page.keyboard.press('Shift+Tab')
+const back = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')
+if (back === `remove ${SCAN_ROOT} from scan roots`) ok('Shift+Tab comes back to the remove control')
+else bad('Shift+Tab comes back to the remove control', `focus landed on ${back}`)
+
+// --- 3. a remove STAGES: it edits the draft and sends nothing ----------------
+// TWO ENTRIES IN THE MANAGED LIST, so both halves of the focus rule are exercised on one
+// screen: a removal that leaves a row behind, and a removal that empties the list.
+config = { scanRoots: [SCAN_ROOT], managed: [MANAGED, ALPHA] }
+await openSetup()
+await page.getByRole('button', { name: `remove ${MANAGED} from managed projects` }).click()
+if ((await managed().inputValue()) === ALPHA) ok('the removed line is gone and the other entry is untouched')
+else bad('the removed line is gone and the other entry is untouched', `textarea reads "${await managed().inputValue()}"`)
+if (writes.length === 0) ok('no write left the browser (a remove is not a save)')
+else bad('no write left the browser (a remove is not a save)', `${writes.length} write(s) sent`)
+const stateWord = await page.locator('[data-form="setup-save"]').innerText()
+if (/state\s+dirty/.test(stateWord.replace(/\s+/g, ' '))) ok('the editor reads dirty after a staged removal')
+else bad('the editor reads dirty after a staged removal', `save region reads "${stateWord.replace(/\s+/g, ' ')}"`)
+
+// Focus follows the removal: onto the row that took this one's place when there is one, and
+// onto the textarea when the list just went empty, which is the only control left to carry on
+// from. Both halves on one screen, because losing focus after emptying a list costs a
+// keyboard operator the whole page.
+const afterRemove = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? '')
+if (afterRemove === `remove ${ALPHA} from managed projects`) ok('focus follows the removal to the row that took its place')
+else bad('focus follows the removal to the row that took its place', `focus landed on ${afterRemove}`)
+await page.getByRole('button', { name: `remove ${ALPHA} from managed projects` }).click()
+const afterLast = await page.evaluate(() => document.activeElement?.dataset?.setupFocus ?? '')
+if (afterLast === 'textarea-managed') ok('removing the last entry hands focus to the field it emptied')
+else bad('removing the last entry hands focus to the field it emptied', `focus is on ${afterLast}`)
+await openSetup()
+
+// --- 4. the save is the one that was already there, digest and all -----------
+config = { scanRoots: [SCAN_ROOT], managed: [MANAGED] }
+await openSetup()
+const digestBefore = digest
+await page.getByRole('button', { name: `remove ${MANAGED} from managed projects` }).click()
+await page.getByRole('button', { name: 'save and rescan' }).click()
+await waitFor('the save to reach the server', () => writes.length > 0)
+await waitFor('the rescan the save runs', () => rescanCalls.length > 0)
+const sent = lastWrite()
+if (sent !== undefined && JSON.stringify(sent.set.managed) === '[]' && JSON.stringify(sent.set.scanRoots) === JSON.stringify([SCAN_ROOT])) {
+  ok('the save sent the staged lists, not the loaded ones')
+} else {
+  bad('the save sent the staged lists, not the loaded ones', `sent ${JSON.stringify(sent?.set)}`)
+}
+if (sent?.digest === digestBefore) ok('the save is gated on the digest the page read', sent.digest)
+else bad('the save is gated on the digest the page read', `sent digest ${sent?.digest}, page had read ${digestBefore}`)
+if (rescanCalls.length > 0) ok('the save still ran the rescan it always ran')
+else bad('the save still ran the rescan it always ran', 'no POST /rescan')
+
+// --- 5. THE STRAY PRESS. Clear-all cannot empty the registration -------------
+// THE WRITE LOG IS CLEARED HERE, and it is the log that makes every "nothing was sent"
+// assertion below possible: run without resetting it, section 4's own save stands there and
+// every one of them reports a write that happened thirty seconds earlier.
+writes.length = 0
+config = { scanRoots: [SCAN_ROOT], managed: [MANAGED] }
+await openSetup()
+
+await page.getByRole('button', { name: 'clear all' }).focus()
+await page.keyboard.press('Enter')
+const subject = await page.locator('.ic-confirm-subject').innerText().catch(() => '')
+if (subject.trim() === 'Clear both lists?') ok('the press opens a confirmation that names both lists')
+else bad('the press opens a confirmation that names both lists', `subject reads "${subject.trim()}"`)
+
+const consequence = await page.locator('.ic-confirm-consequence').innerText().catch(() => '')
+// The count, because "a confirmation that names the consequence" is a claim about what the
+// number is, not about the existence of a paragraph.
+if (consequence.includes('5 projects')) ok('the confirmation names how many projects stop being found', consequence.trim())
+else bad('the confirmation names how many projects stop being found', consequence.trim())
+// AND THE HALF THAT IS TRUE. Rescan is a union merge, so the five stay on the board; a
+// confirmation that promised otherwise would send the operator looking for projects that
+// never went anywhere.
+if (/keeps what it has already found/.test(consequence)) ok('the confirmation says the registry keeps what it found')
+else bad('the confirmation says the registry keeps what it found', consequence.trim())
+
+// The confirmation as an operator sees it, since its whole job is to be read before a press
+// decides anything.
+await page.screenshot({ path: join(CONSOLE, 'dist', 'setup-unregister-confirm.png'), fullPage: true })
+
+const focusedConfirm = await page.evaluate(() => document.activeElement?.dataset?.setupFocus ?? '')
+if (focusedConfirm === 'confirm-clear') ok('focus moves to the confirm, so the action is finishable by keyboard')
+else bad('focus moves to the confirm, so the action is finishable by keyboard', `focus is on ${focusedConfirm}`)
+
+if ((await scanRoots().inputValue()) === SCAN_ROOT && (await managed().inputValue()) === MANAGED) {
+  ok('THE STRAY PRESS WIPED NOTHING — both lists still hold what they held')
+} else {
+  bad('THE STRAY PRESS WIPED NOTHING — both lists still hold what they held',
+    `scanRoots "${await scanRoots().inputValue()}", managed "${await managed().inputValue()}"`)
+}
+if (writes.length === 0) ok('the stray press sent no write')
+else bad('the stray press sent no write', `${writes.length} write(s) sent`)
+
+// Escape-equivalent: cancel puts both lists back in reach and changes nothing.
+if (await pressRole('cancel') && (await scanRoots().inputValue()) === SCAN_ROOT && (await managed().inputValue()) === MANAGED && writes.length === 0) {
+  ok('cancel leaves both lists and the server alone')
+} else {
+  bad('cancel leaves both lists and the server alone', 'something moved after cancel')
+}
+
+// --- 6. the confirmed clear stages, and the save is what sends it -------------
+await page.getByRole('button', { name: 'clear all' }).focus()
+await page.keyboard.press('Enter')
+// KEYBOARD ALL THE WAY: the press above left focus ON the confirm (that is an assertion, not
+// a convenience), so a second Enter is the whole action. Clicking it first and then pressing
+// Enter would fire stageClear twice and then press the button the clear handed focus to.
+if (await page.getByRole('button', { name: 'confirm clear all' }).count() === 0) {
+  bad('the "confirm clear all" control is on the page', 'it is not there')
+} else {
+  await page.keyboard.press('Enter')
+}
+if ((await scanRoots().inputValue()) === '' && (await managed().inputValue()) === '') {
+  ok('the confirmed clear empties both lists in the editor')
+} else {
+  bad('the confirmed clear empties both lists in the editor', 'a list still holds something')
+}
+if (writes.length === 0) ok('the confirmed clear still sent nothing — it is an edit, not a save')
+else bad('the confirmed clear still sent nothing — it is an edit, not a save', `${writes.length} write(s) sent`)
+
+await page.getByRole('button', { name: 'save and rescan' }).click()
+await waitFor('the cleared save to reach the server', () => writes.length > 0)
+const cleared = lastWrite()
+if (cleared !== undefined && JSON.stringify(cleared.set) === JSON.stringify({ scanRoots: [], managed: [] })) {
+  ok('one save sent both lists empty — the server already accepts this, so no route was added')
+} else {
+  bad('one save sent both lists empty — the server already accepts this, so no route was added', `sent ${JSON.stringify(cleared?.set)}`)
+}
+
+// --- 7. a conflict keeps the operator's text, INCLUDING a staged removal -------
+config = { scanRoots: [SCAN_ROOT], managed: [MANAGED] }
+refuse = true
+await openSetup()
+await page.getByRole('button', { name: `remove ${SCAN_ROOT} from scan roots` }).click()
+await page.getByRole('button', { name: 'save and rescan' }).click()
+await page.waitForSelector('[data-form="setup-save"] .ic-inline-refusal')
+const refusalText = await page.locator('[data-form="setup-save"] .ic-inline-refusal').innerText()
+if (/config changed/.test(refusalText)) ok('a stale digest surfaces the server\'s refusal at the control')
+else bad('a stale digest surfaces the server\'s refusal at the control', refusalText)
+const conflictWord = await page.locator('[data-form="setup-save"]').innerText()
+if (/state\s+conflict/.test(conflictWord.replace(/\s+/g, ' '))) ok('the editor reads conflict, not dirty')
+else bad('the editor reads conflict, not dirty', `save region reads "${conflictWord.replace(/\s+/g, ' ')}"`)
+// The staged removal IS the operator's text now. A page that re-seeded the draft here would
+// silently undo the edit the operator made and told the server about — the worst possible
+// outcome of a refusal, because nothing would say so.
+if ((await scanRoots().inputValue()) === '' && (await managed().inputValue()) === MANAGED) {
+  ok('the refused save kept the operator\'s text, the staged removal included')
+} else {
+  bad('the refused save kept the operator\'s text, the staged removal included',
+    `scanRoots "${await scanRoots().inputValue()}", managed "${await managed().inputValue()}"`)
+}
+refuse = false
+
+// --- 8. the empty state, and the two screens that claim the same condition ---
+// NOTHING REGISTERED EITHER: `needsSetup()` is scanRoots AND managed AND projects all empty,
+// so a stub still holding five projects would never reach the sentence this section is about.
+config = { scanRoots: [], managed: [] }
+registered = []
+await openSetup()
+const setupCopy = await page.locator('.ic-unavailable p').first().innerText()
+if (!/at least one directory/i.test(setupCopy) && /empty/i.test(setupCopy)) {
+  ok('the empty state no longer tells the operator they have left something out')
+} else {
+  bad('the empty state no longer tells the operator they have left something out', setupCopy)
+}
+await page.locator('.ic-nav-item[data-domain="board"]').click()
+await page.waitForSelector('.ic-unavailable')
+const cardCopy = await page.locator('.ic-unavailable').first().innerText()
+if (cardCopy.includes(setupCopy.split('.')[0])) {
+  ok('the five fallback screens say the same sentence Setup does')
+} else {
+  bad('the five fallback screens say the same sentence Setup does', `card reads "${cardCopy.replace(/\s+/g, ' ').slice(0, 90)}"`)
+}
+
+// --- 9. the row holds its layout at the narrow end ----------------------------
+config = { scanRoots: [SCAN_ROOT, '/tmp/second-root-with-a-long-name'], managed: [MANAGED] }
+registered = PROJECTS
+await page.setViewportSize({ width: 380, height: 800 })
+await openSetup()
+const overflow = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.ic-entry')]
+  return rows.map((r) => ({ over: r.scrollWidth - r.clientWidth, text: r.textContent?.slice(0, 40) ?? '' }))
+})
+if (overflow.every((r) => r.over <= 1)) ok('an entry row does not overflow at 380px', `${overflow.length} rows`)
+else bad('an entry row does not overflow at 380px', JSON.stringify(overflow))
+// WITH TWO ROOTS the page must not divide a count it does not own.
+const twoRoots = await entryRows().locator('.ic-entry-count').allInnerTexts()
+if (/does not say which found which/.test(twoRoots[0] ?? '')) {
+  ok('with two scan roots the row says the server does not divide the count')
+} else {
+  bad('with two scan roots the row says the server does not divide the count', `read "${twoRoots[0]}"`)
+}
+
+await page.screenshot({ path: join(CONSOLE, 'dist', 'setup-unregister-380.png'), fullPage: true })
+await page.setViewportSize({ width: 1280, height: 900 })
+await openSetup()
+await page.screenshot({ path: join(CONSOLE, 'dist', 'setup-unregister.png'), fullPage: true })
+
+await ctx.close()
+await browser.close()
+server.close()
+
+const errors = noise.filter((n) => !/favicon/.test(n))
+if (errors.length > 0) {
+  console.log(`  FAIL  the page reported ${errors.length}:`)
+  for (const e of errors) console.log(`        ${e}`)
+  fail += 1
+}
+
+console.log(`\nsetup-unregister: ${pass} passed, ${fail} failed`)
+process.exit(fail === 0 ? 0 : 1)

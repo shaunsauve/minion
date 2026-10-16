@@ -4,7 +4,7 @@ import { renderApocryphaBody, renderConnectorsBody, renderLayaBody, renderSchedu
 import { renderHomeBody } from './home.js'
 import { renderBoardBody, renderBoardHead } from './board.js'
 import { renderSessionsBody } from './sessions.js'
-import { renderSetupBody, setupLink } from './setup.js'
+import { NO_ROOTS_SENTENCE, renderSetupBody, setupLink } from './setup.js'
 import type { Domain } from '../domains.js'
 
 /** The list half of a domain: its head, then either its rows or the sentence that
@@ -206,7 +206,11 @@ export class DomainPanel implements PanelInstance {
     state.textContent = 'setup'
     box.appendChild(state)
     const copy = document.createElement('p')
-    copy.textContent = 'This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan.'
+    // THE SENTENCE IS setup.ts's, imported rather than retyped: these five screens and the
+    // Setup screen are claiming ONE condition, and the copy that says it has to be one
+    // sentence. It was two, and the second stopped being true advice when Setup gained a
+    // control that empties both lists on purpose.
+    copy.textContent = NO_ROOTS_SENTENCE
     box.appendChild(copy)
     // SESSIONS SAYS WHY ITS OWN LIST IS EMPTY, which § Setup asks for on this screen
     // specifically: "Sessions only lists sessions whose cwd is inside this list, so an empty
@@ -260,7 +264,7 @@ export class DomainPanel implements PanelInstance {
     if (this.domain.id === 'setup') {
       const roots = document.createElement('p')
       roots.textContent = this.state.needsSetup()
-        ? 'This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan.'
+        ? NO_ROOTS_SENTENCE
         : `${count(this.state.projects.length, 'project')} registered, ${count(this.state.scanRoots.length, 'scan root')}. The roots field and its digest-gated save arrive with E15.28.`
       wrap.appendChild(roots)
       return wrap

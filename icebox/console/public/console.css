@@ -584,6 +584,53 @@ textarea.ic-input { resize: vertical; min-height: 4.5em; white-space: pre-wrap; 
 .ic-confirm-subject { margin: 0; font-weight: 600; }
 .ic-confirm-consequence { margin: 0; color: var(--text-muted); font-size: var(--font-meta); }
 
+/* --- setup: one row per directory entry, and the clear confirmation ----------
+ *
+ * A ROW PER ENTRY, not one remove per form, because the unit the server can unregister is a
+ * directory entry and the operator has to be able to read what one entry costs before
+ * pressing anything: /tmp/projects in two lists registers five projects, and a single control
+ * for "the list" would hide that.
+ *
+ * THREE TRACKS, PATH FIRST AND THE COUNT SECOND. The path is the subject and is the only
+ * thing here that can be long, so it is the only track allowed to shrink (`minmax(0, 1fr)`
+ * plus `overflow-wrap` — a path clipped mid-string is two paths read as one, the same defect
+ * the board's id column records). The count and the control take what they need. */
+.ic-entry-list { display: flex; flex-direction: column; gap: var(--space-1); }
+.ic-entry {
+  display: grid;
+  /* PATH FIRST, COUNT SECOND — and the path is sized to what it needs rather than given the
+   * slack, because the count is what an operator reads to decide whether to press remove and
+   * a sentence about one entry parked a screen-width away from that entry's path is a sentence
+   * about the list. Both tracks may shrink: the path wraps, the count wraps. */
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ic-entry-path { font-family: var(--mono); min-width: 0; overflow-wrap: anywhere; }
+/* The consequence is what makes the press safe to make, so it is never dropped to fit: it
+ * wraps to as many lines as it needs beside the path rather than disappearing. */
+.ic-entry-count { font-size: var(--font-meta); color: var(--text-muted); min-width: 0; }
+.ic-entry .ic-button { padding: 0 var(--space-2); font-size: var(--font-meta); align-self: center; }
+
+/* NARROW: THE ROW STACKS, because three side-by-side tracks in 344px is a count column
+ * four characters wide and a sentence wrapping to six lines beside it — measured at 380px,
+ * where "part of the 4 projects a scan registered" broke one word per line. The count moves
+ * under its own path and the control stays on the first line, so the row still reads as one
+ * fact about one entry. Keyed on the shell's own `data-width` (ConsoleShell.NARROW_MAX), not a
+ * second breakpoint, so the row changes shape exactly when the nav does. */
+body[data-width="narrow"] .ic-entry {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "path remove" "count count";
+}
+body[data-width="narrow"] .ic-entry-path { grid-area: path; }
+body[data-width="narrow"] .ic-entry-count { grid-area: count; }
+body[data-width="narrow"] .ic-entry .ic-button { grid-area: remove; }
+
+/* The clear confirmation sits under the two lists, not in the save region: it is an edit to
+ * the lists, and it stages into the same draft the remove controls do. */
+.ic-clear { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); }
+.ic-clear > .ic-button { align-self: flex-start; }
+
 .ic-ledger { border-color: var(--accent); }
 .ic-detail h4 { margin: 0 0 var(--space-1) 0; font-family: var(--mono); font-size: var(--font-id); }
 
