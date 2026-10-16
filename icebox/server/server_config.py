@@ -22,7 +22,7 @@ See also:
                                 patch_hand_keys() over HTTP.
   _shared/browser-resolve.py:157-166 - the one existing reader this module's merge
                                 generalises off the `browser` key (`load()`), per § 3.
-  kb/edit.py - the digest/Stale/os.replace contract patch_hand_keys()'s write borrows.
+  _shared/kb_edit.py - the digest/Stale/os.replace contract patch_hand_keys()'s write borrows.
   _shared/app_profiles.py:74-87 - "re-read the whole file first" precedent for
                                 _atomic_update_local()'s foreign-key preservation.
 """
@@ -70,7 +70,7 @@ class Stale(Exception):
     """The config changed under a patch_hand_keys() call — the digest the caller read no
     longer matches what is on disk. Raised inside the locked critical section, so it is
     the freshest possible answer; caught by patch_hand_keys() and turned into ApiError
-    'stale_config'. Never merged, same discipline as kb/edit.py's Stale."""
+    'stale_config'. Never merged, same discipline as kb_edit.py's Stale."""
 
 
 # The HAND-WRITTEN half of `.agents.local.json`'s `server` key (docs/e15-server-design.md

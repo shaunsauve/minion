@@ -2,7 +2,7 @@
 # test-server-routes-board — E15.13's per-part suite for board.py: a REAL server
 # process, started on a non-default port against throwaway fixture repos, driven over
 # real HTTP exactly the way a client would. Separate from _shared/test-server-routes.sh
-# (shared, another part's file) and from kb/test-edit.sh (which proves kb/edit.py's own
+# (shared, another part's file) and from _shared/test-edit.sh (which proves kb_edit.py's own
 # mutations directly, no HTTP) — this one proves only the wiring: a project key resolves
 # to a repo, a mutation lands in the markdown file and is readable back through git, and
 # an unknown card id or project key comes back as a structured error, never a 500.
@@ -52,8 +52,8 @@ jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }  # jg
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 # -- fixtures: the server's OWN repo (config lives here), plus a project repo with a
-# real docs/TODO.md and docs/EPICS.md — same shape kb/test-edit.sh seeds, so this suite
-# exercises the identical parser/editor kb's own gate already proved. ------------------
+# real docs/TODO.md and docs/EPICS.md — same shape _shared/test-edit.sh seeds, so this
+# suite exercises the identical parser/editor the core's own gate already proved. ------
 FIXROOT="$ROOT/fixroot"
 mkdir -p "$FIXROOT"
 git init -q -b main "$FIXROOT"
@@ -112,7 +112,7 @@ PROJECT_COMMON="$(git -C "$PROJECT" rev-parse --path-format=absolute --git-commo
 KEY="$("$PY" -c "import urllib.parse; print(urllib.parse.quote('$PROJECT_COMMON', safe=''))")"
 
 # =============================================================================
-# GET /projects/<key>/board — the board matches what kb/board.py itself would parse
+# GET /projects/<key>/board — the board matches what kb_board.py itself would parse
 # =============================================================================
 board1="$(curl -s "$BASE/projects/$KEY/board")"
 ids="$(echo "$board1" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print(sorted(c['id'] for lane in d['lanes'].values() for c in lane))")"
@@ -155,12 +155,12 @@ assert "delete: E1 is gone from the markdown file" "False" \
 
 # =============================================================================
 # Concurrent mutations against the SAME card, over REAL HTTP, never crash the
-# write — each lands as a clean "toggled ..." or kb's own "REFUSED ..." string,
+# write — each lands as a clean "toggled ..." or the core's own "REFUSED ..." string,
 # never an unhandled 500. This is a regression check for a genuine race this suite
-# found by driving the route concurrently: kb/edit.py's read_lines()/write_lines()
+# found by driving the route concurrently: kb_edit.py's read_lines()/write_lines()
 # assume one writer at a time (true for the single-keystroke TUI); ten concurrent
 # HTTP requests against the same card reproduced an uncaught FileNotFoundError on
-# first contact. Fixed in THIS file only (board.py's _MUTATION_LOCK) — kb/edit.py
+# first contact. Fixed in THIS file only (board.py's _MUTATION_LOCK) — kb_edit.py
 # and server_board.py are untouched, per docs/EPICS.md § E15.13's "a module that
 # cannot be exposed without changing it is a finding, not a patch": the race was in
 # how this module called a single-writer module concurrently, not in the module.

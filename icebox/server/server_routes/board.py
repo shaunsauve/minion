@@ -4,34 +4,35 @@
 
 THIN ON PURPOSE (docs/EPICS.md § E15.13): every real decision — which lane a card is
 in, how a mutation is written, the stale-write refusal — lives in server_board.py (and,
-beneath it, kb/board.py / kb/kb.py / kb/edit.py, reused unchanged). This file only
+beneath it, _shared/kb_board.py / _shared/kb_core.py / _shared/kb_edit.py, reused
+unchanged). This file only
 resolves a project key to a repo path the same way server_routes/projects.py already
 does, shapes the HTTP body, and lets server_board's own message strings pass straight
 through — including a `REFUSED ...` prefix, never re-wrapped in a second convention.
 
-A mutation never raises on a stale write or a bad direction — server_board / kb.act()
+A mutation never raises on a stale write or a bad direction — server_board / kb_core.act()
 return a plain string either way (see server_board.py's module docstring). The one
-exception is an unknown card id: kb.find_card() raises ValueError, uncaught inside
+exception is an unknown card id: kb_core.find_card() raises ValueError, uncaught inside
 server_board._resolve(), so it reaches this module and is turned into `bad_request`
 here — a request naming a card that does not exist is a malformed request, not a 500.
 
 FINDING, NOT PATCHED HERE (per docs/EPICS.md § E15.13: "if a module cannot be exposed
 without changing it, that is a finding about its interface, reported rather than
-patched"): kb/edit.py's write_lines()/read_lines() assume a single writer — true for
+patched"): kb_edit.py's write_lines()/read_lines() assume a single writer — true for
 the TUI, one keystroke at a time. iahp_server.py's ThreadingHTTPServer does not hold
 that assumption, and ten concurrent mutations against the SAME card, driven over real
-HTTP, reproduced an uncaught `FileNotFoundError` from inside kb/edit.py on 2 of 10
-requests — not kb.act()'s own `E.Stale`/`ValueError`, so it was reaching the generic
+HTTP, reproduced an uncaught `FileNotFoundError` from inside kb_edit.py on 2 of 10
+requests — not kb_core.act()'s own `E.Stale`/`ValueError`, so it was reaching the generic
 500 in iahp_server.py. `_MUTATION_LOCK` below serialises this module's OWN calls into
 server_board so two HTTP requests can never race each other's read/replace of the
-same file; it touches no line of server_board.py or kb/edit.py.
+same file; it touches no line of server_board.py or kb_edit.py.
 
 WHAT THE LOCK COVERS AND WHAT IT DOES NOT, stated explicitly because the two
 mechanisms look similar and are not: `_MUTATION_LOCK` is an in-process `threading.Lock`
 — it serialises only THIS process's own worker threads against each other, and does
 nothing at all about a second writer outside this process: the TUI editing the same
 docs/TODO.md or docs/EPICS.md by hand, or a second `iahp_server.py` instance pointed
-at the same repo. Those cases are kb/edit.py's digest guard to catch, unchanged — it
+at the same repo. Those cases are kb_edit.py's digest guard to catch, unchanged — it
 refuses a write whose digest has gone stale, regardless of who moved it. The lock
 closes the HTTP-concurrency race this module introduces; the digest guard closes
 every OTHER race. Either alone is a false sense of safety; relying on only the lock

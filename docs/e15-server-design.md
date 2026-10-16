@@ -143,15 +143,27 @@ Two details the layout is actually buying:
   canonical run. So the server's suite is a `.sh` that shells into Python, never a
   bare `test_server.py`; see T4.
 
-**The constraint on this that E15.2 imposes, and it is a real one.** `kb/edit.py`
-does `import board as B` — a *flat* import. `kb/` is not a Python package and has no
-`__init__.py`. So the server must reach those modules by putting `<repo>/kb` on
-`sys.path` and importing `board` / `edit` by their bare names. It must **not** try
-`from kb import board`: that fails on `edit.py`'s own import line, and making it work
-means converting `kb/` into a package — which is exactly the rewrite E15.2 forbids
-("reuse `kb/board.py` and `kb/edit.py` unchanged; do not reimplement either").
+**The constraint on this that E15.2 imposes, and it is a real one.** `kb_edit.py`
+does `import kb_board as B` — a *flat* import. `_shared/` is not a Python package and has
+no `__init__.py`. So the server must reach those modules by putting `<repo>/_shared` on
+`sys.path` and importing `kb_board` / `kb_edit` / `kb_core` by their bare names. It must
+**not** try `from _shared import kb_board`: that fails on `kb_edit.py`'s own import line,
+and making it work means converting `_shared/` into a package — which is exactly the
+rewrite E15.2 forbids ("reuse `kb/board.py` and `kb/edit.py` unchanged; do not
+reimplement either" — both since renamed to `_shared/kb_board.py` and
+`_shared/kb_edit.py`).
 `board.load(repo=None)` already accepts an arbitrary repo path, so it is already
 multi-project capable and needs nothing.
+
+**THE THREE MODULES NOW LIVE HERE, AND THEY USED TO LIVE IN `kb/`.** The constraint was
+written when they did: the board core was a terminal CLI's private directory, and the
+server had to put `<repo>/kb` on `sys.path` to import a CLI's files. The CLI was retired
+and the core outlived it, so `kb/board.py`, `kb/edit.py` and `kb/kb.py` moved to
+`_shared/kb_board.py`, `_shared/kb_edit.py` and `_shared/kb_core.py` (2026-10-15). The
+**constraint is unchanged and still binds** — `_shared/` is not a package either — but the
+asymmetry it recorded is gone: the server no longer borrows another tool's directory for
+its own core. Nothing about the modules changed but their location and the import lines
+that name each other.
 
 ---
 
@@ -271,13 +283,13 @@ Its four parts are each lifted from something that already works here:
 - *Re-read before write*, so a concurrent change to a key you do not own is not lost —
   `_shared/app_profiles.py:74-87` `save_profile()`, whose comment is exactly this case
   ("concurrent learning about a DIFFERENT app isn't clobbered").
-- *Digest guard and refuse* — `kb/edit.py`'s `digest()` / `Stale` / `os.replace`
+- *Digest guard and refuse* — `_shared/kb_edit.py`'s `digest()` / `Stale` / `os.replace`
   contract, which exists because 45 worktrees of one repo can all edit one file. The
   refusal precedent is in the config file's own history:
   `setup/check-config.sh:156-166` computes `clash = [k for k in new if k in cur and
   cur[k] != new[k]]`, prints `CONFLICT` and **leaves the file alone** rather than
   guessing. That is the behaviour `PATCH` returns 409 for.
-- *Atomic replace* — `path + '.tmp'` then `os.replace`, as in `kb/edit.py:42-51` and
+- *Atomic replace* — `path + '.tmp'` then `os.replace`, as in `_shared/kb_edit.py:42-51` and
   `_shared/supervisor.py:58-62`.
 - *An exclusive lock around the read-modify-write* — `fcntl.flock(fh, LOCK_EX)`, already
   used in `claude/hooks/message-display-paths.py:51,257`. The digest guard catches a
@@ -578,8 +590,8 @@ rejection:
 edit — and it already does the two things the server needs, so both are copied rather than
 designed:
 
-1. **Symlink the wrapper onto `PATH`, exactly as `kb` is.** `link_kb()`
-   (`setup.sh:171-193`) does `mkdir -p ~/.local/bin` and symlinks `kb/kb.py` →
+1. **Symlink the wrapper onto `PATH`, exactly as `kb` was.** `link_kb()`
+   (`setup.sh:171-193`) does `mkdir -p ~/.local/bin` and symlinks the board core →
    `~/.local/bin/kb`, **refusing to touch a non-symlink already there** and only noting
    it if `~/.local/bin` is not on `PATH`. A `link_server()` of the same shape points
    `~/.local/bin/iahp-server` at `_shared/iahp-server.sh`. Teardown uses `unlink`, never
@@ -957,7 +969,7 @@ Checked 2026-10-03 in this worktree.
 | 182 checkouts counting worktrees | **391.** More than double. |
 | Footprints `iahp-claims/`, `iahp-pm-coord.md`, `iahp-land-lock`, `iahp-parked` | All four present in code, paths cited in § 7. |
 | `_shared/worktree-reap.sh --porcelain` is a machine interface | Confirmed: `<repo>\t<verdict>\t<branch>\t<code>\t<reason>`, with a declared `REAP_CODES` set. |
-| `kb/board.py`, `kb/edit.py` reusable unchanged | Confirmed, with the flat-import constraint in § 2. `board.load(repo)` already takes a path. |
+| `kb/board.py`, `kb/edit.py` reusable unchanged | Confirmed, with the flat-import constraint in § 2. `board.load(repo)` already takes a path. **Both since moved** to `_shared/kb_board.py` / `_shared/kb_edit.py` (2026-10-15), unchanged apart from their import lines. |
 | E13.1 landed | Confirmed (commit log, 2026-10-02). |
 | amux uninstalled | Confirmed: not on `PATH`; `T-AMUX-VERDICT` marked DONE 2026-10-02. |
 | Python 3.14 present | `3.14.3`. |
