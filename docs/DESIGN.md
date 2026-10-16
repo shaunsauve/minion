@@ -305,13 +305,42 @@ the empty case and the page has shipped both since `E15.22`):
     grammar for *this route does not exist*, and must not carry a success fact) naming what is
     registered: `N project(s) registered from M scan root(s), with K managed.`
 
-  The empty case reads: "This server has no directories to scan and no managed projects. Add at least one directory that exists, then rescan."
+  The empty case reads: "This server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is."
+
+  **The empty case is a state an operator can BE IN, not one they are caught in.** That sentence used to end "Add at least one directory that exists, then rescan" — written when an empty configuration could only mean an unfinished edit, and false advice the moment this region gained a control that empties both lists on purpose. It is one sentence, defined in `setup.ts` and used by the five fallback domains too: those five and Setup are claiming **one** condition, and two spellings of it is how they drift apart. The consequence of the empty state — what the registry still holds — belongs to the clear confirmation, which is where an operator reads a consequence.
+
+  The configured sentence gains a clause when both lists are empty and projects are not: "Both lists are empty: nothing is being searched for, and the registry is holding what an earlier scan found." Without it the sentence reads *"5 projects registered from 0 scan roots, with 0 managed projects"* — true, and impossible to act on.
 
 The roots field is a list of directory strings. Save is `PATCH /config` with the digest from the last `GET /config`. A stale digest comes back as `stale_config`; the page re-reads config and asks again, and does not merge. After a successful save it runs rescan.
 
 `managed` is a second list on the same region, labelled "Managed, even if a scan would miss them." Sessions only lists sessions whose cwd is inside this list, so an empty managed list is named on the Sessions screen as the reason the list is empty.
 
 **The two lists are validated differently, and the region shows it rather than deciding it.** A `scanRoots` entry that is not an existing directory is refused by `PATCH /config` with a `bad_request` — a root is walked the moment the server runs, so one that is not there is dead input. A `managed` entry that is not there is **accepted**: a declared project on an unmounted volume, or one not cloned yet, is a legitimate intended state (`docs/EPICS.md` E15.1 asks that a merely-offline managed project survive a rescan, and `POST /rescan` answers with `declared_unreachable` naming it). So the save is not a refusal and not a clean success either — the region marks every path in the response's `unreachable` map beside the list it belongs to, and a save whose only new entry is unreachable says so. The map is computed per read, never stored: a path can be unmounted between two reads.
+
+### Unregistering
+
+```
+children of roots, after each textarea:
+  - region: entries
+    children:
+      - row: path, contribution, remove
+  - region: clear
+    children: [clear all] | [confirm clear all, cancel]
+```
+
+**THE UNIT THAT CAN BE UNREGISTERED IS A DIRECTORY ENTRY, NOT A PROJECT.** A project is registered *by* an entry — `scanRoots` finds repos one level under a root, `managed` names one outright — and one entry in both lists registers five projects at once. There is no exclusion concept anywhere in the server, so "unregister atlas" alone is not expressible and removing the entry that causes it is. Both controls act on a line of a list; **no route was added**, because `PATCH /config` already accepts an empty list and the save that sends it already exists.
+
+**EACH ENTRY CARRIES ITS OWN REMOVE, AND ITS OWN CONSEQUENCE.** Every line of the draft gets a row: the path, what it currently contributes, and a `remove` whose accessible name says *which* entry ("remove `/tmp/projects` from scan roots") — the visible word is only "remove", and a screen-reader user has no other way to tell five rows apart. Rows are built from the **draft**, not the saved config, because a remove edits text and has to be undoable in the text; a line typed and not yet saved says "not saved yet" instead of a count.
+
+**THE CONTRIBUTION IS THE SERVER'S ANSWER, AND THE PAGE CANNOT COMPUTE ONE.** Every registered project carries `origin` — `declared` when a `managed` path named it, `footprint`/`discovered` when a scan root found it (`_shared/server_registry.py` § rescan). A `managed` entry attributes exactly: when nothing else found the repo the server stores the declared string **verbatim** as that project's path, so `path === entry` is an equality the server chose. It reads **zero** for a managed path that is also under a scan root, and zero is the right answer — the scan keeps registering it, so removing the declaration drops nothing. Zero is also what a declaration with nothing registered from it reads, and the row does not say which of the two it is: "registers nothing on its own" is what both mean to the operator holding the button, and naming a reason the page cannot establish would be a guess in the sentence that exists so the operator does not have to make one.
+
+A **scan root** does not attribute per root, and the row says so instead of dividing a count it does not own: the server says "a scan found this", not "THIS scan found it". With one scan root the whole scanned set is that root's and the row reads "registers 4 projects by scanning"; with two or more it reads "part of the 4 projects a scan registered — with 2 scan roots the server does not say which found which". Path arithmetic would be worse than useless here: a scan root is the string the operator typed (`/tmp/projects`) while a project path is the server's realpath (`/private/tmp/projects/alpha`), so `startsWith` answers zero for the directory just typed — the same defect § Home already fixed by reading `Session.projects` instead of comparing cwds.
+
+**A REMOVE STAGES; IT DOES NOT SAVE.** One PATCH leaves this screen either way, so the digest gate keeps exactly one caller and a refusal cannot arrive from a press the operator did not read as a write. Staged, a stale digest still surfaces the server's own sentence at the control with the operator's text intact — **including the staged removal, which is text now**. It also composes: "remove one root and clear the rest" is one save, not two walks of the registry.
+
+**CLEAR ALL CONFIRMS, AND THE CONFIRMATION NAMES BOTH HALVES.** `clear all` opens the § Components `confirm` component — in the page, never a browser dialog, which blocks every later automation event — and the consequence sentence reads: *"The save sends both lists empty, so 5 projects stop being found by a scan. The registry keeps what it has already found, so they stay on the board until each one is forgotten — and forget refuses a declared project, so a managed entry has to come out of this list first."* **The obvious half is a promise the server does not keep**: `rescan` is a union merge, so clearing the lists stops the server *finding* those repos and unregisters nothing. A confirmation that said "5 projects will stop being registered" would send an operator looking for five projects that never went anywhere. When both lists are already empty the control is drawn `unavailable` and does nothing.
+
+**FOCUS CARRIES ACROSS THE REBUILD.** `DomainPanel.render` empties the whole body on every `state.changed()` — a keystroke, the ten-second poll, a staged removal — so whatever the operator was standing on lands on `<body>`. Every control this region draws carries a `data-setup-focus` key, remembered on focus and restored at the end of the render (§ Shell's top bar solves the same problem by reading `document.activeElement` before its own rebuild, which is impossible here: the panel has already been emptied). A removal hands focus to the row that took its place, or to the textarea when the list just went empty; the clear hands focus to the confirm, and the confirm hands it to save.
 
 ## Board
 

@@ -40,6 +40,14 @@ export interface Project {
   name: string
   path: string
   reachable: boolean
+  /** WHY THIS PROJECT IS REGISTERED, as the server decided it: `declared` when a `managed`
+   *  path named the repo, `footprint`/`discovered` when a scan root found it
+   *  (`_shared/server_registry.py` § rescan). It is the only attribution the page has — the
+   *  page cannot derive one, because a scan root is the string the operator typed while a
+   *  project path is the server's realpath (`panels/home.ts` records that defect).
+   *  Optional because a registry entry written before this field existed carries none, and an
+   *  absent value has to read as "a scan found it" rather than crash the page. */
+  origin?: 'declared' | 'footprint' | 'discovered'
 }
 
 /** Called as every OPERATOR request STARTS. docs/DESIGN.md § Shell: the status line "clears
