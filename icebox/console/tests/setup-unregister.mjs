@@ -208,7 +208,19 @@ async function openSetup() {
 const scanRoots = () => page.locator('[data-form="setup-roots"] textarea[name="scanRoots"]')
 const managed = () => page.locator('[data-form="setup-roots"] textarea[name="managed"]')
 const entryRows = () => page.locator('.ic-entry')
-const status = () => page.locator('.ic-status').innerText().then((t) => t.trim()).catch(() => '')
+// A `.catch(() => '')` PROBE IS NOT A FREE ABSENCE CHECK: it is Playwright's 30-second
+// default timeout, spent and swallowed. `innerText()` waits for the element, so a probe for
+// a confirmation dialog a mutation removed cost 30s, and the two in section 5 cost 60 — the
+// whole `--mutate=stray-wipe` red-proof took 62s against the shipped panel's 2s. That is not
+// a slow test, it is an unpriced one ("a suite slow enough to skip is a gate that is not
+// running", in run-suites' own words), and it is why this driver had no affordable runner.
+//
+// The bound is the one `pressRole` below already applies by hand for the same reason. It
+// bounds WAITING, not an assertion: the readings are unchanged, the strings are still
+// compared, and the clean run resolves every one of them in milliseconds.
+const PROBE_MS = 3000
+const probe = (sel) => page.locator(sel).innerText({ timeout: PROBE_MS }).catch(() => '')
+const status = () => probe('.ic-status').then((t) => t.trim())
 const lastWrite = () => writes[writes.length - 1]
 
 /** Waits on what the SERVER received, not on the status line.
@@ -355,11 +367,11 @@ await openSetup()
 
 await page.getByRole('button', { name: 'clear all' }).focus()
 await page.keyboard.press('Enter')
-const subject = await page.locator('.ic-confirm-subject').innerText().catch(() => '')
+const subject = await probe('.ic-confirm-subject')
 if (subject.trim() === 'Clear both lists?') ok('the press opens a confirmation that names both lists')
 else bad('the press opens a confirmation that names both lists', `subject reads "${subject.trim()}"`)
 
-const consequence = await page.locator('.ic-confirm-consequence').innerText().catch(() => '')
+const consequence = await probe('.ic-confirm-consequence')
 // The count, because "a confirmation that names the consequence" is a claim about what the
 // number is, not about the existence of a paragraph.
 if (consequence.includes('5 projects')) ok('the confirmation names how many projects stop being found', consequence.trim())
