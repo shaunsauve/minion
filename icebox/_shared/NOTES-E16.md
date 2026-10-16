@@ -6,7 +6,10 @@ screen, going right left can shift lists"* — and `columns()`/`lane_need()` wen
 (T-KB-RETIRE-THREE-UP). One list is on screen at a time and it owns the whole width, so
 there is no allocation left to get right. What is still live below is the measurement and
 the rule it was serving: **no card id is ever cut off**, which is now `label()`'s own
-promise and is asserted over every card at every width in `kb/test-render.sh`.
+promise. The suite that asserted it over every card at every width,
+`kb/test-render.sh`, was deleted along with the curses board (T-KB-TWO-FRONT-ENDS); what
+carries the promise now is `kb_core.label()`'s own docstring and the width cases in
+`_shared/test-server-board.sh`.
 
 Measured on this repo's real backlog, 2026-10-03:
 
@@ -18,7 +21,7 @@ Measured on this repo's real backlog, 2026-10-03:
 E16.1 says "No card id is ever cut off; the *text* may be", and also wants three lanes at
 80x24. Equal thirds do not satisfy both: at w=80 there are 77 columns of card space, so each
 lane gets 25 and a 27-char id does not fit. Elision would satisfy the second and break the
-first, and a silently shortened id is the exact defect `kb/board.py`'s docstring records --
+first, and a silently shortened id is the exact defect `kb_board.py`'s docstring records --
 `T-DISPATCH-ENUM` read as `T-DISPATCH` is a DIFFERENT task.
 
 So columns are allocated BY DEMAND, not equally: each lane asks for its own widest id plus

@@ -18,7 +18,7 @@ See also:
   _shared/apocrypha.sh - the bash original this module mirrors; never diverge
                          on repo-key or directory derivation without updating
                          both.
-  kb/edit.py - the digest()/Stale/os.replace contract this module's write
+  _shared/kb_edit.py - the digest()/Stale/os.replace contract this module's write
                path copies the SHAPE of (own WriteConflict class below; no
                import, so this module stays independent of kb/'s flat-import
                constraint -- see docs/internal/E15-server-design.md § 2).
@@ -137,7 +137,7 @@ def _confine(root, relpath):
 
 def _digest(path):
     """sha256 of the file's current bytes, or '' if it does not exist --
-    mirrors kb/edit.py's digest() exactly, including the empty-string
+    mirrors kb_edit.py's digest() exactly, including the empty-string
     convention for "no file yet"."""
     if not os.path.isfile(path):
         return ""
@@ -189,7 +189,7 @@ def read_private(repo, relpath):
 
 class WriteConflict(Exception):
     """The file changed on disk since `expect_digest` was read. The caller
-    reports and re-reads; it never merges -- same contract as kb/edit.py's
+    reports and re-reads; it never merges -- same contract as kb_edit.py's
     Stale, kept as this module's own class so it has no import dependency on
     kb/ (see module docstring).
     """
@@ -205,7 +205,7 @@ def write_private(repo, relpath, content, expect_digest):
     shows it -- this module writes files, it does not become the history.
 
     `expect_digest=""` means "this file must not already exist" (mirrors
-    kb/edit.py's digest() of a missing file).
+    kb_edit.py's digest() of a missing file).
 
     Returns the new digest on success.
     """
@@ -217,7 +217,7 @@ def write_private(repo, relpath, content, expect_digest):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(content)
-    os.replace(tmp, path)  # atomic within a filesystem, same as kb/edit.py
+    os.replace(tmp, path)  # atomic within a filesystem, same as kb_edit.py
     return _digest(path)
 
 

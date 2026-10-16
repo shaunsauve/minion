@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-server-board — prove the pure-logic half of E15.2 holds: the HTTP-less
-# board module reports the SAME lane for every card `kb --show` does (never a
+# board module reports the SAME lane for every card the plain-text render does (never a
 # second layout implementation), each of the five mutations lands in the
 # markdown file and is visible through `git diff` -- a different path than
 # the one that wrote it -- a stale write is REFUSED rather than clobbered,
@@ -68,7 +68,7 @@ EOF
 git -C "$DUP" add -A; git -C "$DUP" commit -qm seed
 
 # T-BETA "held" means a live claim -- <common-dir>/iahp-claims/<id>/meta with
-# status=in_progress, exactly the shape kb/board.py's claims() reads.
+# status=in_progress, exactly the shape kb_board.py's claims() reads.
 COMMON="$(git -C "$FIX" rev-parse --git-common-dir)"
 [[ "$COMMON" = /* ]] || COMMON="$FIX/$COMMON"
 mkdir -p "$COMMON/iahp-claims/T-BETA"
@@ -146,7 +146,7 @@ print("lane agreement against this repo's real files (read-only)")
 
 
 def _lane_agreement():
-    # Ground truth: kb's OWN visible()/badges()/layout(), called directly --
+    # Ground truth: the core's OWN visible()/badges()/layout(), called directly --
     # the same functions render() composes, so agreement is structural
     # unless render() itself diverges in how it reads card.lane/.cid.
     abs_repo, tasks, parts, held, unparsed = S.B.load(REAL_REPO)
@@ -162,26 +162,39 @@ def _lane_agreement():
             if c["id"]:
                 got[c["id"]] = lane
 
-    is_("every id-bearing card's lane matches kb's own visible()/layout()",
+    is_("every id-bearing card's lane matches the core's own visible()/layout()",
         truth, got)
 
-    # Cross-process proof: the ACTUAL kb --show subprocess, a different
-    # process than the one that just computed `truth` above.
+    # Cross-process proof: a SEPARATE PROCESS running the core's own `show()`, a
+    # different process than the one that just computed `truth` above — so the parse,
+    # the badge pass and the lane decision all happen twice, independently.
+    #
+    # IT CALLS THE LIBRARY RATHER THAN A SCRIPT PATH. This used to run `kb.py --show`,
+    # which meant the check silently depended on the terminal CLI existing; when `kb/`
+    # was retired the proof outlived its instrument. What this asserts is that two
+    # independent parses of one repo agree on every lane, and the library is a TRUER
+    # subject for that than a wrapper around it was.
+    show_src = (
+        "import sys; sys.path.insert(0, {shared!r}); "
+        "import kb_board as B, kb_core as K; "
+        "_r, _t, _p, _h, _u = B.load({repo!r}); "
+        "sys.stdout.write(K.show(K.visible('combined', _t, _p)))"
+    ).format(shared=os.path.dirname(os.path.abspath(S.__file__)), repo=REAL_REPO)
     cli = subprocess.run(
-        [sys.executable, os.path.join(REAL_REPO, "kb", "kb.py"), "--show"],
+        [sys.executable, "-c", show_src],
         capture_output=True, text=True, cwd=REAL_REPO,
     ).stdout
     cli_counts = {m.group(1).lower(): int(m.group(2))
                   for m in re.finditer(r"^(BACKLOG|DOING|DONE)\s+\((\d+)\)", cli, re.M)}
     render_counts = {lane: len(cs) for lane, cs in board["lanes"].items()}
-    is_("render()'s per-lane counts match the real `kb --show` subprocess",
+    is_("render()'s per-lane counts match the core's own show(), in another process",
         cli_counts, render_counts)
     print(f"    compared {total} cards ({len(got)} id-bearing) across "
           f"backlog={render_counts.get('backlog')} doing={render_counts.get('doing')} "
           f"done={render_counts.get('done')}")
 
 
-case("server_board reports the same lane kb --show does, for every card", _lane_agreement)
+case("server_board reports the same lane the core's show() does, for every card", _lane_agreement)
 
 print("five mutations, each proven by git diff")
 
@@ -336,7 +349,7 @@ def _claim_store_untouched():
 
     # Static check, same shape as claim/test-claim-ledger.sh's "one task
     # store" sweep: the module's own SOURCE never references the claim
-    # store directly (kb/board.py's claims() is the only reader, and it is
+    # store directly (kb_board.py's claims() is the only reader, and it is
     # read-only there too).
     src = open(os.path.join(os.environ["TEST_REPO_ROOT"], "_shared", "server_board.py")).read()
     if re.search(r"^[^\n#]*iahp-claims", src, re.M):

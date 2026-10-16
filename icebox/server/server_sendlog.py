@@ -69,7 +69,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-# Flat import, the convention `kb/edit.py` (`import board as B`) and `_shared/native_ax.py`
+# Flat import, the convention `kb_edit.py` (`import kb_board as B`) and `_shared/native_ax.py`
 # (`import supervisor`) already follow in this repo. E15.4's module is the ONE parser of
 # tmux's pane table; this module asks it rather than running `list-panes` itself, because a
 # second parser of the same output is how two components come to disagree about what a session
