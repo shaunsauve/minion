@@ -6,9 +6,9 @@ UNCHANGED.
 
 THE CENTRAL RULE THIS MODULE EXISTS TO HOLD: this calls the board core's functions,
 it never re-derives what they answer. `_shared/kb_core.py`'s `visible()`,
-`badges()` and `layout()` are the ONE place a card's lane is decided -- the plain-text
-render and anything built here must report the same lane for every card, by
-construction rather than by agreement. A second layout implementation that happens
+`badges()` and `layout()` are the ONE place a card's lane is decided -- `show()` and
+anything built here must report the same lane for every card, by construction rather
+than by agreement. A second layout implementation that happens
 to agree today is the defect this part names as its own likely blocker.
 
 Writes land in `docs/TODO.md` and `docs/EPICS.md`, through `_shared/kb_core.py`'s own
@@ -43,18 +43,23 @@ import kb_core as K     # noqa: E402
 
 
 def _seen(repo):
-    """The digest-at-parse-time map the board core's own `cli()` computes --
-    the ONE place staleness is decided, never re-derived here. Reading it
-    fresh on every call (never cached on this module) is what makes the
-    staleness guard meaningful: a wrapper that cached `seen` across calls
-    would defeat kb_edit.py's own refusal by construction, not by bug."""
+    """The digest-at-parse-time map, computed fresh -- the ONE place
+    staleness is decided, never re-derived by each caller. Reading it fresh
+    on every call (never cached on this module) is what makes the staleness
+    guard meaningful: a wrapper that cached `seen` across calls would defeat
+    kb_edit.py's own refusal by construction, not by bug.
+
+    THE RETIRED `kb` CLI COMPUTED THIS MAP TOO, once, in a one-shot
+    invocation it could not have gone stale inside. That is exactly why this
+    module must not inherit the habit: an HTTP board can hold a card across a
+    browser session, and the window between its read and its write is real."""
     return {f: E.digest(os.path.join(repo, f)) for f in ("docs/TODO.md", "docs/EPICS.md")}
 
 
 def _resolve(repo, cid, view="combined"):
     """Fresh cards and the matching digest map, then the one named card --
-    same sequence the core's own `cli()` uses. Raises ValueError (from
-    kb_core.find_card) if `cid` does not resolve to exactly one card.
+    the same sequence the board core itself performs. Raises ValueError
+    (from kb_core.find_card) if `cid` does not resolve to exactly one card.
     """
     abs_repo, tasks, parts, held, unparsed = B.load(repo)
     seen = _seen(abs_repo)

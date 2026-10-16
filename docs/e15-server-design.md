@@ -157,13 +157,13 @@ multi-project capable and needs nothing.
 
 **THE THREE MODULES NOW LIVE HERE, AND THEY USED TO LIVE IN `kb/`.** The constraint was
 written when they did: the board core was a terminal CLI's private directory, and the
-server had to put `<repo>/kb` on `sys.path` to import a CLI's files. The CLI was retired
-and the core outlived it, so `kb/board.py`, `kb/edit.py` and `kb/kb.py` moved to
-`_shared/kb_board.py`, `_shared/kb_edit.py` and `_shared/kb_core.py` (2026-10-15). The
-**constraint is unchanged and still binds** — `_shared/` is not a package either — but the
-asymmetry it recorded is gone: the server no longer borrows another tool's directory for
-its own core. Nothing about the modules changed but their location and the import lines
-that name each other.
+server had to put `<repo>/kb` on `sys.path` to import a CLI's files. The CLI was then
+retired as well, and the core outlived it, so `kb/board.py`, `kb/edit.py` and `kb/kb.py`
+moved to `_shared/kb_board.py`, `_shared/kb_edit.py` and `_shared/kb_core.py`, and `kb/`
+is gone (2026-10-15). The **constraint is unchanged and still binds** — `_shared/` is not
+a package either — but the asymmetry it recorded is gone: the server no longer borrows
+another tool's directory for its own core. Nothing about the modules changed but their
+location and the import lines that name each other.
 
 ---
 
@@ -590,13 +590,13 @@ rejection:
 edit — and it already does the two things the server needs, so both are copied rather than
 designed:
 
-1. **Symlink the wrapper onto `PATH`, exactly as `kb` was.** `link_kb()`
-   (`setup.sh:171-193`) does `mkdir -p ~/.local/bin` and symlinks the board core →
-   `~/.local/bin/kb`, **refusing to touch a non-symlink already there** and only noting
-   it if `~/.local/bin` is not on `PATH`. A `link_server()` of the same shape points
-   `~/.local/bin/iahp-server` at `_shared/iahp-server.sh`. Teardown uses `unlink`, never
-   `rm`, which is what `verify_skills_link()` and `verify_grok_rules_link()` already do
-   and what this repo's `CLAUDE.md` requires.
+1. **Symlink the wrapper onto `PATH`.** `link_kb()` — which used to do this for `kb` and
+   was removed with the CLI on 2026-10-15 — did `mkdir -p ~/.local/bin` and symlinked its
+   target → `~/.local/bin/<name>`, **refusing to touch a non-symlink already there** and
+   only noting it if `~/.local/bin` is not on `PATH`. A `link_server()` of the same shape
+   points `~/.local/bin/iahp-server` at `_shared/iahp-server.sh`. Teardown uses `unlink`,
+   never `rm`, which is what `verify_skills_link()` and `verify_grok_rules_link()` already
+   do and what this repo's `CLAUDE.md` requires.
 2. **Nothing else.** No plist, no autostart, and **`setup.sh` must not start the
    server** — it is idempotent configuration, and a setup script that launches a daemon
    cannot be re-run safely. Starting is `iahp-server.sh start`, called by whoever wants
