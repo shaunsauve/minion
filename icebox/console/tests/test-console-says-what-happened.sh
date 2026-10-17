@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # test-console-says-what-happened - the console says what the server already knows.
 #
-# THE GUARD IS `console/tests/console-says-what-happened.mjs`: three assertions about a page
+# THE GUARD IS `console/tests/console-says-what-happened.mjs`: four assertions about a page
 # the server is already answering correctly and the page was discarding. T-SWEEP-13, a
 # duplicate task id that reached the row as two ordinary cards; T-SWEEP-14, a status line
 # emptied by the page's OWN per-project reads 322ms after it was set; T-SWEEP-15, a Schedule
-# list that has to learn a fire happened underneath it.
+# list that has to learn a fire happened underneath it; T-SWEEP-18, the same wipe on the
+# SECOND screen that walks projects — Apocrypha, a loop over projects each holding a loop
+# over files, whose reads can be refused.
 #
 # WHY THIS FILE EXISTS. `run-suites.sh` discovers `git ls-files -- '*test*.sh'`, so an `.mjs`
 # under `console/tests/` is invisible to it and a guard that runs when somebody remembers is a
@@ -13,12 +15,20 @@
 # `_shared/` because the driver is the console's own and so is its gate; `claim/` and
 # `park/scripts/` already keep their `test-*.sh` in their own tree.
 #
-# THREE RED-PROOFS RUN INSIDE THE SUITE, one per assertion group, each reverting a behaviour
+# FOUR RED-PROOFS RUN INSIDE THE SUITE, one per assertion group, each reverting a behaviour
 # this project has SHIPPED: `--mutate=no-collision` restores the row that computes the
 # duplicate notice and throws it away, `--mutate=loop-loud` turns `asBackground` into a
 # pass-through so the window marks nothing, and `--mutate=no-schedule-poll` takes the Schedule
 # list off the liveness tick. A mutation that cannot be APPLIED exits 2 and fails this suite —
 # "the defect is gone" and "my mutation did not land" are different facts and only one is green.
+#
+# A FOURTH, `apoc-walk-loud`, is deliberately not a global one: it leaves `asBackground`
+# alone and takes the window off the ONE walk under test, because T-SWEEP-18 is a claim about
+# that walk rather than about the window's mechanism, and `loop-loud` would otherwise be the
+# only thing able to prove it. It is also the mutation that shows the window does not swallow
+# a refusal: it turns the status-line assertion red while the two panel-refusal assertions
+# stay green, which is the whole difference between a walk that is quiet and a walk that says
+# nothing.
 #
 # WHY IT IS CHEAP ENOUGH FOR THE FAST PATH. One `node:http` server on port 0, one chromium,
 # one page, one boot, and the whole run is about half a minute — the 10s liveness tick is the
@@ -83,6 +93,7 @@ MUTATIONS=(
   'no-collision:the row computes the duplicate notice and throws it away'
   'loop-loud:the quiet window marks nothing, so every page read clears the line'
   'no-schedule-poll:the Schedule list stops riding the liveness tick'
+  'apoc-walk-loud:the apocrypha walk is not a background window, so its reads clear the line'
 )
 
 for entry in "${MUTATIONS[@]}"; do

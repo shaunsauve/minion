@@ -1,14 +1,16 @@
-// JOURNEY: three facts the server already knows, and the console either shows them or
+// JOURNEY: four facts the server already knows, and the console either shows them or
 // does not. T-SWEEP-13 (a duplicate task id), T-SWEEP-14 (the status line wiped by the
 // page's own per-project loop), T-SWEEP-15 (the Schedule list learning that a fire
-// happened underneath it).
+// happened underneath it), T-SWEEP-18 (the same wipe on the SECOND screen that walks
+// projects — Apocrypha, which is a loop over projects each holding a loop over files, and
+// whose reads can be refused).
 //
-// WHY ONE FILE AND NOT THREE. One stub server, one chromium, one page and one boot pay
-// for all three, and the three have the same spine — each is a fact the SERVER holds and
+// WHY ONE FILE AND NOT FOUR. One stub server, one chromium, one page and one boot pay
+// for all four, and the four have the same spine — each is a fact the SERVER holds and
 // the page drops — so the file is named for that and not for a row id. `coder § What
 // Tests to Write` is explicit that adding a function past the budget is a defect and that
-// the accepted change folds new truth into an existing check; three separate drivers would
-// have paid three boots for three claims about one page.
+// the accepted change folds new truth into an existing check; four separate drivers would
+// have paid four boots for four claims about one page.
 //
 // WHY A BROWSER AND NOT A PARSE OF THE SOURCE. `grep collides_with console/src/` returned
 // nothing while the server was sending the field on every card and the two cinder `T001`
@@ -23,7 +25,7 @@
 // first version of `board-row-columns.mjs` appended its CSS to a variable the asset server
 // then ignored and reported PASSING.
 //
-// usage:  node console/tests/console-says-what-happened.mjs [--mutate=no-collision|loop-loud|no-schedule-poll]
+// usage:  node console/tests/console-says-what-happened.mjs [--mutate=no-collision|loop-loud|no-schedule-poll|apoc-walk-loud]
 // exit:   0 every assertion held
 //         1 an assertion failed
 //         2 the check could not run (stale bundle, mutation would not apply)
@@ -37,7 +39,7 @@ import { fileURLToPath } from 'node:url'
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
 const DIST = join(CONSOLE, 'dist')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
-const ALLOWED_MUTATIONS = ['no-collision', 'loop-loud', 'no-schedule-poll']
+const ALLOWED_MUTATIONS = ['no-collision', 'loop-loud', 'no-schedule-poll', 'apoc-walk-loud']
 
 let pass = 0
 let fail = 0
@@ -84,6 +86,7 @@ let css = readFileSync(join(CONSOLE, 'public/console.css'), 'utf8')
 const boardJs = { text: readFileSync(join(DIST, 'panels/board.js'), 'utf8') }
 const apiJs = { text: readFileSync(join(DIST, 'api.js'), 'utf8') }
 const shellJs = { text: readFileSync(join(DIST, 'ConsoleShell.js'), 'utf8') }
+const stateJs = { text: readFileSync(join(DIST, 'state.js'), 'utf8') }
 
 /** Rewrite one exact anchor in a served asset, and REFUSE if it is not there.
  *
@@ -121,6 +124,33 @@ if (MUTATE === 'no-collision') {
 } else if (MUTATE === 'no-schedule-poll') {
   // T-SWEEP-15's defect, restored IN THE PRODUCT: the Schedule list stops riding the tick.
   rewrite(shellJs, 'await this.pollSchedule();', '/* poll removed */', 'the Schedule poll on the liveness tick')
+} else if (MUTATE === 'apoc-walk-loud') {
+  // T-SWEEP-18's defect, restored IN THE PRODUCT: the apocrypha walk is no longer a
+  // window. `asBackground` ITSELF is untouched — it is `api.ts` that is left alone here on
+  // purpose, because the claim under test is about THIS walk and not about the window's
+  // mechanism, and `--mutate=loop-loud` already takes the mechanism out globally.
+  //
+  // **THE READS STILL HAPPEN**, and getting that right is the whole difficulty here.
+  // `loop-loud`'s own note is that unwrapping `asBackground(async () => {...})` into
+  // `(async () => {...})` leaves a function VALUE — `await` on a function, a walk that
+  // sends nothing, and a guard that then goes red reporting "there was no walk to
+  // survive". This mutation made exactly that mistake first, and the symptom was
+  // indistinguishable from a product defect: `projects.length` read 4, the loop ran zero
+  // times and no apocrypha request was ever sent. So the arrow is INVOKED — `});` becomes
+  // `})();` — and both halves carry their own anchor, because a moved brace has to be
+  // exit 2 rather than a walk that silently stops reading.
+  rewrite(
+    stateJs,
+    'await asBackground(async () => {\n            for (const p of this.projects) {',
+    'await (async () => {\n            for (const p of this.projects) {',
+    'the apocrypha walk\'s background window',
+  )
+  rewrite(
+    stateJs,
+    '        });\n    }\n    async openApocrypha(projectPath, rel) {',
+    '        })();\n    }\n    async openApocrypha(projectPath, rel) {',
+    'the apocrypha walk\'s closing brace, so the arrow is called rather than awaited',
+  )
 } else if (MUTATE !== '') {
   console.log(`console-says-what-happened: no mutation named "${MUTATE}" (${ALLOWED_MUTATIONS.join(' | ')}) — refusing to report green`)
   process.exit(2)
@@ -140,6 +170,7 @@ const readAsset = (url) => {
   if (url === '/app/panels/board.js') return boardJs.text
   if (url === '/app/api.js') return apiJs.text
   if (url === '/app/ConsoleShell.js') return shellJs.text
+  if (url === '/app/state.js') return stateJs.text
   if (url === '/console/console.css') return css
   if (url.startsWith('/app/')) return readFileSync(join(DIST, url.slice(5)), 'utf8')
   if (url.startsWith('/console/')) return readFileSync(join(CONSOLE, 'public', url.slice(9)), 'utf8')
@@ -189,8 +220,62 @@ const REAP_MS = 400
  *  owns that. What is under test is whether the PAGE ever asks again. */
 const SCHEDULE_FIRES_MS = 8000
 
-const counts = { reap: 0, reapDone: 0, schedule: 0, scheduleFiredAt: null, scheduleFirstReadAt: null }
+/** How long every apocrypha read takes, and WHY IT CANNOT BE SHORTER.
+ *
+ *  T-SWEEP-18 is only visible while the walk is STILL WALKING. The refusal the operator's
+ *  click raises has to land BEFORE the reads that would clear it, or the guard is timing a
+ *  page that has already finished reading — which is the shape of assertion that passes on
+ *  a defect. At 400ms the walk is four projects and five files deep when the click lands,
+ *  so two more reads follow it. That is the reap leg's figure too, so both halves of one run
+ *  agree on what a slow read costs. */
+const APOC_MS = 400
+
+/** ONE PROJECT REFUSES ITS WHOLE LIST, ONE PROJECT REFUSES ONE FILE, ONE HAS NO KEY, AND
+ *  ONE IS ORDINARY. The walk visits them in registry order, and the ORDER IS THE FIXTURE:
+ *
+ *  - beta's list refusal lands before gamma has read a single file, so "a group refusal
+ *    survives the next project's reads" is a claim about something that happens later.
+ *  - gamma's refused file is read BEFORE gamma's ordinary file, so "a file refusal survives
+ *    the next file in the SAME project" is a different ordering from the first, and a guard
+ *    holding only one of them is holding half a defect.
+ *  - delta is last and has no key, so there is always one more read AFTER the last refusal —
+ *    a guard that only watched the reads immediately following a refusal would pass on a
+ *    page that recovered one project later. */
+const APOC = {
+  alpha: {
+    key: 'key-alpha',
+    // THE DECLINED FILE IS THE SECOND OF FOUR, AND THE POSITION IS THE FIXTURE. The walk
+    // reads `one.md`, is refused `two.md`, then reads `three.md` and `four.md` — so a row
+    // that carries the sentence has to have survived a read of the SAME project after it —
+    // and beta, gamma and delta are all still unread when the operator clicks, so the same
+    // row also has to survive three more projects. One fixture, both orderings, and it is
+    // the one that fails: a walk with the refusal on its LAST file has no request start
+    // after the click's answer lands, so the line would hold for the wrong reason.
+    files: ['one.md', 'two.md', 'three.md', 'four.md'],
+    // THE ONE RULE, USED TWICE. The walk reads this file for its heading and the operator's
+    // click reads it again to open it, and the server declines both — so the sentence on the
+    // status line and the sentence on the row are the same fact rather than two fixtures
+    // that happen to agree.
+    refuse: { 'two.md': 'alpha will not hand over two.md' },
+  },
+  beta: { listRefusal: 'beta will not list its private material' },
+  gamma: { key: 'key-gamma', files: ['g-one.md', 'g-two.md'] },
+  delta: { noKey: true },
+}
+const APOC_LIST_READS = Object.keys(APOC).length
+const APOC_WALK_FILE_READS = Object.values(APOC).reduce((n, s) => n + (s.files?.length ?? 0), 0)
+/** Plus the one read the operator's own click makes. */
+const APOC_CLICK_READS = 1
+
+const counts = {
+  reap: 0, reapDone: 0, schedule: 0, scheduleFiredAt: null, scheduleFirstReadAt: null,
+  apocList: 0, apocFile: 0, apocPending: 0,
+}
 const json = (res, body) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+const refusal = (res, code, detail) => {
+  res.writeHead(403, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ error: code, detail }))
+}
 
 const server = createServer(async (req, res) => {
   const url = req.url ?? '/'
@@ -222,6 +307,33 @@ const server = createServer(async (req, res) => {
       payload: { kind: 'prompt', text: 'probe' }, agent: null, login_id: null,
       last_result: counts.scheduleFiredAt === null ? 'never' : 'fired',
     }] })
+  }
+  // APOCYPHA IS A TWO-LEVEL ROUTE AND THE URL SAYS SO: `/apocrypha/<path>/files` lists and
+  // `/apocrypha/<path>/files/<rel>` reads one. The path is percent-encoded, so no literal
+  // slash appears inside either segment and `[^/?]+` splits the three parts exactly.
+  const apoc = /^\/apocrypha\/([^/?]+)\/files(?:\/([^/?]*))?/.exec(url)
+  if (apoc !== null) {
+    const name = decodeURIComponent(apoc[1]).split('/').pop()
+    const spec = name === undefined ? undefined : APOC[name]
+    if (spec === undefined) { res.writeHead(404); return res.end('no such project') }
+    counts.apocPending += 1
+    await new Promise((r) => setTimeout(r, APOC_MS))
+    try {
+      if (apoc[2] === undefined) {
+        counts.apocList += 1
+        if (spec.listRefusal !== undefined) return refusal(res, 'no_private_material', spec.listRefusal)
+        return json(res, { files: spec.files ?? [], apocrypha_key: spec.noKey === true ? null : spec.key })
+      }
+      const rel = decodeURIComponent(apoc[2])
+      counts.apocFile += 1
+      if (spec.refuse?.[rel] !== undefined) return refusal(res, 'private_material_refused', spec.refuse[rel])
+      // The heading is the file's first non-blank line, which is what `state.ts` reads it
+      // out of — so the guard reads the fixture's own shape rather than a string shaped to
+      // match the assertion.
+      return json(res, { content: `# ${rel}\n\nprivate material held by ${name}`, digest: `d-${name}-${rel}` })
+    } finally {
+      counts.apocPending -= 1
+    }
   }
   const body = readAsset(url)
   if (body === null) { res.writeHead(404); return res.end('no route') }
@@ -431,6 +543,132 @@ if (firstReading === 'never' && learned !== null && counts.schedule > readsAfter
       : learned === null
         ? `25s after arriving, with the server's own field flipped at +${SCHEDULE_FIRES_MS}ms, the row still reads ${JSON.stringify(await scheduleAt())}`
         : `the row changed but the page only read the list ${counts.schedule} time(s) in total, so it cannot be polling`)
+}
+
+// ================================================================================
+// T-SWEEP-18 — the SAME wipe, on the screen whose walk is a loop over loops
+// ================================================================================
+// Apocrypha is the second screen that walks every project on its own account, and it is
+// shaped differently from Home: the walk is over projects, each of which then walks its own
+// files, and — this is the half Home does not have — two of those reads can be REFUSED.
+//
+// THE GESTURE IS AN OPERATOR'S, ON THE SCREEN UNDER TEST. Opening Apocrypha starts the
+// walk; the operator then clicks the one file the server will not hand over, and the
+// refusal the click raises goes to the status line through `openApocrypha`'s `note()`. So
+// this leg asserts a refusal REACHING the line and then surviving it, which is the only
+// shape that answers the question the prompt actually asks: does the walk hide a refusal,
+// and does it also erase one.
+await page.click('[data-domain="apocrypha"]')
+// SCOPED TO THE OPEN DOMAIN'S OWN PANEL. `DomainPanel.render()` returns early when the
+// domain is not open, so `.ic-domain[data-domain="apocrypha"]` holds nothing but this
+// screen — and the panel-level `.ic-inline-refusal` is `apocryphaRefusal` here and only
+// here, because nothing on this screen writes `lastRefusal` unless a save is refused.
+const APOC_PANEL = '.ic-domain[data-domain="apocrypha"] .ic-domain-body'
+const readApoc = () => page.evaluate((sel) => {
+  const body = document.querySelector(sel)
+  return {
+    groupRefusal: body?.querySelector('.ic-inline-refusal')?.textContent ?? '',
+    groups: [...(body?.querySelectorAll('.ic-apocrypha-group') ?? [])].map((g) => ({
+      head: g.querySelector('.ic-pane-head')?.textContent ?? '',
+      empty: g.querySelector('.ic-empty')?.textContent ?? '',
+      rows: [...g.querySelectorAll('.ic-row')].map((r) => ({
+        file: r.querySelector('.ic-id')?.textContent ?? '',
+        rest: r.querySelector('.ic-row-rest')?.textContent ?? '',
+      })),
+    })),
+  }
+}, APOC_PANEL)
+
+// THE CLICK, ON THE ROW THE SERVER WILL DECLINE. It is clicked the moment it appears, which
+// is while the walk is still inside alpha — two more files in the SAME project and three
+// whole projects still to read, so every one of those request starts is a chance to take
+// the sentence away. The selector is a SUFFIX because `data-file` is `<registry key>::<name>`
+// and the registry key is a path; the tail is the part that means something. `::g-two.md`
+// does not match `::two.md`.
+const refusedSelector = '.ic-row[data-file$="::two.md"]'
+const rowAppeared = await page.waitForSelector(refusedSelector, { timeout: 25_000 }).then(() => true, () => false)
+await page.click(refusedSelector)
+
+const walkDone = async () => {
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    if (counts.apocPending === 0
+      && counts.apocList >= APOC_LIST_READS
+      && counts.apocFile >= APOC_WALK_FILE_READS + APOC_CLICK_READS) return true
+    await page.waitForTimeout(60)
+  }
+  return false
+}
+const walkRan = await walkDone()
+// One read interval past the last answer, so a wipe that lands on the LAST request start
+// rather than the first is still inside the window.
+await page.waitForTimeout(APOC_MS + 800)
+
+// A1 — THE WALK REALLY HAPPENED, OR NONE OF THE THREE BELOW MEANS ANYTHING. Each project
+// listed, each file read, and the operator's own click is counted separately so this
+// cannot be satisfied by the walk alone.
+const readEnough = counts.apocList >= APOC_LIST_READS
+  && counts.apocFile >= APOC_WALK_FILE_READS + APOC_CLICK_READS
+if (rowAppeared && walkRan && readEnough) {
+  ok('the apocrypha walk listed every project and read every file, and the operator read one',
+    `${counts.apocList} list read(s) for ${APOC_LIST_READS} projects, ${counts.apocFile} file read(s) for ${APOC_WALK_FILE_READS} listed files plus the click's`)
+} else {
+  bad('the apocrypha walk listed every project and read every file, and the operator read one',
+    !rowAppeared
+      ? 'the row the server refuses never appeared, so there was no operator gesture to judge'
+      : `only ${counts.apocList}/${APOC_LIST_READS} list reads and ${counts.apocFile}/${APOC_WALK_FILE_READS + APOC_CLICK_READS} file reads came back inside 30s, so there was no walk to survive`)
+}
+
+// A2 — A REFUSAL RAISED IN ONE PROJECT'S GROUP SURVIVES THE NEXT PROJECTS' READS. Beta's
+// list is refused on read one, and three more projects are still unread when it lands
+// (gamma's list and two files, delta's list). The sentence is drawn above the groups, which
+// is where an operator looks for it: § Apocrypha asks for the server's sentence in the
+// detail, and this panel has no status line of its own.
+const apoc = await readApoc()
+if (readEnough && apoc.groupRefusal === APOC.beta.listRefusal) {
+  ok('a group refusal survives the next projects\u2019 reads and is on the panel',
+    `"${apoc.groupRefusal}" — still there after ${counts.apocList} list reads and ${counts.apocFile} file reads`)
+} else {
+  bad('a group refusal survives the next projects\u2019 reads and is on the panel',
+    !readEnough
+      ? 'the walk did not finish, so there is nothing to have survived'
+      : `the panel reads ${JSON.stringify(apoc.groupRefusal)} where the server's refusal ${JSON.stringify(APOC.beta.listRefusal)} should be`)
+}
+
+// A3 — A FILE THE SERVER REFUSES SAYS SO ON ITS OWN ROW, AND THE FILES AFTER IT IN THE SAME
+// PROJECT STILL READ. This is the half the prompt asks about by name, and it is a DIFFERENT
+// ordering from A2: two.md is refused, then three.md and four.md are read in the same walk,
+// and those rows carry the files' own headings rather than anything from the refusal. Before
+// the fix the refusal reached NO row at all — the cell was `''`, which is exactly what a
+// file whose first line is not a heading looks like.
+const alpha = apoc.groups.find((g) => g.head === 'alpha')
+const alphaRows = Object.fromEntries((alpha?.rows ?? []).map((r) => [r.file, r.rest]))
+const AFTER = ['three.md', 'four.md']
+if (readEnough && alphaRows['two.md'] === APOC.alpha.refuse['two.md'] && AFTER.every((f) => alphaRows[f] === f)) {
+  ok('a refused file says so on its own row, and the files after it in the same project still read',
+    `two.md carries "${alphaRows['two.md']}", and ${AFTER.map((f) => `${f} carries "${alphaRows[f]}"`).join(', ')} — read after it`)
+} else {
+  bad('a refused file says so on its own row, and the files after it in the same project still read',
+    alpha === undefined
+      ? `no alpha group on the panel; heads are ${JSON.stringify(apoc.groups.map((g) => g.head))}`
+      : `two.md reads ${JSON.stringify(alphaRows['two.md'] ?? '(no row)')}, and ${AFTER.map((f) => `${f} reads ${JSON.stringify(alphaRows[f] ?? '(no row)')}`).join(', ')}`)
+}
+
+// A4 — AND THE REFUSAL THE OPERATOR'S OWN CLICK RAISED IS STILL ON THE STATUS LINE AFTER
+// THE WHOLE WALK HAS LANDED. This is the assertion the defect fails: the click's answer
+// reaches the line (that part already worked), and then the reads the page sent on its own
+// account take it away. It is separate from A2 and A3 because those two are about the
+// PANEL, and a fix that only quieted the walk while leaving the panel's own sentences on
+// the shared line would still fail here.
+const afterWalk = await status()
+if (readEnough && afterWalk === APOC.alpha.refuse['two.md']) {
+  ok('the refusal the operator\u2019s click raised survives every read the walk sent after it',
+    `the line still reads "${afterWalk}" with ${counts.apocList} list reads and ${counts.apocFile} file reads behind it`)
+} else {
+  bad('the refusal the operator\u2019s click raised survives every read the walk sent after it',
+    readEnough
+      ? `the line reads ${JSON.stringify(afterWalk)} where the click's refusal ${JSON.stringify(APOC.alpha.refuse['two.md'])} should be`
+      : 'the walk did not finish, so there is nothing to have survived')
 }
 
 if (noise.length > 0) { bad('the whole run rendered without a page error', noise.join('; ')); noise.length = 0 }

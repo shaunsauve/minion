@@ -700,6 +700,19 @@ export class ConsoleState {
   private async loadApocryphaGroup(p: Project): Promise<void> {
     const answer = await api.apocryphaList(p.path)
     if (!answer.ok) {
+      // T-SWEEP-18. A GROUP REFUSAL IS NEVER CLEARED BY A LATER READ, and that is the
+      // property the walk below depends on: `apocryphaGroups` caches a project's list, so
+      // the whole screen is built out of reads this page sent on its own account, and any
+      // of them — the next project's list, the next file in THIS project — used to empty
+      // the status line 322ms after a sentence landed on it (see `loadApocryphaAll`).
+      //
+      // SO THE "TIDY" VERSION OF THIS IS THE DEFECT. Writing `this.apocryphaRefusal = null`
+      // on the next success is the obvious cleanup and it would put the same defect back
+      // one layer down: the walk reads four projects, so a refusal on the first is cleared
+      // by the second. **A refusal is a fact about this project until something better is
+      // known**, and "something better is known" is the operator's own rescan, which drops
+      // `apocryphaGroups` and re-walks from the top. The stickiness is load-bearing; it is
+      // also the one thing here that makes the walk below safe to make quiet.
       this.apocryphaRefusal = answer
       this.changed()
       return
@@ -711,9 +724,23 @@ export class ConsoleState {
     if (!hasKey) return
     for (const f of answer.value.files ?? []) {
       const one = await api.apocryphaRead(p.path, f)
+      // A REFUSED FILE READ IS CARRIED, NOT RENDERED AS AN EMPTY HEADING. This was `''`,
+      // and `access.ts`'s comment — "an empty heading is shown as empty, never guessed" — was
+      // true while quietly making two different facts look alike: a file whose first
+      // non-blank line is not a heading, and a file the server would not hand over at all.
+      // § Apocrypha asks for the sentence beside the file it is about, and this cell IS
+      // that place, so the server's own words go in it verbatim rather than being dropped
+      // for a blank.
+      //
+      // WHY THE ROW AND NOT `apocryphaRefusal`: that field is ONE field for every project,
+      // so a second refusing project overwrites the first and an operator reading the top
+      // of the panel cannot tell whose refusal they are looking at. This refusal is scoped
+      // to the file it happened on, and it is written into an entry the cache already holds,
+      // so every read that follows — the next file, the next project — walks straight past
+      // it instead of over it.
       const heading = one.ok
         ? (one.value.content.split('\n').find((l) => l.trim().length > 0) ?? '').replace(/^#+\s*/, '').trim()
-        : ''
+        : one.detail
       files.push({ name: f, heading })
       this.changed()
     }
@@ -727,10 +754,50 @@ export class ConsoleState {
    *  unreachable projects here would make that sentence unreachable too. */
   async loadApocryphaAll(): Promise<void> {
     this.apocryphaOpen = null
-    for (const p of this.projects) {
-      if (this.apocryphaGroups[p.key] !== undefined) continue
-      await this.loadApocryphaGroup(p)
-    }
+    // T-SWEEP-18, THE SAME DEFECT AS T-SWEEP-14 ON A SECOND SCREEN, AND THE SHAPE IS NOT
+    // THE SAME ANSWER FOR THE WHOLE WAY ROUND.
+    //
+    // THE MECHANISM IS IDENTICAL. `api.call` runs `onRequestStart()` on every read outside a
+    // background window and `onRequestStart` is `status = null`, so each of this walk's
+    // reads — one list per project, then one per file inside it — emptied the line
+    // milliseconds after a sentence landed on it. Four projects with three files each is
+    // sixteen reads, so the sentence an operator had just been given about a project had
+    // less than a second in front of them.
+    //
+    // **THE WINDOW IS THE WALK, AND THAT IS THE SAME ARGUMENT AS HOME'S** — `asBackground`
+    // marks everything sent inside it, so a project or a file added to this loop later is
+    // quiet because it is inside the window rather than because somebody remembered.
+    //
+    // WHAT IS ACTUALLY DIFFERENT FROM HOME, AND IT IS WHY THE ANSWER IS NOT A BLANKET.
+    //
+    // **ONE — A WALK IN WHICH A READ CAN BE REFUSED IS A WALK WHOSE REFUSAL HAS NOWHERE TO
+    // GO IF THE WINDOW SWALLOWS IT.** `asBackground` does not swallow one: it skips
+    // `onRequestStart` and nothing else, `call` returns the refusal either way, and writing
+    // it is an explicit act by the caller. So the window is safe. What is NOT safe is the
+    // shape that reads as "make the walk quiet" and stops there — because a walk that is
+    // entirely quiet about a refusal it never recorded is a walk that fails silently, and
+    // that is the worse defect of the two. So the two refusals this walk can produce are
+    // written down where the operator reads them, and neither is a status-line sentence:
+    // the group's goes to `apocryphaRefusal` and the panel draws it above the groups, and
+    // the file's goes into its own row. **Home's walk is allowed to be silent here because
+    // Home's refusals are not its content; Apocrypha's refusals are its entire content**,
+    // which is why "quiet" here means "does not interrupt the operator", not "says nothing".
+    //
+    // **TWO — `loadApocryphaGroup` IS ALSO CALLED BY THE OPERATOR'S OWN SAVE, AND A WINDOW
+    // INSIDE IT WOULD CHANGE THAT PATH.** `saveApocrypha` re-reads the saved project's group
+    // and then writes "saved <path>" to the line; those reads are the reaction to a press
+    // the person made, and § Shell's rule exists so the sentence on screen belongs to the
+    // request they are waiting for. `loadHomeWorktrees` has no such second caller, so its
+    // loop and its loader are the same function; here they are not, and putting the window
+    // in the shared loader would quietly mark the save's own re-read as the page's business.
+    // **THE WINDOW IS ON THE WALK, NOT ON THE LOADER** — which is the same sentence as
+    // above and here it is also the only placement that leaves `saveApocrypha` alone.
+    await asBackground(async () => {
+      for (const p of this.projects) {
+        if (this.apocryphaGroups[p.key] !== undefined) continue
+        await this.loadApocryphaGroup(p)
+      }
+    })
   }
 
   async openApocrypha(projectPath: string, rel: string): Promise<void> {
