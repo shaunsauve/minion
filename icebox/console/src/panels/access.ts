@@ -126,6 +126,12 @@ export function renderApocryphaBody(state: ConsoleState, body: HTMLElement): voi
         el('span', 'ic-id', f.name),
         // The heading comes from the file itself — "the page does not build a second
         // index" (§ Apocrypha) — so an empty heading is shown as empty, never guessed.
+        // WHICH IS ALSO WHY A REFUSAL IS NOT AN EMPTY HEADING: `state.ts` puts the
+        // server's own sentence here when the read was refused, and that is the same rule
+        // read from the other side. "Never guessed" means never invented, and a sentence
+        // the server wrote about this file is not an invention — an empty cell would be
+        // one, because it says the file has no heading when what is true is that nobody
+        // was able to ask.
         el('span', 'ic-row-rest', f.heading),
       )
       row.addEventListener('click', () => {
