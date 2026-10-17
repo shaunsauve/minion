@@ -238,8 +238,10 @@ const CARDS = [
   // AND THE FIFTH IS A COLLIDING CARD, because a duplicate id puts a sentence in the title cell
   // and the row with the most in every column at once is the row this guard exists to grade.
   // It carries a long id AND a long title AND a sibling id long enough to name, so its title
-  // cell is the fullest one the board can draw.
-  { id: 'T001@docs/TODO.md:12', raw_id: 'T001', collides_with: ['T001@docs/TODO.md:54'], lane: 'backlog', priority: 'P1', holder: 'sweeper', kind: 'task', path: 'docs/TODO.md', line: 31,
+  // cell is the fullest one the board can draw. Its `id` is the shape `_identify()` actually
+  // mints — `<raw_id>@<BASENAME>:<line + 1>` — which is why the path says `docs/TODO.md` and
+  // the id says `TODO.md`.
+  { id: 'T001@TODO.md:12', raw_id: 'T001', collides_with: ['T001@TODO.md:54'], lane: 'backlog', priority: 'P1', holder: 'sweeper', kind: 'task', path: 'docs/TODO.md', line: 11,
     text: '**T001** — a written id that two lines of this file both carry, so the board mints a positional id for each of them and the operator has to be told which one this row is' },
   { id: 'T-SWEEP-11', raw_id: 'T-SWEEP-11', collides_with: [], lane: 'backlog', priority: 'P1', holder: '', kind: 'task', path: 'docs/TODO.md', line: 22,
     text: '**T-SWEEP-11** — the board row collapses across a viewport band' },
