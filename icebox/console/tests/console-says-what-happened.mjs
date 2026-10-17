@@ -395,6 +395,43 @@ if (loopRan && afterLoop === said && said !== '') {
       : `the line read ${JSON.stringify(said)} and now reads ${JSON.stringify(afterLoop)} after ${counts.reapDone} previews`)
 }
 
+// ================================================================================
+// T-SWEEP-15 — the Schedule list learns that a fire happened underneath it
+// ================================================================================
+// THE PAGE IS NOT ASKED AND IS NOT TOUCHED. The stub above flips `last_result` eight
+// seconds after the page first reads the list, which is what the server's own scheduler
+// pass does to the file it reads from; between the two readings this driver clicks nothing,
+// types nothing and reloads nothing.
+//
+// `_shared/server_schedule.sh` owns the interval and `_shared/test-server-schedule.sh` owns
+// the pass. What is under test here is only the question the sweep left open: does the PAGE
+// ask again, and does it repaint when the answer changed.
+await page.click('[data-domain="schedule"]')
+await page.waitForSelector('.ic-schedule')
+const scheduleAt = () => page.evaluate(() => document.querySelector('.ic-schedule-result')?.textContent ?? '(gone)')
+const firstReading = await scheduleAt()
+const readsAfterFirst = counts.schedule
+let learned = null
+const pollDeadline = Date.now() + 25_000
+while (learned === null && Date.now() < pollDeadline) {
+  if ((await scheduleAt()) === 'fired') learned = Date.now()
+  await page.waitForTimeout(250)
+}
+if (firstReading === 'never' && learned !== null && counts.schedule > readsAfterFirst) {
+  ok('the Schedule row learns a fire with no reload and no interaction',
+    `read "${firstReading}" on arrival, then "${firstReading === 'never' ? 'fired' : ''}" after ${Math.round((learned - (pollDeadline - 25_000)) / 100) / 10}s, on read ${counts.schedule} of the list (the page asked again ${counts.schedule - readsAfterFirst} time(s) unasked)`)
+} else {
+  bad('the Schedule row learns a fire with no reload and no interaction',
+    firstReading !== 'never'
+      ? `the row read ${JSON.stringify(firstReading)} on arrival, so the guard cannot see a change`
+      : learned === null
+        ? `25s after arriving, with the server's own field flipped at +${SCHEDULE_FIRES_MS}ms, the row still reads ${JSON.stringify(await scheduleAt())}`
+        : `the row changed but the page only read the list ${counts.schedule} time(s) in total, so it cannot be polling`)
+}
+
+if (noise.length > 0) { bad('the whole run rendered without a page error', noise.join('; ')); noise.length = 0 }
+else ok('the whole run rendered without a page error')
+
 await page.waitForTimeout(200)
 await ctx.close()
 await browser.close()
