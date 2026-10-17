@@ -25,6 +25,15 @@ SH="$HERE/iahp-server.sh"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
+# THE DAEMON RANGE IS DECLARED IN THE FIXTURE REPO, not hardcoded in the server. Four ports
+# wide with BOTH ENDS reserved, and that shape is the whole reason: a range whose first and
+# last ports are reserved cannot be satisfied by an allocator that ignores reservedPorts —
+# it hands out the low end immediately and the assertions below go red. Four wide is also
+# what makes the forget section decidable: releasing one port is OBSERVABLE as the next
+# daemon claiming exactly that one, rather than inferred from an empty record.
+LO=$(( PORT + 400 ))
+HI=$(( PORT + 403 ))
+RESERVED="$LO $HI"
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
 ROOT="$(fixture_mktemp server-daemons test-server-daemons)" || exit $?
@@ -51,7 +60,16 @@ ok()  { PASSED=$((PASSED+1)); printf '  ok    %s\n' "$1"; }
 bad() { FAILED=$((FAILED+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
 
 api() { curl -s -H 'X-Iahp-Source: harness' "$@"; }
-jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }
+# Prints the field, or a marker when the answer has no such field — so a route that 404s
+# fails as a readable mismatch instead of a traceback. Still loud: the assertion below
+# compares it against a value and prints both.
+jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)" 2>/dev/null || printf '<no such field>\n'; }
+# A daemon key is "<dir>::<id>", so it needs encoding before it is a path segment. Named
+# once because the same 120-character encode was pasted into four call sites.
+q() { printf '%s' "$1" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=""))'; }
+daemon() { api -X POST "$BASE/daemons/$(q "$1")/$2"; }
+daemon_pid() { api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['pid'] for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$1'][0])"; }
+daemon_port() { api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['port'] for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$1'][0])"; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -91,7 +109,8 @@ echo '{"daemons": [{"id": "no-command"}]}' > "$FIXROOT/broken-daemon/daemon.json
 
 cat > "$FIXROOT/.agents.json" <<JSON
 { "server": { "port": $PORT, "staleAfterSeconds": 3600 },
-  "landing": { "branch": "main", "durable": ["main"] } }
+  "landing": { "branch": "main", "durable": ["main"] },
+  "harness": { "agentPortRange": [$LO, $HI], "reservedPorts": [$LO, $HI] } }
 JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
@@ -111,6 +130,11 @@ assert "a registered daemon starts stopped" "stopped" \
   "$(printf '%s' "$LIST" | "$PY" -c "import json,sys; print([d['state'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='alpha-daemon'][0])")"
 assert "registration allocates no port" "None" \
   "$(printf '%s' "$LIST" | "$PY" -c "import json,sys; print([d['port'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='alpha-daemon'][0])")"
+# The page prints this range, so it is a CLAIM about where a daemon may bind, read off the
+# repo that declared it. It used to be the server's own constant echoed back, which is why
+# an agent could read .agents.json and still not know.
+assert "the reported range is the range the repo declared" "[$LO, $HI]" \
+  "$(printf '%s' "$LIST" | jget "['port_range']")"
 
 ALPHA_KEY="$(printf '%s' "$LIST" | "$PY" -c "import json,sys; print([d['key'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='alpha-daemon'][0])")"
 BETA_KEY="$(printf '%s' "$LIST" | "$PY" -c "import json,sys; print([d['key'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='beta-daemon'][0])")"
@@ -120,7 +144,7 @@ RUNNING_BEFORE="$(pgrep -f "alpha-daemon" | wc -l | tr -d ' ')"
 assert "no process exists before any start" 0 "$RUNNING_BEFORE"
 
 printf '== start runs the argv in the cwd, on an allocated port ==\n'
-START="$(api -X POST "$BASE/daemons/$(printf '%s' "$ALPHA_KEY" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=""))')/start")"
+START="$(daemon "$ALPHA_KEY" start)"
 ALPHA_PID="$(printf '%s' "$START" | jget "['pid']")"
 ALPHA_PORT="$(printf '%s' "$START" | jget "['port']")"
 SPAWNED+=("$ALPHA_PID")
@@ -134,8 +158,14 @@ case "$PS_ARGS" in
   *"--port $ALPHA_PORT"*) ok "the allocated port reached the argv: $ALPHA_PORT" ;;
   *) bad "the allocated port reached the argv" "argv is: $PS_ARGS" ;;
 esac
-if [[ "$ALPHA_PORT" -ge 4300 && "$ALPHA_PORT" -le 4399 ]]; then ok "the port is inside 4300-4399"
-else bad "the port is inside 4300-4399" "got $ALPHA_PORT"; fi
+if [[ "$ALPHA_PORT" -ge "$LO" && "$ALPHA_PORT" -le "$HI" ]]; then ok "the port is inside the declared range $LO-$HI"
+else bad "the port is inside the declared range $LO-$HI" "got $ALPHA_PORT"; fi
+case " $RESERVED " in
+  *" $ALPHA_PORT "*)
+    bad "the port is never one of harness.reservedPorts" "it handed out reserved $ALPHA_PORT" ;;
+  *)
+    ok "the port is never one of harness.reservedPorts ($RESERVED)" ;;
+esac
 if [[ "$ALPHA_PORT" != "$PORT" ]]; then ok "the server never allocated its own port"
 else bad "the server never allocated its own port" "it handed out $PORT"; fi
 
@@ -149,11 +179,11 @@ AFTER_KILL_PORT="$(api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['po
 assert "and it keeps its port assignment" "$ALPHA_PORT" "$AFTER_KILL_PORT"
 
 printf '== stop leaves the recipe and ends the process ==\n'
-api -X POST "$BASE/daemons/$(printf '%s' "$ALPHA_KEY" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=""))')/start" >/dev/null
+daemon "$ALPHA_KEY" start >/dev/null
 sleep 0.6
-ALPHA_PID2="$(api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['pid'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='alpha-daemon'][0])")"
+ALPHA_PID2="$(daemon_pid "$ALPHA_KEY")"
 SPAWNED+=("$ALPHA_PID2")
-api -X POST "$BASE/daemons/$(printf '%s' "$ALPHA_KEY" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=""))')/stop" >/dev/null
+daemon "$ALPHA_KEY" stop >/dev/null
 sleep 0.4
 if kill -0 "$ALPHA_PID2" 2>/dev/null; then bad "stop ended the process" "pid $ALPHA_PID2 is still alive"
 else ok "stop ended the process"; fi
@@ -163,10 +193,10 @@ assert "and it is listed again as stopped" "stopped" \
   "$(api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['state'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='alpha-daemon'][0])")"
 
 printf '== a parent restart brings back only what was started ==\n'
-api -X POST "$BASE/daemons/$(printf '%s' "$ALPHA_KEY" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=""))')/start" >/dev/null
+daemon "$ALPHA_KEY" start >/dev/null
 sleep 0.6
-PRE_RESTART_PORT="$(api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['port'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='alpha-daemon'][0])")"
-PRE_PID="$(api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['pid'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='alpha-daemon'][0])")"
+PRE_RESTART_PORT="$(daemon_port "$ALPHA_KEY")"
+PRE_PID="$(daemon_pid "$ALPHA_KEY")"
 SPAWNED+=("$PRE_PID")
 
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1
@@ -189,6 +219,134 @@ assert "the never-started sibling is still stopped" "stopped" \
   "$(printf '%s' "$POST" | "$PY" -c "import json,sys; print([d['state'] for d in json.load(sys.stdin)['daemons'] if d.get('id')=='beta-daemon'][0])")"
 BETA_RUNNING="$(pgrep -f "beta-daemon" | wc -l | tr -d ' ')"
 assert "and no process exists for it" 0 "$BETA_RUNNING"
+
+# THE WATCHER MUST SEE WHAT THE ROUTES SEE. `/daemons` has always re-resolved `managed` per
+# request; the watcher used to hold the snapshot main() resolved at startup. So a project
+# added to `managed` while the server runs LISTS immediately and is never watched at all —
+# the server disagreeing with itself about which projects exist. The project is created
+# AFTER the restart above, so there is no reading of the run in which the watcher could
+# have snapshotted it.
+printf '== a project added after the server started is watched ==\n'
+LATE="$ROOT/late-project"
+mkdir -p "$LATE/watched"
+echo "one" > "$LATE/watched/file.txt"
+cat > "$LATE/daemon.json" <<JSON
+{
+  "daemons": [
+    {
+      "id": "late-daemon",
+      "command": ["$PY", "-c", "import os,sys,time; sys.stderr.write(os.getcwd()); time.sleep(600)", "--port", "{port}"],
+      "cwd": ".",
+      "watch": ["watched"]
+    }
+  ]
+}
+JSON
+DIGEST="$(api "$BASE/config" | jget "['digest']")"
+api -X PATCH "$BASE/config" -d "{\"digest\": \"$DIGEST\", \"set\": {\"managed\": [\"$LATE\"]}}" >/dev/null
+sleep 0.4
+
+LATE_KEY="$LATE::late-daemon"
+assert "the new project lists immediately — the route re-resolves per request" "stopped" \
+  "$(api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['state'] for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$LATE_KEY'][0])")"
+
+LATE_PID="$(daemon "$LATE_KEY" start | jget "['pid']")"
+[[ "$LATE_PID" != "None" ]] && SPAWNED+=("$LATE_PID")
+LATE_PORT="$(daemon_port "$LATE_KEY")"
+case " $RESERVED " in
+  *" $LATE_PORT "*) bad "its port is inside the declared range and not reserved" "reserved $LATE_PORT" ;;
+  *) ok "its port ($LATE_PORT) is inside the declared range and not reserved" ;;
+esac
+# Longer than one watcher tick, so the poller has certainly taken a baseline fingerprint.
+# Without a baseline it records the post-touch state and compares it to itself.
+sleep 2.0
+echo "two" > "$LATE/watched/file.txt"
+LATE_PID2="None"
+for _ in $(seq 1 60); do
+  LATE_PID2="$(daemon_pid "$LATE_KEY")"
+  [[ "$LATE_PID2" != "None" && "$LATE_PID2" != "$LATE_PID" ]] && break
+  sleep 0.25
+done
+[[ "$LATE_PID2" != "None" && "$LATE_PID2" != "$LATE_PID" ]] && SPAWNED+=("$LATE_PID2")
+if [[ "$LATE_PID2" != "None" && "$LATE_PID2" != "$LATE_PID" ]]; then
+  ok "a change to its watched path restarted it: $LATE_PID -> $LATE_PID2"
+else bad "a change to its watched path restarted it" "pid is still $LATE_PID" ; fi
+assert "on the same port" "$LATE_PORT" "$(daemon_port "$LATE_KEY")"
+daemon "$LATE_KEY" stop >/dev/null
+
+# THE PORT HAS TO COME BACK. `start()` treats every recorded port as taken, so a record
+# that outlives its project reserves its port against every future daemon for ever — and
+# there was no route that could release one. The project goes first, taken out of
+# `managed`, which is what an operator does to unregister one. That frees its port for the
+# section below, and it is the second reason the declared range is four wide rather than
+# generous: every port in it is spoken for, so each allocation is decided rather than
+# merely plausible.
+DIGEST="$(api "$BASE/config" | jget "['digest']")"
+api -X PATCH "$BASE/config" -d "{\"digest\": \"$DIGEST\", \"set\": {\"managed\": []}}" >/dev/null
+assert "unregistering the project takes it off the list" 0 \
+  "$(api "$BASE/daemons" | "$PY" -c "import json,sys; print(sum(1 for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$LATE_KEY'))")"
+LATE_FORGOT="$(daemon "$LATE_KEY" forget)"
+assert "and forget releases the port the removed project was holding" "$LATE_PORT" \
+  "$(printf '%s' "$LATE_FORGOT" | jget "['port']")"
+
+printf '== forget releases the port a removed daemon was holding ==\n'
+BETA_PID="$(daemon "$BETA_KEY" start | jget "['pid']")"
+[[ "$BETA_PID" != "None" ]] && SPAWNED+=("$BETA_PID")
+BETA_PORT="$(daemon_port "$BETA_KEY")"
+assert "beta claims the port the removed project released" "$LATE_PORT" "$BETA_PORT"
+BETA_LOG="$FIXROOT/.git/iahp-server/daemon-logs/$(printf '%s' "$BETA_KEY" | "$PY" -c 'import sys,re; print(re.sub(r"[^A-Za-z0-9._-]", "_", sys.stdin.read().strip()))').log"
+if [[ -f "$BETA_LOG" ]]; then ok "and its log exists while the daemon does"
+else bad "and its log exists while the daemon does" "$BETA_LOG is missing"; fi
+
+# Still registered: a forget that dropped it would free a port the next daemon takes while
+# this one still lists as stopped.
+FORGET="$(daemon "$BETA_KEY" forget)"
+case "$FORGET" in
+  *"still registered"*) ok "forget refuses a daemon that is still registered" ;;
+  *) bad "forget refuses a daemon that is still registered" "it answered $FORGET" ;;
+esac
+
+# Unregistered but STILL RUNNING — the project was deleted while its process lived, which
+# is the sequence that used to strand a process: forget refused it and stop could not find
+# it. The refusal has to name the pid, and the stop after it has to work.
+rm -f "$FIXROOT/beta-daemon/daemon.json"
+FORGET="$(daemon "$BETA_KEY" forget)"
+case "$FORGET" in
+  *"still running on pid $BETA_PID"*) ok "forget refuses an unregistered daemon that is still running, and names the pid" ;;
+  *) bad "forget refuses an unregistered daemon that is still running" "it answered $FORGET" ;;
+esac
+if kill -0 "$BETA_PID" 2>/dev/null; then ok "and the refusal left the process alone"
+else bad "and the refusal left the process alone" "pid $BETA_PID is gone"; fi
+daemon "$BETA_KEY" stop >/dev/null
+if kill -0 "$BETA_PID" 2>/dev/null; then bad "stop ends an unregistered daemon, from its record alone" "pid $BETA_PID is still alive"
+else ok "stop ends an unregistered daemon, from its record alone"; fi
+
+FORGET="$(daemon "$BETA_KEY" forget)"
+assert "forget removes the record" "True" "$(printf '%s' "$FORGET" | jget "['forgotten']")"
+assert "and releases the port it held" "$BETA_PORT" "$(printf '%s' "$FORGET" | jget "['port']")"
+if [[ ! -f "$BETA_LOG" ]]; then ok "and removes the log"
+else bad "and removes the log" "$BETA_LOG is still there"; fi
+STATE_PORTS="$(jget "['daemons']" < "$FIXROOT/.git/iahp-server/daemons.json" 2>/dev/null || echo '[]')"
+case "$STATE_PORTS" in
+  *"$BETA_KEY"*) bad "the record is gone from daemons.json, not just from the answer" "still listed" ;;
+  *) ok "the record is gone from daemons.json, not just from the answer" ;;
+esac
+assert "forgetting twice is the idempotent answer, not an error" "False" \
+  "$(daemon "$BETA_KEY" forget | jget "['forgotten']")"
+
+# THE OBSERVABLE PROOF THAT THE PORT CAME BACK. Four ports wide, both ends reserved,
+# alpha holding one: gamma can only land on the one beta was released.
+mkdir -p "$FIXROOT/gamma-daemon"
+printf -- '---\nname: gamma\n---\n' > "$FIXROOT/gamma-daemon/SKILL.md"
+cat > "$FIXROOT/gamma-daemon/daemon.json" <<JSON
+{ "daemons": [ { "id": "gamma-daemon",
+                 "command": ["$PY", "-c", "import time; time.sleep(600)", "--port", "{port}"] } ] }
+JSON
+GAMMA_PID="$(daemon "$FIXROOT/gamma-daemon::gamma-daemon" start | jget "['pid']")"
+[[ "$GAMMA_PID" != "None" ]] && SPAWNED+=("$GAMMA_PID")
+assert "a daemon registered afterwards gets the released port, not a fresh one" "$BETA_PORT" \
+  "$(daemon_port "$FIXROOT/gamma-daemon::gamma-daemon")"
+daemon "$FIXROOT/gamma-daemon::gamma-daemon" stop >/dev/null
 
 printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
 [[ "$FAILED" == 0 ]] || exit 1
