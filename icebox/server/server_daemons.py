@@ -19,10 +19,18 @@ process table: a daemon the operator started and that then crashed looks exactly
 nobody ever started, and the difference decides whether a parent restart brings it back.
 So intent is recorded, and liveness never is.
 
-PORTS. The lowest free port in 4300–4399, on 127.0.0.1 only, never this server's own. The
-assignment is remembered against `source path + id` so a restart keeps it — and a port is
-allocated at FIRST START rather than at registration, because a recipe nobody has run has
-no claim on one.
+PORTS. The lowest free port inside the range the REPO DECLARES — `harness.agentPortRange`
+in its own `.agents.json`, with `harness.reservedPorts` held off — on 127.0.0.1 only, never
+this server's own. The assignment is remembered against `source path + id` so a restart
+keeps it — and a port is allocated at FIRST START rather than at registration, because a
+recipe nobody has run has no claim on one.
+
+The range was `range(4300, 4400)` here once, and that was the defect: an agent reading only
+`.agents.json` could not know which ports a registered daemon might bind, because the
+declared range and the real one disagreed and only one of them was in the file agents read.
+So it is read, not declared here — and a repo that declares none gets a refusal, never a
+fallback, for the reason `_shared/harness-rung.sh` gives at its own default: a guessed port
+range is how something binds a port somebody else declared theirs.
 """
 
 import json
@@ -32,9 +40,8 @@ import socket
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
-PORT_RANGE = range(4300, 4400)
 STATE_BASENAME = "daemons.json"
 RECIPE_BASENAME = "daemon.json"
 LOG_DIRNAME = "daemon-logs"
@@ -210,14 +217,22 @@ def _reap_exit_code(key: str, pid: Optional[int]) -> Optional[int]:
     return child.poll()
 
 
-def _free_port(taken: set, own_port: Optional[int]) -> int:
-    """The lowest port in the range that is free NOW and not already assigned.
+def _free_port(taken: set, own_port: Optional[int], low: int, high: int,
+               reserved: frozenset) -> int:
+    """The lowest port in the DECLARED range that is free NOW, not already assigned, and
+    not reserved.
 
     Bound-and-closed rather than merely absent from the record: another program may hold a
     port this server never assigned, and allocating it would hand the daemon a failure at
-    start that reads as the daemon's fault."""
-    for port in PORT_RANGE:
-        if port in taken or port == own_port:
+    start that reads as the daemon's fault.
+
+    `reserved` is `harness.reservedPorts`, and it is a SEPARATE check from `own_port` rather
+    than a redundant one. `own_port` covers the single case this repo happens to have — its
+    own server — and a reserved port that is not this server's port is exactly the one an
+    allocator knowing only its own would hand to something that was told to stay off it.
+    """
+    for port in range(low, high + 1):
+        if port in taken or port == own_port or port in reserved:
             continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -226,7 +241,99 @@ def _free_port(taken: set, own_port: Optional[int]) -> int:
             except OSError:
                 continue
         return port
-    raise DaemonError(f"no free port in {PORT_RANGE.start}-{PORT_RANGE.stop - 1}")
+    raise DaemonError(
+        f"no free port in the declared range {low}-{high}"
+        + (f" ({len(reserved)} of them reserved)" if reserved else ""))
+
+
+# -- the declared range ------------------------------------------------------
+#
+# Read from the repo's own `.agents.json`, which is where `_shared/harness-rung.sh` reads
+# it from and where every other harness in this repo gets its ports. `.agents.local.json`
+# is deliberately NOT consulted: `harness` is a declared, hand-written block of
+# `.agents.json`, and a second file holding a second opinion about which ports an agent may
+# bind is precisely the disagreement this section exists to remove.
+
+_RANGE_CACHE: Dict[str, tuple] = {}
+_RANGE_CACHE_MAX = 8
+
+
+def _harness_block(repo_root: str) -> Dict:
+    """The `harness` block, or {} for a repo that has none. An unparseable file reads as
+    absent and never fatal — nothing in this module writes it."""
+    try:
+        with open(os.path.join(repo_root, ".agents.json")) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    block = data.get("harness") if isinstance(data, dict) else None
+    return block if isinstance(block, dict) else {}
+
+
+def _valid_range(raw) -> Optional[Tuple[int, int]]:
+    """A declared range, or None when it is not one. `low == high` is a legal one-port
+    range and is honoured: a fixture declaring exactly the ports it wants is the sharpest
+    statement of intent available, and quietly widening it would undo that."""
+    if (not isinstance(raw, list) or len(raw) != 2
+            or not all(isinstance(v, int) and not isinstance(v, bool) for v in raw)):
+        return None
+    low, high = raw
+    if not (1 <= low <= high <= 65535):
+        return None
+    return (low, high)
+
+
+def declared_ports(repo_root: str) -> Optional[Tuple[Tuple[int, int], frozenset]]:
+    """`((low, high), reserved)` from `harness`, or None when the repo declares no usable
+    range. None rather than a raise, because a caller DISPLAYING the range (`GET /daemons`)
+    has to answer either way; `port_plan()` is the one that refuses.
+
+    Cached on the file's (mtime_ns, size), exactly as server_config.ConfigStore.resolve()
+    caches and for the same reason: two stats are the price of noticing a hand edit, a
+    re-parse is the price of having one. The server already re-resolves its whole `server`
+    block on every request, so this adds no new discipline — it is that cache applied to a
+    different top-level key, because ConfigStore merges `server` and nothing else."""
+    path = os.path.join(repo_root, ".agents.json")
+    try:
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    cached = _RANGE_CACHE.get(repo_root)
+    if cached is not None and cached[0] == key:
+        return cached[1]
+
+    harness = _harness_block(repo_root)
+    span = _valid_range(harness.get("agentPortRange"))
+    plan = None
+    if span is not None:
+        declared = harness.get("reservedPorts")
+        reserved = frozenset(
+            p for p in declared
+            if isinstance(p, int) and not isinstance(p, bool) and 1 <= p <= 65535
+        ) if isinstance(declared, list) else frozenset()
+        plan = (span, reserved)
+
+    if len(_RANGE_CACHE) >= _RANGE_CACHE_MAX:
+        _RANGE_CACHE.clear()
+    _RANGE_CACHE[repo_root] = (key, plan)
+    return plan
+
+
+def port_plan(repo_root: str) -> Tuple[Tuple[int, int], frozenset]:
+    """`declared_ports`, or a refusal naming the key that is missing.
+
+    NO FALLBACK RANGE. That was the whole defect: a hardcoded 4300–4399 meant the range an
+    agent could read and the range a daemon actually got were two different facts, and only
+    the first was written down anywhere. With nothing declared there is no honest port to
+    hand out, so the sentence names which file and which key instead."""
+    plan = declared_ports(repo_root)
+    if plan is None:
+        raise DaemonError(
+            f"no port range is declared for daemons: {repo_root}/.agents.json has no usable "
+            f"`harness.agentPortRange` (a two-element [low, high] list). The server will not "
+            f"guess one — declare it, the way _shared/harness-rung.sh reads it.")
+    return plan
 
 
 # -- the view ----------------------------------------------------------------
@@ -306,7 +413,8 @@ def start(runtime_dir, repo_root: str, key: str, managed_projects=None,
     port = record.get("port")
     if port is None:
         taken = {r.get("port") for r in data["daemons"].values() if r.get("port")}
-        port = _free_port(taken, own_port)
+        (low, high), reserved = port_plan(repo_root)
+        port = _free_port(taken, own_port, low, high, reserved)
 
     cwd = str((Path(recipe["dir"]) / recipe["cwd"]).resolve())
     if not Path(cwd).is_dir():
@@ -352,10 +460,26 @@ def start(runtime_dir, repo_root: str, key: str, managed_projects=None,
 
 def stop(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict:
     """SIGTERM the daemon's session and leave the recipe. The port assignment stays too —
-    it belongs to this daemon, and a later start reuses it."""
-    recipe = _recipe_for(runtime_dir, repo_root, managed_projects, key)
+    it belongs to this daemon, and a later start reuses it.
+
+    AN UNREGISTERED DAEMON THAT IS STILL RUNNING IS STOPPABLE, from the record alone. It
+    raised `no registered daemon with key` before, which left exactly the case `forget()`
+    refuses — the project was deleted while its process ran — with no way to end that
+    process short of killing the pid by hand from outside. The recipe is only ever used
+    here for the sentence; the pid, the session and the port all come from the record, so
+    falling back to the record when the recipe has gone is the same operation with one name
+    missing rather than a new one. A key with neither a recipe nor a recorded pid still
+    raises, because there is nothing to act on and silence would read as a stop.
+    """
     data = _read_state(runtime_dir)
     record = data["daemons"].get(key, {})
+    try:
+        recipe = _recipe_for(runtime_dir, repo_root, managed_projects, key)
+        name = recipe["id"]
+    except DaemonError:
+        if record.get("pid") is None:
+            raise
+        name = key
     pid = record.get("pid")
     stopped = False
     if _pid_alive(pid):
@@ -387,7 +511,70 @@ def stop(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict:
     }
     _write_state(runtime_dir, data)
     return {"stopped": stopped, "port": record.get("port"),
-            "reason": f"{recipe['id']} stopped" if stopped else f"{recipe['id']} was not running"}
+            "reason": f"{name} stopped" if stopped else f"{name} was not running"}
+
+
+def forget(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict:
+    """Release everything the server remembers about a daemon that is GONE: its record, the
+    port it held, and its log. This is the route a removed project needed and did not have —
+    without it a record outlived the project, and because `start()` treats every recorded
+    port as taken, that port stayed reserved against every future daemon for ever.
+
+    TWO REFUSALS, because the alternative to each is worse than the leak this fixes:
+
+      - the recipe is still registered. Dropping the record of a daemon that still exists
+        frees its port to the next daemon while it still lists as `stopped` — the two rows
+        then disagree about one port, which is the exact confusion a forget is meant to
+        end. Unregister it first: remove the `daemon.json`, or take the project out of
+        `server.managed`.
+      - the process is still alive. The record is the only handle this server has on a pid
+        it started, and deleting it orphans a process nothing here can stop again. Stop it
+        first; `stop` clears the intent and the pid, and then this succeeds.
+
+    Neither is a confirmation step — both are facts about the world, asked rather than
+    assumed. Forgetting something already forgotten is not an error: it is the idempotent
+    answer, and it is how a caller learns the port is free.
+    """
+    registered = {r.get("key") for r in discover(repo_root, managed_projects)
+                  if "invalid" not in r}
+    if key in registered:
+        raise DaemonError(
+            f"{key} is still registered — remove its daemon.json (or take the project out "
+            f"of server.managed) before forgetting it, or a future daemon will be handed "
+            f"the port this one is holding")
+
+    data = _read_state(runtime_dir)
+    record = data["daemons"].get(key)
+    if record is None:
+        return {"forgotten": False, "key": key, "reason": f"no record for {key}"}
+    if _pid_alive(record.get("pid")):
+        raise DaemonError(
+            f"{key} is still running on pid {record['pid']} — stop it before forgetting it, "
+            f"or the process is left with no handle this server can reach it by")
+
+    del data["daemons"][key]
+    _write_state(runtime_dir, data)
+
+    # The log goes with the record, and it is a real deletion rather than a truncation: a
+    # key freed and then re-registered would otherwise inherit the previous daemon's
+    # output, and one file interleaving two daemons is a log nobody can read. Reported
+    # rather than raised, because the port is already released and a stale log is not a
+    # failed transaction.
+    log = log_path(runtime_dir, key)
+    removed = False
+    log_error = None
+    try:
+        log.unlink()
+        removed = True
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        log_error = f"{log}: {exc}"
+    out = {"forgotten": True, "key": key, "port": record.get("port"),
+           "log_removed": removed}
+    if log_error:
+        out["log_error"] = log_error
+    return out
 
 
 def restore(runtime_dir, repo_root: str, managed_projects=None, own_port=None) -> List[Dict]:

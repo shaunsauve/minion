@@ -433,7 +433,7 @@ def release_singleton_lock(lock_dir: Path):
 
 # ---------------------------------------------------------------------------
 
-def _watch_daemons(runtime_dir, repo_root, resolved, own_port, interval=1.0, debounce=0.75):
+def _watch_daemons(runtime_dir, repo_root, config, own_port, interval=1.0, debounce=0.75):
     """Poll the mtimes of each RUNNING daemon's watch paths and restart it when they move.
 
     A crash does NOT restart. The row stays `exited` with its code and Restart is the
@@ -443,11 +443,29 @@ def _watch_daemons(runtime_dir, repo_root, resolved, own_port, interval=1.0, deb
     The debounce exists because an editor writes a file in several syscalls; without it a
     single save restarts the daemon two or three times. The detail records WHICH path
     changed, because "something changed" is a restart the operator cannot account for.
+
+    `config` IS THE STORE, not a resolved snapshot, and `managed` is re-resolved on every
+    tick. It was the snapshot: `main()` resolved once at startup and handed that one object
+    in, so `/daemons` — which re-resolves per request and has always seen a newly added
+    project immediately — and this poller disagreed about which projects exist, and a daemon
+    registered after the server started was never watched at all. Two halves of one server
+    holding two answers to the same question is the defect; the fix is the store, not a
+    longer interval.
+
+    WHAT IT COSTS: `ConfigStore.resolve()` re-stats both config files and returns its cache
+    when neither moved, so the steady-state price is two `stat` calls per tick and a
+    re-parse only on a real edit. That is noise beside what a tick already does — a glob of
+    every skill directory, a read of every recipe file, and a stat of every file under every
+    watch path. Reading `managed` from anywhere else (a snapshot, a poll interval widened to
+    amortise it) would buy nothing and reintroduce the disagreement.
     """
-    managed = resolved.config.get("managed") or []
     prints = {}
     while True:
         time.sleep(interval)
+        try:
+            managed = config.resolve().config.get("managed") or []
+        except Exception:  # noqa: BLE001 - the watcher never takes the server down
+            continue
         try:
             rows = server_daemons.view(runtime_dir, repo_root, managed, own_port)
         except Exception:  # noqa: BLE001 - the watcher never takes the server down
@@ -496,10 +514,13 @@ def _run_schedules(runtime_dir, managed_roots, interval=None):
     this file owns what the process runs, and a module that started its own thread on
     import would start it in every test that imported it.
 
-    `managed_roots` is snapshotted at startup exactly as it is for `_watch_daemons`, and for
-    the same reason: this is startup configuration, and a config reload re-reads it on the
-    routes that serve it. A schedule in a root added later is picked up on the next restart,
-    which is stated rather than hidden.
+    `managed_roots` is snapshotted at startup, and NO LONGER for the same reason
+    `_watch_daemons` did: a project added to `managed` while the server runs is now
+    watched, and a schedule in that project still is not picked up until the server
+    restarts. The two halves disagree again — exactly the defect this call's sibling
+    comment used to wave at — and it is not fixed here because the fix belongs in
+    `_shared/server_schedule.py`: `run_forever` takes a list, so re-resolving means
+    giving it a reader. Stated rather than hidden, which is what the old comment did.
     """
     kwargs = {} if interval is None else {"interval": interval}
     threading.Thread(target=server_schedule.run_forever,
@@ -539,7 +560,7 @@ def main():
         print(f"iahp-server: restore failed, daemons stay stopped: {exc!r}", flush=True)
 
     watcher = threading.Thread(
-        target=_watch_daemons, args=(runtime_dir, repo_root, resolved, port),
+        target=_watch_daemons, args=(runtime_dir, repo_root, ctx.config, port),
         daemon=True, name="daemon-watch")
     watcher.start()
 

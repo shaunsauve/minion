@@ -9,6 +9,20 @@ asked, never stored. This module shapes HTTP bodies and lets DaemonError become 
 two are not the same thing: a restart keeps the port and the operator's intent, and a stop
 clears the intent so a parent restart leaves the daemon alone. A client composing them
 would clear an intent it meant to keep.
+
+`forget` is the fourth verb and the only one that releases a PORT. It is not a fifth spelling
+of stop: `stop` is about a process and keeps the assignment, while `forget` is about a
+project that has gone away and gives the assignment back. POST rather than DELETE, because
+DELETE on this collection is already `POST /projects/<key>/forget`'s undo verb for a
+different resource and two meanings on one method is worse than a fourth noun; and it is a
+route rather than an operator editing `daemons.json` by hand, because the two refusals it
+enforces (still registered, still running) are facts about the world that an operator holding
+the file cannot see.
+
+See also:
+  _shared/server_daemons.py - forget()/port_plan()/declared_ports(), and every decision
+                               these handlers shape into HTTP bodies.
+  _shared/server_routes/projects.py - the repo-level forget this one mirrors.
 """
 
 from server_config import ApiError
@@ -33,8 +47,13 @@ def _own_port(req):
 def list_daemons(req):
     rows = server_daemons.view(req.runtime_dir, req.server_repo_root,
                                _managed(req), _own_port(req))
-    return 200, {"daemons": rows, "port_range": [server_daemons.PORT_RANGE.start,
-                                                 server_daemons.PORT_RANGE.stop - 1]}
+    # The range the page prints is the range the server ALLOCATES FROM, read from the same
+    # declaration — `null` when the repo declares none, which is also when every start
+    # refuses. Reporting a range that is not the one in force would be the legibility gap
+    # this whole read-from-config change exists to close, in the other direction.
+    plan = server_daemons.declared_ports(req.server_repo_root)
+    return 200, {"daemons": rows,
+                 "port_range": [plan[0][0], plan[0][1]] if plan else None}
 
 
 def get_log(req, key):
@@ -73,10 +92,21 @@ def restart_daemon(req, key):
     return 200, _act(req, key, "restart")
 
 
+def forget_daemon(req, key):
+    """Deliberately NOT through `_act`, which treats an unknown verb as restart — a verb
+    that releases a port must never be reachable by a typo where a restart was meant."""
+    try:
+        return 200, server_daemons.forget(req.runtime_dir, req.server_repo_root, key,
+                                          _managed(req))
+    except server_daemons.DaemonError as exc:
+        raise ApiError("bad_request", str(exc)) from exc
+
+
 ROUTES = [
     ("GET", r"^/daemons$", list_daemons),
     ("GET", r"^/daemons/(?P<key>[^/]+)/log$", get_log),
     ("POST", r"^/daemons/(?P<key>[^/]+)/start$", start_daemon),
     ("POST", r"^/daemons/(?P<key>[^/]+)/stop$", stop_daemon),
     ("POST", r"^/daemons/(?P<key>[^/]+)/restart$", restart_daemon),
+    ("POST", r"^/daemons/(?P<key>[^/]+)/forget$", forget_daemon),
 ]
