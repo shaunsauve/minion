@@ -63,7 +63,6 @@ drive() {  # drive <label> [args...]
   out="$(node "$DRIVER" "$@" 2>&1)"; RUN_RC=$?
   printf '%s\n' "$out" | sed 's/^/    /'
   RUN_TALLY="$(printf '%s\n' "$out" | grep -oE '[0-9]+ passed, [0-9]+ failed' | tail -1)"
-  RUN_REFUSED="$(printf '%s\n' "$out" | grep -c 'refusing to report green')"
 }
 
 drive 'the shipped bundle'
