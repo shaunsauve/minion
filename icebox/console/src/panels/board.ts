@@ -128,7 +128,7 @@ export function renderBoardBody(state: ConsoleState, body: HTMLElement): void {
     row.append(el('span', 'ic-badge', c.priority))
     row.append(el('span', 'ic-id', c.id))
     // THE TITLE CELL, BUILT FIRST, because the collision rides inside it — see
-    // `collisionNote` for why it is a child of this span and not a seventh column.
+    // `collisionNote` for why it is a child of this span rather than a column of its own.
     const rest = el('span', 'ic-row-rest', title(c.text, c.id))
     const note = collisionNote(c)
     if (note !== '') rest.appendChild(el('span', 'ic-collision', note))
@@ -168,8 +168,9 @@ function title(text: string, id: string): string {
  *  `overflow-wrap: anywhere`, so the notice cannot be clipped and cannot widen the row.
  *
  *  BRANCHED ON `collides_with` BEING EMPTY, never on `id`. The parser already answered the
- *  question, `[]` means "not ambiguous" in both the unique case and the id-less one, and an `@` in
- *  the id is not a test — a qualified id can carry one too. */
+ *  question, `[]` means "not ambiguous" in both the unique case and the id-less one, and the
+ *  shape of `id` carries no answer at all: `_identify()`'s own comment says `cid` cannot make
+ *  the distinction "because both mint". */
 function collisionNote(c: Card): string {
   if (c.collides_with.length === 0) return ''
   return `the id ${c.raw_id} is not unique — also at ${c.collides_with.join(', ')}`

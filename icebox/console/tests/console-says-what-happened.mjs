@@ -160,20 +160,22 @@ const readAsset = (url) => {
 const PROJECT = (name) => ({ key: `/tmp/console-says/${name}/.git`, name, path: `/tmp/console-says/${name}`, reachable: true, origin: 'declared' })
 const PROJECTS = ['alpha', 'beta', 'gamma', 'delta'].map(PROJECT)
 
-// THE DUPLICATE, BUILT THE WAY `_shared/kb_board.py` `_identify()` builds one: the line
-// wrote `T001` twice, so each card's `id` became positional (`T001@TODO.md:12`) and each
-// one names the OTHER in `collides_with`. A card whose written id is unique and a line that
-// wrote none are both in the fleet, because `collides_with` is `[]` on both and a guard
-// that only ever held the colliding case could not tell "no notice" from "no data".
+// THE DUPLICATE, BUILT THE WAY `_shared/kb_board.py` `_identify()` builds one, INCLUDING THE
+// cids it mints. A card whose written id is unique is its raw id; a COLLIDING line mints
+// `<raw_id>@<basename>:<line + 1>`; an id-less line mints `<basename>:<line + 1>` and no `@`
+// at all. That last shape is why the row cannot branch on the id — `_identify()`'s own comment
+// says `cid` cannot make the distinction "because both mint". The unique card and the id-less
+// one are both in the fleet because `collides_with` is `[]` on both, and a guard that only ever
+// held the colliding case could not tell "no notice" from "no data".
 const card = (id, o = {}) => ({
   id, kind: 'task', lane: 'backlog', text: `${id} — a fixture card`, priority: 'P2',
   holder: null, since: null, path: 'docs/TODO.md', line: 1, raw_id: id, collides_with: [], ...o,
 })
 const CARDS = [
-  card('T001@TODO.md:12', { raw_id: 'T001', collides_with: ['T001@TODO.md:54'], line: 12 }),
-  card('T001@TODO.md:54', { raw_id: 'T001', collides_with: ['T001@TODO.md:12'], line: 54 }),
-  card('T-UNIQUE', { line: 90 }),
-  card('@TODO.md:140', { raw_id: '', line: 140, text: 'a line that wrote no id at all' }),
+  card('T001@TODO.md:12', { raw_id: 'T001', collides_with: ['T001@TODO.md:54'], line: 11 }),
+  card('T001@TODO.md:54', { raw_id: 'T001', collides_with: ['T001@TODO.md:12'], line: 53 }),
+  card('T-UNIQUE', { line: 89 }),
+  card('TODO.md:140', { raw_id: '', line: 139, text: 'a line that wrote no id at all' }),
 ]
 const DUP_A = 'T001@TODO.md:12'
 const DUP_B = 'T001@TODO.md:54'
@@ -297,9 +299,11 @@ if (dup.length === 2 && unnamed.length === 0) {
 }
 
 // A2 — A CARD THAT DOES NOT COLLIDE SHOWS NO NOTICE. Both senses of `collides_with === []`,
-// because they are the two the empty branch has to get right: a unique id and a line that
-// wrote none. A guard holding only the colliding case could not tell "no notice" from "no data".
-const quiet = rows.filter((r) => r.id === 'T-UNIQUE' || r.id === '@TODO.md:140')
+// because they are the two the empty branch has to get right, and they look nothing alike on
+// screen: a unique id mints itself, while an id-less line mints `TODO.md:140` — no `@` at all,
+// the same shape a non-colliding qualified id would have if one existed.
+const QUIET_IDS = ['T-UNIQUE', 'TODO.md:140']
+const quiet = rows.filter((r) => QUIET_IDS.includes(r.id))
 const wronglyMarked = quiet.filter((r) => r.note !== null)
 if (quiet.length === 2 && wronglyMarked.length === 0) {
   ok('a unique id and a line that wrote none both carry no notice',

@@ -220,9 +220,11 @@ export interface Card {
    *  copied from the parser that knows it, never re-derived here.
    *
    *  `[]` on a card whose written id is unique AND on a line that wrote none, so a panel branches
-   *  on EMPTINESS. Parsing `id` for a `@` would be a second answer to a question the parser has
-   *  already answered, and it would be wrong on exactly the case that matters: a legitimately
-   *  qualified id contains no `@`, while a positional one always does. */
+   *  on EMPTINESS. It cannot branch on `id`: `_shared/kb_board.py` `_identify()`'s own comment
+   *  says `cid` cannot make the distinction "because both mint" — a colliding line mints
+   *  `T001@TODO.md:12` and an id-less one mints `TODO.md:140` — so the shape of the id carries
+   *  no answer, and re-deriving one in TypeScript would be a second implementation of the rule
+   *  whose whole purpose is that one exists. */
   collides_with: string[]
   kind: string
   lane: string

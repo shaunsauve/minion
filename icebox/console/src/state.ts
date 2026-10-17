@@ -612,8 +612,8 @@ export class ConsoleState {
   async loadHomeWorktrees(): Promise<void> {
     const reachable = this.projects.filter((p) => p.reachable)
     // T-SWEEP-14, AND IT IS NOT THE TTL. The 30s lifetime in `STATUS_TTL_MS` was never the
-    // thing being measured: a reap sentence set by pressing `refresh` was nulled 262ms later
-    // and empty on screen 804ms later, against a 30,000ms TTL, while the page was still
+    // thing being measured: a reap sentence set by pressing `refresh` was nulled 322ms later
+    // and empty on screen 823ms later, against a 30,000ms TTL, while the page was still
     // walking Home's four projects. **The killer is a REQUEST START, not an expiry and not a
     // summary.** `api.call` runs `onRequestStart()` on every read outside a background window,
     // and the setter that answers it is `status = null` — so each project's own read emptied
