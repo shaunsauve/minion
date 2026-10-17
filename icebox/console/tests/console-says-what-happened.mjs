@@ -82,7 +82,7 @@ if (newestUnder(join(CONSOLE, 'src')) > newestDist) {
 const INDEX_HTML = readFileSync(join(CONSOLE, 'index.html'), 'utf8')
 let css = readFileSync(join(CONSOLE, 'public/console.css'), 'utf8')
 const boardJs = { text: readFileSync(join(DIST, 'panels/board.js'), 'utf8') }
-const stateJs = { text: readFileSync(join(DIST, 'state.js'), 'utf8') }
+const apiJs = { text: readFileSync(join(DIST, 'api.js'), 'utf8') }
 const shellJs = { text: readFileSync(join(DIST, 'ConsoleShell.js'), 'utf8') }
 
 /** Rewrite one exact anchor in a served asset, and REFUSE if it is not there.
@@ -105,9 +105,19 @@ if (MUTATE === 'no-collision') {
   rewrite(boardJs, 'if (c.collides_with.length === 0)', 'if (true)', 'the row\'s empty-collides_with test')
   rewrite(boardJs, 'if (card.collides_with.length > 0)', 'if (false)', 'the detail pane\'s collision notice')
 } else if (MUTATE === 'loop-loud') {
-  // T-SWEEP-14's defect, restored IN THE PRODUCT: Home's per-project reap loop taken back
-  // out of the quiet window, so each project's request start clears the status line again.
-  rewrite(stateJs, 'await asBackground(async () => {', 'await (async () => {', 'the quiet window around Home\'s per-project reap loop')
+  // T-SWEEP-14's defect, restored IN THE PRODUCT: `asBackground` stops MARKING what is
+  // inside it, so every read is the page's own request again and every request start
+  // empties the status line.
+  //
+  // IT IS THE WINDOW THAT IS MUTATED, NOT THE CALL SITE, and that is the point: the first
+  // version of this mutation unwrapped `asBackground(async () => {...})` into
+  // `(async () => {...})`, which is a function VALUE and never runs — so the loop sent no
+  // requests at all and the guard went red reporting "no loop to survive", which is a red
+  // run that proves something else entirely. The window is also the honest half to restore:
+  // `asBackground`'s own contract is that a read added inside it CANNOT regress the status
+  // line, because there is nothing to regress, and that claim is what this turns off.
+  rewrite(apiJs, 'backgroundDepth += 1;', 'backgroundDepth += 0;', 'asBackground\'s entry counter')
+  rewrite(apiJs, 'backgroundDepth -= 1;', 'backgroundDepth -= 0;', 'asBackground\'s exit counter')
 } else if (MUTATE === 'no-schedule-poll') {
   // T-SWEEP-15's defect, restored IN THE PRODUCT: the Schedule list stops riding the tick.
   rewrite(shellJs, 'await this.pollSchedule();', '/* poll removed */', 'the Schedule poll on the liveness tick')
@@ -128,7 +138,7 @@ const readAsset = (url) => {
   // The MUTATED copies are served from the variables, never from disk. Reading the files here
   // instead is how a mutation reports green on the unmutated page.
   if (url === '/app/panels/board.js') return boardJs.text
-  if (url === '/app/state.js') return stateJs.text
+  if (url === '/app/api.js') return apiJs.text
   if (url === '/app/ConsoleShell.js') return shellJs.text
   if (url === '/console/console.css') return css
   if (url.startsWith('/app/')) return readFileSync(join(DIST, url.slice(5)), 'utf8')
@@ -338,6 +348,51 @@ if (dupDetail.includes('T001') && dupDetail.includes(DUP_B) && !quietDetail.incl
 } else {
   bad('the detail pane names the collision, and an ordinary card names none',
     `the colliding card's detail ${dupDetail.includes(DUP_B) ? 'names the sibling' : 'does NOT name the sibling'}; the unique card's detail ${quietDetail.includes('not unique') ? 'carries a notice it should not' : 'carries none'}`)
+}
+
+// ================================================================================
+// T-SWEEP-14 — the status line holds the sentence while the page reads on its own account
+// ================================================================================
+// THE GESTURE IS AN OPERATOR'S. `refresh` on Worktrees is a request the person made, and
+// its answer is the sentence. Home's four per-project reap previews are requests the page
+// made on its own — and boot opens on Home (`DOMAINS[0]`), so that loop is already walking
+// its projects while the operator is reading. This navigates to Worktrees and presses
+// `refresh` inside that window, which is where the defect is visible at all.
+await page.click('[data-domain="worktrees"]')
+await page.waitForSelector('button:text-is("refresh")')
+await page.locator('button', { hasText: /^refresh$/ }).first().click()
+
+const reapAnsweredAt = async (n) => {
+  const deadline = Date.now() + 20_000
+  while (counts.reapDone < n && Date.now() < deadline) await page.waitForTimeout(60)
+  return counts.reapDone >= n
+}
+// A1 — THE SENTENCE ARRIVES, which is the half that already worked.
+const appeared = await page.waitForFunction(
+  () => (document.querySelector('.ic-status')?.textContent ?? '') !== '',
+  null, { timeout: 15_000 },
+).then(() => true, () => false)
+const said = await status()
+if (appeared) ok('the reap answer reaches the status line', JSON.stringify(said))
+else bad('the reap answer reaches the status line', `the line still reads ${JSON.stringify(await status())} 15s after the press`)
+
+// A2 — AND IT IS STILL THERE AFTER THE WHOLE PER-PROJECT LOOP HAS LANDED. The loop is
+// asserted to have HAPPENED first: a guard that watched a sentence survive nothing would
+// pass on a page that had stopped reading, which is the failure `board-row-columns.mjs`
+// records for a fixture that only ever built the easy card.
+const loopRan = await reapAnsweredAt(PROJECTS.length)
+// Then one reap interval and a bit more, so a wipe that lands on a LATER project's request
+// start — not the first — is still inside the window.
+await page.waitForTimeout(REAP_MS + 800)
+const afterLoop = await status()
+if (loopRan && afterLoop === said && said !== '') {
+  ok('the sentence survives every reap preview the page sent on its own account',
+    `${counts.reapDone} previews answered, the last ${Math.round(REAP_MS / 1000) + 1}s ago, and the line still reads the same sentence`)
+} else {
+  bad('the sentence survives every reap preview the page sent on its own account',
+    !loopRan
+      ? `only ${counts.reapDone} of ${PROJECTS.length} reap previews came back inside 20s (${counts.reap} sent), so there was no loop to survive`
+      : `the line read ${JSON.stringify(said)} and now reads ${JSON.stringify(afterLoop)} after ${counts.reapDone} previews`)
 }
 
 await page.waitForTimeout(200)
