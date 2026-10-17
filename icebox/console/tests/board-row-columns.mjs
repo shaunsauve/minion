@@ -221,14 +221,27 @@ const PROJECT = { key: '/tmp/sweep-fixture/repo', name: 'repo', path: '/tmp/swee
 // Measuring cards 1 and 2 measured neither. That is not a coincidence: they were written
 // first and the third card was added later, and the guard that sampled by POSITION never
 // saw it. The per-width verdict here is the MINIMUM over the whole fleet.
+//
+// `raw_id` AND `collides_with` ARE ON EVERY CARD, and they were MISSING here until T-SWEEP-13
+// put the collision on the row. `renderBoardBody` reads `c.collides_with.length`, this fleet
+// sent neither field, and the guard's own board therefore threw inside the render: every width
+// timed out at `waitForFunction` with the driver dead before printing a tally. A green suite's
+// fixture describing a card the server stopped sending is the same defect as a green suite
+// driving last build's code, and the guard caught it on the first run after the change.
 const CARDS = [
-  { id: 'T-EVIDENCE.2', lane: 'backlog', priority: 'P2', holder: 'reviewer', kind: 'part', path: 'docs/TODO.md', line: 4,
+  { id: 'T-EVIDENCE.2', raw_id: 'T-EVIDENCE.2', collides_with: [], lane: 'backlog', priority: 'P2', holder: 'reviewer', kind: 'part', path: 'docs/TODO.md', line: 4,
     text: '**T-EVIDENCE.2** — make a rung availability verified at point of use, never trusted from the file, because a harness that trusted it drove a page that never opened' },
-  { id: 'E20.10-a-long-epic-part-identifier-0007', lane: 'backlog', priority: 'P1', holder: '', kind: 'task', path: 'docs/TODO.md', line: 9,
+  { id: 'E20.10-a-long-epic-part-identifier-0007', raw_id: 'E20.10', collides_with: [], lane: 'backlog', priority: 'P1', holder: '', kind: 'task', path: 'docs/TODO.md', line: 9,
     text: '**E20.10** — a deliberately long identifier beside a short sentence' },
-  { id: 'E15.25-console-locked-layout-does-not-fit', lane: 'backlog', priority: 'P0', holder: 'sweeper', kind: 'part', path: 'docs/TODO.md', line: 17,
+  { id: 'E15.25-console-locked-layout-does-not-fit', raw_id: 'E15.25', collides_with: [], lane: 'backlog', priority: 'P0', holder: 'sweeper', kind: 'part', path: 'docs/TODO.md', line: 17,
     text: '**E15.25** — the locked console draws the nav as one column beside a detail pane that is fixed at 420, so the list is handed whatever is left over, and the board row is asked to lay seven columns out of it' },
-  { id: 'T-SWEEP-11', lane: 'backlog', priority: 'P1', holder: '', kind: 'task', path: 'docs/TODO.md', line: 22,
+  // AND THE FIFTH IS A COLLIDING CARD, because a duplicate id puts a sentence in the title cell
+  // and the row with the most in every column at once is the row this guard exists to grade.
+  // It carries a long id AND a long title AND a sibling id long enough to name, so its title
+  // cell is the fullest one the board can draw.
+  { id: 'T001@docs/TODO.md:12', raw_id: 'T001', collides_with: ['T001@docs/TODO.md:54'], lane: 'backlog', priority: 'P1', holder: 'sweeper', kind: 'task', path: 'docs/TODO.md', line: 31,
+    text: '**T001** — a written id that two lines of this file both carry, so the board mints a positional id for each of them and the operator has to be told which one this row is' },
+  { id: 'T-SWEEP-11', raw_id: 'T-SWEEP-11', collides_with: [], lane: 'backlog', priority: 'P1', holder: '', kind: 'task', path: 'docs/TODO.md', line: 22,
     text: '**T-SWEEP-11** — the board row collapses across a viewport band' },
 ]
 

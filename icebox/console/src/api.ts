@@ -207,6 +207,23 @@ export interface LivenessBody {
 
 export interface Card {
   id: string
+  /** WHAT THE LINE WROTE, which is not always what `id` is.
+   *
+   *  The two come apart on a duplicate id, and this is the field that says so: `_shared/kb_board.py`
+   *  `_identify()` mints a POSITIONAL `id` (`T001@TODO.md:12`) so two cards sharing a written
+   *  `T001` stay separately addressable, and a positional id reads as an ordinary qualified id to
+   *  anyone who has not read that function. `raw_id` is the namespace kb's claim store compares
+   *  in, and the write it guards — one naming the bare `T001` — is refused *because* two cards
+   *  carry it. `''` when the line wrote no id at all. */
+  raw_id: string
+  /** THE OTHER CARDS CARRYING THIS LINE'S `raw_id`, in the server's own order — the answer,
+   *  copied from the parser that knows it, never re-derived here.
+   *
+   *  `[]` on a card whose written id is unique AND on a line that wrote none, so a panel branches
+   *  on EMPTINESS. Parsing `id` for a `@` would be a second answer to a question the parser has
+   *  already answered, and it would be wrong on exactly the case that matters: a legitimately
+   *  qualified id contains no `@`, while a positional one always does. */
+  collides_with: string[]
   kind: string
   lane: string
   /** The whole source line, markdown and all. */
