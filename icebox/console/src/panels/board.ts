@@ -127,7 +127,12 @@ export function renderBoardBody(state: ConsoleState, body: HTMLElement): void {
     // page should fill in.
     row.append(el('span', 'ic-badge', c.priority))
     row.append(el('span', 'ic-id', c.id))
-    row.append(el('span', 'ic-row-rest', title(c.text, c.id)))
+    // THE TITLE CELL, BUILT FIRST, because the collision rides inside it — see
+    // `collisionNote` for why it is a child of this span rather than a column of its own.
+    const rest = el('span', 'ic-row-rest', title(c.text, c.id))
+    const note = collisionNote(c)
+    if (note !== '') rest.appendChild(el('span', 'ic-collision', note))
+    row.append(rest)
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'board', id: c.id })
       state.changed()
@@ -145,6 +150,30 @@ function title(text: string, id: string): string {
   if (t.endsWith('**')) t = t.slice(0, -2)
   if (t.startsWith(id)) t = t.slice(id.length).replace(/^\s*[—–-]\s*/, '')
   return t.trim()
+}
+
+/** THE DUPLICATE-ID NOTICE, or `''` when this line's id is unique. `[]` in, `[]` out.
+ *
+ *  A duplicate is not an error to hide. It is the reason a write naming the bare id is refused,
+ *  and an operator who cannot see it will read two ordinary rows, pick one, and act on the wrong
+ *  one — the collision is only ever resolved by the id, and the id is the thing that collides.
+ *
+ *  WHY IT SITS INSIDE THE TITLE CELL AND NOT BESIDE IT. The card is a hand-placed grid: seven
+ *  tracks for seven children, each naming its own column, because a template that ends while the
+ *  markup continues is the whole defect `console/tests/board-row-columns.mjs` exists to catch —
+ *  an eighth child lands in an implicit track of min-content width, which is how the title was
+ *  laid out 3px wide and wrapped one word per line. Adding a track instead would cost EVERY card
+ *  a `max-content` column and a gap to give a column only a duplicate row needs. So the notice is
+ *  a child of the title cell: no new grid item, and the cell already wraps with
+ *  `overflow-wrap: anywhere`, so the notice cannot be clipped and cannot widen the row.
+ *
+ *  BRANCHED ON `collides_with` BEING EMPTY, never on `id`. The parser already answered the
+ *  question, `[]` means "not ambiguous" in both the unique case and the id-less one, and the
+ *  shape of `id` carries no answer at all: `_identify()`'s own comment says `cid` cannot make
+ *  the distinction "because both mint". */
+function collisionNote(c: Card): string {
+  if (c.collides_with.length === 0) return ''
+  return `the id ${c.raw_id} is not unique — also at ${c.collides_with.join(', ')}`
 }
 
 function field(label: string, value: string): HTMLElement {
@@ -169,10 +198,23 @@ export function renderBoardDetail(state: ConsoleState, root: HTMLElement): void 
   const whole = el('p', 'ic-card-text', card.text)
   root.appendChild(whole)
   root.appendChild(field('file', `${card.path}:${card.line}`))
+  // WHAT THE LINE WROTE, beside the id it resolved to. The two are the same string on every
+  // ordinary card, and different on exactly the cards the notice below is about.
+  root.appendChild(field('written id', card.raw_id === '' ? '(the line wrote none)' : card.raw_id))
   root.appendChild(field(card.kind === 'part' ? 'priority' : 'rank', card.priority))
   root.appendChild(field('holder', card.holder ? `${card.holder} since ${card.since ?? ''}` : 'nobody'))
   root.appendChild(field('lane', card.lane))
   root.appendChild(field('kind', card.kind))
+
+  // THE SAME FACT AS THE ROW'S, IN FULL. The row carries it in one line beside the title; this
+  // panel is where the operator decides WHICH of the two cards to act on, and it is the only
+  // place a name can be copied without reading it off a squeezed cell. The page states the data
+  // the server sent and stops there — the sentence the server would refuse with belongs to the
+  // server, and writing it here would fork one rule across two owners.
+  if (card.collides_with.length > 0) {
+    root.appendChild(el('p', 'ic-inline-refusal',
+      `the line wrote ${card.raw_id}, and so did ${card.collides_with.join(', ')} — two cards carry that id`))
+  }
 
   const moves = el('div', 'ic-form')
   moves.setAttribute('data-form', 'move')

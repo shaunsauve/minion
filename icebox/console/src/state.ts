@@ -611,18 +611,38 @@ export class ConsoleState {
    *  domain's read silently depending on another domain having been opened first. */
   async loadHomeWorktrees(): Promise<void> {
     const reachable = this.projects.filter((p) => p.reachable)
-    for (const p of reachable) {
-      if (this.homeWorktrees[p.key] !== undefined) continue
-      const answer = await api.reapPreview(p.path)
-      if (answer.ok) {
-        this.homeWorktrees[p.key] = answer.value
-        this.changed()
+    // T-SWEEP-14, AND IT IS NOT THE TTL. The 30s lifetime in `STATUS_TTL_MS` was never the
+    // thing being measured: a reap sentence set by pressing `refresh` was nulled 322ms later
+    // and empty on screen 823ms later, against a 30,000ms TTL, while the page was still
+    // walking Home's four projects. **The killer is a REQUEST START, not an expiry and not a
+    // summary.** `api.call` runs `onRequestStart()` on every read outside a background window,
+    // and the setter that answers it is `status = null` — so each project's own read emptied
+    // the line the operator was reading. Nothing in this loop ever reports to the line (the
+    // comment below says why), so it had no business clearing one.
+    //
+    // SO THE LOOP IS THE QUIET WINDOW, not each read inside it. `asBackground` marks
+    // everything sent within it, which is the only arrangement that stays correct when a read
+    // is added to this loop later: a fifth project would be quiet because it is inside the
+    // window, not because somebody remembered. Wrapping the individual calls instead would
+    // make the next one a new place to forget.
+    //
+    // WHAT THIS DOES NOT CHANGE: a refusal here is still not surfaced as the page's own status
+    // (see below), navigation still re-reads, and the operator's OWN next request still clears
+    // the line — which is § Shell's rule and is what the sentence is for.
+    await asBackground(async () => {
+      for (const p of reachable) {
+        if (this.homeWorktrees[p.key] !== undefined) continue
+        const answer = await api.reapPreview(p.path)
+        if (answer.ok) {
+          this.homeWorktrees[p.key] = answer.value
+          this.changed()
+        }
+        // A refusal here is not surfaced as the page's own status — Home reads many
+        // projects in one visit, and one failed preview must not overwrite the sentence a
+        // different card's read just set. The card shows "reading…" forever instead,
+        // which is honest: a read that never finished looks exactly like one not yet sent.
       }
-      // A refusal here is not surfaced as the page's own status — Home reads many
-      // projects in one visit, and one failed preview must not overwrite the sentence a
-      // different card's read just set. The card shows "reading…" forever instead,
-      // which is honest: a read that never finished looks exactly like one not yet sent.
-    }
+    })
   }
 
   async loadSessions(): Promise<void> {

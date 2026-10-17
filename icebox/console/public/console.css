@@ -878,6 +878,31 @@ body[data-width="narrow"] .ic-entry .ic-button { grid-area: remove; }
   overflow-wrap: anywhere;
 }
 
+/* THE DUPLICATE-ID NOTICE (T-SWEEP-13).
+ *
+ * A CHILD OF THE TITLE CELL, not a column of its own, and `board.ts` says why in the only terms
+ * that decide it: the card is a hand-placed seven-track grid, and a template that ends while the
+ * markup continues puts the next child in an implicit track of min-content width — which is how
+ * the title was laid out 3px wide and wrapped one word per line. A column would also cost every
+ * card a `max-content` track and a gap to serve a column only a duplicate row needs.
+ *
+ * `display: block` GIVES IT ITS OWN LINE. Three siblings can be named, the sentence runs longer
+ * than the cell is wide, and a notice that shares the title's last line is a notice the eye
+ * reads as part of the title. Its own line costs a card with a duplicate one line of height,
+ * which is the honest price of stopping the operator on a row they would otherwise act on.
+ *
+ * THE WORDS CARRY IT, NOT THE COLOUR. `var(--status-refused)` is the same red a refusal uses, so
+ * a greyscale reader, a projector and a colour-blind reader are all served by the sentence —
+ * § Tokens is unconditional that colour is never the only signal, and a marker that is only a
+ * tint is one this page has already been caught shipping. */
+.ic-card .ic-collision {
+  display: block;
+  margin-top: var(--space-1);
+  font-family: var(--mono);
+  font-size: var(--font-meta);
+  color: var(--status-refused);
+}
+
 /* --- unavailable controls, quarantine rows ------------------------------ */
 
 /* WHY THE RULE IS THREE DECLARATIONS AND NOT ONE. An L0 judge measured this reason losing
