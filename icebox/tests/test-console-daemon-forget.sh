@@ -50,6 +50,12 @@
 # THE OPERATOR'S OWN SERVER IS FINGERPRINTED BEFORE ANYTHING AND CHECKED AFTERWARDS. 4247 is in
 # `harness.reservedPorts` and is the one port no fixture may bind.
 #
+# AND THE TRANSCRIPT IS NAMED `.txt`, NOT `.log`, because a GLOBAL `~/.gitignore` carries
+# `*.log` on this machine: the one file a judge reads — the driver's own pass/fail lines — was
+# silently dropped from every commit while the JSON beside it was carried. A directory that
+# `git check-ignore` says is tracked can still hide a file from it, which is the lesson; the
+# end-of-run check below asks git what it would carry rather than what it would ignore.
+#
 # EVIDENCE LANDS IN THE REPO, in `docs/captures/`, and it is CHECKED rather than believed:
 # `docs/internal/` is gitignored, so an intent to keep durable evidence there fails silently
 # and the evidence is uncommittable where it was written. `git check-ignore` below is the
@@ -492,10 +498,10 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   local extra=()
   [[ -n "$mutate" ]] && extra+=("--mutate=$mutate" "--no-page")
   node "$DRIVER" "http://127.0.0.1:$port" "$out" "$project" "$fixroot" \
-    "$scanroot/$SCAN_NAME" ${extra[@]+"${extra[@]}"} >"$out/driver.log" 2>&1
+    "$scanroot/$SCAN_NAME" ${extra[@]+"${extra[@]}"} >"$out/driver.txt" 2>&1
   rc=$?
-  sed 's/^/    /' "$out/driver.log"
-  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed(, [0-9]+ skipped[^—]*)?' "$out/driver.log" | tail -1)"
+  sed 's/^/    /' "$out/driver.txt"
+  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed(, [0-9]+ skipped[^—]*)?' "$out/driver.txt" | tail -1)"
   stop_started
   kill_marker_procs
   # "FREE" MEANS "NOTHING IS LISTENING", which is the socket table's question and not "can a
@@ -560,7 +566,7 @@ for entry in "${PASSES[@]}"; do
       GUARD_RC=2
     elif [[ "$rc" -ge 2 ]]; then
       bad "the launch is settled by the world, not by the page" \
-        "the check could not run (exit $rc) — see $out/driver.log"
+        "the check could not run (exit $rc) — see $out/driver.txt"
       GUARD_RC=2
     else
       bad "the launch is settled by the world, not by the page" "${RUN_TALLY:-the driver died before printing a tally}"
@@ -584,7 +590,7 @@ print(" ".join(a["id"] for a in d.get("results", []) if a.get("ok") is False))
 ' "$out/daemon-launch.json" 2>/dev/null)"
   if [[ "$rc" -eq 2 ]]; then
     bad "the $label mutation turns $want red" \
-      "the check could not run (exit 2), so the mutation proved nothing — see $out/driver.log"
+      "the check could not run (exit 2), so the mutation proved nothing — see $out/driver.txt"
     GUARD_RC=2
   elif [[ "$rc" -eq 3 ]]; then
     bad "the $label mutation turns $want red" "the rung is absent, so the mutation never ran"
