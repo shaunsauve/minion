@@ -70,6 +70,10 @@ q() { printf '%s' "$1" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.q
 daemon() { api -X POST "$BASE/daemons/$(q "$1")/$2"; }
 daemon_pid() { api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['pid'] for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$1'][0])"; }
 daemon_port() { api "$BASE/daemons" | "$PY" -c "import json,sys; print([d['port'] for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$1'][0])"; }
+# One field of one daemon's row, or a marker when NO row carries that key. The three above index
+# [0] and would raise IndexError on a row that has vanished; this one turns that into a readable
+# mismatch, which matters here because the row surviving is the claim this section is about.
+row_field() { api "$BASE/daemons" | "$PY" -c "import json,sys; r=[d for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$1']; print(r[0].get('$2') if r else '<no such row>')"; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -274,20 +278,70 @@ else bad "a change to its watched path restarted it" "pid is still $LATE_PID" ; 
 assert "on the same port" "$LATE_PORT" "$(daemon_port "$LATE_KEY")"
 daemon "$LATE_KEY" stop >/dev/null
 
-# THE PORT HAS TO COME BACK. `start()` treats every recorded port as taken, so a record
-# that outlives its project reserves its port against every future daemon for ever — and
-# there was no route that could release one. The project goes first, taken out of
-# `managed`, which is what an operator does to unregister one. That frees its port for the
-# section below, and it is the second reason the declared range is four wide rather than
-# generous: every port in it is spoken for, so each allocation is decided rather than
-# merely plausible.
+printf '== a record whose recipe is gone keeps its row, and its port with it ==\n'
+# THE PORT HAS TO COME BACK, AND THE ROW THAT OWNS IT HAS TO SURVIVE TO SAY SO. `start()`
+# treats every recorded port as taken, so a record that outlives its project reserves that port
+# against every future daemon for ever — and `forget` is the only verb that gives it back.
+#
+# THE PROJECT GOES FIRST, taken out of `managed`, which is what an operator does to unregister
+# one. WHAT MUST NOT HAPPEN IS THE ROW VANISHING WITH THE PORT STILL RESERVED, and before E25.2
+# that is exactly what happened: `view()` built every row from `discover()`, so a listed row was
+# BY DEFINITION a registered recipe, and `forget()` refuses a registered daemon — which made the
+# one control that could release the port refused on every press, ever, and the step that refusal
+# names (delete the recipe) is the step that made `discover()` stop yielding the key. The leak
+# `forget` exists to close was unreachable from the only surface that could reach it. So a record
+# whose recipe is gone KEEPS ITS ROW, and every assertion below is about that row.
+#
+# THE INSTRUMENT IS A LATER ALLOCATOR'S CHOICE, in both directions, and that is why the declared
+# range is four wide with BOTH ends reserved: by this point in the run alpha and the gone project
+# are the only two records holding a port, and together they are exactly the two allocatable
+# ports in the range. So "a daemon registered now is refused" and "this gone project's port is
+# still counted against the allocator" are the SAME statement, and after the forget the very
+# next daemon is handed that exact port. Nothing weaker would settle it: a stop leaves a quiet
+# socket too, and a row that merely still prints the port says nothing about whether the allocator
+# counts it.
+GAMMA_KEY="$FIXROOT/gamma-daemon::gamma-daemon"
+mkdir -p "$FIXROOT/gamma-daemon"
+printf -- '---\nname: gamma\n---\n' > "$FIXROOT/gamma-daemon/SKILL.md"
+cat > "$FIXROOT/gamma-daemon/daemon.json" <<JSON
+{ "daemons": [ { "id": "gamma-daemon",
+                 "command": ["$PY", "-c", "import time; time.sleep(600)", "--port", "{port}"] } ] }
+JSON
+
 DIGEST="$(api "$BASE/config" | jget "['digest']")"
 api -X PATCH "$BASE/config" -d "{\"digest\": \"$DIGEST\", \"set\": {\"managed\": []}}" >/dev/null
-assert "unregistering the project takes it off the list" 0 \
+assert "unregistering the project leaves its daemon's ROW on the list — the port has to be visible to be freed" 1 \
   "$(api "$BASE/daemons" | "$PY" -c "import json,sys; print(sum(1 for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$LATE_KEY'))")"
+assert "…saying the recipe is gone rather than claiming a live registration" "False" \
+  "$(row_field "$LATE_KEY" registered)"
+assert "…still on the port it was holding" "$LATE_PORT" "$(row_field "$LATE_KEY" port)"
+assert "…and with no next launch, because there is no recipe left to compose one from" "None" \
+  "$(row_field "$LATE_KEY" pending)"
+
+# THE PORT IS STILL RESERVED. Said first because "the next allocator's choice" only reads as the
+# gone project's port if the refusal cannot be anybody else's — and the two recorded ports are
+# exactly the range's two allocatable ones, so nothing else can be holding them.
+assert "the two recorded ports are exactly the two the range allows, so only these two hold it" \
+  "[$((LO+1)), $((LO+2))]" \
+  "$(api "$BASE/daemons" | "$PY" -c "import json,sys; print(sorted(d.get('port') for d in json.load(sys.stdin)['daemons'] if d.get('port') and d.get('key') in ('$ALPHA_KEY','$LATE_KEY')))")"
+RESERVED_PROBE="$(daemon "$GAMMA_KEY" start)"
+case "$RESERVED_PROBE" in
+  *"no free port in the declared range"*)
+    ok "the port is still reserved — a daemon registered now is offered nothing" ;;
+  *) bad "the port is still reserved — a daemon registered now is offered nothing" "it answered $RESERVED_PROBE" ;;
+esac
+assert "and the refused start allocated nothing either" "None" "$(row_field "$GAMMA_KEY" port)"
+
+# …AND THE OPERATOR CAN STILL FREE IT, through the one verb that frees a port. Both of `forget`'s
+# refusals are false here — the recipe is gone and the process is not running — so it succeeds.
+# The RELEASE is settled by the next allocator in the section below, on beta.
 LATE_FORGOT="$(daemon "$LATE_KEY" forget)"
-assert "and forget releases the port the removed project was holding" "$LATE_PORT" \
+assert "the operator can still free it — forget takes the record" "True" \
+  "$(printf '%s' "$LATE_FORGOT" | jget "['forgotten']")"
+assert "and releases the port the gone project was holding" "$LATE_PORT" \
   "$(printf '%s' "$LATE_FORGOT" | jget "['port']")"
+assert "and the row goes with it — a gone-recipe row is a lease on the port, not a permanent listing" 0 \
+  "$(api "$BASE/daemons" | "$PY" -c "import json,sys; print(sum(1 for d in json.load(sys.stdin)['daemons'] if d.get('key')=='$LATE_KEY'))")"
 
 printf '== forget releases the port a removed daemon was holding ==\n'
 BETA_PID="$(daemon "$BETA_KEY" start | jget "['pid']")"
@@ -335,18 +389,15 @@ assert "forgetting twice is the idempotent answer, not an error" "False" \
   "$(daemon "$BETA_KEY" forget | jget "['forgotten']")"
 
 # THE OBSERVABLE PROOF THAT THE PORT CAME BACK. Four ports wide, both ends reserved,
-# alpha holding one: gamma can only land on the one beta was released.
-mkdir -p "$FIXROOT/gamma-daemon"
-printf -- '---\nname: gamma\n---\n' > "$FIXROOT/gamma-daemon/SKILL.md"
-cat > "$FIXROOT/gamma-daemon/daemon.json" <<JSON
-{ "daemons": [ { "id": "gamma-daemon",
-                 "command": ["$PY", "-c", "import time; time.sleep(600)", "--port", "{port}"] } ] }
-JSON
-GAMMA_PID="$(daemon "$FIXROOT/gamma-daemon::gamma-daemon" start | jget "['pid']")"
+# alpha holding one: gamma can only land on the one beta was released. And gamma is the same
+# daemon the gone-recipe section above was refused — so this is one allocator, asked the same
+# question twice, and the two answers are the whole of the claim: refused while the record held
+# the port, handed that exact port once the record was gone.
+GAMMA_PID="$(daemon "$GAMMA_KEY" start | jget "['pid']")"
 [[ "$GAMMA_PID" != "None" ]] && SPAWNED+=("$GAMMA_PID")
 assert "a daemon registered afterwards gets the released port, not a fresh one" "$BETA_PORT" \
-  "$(daemon_port "$FIXROOT/gamma-daemon::gamma-daemon")"
-daemon "$FIXROOT/gamma-daemon::gamma-daemon" stop >/dev/null
+  "$(daemon_port "$GAMMA_KEY")"
+daemon "$GAMMA_KEY" stop >/dev/null
 
 printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
 [[ "$FAILED" == 0 ]] || exit 1

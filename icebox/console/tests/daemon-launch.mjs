@@ -730,6 +730,16 @@ try {
   // into: `POST /projects/<key>/forget` answers "a declared project cannot be forgotten this
   // way", so the operator's way out of a scan-discovered project is its `daemon.json`, not the
   // declaration. A reader needs both facts, and only the first one is comfortable.
+  //
+  // **`registered` IS PART OF THE CLAIM NOW, AND WITHOUT IT THIS STOPS GUARDING ANYTHING.**
+  // E25.2 gave `view()` a row for every record whose recipe is gone — which is exactly what
+  // makes the operator's `forget` reachable at all — so a daemon that was started and stopped,
+  // like this one, keeps a row even when its project is in neither list. Measured rather than
+  // reasoned: under this suite's own `discovery-managed-only` mutation, which puts the declared
+  // list back on its own, this assertion stayed GREEN on a ghost row while the registry was
+  // demonstrably no longer keeping the project servable. A row that merely EXISTS no longer
+  // says the registry kept it; a row that exists **and is still registered** says exactly
+  // that, and that flag is what separates the two.
   // 2.5s, not 4: the config store re-resolves on every request, so the row is either there
   // on the next read or it is gone — this is a question about the present, not about a
   // process starting.
@@ -737,14 +747,19 @@ try {
   const forgetAnswer = postJSON(`/projects/${registryKey(projectDir)}/forget`, {})
   settle('cleanup/row-follows-the-registration',
     'clearing the declaration does NOT unlist the recipe — the registry row is what keeps a project\'s daemon servable',
-    "the server repo's .agents.local.json on disk, the server's own GET /daemons, and POST /projects/<key>/forget",
-    !!cleared && !!afterClear,
-    `managed is empty and the recipe still lists as "${afterClear?.state}"; the project-level forget answered ${
+    "the server repo's .agents.local.json on disk, the server's own GET /daemons (the row AND its `registered` flag), and POST /projects/<key>/forget",
+    !!cleared && !!afterClear && afterClear.registered === true,
+    `managed is empty and the recipe still lists as "${afterClear?.state}" registered=${String(afterClear?.registered)}; the project-level forget answered ${
       forgetAnswer ? `forgotten=${forgetAnswer.forgotten}` : 'nothing (refused, as a declared row must be)'}`,
     !cleared
       ? `managed still holds ${managedOnDisk().length} entry(ies) after being cleared`
-      : `the recipe stopped being listed the moment the declaration was cleared — ${
-          forgetAnswer ? `and the project forget answered ${JSON.stringify(forgetAnswer)}` : 'no forget was needed'}`)
+      : afterClear === undefined
+        ? `the recipe is not listed at all once the declaration is cleared — ${
+          forgetAnswer ? `and the project forget answered ${JSON.stringify(forgetAnswer)}` : 'no forget was needed'}`
+        : afterClear.registered !== true
+          ? `the recipe survives only as a GONE row (registered=${String(afterClear.registered)}) — a record left that row on the board, not the registry keeping this project servable, so a project nobody can serve is back to carrying a marker whose ask cannot succeed`
+          : `the recipe stopped being listed the moment the declaration was cleared — ${
+            forgetAnswer ? `and the project forget answered ${JSON.stringify(forgetAnswer)}` : 'no forget was needed'}`)
 
   const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
   if (errors.length > 0) {
