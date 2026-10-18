@@ -315,7 +315,7 @@ MUTATIONS = {
     # process survives and no new process is created — the restart that did not restart.
     'restart-no-replace': (
         'server_routes/daemons.py',
-        "        server_daemons.stop(req.runtime_dir, req.server_repo_root, key, _managed(req))\n"
+        "        server_daemons.stop(req.runtime_dir, req.server_repo_root, key, projects)\n"
         "        return server_daemons.start(req.runtime_dir, req.server_repo_root, key,\n",
         "        return server_daemons.start(req.runtime_dir, req.server_repo_root, key,\n",
     ),

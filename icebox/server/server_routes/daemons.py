@@ -37,6 +37,16 @@ def _managed(req):
     return req.config.resolve().config.get("managed") or []
 
 
+def _project_paths(req):
+    """Every project this daemon path can serve — declared ∪ registered, computed in ONE place
+    (`server_daemons.servable_projects`) and asked of it here rather than re-derived, because
+    a route and the watcher holding two answers about which projects exist is the defect the
+    watcher's own docstring records having shipped. Before E25.1 this was the declared list
+    alone, and a project registered only because a scan root contained it got a marker whose
+    first ask could not succeed (`T-DAEMON-DISCOVERY-MANAGED-ONLY`)."""
+    return server_daemons.servable_projects(_managed(req), req.registry_cache_path)
+
+
 def _own_port(req):
     try:
         return int(req.config.resolve().config.get("port"))
@@ -46,7 +56,7 @@ def _own_port(req):
 
 def list_daemons(req):
     rows = server_daemons.view(req.runtime_dir, req.server_repo_root,
-                               _managed(req), _own_port(req))
+                               _project_paths(req), _own_port(req))
     # The range the page prints is the range the server ALLOCATES FROM, read from the same
     # declaration — `null` when the repo declares none, which is also when every start
     # refuses. Reporting a range that is not the one in force would be the legibility gap
@@ -63,18 +73,19 @@ def get_log(req, key):
 
 
 def _act(req, key, verb):
+    projects = _project_paths(req)
     try:
         if verb == "start":
             return server_daemons.start(req.runtime_dir, req.server_repo_root, key,
-                                        _managed(req), _own_port(req))
+                                        projects, _own_port(req))
         if verb == "stop":
             return server_daemons.stop(req.runtime_dir, req.server_repo_root, key,
-                                       _managed(req))
+                                       projects)
         # restart: stop then start, but the intent is never cleared in between — see the
         # module docstring for why that is not the same as a client doing both.
-        server_daemons.stop(req.runtime_dir, req.server_repo_root, key, _managed(req))
+        server_daemons.stop(req.runtime_dir, req.server_repo_root, key, projects)
         return server_daemons.start(req.runtime_dir, req.server_repo_root, key,
-                                    _managed(req), _own_port(req),
+                                    projects, _own_port(req),
                                     reason="restarted by the operator")
     except server_daemons.DaemonError as exc:
         raise ApiError("bad_request", str(exc)) from exc
@@ -97,7 +108,7 @@ def forget_daemon(req, key):
     that releases a port must never be reachable by a typo where a restart was meant."""
     try:
         return 200, server_daemons.forget(req.runtime_dir, req.server_repo_root, key,
-                                          _managed(req))
+                                          _project_paths(req))
     except server_daemons.DaemonError as exc:
         raise ApiError("bad_request", str(exc)) from exc
 
