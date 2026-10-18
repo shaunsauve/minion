@@ -673,9 +673,15 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
   }
   // Home's daemon count opens this domain "already filtered to the project" — applied
   // here, against the same `source` field the count itself was computed from, so the
-  // number the operator clicked and the rows they land on agree by construction.
+  // number the operator clicked and the rows they land on agree by construction. `gone:` is
+  // the SAME project under a row whose recipe has been deleted, and it is included on
+  // purpose: filtering to a project and seeing no trace of the daemon whose recipe they
+  // just removed there would read as "the delete did nothing", which is nearly the truth —
+  // it freed nothing, but it did stop the registration.
   const filter = state.serversProjectFilter
-  const rows = filter === null ? state.daemons : state.daemons.filter((d) => d.source === `project:${filter}`)
+  const rows = filter === null
+    ? state.daemons
+    : state.daemons.filter((d) => d.source === `project:${filter}` || d.source === `gone:${filter}`)
   if (rows.length === 0) {
     body.appendChild(el('p', 'ic-empty', filter === null
       ? 'no skill or managed project ships a daemon.json'
@@ -690,6 +696,11 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
     row.className = 'ic-row ic-daemon'
     row.dataset.daemon = d.key ?? d.id ?? ''
     row.dataset.state = d.state
+    // A recipe that is GONE is a fact about the row and not about the detail somebody has to
+    // click into, because the port on this row is now held by a daemon nothing can start and
+    // `forget` is the only verb left for it. `registered` is the server's own word for the
+    // condition `forget` refuses on, so the row does not recompute it.
+    row.dataset.registered = d.registered === false ? 'gone' : 'yes'
     // A recipe edited since this started is a fact about the ROW, not only about the detail
     // somebody has to click into — it is the difference between pressing Restart and being
     // told there was nothing to apply. Appended LAST so the fixed cells the row is read by
@@ -707,7 +718,15 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
       // The state as a WORD, never only a colour.
       el('span', 'ic-daemon-state', d.state + (d.state === 'exited' && d.exit_code !== null && d.exit_code !== undefined ? ` (${d.exit_code})` : '')),
       el('span', 'ic-row-rest', Array.isArray(d.command) ? String(d.command[0] ?? '') : ''),
-      el('span', 'ic-row-meta', d.pending_differs ? 'recipe changed' : ''),
+      // Two facts that are not about the launch, so they share the last cell rather than
+      // each taking one: the recipe being gone is the more urgent of them (nothing can
+      // start this row and forget is the only verb left), and a recipe that is gone cannot
+      // also have changed. Kept to the same three words as `recipe changed` beside it: a
+      // longer sentence here wrapped this cell to six lines and turned one list row into a
+      // block, and the detail below says what forget is for.
+      el('span', 'ic-row-meta', d.registered === false
+        ? 'recipe gone'
+        : (d.pending_differs ? 'recipe changed' : '')),
     )
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'servers', id: d.key ?? '' })
@@ -738,11 +757,21 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
     return
   }
   root.appendChild(field('registered by', String(d.source ?? '')))
-  root.appendChild(field('recipe', String(d.path ?? '')))
-  root.appendChild(field('command in the recipe', Array.isArray(d.command) ? d.command.join(' ') : ''))
+  // A RECIPE THAT IS GONE SAYS SO WHERE THE RECIPE FIELD IS, not in a paragraph further
+  // down. Every field below it is about a file that no longer exists, and a reader who takes
+  // `command in the recipe` at its word will believe iahp can still start this row.
+  const gone = d.registered === false
+  root.appendChild(field('recipe', gone
+    ? `${String(d.path ?? '')} — gone, so nothing can start this daemon again`
+    : String(d.path ?? '')))
+  root.appendChild(field('command in the recipe', gone
+    ? `nothing — the server has no recipe, and only what it last ran (${Array.isArray(d.command) ? d.command.join(' ') : 'nothing'})`
+    : (Array.isArray(d.command) ? d.command.join(' ') : '')))
   root.appendChild(field('cwd', String(d.cwd ?? '')))
-  root.appendChild(field('reload', RELOAD_WORDS[String(d.reload ?? 'watch')] ?? `unknown mode ${String(d.reload)}`))
-  root.appendChild(field('watch', Array.isArray(d.watch) && d.watch.length > 0 ? d.watch.join(', ') : 'nothing'))
+  if (!gone) {
+    root.appendChild(field('reload', RELOAD_WORDS[String(d.reload ?? 'watch')] ?? `unknown mode ${String(d.reload)}`))
+    root.appendChild(field('watch', Array.isArray(d.watch) && d.watch.length > 0 ? d.watch.join(', ') : 'nothing'))
+  }
   // THE TWO LAUNCHES, TOGETHER, and the sentence that says whether they differ. The recipe is
   // re-read on every request while the process keeps the argv it was spawned with, so without
   // this an operator who edits `daemon.json` sees nothing change and cannot tell whether
@@ -753,10 +782,15 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   if (d.running && typeof d.running === 'object') {
     root.appendChild(launchField('running', Array.isArray(d.running.argv) ? d.running.argv.join(' ') : ''))
   }
-  root.appendChild(launchField('pending', Array.isArray(d.pending?.argv) ? d.pending.argv.join(' ') : ''))
+  root.appendChild(launchField('pending', gone
+    ? 'nothing — there is no recipe, so there is no next launch'
+    : (Array.isArray(d.pending?.argv) ? d.pending.argv.join(' ') : '')))
   const pendingNote = el('div', 'ic-form')
   pendingNote.dataset.launchNote = changes.length > 0 ? 'differs' : 'same'
-  if (changes.length > 0) {
+  if (gone) {
+    pendingNote.appendChild(el('p', 'ic-inline-refusal',
+      'the recipe that registered this daemon is gone — the server keeps its record and the port it was given, and forget is the one verb that gives the port back'))
+  } else if (changes.length > 0) {
     pendingNote.appendChild(el('p', 'ic-inline-refusal',
       'the recipe changed after this was started — Restart applies it, and until then the running launch is the one above'))
     for (const change of changes) pendingNote.appendChild(el('p', 'ic-state', changeSentence(change)))
@@ -776,9 +810,27 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
 
   const actions = el('div', 'ic-form')
   actions.setAttribute('data-form', 'daemon')
-  actions.appendChild(button('start', () => void state.daemonAction(String(d.key), 'start')))
+  // A row whose recipe is gone has nothing to start, so `start` is not shown as a button at
+  // all — there is no route that could answer it, and a control that could only ever produce
+  // a refusal is a control inviting the operator to make the mistake. `stop` is different: it
+  // works from the record alone, which is the only way a daemon with no recipe can still be
+  // ended, and `forget` is refused until it is.
+  if (!gone) {
+    actions.appendChild(button('start', () => void state.daemonAction(String(d.key), 'start')))
+  } else {
+    actions.appendChild(unavailableButton('start', 'the recipe is gone — there is nothing left to run'))
+  }
   actions.appendChild(button('stop', () => void state.daemonAction(String(d.key), 'stop')))
-  actions.appendChild(button('restart', () => void state.daemonAction(String(d.key), 'restart')))
+  // RESTART IS STOP-THEN-START AND THERE IS NO START, so a row with no recipe has no restart
+  // either — the server refuses it with `no registered daemon with key`, which is true and
+  // obscure. Rendered the SAME WAY as the start above rather than merely greyed: a control
+  // that is dimmed and still clickable is § Capability's word lying about the control, and
+  // the first version of this row showed exactly that pairing.
+  if (gone) {
+    actions.appendChild(unavailableButton('restart', 'there is no recipe to run again — forget, then start a daemon that is registered'))
+  } else {
+    actions.appendChild(button('restart', () => void state.daemonAction(String(d.key), 'restart')))
+  }
   // Shown ONLY when the state is running: a link to a port nothing is listening on is an
   // error the operator did not make.
   if (d.state === 'running' && d.port) {
@@ -791,6 +843,22 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
     actions.appendChild(open)
   }
   root.appendChild(actions)
+  // FORGET IS ITS OWN BLOCK, DIRECTLY UNDER THE OTHER THREE VERBS AND ABOVE THE OUTPUT.
+  // It is the only destructive control on the screen, so it does not belong in the same
+  // undifferentiated line as three verbs that put everything back — and it is nowhere near
+  // the bottom, because the log below it can be a thousand pixels of monospace and a
+  // confirmation whose buttons are off the fold is a dialog the operator has to go looking
+  // for. The first version put it last and the perceptual capture showed exactly that.
+  const forget = forgetControl(state, d)
+  root.appendChild(forget)
+  // SCROLLED FROM HERE, NOT FROM INSIDE `forgetControl`, and that is the whole reason it
+  // works. A function that builds its own block has not yet had that block appended to the
+  // document, so a `scrollIntoView` inside it addresses a detached node and does nothing —
+  // the capture showed the confirm sitting under the fold with its buttons off screen, and
+  // `sessions.ts § terminateControl` has the same latent no-op beside it.
+  if (forget.dataset.forgetOpen === 'confirm') forget.scrollIntoView({ block: 'center' })
+  // THE PROJECT'S OWN LIFETIME, WHICH IS NOT THIS DAEMON'S. See `projectLifetimeNote`.
+  root.appendChild(projectLifetimeNote(d))
 
   const log = el('div', 'ic-form')
   log.setAttribute('data-form', 'daemon-log')
@@ -801,6 +869,136 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   log.appendChild(pre)
   log.appendChild(button('refresh output', () => void state.loadDaemonLog(String(d.key))))
   root.appendChild(log)
+}
+
+// --- servers: the project the recipe lives in, and the one verb that frees a port --------
+
+/** WHAT THE REGISTRY SAYS ABOUT THE PROJECT THIS RECIPE LIVES IN, in the operator's words.
+ *
+ *  E25.1 made a registry row outlive the declaration that produced it — `rescan` is a union
+ *  merge — so `POST /daemons/<key>/forget` and `POST /projects/<key>/forget` are now two
+ *  verbs with two different lifetimes, and the operator meets both. Worse, the second one is
+ *  refused outright, for ever, while the registry row's `origin` is `declared`
+ *  (`_shared/server_registry.py § forget`).
+ *
+ *  THE JUDGEMENT, WHICH IS THE POINT OF THE BLOCK: **a project whose row cannot be forgotten
+ *  still has a daemon whose port can be freed, and the two must not bleed into each other.**
+ *  The failure the whole of E25.2 exists to end is a port held against every future daemon,
+ *  and an operator who reads "my project cannot be forgotten" as "my daemon cannot be
+ *  released" will leave it held. So the block is shown on BOTH kinds of row, states which
+ *  of the two verbs this row's `forget` is, and says in each case what the OTHER one does not
+ *  do. A button that silently does nothing is worse than one that explains why it cannot; a
+ *  row that omits a lifetime is the same defect one level up.
+ *
+ *  `forgettable === null` is "the registry has never been written for this project", and it
+ *  is NOT rendered as permission. `server_daemons.project_fact` returns None rather than
+ *  True for exactly that case, so an absent fact cannot be read as a promise the registry
+ *  may refuse. */
+function projectLifetimeNote(d: Record<string, any>): HTMLElement {
+  const box = el('div', 'ic-form')
+  box.setAttribute('data-form', 'daemon-project')
+  const project = (d.project && typeof d.project === 'object') ? d.project : null
+  const name = String(d.source ?? '').replace(/^(project|gone):/, '') || 'this project'
+  if (project === null) {
+    // NO REGISTRY ROW AT ALL — a recipe served through the declared list before the first
+    // rescan, or a skill's own recipe, which belongs to no project. Saying nothing here
+    // would leave the operator unable to tell "nothing to say" from "nobody worked it out".
+    box.appendChild(el('div', 'ic-pane-head', 'the project this daemon belongs to'))
+    box.appendChild(el('p', 'ic-empty', d.source?.startsWith('skill:')
+      ? `a skill's own recipe, so it belongs to no project — ${name} has no project row and nothing to forget`
+      : `iahp has no registry row for ${name} yet, so nothing is known about forgetting the project — rescanning writes one`))
+    return box
+  }
+  const declared = project.origin === 'declared'
+  box.appendChild(el('div', 'ic-pane-head', 'the project this daemon belongs to'))
+  box.appendChild(field('its project row', project.registered === false
+    ? 'not in the registry — no rescan has found it yet'
+    : (declared
+      ? `declared in server.managed — this row cannot be forgotten for as long as it is declared`
+      : `found by a scan (${String(project.origin)}) — this row can be forgotten`)))
+  if (project.registered !== false) {
+    box.appendChild(el('p', declared
+      ? 'forgetting the PROJECT is not this daemon\'s forget: it would drop the project from the registry and leave this daemon\'s record and its port exactly where they are — and only removing the project from server.managed can end a declared row'
+      : 'forgetting the PROJECT drops the project from the registry and leaves this daemon\'s record and its port exactly where they are — only this daemon\'s own forget gives the port back'))
+  }
+  box.appendChild(el('p', 'ic-state', d.port === null || d.port === undefined
+    // A daemon nobody ever started was never given a port, so there is nothing to release and
+    // saying "releases no port" reads as a shortcoming of the verb rather than of the daemon.
+    ? 'this daemon\'s forget is the other verb: this one was never given a port, so what goes is iahp\'s record of it — and the project stays registered'
+    : `this daemon's forget is the other verb: it releases port ${d.port} and iahp's record of the daemon, and it leaves the project registered`))
+  return box
+}
+
+/** Whether the forget confirm is open, and for which row. Module state rather than a field on
+ *  the draft for the reason `setup.ts` gives for `clearOpen`: the confirm has to SURVIVE the
+ *  rebuild a poll causes, and a poll lands mid-decision often enough that a confirm closing
+ *  itself under the operator's cursor is the failure this avoids. */
+let forgetOpen = ''
+
+/** FORGET — the only destructive control on this screen, so the only one that confirms.
+ *
+ *  It confirms for the same three reasons `terminate` and `delete` do, in the same
+ *  in-page form: a browser `confirm()` blocks every later automation event, and this screen
+ *  is driven by one.
+ *
+ *  IT NAMES WHAT IT RELEASES, and the two halves are the port and the record. "Forget?"
+ *  names neither, and an operator who cannot say what a press costs will press it.
+ *
+ *  IT SAYS WHAT THE SERVER WILL REFUSE, BEFORE THE PRESS, and it still sends. The two
+ *  refusals `server_daemons.forget()` enforces are facts about the world — the recipe is
+ *  still registered, the process is still alive — and a control that pre-emptively disabled
+ *  itself would be a SECOND COPY OF THE SERVER'S RULES in the page, hand-applied per row,
+ *  which is the shape that decays: the moment the server gains or loses a refusal, the page
+ *  is wrong and nothing notices. So the page states the situation, the server decides, and
+ *  the server's own sentence is what ends up in the status line. This is also why the
+ *  "forget on a registered daemon" case is not a dead button: it is a button that says
+ *  "this will be refused until you delete the recipe", which is information, where a
+ *  greyed-out control is none.
+ */
+function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement {
+  const box = el('div', 'ic-form')
+  box.setAttribute('data-form', 'daemon-forget')
+  const key = String(d.key ?? '')
+  const port = d.port === null || d.port === undefined ? null : Number(d.port)
+  const gone = d.registered === false
+  const running = d.state === 'running' && d.pid !== null && d.pid !== undefined
+
+  if (forgetOpen !== key) {
+    box.dataset.forgetOpen = 'closed'
+    box.appendChild(el('div', 'ic-pane-head', 'forget — the one verb that gives the port back'))
+    box.appendChild(button('forget', () => { forgetOpen = key; state.changed() }))
+    return box
+  }
+  box.dataset.forgetOpen = 'confirm'
+
+  box.appendChild(el('p', 'ic-confirm-subject', `Forget ${String(d.id ?? key)}?`))
+  const parts: string[] = []
+  if (gone) {
+    parts.push(port === null
+      ? 'It releases nothing iahp is holding for a port — this daemon was never given one — and deletes the record the server keeps.'
+      : `Port ${port} goes back into the pool and the server deletes its record of this daemon. Its output goes with it.`)
+  } else {
+    // THE REGISTRATION REFUSAL, said as the operator's situation rather than as the
+    // server's rule: the recipe is what keeps this row here, so freeing the port now would
+    // leave a row that still lists and no longer owns the port.
+    parts.push(`The server will refuse this: ${String(d.path ?? 'the recipe')} is what registers ${String(d.id ?? 'this daemon')}, and forgetting a registered daemon would free port ${port ?? 'it'} while the row still claimed it. Delete the recipe and this row stays here, still holding ${port === null ? 'nothing' : `port ${port}`}, until you press this again.`)
+  }
+  if (running) {
+    parts.push(`It is running on pid ${String(d.pid)}, so this will be refused too — stop it first, or the process is left with no handle iahp can reach it by.`)
+  }
+  for (const part of parts) box.appendChild(el('p', 'ic-confirm-consequence', part))
+  box.appendChild(button('confirm forget', () => {
+    forgetOpen = ''
+    void state.daemonAction(key, 'forget')
+  }))
+  box.appendChild(button('cancel', () => {
+    forgetOpen = ''
+    state.status = { text: 'cancelled — nothing was forgotten', kind: 'plain' }
+    state.changed()
+  }))
+  // No scroll here: this block is not in the document yet, and the caller scrolls it once it
+  // is. See the note at the call site, which is where the capture's problem was fixed.
+  return box
 }
 
 // --- connectors --------------------------------------------------------------

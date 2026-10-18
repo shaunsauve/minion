@@ -486,6 +486,12 @@ export const api = {
   daemonStart: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/start`, {}),
   daemonStop: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/stop`, {}),
   daemonRestart: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/restart`, {}),
+  /** The ONLY verb that releases a port, and the only destructive one — so it is the only one
+   *  the page confirms before sending. Named beside the other three rather than folded into
+   *  `daemonStop` because a client composing "stop then forget" would be composing a
+   *  transaction the server has to keep whole, and the refusal on a running daemon has to
+   *  reach the operator as the server's sentence rather than as a guess made here. */
+  daemonForget: (key: string) => call<Record<string, unknown>>('POST', `/daemons/${encodeURIComponent(key)}/forget`, {}),
   decisionTypes: () => call<{ types: DecisionType[] }>('GET', '/decision-types'),
   laya: () => call<LayaState>('GET', '/laya'),
   /** One combined save for both regions, same posture as § Laya: "the same digest-gated

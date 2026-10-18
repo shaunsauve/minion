@@ -174,6 +174,28 @@ export class ConsoleShell {
     await this.state.loadSchedules(true)
   }
 
+  /** THE SERVERS DOMAIN'S OWN FRESHNESS STORY, which navigation cannot provide.
+   *
+   *  Servers re-read on navigation, which was enough while every row was a recipe on disk and
+   *  the only thing that changed a row was a verb this screen sent. E25.2 made that false: the
+   *  operator now un-registers a daemon by DELETING A FILE, and the row they are looking at
+   *  does not know it happened. The page would go on offering `start` for a daemon the server
+   *  refuses to start, and `forget` would answer a refusal naming a recipe that has been gone
+   *  for a minute — which is the "a button that silently does nothing" failure arriving one
+   *  level up, in a screen that has stopped agreeing with the server about a fact it can read.
+   *
+   *  Same guard as the schedule poll and for the same reason: on screen, live, and not showing
+   *  the setup region. `asBackground` is already what says "this read is the shell's" — see the
+   *  clock's own comment, which says two reads and now means three.
+   */
+  private async pollDaemons(): Promise<void> {
+    if (this.state.domainId !== 'servers') return
+    const d = this.state.domain()
+    if (this.state.capability(d) !== 'live') return
+    if (showsSetup(d.id, this.state)) return
+    await this.state.loadDaemons(true)
+  }
+
   /** The health readout's own nodes, so the liveness poll can WRITE into them instead of
    *  rebuilding the bar. `null` until the first render. See `paintHealth`. */
   private healthNodes:
@@ -189,12 +211,13 @@ export class ConsoleShell {
       // QUIETLY: this read is the shell's, not the person's. A request clears the status line
       // (§ Shell), so polling through the ordinary path gave every server sentence a life of at
       // most ten seconds and wiped some of them within one.
-      // ONE CLOCK, TWO READS, AND BOTH OF THEM THE PAGE'S OWN. `asBackground` is what says
+      // ONE CLOCK, THREE READS, AND ALL OF THEM THE PAGE'S OWN. `asBackground` is what says
       // so, and it says it for every read inside the window rather than for the two routes
       // that happened to have a quiet twin of their own.
       void asBackground(async () => {
         await this.state.loadHealth(true)
         await this.pollSchedule()
+        await this.pollDaemons()
       }).then(() => this.paintHealth())
     }, ConsoleShell.HEALTH_INTERVAL_MS)
     await this.state.loadConfig()

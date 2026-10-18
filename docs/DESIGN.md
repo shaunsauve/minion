@@ -607,8 +607,35 @@ The detail shows the command as the recipe writes it, the working directory, **w
 
 - Start, stop, and restart. Each is live once the supervisor exists.
 - Open `http://127.0.0.1:<port>` in the browser. Shown only when the state is `running`.
+- **Forget**, in its own block immediately under those three and above the output. It is the only destructive verb on the screen, and the only one that confirms.
+- **The project's own lifetime**, under the forget block: whether that project's registry row can be forgotten at all, and what the other verb does not do.
 
-The port is the one the server allocated. A restart keeps that port. The row never shows a port the process picked for itself.
+The port is the one the server allocated. A restart keeps that port. The row never shows a port the process picked for itself. **Nothing on the detail is an input**: the port, the key and the command are all printed, and the operator is never asked to produce one of them.
+
+#### Forget: the one verb that gives the port back
+
+Forget drops the server's record of a daemon and releases the port it was holding. It is not a fifth spelling of stop: `stop` is about a process and **keeps the assignment on purpose**, so after a stop the row still reads the port it had, and only forget takes it away.
+
+It confirms, in the page rather than in a browser dialog (`confirm()` blocks every later automation event, and this screen is driven by one), and the confirmation **names what it costs** — the port and the record — and **names the refusals it will meet before the operator presses anything**:
+
+- **While the recipe still registers the daemon**, forget is refused. Freeing the port would leave a row that still lists and no longer owns the port. The confirmation names the recipe, says the press will be refused, and says that deleting the recipe leaves the row **here, still holding the port**, until forget is pressed again.
+- **While the process is alive**, forget is refused. The record is the only handle this server has on a pid it started, and deleting it orphans a process nothing here can reach again. The confirmation names the pid and says to stop it first.
+
+**The button is never disabled, and that is deliberate.** A control that greyed itself out would be a second copy of the server's rules living in the page, hand-applied per row — the shape that decays, because the moment the server gains or loses a refusal the page is wrong and nothing notices. The page states the situation, the server decides, and the server's own sentence ends up in the status line. **A button that silently does nothing is worse than a button that explains why it cannot.**
+
+#### A daemon whose recipe is gone keeps its row
+
+This is what makes forget reachable at all, and it is a fact about the server rather than about the page. A listed row is by definition a recipe that is still registered, and forget refuses a registered daemon — so a forget control placed on a listed row would be refused on every press, for ever. And the step that refusal names, deleting the recipe, makes discovery stop yielding the key, so the row used to **disappear while still holding its port**; because every recorded port counts as taken, a port nobody can see held itself against every future daemon. The exact leak forget was written to close was unreachable from the only surface that could reach it.
+
+So a record with no discoverable recipe keeps a row, marked as such, with its port and its state still computed from the process table. On that row `start` is unavailable (there is no recipe to run), `restart` is marked unavailable (it is stop-then-start, and there is no start), `stop` still works from the record alone, and `forget` is the one verb that acts.
+
+The Servers domain **re-reads on a timer** rather than only on navigation, which is what it used to do and could not keep doing: the operator now un-registers a daemon by deleting a file, and nothing the page sent tells it that happened. A row still offering `start` for a daemon the server cannot start is the page-and-server-disagree failure arriving one level up.
+
+#### Two forget verbs, two lifetimes
+
+`POST /daemons/<key>/forget` releases a **daemon's** record and the port it holds. `POST /projects/<key>/forget` drops a **project's** registry row, and it is refused outright, for ever, while that row's `origin` is `declared` — only editing `server.managed` can undo that. Since discovery is fed the registry union, a project the server only ever reached by scanning CAN be forgotten, so both branches are real and the operator meets both.
+
+**The detail says which of the two this row's `forget` is, on every project row, and what the other one does not do.** A project whose row cannot be forgotten still has a daemon whose port can be freed, and the failure this whole epic exists to end is a port held against every future daemon: an operator who reads "my project cannot be forgotten" as "my daemon cannot be released" is the one who leaves it held. So the block is rendered on both kinds of row rather than only where there is a refusal to report — a block that only ever renders the refusal teaches the operator that nothing can be, which is the same defect pointing the other way. An absent registry row reads as **not known yet**, never as permission.
 
 **THE TWO LAUNCHES, AND WHY THE DIFFERENCE IS SHOWN RATHER THAN APPLIED.** A recipe is re-read on every request and a running process keeps the argv it was spawned with, so an edit to `daemon.json` changes nothing about the process until something replaces it. The detail therefore prints both launches — the running one from the record, the next one composed from the recipe with this daemon's own port substituted — and, when they differ, says so in one sentence per differing field: `the arguments change: --gen 1 → --gen 2`, `the working directory moves from /a to /b`. Restart applies the pending launch; nothing applies it on its own, because a supervisor that replaces a process the operator did not ask about is the same defect as one that revives a crashing process.
 
@@ -654,9 +681,9 @@ A crash does not restart by itself. The row stays `exited` with the code, and Re
 
 The file is only the recipe: how to invoke it, the working directory, what to watch, how it reloads, and how to tell it is ready. Finding it lists the daemon as `stopped` and starts nothing. Start runs that argv with that cwd. Stop ends the process and leaves the recipe in place. The supervisor remembers which ones the operator started, and after the iahp server itself restarts it brings those back and leaves the others stopped.
 
-**AND THE REGISTRATION, NOT THE DECLARATION, IS WHAT KEEPS A PROJECT'S DAEMON SERVABLE.** `server.managed` is a declaration; the registry is a fact about what this server has registered. Clearing the declaration does not unlist the recipe, because the registry row outlives it — the same lifetime `server_marker` gives the `.iahp/` marker, and what Setup's "clear both lists" confirmation already says ("they stay on the board until each one is forgotten"). A daemon is released by `POST /daemons/<key>/forget`, which needs its recipe removed first.
+**AND THE REGISTRATION, NOT THE DECLARATION, IS WHAT KEEPS A PROJECT'S DAEMON SERVABLE.** `server.managed` is a declaration; the registry is a fact about what this server has registered. Clearing the declaration does not unlist the recipe, because the registry row outlives it — the same lifetime `server_marker` gives the `.iahp/` marker, and what Setup's "clear both lists" confirmation already says ("they stay on the board until each one is forgotten"). A daemon is released by the page's own **forget**, which needs its recipe removed first and which is refused while the daemon is still running.
 
-Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet. The list is empty rather than invented.
+*(One sentence that stood here was removed with E25.2: "Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet." The supervisor has existed since E15.16, and the sentence sat three paragraphs below a description of the four verbs it said did not exist. It is not replaced with anything — the domain is live, and § Capability above is where a domain that is not says so.)*
 
 ## Worktrees
 

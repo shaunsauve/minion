@@ -877,8 +877,13 @@ async loadReap(quietly = false): Promise<void> {
     this.changed()
   }
 
-  async loadDaemons(): Promise<void> {
-    const answer = await api.daemons()
+  /** `quietly` because the shell's clock re-reads this domain while it is on screen, and an
+   *  ordinary read CLEARS THE STATUS LINE at the moment it starts (§ Shell) — which would
+   *  wipe the sentence a verb produced a moment earlier, ten times over. Before E25.2 nothing
+   *  needed it here: every change to this list came from a verb sent through this same method.
+   *  A recipe deleted on disk is now the fourth, and it arrives with no verb attached. */
+  async loadDaemons(quietly = false): Promise<void> {
+    const answer = quietly ? await asBackground(() => api.daemons()) : await api.daemons()
     if (answer.ok) {
       this.daemons = answer.value.daemons ?? []
       this.daemonPortRange = answer.value.port_range ?? null
@@ -887,6 +892,14 @@ async loadReap(quietly = false): Promise<void> {
       this.daemons = []
       this.daemonsRefusal = answer
       this.note(answer)
+    }
+    // A re-read can drop the row the detail is showing — a daemon whose recipe AND record
+    // are both gone — and a detail left describing a daemon that is no longer listed reads as
+    // a page that has not caught up. Clearing the SELECTION is the honest response: the
+    // operator loses the row because the world lost it, not because the page did.
+    const sel = this.selection.get()
+    if (sel?.kind === 'servers' && !this.daemons.some((d: any) => d.key === sel.id)) {
+      this.selection.set(null)
     }
     this.changed()
   }
@@ -915,17 +928,39 @@ async loadReap(quietly = false): Promise<void> {
     this.changed()
   }
 
-  /** start, stop, restart. The list is re-read afterwards and the sentence set LAST, so an
-   *  action's own refresh cannot clear the answer it just produced. */
-  async daemonAction(key: string, verb: 'start' | 'stop' | 'restart'): Promise<void> {
+  /** start, stop, restart, forget. The list is re-read afterwards and the sentence set LAST,
+   *  so an action's own refresh cannot clear the answer it just produced.
+   *
+   *  `forget` IS HERE RATHER THAN IN THE PANEL because it is the one verb whose result
+   *  changes what the LIST is: the row is gone afterwards, the log route has nothing to
+   *  read, and the selection points at a key that no longer exists. Only this method holds
+   *  the re-read, and a panel that forgot to call it would leave the operator looking at a
+   *  daemon they had just released.
+   *
+   *  AND A FORGET THAT THE SERVER REFUSED LEAVES EVERYTHING ALONE — including the
+   *  selection. Clearing it on an attempt that changed nothing is the one way this method
+   *  could lose the operator's place, so the clearing is conditioned on the server's own
+   *  answer rather than on the press. */
+  async daemonAction(key: string, verb: 'start' | 'stop' | 'restart' | 'forget'): Promise<void> {
     const answer = verb === 'start' ? await api.daemonStart(key)
       : verb === 'stop' ? await api.daemonStop(key)
+      : verb === 'forget' ? await api.daemonForget(key)
       : await api.daemonRestart(key)
     await this.loadDaemons()
     await this.loadDaemonLog(key, true)
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
-      this.status = { text: String(v.reason ?? `${verb} done`), kind: 'plain' }
+      // A successful forget also has no `reason` — it answers `forgotten` and the port it
+      // released — and "forget done" would be a sentence that names nothing the operator
+      // came here for. The port goes back into the pool and it is the whole of what was
+      // asked for, so it is the whole of what is said.
+      this.status = { text: String(v.reason ?? (verb === 'forget'
+        ? `forgotten — port ${v.port ?? 'unknown'} is released and iahp no longer keeps a record of ${key}`
+        : `${verb} done`)), kind: 'plain' }
+      if (verb === 'forget' && v.forgotten === true) {
+        const sel = this.selection.get()
+        if (sel?.kind === 'servers' && sel.id === key) this.selection.set(null)
+      }
     } else {
       this.note(answer)
     }
