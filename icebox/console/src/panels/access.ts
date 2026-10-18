@@ -721,9 +721,11 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
       // Two facts that are not about the launch, so they share the last cell rather than
       // each taking one: the recipe being gone is the more urgent of them (nothing can
       // start this row and forget is the only verb left), and a recipe that is gone cannot
-      // also have changed.
+      // also have changed. Kept to the same three words as `recipe changed` beside it: a
+      // longer sentence here wrapped this cell to six lines and turned one list row into a
+      // block, and the detail below says what forget is for.
       el('span', 'ic-row-meta', d.registered === false
-        ? 'recipe gone — forget releases its port'
+        ? 'recipe gone'
         : (d.pending_differs ? 'recipe changed' : '')),
     )
     row.addEventListener('click', () => {
@@ -821,12 +823,14 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   actions.appendChild(button('stop', () => void state.daemonAction(String(d.key), 'stop')))
   // RESTART IS STOP-THEN-START AND THERE IS NO START, so a row with no recipe has no restart
   // either — the server refuses it with `no registered daemon with key`, which is true and
-  // obscure. Marked on the control rather than dropped: § Capability's word is what a reader
-  // of a greyed button needs, and a control that vanished is a reader left guessing whether
-  // the screen is finished.
-  const restart = button('restart', () => void state.daemonAction(String(d.key), 'restart'))
-  if (gone) restart.dataset.capability = 'unavailable'
-  actions.appendChild(restart)
+  // obscure. Rendered the SAME WAY as the start above rather than merely greyed: a control
+  // that is dimmed and still clickable is § Capability's word lying about the control, and
+  // the first version of this row showed exactly that pairing.
+  if (gone) {
+    actions.appendChild(unavailableButton('restart', 'there is no recipe to run again — forget, then start a daemon that is registered'))
+  } else {
+    actions.appendChild(button('restart', () => void state.daemonAction(String(d.key), 'restart')))
+  }
   // Shown ONLY when the state is running: a link to a port nothing is listening on is an
   // error the operator did not make.
   if (d.state === 'running' && d.port) {
@@ -839,6 +843,20 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
     actions.appendChild(open)
   }
   root.appendChild(actions)
+  // FORGET IS ITS OWN BLOCK, DIRECTLY UNDER THE OTHER THREE VERBS AND ABOVE THE OUTPUT.
+  // It is the only destructive control on the screen, so it does not belong in the same
+  // undifferentiated line as three verbs that put everything back — and it is nowhere near
+  // the bottom, because the log below it can be a thousand pixels of monospace and a
+  // confirmation whose buttons are off the fold is a dialog the operator has to go looking
+  // for. The first version put it last and the perceptual capture showed exactly that.
+  const forget = forgetControl(state, d)
+  root.appendChild(forget)
+  // SCROLLED FROM HERE, NOT FROM INSIDE `forgetControl`, and that is the whole reason it
+  // works. A function that builds its own block has not yet had that block appended to the
+  // document, so a `scrollIntoView` inside it addresses a detached node and does nothing —
+  // the capture showed the confirm sitting under the fold with its buttons off screen, and
+  // `sessions.ts § terminateControl` has the same latent no-op beside it.
+  if (forget.dataset.forgetOpen === 'confirm') forget.scrollIntoView({ block: 'center' })
   // THE PROJECT'S OWN LIFETIME, WHICH IS NOT THIS DAEMON'S. See `projectLifetimeNote`.
   root.appendChild(projectLifetimeNote(d))
 
@@ -851,11 +869,6 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   log.appendChild(pre)
   log.appendChild(button('refresh output', () => void state.loadDaemonLog(String(d.key))))
   root.appendChild(log)
-  // FORGET IS ITS OWN BLOCK, below the output, and not a fifth button in the row above.
-  // Three reasons, and the first is the operator's: it is the only destructive verb on the
-  // screen, and a control that drops a record and releases a port does not belong in the
-  // same undifferentiated line as three verbs that put everything back.
-  root.appendChild(forgetControl(state, d))
 }
 
 // --- servers: the project the recipe lives in, and the one verb that frees a port --------
@@ -886,7 +899,6 @@ function projectLifetimeNote(d: Record<string, any>): HTMLElement {
   box.setAttribute('data-form', 'daemon-project')
   const project = (d.project && typeof d.project === 'object') ? d.project : null
   const name = String(d.source ?? '').replace(/^(project|gone):/, '') || 'this project'
-  const port = d.port === null || d.port === undefined ? 'no port' : `port ${d.port}`
   if (project === null) {
     // NO REGISTRY ROW AT ALL — a recipe served through the declared list before the first
     // rescan, or a skill's own recipe, which belongs to no project. Saying nothing here
@@ -909,8 +921,11 @@ function projectLifetimeNote(d: Record<string, any>): HTMLElement {
       ? 'forgetting the PROJECT is not this daemon\'s forget: it would drop the project from the registry and leave this daemon\'s record and its port exactly where they are — and only removing the project from server.managed can end a declared row'
       : 'forgetting the PROJECT drops the project from the registry and leaves this daemon\'s record and its port exactly where they are — only this daemon\'s own forget gives the port back'))
   }
-  box.appendChild(el('p', 'ic-state',
-    `this daemon's forget is the other verb: it releases ${port} and iahp's record of the daemon, and it leaves the project registered`))
+  box.appendChild(el('p', 'ic-state', d.port === null || d.port === undefined
+    // A daemon nobody ever started was never given a port, so there is nothing to release and
+    // saying "releases no port" reads as a shortcoming of the verb rather than of the daemon.
+    ? 'this daemon\'s forget is the other verb: this one was never given a port, so what goes is iahp\'s record of it — and the project stays registered'
+    : `this daemon's forget is the other verb: it releases port ${d.port} and iahp's record of the daemon, and it leaves the project registered`))
   return box
 }
 
@@ -949,10 +964,12 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
   const running = d.state === 'running' && d.pid !== null && d.pid !== undefined
 
   if (forgetOpen !== key) {
+    box.dataset.forgetOpen = 'closed'
     box.appendChild(el('div', 'ic-pane-head', 'forget — the one verb that gives the port back'))
     box.appendChild(button('forget', () => { forgetOpen = key; state.changed() }))
     return box
   }
+  box.dataset.forgetOpen = 'confirm'
 
   box.appendChild(el('p', 'ic-confirm-subject', `Forget ${String(d.id ?? key)}?`))
   const parts: string[] = []
@@ -979,9 +996,8 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
     state.status = { text: 'cancelled — nothing was forgotten', kind: 'plain' }
     state.changed()
   }))
-  // A confirm whose buttons are below the fold is a dialog the operator has to go looking
-  // for, and the one it guards is the only destructive verb on the screen.
-  box.scrollIntoView({ block: 'nearest' })
+  // No scroll here: this block is not in the document yet, and the caller scrolls it once it
+  // is. See the note at the call site, which is where the capture's problem was fixed.
   return box
 }
 

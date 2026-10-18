@@ -74,8 +74,12 @@ export class DomainPanel implements PanelInstance {
       ? `${this.state.laya?.behavior.mode ?? ''}`
       : this.domain.id === 'usage' && capability === 'live'
       ? count(this.state.usage?.platforms.length ?? 0, 'platform')
+      // `gone:` COUNTS WITH ITS PROJECT, because the count and the rows have to agree — the
+      // body filters `project:X` and `gone:X` together (E25.2), and a head that counted only
+      // the first would read `0` above a list of one the moment an operator unregistered a
+      // daemon there.
       : this.domain.id === 'servers' && capability === 'live'
-      ? `${this.state.serversProjectFilter === null ? this.state.daemons.length : this.state.daemons.filter((d) => d.source === `project:${this.state.serversProjectFilter}`).length}`
+      ? `${this.state.serversProjectFilter === null ? this.state.daemons.length : this.state.daemons.filter((d) => d.source === `project:${this.state.serversProjectFilter}` || d.source === `gone:${this.state.serversProjectFilter}`).length}`
       : this.domain.id === 'connectors' && capability === 'live'
       ? `${this.state.connectors.length}`
       : this.domain.id === 'schedule' && capability === 'live'

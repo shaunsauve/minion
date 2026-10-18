@@ -877,8 +877,13 @@ async loadReap(quietly = false): Promise<void> {
     this.changed()
   }
 
-  async loadDaemons(): Promise<void> {
-    const answer = await api.daemons()
+  /** `quietly` because the shell's clock re-reads this domain while it is on screen, and an
+   *  ordinary read CLEARS THE STATUS LINE at the moment it starts (§ Shell) — which would
+   *  wipe the sentence a verb produced a moment earlier, ten times over. Before E25.2 nothing
+   *  needed it here: every change to this list came from a verb sent through this same method.
+   *  A recipe deleted on disk is now the fourth, and it arrives with no verb attached. */
+  async loadDaemons(quietly = false): Promise<void> {
+    const answer = quietly ? await asBackground(() => api.daemons()) : await api.daemons()
     if (answer.ok) {
       this.daemons = answer.value.daemons ?? []
       this.daemonPortRange = answer.value.port_range ?? null
@@ -887,6 +892,14 @@ async loadReap(quietly = false): Promise<void> {
       this.daemons = []
       this.daemonsRefusal = answer
       this.note(answer)
+    }
+    // A re-read can drop the row the detail is showing — a daemon whose recipe AND record
+    // are both gone — and a detail left describing a daemon that is no longer listed reads as
+    // a page that has not caught up. Clearing the SELECTION is the honest response: the
+    // operator loses the row because the world lost it, not because the page did.
+    const sel = this.selection.get()
+    if (sel?.kind === 'servers' && !this.daemons.some((d: any) => d.key === sel.id)) {
+      this.selection.set(null)
     }
     this.changed()
   }
