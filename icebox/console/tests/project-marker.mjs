@@ -34,7 +34,7 @@
 //   _shared/test-console-daemon-lifecycle.sh - the wrapper shape this mirrors.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -115,6 +115,25 @@ function readMarker(project) {
     return null
   }
 }
+/** Take a marker away the way a person would, so the fixture for step 12 is "a project with
+ *  no marker" rather than "a project in a state only this file can produce". */
+function rmMarker(project) {
+  try {
+    rmSync(markerPath(project))
+    rmSync(join(project, MARKER))
+  } catch {
+    /* already gone — the assertion that follows is the one that decides it */
+  }
+}
+/** Remove our `.iahp/` line from an exclude file. Step 12 needs a WRITE to be attempted, and
+ *  a read-only file with the line still in it is not that case at all: `ensure_excluded()`
+ *  reads first, finds the line, and has nothing to write — which is the correct behaviour and
+ *  which made the first version of that step assert a refusal that never came. Deleting the
+ *  line is also the realistic shape of the accident (somebody tidies their exclude file). */
+function stripExclusion(file) {
+  const kept = readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() !== '.iahp/')
+  writeFileSync(file, kept.join('\n'))
+}
 
 /** THE OUT-OF-PAGE CHANNEL: this file's own request to the same server the page is talking
  *  to. A `base` taken from the page's own fetches would settle the claim with the claimant. */
@@ -126,6 +145,36 @@ async function outOfPage(path, options = {}) {
   return { status: res.status, body: await res.json().catch(() => ({})) }
 }
 
+// --- the SEED phase ----------------------------------------------------------
+// The restart phase needs a registry that already holds a project whose marker names a
+// DIFFERENT port, and establishing that does not need a browser: one digest-gated PATCH and
+// one rescan over HTTP set it up in about a second, where driving the page would cost a whole
+// browser pass to reach the same place. The claim under test in that phase is about a file on
+// disk, so the browser is pure cost here.
+if (PHASE === 'seed') {
+  const cfg = await outOfPage('/config')
+  const saved = await outOfPage('/config', {
+    method: 'PATCH',
+    body: JSON.stringify({ digest: cfg.body.digest, set: { scanRoots: [join(FIX, 'src')], managed: [] } }),
+  })
+  const seeded = await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
+  const written = (seeded.body.markers?.written ?? []).map((w) => w.path)
+  if (cfg.status === 200 && saved.status === 200 && written.length === 2) {
+    ok('seed/the-registry-and-the-markers-exist-before-the-server-moves',
+      'two projects were registered and both were given markers naming this server',
+      written.map((p) => p.split('/').pop()).join(', '))
+  } else {
+    bad('seed/the-registry-and-the-markers-exist-before-the-server-moves',
+      'two projects were registered and both were given markers naming this server',
+      `config ${cfg.status}, patch ${saved.status}, written ${JSON.stringify(written)}`)
+  }
+  writeFileSync(join(OUT, 'marker-still-there.json'),
+    (readMarker(BRAVO) ? JSON.stringify(readMarker(BRAVO), null, 1) : '(no marker)') + '\n')
+  writeFileSync(join(OUT, 'project-marker.json'), JSON.stringify({ phase: 'seed', results }, null, 1) + '\n')
+  console.log(`\nproject-marker: ${pass} passed, ${fail} failed`)
+  process.exit(fail === 0 ? 0 : 1)
+}
+
 // --- the RESTART PHASE -------------------------------------------------------
 // The literal done-mean is "refreshed when the server's address ... changes", and the literal
 // way an address changes is the server restarting on another port. The wrapper owns the
@@ -134,7 +183,10 @@ async function outOfPage(path, options = {}) {
 // fixture building — one rescan and a read of the two files on disk.
 if (PHASE === 'restart') {
   const rescan = await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
-  const doc = readMarker(CHARLIE_WT)
+  // BRAVO, not the linked worktree: the seed phase registers the SCAN ROOT, and the point here
+  // is only that the marker this server finds on disk was written by the server on the OTHER
+  // port. Reading a project the seed never registered would be a pass for having no marker.
+  const doc = readMarker(BRAVO)
   const written = rescan.status === 200 && doc !== null && doc.server?.url === SELF
   if (written) {
     ok('restart/address-change-is-refreshed-on-disk',
@@ -145,11 +197,11 @@ if (PHASE === 'restart') {
       'a server on a new port rewrote the marker on disk to name itself',
       `rescan ${rescan.status}; marker server.url is ${JSON.stringify(doc?.server?.url)} against ${SELF}`)
   }
-  if (gitStatus(CHARLIE_WT) === '') {
-    ok('restart/git-status-stays-clean', 'the rewritten marker left git status clean', CHARLIE_WT)
+  if (gitStatus(BRAVO) === '') {
+    ok('restart/git-status-stays-clean', 'the rewritten marker left git status clean', BRAVO)
   } else {
     bad('restart/git-status-stays-clean', 'the rewritten marker left git status clean',
-      gitStatus(CHARLIE_WT))
+      gitStatus(BRAVO))
   }
   writeFileSync(join(OUT, 'project-marker.json'),
     JSON.stringify({ phase: 'restart', url: SELF, results }, null, 1) + '\n')
@@ -417,6 +469,65 @@ if (declaredForget.status === 400 && wtStillThere) {
     `${declaredForget.status}; marker still there: ${wtStillThere}`)
 }
 
+// --- 11. an OFFLINE project keeps its marker ----------------------------------
+// Decision 4, and the one that reads most like a bug until you say why. A project that is
+// merely unreachable is still registered — `retained_unreachable` exists so an offline volume
+// is not a retraction — so its marker is still true, and deleting it every time a disk sleeps
+// would flap a fact that says nothing about whether iahp manages the project. Moved, not
+// deleted: the registry still holds the row, and only the working tree went away.
+const bravoKey = byName.bravo.key
+const bravoAside = BRAVO + '.offline'
+renameSync(BRAVO, bravoAside)
+const offlineScan = await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
+const offlineNamed = (offlineScan.body.markers?.unreachable ?? []).some((u) => u.key === bravoKey)
+const bravoKept = readMarker(bravoAside) !== null
+if (offlineScan.status === 200 && offlineNamed && bravoKept) {
+  ok('unreachable/an-offline-project-keeps-its-marker',
+    'a project whose working tree went away is named unreachable and keeps the marker it had',
+    `${offlineScan.status}; ${(offlineScan.body.markers.unreachable ?? []).length} unreachable`)
+} else {
+  bad('unreachable/an-offline-project-keeps-its-marker',
+    'a project whose working tree went away is named unreachable and keeps the marker it had',
+    `status ${offlineScan.status}; named: ${offlineNamed}; marker kept: ${bravoKept}`)
+}
+renameSync(bravoAside, BRAVO)
+await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
+
+// --- 12. A MARKER THAT CANNOT BE WRITTEN IS ADVISORY --------------------------
+// The non-negotiable constraint, settled by the two things that must both hold: the rescan
+// still answers 200 and still holds the row, and the repository is still clean. The refusal
+// is made by making the EXCLUDE file unwritable and removing the marker, because that is the
+// one step whose failure is allowed to stop the marker — a marker that cannot be excluded
+// would show up as `?? .iahp/` in somebody's `git status`.
+const bravoExclude = git(['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], BRAVO).trim()
+rmMarker(BRAVO)
+stripExclusion(bravoExclude)
+chmodSync(bravoExclude, 0o400)
+const refusedScan = await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
+const refusedRow = (refusedScan.body.markers?.refused ?? []).find((r) => r.key === bravoKey)
+const stillListed = (refusedScan.body.registered ?? []).includes(bravoKey)
+const bravoClean = gitStatus(BRAVO) === ''
+const noMarker = !existsSync(markerPath(BRAVO))
+chmodSync(bravoExclude, 0o644)
+await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
+if (refusedScan.status === 200 && refusedRow && stillListed && bravoClean && noMarker) {
+  ok('advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan',
+    'with the exclude file unwritable the rescan still answered 200 and kept the project, and wrote no marker',
+    refusedRow.reason ?? '')
+} else {
+  bad('advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan',
+    'with the exclude file unwritable the rescan still answered 200 and kept the project, and wrote no marker',
+    `status ${refusedScan.status}; refused row: ${JSON.stringify(refusedRow)}; registered: ${stillListed}; clean: ${bravoClean}; no marker: ${noMarker}`)
+}
+const bravoRecovered = readMarker(BRAVO) !== null
+if (bravoRecovered && gitStatus(BRAVO) === '') {
+  ok('advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again',
+    'the next rescan wrote the marker that the refusal had held back, and excluded it again')
+} else {
+  bad('advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again',
+    'the next rescan wrote the marker that the refusal had held back, and excluded it again',
+    `marker: ${bravoRecovered}; git status: ${JSON.stringify(gitStatus(BRAVO))}`)
+}
 await page.reload()
 await page.waitForFunction(() => document.querySelector('.ic-nav-item[data-domain="home"]') !== null)
 await page.locator('.ic-nav-item[data-domain="home"]').click()

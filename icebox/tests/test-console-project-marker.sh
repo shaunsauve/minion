@@ -343,8 +343,11 @@ run_restart_phase() {  # run_restart_phase <shared> <label>
   # TWO SERVERS, TWO PORTS, ONE PROJECT TREE: the first is started and stopped so the second
   # has a registry that already holds a project whose marker names the FIRST port, which is the
   # only way "the server's address changed" is a fact rather than an initial condition.
+  # A SEED, NOT A BROWSER RUN. All this needs to establish is a registry holding a project
+  # whose marker names THIS port; one digest-gated PATCH and one rescan over HTTP do that in
+  # about a second, and the claim the phase after this one settles is about a file on disk.
   start_server "$shared" "$fixroot/server-repo" "$port" "$out" "$label-restart" || return 2
-  node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" >"$out/driver.log" 2>&1
+  node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" "--phase=seed" >"$out/driver.log" 2>&1
   if [[ $? -ne 0 ]]; then
     sed 's/^/    /' "$out/driver.log"
     printf '  FAIL  %s-restart — the first server run failed, so there is nothing to refresh\n' "$label"
@@ -354,6 +357,7 @@ run_restart_phase() {  # run_restart_phase <shared> <label>
   fi
   # WHAT THE FIRST SERVER'S MARKER SAID, read off disk by the wrapper rather than out of any
   # response. A refresh is only a refresh if the two addresses genuinely differ.
+  sed 's/^/    /' "$out/driver.log"
   local before_url
   before_url="$("$PY" -c '
 import json, sys
