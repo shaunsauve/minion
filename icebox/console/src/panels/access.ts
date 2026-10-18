@@ -694,7 +694,7 @@ function requestLine(ask: Record<string, any>): HTMLElement {
   if (ask.why) line.appendChild(el('span', 'ic-row-rest', String(ask.why)))
   line.appendChild(el('span', 'ic-daemon-state',
     REQUEST_STATE_WORDS[state] ?? (ask.invalid ? 'not a request' : state)))
-  const head = el('p', 'ic-state',
+  const head = el('p', 'ic-empty',
     `asked by ${who}${ask.requested_at ? ` at ${String(ask.requested_at)}` : ''}`
     + ` — on the operator's behalf, in ${String(ask.path ?? '')}`)
   line.appendChild(head)
@@ -740,13 +740,15 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
     body.appendChild(el('p', 'ic-empty', state.daemonsRefusal.detail))
     return
   }
-  // BEFORE THE ROWS, AND BEFORE THE "no daemons" EARLY RETURN, because a request can name a
-  // daemon that is not there: an unknown id, a project the server no longer registers, a file
-  // that does not parse. Those are precisely the requests an operator needs to see — a
-  // refusal is invisible by construction — so a block rendered only when rows exist would hide
-  // the whole failure half of this feature.
-  body.appendChild(requestBlock(state.daemonRequests,
-    'requests agents made — what an agent asked iahp to do, and what iahp did'))
+  // The requests block, in ONE place, placed BELOW the rows. It was above them first, and the
+  // perceptual capture showed the defect exactly: nine requests pushed every daemon row — the
+  // reason this screen exists — off the bottom of the viewport, so an operator who opened
+  // Servers to look at a daemon saw a wall of somebody else's asks instead. The block still
+  // renders when there are NO rows, which is the case it most has to cover: a request can name a
+  // daemon that is not there (an unknown id, a file that does not parse), and those refusals are
+  // invisible by construction.
+  const requests = requestBlock(state.daemonRequests,
+    'requests agents made — what an agent asked iahp to do, and what iahp did')
   // Home's daemon count opens this domain "already filtered to the project" — applied
   // here, against the same `source` field the count itself was computed from, so the
   // number the operator clicked and the rows they land on agree by construction. `gone:` is
@@ -762,6 +764,7 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
     body.appendChild(el('p', 'ic-empty', filter === null
       ? 'no skill or managed project ships a daemon.json'
       : `${filter} registers no daemon`))
+    body.appendChild(requests)
     return
   }
   const list = el('div', 'ic-rows')
@@ -813,6 +816,7 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
   }
   body.appendChild(list)
   body.appendChild(el('p', 'ic-empty', `ports are allocated from ${state.daemonPortRange?.join('–') ?? '4300–4399'}, on 127.0.0.1, at first start`))
+  body.appendChild(requests)
 }
 
 export function renderServersDetail(state: ConsoleState, root: HTMLElement): void {

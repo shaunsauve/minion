@@ -1085,7 +1085,11 @@ a.ic-button { text-decoration: none; display: inline-block; }
   border-top: 1px solid var(--border-default);
   font-size: var(--font-meta);
 }
-.ic-row-request > p { flex-basis: 100%; margin: 0; }
+.ic-row-request > p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+/* `overflow-wrap: anywhere` ON THE PATH, and that is not cosmetic: the request line prints the
+ * file the operator would open, and in the DETAIL pane that string is wider than the pane. The
+ * first capture clipped the right-hand end — which is the FILENAME, the part that tells one
+ * request of nine from another. */
 .ic-row-request .ic-row-meta { font-family: var(--mono); }
 .ic-row-request .ic-daemon-state { color: var(--text-muted); }
 .ic-row-request[data-request-state="done"] .ic-daemon-state { color: var(--status-live); }
