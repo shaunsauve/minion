@@ -58,14 +58,35 @@
 # `harness.reservedPorts` and is the one port no fixture may bind; its `/health` pid and
 # `started_at` are read once up front and again at the end, and a difference fails this suite.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, or a
-# mutation that would not apply. Every other red is exit 1, and the line says which of the two it
-# was, because a machine with no rung is not a product with a broken lifecycle.
+# EVIDENCE LANDS IN THE REPO, in `docs/captures/`, and it is CHECKED rather than believed.
+# This wrapper defaulted its captures into a `fixture_mktemp`, which resolves under `$TMPDIR`
+# and outside every checkout — so the frames and the transcript were gone the moment the seat
+# was reaped and no judge could reach them. That is worth naming because
+# `test-console-project-picker.sh` cites THIS FILE as the model it was written from, so the
+# model was mktemp-defaulted: its readers inherited the shape without inheriting a reason to
+# check it. `docs/internal/` is gitignored in this repo (`.gitignore:21`), so an intent to keep
+# durable evidence anywhere git ignores fails silently too. Hence the default below, read off
+# the siblings (`e241-picker`, `e242-marker`, `e243-marker-asks`, `e251-launch`, `e252-forget`,
+# `e253-request`) rather than invented, and hence the `git check-ignore` below: it asks git
+# about the evidence DIRECTORY and about every pass's transcript BY NAME, because a global
+# `~/.gitignore` `*.log` rule drops the one file a judge reads while carrying the frames beside
+# it — measured on this machine, `/Users/user/.gitignore:10:*.log` is the rule. `check-ignore`
+# answers for paths that do not exist yet, which is exactly the state the check runs in, and
+# every one of those checks runs BEFORE the first `mkdir`, so a refusal leaves nothing behind.
+# THE FIXTURE STAYS IN `$TMPDIR` (`ROOT` below) — it is a scratch root the trap deletes and no
+# judge reads. Only the evidence moved, and it moved because the evidence is what outlives the
+# seat.
+#
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, an
+# ignored evidence path, or a mutation that would not apply. Every other red is exit 1, and the
+# line says which of the two it was, because a machine with no rung is not a product with a
+# broken lifecycle.
 #
 # usage: _shared/test-console-daemon-lifecycle.sh [out-dir]
 # exit:  0 every assertion held and both mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
-#        2 the guard could not run (no driver, stale bundle, absent rung, mutation would not apply)
+#        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
+#          path, mutation would not apply)
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -107,11 +128,42 @@ die2() { printf 'test-console-daemon-lifecycle: %s\n' "$1" >&2; exit 2; }
 
 [[ -f "$DRIVER" ]] || die2 "no guard at $DRIVER"
 
+# THE THREE PASSES, DECLARED HERE AND NOT BESIDE THE LOOP. `mutation:assertion` — the assertion
+# the mutation is REQUIRED to turn red, and empty for the clean pass. More than one assertion may
+# go red: `stop-keeps-port` is ONE defect with THREE world symptoms (the process, the socket, the
+# refused connection), and a ratchet demanding exactly one would be demanding that a defect have
+# exactly one symptom, which is its own small lie about how defects arrive. It is quoted here
+# rather than down at the loop because the evidence check below WALKS THIS SAME LIST to ask git
+# about each pass's transcript — one source for both, so a pass added later cannot skip the
+# check without being seen to skip it here first.
+PASSES=(
+  'clean:'
+  'restart-no-replace:restart/new-process'
+  'stop-keeps-port:stop/port-free-in-the-socket-table'
+)
+
 OUT="${1:-}"
 if [[ -z "$OUT" ]]; then
-  OUT="$(fixture_mktemp console-daemon-lifecycle "test-console-daemon-lifecycle")" || exit 2
+  # THE SAME SHAPE AS THE SIBLINGS, READ OFF THEM RATHER THAN INVENTED: `docs/captures/`, this
+  # part's own id, and a second-resolution stamp — so `e231-lifecycle`.
+  OUT="$REPO/docs/captures/e231-lifecycle-$(date +%Y%m%dT%H%M%S)"
   printf 'test-console-daemon-lifecycle: evidence in %s\n' "$OUT"
 fi
+# THE EVIDENCE PATH IS CHECKED, NOT ASSUMED, AND EVERY TRANSCRIPT IS CHECKED BY NAME. A directory
+# git ignores and a filename a global `~/.gitignore` `*.log` rule drops are the same failure
+# twice — the run looks fine and a judge gets half a record — so the driver transcript is
+# `driver.txt`, and this asks git about the directory and then about each pass's transcript. All
+# of it runs BEFORE the first `mkdir`, so a refusal creates nothing at all rather than leaving
+# the empty shell of an evidence set behind.
+if git -C "$REPO" check-ignore -q "$OUT" 2>/dev/null; then
+  die2 "$OUT is gitignored — a judge cannot read a directory the next checkout deletes. Pass a path under docs/captures/, or negate it in .gitignore."
+fi
+for entry in "${PASSES[@]}"; do
+  transcript="$OUT/${entry%%:*}/driver.txt"
+  if git -C "$REPO" check-ignore -q "$transcript" 2>/dev/null; then
+    die2 "$transcript is gitignored — the transcript is the one file a judge reads."
+  fi
+done
 mkdir -p "$OUT" || exit 2
 
 # THE BUNDLE IS THE PAGE UNDER TEST. Driving last build's code is how ten harnesses in this repo
@@ -403,14 +455,14 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   # poll a file the server never writes.
   if [[ -n "$mutate" ]]; then
     node "$DRIVER" "http://127.0.0.1:$port" "$out" "$project" "$DAEMON_ID" "$fixroot" \
-      "--mutate=$mutate" >"$out/driver.log" 2>&1
+      "--mutate=$mutate" >"$out/driver.txt" 2>&1
   else
     node "$DRIVER" "http://127.0.0.1:$port" "$out" "$project" "$DAEMON_ID" "$fixroot" \
-      >"$out/driver.log" 2>&1
+      >"$out/driver.txt" 2>&1
   fi
   rc=$?
-  sed 's/^/    /' "$out/driver.log"
-  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.log" | tail -1)"
+  sed 's/^/    /' "$out/driver.txt"
+  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.txt" | tail -1)"
   # THE PASS'S OWN TEARDOWN, ALWAYS: the server stopped, this run's daemon process looked for by
   # its marker, the port proved free, the fixture repo deleted. The next pass and the next run
   # both start from nothing.
@@ -437,16 +489,8 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
 }
 
 # --- the three passes --------------------------------------------------------------
-# `mutation:assertion` — the assertion the mutation is REQUIRED to turn red. More than one may
-# go red: `stop-keeps-port` is ONE defect with THREE world symptoms (the process, the socket, the
-# refused connection), and a ratchet demanding exactly one would be demanding that a defect have
-# exactly one symptom, which is its own small lie about how defects arrive.
-PASSES=(
-  'clean:'
-  'restart-no-replace:restart/new-process'
-  'stop-keeps-port:stop/port-free-in-the-socket-table'
-)
-
+# The pass list is declared near the top, beside the evidence check that walks it; this loop
+# reads it from there.
 for entry in "${PASSES[@]}"; do
   label="${entry%%:*}"
   want="${entry#*:}"
@@ -484,7 +528,7 @@ for entry in "${PASSES[@]}"; do
       GUARD_RC=2
     elif [[ "$rc" -ge 2 ]]; then
       bad "the lifecycle is settled by the world, not by the page" \
-        "the check could not run (exit $rc) — see $out/driver.log"
+        "the check could not run (exit $rc) — see $out/driver.txt"
       GUARD_RC=2
     else
       bad "the lifecycle is settled by the world, not by the page" "${RUN_TALLY:-the driver died before printing a tally}"
@@ -505,7 +549,7 @@ print(" ".join(a["id"] for a in d.get("results", []) if not a["ok"]))
 ' "$out/daemon-lifecycle.json" 2>/dev/null)"
   if [[ "$rc" -eq 2 ]]; then
     bad "the $label mutation turns $want red" \
-      "the check could not run (exit 2), so the mutation proved nothing — see $out/driver.log"
+      "the check could not run (exit 2), so the mutation proved nothing — see $out/driver.txt"
     GUARD_RC=2
   elif [[ "$rc" -eq 3 ]]; then
     bad "the $label mutation turns $want red" "the rung is absent, so the mutation never ran"
@@ -532,6 +576,23 @@ if [[ -n "$PORT_LEAK" ]]; then
   bad "every fixture port was free when its pass ended" "$PORT_LEAK"
 else
   ok "every fixture port was free when its pass ended"
+fi
+
+# AND THE EVIDENCE IS PROVABLE, NOT PROMISED: git is asked which of these files a commit would
+# carry, and an evidence set that would be dropped is a failed run however green the assertions
+# were. This is the reading that says `docs/captures/` is a path this repo carries — from this
+# run, not from the fact that it sounds like one. `check-ignore` above refuses the two obvious
+# failures; this catches the one that is not obvious, which is a file git would leave behind.
+# THE COUNT IS `wc -l` OVER THE WHOLE `--porcelain` LIST, never `head -20`: a sibling wrapper
+# printed "20" where 22 files existed, and a block whose whole job is to prove provability may
+# not undercount. The first three are printed so a reader can see what is being counted, and the
+# number above them is the whole of it.
+UNTRACKED="$(git -C "$REPO" status --porcelain --untracked-files=all -- "$OUT")"
+if [[ -n "$UNTRACKED" ]]; then
+  ok "the evidence is committable — git would carry $(printf '%s\n' "$UNTRACKED" | wc -l | tr -d ' ') file(s) under $OUT"
+  printf '%s\n' "$UNTRACKED" | head -3 | sed 's/^/    /'
+else
+  bad "the evidence is committable" "git would carry nothing from $OUT — the run produced no record"
 fi
 
 printf '\n%d passed, %d failed — captures for a perceptual judge in %s\n' "$PASSED" "$FAILED" "$OUT"

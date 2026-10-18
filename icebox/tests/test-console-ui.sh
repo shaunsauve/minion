@@ -28,10 +28,35 @@
 # inventories sessions under MANAGED roots, and the session that makes the count assertion falsifiable
 # lives in a linked worktree BESIDE its repo.
 #
+# EVIDENCE LANDS IN THE REPO, in `docs/captures/`, and it is CHECKED rather than believed.
+# This wrapper defaulted its captures into a `fixture_mktemp`, which resolves under `$TMPDIR`
+# and outside every checkout — so every frame and every transcript were gone the moment the seat
+# was reaped, and no judge could reach them. It also named EVERY transcript
+# `*.log`, and this is the worst corner of that class in the repo: SIX write sites producing
+# FOURTEEN transcript files (the clean pass, one per mutation, and the two probes' own output
+# and their own verdict lines), plus EIGHT further sites that only READ those files and quote
+# them into a failure message — so a rename that touched the writes alone would have left every
+# red line quoting an empty string. A global `~/.gitignore` `*.log` rule — measured here as
+# `/Users/user/.gitignore:10:*.log` — drops every one of them while carrying the `.png` frames
+# beside them, so a capture set under `docs/captures/` would still have arrived with its whole
+# record missing and its frames present. Hence `.txt` on all of them, a
+# `docs/captures/e202-ui-<stamp>` default read off the siblings (`e241-picker`, `e242-marker`,
+# `e243-marker-asks`, `e251-launch`, `e252-forget`, `e253-request`), and the `git check-ignore`
+# before anything is created: it asks git about the evidence DIRECTORY and about every one of the
+# fourteen transcripts BY NAME, because `docs/internal/` is gitignored in this repo
+# (`.gitignore:21`) and an intent to keep durable evidence anywhere git ignores fails silently.
+# `check-ignore` answers for paths that do not exist yet, which is the state it runs in.
+#
+# THE FIXTURE STAYS IN `$TMPDIR` (`ROOT` below) — a scratch root nobody reads — and so does the
+# `generations.log` shape a fixture daemon writes into its OWN CWD, which is a fixture's own
+# working file and not evidence: `_shared/test-console-daemon-launch.sh:270` has one and is right
+# to keep it. Only the evidence moved, and it moved because the evidence is what outlives the seat.
+#
 # usage: _shared/test-console-ui.sh [out-dir]
 # exit:  0 every assertion passed and every mutation went red as required
 #        1 an assertion failed, or a mutation did not
-#        2 the harness could not run (stale bundle, no rung, fixture refused)
+#        2 the harness could not run (stale bundle, no rung, ignored evidence path, fixture
+#          refused)
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,25 +78,85 @@ cd "$REPO" || exit 2
 FLEET_N=3
 # THE OUT-DIRECTORY IS OPTIONAL, and run-suites.sh runs every suite with NO arguments. A
 # suite that needs one is a suite nobody runs, which is the state this whole file exists to
-# end — so a bare invocation gets a fresh directory under the same mktemp the fixture uses,
-# and the receipt names it so the frames and reports can be read afterwards.
+# end — so a bare invocation gets a fresh directory under `docs/captures/`, where git carries
+# it, and the receipt names it so the frames and reports can be read afterwards.
 PASS=0
 FAIL=0
 
 ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+# EXIT 2 IS ITS OWN LINE, NOT A `bad`, because "the guard could not run" and "the product is
+# wrong" are different facts and a reader who cannot tell them apart will go looking for a
+# defect that is not there. Every refusal in this file that is about the MACHINE uses this.
+die2() { printf 'test-console-ui: %s\n' "$1" >&2; exit 2; }
 
 # shellcheck source=/dev/null
 [ -r "$HERE/fixture-root.sh" ] && . "$HERE/fixture-root.sh"
 # shellcheck source=/dev/null
 [ -r "$HERE/harness-rung.sh" ] && . "$HERE/harness-rung.sh"
 
+# THE MUTATIONS ARE DECLARED HERE, ABOVE THE EVIDENCE CHECK, rather than beside the batch that
+# runs them. `mutation:PRIMARY[:ALSO-BROKEN]` — the assertion the mutation is REQUIRED to break,
+# and the others it is known to break with it. The evidence check below WALKS THIS SAME LIST to
+# ask git about each mutation's transcript, so a mutation added later cannot skip the check
+# without being seen to skip it here first; one list, and the check cannot drift from the batch.
+MUTANTS=(
+  "count-lies:A2"
+  "blank-body:A1"
+  "silent-refusal:A3"
+  "clip-apply-reason:A4"
+  "no-detail-fill:A5"
+  # The four found by hand on 2026-12-13. Each was a domain that rendered PERFECTLY and was
+  # wrong, which is the case A1 cannot see.
+  # A6's mutation legitimately breaks A2 as well, and that is CORRECT rather than a sloppy
+  # overlap: A2 grades the count Home renders and A6 grades the count the route reports, and
+  # the shipped defect was in the inventory filter BOTH depend on. Emptying /sessions breaks
+  # both, and a ratchet that demanded one-to-one here would be demanding that a defect have
+  # exactly one symptom.
+  # ONE CAUSE, FOUR SYMPTOMS. Emptying /sessions removes the session A2 counts on a card, the
+  # session A6 grades the route for, AND the session A10 selects to prove one fetch per selection
+  # and A11 reads to prove the pane answers. All four are the same line of server code, and
+  # a ratchet that demanded otherwise would be demanding that a defect have exactly one
+  # symptom — which is its own small lie about how defects arrive.
+  "worktree-session-invisible:A6:A2,A10,A11"
+  "laya-precision-lost:A7"
+  "lane-word-removed:A8"
+  "reap-summary-removed:A9"
+)
+
 OUT="${1:-}"
 if [[ -z "$OUT" ]]; then
-  OUT="$(fixture_mktemp console-ui-out "test-console-ui")" || exit 2
+  # THE SAME SHAPE AS THE SIBLINGS, READ OFF THEM RATHER THAN INVENTED: `docs/captures/`, this
+  # part's own id, and a second-resolution stamp — so `e202-ui`.
+  OUT="$REPO/docs/captures/e202-ui-$(date +%Y%m%dT%H%M%S)"
   echo "test-console-ui: evidence in $OUT"
 fi
-mkdir -p "$OUT"
+# THE EVIDENCE PATH IS CHECKED, NOT ASSUMED, AND EVERY TRANSCRIPT IS CHECKED BY NAME. A directory
+# git ignores and a filename a global `~/.gitignore` `*.log` rule drops are the same failure
+# twice — the run looks fine and a judge gets half a record. So the transcripts below are `.txt`,
+# and this asks git about the directory and then about each transcript by name. All of it runs
+# BEFORE the first `mkdir`, so a refusal creates nothing rather than leaving the empty shell of
+# an evidence set behind. `check-ignore` answers for a path that does not exist yet, which is
+# exactly the state these are in.
+if git -C "$REPO" check-ignore -q "$OUT" 2>/dev/null; then
+  die2 "$OUT is gitignored — a judge cannot read a directory the next checkout deletes. Pass a path under docs/captures/, or negate it in .gitignore."
+fi
+_transcripts=(
+  "$OUT/clean.txt"              # the clean pass — `run_suite clean`
+  "$OUT/fleet-probe.txt"        # `fleet-probe.mjs`'s own stdout
+  "$OUT/e205-tasks.txt"         # `e205-tasks.mjs`'s own stdout
+  "$OUT/probe-fleet.txt"        # `probe_fleet`'s own ok/bad line
+  "$OUT/probe-tasks.txt"        # `probe_tasks`'s own ok/bad line
+)
+for pair in "${MUTANTS[@]}"; do
+  _transcripts+=("$OUT/red-${pair%%:*}.txt")
+done
+for transcript in "${_transcripts[@]}"; do
+  if git -C "$REPO" check-ignore -q "$transcript" 2>/dev/null; then
+    die2 "$transcript is gitignored — the transcript is the one file a judge reads."
+  fi
+done
+mkdir -p "$OUT" || exit 2
 
 # THE BUNDLE IS THE PAGE UNDER TEST, and driving last build's code is how ten harnesses once
 # reported green on a change that was never loaded. Refused, not warned.
@@ -313,9 +398,9 @@ run_suite() {  # run_suite <label> [args...]  -> 0 pass · 1 assertion failed ·
   local label="$1"; shift
   mkdir -p "$OUT/$label"
   node "$HERE/console-ui-suite.mjs" "$BASE" "$OUT/$label" "$OUT/oracle.json" "$@" \
-    > "$OUT/$label.log" 2>&1
+    > "$OUT/$label.txt" 2>&1
   local rc=$?
-  sed 's/^/    /' "$OUT/$label.log"
+  sed 's/^/    /' "$OUT/$label.txt"
   return $rc
 }
 
@@ -325,7 +410,7 @@ CLEAN=$?
 if [[ "$CLEAN" == 0 ]]; then
   ok "all eleven assertions hold on a whole page"
 else
-  bad "all eleven assertions hold on a whole page" "see $OUT/clean.log (the named assertion is the FAIL line above)"
+  bad "all eleven assertions hold on a whole page" "see $OUT/clean.txt (the named assertion is the FAIL line above)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -342,7 +427,7 @@ fi
 # adding serial passes to a suite already twice its wall-clock target.
 # ---------------------------------------------------------------------------
 probe_fleet() {
-  node "$HERE/fleet-probe.mjs" "$BASE" "$OUT/fleet-probe.json" >"$OUT/fleet-probe.log" 2>&1
+  node "$HERE/fleet-probe.mjs" "$BASE" "$OUT/fleet-probe.json" >"$OUT/fleet-probe.txt" 2>&1
   local rc=$?
   local cards settled
   cards=$(python3 -c "
@@ -361,22 +446,22 @@ except Exception:
   if [[ "$rc" == 0 && "$cards" -gt 0 ]]; then
     ok "fleet-probe: $cards project card(s) on Home, settled=$settled"
   else
-    bad "fleet-probe: the page answers at fleet size" "$(tail -2 "$OUT/fleet-probe.log" | tr '\n' ' ')"
+    bad "fleet-probe: the page answers at fleet size" "$(tail -2 "$OUT/fleet-probe.txt" | tr '\n' ' ')"
   fi
 }
 
 probe_tasks() {
   # Exits non-zero when a question is unanswerable, so the gate is honest by construction
   # rather than by a summary line that cannot contradict the report above it.
-  node "$HERE/e205-tasks.mjs" "$BASE" >"$OUT/e205-tasks.log" 2>&1
+  node "$HERE/e205-tasks.mjs" "$BASE" >"$OUT/e205-tasks.txt" 2>&1
   local rc=$?
-  sed 's/^/    /' "$OUT/e205-tasks.log" | grep -E '^\s+(ok|GAP)' || true
+  sed 's/^/    /' "$OUT/e205-tasks.txt" | grep -E '^\s+(ok|GAP)' || true
   local score
-  score=$(grep -oE '[0-9]+/[0-9]+ answerable' "$OUT/e205-tasks.log" | head -1)
+  score=$(grep -oE '[0-9]+/[0-9]+ answerable' "$OUT/e205-tasks.txt" | head -1)
   if [[ "$rc" == 0 ]]; then
     ok "e205-tasks: all four real questions answerable ($score)"
   else
-    bad "e205-tasks: the four real questions" "$score — $(grep -m1 '    ·' "$OUT/e205-tasks.log" | sed 's/^ *//')"
+    bad "e205-tasks: the four real questions" "$score — $(grep -m1 '    ·' "$OUT/e205-tasks.txt" | sed 's/^ *//')"
   fi
 }
 
@@ -391,30 +476,8 @@ probe_tasks() {
 # the suite is A3's priority set, which kb REFUSES, so no file and no card moves.
 # ---------------------------------------------------------------------------
 printf '\n== red-proofs: each mutation must turn its own assertion red ==\n'
-# mutation:assertion — the assertion the mutation is REQUIRED to break.
-MUTANTS=(
-  "count-lies:A2"
-  "blank-body:A1"
-  "silent-refusal:A3"
-  "clip-apply-reason:A4"
-  "no-detail-fill:A5"
-  # The four found by hand on 2026-12-13. Each was a domain that rendered PERFECTLY and was
-  # wrong, which is the case A1 cannot see.
-  # A6's mutation legitimately breaks A2 as well, and that is CORRECT rather than a sloppy
-  # overlap: A2 grades the count Home renders and A6 grades the count the route reports, and
-  # the shipped defect was in the inventory filter BOTH depend on. Emptying /sessions breaks
-  # both, and a ratchet that demanded one-to-one here would be demanding that a defect have
-  # exactly one symptom.
-  # ONE CAUSE, FOUR SYMPTOMS. Emptying /sessions removes the session A2 counts on a card, the
-  # session A6 grades the route for, AND the session A10 selects to prove one fetch per selection
-  # and A11 reads to prove the pane answers. All four are the same line of server code, and
-  # a ratchet that demanded otherwise would be demanding that a defect have exactly one
-  # symptom — which is its own small lie about how defects arrive.
-  "worktree-session-invisible:A6:A2,A10,A11"
-  "laya-precision-lost:A7"
-  "lane-word-removed:A8"
-  "reap-summary-removed:A9"
-)
+# `MUTANTS` is declared near the top, above the evidence check that walks it for each pass's
+# transcript. One list, so the batch below and the check cannot describe different mutations.
 MUT_PIDS=()
 MUT_RC=()
 for pair in "${MUTANTS[@]}"; do
@@ -426,16 +489,16 @@ for pair in "${MUTANTS[@]}"; do
   # `waiting for .ic-health .ic-health-value`, which no mutation can affect.
   while [[ "$(jobs -rp | wc -l | tr -d ' ')" -ge 4 ]]; do sleep 0.2; done
   node "$HERE/console-ui-suite.mjs" "$BASE" "$OUT/red-$m" "$OUT/oracle.json" "--mutate=$m" \
-    > "$OUT/red-$m.log" 2>&1 &
+    > "$OUT/red-$m.txt" 2>&1 &
   MUT_PIDS+=("$!")
 done
 # THE TWO PROBES JOIN THE SAME PARALLEL BATCH. Serialised they would add their cost to a
 # suite already twice its wall-clock target, and a gate too slow to run is the gate that does
 # not run — which is this file's own header. They are NOT mutations, so they get no verdict
 # from the loop below; their own ok/bad lines are what the report carries.
-probe_fleet >"$OUT/probe-fleet.log" 2>&1 &
+probe_fleet >"$OUT/probe-fleet.txt" 2>&1 &
 MUT_PIDS+=("$!")
-probe_tasks >"$OUT/probe-tasks.log" 2>&1 &
+probe_tasks >"$OUT/probe-tasks.txt" 2>&1 &
 MUT_PIDS+=("$!")
 
 # EACH JOB'S OWN STATUS, waited for one at a time — `wait` with no argument returns the last
@@ -450,7 +513,7 @@ for i in "${!MUTANTS[@]}"; do
   want="${rest%%:*}"; also="${rest#*:}"; [[ "$also" == "$rest" ]] && also=""
   rc="${MUT_RC[$i]}"
   if [[ ! -f "$OUT/red-$m/ui-suite.json" ]]; then
-    bad "red-proof: $m breaks $want" "the driver died before writing a report (exit $rc): $(tail -3 "$OUT/red-$m.log" | head -1)"
+    bad "red-proof: $m breaks $want" "the driver died before writing a report (exit $rc): $(tail -3 "$OUT/red-$m.txt" | head -1)"
     continue
   fi
   broke="$(python3 -c "
@@ -462,7 +525,7 @@ import json
 d = json.load(open('$OUT/red-$m/ui-suite.json'))
 print(next((a['why'] for a in d['assertions'] if a['id'] == '$want' and not a['ok']), ''))" 2>/dev/null)"
   if [[ "$rc" == 2 ]]; then
-    bad "red-proof: $m breaks $want" "the mutation could not be applied — see $OUT/red-$m.log"
+    bad "red-proof: $m breaks $want" "the mutation could not be applied — see $OUT/red-$m.txt"
   elif [[ "$rc" == 0 ]]; then
     bad "red-proof: $m breaks $want" "the suite stayed GREEN with the product broken — $want could not see it"
   elif [[ -n "$also" ]]; then
@@ -484,6 +547,27 @@ done
 
 # The two probes ran in the same batch as the red-proofs; their own ok/bad lines are already
 # printed above. They are not mutations and are not graded here.
+
+# AND THE EVIDENCE IS PROVABLE, NOT PROMISED: git is asked which of these files a commit would
+# carry, and an evidence set that would be dropped is a failed run however green the assertions
+# were. This is the reading that says `docs/captures/` is a path this repo carries — from this
+# run, not from the fact that it sounds like one. `check-ignore` above refuses the two obvious
+# failures (an ignored directory, an ignored transcript); this catches the one that is not
+# obvious, which is a file git would quietly leave behind. THE COUNT IS `wc -l` OVER THE WHOLE
+# `--porcelain` LIST and never `head -20`: a sibling wrapper printed "20" where 22 files
+# existed, and a block whose whole job is to prove provability may not undercount. The first
+# three lines are printed so a reader can see what was counted; the number above them is the
+# whole of it. `--untracked-files=all` is what makes the count real — without it git collapses a
+# whole untracked DIRECTORY into one `??` entry, and the block would report "1" for a set of
+# hundreds, which is an undercount by a different route.
+UNTRACKED="$(git -C "$REPO" status --porcelain --untracked-files=all -- "$OUT")"
+if [[ -n "$UNTRACKED" ]]; then
+  ok "the evidence is committable — git would carry $(printf '%s\n' "$UNTRACKED" | wc -l | tr -d ' ') file(s) under $OUT"
+  printf '%s\n' "$UNTRACKED" | head -3 | sed 's/^/    /'
+else
+  bad "the evidence is committable" "git would carry nothing from $OUT — the run produced no record"
+fi
+
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
 [[ "$FAIL" == 0 ]] || exit 1
 exit 0
