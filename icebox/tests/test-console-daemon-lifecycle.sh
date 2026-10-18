@@ -18,6 +18,14 @@
 # no change to the runner was needed. A guard that runs when somebody remembers it is a guard
 # that runs when somebody remembers it.
 #
+# `console-e1516.sh` was RETIRED on 2026-10-17, and not before its coverage had moved: its 14
+# checks mapped onto 10 of the assertions below, and the four that did not — a never-started
+# daemon shows no port, the recipe outlives the process, the port assignment survives a stop,
+# and an unparseable recipe says why it does not register — were ported in first, each with an
+# instrument named beside it. They are marked in the driver with the claim they came from. The
+# reason to retire it rather than leave it is in the line above: it was not in the runner's
+# population, so its coverage was coverage nobody was receiving.
+#
 # WHY THREE PASSES AND NOT ONE. A check that has never gone red cannot tell "the defect is gone"
 # from "my mutation did not land", and this surface has already shipped the defect once. The
 # clean pass must be green; each mutation pass must be RED, and on the assertion named beside it.
@@ -77,6 +85,11 @@ PORT_LEAK=""
 MARKER="e231-dmn-marker-$$"
 DAEMON_ID='e231-daemon'
 PROJECT_NAME='e231-fixture-project'
+# THE BAD RECIPE. Its name and id are declared here rather than inside `build_fixture` so a
+# reader of the driver's assertions can match `daemon-lifecycle.mjs`'s
+# `invalid/server-names-why` back to the file that produced the row.
+INVALID_NAME='e231-invalid-recipe'
+INVALID_ID='no-command-here'
 ROOT=""
 STARTED_SHARED=""
 STARTED_PORT=""
@@ -268,8 +281,23 @@ if __name__ == '__main__':
 PY
   git -C "$project" add -A >/dev/null 2>&1
   git -C "$project" commit -qm "e231 fixture project: a daemon.json whose command runs a real HTTP server" || return 2
+  # A RECIPE THAT DOES NOT PARSE, in the SERVER repo and as a SKILL, and the route is chosen for
+  # the reason `build_fixture`'s own header gives: `discover` finds recipes two ways, and the
+  # managed-project route would mean typing a second path into the same textarea step 1 fills —
+  # which would make `register/config-gained-exactly-one` false by construction, since it
+  # requires EXACTLY one entry to be gained. The skill route needs nothing from the operator, so
+  # the registration claim keeps measuring what it was written to measure and the refusal is
+  # still discovered by the same read every other row is.
+  #
+  # NO `command` KEY AT ALL: `_read_recipe_file` refuses that entry and REPORTS it as
+  # `{"id": ..., "invalid": "`command` must be a non-empty list of strings"}` — which is the
+  # sentence the operator is owed. An id is kept so the row has a name to be listed under, and
+  # so the refusal is about the command rather than about the file being unreadable.
+  mkdir -p "$fixroot/$INVALID_NAME" || return 2
+  printf -- '---\nname: %s\n---\n' "$INVALID_NAME" > "$fixroot/$INVALID_NAME/SKILL.md"
+  printf '{"daemons":[{"id":"%s"}]}\n' "$INVALID_ID" > "$fixroot/$INVALID_NAME/daemon.json"
   git -C "$fixroot" add -A >/dev/null 2>&1
-  git -C "$fixroot" commit -qm "e231 fixture: a server repo with no managed projects yet" || return 2
+  git -C "$fixroot" commit -qm "e231 fixture: and a skill whose daemon.json cannot register, so the refusal has something to refuse" || return 2
   return 0
 }
 
