@@ -342,6 +342,11 @@ try {
   // Start it, because every step after this one is about a process.
   await page.locator('.ic-nav-item[data-domain="servers"]').click()
   await row().waitFor({ timeout: 10_000 })
+  // CLAIM 1 OF FOUR PORTED FROM `_shared/console-e1516.sh` (retired 2026-10-17), read at the
+  // one moment in the flow where the row EXISTS and NOTHING HAS BEEN STARTED. No navigation of
+  // its own: the row is already on screen, and a second trip through Setup to ask the same
+  // question is a second chance to fail for a reason that is not the claim.
+  const cellBeforeStart = await pagePort()
   await row().click()
   await act('start')
 
@@ -361,6 +366,36 @@ try {
       ? `the daemon answered as pid ${startPid} but the process table does not show it: "${inTable.args}"`
       : 'after clicking start, nothing answered on the port the server allocated')
   await shot('servers-running-with-link')
+
+  // =========================================================================
+  // CLAIM 1 OF THE FOUR PORTED FROM `_shared/console-e1516.sh`: A NEVER-STARTED DAEMON SHOWS
+  // NO PORT. `_shared/server_daemons.py § start` says it in a comment — "a port is allocated at
+  // FIRST START rather than at registration, because a recipe nobody has run has no claim on
+  // one" — and this is the assertion that makes the comment a claim about the product.
+  //
+  // IT IS READ TWICE, NOT ONCE, and the second reading is what gives the first its meaning. A
+  // record with no port is only interesting if a port arrives at the click; read once, "no port
+  // before" is also what a product that never allocates a port would show forever.
+  //
+  // THE INSTRUMENT IS THE SERVER'S OWN ANSWER on both sides — `recipe` above was read BEFORE
+  // the click and carries no port, `startedRow` is read AFTER it. The page's empty cell is
+  // supporting signal and is in the predicate so a rendering that fills a cell the record says
+  // is empty would be caught, but it settles nothing: the record is what the start reads.
+  // =========================================================================
+  const startedRow = await daemonRow()
+  const noPortYet = recipe?.port === null || recipe?.port === undefined
+  settle('never-started/no-port-assigned',
+    'a daemon nobody has started carries no port — the assignment is created by the FIRST START, not by the registration',
+    "the server's own GET /daemons, read before the click and again after it",
+    noPortYet && cellBeforeStart === null
+      && startedRow?.port === started?.port && started?.port > 0,
+    `before: record port=${JSON.stringify(recipe?.port ?? null)}, page cell ${JSON.stringify(cellBeforeStart)}`
+    + ` · after: record port=${startedRow?.port}, the daemon's own body reports port ${started?.port} bound ${started?.bound_port}`,
+    noPortYet
+      ? `the server's own record already carried port ${JSON.stringify(recipe.port)} for a daemon that had never been started`
+      : cellBeforeStart !== null
+        ? `the record carried no port but the page's cell already read ${cellBeforeStart} before anything was started`
+        : `after the first start the record reads port ${startedRow?.port} while the daemon's own body reports ${started?.port} — the cell and the process disagree about the assignment`)
 
   // =========================================================================
   // STEP 2 — RELOAD. Edit the fixture's `daemon.json` ON DISK. Nothing calls it:
@@ -561,6 +596,105 @@ try {
     `${href} no longer answers`,
     `${href} still answers after the stop`)
   await shot('servers-stopped-no-link')
+
+  // =========================================================================
+  // CLAIMS 2 AND 3 OF THE FOUR PORTED FROM `_shared/console-e1516.sh` (retired 2026-10-17):
+  // THE RECIPE OUTLIVES THE PROCESS, and IT KEEPS ITS PORT ASSIGNMENT AFTER A STOP.
+  //
+  // BOTH ARE THE SAME PAIR OF FACTS READ IN OPPOSITE DIRECTIONS, and that is why they are
+  // asserted together rather than as one: what survives a stop is the REGISTRATION — the recipe
+  // on disk and the port this daemon was given — while the PROCESS does not. A product that
+  // dropped the port on a stop would free the highest port in the range to the next daemon and
+  // lose the assignment a restart is supposed to reuse; a product that dropped the recipe would
+  // make a stop indistinguishable from a forget, which is the one verb that is supposed to.
+  //
+  // `stop/process-gone` and `stop/port-free-in-the-socket-table` above already asked whether the
+  // process ended and the port came free. Neither asks what was KEPT, which is the other half.
+  // =========================================================================
+  const stoppedRow = await daemonRow()
+  const cellAfterStop = await pagePort()
+  settle('stop/recipe-still-listed',
+    'the recipe is still listed after the stop — the registration outlived the process, and that is what separates a stop from a forget',
+    "the server's own GET /daemons (the same key is still in the list, carrying no pid)",
+    !!stoppedRow && stoppedRow.key === recipe?.key && stoppedRow.pid === null,
+    `/daemons still lists ${stoppedRow?.key} as "${stoppedRow?.state}" with pid ${JSON.stringify(stoppedRow?.pid ?? null)}`,
+    stoppedRow === null
+      ? 'the server no longer lists the recipe at all after the stop — the row was dropped rather than the process ended'
+      : stoppedRow.key !== recipe?.key
+        ? `/daemons lists ${stoppedRow.key} where ${recipe?.key} was registered`
+        : `the recipe is still listed but it carries pid ${stoppedRow.pid}`)
+
+  settle('stop/assignment-survives',
+    'the port assignment survives the stop — the number left on the row is this daemon\'s OWN reserved port, not a listener',
+    "the server's own GET /daemons (the assignment, held against the port the daemon's own body reported it was bound to), with the socket table for the contrast that nobody is listening on it",
+    stoppedRow?.port === named && own?.bound_port === named && stillBound.pids.length === 0,
+    `the record still reads port ${stoppedRow?.port}; the daemon had reported itself bound to ${own?.bound_port};`
+    + ` the socket table holds ${named} for ${stillBound.pids.join(', ') || 'nobody'}`
+    + `; the page's cell read ${JSON.stringify(cellAfterStop)}`,
+    `after the stop the record reads port ${JSON.stringify(stoppedRow?.port)} where the daemon was bound to ${own?.bound_port}`
+    + (stillBound.pids.length ? `, and the socket table still holds ${stillBound.pids.join(', ')} on ${named}` : ''))
+  // WHY THE PAGE STILL SHOWS A NUMBER WITH NO LINK UNDER IT, said here because it is the reading
+  // a later one will get wrong. The stop keeps the assignment and drops the process, so the cell
+  // is EMPTY OF A LINK rather than empty of a port, and `console/src/panels/access.ts` gates the
+  // link on `state === 'running'` alone. A flow written as "after a stop the port cell is empty"
+  // would be wrong about what it saw on the run that landed.
+  note(`the port cell after the stop reads ${JSON.stringify(cellAfterStop)} — the assignment is kept, so the cell is empty of a LINK, not of a port`)
+
+  // =========================================================================
+  // CLAIM 4 OF THE FOUR: A RECIPE THAT DOES NOT PARSE SAYS WHY IT DOES NOT REGISTER.
+  //
+  // THE OBSERVATION IS THE SERVER'S OWN ANSWER. `_shared/server_daemons.py § _read_recipe_file`
+  // REFUSES rather than skips — "a registration that silently does not register is
+  // indistinguishable from one nobody wrote" — and puts the reason in the row as `invalid`.
+  // That sentence is the thing being asserted. The page's rendering of it is SUPPORTING SIGNAL
+  // and is named as such in the `settledBy` field: a refusal the operator cannot read is not a
+  // refusal they can act on, so the sentence has to reach the screen, but the screen is not
+  // where the claim about the recipe comes from.
+  //
+  // IT IS THE SERVER REPO'S OWN SKILL, discovered with no operator action, so the four steps
+  // above are untouched by its presence — see `build_fixture` in
+  // `_shared/test-console-daemon-lifecycle.sh` for why the managed route was refused.
+  // =========================================================================
+  const allRows = (await serverSays('/daemons'))?.daemons ?? []
+  const bad = allRows.find((d) => d.state === 'invalid')
+  if (!bad) {
+    settle('invalid/server-names-why',
+      'a recipe that cannot register keeps its row and says why',
+      "the server's own GET /daemons — the refusal and its reason; the page's sentence is supporting signal",
+      false, '',
+      `GET /daemons listed ${allRows.length} row(s) and none of them is \`invalid\` (${allRows.map((d) => `${d.id}:${d.state}`).join(', ')}) — the fixture's unparseable daemon.json never reached the server`)
+  } else {
+    const why = String(bad.invalid ?? '')
+    // The row is found BY ITS OWN ID, read out of the server's answer rather than hardcoded
+    // here, and the `[data-state="invalid"]` fallback covers a recipe that failed so early it
+    // never got a name to be listed under.
+    const badRow = bad.id
+      ? page.locator('.ic-row[data-daemon]').filter({ hasText: bad.id }).first()
+      : page.locator('.ic-row[data-state="invalid"]').first()
+    let rendered = ''
+    try {
+      await badRow.waitFor({ timeout: 5000 })
+      await badRow.click()
+      rendered = await until(async () => {
+        const t = await page.locator('.ic-inline-refusal').innerText().catch(() => '')
+        return t.includes(why) ? t : undefined
+      }, 4000, 200) ?? ''
+    } catch (e) {
+      rendered = ''
+      note(`the invalid row was not clickable: ${String(e).split('\n')[0]}`)
+    }
+    settle('invalid/server-names-why',
+      'a recipe that cannot register keeps its row and says why — and the sentence it cannot register for is named',
+      "the server's own GET /daemons — the refusal and the reason it gives; the page's rendering of that reason is supporting signal only",
+      why.length > 0 && rendered.includes(why),
+      why
+        ? `the server refuses ${bad.id} with "${why}"; the page says: ${rendered ? `"${rendered}"` : 'nothing'}`
+        : `the server listed ${bad.id} as invalid with no reason at all — a refusal with no sentence is indistinguishable from a row nobody wrote`,
+      why.length === 0
+        ? `the server lists ${bad.id} as \`invalid\` and carries no \`invalid\` field naming the reason`
+        : `the server's reason is "${why}" but the page rendered ${rendered ? `"${rendered}"` : 'no refusal sentence at all'} — the operator is left with a refusal they cannot act on`)
+    await shot('servers-invalid-recipe-says-why')
+  }
 
   // =========================================================================
   // CLEANUP, DRIVEN THROUGH THE PAGE: take the project out of Setup and save.
