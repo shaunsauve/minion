@@ -443,12 +443,21 @@ def release_singleton_lock(lock_dir: Path):
 
 # ---------------------------------------------------------------------------
 
-def _watch_daemons(runtime_dir, repo_root, config, own_port, interval=1.0, debounce=0.75):
+def _watch_daemons(runtime_dir, repo_root, config, own_port, registry_cache_path,
+                   interval=1.0, debounce=0.75):
     """Poll the mtimes of each RUNNING daemon's watch paths and restart it when they move.
 
     A crash does NOT restart. The row stays `exited` with its code and Restart is the
     operator's control — docs/DESIGN.md § Servers is explicit, and a supervisor that
     revives a crashing process turns one failure into a loop nobody is watching.
+
+    **AND A `self` DAEMON IS NOT POLLED AT ALL.** Its recipe says the daemon watches itself,
+    iahp handed it the paths at launch, and this loop skips the row BEFORE it stats
+    anything. That is the whole point of the mode: two supervisors for one process is the
+    same defect as the crash rule, arriving through the reload path instead of the crash
+    one — one file save, two restarts, and a port that flaps between them. The stale
+    fingerprint is dropped too, so flipping the mode back to `watch` starts from a fresh
+    baseline rather than comparing against a snapshot taken before the flip.
 
     The debounce exists because an editor writes a file in several syscalls; without it a
     single save restarts the daemon two or three times. The detail records WHICH path
@@ -467,22 +476,29 @@ def _watch_daemons(runtime_dir, repo_root, config, own_port, interval=1.0, debou
     re-parse only on a real edit. That is noise beside what a tick already does — a glob of
     every skill directory, a read of every recipe file, and a stat of every file under every
     watch path. Reading `managed` from anywhere else (a snapshot, a poll interval widened to
-    amortise it) would buy nothing and reintroduce the disagreement.
+    amortise it) would buy nothing and reintroduce the disagreement. `registry_cache_path`
+    joins it for the same reason: `servable_projects()` is the ONE place the declared ∪
+    registered answer is computed, and both this loop and the routes ask it there rather than
+    each resolving their own.
     """
     prints = {}
     while True:
         time.sleep(interval)
         try:
             managed = config.resolve().config.get("managed") or []
+            projects = server_daemons.servable_projects(managed, registry_cache_path)
         except Exception:  # noqa: BLE001 - the watcher never takes the server down
             continue
         try:
-            rows = server_daemons.view(runtime_dir, repo_root, managed, own_port)
+            rows = server_daemons.view(runtime_dir, repo_root, projects, own_port)
         except Exception:  # noqa: BLE001 - the watcher never takes the server down
             continue
         for row in rows:
             key = row.get("key")
             if key is None or row.get("state") != "running" or not row.get("watch"):
+                prints.pop(key, None)
+                continue
+            if row.get("reload") != server_daemons.RELOAD_WATCH:
                 prints.pop(key, None)
                 continue
             try:
@@ -508,8 +524,8 @@ def _watch_daemons(runtime_dir, repo_root, config, own_port, interval=1.0, debou
                 continue
             prints[key] = settled
             try:
-                server_daemons.stop(runtime_dir, repo_root, key, managed)
-                server_daemons.start(runtime_dir, repo_root, key, managed, own_port,
+                server_daemons.stop(runtime_dir, repo_root, key, projects)
+                server_daemons.start(runtime_dir, repo_root, key, projects, own_port,
                                      reason=f"watched path changed: {changed[0]}")
             except Exception as exc:  # noqa: BLE001
                 print(f"iahp-server: watch restart of {key} failed: {exc!r}", flush=True)
@@ -563,15 +579,19 @@ def main():
     # operator's intent come back; the rest stay stopped, which is the whole reason intent
     # is recorded rather than inferred.
     try:
-        restored = server_daemons.restore(runtime_dir, repo_root,
-                                          resolved.config.get("managed") or [], port)
+        restored = server_daemons.restore(
+            runtime_dir, repo_root,
+            server_daemons.servable_projects(resolved.config.get("managed") or [],
+                                             ctx.registry_cache_path),
+            port)
         for r in restored:
             print(f"iahp-server: restored {r.get('key')}: {r.get('reason')}", flush=True)
     except Exception as exc:  # noqa: BLE001 - a daemon must never stop the server starting
         print(f"iahp-server: restore failed, daemons stay stopped: {exc!r}", flush=True)
 
     watcher = threading.Thread(
-        target=_watch_daemons, args=(runtime_dir, repo_root, ctx.config, port),
+        target=_watch_daemons,
+        args=(runtime_dir, repo_root, ctx.config, port, ctx.registry_cache_path),
         daemon=True, name="daemon-watch")
     watcher.start()
 

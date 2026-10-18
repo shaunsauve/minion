@@ -26,7 +26,7 @@
 //        3 the pixel rung is absent — an unavailable instrument, not a failed check
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -697,12 +697,31 @@ try {
   }
 
   // =========================================================================
-  // CLEANUP, DRIVEN THROUGH THE PAGE: take the project out of Setup and save.
+  // CLEANUP, DRIVEN THROUGH THE PAGE: take the project out of Setup and save, then release
+  // the daemon itself.
+  //
+  // E25.1 CHANGED WHAT THE FIRST HALF MEANS, and the change is the point rather than an
+  // accommodation. `server_daemons.servable_projects()` is now fed `server.managed` ∪ the
+  // server's REGISTRY, so a project a scan found stays on the Servers screen after its
+  // declaration is cleared — `rescan` is a union merge, so the row is still there, which is
+  // the same lifetime `server_marker` decision 3 gives the `.iahp/` marker and exactly what
+  // Setup's own "clear both lists" confirmation already tells the operator ("they stay on the
+  // board until each one is forgotten"). So the recipe is released the way a DAEMON is
+  // released — its own verb, `POST /daemons/<key>/forget` — and the assertion still ends where
+  // it always did: the server no longer lists it.
   // =========================================================================
   await page.locator('.ic-nav-item[data-domain="setup"]').click()
   await page.waitForSelector('textarea[name="managed"]', { timeout: 10_000 })
   await page.locator('textarea[name="managed"]').fill('')
   await page.locator('[data-form="setup-save"] button', { hasText: 'save and rescan' }).click()
+  const cleared = await until(async () => (managedOnDisk().length === 0 ? true : undefined), 8000, 200)
+  const releaseKey = (await daemonRow())?.key
+  if (releaseKey) rmSync(join(projectDir, 'daemon.json'), { force: true })
+  if (releaseKey) {
+    sh('curl', ['-sf', '-m', '10', '-X', 'POST', '-H', 'X-Iahp-Source: harness',
+      '-H', 'content-type: application/json', '-d', '{}',
+      `${base}/daemons/${encodeURIComponent(releaseKey)}/forget`])
+  }
   const unregistered = await until(async () => {
     if (managedOnDisk().length !== 0) return undefined
     return (await daemonRow()) === null
@@ -710,10 +729,11 @@ try {
   const managedAfter = managedOnDisk().length
   const rowAfter = await daemonRow()
   settle('cleanup/unregistered',
-    'the fixture project was taken out of the config, and the server no longer lists its recipe',
-    "the server repo's .agents.local.json on disk, with the server's own GET /daemons", !!unregistered,
+    'the fixture project was taken out of the config and its daemon released, and the server no longer lists its recipe',
+    "the server repo's .agents.local.json on disk, then POST /daemons/<key>/forget, then the server's own GET /daemons",
+    !!cleared && !!unregistered,
     'managed is empty and the recipe is gone from /daemons',
-    `after clearing \`managed\` and saving, managed still holds ${managedAfter} entry(ies)`
+    `after clearing \`managed\` and forgetting the daemon, managed still holds ${managedAfter} entry(ies)`
     + (rowAfter ? ` and /daemons still lists ${rowAfter.key}` : ''))
   await shot('setup-unregistered')
 

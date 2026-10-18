@@ -69,6 +69,45 @@ function field(label: string, value: string): HTMLElement {
   return wrap
 }
 
+/** § Servers' two launches, as the pair a reader has to see together: what the process is
+ *  running NOW and what the next start would use. The data attribute is on the field, not
+ *  only on the text, because "says they differ" is a claim a check has to be able to make
+ *  without matching a sentence — and because a change to the wording is not then a change to
+ *  the claim. */
+function launchField(which: 'running' | 'pending', value: string): HTMLElement {
+  const wrap = field(which === 'running' ? 'launch it is running' : 'launch it would run next', value)
+  wrap.dataset.launch = which
+  return wrap
+}
+
+/** WHICH RELOAD MODE, in the operator's words rather than as the recipe's own token. `self` is
+ *  the mode whose whole point is that nobody else is watching, so a bare `self` on screen
+ *  would be the one place the page shows the implementation and not the consequence. */
+const RELOAD_WORDS: Record<string, string> = {
+  self: 'the daemon watches itself — iahp handed it these paths at launch and does not poll them',
+  watch: 'iahp polls these paths and restarts the daemon when one changes',
+}
+
+/** WHAT A PENDING CHANGE IS, in one sentence per differing field. POSITIONAL, and carrying the
+ *  flag the token hangs off: "removes 1 and adds 2" names two numbers and no reader can tell
+ *  which argument they are, where "--gen 1 → --gen 2" is the edit the operator made. A token
+ *  that moved without its flag — a flag inserted or dropped — is reported with no flag rather
+ *  than with a neighbour's, because borrowing one would be a sentence about something else. */
+function changeSentence(change: Record<string, any>): string {
+  if (change.field === 'cwd') return `the working directory moves from ${String(change.was)} to ${String(change.now)}`
+  const was = Array.isArray(change.was) ? change.was.map(String) : []
+  const now = Array.isArray(change.now) ? change.now.map(String) : []
+  const parts: string[] = []
+  const n = Math.max(was.length, now.length)
+  for (let i = 0; i < n; i++) {
+    if (was[i] === now[i]) continue
+    const before = was[i - 1]
+    const flag = before !== undefined && before === now[i - 1] && /^-/.test(before) ? `${before} ` : ''
+    parts.push(`${flag}${was[i] ?? '(nothing)'} → ${flag}${now[i] ?? '(nothing)'}`)
+  }
+  return `the arguments change: ${parts.join('; ') || 'the order changes'}`
+}
+
 /** A control this page will NEVER enable, regardless of config or behavior — docs/DESIGN.md
  *  § Laya: "decide is shown locked. Terminate, reap, and delete stay locked." Distinct from
  *  `unavailableButton`: that one names a MISSING route; this one names a route this page
@@ -651,6 +690,11 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
     row.className = 'ic-row ic-daemon'
     row.dataset.daemon = d.key ?? d.id ?? ''
     row.dataset.state = d.state
+    // A recipe edited since this started is a fact about the ROW, not only about the detail
+    // somebody has to click into — it is the difference between pressing Restart and being
+    // told there was nothing to apply. Appended LAST so the fixed cells the row is read by
+    // position (the port is children[3]) keep their positions.
+    row.dataset.pending = d.pending_differs ? 'differs' : 'same'
     const isSelected = selected?.kind === 'servers' && selected.id === (d.key ?? '')
     if (isSelected) row.setAttribute('aria-current', 'true')
     row.append(
@@ -663,6 +707,7 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
       // The state as a WORD, never only a colour.
       el('span', 'ic-daemon-state', d.state + (d.state === 'exited' && d.exit_code !== null && d.exit_code !== undefined ? ` (${d.exit_code})` : '')),
       el('span', 'ic-row-rest', Array.isArray(d.command) ? String(d.command[0] ?? '') : ''),
+      el('span', 'ic-row-meta', d.pending_differs ? 'recipe changed' : ''),
     )
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'servers', id: d.key ?? '' })
@@ -694,9 +739,33 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   }
   root.appendChild(field('registered by', String(d.source ?? '')))
   root.appendChild(field('recipe', String(d.path ?? '')))
-  root.appendChild(field('argv', Array.isArray(d.command) ? d.command.join(' ') : ''))
+  root.appendChild(field('command in the recipe', Array.isArray(d.command) ? d.command.join(' ') : ''))
   root.appendChild(field('cwd', String(d.cwd ?? '')))
+  root.appendChild(field('reload', RELOAD_WORDS[String(d.reload ?? 'watch')] ?? `unknown mode ${String(d.reload)}`))
   root.appendChild(field('watch', Array.isArray(d.watch) && d.watch.length > 0 ? d.watch.join(', ') : 'nothing'))
+  // THE TWO LAUNCHES, TOGETHER, and the sentence that says whether they differ. The recipe is
+  // re-read on every request while the process keeps the argv it was spawned with, so without
+  // this an operator who edits `daemon.json` sees nothing change and cannot tell whether
+  // there is anything to apply — which is the whole of what E25.1 asked this page to show.
+  // The running launch is shown only while a process holds it; a launch nobody is running is
+  // not a launch, and printing the last one's argv under that label would be a claim.
+  const changes = Array.isArray(d.pending_changes) ? d.pending_changes : []
+  if (d.running && typeof d.running === 'object') {
+    root.appendChild(launchField('running', Array.isArray(d.running.argv) ? d.running.argv.join(' ') : ''))
+  }
+  root.appendChild(launchField('pending', Array.isArray(d.pending?.argv) ? d.pending.argv.join(' ') : ''))
+  const pendingNote = el('div', 'ic-form')
+  pendingNote.dataset.launchNote = changes.length > 0 ? 'differs' : 'same'
+  if (changes.length > 0) {
+    pendingNote.appendChild(el('p', 'ic-inline-refusal',
+      'the recipe changed after this was started — Restart applies it, and until then the running launch is the one above'))
+    for (const change of changes) pendingNote.appendChild(el('p', 'ic-state', changeSentence(change)))
+  } else if (d.running) {
+    pendingNote.appendChild(el('p', 'ic-empty', 'the recipe has not changed since this started'))
+  } else {
+    pendingNote.appendChild(el('p', 'ic-empty', 'nothing is running — the launch above is what the next start would use'))
+  }
+  root.appendChild(pendingNote)
   root.appendChild(field('port', d.port === null || d.port === undefined ? 'none allocated yet' : String(d.port)))
   root.appendChild(field('state', String(d.state)))
   if (d.pid !== null && d.pid !== undefined) root.appendChild(field('pid', String(d.pid)))

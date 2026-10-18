@@ -31,6 +31,46 @@ declared range and the real one disagreed and only one of them was in the file a
 So it is read, not declared here — and a repo that declares none gets a refusal, never a
 fallback, for the reason `_shared/harness-rung.sh` gives at its own default: a guessed port
 range is how something binds a port somebody else declared theirs.
+
+E25.1 ADDED THREE FACTS TO THIS MODULE, and each of them exists because iahp was already
+holding the truth and not showing it.
+
+  - **TWO RELOAD MODES, DECLARED, AND ONE SUPERVISOR PER PROCESS.** `watch` is iahp's own
+    poll: it stats the declared paths and restarts the process. `self` is the other shape —
+    the daemon watches itself, iahp hands it the paths (`{watch}` in the argv, plus
+    `IAHP_WATCH_PATHS`) and NEVER stats them. The distinction is not cosmetic and the reason
+    is the same rule the crash rule above rests on: a supervisor that revives a process
+    unasked is a loop nobody is watching, and TWO supervisors restarting one process on one
+    file save is that loop with a second timer. So the mode is part of the recipe, it is
+    VALIDATED here (a `self` daemon with nothing to watch is a refusal with a sentence, not
+    a daemon that quietly never reloads), and `_shared/iahp_server.py § _watch_daemons` skips
+    every row that is not `watch` mode before it stats anything.
+
+  - **THE PROJECTIONS: WHAT WOULD RUN NEXT, AGAINST WHAT IS RUNNING.** A running process
+    keeps the argv it was spawned with, and the recipe is re-read on every request, so an
+    edit to `daemon.json` is invisible on the page for ever — the operator presses Restart
+    and cannot tell whether there was anything to apply. `view()` therefore returns `pending`
+    (the launch the NEXT start would use, with `{port}` substituted when a port exists) and
+    `running` (the launch the live process holds), plus `pending_changes`, which NAMES the
+    difference the way `changed_paths` names the file that moved. It compares `argv` and
+    `cwd` ONLY: those are the two fields a process actually holds. `reload` and `watch` are
+    excluded deliberately, because the watcher reads them fresh off the recipe on every tick
+    and they are therefore never pending — reporting them as pending would invent a
+    difference and then ask for a restart to apply it.
+
+  - **DISCOVERY IS FED DECLARED ∪ REGISTERED, NOT `server.managed`.** It was `server.managed`
+    alone, which is correct for a recipe and fatal for a promise: `server_marker` writes
+    `.iahp/marker.json` for EVERY registered project, and that file's first ask is "write a
+    `daemon.json` at the project root and iahp will list it". A project registered only
+    because a scan root happened to contain it therefore carried an ask that could not
+    succeed — the agent obeyed, nothing listed, and iahp looked broken
+    (T-DAEMON-DISCOVERY-MANAGED-ONLY). `servable_projects()` is the one place the union is
+    computed, so the routes and the watcher cannot hold two answers to "which projects exist"
+    — the defect `_shared/iahp_server.py § _watch_daemons` was already written to prevent.
+    WHAT IT COSTS, measured on the operator's own registry before the change: 5 rows, all
+    `discovered`, none of them shipping a root `daemon.json`, so the Servers screen grew by
+    ZERO rows. What it changes is the promise, not the board: a scan-discovered project can
+    now serve a daemon, which is what the marker told its agents it could.
 """
 
 import json
@@ -53,6 +93,19 @@ LOG_TAIL_BYTES = 16384
 # Skipped when walking a watch path, even when the path names one of them. A watcher that
 # stats node_modules is a watcher nobody will leave running.
 SKIP_DIRS = frozenset({"node_modules", ".git", "dist", "__pycache__", ".venv"})
+
+# THE TWO RELOAD MODES (E25.1). `watch` is iahp's own poll and is the DEFAULT, because it is
+# what every recipe written before this existed meant and a silent default that reinterprets
+# an existing recipe is not a default, it is a migration nobody was told about. `self` hands
+# the paths to the daemon and stops polling them.
+RELOAD_WATCH = "watch"
+RELOAD_SELF = "self"
+RELOAD_MODES = (RELOAD_WATCH, RELOAD_SELF)
+# WHAT THE SUBSTITUTED PATH LIST LOOKS LIKE IN AN ARGV. Colon, one token, PATH-like: the
+# command is an argv and never a shell string, so a token that needed quoting could not be
+# quoted. `IAHP_WATCH_PATHS` carries the same string for a daemon that reads its environment
+# instead of its argv.
+WATCH_SEP = ":"
 
 
 class DaemonError(RuntimeError):
@@ -84,6 +137,30 @@ def _read_recipe_file(path: Path, source: str) -> List[Dict]:
             out.append({"source": source, "path": str(path), "id": entry["id"],
                         "invalid": "`command` must be a non-empty list of strings"})
             continue
+        watch = [w for w in entry.get("watch", []) if isinstance(w, str)]
+        # THE RELOAD MODE, validated rather than defaulted silently. An unknown mode is a
+        # refusal and not a fallback to `watch`: a recipe that says `"reload": "restart"` was
+        # written by somebody who believes iahp will restart the process, and quietly polling
+        # under a name they never wrote is how a recipe and a supervisor disagree without
+        # anybody being able to see it.
+        reload_mode = entry.get("reload", RELOAD_WATCH)
+        if reload_mode not in RELOAD_MODES:
+            out.append({"source": source, "path": str(path), "id": entry["id"],
+                        "invalid": "`reload` must be one of "
+                                   + " or ".join(f'"{m}"' for m in RELOAD_MODES)
+                                   + f", not {reload_mode!r}"})
+            continue
+        # A `self` daemon with nothing to watch is the second half of the same rule: iahp
+        # would hand it an empty path list and stop polling, so it would never reload and
+        # nothing would say so. Refused here, with the sentence, because the operator reading
+        # a row marked invalid learns it in one glance and learns nothing at all from a
+        # daemon that silently never comes back.
+        if reload_mode == RELOAD_SELF and not watch:
+            out.append({"source": source, "path": str(path), "id": entry["id"],
+                        "invalid": '`reload: "self"` hands the watch paths to the daemon and '
+                                   "stops polling them, so it needs at least one path in "
+                                   "`watch` — a `self` daemon with no paths never reloads"})
+            continue
         out.append({
             "key": f"{path.parent}::{entry['id']}",
             "id": entry["id"],
@@ -92,15 +169,69 @@ def _read_recipe_file(path: Path, source: str) -> List[Dict]:
             "dir": str(path.parent),
             "command": command,
             "cwd": entry.get("cwd", "."),
-            "watch": [w for w in entry.get("watch", []) if isinstance(w, str)],
+            "watch": watch,
+            "reload": reload_mode,
             "ready": entry.get("ready"),
         })
     return out
 
 
-def discover(repo_root: str, managed_projects: Optional[List[str]] = None) -> List[Dict]:
+def servable_projects(managed: Optional[List[str]],
+                      registry_cache_path: Optional[str] = None) -> List[str]:
+    """Every project this daemon path can serve: what the operator DECLARED (`server.managed`)
+    plus every project the server's own REGISTRY holds, resolved, deduplicated and sorted.
+
+    THE UNION IS COMPUTED HERE AND NOWHERE ELSE, because the two halves of one server holding
+    two answers to "which projects exist" is the defect `_shared/iahp_server.py § _watch_daemons`
+    already documents having shipped. The routes and the watcher both call this.
+
+    RESOLVED, not passed through: the registry stores physical paths (`git_common_dir` is
+    resolved by git) while a hand-typed `managed` entry may be the `/var`→`/private/var`
+    symlink form, and `discover()` keys a recipe by the string it was handed — so the same
+    directory in both forms would list one daemon twice under two keys. `os.path.realpath`
+    collapses them, which is the same answer the rest of this module already prints.
+
+    A registry that cannot be read is NOT an error here. The declared list is enough for
+    every recipe that existed before this, and a cache that has never been written is the
+    normal state of a server that has never been rescanned.
+    """
+    out = set()
+    for path in list(managed or []) + _registered_project_paths(registry_cache_path):
+        if path:
+            out.add(os.path.realpath(str(path)))
+    return sorted(out)
+
+
+def _registered_project_paths(registry_cache_path: Optional[str]) -> List[str]:
+    """The working-tree path of every registry row, or [] when there is no cache to read.
+
+    `server_registry` is imported BY PATH inside the function, exactly as `server_marker`
+    does it, so this module's import graph stays a DAG: the registry does not know the daemon
+    supervisor exists and must not have to.
+    """
+    if not registry_cache_path:
+        return []
+    try:
+        from server_registry import load_registry_cache  # noqa: PLC0415 - keeps the graph a DAG
+        entries = load_registry_cache(registry_cache_path).get("entries") or {}
+    except Exception:  # noqa: BLE001 - discovery falls back to the declared list, never fails
+        return []
+    paths = []
+    for entry in entries.values():
+        path = (entry or {}).get("path")
+        if path:
+            paths.append(str(path))
+    return paths
+
+
+def discover(repo_root: str, project_paths: Optional[List[str]] = None) -> List[Dict]:
     """Every recipe this server can see: one per skill directory in its own repo that
-    ships a `daemon.json`, plus one at the root of each managed project.
+    ships a `daemon.json`, plus one at the root of each project it can serve.
+
+    `project_paths` is what `servable_projects()` produced — declared ∪ registered, already
+    resolved and sorted. The name changed from `managed_projects` with that union because a
+    parameter named for one of its two inputs is a parameter a future caller will fill with
+    one of them, and the whole defect this was fixed for was a caller holding only one.
 
     Skills first and projects second, both sorted, so two runs list them in the same order
     — an order that changes between reads makes a list nobody can diff."""
@@ -110,7 +241,7 @@ def discover(repo_root: str, managed_projects: Optional[List[str]] = None) -> Li
         recipe = skill.parent / RECIPE_BASENAME
         if recipe.is_file():
             found.extend(_read_recipe_file(recipe, f"skill:{skill.parent.name}"))
-    for project in sorted(managed_projects or []):
+    for project in sorted(project_paths or []):
         recipe = Path(project) / RECIPE_BASENAME
         if recipe.is_file():
             found.extend(_read_recipe_file(recipe, f"project:{Path(project).name}"))
@@ -338,7 +469,68 @@ def port_plan(repo_root: str) -> Tuple[Tuple[int, int], frozenset]:
 
 # -- the view ----------------------------------------------------------------
 
-def view(runtime_dir, repo_root: str, managed_projects: Optional[List[str]] = None,
+def substitute(arg: str, port: Optional[int], watch_paths: Optional[List[str]] = None) -> str:
+    """One argv token with iahp's placeholders replaced.
+
+    `{port}` becomes the allocated port, and with no port allocated it is left ALONE rather
+    than blanked: the launch a never-started daemon would run genuinely does still contain the
+    token, and printing an empty string where the token was would be a claim about a launch
+    nobody composed.
+
+    `{watch}` becomes the declared paths joined by WATCH_SEP. It is substituted in BOTH
+    reload modes, because substitution is what the recipe asked for and deciding otherwise
+    would mean a recipe that worked under one mode quietly produced a different argv under
+    the other. Which supervisor is responsible for acting on those paths is the `reload`
+    field's job, and it is stated there.
+    """
+    out = arg.replace("{port}", str(port)) if port is not None else arg
+    if "{watch}" in out:
+        out = out.replace("{watch}", WATCH_SEP.join(watch_paths or []))
+    return out
+
+
+def launch(recipe: Dict, port: Optional[int] = None) -> Dict:
+    """The launch this recipe composes, resolved: argv, cwd, and the two fields of the recipe
+    that decide WHO reloads it. One function, because `start()` and `view()` must not each
+    hold their own idea of what the next launch is — the whole of E25.1's pending-versus-
+    running comparison is a fact both already held and neither showed."""
+    return {
+        "argv": [substitute(a, port, recipe.get("watch")) for a in recipe["command"]],
+        "cwd": str((Path(recipe["dir"]) / recipe["cwd"]).resolve()),
+        "reload": recipe.get("reload", RELOAD_WATCH),
+        "watch": list(recipe.get("watch", [])),
+    }
+
+
+# WHAT A PENDING DIFFERENCE MAY BE ABOUT. `argv` and `cwd` are the two fields a running
+# process actually holds — it was handed an argument list and a working directory, and it
+# will keep both until something replaces it. `reload` and `watch` are deliberately NOT here:
+# `_watch_daemons` reads them off the fresh recipe on every tick, so a change to either is
+# already in force, and reporting one as pending would ask the operator for a restart that
+# would change nothing.
+PENDING_FIELDS = ("argv", "cwd")
+
+
+def launch_changes(running: Optional[Dict], pending: Dict) -> List[Dict]:
+    """What the next launch would do differently, NAMED — the same rule `changed_paths`
+    follows for "which path changed": a restart nobody can account for is a restart nobody
+    should agree to. One entry per differing field, each carrying both readings.
+
+    `running` is None when there is no live process to compare against, and the answer is
+    then [] rather than "everything changed" — a daemon nobody has started has nothing
+    pending, it simply has not started.
+    """
+    if not running:
+        return []
+    out = []
+    for name in PENDING_FIELDS:
+        was, now = running.get(name), pending.get(name)
+        if was != now:
+            out.append({"field": name, "was": was, "now": now})
+    return out
+
+
+def view(runtime_dir, repo_root: str, project_paths: Optional[List[str]] = None,
          own_port: Optional[int] = None) -> List[Dict]:
     """Every recipe, with its state COMPUTED from the process table right now.
 
@@ -348,10 +540,16 @@ def view(runtime_dir, repo_root: str, managed_projects: Optional[List[str]] = No
       exited    — the operator started it, and the pid is gone; `exit_code` if we reaped one
       starting  — a pid was recorded within the last second and has not answered yet
       invalid   — the recipe does not parse; the row says so rather than vanishing
+
+    AND THE TWO LAUNCHES, on every row that has one. `pending` is what the next start would
+    run — substituted with this daemon's own port, which is left as `{port}` when none has
+    been allocated. `running` is what the live process was actually launched with, taken from
+    the record and present ONLY while the process is alive, because a launch nobody is running
+    is not a launch. `pending_changes` names the difference between them.
     """
     data = _read_state(runtime_dir)
     rows = []
-    for recipe in discover(repo_root, managed_projects):
+    for recipe in discover(repo_root, project_paths):
         if "invalid" in recipe:
             rows.append({**recipe, "state": "invalid"})
             continue
@@ -368,6 +566,11 @@ def view(runtime_dir, repo_root: str, managed_projects: Optional[List[str]] = No
             state = "exited"
         else:
             state = "stopped"
+        pending = launch(recipe, record.get("port"))
+        running = None
+        if alive and record.get("argv"):
+            running = {"argv": list(record["argv"]), "cwd": record.get("cwd")}
+        changes = launch_changes(running, pending)
         rows.append({
             **recipe,
             "state": state,
@@ -381,12 +584,16 @@ def view(runtime_dir, repo_root: str, managed_projects: Optional[List[str]] = No
             "last_restart_reason": record.get("last_restart_reason"),
             # The operator's INTENT, which is the one thing that cannot be re-derived.
             "should_be_running": started_by_operator,
+            "pending": pending,
+            "running": running,
+            "pending_differs": bool(changes),
+            "pending_changes": changes,
         })
     return rows
 
 
-def _recipe_for(runtime_dir, repo_root, managed_projects, key) -> Dict:
-    for recipe in discover(repo_root, managed_projects):
+def _recipe_for(runtime_dir, repo_root, project_paths, key) -> Dict:
+    for recipe in discover(repo_root, project_paths):
         if recipe.get("key") == key:
             if "invalid" in recipe:
                 raise DaemonError(f"{key} does not parse: {recipe['invalid']}")
@@ -394,7 +601,7 @@ def _recipe_for(runtime_dir, repo_root, managed_projects, key) -> Dict:
     raise DaemonError(f"no registered daemon with key {key!r}")
 
 
-def start(runtime_dir, repo_root: str, key: str, managed_projects=None,
+def start(runtime_dir, repo_root: str, key: str, project_paths=None,
           own_port: Optional[int] = None, reason: str = "operator") -> Dict:
     """Run the recipe's argv in its cwd, on its port.
 
@@ -403,7 +610,7 @@ def start(runtime_dir, repo_root: str, key: str, managed_projects=None,
     pressed expecting nothing to happen."""
     import subprocess
 
-    recipe = _recipe_for(runtime_dir, repo_root, managed_projects, key)
+    recipe = _recipe_for(runtime_dir, repo_root, project_paths, key)
     data = _read_state(runtime_dir)
     record = data["daemons"].get(key, {})
     if _pid_alive(record.get("pid")):
@@ -419,8 +626,22 @@ def start(runtime_dir, repo_root: str, key: str, managed_projects=None,
     cwd = str((Path(recipe["dir"]) / recipe["cwd"]).resolve())
     if not Path(cwd).is_dir():
         raise DaemonError(f"cwd does not exist: {cwd}")
-    argv = [a.replace("{port}", str(port)) for a in recipe["command"]]
-    env = dict(os.environ, PORT=str(port), IAHP_PORT=str(port))
+    argv = launch(recipe, port)["argv"]
+    watch_paths = recipe.get("watch") or []
+    reload_mode = recipe.get("reload", RELOAD_WATCH)
+    env = dict(os.environ, PORT=str(port), IAHP_PORT=str(port),
+               # WHO OWNS THE RELOAD, told to the process rather than left to be inferred from
+               # whether the paths happen to arrive. Set in both modes because it is a fact
+               # about this launch either way.
+               IAHP_RELOAD_MODE=reload_mode)
+    if reload_mode == RELOAD_SELF:
+        # THE HANDOVER, and only here. `IAHP_WATCH_PATHS` is the list iahp has just agreed not
+        # to poll, so passing it under `watch` mode would be handing a daemon the paths of a
+        # supervisor that is already watching them — the two-supervisors defect arrives
+        # through exactly this door.
+        env["IAHP_WATCH_PATHS"] = WATCH_SEP.join(watch_paths)
+    else:
+        env.pop("IAHP_WATCH_PATHS", None)
 
     try:
         # Its own session, so a stop can end the whole process group rather than orphaning
@@ -458,7 +679,7 @@ def start(runtime_dir, repo_root: str, key: str, managed_projects=None,
             "port": port, "pid": proc.pid}
 
 
-def stop(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict:
+def stop(runtime_dir, repo_root: str, key: str, project_paths=None) -> Dict:
     """SIGTERM the daemon's session and leave the recipe. The port assignment stays too —
     it belongs to this daemon, and a later start reuses it.
 
@@ -474,7 +695,7 @@ def stop(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict:
     data = _read_state(runtime_dir)
     record = data["daemons"].get(key, {})
     try:
-        recipe = _recipe_for(runtime_dir, repo_root, managed_projects, key)
+        recipe = _recipe_for(runtime_dir, repo_root, project_paths, key)
         name = recipe["id"]
     except DaemonError:
         if record.get("pid") is None:
@@ -514,7 +735,7 @@ def stop(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict:
             "reason": f"{name} stopped" if stopped else f"{name} was not running"}
 
 
-def forget(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict:
+def forget(runtime_dir, repo_root: str, key: str, project_paths=None) -> Dict:
     """Release everything the server remembers about a daemon that is GONE: its record, the
     port it held, and its log. This is the route a removed project needed and did not have —
     without it a record outlived the project, and because `start()` treats every recorded
@@ -535,7 +756,7 @@ def forget(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict
     assumed. Forgetting something already forgotten is not an error: it is the idempotent
     answer, and it is how a caller learns the port is free.
     """
-    registered = {r.get("key") for r in discover(repo_root, managed_projects)
+    registered = {r.get("key") for r in discover(repo_root, project_paths)
                   if "invalid" not in r}
     if key in registered:
         raise DaemonError(
@@ -577,7 +798,7 @@ def forget(runtime_dir, repo_root: str, key: str, managed_projects=None) -> Dict
     return out
 
 
-def restore(runtime_dir, repo_root: str, managed_projects=None, own_port=None) -> List[Dict]:
+def restore(runtime_dir, repo_root: str, project_paths=None, own_port=None) -> List[Dict]:
     """After the iahp server itself restarts, bring back ONLY the daemons the operator had
     started — on the same port. A daemon that was never started stays stopped, and that
     distinction is exactly why intent is recorded rather than inferred from a pid that is
@@ -590,7 +811,7 @@ def restore(runtime_dir, repo_root: str, managed_projects=None, own_port=None) -
         if _pid_alive(record.get("pid")):
             continue
         try:
-            result = start(runtime_dir, repo_root, key, managed_projects, own_port,
+            result = start(runtime_dir, repo_root, key, project_paths, own_port,
                            reason="restored after the server restarted")
             out.append({"key": key, **result})
         except DaemonError as exc:
