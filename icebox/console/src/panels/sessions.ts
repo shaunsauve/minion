@@ -140,10 +140,24 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
         : (typeof d.reason === 'string' ? d.reason : 'no agent state for this session')
       root.appendChild(el('p', 'ic-inline-refusal', `no agent state: ${why}`))
     } else {
-      const det = (d.detail ?? {}) as Record<string, unknown>
-      const f = (k: string, label: string) =>
-        root.appendChild(field(label, det[k] === undefined || det[k] === null || det[k] === ''
-          ? 'not reported' : String(det[k])))
+      // The route returns `fields` (server_agentstate.AgentState.fields), not `detail`.
+      // Reading `detail` gave {} on every call, so all seven rows rendered 'not reported'
+      // while the route answered 200 with real values — A127's two channels disagreeing.
+      const det = (d.fields ?? {}) as Record<string, unknown>
+      // Each entry is a Field object ({kind:'value'|'absent', value, reason, ...}), NOT a
+      // scalar — String(det[k]) would render [object Object]. `reason` is why a field is
+      // absent, which is exactly what E19.3a promised to show rather than a bare blank.
+      const f = (k: string, label: string) => {
+        const e = (det[k] ?? {}) as Record<string, unknown>
+        if (e.kind === 'absent') {
+          const why = typeof e.reason === 'string' && e.reason ? e.reason : 'not reported'
+          root.appendChild(field(label, `not reported — ${why}`))
+          return
+        }
+        const v = e.value
+        root.appendChild(field(label, v === undefined || v === null || v === ''
+          ? 'not reported' : String(v)))
+      }
       f('model', 'model')
       f('effort', 'reasoning')
       f('branch', 'branch')
@@ -151,8 +165,15 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
       f('tokens_out', 'tokens out')
       f('last_message', 'last message')
       f('prompt', 'prompt')
-      if (typeof det.source_path === 'string') {
-        root.appendChild(el('p', 'ic-field-label', `read ${det.read_at ?? '—'} · ${det.source_path}`))
+      // Provenance is PER FIELD, not on the fields map — `det.source_path` read the map and
+      // was always undefined, so A126's provenance line never rendered. The map-level read
+      // time is the AgentState's own `read_at`.
+      const sourced = Object.values(det) as Array<Record<string, unknown>>
+      const src = sourced.find(e => typeof e.source_path === 'string') as
+        { source_path?: string; read_at?: string } | undefined
+      if (src?.source_path) {
+        root.appendChild(el('p', 'ic-field-label',
+          `read ${src.read_at ?? d.read_at ?? '—'} · ${src.source_path}`))
       }
     }
   }
