@@ -158,11 +158,27 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
         root.appendChild(field(label, v === undefined || v === null || v === ''
           ? 'not reported' : String(v)))
       }
+      // The KEYS are the route's, not the page's: server_agentstate serves
+      // `reasoning_effort`, and serves `tokens` as ONE total carrying a four-counter
+      // breakdown in its `detail` — there is no `tokens_in`/`tokens_out` field to read, which
+      // is why three rows rendered a bare `not reported` while the route served a value for
+      // each (A127). A mis-keyed row is byte-identical to an unanswerable one, which is the
+      // confusion this criterion exists to prevent.
       f('model', 'model')
-      f('effort', 'reasoning')
+      f('reasoning_effort', 'reasoning')
       f('branch', 'branch')
-      f('tokens_in', 'tokens in')
-      f('tokens_out', 'tokens out')
+      // Tokens: the route's total is the sum of its four counters, so split them here rather
+      // than asking for fields that do not exist. A128 grades the total agreeing three ways.
+      const tok = (det.tokens ?? {}) as Record<string, unknown>
+      const td = (tok.detail ?? {}) as Record<string, unknown>
+      const n = (v: unknown) => typeof v === 'number' ? v.toLocaleString() : '—'
+      root.appendChild(field('tokens', tok.kind === 'absent' ? 'not reported' : String(tok.value ?? '—')))
+      root.appendChild(field('tokens in', n(td.input_tokens)))
+      root.appendChild(field('tokens out', n(td.output_tokens)))
+      root.appendChild(field('tokens cached',
+        `${n(td.cache_read_input_tokens)} read · ${n(td.cache_creation_input_tokens)} written`))
+      // Served by the route with a real reason and previously shown nowhere.
+      f('tokens_tool_reported', 'tool-reported tokens')
       f('last_message', 'last message')
       f('prompt', 'prompt')
       // Provenance is PER FIELD, not on the fields map — `det.source_path` read the map and
