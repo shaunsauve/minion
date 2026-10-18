@@ -18,10 +18,13 @@ itself does not.
 See also:
   _shared/server_registry.py - rescan()/forget()/unforget()/load_registry_cache()/reachable().
   _shared/server_config.py   - ApiError, ConfigStore (req.config).
+  _shared/server_marker.py   - the `.iahp/` marker, written after a rescan and removed after
+                               a forget; the port it needs is `req.port`.
 """
 
 import time
 
+import server_marker
 import server_registry as sr
 from server_config import ApiError
 
@@ -78,6 +81,12 @@ def get_project(req, key):
 
 def forget_project(req, key):
     result = sr.forget(key, req.config, req.registry_cache_path)
+    # THE MARKER GOES WHEN THE ROW DOES, and the row is already gone by this line —
+    # `sr.forget()` popped it. Taking the marker away on a DIFFERENT trigger (the path
+    # leaving `managed`, say) is what would leave an agent believing something that had
+    # stopped being true, because `rescan()` is a union merge and a path removed from
+    # `managed` keeps its row. The full argument is `_shared/server_marker.py` § decision 3.
+    result["marker"] = server_marker.remove_for_key(req.registry_cache_path, key)
     return 200, result
 
 
@@ -98,6 +107,15 @@ def do_rescan(req):
     started = time.time()
     try:
         result = sr.rescan(scan_roots, cfg["managed"], req.config, req.registry_cache_path)
+        # THE MARKERS, AFTER THE REGISTRY AND INSIDE THE GUARD, and this is the only writer of
+        # them. A rescan is the one moment a project becomes registered, so it is the one
+        # moment a marker should be written — and doing it here, over the whole cache rather
+        # than over `result["registered"]`, is what refreshes an address that moved when the
+        # server restarted on another port. It cannot fail the rescan: `server_marker` reports
+        # a refusal instead of raising, because the registry is the fact and the marker is the
+        # notice, and a notice that could not be delivered must not lose the fact.
+        result["markers"] = server_marker.sync_registered(
+            req.registry_cache_path, server_marker.server_url(req.port))
     finally:
         req.scan_guard.finish()
     result["duration_ms"] = int((time.time() - started) * 1000)

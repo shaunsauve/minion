@@ -72,7 +72,7 @@ KNOWN_METHODS = frozenset({"GET", "POST", "PATCH", "DELETE"})
 class Request:
     __slots__ = ("method", "path", "query", "json", "headers",
                  "config", "registry_cache_path", "server_repo_root", "scan_guard",
-                 "pid", "started_at", "parts", "runtime_dir")
+                 "pid", "started_at", "parts", "runtime_dir", "port")
 
     def __init__(self, method, path, query, json_body, headers, ctx: "ServerContext"):
         self.method = method
@@ -88,6 +88,12 @@ class Request:
         self.pid = ctx.pid
         self.started_at = ctx.started_at
         self.parts = ctx.parts
+        # THE ADDRESS THIS PROCESS BOUND, not the address the config asks for. They differ
+        # whenever IAHP_SERVER_PORT overrides `server.port` — which is what every fixture does
+        # — and a marker written with the configured port would tell an agent to talk to
+        # somebody else's server. It is set in main() rather than in __init__ because the port
+        # is not known until the config is resolved, which happens after the context exists.
+        self.port = ctx.port
 
 
 class ScanGuard:
@@ -125,6 +131,10 @@ class ServerContext:
         # held here rather than recomputed per request, because it is startup-fixed data, not
         # a liveness answer — GET /health must stay safe to read during a rescan (§ 5).
         self.parts = tuple(sorted({rm.part for rm in modules}))
+        # Until main() resolves the config there is no port to report. `None` rather than a
+        # default, because the one default this repo has ever written for a port is 4247 and
+        # 4247 is the operator's own server (iahp-server.sh's header says so at length).
+        self.port: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------
@@ -542,6 +552,7 @@ def main():
     ctx = ServerContext(repo_root, runtime_dir, modules)
     resolved = ctx.config.resolve()
     port = int(os.environ.get("IAHP_SERVER_PORT") or resolved.config["port"])
+    ctx.port = port
 
     Handler.dispatch_table = build_dispatch_table(modules)
     Handler.ctx = ctx
