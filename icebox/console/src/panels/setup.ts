@@ -533,7 +533,10 @@ function candidateRows(state: ConsoleState): HTMLElement {
 /** The picker region: a directory, the candidates it holds, a box per candidate, and the one
  *  control that stages the ticked ones. It writes nothing itself — see the header. */
 function pickerControl(state: ConsoleState, draft: NonNullable<ConsoleState['setupDraft']>): HTMLElement {
-  const box = el('div', 'ic-picker')
+  // `ic-form` TOO, because it is the third region of this screen and should read as one:
+  // a bordered region with a lowercase head, opened by the same margin rule as `roots` and
+  // `save`. The only thing that makes it visually its own is that its rows carry a box.
+  const box = el('div', 'ic-form ic-picker')
   box.setAttribute('data-form', 'setup-picker')
   box.appendChild(el('div', 'ic-pane-head', 'picker'))
 
@@ -572,12 +575,13 @@ function pickerControl(state: ConsoleState, draft: NonNullable<ConsoleState['set
 
   const asked = picker.asked !== null && picker.asked === picker.dir.trim()
   if (!asked) {
-    box.appendChild(el('p', 'ic-picker-note', picker.asked === null ? PICKER_NEVER_SCANNED : PICKER_STALE))
+    box.appendChild(el('p', 'ic-picker-note ic-picker-state',
+      picker.asked === null ? PICKER_NEVER_SCANNED : PICKER_STALE))
   } else if (picker.answer === null || picker.answer.length === 0) {
     // ZERO IS AN ANSWER and gets a sentence of its own. An empty list rendered as nothing
     // reads as a region that failed to load, which is a different fact from "there are no
     // repositories one level under this directory".
-    box.appendChild(el('p', 'ic-picker-note',
+    box.appendChild(el('p', 'ic-picker-note ic-picker-state',
       `no repositories one level under ${picker.asked} — and none of their submodules either`))
   } else {
     box.appendChild(candidateRows(state))

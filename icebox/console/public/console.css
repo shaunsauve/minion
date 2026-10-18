@@ -633,19 +633,26 @@ body[data-width="narrow"] .ic-entry .ic-button { grid-area: remove; }
 
 /* --- picker ---------------------------------------------------------------
  *
- * THE PICKER'S GRID IS THE ENTRY GRID, and it exists because a candidate row is an entry row
- * with one more thing on it. `panels/setup.ts` renders both from the same fact — a path and
- * what the server says about it — and one row grammar for the two keeps a ticked project and
- * a staged removal reading as the same kind of fact rather than two designs that drifted. */
-.ic-picker { display: flex; flex-direction: column; gap: var(--space-2); }
+ * THE PICKER IS A `.ic-form` LIKE THE OTHER TWO SETUP REGIONS, and it is one because it IS
+ * one: a bordered region with a lowercase head, opened by the same margin rule, so an
+ * operator reading down the screen sees three regions of a kind rather than two regions and a
+ * form that leaked its contents onto the page. `.ic-picker` therefore sets only what is
+ * genuinely its own — the row grid and its notes.
+ *
+ * THE ROW GRID IS THE ENTRY GRID, and it exists because a candidate row is an entry row with
+ * one more thing on it. `panels/setup.ts` renders both from the same fact — a path and what
+ * the server says about it — and one row grammar for the two keeps a ticked project and a
+ * staged removal reading as the same kind of fact rather than two designs that drifted. */
 .ic-picker-list { display: flex; flex-direction: column; gap: var(--space-1); }
 .ic-pick {
   display: grid;
-  /* BOX, NAME, PATH, NOTE. The box is fixed because a checkbox that resizes with its label
-   * is a checkbox an operator cannot aim at; the name takes what it needs because it is a
-   * word; the path is the only track allowed to shrink, for the reason `.ic-entry-path`
-   * records — a path clipped mid-string is two paths read as one. The note wraps. */
-  grid-template-columns: auto auto minmax(0, 1fr);
+  /* BOX, NAME, PATH, NOTE — four children and four tracks, which is worth saying because the
+   * first version declared three and the note silently wrapped under the box on every row.
+   * The box is fixed because a checkbox that resizes with its label is a checkbox an
+   * operator cannot aim at; the name takes what it needs because it is a word; the path is
+   * the only track allowed to shrink, for the reason `.ic-entry-path` records — a path
+   * clipped mid-string is two paths read as one. The note takes what its sentence needs. */
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, auto);
   align-items: center;
   gap: var(--space-2);
   cursor: pointer;
@@ -661,6 +668,9 @@ body[data-width="narrow"] .ic-entry .ic-button { grid-area: remove; }
 /* The directory field is a single line and a full width, like every other input here — it is
  * a path, and a path wants one line and as much room as it can get. */
 .ic-picker .ic-field-block .ic-input { width: 100%; font-family: var(--mono); }
+/* The region between the head and the controls, so the candidate list does not sit against
+ * the head rule with the same gap as a single button. */
+.ic-picker-list, .ic-picker > .ic-pane-head { margin-bottom: var(--space-1); }
 
 /* NARROW: THE ROW STACKS, on the same key as `.ic-entry` — box and name stay on the first
  * line so the thing being ticked is still visibly the thing being ticked, and the path and
