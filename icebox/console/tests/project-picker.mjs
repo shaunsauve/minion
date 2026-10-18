@@ -591,6 +591,74 @@ if (/changed since the last scan/.test(noteText) && stillShown === 0) {
     `${stillShown} rows still shown, note reads "${noteText.trim().slice(0, 80)}"`)
 }
 
+// --- 8. THE WRITE-TIME REFUSAL STILL APPLIES ---------------------------------
+// A `scanRoots` entry that is not a directory is refused by `PATCH /config`, and that
+// refusal has to reach the operator AT THE SAVE CONTROL with their text intact. The picker
+// did not weaken it — the picker is not a second write path, it stages into the same draft —
+// and nothing below would notice if it had, because nothing else in this journey sends a bad
+// `scanRoots` entry. `_shared/console-e1802.sh` names the refusal in a comment about what a
+// fixture must not do and asserts nothing, and its name does not match run-suites' glob
+// either, so this is the only place the refusal is actually checked.
+const badRoot = join(ROOT, 'no-such-root')
+const writesBeforeRefusal = writes.length
+await openSetup()
+await scanRootsBox().fill(badRoot)
+await page.getByRole('button', { name: 'save and rescan' }).click()
+await page.waitForSelector('[data-form="setup-save"] .ic-inline-refusal', { timeout: 5000 }).catch(() => {})
+
+// COUNTED HERE, BETWEEN THE PAGE'S SAVE AND THIS FILE'S OWN REPLAY. The replay below goes
+// through the same server and the same write log, so a count taken after it would be two
+// higher and the assertion would be measuring this file rather than the page.
+const writesAfterPageSave = writes.length
+if (writesAfterPageSave === writesBeforeRefusal + 1) {
+  ok('write/refused-save-sent-exactly-one-write', 'the refused save sent exactly one write, and the server refused it')
+} else {
+  bad('write/refused-save-sent-exactly-one-write', 'the refused save sent exactly one write, and the server refused it',
+    `${writesAfterPageSave - writesBeforeRefusal} write(s) left the browser`)
+}
+
+// THE SERVER, ASKED DIRECTLY, with the same digest-gated body the page just sent.
+const digestForRefusal = (await outOfPage('/config')).body.digest
+const writeRefusal = await outOfPage('/config', {
+  method: 'PATCH',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ digest: digestForRefusal, set: { scanRoots: [badRoot], managed: [] } }),
+})
+const saveRefusalText = (await probe('[data-form="setup-save"] .ic-inline-refusal')).trim()
+
+if (writeRefusal.status === 400 && writeRefusal.body.error === 'bad_request'
+    && /not an existing directory/.test(writeRefusal.body.detail ?? '')) {
+  ok('write/bad-scan-root-refused', 'the server still refuses a scanRoots entry that is not a directory',
+    `${writeRefusal.status} ${writeRefusal.body.error}`)
+} else {
+  bad('write/bad-scan-root-refused', 'the server still refuses a scanRoots entry that is not a directory',
+    `${writeRefusal.status} ${JSON.stringify(writeRefusal.body).slice(0, 120)}`)
+}
+if (writeRefusal.body.detail && saveRefusalText === writeRefusal.body.detail) {
+  ok('write/refusal-at-the-save-control', "the write refusal is the server's own sentence, shown at the save",
+    saveRefusalText.slice(0, 90))
+} else {
+  bad('write/refusal-at-the-save-control', "the write refusal is the server's own sentence, shown at the save",
+    `page "${saveRefusalText.slice(0, 90)}" against server "${(writeRefusal.body.detail ?? '').slice(0, 90)}"`)
+}
+if ((await scanRootsBox().inputValue()) === badRoot) {
+  ok('write/refusal-keeps-the-typed-text', 'the refused save kept the operator\'s scanRoots text')
+} else {
+  bad('write/refusal-keeps-the-typed-text', 'the refused save kept the operator\'s scanRoots text',
+    `scanRoots reads "${await scanRootsBox().inputValue()}"`)
+}
+// NOTHING CHANGED. The picker's two are still the board's two, which is also the check that
+// the refused write did not quietly become a second write path on its way to the server.
+const boardAfterRefusal = await outOfPage('/projects')
+const onBoardAfter = boardAfterRefusal.body.projects.map((p) => p.name).sort()
+if (JSON.stringify(onBoardAfter) === JSON.stringify([...TICKED].sort())) {
+  ok('write/refused-write-registered-nothing', 'the refused write changed nothing — the board still holds exactly the two')
+} else {
+  bad('write/refused-write-registered-nothing', 'the refused write changed nothing — the board still holds exactly the two',
+    `board holds ${JSON.stringify(onBoardAfter)}`)
+}
+await page.screenshot({ path: join(OUT, 'picker-write-refusal.png'), fullPage: true })
+
 // --- the page's own error channel ----------------------------------------------
 await ctx.close()
 await browser.close()
