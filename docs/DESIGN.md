@@ -683,7 +683,7 @@ The file is only the recipe: how to invoke it, the working directory, what to wa
 
 **AND THE REGISTRATION, NOT THE DECLARATION, IS WHAT KEEPS A PROJECT'S DAEMON SERVABLE.** `server.managed` is a declaration; the registry is a fact about what this server has registered. Clearing the declaration does not unlist the recipe, because the registry row outlives it — the same lifetime `server_marker` gives the `.iahp/` marker, and what Setup's "clear both lists" confirmation already says ("they stay on the board until each one is forgotten"). A daemon is released by the page's own **forget**, which needs its recipe removed first and which is refused while the daemon is still running.
 
-*(One sentence that stood here was removed with E25.2: "Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet." The supervisor has existed since E15.16, and the sentence sat three paragraphs below a description of the four verbs it said did not exist. It is not replaced with anything — the domain is live, and § Capability above is where a domain that is not says so.)*
+*(One sentence that stood here was removed with E25.2: "Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet." The supervisor has existed since E15.16, and the sentence sat three paragraphs below a description of the four verbs it said did not exist. It is not replaced with anything — the domain is live, and the Capability section above is where a domain that is not says so.)*
 
 ## Worktrees
 
