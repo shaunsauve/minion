@@ -30,15 +30,24 @@ inferring a fact the server holds. The watcher in `iahp_server.py § _watch_daem
 calling `view()` without it and is unaffected — it reads rows to restart daemons, never to
 render one, and `project_fact` answers None there rather than guessing.
 
+E25.3 ADDED THE THIRD FACT THIS ROUTE REPORTS: `requests`, and a per-row copy of it. An agent
+asks for a lifecycle action by writing a file into its own project, and the server's answer to
+"what became of it" has to reach the operator somewhere they already look — `GET /daemons`,
+because that is the route the Servers screen reads on its timer, and because the receipts are
+written back into the request files rather than kept in a store that could disagree with them.
+
 See also:
   _shared/server_daemons.py - forget()/port_plan()/declared_ports()/view()'s gone-recipe
-                               rows, and every decision these handlers shape into HTTP bodies.
+                               rows, AGENT_VERBS, and settle_requests()'s four decisions.
   _shared/server_routes/projects.py - the repo-level forget this one mirrors.
+  _shared/project_asks.py - the agent's half: the `ask` verb that writes the file this reads.
 """
 
 from server_config import ApiError
 
 import server_daemons
+
+from typing import Dict, List  # noqa: E402  (the grouping above is this file's, not linters')
 
 PART = "E15.16"
 ERRORS = frozenset({"bad_request", "not_found", "write_failed"})
@@ -66,16 +75,31 @@ def _own_port(req):
 
 
 def list_daemons(req):
+    projects = _project_paths(req)
     rows = server_daemons.view(req.runtime_dir, req.server_repo_root,
-                               _project_paths(req), _own_port(req),
+                               projects, _own_port(req),
                                req.registry_cache_path)
+    # THE AGENT REQUESTS ARE READ HERE AND NOT OUT OF A STORE, because the request files ARE
+    # the record: the server settles each one by writing a receipt into the agent's own file,
+    # so reading them back is reading the same single fact the settle pass wrote rather than a
+    # second copy that could disagree. The rows carry their OWN requests as well as the domain
+    # carrying all of them, because an operator reading one daemon's detail is reading about
+    # that daemon and a list of everybody's requests is not where they will look.
+    asks = server_daemons.read_requests(projects)
+    by_key: Dict[str, List] = {}
+    for ask in asks:
+        if ask.get("key"):
+            by_key.setdefault(ask["key"], []).append(ask)
+    for row in rows:
+        row["requests"] = by_key.get(row.get("key"), [])
     # The range the page prints is the range the server ALLOCATES FROM, read from the same
     # declaration — `null` when the repo declares none, which is also when every start
     # refuses. Reporting a range that is not the one in force would be the legibility gap
     # this whole read-from-config change exists to close, in the other direction.
     plan = server_daemons.declared_ports(req.server_repo_root)
     return 200, {"daemons": rows,
-                 "port_range": [plan[0][0], plan[0][1]] if plan else None}
+                 "port_range": [plan[0][0], plan[0][1]] if plan else None,
+                 "requests": asks}
 
 
 def get_log(req, key):

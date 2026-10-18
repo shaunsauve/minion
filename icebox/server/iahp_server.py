@@ -480,6 +480,14 @@ def _watch_daemons(runtime_dir, repo_root, config, own_port, registry_cache_path
     joins it for the same reason: `servable_projects()` is the ONE place the declared ∪
     registered answer is computed, and both this loop and the routes ask it there rather than
     each resolving their own.
+
+    **E25.3 PUT THE AGENT-REQUEST PASS ON THIS LOOP, WHICH IS WHY THE MECHANISM IS "THE SERVER
+    NOTICES" AND NOT A ROUTE.** An agent needs no address and no credential to write a file into
+    its own project, so there is nothing for it to call and nothing here to authenticate; what
+    it needs instead is a loop that already runs, already holds the one answer about which
+    projects may serve a daemon, and already cannot act twice on one file without the file
+    saying it has. A route would have needed all three built, and would have put a fifth verb
+    on the operator's page that does nothing this loop does not already do for free.
     """
     prints = {}
     while True:
@@ -493,6 +501,19 @@ def _watch_daemons(runtime_dir, repo_root, config, own_port, registry_cache_path
             rows = server_daemons.view(runtime_dir, repo_root, projects, own_port)
         except Exception:  # noqa: BLE001 - the watcher never takes the server down
             continue
+        # AN AGENT'S REQUESTS ARE SETTLED HERE, ON THE SAME TICK AND AGAINST THE SAME ROWS,
+        # and that placement is the reason it costs nothing: `view()` has already globbed every
+        # recipe in the repository, so the pass needs no second `discover()` — it is handed this
+        # tick's rows and asked what to do about the files agents have written. Before it, so a
+        # restart an agent just asked for is in force before the watcher fingerprints anything,
+        # and therefore gets a FRESH baseline rather than being compared against the argv of a
+        # process that no longer exists.
+        try:
+            server_daemons.settle_requests(
+                runtime_dir, repo_root, projects, own_port, rows=rows,
+                say=lambda m: print(f"iahp-server: {m}", flush=True))
+        except Exception as exc:  # noqa: BLE001 - a bad request must not stop the watcher
+            print(f"iahp-server: request pass failed: {exc!r}", flush=True)
         for row in rows:
             key = row.get("key")
             if key is None or row.get("state") != "running" or not row.get("watch"):

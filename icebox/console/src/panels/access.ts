@@ -657,6 +657,75 @@ function byPartNumber(a: string, b: string): number {
   return ka[0] - kb[0] || ka[1] - kb[1]
 }
 
+// --- servers: what agents asked for, and what iahp did about it ----------------
+
+/** How a settled request reads, in one word, so a list of them is scannable. `acting` is the
+ *  claim the server writes BEFORE it runs the verb, and it is shown rather than hidden because
+ *  it is the one state that may never resolve: a server that stopped mid-actuation leaves it
+ *  there, and an operator who cannot see that cannot tell "never ran" from "finished". */
+const REQUEST_STATE_WORDS: Record<string, string> = {
+  acting: 'the server is acting on it now',
+  done: 'done',
+  refused: 'refused',
+  failed: 'could not be done',
+}
+
+/** ONE REQUEST, AS A LINE THE OPERATOR CAN ACT ON.
+ *
+ *  The operator's own words for the verb are not used: the page prints `restart` and `stop`
+ *  because those are the names the request file carries, and a line that renamed them would be
+ *  quoting something the server did not say. What the page DOES supply is the missing half —
+ *  **who asked, and why** — because a request with neither is a change an operator cannot
+ *  account for, which is the same rule `changed_paths` follows for a file that moved.
+ *
+ *  The outcome is the server's OWN sentence, read straight out of the receipt rather than
+ *  recomputed here: a page that summarised the refusals would be a second copy of them, and the
+ *  copy is what goes stale. */
+function requestLine(ask: Record<string, any>): HTMLElement {
+  const line = el('div', 'ic-row-request')
+  const settled = (ask.settled && typeof ask.settled === 'object') ? ask.settled : null
+  const state = String(settled?.state ?? 'unanswered')
+  line.setAttribute('data-form', 'daemon-request')
+  line.dataset.requestState = state
+  const who = ask.requested_by ? String(ask.requested_by) : 'an agent'
+  const verb = ask.verb ? String(ask.verb) : '(no verb)'
+  const ident = ask.id ? String(ask.id) : '(no daemon named)'
+  line.appendChild(el('span', 'ic-row-meta', `${String(ask.project_name ?? '')} ${verb} ${ident}`))
+  if (ask.why) line.appendChild(el('span', 'ic-row-rest', String(ask.why)))
+  line.appendChild(el('span', 'ic-daemon-state',
+    REQUEST_STATE_WORDS[state] ?? (ask.invalid ? 'not a request' : state)))
+  const head = el('p', 'ic-state',
+    `asked by ${who}${ask.requested_at ? ` at ${String(ask.requested_at)}` : ''}`
+    + ` — on the operator's behalf, in ${String(ask.path ?? '')}`)
+  line.appendChild(head)
+  const reason = settled?.reason ?? ask.invalid
+  if (reason) line.appendChild(el('p', state === 'refused' ? 'ic-inline-refusal' : 'ic-empty',
+    String(reason)))
+  if (settled && settled.at) line.appendChild(el('p', 'ic-empty', `answered at ${String(settled.at)}`))
+  return line
+}
+
+/** The requests block, for the Servers screen and for one daemon's detail.
+ *
+ *  IT IS SHOWN EVEN WHEN THERE IS NOTHING TO SHOW, as a sentence saying so. A block that
+ *  appears only when an agent has asked for something teaches the operator that the block means
+ *  "something happened", and a block that appears on some rows and not others is the same
+ *  defect one level up — the two exist for the same reason `projectLifetimeNote` is rendered on
+ *  BOTH kinds of row. */
+function requestBlock(asks: Record<string, any>[], title: string): HTMLElement {
+  const box = el('div', 'ic-form')
+  box.setAttribute('data-form', 'daemon-requests')
+  box.appendChild(el('div', 'ic-pane-head', title))
+  const list = asks.filter((a) => a && typeof a === 'object')
+  if (list.length === 0) {
+    box.appendChild(el('p', 'ic-empty',
+      'no agent has asked iahp to act on a daemon here — an agent writes a request into its own project and iahp settles it on its own loop'))
+    return box
+  }
+  for (const ask of list) box.appendChild(requestLine(ask))
+  return box
+}
+
 // --- servers ---------------------------------------------------------------
 
 /** § Servers. A row is one REGISTERED DAEMON, and it exists while the process is stopped —
@@ -671,6 +740,13 @@ export function renderServersBody(state: ConsoleState, body: HTMLElement): void 
     body.appendChild(el('p', 'ic-empty', state.daemonsRefusal.detail))
     return
   }
+  // BEFORE THE ROWS, AND BEFORE THE "no daemons" EARLY RETURN, because a request can name a
+  // daemon that is not there: an unknown id, a project the server no longer registers, a file
+  // that does not parse. Those are precisely the requests an operator needs to see — a
+  // refusal is invisible by construction — so a block rendered only when rows exist would hide
+  // the whole failure half of this feature.
+  body.appendChild(requestBlock(state.daemonRequests,
+    'requests agents made — what an agent asked iahp to do, and what iahp did'))
   // Home's daemon count opens this domain "already filtered to the project" — applied
   // here, against the same `source` field the count itself was computed from, so the
   // number the operator clicked and the rows they land on agree by construction. `gone:` is
@@ -859,6 +935,11 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   if (forget.dataset.forgetOpen === 'confirm') forget.scrollIntoView({ block: 'center' })
   // THE PROJECT'S OWN LIFETIME, WHICH IS NOT THIS DAEMON'S. See `projectLifetimeNote`.
   root.appendChild(projectLifetimeNote(d))
+  // AND WHAT AN AGENT ASKED FOR ON THIS ROW, which is the operator's only view of a change they
+  // did not press. Same block, filtered by the server to this daemon's key — so an operator
+  // reading one daemon never has to scan everybody's requests to find the one about it.
+  root.appendChild(requestBlock(Array.isArray(d.requests) ? d.requests : [],
+    'requests agents made about this daemon'))
 
   const log = el('div', 'ic-form')
   log.setAttribute('data-form', 'daemon-log')
