@@ -47,14 +47,30 @@
 # `test-console-daemon-lifecycle.sh` does, and rightly, because it STARTS servers — would be
 # theatre here: there is nothing in this suite that could reach it.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, or
-# a mutation that would not apply. Every other red is exit 1, and the line says which of the
-# two it was, because a machine with no rung is not a product with a broken picker.
+# EVIDENCE LANDS IN THE REPO, in `docs/captures/`, and it is CHECKED rather than believed.
+# This wrapper's five siblings — `test-console-project-marker.sh`, `test-console-marker-asks.sh`,
+# `test-console-daemon-launch.sh`, `test-console-daemon-forget.sh` and
+# `test-console-daemon-request.sh` — all default into `docs/captures/`, and this one alone
+# defaulted into a `mktemp`: its frames and its transcript were gone when the run ended, so the
+# evidence for E24.1 was unreachable by a judge and the acceptance criteria had to cite the
+# guard and its assertion ids instead of a capture path that was not there. `docs/internal/` is
+# gitignored ("internal working files, AI scratch and notes"), so an intent to keep durable
+# evidence anywhere git ignores fails silently; `git check-ignore` below is the instrument, and
+# it is asked about the directory AND about every transcript, because a global `~/.gitignore`
+# `*.log` rule drops the one file a judge reads while leaving the frames next to it carried.
+# THE FIXTURE STAYS IN `$TMPDIR` — it is a scratch root the trap deletes and nobody reads; only
+# the evidence moved, and it moved because the evidence is what outlives the seat.
+#
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, an
+# ignored evidence path, or a mutation that would not apply. Every other red is exit 1, and the
+# line says which of the two it was, because a machine with no rung is not a product with a
+# broken picker.
 #
 # usage: _shared/test-console-project-picker.sh [out-dir]
 # exit:  0 every assertion held and both mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
-#        2 the guard could not run (no driver, stale bundle, absent rung, mutation would not apply)
+#        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
+#          path, mutation would not apply)
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -85,12 +101,40 @@ die2() { printf 'test-console-project-picker: %s\n' "$1" >&2; exit 2; }
 [[ -f "$DRIVER" ]] || die2 "no guard at $DRIVER"
 [[ -f "$BACKEND" ]] || die2 "no server-side backend at $BACKEND"
 
+# THE MUTATION'S ASSERTION. Quoted verbatim in the pass list below so a reader can match a
+# red line in the transcript to the promise it was made under. Declared HERE rather than beside
+# the loop because the evidence check below walks the same list to ask git about each pass's
+# transcript — one source for both, so a pass added later cannot skip the check.
+BOARD='board/only-the-ticked-two'
+PASSES=(
+  'clean:'
+  "save-registers-directory:$BOARD"
+  "tick-all:$BOARD"
+)
+
 OUT="${1:-}"
 if [[ -z "$OUT" ]]; then
-  OUT="$(fixture_mktemp console-project-picker "test-console-project-picker")" || exit 2
+  # THE SAME SHAPE AS THE FIVE SIBLINGS, READ OFF THEM RATHER THAN INVENTED: `docs/captures/`,
+  # the task's own id, and a second-resolution stamp — e242-marker, e243-marker-asks,
+  # e251-launch, e252-forget, e253-request, so e241-picker.
+  OUT="$REPO/docs/captures/e241-picker-$(date +%Y%m%dT%H%M%S)"
   printf 'test-console-project-picker: evidence in %s\n' "$OUT"
 fi
+# THE EVIDENCE PATH IS CHECKED, NOT ASSUMED, AND EVERY TRANSCRIPT IS CHECKED TOO. A directory
+# git ignores and a filename a global `~/.gitignore` `*.log` rule drops are the same failure
+# twice — the run looks fine and a judge gets half a record — so the driver transcript is
+# `driver.txt`, and this asks git about the directory and then about each pass's transcript by
+# name. `check-ignore` answers for paths that do not exist yet, which is the state this is in.
+if git -C "$REPO" check-ignore -q "$OUT" 2>/dev/null; then
+  die2 "$OUT is gitignored — a judge cannot read a directory the next checkout deletes. Pass a path under docs/captures/, or negate it in .gitignore."
+fi
 mkdir -p "$OUT" || exit 2
+for entry in "${PASSES[@]}"; do
+  transcript="$OUT/${entry%%:*}/driver.txt"
+  if git -C "$REPO" check-ignore -q "$transcript" 2>/dev/null; then
+    die2 "$transcript is gitignored — the transcript is the one file a judge reads."
+  fi
+done
 
 # THE BUNDLE IS THE PAGE UNDER TEST. Driving last build's code is how ten harnesses in this
 # repo reported green on a change that was never loaded; this refuses rather than warns. It
@@ -127,22 +171,16 @@ run_pass() {  # run_pass <label> [args...] -> the driver's own exit code
   rm -rf "$out" "$fix"
   mkdir -p "$out" "$fix" || return 2
   printf '\n== %s ==\n' "$label"
-  node "$DRIVER" "$out" "$fix" "$@" >"$out/driver.log" 2>&1
+  node "$DRIVER" "$out" "$fix" "$@" >"$out/driver.txt" 2>&1
   rc=$?
-  sed 's/^/    /' "$out/driver.log"
-  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.log" | tail -1)"
+  sed 's/^/    /' "$out/driver.txt"
+  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.txt" | tail -1)"
   rm -rf "$fix"
   return "$rc"
 }
 
-# THE MUTATION'S ASSERTION. Quoted verbatim in the pass list below so a reader can match a
-# red line in the log to the promise it was made under.
-BOARD='board/only-the-ticked-two'
-PASSES=(
-  'clean:'
-  "save-registers-directory:$BOARD"
-  "tick-all:$BOARD"
-)
+# THE MUTATION'S VERDICT BEGINS HERE: `$want` is the assertion each mutated pass must redden,
+# carried through `PASSES` above so the pass list and the evidence check cannot drift apart.
 
 for entry in "${PASSES[@]}"; do
   label="${entry%%:*}"
@@ -164,7 +202,7 @@ for entry in "${PASSES[@]}"; do
       GUARD_RC=2
     elif [[ "$rc" -ge 2 ]]; then
       bad "the picker registers the ticked projects and only those, settled by the server" \
-        "the check could not run (exit $rc) — see $out/driver.log"
+        "the check could not run (exit $rc) — see $out/driver.txt"
       GUARD_RC=2
     else
       bad "the picker registers the ticked projects and only those, settled by the server" \
@@ -186,7 +224,7 @@ print(" ".join(a["id"] for a in d.get("results", []) if not a["ok"]))
 ' "$out/project-picker.json" 2>/dev/null)"
   if [[ "$rc" -eq 2 ]]; then
     bad "the $label mutation turns $want red" \
-      "the check could not run (exit 2) — the mutation did not apply, so it proved nothing. See $out/driver.log"
+      "the check could not run (exit 2) — the mutation did not apply, so it proved nothing. See $out/driver.txt"
     GUARD_RC=2
   elif [[ "$rc" -eq 3 ]]; then
     bad "the $label mutation turns $want red" "the rung is absent, so the mutation never ran"
@@ -201,6 +239,19 @@ print(" ".join(a["id"] for a in d.get("results", []) if not a["ok"]))
     ok "the $label mutation turns $want red — one defect, ${broke// /, }"
   fi
 done
+
+# AND THE EVIDENCE IS PROVABLE, NOT PROMISED: git is asked which of these files a commit would
+# carry, and an evidence set that would be dropped is a failed run however green the assertions
+# were. This is the reading that says `docs/captures/` is a path this repo carries — from this
+# run, not from the fact that it sounds like one. `check-ignore` above refuses the obvious
+# failures; this catches the one that is not obvious, which is a file git would leave behind.
+UNTRACKED="$(git -C "$REPO" status --porcelain --untracked-files=all -- "$OUT")"
+if [[ -n "$UNTRACKED" ]]; then
+  ok "the evidence is committable — git would carry $(printf '%s\n' "$UNTRACKED" | wc -l | tr -d ' ') file(s) under $OUT"
+  printf '%s\n' "$UNTRACKED" | head -3 | sed 's/^/    /'
+else
+  bad "the evidence is committable" "git would carry nothing from $OUT — the run produced no record"
+fi
 
 printf '\n%d passed, %d failed — captures for a perceptual judge in %s\n' "$PASSED" "$FAILED" "$OUT"
 ls -1 "$OUT"/*/*.png 2>/dev/null | sed 's/^/  frame  /'

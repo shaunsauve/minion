@@ -58,8 +58,10 @@
 # `docs/internal/` is gitignored ("internal working files, AI scratch and notes"), so an intent
 # to keep durable evidence there fails silently and the evidence is uncommittable where it was
 # written — which is how E24.2's captures were lost with their seat. `git check-ignore` below is
-# the instrument; "it sounds like a tracked path" is not. A caller who wants it elsewhere — a CI
-# job, say — passes the directory and gets the same run.
+# the instrument, asked about the directory AND about the driver transcript, because a global
+# `~/.gitignore` `*.log` rule drops the one file a judge reads while carrying the frames beside
+# it. "It sounds like a tracked path" is not. A caller who wants it elsewhere — a CI job, say —
+# passes the directory and gets the same run.
 #
 # EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, an absent rung, a server that would not start,
 # or a mutation that would not apply. Every other red is exit 1.
@@ -104,13 +106,20 @@ if [[ -z "$OUT" ]]; then
   OUT="$REPO/docs/captures/e243-marker-asks-$(date +%Y%m%dT%H%M%S)"
   printf 'test-console-marker-asks: evidence in %s\n' "$OUT"
 fi
-mkdir -p "$OUT" || exit 2
 # THE EVIDENCE PATH IS CHECKED, NOT ASSUMED. A default that lands somewhere git ignores is the
 # exact way E24.2's captures died with their seat: the run looked fine and the record was
 # uncommittable. `git check-ignore` is the instrument; if it says the directory is ignored, this
 # says so and exits 2 rather than writing a record nobody can reach.
 if git -C "$REPO" check-ignore -q "$OUT" 2>/dev/null; then
   die2 "$OUT is gitignored — a judge cannot read a directory the next checkout deletes. Pass a path under docs/captures/, or add the directory to .gitignore's negations."
+fi
+mkdir -p "$OUT" || exit 2
+# AND THE FILENAME IS CHECKED TOO, because the directory git ignores and the one file a global
+# `~/.gitignore` `*.log` rule would drop are the same failure twice: a judge gets half a record.
+# The transcript is `driver.txt` for that reason, and this asks git about it by name —
+# `check-ignore` answers for a path that does not exist yet, which is the state it is in.
+if git -C "$REPO" check-ignore -q "$OUT/clean/driver.txt" 2>/dev/null; then
+  die2 "$OUT/clean/driver.txt is gitignored — the transcript is the one file a judge reads."
 fi
 
 # THE RUNG IS PROBED BEFORE THE FIXTURE IS BUILT, so an absent engine costs a second and not a
@@ -357,10 +366,10 @@ run_pass() {  # run_pass <label> <url> <fixroot> <want> -> the driver's own exit
   "$PY" "$DRIVER" --url "$url" \
     --project "$fixroot/declared/$label" \
     --unmanaged "$fixroot/scanroot/$label/unmanaged" \
-    --repo "$repo" --session "$SESSION" --out "$out" >"$out/driver.log" 2>&1
+    --repo "$repo" --session "$SESSION" --out "$out" >"$out/driver.txt" 2>&1
   rc=$?
-  sed 's/^/    /' "$out/driver.log"
-  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.log" | tail -1)"
+  sed 's/^/    /' "$out/driver.txt"
+  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.txt" | tail -1)"
   return "$rc"
 }
 
@@ -405,7 +414,7 @@ for label in "${PASSES[@]}"; do
       ok "a skill in a marked project registers a daemon the server discovers and a block a second reader finds — $RUN_TALLY (rung: server-http)"
     elif [[ "$rc" -ge 2 ]]; then
       bad "a skill in a marked project acts on both asks" \
-        "the check could not run (exit $rc) — see $OUT/clean/driver.log"
+        "the check could not run (exit $rc) — see $OUT/clean/driver.txt"
       GUARD_RC=2
     else
       bad "a skill in a marked project acts on both asks" "${RUN_TALLY:-the guard died before printing a tally}"
@@ -425,7 +434,7 @@ print(" ".join(a["id"] for a in d.get("results", []) if not a["ok"]))
     GUARD_RC=2
   elif [[ "$rc" -ge 2 ]]; then
     bad "the $label mutation turns $want red" \
-      "the check could not run (exit $rc), so the mutation proved nothing — see $OUT/$label/driver.log"
+      "the check could not run (exit $rc), so the mutation proved nothing — see $OUT/$label/driver.txt"
     GUARD_RC=2
   elif [[ "$rc" -eq 0 ]]; then
     bad "the $label mutation turns $want red" \
