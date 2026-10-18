@@ -49,7 +49,7 @@ class _Request:
 
     __slots__ = ("method", "path", "query", "json", "headers", "config",
                  "registry_cache_path", "server_repo_root", "scan_guard",
-                 "pid", "started_at", "parts", "runtime_dir")
+                 "pid", "started_at", "parts", "runtime_dir", "port")
 
     def __init__(self, method, path, query, json_body, headers, ctx):
         self.method = method
@@ -65,6 +65,7 @@ class _Request:
         self.pid = ctx.pid
         self.started_at = ctx.started_at
         self.parts = ctx.parts
+        self.port = ctx.port
 
 
 def main() -> int:
@@ -97,6 +98,13 @@ def main() -> int:
     ctx.scan_guard = iahp_server.ScanGuard()
     ctx.started_at = 0.0
     ctx.pid = 0
+    # The port this "server" is on. There is no socket here, so there is no port either, and
+    # the fixture's own `server.port` is the one number a marker written by this backend can
+    # honestly name. `iahp_server.ServerContext` sets the same slot from the bound socket in
+    # main(); a fixture that answered 4247 without a server on 4247 would be the lie
+    # `iahp-server.sh`'s header warns about, so the value is read rather than invented.
+    ctx.port = int(os.environ.get("IAHP_TEST_PORT")
+                   or (ConfigStore(str(repo_root)).resolve().config.get("port") or 0))
     # Startup-fixed from what the loader actually discovered, never a literal — the same
     # reason `iahp_server.ServerContext` computes it (E15.13.a).
     ctx.parts = tuple(sorted({rm.part for rm in modules}))
