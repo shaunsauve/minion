@@ -1,0 +1,199 @@
+{
+ "pass": 24,
+ "fail": 0,
+ "mutate": "clean",
+ "results": [
+  {
+   "id": "register/nothing-before",
+   "name": "before the save the server itself holds no recipe for this project",
+   "settledBy": "the server's own GET /daemons",
+   "ok": true,
+   "detail": "managed held 0 entries",
+   "why": "a recipe was already registered before anything was clicked (unknown key)"
+  },
+  {
+   "id": "register/config-gained-exactly-one",
+   "name": "the config file on disk gained exactly the entry",
+   "settledBy": "the server repo's .agents.local.json, read from disk",
+   "ok": true,
+   "detail": "managed is now [e231-fixture-project]",
+   "why": "on-disk managed read [[\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-lifecycle-work.MHeFYe/clean/e231-fixture-project\"]]; expected 1 entries including /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-lifecycle-work.MHeFYe/clean/e231-fixture-project"
+  },
+  {
+   "id": "register/server-carries-recipe",
+   "name": "the server's own /daemons answer carries the recipe",
+   "settledBy": "the server's own GET /daemons",
+   "ok": true,
+   "detail": "source=project:e231-fixture-project state=stopped argv=/Users/user/.pyenv/versions/3.14.3/bin/python3 -u echo_server.py --marker e231-dmn-marker-93175 --gen 1 --port {port}",
+   "why": "no row for e231-daemon in /daemons ({\"key\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-lifecycle-work.MHeFYe/clean/e231-fixture-project::e231-daemon\",\"id\":\"e231-daemon\",\"source\":\"project:e231-fixture-project\",\"path\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-lifecycle-work.MHeFYe/clean/e231-fixture-project/daemon.json\",\"dir\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-lifecycle-work.MHeFYe/clean/e231-fixture-project\",\"command\":[\"/Users/user/.pyenv/versions/3.14.3/bin/python3\",\"-u\",\"echo_server.py\",\"--marker\",\"e231-dmn-marker-93175\",\"--gen\",\"1\",\"--port\",\"{port}\"],\"cwd\":\".\",\"watch\":[\"payload.txt\"],\"reload\":\"watch\",\"ready\":null,\"registered\":true,\"state\":\"stopped\",\"pid\":null,\"port\":null,\"started_at\":null,\"stopped_at\":null,\"exit_code\":null,\"last_restart_reason\":null,\"should_be_running\":false,\"pending\":{\"argv\":[\"/Users/user/.pyenv/versions/3.14.3/bin/python3\",\"-u\",\"echo_server.py\",\"--marker\",\"e231-dmn-marker-93175\",\"--gen\",\"1\",\"--port\",\"{port}\"],\"cwd\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-lifecycle-work.MHeFYe/clean/e231-fixture-project\",\"reload\":\"watch\",\"watch\":[\"payload.txt\"]},\"running\":null,\"pending_differs\":false,\"pending_changes\":[],\"project\":{\"registered\":false,\"key\":null,\"origin\":null,\"forgettable\":null},\"requests\":[]})"
+  },
+  {
+   "id": "register/start-produces-a-real-process",
+   "name": "clicking start produced a process the process table can find",
+   "settledBy": "the daemon's own HTTP body, then the process table",
+   "ok": true,
+   "detail": "pid 94116 answering on 34000; ps: 94116 /Users/user/.pyenv/versions/3.14.3/bin/python3 -u echo_server.py --marker e231-dmn-marker-93175 --gen 1 --port 34000",
+   "why": "the daemon answered as pid 94116 but the process table does not show it: \"94116 /Users/user/.pyenv/versions/3.14.3/bin/python3 -u echo_server.py --marker e231-dmn-marker-93175 --gen 1 --port 34000\""
+  },
+  {
+   "id": "never-started/no-port-assigned",
+   "name": "a daemon nobody has started carries no port — the assignment is created by the FIRST START, not by the registration",
+   "settledBy": "the server's own GET /daemons, read before the click and again after it",
+   "ok": true,
+   "detail": "before: record port=null, page cell null · after: record port=34000, the daemon's own body reports port 34000 bound 34000",
+   "why": "the server's own record already carried port null for a daemon that had never been started"
+  },
+  {
+   "id": "reload/recipe-is-new",
+   "name": "the recipe the server now holds is the new one",
+   "settledBy": "the server's own GET /daemons",
+   "ok": true,
+   "detail": "recipe generation 2; the running daemon was started as 1",
+   "why": "the server still holds generation 2 after daemon.json on disk was edited to 2"
+  },
+  {
+   "id": "reload/process-untouched",
+   "name": "the running daemon still reports the OLD generation and the SAME pid — the recipe was re-read without replacing the process",
+   "settledBy": "the daemon's own HTTP body, then the process table",
+   "ok": true,
+   "detail": "daemon still reports generation 1 pid 94116; ps: 94116 /Users/user/.pyenv/versions/3.14.3/bin/python3 -u echo_server.py --marker e231-dmn-marker-93175 --gen 1 --port 34000",
+   "why": "after the edit the daemon reports generation 1 pid 94116 (ps: 94116 /Users/user/.pyenv/versions/3.14.3/bin/python3 -u echo_server.py --marker e231-dmn-marker-93175 --gen 1 --port 34000)"
+  },
+  {
+   "id": "url/socket-table-binds-that-pid",
+   "name": "the socket table shows the daemon's pid listening on exactly the port the page names",
+   "settledBy": "the socket table (lsof -sTCP:LISTEN)",
+   "ok": true,
+   "detail": "127.0.0.1:34000 held by pid 94116 (127.0.0.1:34000)",
+   "why": "the page names port 34000; the socket table holds [94116] there"
+  },
+  {
+   "id": "url/daemon-names-the-same-port",
+   "name": "the daemon's own body names the same port",
+   "settledBy": "the daemon's own HTTP body",
+   "ok": true,
+   "detail": "its body names 34000 and reports it bound 34000",
+   "why": "the body served on 34000 names port 34000 (bound 34000)"
+  },
+  {
+   "id": "url/port-inside-the-declared-range",
+   "name": "the port the server allocated is inside the range the server declares, and is not the operator's own",
+   "settledBy": "the server's own GET /daemons port_range, which it reads from the repo's .agents.json",
+   "ok": true,
+   "detail": "port 34000, inside the declared 34000–47999",
+   "why": "port 34000 is outside the declared range [34000,47999]"
+  },
+  {
+   "id": "follow/body-is-the-daemon",
+   "name": "following the link returns the DAEMON's own text — its service name, its own pid and its own argv",
+   "settledBy": "the daemon's own HTTP body, reached by CLICKING the dashboard's link",
+   "ok": true,
+   "detail": "service=e231-fixture-daemon pid=94116 argv=echo_server.py --marker e231-dmn-marker-93175 --gen 1 --port 34000",
+   "why": "the link returned service=e231-fixture-daemon pid=94116"
+  },
+  {
+   "id": "follow/came-from-the-daemon-port",
+   "name": "the answer came from the daemon's port, not the iahp server's",
+   "settledBy": "the pid in the daemon's own body against the server's /health pid",
+   "ok": true,
+   "detail": "landed on http://127.0.0.1:34000/, answering pid 94116; the iahp server is pid 93983",
+   "why": "the link landed on http://127.0.0.1:34000/ answering as pid 94116; the iahp server is pid 93983"
+  },
+  {
+   "id": "restart/new-process",
+   "name": "after restart the daemon's own body reports a NEW pid",
+   "settledBy": "the daemon's own HTTP body",
+   "ok": true,
+   "detail": "pid 94116 → 94184",
+   "why": "restart did not replace the process — the daemon on 34000 still answers as pid 94116, the same pid it had before the click"
+  },
+  {
+   "id": "restart/old-process-gone",
+   "name": "the old pid is absent from the process table",
+   "settledBy": "the process table (ps -p)",
+   "ok": true,
+   "detail": "ps has no pid 94116",
+   "why": "pid 94116 is still in the process table after the restart: \"\""
+  },
+  {
+   "id": "restart/port-unchanged",
+   "name": "the port did not move: the socket table shows the NEW pid on the SAME port",
+   "settledBy": "the socket table (lsof -sTCP:LISTEN), with the daemon's own body for the port",
+   "ok": true,
+   "detail": "pid 94184 on 127.0.0.1:34000",
+   "why": "port moved or was left unbound: the page named 34000, the daemon reports 34000, the socket table holds [94184]"
+  },
+  {
+   "id": "stop/process-gone",
+   "name": "the pid is absent from the process table",
+   "settledBy": "the process table (ps -p)",
+   "ok": true,
+   "detail": "ps has no pid 94184",
+   "why": "pid 94184 is still running after stop: \"\""
+  },
+  {
+   "id": "stop/port-free-in-the-socket-table",
+   "name": "the socket table shows NOTHING listening on that port",
+   "settledBy": "the socket table (lsof -sTCP:LISTEN)",
+   "ok": true,
+   "detail": "127.0.0.1:34000 is held by nobody",
+   "why": "the socket table still holds [] on 34000"
+  },
+  {
+   "id": "stop/connection-refused",
+   "name": "a connection to that port is refused",
+   "settledBy": "the kernel's own answer (ECONNREFUSED)",
+   "ok": true,
+   "detail": "connecting to 127.0.0.1:34000 is refused",
+   "why": "connecting to 34000 answered {\"error\":\"ECONNREFUSED\"}"
+  },
+  {
+   "id": "stop/page-offers-no-link",
+   "name": "and the page shows it stopped and offers no link to a dead port",
+   "settledBy": "the page's own rendering — supporting signal only; the three assertions above settle this",
+   "ok": true,
+   "detail": "row reads \"stopped\" with 0 link(s)",
+   "why": "the row reads \"stopped\" and still offers 0 link(s) to a dead port"
+  },
+  {
+   "id": "stop/link-now-refused",
+   "name": "the href the dashboard offered, followed again after the stop, is refused",
+   "settledBy": "the kernel's own answer (ECONNREFUSED)",
+   "ok": true,
+   "detail": "http://127.0.0.1:34000 no longer answers",
+   "why": "http://127.0.0.1:34000 still answers after the stop"
+  },
+  {
+   "id": "stop/recipe-still-listed",
+   "name": "the recipe is still listed after the stop — the registration outlived the process, and that is what separates a stop from a forget",
+   "settledBy": "the server's own GET /daemons (the same key is still in the list, carrying no pid)",
+   "ok": true,
+   "detail": "/daemons still lists /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-lifecycle-work.MHeFYe/clean/e231-fixture-project::e231-daemon as \"stopped\" with pid null",
+   "why": "the recipe is still listed but it carries pid null"
+  },
+  {
+   "id": "stop/assignment-survives",
+   "name": "the port assignment survives the stop — the number left on the row is this daemon's OWN reserved port, not a listener",
+   "settledBy": "the server's own GET /daemons (the assignment, held against the port the daemon's own body reported it was bound to), with the socket table for the contrast that nobody is listening on it",
+   "ok": true,
+   "detail": "the record still reads port 34000; the daemon had reported itself bound to 34000; the socket table holds 34000 for nobody; the page's cell read 34000",
+   "why": "after the stop the record reads port 34000 where the daemon was bound to 34000"
+  },
+  {
+   "id": "invalid/server-names-why",
+   "name": "a recipe that cannot register keeps its row and says why — and the sentence it cannot register for is named",
+   "settledBy": "the server's own GET /daemons — the refusal and the reason it gives; the page's rendering of that reason is supporting signal only",
+   "ok": true,
+   "detail": "the server refuses no-command-here with \"`command` must be a non-empty list of strings\"; the page says: \"this daemon.json does not register: `command` must be a non-empty list of strings\"",
+   "why": "the server's reason is \"`command` must be a non-empty list of strings\" but the page rendered \"this daemon.json does not register: `command` must be a non-empty list of strings\" — the operator is left with a refusal they cannot act on"
+  },
+  {
+   "id": "cleanup/unregistered",
+   "name": "the fixture project was taken out of the config and its daemon released, and the server no longer lists its recipe",
+   "settledBy": "the server repo's .agents.local.json on disk, then POST /daemons/<key>/forget, then the server's own GET /daemons",
+   "ok": true,
+   "detail": "managed is empty and the recipe is gone from /daemons",
+   "why": "after clearing `managed` and forgetting the daemon, managed still holds 0 entry(ies)"
+  }
+ ]
+}
