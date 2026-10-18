@@ -601,16 +601,22 @@ An empty list while `managed` is empty says so, and points at setup. An empty li
 
 ## Servers
 
-A row is one registered daemon. Registration is the recipe, and the row exists while the process is stopped. It shows its id, where it was registered (the skill name, or the project name), the port if one has been assigned, the state, and the first token of its command. States are `stopped`, `starting`, `running`, `restarting`, and `exited`. An exited row also shows the exit code. A daemon that has never been started has no port.
+A row is one registered daemon. Registration is the recipe, and the row exists while the process is stopped. It shows its id, where it was registered (the skill name, the project name), the port if one has been assigned, the state, the first token of its command, and `recipe changed` when the recipe on disk no longer matches the running process. States are `stopped`, `starting`, `running`, `restarting`, and `exited`. An exited row also shows the exit code. A daemon that has never been started has no port.
 
-The detail shows the full argv, the working directory, the watch paths, the port, and why it last restarted or exited. Under that, the last lines of its combined stdout and stderr, in monospace. Actions:
+The detail shows the command as the recipe writes it, the working directory, **who reloads this daemon** (§ *Two reload modes* below), the watch paths, **the launch it is running and the launch it would run next**, the port, and why it last restarted or exited. Under that, the last lines of its combined stdout and stderr, in monospace. Actions:
 
 - Start, stop, and restart. Each is live once the supervisor exists.
 - Open `http://127.0.0.1:<port>` in the browser. Shown only when the state is `running`.
 
 The port is the one the server allocated. A restart keeps that port. The row never shows a port the process picked for itself.
 
-Registration is a file, not code the server imports. A skill registers by shipping `daemon.json` beside its `SKILL.md`. A managed project registers by shipping the same file at its root. The server re-reads those files on rescan. The file is an argv and a watch list:
+**THE TWO LAUNCHES, AND WHY THE DIFFERENCE IS SHOWN RATHER THAN APPLIED.** A recipe is re-read on every request and a running process keeps the argv it was spawned with, so an edit to `daemon.json` changes nothing about the process until something replaces it. The detail therefore prints both launches — the running one from the record, the next one composed from the recipe with this daemon's own port substituted — and, when they differ, says so in one sentence per differing field: `the arguments change: --gen 1 → --gen 2`, `the working directory moves from /a to /b`. Restart applies the pending launch; nothing applies it on its own, because a supervisor that replaces a process the operator did not ask about is the same defect as one that revives a crashing process.
+
+The comparison covers `argv` and `cwd` ONLY — the two fields a process actually holds. `reload` and `watch` are excluded deliberately: the watcher reads them off the fresh recipe on every tick, so they are already in force and reporting one as pending would ask for a restart that would change nothing.
+
+The port field stays `{port}` unsubstituted in the command as written, because that is what the file says; the launches below it are the composed ones.
+
+Registration is a file, not code the server imports. A skill registers by shipping `daemon.json` beside its `SKILL.md`. A project registers by shipping the same file at its root — **at any registered project**, declared in `server.managed` or merely found by a scan root, because discovery is fed `server.managed` **∪** the server's registry (`server_daemons.servable_projects`). That union is why the `.iahp/` marker's first ask can be kept for every project that carries a marker; before it, a scan-discovered project's `daemon.json` was never listed, so the marker promised something the server would not do. The server re-reads those files on rescan. The file is an argv, a watch list, and a reload mode:
 
 ```
 {
@@ -621,18 +627,34 @@ Registration is a file, not code the server imports. A skill registers by shippi
       "cwd": ".",
       "watch": ["src", "index.html"],
       "ready": { "path": "/" }
+    },
+    {
+      "id": "api",
+      "command": ["npx", "tsx", "watch", "src", "--port", "{port}"],
+      "cwd": ".",
+      "watch": ["src"],
+      "reload": "self"
     }
   ]
 }
 ```
 
-`command` is an argument list. `{port}` in any argument is replaced with the allocated port. The process also receives `PORT` and `IAHP_PORT`. `cwd` is relative to the skill or project directory. There is no shell string, so a Vite project, a Python module, and a Cargo binary each pass the argv their own runner already accepts.
+`command` is an argument list. `{port}` in any argument is replaced with the allocated port, and `{watch}` with the declared paths joined by `:`. The process also receives `PORT`, `IAHP_PORT` and `IAHP_RELOAD_MODE`. `cwd` is relative to the skill or project directory. There is no shell string, so a Vite project, a Python module, and a Cargo binary each pass the argv their own runner already accepts.
 
-The server allocates the lowest free port in `4300`–`4399`, on `127.0.0.1` only, and never its own port. The assignment is remembered in the server's local config, keyed by source path plus `id`, and reused after the iahp server itself restarts. The process is started in its own session. Stop and restart send `SIGTERM` to that session, then start again on the same port.
+**TWO RELOAD MODES, AND EXACTLY ONE SUPERVISOR PER PROCESS.** `reload` is `watch` (the default, and what every recipe written before this existed meant) or `self`.
 
-Watching is the server polling the mtimes of the declared paths. A change debounces briefly, then restarts, and the detail says which path changed. Directories named `node_modules`, `.git`, `dist`, and `__pycache__` are skipped even when a watch path contains them. A crash does not restart by itself. The row stays `exited` with the code, and Restart is the operator's control.
+- **`watch`** — iahp polls the mtimes of the declared paths. A change debounces briefly, then restarts, and the detail says which path changed. Directories named `node_modules`, `.git`, `dist`, and `__pycache__` are skipped even when a watch path contains them.
+- **`self`** — the daemon watches itself. iahp hands it the paths in the argv (`{watch}`) and in `IAHP_WATCH_PATHS`, sets `IAHP_RELOAD_MODE=self`, and **never stats them**. The watch loop skips the row before it looks at anything, and drops the fingerprint it was holding so that flipping back to `watch` starts from a fresh baseline.
 
-The file is only the recipe: how to invoke it, the working directory, what to watch, and how to tell it is ready. Finding it lists the daemon as `stopped` and starts nothing. Start runs that argv with that cwd. Stop ends the process and leaves the recipe in place. The supervisor remembers which ones the operator started, and after the iahp server itself restarts it brings those back and leaves the others stopped.
+The distinction is not cosmetic. Two supervisors for one process is the same defect the crash rule below argues against, arriving through the reload path instead of the crash path: one file save, two restarts, and a port that flaps between them. A `self` recipe with no `watch` path is refused with a sentence rather than accepted, because it would hand the daemon an empty path list, never poll them, and never come back — with nothing on screen to say so. An unknown `reload` value is refused for the same reason: a recipe written in a mode the server does not implement must not be run in one it does.
+
+The server allocates the lowest free port in the range `harness.agentPortRange` declares in the repo's own `.agents.json` (`4300`–`4399` was hardcoded here once, and an agent reading only the config could not know which ports a registered daemon might bind), on `127.0.0.1` only, and never its own port. The assignment is remembered in the server's local config, keyed by source path plus `id`, and reused after the iahp server itself restarts. The process is started in its own session. Stop and restart send `SIGTERM` to that session, then start again on the same port.
+
+A crash does not restart by itself. The row stays `exited` with the code, and Restart is the operator's control.
+
+The file is only the recipe: how to invoke it, the working directory, what to watch, how it reloads, and how to tell it is ready. Finding it lists the daemon as `stopped` and starts nothing. Start runs that argv with that cwd. Stop ends the process and leaves the recipe in place. The supervisor remembers which ones the operator started, and after the iahp server itself restarts it brings those back and leaves the others stopped.
+
+**AND THE REGISTRATION, NOT THE DECLARATION, IS WHAT KEEPS A PROJECT'S DAEMON SERVABLE.** `server.managed` is a declaration; the registry is a fact about what this server has registered. Clearing the declaration does not unlist the recipe, because the registry row outlives it — the same lifetime `server_marker` gives the `.iahp/` marker, and what Setup's "clear both lists" confirmation already says ("they stay on the board until each one is forgotten"). A daemon is released by `POST /daemons/<key>/forget`, which needs its recipe removed first.
 
 Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet. The list is empty rather than invented.
 
