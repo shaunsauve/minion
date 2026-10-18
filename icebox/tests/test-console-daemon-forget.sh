@@ -581,12 +581,22 @@ fi
 # were. `docs/captures/` is a tracked path and this is the reading that says so from this run —
 # including the `.txt` transcript, which a global `*.log` would have dropped while carrying the
 # JSON beside it.
-UNTRACKED="$(git -C "$REPO" status --porcelain --untracked-files=all -- "$OUT" | head -20)"
-if [[ -n "$UNTRACKED" ]]; then
-  ok "the evidence is committable — git would carry $(printf '%s\n' "$UNTRACKED" | wc -l | tr -d ' ') file(s) under $OUT"
-  printf '%s\n' "$UNTRACKED" | head -3 | sed 's/^/    /'
+#
+# ONLY WHEN THE EVIDENCE IS INSIDE THIS REPOSITORY. A run pointed at a scratch directory outside
+# it has nothing to commit and nothing to be dropped, and reporting that as a red would make the
+# cheapest way to iterate on a driver read as a product failure — which is what it read as on
+# the first run into `/tmp`, and the reason a false alarm belongs in neither place.
+OUT_ABS="${OUT#"$REPO"/}"
+if [[ "$OUT_ABS" == "$OUT" ]]; then
+  ok "the evidence is outside this repository, so there is nothing git would drop — $OUT"
 else
-  bad "the evidence is committable" "git would carry nothing from $OUT — the run produced no record"
+  UNTRACKED="$(git -C "$REPO" status --porcelain --untracked-files=all -- "$OUT" | head -20)"
+  if [[ -n "$UNTRACKED" ]]; then
+    ok "the evidence is committable — git would carry $(printf '%s\n' "$UNTRACKED" | wc -l | tr -d ' ') file(s) under $OUT"
+    printf '%s\n' "$UNTRACKED" | head -3 | sed 's/^/    /'
+  else
+    bad "the evidence is committable" "git would carry nothing from $OUT — the run produced no record"
+  fi
 fi
 
 printf '\n%d passed, %d failed — captures for a perceptual judge in %s\n' "$PASSED" "$FAILED" "$OUT"
