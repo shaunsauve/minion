@@ -56,7 +56,8 @@
 # usage: _shared/test-console-project-marker.sh [out-dir]
 # exit:  0 every assertion held and both mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
-#        2 the guard could not run (no driver, stale bundle, absent rung, mutation would not apply)
+#        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
+#          path, mutation would not apply)
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -91,16 +92,31 @@ die2() { printf 'test-console-project-marker: %s\n' "$1" >&2; exit 2; }
 
 OUT="${1:-}"
 if [[ -z "$OUT" ]]; then
-  # EVIDENCE LANDS IN THE REPO, NOT IN $TMPDIR. The frames and the marker copies are what a
-  # perceptual judge reads, and a judge cannot read a directory that `mktemp` deleted on the
-  # next boot. `docs/internal/` is already this repo's scratch home and is gitignored
-  # (`_shared/test-ignored-evidence.sh` builds its fixture under `docs/internal/captures`), so
-  # the evidence survives and the working tree stays clean. A caller who wants it elsewhere —
-  # a CI job, say — passes the directory and gets the same refusal on a non-empty one.
-  OUT="$REPO/docs/internal/captures/e242-marker-$(date +%Y%m%dT%H%M%S)"
+  # EVIDENCE LANDS IN THE REPO, IN A PATH GIT CARRIES. It used to land in `docs/internal/`, and
+  # the comment here used to argue that was safe because the directory is gitignored and the
+  # working tree stayed clean. That argument was inverted — gitignored is precisely why a
+  # capture set dies with its seat: the run looks fine and the record is uncommittable where it
+  # was written. `docs/captures/` is the path the siblings use, `e242-marker` is this one's own
+  # id, and the stamp is second-resolution like theirs. A caller who wants it elsewhere — a CI
+  # job, say — passes the directory and gets the same refusal on an ignored one.
+  OUT="$REPO/docs/captures/e242-marker-$(date +%Y%m%dT%H%M%S)"
   printf 'test-console-project-marker: evidence in %s\n' "$OUT"
 fi
+# THE EVIDENCE PATH IS CHECKED, NOT ASSUMED, AND THE FILENAMES ARE CHECKED TOO. `docs/internal/`
+# is gitignored ("internal working files, AI scratch and notes"), so a default that lands there
+# is evidence written in the one place it cannot be committed from — and a global `~/.gitignore`
+# `*.log` rule drops the driver and restart transcripts, the one file a judge reads, while
+# carrying every frame beside them. Hence `driver.txt` and `restart.txt`, and hence this:
+# `check-ignore` is the instrument and it answers for paths that do not exist yet.
+if git -C "$REPO" check-ignore -q "$OUT" 2>/dev/null; then
+  die2 "$OUT is gitignored — a judge cannot read a directory the next checkout deletes. Pass a path under docs/captures/, or negate it in .gitignore."
+fi
 mkdir -p "$OUT" || exit 2
+for transcript in "$OUT/clean/driver.txt" "$OUT/clean-restart/restart.txt"; do
+  if git -C "$REPO" check-ignore -q "$transcript" 2>/dev/null; then
+    die2 "$transcript is gitignored — the transcript is the one file a judge reads."
+  fi
+done
 
 # THE BUNDLE IS THE PAGE UNDER TEST. Driving last build's code is how ten harnesses in this
 # repo reported green on a change that was never loaded; this refuses rather than warns. It
@@ -277,13 +293,13 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   fi
   start_server "$shared" "$fixroot/server-repo" "$port" "$out" "$label" || return 2
   if [[ -n "$mutate" ]]; then
-    node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" "--mutate=$mutate" >"$out/driver.log" 2>&1
+    node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" "--mutate=$mutate" >"$out/driver.txt" 2>&1
   else
-    node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" >"$out/driver.log" 2>&1
+    node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" >"$out/driver.txt" 2>&1
   fi
   rc=$?
-  sed 's/^/    /' "$out/driver.log"
-  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.log" | tail -1)"
+  sed 's/^/    /' "$out/driver.txt"
+  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/driver.txt" | tail -1)"
   stop_started
   # "FREE" HERE MEANS "NOTHING IS LISTENING", read from the socket table: a bind() test
   # without SO_REUSEADDR fails on a port whose closed connections are still in TIME_WAIT, which
@@ -347,9 +363,9 @@ run_restart_phase() {  # run_restart_phase <shared> <label>
   # whose marker names THIS port; one digest-gated PATCH and one rescan over HTTP do that in
   # about a second, and the claim the phase after this one settles is about a file on disk.
   start_server "$shared" "$fixroot/server-repo" "$port" "$out" "$label-restart" || return 2
-  node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" "--phase=seed" >"$out/driver.log" 2>&1
+  node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" "--phase=seed" >"$out/driver.txt" 2>&1
   if [[ $? -ne 0 ]]; then
-    sed 's/^/    /' "$out/driver.log"
+    sed 's/^/    /' "$out/driver.txt"
     printf '  FAIL  %s-restart — the first server run failed, so there is nothing to refresh\n' "$label"
     stop_started
     rm -rf "$fixroot"
@@ -357,7 +373,7 @@ run_restart_phase() {  # run_restart_phase <shared> <label>
   fi
   # WHAT THE FIRST SERVER'S MARKER SAID, read off disk by the wrapper rather than out of any
   # response. A refresh is only a refresh if the two addresses genuinely differ.
-  sed 's/^/    /' "$out/driver.log"
+  sed 's/^/    /' "$out/driver.txt"
   local before_url
   before_url="$("$PY" -c '
 import json, sys
@@ -382,10 +398,10 @@ print((d.get("server") or {}).get("url", ""))
   port2="$(harness_port $(( $$ + PASS_N * 7 )))" || { printf '  FAIL  restart — no second free port in the declared range\n'; rm -rf "$fixroot"; return 2; }
   start_server "$shared" "$fixroot/server-repo" "$port2" "$out" "$label-restart" || { rm -rf "$fixroot"; return 2; }
   node "$DRIVER" "http://127.0.0.1:$port" "$out" "$fixroot" \
-    "--phase=restart" "--url=http://127.0.0.1:$port2" >"$out/restart.log" 2>&1
+    "--phase=restart" "--url=http://127.0.0.1:$port2" >"$out/restart.txt" 2>&1
   rc=$?
-  sed 's/^/    /' "$out/restart.log"
-  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/restart.log" | tail -1)"
+  sed 's/^/    /' "$out/restart.txt"
+  RUN_TALLY="$(grep -oE '[0-9]+ passed, [0-9]+ failed' "$out/restart.txt" | tail -1)"
   stop_started
   freed="$(/usr/sbin/lsof -nP -iTCP:"$port2" -sTCP:LISTEN 2>/dev/null | head -2 || true)"
   if [[ -n "$freed" ]]; then
@@ -441,7 +457,7 @@ for entry in "${PASSES[@]}"; do
       GUARD_RC=2
     elif [[ "$rc" -ge 2 ]]; then
       bad "a registered project carries a true marker and git status stays clean" \
-        "the check could not run (exit $rc) — see $out/driver.log"
+        "the check could not run (exit $rc) — see $out/driver.txt"
       GUARD_RC=2
     else
       bad "a registered project carries a true marker and git status stays clean" "${RUN_TALLY:-the driver died before printing a tally}"
@@ -459,7 +475,7 @@ for entry in "${PASSES[@]}"; do
         GUARD_RC=2
       elif [[ "$rrc" -ge 2 ]]; then
         bad "a server on a new port rewrote the marker on disk" \
-          "the check could not run (exit $rrc) — see $OUT/$label-restart/restart.log"
+          "the check could not run (exit $rrc) — see $OUT/$label-restart/restart.txt"
         GUARD_RC=2
       else
         bad "a server on a new port rewrote the marker on disk" "${RUN_TALLY:-the driver died before printing a tally}"
@@ -481,7 +497,7 @@ print(" ".join(a["id"] for a in d.get("results", []) if not a["ok"]))
 ' "$out/project-marker.json" 2>/dev/null)"
   if [[ "$rc" -eq 2 ]]; then
     bad "the $label mutation turns $want red" \
-      "the check could not run (exit 2) — the mutation did not apply, so it proved nothing. See $out/driver.log"
+      "the check could not run (exit 2) — the mutation did not apply, so it proved nothing. See $out/driver.txt"
     GUARD_RC=2
   elif [[ "$rc" -eq 3 ]]; then
     bad "the $label mutation turns $want red" "the rung is absent, so the mutation never ran"
@@ -508,6 +524,19 @@ if [[ -n "$PORT_LEAK" ]]; then
   bad "every fixture port was free when its pass ended" "$PORT_LEAK"
 else
   ok "every fixture port was free when its pass ended"
+fi
+
+# AND THE EVIDENCE IS PROVABLE, NOT PROMISED: git is asked which of these files a commit would
+# carry, and an evidence set that would be dropped is a failed run however green the assertions
+# were. This wrapper used to write into `docs/internal/` and its own comment counted the
+# gitignore as a virtue; `docs/captures/` is a path this repo carries, and this is the reading
+# that says so from this run rather than from the fact that it sounds like one.
+UNTRACKED="$(git -C "$REPO" status --porcelain --untracked-files=all -- "$OUT")"
+if [[ -n "$UNTRACKED" ]]; then
+  ok "the evidence is committable — git would carry $(printf '%s\n' "$UNTRACKED" | wc -l | tr -d ' ') file(s) under $OUT"
+  printf '%s\n' "$UNTRACKED" | head -3 | sed 's/^/    /'
+else
+  bad "the evidence is committable" "git would carry nothing from $OUT — the run produced no record"
 fi
 
 printf '\n%d passed, %d failed — captures for a perceptual judge in %s\n' "$PASSED" "$FAILED" "$OUT"

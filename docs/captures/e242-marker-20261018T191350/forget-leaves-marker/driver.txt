@@ -1,0 +1,21 @@
+  ok    register/server-lists-three-projects  the server holds exactly the two scanned and the one declared  — alpha, bravo, charlie-wt
+  ok    marker/carries-the-address-and-the-identity  the marker names this server's address, the project's key and path, and when it was written  — http://127.0.0.1:42240 · 2026-10-18T23:14:11Z
+  ok    marker/the-ledger-path-reads-back-to-a-file  the ledger path in the marker is a file that exists, in the repository's common git dir  — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/src/alpha/.git/iahp-pm-coord.md
+  ok    marker/carries-the-two-asks  the marker carries both asks: register a daemon config, use the ledger  — 2 sentences
+  ok    linked/marker-lands-in-the-worktree-the-operator-sees  the marker landed in the linked worktree that was registered, and not in the primary checkout  — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/worktree/charlie-wt
+  ok    linked/the-exclusion-is-the-common-git-dirs  the exclusion went through git rev-parse --git-path info/exclude, and it names the common dir  — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/primary/charlie/.git/info/exclude
+  ok    clean/git-status-stays-clean  no project the server wrote a marker into has an untracked or modified file  — alpha, bravo, charlie-wt, charlie — all clean
+  ok    absent/an-unregistered-repo-has-no-marker  a repository the server does not hold carries no marker at all  — neither /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/elsewhere/delta nor the primary checkout has one
+  ok    board/the-page-lists-the-registered-projects  the board drew the three registered projects  — alpha, bravo, charlie-wt
+  ok    stable/a-rescan-that-changes-nothing-writes-nothing  a second rescan rewrote no marker — not the file, not its mtime  — 3 reported unchanged
+  ok    refresh/a-marker-naming-a-dead-address-is-rewritten  a marker whose address was wrong was rewritten to name the live server, and its timestamp moved  — http://127.0.0.1:42240 · written_at 1792365251 → 1792365253
+  FAIL  forget/the-marker-goes-when-the-row-does  forgetting a project removed its marker and left the registry — status 200; marker still there: true; row still there: false
+  ok    forget/the-ledger-is-left-alone  the ledger was not deleted with the marker — an agent may have written blocks into it  — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/src/alpha/.git/iahp-pm-coord.md
+  FAIL  forget/the-exclusion-line-goes-too  alpha's exclude file no longer names .iahp/ — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/src/alpha/.git/info/exclude
+  ok    forget/a-declared-project-is-refused-and-keeps-its-marker  the registry refused to forget a declared project, so its marker is still true and still there  — 400 bad_request
+  ok    unreachable/an-offline-project-keeps-its-marker  a project whose working tree went away is named unreachable and keeps the marker it had  — 200; 1 unreachable
+  ok    advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan  with the exclude file unwritable the rescan still answered 200 and kept the project, and wrote no marker  — could not write /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/src/bravo/.git/info/exclude: [Errno 13] Permission denied: '/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.PFa10g/forget-leaves-marker/src/bravo/.git/info/exclude' — not writing a marker that would dirty git status
+  ok    advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again  the next rescan wrote the marker that the refusal had held back, and excluded it again
+  ok    page/no-error  the page raised no error
+
+project-marker: 17 passed, 2 failed
