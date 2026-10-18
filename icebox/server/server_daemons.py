@@ -1251,12 +1251,26 @@ def _settle_one(row: Dict, rows: List[Dict], runtime_dir, repo_root,
     try:
         if verb == "stop":
             result = stop(runtime_dir, repo_root, key, projects)
-        else:
+        elif verb == "restart":
             # THE SERVER'S OWN `restart`, so the request and the operator's button are one verb
             # and not two spellings: stop-then-start with the intent never cleared in between.
             stop(runtime_dir, repo_root, key, projects)
             result = start(runtime_dir, repo_root, key, projects, own_port,
                            reason=f"restart asked for by {row.get('requested_by') or 'an agent in this project'}")
+        elif verb == "forget":
+            # UNREACHABLE UNDER THE CURRENT POLICY, AND DELIBERATELY PRESENT. `AGENT_VERBS`
+            # excludes `forget` for a reason stated where the exclusion is; this branch is what
+            # makes widening it a ONE-LINE change that behaves correctly rather than a change
+            # that silently falls back to the `else` below and RESTARTS a daemon when somebody
+            # meant to free a port. `server_routes/daemons.forget_daemon` argues the same thing
+            # about a typo: a verb that releases things must never be reachable where a restart
+            # was meant.
+            result = forget(runtime_dir, repo_root, key, projects)
+        else:
+            # REFUSED BY NAME, NEVER FALLEN BACK ONTO — `AGENT_VERBS` is a POLICY somebody can
+            # widen, and this is where a verb with no implementation behind it says so instead
+            # of doing the nearest dangerous thing.
+            return _receipt("refused", f"this server has no verb named {verb!r}", key), False
     except DaemonError as exc:
         return _receipt("failed", str(exc), key), False
     return _receipt("done", str(result.get("reason") or f"{verb} done"), key,
@@ -1276,7 +1290,9 @@ def settle_requests(runtime_dir, repo_root: str, project_paths: Optional[List[st
     **AT MOST ONE ACT PER DAEMON PER PASS, AND THE REST ARE REFUSED.** Two asks for one daemon
     in one tick cannot both be the one the agent meant, and a supervisor acting twice for one
     ask is the loop the crash rule exists to prevent arriving through a new door. The oldest
-    wins, because the order files were written in is the only order available.
+    wins, because the order files were written in is the only order available. A REFUSAL does
+    not consume the slot — it changed nothing, and one bad ask must not hide a second, different
+    one from the operator for a whole tick.
 
     **A REQUEST ALREADY CARRYING `settled` IS SKIPPED, ALWAYS.** That single check is the whole
     of the re-fire prevention, and it is why it is a property of the file rather than of a set
@@ -1325,7 +1341,12 @@ def settle_requests(runtime_dir, repo_root: str, project_paths: Optional[List[st
                        _receipt("acting", f"the server is acting on this {verb} now", key))
         receipt, did = _settle_one(row, all_rows, runtime_dir, repo_root, project_paths, own_port)
         _write_receipt(Path(row["path"]), receipt)
-        seen.add(key)
+        # ONLY AN ACT CONSUMES THE SLOT. A refusal changed nothing, so suppressing the next
+        # request for the same daemon would mean one bad ask hides a second, different one from
+        # the operator for a whole tick — and the whole point of reporting both is that the two
+        # refusals say different things.
+        if did:
+            seen.add(key)
         out.append({**row, "settled": receipt, "acted": did})
         if say and receipt["state"] != "done":
             say(f"request {Path(row['path']).name} refused: {receipt['reason']}")
