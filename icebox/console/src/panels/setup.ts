@@ -425,8 +425,17 @@ function candidateNote(c: Candidate): string {
  *  panel never globs, never counts a directory itself, and never invents a candidate. The
  *  refusal branch shows `answer.detail` because `api.call` refuses to invent one — a
  *  page-authored "could not read that directory" would put words on screen the server never
- *  wrote, and the operator's own text stays in their field either way. */
+ *  wrote, and the operator's own text stays in their field either way.
+ *
+ *  A SECOND PRESS IS REFUSED IN HERE, not by disabling the control, and that is
+ *  `ConsoleState.rescan()`'s own idiom rather than a new one: a guard at the top of the
+ *  handler, a label that says the state, and a control that is still pressable. A disabled
+ *  control that never comes back is the alternative, and it is reached whenever the request
+ *  hangs — an operator whose server stopped answering would find a permanently dead "find
+ *  projects in it" and the only way out a reload. A second identical read costs nothing: the
+ *  same directory, the same answer, and the last one to land is the one shown. */
 async function findCandidates(state: ConsoleState, dir: string): Promise<void> {
+  if (picker.loading) return
   picker.dir = dir
   picker.loading = true
   picker.refusal = null
@@ -564,12 +573,10 @@ function pickerControl(state: ConsoleState, draft: NonNullable<ConsoleState['set
 
   const scan = button(picker.loading ? 'finding…' : 'find projects in it',
     () => void findCandidates(state, picker.dir.trim()))
-  // A press that is already running is not a second press: the control says so rather than
-  // racing a second `GET /candidates` against the first one's answer.
-  if (picker.loading) {
-    scan.disabled = true
-    scan.dataset.capability = 'unavailable'
-  }
+  // IT SAYS SO RATHER THAN DISAPPEARING. A press that is already running is refused inside
+  // `findCandidates`, not here: disabling would leave this control permanently dead to any
+  // request that never came back, and there is no other way to scan again.
+  if (picker.loading) scan.dataset.capability = 'unavailable'
   keyable(scan, 'picker-scan')
   box.appendChild(scan)
 
