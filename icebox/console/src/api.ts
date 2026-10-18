@@ -302,6 +302,44 @@ export interface UsageBody {
   parts: Record<string, { total: number; by_source: Record<string, number>; first_at: number | null; last_at: number | null }>
 }
 
+/** ONE REPOSITORY `GET /candidates` FOUND UNDER A DIRECTORY, and nothing about it yet.
+ *
+ *  A candidate is a POSSIBILITY, not a project: it is not in `server.managed`, it is in no
+ *  registry cache, and nothing the operator does to it has any effect until the Setup page
+ *  stages it into `managed` and the existing digest-gated save sends that. The route writes
+ *  nothing (`_shared/server_routes/candidates.py`), which is why this type has no `origin`
+ *  and no `reachable` — a candidate cannot be "declared" or "discovered" yet, and typing
+ *  those fields here would be inventing a state the server never reports. */
+export interface Candidate {
+  /** The git common dir — the registry's PRIMARY KEY, the same string `Project.key` is.
+   *  `path` is a display path and is resolved (realpath), `declared_as` is whatever string
+   *  the operator typed; joining on any of the three would be a second identity. */
+  key: string
+  path: string
+  name: string
+  /** This repo is ALREADY a `managed` declaration, matched on `key` rather than on the
+   *  path string — the two differ on macOS (`/tmp/x` declared, `/private/tmp/x` resolved)
+   *  and a string comparison would report a duplicate for a project already declared. */
+  managed: boolean
+  /** The declaration's own text when it is declared and differs from `path`, else null. */
+  declared_as: string | null
+  /** The registry cache already holds this key — some scan found it. Computed live by the
+   *  server from the cache file; read-only, and a cache that is an hour old still answers
+   *  "true" for a repo that is registered, which is the direction that errs safe. */
+  registered: boolean
+}
+
+export interface CandidatesBody {
+  /** What the operator typed, verbatim. */
+  root: string
+  /** What that path actually is (`os.path.realpath`) — the same resolution every project
+   *  path goes through, so a candidate and its later project row read alike. */
+  resolved_root: string
+  count: number
+  duration_ms: number
+  candidates: Candidate[]
+}
+
 export interface ReapRow {
   repo: string
   verdict: string
@@ -404,6 +442,18 @@ export const api = {
     call<ConfigBody>('PATCH', '/config', { digest, set }),
   projects: () => call<{ projects: Project[] }>('GET', '/projects'),
   rescan: () => call<Record<string, unknown>>('POST', '/rescan'),
+  /** WHAT A DIRECTORY HOLDS, BEFORE ANYTHING IS REGISTERED FROM IT (E24.1). A read, on a
+   *  GET, with the directory in the query — the server matches routes on the path alone and
+   *  splits the query off before matching, which is why `console-contract.py` drops it
+   *  before checking this call against the route table.
+   *
+   *  IT REGISTERS NOTHING. The picker on the Setup page calls this to draw a box per
+   *  candidate and `PATCH /config` to register the ticked ones; there is deliberately no
+   *  second way in. A query string rather than a path segment because a path segment under
+   *  `/projects/` would collide with a project whose common dir happened to be spelled
+   *  "candidates", and `/candidates?path=` is the one spelling that cannot. */
+  candidates: (path: string) =>
+    call<CandidatesBody>('GET', `/candidates?path=${encodeURIComponent(path)}`),
   /** A domain's own read. Generic on purpose while the per-domain screens are
    *  E15.26–E15.28's — but the METHOD and the PATH are now observed from the route
    *  modules rather than assumed. Three of the four were assumed first and all three

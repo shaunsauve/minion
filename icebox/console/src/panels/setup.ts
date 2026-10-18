@@ -35,7 +35,36 @@
 // digest it was read at, and a stale digest still surfaces the server's own sentence with the
 // operator's text intact — including a staged removal, which is text now. It also composes:
 // "remove one root and clear the rest" is one press of save, not two walks of the registry.
+//
+// THE PICKER (E24.1), AND THE ONE DISTINCTION IT HAS TO HOLD. Before it, an operator could
+// only name a DIRECTORY, and the server registered everything one level under it. The picker
+// lets them name a directory, SEE the projects inside it, and tick the ones they want — so
+// the page now offers two acts that read alike and are not alike:
+//
+//   - naming a scan root REGISTERS A DIRECTORY. Every repo one level under it is found on
+//     the next scan, now and for ever, whether or not anyone ticks anything.
+//   - ticking a candidate REGISTERS A SELECTION. Exactly the ticked repos, and nothing
+//     else, and nothing that was not ticked.
+//
+// The picker writes the SECOND one, and it writes it into `managed` rather than somewhere
+// new — a deliberate pick is a declaration, which is what `managed` already means ("declared,
+// and retained even if unreachable"), and which the registry already treats that way
+// (`server_registry.rescan` seeds a declared path even when no scan root reaches it). The
+// cost of that choice is stated in DESIGN.md § Setup and is worth repeating here: a PICKED
+// PROJECT THAT LATER DISAPPEARS BEHAVES LIKE A PICK, NOT LIKE A SCAN ROOT. It stays in
+// `managed`, `POST /rescan` names it under `declared_unreachable`, `GET /config` lists it
+// under `unreachable.managed`, and `GET /projects` keeps the row with a live `reachable:
+// false` — the registry's union merge is what holds it. That is the opposite of the scan-root
+// case, which is refused at the door because a root is walked the instant the server runs.
+// The distinction is not incidental and it is not implemented by this panel: the server's two
+// validations already differ, and all this region does is refuse to blur them.
+//
+// WHICH IS WHY THE PICKER'S OWN DIRECTORY IS NEVER WRITTEN ANYWHERE. `scanDir` is an input to
+// a read. The label says so where the risk is, and nothing in this file can turn it into a
+// scan root — the only thing a press here stages is a list of ticked PATHS into `managed`.
 
+import type { Candidate } from '../api.js'
+import { api } from '../api.js'
 import type { ConsoleState } from '../state.js'
 import { count } from './DomainPanel.js'
 
@@ -76,6 +105,84 @@ let focusedKey: string | null = null
  *  keystroke causes, and it must be gone the moment it is answered or cancelled. */
 let clearOpen = false
 
+/** The picker's own state: a directory, the candidates the server found under it, and which
+ *  of them the operator has ticked.
+ *
+ *  MODULE STATE, LIKE `clearOpen` AND `focusedKey`, and for a stronger version of the same
+ *  reason. `DomainPanel.render` empties this whole region on every `state.changed()` — a
+ *  keystroke, the ten-second poll, a staged edit — so a picker that kept its answer in the
+ *  DOM would show an operator an empty list the instant they ticked anything, and would show
+ *  them a STALE list the instant the poll landed. The answer is a fact about one directory at
+ *  one moment; the region is redrawn many times between those two moments.
+ *
+ *  A FIELD ON THE DRAFT WOULD NOT DO, either, and that is the reason it is not one: the
+ *  draft is what the save sends, and `server_config.patch_hand_keys` refuses any key outside
+ *  HAND_KEYS. Anything put in the draft would either have to be stripped before the PATCH or
+ *  would become a second thing this page is asking the server to accept.
+ *
+ *  `asked` is what the answer is ABOUT, and it is the field that keeps the two honest: the
+ *  answer is only rendered while the input still holds the directory that produced it. Edit
+ *  the field and the list goes, because a list of candidates under a directory that was never
+ *  scanned is the one thing this region must never show — the page's own re-rendering would
+ *  otherwise present a stale read as a current one, which is the same defect as a status
+ *  field the server owns and does not refresh. */
+interface PickerState {
+  /** The input's text, as typed. */
+  dir: string
+  /** The directory the current answer is about, or null when there is no answer. */
+  asked: string | null
+  answer: Candidate[] | null
+  /** Candidate KEYS, not paths: `key` is the registry's own primary key, so a tick survives
+   *  the server re-resolving a path and cannot be confused with the same repo under two
+   *  spellings (`/tmp/x` and `/private/tmp/x` are one repo and two strings). */
+  ticks: string[]
+  loading: boolean
+  /** The server's own sentence for a refused scan, shown at the directory field. */
+  refusal: string | null
+  /** How many projects the last press staged, awaiting the save — or null when the picker has
+   *  nothing outstanding. This is what makes the add control read `unavailable` after it has
+   *  done its work, rather than inviting a second press that would change nothing. */
+  staged: number | null
+}
+
+function freshPicker(seed: string): PickerState {
+  return { dir: seed, asked: null, answer: null, ticks: [], loading: false, refusal: null, staged: null }
+}
+
+let picker: PickerState = freshPicker('')
+
+/** Whether the picker's directory has been seeded from the config yet. A flag rather than a
+ *  value comparison, because the value the seed writes IS the empty string whenever there is
+ *  no scan root — a check on `picker.dir === ''` cannot tell "not seeded" from "seeded with
+ *  nothing", so it would re-seed on every rebuild of an empty picker and that is the one
+ *  case where a rebuild most often happens. */
+let pickerSeeded = false
+
+/** Seeded from the first scan root, because that is the directory an operator who has one
+ *  most likely wants to look inside — and NEVER written back, so the seed cannot become a
+ *  scan root the operator did not type. */
+function pickerSeed(state: ConsoleState): string {
+  return state.scanRoots[0] ?? ''
+}
+
+/** The candidates to STAGE: ticked, not already declared, and not already one of the draft's
+ *  own lines.
+ *
+ *  THE `managed` CHECK IS THE SERVER'S ANSWER, not this page's comparison, and that is the
+ *  whole reason the route computes it. A declaration is stored verbatim (`/tmp/x`) while a
+ *  candidate is reported resolved (`/private/tmp/x`), so the page asking "is this path in
+ *  the list?" would say no for a project that is declared and stage a second line for one
+ *  repo. `server_routes/candidates.py` joins on the git common dir, which is the only
+ *  identity both sides agree on.
+ *
+ *  THE DRAFT-LINE CHECK IS NOT REDUNDANT WITH IT: it catches a path the OPERATOR typed by
+ *  hand this session, which no server has been told about yet and which is therefore
+ *  legitimately absent from `managed` on disk. */
+function tickedToStage(state: PickerState): Candidate[] {
+  if (state.answer === null || state.asked !== state.dir.trim()) return []
+  return state.answer.filter((c) => !c.managed && state.ticks.includes(c.key))
+}
+
 function el(tag: string, cls?: string, text?: string): HTMLElement {
   const e = document.createElement(tag)
   if (cls !== undefined) e.className = cls
@@ -89,7 +196,11 @@ function field(label: string, value: string): HTMLElement {
   return row
 }
 
-function button(label: string, onClick: () => void): HTMLElement {
+/** `HTMLButtonElement` and not `HTMLElement`, because a caller that cannot reach `disabled`
+ *  has to cast to express "this control cannot act right now" — which is how a disabled
+ *  control comes to exist as a class name alone, styled as unavailable while still focusable
+ *  and still live to the keyboard. */
+function button(label: string, onClick: () => void): HTMLButtonElement {
   const b = document.createElement('button')
   b.type = 'button'
   b.className = 'ic-button'
@@ -259,8 +370,256 @@ function listField(
   return wrap
 }
 
+/** The picker's directory field's label.
+ *
+ *  IT NAMES WHAT THE FIELD IS NOT, in the field, because that is where an operator who has
+ *  just read the scan-roots list above will be looking for the difference. The two acts read
+ *  alike until you say otherwise: typing `/Users/you/src` into "Directories to scan" and
+ *  typing it here both look like naming a directory, and only the first one registers
+ *  everything under it. The sentence costs one line and removes the only way this page could
+ *  have told an operator it registered something it did not. */
+const PICKER_DIR_LABEL =
+  'Directory to look in — the picker only reads it. Registering a whole directory is a '
+  + 'different act, and that is the scan roots list above.'
+
+/** Said before there is any answer at all. It carries the half the operator would otherwise
+ *  have to infer: looking is not registering, and the picker has no save of its own. */
+const PICKER_NEVER_SCANNED =
+  'Point the picker at a directory to see the repositories one level inside it. Nothing here '
+  + 'is registered until the ticked ones are added to the managed list and save and rescan '
+  + 'sends it.'
+
+/** Said when the field no longer holds the directory the visible list is about. Without it
+ *  the list would sit under a field naming somewhere else and read as that somewhere else's
+ *  answer — which is the page inventing a fact, the one thing the out-of-page leg exists to
+ *  catch. */
+const PICKER_STALE =
+  'The directory changed since the last scan. Find the projects in it again — the list is not '
+  + 'about what the field says.'
+
+/** Under the add control, always, because the control's label says what it does and not what
+ *  it costs: a reader who presses it is about to change a list, and the list is not the one
+ *  they pressed in. */
+const PICKER_STAGING_NOTE =
+  'Adding puts the ticked projects into the managed list. It registers nothing on its own — '
+  + 'save and rescan sends it — and it never adds a project that was not ticked.'
+
+/** What one candidate's row says about its present state, in the server's own terms. The
+ *  three are genuinely different states and reading them all as "registered" is how an
+ *  operator ticks something the server already had and then wonders why the board did not
+ *  change. */
+function candidateNote(c: Candidate): string {
+  if (c.managed) {
+    // BOTH SPELLINGS WHEN THEY DIFFER, because the difference is the interesting part: the
+    // operator declared `/tmp/x` and the server reports `/private/tmp/x`, and a row that
+    // named only the second would read as a different project.
+    return c.declared_as !== null && c.declared_as !== c.path
+      ? `already managed as ${c.declared_as}`
+      : 'already managed'
+  }
+  if (c.registered) return 'already registered by a scan'
+  return 'not registered'
+}
+
+/** Ask the server what a directory holds. THE LIST IS THE SERVER'S ANSWER, verbatim: this
+ *  panel never globs, never counts a directory itself, and never invents a candidate. The
+ *  refusal branch shows `answer.detail` because `api.call` refuses to invent one — a
+ *  page-authored "could not read that directory" would put words on screen the server never
+ *  wrote, and the operator's own text stays in their field either way.
+ *
+ *  A SECOND PRESS IS REFUSED IN HERE, not by disabling the control, and that is
+ *  `ConsoleState.rescan()`'s own idiom rather than a new one: a guard at the top of the
+ *  handler, a label that says the state, and a control that is still pressable. A disabled
+ *  control that never comes back is the alternative, and it is reached whenever the request
+ *  hangs — an operator whose server stopped answering would find a permanently dead "find
+ *  projects in it" and the only way out a reload. A second identical read costs nothing: the
+ *  same directory, the same answer, and the last one to land is the one shown. */
+async function findCandidates(state: ConsoleState, dir: string): Promise<void> {
+  if (picker.loading) return
+  picker.dir = dir
+  picker.loading = true
+  picker.refusal = null
+  picker.staged = null
+  state.changed()
+  const answer = await api.candidates(dir)
+  picker.loading = false
+  if (answer.ok) {
+    picker.asked = dir.trim()
+    const found = answer.value.candidates ?? []
+    picker.answer = found
+    // A FRESH SCAN, A FRESH SET OF TICKS. The boxes describe THIS reading; carrying ticks
+    // across a re-read would stage a selection the operator made about a different list.
+    // Already-declared candidates arrive ticked and disabled — they ARE registered, so
+    // showing them empty would be a lie and offering them a press would stage nothing.
+    picker.ticks = found.filter((c) => c.managed).map((c) => c.key)
+  } else {
+    picker.asked = null
+    picker.answer = null
+    picker.ticks = []
+    picker.refusal = answer.detail
+  }
+  state.changed()
+}
+
+/** The ticked projects, staged into the managed list. NOT SAVED, for the reason the header
+ *  gives: one digest gate, one caller, one place a refusal can arrive from.
+ *
+ *  IT APPENDS AND NEVER REWRITES. `managed` also holds declarations an operator typed by
+ *  hand, and there is no way for this page to tell those apart from a previous pick — the
+ *  server stores one list and deliberately keeps no provenance per entry. Replacing the list
+ *  with the ticked set would therefore DELETE a hand-typed declaration nobody unticked, which
+ *  is a removal smuggled in through an "add" control. Removing an entry is the list's own
+ *  remove control, staged the same way and visible to the operator before it is sent. */
+function stageTicked(state: ConsoleState, draft: NonNullable<ConsoleState['setupDraft']>): void {
+  const wanted = tickedToStage(picker)
+  if (wanted.length === 0) return
+  const already = draftLines(draft.managed).map((i) => i.value)
+  const add = wanted.filter((c) => !already.includes(c.path)).map((c) => c.path)
+  if (add.length === 0) {
+    // Every ticked path is already a line of this draft — the operator added it by hand a
+    // moment ago. Say so rather than pretending to have done something.
+    picker.staged = 0
+    state.status = {
+      text: 'the ticked projects are already in the managed list — press save and rescan to send it',
+      kind: 'plain',
+    }
+    state.changed()
+    return
+  }
+  draft.managed = [...already, ...add].join('\n')
+  draft.dirty = true
+  picker.staged = add.length
+  // Focus to the save, because the save is the next press and the one that actually
+  // registers anything. Leaving focus on a control that has just gone `unavailable` is how a
+  // keyboard operator ends up tabbing through the region to find out what happened.
+  focusedKey = 'save'
+  state.status = {
+    text: `${count(add.length, 'project')} staged as managed — press save and rescan to send it`,
+    kind: 'plain',
+  }
+  state.changed()
+}
+
+/** One row per candidate: a box, the project's name, the server's resolved path, and what the
+ *  server says its present state is.
+ *
+ *  THE WHOLE ROW IS THE LABEL, so the accessible name carries the name AND the path the
+ *  visible words already show — the same rule the remove controls follow, and for the same
+ *  reason: four boxes that all read "checkbox" are four boxes nobody can tell apart. */
+function candidateRows(state: ConsoleState): HTMLElement {
+  const list = el('div', 'ic-picker-list')
+  picker.answer!.forEach((c, index) => {
+    const row = el('label', 'ic-pick')
+    row.dataset.candidate = c.key
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.className = 'ic-pick-box'
+    box.checked = c.managed || picker.ticks.includes(c.key)
+    // DISABLED FOR ONE REASON ONLY: a project that is ALREADY managed, whose box is ticked
+    // because that is its true state. Ticking cannot un-declare anything from here —
+    // removal is the list's own remove control, which stages visibly, and a box that could
+    // do it silently would be the second way into the registration write.
+    box.disabled = c.managed
+    box.addEventListener('change', () => {
+      picker.ticks = box.checked
+        ? [...new Set([...picker.ticks, c.key])]
+        : picker.ticks.filter((k) => k !== c.key)
+      // A DIFFERENT SELECTION IS A DIFFERENT PIECE OF UNFINISHED WORK: the staged count no
+      // longer describes what the operator is looking at, so the control stops claiming it.
+      picker.staged = null
+      state.changed()
+    })
+    keyable(box, `pick-${index}`)
+    row.appendChild(box)
+    row.appendChild(el('span', 'ic-pick-name', c.name))
+    row.appendChild(el('span', 'ic-pick-path', c.path))
+    row.appendChild(el('span', 'ic-pick-note', candidateNote(c)))
+    list.appendChild(row)
+  })
+  return list
+}
+
+/** The picker region: a directory, the candidates it holds, a box per candidate, and the one
+ *  control that stages the ticked ones. It writes nothing itself — see the header. */
+function pickerControl(state: ConsoleState, draft: NonNullable<ConsoleState['setupDraft']>): HTMLElement {
+  // `ic-form` TOO, because it is the third region of this screen and should read as one:
+  // a bordered region with a lowercase head, opened by the same margin rule as `roots` and
+  // `save`. The only thing that makes it visually its own is that its rows carry a box.
+  const box = el('div', 'ic-form ic-picker')
+  box.setAttribute('data-form', 'setup-picker')
+  box.appendChild(el('div', 'ic-pane-head', 'picker'))
+
+  const field = el('div', 'ic-field-block')
+  field.appendChild(el('div', 'ic-field-label', PICKER_DIR_LABEL))
+  const dir = document.createElement('input')
+  dir.type = 'text'
+  dir.className = 'ic-input'
+  dir.name = 'scanDir'
+  dir.spellcheck = false
+  // The hint belongs in an empty field and nowhere else — a placeholder disappears the
+  // moment there is a value, so it can never be the only thing that says what a field is.
+  dir.placeholder = 'a directory holding repositories'
+  dir.value = picker.dir
+  dir.addEventListener('input', () => {
+    picker.dir = dir.value
+    state.changed()
+  })
+  keyable(dir, 'picker-dir')
+  field.appendChild(dir)
+  // AT THE CONTROL: the sentence is about this field, and this field is a few lines above
+  // the save region's refusal rather than next to it.
+  if (picker.refusal !== null) field.appendChild(el('p', 'ic-inline-refusal', picker.refusal))
+  box.appendChild(field)
+
+  const scan = button(picker.loading ? 'finding…' : 'find projects in it',
+    () => void findCandidates(state, picker.dir.trim()))
+  // IT SAYS SO RATHER THAN DISAPPEARING. A press that is already running is refused inside
+  // `findCandidates`, not here: disabling would leave this control permanently dead to any
+  // request that never came back, and there is no other way to scan again.
+  if (picker.loading) scan.dataset.capability = 'unavailable'
+  keyable(scan, 'picker-scan')
+  box.appendChild(scan)
+
+  const asked = picker.asked !== null && picker.asked === picker.dir.trim()
+  if (!asked) {
+    box.appendChild(el('p', 'ic-picker-note ic-picker-state',
+      picker.asked === null ? PICKER_NEVER_SCANNED : PICKER_STALE))
+  } else if (picker.answer === null || picker.answer.length === 0) {
+    // ZERO IS AN ANSWER and gets a sentence of its own. An empty list rendered as nothing
+    // reads as a region that failed to load, which is a different fact from "there are no
+    // repositories one level under this directory".
+    box.appendChild(el('p', 'ic-picker-note ic-picker-state',
+      `no repositories one level under ${picker.asked} — and none of their submodules either`))
+  } else {
+    box.appendChild(candidateRows(state))
+  }
+
+  const wanted = tickedToStage(picker)
+  const add = button(
+    wanted.length === 0 ? 'add the ticked to managed' : `add the ticked ${count(wanted.length, 'project')} to managed`,
+    () => stageTicked(state, draft))
+  // § Capability's `unavailable` is the word this sheet already owns for a control that
+  // cannot act — a `clear all` with nothing staged, and here: nothing ticked, or a press
+  // whose work is staged and waiting for the save.
+  if (wanted.length === 0 || picker.staged !== null) add.dataset.capability = 'unavailable'
+  keyable(add, 'picker-add')
+  box.appendChild(add)
+  box.appendChild(el('p', 'ic-picker-note', PICKER_STAGING_NOTE))
+  return box
+}
+
 export function renderSetupBody(state: ConsoleState, body: HTMLElement): void {
   if (state.setupDraft === null) state.seedSetupDraft()
+  // SEEDED ONCE PER PAGE LOAD, and the flag is module state for the same reason the rest of
+  // the picker's is: the seed is a suggestion, and a rebuild — a keystroke, the ten-second
+  // poll — must never overwrite what the operator has typed here. It is deliberately NOT
+  // undone by "load what is on disk" either: that control is about the config draft, and
+  // re-suggesting a directory would silently discard a scanned candidate list over a press
+  // the operator read as being about the lists above.
+  if (!pickerSeeded) {
+    pickerSeeded = true
+    picker = freshPicker(pickerSeed(state))
+  }
   const draft = state.setupDraft!
 
   // --- explanation ----------------------------------------------------------
@@ -315,6 +674,14 @@ export function renderSetupBody(state: ConsoleState, body: HTMLElement): void {
   if (managedRows !== null) roots.appendChild(managedRows)
   roots.appendChild(clearAllControl(state, draft))
   body.appendChild(roots)
+
+  // --- picker ---------------------------------------------------------------
+  // BETWEEN ROOTS AND SAVE, and the order is the argument. `roots` states the two acts in
+  // full (a directory to scan, a declaration that survives a scan missing it); the picker is
+  // the way to compose the second one by choosing rather than typing, so it reads after the
+  // list it writes into; and the save is last because it is the only press in this screen
+  // that registers anything.
+  body.appendChild(pickerControl(state, draft))
 
   // --- save -----------------------------------------------------------------
   const save = el('div', 'ic-form')

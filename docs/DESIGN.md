@@ -293,6 +293,8 @@ children:
     sizing: hug
   - region: roots
     sizing: hug
+  - region: picker
+    sizing: hug
   - region: save
     sizing: hug
 ```
@@ -341,6 +343,33 @@ A **scan root** does not attribute per root, and the row says so instead of divi
 **CLEAR ALL CONFIRMS, AND THE CONFIRMATION NAMES BOTH HALVES.** `clear all` opens the § Components `confirm` component — in the page, never a browser dialog, which blocks every later automation event — and the consequence sentence reads: *"The save sends both lists empty, so 5 projects stop being found by a scan. The registry keeps what it has already found, so they stay on the board until each one is forgotten — and forget refuses a declared project, so a managed entry has to come out of this list first."* **The obvious half is a promise the server does not keep**: `rescan` is a union merge, so clearing the lists stops the server *finding* those repos and unregisters nothing. A confirmation that said "5 projects will stop being registered" would send an operator looking for five projects that never went anywhere. When both lists are already empty the control is drawn `unavailable` and does nothing.
 
 **FOCUS CARRIES ACROSS THE REBUILD.** `DomainPanel.render` empties the whole body on every `state.changed()` — a keystroke, the ten-second poll, a staged removal — so whatever the operator was standing on lands on `<body>`. Every control this region draws carries a `data-setup-focus` key, remembered on focus and restored at the end of the render (§ Shell's top bar solves the same problem by reading `document.activeElement` before its own rebuild, which is impossible here: the panel has already been emptied). A removal hands focus to the row that took its place, or to the textarea when the list just went empty; the clear hands focus to the confirm, and the confirm hands it to save.
+
+### Picking a project (E24.1)
+
+```
+children of picker:
+  - field: directory to look in          (input, name scanDir)
+  - control: find projects in it
+  - region: candidates
+    children:
+      - row: box, name, path, state
+  - control: add the ticked N projects to managed
+  - note: adding registers nothing on its own
+```
+
+**TWO ACTS, AND THE SCREEN NOW OFFERS BOTH, SO IT MUST NOT BLUR THEM.** Naming a **scan root** registers a **directory**: the rescan finds every repository one level under it, now and for ever, whether or not anybody ticks anything. Ticking a **candidate** registers a **selection**: exactly the ticked repositories, and nothing else. Both are "naming a place on disk", which is why the picker's directory field is labelled *"Directory to look in — the picker only reads it. Registering a whole directory is a different act, and that is the scan roots list above."* The field is an input to a read; nothing in the panel can turn it into a scan root.
+
+**A TICKED PROJECT IS WRITTEN INTO `managed`, AND NOT INTO A NEW KEY.** A deliberate pick *is* a declaration, which is exactly what `managed` already means — "declared, and retained even if unreachable" — and which the registry already honours: `rescan` seeds a declared path as a candidate even when no scan root reaches it. Writing to a new key would have needed a `HAND_KEYS` entry, its own place in `unreachable`, its own seeding in `rescan`, its own line on the Sessions screen, and a second word for one concept, all to hold projects that are declared in every respect the server already understands. **It also inherits `managed`'s reach for free**: `server_sessions.inventory(managed)` is what the Sessions screen enumerates, so a picked project's sessions become listable the moment it is registered — which is most of why an operator picks it, and which a separate key would have had to re-implement.
+
+**AND SO A PICKED PROJECT THAT LATER DISAPPEARS BEHAVES LIKE A PICK, NOT LIKE A SCAN ROOT.** It stays in `managed`. `POST /rescan` names it under `declared_unreachable`, `GET /config` lists it under `unreachable.managed`, and `GET /projects` keeps the row with a live `reachable: false` — the union merge is what holds it. That is deliberately the *opposite* of the scan-root case, which is refused at the door with a `bad_request` because a root is walked the instant the server runs and one that is not there is dead input. **The two validations differ, the server already differs them, and the page's job is to refuse to flatten them.**
+
+**THE LIST IS THE SERVER'S ANSWER, AND THE ROUTE IS A THIN READ.** `GET /candidates?path=<dir>` asks `server_registry.discover_candidates` — one level per root plus every submodule of what it finds, each hit resolved through `git rev-parse --git-common-dir` rather than globbed, which is the only reason a submodule (whose working tree holds a `.git` **file**) is found at all. The route writes nothing: config, registry cache and `forgotten` entries are untouched, so `PATCH /config` remains the only route that registers a path. A path that is not a directory is refused with `bad_request` on the scan-root reasoning, and the sentence is shown **at the picker field** with the operator's typed text intact.
+
+**`managed` AND `registered` ARE PER-CANDIDATE STATE THE PAGE CANNOT COMPUTE, AND THAT IS WHY THE ROUTE DOES.** A declaration is stored **verbatim** (`/tmp/x`) while a candidate is reported **resolved** (`/private/tmp/x`), so "is this already managed?" is unanswerable by comparing strings — the page would say no for a project that is declared, stage a duplicate line for one repository, and draw an empty box beside a project that is already on the board. `managed` is answered by joining on the **git common dir**, the one identity both sides already agree on; `registered` is a live read of the registry cache. Both are computed per read and never stored.
+
+**THE PICKER ADDS; IT NEVER REWRITES, AND IT NEVER SAVES.** A press stages the ticked paths as lines of the managed draft and the existing **save and rescan** sends it — one PATCH leaves this screen, the digest gate keeps exactly one caller, and a refusal still surfaces the server's own sentence at the save control with the operator's text intact. It **appends**: `managed` also holds declarations an operator typed by hand and the server keeps no per-entry provenance, so replacing the list with the ticked set would delete a hand-typed declaration nobody unticked. Removing an entry is the list's own staged `remove`, which is visible before it is sent. A candidate that is already managed arrives **ticked and disabled**: that is its true state, and a box that could silently un-declare a project would be the second way into the registration write.
+
+**THE ANSWER IS WITHDRAWN WHEN THE DIRECTORY CHANGES.** The picker holds the directory its answer is *about* beside the one the operator is typing, and renders nothing but a sentence when they differ. A list of candidates under a field naming somewhere else is the page presenting a stale read as a current one — the same defect as a status field the server owns and does not refresh.
 
 ## Board
 
@@ -742,6 +771,16 @@ trigger: a board edit or a config save whose digest no longer matches
 feedback: the status line shows the server's refusal
 result: the page re-reads; the operator's unsent board text is discarded because the board's source is the file, and the operator's unsent config is kept only inside the setup fields until they save again
 
+interaction: pick-projects
+trigger: typing a directory in the Setup picker and pressing "find projects in it"
+feedback: a box per candidate the server named, with its resolved path and whether it is already registered; a `bad_request` shows the server's sentence at the field and the typed text stays
+result: one list of candidates and no write — the read registers nothing, and the picker's directory is never added to the scan roots
+
+interaction: register-ticked
+trigger: pressing "add the ticked N projects to managed"
+feedback: the managed draft gains N lines marked "not saved yet"; the save region reads dirty; the status line says what was staged and that save sends it
+result: a staged selection, and the save — the only press that registers anything — sends it as `managed` and then rescans
+
 interaction: reap-refresh
 trigger: opening Worktrees, or Refresh
 feedback: the list shows the previous rows until the new preview arrives, then replaces them
@@ -757,7 +796,7 @@ buys out of (`docs/EPICS.md` § E15.25).
 
 | Region | Live today | Drawn as unavailable |
 |---|---|---|
-| Setup, health, rescan, project list | config, health, rescan, projects | — |
+| Setup, health, rescan, project list | config, candidates, health, rescan, projects | — |
 | Board, including its edits | the board routes | moving a card between lists, which has no route and must not gain a gesture |
 | Home | project list, session list, reap preview, daemon list once each exists | the combined card, until those reads are joined |
 | Sessions list, liveness, start, rename, terminate | the session routes | inject, until the send route is attached |
