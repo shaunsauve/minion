@@ -1,0 +1,151 @@
+{
+ "pass": 11,
+ "fail": 5,
+ "skipped": 2,
+ "mutate": "re-fire/an-honoured-request-is-not-acted-on-again",
+ "page": false,
+ "results": [
+  {
+   "id": "discovery/two-registered-projects-serve-their-daemons",
+   "name": "both projects are registered and list a daemon, and each carries the marker its agents are told to read",
+   "settledBy": "the server's own GET /daemons, plus the marker file on disk",
+   "ok": true,
+   "detail": "made the server's own PATCH /config and POST /rescan; e253-web and e253-api list, and /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-every-tick/e253-agent-project/.iahp/marker.json names http://127.0.0.1:34514",
+   "why": "after declaring /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-every-tick/e253-agent-project and /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-every-tick/e253-other-project, GET /daemons lists e253-api and the marker in project A reads ok"
+  },
+  {
+   "id": "ask/the-agent-needed-no-address-and-no-key",
+   "name": "the agent asked with a command that takes only a directory, an id and a verb — and the file it wrote names nothing else",
+   "settledBy": "the request file the TOOL wrote, read cold off disk by this process",
+   "ok": true,
+   "detail": "`project_asks.py ask --id e253-web --verb restart` exited 0; the file is requests/20261018T225148Z-restart-e253-web-7380.json and carries id, kind, project, requested_at, requested_at_epoch, requested_by, verb, version, why",
+   "why": "the file /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-every-tick/e253-agent-project/.iahp/requests/20261018T225148Z-restart-e253-web-7380.json reads {\"id\":\"e253-web\",\"kind\":\"iahp.daemon-request\",\"project\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-ever — a request must carry no port and no composite key"
+  },
+  {
+   "id": "verbs/restart-is-not-a-back-door-to-start",
+   "name": "a restart asked for on a daemon that is not running is REFUSED, and nothing started",
+   "settledBy": "the receipt the server wrote into the request file, read cold, plus GET /daemons and the process table",
+   "ok": true,
+   "detail": "the receipt reads \"refused: nothing is running on e253-web (the server says stopped), so there is no launch to apply. Starting one is the …\"; the row still reads \"stopped\"",
+   "why": "the receipt reads \"refused\": nothing is running on e253-web (the server says stopped), so there is no launch to apply. Starting one is the  and the row reads \"stopped\" — a restart of a stopped daemon that started one is a back door to the verb the policy withholds"
+  },
+  {
+   "id": "start/the-operator-started-a-real-process",
+   "name": "the daemon is running as a process both the process table and the socket table know",
+   "settledBy": "the daemon's own HTTP body (pid, bound_port), the process table (ps -p), the socket table (lsof -sTCP:LISTEN)",
+   "ok": true,
+   "detail": "pid 39022 alive=true, LISTENing on 34000: 39022; it reports bound_port 34000",
+   "why": "pid 39022 alive=true socket=[39022] bound_port=34000 port=34000 — the agent's ask is only meaningful against a running process"
+  },
+  {
+   "id": "restart/an-ask-from-an-agent-replaces-the-process",
+   "name": "a restart asked for by an agent, with no address and no key, made a different process on the SAME port",
+   "settledBy": "the daemon's own HTTP body (pid, bound_port), the process table (ps -p), the socket table, and the receipt read cold",
+   "ok": false,
+   "detail": "pid 39022 → 39293, still bound to 34000; the receipt reads \"refused: another request for this daemon was acted on in this same pass, so this one was not: two a…\"; the record's reason is \"restart asked for by e253-agent\"",
+   "why": "pid 39022 → 39293 on port 34000 (was 34000), receipt \"refused\" — an agent's ask either reached the process table or it did not"
+  },
+  {
+   "id": "verbs/start-is-the-operators-and-is-refused-by-name",
+   "name": "an agent asking to START a daemon is refused, and says start is the operator's verb",
+   "settledBy": "the receipt the server wrote into the request file, read cold",
+   "ok": true,
+   "detail": "\"refused: start is the operator's verb: it is the one that marks this daemon as one the server should bring back after the server itself res…\"",
+   "why": "the receipt reads \"refused\": start is the operator's verb: it is the one that marks this daemon as one the server should bring back after the server itself res — starting a daemon marks it as one the server brings back after it restarts, and that is the operator's decision"
+  },
+  {
+   "id": "verbs/an-unknown-id-is-refused-with-the-ones-that-exist",
+   "name": "an ask naming a daemon this project does not register is refused, and the refusal names the ids that do exist",
+   "settledBy": "the receipt the server wrote into the request file, read cold",
+   "ok": true,
+   "detail": "\"refused: this project registers no daemon with the id 'no-such-daemon' — the ids here are: e253-web…\"",
+   "why": "the receipt reads \"refused\": this project registers no daemon with the id 'no-such-daemon' — the ids here are: e253-web — a refusal an agent cannot act on leaves it guessing which id it meant"
+  },
+  {
+   "id": "re-fire/an-honoured-request-is-not-acted-on-again",
+   "name": "2.2s after the ask was honoured — more than two watcher ticks — the daemon was not replaced again",
+   "settledBy": "the server's own GET /daemons (pid AND started_at, both from the record) and the process table",
+   "ok": false,
+   "detail": "pid 39293 → 39358, started_at 1792363909.8927941 → 1792363912.030245, still alive=true; the receipt is still \"refused\"",
+   "why": "pid 39293 → 39358, started_at 1792363909.8927941 → 1792363912.030245 — a request file that re-fires on every poll is a daemon that restarts for ever"
+  },
+  {
+   "id": "page/the-servers-screen-shows-what-was-asked-and-what-happened",
+   "name": "the Servers screen lists the requests",
+   "ok": null,
+   "skipped": true,
+   "why": "this pass drove no page; the clean pass settles the rendering"
+  },
+  {
+   "id": "page/the-daemons-own-detail-names-its-requests",
+   "name": "the detail names this daemon's requests",
+   "ok": null,
+   "skipped": true,
+   "why": "this pass drove no page; the clean pass settles the rendering"
+  },
+  {
+   "id": "stop/an-ask-from-an-agent-ended-the-process-and-kept-the-port",
+   "name": "a stop asked for by an agent ended the process and left the port assigned to it",
+   "settledBy": "the process table (ps -p), the socket table (lsof -sTCP:LISTEN), and the state file read COLD",
+   "ok": false,
+   "detail": "pid 39293 is gone, nothing LISTENs on 34000, and the record on disk still holds port 34000",
+   "why": "process alive=false, socket=[], row \"exited\" port 34000 (was 34000), record holds port 34000"
+  },
+  {
+   "id": "attribution/a-request-cannot-name-another-projects-daemon",
+   "name": "a request written in project B, carrying project A's path, did not touch A's daemon",
+   "settledBy": "the receipt in B's request file read cold, plus A's row and its record on disk",
+   "ok": false,
+   "detail": "B's request reads \"refused: this project registers no daemon with the id 'e253-web' — the ids here are: e253-api…\"; A's daemon is still \"running\" on port 34000 with no pid",
+   "why": "B's request reads refused: this project registers no daemon with the id 'e253-web' — the ids here are: e253-api, and A's row reads \"running\" with pid 39637 — an agent's reach must be its own project, structurally"
+  },
+  {
+   "id": "refusal/a-malformed-request-is-left-exactly-as-it-was",
+   "name": "a request the server cannot parse is reported as one and NOT rewritten — the file is byte-identical afterwards",
+   "settledBy": "the file's bytes before and after, plus the server's own GET /daemons naming it invalid",
+   "ok": true,
+   "detail": "the file is unchanged (18 bytes) and GET /daemons reports \"20200101T000000Z-restart-broken-fffe.json could not be read (Expecting property name enclo…\"",
+   "why": "the server's own answer does not name the file invalid ({\"path\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-every-tick/e)"
+  },
+  {
+   "id": "hygiene/the-project-is-still-clean-after-every-ask",
+   "name": "every request written into this project left `git status` empty",
+   "settledBy": "`git status --porcelain` run in the project, by this process",
+   "ok": true,
+   "detail": "git status in /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-every-tick/e253-agent-project is empty",
+   "why": "git status in the project reports 1 entr(y|ies), first:  — a notice that dirties the repository it is delivered into is a defect even when it works"
+  },
+  {
+   "id": "gone/the-row-survives-its-recipe-being-deleted",
+   "name": "with its recipe deleted and its process still running, the daemon KEEPS ITS ROW and the port it was given",
+   "settledBy": "the server's own GET /daemons, the recipe file's absence on disk, and the process table",
+   "ok": true,
+   "detail": "daemon.json is gone from disk; the row reads \"running\" on port 34000, registered=false, pid 39637 alive=true",
+   "why": "after deleting /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-request-work.6glxMk/refire-every-tick/e253-agent-project/daemon.json, GET /daemons lists \"running\" on port 34000 — a port held by a record nothing shows is held against every future daemon for ever"
+  },
+  {
+   "id": "verbs/an-agents-forget-is-refused-and-the-port-stays",
+   "name": "an agent asking to forget its own daemon is REFUSED — and the record and the port it holds are still there afterwards",
+   "settledBy": "the receipt the server wrote into the request file, and the state file read COLD by this process",
+   "ok": true,
+   "detail": "\"refused: forget is the operator's verb: it gives this daemon's port back to whatever is allocated next, so an agent naming its own daemon w…\"; the record on disk still holds port 34000 (it held 34000)",
+   "why": "the receipt reads \"refused\": forget is the operator's verb: it gives this daemon's port back to whatever is allocated next, so an agent naming its own daemon w, and the record on disk still holds port 34000 — an agent naming its own daemon does not get to decide what the NEXT one binds to"
+  },
+  {
+   "id": "gone/a-stop-request-honours-a-daemon-with-no-recipe",
+   "name": "a stop asked for by an agent still works on a daemon whose recipe is gone, and the row stays gone",
+   "settledBy": "the receipt read cold, the process table, and the server's own GET /daemons",
+   "ok": false,
+   "detail": "\"failed\"; pid 39637 alive=false; the row still reads \"stopped\", registered=false, port 34000",
+   "why": "the receipt reads \"failed\" and the row reads \"stopped\" registered=false"
+  },
+  {
+   "id": "hygiene/nothing-under-iahp-is-in-git-after-the-flow-deleted-a-file",
+   "name": "after the flow deleted the recipe itself, `git status` reports nothing under `.iahp/`",
+   "settledBy": "`git status --porcelain` run in the project, by this process",
+   "ok": true,
+   "detail": "the whole status reads \"D daemon.json\"",
+   "why": "git status reports 0 entr(y|ies) under .iahp:  — the marker directory is excluded for exactly this reason and a request must not undo it"
+  }
+ ]
+}
