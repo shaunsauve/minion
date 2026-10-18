@@ -80,13 +80,19 @@ def get_project(req, key):
 
 
 def forget_project(req, key):
+    # THE ROW IS READ BEFORE THE FORGET, not after. `sr.forget()` pops it, and the marker
+    # cannot be taken away from a project whose working tree it no longer knows — which is not
+    # a hypothetical: `server_marker.remove_for_key()` did its own lookup and always missed,
+    # because the row it was looking for had just been deleted by the line above it. Read it
+    # here, where it still exists, and hand the working tree over.
+    row = (sr.load_registry_cache(req.registry_cache_path).get("entries") or {}).get(key) or {}
     result = sr.forget(key, req.config, req.registry_cache_path)
-    # THE MARKER GOES WHEN THE ROW DOES, and the row is already gone by this line —
-    # `sr.forget()` popped it. Taking the marker away on a DIFFERENT trigger (the path
-    # leaving `managed`, say) is what would leave an agent believing something that had
-    # stopped being true, because `rescan()` is a union merge and a path removed from
-    # `managed` keeps its row. The full argument is `_shared/server_marker.py` § decision 3.
-    result["marker"] = server_marker.remove_for_key(req.registry_cache_path, key)
+    # THE MARKER GOES WHEN THE ROW DOES, and the row is gone by the line above. Taking the
+    # marker away on a DIFFERENT trigger (the path leaving `managed`, say) is what would leave
+    # an agent believing something that had stopped being true, because `rescan()` is a union
+    # merge and a path removed from `managed` keeps its row. The argument is in full at
+    # `_shared/server_marker.py` § decision 3.
+    result["marker"] = server_marker.remove_marker(key, row.get("path"))
     return 200, result
 
 

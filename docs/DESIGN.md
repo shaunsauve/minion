@@ -371,6 +371,34 @@ children of picker:
 
 **THE ANSWER IS WITHDRAWN WHEN THE DIRECTORY CHANGES.** The picker holds the directory its answer is *about* beside the one the operator is typing, and renders nothing but a sentence when they differ. A list of candidates under a field naming somewhere else is the page presenting a stale read as a current one — the same defect as a status field the server owns and does not refresh.
 
+### The marker (E24.2)
+
+```
+at the registered project's own path:
+  .iahp/marker.json     one JSON object, the whole marker
+  and, in the git COMMON dir:
+    info/exclude        + ".iahp/", written by the server, never by the project
+    iahp-pm-coord.md    the ledger the marker points at, created once
+```
+
+**A REGISTERED PROJECT IS NOT ONLY A ROW ON THE BOARD.** `GET /projects` answers a question the *server* has; a marker answers one the *project* has, to the only reader who was never told the server exists — the agent working in it. `POST /rescan` writes one into every reachable registered project; `POST /projects/<key>/forget` takes it away. Those are the only two writers, and they are the registry's own two transitions, so the marker's lifetime is the row's lifetime and the two cannot disagree.
+
+**WHAT THE MARKER CARRIES, AND WHY IT IS ONE JSON FILE.** `version`, `kind`, `written_at` / `written_at_epoch`, `server` (`url`, `host`, `port`), `project` (`key`, `path`, `name`), `ledger`, `asks` (two sentences), and a `note` for whoever opens it by hand. JSON because every consumer is a script or an agent and the repo's convention for machine-read state is JSON; the asks are sentence-valued fields, so the same file is readable by a person who has never heard of iahp. A directory rather than a dotfile because it will grow. The `key` and the `path` are both named because they are not interchangeable — routes keyed by one 404 on the other.
+
+**`written_at` IS WHEN THE CONTENT LAST CHANGED, NEVER WHEN THE SERVER LAST LOOKED.** That is the whole of the no-churn rule: `server_marker` compares the on-disk marker against the one it would write, *excluding the timestamp fields*, and a rescan where the address, the key, the path and the asks all still say what they said writes nothing at all — not the file, not its mtime, not the ledger. Sixty-eight markers rewritten every time an operator presses "rescan" is the litter this design exists to avoid.
+
+**THE EXCLUSION IS WRITTEN FIRST, AND ITS FAILURE STOPS THE MARKER.** `git rev-parse --git-path info/exclude` names the COMMON dir, so one line covers every worktree of the repository; the project's tracked `.gitignore` is never touched and the project is never asked to touch it, because a `.gitignore` line is a change to a file that gets reviewed, committed and shared, and `info/exclude` is per-machine bookkeeping nobody diffs. **A marker that could not be excluded is not written**, because a file that dirties a repository an operator did not ask to have dirtied is a defect even when the file is useful — so the order is exclusion → ledger → marker, and no path through the server leaves a marker behind that `git status` would report. The exclusion is re-checked on every rescan rather than assumed, so a hand-deleted line is repaired rather than left to rot.
+
+**THE MARKER'S OWN DIRECTORY IS NOT A SYMLINK OUT OF THE PROJECT.** `.iahp/` being a symlink, `.iahp/` being a plain file, and the exclude file being a symlink are all refusals, each named in the `markers.refused` half of the rescan response. The ledger is created with `O_CREAT|O_EXCL`, so there is no branch that can write through a symlink either.
+
+**REMOVAL WAITS FOR THE ROW TO LEAVE THE REGISTRY, NOT FOR THE DECLARATION TO END.** `rescan` is a union merge: a path removed from `managed` keeps its row as `retained_unreachable`, and a project a scan root merely `discovered` never had a declaration at all. Keying removal to the declaration would therefore leave markers behind for projects nobody declared and would flap on every edit that transiently dropped a line. The row is the only thing whose existence means "iahp manages this project", so that is the moment — and a declared project, which the registry refuses to forget at all, keeps its marker, because the refusal is exactly what makes the marker still true.
+
+**AN UNREACHABLE PROJECT GETS NO MARKER AND LOSES NONE.** There is no working tree to write into, `reachable` is live and never stored, and a volume that sleeps is not a retraction: `retained_unreachable` exists precisely so an offline project stays registered. An existing marker is left exactly where it is.
+
+**THE LEDGER IS CREATED ONCE, AND NEVER TOUCHED AGAIN.** `O_CREAT|O_EXCL` makes that idempotent by construction rather than by a discipline a later edit could break, and it is load-bearing rather than tidy: `server_registry.footprint_newest_ns()` counts the ledger's mtime as a durable registration footprint, so a server that re-touched it on every rescan would move the watermark and resurrect every forgotten project. **If the repository's common dir is not writable the ledger is reported refused and the marker is still written** — a repo with an unwritable `.git` is exactly where the marker is worth most — and the ledger is never deleted with the marker, because an agent may have written blocks into it.
+
+**A MARKER THAT COULD NOT BE WRITTEN NEVER FAILS A RESCAN.** `POST /rescan` answers `200` with a `markers` block naming what was written, what was unchanged, what was unreachable and what was refused, with a reason. The registry is the fact and the marker is the notice; a notice that could not be delivered must not lose the fact.
+
 ## Board
 
 Domain head: the three counts (backlog, doing, done), the view control (todos, epics, combined), and "list 1 of 3" with a control to move to the next list. The list on screen is one of backlog, doing, done. The other two counts stay in the head.
