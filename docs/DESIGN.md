@@ -414,12 +414,15 @@ marker itself is where the asks change — which is the whole reason the line ca
 short.
 
 **THE ASKS ARE COMMANDS, NOT PROSE.** `claim/SKILL.md § Act on the marker` carries
-`_shared/project_asks.py` and its four verbs: `brief` reads the marker and prints the asks, the
+`_shared/project_asks.py` and its verbs: `brief` reads the marker and prints the asks, the
 other sessions' ledger blocks and the commands; `post` reads the ledger and then posts or
 refreshes this session's block; `daemon` writes or merges this project's `daemon.json` and says
-whether the server will list it; `status` re-asks. Prose in a skill is a rule an agent may
-ignore, and the marker is load-bearing — an unenforced rule something else *relies on* is a
-different kind of defect from one nobody relies on.
+whether the server will list it; **`ask`** writes a request for iahp to `restart` or `stop` one
+of this project's daemons (see § Servers *An agent asks for a lifecycle action*); `status`
+re-asks, and prints every request this project has made **with the receipt the server wrote
+back into it**, so an agent can learn what became of its own ask without the server running.
+Prose in a skill is a rule an agent may ignore, and the marker is load-bearing — an unenforced
+rule something else *relies on* is a different kind of defect from one nobody relies on.
 
 **NO SKILL SHIPS A `daemon.json`, AND NONE SHOULD.** `server_daemons.discover()` finds a skill's
 recipe beside its own `SKILL.md` in *this* repository; a placeholder there would put a row on the
@@ -682,6 +685,32 @@ A crash does not restart by itself. The row stays `exited` with the code, and Re
 The file is only the recipe: how to invoke it, the working directory, what to watch, how it reloads, and how to tell it is ready. Finding it lists the daemon as `stopped` and starts nothing. Start runs that argv with that cwd. Stop ends the process and leaves the recipe in place. The supervisor remembers which ones the operator started, and after the iahp server itself restarts it brings those back and leaves the others stopped.
 
 **AND THE REGISTRATION, NOT THE DECLARATION, IS WHAT KEEPS A PROJECT'S DAEMON SERVABLE.** `server.managed` is a declaration; the registry is a fact about what this server has registered. Clearing the declaration does not unlist the recipe, because the registry row outlives it — the same lifetime `server_marker` gives the `.iahp/` marker, and what Setup's "clear both lists" confirmation already says ("they stay on the board until each one is forgotten"). A daemon is released by the page's own **forget**, which needs its recipe removed first and which is refused while the daemon is still running.
+
+#### An agent asks for a lifecycle action (E25.3)
+
+An agent working in a registered project can ask iahp to act on one of that project's daemons, **knowing nothing but its own working directory**: not the server's port, not the daemon's `<path>::<id>` key, not the route, and holding no credential.
+
+**THE MECHANISM IS A FILE THE SERVER NOTICES.** An agent writes a request into `<project>/.iahp/requests/`, and the server settles it on the loop it already runs (`_shared/iahp_server.py § _watch_daemons`, once a second, against the rows it has just computed). **The endpoint was the other defensible shape and the file is the one that needs no address and no secret** — an agent calling `POST /daemons/<key>/stop` would have to read the marker to learn the port and read `GET /daemons` to learn the key, which is the two-step knowledge this part exists to remove; and it would have needed a credential, because a loopback POST that mutates a supervisor is indistinguishable from any other one. The file costs a directory an agent already knows about and a loop that already exists.
+
+**THE REQUEST'S HOME IS INSIDE THE MARKER'S DIRECTORY, FOR THREE REASONS AND ALL THREE ARE COSTS THE OTHER HOMES CHARGE.** The exclusion is already written for the directory, so a request cannot dirty `git status`; an agent already knows the directory, because `AGENTS.md § What to do now` names the marker; and requests share the marker's lifetime, so a project that leaves the registry takes them with it. The project's git common dir — where the ledger lives — was the other candidate and was rejected: it is not the agent's working directory, so an agent would have to derive a path it was never told, and a request nobody can find in its own project is a request nobody writes.
+
+**THE SERVER DECIDES WHICH VERBS AN AGENT-REQUEST MAY CARRY, AND THE SET IS `{restart, stop}`.** One test decides every member: **whose fact does the effect change?** `stop` and `restart` change a fact about the daemon named, and both are undone by an ordinary start from the same recipe, which nobody has lost. **`forget` is out** because the port it releases goes to whatever is allocated *next* — an agent naming its own daemon does not get to decide what a different daemon binds to — and because it deletes the output, which no start brings back. **`start` is out** because it is the one verb that marks a daemon as one the server should bring back after the server itself restarts, and a process enrolled in that lifetime outlives the session that asked for it. **And `restart` is refused on a daemon that is not running**, so it cannot become a back door to `start` through the same allowlist.
+
+**AN ASK FOR A VERB THE AGENT MAY NOT CARRY IS STILL WRITTEN.** `project_asks.py ask` has no client-side allowlist, on purpose: a tool that declined would mean the server never saw the request, and the sentence the agent read would be the tool's manners rather than iahp's rules — with nothing left to test. The refusal is the server's, in its own words, written into the request.
+
+**THE DAEMON IS DERIVED FROM WHERE THE FILE WAS FOUND, NEVER FROM INSIDE IT.** The key is `<the directory the request was read from>::<the id in the file>` — the same composite `_read_recipe_file` builds — and a `project` field in the request is recorded for the reader and ignored for attribution. An agent's reach is therefore its own project **structurally**, rather than by a rule it is asked to respect. Only projects `servable_projects()` returns are read at all, so a request dropped into an unregistered repository is never acted on.
+
+**A REQUEST IS SETTLED EXACTLY ONCE, AND THE RECEIPT IS WRITTEN BEFORE THE VERB RUNS.** The request file *stays* — the operator has to be able to see that a change happened on their behalf — and the server writes a `settled` receipt into it: `acting` **before** the verb, then `done`, `refused` or `failed`. **The presence of `settled` IS the state**, which is why a request cannot re-fire: there is no store to lose and nothing to reset on a server restart, so a request file left behind is a record rather than a timer. A request left `acting` is never retried — re-running a restart nobody can account for is worse than a visible gap.
+
+**A REQUEST THE SERVER CANNOT PARSE IS NEVER WRITTEN TO.** A receipt is a rewrite of a file the agent wrote, so it is only ever written where the file parsed into an object; anything else is reported in `GET /daemons` and left byte-for-byte as the agent wrote it. That is what makes "a bad request leaves nothing behind" literally true — not even an annotation — and it is the same rule `daemon.json` follows about a file it cannot read.
+
+**AT MOST ONE ACT PER DAEMON PER PASS; A REFUSAL DOES NOT CONSUME THE SLOT.** Two asks for one daemon in one tick cannot both be the one the agent meant, and a supervisor acting twice for one ask is the loop the crash rule exists to prevent arriving through a new door. A refusal changed nothing, so it must not hide the next, different ask from the operator.
+
+**A REQUEST RESPECTS A DAEMON WHOSE RECIPE IS GONE.** `restart` is refused — there is nothing to run again and nothing to apply an edit to. `stop` still works, from the record alone, exactly as the page's own stop does; and the row keeps reading as gone, because nothing a stop writes can turn a gone-recipe row back into a registered one.
+
+**THE OPERATOR SEES ALL OF IT.** The Servers screen carries a **requests block below the rows** — below rather than above because the capture showed what above costs: with nine requests on the board every daemon row, which is the reason the screen exists, was pushed off the bottom of the viewport, so an operator who opened Servers to look at a daemon saw a wall of somebody else's asks instead. It still renders when there are **no rows**, which is the case it most has to cover: a request can name a daemon that is not there — an unknown id, a file that does not parse — and those refusals are invisible by construction. Each line carries the project's name, the verb, the daemon, **who asked and why**, and **the server's own outcome sentence** rather than a summary of it. A daemon's own detail carries the same block filtered to that daemon, so reading one daemon never means scanning everybody's requests. The block is shown when there is nothing to show, as a sentence saying so.
+
+**WHAT IS SETTLED, AND BY WHAT.** `_shared/test-console-daemon-request.sh` (rung `console-l0`): the request file written by the agent's own command, read cold; the receipt the server wrote into it, read cold; the process table, the socket table, the daemon's own body, `GET /daemons`, and the server's state file read cold by a second process; and `git status` in the fixture project. Eighteen assertions, four passes, 49s. Three mutations — the verb allowlist widened, the receipt no longer stopping a re-fire, and the daemon attributed from the file's own `project` field — each turn one named assertion red, and the forbidden-verb red-proof is taken at the one moment nothing else would refuse it: the recipe deleted and the process stopped, so forget would have succeeded and given the port back.
 
 *(One sentence that stood here was removed with E25.2: "Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet." The supervisor has existed since E15.16, and the sentence sat three paragraphs below a description of the four verbs it said did not exist. It is not replaced with anything — the domain is live, and the Capability section above is where a domain that is not says so.)*
 

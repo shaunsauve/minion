@@ -187,6 +187,11 @@ export class ConsoleState {
   usage: UsageBody | null = null
   usageRefusal: Refusal | null = null
   daemons: Record<string, any>[] = []
+  /** WHAT AGENTS ASKED iahp TO DO, AND WHAT IT DID — the requests every registered project's
+   *  agents have written and the server has settled. Read off `GET /daemons`, which reads the
+   *  receipt files themselves rather than a second copy, so what this screen shows and what the
+   *  server would answer are the same fact rather than two that agree today. */
+  daemonRequests: Record<string, any>[] = []
   daemonsRefusal: Refusal | null = null
   daemonPortRange: number[] | null = null
   daemonLog = ''
@@ -887,9 +892,11 @@ async loadReap(quietly = false): Promise<void> {
     if (answer.ok) {
       this.daemons = answer.value.daemons ?? []
       this.daemonPortRange = answer.value.port_range ?? null
+      this.daemonRequests = answer.value.requests ?? []
       this.daemonsRefusal = null
     } else {
       this.daemons = []
+      this.daemonRequests = []
       this.daemonsRefusal = answer
       this.note(answer)
     }

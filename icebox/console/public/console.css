@@ -1071,6 +1071,34 @@ body[data-width="narrow"] .ic-pick-note { grid-area: note; }
 .ic-row[data-state="stopped"] .ic-daemon-state { color: var(--text-muted); }
 a.ic-button { text-decoration: none; display: inline-block; }
 
+/* AN AGENT'S REQUEST IS A LINE, NOT A ROW IN THE LIST. `.ic-row-meta` and `.ic-row-rest` are
+ * scoped to `.ic-row`, so without this the block under `ic-pane-head` renders as four unstyled
+ * paragraphs stacked on one another and verb, id and outcome stop being comparable at a glance
+ * — which is the only thing a list of them is for. The reason and the path take their own full
+ * lines because both run to several sentences. */
+.ic-row-request {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--border-default);
+  font-size: var(--font-meta);
+}
+.ic-row-request > p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+/* `overflow-wrap: anywhere` ON THE PATH, and that is not cosmetic: the request line prints the
+ * file the operator would open, and in the DETAIL pane that string is wider than the pane. The
+ * first capture clipped the right-hand end — which is the FILENAME, the part that tells one
+ * request of nine from another. */
+.ic-row-request .ic-row-meta { font-family: var(--mono); }
+.ic-row-request .ic-daemon-state { color: var(--text-muted); }
+.ic-row-request[data-request-state="done"] .ic-daemon-state { color: var(--status-live); }
+.ic-row-request[data-request-state="refused"] .ic-daemon-state,
+.ic-row-request[data-request-state="failed"] .ic-daemon-state { color: var(--status-refused); }
+.ic-row-request .ic-empty, .ic-row-request .ic-state, .ic-row-request .ic-inline-refusal {
+  font-size: var(--font-body);
+}
+
 /* --- connectors ----------------------------------------------------------- */
 
 .ic-connector { grid-template-columns: 1ch 12rem 10rem 1fr; display: grid; gap: var(--space-2); align-items: baseline; }

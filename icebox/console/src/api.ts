@@ -479,7 +479,7 @@ export const api = {
     call<ReapPreview>('POST', `/reap/${encodeURIComponent(repo)}/preview`, {}),
 
   usage: () => call<UsageBody>('GET', '/usage'),
-  daemons: () => call<{ daemons: Record<string, any>[]; port_range: number[] }>('GET', '/daemons'),
+  daemons: () => call<{ daemons: Record<string, any>[]; port_range: number[]; requests: Record<string, any>[] }>('GET', '/daemons'),
   daemonLog: (key: string) => call<{ log: string }>('GET', `/daemons/${encodeURIComponent(key)}/log`),
   // Named for the same reason as the board writes above: a verb built from a variable is
   // a path the contract check cannot answer for.

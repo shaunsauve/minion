@@ -95,6 +95,48 @@ E25.2 ADDED TWO FACTS, and the first of them is what makes `forget` reachable at
     the change: 5 projects, none `declared`, and an empty `daemons.json` — so this added ZERO
     rows to their Servers screen today, and the branch that costs them nothing is the branch
     that had to be there before they paid for it.
+
+E25.3 ADDED THE REQUEST PASS, and the four decisions in it are the whole part.
+
+  - **A REQUEST IS A FILE, AND THE KEY IS DERIVED FROM WHERE THE FILE WAS FOUND — NEVER FROM
+    INSIDE IT.** An agent writes `<project>/.iahp/requests/*.json`; the server reads the
+    directory of every project `servable_projects()` returns and builds the daemon key as
+    `f"{directory}::{id}"`, which is the same composite `_read_recipe_file` builds. The
+    request's own `project` field is not consulted for attribution and a `project` field that
+    disagrees is ignored — so a request placed in one repository cannot name a daemon in
+    another, with no allowlist and no check to forget. That is the property that makes the
+    whole mechanism safe to open to any agent in a registered project: the agent's reach is
+    its own project, structurally, rather than by a rule it is asked to respect.
+
+  - **THE SERVER DECIDES WHICH VERBS AN AGENT MAY CARRY** (`AGENT_VERBS`), and the set is
+    `{restart, stop}` — a strict subset of the four the page offers, chosen on one test:
+    **whose fact does the effect change?** `stop` and `restart` change a fact about the
+    daemon named, and both are undone by an ordinary start from the same recipe, which nobody
+    has lost. `forget` is out because the port it releases goes to whatever is allocated NEXT —
+    an agent naming its own daemon does not get to decide what a different daemon binds to —
+    and because it deletes the log, which no start can bring back. `start` is out because it
+    is the one verb that sets the intent `started: true`, which is what `restore()` uses to
+    bring a daemon back after the server itself restarts: enrolling a process in a lifetime
+    that outlives the session is the operator's decision, not one an agent makes on its own
+    initiative. **AND `restart` IS REFUSED ON A DAEMON THAT IS NOT RUNNING**, so `restart`
+    cannot become a back door to `start` — it applies a launch edit to something already
+    running, and a daemon nobody started has nothing to apply it to.
+
+  - **A REQUEST IS SETTLED EXACTLY ONCE, AND THE RECEIPT IS WRITTEN BEFORE THE VERB RUNS.**
+    `settled` appearing in the file IS the state: a request carrying one is skipped forever,
+    which is why a request cannot re-fire on every poll — a daemon that restarts for ever is
+    the loop the crash rule exists to prevent, arriving through a new door. The receipt goes
+    down as `state: "acting"` BEFORE the verb and is rewritten with the outcome after, so the
+    window where a server that dies mid-actuation could act twice is closed rather than
+    narrowed. A request left `acting` is reported to the operator as an unknown outcome and is
+    NOT retried: re-running a restart nobody can account for is worse than a visible gap.
+
+  - **A REQUEST THE SERVER CANNOT PARSE IS NEVER WRITTEN TO.** A receipt is a rewrite of a
+    file the agent wrote, so it is only ever written where the file parsed into an object;
+    anything else is reported in `GET /daemons` and left exactly as it is. That is the same
+    rule `project_asks.read_recipe` follows about `daemon.json` — do not silently replace a
+    file you could not read — and it is what makes "a bad request leaves nothing behind"
+    literally true rather than nearly true.
 """
 
 import json
@@ -997,6 +1039,317 @@ def restore(runtime_dir, repo_root: str, project_paths=None, own_port=None) -> L
             out.append({"key": key, **result})
         except DaemonError as exc:
             out.append({"key": key, "started": False, "reason": str(exc)})
+    return out
+
+
+# -- agent requests (E25.3) --------------------------------------------------
+
+# WHAT AN AGENT MAY ASK FOR. A strict subset of the four verbs the page offers, and the test
+# every one of them answers is a single question: WHOSE FACT DOES THE EFFECT CHANGE?
+#   restart, stop — a fact about the daemon named, undone by an ordinary start from the same
+#     recipe. Nobody has lost anything that cannot be got back from the file the agent already
+#     wrote.
+#   forget — OUT. It releases the port to whatever is allocated NEXT, so an agent naming its own
+#     daemon would be deciding what a *different* daemon binds to; and it deletes the log, which
+#     no start brings back.
+#   start — OUT. It is the one verb that sets the intent `started: true`, which is exactly what
+#     `restore()` reads to bring a daemon back after the server itself restarts. Enrolling a
+#     process in a lifetime that outlives the session that asked for it is the operator's
+#     decision.
+# AND `restart` IS REFUSED ON A DAEMON THAT IS NOT RUNNING, so it cannot become a back door to
+# `start` through the same allowlist.
+AGENT_VERBS = ("restart", "stop")
+
+REQUEST_KIND = "iahp.daemon-request"
+REQUEST_VERSION = 1
+
+
+def _request_dir(project_path: str) -> Optional[Path]:
+    """`<project>/.iahp/requests`, or None when iahp has no marker machinery importable.
+
+    Imported BY PATH inside the function, exactly as `_registry_rows` imports the registry, so
+    this module's import graph stays a DAG: the marker module writes notices into projects and
+    must not have to know a daemon supervisor exists.
+    """
+    try:
+        from server_marker import request_dir  # noqa: PLC0415 - keeps the graph a DAG
+    except Exception:  # noqa: BLE001 - a request pass that cannot find the door reads nothing
+        return None
+    return Path(request_dir(project_path))
+
+
+def read_request(path: Path) -> Tuple[Optional[Dict], str]:
+    """One request file, or the sentence saying why it is not one. Never raises.
+
+    A file that cannot be parsed is NOT rewritten by anything here: a receipt is a write to a
+    file the agent wrote, and a writer that replaces a file it could not read is the exact
+    clobbering `project_asks.read_recipe` refuses about `daemon.json`. So "unreadable" is
+    reported and left alone, for ever, which is what makes an unreadable request leave nothing
+    behind — not even an annotation."""
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        return None, f"{path.name} could not be read ({exc})"
+    if not isinstance(data, dict):
+        return None, f"{path.name} is not a JSON object, so there is nothing to act on"
+    return data, ""
+
+
+def _request_key(directory: str, ident) -> Optional[str]:
+    """`<directory>::<id>`, or None when this request cannot name a daemon here.
+
+    The directory is WHERE THE FILE WAS FOUND and never a field inside it. That is the whole of
+    why a request cannot reach outside its own project: the id is a suffix the server builds
+    beside the directory it read, so a request carrying `"project": "/somewhere/else"` names
+    nothing else at all. An id containing `::` is refused outright rather than matched, because
+    a key split at the last separator could otherwise be made to name a different directory.
+    """
+    if not isinstance(ident, str) or not ident.strip() or "::" in ident:
+        return None
+    return f"{directory}::{ident}"
+
+
+def request_row(directory: str, path: Path, doc: Optional[Dict], invalid: str = "") -> Dict:
+    """One request as the page reads it: what was asked, by whom, and what became of it."""
+    ident = (doc or {}).get("id")
+    verb = (doc or {}).get("verb")
+    settled = (doc or {}).get("settled")
+    return {
+        "path": str(path),
+        "project": directory,
+        "project_name": Path(directory).name,
+        "id": ident if isinstance(ident, str) and ident else None,
+        "verb": verb if isinstance(verb, str) and verb else None,
+        "why": (doc or {}).get("why") if isinstance((doc or {}).get("why"), str) else None,
+        "requested_by": ((doc or {}).get("requested_by")
+                          if isinstance((doc or {}).get("requested_by"), str) else None),
+        "requested_at": ((doc or {}).get("requested_at")
+                         if isinstance((doc or {}).get("requested_at"), str) else None),
+        "key": _request_key(directory, ident),
+        "settled": settled if isinstance(settled, dict) else None,
+        "invalid": invalid or None,
+    }
+
+
+def read_requests(project_paths: Optional[List[str]]) -> List[Dict]:
+    """Every request file this server can see, oldest name first within each project.
+
+    Filesystem order is the order asks were written in, because the tool names them by the
+    moment it wrote them. The ORDER IS ALSO THE SAFETY RULE in `settle_requests`: two asks for
+    one daemon in one pass must not become two acts, and the only way to choose is to have a
+    fixed order to choose from.
+
+    One `isdir` per project and one glob per project that HAS a requests directory, which is why
+    this is affordable on every tick of a server carrying sixty-eight projects: 68 stats a
+    second, and a read of the requests only for the projects that have any.
+    """
+    out: List[Dict] = []
+    for project in sorted(project_paths or []):
+        directory = _request_dir(project)
+        if directory is None or directory.is_symlink() or not directory.is_dir():
+            continue
+        try:
+            paths = sorted(directory.glob("*.json"))
+        except OSError:
+            continue
+        for path in paths:
+            if path.is_symlink() or not path.is_file():
+                continue
+            doc, invalid = read_request(path)
+            out.append(request_row(project, path, doc, invalid))
+    return out
+
+
+def _write_receipt(path: Path, receipt: Dict) -> bool:
+    """Put the server's answer in the agent's own request file, atomically.
+
+    `settled` APPEARING IS THE STATE — the presence of the key is what stops the request being
+    acted on again, so the idempotence is a property of the CONTENT and needs no memory of what
+    has already run. That is what makes a re-fire impossible rather than unlikely: there is no
+    store to lose, no list to reset on a server restart, and no window between "decided to act"
+    and "wrote the fact that it acted".
+    """
+    doc, invalid = read_request(path)
+    if doc is None:
+        return False
+    doc["settled"] = receipt
+    tmp = path.with_name(path.name + ".settled.tmp")
+    try:
+        tmp.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return False
+    return True
+
+
+def _receipt(state: str, reason: str, key: Optional[str] = None,
+             **extra) -> Dict:
+    now = time.time()
+    return {"state": state, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+            "at_epoch": now, "key": key, "reason": reason, **extra}
+
+
+def _refuse_verb(verb: str) -> str:
+    """Why this verb is not an agent's, in the words the agent and the operator both read.
+
+    `forget` and `start` get their own sentence rather than a shared one because the two
+    refusals are different refusals, and a message that says "not allowed" for both teaches an
+    agent that the rule is a list rather than a reason."""
+    if verb == "forget":
+        return ("forget is the operator's verb: it gives this daemon's port back to whatever is "
+                "allocated next, so an agent naming its own daemon would be deciding what a "
+                "different daemon binds to, and it deletes the output as well. The Servers "
+                "screen does it, and it says what it costs before it does.")
+    if verb == "start":
+        return ("start is the operator's verb: it is the one that marks this daemon as one the "
+                "server should bring back after the server itself restarts, and a process "
+                "enrolled in that lifetime outlives the session that asked for it. Restart is "
+                "the agent's verb for applying a launch you have just edited.")
+    return (f"{verb!r} is not a verb this server offers. The verbs an agent-request may carry "
+            f"are: {', '.join(AGENT_VERBS)}.")
+
+
+def _settle_one(row: Dict, rows: List[Dict], runtime_dir, repo_root,
+                projects, own_port) -> Tuple[Dict, bool]:
+    """One unsettled request: the receipt it gets, and whether a verb actually ran.
+
+    Returns `(receipt, acted)`. The receipt is returned rather than written so the CALLER can
+    write it — and the caller writes the `acting` claim before this is even called, which is
+    what closes the window where a server that dies mid-verb would act twice on the next boot.
+
+    `rows` is `view()`'s output and the ONLY source of the target daemon's state. The request
+    file is never consulted for anything but the verb and the id: a request that CLAIMED a
+    daemon was running would otherwise be a way for a file to assert a fact about the world."""
+    ident, verb = row.get("id"), row.get("verb")
+    if not ident:
+        return _receipt("refused", 'this request names no daemon: add "id", spelled exactly as '
+                                     'it is in this project\'s daemon.json'), False
+    key = row.get("key")
+    match = next((r for r in rows if r.get("key") == key), None)
+    if match is None:
+        known = sorted({str(r.get("id")) for r in rows if r.get("dir") == row.get("project")})
+        return _receipt("refused",
+                        f"this project registers no daemon with the id {ident!r}"
+                        + (f" — the ids here are: {', '.join(known)}" if known else
+                           " — it registers no daemon at all"), key), False
+    if verb == "restart":
+        if match.get("registered") is False:
+            return _receipt("refused",
+                            "the recipe that registered this daemon is gone, so there is nothing "
+                            "to run again and nothing to apply an edit to. Stop still works from "
+                            "the record alone, and giving the port back is the operator's forget.",
+                            key), False
+        if match.get("state") not in ("running", "starting"):
+            return _receipt("refused",
+                            f"nothing is running on {ident} (the server says "
+                            f"{match.get('state')}), so there is no launch to apply. Starting one "
+                            "is the operator's verb; press start on the Servers screen.", key), False
+    try:
+        if verb == "stop":
+            result = stop(runtime_dir, repo_root, key, projects)
+        elif verb == "restart":
+            # THE SERVER'S OWN `restart`, so the request and the operator's button are one verb
+            # and not two spellings: stop-then-start with the intent never cleared in between.
+            stop(runtime_dir, repo_root, key, projects)
+            result = start(runtime_dir, repo_root, key, projects, own_port,
+                           reason=f"restart asked for by {row.get('requested_by') or 'an agent in this project'}")
+        elif verb == "forget":
+            # UNREACHABLE UNDER THE CURRENT POLICY, AND DELIBERATELY PRESENT. `AGENT_VERBS`
+            # excludes `forget` for a reason stated where the exclusion is; this branch is what
+            # makes widening it a ONE-LINE change that behaves correctly rather than a change
+            # that silently falls back to the `else` below and RESTARTS a daemon when somebody
+            # meant to free a port. `server_routes/daemons.forget_daemon` argues the same thing
+            # about a typo: a verb that releases things must never be reachable where a restart
+            # was meant.
+            result = forget(runtime_dir, repo_root, key, projects)
+        else:
+            # REFUSED BY NAME, NEVER FALLEN BACK ONTO — `AGENT_VERBS` is a POLICY somebody can
+            # widen, and this is where a verb with no implementation behind it says so instead
+            # of doing the nearest dangerous thing.
+            return _receipt("refused", f"this server has no verb named {verb!r}", key), False
+    except DaemonError as exc:
+        return _receipt("failed", str(exc), key), False
+    return _receipt("done", str(result.get("reason") or f"{verb} done"), key,
+                    port=result.get("port")), True
+
+
+def settle_requests(runtime_dir, repo_root: str, project_paths: Optional[List[str]],
+                    own_port: Optional[int] = None, rows: Optional[List[Dict]] = None,
+                    say=None) -> List[Dict]:
+    """Act on every request nobody has answered yet, and report what became of them.
+
+    `rows` is the watcher's `view()` output, handed in rather than recomputed because that call
+    globs every skill directory and reads every recipe in the repository: on the operator's own
+    server this pass runs once a second, and a second `discover()` a tick is a cost nobody
+    chose. A caller with no rows gets its own.
+
+    **AT MOST ONE ACT PER DAEMON PER PASS, AND THE REST ARE REFUSED.** Two asks for one daemon
+    in one tick cannot both be the one the agent meant, and a supervisor acting twice for one
+    ask is the loop the crash rule exists to prevent arriving through a new door. The oldest
+    wins, because the order files were written in is the only order available. A REFUSAL does
+    not consume the slot — it changed nothing, and one bad ask must not hide a second, different
+    one from the operator for a whole tick.
+
+    **A REQUEST ALREADY CARRYING `settled` IS SKIPPED, ALWAYS.** That single check is the whole
+    of the re-fire prevention, and it is why it is a property of the file rather than of a set
+    this process is holding: there is nothing to lose on a restart and nothing to reset."""
+    pending = [r for r in read_requests(project_paths) if not r["settled"]]
+    if not pending:
+        return []
+    all_rows = rows if rows is not None else view(runtime_dir, repo_root, project_paths, own_port)
+    seen = set()
+    out = []
+    for row in pending:
+        if row["invalid"]:
+            # NEVER WRITTEN TO. The file is not ours to rewrite when we could not read it, and
+            # this is the branch that makes "a bad request leaves nothing behind" literally
+            # true: no receipt, no record, no port touched, the file byte-identical to what the
+            # agent wrote.
+            out.append({**row, "acted": False, "reason": row["invalid"]})
+            if say:
+                say(f"request {Path(row['path']).name} in {row['project']} refused: {row['invalid']}")
+            continue
+        verb = row.get("verb")
+        if verb not in AGENT_VERBS:
+            receipt = _receipt("refused", _refuse_verb(str(verb)), row.get("key"))
+            _write_receipt(Path(row["path"]), receipt)
+            out.append({**row, "settled": receipt, "acted": False})
+            if say:
+                say(f"request {Path(row['path']).name} refused: {verb!r} is not an agent verb")
+            continue
+        key = row.get("key")
+        if key in seen:
+            receipt = _receipt("refused",
+                               "another request for this daemon was acted on in this same pass, "
+                               "so this one was not: two acts on one daemon inside one tick is a "
+                               "supervisor acting more than once for one ask. Read that "
+                               "request's receipt and ask again if you still want this.", key)
+            _write_receipt(Path(row["path"]), receipt)
+            out.append({**row, "settled": receipt, "acted": False})
+            if say:
+                say(f"request {Path(row['path']).name} refused: {key} was already acted on this pass")
+            continue
+        # THE CLAIM GOES DOWN BEFORE THE VERB RUNS. `acting` is written first so a server that
+        # dies between here and the outcome leaves a request nobody will retry; the alternative
+        # — writing the receipt afterwards — is a daemon that restarts for ever whenever the
+        # server happens to be restarted mid-act.
+        _write_receipt(Path(row["path"]),
+                       _receipt("acting", f"the server is acting on this {verb} now", key))
+        receipt, did = _settle_one(row, all_rows, runtime_dir, repo_root, project_paths, own_port)
+        _write_receipt(Path(row["path"]), receipt)
+        # ONLY AN ACT CONSUMES THE SLOT. A refusal changed nothing, so suppressing the next
+        # request for the same daemon would mean one bad ask hides a second, different one from
+        # the operator for a whole tick — and the whole point of reporting both is that the two
+        # refusals say different things.
+        if did:
+            seen.add(key)
+        out.append({**row, "settled": receipt, "acted": did})
+        if say and receipt["state"] != "done":
+            say(f"request {Path(row['path']).name} refused: {receipt['reason']}")
     return out
 
 
