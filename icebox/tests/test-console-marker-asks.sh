@@ -54,9 +54,12 @@
 # THE OPERATOR'S OWN SERVER IS FINGERPRINTED BEFORE ANYTHING AND CHECKED AFTERWARDS. 4247 is in
 # `harness.reservedPorts` and is the one port no fixture may bind.
 #
-# EVIDENCE LANDS IN THE REPO, under `docs/internal/captures/`, which `.gitignore` hides and
-# `_shared/ignored-evidence.sh` classifies as EVIDENCE — `git add -f` is the sanctioned way to
-# keep a run, and a judge needs a run it can still reach after this seat is reaped.
+# EVIDENCE LANDS IN THE REPO, in `docs/captures/`, and it is CHECKED rather than believed:
+# `docs/internal/` is gitignored ("internal working files, AI scratch and notes"), so an intent
+# to keep durable evidence there fails silently and the evidence is uncommittable where it was
+# written — which is how E24.2's captures were lost with their seat. `git check-ignore` below is
+# the instrument; "it sounds like a tracked path" is not. A caller who wants it elsewhere — a CI
+# job, say — passes the directory and gets the same run.
 #
 # EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, an absent rung, a server that would not start,
 # or a mutation that would not apply. Every other red is exit 1.
@@ -98,10 +101,17 @@ die2() { printf 'test-console-marker-asks: %s\n' "$1" >&2; exit 2; }
 
 OUT="${1:-}"
 if [[ -z "$OUT" ]]; then
-  OUT="$REPO/docs/internal/captures/e243-marker-asks-$(date +%Y%m%dT%H%M%S)-$$"
+  OUT="$REPO/docs/captures/e243-marker-asks-$(date +%Y%m%dT%H%M%S)"
   printf 'test-console-marker-asks: evidence in %s\n' "$OUT"
 fi
 mkdir -p "$OUT" || exit 2
+# THE EVIDENCE PATH IS CHECKED, NOT ASSUMED. A default that lands somewhere git ignores is the
+# exact way E24.2's captures died with their seat: the run looked fine and the record was
+# uncommittable. `git check-ignore` is the instrument; if it says the directory is ignored, this
+# says so and exits 2 rather than writing a record nobody can reach.
+if git -C "$REPO" check-ignore -q "$OUT" 2>/dev/null; then
+  die2 "$OUT is gitignored — a judge cannot read a directory the next checkout deletes. Pass a path under docs/captures/, or add the directory to .gitignore's negations."
+fi
 
 # THE RUNG IS PROBED BEFORE THE FIXTURE IS BUILT, so an absent engine costs a second and not a
 # minute — and `server-http`'s declared probe is `curl --version`, because this guard's only
