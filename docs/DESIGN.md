@@ -399,6 +399,59 @@ at the registered project's own path:
 
 **A MARKER THAT COULD NOT BE WRITTEN NEVER FAILS A RESCAN.** `POST /rescan` answers `200` with a `markers` block naming what was written, what was unchanged, what was unreachable and what was refused, with a reason. The registry is the fact and the marker is the notice; a notice that could not be delivered must not lose the fact.
 
+### What a registered project tells its own agents (E24.3)
+
+The marker is a file; a file nothing reads is a fact nobody acts on. This is what reads it, and
+what the read produces.
+
+**THE ENTRY POINT NAMES THE MARKER ONCE, AND NOTHING ELSE REPEATS IT.** One line, inside
+`AGENTS.md § What to do now` — *"if `.iahp/marker.json` exists in the project, read it before
+planning work"* — because that is the section a session reaches before it has chosen a skill.
+`CLAUDE.md`, `CODEX.md`, `OPENCODE.md` and `GROK.md` each begin "Read **AGENTS.md** first" and
+each says in its own words that they carry only their runtime's deltas, so all four inherit
+the line and none of them restates it. Four copies would be a second thing to go stale, and the
+marker itself is where the asks change — which is the whole reason the line can stay this
+short.
+
+**THE ASKS ARE COMMANDS, NOT PROSE.** `claim/SKILL.md § Act on the marker` carries
+`_shared/project_asks.py` and its four verbs: `brief` reads the marker and prints the asks, the
+other sessions' ledger blocks and the commands; `post` reads the ledger and then posts or
+refreshes this session's block; `daemon` writes or merges this project's `daemon.json` and says
+whether the server will list it; `status` re-asks. Prose in a skill is a rule an agent may
+ignore, and the marker is load-bearing — an unenforced rule something else *relies on* is a
+different kind of defect from one nobody relies on.
+
+**NO SKILL SHIPS A `daemon.json`, AND NONE SHOULD.** `server_daemons.discover()` finds a skill's
+recipe beside its own `SKILL.md` in *this* repository; a placeholder there would put a row on the
+operator's Servers screen for a process nobody runs. A project registers through the
+managed-project route instead — `daemon.json` at the project root, `command` an argv **list**,
+`{port}` replaced with a free port, re-read on every request so writing the file is the whole
+registration.
+
+**A MARKER CAN EXIST WHERE A DAEMON CANNOT BE DISCOVERED, AND THE AGENT IS TOLD SO.** Markers are
+written for every row in the registry; `server_daemons.discover()` is fed `server.managed`, not
+the registry. A project registered only because a scan root happened to contain it therefore
+carries a marker whose first ask can never succeed: the agent writes a correct recipe, sees no
+row, and concludes iahp is broken. `project_asks.py` closes this from the agent's side rather
+than by changing the server — it reads the project's own registry row for its `origin` and, when
+the row is not `declared`, says the daemon will stay invisible and names the one line in Setup
+that fixes it. (`honest/an-undeclared-project-is-told-the-truth` in
+`_shared/test-console-marker-asks.sh` is that sentence, read off the tool's own output.)
+
+**A LINKED WORKTREE HAS NO MARKER OF ITS OWN, AND READS ITS PRIMARY CHECKOUT'S.** The marker is
+written at the registered path, and `git rev-parse --git-common-dir` makes every worktree of
+that repository the same registry key — so the session the coordination ask exists for is exactly
+the one that would find nothing. `project_asks.py` falls back to the primary checkout's marker
+and reports where it read it from. It reads; it writes nothing outside the tree the marker
+already belongs to, and the project's `git status` is untouched.
+
+**WHAT IS SETTLED, AND BY WHAT.** `_shared/test-console-marker-asks.sh` (rung `server-http`):
+`GET /daemons` names the recipe the skill wrote, a separate process reading the marker-named
+ledger finds the block, `git status` in the project reports nothing touching `.iahp/`, and four
+mutations each turn one named assertion red. **No configured harness rung can run a language
+model**, so "a real agent obeys these instructions" is not proven by it and is not claimed; what
+it runs is the instruction itself, extracted from the skill's own example rather than retyped.
+
 ## Board
 
 Domain head: the three counts (backlog, doing, done), the view control (todos, epics, combined), and "list 1 of 3" with a control to move to the next list. The list on screen is one of backlog, doing, done. The other two counts stay in the head.
