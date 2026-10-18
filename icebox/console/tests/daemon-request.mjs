@@ -574,7 +574,67 @@ try {
     + ' — a request file that re-fires on every poll is a daemon that restarts for ever')
 
   // =========================================================================
-  // STEP 6 — ONE PASS, THREE ASKS: a stop from project A, a stop from project B naming A's
+  // STEP 6 — THE OPERATOR SEES IT, AND THE FLOW'S OWN MOMENT IS THIS ONE. The written flow is
+  // "open Servers; the daemon is running; the operator sees that a request was made on the
+  // operator's behalf and what it did", so the page is read HERE and the frames are taken
+  // HERE — with the daemon running, one restart honoured and three refusals on the board.
+  // Taken at the end of the flow instead, as the first version did, every frame showed a
+  // daemon that was stopped with its recipe deleted: still a true picture, and a picture of
+  // the wrong moment for judging the flow that was written.
+  //
+  // Rendering, so supporting signal only — the claims above are settled by the world.
+  // =========================================================================
+  if (PAGE) {
+    await openServers()
+    await shot('servers-with-requests')
+    const asks = (await serverSays('/daemons'))?.requests ?? []
+    const refusedCount = asks.filter((a) => a?.settled?.state === 'refused').length
+    const doneCount = asks.filter((a) => a?.settled?.state === 'done').length
+    // SCOPED TO THE DOMAIN BODY, NOT TO THE WHOLE PAGE. `requestBlock` is rendered in two
+    // places — the Servers screen and one daemon's detail — and the first version of this
+    // asked for `[data-form="daemon-requests"]` unqualified, which Playwright refuses to
+    // resolve when two elements match, so the catch turned "two blocks" into an empty string
+    // and the assertion failed with a block reading "". The container is the discriminator.
+    const pageStates = await page.locator('.ic-domain-body [data-form="daemon-requests"] [data-form="daemon-request"]')
+      .evaluateAll((ns) => ns.map((n) => n.getAttribute('data-request-state')))
+    const bodyText = await page.locator('.ic-domain-body [data-form="daemon-requests"]')
+      .innerText().catch(() => '')
+    settle('page/the-servers-screen-shows-what-was-asked-and-what-happened',
+      'the Servers screen lists the requests with who asked, why, and the outcome the server returned',
+      'the page (supporting signal only — the server\'s own GET /daemons is what settles the claims above)',
+      pageStates.length === asks.length && pageStates.length > 0
+        && pageStates.filter((s) => s === 'refused').length === refusedCount
+        && pageStates.filter((s) => s === 'done').length === doneCount
+        && /on the operator's behalf/.test(bodyText) && new RegExp(SESSION).test(bodyText),
+      `${pageStates.length} line(s) on screen (${doneCount} done, ${refusedCount} refused) against ${asks.length} in GET /daemons; the block names ${SESSION}`,
+      `the screen shows ${pageStates.length} request line(s) — ${pageStates.join(', ')} — where GET /daemons reports ${asks.length}`
+      + ` (${doneCount} done, ${refusedCount} refused), and the block ${/on the operator's behalf/.test(bodyText) ? '' : 'never says a request was made on the operator\'s behalf '}`
+      + `${new RegExp(SESSION).test(bodyText) ? '' : `never names who asked (${SESSION}) `}`)
+    await openDetail(idA)
+    const detailText = await page.locator('.ic-detail [data-form="daemon-requests"]').innerText().catch(() => '')
+    settle('page/the-daemons-own-detail-names-its-requests',
+      'the detail of a daemon lists the requests made about THAT daemon, and says who made them',
+      'the page (supporting signal only)',
+      /requests agents made about this daemon/i.test(detailText)
+        && new RegExp(SESSION).test(detailText) && /applied the new --port flag/i.test(detailText),
+      `the block reads "${detailText.replace(/\s+/g, ' ').slice(0, 160)}…"`,
+      `the daemon's own block reads "${detailText.replace(/\s+/g, ' ').slice(0, 140)}" — an operator reading one daemon must not have to scan everybody's requests to find its own`)
+    // SCROLLED BEFORE THE FRAME, because the detail pane is taller than the viewport and this
+    // block sits under the verb controls. A judge reads the whole PNG: a frame whose subject
+    // is below the fold is a frame about something else.
+    await page.locator('.ic-detail [data-form="daemon-requests"]')
+      .scrollIntoViewIfNeeded().catch(() => {})
+    await shot('detail-requests')
+  } else {
+    skip('page/the-servers-screen-shows-what-was-asked-and-what-happened',
+      'the Servers screen lists the requests', 'this pass drove no page; the clean pass settles the rendering')
+    skip('page/the-daemons-own-detail-names-its-requests',
+      "the detail names this daemon's requests", 'this pass drove no page; the clean pass settles the rendering')
+  }
+  at('the page has been read and the frames taken')
+
+  // =========================================================================
+  // STEP 7 — ONE PASS, THREE ASKS: a stop from project A, a stop from project B naming A's
   // daemon, and a file that is not a request at all. All three are decided by the same tick of
   // the server's loop and all three are waited for together, which is both what an agent with
   // three things to say does and what keeps the suite inside its budget — and the B request is
@@ -625,7 +685,7 @@ try {
     + ` record holds ${coldAfterStop ? `port ${coldAfterStop.port}` : 'NOTHING'}`)
 
   // =========================================================================
-  // STEP 7 — AND A REQUEST CANNOT REACH OUTSIDE ITS OWN PROJECT. The file was written into
+  // STEP 8 — AND A REQUEST CANNOT REACH OUTSIDE ITS OWN PROJECT. The file was written into
   // project B and carries project A's path, on purpose — and the server derives the daemon from
   // where it FOUND the file. Settled by A's daemon being untouched.
   // =========================================================================
@@ -643,7 +703,7 @@ try {
     + `, and A's row reads "${rowAfterForeign?.state}" with pid ${String(rowAfterForeign?.pid)} — an agent's reach must be its own project, structurally`)
 
   // =========================================================================
-  // STEP 8 — THE MALFORMED REQUEST LEFT NOTHING BEHIND. There is no receipt to read here by
+  // STEP 9 — THE MALFORMED REQUEST LEFT NOTHING BEHIND. There is no receipt to read here by
   // design, so the claim is that the file is BYTE-IDENTICAL and that the server says so in its
   // own answer: a server that repaired the file would have taken a file written by an agent and
   // rewritten it, which is the clobbering every other reader in this library refuses.
@@ -660,7 +720,7 @@ try {
       : `the server's own answer does not name the file invalid (${JSON.stringify(reportedBroken ?? null)?.slice(0, 120)})`)
 
   // =========================================================================
-  // STEP 9 — AND NONE OF THAT DIRTIED THE PROJECT. The one refusal E24.2 made blocking is a
+  // STEP 10 — AND NONE OF THAT DIRTIED THE PROJECT. The one refusal E24.2 made blocking is a
   // marker that cannot be excluded, so a request written into the same directory has to keep
   // `git status` clean or it undoes the guarantee the directory was chosen for. Taken HERE,
   // with every ask made and nothing deleted yet — the flow's own deletion of the recipe comes
@@ -677,7 +737,7 @@ try {
     + ' — a notice that dirties the repository it is delivered into is a defect even when it works')
 
   // =========================================================================
-  // STEP 10 — START IT AGAIN, THEN THE RECIPE GOES, AND THE ROW STAYS WITH A PROCESS STILL ON
+  // STEP 11 — START IT AGAIN, THEN THE RECIPE GOES, AND THE ROW STAYS WITH A PROCESS STILL ON
   // IT. Both halves are load-bearing. The daemon must be RUNNING when its recipe is deleted,
   // because `stop()` works from the record alone only while there is a pid to act on — and a
   // stop asked for on an already-stopped daemon with no recipe is refused by
@@ -703,7 +763,7 @@ try {
     + 'a port held by a record nothing shows is held against every future daemon for ever')
 
   // =========================================================================
-  // STEP 11 — AN AGENT'S `forget` IS REFUSED, AND THIS IS WHERE IT MATTERS MOST. Every
+  // STEP 12 — AN AGENT'S `forget` IS REFUSED, AND THIS IS WHERE IT MATTERS MOST. Every
   // reason forget has for refusing except the policy is now out of the way: the recipe is gone,
   // the process is stopped, and the record is exactly what forget was written to release. If
   // the policy did not hold, this ask would give the port back and drop the record.
@@ -758,7 +818,7 @@ try {
     `the receipt reads ${stopReq2 ? `"${settledState(stopReq2)}"` : 'ABSENT'} and the row reads "${rowAfterForget?.state}" registered=${String(rowAfterForget?.registered)}`)
 
   // =========================================================================
-  // STEP 12 — AND THE REQUESTS ARE STILL NOT IN GIT, AFTER THE FLOW DELETED A FILE ITSELF.
+  // STEP 13 — AND THE REQUESTS ARE STILL NOT IN GIT, AFTER THE FLOW DELETED A FILE ITSELF.
   // Scoped to `.iahp/`, because the flow's own `rm daemon.json` is a deliberate step the
   // operator would take by hand, while nothing iahp wrote has any business being reported.
   // =========================================================================
@@ -773,54 +833,6 @@ try {
       : `git status reports under .iahp: ${dirtyIahp.join(' | ')}`,
     `git status reports ${dirtyIahp.length} entr(y|ies) under .iahp: ${dirtyIahp.join(' | ')}`
     + ' — the marker directory is excluded for exactly this reason and a request must not undo it')
-
-  // =========================================================================
-  // STEP 13 — THE OPERATOR SEES IT. The written flow: open Servers, the daemon is running,
-  // the operator sees that a request was made on their behalf and what it did. Rendering, so
-  // supporting signal only — the claims above are settled by the world.
-  // =========================================================================
-  if (PAGE) {
-    await openServers()
-    await shot('servers-with-requests')
-    const asks = (await serverSays('/daemons'))?.requests ?? []
-    const refusedCount = asks.filter((a) => a?.settled?.state === 'refused').length
-    const doneCount = asks.filter((a) => a?.settled?.state === 'done').length
-    // SCOPED TO THE DOMAIN BODY, NOT TO THE WHOLE PAGE. `requestBlock` is rendered in two
-    // places — the Servers screen and one daemon's detail — and the first version of this
-    // asked for `[data-form="daemon-requests"]` unqualified, which Playwright refuses to
-    // resolve when two elements match, so the catch turned "two blocks" into an empty string
-    // and the assertion failed with a block reading "". The container is the discriminator.
-    const pageStates = await page.locator('.ic-domain-body [data-form="daemon-requests"] [data-form="daemon-request"]')
-      .evaluateAll((ns) => ns.map((n) => n.getAttribute('data-request-state')))
-    const bodyText = await page.locator('.ic-domain-body [data-form="daemon-requests"]')
-      .innerText().catch(() => '')
-    settle('page/the-servers-screen-shows-what-was-asked-and-what-happened',
-      'the Servers screen lists the requests with who asked, why, and the outcome the server returned',
-      'the page (supporting signal only — the server\'s own GET /daemons is what settles the claims above)',
-      pageStates.length === asks.length && pageStates.length > 0
-        && pageStates.filter((s) => s === 'refused').length === refusedCount
-        && pageStates.filter((s) => s === 'done').length === doneCount
-        && /on the operator's behalf/.test(bodyText) && new RegExp(SESSION).test(bodyText),
-      `${pageStates.length} line(s) on screen (${doneCount} done, ${refusedCount} refused) against ${asks.length} in GET /daemons; the block names ${SESSION}`,
-      `the screen shows ${pageStates.length} request line(s) — ${pageStates.join(', ')} — where GET /daemons reports ${asks.length}`
-      + ` (${doneCount} done, ${refusedCount} refused), and the block ${/on the operator's behalf/.test(bodyText) ? '' : 'never says a request was made on the operator\'s behalf '}`
-      + `${new RegExp(SESSION).test(bodyText) ? '' : `never names who asked (${SESSION}) `}`)
-    await openDetail(idA)
-    const detailText = await page.locator('.ic-detail [data-form="daemon-requests"]').innerText().catch(() => '')
-    settle('page/the-daemons-own-detail-names-its-requests',
-      'the detail of a daemon lists the requests made about THAT daemon, and says who made them',
-      'the page (supporting signal only)',
-      /requests agents made about this daemon/i.test(detailText)
-        && new RegExp(SESSION).test(detailText) && /freeing the port/i.test(detailText),
-      `the block reads "${detailText.replace(/\s+/g, ' ').slice(0, 160)}…"`,
-      `the daemon's own block reads "${detailText.replace(/\s+/g, ' ').slice(0, 140)}" — an operator reading one daemon must not have to scan everybody's requests to find its own`)
-    await shot('detail-requests')
-  } else {
-    skip('page/the-servers-screen-shows-what-was-asked-and-what-happened',
-      'the Servers screen lists the requests', 'this pass drove no page; the clean pass settles the rendering')
-    skip('page/the-daemons-own-detail-names-its-requests',
-      "the detail names this daemon's requests", 'this pass drove no page; the clean pass settles the rendering')
-  }
 
   // =========================================================================
   // CLEANUP: both declarations, through the server rather than the page. This is the ONE place
