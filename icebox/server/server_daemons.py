@@ -71,6 +71,30 @@ holding the truth and not showing it.
     `discovered`, none of them shipping a root `daemon.json`, so the Servers screen grew by
     ZERO rows. What it changes is the promise, not the board: a scan-discovered project can
     now serve a daemon, which is what the marker told its agents it could.
+
+E25.2 ADDED TWO FACTS, and the first of them is what makes `forget` reachable at all.
+
+  - **A RECORD WHOSE RECIPE IS GONE KEEPS ITS ROW.** `view()` used to build every row from
+    `discover()`, which means a row on the Servers screen is BY DEFINITION a recipe that is
+    still registered — and `forget()` refuses a registered daemon. A `forget` control on a
+    listed row would therefore be refused on every press, ever; and the step that refusal
+    names (delete the recipe) makes `discover()` stop yielding the key, so the row DISAPPEARS
+    with its port still reserved. Since `start()` treats every recorded port as taken, a port
+    nobody can see holds itself against every future daemon for ever: the exact leak
+    `forget()` was written to close, unreachable from the one surface that could reach it.
+    `_orphan_row()` is that missing row — `registered: false`, the port still on it, the state
+    still computed from the process table, and `forget` the one verb that can act on it.
+
+  - **EVERY ROW CARRIES ITS PROJECT'S OWN LIFETIME** (`project_lifetimes()` /
+    `project_fact()`). The union above made a registry row outlive the declaration that
+    produced it, so `forget` and `POST /projects/<key>/forget` are two verbs with two
+    different lifetimes and the operator meets both — while the second is refused outright,
+    for ever, while the row's `origin` is `declared`. Whether it can be forgotten at all is a
+    decision a rescan made, so it is read from the registry beside the union rather than
+    inferred in the page from a row's `source`. Measured on the operator's own registry before
+    the change: 5 projects, none `declared`, and an empty `daemons.json` — so this added ZERO
+    rows to their Servers screen today, and the branch that costs them nothing is the branch
+    that had to be there before they paid for it.
 """
 
 import json
@@ -202,12 +226,18 @@ def servable_projects(managed: Optional[List[str]],
     return sorted(out)
 
 
-def _registered_project_paths(registry_cache_path: Optional[str]) -> List[str]:
-    """The working-tree path of every registry row, or [] when there is no cache to read.
+def _registry_rows(registry_cache_path: Optional[str]) -> List[Tuple[str, Dict]]:
+    """(RESOLVED working-tree path, the row) for every registry entry, or [] when there is
+    no cache to read.
 
-    `server_registry` is imported BY PATH inside the function, exactly as `server_marker`
-    does it, so this module's import graph stays a DAG: the registry does not know the daemon
+    `server_registry` is imported BY PATH inside the function, exactly as `server_marker` does
+    it, so this module's import graph stays a DAG: the registry does not know the daemon
     supervisor exists and must not have to.
+
+    RESOLVED here, ONCE, because the two callers need the same answer and a realpath applied
+    on one side and not the other is the `/var` → `/private/var` disagreement
+    `servable_projects()` already documents having shipped. It re-resolves, which is
+    idempotent.
     """
     if not registry_cache_path:
         return []
@@ -216,12 +246,65 @@ def _registered_project_paths(registry_cache_path: Optional[str]) -> List[str]:
         entries = load_registry_cache(registry_cache_path).get("entries") or {}
     except Exception:  # noqa: BLE001 - discovery falls back to the declared list, never fails
         return []
-    paths = []
+    out = []
     for entry in entries.values():
-        path = (entry or {}).get("path")
+        row = entry or {}
+        path = row.get("path")
         if path:
-            paths.append(str(path))
-    return paths
+            out.append((os.path.realpath(str(path)), row))
+    return out
+
+
+def _registered_project_paths(registry_cache_path: Optional[str]) -> List[str]:
+    """The working-tree path of every registry row — `servable_projects()`'s half of the union."""
+    return [path for path, _ in _registry_rows(registry_cache_path)]
+
+
+def project_lifetimes(registry_cache_path: Optional[str]) -> Dict[str, Dict]:
+    """Resolved project path -> `{"key", "origin"}` for every registry row.
+
+    THE PROJECT ROW'S OWN LIFETIME, which is neither the daemon record's nor the recipe's.
+    E25.1 made a registry row outlive the declaration that produced it — `rescan` is a union
+    merge — so two forget verbs now exist with two different lifetimes and the operator meets
+    both:
+
+      - `POST /daemons/<key>/forget` releases a DAEMON's record and the port it holds, and
+        refuses while the daemon is still registered or still running.
+      - `POST /projects/<key>/forget` drops a PROJECT's registry row, and
+        `server_registry.forget()` refuses it outright, for ever, while the row's `origin` is
+        `declared` — only editing `server.managed` can undo that.
+
+    So whether a project row can be forgotten at all is a question about the registry's
+    `origin`: a decision a rescan made, not a property of a path. It is computed HERE, beside
+    the union, rather than in the page — a page inferring it from a row's `source` would be
+    guessing at a fact the server already holds, which is the same guessing E25.1 removed.
+    """
+    return {path: {"key": row.get("key"), "origin": row.get("origin")}
+            for path, row in _registry_rows(registry_cache_path)}
+
+
+def project_fact(directory: Optional[str],
+                 projects: Optional[Dict[str, Dict]]) -> Optional[Dict]:
+    """What a page must be able to say about the project a recipe lives in.
+
+    `forgettable` is the fact and it is deliberately BARE — no sentence. The registry's
+    refusal text belongs to the route that raises it (`_shared/server_registry.py § forget`),
+    and every sentence on the Servers screen is written by the page, so a copy of the
+    registry's wording here would be a second place for it to drift.
+
+    `registered: False` means this directory is in no registry cache at all — a recipe served
+    through the DECLARED list before the first rescan, or a project whose row has not been
+    written yet. `forgettable` is then None rather than True: an absent fact is not
+    permission, and a page reading None must be able to say "not known yet" where it would
+    otherwise promise a forget the registry may refuse.
+    """
+    if projects is None or not directory:
+        return None
+    row = projects.get(directory)
+    if row is None:
+        return {"registered": False, "key": None, "origin": None, "forgettable": None}
+    return {"registered": True, "key": row.get("key"), "origin": row.get("origin"),
+            "forgettable": row.get("origin") != "declared"}
 
 
 def discover(repo_root: str, project_paths: Optional[List[str]] = None) -> List[Dict]:
@@ -531,8 +614,10 @@ def launch_changes(running: Optional[Dict], pending: Dict) -> List[Dict]:
 
 
 def view(runtime_dir, repo_root: str, project_paths: Optional[List[str]] = None,
-         own_port: Optional[int] = None) -> List[Dict]:
-    """Every recipe, with its state COMPUTED from the process table right now.
+         own_port: Optional[int] = None,
+         registry_cache_path: Optional[str] = None) -> List[Dict]:
+    """Every recipe, with its state COMPUTED from the process table right now, PLUS every
+    record whose recipe is gone.
 
     The five states and what each one is derived from:
       stopped   — no pid recorded, or the operator stopped it
@@ -541,18 +626,43 @@ def view(runtime_dir, repo_root: str, project_paths: Optional[List[str]] = None,
       starting  — a pid was recorded within the last second and has not answered yet
       invalid   — the recipe does not parse; the row says so rather than vanishing
 
-    AND THE TWO LAUNCHES, on every row that has one. `pending` is what the next start would
-    run — substituted with this daemon's own port, which is left as `{port}` when none has
-    been allocated. `running` is what the live process was actually launched with, taken from
-    the record and present ONLY while the process is alive, because a launch nobody is running
-    is not a launch. `pending_changes` names the difference between them.
+    AND THE TWO LAUNCHES, on every row that has a recipe. `pending` is what the next start
+    would run — substituted with this daemon's own port, which is left as `{port}` when none
+    has been allocated. `running` is what the live process was actually launched with, taken
+    from the record and present ONLY while the process is alive, because a launch nobody is
+    running is not a launch. `pending_changes` names the difference between them.
+
+    `registry_cache_path` is OPTIONAL and answers one question only: what the registry says
+    about the project each recipe lives in (`project_fact`). A caller that passes None gets
+    `project: null` on every row rather than a guess — which is why the watcher may leave it
+    unset: it reads rows to restart daemons and never renders one.
+
+    THE ROWS A GONE RECIPE STILL OWNS, and why this function grew them. `forget()` refuses a
+    daemon whose recipe is still registered, and refuses one whose process is alive — and a
+    row built from `discover()` alone is BY DEFINITION a registered recipe. So a `forget`
+    control placed on a listed row would be refused on every press, ever; and the moment the
+    operator deletes the recipe, which is the step that refusal tells them to take, `discover()`
+    stops yielding the key and **the row disappears with the port still reserved**. The leak
+    `forget()` was written to close — `start()` treats every recorded port as taken, so a
+    port nobody can see holds itself against every future daemon for ever — was unreachable
+    from the only surface that could reach it.
+
+    So a record with no discoverable recipe keeps its row, marked `registered: false`, and
+    `forget` is the one verb that can still act on it. What it costs, measured on the
+    operator's own registry before the change: five projects, and an empty `daemons.json`, so
+    the Servers screen grew by **zero rows**.
     """
     data = _read_state(runtime_dir)
+    projects = (project_lifetimes(registry_cache_path)
+                if registry_cache_path is not None else None)
     rows = []
+    listed = set()
     for recipe in discover(repo_root, project_paths):
         if "invalid" in recipe:
-            rows.append({**recipe, "state": "invalid"})
+            listed.add(recipe.get("key"))
+            rows.append({**recipe, "registered": False, "state": "invalid"})
             continue
+        listed.add(recipe["key"])
         record = data["daemons"].get(recipe["key"], {})
         pid = record.get("pid")
         started_by_operator = bool(record.get("started"))
@@ -573,6 +683,10 @@ def view(runtime_dir, repo_root: str, project_paths: Optional[List[str]] = None,
         changes = launch_changes(running, pending)
         rows.append({
             **recipe,
+            # THE FACT THE FORGET CONTROL READS. `True` for every recipe this server can
+            # see, which is exactly the condition `forget()` refuses on — so the page can
+            # say what the server will do before the operator presses anything.
+            "registered": True,
             "state": state,
             "pid": pid if alive else None,
             # The port stays on the row after a stop: it is this daemon's assignment, and
@@ -588,8 +702,75 @@ def view(runtime_dir, repo_root: str, project_paths: Optional[List[str]] = None,
             "running": running,
             "pending_differs": bool(changes),
             "pending_changes": changes,
+            "project": project_fact(recipe.get("dir"), projects),
         })
+    for key in sorted(data["daemons"]):
+        if key in listed or not isinstance(data["daemons"][key], dict):
+            continue
+        rows.append(_orphan_row(key, data["daemons"][key], projects))
     return rows
+
+
+# THE SOURCE PREFIX FOR A ROW WHOSE RECIPE IS GONE. Not `project:`, because a row naming a
+# directory that no longer registers a daemon must not read as a live registration — and the
+# page's project filter accepts both prefixes, so filtering to a project still shows the
+# daemon the operator just unregistered there.
+GONE_SOURCE_PREFIX = "gone:"
+
+
+def _orphan_row(key: str, record: Dict,
+                projects: Optional[Dict[str, Dict]]) -> Dict:
+    """One record whose recipe is no longer discoverable, as a row the operator can act on.
+
+    The id and the directory come out of the KEY, because a recipe is gone and there is
+    nothing left to read them from — `_read_recipe_file` keys every recipe `<dir>::<id>`, and
+    `rpartition` splits at the LAST separator so a directory containing `::` still resolves.
+
+    `state` is computed exactly as it is for any other row, from the process table, and the
+    liveness is the fact that decides what the operator may do: a running orphan is the one
+    case `forget` refuses for a second reason, and `stop` is the verb that clears it — from
+    the record alone, because `stop()`'s fallback already exists for exactly this shape.
+
+    `pending` is None and `command` is the argv the process was last launched with. There is
+    no recipe, so there is no next launch to compose and nothing `start` could run; printing
+    the recorded argv under a `command` label would be a claim that the file still says it.
+    """
+    directory, _, ident = key.rpartition("::")
+    pid = record.get("pid")
+    alive = _pid_alive(pid)
+    reaped = None if alive else _reap_exit_code(key, pid)
+    if alive:
+        state = "running"
+    elif record.get("started") and pid:
+        state = "exited"
+    else:
+        state = "stopped"
+    return {
+        "key": key,
+        "id": ident or key,
+        "source": f"{GONE_SOURCE_PREFIX}{Path(directory).name}" if directory else GONE_SOURCE_PREFIX.rstrip(":"),
+        "path": str(Path(directory) / RECIPE_BASENAME) if directory else "",
+        "dir": directory,
+        "cwd": record.get("cwd") or directory,
+        "command": list(record.get("argv") or []),
+        "watch": [],
+        "reload": RELOAD_WATCH,
+        "registered": False,
+        "state": state,
+        "pid": pid if alive else None,
+        "port": record.get("port"),
+        "started_at": record.get("started_at"),
+        "stopped_at": record.get("stopped_at"),
+        "exit_code": reaped if reaped is not None else record.get("exit_code"),
+        "last_restart_reason": record.get("last_restart_reason"),
+        "should_be_running": bool(record.get("started")),
+        "pending": None,
+        "running": ({"argv": list(record["argv"]), "cwd": record.get("cwd")}
+                    if alive and record.get("argv") else None),
+        "pending_differs": False,
+        "pending_changes": [],
+        "project": project_fact(directory, projects),
+    }
 
 
 def _recipe_for(runtime_dir, repo_root, project_paths, key) -> Dict:

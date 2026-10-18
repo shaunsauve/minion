@@ -19,9 +19,20 @@ route rather than an operator editing `daemons.json` by hand, because the two re
 enforces (still registered, still running) are facts about the world that an operator holding
 the file cannot see.
 
+E25.2 CHANGED WHAT `list_daemons` PASSES, and why. `view()` is given
+`req.registry_cache_path` so every row carries the PROJECT's own lifetime
+(`server_daemons.project_fact`) — whether that project's registry row can be forgotten at
+all, which is a question about the registry's `origin` and not a property of a path. The
+page needs it because E25.1 made a registry row outlive the declaration that produced it, so
+`forget` and `POST /projects/<key>/forget` are now two verbs with two lifetimes and an
+operator meets both; a page that guessed at the second one from a row's `source` would be
+inferring a fact the server holds. The watcher in `iahp_server.py § _watch_daemons` keeps
+calling `view()` without it and is unaffected — it reads rows to restart daemons, never to
+render one, and `project_fact` answers None there rather than guessing.
+
 See also:
-  _shared/server_daemons.py - forget()/port_plan()/declared_ports(), and every decision
-                               these handlers shape into HTTP bodies.
+  _shared/server_daemons.py - forget()/port_plan()/declared_ports()/view()'s gone-recipe
+                               rows, and every decision these handlers shape into HTTP bodies.
   _shared/server_routes/projects.py - the repo-level forget this one mirrors.
 """
 
@@ -56,7 +67,8 @@ def _own_port(req):
 
 def list_daemons(req):
     rows = server_daemons.view(req.runtime_dir, req.server_repo_root,
-                               _project_paths(req), _own_port(req))
+                               _project_paths(req), _own_port(req),
+                               req.registry_cache_path)
     # The range the page prints is the range the server ALLOCATES FROM, read from the same
     # declaration — `null` when the repo declares none, which is also when every start
     # refuses. Reporting a range that is not the one in force would be the legibility gap

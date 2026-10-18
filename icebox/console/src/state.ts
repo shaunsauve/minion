@@ -915,17 +915,39 @@ async loadReap(quietly = false): Promise<void> {
     this.changed()
   }
 
-  /** start, stop, restart. The list is re-read afterwards and the sentence set LAST, so an
-   *  action's own refresh cannot clear the answer it just produced. */
-  async daemonAction(key: string, verb: 'start' | 'stop' | 'restart'): Promise<void> {
+  /** start, stop, restart, forget. The list is re-read afterwards and the sentence set LAST,
+   *  so an action's own refresh cannot clear the answer it just produced.
+   *
+   *  `forget` IS HERE RATHER THAN IN THE PANEL because it is the one verb whose result
+   *  changes what the LIST is: the row is gone afterwards, the log route has nothing to
+   *  read, and the selection points at a key that no longer exists. Only this method holds
+   *  the re-read, and a panel that forgot to call it would leave the operator looking at a
+   *  daemon they had just released.
+   *
+   *  AND A FORGET THAT THE SERVER REFUSED LEAVES EVERYTHING ALONE — including the
+   *  selection. Clearing it on an attempt that changed nothing is the one way this method
+   *  could lose the operator's place, so the clearing is conditioned on the server's own
+   *  answer rather than on the press. */
+  async daemonAction(key: string, verb: 'start' | 'stop' | 'restart' | 'forget'): Promise<void> {
     const answer = verb === 'start' ? await api.daemonStart(key)
       : verb === 'stop' ? await api.daemonStop(key)
+      : verb === 'forget' ? await api.daemonForget(key)
       : await api.daemonRestart(key)
     await this.loadDaemons()
     await this.loadDaemonLog(key, true)
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
-      this.status = { text: String(v.reason ?? `${verb} done`), kind: 'plain' }
+      // A successful forget also has no `reason` — it answers `forgotten` and the port it
+      // released — and "forget done" would be a sentence that names nothing the operator
+      // came here for. The port goes back into the pool and it is the whole of what was
+      // asked for, so it is the whole of what is said.
+      this.status = { text: String(v.reason ?? (verb === 'forget'
+        ? `forgotten — port ${v.port ?? 'unknown'} is released and iahp no longer keeps a record of ${key}`
+        : `${verb} done`)), kind: 'plain' }
+      if (verb === 'forget' && v.forgotten === true) {
+        const sel = this.selection.get()
+        if (sel?.kind === 'servers' && sel.id === key) this.selection.set(null)
+      }
     } else {
       this.note(answer)
     }
