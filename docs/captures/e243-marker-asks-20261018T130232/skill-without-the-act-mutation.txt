@@ -1,1 +1,0 @@
-skill-without-the-act: removed § Act on the marker from claim/SKILL.md
