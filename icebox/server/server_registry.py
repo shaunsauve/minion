@@ -20,6 +20,9 @@ the defect, not the feature").
 See also:
   _shared/server_config.py   - owns .agents.local.json's `server.forgotten` writer/reader;
                                 this module only calls read_forgotten()/write_forgotten().
+  _shared/atomic_state.py    - the sibling-lock discipline every shared state file uses;
+                                update_registry_cache() is this module's only sanctioned
+                                read-modify-write, and it is built on that.
   _shared/apocrypha.sh       - apocrypha_repo_key(), called via subprocess, never re-derived
                                 (two repos must never disagree about what one repo is).
   _shared/worktree-reap.sh   - the GIT_OPTIONAL_LOCKS=0 / no-git-status precedent this
@@ -32,7 +35,6 @@ See also:
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import subprocess
@@ -40,6 +42,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import atomic_state
 from server_config import ApiError
 
 _SHARED_DIR = Path(__file__).resolve().parent
@@ -291,7 +294,12 @@ def checkout_count(common_dir: str) -> int:
 
 def load_registry_cache(path: str) -> Dict:
     """Corrupt or missing is ABSENT, never fatal (§ 7): the server starts, callers see
-    taken_at=None and an empty inventory, and the fix is one rescan."""
+    taken_at=None and an empty inventory, and the fix is one rescan.
+
+    A READ needs no lock. Every writer ends in `os.replace`, so the file on disk is
+    always a COMPLETE file — this reader sees the old one or the new one, never half of
+    one. A reader that wanted the lock would only be buying staleness: it would still be
+    reading a snapshot, just a snapshot taken a moment later."""
     try:
         with open(path) as fh:
             data = json.load(fh)
@@ -302,23 +310,65 @@ def load_registry_cache(path: str) -> Dict:
     return data
 
 
-def save_registry_cache(path: str, data: Dict) -> None:
-    """flock + atomic os.replace (§ 7's write discipline). The lock is a sibling file,
-    same reasoning as server_config's _atomic_update_local: a lock on the data file's
-    own inode stops protecting anything the moment that inode gets replaced."""
+def _write_registry_cache(path, data: Dict) -> None:
+    """The atomic write: a temp file beside the target, then `os.replace`. The bytes are
+    exactly what the cache has always been — `indent=2`, `sort_keys=True`, one trailing
+    newline — because the format is not what was wrong here."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = str(p) + ".lock"
-    with open(lock_path, "a+") as lockfh:
-        fcntl.flock(lockfh, fcntl.LOCK_EX)
-        try:
-            tmp = str(p) + ".tmp"
-            with open(tmp, "w") as out:
-                json.dump(data, out, indent=2, sort_keys=True)
-                out.write("\n")
-            os.replace(tmp, str(p))
-        finally:
-            fcntl.flock(lockfh, fcntl.LOCK_UN)
+    tmp = str(p) + ".tmp"
+    with open(tmp, "w") as out:
+        json.dump(data, out, indent=2, sort_keys=True)
+        out.write("\n")
+    os.replace(tmp, str(p))
+
+
+def update_registry_cache(path: str, mutate) -> object:
+    """THE ONLY WAY TO READ-MODIFY-WRITE THE REGISTRY CACHE, and the reason it exists.
+
+    A lock held only for the WRITE does not make a read-modify-write safe, and that is
+    exactly what this file used to do: `rescan()` read the cache, built a union merge on
+    top of it, and wrote the result — with the lock taken only around the write. Two
+    servers rescan at once and both read the same base; both merge; both write; the second
+    write discards whatever the first one added. The union merge protects a repository
+    that is OFFLINE or UNMOUNTED from being dropped by a rescan; it does NOT protect
+    against a concurrent writer, because the "existing" it merges into is a STALE SNAPSHOT.
+
+    That was unreachable while the server's singleton lock was one per REPOSITORY. It is
+    per-PORT now (two servers on two ports coexist, deliberately, so a fixture cannot kill
+    the operator's server), so concurrent writers are a supported state and the write path
+    has to be correct under concurrency.
+
+    `mutate` receives the cache as it is ON DISK AT THIS INSTANT — the read happens UNDER
+    the lock, not before it — and changes it in place. Whatever it does not touch is
+    written back, which is what keeps one rescan's union from dropping another rescan's
+    row.
+
+    The lock is the SAME sibling `<path>.lock` `save_registry_cache` has always used: one
+    lock per data file, never two. `_shared/atomic_state.py` owns it, so no caller can
+    re-implement the discipline and get it subtly wrong."""
+    return atomic_state.update_json(path, mutate,
+                                    read=load_registry_cache,
+                                    write=_write_registry_cache)
+
+
+def save_registry_cache(path: str, data: Dict) -> None:
+    """Write the cache wholesale, for a caller that only WRITES.
+
+    It is a read-modify-write underneath — the file on disk is read, so that the write
+    lands under the same lock every other writer of this file uses — and a caller that
+    NEEDS the value it read must use `update_registry_cache()` instead. Two writers of the
+    same file, one using this and one using that, would still be serialised, because both
+    take the same sibling lock; what this cannot do is hand the caller a base it read
+    BEFORE the lock was held, and that is why the helper above exists.
+
+    The content written is exactly `data` — the read below is what the disk holds now, and
+    the mutate replaces all of it."""
+    def replace(current: Dict) -> None:
+        current.clear()
+        current.update(data)
+
+    update_registry_cache(path, replace)
 
 
 # -- the two mutating operations: rescan and forget --------------------------
@@ -331,10 +381,21 @@ def rescan(scan_roots: List[str], managed_paths: List[str], config_store,
     'retained_unreachable' met-when. Declared (`managed`) paths are candidates even when
     outside every scan root, because a hand declaration must never depend on the scan
     finding it.
+
+    **THE MERGE AND THE WRITE ARE ONE CRITICAL SECTION, AND THE EXPENSIVE PART IS NOT.**
+    The scan — the glob, the git calls, the footprint arithmetic — happens OUTSIDE the
+    cache lock, because holding an exclusive lock for a second and a half would make a
+    second server wait for the whole scan to finish. What happens INSIDE the lock is the
+    merge and the write, and the merge reads the cache FRESH: the base it merges into is
+    the file as it is at that instant, not as it was when the scan started.
+
+    That distinction is the whole fix. A union merge into a STALE base is a lost update
+    wearing a union's clothes: two servers rescanning at once used to both read the same
+    base, both merge, both write, and the second write dropped whatever the first one
+    added. A union merge into a FRESH base cannot do that, because the second writer's
+    base already contains the first writer's rows.
     """
     forgotten = config_store.read_forgotten()
-    existing = load_registry_cache(cache_path)
-    entries: Dict[str, Dict] = dict(existing.get("entries", {}))
     taken_at = int(time.time())
 
     declared_commons: Dict[str, str] = {}
@@ -356,6 +417,10 @@ def rescan(scan_roots: List[str], managed_paths: List[str], config_store,
 
     registered, skipped_forgotten = [], []
     checkouts_counted = 0
+    # THE FACTS THAT DO NOT DEPEND ON THE CACHE, gathered OUTSIDE the lock. `first_seen`
+    # is the only field that does depend on it, and it is computed inside the merge,
+    # against the fresh entries.
+    prepared: Dict[str, Dict] = {}
 
     for common, cand in candidates.items():
         declared = common in declared_commons
@@ -365,29 +430,44 @@ def rescan(scan_roots: List[str], managed_paths: List[str], config_store,
             continue
         if f_entry is not None:
             # "on re-registration: delete forgotten[key] — a stale floor must not
-            # re-suppress later" (§ 4).
+            # re-suppress later" (§ 4). BEFORE the cache write, as it always was: the
+            # floor is what stops the next rescan re-adding the row, so it has to be
+            # gone before the row is back.
             config_store.write_forgotten(common, None)
 
         origin = "declared" if declared else (
             "footprint" if has_durable_footprint(common) else "discovered")
-        prior = entries.get(common)
-        first_seen = prior["first_seen"] if prior else taken_at
         n_checkouts = checkout_count(common)
         checkouts_counted += n_checkouts
-        entries[common] = {
+        prepared[common] = {
             "key": common,
             "path": cand["path"],
             "name": Path(cand["path"]).name,
             "apocrypha_key": apocrypha_key(cand["path"]),
             "origin": origin,
-            "first_seen": first_seen,
             "last_seen": taken_at,
             "footprint_newest_ns": footprint_newest_ns(common),
             "checkouts": n_checkouts,
         }
         registered.append(common)
 
-    save_registry_cache(cache_path, {"taken_at": taken_at, "entries": entries})
+    def merge(current: Dict) -> Dict:
+        """The union, over the FRESH cache. `current` is what is on disk right now — read
+        under the lock, by `update_registry_cache()` — so a row another writer added while
+        this scan was running is IN the base and survives the merge."""
+        entries: Dict[str, Dict] = dict(current.get("entries") or {})
+        for common, row in prepared.items():
+            prior = entries.get(common)
+            row = dict(row)
+            row["first_seen"] = (prior.get("first_seen")
+                                 if isinstance(prior, dict) and prior.get("first_seen") is not None
+                                 else taken_at)
+            entries[common] = row
+        current.clear()
+        current.update({"taken_at": taken_at, "entries": entries})
+        return entries
+
+    entries = update_registry_cache(cache_path, merge)
 
     retained_unreachable = [c for c in entries if c not in candidates]
     return {
@@ -412,19 +492,32 @@ def forget(common_dir: str, config_store, cache_path: str) -> Dict:
     footprints at this instant — never read from the cache, so a forget is correct even
     against a stale inventory (§ 5). An unreachable repo gets watermark=null, meaning
     're-register on any footprint, because no floor could be computed' (§ 4) rather than
-    crashing on a None comparison."""
-    cache = load_registry_cache(cache_path)
-    entry = cache.get("entries", {}).get(common_dir)
-    if entry is None:
-        raise ApiError("no_such_project", f"no such project: {common_dir}")
-    if entry.get("origin") == "declared":
-        raise ApiError("bad_request",
-                        "a declared project cannot be forgotten this way; edit config.managed")
+    crashing on a None comparison.
 
+    **THE CHECK AND THE REMOVAL ARE ONE CRITICAL SECTION.** The row has to be FOUND to
+    be refused (`no_such_project`), and a row that is `declared` has to be refused too —
+    and both of those have to be true of the row that is actually removed, or a rescan
+    landing in between would remove a row nobody was allowed to remove. So the lookup, the
+    refusals, the removal and the floor are one atomic step over the cache, taken under
+    the same sibling lock every other writer of this file uses."""
     watermark = footprint_newest_ns(common_dir) if reachable(common_dir) else None
-    config_store.write_forgotten(common_dir, {"at": int(time.time()), "watermark": watermark})
-    cache["entries"].pop(common_dir, None)
-    save_registry_cache(cache_path, cache)
+
+    def mutate(current: Dict) -> None:
+        entries = current.get("entries") or {}
+        entry = entries.get(common_dir)
+        if entry is None:
+            raise ApiError("no_such_project", f"no such project: {common_dir}")
+        if entry.get("origin") == "declared":
+            raise ApiError("bad_request",
+                            "a declared project cannot be forgotten this way; edit config.managed")
+        del entries[common_dir]
+        current["entries"] = entries
+        # The floor goes down inside the same critical section, and BEFORE the cache is
+        # written — so a crash between the two leaves the row gone and the floor set,
+        # which is the honest half of a forget rather than a row nobody can account for.
+        config_store.write_forgotten(common_dir, {"at": int(time.time()), "watermark": watermark})
+
+    update_registry_cache(cache_path, mutate)
     return {"forgotten": True, "key": common_dir, "watermark_ns": watermark}
 
 

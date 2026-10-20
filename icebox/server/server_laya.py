@@ -23,6 +23,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import atomic_state
 import server_decisionlog as dl
 
 STATE_BASENAME = "laya.json"
@@ -139,28 +140,51 @@ def resolve(runtime_dir) -> Dict:
 
 def save(runtime_dir, digest: str, config_patch: Optional[Dict] = None,
          behavior_patch: Optional[Dict] = None) -> Dict:
-    current = resolve(runtime_dir)
-    if current["digest"] != digest:
-        raise Stale(f"laya config changed: had {digest!r}, now {current['digest']!r}")
-    config = dict(current["config"])
-    behavior = dict(current["behavior"])
-    if config_patch:
-        bad = sorted(set(config_patch) - set(_DEFAULT_CONFIG))
-        if bad:
-            raise LayaError(f"not a config field: {', '.join(bad)}")
-        config.update(config_patch)
-    if behavior_patch:
-        bad = sorted(set(behavior_patch) - set(_DEFAULT_BEHAVIOR))
-        if bad:
-            raise LayaError(f"not a behavior field: {', '.join(bad)}")
-        if "mode" in behavior_patch and behavior_patch["mode"] not in ("off", "propose"):
-            raise LayaError("behavior.mode must be 'off' or 'propose'")
-        if "types" in behavior_patch:
-            types = behavior_patch["types"]
-            if not isinstance(types, list) or not all(isinstance(t, str) for t in types):
-                raise LayaError("behavior.types must be a list of strings")
-        behavior.update(behavior_patch)
-    _write(runtime_dir, config, behavior)
+    """One digest-gated write over BOTH config and behavior together, because the page
+    shows them as one panel with one save action, not two.
+
+    **THE GATE IS NOW A REAL GATE.** It used to be read, compared and then written in two
+    separate steps, so two servers saving at the same time both compared against the same
+    digest, both passed, and the second write dropped the first one's change — SILENTLY,
+    because both reported success. The comparison is now made against the file as it is ON
+    DISK AT THIS INSTANT, read UNDER the lock, and the write happens under the same lock:
+    so a second saver either sees the first one's change and is REFUSED (which is what the
+    digest is FOR) or is serialised behind it.
+
+    A refusal is not a loss. A save that reports success and is not on disk IS a loss,
+    and that is the one this makes impossible."""
+    def mutate(state: Dict) -> Dict:
+        config = dict(state["config"])
+        behavior = dict(state["behavior"])
+        current_digest = _digest_of(state["config"], state["behavior"])
+        if current_digest != digest:
+            raise Stale(f"laya config changed: had {digest!r}, now {current_digest!r}")
+        if config_patch:
+            bad = sorted(set(config_patch) - set(_DEFAULT_CONFIG))
+            if bad:
+                raise LayaError(f"not a config field: {', '.join(bad)}")
+            config.update(config_patch)
+        if behavior_patch:
+            bad = sorted(set(behavior_patch) - set(_DEFAULT_BEHAVIOR))
+            if bad:
+                raise LayaError(f"not a behavior field: {', '.join(bad)}")
+            if "mode" in behavior_patch and behavior["mode"] not in ("off", "propose"):
+                raise LayaError("behavior.mode must be 'off' or 'propose'")
+            if "types" in behavior_patch:
+                types = behavior_patch["types"]
+                if not isinstance(types, list) or not all(isinstance(t, str) for t in types):
+                    raise LayaError("behavior.types must be a list of strings")
+            behavior.update(behavior_patch)
+        state["config"] = config
+        state["behavior"] = behavior
+        return state
+
+    atomic_state.update_json(
+        _path(runtime_dir), mutate,
+        read=lambda path: _read(Path(path).parent),
+        write=lambda path, data: _write(Path(path).parent, data.get("config", {}),
+                                        data.get("behavior", {})),
+    )
     return resolve(runtime_dir)
 
 
