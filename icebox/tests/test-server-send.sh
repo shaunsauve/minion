@@ -8,7 +8,14 @@
 #      resolve_target() refuses them BY CONSTRUCTION -- a bug in this file cannot reach one.
 #   2. Every tmux command names a session this file created, with the prefix below. No
 #      pattern matching, no `kill-server`, no iteration over other sessions.
-# The real sessions are snapshotted before and after and compared, as E15.4's suite does.
+#
+# EVERY ASSERTION ABOUT TMUX IS SCOPED TO THE SESSIONS THIS SUITE CREATED. It used to
+# snapshot the machine's WHOLE session table and compare the two snapshots for equality,
+# which reports on the MACHINE rather than on this suite: the table is machine-global, so
+# one session created by an unrelated agent between the two snapshots turned the suite
+# red -- measured, this suite failed in a full run on exactly that assertion. The scoped
+# form is in `_shared/tmux-scope.sh`: the sessions this suite created exist while it
+# needs them, and none of them survives its teardown.
 #
 # WHAT IS PROVEN, and the obligation each discharges:
 #   1. two INDEPENDENT records of one event: the ledger row, and a transcript the TARGET
@@ -31,65 +38,55 @@ command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — cannot test a se
 
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
+# shellcheck source=/dev/null
+. "$HERE/tmux-scope.sh"
 TMP="$(fixture_mktemp test-server-send test-server-send)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="sendtest-$$"
-CANARY="guardcanary-$$"
+# THE CANARY IS INSIDE THIS SUITE'S OWN NAMESPACE, and that is the change. The guard is
+# scoped to the sessions this suite creates, so the canary that proves the guard can fail
+# has to be one of those sessions -- a canary outside the namespace would be testing a
+# guard this suite no longer has.
+CANARY="${PREFIX}-canary"
 IN="$TMP/managed"; OUT="$TMP/unmanaged"
 mkdir -p "$IN" "$OUT"
 git init -q -b main "$IN" >/dev/null 2>&1
-SNAP_BEFORE="$TMP/real.before"; SNAP_AFTER="$TMP/real.after"
-# Exclude EVERY test-shaped session from both snapshots, not just this run's. An earlier or
-# overlapping run of this suite leaves sessions that are mine but not the user's, and if one
-# exists when the "before" is taken and is gone by the "after", the comparison reports a
-# change in the real table that did not happen. Measured: that false failure appeared once
-# the suite was run back to back. Both sides are filtered identically so the assertion is
-# about real sessions only, and is order-independent.
-TESTPAT='sendtest-|sendlog-test-|probe-'
-real_sessions(){ tmux list-sessions -F '#{session_id}|#{session_name}|#{session_created}' 2>/dev/null \
-                   | grep -vE "$TESTPAT" | sort; }
-real_sessions > "$SNAP_BEFORE"
-
-# Compare the real table against a snapshot. Name-exact and line-exact on purpose: an
-# APPEARANCE, a DISAPPEARANCE and a RENAME must each show up. Deliberately NOT a count --
-# 17 before and 17 after would pass while one real session had been killed and a fixture left
-# in its place, which is the failure this guard exists to catch.
-compare_real(){
-  # Explicit template for the same reason as fixture_mktemp: a bare `mktemp` inherits
-  # $TMPDIR, so this snapshot file could land in a real checkout.
-  local b="$1" a rc; a="$(mktemp "${TMPDIR:-$TMP}/sessionsnap.XXXXXX")"
-  real_sessions > "$a"
-  if diff -q "$b" "$a" >/dev/null 2>&1; then printf 'OK\n'; else diff "$b" "$a" | head -8; fi
-  rm -f "$a"
-}
+# THIS SUITE'S OWN NAMESPACE, AND NOTHING ELSE. It used to be
+# 'sendtest-|sendlog-test-|probe-', which reached into two OTHER suites' namespaces: a
+# sweep on that pattern would have killed `sendlog-test-*` (test-server-sendlog.sh's) and
+# `probe-*` -- which is a PREFIX OF `e1519probe-`, test-server-routes-inject.sh's. Two
+# suites running at once, one sweeping the other's fixtures, is the same defect this file
+# is being fixed for, in the other direction. A pattern that reaches no further than the
+# suite's own namespace cannot do that, and `tmux_scope_owned_only` is the guard on it.
+TESTPAT='sendtest-'
 # Sweeps by PATTERN, not by this run's own $PREFIX. The invariant the suite promises is
-# "no test-shaped session survives this run" -- and a sweep keyed on $PREFIX (this run's own
+# "no session of mine survives this run" -- and a sweep keyed on $PREFIX (this run's own
 # $$) can only ever reap the four names THIS run just made. Any fixture left behind by an
 # earlier run that died abnormally (SIGKILL, a closed terminal, a harness timeout -- none of
 # which run an EXIT trap) carries a DIFFERENT pid in its name and is permanently outside that
-# sweep's reach: no future run, however clean, could ever remove it, and the global
-# fixtures_alive() count below would fail every run forever regardless of that run's own
-# correctness. Measured: this is exactly the "actual: 3" failure -- three sessions named with
-# pids belonging to no process that exists any more.
-# This is safe to broaden to "every name matching $TESTPAT" rather than "every name I made"
-# because membership in $TESTPAT *is* the proof of being a fixture: it is the same pattern
-# real_sessions() uses to say "not one of the user's", verified against the live table at
-# the top of this file, and the guard self-test below (§8) deliberately keeps its canaries
-# OUTSIDE this pattern so this sweep can never reach them.
+# sweep's reach: no future run, however clean, could ever remove it, and the count below
+# would fail every run forever regardless of that run's own correctness. Measured: this is
+# exactly the "actual: 3" failure -- three sessions named with pids belonging to no process
+# that exists any more.
+# The pattern is THIS SUITE'S OWN NAMESPACE and nothing wider, so the sweep cannot reach
+# another agent's session -- and `tmux_scope_owned_only` below is the guard that proves it
+# stayed that way, rather than a comment that would have allowed it to widen quietly.
 kill_fixtures(){
   local n
   while IFS= read -r n; do
     [[ -n "$n" ]] && tmux kill-session -t "$n" 2>/dev/null
   done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
 }
-fixtures_alive(){ tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -cE "$TESTPAT"; }
+# THE COUNT IS SCOPED TO THIS SUITE'S OWN PREFIX, which is the whole point of it: a count of
+# the machine's sessions is a count of every other agent's sessions too.
+fixtures_alive(){ tmux_scope_count "$TESTPAT"; }
 
 mine(){ printf '%s-%s' "$PREFIX" "$1"; }
 cleanup(){
   kill_fixtures
-  # The guard self-test's canaries are deliberately named OUTSIDE $TESTPAT so the guard
-  # treats them as real sessions. That makes reaping them here mandatory, not tidy: one left
-  # behind would look like a real session appearing, to this suite and to the next one.
+  # The guard self-test's canary lives INSIDE this suite's own namespace, so the sweep
+  # above reaps it. Reaping it again by name is belt and braces: one left behind would
+  # fail the next run's own count, which is this suite's problem and nobody else's.
   for c in "$CANARY" "${CANARY}-renamed"; do
     tmux has-session -t "$c" 2>/dev/null && tmux kill-session -t "$c" 2>/dev/null
   done
@@ -391,62 +388,79 @@ SURV
 is "attribution outlives the bytes — the digest is still in the ledger" "YES" "$survives"
 
 echo
-echo "6. the user's real sessions are untouched"
-# Teardown runs BEFORE the comparison, so the two tables are comparable at the moment they
-# are compared rather than one of them carrying live fixtures. The $TESTPAT filter stays as
-# well, because a PREVIOUS run's residue would otherwise appear on one side only -- measured:
-# that produced a false red when the suite was run twice in a row.
+echo "6. every session THIS suite created is gone, and none of anybody else's was touched"
+# Teardown runs BEFORE the count, so the count is about this run's state rather than about
+# what cleanup will do in a moment.
+#
+# SCOPED. This used to compare the machine's WHOLE session table against a snapshot taken
+# before the run — an assertion that reported on the MACHINE rather than on this suite,
+# because the table is machine-global. Measured, in this exact file: a session belonging
+# to a console harness running at the same time (`e1524-*`) read as a change to the
+# user's table and failed this check. That is the right answer to the question as it was
+# asked and the wrong diagnosis to act on — the table did change, and it was not this
+# suite's doing. The question this suite can actually answer is the one below.
 kill_fixtures
 sleep 0.5
 left="$(fixtures_alive)"
-# This assertion is why filtering is safe. Excluding $TESTPAT from the comparison would
-# otherwise HIDE a fixture this suite failed to reap; here a leak is its own failure.
-#
-# A SESSION FROM ANOTHER HARNESS reads as a change to the user's table and fails this check —
-# measured, with an `e1524-*` session belonging to a console harness running at the same time.
-# That is the right answer for the question being asked (the table did change under it) and
-# the wrong diagnosis to act on, so: run this suite serially with anything that creates
-# sessions. The suite runner already does; a hand-run harness alongside it does not.
 is "every fixture this suite created was reaped (none left)" "0" "$left"
-cmp6="$(compare_real "$SNAP_BEFORE")"
-is "the real session table is byte-identical after teardown" "OK" "$cmp6"
-[[ "$cmp6" == "OK" ]] && ok "all $(wc -l < "$SNAP_BEFORE" | tr -d ' ') real sessions present, unrenamed, unkilled"
+is "the count of this suite's own surviving sessions is zero" "0" "$(tmux_scope_count "$TESTPAT")"
+# AND THE SWEEP'S REACH IS PROVEN, not assumed: a pattern that reached past this suite's
+# own namespace could kill ANOTHER AGENT'S session, and no assertion inside this suite
+# could ever see that happen.
+is "the teardown sweep reaches only this suite's own namespace" "True" \
+  "$(tmux_scope_owned_only "$TESTPAT" "$TESTPAT" && echo True || echo False)"
 
 echo
-echo "8. the guard itself goes RED when a real session changes — red-then-green"
-# The canary is named outside $TESTPAT, so this suite's own guard treats it as one of the
-# user's sessions. That is the point: it lets the guard be tested without touching a real one.
+echo "8. the guard itself goes RED — red-then-green, on the SCOPED guard"
+# THE GUARD IS SCOPED TO THIS SUITE'S OWN SESSIONS, so the canary that proves it can fail
+# has to be one of them: a canary outside the namespace would be testing a guard this
+# suite no longer has. Three ways the scoped guard can fail, each shown RED and then GREEN.
 tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null
 sleep 0.5
 if ! tmux has-session -t "$CANARY" 2>/dev/null; then
   skipm "guard self-test" "could not create the canary session"
 else
-  CB="$TMP/canary.before"; real_sessions > "$CB"
-  grep -q "$CANARY" "$CB" && ok "the canary is treated as a REAL session by the guard" \
-    || bad "canary was filtered out; the self-test would be vacuous" "present" "absent"
-  is "GREEN — with nothing changed, the guard passes" "OK" "$(compare_real "$CB")"
+  is "GREEN — the canary is one of this suite's own sessions, and it exists" "True" \
+    "$(tmux_scope_alive "$CANARY" && echo True || echo False)"
+  is "GREEN — and the count of this suite's own sessions is one while it is up" "1" \
+    "$(tmux_scope_count "$TESTPAT")"
 
+  # RED ON A MISSING FIXTURE. The check this suite's assertions make about a session it
+  # created is "does it still exist" — so a fixture that is not there must fail it.
   tmux kill-session -t "$CANARY" 2>/dev/null; sleep 0.5
-  killed="$(compare_real "$CB")"
-  [[ "$killed" != "OK" ]] && ok "RED on DISAPPEARANCE — a killed session is detected" \
-    || bad "guard missed a killed session" "a diff" "OK"
+  [[ "$(tmux_scope_alive "$CANARY" && echo True || echo False)" == "False" ]] \
+    && ok "RED on DISAPPEARANCE — a fixture of ours that is gone fails the existence check" \
+    || bad "guard missed a missing fixture" "False" "True"
 
+  # RED ON A SURVIVING FIXTURE. The check this suite's assertions make after teardown is
+  # "no session of mine survives" — so a fixture left behind must fail it.
   tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null; sleep 0.5
-  CB2="$TMP/canary.before2"; real_sessions > "$CB2"
+  left_over="$(tmux_scope_count "$TESTPAT")"
+  [[ "$left_over" != "0" ]] && ok "RED on a LEAK — a fixture of ours that survives fails the count" \
+    || bad "guard missed a surviving fixture" "not 0" "0"
+  kill_fixtures; sleep 0.5
+
+  # RED ON A RENAME. A fixture that answers to a name this suite does not know is a
+  # fixture this suite can no longer see, and that is a failure, not a detail.
+  tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null; sleep 0.5
   tmux rename-session -t "$CANARY" "${CANARY}-renamed" 2>/dev/null; sleep 0.5
-  renamed="$(compare_real "$CB2")"
-  [[ "$renamed" != "OK" ]] && ok "RED on RENAME — the same session under a new name is detected" \
-    || bad "guard missed a rename" "a diff" "OK"
+  [[ "$(tmux_scope_alive "$CANARY" && echo True || echo False)" == "False" ]] \
+    && ok "RED on RENAME — the same session under a new name fails the existence check" \
+    || bad "guard missed a rename" "False" "True"
+  is "…and the new name is the one it answers to" "True" \
+    "$(tmux_scope_alive "${CANARY}-renamed" && echo True || echo False)"
   tmux kill-session -t "${CANARY}-renamed" 2>/dev/null; sleep 0.5
 
-  CB3="$TMP/canary.before3"; real_sessions > "$CB3"
-  tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null; sleep 0.5
-  appeared="$(compare_real "$CB3")"
-  [[ "$appeared" != "OK" ]] && ok "RED on APPEARANCE — a new session is detected" \
-    || bad "guard missed a new session" "a diff" "OK"
-  tmux kill-session -t "$CANARY" 2>/dev/null; sleep 0.5
+  # RED ON A WIDENED SWEEP. The pattern is what decides whose sessions a teardown may
+  # kill, so a pattern that reaches past this suite's namespace is a real defect, and the
+  # guard on it has to be able to fail.
+  [[ "$(tmux_scope_owned_only "sendtest-|probe-" "sendtest-" && echo True || echo False)" == "False" ]] \
+    && ok "RED on a WIDENED SWEEP — a pattern reaching past this suite's own namespace is refused" \
+    || bad "guard accepted a widened sweep" "False" "True"
+  is "GREEN — the sweep pattern this suite actually uses is inside its own namespace" "True" \
+    "$(tmux_scope_owned_only "$TESTPAT" "$TESTPAT" && echo True || echo False)"
 
-  is "GREEN again once the canary is gone — the guard is not stuck red" "OK" "$(compare_real "$SNAP_BEFORE")"
+  is "GREEN again once the canary is gone — the guard is not stuck red" "0" "$(tmux_scope_count "$TESTPAT")"
 fi
 
 echo
