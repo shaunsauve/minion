@@ -32,6 +32,12 @@
 // process serves, never to the working tree and never to the assertions, and a mutation that
 // cannot be applied exits 2 rather than reporting green.
 //
+// A THIRD, for the login registry this file added when it stopped stubbing `/connectors`:
+// `--mutate=connector-establish-drops-the-secret` takes the secret out of the establish the
+// page sends, so the server's own route refuses it ("establish needs a secret") and the page
+// shows a refusal instead of a login. It is applied to the COMPILED `state.js` this process
+// serves, and section 9's three assertions are the ones it must turn red.
+//
 // THE FIXTURE KEEPS TWO FACTS THAT A HAND-WRITTEN STUB WOULD ROUND OFF. The scan root is
 // the path the operator TYPES (`/var/folders/...`, a symlink on macOS) while every project
 // path the server reports is RESOLVED (`/private/var/folders/...`) — so a page that matched
@@ -59,7 +65,7 @@ const DIST = join(CONSOLE, 'dist')
 const BACKEND = join(CONSOLE, 'tests', 'picker-backend.py')
 const SHARED = join(REPO, '_shared')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
-const ALLOWED_MUTATIONS = ['save-registers-directory', 'tick-all']
+const ALLOWED_MUTATIONS = ['save-registers-directory', 'tick-all', 'connector-establish-drops-the-secret']
 
 const OUT = process.argv[2]
 const ROOT = process.argv[3]
@@ -113,6 +119,11 @@ if (!existsSync(join(PKG, 'dist', 'index.js'))) {
 // --- the shipped bundle, and the two mutations onto it ------------------------
 const INDEX_HTML = readFileSync(join(CONSOLE, 'index.html'), 'utf8')
 let setupJs = readFileSync(join(DIST, 'panels', 'setup.js'), 'utf8')
+// THE STORE, SERVED LIKE THE PANEL. The third mutation is a defect in the STORE's establish
+// path rather than in the panel, so the asset it is applied to is the store — read from disk
+// once and SERVED FROM MEMORY, exactly as `setupJs` is. Reading it from disk inside the
+// asset server instead is how a mutation reports green on the unmutated page.
+let stateJs = readFileSync(join(DIST, 'state.js'), 'utf8')
 
 // RED-PROOF 1 — THE WRITE REGISTERS THE DIRECTORY RATHER THAN THE SELECTION. The press
 // writes the scanned directory into `scanRoots` and leaves `managed` as it was, which is
@@ -127,6 +138,16 @@ const DIR_MUTATION_AFTER =
 // decoration: the press stages the server's whole list.
 const TICK_MUTATION_BEFORE = `const add = wanted.filter((c) => !already.includes(c.path)).map((c) => c.path);`
 const TICK_MUTATION_AFTER = `const add = (picker.answer ?? []).filter((c) => !already.includes(c.path)).map((c) => c.path);`
+
+// RED-PROOF 3 — THE ESTABLISH REACHES THE SERVER WITHOUT THE SECRET. The page sends the
+// login it was given, minus the one field the server refuses to do without, so the server's
+// OWN route refuses the request and the page shows that refusal instead of a row. The
+// defect it restores is the one a stub could hide: a page that believes it established a
+// login the server never heard of.
+const SECRET_MUTATION_BEFORE =
+  `const answer = await api.connectorEstablish(platform, label, secret, browserProfile || undefined);`
+const SECRET_MUTATION_AFTER =
+  `const answer = await api.connectorEstablish(platform, label, '', browserProfile || undefined);`
 
 if (MUTATE !== '' && !ALLOWED_MUTATIONS.includes(MUTATE)) {
   console.log(`project-picker: no mutation named "${MUTATE}" (${ALLOWED_MUTATIONS.join(' | ')}) — refusing to report green`)
@@ -146,11 +167,19 @@ if (MUTATE === 'save-registers-directory') {
     console.log('project-picker: --mutate=tick-all did not match the shipped staging filter — refusing to report green')
     process.exit(2)
   }
+} else if (MUTATE === 'connector-establish-drops-the-secret') {
+  const before = stateJs
+  stateJs = stateJs.replace(SECRET_MUTATION_BEFORE, SECRET_MUTATION_AFTER)
+  if (stateJs === before) {
+    console.log('project-picker: --mutate=connector-establish-drops-the-secret did not match the shipped establish — refusing to report green')
+    process.exit(2)
+  }
 }
 
 const readAsset = (url) => {
   if (url === '/' || url.startsWith('/?')) return INDEX_HTML
   if (url === '/app/panels/setup.js') return setupJs
+  if (url === '/app/state.js') return stateJs
   if (url.startsWith('/app/')) return readFileSync(join(DIST, url.slice(5)), 'utf8')
   if (url.startsWith('/console/')) return readFileSync(join(CONSOLE, 'public', url.slice(9)), 'utf8')
   if (url.startsWith('/@tswb/core/')) {
@@ -245,8 +274,15 @@ const server = createServer((req, res) => {
       parts: ['E15.1', 'E15.2', 'E15.4', 'E15.6', 'E15.7', 'E15.10', 'E15.16', 'E15.18', 'E15.20', 'E15.22', 'E15.24', 'E15.26', 'E15.28', 'E24.1'],
     })
   }
+  // THE SERVER'S OWN ROUTES, dispatched through the backend — the same `picker-backend.py`
+  // that answers `/candidates`, `/config`, `/rescan` and `/projects`. `/connectors` USED TO
+  // BE A STUB IN THIS FILE — `if (url === '/connectors') return json(res, { connectors: [] })`
+  // — and it answered EVERY method, so `establish` was never really called and the login
+  // registry this page reads was a shape this file invented. It is the server's route now
+  // (`_shared/server_routes/connectors.py`), over the same `ConfigStore` and the same
+  // machine-local runtime directory every other answer here comes from.
   if (url.startsWith('/candidates') || url.startsWith('/config') || url === '/rescan'
-      || url.startsWith('/projects')) {
+      || url.startsWith('/projects') || url === '/connectors') {
     const at = url.indexOf('?')
     const path = at === -1 ? url : url.slice(0, at)
     const query = Object.fromEntries(new URLSearchParams(at === -1 ? '' : url.slice(at + 1)))
@@ -269,7 +305,6 @@ const server = createServer((req, res) => {
   if (url.startsWith('/daemons')) return json(res, { daemons: [], port_range: [40000, 40100] })
   if (url === '/usage') return json(res, { platforms: [], parts: {} })
   if (url === '/schedules') return json(res, { schedules: [] })
-  if (url === '/connectors') return json(res, { connectors: [] })
   if (url.includes('/reap/')) return json(res, { repo: 'x', token: 't', raw: '', rows: [], needing_adjudication: [] })
   const body = readAsset(url)
   if (body === null) { res.writeHead(404); return res.end('no route') }
@@ -658,6 +693,94 @@ if (JSON.stringify(onBoardAfter) === JSON.stringify([...TICKED].sort())) {
     `board holds ${JSON.stringify(onBoardAfter)}`)
 }
 await page.screenshot({ path: join(OUT, 'picker-write-refusal.png'), fullPage: true })
+
+// --- 9. THE LOGIN REGISTRY IS THE SERVER'S OWN, NOT A STUB'S --------------------
+// THE PAGE OPENS THE REGISTRY AND MAKES A LOGIN IN IT, and both of its requests reach the
+// server's own route: `GET /connectors` and `POST /connectors` were answered by a line in
+// THIS FILE — `if (url === '/connectors') return json(res, { connectors: [] })` — which
+// answered every method, so the establish was never really called and the browser's path
+// and the HTTP path could not disagree: they never met.
+//
+// WHAT THE STUB SAID, AND WHAT THE SERVER SAYS. The stub answered `{connectors: []}` — an
+// empty list, forever. The server's route answers the registry it actually holds, which
+// for a fixture that has never established a login is ALSO an empty list, and stops being
+// one the moment the operator makes a login. So the expectation here is not "the list is
+// empty" — that is what the stub said and it is indistinguishable from the server's own
+// answer for this fixture. The expectation is THE ROW THE OPERATOR JUST MADE, named by the
+// id the server minted, with the secret stored machine-local and in no response at all.
+const CONNECTOR_SECRET = 'fixture-secret-not-a-credential'
+await page.locator('.ic-nav-item[data-domain="connectors"]').click()
+await page.waitForSelector('[data-form="connector-establish"]', { timeout: 5000 }).catch(() => {})
+const registryBefore = await page.locator('.ic-row.ic-connector').count()
+if (registryBefore === 0) {
+  ok('connectors/the-registry-starts-empty', 'the registry holds no login before the operator makes one')
+} else {
+  bad('connectors/the-registry-starts-empty', 'the registry holds no login before the operator makes one',
+    `${registryBefore} row(s) already on the screen`)
+}
+
+await page.locator('[data-form="connector-establish"] input[name="platform"]').fill('facebook')
+await page.locator('[data-form="connector-establish"] input[name="label"]').fill('work')
+await page.locator('[data-form="connector-establish"] input[name="secret"]').fill(CONNECTOR_SECRET)
+// THE ANSWER, NOT THE RENDERING: the press is waited on by the RESPONSE it caused, so the
+// row below is the server's answer and not a row the page drew for itself.
+const establishResponse = await Promise.all([
+  page.waitForResponse((r) => r.url().endsWith('/connectors') && r.request().method() === 'POST',
+    { timeout: 10_000 }).catch(() => null),
+  page.locator('[data-form="connector-establish"] button').click(),
+]).then(([r]) => r)
+await page.waitForSelector('.ic-row.ic-connector', { timeout: 5000 }).catch(() => {})
+
+// THE SERVER'S OWN ANSWER, asked from outside the page — the same channel every other
+// claim in this file is settled on.
+const registry = await outOfPage('/connectors')
+const registered = registry.body?.connectors ?? []
+const row = registered.length === 1 ? registered[0] : undefined
+if (establishResponse !== null && establishResponse.status() === 200
+    && row !== undefined && row.label === 'work' && row.platform === 'facebook'
+    && row.state === 'ready' && typeof row.id === 'string' && row.id.length > 0) {
+  ok('connectors/the-server-registered-the-login',
+    'the server\'s own route registered the login the operator just made',
+    `${row.platform}/${row.label} is ${row.state}, id ${row.id}`)
+} else {
+  bad('connectors/the-server-registered-the-login',
+    'the server\'s own route registered the login the operator just made',
+    `establish answered ${establishResponse === null ? 'nothing' : establishResponse.status()}, `
+    + `the registry holds ${JSON.stringify(registered).slice(0, 160)}`)
+}
+
+// THE PAGE SHOWS THE ROW THE SERVER NAMES — the same ID, not a row of the same shape. A
+// page that drew its own row would pass a label check and fail this one. The read is
+// BOUNDED: `getAttribute` waits for the element, and Playwright's default is thirty
+// seconds — a read of a row that is not there would spend them silently.
+const shownId = await page.locator('.ic-row.ic-connector').first()
+  .getAttribute('data-connector', { timeout: 3000 }).catch(() => null)
+if (row !== undefined && shownId !== null && shownId === row.id) {
+  ok('connectors/the-page-shows-the-servers-own-row',
+    'the page shows the row the server named, by the id the server minted', shownId)
+} else {
+  bad('connectors/the-page-shows-the-servers-own-row',
+    'the page shows the row the server named, by the id the server minted',
+    `page shows ${JSON.stringify(shownId)}, server named ${JSON.stringify(row?.id)}`)
+}
+
+// THE SECRET IS STORED MACHINE-LOCAL AND IN NO ANSWER AT ALL. `_shared/server_connectors.py`
+// keeps it in the server's runtime directory and drops it from every row that leaves over
+// HTTP — the stub could never show either half of this, because the stub never stored one.
+const registryFile = join(SERVER_REPO, '.iahp-runtime', 'connectors.json')
+const stored = existsSync(registryFile) ? readFileSync(registryFile, 'utf8') : ''
+const answered = JSON.stringify(registry.body)
+const onPage = await page.locator('body').innerText().catch(() => '')
+if (stored.includes(CONNECTOR_SECRET) && !answered.includes(CONNECTOR_SECRET) && !onPage.includes(CONNECTOR_SECRET)) {
+  ok('connectors/the-secret-is-stored-and-never-answered',
+    'the secret is in the machine-local registry and in no answer and on no page')
+} else {
+  bad('connectors/the-secret-is-stored-and-never-answered',
+    'the secret is in the machine-local registry and in no answer and on no page',
+    `stored ${stored.includes(CONNECTOR_SECRET)}, answered ${answered.includes(CONNECTOR_SECRET)}, `
+    + `on the page ${onPage.includes(CONNECTOR_SECRET)}`)
+}
+await page.screenshot({ path: join(OUT, 'picker-connectors.png'), fullPage: true })
 
 // --- the page's own error channel ----------------------------------------------
 await ctx.close()
