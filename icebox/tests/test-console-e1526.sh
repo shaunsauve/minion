@@ -47,15 +47,22 @@ FAIL=0
 
 mkdir -p "$OUT"
 
-# THE KILL IS ONE FUNCTION, and it kills by PATTERN and nothing else. The suite's own
-# sessions are named `e1526-<token>-*` and it kills exactly those; the operator's sessions
-# are named something else and it never touches them. That is the whole claim, and it is
-# worth a function because the claim is checked against what the function removed.
+# THE KILL IS ONE FUNCTION, and it kills through the guard and nothing else. The suite's
+# own sessions are named `e1526-<token>-*` and it kills exactly those; the operator's
+# sessions are named something else and it never touches them. That is the whole claim, and
+# it is worth a function because the claim is checked against what the function removed.
+#
+# THE CLAIM IS NOW ABOUT THIS SUITE, NOT ABOUT THE WORLD. It used to be "the operator's own
+# tmux sessions are untouched", measured by comparing the whole machine's table across the
+# kill — a fact another agent's session moves, and one no suite has any standing to assert.
+# What is checkable, and what this suite actually promises, is that it left none of ITS OWN
+# sessions behind, killed nothing that was not its own, and holds no kill that escaped the
+# guard.
+. "$HERE/tmux-guard.sh"
+tmux_guard_init "$SESSIONPAT" "^e1526-"
 kill_own_sessions() {
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
+  tmux_guard_sweep
+  tmux_guard_reap_stale
 }
 
 cleanup() {
@@ -264,35 +271,28 @@ else bad "cancelling the confirm left the session running" "$UP_SESSION is gone"
 # second failed for the same reason: another agent's session ending is not this suite
 # having destroyed something.
 #
-# WHAT THIS SUITE MUST ACTUALLY GUARANTEE is narrower and checkable: THE KILL REMOVED
-# NOTHING OUTSIDE THIS SUITE'S OWN NAMESPACE. So the kill is done HERE, in the body,
-# where what it removed can be looked at, and the window between the two snapshots is the
-# few milliseconds the kill itself takes rather than the whole run. The trap still kills
-# them for the case where this suite dies early, and the function is idempotent.
-#
-# TWO ASSERTIONS, both of which can fail:
+# WHAT THIS SUITE MUST ACTUALLY GUARANTEE is narrower, checkable, and entirely about its
+# own actions:
 #   - every session this suite created is gone afterwards (it leaves nothing behind)
-#   - and every session OUTSIDE its namespace that existed a moment before the kill is
-#     still there afterwards (it took nothing of anybody else's)
-ALL_BEFORE="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
+#   - every session it killed was one of its own (it took nothing of anybody else's)
+#   - it holds no kill that escaped the guard (the one way it could reach a stranger's)
+# The trap still kills them for the case where this suite dies early, and the function is
+# idempotent.
 kill_own_sessions
-ALL_AFTER="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
-OWN_LEFT="$(printf '%s\n' "$ALL_AFTER" | grep -E "$SESSIONPAT" || true)"
-if [[ -z "$OWN_LEFT" ]]; then
+if [[ -z "$(tmux_guard_leftovers)" ]]; then
   ok "this suite left none of its own tmux sessions behind"
 else
-  bad "this suite left none of its own tmux sessions behind" "still running: $(printf '%s' "$OWN_LEFT" | tr '\n' ' ')"
+  bad "this suite left none of its own tmux sessions behind" "still running: $(tmux_guard_leftovers | tr '\n' ' ')"
 fi
-FOREIGN_GONE=""
-while IFS= read -r n; do
-  [[ -n "$n" ]] || continue
-  grep -qE "$SESSIONPAT" <<<"$n" && continue
-  grep -qxF -- "$n" <<<"$ALL_AFTER" || FOREIGN_GONE="$FOREIGN_GONE $n"
-done <<<"$ALL_BEFORE"
-if [[ -z "$FOREIGN_GONE" ]]; then
-  ok "and the operator's own tmux sessions are untouched — the kill took nothing of anybody else's"
+if [[ -z "$(tmux_guard_refusals)" ]]; then
+  ok "and every tmux session this suite killed was its own"
 else
-  bad "the operator's own tmux sessions are untouched" "gone during the kill:$FOREIGN_GONE"
+  bad "every tmux session this suite killed was its own" "refused as foreign: $(tmux_guard_refusals | tr '\n' ' ')"
+fi
+if [[ -z "$(tmux_guard_audit_source)" ]]; then
+  ok "and it holds no kill that escaped the guard"
+else
+  bad "it holds no kill that escaped the guard" "$(tmux_guard_audit_source)"
 fi
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
