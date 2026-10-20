@@ -165,6 +165,110 @@ else
   bad "the mutation altered the launcher"
 fi
 
+# --- 4b. stop() REFUSES TO KILL A PID IT CANNOT CONFIRM IS OUR SERVER ON THIS PORT.
+#      This is the gesture criterion A173 asks for. It was the ONE criterion in the
+#      addendum with NO instrument: the guard is real, and nothing drove it.
+#
+#      A pidfile is a NUMBER ON DISK. A stale one, or one whose process has since been
+#      recycled, is a pid belonging to something else entirely -- and `stop` used to
+#      kill whatever it named. Two refusals must hold, and both are exercised here:
+#
+#        (a) the port answers /health as a DIFFERENT pid  -> refuse; do not kill it.
+#        (b) the port does not answer /health at all      -> refuse; do not kill it.
+#
+#      The foreign process is a real, live, harmless one this suite starts and then
+#      checks still lives. A guard that "refuses" by killing nothing because the
+#      process already died would pass every assertion here, so the survival check is
+#      the assertion, and the red-proof proves it.
+echo
+echo "  -- the stop() refusal gesture --"
+REF_PORT="$(harness_port 4242 2>/dev/null)" || REF_PORT=""
+if [ -z "$REF_PORT" ]; then
+  bad "no harness port for the stop() refusal gesture"
+else
+  RUNTIME_DIR="/Users/user/src/iahp/.git/iahp-server"
+  # A foreign, live, harmless process standing in for a recycled pid.
+  sleep 300 & FOREIGN=$!
+  mkdir -p "$RUNTIME_DIR/lock.$REF_PORT"
+  echo "$FOREIGN" > "$RUNTIME_DIR/lock.$REF_PORT/pid"
+
+  out_ref="$(IAHP_SERVER_PORT="$REF_PORT" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" stop 2>&1)"
+  rc_ref=$?
+  if [ "$rc_ref" -eq 2 ]; then
+    ok "stop() REFUSES to kill a pid it cannot confirm (exit 2)"
+  else
+    bad "stop() did not refuse an unconfirmed pid (exit $rc_ref)"
+  fi
+  case "$out_ref" in
+    *"does not answer"*|*"answers as pid"*|*"Refusing"*) ok "the refusal says why, so it is actionable" ;;
+    *) bad "the refusal did not say what it would not do" ;; esac
+  if kill -0 "$FOREIGN" 2>/dev/null; then
+    ok "the foreign process is STILL ALIVE -- the refusal killed nothing"
+  else
+    bad "the foreign process was KILLED -- the refusal is a message, not a behaviour"
+  fi
+  kill "$FOREIGN" 2>/dev/null; wait "$FOREIGN" 2>/dev/null
+
+  # (b) the same, with a port that answers as a DIFFERENT pid: our own server on the
+  #     port, but a pidfile naming somebody else.
+  OTHER_PORT="$(harness_port 4243 2>/dev/null)" || OTHER_PORT=""
+  if [ -n "$OTHER_PORT" ]; then
+    IAHP_SERVER_PORT="$OTHER_PORT" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" start >/dev/null 2>&1
+    sleep 1
+    sleep 300 & FOREIGN2=$!
+    mkdir -p "$RUNTIME_DIR/lock.$OTHER_PORT"
+    echo "$FOREIGN2" > "$RUNTIME_DIR/lock.$OTHER_PORT/pid"
+    out_ref2="$(IAHP_SERVER_PORT="$OTHER_PORT" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" stop 2>&1)"
+    rc_ref2=$?
+    if [ "$rc_ref2" -eq 2 ]; then
+      ok "stop() REFUSES when the port answers as a different pid (exit 2)"
+    else
+      bad "stop() did not refuse when the port answered as another pid (exit $rc_ref2)"
+    fi
+    if kill -0 "$FOREIGN2" 2>/dev/null; then
+      ok "the foreign process on a port that DOES answer is still alive"
+    else
+      bad "stop() killed the foreign process on a port that answers"
+    fi
+    kill "$FOREIGN2" 2>/dev/null; wait "$FOREIGN2" 2>/dev/null
+    IAHP_SERVER_PORT="$OTHER_PORT" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" stop >/dev/null 2>&1
+  else
+    bad "no second harness port for the answering-port refusal"
+  fi
+fi
+
+# --- 4c. THE MUTATION for the stop() refusal. Disable the identity comparison, and the
+#      refusal must go RED -- otherwise the assertions above are decoration.
+BAK2="$(mktemp)"; cp "$LAUNCHER" "$BAK2"
+trap 'cp "$BAK2" "$LAUNCHER"; rm -f "$BAK2"' EXIT INT TERM
+if python3 "$HERE/mutate-stop-guard.py" "$LAUNCHER" 2>/dev/null; then
+  MUT_P="$(harness_port 5152 2>/dev/null)" || MUT_P=""
+  if [ -n "$MUT_P" ]; then
+    sleep 300 & MUT_FOREIGN=$!
+    mkdir -p "/Users/user/src/iahp/.git/iahp-server/lock.$MUT_P"
+    echo "$MUT_FOREIGN" > "/Users/user/src/iahp/.git/iahp-server/lock.$MUT_P/pid"
+    IAHP_SERVER_PORT="$MUT_P" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" stop >/dev/null 2>&1
+    mutrc=$?
+    if [ "$mutrc" -ne 2 ]; then
+      ok "removing the refusal makes it go RED (exit $mutrc) -- the guard is load-bearing"
+    else
+      bad "the refusal still held with the guard removed -- it is not what does it"
+    fi
+    if kill -0 "$MUT_FOREIGN" 2>/dev/null; then
+      bad "the foreign process SURVIVED the mutation -- the mutation did not take"
+    else
+      ok "the mutation killed the foreign process, exactly as the un-guarded code did"
+    fi
+    kill "$MUT_FOREIGN" 2>/dev/null; wait "$MUT_FOREIGN" 2>/dev/null
+    rm -rf "/Users/user/src/iahp/.git/iahp-server/lock.$MUT_P"
+  else
+    bad "no harness port for the refusal mutation"
+  fi
+else
+  bad "the mutation did not apply -- the red-proof would be a lie"
+fi
+cp "$BAK2" "$LAUNCHER"
+
 # --- 5. the operator's own 4247 was never bound by this suite --------------------------
 if lsof -nP -iTCP:"$RESERVED_PORT" -sTCP:LISTEN -t >/dev/null 2>&1; then
   owner="$(lsof -nP -iTCP:"$RESERVED_PORT" -sTCP:LISTEN -t 2>/dev/null | head -1)"
