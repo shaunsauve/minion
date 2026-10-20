@@ -338,7 +338,43 @@ if [[ "$ready" != "yes" ]]; then
 fi
 
 tty="$(tmux display-message -p -t "$CLAUDE_SESS" '#{pane_tty}' 2>/dev/null || true)"
-fg_comms="$(ps -t "${tty#/dev/}" -o stat=,comm= 2>/dev/null | awk '/\+/{print $2}' | xargs)"
+# WAIT FOR `claude` TO BECOME FOREGROUND BEFORE ASKING WHO IS.
+#
+# The composer appearing and `claude` becoming the foreground process group are
+# two different events, and the check below happened straight after the first
+# one. Under load — another agent's suite on the same box, a busy machine — the
+# second had not happened yet, so the foreground group was empty and the suite
+# reported a FAILURE for a condition it had simply not waited for. It passed
+# alone and failed in a full run, which is the definition of a race.
+#
+# The wait is BOUNDED, and it waits for `claude` to APPEAR in the foreground
+# group -- not to be alone in it. The exact-match check below is unchanged and
+# still declines to certify when a second foreground member makes a turn
+# boundary unobservable; that decline is correct and is not what this wait
+# touches. What this wait touches is the difference between "claude is not
+# foreground yet" (wait) and "claude is foreground alongside something else"
+# (decline, as before).
+fg_comms=""
+fg_settled="no"
+for _attempt in $(seq 1 40); do
+  # A ZOMBIE IS NOT A FOREGROUND MEMBER. `stat` carries Z for a process that has
+  # exited and is waiting to be reaped, and a foreground zombie is "Z+" -- so the
+  # plain /\+/ match swept them in. A zombie has no process running: it cannot
+  # receive input, it cannot be the thing whose turn boundary matters, and it is
+  # the SUITE'S OWN leftovers from earlier runs. Counting them made the group
+  # 'claude <defunct> <defunct> ...' and the exact-match check below declined to
+  # certify a boundary that was perfectly observable.
+  fg_comms="$(ps -t "${tty#/dev/}" -o stat=,comm= 2>/dev/null | awk '/\+/ && $1 !~ /Z/ {print $2}' | xargs)"
+  case " $fg_comms " in
+    *" claude "*|" claude") fg_settled="yes"; break ;;
+  esac
+  tmux has-session -t "$CLAUDE_SESS" 2>/dev/null || break
+  sleep 0.25
+done
+if [[ "$fg_settled" != "yes" ]]; then
+  FAILED=$((FAILED+1))
+  repl_fail "claude never reached the foreground process group of its own pane (foreground='${fg_comms}'), so a turn boundary cannot be told"
+fi
 if [[ "$fg_comms" != "claude" ]]; then
   FAILED=$((FAILED+1))
   repl_fail "claude is up but the foreground process group is '$fg_comms', so a turn boundary cannot be told"
