@@ -229,6 +229,43 @@ assert "the refusals created no schedule" "1" \
   "$(api "$BASE/schedule/$PROJECT_Q" | "$PY" -c "import json,sys; print(len(json.load(sys.stdin)['schedules']))")"
 
 # =============================================================================
+# POST /schedule/<repo>/<id> — UPDATE. The sixth schedule route, and the one neither of
+# the two tables in the coverage request named; it is the only route of this module with
+# no other way in, so it is covered here rather than left as the one hole.
+#
+# AN UPDATE KEEPS THE ID (it is the same schedule, edited) and CARRIES `last_result`
+# ACROSS rather than resetting it: "editing a schedule's prompt must not make it
+# re-fire the minute it already fired."
+# =============================================================================
+update_missing="$(api -X POST "$BASE/schedule/$PROJECT_Q/no-such-schedule-id" \
+  -d '{"tmux": "x", "time": "0 0 1 1 *", "payload": {"kind": "prompt", "text": "t"}}')"
+assert "POST /schedule/<repo>/<unknown id>: 404, not a 500" "not_found" \
+  "$(echo "$update_missing" | jget '["error"]')"
+
+update1="$(api -X POST "$BASE/schedule/$PROJECT_Q/$SID1" \
+  -d '{"tmux": "sched-route-test-renamed", "time": "0 0 2 1 *", "payload": {"kind": "prompt", "text": "do the other thing"}, "agent": "claude"}')"
+assert "POST /schedule/<repo>/<id>: the id is UNCHANGED (an update is not a create)" "$SID1" \
+  "$(echo "$update1" | jget '["id"]')"
+assert "POST /schedule/<repo>/<id>: the new tmux name comes back" "sched-route-test-renamed" \
+  "$(echo "$update1" | jget '["tmux"]')"
+assert "POST /schedule/<repo>/<id>: the new time comes back" "0 0 2 1 *" "$(echo "$update1" | jget '["time"]')"
+assert "POST /schedule/<repo>/<id>: the new payload comes back" "do the other thing" \
+  "$(echo "$update1" | jget '["payload"]["text"]')"
+assert "POST /schedule/<repo>/<id>: last_result is carried across, not reset" "never" \
+  "$(echo "$update1" | jget '["last_result"]')"
+assert "POST /schedule/<repo>/<id>: the stored definition holds the new tmux name" "True" \
+  "$(grep -q "sched-route-test-renamed" "$SCHEDULE_FILE" 2>/dev/null && echo True || echo False)"
+assert "POST /schedule/<repo>/<id>: it is still ONE schedule, not two" "1" \
+  "$(api "$BASE/schedule/$PROJECT_Q" | "$PY" -c "import json,sys; print(len(json.load(sys.stdin)['schedules']))")"
+
+update_bad_cron="$(api -X POST "$BASE/schedule/$PROJECT_Q/$SID1" \
+  -d '{"tmux": "x", "time": "not-a-cron", "payload": {"kind": "prompt", "text": "t"}}')"
+assert "POST /schedule/<repo>/<id> with an unparseable time: 400, not a 500" "bad_request" \
+  "$(echo "$update_bad_cron" | jget '["error"]')"
+assert "POST /schedule/<repo>/<id> with an unparseable time: the schedule did NOT change" \
+  "sched-route-test-renamed" "$(api "$BASE/schedule/$PROJECT_Q" | jget '["schedules"][0]["tmux"]')"
+
+# =============================================================================
 # FIRE — the route no test file referenced.
 # =============================================================================
 # A schedule that does not exist: 404 with a named code.
