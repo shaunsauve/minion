@@ -75,7 +75,13 @@ await page.screenshot({ path: join(out, '10-session-selected.png') })
 const prompt = `E1526-UP-${token}`
 await page.locator('.ic-detail [data-form="inject"] input[name="text"]').fill(prompt)
 await page.locator('.ic-detail [data-form="inject"] button').click()
-await page.waitForTimeout(2500)
+// THE INJECT'S OWN ANSWER, NOT A FIXED SLEEP. The ledger block and the status line are
+// both written by the inject's response handler, so a fixed wait reads whichever of them
+// has not arrived yet — and on a loaded machine that is the ledger. Measured 2026-10-20:
+// the prompt had reached the tmux session and the check still read "ledger was: None",
+// because the block had not been written yet. A check that fails on a machine that is
+// busy rather than on a product that is broken is a check that teaches the wrong thing.
+await page.waitForSelector('.ic-ledger', { timeout: 30000 }).catch(() => {})
 record.upPrompt = prompt
 record.upLedger = await ledger()
 record.upStatus = await page.locator('.ic-status').innerText()

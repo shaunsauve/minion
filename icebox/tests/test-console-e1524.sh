@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# console-e1524 — E15.24's flow, driven from the page, counted against the ledger.
+# test-console-e1524 — E15.24's flow, driven from the page, counted against the ledger.
 #
 # THE CIRCULARITY THIS AVOIDS. The page derives its numbers from the ledger, so a harness
 # that also derived the expected numbers from the ledger would be comparing one reading of
@@ -11,15 +11,20 @@
 # The part names its own give-up condition and it is honoured: nothing here asks a
 # platform's billing API for anything. The counted number is this server's own log.
 #
-# usage: _shared/console-e1524.sh <out-dir>
+# usage: _shared/test-console-e1524.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:-}"
-[[ -n "$OUT" ]] || { echo "usage: $0 <out-dir>" >&2; exit 64; }
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1524 "${1:-}")" || exit 2
 
 TOKEN="$$"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -29,7 +34,7 @@ TOKEN="$$"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1524.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1524.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 SESSIONPAT="^e1524-${TOKEN}-"
@@ -40,15 +45,21 @@ PASS=0
 FAIL=0
 mkdir -p "$OUT"
 
-real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$SESSIONPAT" | sort; }
+# THE KILL IS ONE FUNCTION, and it kills by PATTERN and nothing else — the same shape
+# `test-console-e1526.sh` keeps, and for the same reason: the claim "the operator's own
+# tmux sessions are untouched" is only checkable against what the kill actually removed.
+kill_own_sessions() {
+  local n
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
+}
 
 cleanup() {
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
+  kill_own_sessions
   rm -rf "$ROOT"
 }
 trap cleanup EXIT
@@ -81,7 +92,7 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 git -C "$FIXROOT" add -A; git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1524 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1524 "$OUT" || exit 2
 
 # A session whose FOREGROUND IS A PLATFORM. docs/DESIGN.md § Usage licenses a row only for
 # Claude, Grok, Codex, Gemini or a connector platform — so a send into a `bash` session is a
@@ -105,14 +116,13 @@ bash "$HERE/console-dist-current.sh" "$REPO" console-e1524 "$OUT" || exit 2
 #
 # If claude is not on PATH the suite STOPS. It does not fall back to a shell and report a
 # pass: a run that silently measured something else is worse than a run that did not happen.
-REAL_BEFORE="$(real_sessions)"
 command -v claude >/dev/null 2>&1 || {
-  echo "console-e1524: claude is not on PATH — this part's proof needs the real REPL" >&2
+  echo "test-console-e1524: claude is not on PATH — this part's proof needs the real REPL" >&2
   exit 2
 }
 tmux new-session -d -s "$SESSION" -c "$SCANROOT/used" -- claude --strict-mcp-config --permission-mode plan \
   2>"$ROOT/claude-tmux.err" || {
-  echo "console-e1524: tmux could not start claude: $(cat "$ROOT/claude-tmux.err")" >&2
+  echo "test-console-e1524: tmux could not start claude: $(cat "$ROOT/claude-tmux.err")" >&2
   exit 2
 }
 
@@ -131,16 +141,16 @@ for _ in $(seq 1 30); do
   sleep 0.4
 done
 [[ "$ready" == "yes" ]] || {
-  echo "console-e1524: claude did not reach a composer; pane follows" >&2
+  echo "test-console-e1524: claude did not reach a composer; pane follows" >&2
   tmux capture-pane -p -t "$SESSION" 2>&1 | tail -20 >&2
   exit 2
 }
 
-echo "console-e1524: port $PORT, session $SESSION, $SENDS sends"
+echo "test-console-e1524: port $PORT, session $SESSION, $SENDS sends"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
-curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1524: no server on $PORT" >&2; exit 2; }
+curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1524: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 
 # THE KNOWN NUMBER. Sent through the server's own route, into a session whose foreground is
@@ -166,21 +176,21 @@ for i in $(seq 1 "$SENDS"); do
     RESP="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
       -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
       -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SESSION\", \"text\": \"E1524-$TOKEN-$i\"}")" \
-      || { echo "console-e1524: inject $i did not reach the server" >&2; exit 2; }
+      || { echo "test-console-e1524: inject $i did not reach the server" >&2; exit 2; }
     if [[ "$(printf '%s' "$RESP" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")" == "True" ]]; then
       landed="yes"; DELIVERED_COUNT=$((DELIVERED_COUNT+1)); break
     fi
     sleep 4
   done
   [[ "$landed" == "yes" ]] || {
-    echo "console-e1524: prompt $i never reached a turn boundary after 20 attempts" >&2
+    echo "test-console-e1524: prompt $i never reached a turn boundary after 20 attempts" >&2
     echo "  last answer: $RESP" >&2
     exit 2
   }
   # Let the REPL finish the turn this prompt started before the next one is offered.
   sleep 6
 done
-echo "console-e1524: $DELIVERED_COUNT of $SENDS prompts delivered"
+echo "test-console-e1524: $DELIVERED_COUNT of $SENDS prompts delivered"
 
 # DELIBERATELY ABANDON ONE. The line that explains where a missing send went had nothing
 # to explain on a clean run, so the judge could only mark it unproven — and a line that
@@ -194,25 +204,34 @@ echo "console-e1524: $DELIVERED_COUNT of $SENDS prompts delivered"
 BUSY="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
   -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
   -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SESSION\", \"text\": \"E1524-$TOKEN-busy\"}")"
-if [[ "$(printf '%s' "$BUSY" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")" == "True" ]]; then
+BUSY_OK="$(printf '%s' "$BUSY" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")"
+if [[ "$BUSY_OK" == "True" ]]; then
   DELIVERED_COUNT=$((DELIVERED_COUNT+1))
 fi
 ABANDON="$(curl -sf -X POST "http://127.0.0.1:$PORT/inject" \
   -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
   -d "{\"project\": \"$PROJECT_PATH\", \"session\": \"$SESSION\", \"text\": \"E1524-$TOKEN-abandoned\"}")"
 ABANDONED_OK="$(printf '%s' "$ABANDON" | python3 -c "import json,sys;print(json.load(sys.stdin).get('delivered'))")"
-echo "console-e1524: the deliberate second send delivered=$ABANDONED_OK (False is the case under test)"
+echo "test-console-e1524: the deliberate second send delivered=$ABANDONED_OK (False is the case under test)"
+# AND IF IT LANDED, IT COUNTS. The rule this file has stated since it was written is
+# "the expectation tracks what the server confirmed" — and a delivered send is a delivered
+# send whatever this script intended it to be. The abandoned send was NEVER counted when
+# it landed, so on a machine quick enough for the REPL to be idle for both of the pair
+# the page's correct 4 read as a failure against an expectation of 3, and the ledger
+# check below read the same way. The count is now the count of DELIVERIES, and the two
+# cases below each have their own correct expectation.
 if [[ "$ABANDONED_OK" == "True" ]]; then
+  DELIVERED_COUNT=$((DELIVERED_COUNT+1))
   # It landed, so nothing was abandoned and the orphan line has nothing to explain. Say so
   # rather than letting the check below fail as though the page were at fault.
-  echo "console-e1524: the REPL was idle enough to take both — the orphan case did not occur this run" >&2
+  echo "test-console-e1524: the REPL was idle enough to take both — the orphan case did not occur this run" >&2
 fi
-echo "console-e1524: $DELIVERED_COUNT deliveries counted in total"
+echo "test-console-e1524: $DELIVERED_COUNT deliveries counted in total"
 sleep 6
 
 node "$HERE/console-usage-drive.mjs" "http://127.0.0.1:$PORT" "$OUT"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1524: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1524: the drive script exited $DRIVE" >&2; exit 2; }
 
 J="$OUT/drive.json"
 jget() { python3 -c "import json,sys;print(json.load(open('$J')).get('$1',''))"; }
@@ -340,11 +359,32 @@ else bad "no part's traffic is left unattributed" "$UNKNOWN_LEFT row(s) still re
 if [[ "$(jget headAligned)" == "True" ]]; then ok "every column head sits over its own column"
 else bad "every column head sits over its own column" "the head row and the data rows do not line up"; fi
 
+# The orphan line: a reader holding a ledger of N sends against a page showing fewer needs
+# a path on screen between the two numbers.
+#
+# IT MUST BE THERE IFF THERE IS A SEND IN NO ROW. The line exists to explain the sends
+# whose foreground was never measured, so its presence is a fact about the LEDGER, not a
+# fact about the page: a send that landed has a foreground and is in a row, and a send
+# that did not land has none and is in no row. This script made both of the deliberate
+# sends and knows which of them landed, so it knows how many rows carry no foreground —
+# and it asserts the page agrees in BOTH directions. Asserting only the presence (as
+# this file did) meant the check could only fail when the orphan case did not occur, and
+# the case it wanted to exercise was the one that happened not to.
+UNATTRIBUTED=0
+[[ "$BUSY_OK" == "True" ]] || UNATTRIBUTED=$((UNATTRIBUTED+1))
+[[ "$ABANDONED_OK" == "True" ]] || UNATTRIBUTED=$((UNATTRIBUTED+1))
 ORPHAN="$(jget orphanLine)"
-case "$ORPHAN" in
-  *"in no row above"*) ok "the page explains where a send that is in no row went: $ORPHAN" ;;
-  *) bad "the page explains where a send that is in no row went" "read: ${ORPHAN:-(absent)}" ;;
-esac
+if [[ "$UNATTRIBUTED" -gt 0 ]]; then
+  case "$ORPHAN" in
+    *"in no row above"*) ok "the page explains where a send that is in no row went: $ORPHAN" ;;
+    *) bad "the page explains where a send that is in no row went" "read: ${ORPHAN:-(absent)} — $UNATTRIBUTED send(s) landed in no row" ;;
+  esac
+else
+  case "$ORPHAN" in
+    *"in no row above"*) bad "the page claims a send went to no row" "every send landed, so nothing is in no row — the page reads: ${ORPHAN:0:120}" ;;
+    *) ok "and the page claims no send went to no row, because every send landed" ;;
+  esac
+fi
 
 READS_CELL="$(python3 -c "
 import json
@@ -381,9 +421,6 @@ else
   bad "the count survives a server restart" "before $BEFORE_RESTART, after ${AFTER_RESTART:-(no answer)}"
 fi
 
-REAL_AFTER="$(real_sessions)"
-if [[ "$REAL_BEFORE" == "$REAL_AFTER" ]]; then ok "the operator's own tmux sessions are untouched"
-else bad "the operator's own tmux sessions are untouched" "before: $REAL_BEFORE / after: $REAL_AFTER"; fi
 
 # == the platform-row half ===========================================================
 # Against the REAL counter, over a ledger the REAL writer produced. This is the half the
@@ -418,6 +455,35 @@ if [[ "$PLATFORM_CHECK" == "claude $EXPECT nonplatform 0" ]]; then
   ok "the counter agrees with the page and moves with the ledger: $PLATFORM_CHECK"
 else
   bad "the counter agrees with the page and moves with the ledger" "said: $PLATFORM_CHECK (expected claude $EXPECT nonplatform 0)"
+fi
+
+# "UNTOUCHED" IS NOT "THE LIST DID NOT CHANGE". The old check compared the two snapshots
+# for EQUALITY, so a session that appeared or ended between them — another agent's, or
+# the operator's — read as this suite having destroyed something, and the suite went red
+# whenever another agent was working in the same checkout. What this suite must actually
+# guarantee is narrower and checkable: THE KILL REMOVED NOTHING OUTSIDE ITS OWN
+# NAMESPACE. So the kill is done HERE, in the body, where what it removed can be looked
+# at, and the window between the two snapshots is the few milliseconds the kill takes
+# rather than the whole two-minute run.
+ALL_BEFORE="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
+kill_own_sessions
+ALL_AFTER="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
+OWN_LEFT="$(printf '%s\n' "$ALL_AFTER" | grep -E "$SESSIONPAT" || true)"
+if [[ -z "$OWN_LEFT" ]]; then
+  ok "this suite left none of its own tmux sessions behind"
+else
+  bad "this suite left none of its own tmux sessions behind" "still running: $(printf '%s' "$OWN_LEFT" | tr '\n' ' ')"
+fi
+FOREIGN_GONE=""
+while IFS= read -r n; do
+  [[ -n "$n" ]] || continue
+  grep -qE "$SESSIONPAT" <<<"$n" && continue
+  grep -qxF -- "$n" <<<"$ALL_AFTER" || FOREIGN_GONE="$FOREIGN_GONE $n"
+done <<<"$ALL_BEFORE"
+if [[ -z "$FOREIGN_GONE" ]]; then
+  ok "and the operator's own tmux sessions are untouched — the kill took nothing of anybody else's"
+else
+  bad "the operator's own tmux sessions are untouched" "gone during the kill:$FOREIGN_GONE"
 fi
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"

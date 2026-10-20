@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# console-e1802 — E18.1's Setup flow: the state five domains fall back to, and Setup itself.
+# test-console-e1802 — E18.1's Setup flow: the state five domains fall back to, and Setup itself.
 #
-#   console-e1802.sh <out-dir>
+#   test-console-e1802.sh <out-dir>
 #
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run · 3 rung absent
 #
@@ -14,7 +14,13 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-e1802.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1802 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -24,7 +30,7 @@ PY="${PYTHON_UNDER_TEST:-python3}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1802.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1802.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 PASS=0; FAIL=0; STARTED=0
 
@@ -60,14 +66,14 @@ echo seed > "$SCANROOT/added-from-the-page/f"
 git -C "$SCANROOT/added-from-the-page" add -A
 git -C "$SCANROOT/added-from-the-page" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1802 "$OUT" || exit 2
-echo "console-e1802: port $PORT"
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1802 "$OUT" || exit 2
+echo "test-console-e1802: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
 curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" >/dev/null \
-  || { echo "console-e1802: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-e1802: no server on $PORT" >&2; exit 2; }
 
 # THE PRECONDITION IS ASSERTED, NOT ASSUMED. If the server reports any scan root, managed entry
 # or project, `needsSetup()` is false and every check below would be judging the ordinary path
@@ -80,8 +86,8 @@ NROOTS="$("$PY" -c "import json,sys;d=json.loads(sys.argv[1] or '{}');c=d.get('c
 PID_BEFORE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
 node "$HERE/console-setup-drive.mjs" "$BASE" "$OUT" "$SCANROOT"
 rc=$?
-[[ "$rc" -eq 3 ]] && { echo "console-e1802: the capture rung is unavailable, not failed" >&2; exit 3; }
-[[ "$rc" -ne 0 ]] && echo "console-e1802: the driver reported $rc — see console-messages.txt" >&2
+[[ "$rc" -eq 3 ]] && { echo "test-console-e1802: the capture rung is unavailable — THE GATE DID NOT RUN, which is a failure here" >&2; exit 2; }
+[[ "$rc" -ne 0 ]] && echo "test-console-e1802: the driver reported $rc — see console-messages.txt" >&2
 PID_AFTER="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
 
 jq_() { "$PY" -c "import json;d=json.load(open('$OUT/drive.json'));print($1)"; }

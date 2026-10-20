@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# console-e1801 — E18.1's Worktrees flow: the deleting surface, in all three states it has.
+# test-console-e1801 — E18.1's Worktrees flow: the deleting surface, in all three states it has.
 #
-#   console-e1801.sh <out-dir>     builds three throwaway projects, drives the page, asserts
+#   test-console-e1801.sh <out-dir>     builds three throwaway projects, drives the page, asserts
 #
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run · 3 rung absent
 #
@@ -25,7 +25,13 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-e1801.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1801 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -35,7 +41,7 @@ PY="${PYTHON_UNDER_TEST:-python3}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1801.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1801.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 PASS=0; FAIL=0; STARTED=0
@@ -90,15 +96,15 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1801 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1801 "$OUT" || exit 2
 
-echo "console-e1801: port $PORT"
+echo "test-console-e1801: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
 curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" >/dev/null \
-  || { echo "console-e1801: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-e1801: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST -H 'X-Iahp-Source: harness' "$BASE/rescan" >/dev/null
 
 # EVIDENCE INTEGRITY, measured rather than assumed. Every frame must come from ONE server
@@ -110,8 +116,8 @@ PID_BEFORE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" \
 node "$HERE/console-worktrees-drive.mjs" "$BASE" "$OUT" \
   reapable-project quarantine-project nothing-project
 rc=$?
-[[ "$rc" -eq 3 ]] && { echo "console-e1801: the capture rung is unavailable, not failed" >&2; exit 3; }
-[[ "$rc" -ne 0 ]] && echo "console-e1801: the driver reported $rc — see console-messages.txt" >&2
+[[ "$rc" -eq 3 ]] && { echo "test-console-e1801: the capture rung is unavailable — THE GATE DID NOT RUN, which is a failure here" >&2; exit 2; }
+[[ "$rc" -ne 0 ]] && echo "test-console-e1801: the driver reported $rc — see console-messages.txt" >&2
 
 PID_AFTER="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" \
   | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"

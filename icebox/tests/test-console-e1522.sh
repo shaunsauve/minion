@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# console-e1522 — E15.22's flow: Laya's three regions, `off` as the starting behavior,
+# test-console-e1522 — E15.22's flow: Laya's three regions, `off` as the starting behavior,
 # saving `propose` on one ticked type changing whether the next decision of that type
 # carries a suggestion, and the locked controls staying locked after the save.
 #
-# usage: _shared/console-e1522.sh <out-dir>
+# usage: _shared/test-console-e1522.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-e1522.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1522 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -20,7 +26,7 @@ PY="${PYTHON_UNDER_TEST:-python3}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1522.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1522.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 TICK_TYPE="session_attention"
 PASS=0; FAIL=0; STARTED=0
@@ -48,13 +54,13 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1522 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1522 "$OUT" || exit 2
 
-echo "console-e1522: port $PORT"
+echo "test-console-e1522: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
-  || { echo "console-e1522: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-e1522: no server on $PORT" >&2; exit 2; }
 
 # This MUST run before the drive script, not after: the drive script's own job is to open
 # the page AND perform the save in one pass, so a check meant to observe the state BEFORE
@@ -69,7 +75,7 @@ PRE_SUGGESTION="$(curl -sf -X POST -H 'X-Iahp-Source: harness' -H 'Content-Type:
 
 node "$HERE/console-laya-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$TICK_TYPE"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1522: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1522: the drive script exited $DRIVE" >&2; exit 2; }
 
 printf '== page vs server ==\n'
 

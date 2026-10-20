@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# console-e1520 — E15.20's flow: two logins for one platform established through the real
+# test-console-e1520 — E15.20's flow: two logins for one platform established through the real
 # form, each resolved by its own id, and the secret never on the page, in an HTTP response,
 # or in the project tree.
 #
-# usage: _shared/console-e1520.sh <out-dir>
+# usage: _shared/test-console-e1520.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-e1520.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1520 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -20,7 +26,7 @@ PY="${PYTHON_UNDER_TEST:-python3}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1520.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1520.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SECRET_A="supersecretA-$$"
 SECRET_B="supersecretB-$$"
@@ -49,17 +55,17 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1520 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1520 "$OUT" || exit 2
 
-echo "console-e1520: port $PORT"
+echo "test-console-e1520: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
-  || { echo "console-e1520: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-e1520: no server on $PORT" >&2; exit 2; }
 
 node "$HERE/console-connectors-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$SECRET_A" "$SECRET_B"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1520: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1520: the drive script exited $DRIVE" >&2; exit 2; }
 
 printf '== page vs server ==\n'
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# console-shell-sequence — E18.2's flow: the whole shell, walked once, judged as a strip.
+# test-console-shell-sequence — E18.2's flow: the whole shell, walked once, judged as a strip.
 #
-#   console-shell-sequence.sh <out-dir>   builds two throwaway projects, walks all eleven
+#   test-console-shell-sequence.sh <out-dir>   builds two throwaway projects, walks all eleven
 #                                         domains in one page, asserts the sequence holds
 #
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run · 3 rung absent
 #
-# NOT NUMBERED LIKE ITS SIBLINGS, deliberately. `console-e1801.sh` and `console-e1802.sh` are
+# NOT NUMBERED LIKE ITS SIBLINGS, deliberately. `test-console-e1801.sh` and `test-console-e1802.sh` are
 # E18.1's two domain harnesses, so the next free number would read as E18.3's. This one is named
 # for its subject because its subject is the shell rather than a part.
 #
@@ -26,7 +26,13 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-shell-sequence.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-shell-sequence "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -104,15 +110,15 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-shell-sequence "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-shell-sequence "$OUT" || exit 2
 
-echo "console-shell-sequence: port $PORT"
+echo "test-console-shell-sequence: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
 curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" >/dev/null \
-  || { echo "console-shell-sequence: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-shell-sequence: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST -H 'X-Iahp-Source: harness' "$BASE/rescan" >/dev/null
 
 health_pid() {
@@ -123,12 +129,12 @@ PID_BEFORE="$(health_pid)"
 
 node "$HERE/console-shell-drive.mjs" "$BASE" "$OUT" "$PROJECT"
 rc=$?
-[[ "$rc" -eq 3 ]] && { echo "console-shell-sequence: the capture rung is unavailable, not failed" >&2; exit 3; }
+[[ "$rc" -eq 3 ]] && { echo "test-console-shell-sequence: the capture rung is unavailable — THE GATE DID NOT RUN, which is a failure here" >&2; exit 2; }
 
 PID_AFTER="$(health_pid)"
 
 J="$OUT/drive.json"
-[[ -s "$J" ]] || { echo "console-shell-sequence: the driver left no drive.json" >&2; exit 2; }
+[[ -s "$J" ]] || { echo "test-console-shell-sequence: the driver left no drive.json" >&2; exit 2; }
 
 # One python per question, each printing one value — the step list is a list of dicts and
 # awk-ing JSON is how a harness starts agreeing with malformed evidence.

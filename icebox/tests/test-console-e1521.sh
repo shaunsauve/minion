@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# console-e1521 — E15.21's flow: the Apocrypha list grouped by project, headings matched
+# test-console-e1521 — E15.21's flow: the Apocrypha list grouped by project, headings matched
 # against the files on disk, and a project with no key saying so.
 #
 # Three projects, deliberately: one with real apocrypha files (headings checked against
@@ -7,14 +7,20 @@
 # all — apocrypha_repo_key() returns None for it, which is a different fact from "empty"
 # and the page must say which.
 #
-# usage: _shared/console-e1521.sh <out-dir>
+# usage: _shared/test-console-e1521.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-e1521.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1521 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -24,7 +30,7 @@ PY="${PYTHON_UNDER_TEST:-python3}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1521.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1521.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 APO="$ROOT/apocrypha"
@@ -80,14 +86,14 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1521 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1521 "$OUT" || exit 2
 
-echo "console-e1521: port $PORT"
+echo "test-console-e1521: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   APOCRYPHA_DIR="$APO" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
-  || { echo "console-e1521: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-e1521: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/rescan" >/dev/null
 
 # Registered while healthy. NOW break its git-ness, so it stays in the registry (a rescan
@@ -99,7 +105,7 @@ rm -rf "$SCANROOT/$NO_KEY/.git"
 # about the fixture is measured, not assumed.
 NOKEY_CHECK="$(curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/apocrypha/$("$PY" -c "import urllib.parse;print(urllib.parse.quote('$NO_KEY_PATH',safe=''))")/files" \
   | "$PY" -c "import json,sys;print(json.load(sys.stdin)['apocrypha_key'])")"
-[[ "$NOKEY_CHECK" == "None" ]] || { echo "console-e1521: fixture error — $NO_KEY resolved a key ($NOKEY_CHECK); this test needs one that does not" >&2; exit 2; }
+[[ "$NOKEY_CHECK" == "None" ]] || { echo "test-console-e1521: fixture error — $NO_KEY resolved a key ($NOKEY_CHECK); this test needs one that does not" >&2; exit 2; }
 
 # Real private files, with real headings, through the server's own write route — not
 # written directly to disk, so the fixture exercises the same path a save would.
@@ -114,7 +120,7 @@ curl -sf -X POST -H 'X-Iahp-Source: harness' -H 'Content-Type: application/json'
 
 node "$HERE/console-apocrypha-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$WITH_FILES" "$NO_FILES" "$NO_KEY"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1521: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1521: the drive script exited $DRIVE" >&2; exit 2; }
 
 printf '== page vs disk ==\n'
 

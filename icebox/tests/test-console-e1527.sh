@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# console-e1527 — E15.27's flow, driven from the page, judged against the FILE.
+# test-console-e1527 — E15.27's flow, driven from the page, judged against the FILE.
 #
 # The division is the same one E15.26 keeps: the browser script drives the UI and records
 # what the UI said; this script reads `docs/TODO.md` before and after and answers the only
@@ -10,15 +10,20 @@
 # and has already scanned once, so "a rescan shows a repo that was just created" is a
 # claim about the rescan rather than about startup.
 #
-# usage: _shared/console-e1527.sh <out-dir>
+# usage: _shared/test-console-e1527.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:-}"
-[[ -n "$OUT" ]] || { echo "usage: $0 <out-dir>" >&2; exit 64; }
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1527 "${1:-}")" || exit 2
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
@@ -27,7 +32,7 @@ OUT="${1:-}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1527.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1527.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 NEWPROJ="latecomer"
@@ -72,13 +77,13 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1527 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1527 "$OUT" || exit 2
 
-echo "console-e1527: port $PORT"
+echo "test-console-e1527: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
-curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1527: no server on $PORT" >&2; exit 2; }
+curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1527: no server on $PORT" >&2; exit 2; }
 # The first scan sees only `early`. This is what makes the rescan below a measurement.
 curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 
@@ -105,14 +110,14 @@ git -C "$SCANROOT/$NEWPROJ" commit -qm "a board"
 # hand-written record: the holder and `since` the board reports come from the store, and a
 # fixture that fakes the store is testing the fake.
 (cd "$SCANROOT/$NEWPROJ" && "$REPO/claim/claim.sh" acquire T-BOARD-FIRST >/dev/null 2>&1) \
-  || echo "console-e1527: claim.sh could not acquire — the held mark will be unexercised" >&2
+  || echo "test-console-e1527: claim.sh could not acquire — the held mark will be unexercised" >&2
 
 TODO_FILE="$SCANROOT/$NEWPROJ/docs/TODO.md"
 BEFORE_ORDER="$(grep -oE 'T-BOARD-[A-Z-]+' "$TODO_FILE" | tr '\n' ' ')"
 
 node "$HERE/console-board-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$NEWPROJ" "$CARD"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1527: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1527: the drive script exited $DRIVE" >&2; exit 2; }
 
 J="$OUT/drive.json"
 jget() { python3 -c "import json,sys;print(json.load(open('$J')).get('$1',''))"; }

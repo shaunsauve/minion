@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# console-fixture — stand up a server with REAL projects in it, capture the console against
+# test-console-fixture — stand up a server with REAL projects in it, capture the console against
 # both states, and take the whole thing down again.
 #
 # WHY THIS EXISTS. Every console capture until now photographed a server with `scanRoots: []`,
@@ -26,18 +26,41 @@
 # repository on this machine twice. The env override exists precisely so this script never
 # creates one.
 #
-# usage: _shared/console-fixture.sh <out-dir-root>
-# exit:  0 both captures clean · 2 a capture reported a page error or something clipped
+# usage: _shared/test-console-fixture.sh [out-dir-root]
+# exit:  0 every assertion held · 1 an assertion failed · 2 the harness could not run
+#
+# WHY THIS FILE IS A SUITE AND NOT A HELPER. It was `_shared/test-console-fixture.sh` — a
+# fixture that stood a server up and took two captures — and NOTHING SOURCED IT. Every
+# other console fixture is called by a suite; this one was called by nothing, which makes
+# it dead code carrying claims: the "refuses to capture a state this fixture did not
+# reach" guard was guarding nothing, because nothing ran it. So it was renamed into the
+# discovered set and its refusals became ASSERTIONS: the guard that used to be a refusal
+# nobody reached is now a check that can go red.
+#
+# WHAT IT ASSERTS, and why each one can fail:
+#   - the bundle is current before anything is driven (`console-dist-current.sh`)
+#   - the EMPTY state was really captured — a report and frames on disk
+#   - the rescan really registered the fixture's projects, so the POPULATED capture is a
+#     capture of a state that HAPPENED and not of one that was hoped for
+#   - the POPULATED state was really captured
+#   - and the two captures DIFFER, so the populated frame is not the empty frame wearing
+#     another name
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT_ROOT="${1:-}"
-if [[ -z "$OUT_ROOT" ]]; then
-  echo "usage: $0 <out-dir-root>" >&2
-  exit 64
-fi
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT_ROOT="$(console_out test-console-fixture "${1:-}")" || exit 2
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
@@ -46,7 +69,7 @@ fi
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-fixture.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-fixture.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 STARTED=0
@@ -103,41 +126,21 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-if [[ ! -d "$REPO/console/dist" ]]; then
-  echo "console-fixture: $REPO/console/dist is missing — run 'just console-build' first" >&2
-  exit 1
-fi
+# THE BUNDLE IS THE PAGE UNDER TEST, and driving last build's code is how ten harnesses once
+# reported green on a change that was never loaded. Refused, not warned. This file used to
+# carry its OWN copy of that check — the duplication `console-dist-current.sh`'s header
+# complains about, in a file that also never ran — so it calls the one guard now, which
+# also refuses a capture directory that already holds files.
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-fixture "$OUT_ROOT" || exit 2
 
-# A BUNDLE THAT EXISTS IS NOT A BUNDLE THAT IS CURRENT. The page under test is `dist`, never
-# `src`, so a harness that only checks the directory exists will drive LAST BUILD'S code and
-# report green on it — the gate passes while the change it is meant to judge was never loaded.
-# Every console verdict is worth exactly nothing in that state, so this refuses rather than warns.
-#
-# The comparison is against the newest FILE IN `dist`, never against `dist` itself: a directory's
-# mtime only moves when an entry is added or removed, so a rebuild that overwrites the same
-# filenames leaves it untouched and a `-newer dist` test refuses forever once src is touched.
-NEWEST_DIST="$(find "$REPO/console/dist" -name '*.js' -print0 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -1)"
-if [[ -z "$NEWEST_DIST" ]]; then
-  echo "console-fixture: REFUSED — console/dist holds no built .js at all." >&2
-  echo "  Run 'just console-build' (or 'npm run build' in console/) and try again." >&2
-  exit 2
-fi
-NEWER_SRC="$(find "$REPO/console/src" -name '*.ts' -newer "$NEWEST_DIST" -print -quit 2>/dev/null)"
-if [[ -n "$NEWER_SRC" ]]; then
-  echo "console-fixture: REFUSED — console/src is newer than console/dist." >&2
-  echo "  $NEWER_SRC has changed since the last build, so the page would be last build's code." >&2
-  echo "  Run 'just console-build' (or 'npm run build' in console/) and try again." >&2
-  exit 2
-fi
-
-echo "console-fixture: port $PORT, scan root $SCANROOT"
+echo "test-console-fixture: port $PORT, scan root $SCANROOT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 
 BASE="http://127.0.0.1:$PORT"
 if ! curl -sf "$BASE/health" >/dev/null; then
-  echo "console-fixture: the server did not answer on $PORT" >&2
+  echo "test-console-fixture: the server did not answer on $PORT" >&2
   exit 2
 fi
 
@@ -147,22 +150,62 @@ FAILED=0
 # is empty, so the five domains docs/DESIGN.md § Shell sends there can only be photographed
 # BEFORE the rescan. Capturing populated first and then trying to get back would mean forgetting
 # projects, which is a different code path and a worse fixture.
-echo "console-fixture: capturing the empty state"
+echo "test-console-fixture: capturing the empty state"
 node "$HERE/console-capture.mjs" "$BASE" "$OUT_ROOT/empty" || FAILED=1
-
-echo "console-fixture: rescan"
-curl -sf -X POST "$BASE/rescan" >/dev/null || { echo "console-fixture: rescan failed" >&2; exit 2; }
-REGISTERED="$(curl -sf "$BASE/projects" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("projects", [])))')"
-echo "console-fixture: $REGISTERED project(s) registered"
-if [[ "$REGISTERED" -lt 2 ]]; then
-  # A capture of a state that did not happen is worse than no capture: it would be judged as
-  # though the page had been shown real projects.
-  echo "console-fixture: expected 2 projects, got $REGISTERED — not capturing a state this fixture did not reach" >&2
-  exit 2
+if [[ -f "$OUT_ROOT/empty/capture-report.json" ]]; then
+  ok "the empty state was captured"
+else
+  bad "the empty state was captured" "no capture-report.json under $OUT_ROOT/empty"
 fi
 
-echo "console-fixture: capturing the populated state"
-node "$HERE/console-capture.mjs" "$BASE" "$OUT_ROOT/populated" || FAILED=1
+echo "test-console-fixture: rescan"
+curl -sf -X POST "$BASE/rescan" >/dev/null || { echo "test-console-fixture: rescan failed" >&2; exit 2; }
+REGISTERED="$(curl -sf "$BASE/projects" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("projects", [])))')"
+echo "test-console-fixture: $REGISTERED project(s) registered"
+if [[ "$REGISTERED" -lt 2 ]]; then
+  # A capture of a state that did not happen is worse than no capture: it would be judged as
+  # though the page had been shown real projects. This was a REFUSAL in a file nothing ran,
+  # so it guarded nothing; as an assertion it is a check that can go red.
+  bad "the rescan registered the fixture's projects" \
+      "expected 2, got $REGISTERED — the populated capture would photograph a state that did not happen"
+  exit 1
+fi
+ok "the rescan registered $REGISTERED project(s), so the populated state is a state that happened"
 
-echo "console-fixture: captures under $OUT_ROOT/{empty,populated}"
+echo "test-console-fixture: capturing the populated state"
+node "$HERE/console-capture.mjs" "$BASE" "$OUT_ROOT/populated" || FAILED=1
+if [[ -f "$OUT_ROOT/populated/capture-report.json" ]]; then
+  ok "the populated state was captured"
+else
+  bad "the populated state was captured" "no capture-report.json under $OUT_ROOT/populated"
+fi
+
+# AND THE TWO CAPTURES ARE NOT THE SAME PICTURE. A populated capture that is byte-for-byte
+# the empty one is a populated capture of nothing: the fixture reached the state and the
+# page did not show it. This is the check that turns "a capture exists" into "a capture of
+# the state the fixture reached", and it is the one thing the old refusal could not say —
+# a refusal stops the run, an assertion is a fact about the run.
+DIFFER="$(python3 - "$OUT_ROOT/empty" "$OUT_ROOT/populated" <<'PY'
+import hashlib, os, sys
+def digest(d):
+    h = hashlib.sha256()
+    for name in sorted(os.listdir(d)):
+        p = os.path.join(d, name)
+        if os.path.isfile(p):
+            h.update(name.encode())
+            with open(p, 'rb') as f:
+                h.update(f.read())
+    return h.hexdigest()
+a, b = sys.argv[1], sys.argv[2]
+print("same" if digest(a) == digest(b) else "different")
+PY
+)"
+if [[ "$DIFFER" == "different" ]]; then
+  ok "and the populated capture is not the empty capture wearing another name"
+else
+  bad "the populated capture differs from the empty one" "the two capture directories hash the same"
+fi
+
+printf '\n  %s passed, %s failed — captures under %s/{empty,populated}\n' "$PASS" "$FAIL" "$OUT_ROOT"
+[[ "$FAIL" -eq 0 ]] || exit 1
 exit "$FAILED"
