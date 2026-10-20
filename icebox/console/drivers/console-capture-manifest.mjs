@@ -6,7 +6,7 @@
 // data about the DOM: every entry states what would satisfy it, in either direction.
 //
 // Why `waitFor` is a SET on every entry. A capture that names one selector can only ever
-// be right about one server state. `console-fixture.sh` supplies four domains the old
+// be right about one server state. `test-console-fixture.sh` supplies four domains the old
 // capture waited for being absent, so it waited 30 seconds and died — twice — leaving
 // frames on disk that made a failed run look complete. **The state of the server is an
 // input, not an assumption**, and the type that expresses it is a list.

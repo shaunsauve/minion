@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-console-e1801 — E18.1's Worktrees flow: the deleting surface, in all three states it has.
 #
-#   test-console-e1801.sh <out-dir>     builds three throwaway projects, drives the page, asserts
+#   test-console-e1801.sh [out-dir]    builds three throwaway projects, drives the page, asserts
 #
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run · 3 rung absent
 #

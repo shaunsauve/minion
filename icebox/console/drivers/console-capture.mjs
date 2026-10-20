@@ -14,7 +14,7 @@
 //   1. A capture ENCODED ITS ASSUMPTION ABOUT THE SERVER. The old `console-capture.mjs`
 //      did `await page.waitForSelector('.ic-unavailable')` on Servers, Schedule, Connectors
 //      and Usage, because it had been written against an empty operator server. Pointed at
-//      `console-fixture.sh` — which SUPPLIES those domains — it waited 30s and died, twice,
+//      `test-console-fixture.sh` — which SUPPLIES those domains — it waited 30s and died, twice,
 //      after its first two shots had already landed. The directory looked populated and the
 //      run was a lie. **A bespoke script has nowhere to put the server's state, so the
 //      state becomes an assumption, and an assumption is not checkable.** Here it is data:
