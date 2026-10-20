@@ -54,11 +54,16 @@ fi
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
 ROOT="$(fixture_mktemp server-routes-laya test-server-routes-laya)" || exit $?
-FAILED=0; PASSED=0; SERVER_STARTED=0
+FAILED=0; PASSED=0; SERVER_STARTED=0; RED_STARTED=0
+# The clock is reported, because a suite slow enough to skip is a gate that is not running.
+START_S="$(date +%s)"
 
 export IAHP_SERVER_PORT="$PORT"
 
 cleanup() {
+  if [[ "$RED_STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
   if [[ "$SERVER_STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
@@ -261,7 +266,71 @@ assert "the refusals left the digest alone" "$DIGEST3" "$(echo "$panel_final" | 
 assert "DELETE /laya (route exists, wrong method): 405" "405" \
   "$(api -o /dev/null -w '%{http_code}' -X DELETE "$BASE/laya")"
 
+# =============================================================================
+# RED-PROOF — this suite's assertions CAN go red, and here is the proof, every run.
+#
+# A guard that cannot fail is not a guard. This block starts a SECOND server whose copy
+# of the route module carries ONE deliberate mutation, and then asserts that the
+# mutation IS visible — which is exactly what the suite's own assertion above forbids.
+# If the mutation ever stopped applying (the source moved, the line was reworded), this
+# block fails LOUDLY, because a red-proof that silently stopped mutating proves nothing
+# at all.
+#
+# THE MUTATION: save_laya ignores the digest it was given and saves with the CURRENT one
+# instead. That is the whole gate in one line: a save that cannot tell a stale write
+# from a current one is the defect this suite's digest assertions exist to catch.
+# =============================================================================
+RED_PORT="$(harness_port "$(( $$ + 7 ))")" || { echo "test-server-routes-laya: no second harness port — the red-proof cannot run" >&2; exit 2; }
+RED_ROOT="$ROOT/redroot"
+RED_ROUTES="$ROOT/red-routes"
+mkdir -p "$RED_ROOT" "$RED_ROUTES"
+git init -q "$RED_ROOT"
+git -C "$RED_ROOT" config user.email t@t
+git -C "$RED_ROOT" config user.name t
+echo seed > "$RED_ROOT/f.txt"
+git -C "$RED_ROOT" add -A
+git -C "$RED_ROOT" commit -qm init
+cat > "$RED_ROOT/.agents.json" <<JSON
+{"server": {"port": $RED_PORT, "staleAfterSeconds": 3600}, "landing": {"branch": "main", "durable": ["main"]}}
+JSON
+cp "$HERE/server_routes/config.py" "$HERE/server_routes/laya.py" "$RED_ROUTES/"
+
+if "$PY" - "$RED_ROUTES/laya.py" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+old = '        return 200, server_laya.save(req.runtime_dir, body["digest"], config_patch, behavior_patch)'
+new = ('        return 200, server_laya.save(req.runtime_dir,  # MUTANT: the digest is ignored\n'
+       '                               server_laya.resolve(req.runtime_dir)["digest"],\n'
+       '                               config_patch, behavior_patch)')
+if old not in src:
+    sys.stderr.write(f"RED-PROOF: the mutation target is not in {path} — the proof would be vacuous\n")
+    sys.exit(3)
+open(path, "w").write(src.replace(old, new, 1))
+PY
+then
+  PASSED=$((PASSED+1)); printf '  ok    red-proof: the mutation applied to the mutant route module\n'
+else
+  FAILED=$((FAILED+1)); printf '  FAIL  red-proof: the mutation did NOT apply — every red-proof below would be vacuous\n'
+fi
+
+RED_STARTED=0
+if IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" IAHP_SERVER_ROUTES="$RED_ROUTES" "$SH" start >/dev/null 2>&1; then
+  RED_STARTED=1
+  REDBASE="http://127.0.0.1:$RED_PORT"
+  RED_SAVE="$(api -X POST "$REDBASE/laya" -d '{"digest": "sha256:0000", "config": {"option_ceiling": 7}}')"
+  assert "red-proof: the MUTANT route ACCEPTED a stale digest" "200" \
+    "$(api -o /dev/null -w '%{http_code}' -X POST "$REDBASE/laya" -d '{"digest": "sha256:0000", "config": {"option_ceiling": 7}}')"
+  assert "red-proof: the MUTANT route's panel CHANGED on a stale write" "7" \
+    "$(echo "$RED_SAVE" | jget '["config"]["option_ceiling"]')"
+  IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" "$SH" stop >/dev/null 2>&1 || true
+  RED_STARTED=0
+else
+  FAILED=$((FAILED+1)); printf '  FAIL  red-proof: the mutant server would not start — the proof could not run\n'
+fi
+
+ELAPSED=$(( $(date +%s) - START_S ))
 echo
-echo "  ${PASSED} passed, ${FAILED} failed."
+echo "  ${PASSED} passed, ${FAILED} failed, ${ELAPSED}s."
 [[ "$FAILED" -eq 0 ]] || exit 1
 exit 0

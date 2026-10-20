@@ -57,7 +57,9 @@ RESERVED="$LO $HI"
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
 ROOT="$(fixture_mktemp server-routes-misc test-server-routes-misc)" || exit $?
-FAILED=0; PASSED=0; SERVER_STARTED=0
+FAILED=0; PASSED=0; SERVER_STARTED=0; RED_STARTED=0
+# The clock is reported, because a suite slow enough to skip is a gate that is not running.
+START_S="$(date +%s)"
 SPAWNED_PIDS=()
 PREFIX="${TESTPAT}$$"
 LIVE_SESSION="${PREFIX}-live"
@@ -66,6 +68,9 @@ DEAD_SESSION="${PREFIX}-dead"
 export IAHP_SERVER_PORT="$PORT"
 
 cleanup() {
+  if [[ "$RED_STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
   if [[ "$SERVER_STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
@@ -297,10 +302,15 @@ assert "GET /questions: a clean machine has NO questions (an empty list is the a
   "$(echo "$questions0" | jget '["questions"]')"
 assert "GET /questions: the idle threshold is reported" "1800" "$(echo "$questions0" | jget '["idle_seconds"]')"
 
-tmux new-session -d -s "$LIVE_SESSION" -c "$PROJECT_RESOLVED"
-tmux new-session -d -s "$DEAD_SESSION" -c "$PROJECT_RESOLVED"
+# The live session runs /bin/sh DELIBERATELY. The turn-boundary predicate asks the
+# session's foreground process group whether anything but the shell is running, and the
+# operator's own login shell here runs a prompt engine in that group — which the
+# predicate (correctly) reads as "a command is running", so a send into a session running
+# the login shell waits out its whole timeout. A plain sh is idle from the first second.
+tmux new-session -d -s "$LIVE_SESSION" -c "$PROJECT_RESOLVED" /bin/sh
+tmux new-session -d -s "$DEAD_SESSION" -c "$PROJECT_RESOLVED" /bin/sh
 tmux set-option -t "$DEAD_SESSION" remain-on-exit on
-tmux split-window -t "$DEAD_SESSION:0" -c "$PROJECT_RESOLVED"
+tmux split-window -t "$DEAD_SESSION:0" -c "$PROJECT_RESOLVED" /bin/sh
 tmux respawn-pane -k -t "$DEAD_SESSION:0.1" "true"
 sleep 0.4
 tmux select-pane -t "$DEAD_SESSION:0.1"
@@ -479,7 +489,67 @@ sleep 0.2
 leftover="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT" || true)"
 assert "no fixture session of ours survives this suite" "" "$leftover"
 
+# =============================================================================
+# RED-PROOF — this suite's assertions CAN go red, and here is the proof, every run.
+#
+# A guard that cannot fail is not a guard. This block starts a SECOND server whose copy
+# of the route modules carries ONE deliberate mutation, and then asserts that the
+# mutation IS visible — which is exactly what the suite's own assertion above forbids.
+# If the mutation ever stopped applying (the source moved, the line was reworded), this
+# block fails LOUDLY, because a red-proof that silently stopped mutating proves nothing
+# at all.
+#
+# THE MUTATION: the sendlog route's session filter is dropped, so a detail panel asking
+# about one session is shown every session's rows. A route that answers the wrong
+# question is the class of defect this suite exists to catch, so it is the one used here.
+# =============================================================================
+RED_PORT="$(harness_port "$(( $$ + 7 ))")" || { echo "test-server-routes-misc: no second harness port — the red-proof cannot run" >&2; exit 2; }
+RED_ROOT="$ROOT/redroot"
+RED_ROUTES="$ROOT/red-routes"
+mkdir -p "$RED_ROOT" "$RED_ROUTES"
+git init -q "$RED_ROOT"
+git -C "$RED_ROOT" config user.email t@t
+git -C "$RED_ROOT" config user.name t
+echo seed > "$RED_ROOT/f.txt"
+git -C "$RED_ROOT" add -A
+git -C "$RED_ROOT" commit -qm init
+cat > "$RED_ROOT/.agents.json" <<JSON
+{"server": {"port": $RED_PORT, "staleAfterSeconds": 3600, "managed": ["$PROJECT"]}, "landing": {"branch": "main", "durable": ["main"]}}
+JSON
+cp "$HERE/server_routes/"*.py "$RED_ROUTES/"
+
+if "$PY" - "$RED_ROUTES/sendlog.py" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+old = '        rows = [r for r in rows if r.get("session", {}).get("name_at_send") == session]'
+new = '        rows = [r for r in rows]  # MUTANT: the session filter is gone'
+if old not in src:
+    sys.stderr.write(f"RED-PROOF: the mutation target is not in {path} — the proof would be vacuous\n")
+    sys.exit(3)
+open(path, "w").write(src.replace(old, new, 1))
+PY
+then
+  PASSED=$((PASSED+1)); printf '  ok    red-proof: the mutation applied to the mutant route module\n'
+else
+  FAILED=$((FAILED+1)); printf '  FAIL  red-proof: the mutation did NOT apply — every red-proof below would be vacuous\n'
+fi
+
+RED_STARTED=0
+if IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" IAHP_SERVER_ROUTES="$RED_ROUTES" "$SH" start >/dev/null 2>&1; then
+  RED_STARTED=1
+  REDBASE="http://127.0.0.1:$RED_PORT"
+  RED_ROWS="$(api "$REDBASE/sendlog/$PROJECT_Q?session=no-such-session")"
+  assert "red-proof: the MUTANT route returns a row for a session that was NEVER sent to" "True" \
+    "$(echo "$RED_ROWS" | "$PY" -c "import json,sys; print(len(json.load(sys.stdin)['rows']) > 0)")"
+  IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" "$SH" stop >/dev/null 2>&1 || true
+  RED_STARTED=0
+else
+  FAILED=$((FAILED+1)); printf '  FAIL  red-proof: the mutant server would not start — the proof could not run\n'
+fi
+
+ELAPSED=$(( $(date +%s) - START_S ))
 echo
-echo "  ${PASSED} passed, ${FAILED} failed."
+echo "  ${PASSED} passed, ${FAILED} failed, ${ELAPSED}s."
 [[ "$FAILED" -eq 0 ]] || exit 1
 exit 0

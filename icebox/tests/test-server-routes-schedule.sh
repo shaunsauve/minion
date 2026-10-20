@@ -56,11 +56,16 @@ fi
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
 ROOT="$(fixture_mktemp server-routes-schedule test-server-routes-schedule)" || exit $?
-FAILED=0; PASSED=0; SERVER_STARTED=0
+FAILED=0; PASSED=0; SERVER_STARTED=0; RED_STARTED=0
+# The clock is reported, because a suite slow enough to skip is a gate that is not running.
+START_S="$(date +%s)"
 
 export IAHP_SERVER_PORT="$PORT"
 
 cleanup() {
+  if [[ "$RED_STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" "$SH" stop >/dev/null 2>&1 || true
+  fi
   if [[ "$SERVER_STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
@@ -309,7 +314,72 @@ assert "DELETE /schedule/<repo>/<id> twice: 404 the second time, not a silent su
 assert "GET /schedule/<repo>/<id> (route exists, wrong method): 405" "405" \
   "$(api -o /dev/null -w '%{http_code}' "$BASE/schedule/$PROJECT_Q/$FSID")"
 
+# =============================================================================
+# RED-PROOF — this suite's assertions CAN go red, and here is the proof, every run.
+#
+# A guard that cannot fail is not a guard. This block starts a SECOND server whose copy
+# of the route module carries ONE deliberate mutation, and then asserts that the
+# mutation IS visible — which is exactly what the suite's own assertion above forbids.
+# If the mutation ever stopped applying (the source moved, the line was reworded), this
+# block fails LOUDLY, because a red-proof that silently stopped mutating proves nothing
+# at all.
+#
+# THE MUTATION: delete_schedule answers "deleted" WITHOUT deleting. A route that reports
+# a deletion it did not perform is the class of defect this suite exists to catch, so it
+# is the one used here.
+# =============================================================================
+RED_PORT="$(harness_port "$(( $$ + 7 ))")" || { echo "test-server-routes-schedule: no second harness port — the red-proof cannot run" >&2; exit 2; }
+RED_ROOT="$ROOT/redroot"
+RED_ROUTES="$ROOT/red-routes"
+mkdir -p "$RED_ROOT" "$RED_ROUTES"
+git init -q "$RED_ROOT"
+git -C "$RED_ROOT" config user.email t@t
+git -C "$RED_ROOT" config user.name t
+echo seed > "$RED_ROOT/f.txt"
+git -C "$RED_ROOT" add -A
+git -C "$RED_ROOT" commit -qm init
+cat > "$RED_ROOT/.agents.json" <<JSON
+{"server": {"port": $RED_PORT, "staleAfterSeconds": 3600, "managed": ["$PROJECT"]}, "landing": {"branch": "main", "durable": ["main"]}}
+JSON
+cp "$HERE/server_routes/config.py" "$HERE/server_routes/schedule.py" "$HERE/server_routes/connectors.py" "$RED_ROUTES/"
+
+if "$PY" - "$RED_ROUTES/schedule.py" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+old = "    if not server_schedule.delete(project, schedule_id):"
+new = "    if False and not server_schedule.delete(project, schedule_id):  # MUTANT: the delete never runs"
+if old not in src:
+    sys.stderr.write(f"RED-PROOF: the mutation target is not in {path} — the proof would be vacuous\n")
+    sys.exit(3)
+open(path, "w").write(src.replace(old, new, 1))
+PY
+then
+  PASSED=$((PASSED+1)); printf '  ok    red-proof: the mutation applied to the mutant route module\n'
+else
+  FAILED=$((FAILED+1)); printf '  FAIL  red-proof: the mutation did NOT apply — every red-proof below would be vacuous\n'
+fi
+
+RED_STARTED=0
+if IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" IAHP_SERVER_ROUTES="$RED_ROUTES" "$SH" start >/dev/null 2>&1; then
+  RED_STARTED=1
+  REDBASE="http://127.0.0.1:$RED_PORT"
+  RED_CREATE="$(api -X POST "$REDBASE/schedule/$PROJECT_Q" \
+    -d '{"tmux": "mutant-tmux", "time": "0 0 1 1 *", "payload": {"kind": "prompt", "text": "t"}, "agent": "claude"}')"
+  RED_ID="$(echo "$RED_CREATE" | jget '["id"]')"
+  RED_DEL="$(api -X DELETE "$REDBASE/schedule/$PROJECT_Q/$RED_ID")"
+  assert "red-proof: the MUTANT route still answers 'deleted'" "$RED_ID" "$(echo "$RED_DEL" | jget '["deleted"]')"
+  RED_LIST="$(api "$REDBASE/schedule/$PROJECT_Q")"
+  assert "red-proof: the MUTANT route's schedule SURVIVED the delete it reported" "True" \
+    "$(echo "$RED_LIST" | "$PY" -c "import json,sys; print(any(s['id'] == '$RED_ID' for s in json.load(sys.stdin)['schedules']))")"
+  IAHP_SERVER_REPO="$RED_ROOT" IAHP_SERVER_PORT="$RED_PORT" "$SH" stop >/dev/null 2>&1 || true
+  RED_STARTED=0
+else
+  FAILED=$((FAILED+1)); printf '  FAIL  red-proof: the mutant server would not start — the proof could not run\n'
+fi
+
+ELAPSED=$(( $(date +%s) - START_S ))
 echo
-echo "  ${PASSED} passed, ${FAILED} failed."
+echo "  ${PASSED} passed, ${FAILED} failed, ${ELAPSED}s."
 [[ "$FAILED" -eq 0 ]] || exit 1
 exit 0
