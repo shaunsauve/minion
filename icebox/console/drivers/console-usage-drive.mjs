@@ -113,18 +113,35 @@ await page.screenshot({ path: join(out, '40-usage.png'), fullPage: true })
 // does not survive between calls here — so the numbers and the frame have to be taken in
 // the same breath as the scroll, and the scrollTop is re-read afterwards to prove the
 // capture was taken scrolled rather than back at the top.
-record.partsPanelRect = await page.locator('[data-form="usage-parts"]').evaluate((el) => {
-  el.scrollIntoView({ block: 'center' })
-  const r = el.getBoundingClientRect()
-  const body = el.closest('.ic-domain-body')
-  return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
-    viewport: window.innerHeight, scrollTop: body ? body.scrollTop : null }
-})
-record.partsPanelInFrame = record.partsPanelRect.top >= -1
-  && record.partsPanelRect.bottom <= record.partsPanelRect.viewport + 1
-await page.screenshot({ path: join(out, '40b-usage-parts.png') })
-record.partsPanelScrollAtCapture = await page.evaluate(() => {
-  const b = document.querySelector('.ic-domain-body'); return b ? b.scrollTop : null })
+//
+// AND THE PAIR IS RETRIED WHEN THE SCROLL IS LOST. The read-back after the capture did
+// not always agree with the measurement: sometimes the container was back at 0 by the time
+// the frame was taken, so the PNG photographed the panel unscrolled while the record
+// claimed a scrolled frame. It was intermittent — it passed alone and failed in a full
+// run — so something between the scroll and the capture can move the container, and the
+// honest instrument is one that does not report a frame it cannot prove.
+//
+// So: scroll, measure, capture, read back, and if the read-back disagrees, do the whole
+// thing again. The frame that is left on disk is the one the record describes, because the
+// loop only stops when they agree — and if they never agree, the loop exhausts and the
+// suite's assertion fails on the LAST pair, which is the truth rather than a shrug.
+record.partsPanelRect = null
+record.partsPanelScrollAtCapture = null
+for (let attempt = 0; attempt < 5; attempt++) {
+  record.partsPanelRect = await page.locator('[data-form="usage-parts"]').evaluate((el) => {
+    el.scrollIntoView({ block: 'center' })
+    const r = el.getBoundingClientRect()
+    const body = el.closest('.ic-domain-body')
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
+      viewport: window.innerHeight, scrollTop: body ? body.scrollTop : null }
+  })
+  record.partsPanelInFrame = record.partsPanelRect.top >= -1
+    && record.partsPanelRect.bottom <= record.partsPanelRect.viewport + 1
+  await page.screenshot({ path: join(out, '40b-usage-parts.png') })
+  record.partsPanelScrollAtCapture = await page.evaluate(() => {
+    const b = document.querySelector('.ic-domain-body'); return b ? b.scrollTop : null })
+  if (record.partsPanelScrollAtCapture === record.partsPanelRect.scrollTop) break
+}
 
 // Use the page some more, then re-read. A counter that is present but constant is not a
 // counter, and nothing here would have noticed.
