@@ -185,7 +185,7 @@ no `●` would be a hole in the set.
   a count it has not fetched, and a live agent sitting in a linked worktree is counted against the
   project it belongs to, not against a path prefix that does not match.
 - **Start.** Cold slate — a running server with nothing registered. This is the catalog's
-  `§ Genesis`, and every other journey composes from it or from a later checkpoint.
+  genesis: `§ Arrival`, and every other journey composes from it or from a later checkpoint.
 - **The story is true when.** Every reachable registered project has a card carrying three counts; a
   project with an agent in a linked worktree reads one session rather than zero; a count the page
   has not fetched reads `…` and never `0`; unreachable projects are listed and named; and pressing a
