@@ -14,9 +14,14 @@
 #      tmux session, recorded in the real append-only send-log under `via: scheduled_fire`,
 #      with the TARGET's own transcript as an independent second record.
 #
-# SAFETY, inherited from test-server-send.sh: every managed root is inside $TMP, every
-# tmux command names a session this file created, and the real tmux table is snapshotted
-# before and after and compared.
+# SAFETY, inherited from test-server-send.sh: every managed root is inside $TMP, and every
+# tmux command names a session this file created.
+#
+# EVERY ASSERTION ABOUT TMUX IS SCOPED TO THE SESSIONS THIS SUITE CREATED. It used to
+# snapshot the machine's WHOLE session table and compare the two snapshots for equality,
+# which reports on the MACHINE rather than on this suite: the table is machine-global, so
+# one session created by an unrelated agent between the two snapshots turned the suite
+# red. The scoped form is in `_shared/tmux-scope.sh`.
 #
 # The python probes are written to FILES rather than piped in through `<<'PY'` inside a
 # `$( )`. macOS bash is 3.2, and 3.2 mis-parses a command substitution whose heredoc body
@@ -38,6 +43,8 @@ command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — cannot test a fi
 
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
+# shellcheck source=/dev/null
+. "$HERE/tmux-scope.sh"
 TMP="$(fixture_mktemp test-server-schedule test-server-schedule)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="schedtest-$$"
@@ -48,16 +55,12 @@ TRANSCRIPT="$TMP/target-transcript.txt"
 mkdir -p "$PROJECT" "$RUNTIME"
 git init -q -b main "$PROJECT" >/dev/null 2>&1
 
-SNAP_BEFORE="$TMP/real.before"
-real_sessions(){ tmux list-sessions -F '#{session_id}|#{session_name}|#{session_created}' 2>/dev/null \
-                   | grep -vE "$TESTPAT" | sort; }
-real_sessions > "$SNAP_BEFORE"
-cleanup(){
+kill_fixtures(){
   local n
   while IFS= read -r n; do [[ -n "$n" ]] && tmux kill-session -t "$n" 2>/dev/null; done \
     < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
-  rm -rf "$TMP"
 }
+cleanup(){ kill_fixtures; rm -rf "$TMP"; }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
@@ -419,14 +422,18 @@ is "…and it is a daemon, so it can never hold the process open" "DAEMON:[True]
   "$(grep '^DAEMON:' <<<"$thread")"
 
 echo
-echo "7. the user own real tmux sessions are untouched"
-SNAP_AFTER="$TMP/real.after"
-real_sessions > "$SNAP_AFTER"
-if diff -q "$SNAP_BEFORE" "$SNAP_AFTER" >/dev/null 2>&1; then
-  ok "the real tmux table is byte-identical before and after"
-else
-  bad "the real tmux table changed" "identical" "$(diff "$SNAP_BEFORE" "$SNAP_AFTER" | head -6)"
-fi
+echo "7. every session THIS suite created is gone"
+# SCOPED. This used to snapshot the machine's WHOLE session table and compare the two
+# snapshots for equality. The table is machine-global, so that assertion reported on the
+# MACHINE rather than on this suite, and one session created by an unrelated agent
+# between the two snapshots turned it red. The scoped form is in `_shared/tmux-scope.sh`.
+kill_fixtures
+sleep 0.2
+is "the session this suite created is gone" "False" \
+  "$(tmux_scope_alive "$SESSION" && echo True || echo False)"
+is "no session of ours survives this suite" "0" "$(tmux_scope_count "$TESTPAT")"
+is "the teardown sweep reaches only this suite's own namespace" "True" \
+  "$(tmux_scope_owned_only "$TESTPAT" "$TESTPAT" && echo True || echo False)"
 
 echo
 echo "  $pass passed, $fail failed."

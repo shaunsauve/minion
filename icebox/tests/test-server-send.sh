@@ -32,7 +32,14 @@ pass=0; fail=0; skip=0
 ok(){   pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
 bad(){  fail=$((fail+1)); printf '  FAIL %s\n    expected: %s\n    actual:   %s\n' "$1" "$2" "$3"; }
 is(){   [[ "$2" == "$3" ]] && ok "$1" || bad "$1" "$2" "$3"; }
-skipm(){ skip=$((skip+1)); printf '  skip %s (%s)\n' "$1" "$2"; }
+
+# THE FIXTURE IS A PRECONDITION, NOT A SKIP. A tmux session this suite could not create
+# is a check that could not run, and the standard this repo holds is 0 pass, 1 fail, 2 the
+# guard could not run -- and NEVER GREEN WHEN IT COULD NOT RUN. Measured, before this:
+# the suite skipped the delivered send when its target session would not start, and then
+# reported thirteen red assertions downstream, every one of them a consequence of the
+# missing fixture rather than of the product. Exit 2 says what actually happened.
+die2(){ printf 'test-server-send: %s — the guard could not run\n' "$1" >&2; exit 2; }
 
 command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — cannot test a send"; exit 2; }
 
@@ -128,7 +135,7 @@ TR1="$TMP/t-idle.txt"; : > "$TR1"
 tmux new-session -d -s "$(mine idle)" -c "$IN" "bash $TMP/reader.sh $TR1" 2>/dev/null
 sleep 2   # let window_activity go stale so the boundary is genuinely reached
 if ! tmux has-session -t "$(mine idle)" 2>/dev/null; then
-  skipm "delivered send" "could not create our own target session"
+  die2 "could not create our own target session"
 else
   res=$(py - "$(mine idle)" "$IN" "$TR1" <<'D1'
 import sys, os, json
@@ -171,7 +178,7 @@ TR2="$TMP/t-busy.txt"; : > "$TR2"
 tmux new-session -d -s "$(mine busy)" -c "$IN" "bash $TMP/busy.sh $TR2 6" 2>/dev/null
 sleep 1   # the loop is now emitting once a second: output-silence is NOT satisfied
 if ! tmux has-session -t "$(mine busy)" 2>/dev/null; then
-  skipm "mid-turn send" "could not create our own busy session"
+  die2 "could not create our own busy session"
 else
   pre=$(py - "$(mine busy)" <<'B0'
 import sys, os
@@ -253,7 +260,7 @@ TR3="$TMP/t-unmanaged.txt"; : > "$TR3"
 tmux new-session -d -s "$(mine unmanaged)" -c "$OUT" "bash $TMP/reader.sh $TR3" 2>/dev/null
 sleep 1
 if ! tmux has-session -t "$(mine unmanaged)" 2>/dev/null; then
-  skipm "unmanaged refusal" "could not create our own out-of-root session"
+  die2 "could not create our own out-of-root session"
 else
   tmux send-keys -t "$(mine unmanaged)" -l -- "RAW-REACHES-IT" 2>/dev/null
   tmux send-keys -t "$(mine unmanaged)" Enter 2>/dev/null
@@ -285,7 +292,7 @@ TR4="$TMP/t-literal.txt"; : > "$TR4"
 tmux new-session -d -s "$(mine literal)" -c "$IN" "bash $TMP/reader.sh $TR4" 2>/dev/null
 sleep 2
 if ! tmux has-session -t "$(mine literal)" 2>/dev/null; then
-  skipm "literal delivery" "could not create our own session"
+  die2 "could not create our own session"
 else
   py - "$(mine literal)" "$IN" <<'L1' >/dev/null
 import sys, os
@@ -418,7 +425,7 @@ echo "8. the guard itself goes RED — red-then-green, on the SCOPED guard"
 tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null
 sleep 0.5
 if ! tmux has-session -t "$CANARY" 2>/dev/null; then
-  skipm "guard self-test" "could not create the canary session"
+  die2 "could not create the guard self-test canary session"
 else
   is "GREEN — the canary is one of this suite's own sessions, and it exists" "True" \
     "$(tmux_scope_alive "$CANARY" && echo True || echo False)"
