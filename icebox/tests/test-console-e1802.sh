@@ -32,9 +32,12 @@ source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1802.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
-PASS=0; FAIL=0; STARTED=0
+PASS=0; FAIL=0; STARTED=0; RED_STARTED=0; RED_PORT=""; RED_REPO=""
 
 cleanup() {
+  if [[ "$RED_STARTED" == 1 ]]; then
+    IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" "$ROOT/mutant/_shared/iahp-server.sh" stop >/dev/null 2>&1 || true
+  fi
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
@@ -156,6 +159,78 @@ fi
 
 echo "== the save writes, and the refused save writes nothing =="
 
+# THE SERVER REFUSES A scanRoots ENTRY THAT IS NOT A DIRECTORY. This is the claim the
+# fixture's own comment used to make: "the server refuses a scanRoots entry that is not
+# an existing directory, so a fixture that pointed at a path that does not exist would
+# prove the refusal rather than the save." A COMMENT is not a guard. It was the only
+# place in the repository that said it, and nothing ran the file it was in — so the
+# behaviour was documented and unguarded at the same time, and a reader could reasonably
+# believe it was covered.
+#
+# IT IS NOW A CHECK, OVER HTTP, AGAINST THE SERVER'S OWN ROUTE. Three things are
+# asserted, because a refusal has three parts:
+#   - the write is REFUSED (400, not 500 and not a silent 200),
+#   - the server's sentence says WHICH key refused and WHY, and
+#   - the config on disk is UNCHANGED, so the refusal wrote nothing.
+NOT_A_DIR="$ROOT/there-is-no-such-directory"
+# A FRESH DIGEST, read now and not from the precondition's snapshot: the page's save has
+# moved the config since then, and a digest that has moved is refused for the WRONG
+# reason — which would make this check pass while proving nothing about the scanRoots
+# rule.
+FRESHCFG="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/config" 2>/dev/null)"
+DIGEST="$("$PY" -c "
+import json,sys
+d = json.loads(sys.argv[1] or '{}')
+print(d.get('digest') or (d.get('config',{}).get('digest')) or '')" "$FRESHCFG")"
+if [[ -z "$DIGEST" ]]; then
+  bad "the config carries a digest to write against" "GET /config returned no digest"
+else
+  REFUSAL="$(curl -s -o "$OUT/refusal.json" -w '%{http_code}' -X PATCH "$BASE/config" \
+    -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
+    -d "{\"digest\": \"$DIGEST\", \"set\": {\"scanRoots\": [\"$NOT_A_DIR\"]}}")"
+  if [[ "$REFUSAL" == "400" ]]; then
+    ok "the server refuses a scanRoots entry that is not an existing directory (HTTP 400)"
+  else
+    bad "the server refuses a scanRoots entry that is not an existing directory" \
+        "PATCH /config answered HTTP ${REFUSAL:-none}: $(cut -c1-160 "$OUT/refusal.json" 2>/dev/null)"
+  fi
+  DETAIL="$("$PY" -c "
+import json
+try:
+    d = json.load(open('$OUT/refusal.json'))
+except Exception:
+    d = {}
+print(d.get('detail') or '')" 2>/dev/null)"
+  case "$DETAIL" in
+    *"scanRoots"*"not an existing directory"*)
+      ok "and its sentence names the key and the reason" ;;
+    *)
+      bad "the refusal's sentence names the key and the reason" "read: ${DETAIL:-(none)}" ;;
+  esac
+  # AND THE REFUSAL WROTE NOTHING. The roots the server holds must be EXACTLY the roots
+  # it held a moment before the refused write — not zero, because the page's own save
+  # legitimately added one before this, and a check that asserted zero would be asserting
+  # something the fixture never claimed. What is asserted is that the rejected path is
+  # not among them and that nothing else moved.
+  AFTER_REFUSAL="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/config" 2>/dev/null)"
+  ROOTS_AFTER="$("$PY" -c "
+import json,sys
+d = json.loads(sys.argv[1] or '{}')
+c = d.get('config', d)
+print(' '.join(c.get('server', {}).get('scanRoots') or c.get('scanRoots') or []))" "$AFTER_REFUSAL" 2>/dev/null)"
+  ROOTS_BEFORE="$("$PY" -c "
+import json,sys
+d = json.loads(sys.argv[1] or '{}')
+c = d.get('config', d)
+print(' '.join(c.get('server', {}).get('scanRoots') or c.get('scanRoots') or []))" "$FRESHCFG" 2>/dev/null)"
+  case "$ROOTS_AFTER" in
+    *"$NOT_A_DIR"*) bad "the refused write changed nothing" "the rejected path is now a scan root" ;;
+    *) [[ "$ROOTS_AFTER" == "$ROOTS_BEFORE" ]] \
+        && ok "and the refused write changed nothing — the roots are exactly the ones it held before" \
+        || bad "the refused write changed nothing" "before '$ROOTS_BEFORE', after '${ROOTS_AFTER:-(none)}'" ;;
+  esac
+fi
+
 # GROUND TRUTH IS THE SERVER, READ BACK THROUGH A DIFFERENT PATH than the one that wrote it.
 # The page saving and the page then showing what it saved would agree with any bug they shared,
 # so what the operator typed is compared against `GET /config` over curl and against the
@@ -205,6 +280,98 @@ print(len(c.get('server', {}).get('managed') or c.get('managed') or []))" \
   "$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/config" 2>/dev/null)")"
 [[ "${FINAL_MANAGED:-9}" == "0" ]] && ok "and the refused save wrote nothing: managed is still what the other writer left" \
   || bad "a refused save writes nothing" "managed holds $FINAL_MANAGED entr(y/ies) — the refusal landed anyway"
+
+echo "== the red-proof: the scanRoots refusal can be broken, and the check sees it =="
+
+# A CHECK THAT CANNOT FAIL IS NOT A CHECK. The assertion above asks the server a question
+# over HTTP and reads its answer, so it fails whenever the server stops refusing. This
+# proves that by REMOVING the refusal and showing the answer change — against a COPY, so
+# the working tree is never edited.
+#
+# HOW THE SERVER IS BROKEN WITHOUT TOUCHING THE WORKING TREE. `iahp_server.py` resolves
+# its siblings from its OWN directory (`sys.path.insert(0, str(Path(__file__).resolve()
+# .parent))`), so each `_shared/` copy is a complete server: copy the tree, mutate ONE
+# line in the copy, and start the server FROM THE COPY. The copy's parent carries its own
+# `.agents.json`, because the copied `iahp-server.sh` reads the harness declarations from
+# the parent of its own directory.
+#
+# THE MUTATION MUST LAND EXACTLY ONCE. Zero matches means the line this red-proof names is
+# gone and the red-proof would prove nothing; more than one means it cannot be addressed
+# uniquely. Both are refusals, and both fail the suite.
+MUTANT="$ROOT/mutant"
+mkdir -p "$MUTANT" || exit 2
+cp -R "$HERE" "$MUTANT/_shared" || exit 2
+rm -rf "$MUTANT/_shared/__pycache__" "$MUTANT/_shared/server_routes/__pycache__"
+RED_PORT="$(harness_port $(( $$ + 7 )))" || exit 2
+# THE COPY'S OWN `.agents.json`, one level above the copy, with its OWN port. The repo's
+# real `.agents.json` names the operator's own server, and a copy that inherits it would
+# be a fixture competing with the server the operator is using.
+"$PY" - "$REPO/.agents.json" "$MUTANT/.agents.json" "$RED_PORT" <<'PY' || exit 2
+import json, sys
+src, dst, port = sys.argv[1:4]
+real = json.load(open(src))
+harness = real.get("harness") or {}
+json.dump({
+    "server": {"port": int(port), "staleAfterSeconds": 3600, "scanRoots": [], "managed": []},
+    "landing": {"branch": "main", "durable": ["main"]},
+    "harness": harness,
+}, open(dst, "w"), indent=1)
+PY
+APPLIED="$("$PY" - "$MUTANT/_shared/server_config.py" <<'PY'
+import sys
+path = sys.argv[1]
+before = "                if not os.path.isdir(r):\n"
+after = ("                if False:  # MUTANT: the scanRoots-is-a-directory refusal is GONE.\n"
+         "                # A scan root that is not a directory is now accepted, and the\n"
+         "                # check that reads this answer can no longer fail.\n")
+text = open(path).read()
+found = text.count(before)
+if found != 1:
+    sys.stderr.write('the mutation text appears %d time(s), exactly 1 required\n' % found)
+    sys.exit(2)
+open(path, 'w').write(text.replace(before, after))
+print('applied')
+PY
+)"
+if [[ "$APPLIED" != "applied" ]]; then
+  bad "the red-proof's mutation could be applied" \
+      "the scanRoots refusal line appears ${APPLIED} time(s) — a red-proof that quietly proves nothing is worse than none"
+else
+  ok "the red-proof's mutation applied to a COPY of _shared/ — the working tree was not edited"
+  RED_REPO="$ROOT/red-repo"
+  mkdir -p "$RED_REPO"
+  git init -q -b main "$RED_REPO"
+  git -C "$RED_REPO" config user.email t@t
+  git -C "$RED_REPO" config user.name t
+  echo seed > "$RED_REPO/f"
+  git -C "$RED_REPO" add -A; git -C "$RED_REPO" commit -qm init
+  IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+    "$MUTANT/_shared/iahp-server.sh" start >"$OUT/red-server-start.txt" 2>&1
+  RED_STARTED=1
+  RED_READY=0
+  for _i in $(seq 1 60); do
+    if curl -sf "http://127.0.0.1:$RED_PORT/health" >/dev/null 2>&1; then RED_READY=1; break; fi
+    sleep 0.5
+  done
+  if [[ "$RED_READY" != 1 ]]; then
+    bad "the red-proof's server started" "it never answered on $RED_PORT — see $OUT/red-server-start.txt"
+  else
+    REDCFG="$(curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$RED_PORT/config" 2>/dev/null)"
+    REDDIGEST="$("$PY" -c "
+import json,sys
+d = json.loads(sys.argv[1] or '{}')
+print(d.get('digest') or '')" "$REDCFG" 2>/dev/null)"
+    REDCODE="$(curl -s -o "$OUT/red-refusal.json" -w '%{http_code}' -X PATCH "http://127.0.0.1:$RED_PORT/config" \
+      -H 'Content-Type: application/json' -H 'X-Iahp-Source: harness' \
+      -d "{\"digest\": \"$REDDIGEST\", \"set\": {\"scanRoots\": [\"$NOT_A_DIR\"]}}")"
+    if [[ "$REDCODE" == "400" ]]; then
+      bad "the red-proof: a server without the refusal accepts the path" \
+          "it still answered 400 — the mutation did not remove the refusal, so the check above cannot be shown to fail"
+    else
+      ok "the red-proof: a server without the refusal ACCEPTS the path (HTTP ${REDCODE:-none}) — so the check above CAN fail"
+    fi
+  fi
+fi
 
 echo "== evidence integrity =="
 [[ -n "$PID_BEFORE" && "$PID_BEFORE" == "$PID_AFTER" ]] \

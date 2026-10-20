@@ -188,6 +188,8 @@ fi
 DIFFER="$(python3 - "$OUT_ROOT/empty" "$OUT_ROOT/populated" <<'PY'
 import hashlib, os, sys
 def digest(d):
+    if not os.path.isdir(d):
+        return None
     h = hashlib.sha256()
     for name in sorted(os.listdir(d)):
         p = os.path.join(d, name)
@@ -197,14 +199,20 @@ def digest(d):
                 h.update(f.read())
     return h.hexdigest()
 a, b = sys.argv[1], sys.argv[2]
-print("same" if digest(a) == digest(b) else "different")
+da, db = digest(a), digest(b)
+if da is None or db is None:
+    print("missing")
+elif da == db:
+    print("same")
+else:
+    print("different")
 PY
 )"
-if [[ "$DIFFER" == "different" ]]; then
-  ok "and the populated capture is not the empty capture wearing another name"
-else
-  bad "the populated capture differs from the empty one" "the two capture directories hash the same"
-fi
+case "$DIFFER" in
+  different) ok "and the populated capture is not the empty capture wearing another name" ;;
+  same)      bad "the populated capture differs from the empty one" "the two capture directories hash the same" ;;
+  *)         bad "the populated capture differs from the empty one" "a capture directory is missing, so there is nothing to compare" ;;
+esac
 
 printf '\n  %s passed, %s failed — captures under %s/{empty,populated}\n' "$PASS" "$FAIL" "$OUT_ROOT"
 [[ "$FAIL" -eq 0 ]] || exit 1
