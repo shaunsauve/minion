@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-# console-e1517 — E15.17's flow, driven from Home, judged against tmux, `git worktree
+# test-console-e1517 — E15.17's flow, driven from Home, judged against tmux, `git worktree
 # list`, and the daemon registry directly.
 #
 # Two projects: one with a session, a worktree and a daemon all at once, one with none of the
 # three. Without the empty one, "a count of zero is the digit 0" has no subject.
 #
-# usage: _shared/console-e1517.sh <out-dir>
+# usage: _shared/test-console-e1517.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-e1517.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1517 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 TOKEN="$$"
@@ -23,7 +29,7 @@ TOKEN="$$"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1517.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1517.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 FULL="full-project"
@@ -63,7 +69,7 @@ mkrepo "$SCANROOT/$EMPTY"
 # A session whose cwd is inside $FULL.
 FULL_PATH="$(cd "$SCANROOT/$FULL" && pwd -P)"
 tmux new-session -d -s "$SESSION" -c "$FULL_PATH" "bash -c 'while :; do read -r l || sleep 1; done'" \
-  || { echo "console-e1517: could not create the session" >&2; exit 2; }
+  || { echo "test-console-e1517: could not create the session" >&2; exit 2; }
 
 # An unlanded worktree branch on $FULL.
 git -C "$SCANROOT/$FULL" worktree add -q -b "wip/e1517-seat" "$ROOT/seat" >/dev/null 2>&1
@@ -93,14 +99,14 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1517 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1517 "$OUT" || exit 2
 
-echo "console-e1517: port $PORT"
+echo "test-console-e1517: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
-  || { echo "console-e1517: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-e1517: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/rescan" >/dev/null
 
 # Start the daemon through the real route, so it is a real running process the dashboard
@@ -113,7 +119,7 @@ sleep 0.8
 
 node "$HERE/console-home-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$FULL" "$EMPTY"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1517: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1517: the drive script exited $DRIVE" >&2; exit 2; }
 
 printf '== page counts vs direct reads ==\n'
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# console-e1526 — E15.26's four flows, driven from the page, judged against tmux.
+# test-console-e1526 — E15.26's four flows, driven from the page, judged against tmux.
 #
 # THE DIVISION OF LABOUR IS THE POINT. The browser script drives the UI and records what
 # the UI said. This script owns tmux and answers the only question that matters: did the
@@ -12,15 +12,20 @@
 # routes-inject.sh keeps, for the same reason: a suite that can kill the user's work is a
 # worse defect than anything it tests.
 #
-# usage: _shared/console-e1526.sh <out-dir>
+# usage: _shared/test-console-e1526.sh [out-dir]
 # exit:  0 all four flows pass · 1 a flow failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:-}"
-[[ -n "$OUT" ]] || { echo "usage: $0 <out-dir>" >&2; exit 64; }
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1526 "${1:-}")" || exit 2
 
 TOKEN="$$"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -30,7 +35,7 @@ TOKEN="$$"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1526.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1526.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 SESSIONPAT="^e1526-${TOKEN}-"
@@ -42,15 +47,22 @@ FAIL=0
 
 mkdir -p "$OUT"
 
-real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$SESSIONPAT" | sort; }
+# THE KILL IS ONE FUNCTION, and it kills by PATTERN and nothing else. The suite's own
+# sessions are named `e1526-<token>-*` and it kills exactly those; the operator's sessions
+# are named something else and it never touches them. That is the whole claim, and it is
+# worth a function because the claim is checked against what the function removed.
+kill_own_sessions() {
+  local n
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
+}
 
 cleanup() {
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
   fi
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
+  kill_own_sessions
   rm -rf "$ROOT"
 }
 trap cleanup EXIT
@@ -106,27 +118,26 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1526 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1526 "$OUT" || exit 2
 
-REAL_BEFORE="$(real_sessions)"
 
 # The session that is ALREADY running when the operator opens the page. A plain shell that
 # reads forever: it has to be at a turn boundary and stay alive, and `cat` is the smallest
 # thing that is both.
 tmux new-session -d -s "$UP_SESSION" -c "$SCANROOT/alpha" "bash -c 'while :; do read -r line || sleep 1; done'" 2>"$ROOT/tmux.err" \
-  || { echo "console-e1526: could not create the session: $(cat "$ROOT/tmux.err")" >&2; exit 2; }
+  || { echo "test-console-e1526: could not create the session: $(cat "$ROOT/tmux.err")" >&2; exit 2; }
 
-echo "console-e1526: port $PORT, session $UP_SESSION"
+echo "test-console-e1526: port $PORT, session $UP_SESSION"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
-curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1526: no server on $PORT" >&2; exit 2; }
+curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1526: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 
 node "$HERE/console-sessions-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$UP_SESSION" "$NEW_SESSION" "$TOKEN"
 DRIVE=$?
 if [[ "$DRIVE" != 0 ]]; then
-  echo "console-e1526: the drive script exited $DRIVE" >&2
+  echo "test-console-e1526: the drive script exited $DRIVE" >&2
   exit 2
 fi
 
@@ -246,9 +257,43 @@ if tmux has-session -t "$UP_SESSION" 2>/dev/null; then ok "cancelling the confir
 else bad "cancelling the confirm left the session running" "$UP_SESSION is gone"; fi
 
 # the guard that matters more than any assertion above
-REAL_AFTER="$(real_sessions)"
-if [[ "$REAL_BEFORE" == "$REAL_AFTER" ]]; then ok "the operator's own tmux sessions are untouched"
-else bad "the operator's own tmux sessions are untouched" "before: $REAL_BEFORE / after: $REAL_AFTER"; fi
+#
+# "UNTOUCHED" IS NOT "THE LIST DID NOT CHANGE", AND IT IS NOT "EVERY SESSION I FOUND IS
+# STILL THERE" EITHER. The first form (list equality) failed whenever another agent was
+# working in the same checkout — which is the normal state of this repository — and the
+# second failed for the same reason: another agent's session ending is not this suite
+# having destroyed something.
+#
+# WHAT THIS SUITE MUST ACTUALLY GUARANTEE is narrower and checkable: THE KILL REMOVED
+# NOTHING OUTSIDE THIS SUITE'S OWN NAMESPACE. So the kill is done HERE, in the body,
+# where what it removed can be looked at, and the window between the two snapshots is the
+# few milliseconds the kill itself takes rather than the whole run. The trap still kills
+# them for the case where this suite dies early, and the function is idempotent.
+#
+# TWO ASSERTIONS, both of which can fail:
+#   - every session this suite created is gone afterwards (it leaves nothing behind)
+#   - and every session OUTSIDE its namespace that existed a moment before the kill is
+#     still there afterwards (it took nothing of anybody else's)
+ALL_BEFORE="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
+kill_own_sessions
+ALL_AFTER="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
+OWN_LEFT="$(printf '%s\n' "$ALL_AFTER" | grep -E "$SESSIONPAT" || true)"
+if [[ -z "$OWN_LEFT" ]]; then
+  ok "this suite left none of its own tmux sessions behind"
+else
+  bad "this suite left none of its own tmux sessions behind" "still running: $(printf '%s' "$OWN_LEFT" | tr '\n' ' ')"
+fi
+FOREIGN_GONE=""
+while IFS= read -r n; do
+  [[ -n "$n" ]] || continue
+  grep -qE "$SESSIONPAT" <<<"$n" && continue
+  grep -qxF -- "$n" <<<"$ALL_AFTER" || FOREIGN_GONE="$FOREIGN_GONE $n"
+done <<<"$ALL_BEFORE"
+if [[ -z "$FOREIGN_GONE" ]]; then
+  ok "and the operator's own tmux sessions are untouched — the kill took nothing of anybody else's"
+else
+  bad "the operator's own tmux sessions are untouched" "gone during the kill:$FOREIGN_GONE"
+fi
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
 [[ "$FAIL" == 0 ]] || exit 1

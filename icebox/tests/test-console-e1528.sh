@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# console-e1528 — E15.28's flow, driven from the page, judged against the FILE, the
+# test-console-e1528 — E15.28's flow, driven from the page, judged against the FILE, the
 # REAPER and the LOG.
 #
 # Three claims, three different subjects, and none of them is the page's own response:
@@ -10,15 +10,20 @@
 #   - a decision whose decider is laya is refused                         → read the
 #     decision log and confirm nothing was appended.
 #
-# usage: _shared/console-e1528.sh <out-dir>
+# usage: _shared/test-console-e1528.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:-}"
-[[ -n "$OUT" ]] || { echo "usage: $0 <out-dir>" >&2; exit 64; }
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1528 "${1:-}")" || exit 2
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
@@ -27,7 +32,7 @@ OUT="${1:-}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1528.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1528.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 SCANROOT="$ROOT/projects"
 APO="$ROOT/apocrypha"
@@ -95,13 +100,13 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1528 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1528 "$OUT" || exit 2
 
-echo "console-e1528: port $PORT"
+echo "test-console-e1528: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
   APOCRYPHA_DIR="$APO" "$SH" start >/dev/null 2>&1
 STARTED=1
-curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "console-e1528: no server on $PORT" >&2; exit 2; }
+curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1528: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 
 # The private file the operator will open and edit. Placed through the server's own
@@ -123,11 +128,11 @@ printf '# Notes On The Subject\n\nthe original line\n' > "$PRIVATE_DIR/notes.md"
 # the saved edit before the harness could read it, so "the save round-tripped" failed on
 # evidence the harness had destroyed itself.
 printf 'the second file\n' > "$PRIVATE_DIR/stale.md"
-echo "console-e1528: private material at $PRIVATE_DIR"
+echo "test-console-e1528: private material at $PRIVATE_DIR"
 
 node "$HERE/console-access-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$PROJ" "notes.md" "stale.md"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1528: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1528: the drive script exited $DRIVE" >&2; exit 2; }
 
 J="$OUT/drive.json"
 jget() { python3 -c "import json,sys;print(json.load(open('$J')).get('$1',''))"; }
@@ -209,7 +214,7 @@ else bad "apply cannot be pressed" "it is pressable"; fi
 # for weeks, and this harness died on a thirty-second wait for one of its inputs. The refusal is
 # proven at the rung it belongs to: `_shared/test-server-routes-decisions.sh` asserts `POST
 # /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, red-proofed there.
-# Laya's regions and its locked controls are driven by `_shared/console-e1522.sh`.
+# Laya's regions and its locked controls are driven by `_shared/test-console-e1522.sh`.
 REGIONS="$(jget layaRegions)"
 case "$REGIONS" in
   *laya-activity*laya-config*laya-behavior*) ok "Laya draws its three regions in order: $REGIONS" ;;

@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# console-e1518 — E15.18's flow: a fire into a tmux already running, a fire that starts the
+# test-console-e1518 — E15.18's flow: a fire into a tmux already running, a fire that starts the
 # named tmux and then injects, and a fire naming an expired login that sends nothing and
 # starts nothing.
 #
-# usage: _shared/console-e1518.sh <out-dir>
+# usage: _shared/test-console-e1518.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 SH="$HERE/iahp-server.sh"
-OUT="${1:?usage: console-e1518.sh <out-dir>}"
+# THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
+# A suite that needs one is a suite nobody runs, which is the state this whole rename
+# exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
+# git carries it, and the receipt names it so the frames can be read afterwards.
+# shellcheck source=/dev/null
+. "$HERE/console-out.sh"
+OUT="$(console_out test-console-e1518 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -20,7 +26,7 @@ PY="${PYTHON_UNDER_TEST:-python3}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
 PORT="$(harness_port)" || exit 2
-ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-e1518.XXXXXX")"
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-console-e1518.XXXXXX")"
 FIXROOT="$ROOT/server-repo"
 PROJECT1="$ROOT/project-one"
 PROJECT2="$ROOT/project-two"
@@ -64,7 +70,7 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" console-e1518 "$OUT" || exit 2
+bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1518 "$OUT" || exit 2
 
 # The "already running" target is pre-started, in project-one, so its fire must read
 # 'fired', not 'started'. project-two holds the cold-start target: server_sessions'
@@ -73,15 +79,15 @@ bash "$HERE/console-dist-current.sh" "$REPO" console-e1518 "$OUT" || exit 2
 tmux new-session -d -s "$ALREADY_TMUX" -c "$PROJECT1_PATH" bash
 sleep 0.3
 
-echo "console-e1518: port $PORT"
+echo "test-console-e1518: port $PORT"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
-  || { echo "console-e1518: no server on $PORT" >&2; exit 2; }
+  || { echo "test-console-e1518: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/rescan" >/dev/null
 
 # A real connector, established and then flipped to 'expired' directly — a fixture state,
-# not a live login left to rot for a day, same posture as console-e1520.sh's own note.
+# not a live login left to rot for a day, same posture as test-console-e1520.sh's own note.
 EXPIRED_ID="$(curl -sf -X POST -H 'X-Iahp-Source: harness' -H 'Content-Type: application/json' \
   "http://127.0.0.1:$PORT/connectors" -d '{"platform":"facebook","label":"e1518-expired","secret":"s"}' \
   | "$PY" -c "import json,sys;print(json.load(sys.stdin)['id'])")"
@@ -92,12 +98,12 @@ server_connectors.replace('$FIXROOT/.git/iahp-server', '$EXPIRED_ID', 'new-secre
 "
 CHECK_STATE="$(curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/connectors/$EXPIRED_ID" \
   | "$PY" -c "import json,sys;print(json.load(sys.stdin)['state'])")"
-[[ "$CHECK_STATE" == "expired" ]] || { echo "console-e1518: fixture error — connector did not read back expired (got $CHECK_STATE)" >&2; exit 2; }
+[[ "$CHECK_STATE" == "expired" ]] || { echo "test-console-e1518: fixture error — connector did not read back expired (got $CHECK_STATE)" >&2; exit 2; }
 
 node "$HERE/console-schedule-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" \
   "project-one" "project-two" "$ALREADY_TMUX" "$COLD_TMUX" "$NEVER_TMUX" "$AGENT" "$EXPIRED_ID"
 DRIVE=$?
-[[ "$DRIVE" == 0 ]] || { echo "console-e1518: the drive script exited $DRIVE" >&2; exit 2; }
+[[ "$DRIVE" == 0 ]] || { echo "test-console-e1518: the drive script exited $DRIVE" >&2; exit 2; }
 
 printf '== page vs tmux vs ledger ==\n'
 
