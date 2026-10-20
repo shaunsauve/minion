@@ -31,14 +31,19 @@
 //         3 the pixel rung is absent — an unavailable instrument, not a failed check
 
 import { createServer } from 'node:http'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
+const REPO = dirname(CONSOLE)
 const DIST = join(CONSOLE, 'dist')
+const BACKEND = join(CONSOLE, 'tests', 'picker-backend.py')
+const SHARED = join(REPO, '_shared')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
-const ALLOWED_MUTATIONS = ['stray-wipe', 'save-on-clear']
+const ALLOWED_MUTATIONS = ['stray-wipe', 'save-on-clear', 'connector-establish-drops-the-secret']
 
 let pass = 0
 let fail = 0
@@ -66,6 +71,10 @@ if (!existsSync(join(PKG, 'dist', 'index.js'))) {
 
 const INDEX_HTML = readFileSync(join(CONSOLE, 'index.html'), 'utf8')
 let setupJs = readFileSync(join(DIST, 'panels', 'setup.js'), 'utf8')
+// THE STORE, SERVED LIKE THE PANEL — read from disk once and served from memory, so a
+// mutation applied to it is the mutation the browser gets. Reading it from disk inside the
+// asset server instead is how a mutation reports green on the unmutated page.
+let stateJs = readFileSync(join(DIST, 'state.js'), 'utf8')
 
 // HALF THE MUTATIONS: the behaviour the confirm exists to prevent, restored onto the
 // COMPILED panel. Never onto the assertions — a red-proof that changed what it looks at
@@ -90,6 +99,20 @@ if (MUTATE === 'stray-wipe') {
     console.log('setup-unregister: --mutate=save-on-clear did not match the shipped confirm — refusing to report green')
     process.exit(2)
   }
+} else if (MUTATE === 'connector-establish-drops-the-secret') {
+  // THE ESTABLISH REACHES THE SERVER WITHOUT THE SECRET. The server's OWN route refuses it
+  // ("establish needs a secret"), so the page shows that refusal instead of a login. The
+  // defect it restores is the one a stub could hide: a page that believes it established a
+  // login the server never heard of.
+  const before = stateJs
+  stateJs = stateJs.replace(
+    'const answer = await api.connectorEstablish(platform, label, secret, browserProfile || undefined);',
+    "const answer = await api.connectorEstablish(platform, label, '', browserProfile || undefined);",
+  )
+  if (stateJs === before) {
+    console.log('setup-unregister: --mutate=connector-establish-drops-the-secret did not match the shipped establish — refusing to report green')
+    process.exit(2)
+  }
 } else if (MUTATE !== '') {
   console.log(`setup-unregister: no mutation named "${MUTATE}" (${ALLOWED_MUTATIONS.join(' | ')}) — refusing to report green`)
   process.exit(2)
@@ -98,6 +121,7 @@ if (MUTATE === 'stray-wipe') {
 const readAsset = (url) => {
   if (url === '/' || url.startsWith('/?')) return INDEX_HTML
   if (url === '/app/panels/setup.js') return setupJs
+  if (url === '/app/state.js') return stateJs
   if (url.startsWith('/app/')) return readFileSync(join(DIST, url.slice(5)), 'utf8')
   if (url.startsWith('/console/')) return readFileSync(join(CONSOLE, 'public', url.slice(9)), 'utf8')
   if (url.startsWith('/@tswb/core/')) {
@@ -115,6 +139,14 @@ const readAsset = (url) => {
 // `unreachable` and `digest` come from and `_shared/server_routes/projects.py` §
 // `_project_view` is where `origin` comes from; `rescan` is a union merge, so the save the
 // page makes afterwards answers with the same five projects it already had.
+//
+// THE ONE ROUTE THAT IS NOT A STUB. `/connectors` USED TO BE ANSWERED HERE — `if (url ===
+// '/connectors') return json(res, { connectors: [] })` — and it answered every method, so
+// the establish was never really called and the browser's path and the HTTP path could not
+// disagree: they never met. It is the SERVER'S route now, dispatched through the same
+// backend `project-picker.mjs` uses (`console/tests/picker-backend.py`, which loads the
+// real route modules through the real loader and calls the same handler the dispatcher
+// would), over a real `ConfigStore` and a real machine-local runtime directory.
 const SCAN_ROOT = '/tmp/projects'                       // what the operator types
 const MANAGED = '/private/tmp/elsewhere-repo'           // a declaration, verbatim
 const ALPHA = '/private/tmp/projects/alpha'             // found by the scan AND declared, in section 3
@@ -126,6 +158,16 @@ const PROJECTS = [
   project('/private/tmp/projects/delta/.git', 'delta', '/private/tmp/projects/delta', 'discovered'),
   project('/private/tmp/elsewhere-repo/.git', 'elsewhere-repo', MANAGED, 'declared'),
 ]
+
+// THE SERVER'S OWN ROOT FOR THIS FIXTURE, and it is a real directory because the login
+// registry is real state on disk: `_shared/server_connectors.py` keeps the registry in the
+// server's machine-local runtime directory ("the secret and the browser profile live in the
+// machine-local server config, never in a project file"), so the route has to read a place
+// that exists. Everything else in this fixture is a SHAPE the page is shown — `/tmp/projects`
+// and `/private/tmp/elsewhere-repo` are strings the page reads, not places on this machine —
+// and this is the one route here that keeps state, so it gets a real one. It is thrown away
+// at the end of the run.
+const SERVER_ROOT = mkdtempSync(join(tmpdir(), 'iahp-setup-unregister-'))
 
 let config = { scanRoots: [SCAN_ROOT], managed: [MANAGED] }
 let digest = 'd1'
@@ -180,7 +222,20 @@ const server = createServer((req, res) => {
   if (url.startsWith('/daemons')) return json(res, { daemons: [], port_range: [40000, 40100] })
   if (url === '/usage') return json(res, { platforms: [] })
   if (url === '/schedules') return json(res, { schedules: [] })
-  if (url === '/connectors') return json(res, { connectors: [] })
+  if (url === '/connectors') {
+    let body = null
+    req.on('data', (c) => { body = (body ?? '') + c })
+    req.on('end', () => {
+      const parsed = body && body.length > 0 ? JSON.parse(body) : null
+      const out = execFileSync(process.env.PYTHON_UNDER_TEST || 'python3',
+        [BACKEND, SHARED, SERVER_ROOT,
+          JSON.stringify({ method: req.method, path: url, query: {}, body: parsed })],
+        { encoding: 'utf8' })
+      const answer = JSON.parse(out)
+      json(res, answer.body, answer.status)
+    })
+    return
+  }
   const body = readAsset(url)
   if (body === null) { res.writeHead(404); return res.end('no route') }
   const type = url.endsWith('.css') ? 'text/css' : url.endsWith('.js') ? 'text/javascript' : 'text/html'
@@ -189,6 +244,14 @@ const server = createServer((req, res) => {
 }).listen(0, '127.0.0.1')
 await new Promise((r) => server.once('listening', r))
 const base = `http://127.0.0.1:${server.address().port}/`
+const ORIGIN = `http://127.0.0.1:${server.address().port}`
+
+/** THE OUT-OF-PAGE CHANNEL: this file's own request to the same server the page is talking
+ *  to — not the page's rendering, not the page's request, the server's answer. */
+async function outOfPage(path, options = {}) {
+  const res = await fetch(`${ORIGIN}${path}`, options)
+  return { status: res.status, body: await res.json() }
+}
 
 const browser = await chromium.launch({ headless: true })
 console.log(`setup-unregister: ${MUTATE ? `mutation "${MUTATE}" (a shipped defect, restored)` : 'shipped panel and shipped save path'} — ${PROJECTS.length} registered projects`)
@@ -503,9 +566,82 @@ await page.setViewportSize({ width: 1280, height: 900 })
 await openSetup()
 await page.screenshot({ path: join(CONSOLE, 'dist', 'setup-unregister.png'), fullPage: true })
 
+// --- 10. THE LOGIN REGISTRY IS THE SERVER'S OWN, NOT A STUB'S -------------------
+// THE PAGE OPENS THE REGISTRY AND MAKES A LOGIN IN IT, and both of its requests reach the
+// server's own route. The stub this file used to answer them with said `{connectors: []}`
+// for every method, so the establish was never really called and the browser's path and
+// the HTTP path could not disagree: they never met.
+//
+// WHAT THE STUB SAID, AND WHAT THE SERVER SAYS. The stub's answer was an empty list,
+// forever. The server's route answers the registry it actually holds, which for a fixture
+// that has never established a login is ALSO an empty list — so "the list is empty" is not
+// an assertion here; it is what the stub said, and it cannot tell the two apart. The
+// expectation is THE ROW THE OPERATOR JUST MADE, named by the id the server minted, with
+// the secret stored machine-local and in no response at all.
+const CONNECTOR_SECRET = 'fixture-secret-not-a-credential'
+await page.locator('.ic-nav-item[data-domain="connectors"]').click()
+await page.waitForSelector('[data-form="connector-establish"]', { timeout: 5000 }).catch(() => {})
+if (await page.locator('.ic-row.ic-connector').count() === 0) {
+  ok('the registry holds no login before the operator makes one')
+} else {
+  bad('the registry holds no login before the operator makes one',
+    `${await page.locator('.ic-row.ic-connector').count()} row(s) already on the screen`)
+}
+await page.locator('[data-form="connector-establish"] input[name="platform"]').fill('facebook')
+await page.locator('[data-form="connector-establish"] input[name="label"]').fill('work')
+await page.locator('[data-form="connector-establish"] input[name="secret"]').fill(CONNECTOR_SECRET)
+// THE ANSWER, NOT THE RENDERING: the press is waited on by the RESPONSE it caused.
+const establishResponse = await Promise.all([
+  page.waitForResponse((r) => r.url().endsWith('/connectors') && r.request().method() === 'POST',
+    { timeout: 10_000 }).catch(() => null),
+  page.locator('[data-form="connector-establish"] button').click(),
+]).then(([r]) => r)
+await page.waitForSelector('.ic-row.ic-connector', { timeout: 5000 }).catch(() => {})
+
+// THE SERVER'S OWN ANSWER, asked from outside the page.
+const registry = await outOfPage('/connectors')
+const registryRows = registry.body?.connectors ?? []
+const row = registryRows.length === 1 ? registryRows[0] : undefined
+if (establishResponse !== null && establishResponse.status() === 200
+    && row !== undefined && row.label === 'work' && row.platform === 'facebook'
+    && row.state === 'ready' && typeof row.id === 'string' && row.id.length > 0) {
+  ok('the server registered the login the operator just made',
+    `${row.platform}/${row.label} is ${row.state}, id ${row.id}`)
+} else {
+  bad('the server registered the login the operator just made',
+    `establish answered ${establishResponse === null ? 'nothing' : establishResponse.status()}, `
+    + `the registry holds ${JSON.stringify(registryRows).slice(0, 160)}`)
+}
+
+// THE PAGE SHOWS THE ROW THE SERVER NAMES — the same ID, not a row of the same shape. The
+// read is BOUNDED: `getAttribute` waits for the element, and Playwright's default is thirty
+// seconds — a read of a row that is not there would spend them silently.
+const shownId = await page.locator('.ic-row.ic-connector').first()
+  .getAttribute('data-connector', { timeout: 3000 }).catch(() => null)
+if (row !== undefined && shownId !== null && shownId === row.id) {
+  ok('the page shows the row the server named, by the id the server minted', shownId)
+} else {
+  bad('the page shows the row the server named, by the id the server minted',
+    `page shows ${JSON.stringify(shownId)}, server named ${JSON.stringify(row?.id)}`)
+}
+
+// THE SECRET IS STORED MACHINE-LOCAL AND IN NO ANSWER AT ALL.
+const registryFile = join(SERVER_ROOT, '.iahp-runtime', 'connectors.json')
+const stored = existsSync(registryFile) ? readFileSync(registryFile, 'utf8') : ''
+const answered = JSON.stringify(registry.body)
+const onPage = await page.locator('body').innerText().catch(() => '')
+if (stored.includes(CONNECTOR_SECRET) && !answered.includes(CONNECTOR_SECRET) && !onPage.includes(CONNECTOR_SECRET)) {
+  ok('the secret is in the machine-local registry and in no answer and on no page')
+} else {
+  bad('the secret is in the machine-local registry and in no answer and on no page',
+    `stored ${stored.includes(CONNECTOR_SECRET)}, answered ${answered.includes(CONNECTOR_SECRET)}, `
+    + `on the page ${onPage.includes(CONNECTOR_SECRET)}`)
+}
+
 await ctx.close()
 await browser.close()
 server.close()
+rmSync(SERVER_ROOT, { recursive: true, force: true })
 
 const errors = noise.filter((n) => !/favicon/.test(n))
 if (errors.length > 0) {

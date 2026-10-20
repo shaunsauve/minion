@@ -5,6 +5,17 @@
 // projects — Apocrypha, which is a loop over projects each holding a loop over files, and
 // whose reads can be refused).
 //
+// AND TWO REGISTRIES THAT ARE THE SERVER'S OWN, not this file's. `GET /connectors` and
+// `GET /schedule/<repo>` used to be answered by STUBS in this file — `if (url.startsWith(
+// '/connectors')) return json(res, { connectors: [] })` and `if (url.startsWith('/schedule/'))`
+// — and the stub answered EVERY method, so `establish` and `create` were never really
+// called either. The browser's path and the HTTP path could not disagree, because they never
+// met. Both routes are the server's own now, dispatched through the real route modules
+// (`console/tests/route-backend.py`, which loads `_shared/server_routes/*.py` through the
+// real loader and calls the same handler the dispatcher would), and the OPERATOR makes the
+// login and the schedule through the page's own forms — so what the page shows is what the
+// server holds.
+//
 // WHY ONE FILE AND NOT FOUR. One stub server, one chromium, one page and one boot pay
 // for all four, and the four have the same spine — each is a fact the SERVER holds and
 // the page drops — so the file is named for that and not for a row id. `coder § What
@@ -32,14 +43,20 @@
 //         3 the pixel rung is absent — an unavailable instrument, not a failed check
 
 import { createServer } from 'node:http'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
+const REPO = dirname(CONSOLE)
 const DIST = join(CONSOLE, 'dist')
+const BACKEND = join(CONSOLE, 'tests', 'route-backend.py')
+const SHARED = join(REPO, '_shared')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
-const ALLOWED_MUTATIONS = ['no-collision', 'loop-loud', 'no-schedule-poll', 'apoc-walk-loud']
+const ALLOWED_MUTATIONS = ['no-collision', 'loop-loud', 'no-schedule-poll', 'apoc-walk-loud',
+  'connector-establish-drops-the-secret', 'schedule-save-drops-the-prompt']
 
 let pass = 0
 let fail = 0
@@ -151,6 +168,27 @@ if (MUTATE === 'no-collision') {
     '        })();\n    }\n    async openApocrypha(projectPath, rel) {',
     'the apocrypha walk\'s closing brace, so the arrow is called rather than awaited',
   )
+} else if (MUTATE === 'connector-establish-drops-the-secret') {
+  // THE ESTABLISH REACHES THE SERVER WITHOUT THE SECRET. The server's own route refuses it
+  // ("establish needs a secret"), so no login is registered and the page shows a refusal
+  // where a row should be. The defect it restores is the one the old stub hid: a page that
+  // believes it established a login the server never heard of.
+  rewrite(
+    stateJs,
+    'const answer = await api.connectorEstablish(platform, label, secret, browserProfile || undefined);',
+    "const answer = await api.connectorEstablish(platform, label, '', browserProfile || undefined);",
+    'the establish the page sends',
+  )
+} else if (MUTATE === 'schedule-save-drops-the-prompt') {
+  // THE SAVE REACHES THE SERVER WITHOUT THE PROMPT. `server_schedule.save()` refuses a
+  // payload with no text ("payload needs a non-empty string text"), so the definition is
+  // never written into the project and the page shows a refusal where a schedule should be.
+  rewrite(
+    stateJs,
+    'const answer = await api.scheduleCreate(p.path, d.tmux, d.time, payload, d.agent || undefined, d.loginId || undefined);',
+    "const answer = await api.scheduleCreate(p.path, d.tmux, d.time, { kind: d.kind, text: '' }, d.agent || undefined, d.loginId || undefined);",
+    'the save the page sends',
+  )
 } else if (MUTATE !== '') {
   console.log(`console-says-what-happened: no mutation named "${MUTATE}" (${ALLOWED_MUTATIONS.join(' | ')}) — refusing to report green`)
   process.exit(2)
@@ -188,7 +226,42 @@ const readAsset = (url) => {
 // NOT A MOCK OF THE PAGE. Every field below is a shape the real server sends
 // (`_shared/server_board.py`'s `render()` is the source of the card's shape) and what is
 // stubbed is the server, the only thing this guard has no business standing up.
-const PROJECT = (name) => ({ key: `/tmp/console-says/${name}/.git`, name, path: `/tmp/console-says/${name}`, reachable: true, origin: 'declared' })
+//
+// THE TWO REGISTRIES ARE NOT STUBBED, and they cannot be: a schedule's definition lives IN
+// the target project (`docs/DESIGN.md` § Schedule: "Save writes the definition into the
+// target project") and a login's registry lives in the server's machine-local runtime
+// directory (`docs/DESIGN.md` § Connectors). A stub that held either of them in its own
+// memory was holding a copy of a thing whose whole point is that the server holds it — and
+// the two routes were reachable from the page only through that copy. So the fixture grows
+// a REAL server root and REAL project directories, and the two routes are dispatched to the
+// server's own modules.
+const FIXTURE = mkdtempSync(join(tmpdir(), 'iahp-console-says-'))
+const SERVER_ROOT = join(FIXTURE, 'server-repo')
+const PROJECTS_DIR = join(FIXTURE, 'projects')
+mkdirSync(SERVER_ROOT, { recursive: true })
+mkdirSync(PROJECTS_DIR, { recursive: true })
+for (const name of ['alpha', 'beta', 'gamma', 'delta']) mkdirSync(join(PROJECTS_DIR, name), { recursive: true })
+// THE RESOLVED PATH, and it is the resolved one on purpose. A project path the server
+// reports is a realpath (`server_registry` resolves every path it reports), and on macOS
+// the temporary directory is a symlink — so the definition the route writes lands under
+// `/private/var/...`, and reading it back means reading the resolved path.
+const PROJECTS_RESOLVED = realpathSync(PROJECTS_DIR)
+// THE SERVER'S OWN CONFIG. `managed` names the directory the projects live in, because
+// `_shared/server_routes/schedule.py` refuses a repository outside a managed root
+// ("is not inside a managed root") — the schedule routes are only reachable for a project
+// the server is actually registered for, and a fixture that pretended otherwise would be
+// testing a route that cannot be reached.
+writeFileSync(join(SERVER_ROOT, '.agents.json'), JSON.stringify({
+  server: { port: 0, staleAfterSeconds: 3600, scanRoots: [], managed: [PROJECTS_RESOLVED] },
+}, null, 1) + '\n')
+
+const PROJECT = (name) => ({
+  key: join(PROJECTS_RESOLVED, name, '.git'),
+  name,
+  path: join(PROJECTS_RESOLVED, name),
+  reachable: true,
+  origin: 'declared',
+})
 const PROJECTS = ['alpha', 'beta', 'gamma', 'delta'].map(PROJECT)
 
 // THE DUPLICATE, BUILT THE WAY `_shared/kb_board.py` `_identify()` builds one, INCLUDING THE
@@ -271,7 +344,10 @@ const counts = {
   reap: 0, reapDone: 0, schedule: 0, scheduleFiredAt: null, scheduleFirstReadAt: null,
   apocList: 0, apocFile: 0, apocPending: 0,
 }
-const json = (res, body) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+const json = (res, body, status = 200) => {
+  res.writeHead(status, { 'content-type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
 const refusal = (res, code, detail) => {
   res.writeHead(403, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ error: code, detail }))
@@ -283,30 +359,51 @@ const server = createServer(async (req, res) => {
     return json(res, { ok: true, pid: 4242, started_at: 0, uptime_s: 12, config_mtime_ns: 0, registry_taken_at: 0,
       parts: ['E15.1', 'E15.2', 'E15.4', 'E15.6', 'E15.7', 'E15.18', 'E15.20', 'E15.24'] })
   }
-  if (url.startsWith('/config')) return json(res, { config: { scanRoots: ['/tmp/console-says'], managed: ['/tmp/console-says'] }, digest: 'd1' })
+  if (url.startsWith('/config')) return json(res, { config: { scanRoots: [PROJECTS_DIR], managed: [PROJECTS_DIR] }, digest: 'd1' })
   if (url === '/projects' || url === '/projects?') return json(res, { projects: PROJECTS })
   if (url.startsWith('/projects/') && url.includes('/board')) {
     return json(res, { repo: PROJECTS[0].key, view: 'combined', lanes: { backlog: CARDS, doing: [], done: [] }, unparsed: 0 })
   }
   if (url.startsWith('/sessions')) return json(res, { sessions: [] })
   if (url.startsWith('/daemons')) return json(res, { daemons: [], port_range: [4000, 5000] })
-  if (url.startsWith('/connectors')) return json(res, { connectors: [] })
   if (url.startsWith('/reap/') && url.endsWith('/preview')) {
     counts.reap += 1
     await new Promise((r) => setTimeout(r, REAP_MS))
     counts.reapDone += 1
     return json(res, { repo: PROJECTS[0].key, token: 'tok', raw: '', rows: [], needing_adjudication: [] })
   }
-  if (url.startsWith('/schedule/')) {
-    counts.schedule += 1
-    const now = Date.now()
-    if (counts.scheduleFirstReadAt === null) counts.scheduleFirstReadAt = now
-    if (counts.scheduleFiredAt === null && now - counts.scheduleFirstReadAt > SCHEDULE_FIRES_MS) counts.scheduleFiredAt = now
-    return json(res, { schedules: [{
-      id: 'sch-1', tmux: 'probe', time: '* * * * *',
-      payload: { kind: 'prompt', text: 'probe' }, agent: null, login_id: null,
-      last_result: counts.scheduleFiredAt === null ? 'never' : 'fired',
-    }] })
+  // THE SERVER'S OWN TWO REGISTRIES. `GET /connectors`, `POST /connectors`,
+  // `GET /schedule/<repo>`, `POST /schedule/<repo>` and `POST /schedule/<repo>/<id>/fire`
+  // used to be answered by STUBS in this file, and the stub answered every method, so
+  // `establish` and `create` were never really called either. They are the server's routes
+  // now, dispatched through the real route modules over a real `ConfigStore` and a real
+  // machine-local runtime directory — the same handler the dispatcher would call.
+  //
+  // ONLY THE PAGE'S READS ARE COUNTED. The count is the evidence for T-SWEEP-15 ("the page
+  // asked again"), so a request this file makes itself must not be counted as one the page
+  // made: the fixture's own fire below is a POST, and a read this file made would be
+  // counted separately. A counter that mixed the two would let the page stop polling and
+  // still look like it had asked again.
+  if (url.startsWith('/connectors') || url.startsWith('/schedule/')) {
+    const at = url.indexOf('?')
+    const path = at === -1 ? url : url.slice(0, at)
+    const query = Object.fromEntries(new URLSearchParams(at === -1 ? '' : url.slice(at + 1)))
+    let body = null
+    req.on('data', (c) => { body = (body ?? '') + c })
+    req.on('end', () => {
+      const parsed = body && body.length > 0 ? JSON.parse(body) : null
+      if (req.method === 'GET' && path.startsWith('/schedule/')) {
+        counts.schedule += 1
+        if (counts.scheduleFirstReadAt === null) counts.scheduleFirstReadAt = Date.now()
+      }
+      const out = execFileSync(process.env.PYTHON_UNDER_TEST || 'python3',
+        [BACKEND, SHARED, SERVER_ROOT,
+          JSON.stringify({ method: req.method, path, query, body: parsed })],
+        { encoding: 'utf8' })
+      const answer = JSON.parse(out)
+      json(res, answer.body, answer.status)
+    })
+    return
   }
   // APOCYPHA IS A TWO-LEVEL ROUTE AND THE URL SAYS SO: `/apocrypha/<path>/files` lists and
   // `/apocrypha/<path>/files/<rel>` reads one. The path is percent-encoded, so no literal
@@ -343,6 +440,14 @@ const server = createServer(async (req, res) => {
 }).listen(0, '127.0.0.1')
 await new Promise((r) => server.once('listening', r))
 const base = `http://127.0.0.1:${server.address().port}/`
+const ORIGIN = `http://127.0.0.1:${server.address().port}`
+
+/** THE OUT-OF-PAGE CHANNEL: this file's own request to the same server the page is talking
+ *  to — not the page's rendering, not the page's request, the server's answer. */
+async function outOfPage(path, options = {}) {
+  const res = await fetch(`${ORIGIN}${path}`, options)
+  return { status: res.status, body: await res.json() }
+}
 
 const browser = await chromium.launch({ headless: true })
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
@@ -514,34 +619,157 @@ if (loopRan && afterLoop === said && said !== '') {
 // ================================================================================
 // T-SWEEP-15 — the Schedule list learns that a fire happened underneath it
 // ================================================================================
-// THE PAGE IS NOT ASKED AND IS NOT TOUCHED. The stub above flips `last_result` eight
-// seconds after the page first reads the list, which is what the server's own scheduler
-// pass does to the file it reads from; between the two readings this driver clicks nothing,
-// types nothing and reloads nothing.
+// AND, FIRST, THE TWO REGISTRIES THE PAGE NOW READS FROM THE SERVER.
+//
+// THE LOGIN. The Connectors screen is where a login is established ("Establish ... are the
+// operator's actions, done once, at the browser"), so the operator establishes one there
+// and the SERVER's own route mints the row. The stub this file used to answer `/connectors`
+// with said `{connectors: []}` for every method — which is indistinguishable from the
+// server's own answer for a registry that holds nothing, and hid the establish entirely.
+//
+// THE SCHEDULE. The operator saves one through the page's own form, so the browser POSTs
+// `/schedule/<repo>` and the server's own route writes the definition into the PROJECT —
+// which is where a schedule's definition lives (docs/DESIGN.md § Schedule). The schedule
+// names the login, because a schedule that sends a prompt names the login it sends it
+// with.
+//
+// THE PAGE IS NOT ASKED AND IS NOT TOUCHED, AFTER THAT. The fixture fires the schedule
+// eight seconds after the page first reads the list, which is what the server's own
+// scheduler pass does to the file it reads from; between the two readings this driver
+// clicks nothing, types nothing and reloads nothing.
 //
 // `_shared/server_schedule.sh` owns the interval and `_shared/test-server-schedule.sh` owns
 // the pass. What is under test here is only the question the sweep left open: does the PAGE
 // ask again, and does it repaint when the answer changed.
+await page.click('[data-domain="connectors"]')
+await page.waitForSelector('[data-form="connector-establish"]', { timeout: 10_000 }).catch(() => {})
+const CONNECTOR_SECRET = 'fixture-secret-not-a-credential'
+await page.locator('[data-form="connector-establish"] input[name="platform"]').fill('facebook')
+await page.locator('[data-form="connector-establish"] input[name="label"]').fill('schedule-login')
+await page.locator('[data-form="connector-establish"] input[name="secret"]').fill(CONNECTOR_SECRET)
+const establishResponse = await Promise.all([
+  page.waitForResponse((r) => r.url().endsWith('/connectors') && r.request().method() === 'POST',
+    { timeout: 10_000 }).catch(() => null),
+  page.locator('[data-form="connector-establish"] button').click(),
+]).then(([r]) => r)
+await page.waitForSelector('.ic-row.ic-connector', { timeout: 5000 }).catch(() => {})
+
+// THE SERVER'S OWN ANSWER, asked from outside the page. The row the page is about to be
+// offered is the row the server holds.
+const registry = await outOfPage('/connectors')
+const registryRows = registry.body?.connectors ?? []
+const connector = registryRows.length === 1 ? registryRows[0] : undefined
+if (establishResponse !== null && establishResponse.status() === 200
+    && connector !== undefined && connector.label === 'schedule-login'
+    && connector.platform === 'facebook' && connector.state === 'ready'
+    && typeof connector.id === 'string' && connector.id.length > 0) {
+  ok('the server registered the login the operator just made, and the page shows that row',
+    `${connector.platform}/${connector.label} is ${connector.state}, id ${connector.id}`)
+} else {
+  bad('the server registered the login the operator just made, and the page shows that row',
+    `establish answered ${establishResponse === null ? 'nothing' : establishResponse.status()}, `
+    + `the registry holds ${JSON.stringify(registryRows).slice(0, 160)}`)
+}
+// THE READ IS BOUNDED: `getAttribute` waits for the element, and Playwright's default is
+// thirty seconds — a read of a row that is not there would spend them silently.
+const shownConnector = await page.locator('.ic-row.ic-connector').first()
+  .getAttribute('data-connector', { timeout: 3000 }).catch(() => null)
+if (connector !== undefined && shownConnector === connector.id) {
+  ok('the page shows the row the server named, by the id the server minted', shownConnector)
+} else {
+  bad('the page shows the row the server named, by the id the server minted',
+    `page shows ${JSON.stringify(shownConnector)}, server named ${JSON.stringify(connector?.id)}`)
+}
+
+// THE SCHEDULE. The operator saves one through the page's own form.
 await page.click('[data-domain="schedule"]')
-await page.waitForSelector('.ic-schedule')
+await page.waitForSelector('[data-form="schedule-create"]', { timeout: 10_000 }).catch(() => {})
+const SCHEDULE_TMUX = 'console-says-probe'
+await page.locator('[data-form="schedule-create"] input[name="tmux"]').fill(SCHEDULE_TMUX)
+await page.locator('[data-form="schedule-create"] input[name="time"]').fill('* * * * *')
+await page.locator('[data-form="schedule-create"] input[name="text"]').fill('probe')
+await page.locator('[data-form="schedule-create"] select[name="login_id"]').selectOption(connector?.id ?? '')
+const createResponse = await Promise.all([
+  page.waitForResponse((r) => r.url().includes('/schedule/') && r.request().method() === 'POST',
+    { timeout: 10_000 }).catch(() => null),
+  page.locator('[data-form="schedule-create"] button').click(),
+]).then(([r]) => r)
+await page.waitForSelector('.ic-schedule', { timeout: 10_000 }).catch(() => {})
+
+// THE SERVER'S OWN STATE: the definition lives in the PROJECT, not in the server's runtime
+// directory (docs/DESIGN.md § Schedule), so the file on disk is read back to prove what the
+// response claimed. The id is read from there and NOT from this file's own request, so the
+// fixture's reads cannot be counted as the page's.
+const SCHEDULE_FILE = join(PROJECTS_RESOLVED, 'alpha', 'schedule.json')
+const stored = existsSync(SCHEDULE_FILE) ? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8')) : { schedules: {} }
+const storedRows = Object.values(stored.schedules ?? {})
+const scheduleId = storedRows.length === 1 ? storedRows[0].id : undefined
+if (createResponse !== null && createResponse.status() === 200
+    && storedRows.length === 1 && storedRows[0].tmux === SCHEDULE_TMUX
+    && storedRows[0].login_id === connector?.id && storedRows[0].last_result === 'never') {
+  ok('the server wrote the schedule into the project, and the page shows it',
+    `id ${storedRows[0].id}, tmux ${storedRows[0].tmux}, naming login ${storedRows[0].login_id}`)
+} else {
+  bad('the server wrote the schedule into the project, and the page shows it',
+    `create answered ${createResponse === null ? 'nothing' : createResponse.status()}, `
+    + `the project holds ${JSON.stringify(storedRows).slice(0, 200)}`)
+}
+
+// THE FIRE, EIGHT SECONDS AFTER THE PAGE FIRST READ THE LIST — THROUGH THE SERVER'S OWN
+// ROUTE. The stub this file replaced flipped `last_result` in its own memory; the server's
+// own scheduler pass flips it in the PROJECT's file, and the route the page reads is the
+// server's. So the fixture now does what the pass does, through `POST /schedule/<repo>/
+// <id>/fire`, and the value the page learns was written by the server.
+//
+// THE LOGIN IS EXPIRED FIRST, and that is the only way to reach a fire that touches no
+// tmux session: `server_schedule.fire()` checks the login BEFORE any tmux is touched
+// (docs/DESIGN.md: "nothing is sent, and no session is started"), and a login that is not
+// ready is answered `connector expired` and recorded on the row. The `expired` state cannot
+// be reached over HTTP — `establish()` always mints `ready` — so the fixture flips that one
+// field in the state file the route itself wrote, exactly as `_shared/
+// test-server-routes-schedule.sh` does and for the same reason.
+const CONNECTOR_STATE = join(SERVER_ROOT, '.iahp-runtime', 'connectors.json')
+if (connector !== undefined && existsSync(CONNECTOR_STATE)) {
+  const state = JSON.parse(readFileSync(CONNECTOR_STATE, 'utf8'))
+  state.connectors[connector.id].state = 'expired'
+  writeFileSync(CONNECTOR_STATE, JSON.stringify(state))
+}
+
 const scheduleAt = () => page.evaluate(() => document.querySelector('.ic-schedule-result')?.textContent ?? '(gone)')
 const firstReading = await scheduleAt()
 const readsAfterFirst = counts.schedule
+// THE VALUE THE SERVER WRITES. It is not `fired`: a fire whose login is not ready is
+// answered `connector expired`, and that is the word the server puts on the row. The
+// expectation changed with the route, and the change is recorded here rather than being
+// quietly adjusted — the stub's own `fired` was a word this file invented, and the server
+// does not use it for a fire that sent nothing.
+const FIRED_WORD = 'connector expired'
 let learned = null
+let fired = false
 const pollDeadline = Date.now() + 25_000
 while (learned === null && Date.now() < pollDeadline) {
-  if ((await scheduleAt()) === 'fired') learned = Date.now()
+  if (!fired && Date.now() - (counts.scheduleFirstReadAt ?? Date.now()) > SCHEDULE_FIRES_MS) {
+    fired = true
+    counts.scheduleFiredAt = Date.now()
+    const fire = await outOfPage(`/schedule/${encodeURIComponent(PROJECTS[0].path)}`
+      + `/${encodeURIComponent(scheduleId ?? '')}/fire`, { method: 'POST' })
+    if (fire.status !== 200) {
+      bad('the fixture could not fire the schedule through the server\'s own route',
+        `the fire answered ${fire.status} ${JSON.stringify(fire.body).slice(0, 160)}`)
+    }
+  }
+  if ((await scheduleAt()) === FIRED_WORD) learned = Date.now()
   await page.waitForTimeout(250)
 }
 if (firstReading === 'never' && learned !== null && counts.schedule > readsAfterFirst) {
   ok('the Schedule row learns a fire with no reload and no interaction',
-    `read "${firstReading}" on arrival, then "${firstReading === 'never' ? 'fired' : ''}" after ${Math.round((learned - (pollDeadline - 25_000)) / 100) / 10}s, on read ${counts.schedule} of the list (the page asked again ${counts.schedule - readsAfterFirst} time(s) unasked)`)
+    `read "${firstReading}" on arrival, then "${FIRED_WORD}" after ${Math.round((learned - (pollDeadline - 25_000)) / 100) / 10}s, on read ${counts.schedule} of the list (the page asked again ${counts.schedule - readsAfterFirst} time(s) unasked)`)
 } else {
   bad('the Schedule row learns a fire with no reload and no interaction',
     firstReading !== 'never'
       ? `the row read ${JSON.stringify(firstReading)} on arrival, so the guard cannot see a change`
       : learned === null
-        ? `25s after arriving, with the server's own field flipped at +${SCHEDULE_FIRES_MS}ms, the row still reads ${JSON.stringify(await scheduleAt())}`
+        ? `25s after arriving, with the server's own row fired at +${SCHEDULE_FIRES_MS}ms, the row still reads ${JSON.stringify(await scheduleAt())}`
         : `the row changed but the page only read the list ${counts.schedule} time(s) in total, so it cannot be polling`)
 }
 
@@ -678,5 +906,6 @@ await page.waitForTimeout(200)
 await ctx.close()
 await browser.close()
 server.close()
+rmSync(FIXTURE, { recursive: true, force: true })
 console.log(`\nconsole-says-what-happened: ${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)
