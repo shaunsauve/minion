@@ -30,6 +30,8 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import atomic_state
+
 STATE_BASENAME = "connectors.json"
 RECENT_USES_KEPT = 5
 
@@ -65,6 +67,28 @@ def _write_state(runtime_dir, data: Dict) -> None:
     os.replace(tmp.name, path)
 
 
+def _update_state(runtime_dir, mutate):
+    """THE ONLY way to read-modify-write the connector store, and the reason it exists.
+
+    THE STORE IS SHARED: it lives in the server's runtime directory, which is
+    `<git-common-dir>/iahp-server/` — one directory for every server that serves this
+    repository, whatever port it is on. Two servers on two ports in one repo is a
+    SUPPORTED state (the singleton lock is per-PORT now, so a fixture can run its own
+    server without killing the operator's), and this file was written with no lock at
+    all: read the whole file, add a row, write the whole file back. Two servers
+    establishing two different logins at once meant the second write dropped the first
+    one's row — and a login the operator can no longer see is a secret they cannot
+    replace, because `establish()` always mints a NEW id and there is no other handle on
+    the row that was lost.
+
+    `mutate` receives the file as it is ON DISK AT THIS INSTANT, read UNDER the lock."""
+    return atomic_state.update_json(
+        state_path(runtime_dir), mutate,
+        read=lambda path: _read_state(Path(path).parent),
+        write=lambda path, data: _write_state(Path(path).parent, data),
+    )
+
+
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -98,21 +122,23 @@ def establish(runtime_dir, platform: str, label: str, secret: str,
         raise ConnectorError("platform and label are both required")
     if not secret:
         raise ConnectorError("establish needs a secret")
-    data = _read_state(runtime_dir)
-    cid = uuid.uuid4().hex[:12]
-    row = {
-        "id": cid,
-        "platform": platform,
-        "label": label,
-        "state": state_value,
-        "secret": secret,
-        "browser_profile": browser_profile,
-        "last_accepted": _now(),
-        "recent_uses": [],
-    }
-    data["connectors"][cid] = row
-    _write_state(runtime_dir, data)
-    return _public(row)
+
+    def mutate(data: Dict) -> Dict:
+        cid = uuid.uuid4().hex[:12]
+        row = {
+            "id": cid,
+            "platform": platform,
+            "label": label,
+            "state": state_value,
+            "secret": secret,
+            "browser_profile": browser_profile,
+            "last_accepted": _now(),
+            "recent_uses": [],
+        }
+        data["connectors"][cid] = row
+        return row
+
+    return _public(_update_state(runtime_dir, mutate))
 
 
 def replace(runtime_dir, connector_id: str, secret: str,
@@ -120,19 +146,21 @@ def replace(runtime_dir, connector_id: str, secret: str,
     """Re-authenticate an EXISTING row: same id, same platform and label, a fresh secret.
     The operator reaches for this once a login has expired; a brand-new login is
     `establish()`, which mints its own id instead of overwriting one."""
-    data = _read_state(runtime_dir)
-    row = data["connectors"].get(connector_id)
-    if row is None:
-        raise ConnectorError(f"no connector {connector_id!r} to replace")
-    if not secret:
-        raise ConnectorError("replace needs a secret")
-    row["secret"] = secret
-    if browser_profile is not None:
-        row["browser_profile"] = browser_profile
-    row["state"] = state_value
-    row["last_accepted"] = _now()
-    _write_state(runtime_dir, data)
-    return _public(row)
+
+    def mutate(data: Dict) -> Dict:
+        row = data["connectors"].get(connector_id)
+        if row is None:
+            raise ConnectorError(f"no connector {connector_id!r} to replace")
+        if not secret:
+            raise ConnectorError("replace needs a secret")
+        row["secret"] = secret
+        if browser_profile is not None:
+            row["browser_profile"] = browser_profile
+        row["state"] = state_value
+        row["last_accepted"] = _now()
+        return row
+
+    return _public(_update_state(runtime_dir, mutate))
 
 
 def resolve_for_use(runtime_dir, connector_id: str, used_by: Optional[str] = None) -> Dict:
@@ -143,12 +171,13 @@ def resolve_for_use(runtime_dir, connector_id: str, used_by: Optional[str] = Non
     schedule or agent name) in a short recent-uses log for the detail page; never logs the
     secret itself.
     """
-    data = _read_state(runtime_dir)
-    row = data["connectors"].get(connector_id)
-    if row is None:
-        raise ConnectorError(f"no connector {connector_id!r}")
-    if used_by:
-        row.setdefault("recent_uses", []).insert(0, {"by": used_by, "at": _now()})
-        row["recent_uses"] = row["recent_uses"][:RECENT_USES_KEPT]
-        _write_state(runtime_dir, data)
-    return dict(row)
+    def mutate(data: Dict) -> Dict:
+        row = data["connectors"].get(connector_id)
+        if row is None:
+            raise ConnectorError(f"no connector {connector_id!r}")
+        if used_by:
+            row.setdefault("recent_uses", []).insert(0, {"by": used_by, "at": _now()})
+            row["recent_uses"] = row["recent_uses"][:RECENT_USES_KEPT]
+        return row
+
+    return dict(_update_state(runtime_dir, mutate))

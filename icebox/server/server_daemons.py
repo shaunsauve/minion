@@ -148,6 +148,8 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import atomic_state
+
 STATE_BASENAME = "daemons.json"
 RECIPE_BASENAME = "daemon.json"
 LOG_DIRNAME = "daemon-logs"
@@ -424,6 +426,32 @@ def _write_state(runtime_dir, data: Dict) -> None:
     finally:
         tmp.close()
     os.replace(tmp.name, path)
+
+
+def _update_state(runtime_dir, mutate):
+    """THE ONLY way to read-modify-write the daemon record file, and the reason it exists.
+
+    THE RECORD FILE IS SHARED. It lives in the server's runtime directory, which is
+    `<git-common-dir>/iahp-server/` — ONE directory for every server that serves this
+    repository, whatever port it is on. Two servers on two ports in one repo is a
+    SUPPORTED state (the singleton lock is per-PORT now, deliberately, so a fixture can
+    run its own server without killing the operator's), and the record file was written
+    with no lock at all: read the whole file, change one daemon's row, write the whole
+    file back. Two servers doing that at once means the second write restores the first
+    one's forgotten daemon, and its port — the exact leak `forget()` exists to close,
+    closed again by the next writer.
+
+    `mutate` receives the file as it is ON DISK AT THIS INSTANT, read UNDER the lock,
+    and changes it in place. Whatever it does not touch is written back, so one server's
+    change never costs another server's row.
+
+    The lock is a sibling file, `<runtime>/daemons.json.lock`, and it is the same lock for
+    every writer of this file — `_shared/atomic_state.py` owns it."""
+    return atomic_state.update_json(
+        state_path(runtime_dir), mutate,
+        read=lambda path: _read_state(Path(path).parent),
+        write=lambda path, data: _write_state(Path(path).parent, data),
+    )
 
 
 # The Popen handles for daemons THIS server process started. Held in memory only, and
@@ -830,76 +858,86 @@ def start(runtime_dir, repo_root: str, key: str, project_paths=None,
 
     A daemon already running is NOT restarted and says so — a start that silently became a
     restart would drop whatever the running process was doing, on a control the operator
-    pressed expecting nothing to happen."""
+    pressed expecting nothing to happen.
+
+    **THE READ, THE PORT AND THE LAUNCH ARE ONE CRITICAL SECTION.** Two servers starting
+    two daemons at the same time would otherwise both read the same record file, both see
+    the same set of taken ports and hand out the SAME one — and two servers starting the
+    SAME daemon would each spawn a process, with the second write dropping the first
+    one's pid and orphaning it. The sibling lock on the record file is what stops both,
+    and it is held across the whole of it rather than only across the write."""
     import subprocess
 
     recipe = _recipe_for(runtime_dir, repo_root, project_paths, key)
-    data = _read_state(runtime_dir)
-    record = data["daemons"].get(key, {})
-    if _pid_alive(record.get("pid")):
-        return {"started": False, "reason": f"{recipe['id']} is already running on pid {record['pid']}",
-                "port": record.get("port"), "pid": record["pid"]}
 
-    port = record.get("port")
-    if port is None:
-        taken = {r.get("port") for r in data["daemons"].values() if r.get("port")}
-        (low, high), reserved = port_plan(repo_root)
-        port = _free_port(taken, own_port, low, high, reserved)
+    def mutate(data: Dict) -> Dict:
+        record = data["daemons"].get(key, {})
+        if _pid_alive(record.get("pid")):
+            return {"started": False,
+                    "reason": f"{recipe['id']} is already running on pid {record['pid']}",
+                    "port": record.get("port"), "pid": record["pid"]}
 
-    cwd = str((Path(recipe["dir"]) / recipe["cwd"]).resolve())
-    if not Path(cwd).is_dir():
-        raise DaemonError(f"cwd does not exist: {cwd}")
-    argv = launch(recipe, port)["argv"]
-    watch_paths = recipe.get("watch") or []
-    reload_mode = recipe.get("reload", RELOAD_WATCH)
-    env = dict(os.environ, PORT=str(port), IAHP_PORT=str(port),
-               # WHO OWNS THE RELOAD, told to the process rather than left to be inferred from
-               # whether the paths happen to arrive. Set in both modes because it is a fact
-               # about this launch either way.
-               IAHP_RELOAD_MODE=reload_mode)
-    if reload_mode == RELOAD_SELF:
-        # THE HANDOVER, and only here. `IAHP_WATCH_PATHS` is the list iahp has just agreed not
-        # to poll, so passing it under `watch` mode would be handing a daemon the paths of a
-        # supervisor that is already watching them — the two-supervisors defect arrives
-        # through exactly this door.
-        env["IAHP_WATCH_PATHS"] = WATCH_SEP.join(watch_paths)
-    else:
-        env.pop("IAHP_WATCH_PATHS", None)
+        port = record.get("port")
+        if port is None:
+            taken = {r.get("port") for r in data["daemons"].values() if r.get("port")}
+            (low, high), reserved = port_plan(repo_root)
+            port = _free_port(taken, own_port, low, high, reserved)
 
-    try:
-        # Its own session, so a stop can end the whole process group rather than orphaning
-        # whatever the daemon spawned.
-        logfile = log_path(runtime_dir, key)
-        logfile.parent.mkdir(parents=True, exist_ok=True)
-        # Appended, never truncated: a restart's output belongs after the output of the run
-        # that preceded it, and the banner below is what tells them apart. Overwriting
-        # would delete the crash the operator is restarting because of.
-        handle = open(logfile, "ab", buffering=0)
-        handle.write(f"\n=== {time.strftime('%Y-%m-%dT%H:%M:%S')} start: {' '.join(argv)} (cwd {cwd}, port {port}, {reason}) ===\n".encode())
-        proc = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True,
-                                stdout=handle, stderr=subprocess.STDOUT)
-        handle.close()
-    except OSError as exc:
-        raise DaemonError(f"could not start {recipe['id']}: {exc}") from exc
-    # Held so liveness can be read by poll() rather than by kill -0, which cannot tell a
-    # zombie from a running process.
-    _CHILDREN[key] = proc
+        cwd = str((Path(recipe["dir"]) / recipe["cwd"]).resolve())
+        if not Path(cwd).is_dir():
+            raise DaemonError(f"cwd does not exist: {cwd}")
+        argv = launch(recipe, port)["argv"]
+        watch_paths = recipe.get("watch") or []
+        reload_mode = recipe.get("reload", RELOAD_WATCH)
+        env = dict(os.environ, PORT=str(port), IAHP_PORT=str(port),
+                   # WHO OWNS THE RELOAD, told to the process rather than left to be inferred from
+                   # whether the paths happen to arrive. Set in both modes because it is a fact
+                   # about this launch either way.
+                   IAHP_RELOAD_MODE=reload_mode)
+        if reload_mode == RELOAD_SELF:
+            # THE HANDOVER, and only here. `IAHP_WATCH_PATHS` is the list iahp has just agreed not
+            # to poll, so passing it under `watch` mode would be handing a daemon the paths of a
+            # supervisor that is already watching them — the two-supervisors defect arrives
+            # through exactly this door.
+            env["IAHP_WATCH_PATHS"] = WATCH_SEP.join(watch_paths)
+        else:
+            env.pop("IAHP_WATCH_PATHS", None)
 
-    data["daemons"][key] = {
-        **record,
-        "port": port,
-        "pid": proc.pid,
-        "started": True,
-        "started_at": time.time(),
-        "stopped_at": None,
-        "exit_code": None,
-        "last_restart_reason": reason,
-        "argv": argv,
-        "cwd": cwd,
-    }
-    _write_state(runtime_dir, data)
-    return {"started": True, "reason": f"{recipe['id']} started on pid {proc.pid}, port {port}",
-            "port": port, "pid": proc.pid}
+        try:
+            # Its own session, so a stop can end the whole process group rather than orphaning
+            # whatever the daemon spawned.
+            logfile = log_path(runtime_dir, key)
+            logfile.parent.mkdir(parents=True, exist_ok=True)
+            # Appended, never truncated: a restart's output belongs after the output of the run
+            # that preceded it, and the banner below is what tells them apart. Overwriting
+            # would delete the crash the operator is restarting because of.
+            handle = open(logfile, "ab", buffering=0)
+            handle.write(f"\n=== {time.strftime('%Y-%m-%dT%H:%M:%S')} start: {' '.join(argv)} (cwd {cwd}, port {port}, {reason}) ===\n".encode())
+            proc = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True,
+                                    stdout=handle, stderr=subprocess.STDOUT)
+            handle.close()
+        except OSError as exc:
+            raise DaemonError(f"could not start {recipe['id']}: {exc}") from exc
+        # Held so liveness can be read by poll() rather than by kill -0, which cannot tell a
+        # zombie from a running process.
+        _CHILDREN[key] = proc
+
+        data["daemons"][key] = {
+            **record,
+            "port": port,
+            "pid": proc.pid,
+            "started": True,
+            "started_at": time.time(),
+            "stopped_at": None,
+            "exit_code": None,
+            "last_restart_reason": reason,
+            "argv": argv,
+            "cwd": cwd,
+        }
+        return {"started": True, "reason": f"{recipe['id']} started on pid {proc.pid}, port {port}",
+                "port": port, "pid": proc.pid}
+
+    return _update_state(runtime_dir, mutate)
 
 
 def stop(runtime_dir, repo_root: str, key: str, project_paths=None) -> Dict:
@@ -914,9 +952,14 @@ def stop(runtime_dir, repo_root: str, key: str, project_paths=None) -> Dict:
     falling back to the record when the recipe has gone is the same operation with one name
     missing rather than a new one. A key with neither a recipe nor a recorded pid still
     raises, because there is nothing to act on and silence would read as a stop.
-    """
-    data = _read_state(runtime_dir)
-    record = data["daemons"].get(key, {})
+
+    **THE RECORD IS UPDATED AGAINST THE FRESH FILE.** The signal and the wait happen
+    OUTSIDE the lock — a process that takes two seconds to die must not hold the record
+    file for two seconds — and the update is then made against what is on disk NOW, so a
+    server that wrote to the record file while this one was waiting does not lose its
+    change to this one's write."""
+    snapshot = _read_state(runtime_dir)
+    record = snapshot["daemons"].get(key, {})
     try:
         recipe = _recipe_for(runtime_dir, repo_root, project_paths, key)
         name = recipe["id"]
@@ -939,21 +982,26 @@ def stop(runtime_dir, repo_root: str, key: str, project_paths=None) -> Dict:
     # Reap it, so the pid stops answering kill -0 as a zombie. Without this a stopped
     # daemon reads `running` to anything that asks the OS directly.
     child = _CHILDREN.pop(key, None)
-    exit_code = record.get("exit_code")
+    reaped = record.get("exit_code")
     if child is not None:
         try:
-            exit_code = child.wait(timeout=2)
+            reaped = child.wait(timeout=2)
         except Exception:  # noqa: BLE001 - a stop must not hang on a child that will not go
             pass
-    data["daemons"][key] = {
-        **record,
-        "pid": None,
-        # The INTENT is cleared, which is what makes a parent restart leave it alone.
-        "started": False,
-        "stopped_at": time.time(),
-        "exit_code": exit_code,
-    }
-    _write_state(runtime_dir, data)
+    stopped_at = time.time()
+
+    def mutate(data: Dict) -> Optional[Dict]:
+        current = data["daemons"].get(key)
+        base = current if isinstance(current, dict) else record
+        merged = {**base, "pid": None,
+                  # The INTENT is cleared, which is what makes a parent restart leave it alone.
+                  "started": False,
+                  "stopped_at": stopped_at}
+        merged["exit_code"] = reaped if reaped is not None else base.get("exit_code")
+        data["daemons"][key] = merged
+        return merged
+
+    _update_state(runtime_dir, mutate)
     return {"stopped": stopped, "port": record.get("port"),
             "reason": f"{name} stopped" if stopped else f"{name} was not running"}
 
@@ -987,17 +1035,20 @@ def forget(runtime_dir, repo_root: str, key: str, project_paths=None) -> Dict:
             f"of server.managed) before forgetting it, or a future daemon will be handed "
             f"the port this one is holding")
 
-    data = _read_state(runtime_dir)
-    record = data["daemons"].get(key)
-    if record is None:
-        return {"forgotten": False, "key": key, "reason": f"no record for {key}"}
-    if _pid_alive(record.get("pid")):
-        raise DaemonError(
-            f"{key} is still running on pid {record['pid']} — stop it before forgetting it, "
-            f"or the process is left with no handle this server can reach it by")
+    def mutate(data: Dict) -> Dict:
+        record = data["daemons"].get(key)
+        if record is None:
+            return {"forgotten": False, "key": key, "reason": f"no record for {key}"}
+        if _pid_alive(record.get("pid")):
+            raise DaemonError(
+                f"{key} is still running on pid {record['pid']} — stop it before forgetting it, "
+                f"or the process is left with no handle this server can reach it by")
+        del data["daemons"][key]
+        return {"forgotten": True, "key": key, "port": record.get("port")}
 
-    del data["daemons"][key]
-    _write_state(runtime_dir, data)
+    result = _update_state(runtime_dir, mutate)
+    if not result.get("forgotten"):
+        return result
 
     # The log goes with the record, and it is a real deletion rather than a truncation: a
     # key freed and then re-registered would otherwise inherit the previous daemon's
@@ -1014,7 +1065,7 @@ def forget(runtime_dir, repo_root: str, key: str, project_paths=None) -> Dict:
         pass
     except OSError as exc:
         log_error = f"{log}: {exc}"
-    out = {"forgotten": True, "key": key, "port": record.get("port"),
+    out = {"forgotten": True, "key": key, "port": result.get("port"),
            "log_removed": removed}
     if log_error:
         out["log_error"] = log_error

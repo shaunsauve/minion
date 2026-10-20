@@ -48,6 +48,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import atomic_state
 import server_sendlog
 
 # The platforms E15.24 names. docs/DESIGN.md § Usage licenses exactly these plus "any
@@ -78,16 +79,36 @@ def _read_counts(path: Path) -> Dict:
     return data
 
 
+def _write_counts(path: Path, data: Dict) -> None:
+    """Write the counter file whole, through a temp file and `os.replace`."""
+    tmp = tempfile.NamedTemporaryFile("w", dir=str(path.parent), delete=False)
+    try:
+        json.dump(data, tmp)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    finally:
+        tmp.close()
+    os.replace(tmp.name, path)
+
+
 def record_request(runtime_dir, part: str, source: str = "unknown") -> None:
     """One dispatched request, counted against the part whose route served it.
 
     Best-effort and never fatal: a counter that can break a request is a counter that
     costs more than it measures. Written whole through a temp file and os.replace so a
     concurrent read never sees half a file.
-    """
+
+    **AND COUNTED UNDER A LOCK, because the counter file is SHARED.** It lives in the
+    server's runtime directory, which is one directory for every server that serves this
+    repository whatever port it is on — and two servers on two ports in one repo is a
+    SUPPORTED state (the singleton lock is per-PORT now, so a fixture can run its own
+    server without killing the operator's). Read-modify-write with no lock meant two
+    servers counting two different parts at once produced a file with ONE of them, and a
+    gate that reads the counter would then judge a part that was used as one that was
+    not."""
     path = counter_path(runtime_dir)
-    try:
-        data = _read_counts(path)
+
+    def mutate(data: Dict) -> None:
         if data.get("since") is None:
             data["since"] = time.time()
         parts = data["parts"]
@@ -102,14 +123,9 @@ def record_request(runtime_dir, part: str, source: str = "unknown") -> None:
         row["by_source"] = by_source
         row["last_at"] = time.time()
         parts[part] = row
-        tmp = tempfile.NamedTemporaryFile("w", dir=str(path.parent), delete=False)
-        try:
-            json.dump(data, tmp)
-            tmp.flush()
-            os.fsync(tmp.fileno())
-        finally:
-            tmp.close()
-        os.replace(tmp.name, path)
+
+    try:
+        atomic_state.update_json(path, mutate, read=_read_counts, write=_write_counts)
     except OSError:
         return
 

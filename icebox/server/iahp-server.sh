@@ -229,7 +229,13 @@ stop() {
   # belonging to something else entirely. `/health` reports the answering process's own
   # pid, so identity is a comparison against that field -- the same instrument `status`
   # uses, and never a second mechanism invented for the sake of this one path.
-  hp="$(health_pid)"
+  # `|| true` IS LOAD-BEARING. The script runs under `set -eu`, and `health_pid` FAILS
+  # when the port does not answer -- so without this the assignment aborts the script
+  # with a bare exit 1 and NO MESSAGE, and the refusal below is UNREACHABLE. The
+  # "the port does not answer" case is exactly the case a stale pidfile creates, so
+  # the one branch that matters most was the one that could never run. A guard whose
+  # branch cannot be reached is not a guard, and the suite for it is what found this.
+  hp="$(health_pid || true)"
   if [ -n "$hp" ] && [ "$hp" != "$p" ]; then
     echo "iahp-server: REFUSED -- pid $p is recorded for port $PORT, but that port answers as pid ${hp}" >&2
     echo "  Another server holds this port. Refusing to kill a pid that is not ours." >&2

@@ -96,7 +96,18 @@ record it as unobservable rather than as a failure.
 ## The nav, and the journey that owns each entry
 
 Every one of the eleven nav entries in `docs/DESIGN.md § Shell` maps to at least one journey. The
-map is checked before the file is committed.
+map was checked by hand while this file was written — **by hand, and that is the whole claim.**
+There is no gate in this repository that reads this file and proves the tiling, because the
+surface here is prose and prose has no runnable surface. Two consequences follow, and they are
+stated so no later reader mistakes one for the other:
+
+- **What is checked:** that all eleven nav entries appear in the table above, that each journey
+  owns at least one surface in the coverage map, and that every surface row has an owner. Those
+  were counted, and the counts are reproducible by eye from the two tables.
+- **What is NOT checked:** that the journeys describe what the console actually does. That is
+  judgement, and it is discharged by driving the console — not by reading this file.
+- **What CAN be checked, and is:** the citations in this file resolve. `skill-manager/scripts/check_refs.py`
+  reads every `§` reference and every pointed-at path and reports the ones that do not resolve.
 
 | Nav entry | Owning journey | Also touched by |
 |---|---|---|
@@ -174,7 +185,7 @@ no `●` would be a hole in the set.
   a count it has not fetched, and a live agent sitting in a linked worktree is counted against the
   project it belongs to, not against a path prefix that does not match.
 - **Start.** Cold slate — a running server with nothing registered. This is the catalog's
-  `§ Genesis`, and every other journey composes from it or from a later checkpoint.
+  genesis: `§ Arrival`, and every other journey composes from it or from a later checkpoint.
 - **The story is true when.** Every reachable registered project has a card carrying three counts; a
   project with an agent in a linked worktree reads one session rather than zero; a count the page
   has not fetched reads `…` and never `0`; unreachable projects are listed and named; and pressing a

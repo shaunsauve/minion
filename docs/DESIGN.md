@@ -772,6 +772,27 @@ would have told every future agent to draw an unavailable box where a working ed
 The same correction applies to the Servers section's "this server cannot ship a daemon.json"
 form, which the page renders as `no skill or managed project ships a daemon.json`.hedules yet. The list is empty rather than filled with an example.
 
+**WHERE THE LOCK FOR A PROJECT-ROOT FILE LIVES — decided 2026-10-20.** The schedule's
+definition lives at the **project root**, in `<project>/schedule.json`, and it must: the
+definition travels with the project, so a schedule means the same thing to whoever opens that
+directory. **But the LOCK that protects a write to it does not travel with it.** A lock is a
+concurrency artefact — it exists because two writers can race — and putting one in the
+operator's working tree would put a file they never asked for into a directory they version.
+That is exactly what the marker work avoided: `.iahp/marker.json` is excluded through
+`git rev-parse --git-path info/exclude` so the project's `git status` stays clean.
+
+So the convention is: **the data file may live at the project root when it is a definition the
+project should carry; the lock for it lives in the server's runtime directory, keyed by that
+project.** `<runtime>/locks/<key>.lock`, one per project, where the runtime directory is
+`<git-common-dir>/iahp-server/` — the same place every other server-written shared state
+already lives, and inside `.git/` where it is nobody's to commit.
+
+This was a real race, not a hypothetical: two servers serving one repository could each read
+the file, change one row, and write it back, and the second write restored the first one's
+forgotten schedule. **The window is narrow — a read, a set and a write with no I/O between —
+against the registry's 1.5 s scan window, and the two writers are the operator's route and the
+twenty-second ticker.** It is still a lost update, and a lost update is a lost update.
+
 ## Connectors
 
 The server is the registry of authenticated sessions. A row is one login: platform, a label the operator chose (`work`, `personal`), and state (`ready`, `expired`, `unknown`). A platform may appear on several rows. Two Facebook accounts are two rows. An API account uses the same row.
