@@ -413,12 +413,29 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def acquire_singleton_lock(runtime_dir: Path) -> Path:
+def acquire_singleton_lock(runtime_dir: Path, port: int | None = None) -> Path:
     """mkdir, copying iahp-land-lock exactly (§ 6): one racer succeeds, pid written
     inside. A lock whose pid fails kill -0 is stale and is cleared — re-reading the
     machine rather than trusting the lock's existence, same doctrine as land-lock and
-    worktree-reap.sh's liveness nets."""
-    lock_dir = runtime_dir / "lock"
+    worktree-reap.sh's liveness nets.
+
+    THE LOCK IS PER-PORT, AND IT MUST BE. It was `<runtime_dir>/lock` — ONE directory for
+    the whole repository, which conflated "a server for this repo" with "a server on this
+    port". Two consequences, both measured:
+
+      * The operator's server and a fixture's server could not coexist. The second to
+        start was refused with "already running" even on a different port.
+      * Worse, the shell wrapper's `stop` read the same shared pidfile, so stopping a
+        FIXTURE killed the OPERATOR'S server — it stopped whatever pid the one file
+        named. A test suite starting on a harness port and then stopping "its own"
+        server took down the operator's 4247 with it.
+
+    Keyed on the port, one server per port, and a port's server is found only by that
+    port. The pidfile inside records the port too, so a file left by a different port is
+    recognised rather than trusted."""
+    if port is None:
+        port = int(os.environ.get("IAHP_SERVER_PORT", "0") or 0)
+    lock_dir = runtime_dir / f"lock.{port}"
     try:
         lock_dir.mkdir()
     except FileExistsError:
@@ -428,11 +445,12 @@ def acquire_singleton_lock(runtime_dir: Path) -> Path:
         except (OSError, ValueError):
             existing = None
         if existing is not None and _pid_alive(existing):
-            raise SystemExit(f"iahp_server: already running (pid {existing})")
+            raise SystemExit(f"iahp_server: already running on port {port} (pid {existing})")
         import shutil
         shutil.rmtree(lock_dir, ignore_errors=True)
         lock_dir.mkdir()
     (lock_dir / "pid").write_text(str(os.getpid()))
+    (lock_dir / "port").write_text(str(port))
     return lock_dir
 
 

@@ -54,7 +54,6 @@ SERVER_PY="$HERE/iahp_server.py"
 COMMON="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
   || { echo "iahp-server.sh: $REPO_ROOT is not a git repository" >&2; exit 1; }
 RUNTIME_DIR="$COMMON/iahp-server"
-PIDFILE="$RUNTIME_DIR/lock/pid"
 LOGFILE="$RUNTIME_DIR/log"
 
 # Second line of defence, and the one that does not depend on any caller behaving.
@@ -73,12 +72,65 @@ if [[ -z "${IAHP_SERVER_PORT:-}" ]]; then
   exit 2
 fi
 PORT="$IAHP_SERVER_PORT"
+# THE RESERVED PORT IS PROTECTED FROM FIXTURES, NOT FROM THE OPERATOR.
+#
+# `harness.reservedPorts` holds the OPERATOR'S OWN server, and the rule it encodes is
+# "no HARNESS may bind it, drive a mutating flow against it, or stop it — every fixture gets
+# its own port out of agentPortRange". The guard is correct, and it is wired here because it
+# is the only point where a port becomes a socket.
+#
+# BUT THIS FILE IS THE OPERATOR'S OWN LAUNCHER. Running it IS the operator operating the
+# operator's server — not a fixture reaching it. Wired unconditionally, the guard made 4247
+# UNRESTARTABLE BY ITS OWN LAUNCHER: the operator's server could not be stopped and started
+# again, only left running stale. That is what happened — it ran 4 days 12 hours on code
+# that predated six features, serving 404s for routes that existed on disk.
+#
+# So the authorisation is EXPLICIT and SEPARATE, and it is not inferred from anything:
+#   IAHP_OPERATOR_SERVER=1   the operator is deliberately operating THEIR OWN server.
+#
+# A FIXTURE CANNOT INHERIT IT. It is not exported by anything in this repo, it is not set by
+# `harness_port`, and the fixture suites never set it — they get a port from `agentPortRange`
+# and never need this. The guard below still refuses a reserved port when the flag is absent,
+# so a fixture that hardcodes 4247 or inherits it from a parent shell is refused exactly as
+# before. The difference is only the one that matters: the operator can now restart their own
+# server, and has to say so.
 if declare -F harness_reserved_check >/dev/null 2>&1; then
-  harness_reserved_check "$PORT" \
-    || { echo "iahp-server.sh: REFUSED — $PORT is in harness.reservedPorts (the operator's own server)" >&2; exit 2; }
+  if ! harness_reserved_check "$PORT"; then
+    if [[ "${IAHP_OPERATOR_SERVER:-}" == "1" ]]; then
+      echo "iahp-server.sh: $PORT is the operator's own server (harness.reservedPorts)." >&2
+      echo "  IAHP_OPERATOR_SERVER=1 -- accepted. You are operating YOUR OWN server;" >&2
+      echo "  a fixture must never set this, and no suite in this repo does." >&2
+    else
+      echo "iahp-server.sh: REFUSED — $PORT is in harness.reservedPorts (the operator's own server)" >&2
+      echo "  A fixture must never bind or stop it. If you ARE the operator and are" >&2
+      echo "  deliberately restarting your own server, set:" >&2
+      echo "    IAHP_OPERATOR_SERVER=1" >&2
+      exit 2
+    fi
+  fi
 fi
 
 mkdir -p "$RUNTIME_DIR"
+
+# THE PIDFILE IS PER-PORT, AND IT MUST BE.
+#
+# It used to be `$RUNTIME_DIR/lock/pid` — ONE file for the whole repository, because
+# `RUNTIME_DIR` is keyed on the git COMMON dir and every worktree and every port shares it.
+# That conflated "the server for this repo" with "the server on this port", and the
+# consequence is the worst kind: starting a FIXTURE server on a harness port and then
+# stopping it KILLED THE OPERATOR'S SERVER, because `stop` kills whatever pid the shared
+# pidfile names — and it named the operator's. Measured today: a test suite started on a
+# harness port, stopped "its own" server, and took down the operator's 4247 with it.
+#
+# The other direction is the same bug: an operator stopping their own server stops whatever
+# fixture happens to be running.
+#
+# So the lock is keyed on the PORT, and the SHAPE IS THE SERVER'S, not this file's:
+# `_shared/iahp_server.py § acquire_singleton_lock` creates `<runtime_dir>/lock.<port>/pid`.
+# This file reads that same path. Two files naming one path in two shapes is how they
+# drift, so the shape is written once, here, and the server follows it.
+LOCKDIR="$RUNTIME_DIR/lock.$PORT"
+PIDFILE="$LOCKDIR/pid"
 
 read_pid() { [ -f "$PIDFILE" ] && cat "$PIDFILE" 2>/dev/null || true; }
 pid_alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
@@ -172,10 +224,27 @@ stop() {
     echo "iahp-server: not running"
     return 0
   fi
+  # NEVER KILL A PID WE CANNOT CONFIRM IS OUR SERVER ON THIS PORT. The pidfile is a
+  # number on disk; a stale one, or one whose process has since been recycled, is a pid
+  # belonging to something else entirely. `/health` reports the answering process's own
+  # pid, so identity is a comparison against that field -- the same instrument `status`
+  # uses, and never a second mechanism invented for the sake of this one path.
+  hp="$(health_pid)"
+  if [ -n "$hp" ] && [ "$hp" != "$p" ]; then
+    echo "iahp-server: REFUSED -- pid $p is recorded for port $PORT, but that port answers as pid ${hp}" >&2
+    echo "  Another server holds this port. Refusing to kill a pid that is not ours." >&2
+    return 2
+  fi
+  if ! health_ok; then
+    echo "iahp-server: REFUSED -- pid $p is recorded for port $PORT but that port does not answer /health." >&2
+    echo "  The pid may have been recycled by an unrelated process. Refusing to kill it." >&2
+    echo "  If you are certain, remove $PIDFILE and retry." >&2
+    return 2
+  fi
   kill "$p" 2>/dev/null || true
   i=0
   while [ "$i" -lt 20 ]; do
-    pid_alive "$p" || { echo "iahp-server: stopped (was pid $p)"; return 0; }
+    pid_alive "$p" || { echo "iahp-server: stopped (was pid $p, port $PORT)"; return 0; }
     sleep 0.3
     i=$((i + 1))
   done
