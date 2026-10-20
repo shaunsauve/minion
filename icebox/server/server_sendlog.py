@@ -69,6 +69,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
+from server_config import ApiError
+
 # Flat import, the convention `kb_edit.py` (`import kb_board as B`) and `_shared/native_ax.py`
 # (`import supervisor`) already follow in this repo. E15.4's module is the ONE parser of
 # tmux's pane table; this module asks it rather than running `list-panes` itself, because a
@@ -441,7 +443,14 @@ def git_common_dir(start: Optional[str] = None) -> Path:
     proc = subprocess.run(["git", "-C", str(start or "."), "rev-parse", "--git-common-dir"],
                           capture_output=True, text=True, timeout=5)
     if proc.returncode != 0:
-        raise RuntimeError("not inside a git repository, so there is no common dir to log in")
+        # A TYPED ERROR, NOT A BARE RuntimeError. The dispatcher maps ApiError to a
+        # status line; a bare RuntimeError escapes unmapped and the route answers 500
+        # write_failed for what is plainly a bad request -- a path that is not a
+        # repository. The sibling resolver `server_registry.git_common_dir` raises
+        # ApiError('not_a_repo') and the SAME server answers 400 for the same input.
+        # This route's own declared ERRORS set is {"bad_request"}, so the 500 was
+        # outside its contract as well as wrong.
+        raise ApiError("bad_request", "not inside a git repository, so there is no common dir to log in")
     common = Path(proc.stdout.strip())
     if not common.is_absolute():
         common = (Path(start or ".") / common)
