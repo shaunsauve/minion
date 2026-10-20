@@ -798,9 +798,29 @@ await graded('A10', async () => {
 // "reading...". The shipped defect had no `ok` field to test, so the refusal branch could
 // not fire and the pane waited forever on a fetch that had already answered.
 await graded('A11', async () => {
-  const t = await page.locator('.ic-detail').innerText().catch(() => '')
-  const stuck = /reading the agent transcript/i.test(t)
-  const answers = /\bmodel\b/i.test(t) || /no agent state/i.test(t)
+  // WAIT FOR THE PANE TO ANSWER. This assertion used to read `.ic-detail` ONCE and
+  // check that the text was not still "reading the agent transcript..." -- which is a
+  // question asked BEFORE the answer arrives. It won the race on a quiet machine and
+  // lost it on a busy one, so it failed under every MUTATION (a mutated bundle
+  // perturbs the timing) while passing clean. A red-proof that fails for an unrelated
+  // reason is a red-proof that proves nothing, and the mutations' own counts were the
+  // tell: three of them "broke" A11 as well as the assertion they were aimed at.
+  //
+  // The wait is bounded, and it waits for the ANSWER rather than for a fixed delay:
+  // either the pane names a value or it names an absence. A pane that is genuinely
+  // stuck is still stuck when the bound expires, and that is the defect the assertion
+  // exists to catch.
+  const deadline = Date.now() + 15000
+  let t = ''
+  let stuck = false
+  let answers = false
+  while (Date.now() < deadline) {
+    t = await page.locator('.ic-detail').innerText().catch(() => '')
+    stuck = /reading the agent transcript/i.test(t)
+    answers = /\bmodel\b/i.test(t) || /no agent state/i.test(t)
+    if (answers || (!stuck && t !== '')) break
+    await page.waitForTimeout(150)
+  }
   record('A11', answers && !stuck,
     stuck ? 'the pane is still reading - it never resolved, on a session it did fetch'
       : answers ? `the pane answers: ${(t.match(/no agent state[^\n]*/i) || ['a value'])[0].slice(0, 60)}`

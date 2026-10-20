@@ -93,7 +93,17 @@ await page.screenshot({ path: join(out, '11-injected.png') })
 // unpressed control proves nothing. Cancelled rather than confirmed, because the session is
 // still needed; the real terminate happens at the end against a session nothing depends on.
 await page.locator('.ic-detail [data-form="terminate"] button').click()
-await page.waitForTimeout(300)
+// WAIT FOR THE CONFIRM/CANCEL PAIR, RATHER THAN GUESSING HOW LONG THE PANEL TAKES TO
+// PAINT IT. A fixed 300ms is a guess about the browser, and it fails on a loaded
+// machine -- the click below timed out and took the suite to exit 2, on a run that
+// passed alone. Same treatment as the second terminate further down.
+const confirmPairDeadline = Date.now() + 15000
+let cancelReady = false
+while (Date.now() < confirmPairDeadline) {
+  if (await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' }).count() > 0) { cancelReady = true; break }
+  await page.waitForTimeout(150)
+}
+if (!cancelReady) throw new Error('the terminate control never offered its cancel')
 record.terminateConfirm = await page.locator('.ic-detail [data-form="terminate"]').innerText()
 // Whether the buttons are actually ON SCREEN when the confirm opens, measured rather than
 // eyeballed: a destructive control whose buttons sit below the fold is a dialog the
