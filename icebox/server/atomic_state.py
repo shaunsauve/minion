@@ -62,7 +62,7 @@ def lock_path_for(path) -> str:
 
 
 @contextmanager
-def locked(path):
+def locked(path, lock_path=None):
     """The exclusive lock over one state file, held for as long as the block runs.
 
     The lock is released on the way out even when the body raises, because a lock left
@@ -73,10 +73,20 @@ def locked(path):
     process (the request thread and the background watcher, say) serialise correctly too:
     each opens its own descriptor, and the second blocks until the first lets go. That is
     also why no caller may take this lock TWICE — a second `locked()` on the same file from
-    the same thread would wait on itself for ever."""
-    p = Path(path)
+    the same thread would wait on itself for ever.
+
+    `lock_path` says WHERE the lock file is, for the one case where it is not beside the
+    data file: a definition that lives at a PROJECT ROOT, whose lock lives in the server's
+    runtime directory instead, because a lock is a concurrency artefact and a lock in the
+    operator's working tree is a file they never asked for in a directory they version
+    (docs/DESIGN.md § Schedule, "WHERE THE LOCK FOR A PROJECT-ROOT FILE LIVES"). The
+    override changes WHERE the lock is; it never removes one. The default — the sibling —
+    stays the rule for every other state file, so there is still exactly ONE
+    implementation of this discipline."""
+    target = str(lock_path) if lock_path is not None else lock_path_for(path)
+    p = Path(target)
     p.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path_for(p), "a+") as lockfh:
+    with open(target, "a+") as lockfh:
         fcntl.flock(lockfh, fcntl.LOCK_EX)
         try:
             yield
@@ -86,7 +96,8 @@ def locked(path):
 
 def update_json(path, mutate: Callable[[Dict], Any],
                 read: Callable[[Any], Dict],
-                write: Callable[[Any, Dict], None]) -> Any:
+                write: Callable[[Any, Dict], None],
+                lock_path=None) -> Any:
     """THE ONLY sanctioned read-modify-write on a shared JSON state file.
 
     `mutate` receives the dict `read` just loaded — the FRESH one, read under the lock —
@@ -100,8 +111,12 @@ def update_json(path, mutate: Callable[[Dict], Any],
 
     `read` and `write` are the caller's, because each state file has its own shape, its own
     default-when-corrupt behaviour and its own bytes on disk. What they share is the lock,
-    and there is exactly one implementation of it."""
-    with locked(path):
+    and there is exactly one implementation of it.
+
+    `lock_path` is the same override `locked()` takes, passed through: a data file whose
+    lock does not live beside it still goes through THIS function, so it still gets the
+    read inside the lock, the mutate inside the lock and the write inside the lock."""
+    with locked(path, lock_path=lock_path):
         data = read(path)
         result = mutate(data)
         write(path, data)

@@ -5,6 +5,12 @@ Thin, same posture as server_routes/daemons.py and server_routes/connectors.py: 
 decision lives in _shared/server_schedule.py. `<repo>` is the project's working-tree path,
 URL-encoded — same convention as apocrypha and reap, because the definition lives IN that
 project (docs/DESIGN.md § Schedule), not under a registry key.
+
+THE WRITERS ARE GIVEN THE SERVER'S RUNTIME DIRECTORY, and that is not ceremony: the
+definition lives at the project root but its LOCK does not (docs/DESIGN.md § Schedule,
+"WHERE THE LOCK FOR A PROJECT-ROOT FILE LIVES"), so the lock is keyed by the project and
+lives under `<runtime>/locks/`. `req.runtime_dir` is that directory — the same one the
+fire path already uses.
 """
 
 from pathlib import Path
@@ -57,8 +63,8 @@ def create_schedule(req, repo):
         raise ApiError("bad_request", "body must be a JSON object")
     try:
         row = server_schedule.save(
-            project, None, body.get("tmux"), body.get("time"), body.get("payload"),
-            agent=body.get("agent"), login_id=body.get("login_id"),
+            req.runtime_dir, project, None, body.get("tmux"), body.get("time"),
+            body.get("payload"), agent=body.get("agent"), login_id=body.get("login_id"),
         )
     except server_schedule.ScheduleError as exc:
         raise ApiError("bad_request", str(exc)) from exc
@@ -74,8 +80,8 @@ def update_schedule(req, repo, schedule_id):
         raise ApiError("bad_request", "body must be a JSON object")
     try:
         row = server_schedule.save(
-            project, schedule_id, body.get("tmux"), body.get("time"), body.get("payload"),
-            agent=body.get("agent"), login_id=body.get("login_id"),
+            req.runtime_dir, project, schedule_id, body.get("tmux"), body.get("time"),
+            body.get("payload"), agent=body.get("agent"), login_id=body.get("login_id"),
         )
     except server_schedule.ScheduleError as exc:
         raise ApiError("bad_request", str(exc)) from exc
@@ -84,7 +90,7 @@ def update_schedule(req, repo, schedule_id):
 
 def delete_schedule(req, repo, schedule_id):
     project = _require_managed(req, repo)
-    if not server_schedule.delete(project, schedule_id):
+    if not server_schedule.delete(req.runtime_dir, project, schedule_id):
         raise ApiError("not_found", f"no schedule {schedule_id!r}")
     return 200, {"deleted": schedule_id}
 

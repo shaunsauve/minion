@@ -384,8 +384,8 @@ if "$PY" - "$RED_ROUTES/schedule.py" <<'PY'
 import sys
 path = sys.argv[1]
 src = open(path).read()
-old = "    if not server_schedule.delete(project, schedule_id):"
-new = "    if False and not server_schedule.delete(project, schedule_id):  # MUTANT: the delete never runs"
+old = "    if not server_schedule.delete(req.runtime_dir, project, schedule_id):"
+new = "    if False and not server_schedule.delete(req.runtime_dir, project, schedule_id):  # MUTANT: the delete never runs"
 if old not in src:
     sys.stderr.write(f"RED-PROOF: the mutation target is not in {path} — the proof would be vacuous\n")
     sys.exit(3)

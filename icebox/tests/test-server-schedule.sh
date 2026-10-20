@@ -79,6 +79,7 @@ sys.path.insert(0, os.environ["HERE"])
 import server_schedule as SS
 
 P = sys.argv[1]
+RUNTIME = sys.argv[2]
 CASES = [
     ("* * * * *", True),               # the every-minute form the sweep sat through
     ("*/5 * * * *", True),
@@ -98,7 +99,7 @@ CASES = [
 ]
 for expr, accepted in CASES:
     try:
-        SS.save(P, None, "sess", expr, {"kind": "prompt", "text": "t"})
+        SS.save(RUNTIME, P, None, "sess", expr, {"kind": "prompt", "text": "t"})
         got = "accepted"
     except SS.ScheduleError as exc:
         got = "refused"
@@ -265,7 +266,7 @@ for row in schedules:
 PY
 
 echo "1. a time the scheduler cannot honour is REFUSED at save, and nothing inert is stored"
-saved="$(HERE="$HERE" "$PY" "$TMP/probe_save.py" "$PROJECT" 2>&1)"
+saved="$(HERE="$HERE" "$PY" "$TMP/probe_save.py" "$PROJECT" "$RUNTIME" 2>&1)"
 while IFS= read -r row; do
   expr="${row#CASE:}"; expr="${expr% *}"
   want="${row##* }"
@@ -321,7 +322,7 @@ HERE="$HERE" "$PY" -c "
 import os, sys
 sys.path.insert(0, '$HERE')
 import server_schedule as SS
-SS.save('$PROJECT', None, '$SESSION', '* * * * *', {'kind': 'prompt', 'text': 'SCHED-PROOF-ALPHA'})
+SS.save('$RUNTIME', '$PROJECT', None, '$SESSION', '* * * * *', {'kind': 'prompt', 'text': 'SCHED-PROOF-ALPHA'})
 "
 t1="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SESSION" 0 2>&1)"
 is "the pass that finds the schedule due fires exactly one schedule" "1" "$(sed -n 's/^COUNT://p' <<<"$t1")"
@@ -388,7 +389,7 @@ HERE="$HERE" "$PY" -c "
 import os, sys
 sys.path.insert(0, '$HERE')
 import server_schedule as SS
-SS.save('$PROJECT', None, 'sess-never', '0 0 1 1 *', {'kind': 'prompt', 'text': 'NEVER-FIRES'})
+SS.save('$RUNTIME', '$PROJECT', None, 'sess-never', '0 0 1 1 *', {'kind': 'prompt', 'text': 'NEVER-FIRES'})
 "
 t4="$(HERE="$HERE" "$PY" "$TMP/probe_tick.py" "$PROJECT" "$RUNTIME" "$SESSION" - 2>&1)"
 is "a schedule whose time is not due fires NOTHING at the real clock" "0" "$(sed -n 's/^COUNT://p' <<<"$t4")"
@@ -404,7 +405,7 @@ HERE="$HERE" "$PY" -c "
 import sys
 sys.path.insert(0, '$HERE')
 import server_schedule as SS
-SS.save('$TMP/outside', None, 'sess', '* * * * *', {'kind': 'prompt', 'text': 't'})
+SS.save('$RUNTIME', '$TMP/outside', None, 'sess', '* * * * *', {'kind': 'prompt', 'text': 't'})
 " >/dev/null 2>&1
 found="$(HERE="$HERE" "$PY" "$TMP/probe_discovery.py" "$RUNTIME" "$PROJECT" "$TMP/outside" 2>&1)"
 is "the pass finds the managed project that has a schedule.json" "True" \

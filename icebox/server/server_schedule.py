@@ -9,6 +9,26 @@ Connectors and daemons, and deliberately so: a schedule belongs to the project i
 travels with it, and is readable by a `/coder` session that opens that project with no
 server running at all. `SCHEDULE_BASENAME` sits at the project root, beside `.agents.json`.
 
+THE LOCK FOR THAT FILE DOES NOT LIVE BESIDE IT, and it is the one thing here that was
+decided rather than inherited. A definition that lives at a project root needs a lock, and
+a lock is a concurrency artefact: it exists because two writers can race, and it travels
+with nothing. Putting one in the operator's working tree would put a file they never asked
+for into a directory they version — exactly what the marker work avoided by excluding
+`.iahp/marker.json` through `info/exclude` so `git status` stays clean. So the lock lives
+in the server's runtime directory, keyed by the project: `<runtime>/locks/<key>.lock`.
+docs/DESIGN.md § Schedule, "WHERE THE LOCK FOR A PROJECT-ROOT FILE LIVES", is the
+authority; `_lock_key()` and `_lock_path()` below are its implementation.
+
+THE READ-MODIFY-WRITE IS UNDER THAT LOCK, ACROSS THE WHOLE CYCLE. `save()`, `delete()`
+and `_set_result()` each read the whole file, change one row and write the whole file
+back. A lock held only for the WRITE does not make that safe: two writers can both read
+the same base, both change a row, both write, and the second write restores the first
+one's forgotten change. That was unreachable while the server's singleton lock was one per
+REPOSITORY; it is per-PORT now (commit 0a2b141, so a fixture can run its own server
+without killing the operator's), so two servers in one repository are a SUPPORTED state
+and this file has to be correct under concurrency. `_shared/atomic_state.py` owns the
+discipline — one implementation of it, so no module can re-implement it and disagree.
+
 THE SERVER DOES NOT INTERPRET THE PROMPT. `fire()` passes the stored text to
 `server_send.send_text()` as opaque bytes. Parsing it, templating it, or reaching into a
 project's own manifest of watched items is `../daily-research`'s job, not this module's —
@@ -41,6 +61,7 @@ stored at all.
 """
 
 import datetime
+import hashlib
 import json
 import os
 import tempfile
@@ -49,6 +70,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
+import atomic_state
 import server_connectors
 import server_cron
 import server_registry
@@ -59,6 +81,11 @@ import server_sessions
 SCHEDULE_BASENAME = "schedule.json"
 RESULTS = frozenset({"never", "fired", "started", "connector expired"})
 _INVENTORY_WAIT_S = 2.0
+# Where the lock for a project's definition lives, RELATIVE to the server's runtime
+# directory. The runtime directory is `<git-common-dir>/iahp-server/` — inside `.git/`,
+# so it is nobody's to commit, and the SAME one for every server serving that
+# repository, which is what makes one lock serve two servers on two ports.
+LOCKS_DIRNAME = "locks"
 
 # How often the background pass asks "is anything due?". A schedule is due on a MINUTE
 # boundary, so a pass that runs more often than once a minute would simply ask the same
@@ -98,6 +125,86 @@ def _write(project: str, data: Dict) -> None:
     os.replace(tmp.name, path)
 
 
+def _lock_key(project: str) -> str:
+    """The key one project's lock is named by: `schedule-` plus the SHA-256 of the
+    project's RESOLVED absolute path, in full.
+
+    HOW IT IS DERIVED, and why that derivation is collision-safe. The digest is taken
+    over `str(Path(project).resolve())` — the one path the definition actually lives
+    at — and the WHOLE digest is used, 64 hex characters, with no truncation. Two
+    properties follow, and both are wanted:
+
+      * TWO DIFFERENT PROJECTS NEVER SHARE A LOCK. Two different resolved paths are
+        two different digests, and there is no shortened prefix for two of them to
+        collide inside. One project's writes therefore never block another's.
+      * ONE PROJECT ALWAYS GETS THE SAME LOCK. A relative path, a symlink, a trailing
+        slash and an absolute path all name ONE directory, and `resolve()` collapses
+        them to the same string — so two spellings of one project serialise against
+        each other instead of quietly taking two different locks and racing. That
+        matters because the lock guards the FILE, and two spellings of one path are
+        one file.
+
+    The digest is a function of the path alone, so the key carries no readable part of
+    the operator's directory layout: a lock directory that can be listed says nothing
+    about which projects exist on this machine.
+    """
+    resolved = str(Path(project).resolve())
+    return "schedule-" + hashlib.sha256(resolved.encode("utf-8")).hexdigest()
+
+
+def _lock_path(runtime_dir, project: str) -> Path:
+    """`<runtime>/locks/<key>.lock` — the lock that guards ONE project's definition.
+
+    WHY IT IS NOT BESIDE THE DATA FILE. `schedule.json` lives at the project root on
+    purpose: the definition travels with the project. A lock is a concurrency artefact
+    and travels with nothing — a `<project>/schedule.json.lock` would put a file the
+    operator never asked for into a directory they version, and `git status` would stop
+    being clean. docs/DESIGN.md § Schedule decides this: the data file may live at the
+    project root when it is a definition the project should carry; the LOCK for it lives
+    in the server's runtime directory, keyed by that project.
+
+    The runtime directory is `<git-common-dir>/iahp-server/` — inside `.git/`, so it is
+    nobody's to commit, and the SAME one for every server serving that repository.
+    That sameness is the whole point: two servers on two ports in one repository are a
+    supported state, and they find the same lock file because they share the runtime
+    directory, not because they agree on anything else.
+    """
+    return Path(runtime_dir) / LOCKS_DIRNAME / f"{_lock_key(project)}.lock"
+
+
+class _NoWrite(Exception):
+    """Raised by a `mutate` that decided there is nothing to write.
+
+    `_shared/atomic_state.py` promises that a `mutate` which RAISES leaves the file
+    untouched, and that promise is what this uses: a `delete` of a schedule that is not
+    there, and a `_set_result` for a schedule that has since been deleted, must not
+    write the file back — writing it back would CREATE `schedule.json` in a project
+    that has none, which is a file in the operator's working tree nobody asked for."""
+
+
+def _update(runtime_dir, project: str, mutate):
+    """THE ONE read-modify-write cycle in this module, and it is under the lock.
+
+    Read → mutate → write, with the lock held across ALL THREE — not just the write.
+    A lock held only for the write does not make a read-modify-write safe: two writers
+    can both read the same base, both change a row, both write, and the second write
+    restores the first one's forgotten change.
+
+    The read happens INSIDE the lock, so the base is the one on disk at this instant
+    rather than a snapshot taken before somebody else's write. That is what makes the
+    two things the old code got wrong true instead: a `save` that UPDATES a row carries
+    the CURRENT `last_result` across rather than a stale one's, and a `_set_result`
+    that lands after somebody else's `save` records its result on the row that is
+    actually there instead of restoring a pre-edit snapshot of the whole file.
+
+    `_shared/atomic_state.py` owns the discipline — the lock, and the read inside it.
+    The `read`/`write` callbacks are this module's, because the file's shape, its
+    default-on-corrupt behaviour and its bytes on disk are this module's business.
+    """
+    return atomic_state.update_json(project, mutate, read=_read, write=_write,
+                                    lock_path=_lock_path(runtime_dir, project))
+
+
 def list_schedules(project: str) -> List[Dict]:
     return list(_read(project)["schedules"].values())
 
@@ -115,12 +222,16 @@ def _validate_payload(payload) -> Dict:
     return {"kind": payload["kind"], "text": text}
 
 
-def save(project: str, schedule_id: Optional[str], tmux: str, time_str: str, payload: Dict,
-         agent: Optional[str] = None, login_id: Optional[str] = None) -> Dict:
+def save(runtime_dir, project: str, schedule_id: Optional[str], tmux: str, time_str: str,
+         payload: Dict, agent: Optional[str] = None, login_id: Optional[str] = None) -> Dict:
     """Create (schedule_id is None) or update (schedule_id names an existing row) a
     schedule. `login_id` is only meaningful for a prompt payload — DESIGN.md: "Keys still
     name the tmux session. They do not name a login" — so it is silently dropped for a
-    keys payload rather than stored and never honoured."""
+    keys payload rather than stored and never honoured.
+
+    `runtime_dir` is the server's runtime directory, and it is FIRST because it is the
+    server's, not the project's: it says where this server's locks live, and the same
+    shape is already used by `fire()` and `tick()` below."""
     if not tmux:
         raise ScheduleError("tmux is required")
     if not time_str:
@@ -138,45 +249,69 @@ def save(project: str, schedule_id: Optional[str], tmux: str, time_str: str, pay
     except server_cron.CronError as exc:
         raise ScheduleError(str(exc)) from exc
     clean_payload = _validate_payload(payload)
-    data = _read(project)
-    existing = data["schedules"].get(schedule_id) if schedule_id else None
-    sid = schedule_id if existing is not None else uuid.uuid4().hex[:12]
-    row = {
-        "id": sid,
-        "tmux": tmux,
-        "time": time_str.strip(),
-        "payload": clean_payload,
-        "agent": agent,
-        "login_id": login_id if clean_payload["kind"] == "prompt" else None,
-        "last_result": existing["last_result"] if existing is not None else "never",
-        # Carried across an update rather than reset, for the same reason `last_result` is:
-        # editing a schedule's prompt must not make it re-fire the minute it already fired.
-        "last_fired_at": existing.get("last_fired_at") if existing is not None else None,
-    }
-    data["schedules"][sid] = row
-    _write(project, data)
-    return row
+
+    # The refusals above are PURE — they read nothing and write nothing — so they are
+    # settled BEFORE the lock is taken. Everything below is one read-modify-write cycle
+    # under the project's lock.
+    def mutate(data: Dict) -> Dict:
+        existing = data["schedules"].get(schedule_id) if schedule_id else None
+        sid = schedule_id if existing is not None else uuid.uuid4().hex[:12]
+        row = {
+            "id": sid,
+            "tmux": tmux,
+            "time": time_str.strip(),
+            "payload": clean_payload,
+            "agent": agent,
+            "login_id": login_id if clean_payload["kind"] == "prompt" else None,
+            "last_result": existing["last_result"] if existing is not None else "never",
+            # Carried across an update rather than reset, for the same reason `last_result` is:
+            # editing a schedule's prompt must not make it re-fire the minute it already fired.
+            "last_fired_at": existing.get("last_fired_at") if existing is not None else None,
+        }
+        data["schedules"][sid] = row
+        return row
+
+    return _update(runtime_dir, project, mutate)
 
 
-def delete(project: str, schedule_id: str) -> bool:
-    data = _read(project)
-    if schedule_id not in data["schedules"]:
+def delete(runtime_dir, project: str, schedule_id: str) -> bool:
+    """Remove one schedule. False when there was no such schedule — and, in that case,
+    nothing is written: a delete of something that is not there must not create a
+    `schedule.json` in a project that has none."""
+    def mutate(data: Dict) -> bool:
+        if schedule_id not in data["schedules"]:
+            raise _NoWrite()
+        del data["schedules"][schedule_id]
+        return True
+
+    try:
+        return _update(runtime_dir, project, mutate)
+    except _NoWrite:
         return False
-    del data["schedules"][schedule_id]
-    _write(project, data)
-    return True
 
 
-def _set_result(project: str, schedule_id: str, result: str,
+def _set_result(runtime_dir, project: str, schedule_id: str, result: str,
                 fired_at: Optional[float] = None) -> None:
-    data = _read(project)
-    row = data["schedules"].get(schedule_id)
-    if row is None:
+    """Record the outcome of a fire on the schedule's own row.
+
+    It touches two fields and NOTHING ELSE, which is why it has to be under the lock: a
+    write of the whole file from a base read before somebody else's `save` would
+    restore that save's pre-edit snapshot and lose the edit entirely. Under the lock the
+    base is current, so the result lands on the row that is actually there and every
+    other row survives.
+    """
+    def mutate(data: Dict) -> None:
+        row = data["schedules"].get(schedule_id)
+        if row is None:
+            raise _NoWrite()
+        row["last_result"] = result
+        if fired_at is not None:
+            row["last_fired_at"] = fired_at
+
+    try:
+        _update(runtime_dir, project, mutate)
+    except _NoWrite:
         return
-    row["last_result"] = result
-    if fired_at is not None:
-        row["last_fired_at"] = fired_at
-    _write(project, data)
 
 
 def _sender(project: str, row_id: str) -> Optional[str]:
@@ -202,6 +337,19 @@ def fire(runtime_dir, project: str, schedule_id: str, managed_roots) -> Dict:
 
     The login check comes BEFORE any tmux is touched — see the module docstring for why
     that ordering, not an afterthought, is what DESIGN.md's "no session is started" means.
+
+    THE ROW READ HERE IS A SNAPSHOT, AND THAT IS DELIBERATE. A schedule edited between
+    this read and the send is fired with the definition as it stood when the fire
+    started. Holding the project's lock across the whole fire would fix that — and would
+    cost more than it is worth: the fire can resolve a connector, start a tmux session
+    and wait for it to be inventoried, which is seconds, and the lock is per PROJECT, so
+    every other schedule in that project would wait for it. It would also deadlock: this
+    function calls `_set_result()`, which takes the same lock, and `flock` waits for
+    itself. What the lock DOES buy is that the definition is never LOST — a concurrent
+    edit survives the fire, and the fire's own result is recorded on the edited row
+    rather than restoring a pre-edit snapshot of the file. The remaining staleness is
+    when a fire READS its definition, not whether a writer's work survives, and that is
+    a product decision about what "fire this schedule" means, not a write race.
     """
     row = get(project, schedule_id)
     if row is None:
@@ -215,7 +363,8 @@ def fire(runtime_dir, project: str, schedule_id: str, managed_roots) -> Dict:
         except server_connectors.ConnectorError as exc:
             raise ScheduleError(str(exc)) from exc
         if full.get("state") != "ready":
-            _set_result(project, schedule_id, "connector expired", fired_at=time.time())
+            _set_result(runtime_dir, project, schedule_id, "connector expired",
+                        fired_at=time.time())
             return {"result": "connector expired", "row_id": None, "sender": None}
         # The secret and browser profile are this function's business only as far as
         # confirming readiness — neither is threaded any further, and neither is returned.
@@ -239,7 +388,7 @@ def fire(runtime_dir, project: str, schedule_id: str, managed_roots) -> Dict:
     sent = server_send.send_text(tmux, text, managed_roots, repo=project_s,
                                  dry_run=False, origin=server_sendlog.VIA_SCHEDULED_FIRE)
     result = "started" if started else "fired"
-    _set_result(project, schedule_id, result, fired_at=time.time())
+    _set_result(runtime_dir, project, schedule_id, result, fired_at=time.time())
     return {"result": result, "row_id": sent.row_id, "sender": _sender(project_s, sent.row_id)}
 
 
