@@ -3,10 +3,16 @@
 # process, driven over real HTTP, against tmux fixtures THIS suite creates and reaps
 # itself. SAFETY, ABSOLUTE: every session this suite touches is named within the
 # family pattern below — it never issues a mutating tmux command against a session
-# outside that pattern, and it snapshots the real sessions on this machine before and
-# after to prove none of them moved (name-exact equality: an appearance, a
-# disappearance and a rename must each show up — see the comparison below for why
-# this is NOT a count and NOT a one-direction subset check).
+# outside that pattern, and it kills only through _shared/tmux-guard.sh, which refuses
+# any name that is not its own.
+#
+# THE CLAIM ABOUT TMUX IS SCOPED TO THIS SUITE'S OWN ACTIONS, and that is a change. The
+# old claim was "the real sessions on this machine are byte-identical before and after" —
+# a fact about the WORLD, which another agent's session moves, and which no suite has any
+# standing to assert. It reddened this suite for a reason that had nothing to do with the
+# code. What is true, checkable, and about this suite alone: it left none of its own
+# sessions behind, it killed nothing that was not its own, and it holds no kill that
+# escaped the guard.
 #
 # FILTERS AND SWEEPS BY FAMILY PATTERN, NOT BY THIS RUN'S OWN PID (mirrors
 # _shared/test-server-send.sh's TESTPAT fix, 10548d5). A sweep/filter keyed on
@@ -47,6 +53,7 @@ if (( PORT < 1 || PORT > 65535 )); then
 fi
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
+. "$HERE/tmux-guard.sh"
 ROOT="$(fixture_mktemp server-routes-sessions test-server-routes-sessions)" || exit $?
 FAILED=0; PASSED=0
 SERVER_STARTED=0
@@ -59,12 +66,11 @@ export IAHP_SERVER_PORT="$PORT"
 
 # Sweeps every session matching $TESTPAT, not just this run's own $SESSION/$RENAMED —
 # see the header comment for why keying on $PREFIX alone cannot reap another run's
-# leftovers. Never touches a session outside the pattern, named or wildcarded.
+# leftovers. Never touches a session outside the pattern, named or wildcarded: the kill
+# goes through the guard, which refuses a name that is not ours and remembers the refusal.
 kill_fixtures() {
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
+  tmux_guard_sweep
+  tmux_guard_reap_stale
 }
 
 cleanup() {
@@ -117,12 +123,13 @@ JSON
 
 export IAHP_SERVER_REPO="$FIXROOT"
 
-# -- SAFETY SNAPSHOT: the real sessions on this machine, before we touch anything ----
-# Excludes EVERY session matching $TESTPAT, not just this run's $PREFIX — a fixture
-# left behind by an earlier, abnormally-killed run is still a fixture, not a real
-# session, and must not leak into either side of the comparison below (see header).
-real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$TESTPAT" | sort; }
-real_before="$(real_sessions)"
+# -- THE NAMES THIS SUITE OWNS -------------------------------------------------------------
+# The own prefix is THIS RUN's, and every assertion is scoped to it: a concurrent run of
+# this same suite has a different pid in its names, and a suite that treats another run's
+# live fixture as its own will either report a phantom leftover or kill a stranger's
+# fixture. The family is used for one thing only — reaping the debris an earlier run left
+# behind when it died abnormally, and only when the process that owned it is gone.
+tmux_guard_init "$PREFIX-" "$TESTPAT"
 
 if "$SH" start; then
   SERVER_STARTED=1
@@ -209,21 +216,30 @@ bad_rename="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/sessions/${P
 assert "rename with no 'new' field: 400, never a 500" "400" "$bad_rename"
 
 # =============================================================================
-# SAFETY: the real sessions on this machine are byte-identical before and after —
-# EQUALITY, matching _shared/test-server-send.sh's own compare_real(). Deliberately
-# NOT a count: 17 before and 17 after would pass while one real session was killed and
-# a fixture left in its place, which is exactly the failure this guard exists to
-# catch. This is sound here specifically BECAUSE real_sessions() excludes every
-# session matching $TESTPAT from both snapshots, not just this run's own $PREFIX —
-# a fixture from ANY run (this one or an earlier one that died abnormally) is
-# filtered out before the comparison ever sees it, so it can never be mistaken for
-# a real appearance or disappearance on either side.
+# SAFETY, SCOPED TO THIS SUITE'S OWN ACTIONS. The old check here compared the whole
+# machine's tmux table before and after — name-exact equality, deliberately not a count,
+# because 17 before and 17 after would pass while one real session was killed and a
+# fixture left in its place. The reasoning about the TABLE was sound and the CLAIM was
+# not: it was a fact about every other session on the machine, which another agent's
+# session moves, and which this suite has no standing to assert and no way to keep
+# still. What is true, checkable, and about this suite alone:
+#
+#   - it left none of its own sessions behind;
+#   - every session it killed was one of its own;
+#   - it holds no `tmux kill-session` that escaped the guard — the one way a suite could
+#     still reach somebody else's session.
 # =============================================================================
-real_after="$(real_sessions)"
-assert "the real tmux sessions on this machine are byte-identical before/after" "$real_before" "$real_after"
-
-leftover="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT" || true)"
-assert "no fixture session of ours survives this suite" "" "$leftover"
+kill_fixtures
+assert "no session of this suite survives" "" "$(tmux_guard_leftovers)"
+assert "every tmux session this suite killed was its own" "" "$(tmux_guard_refusals)"
+assert "this suite issues no raw tmux session-kill of its own" "" "$(tmux_guard_audit_source)"
+# AND THE FIXTURE REALLY EXISTED — the scoped fact the old global compare stood in for.
+# The session was renamed by the server and then terminated by the server, so both the
+# old name and the new one must be gone from the table, not merely unlisted.
+tmux has-session -t "$SESSION" 2>/dev/null
+assert "the session this suite created is gone under its first name" "1" "$?"
+tmux has-session -t "$RENAMED" 2>/dev/null
+assert "the session this suite created is gone under its renamed name" "1" "$?"
 
 echo
 echo "  ${PASSED} passed, ${FAILED} failed."

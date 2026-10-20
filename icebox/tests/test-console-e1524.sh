@@ -45,14 +45,18 @@ PASS=0
 FAIL=0
 mkdir -p "$OUT"
 
-# THE KILL IS ONE FUNCTION, and it kills by PATTERN and nothing else — the same shape
-# `test-console-e1526.sh` keeps, and for the same reason: the claim "the operator's own
-# tmux sessions are untouched" is only checkable against what the kill actually removed.
+# THE KILL IS ONE FUNCTION, and it kills through the guard and nothing else — the same
+# shape `test-console-e1526.sh` keeps. The claim is no longer "the operator's own tmux
+# sessions are untouched", which was measured by comparing the whole machine's table across
+# the kill: a fact about the WORLD, which another agent's session moves, and which no suite
+# has any standing to assert. The claim is now the one that is about this suite: it left
+# none of its own sessions behind, it killed nothing that was not its own, and it holds no
+# kill that escaped the guard.
+. "$HERE/tmux-guard.sh"
+tmux_guard_init "$SESSIONPAT" "^e1524-"
 kill_own_sessions() {
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
+  tmux_guard_sweep
+  tmux_guard_reap_stale
 }
 
 cleanup() {
@@ -457,33 +461,29 @@ else
   bad "the counter agrees with the page and moves with the ledger" "said: $PLATFORM_CHECK (expected claude $EXPECT nonplatform 0)"
 fi
 
-# "UNTOUCHED" IS NOT "THE LIST DID NOT CHANGE". The old check compared the two snapshots
-# for EQUALITY, so a session that appeared or ended between them — another agent's, or
-# the operator's — read as this suite having destroyed something, and the suite went red
-# whenever another agent was working in the same checkout. What this suite must actually
-# guarantee is narrower and checkable: THE KILL REMOVED NOTHING OUTSIDE ITS OWN
-# NAMESPACE. So the kill is done HERE, in the body, where what it removed can be looked
-# at, and the window between the two snapshots is the few milliseconds the kill takes
-# rather than the whole two-minute run.
-ALL_BEFORE="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
+# "UNTOUCHED" IS NOT "THE LIST DID NOT CHANGE", AND IT IS NOT "THE KILL REMOVED NOTHING
+# OUTSIDE ITS OWN NAMESPACE" EITHER — the second is what the old check measured, by
+# comparing the whole machine's table across the kill and looking for a name that vanished.
+# That is a fact about the WORLD: another agent's session can end inside that window, and
+# then this suite reports having destroyed somebody's work. What this suite can actually
+# guarantee is narrower, checkable, and entirely its own: it left none of ITS OWN sessions
+# behind, every session it killed was one of its own, and it holds no kill that escaped the
+# guard — the one way a suite could still reach somebody else's session.
 kill_own_sessions
-ALL_AFTER="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
-OWN_LEFT="$(printf '%s\n' "$ALL_AFTER" | grep -E "$SESSIONPAT" || true)"
-if [[ -z "$OWN_LEFT" ]]; then
+if [[ -z "$(tmux_guard_leftovers)" ]]; then
   ok "this suite left none of its own tmux sessions behind"
 else
-  bad "this suite left none of its own tmux sessions behind" "still running: $(printf '%s' "$OWN_LEFT" | tr '\n' ' ')"
+  bad "this suite left none of its own tmux sessions behind" "still running: $(tmux_guard_leftovers | tr '\n' ' ')"
 fi
-FOREIGN_GONE=""
-while IFS= read -r n; do
-  [[ -n "$n" ]] || continue
-  grep -qE "$SESSIONPAT" <<<"$n" && continue
-  grep -qxF -- "$n" <<<"$ALL_AFTER" || FOREIGN_GONE="$FOREIGN_GONE $n"
-done <<<"$ALL_BEFORE"
-if [[ -z "$FOREIGN_GONE" ]]; then
-  ok "and the operator's own tmux sessions are untouched — the kill took nothing of anybody else's"
+if [[ -z "$(tmux_guard_refusals)" ]]; then
+  ok "and every tmux session this suite killed was its own"
 else
-  bad "the operator's own tmux sessions are untouched" "gone during the kill:$FOREIGN_GONE"
+  bad "every tmux session this suite killed was its own" "refused as foreign: $(tmux_guard_refusals | tr '\n' ' ')"
+fi
+if [[ -z "$(tmux_guard_audit_source)" ]]; then
+  ok "and it holds no kill that escaped the guard"
+else
+  bad "it holds no kill that escaped the guard" "$(tmux_guard_audit_source)"
 fi
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
