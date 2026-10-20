@@ -168,7 +168,7 @@ def save(runtime_dir, digest: str, config_patch: Optional[Dict] = None,
             bad = sorted(set(behavior_patch) - set(_DEFAULT_BEHAVIOR))
             if bad:
                 raise LayaError(f"not a behavior field: {', '.join(bad)}")
-            if "mode" in behavior_patch and behavior["mode"] not in ("off", "propose"):
+            if "mode" in behavior_patch and behavior_patch["mode"] not in ("off", "propose"):
                 raise LayaError("behavior.mode must be 'off' or 'propose'")
             if "types" in behavior_patch:
                 types = behavior_patch["types"]
