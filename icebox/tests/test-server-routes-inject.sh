@@ -4,8 +4,12 @@
 # calls server_send.send_text (dry_run false). The suite does not send by calling
 # server_send itself, and it does not type the payload with tmux send-keys.
 #
-# SAFETY: every session this suite mutates matches $TESTPAT. real_sessions() excludes
-# that pattern on both sides of the before/after compare, by name, not by count.
+# SAFETY: every session this suite mutates matches $TESTPAT, and every assertion it
+# makes about tmux is about the sessions IT CREATED. It used to compare the machine's
+# WHOLE session table before and after, which reports on the machine rather than on
+# this suite: the table is global, so one unrelated session appearing between the two
+# snapshots reddened it - measured, this suite was red in a full run for that reason.
+# The scoped form is in `_shared/tmux-scope.sh`.
 # A sweep keyed on this run's pid would leave an earlier run's fixture looking like
 # a real session (test-server-routes-sessions.sh). Membership in $TESTPAT is the proof.
 #
@@ -38,6 +42,8 @@ SH="$HERE/iahp-server.sh"
 # commented "far from 4247", and one of them overflowed past 65535.
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
+# shellcheck source=/dev/null
+source "$HERE/tmux-scope.sh"
 PORT="$(harness_port)" || exit 2
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
@@ -82,8 +88,6 @@ assert() {
 }
 
 jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }
-
-real_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -vE "$TESTPAT" | sort; }
 
 git_repo() {
   local dir="$1"
@@ -175,7 +179,13 @@ git_repo "$PROJECT_EMPTY"
 export IAHP_SERVER_REPO="$FIXROOT"
 BASE="http://127.0.0.1:$PORT"
 
-real_before="$(real_sessions)"
+# -- SAFETY: the sweep may only reach THIS SUITE's own namespace ------------------------
+# The teardown kills every session matching $TESTPAT, so a pattern that reached further
+# would be a sweep that could kill ANOTHER AGENT'S session — the one harm no assertion
+# can see, because it lands on somebody else's table. Asserted, not commented.
+assert "the teardown sweep reaches only this suite's own namespace" "True" \
+  "$(tmux_scope_owned_only "$TESTPAT" "e1519" && echo True || echo False)"
+
 if "$SH" start; then
   SERVER_STARTED=1
 else
@@ -212,8 +222,10 @@ if [[ "$MODE" == "launch" ]]; then
   else
     assert "launch: pane contains the sent text" "yes" "no"
   fi
-  real_after="$(real_sessions)"
-  assert "launch: real tmux sessions unchanged" "$real_before" "$real_after"
+  # SCOPED: the session THIS suite created, by name. It used to compare the machine's
+  # whole session table, which reports on the machine rather than on this suite.
+  assert "launch: the session this suite created still exists" "True" \
+    "$(tmux_scope_alive "$LAUNCH_SESS" && echo True || echo False)"
   echo "  ${PASSED} passed, ${FAILED} failed."
   [[ "$FAILED" -eq 0 ]]
   exit $?
@@ -472,11 +484,17 @@ with open(dest, "w", encoding="utf-8") as fh:
 PY
 fi
 
-real_after="$(real_sessions)"
-assert "real tmux sessions are unchanged" "$real_before" "$real_after"
+# SCOPED SAFETY. This used to compare the machine's WHOLE session table before and
+# after — an assertion that reported on the machine rather than on this suite, because
+# the table is global and another agent's session appearing between the two snapshots
+# reddened it. What it reached for is asked of the sessions THIS SUITE CREATED: the
+# fixtures exist while the suite needs them, and none of them survives its teardown.
+assert "the sessions this suite created exist" "True" \
+  "$(tmux_scope_alive "$KEYS_SESS" && echo True || echo False)"
 kill_fixtures
-leftover="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT" || true)"
+leftover="$(tmux_scope_live "$TESTPAT")"
 assert "no fixture session survives" "" "$leftover"
+assert "the count of this suite's own surviving sessions is zero" "0" "$(tmux_scope_count "$TESTPAT")"
 
 echo
 echo "  ${PASSED} passed, ${FAILED} failed."
