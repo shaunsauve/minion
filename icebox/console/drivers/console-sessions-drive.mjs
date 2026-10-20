@@ -170,9 +170,28 @@ await openSessions()
 const startedSession = `e1526-${token}-empty`
 await page.locator('[data-form="start"] input[name="start-name"]').first().fill(startedSession)
 await page.locator('[data-form="start"] button').first().click()
-await page.waitForTimeout(2500)
+// WAIT FOR THE SESSION TO BE CREATED, RATHER THAN GUESSING HOW LONG THAT TAKES.
+//
+// This was a fixed 2500ms, and on a loaded machine 2.5s was not enough for a tmux
+// session to start: the row was not in the list, and the click below timed out and took
+// the whole suite to exit 2. It passed one run in four, which is a race wearing a
+// duration's clothes.
+//
+// The wait is on the STATUS LINE, and that is deliberate rather than incidental. The
+// status line names the session it created, so waiting for it proves the session exists
+// WITHOUT making a request -- and a request is what CLEARS the status line, so a wait
+// that polled the sessions list would have cleared the very sentence the shot below
+// exists to photograph. The shot is taken before the selection for exactly that reason,
+// and this keeps that order intact.
+let startSaid = ''
+const startDeadline = Date.now() + 30000
+while (Date.now() < startDeadline) {
+  startSaid = await page.locator('.ic-status').innerText()
+  if (startSaid.includes(startedSession)) break
+  await page.waitForTimeout(250)
+}
 record.startedSession = startedSession
-record.startStatus = await page.locator('.ic-status').innerText()
+record.startStatus = startSaid
 // Shot taken HERE, before anything else is clicked. The status line clears when the next
 // request starts, and selecting the new session to show its empty ledger is a request — so
 // the previous capture proved the empty ledger and lost the sentence that said the session
@@ -198,12 +217,37 @@ await openProject('delta')
 await openSessions()
 await page.locator('[data-form="start"] input[name="start-name"]').first().fill(doomed)
 await page.locator('[data-form="start"] button').first().click()
-await page.waitForTimeout(2500)
-await openSessions()
+// Same discipline as the first start: wait for the STATUS to name the session, then for
+// the ROW to be in the list. The list is re-read on navigation, so a session that started
+// after the last re-read is not in it, and a blind click on a row that is not there yet
+// times out and takes the suite with it.
+let doomedSaid = ''
+const doomedDeadline = Date.now() + 30000
+while (Date.now() < doomedDeadline) {
+  doomedSaid = await page.locator('.ic-status').innerText()
+  if (doomedSaid.includes(doomed)) break
+  await page.waitForTimeout(250)
+}
+let doomedRow = false
+while (Date.now() < doomedDeadline) {
+  await openSessions()
+  if (await page.locator(`.ic-row[data-session="${doomed}"]`).count() > 0) { doomedRow = true; break }
+  await page.waitForTimeout(400)
+}
+if (!doomedRow) throw new Error(`the session '${doomed}' started (status: ${doomedSaid}) but its row never appeared in the list`)
 await page.locator(`.ic-row[data-session="${doomed}"]`).click()
 await page.waitForTimeout(300)
 await page.locator('.ic-detail [data-form="terminate"] button').click()
-await page.waitForTimeout(300)
+// WAIT FOR THE CONFIRM CONTROL TO APPEAR. It is a state change in the detail panel, and
+// a fixed 300ms is a guess about how long the browser takes to paint it -- a guess that
+// fails on a loaded machine and passes on a quiet one.
+const confirmDeadline = Date.now() + 15000
+let confirmReady = false
+while (Date.now() < confirmDeadline) {
+  if (await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'confirm terminate' }).count() > 0) { confirmReady = true; break }
+  await page.waitForTimeout(150)
+}
+if (!confirmReady) throw new Error('the terminate control never offered its confirm')
 await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'confirm terminate' }).click()
 await page.waitForTimeout(1500)
 record.terminatedSession = doomed

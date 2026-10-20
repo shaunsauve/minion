@@ -211,6 +211,15 @@ export class ConsoleState {
   /** The create form's own draft. Cleared on a successful create. */
   scheduleDraft: { tmux: string; time: string; kind: 'prompt' | 'keys'; text: string; agent: string; loginId: string } =
     { tmux: '', time: '', kind: 'prompt', text: '', agent: '', loginId: '' }
+  /** The start form's own draft — the tmux name the operator is typing. The Sessions panel
+   *  POLLS, and every poll re-renders it: `DomainPanel.render()` does `innerHTML = ''` and
+   *  rebuilds, so a form rebuilt without a draft comes back EMPTY. The operator types a
+   *  name, a poll lands, and pressing Start then submits an empty one — and the server
+   *  answers "a session named '' already exists". The same house pattern as the connector's
+   *  and the schedule's drafts, for the same reason: a poll must not take the text a person
+   *  is in the middle of typing. Cleared on a successful start; kept on a refusal, so a
+   *  refused name is not retyped from scratch. */
+  sessionStartDraft: string = ''
   /** Set once, by ConsoleShell, to the thing that actually swaps the visible panel. State
    *  alone can change `domainId` and reload rows, but it has no access to the layout
    *  engine — only the shell does. A caller OTHER than the nav itself (Home's count
@@ -1296,6 +1305,10 @@ async loadReap(quietly = false): Promise<void> {
     if (answer.ok) {
       const v = answer.value as Record<string, unknown>
       this.status = { text: `start ${name}: ${String(v.reason ?? (v.started ? 'started' : 'no reason given'))}`, kind: 'plain' }
+      // The draft is CLEARED ON A SUCCESSFUL START, and KEPT ON A REFUSAL -- the same
+      // house rule as the connector's and the schedule's drafts. A refused name is
+      // still the name the operator meant; a started one is spent.
+      this.sessionStartDraft = ''
     } else {
       this.note(answer)
     }

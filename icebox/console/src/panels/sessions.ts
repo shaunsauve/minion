@@ -335,7 +335,15 @@ function startForm(state: ConsoleState): HTMLElement {
   const form = el('form', 'ic-form')
   form.setAttribute('data-form', 'start')
   form.appendChild(el('div', 'ic-pane-head', 'start an empty session'))
+  // THE DRAFT IS THE POINT. This panel polls, and every poll re-renders it, and a
+  // re-render rebuilds this form -- so an input with no draft comes back EMPTY. The
+  // operator types a name, a poll lands, and pressing Start submits an empty one, and
+  // the server answers "a session named '' already exists". The connector's, the
+  // schedule's and the apocrypha's forms all keep a draft for the same reason; this
+  // one did not, and it is the one that polls.
   const name = input('start-name', 'tmux name')
+  name.value = state.sessionStartDraft
+  name.addEventListener('input', () => { state.sessionStartDraft = name.value })
   form.appendChild(name)
   form.appendChild(button('start', () => void state.startSession(name.value)))
   form.addEventListener('submit', (e) => e.preventDefault())
