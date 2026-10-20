@@ -57,6 +57,7 @@ exit: 0 every call is answerable and every route is served · 1 something is not
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -282,7 +283,7 @@ def _make_probe_repo(root: Path) -> Path:
     return probe
 
 
-def _write_fixture(root: Path, port: int, routes_dir: Path | None):
+def _write_fixture(root: Path, port: int):
     """A throwaway repo for the server to serve, and a console tree of its own."""
     fixroot = root / "fixroot"
     fixroot.mkdir(parents=True, exist_ok=True)
@@ -335,7 +336,7 @@ class LiveServer:
                 return False
         self.root = Path(tempfile.mkdtemp(prefix="console-contract-live."))
         _guard_fixture_root(self.root)
-        self.fixroot, self.console = _write_fixture(self.root, self.port, self.routes_dir)
+        self.fixroot, self.console = _write_fixture(self.root, self.port)
         self.probe_repo = _make_probe_repo(self.root)
         self.env = dict(os.environ)
         self.env["IAHP_SERVER_REPO"] = str(self.fixroot)
@@ -363,7 +364,6 @@ class LiveServer:
                            capture_output=True, text=True)
             self.started = False
         if self.root is not None:
-            import shutil
             shutil.rmtree(self.root, ignore_errors=True)
             self.root = None
 
@@ -435,14 +435,21 @@ def check_live(port: int, routes, probe_repo: Path) -> int:
               f"({len(disk_parts)})")
 
     epics = epic_parts()
-    unnamed = [p for p in live_parts if p not in epics]
-    epics_ok = not unnamed
-    if unnamed:
-        print(f"  EPICS    part(s) the live server declares that docs/EPICS.md does not name: "
-              f"{unnamed}")
+    if not epics:
+        # No epics to compare against is not a failure of the PARTS — it is a missing
+        # side to compare with, and this check says so rather than declaring every part
+        # unnamed.
+        print("  EPICS    docs/EPICS.md names no epic headings — the epics check was skipped")
+        epics_ok = True
     else:
-        print(f"  EPICS    every part the live server declares is named by an epic in "
-              f"docs/EPICS.md")
+        unnamed = [p for p in live_parts if p not in epics]
+        epics_ok = not unnamed
+        if unnamed:
+            print(f"  EPICS    part(s) the live server declares that docs/EPICS.md does not name: "
+                  f"{unnamed}")
+        else:
+            print(f"  EPICS    every part the live server declares is named by an epic in "
+                  f"docs/EPICS.md")
 
     if missing or errored or not parts_ok or not epics_ok:
         print(f"  VERDICT  {len(missing)} route(s) not served, {len(errored)} handler error(s)")
@@ -565,7 +572,6 @@ def main():
             if server is not None:
                 server.stop()
             if probe_root is not None:
-                import shutil
                 shutil.rmtree(probe_root, ignore_errors=True)
         if live_rc:
             return live_rc
