@@ -47,28 +47,42 @@ bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
 # THE DISCOVERED SET, read the way the runner reads it. `run-suites.sh` excludes
 # `_shared/test-budget.sh` by name — it is not a suite and is invoked once deliberately —
 # and everything under `synced/` — that is a mirror of another checkout, not this one.
-DISCOVERED=()
-while IFS= read -r t; do [ -n "$t" ] && DISCOVERED+=("$t"); done < <(
-  git ls-files -- '*test*.sh' | grep -vE '^synced/' | grep -vE '^_shared/test-budget\.sh$' | sort)
+# THE TWO LISTS ARE READ ONCE, INTO FILES, AND THE READS ARE CHECKED. A guard that
+# re-asks git for the answer inside its own loop is a guard whose verdict depends on how
+# many times it asked: a list that came back short once would report a live suite as
+# dormant, and a guard that cries wolf is a guard nobody runs. So both lists are written
+# ONCE, and a `git ls-files` that fails is a REFUSAL — not an empty list.
+LISTDIR="$(mktemp -d "${TMPDIR:-/tmp}/console-discovery.XXXXXX")"
+cleanup() { rm -rf "$LISTDIR"; }
+trap cleanup EXIT
+DISCOVERED_FILE="$LISTDIR/discovered"
+FAMILY_FILE="$LISTDIR/family"
+if ! git ls-files -- '*test*.sh' | grep -vE '^synced/' | grep -vE '^_shared/test-budget\.sh$' | sort > "$DISCOVERED_FILE"; then
+  echo "test-console-harness-discovery: git ls-files failed — refusing to report" >&2
+  exit 2
+fi
+if ! git ls-files -- '*console*.sh' | sort > "$FAMILY_FILE"; then
+  echo "test-console-harness-discovery: git ls-files failed — refusing to report" >&2
+  exit 2
+fi
+DISCOVERED_COUNT="$(wc -l < "$DISCOVERED_FILE" | tr -d ' ')"
+FAMILY_COUNT="$(wc -l < "$FAMILY_FILE" | tr -d ' ')"
 
 printf '== the discovered set ==\n'
-[[ "${#DISCOVERED[@]}" -gt 0 ]] \
-  && ok "run-suites.sh will run ${#DISCOVERED[@]} suite(s) in this checkout" \
+[[ "$DISCOVERED_COUNT" -gt 0 ]] \
+  && ok "run-suites.sh will run $DISCOVERED_COUNT suite(s) in this checkout" \
   || bad "the discovered set is not empty" "run-suites.sh refuses to report green with nothing to run"
 
 # THE FAMILY. Every tracked shell file whose name mentions `console`, wherever it lives.
-FAMILY=()
-while IFS= read -r f; do [ -n "$f" ] && FAMILY+=("$f"); done < <(
-  git ls-files -- '*console*.sh' | sort)
-
 printf '== every console harness is discovered, or is a helper something calls ==\n'
 DORMANT=0
 HELPERS=0
 SUITES=0
-for f in "${FAMILY[@]}"; do
+while IFS= read -r f; do
+  [[ -n "$f" ]] || continue
   name="$(basename "$f")"
   # IS IT DISCOVERED? The runner reads the path, so the comparison is on the path.
-  if printf '%s\n' "${DISCOVERED[@]}" | grep -qxF "$f"; then
+  if grep -qxF -- "$f" "$DISCOVERED_FILE"; then
     SUITES=$((SUITES+1))
     ok "$f is discovered — it runs with the suite"
     continue
@@ -82,11 +96,12 @@ for f in "${FAMILY[@]}"; do
   # somebody writes about it, which is the exact defect it exists to catch. So the line
   # must contain an INVOCATION: `bash`, `source` or `.` in front of the name.
   CALLERS=()
-  for s in "${DISCOVERED[@]}"; do
+  while IFS= read -r s; do
+    [[ -n "$s" ]] || continue
     if grep -qE "(bash|source|\.)[[:space:]]+[^|;]*${name//./\\.}" "$s" 2>/dev/null; then
       CALLERS+=("$s")
     fi
-  done
+  done < "$DISCOVERED_FILE"
   if [[ "${#CALLERS[@]}" -gt 0 ]]; then
     HELPERS=$((HELPERS+1))
     ok "$f is a helper, called by ${#CALLERS[@]} discovered suite(s) (${CALLERS[0]})"
@@ -94,11 +109,11 @@ for f in "${FAMILY[@]}"; do
     DORMANT=$((DORMANT+1))
     bad "$f is DORMANT" "tracked, never discovered, and called by no suite that runs — its claims are unguarded"
   fi
-done
+done < "$FAMILY_FILE"
 
 printf '== the count ==\n'
 printf '  %s console harness(es): %s discovered, %s helper(s), %s dormant\n' \
-  "${#FAMILY[@]}" "$SUITES" "$HELPERS" "$DORMANT"
+  "$FAMILY_COUNT" "$SUITES" "$HELPERS" "$DORMANT"
 if [[ "$DORMANT" -eq 0 ]]; then
   ok "no tracked console harness is dormant"
 else
