@@ -393,17 +393,22 @@ assert "GET /sendlog/<repo>?limit=<not a number>: 400, not a 500" "bad_request" 
 sendlog_none="$(api "$BASE/sendlog/$(q "$FIXROOT")")"
 assert "GET /sendlog/<a repo with no ledger>: 200 with no rows" "[]" \
   "$(echo "$sendlog_none" | jget '["rows"]')"
-# A DEFECT, CHARACTERISED AS-IS. A path that is not a repository makes
-# server_sendlog.git_common_dir() raise a plain RuntimeError, which the dispatcher
-# cannot map and so answers 500 write_failed — where the sibling resolver
-# (server_registry.git_common_dir) raises ApiError("not_a_repo") and the same server
-# answers 400. This route's own declared ERRORS set is {"bad_request"}, so the 500 is
-# outside its contract as well. The assertion below records the behaviour as it stands
-# so the check is honest about it; when the route is fixed, THIS ASSERTION GOES RED and
-# the fix is made visible instead of absorbed.
+# A PATH THAT IS NOT A REPOSITORY IS A BAD REQUEST, NOT A 500.
+#
+# This asserted the DEFECT for a while: `server_sendlog.git_common_dir()` raised a plain
+# RuntimeError, which the dispatcher cannot map, so the route answered 500 write_failed —
+# where the sibling resolver (`server_registry.git_common_dir`) raises ApiError and the
+# same server answers 400. The route's own declared ERRORS set is {"bad_request"}, so the
+# 500 was outside its contract as well as wrong.
+#
+# The characterisation was written to make the fix VISIBLE rather than absorbed: when the
+# route was fixed, this assertion went red. It is now the assertion of the fixed behaviour,
+# and the red-proof below re-proves the check can still fail.
 sendlog_not_a_repo="$(api "$BASE/sendlog/$(q "$ROOT/no-such-repo")")"
-assert "GET /sendlog/<a path that is not a repo>: 500 write_failed — A DEFECT (see the header): an unhandled RuntimeError, where server_registry's resolver answers 400 not_a_repo" \
-  "write_failed" "$(echo "$sendlog_not_a_repo" | jget '["error"]')"
+assert "GET /sendlog/<a path that is not a repo>: 400 bad_request — a typed error, the same answer the sibling registry resolver gives" \
+  "bad_request" "$(echo "$sendlog_not_a_repo" | jget '["error"]')"
+assert "GET /sendlog/<a path that is not a repo>: the detail says why, in a sentence" \
+  "True" "$(echo "$sendlog_not_a_repo" | jget '["detail"]' | grep -qi 'git repository' && echo True || echo False)"
 
 # =============================================================================
 # GET /daemons/<key>/log — the daemon's own combined output.
