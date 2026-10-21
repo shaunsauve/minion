@@ -144,9 +144,19 @@ D="$TMP/deadpane"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$D"
 tmux set-option -t "$NAME" remain-on-exit on
 tmux send-keys -t "$NAME" 'exit' Enter
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  dead="$(tmux list-panes -t "$NAME" -F '#{pane_dead}' 2>/dev/null)"
-  [[ "$dead" == "1" ]] && break
+# WAIT FOR THE PANE TO ACTUALLY DIE, and say so if it never does. The wait was ten
+# times 300ms -- three seconds -- and on a loaded machine tmux can take longer to notice
+# a pane has gone, so the test went on to assert on a PREMISE THAT HAD NOT HAPPENED YET:
+# the pane was still alive, liveness() said so truthfully, and the assertion failed on a
+# correct reading.
+#
+# So the wait is longer, and the pane's own state is recorded, because 'the pane never died'
+# and 'the pane died and liveness disagreed about it' are DIFFERENT findings and only one
+# of them is a defect in the product.
+DEADSTATE=""
+for _ in $(seq 1 60); do
+  DEADSTATE="$(tmux list-panes -t "$NAME" -F '#{pane_dead}' 2>/dev/null)"
+  [[ "$DEADSTATE" == "1" ]] && break
   sleep 0.3
 done
 HASSESSION=$(tmux has-session -t "$NAME" 2>/dev/null; echo $?)
@@ -159,6 +169,11 @@ PYEOF
 )
 echo "    tmux has-session still exits $HASSESSION (0=exists) for this session"
 echo "    liveness() -> $OUT"
+if [[ "$DEADSTATE" != "1" ]]; then
+  assert "the pane died, so the trap's premise holds" "1" "the pane was still alive (pane_dead=${DEADSTATE:-unknown}) after 18s -- the trap's PREMISE never held, so the reading below is not about the product"
+else
+  assert "the pane died, so the trap's premise holds" "1" "1"
+fi
 case "$OUT" in True:False:*) assert "amux trap: pane_alive is False even though has-session still says the session exists" "True:False" "True:False" ;;
   *) assert "amux trap: pane_alive is False even though has-session still says the session exists" "True:False" "$OUT" ;; esac
 tmux kill-session -t "$NAME" 2>/dev/null
