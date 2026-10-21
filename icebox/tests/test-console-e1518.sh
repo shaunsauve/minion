@@ -5,6 +5,28 @@
 #
 # usage: _shared/test-console-e1518.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
+#
+# THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
+#
+#   ok  <kind> <observation> <claim> [detail]
+#   bad <kind> <observation> <claim> <detail>
+#
+#   kind         world      the claim is settled by an observation from OUTSIDE the console
+#                render     the claim is about WHAT THE CONSOLE SHOWS — its wording, a row's
+#                           text, a control it offers — and the page is the right evidence
+#                unsettled  the claim is about the world and the page is the only evidence
+#                harness    the claim is about THIS TEST RIG
+#
+#   observation  the thing that settles the claim: `tmux` (the session table), `file` (a file
+#                on disk), `server` (the server's own answer), `git`, `machine`, `rig` — or
+#                `page`, the console's own word. A NAME OF A READING is also allowed, and the
+#                check resolves it against the driver's own READING_KINDS: a claim about the
+#                world that rests on a reading the PAGE produced is UNSETTLED, and the check
+#                reaches that verdict on its own.
+#
+# THE DRIVER THIS WRAPPER READS ITS READINGS FROM. The check needs it to resolve a reading
+# name against the place the reading came from.
+DRIVER=console-schedule-drive.mjs
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,9 +71,24 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
-bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+ok()  { PASS=$((PASS+1)); if [[ -n "${4:-}" ]]; then printf '  ok    %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; else printf '  ok    %s/%s  %s\n' "$1" "$2" "$3"; fi; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; }
 jget() { "$PY" -c "import json,sys;d=json.load(open('$OUT/drive.json'));print(d.get('$1',''))"; }
+
+# HOW MANY SCHEDULES A PROJECT REALLY HOLDS. Read from the project's OWN `schedule.json` —
+# where the definition lives (DESIGN.md § Schedule) and what the server itself reads back.
+# This is the observation that settles "the schedules really are saved", as against the
+# page's rendering of them, which settles only "the list shows two rows".
+schedules_saved() {
+  "$PY" -c "
+import json, sys
+try:
+    d = json.load(open(sys.argv[1] + '/schedule.json'))
+except Exception:
+    print(0); raise SystemExit
+print(len(d.get('schedules') or {}))
+" "$1" 2>/dev/null || echo 0
+}
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -108,43 +145,65 @@ DRIVE=$?
 printf '== page vs tmux vs ledger ==\n'
 
 # 1. Two rows in project-one, one in project-two.
+#
+# THE PAGE'S OWN WORD, and the claim is about WHAT THE PAGE SHOWS, so the page is the right
+# evidence for it: the list renders two schedule rows for project-one and one for project-two.
 ROW_COUNT1="$(jget rowCountProject1)"
 ROW_COUNT2="$(jget rowCountProject2)"
 [[ "$ROW_COUNT1" == "2" && "$ROW_COUNT2" == "1" ]] \
-  && ok "two schedules saved in project-one, one in project-two" \
-  || bad "two schedules saved in project-one, one in project-two" "read: project-one=$ROW_COUNT1 project-two=$ROW_COUNT2"
+  && ok render rowCountProject1 "the list shows two schedule rows in project-one and one in project-two" \
+  || bad render rowCountProject1 "the list shows two schedule rows in project-one and one in project-two" \
+       "read: project-one=$ROW_COUNT1 project-two=$ROW_COUNT2"
+
+# AND THE SCHEDULES REALLY ARE SAVED — the claim the page's rows are about, settled by the
+# project's OWN file rather than by the page's rendering of it. A row that renders a schedule
+# nobody saved is a picture of a schedule; `schedule.json` at the project root is the thing.
+# (DESIGN.md § Schedule: the definition lives at the project root, so this is the file the
+# server itself reads back.)
+SAVED1="$(schedules_saved "$PROJECT1_PATH")"
+SAVED2="$(schedules_saved "$PROJECT2_PATH")"
+if [[ "$SAVED1" == "2" && "$SAVED2" == "1" ]]; then
+  ok world file "the schedules really are saved — project-one's own schedule.json holds two definitions and project-two's holds one"
+else
+  bad world file "the schedules really are saved — project-one's own schedule.json holds two definitions and project-two's holds one" \
+    "schedule.json holds project-one=$SAVED1 project-two=$SAVED2"
+fi
 
 # 2. Already-running fire reads 'fired', and the session that was already there is still there
 # (this fire must not have killed and restarted it).
+#
+# THE ROW'S WORD. 'fired' is the server's vocabulary for the row's `last_result`, and what
+# the page renders there is a render claim — the page is the right evidence for it. The
+# question of whether the schedule REALLY fired is answered below, against the ledger.
 DETAIL_ALREADY="$(jget detailAlready)"
 case "$DETAIL_ALREADY" in
-  *"fired"*) ok "the already-running target fires 'fired'" ;;
-  *) bad "the already-running target fires 'fired'" "read: $DETAIL_ALREADY" ;;
+  *"fired"*) ok render detailAlready "the already-running target's row reads 'fired'" ;;
+  *) bad render detailAlready "the already-running target's row reads 'fired'" "read: $DETAIL_ALREADY" ;;
 esac
 tmux has-session -t "$ALREADY_TMUX" >/dev/null 2>&1 \
-  && ok "the already-running tmux is still there after its fire" \
-  || bad "the already-running tmux is still there after its fire" "tmux has-session failed"
+  && ok world tmux "the already-running tmux is still there after its fire" \
+  || bad world tmux "the already-running tmux is still there after its fire" "tmux has-session failed"
 
 # 3. Cold-start fire reads 'started', and the named tmux now actually exists.
 DETAIL_COLD="$(jget detailCold)"
 case "$DETAIL_COLD" in
-  *"started"*) ok "the cold target fires 'started'" ;;
-  *) bad "the cold target fires 'started'" "read: $DETAIL_COLD" ;;
+  *"started"*) ok render detailCold "the cold target's row reads 'started'" ;;
+  *) bad render detailCold "the cold target's row reads 'started'" "read: $DETAIL_COLD" ;;
 esac
 tmux has-session -t "$COLD_TMUX" >/dev/null 2>&1 \
-  && ok "the cold target's tmux now exists" \
-  || bad "the cold target's tmux now exists" "tmux has-session failed"
+  && ok world tmux "the cold target's tmux now exists" \
+  || bad world tmux "the cold target's tmux now exists" "tmux has-session failed"
 
 # 4. Expired-login fire reads 'connector expired', and NO tmux was ever created for it.
 DETAIL_NEVER="$(jget detailNever)"
 case "$DETAIL_NEVER" in
-  *"connector expired"*) ok "the expired-login target fires 'connector expired'" ;;
-  *) bad "the expired-login target fires 'connector expired'" "read: $DETAIL_NEVER" ;;
+  *"connector expired"*) ok render detailNever "the expired-login target's row reads 'connector expired'" ;;
+  *) bad render detailNever "the expired-login target's row reads 'connector expired'" "read: $DETAIL_NEVER" ;;
 esac
 if tmux has-session -t "$NEVER_TMUX" >/dev/null 2>&1; then
-  bad "no tmux was started for the expired-login target" "tmux has-session succeeded — a session was started"
+  bad world tmux "no tmux was started for the expired-login target" "tmux has-session succeeded — a session was started"
 else
-  ok "no tmux was started for the expired-login target"
+  ok world tmux "no tmux was started for the expired-login target"
 fi
 
 # 5. The real sendlog ledgers — read directly, not through the page — carry both real
@@ -154,20 +213,29 @@ LEDGER1="$PROJECT1_PATH/.git/iahp-sendlog.jsonl"
 LEDGER2="$PROJECT2_PATH/.git/iahp-sendlog.jsonl"
 if [[ -f "$LEDGER1" && -f "$LEDGER2" ]]; then
   SCHEDULED_COUNT="$(grep -c '"via":"scheduled_fire"' "$LEDGER1" "$LEDGER2" 2>/dev/null | awk -F: '{s+=$2} END{print s+0}')"
-  [[ "${SCHEDULED_COUNT:-0}" -ge 2 ]] && ok "the ledgers record both real fires as via=scheduled_fire ($SCHEDULED_COUNT)" \
-    || bad "the ledgers record both real fires as via=scheduled_fire" "found $SCHEDULED_COUNT, expected >= 2"
+  [[ "${SCHEDULED_COUNT:-0}" -ge 2 ]] && ok world file "the ledgers record both real fires as via=scheduled_fire" "$SCHEDULED_COUNT" \
+    || bad world file "the ledgers record both real fires as via=scheduled_fire" "found $SCHEDULED_COUNT, expected >= 2"
+  # EACH FIRE, ON ITS OWN LEDGER. This is the claim the epic names — the schedule really
+  # fired — and it is settled by the ledger the server's own writer appended to, not by the
+  # row's word. One assertion per fire, because one fire landing says nothing about the
+  # other.
   ALREADY_PAYLOAD_OK=0; COLD_PAYLOAD_OK=0
   grep -q '"content":"already-running-payload"' "$LEDGER1" && ALREADY_PAYLOAD_OK=1
   grep -q '"content":"cold-start-payload"' "$LEDGER2" && COLD_PAYLOAD_OK=1
-  [[ "$ALREADY_PAYLOAD_OK" == 1 && "$COLD_PAYLOAD_OK" == 1 ]] \
-    && ok "each ledger's stored content is the exact bytes its schedule saved, unread by the server" \
-    || bad "each ledger's stored content is the exact bytes its schedule saved" "already=$ALREADY_PAYLOAD_OK cold=$COLD_PAYLOAD_OK"
+  [[ "$ALREADY_PAYLOAD_OK" == 1 ]] \
+    && ok world file "the already-running schedule REALLY fired — project-one's ledger carries its exact payload" \
+    || bad world file "the already-running schedule REALLY fired — project-one's ledger carries its exact payload" \
+         "project-one's ledger does not carry 'already-running-payload'"
+  [[ "$COLD_PAYLOAD_OK" == 1 ]] \
+    && ok world file "the cold-start schedule REALLY fired — project-two's ledger carries its exact payload" \
+    || bad world file "the cold-start schedule REALLY fired — project-two's ledger carries its exact payload" \
+         "project-two's ledger does not carry 'cold-start-payload'"
   NEVER_SENT=0
   grep -q '"content":"should-never-send-payload"' "$LEDGER1" "$LEDGER2" && NEVER_SENT=1
-  [[ "$NEVER_SENT" == 0 ]] && ok "the expired-login payload never reached the ledger at all" \
-    || bad "the expired-login payload never reached the ledger at all" "it did"
+  [[ "$NEVER_SENT" == 0 ]] && ok world file "the expired-login payload never reached the ledger at all" \
+    || bad world file "the expired-login payload never reached the ledger at all" "it did"
 else
-  bad "the ledgers exist to check" "missing: $([[ -f "$LEDGER1" ]] || echo "$LEDGER1 ")$([[ -f "$LEDGER2" ]] || echo "$LEDGER2")"
+  bad harness rig "the ledgers exist to check" "missing: $([[ -f "$LEDGER1" ]] || echo "$LEDGER1 ")$([[ -f "$LEDGER2" ]] || echo "$LEDGER2")"
 fi
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"

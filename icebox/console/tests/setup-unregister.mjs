@@ -501,12 +501,28 @@ if (cleared !== undefined && JSON.stringify(cleared.set) === JSON.stringify({ sc
 config = { scanRoots: [SCAN_ROOT], managed: [MANAGED] }
 refuse = true
 await openSetup()
-await page.getByRole('button', { name: `remove ${SCAN_ROOT} from scan roots` }).click()
-await page.getByRole('button', { name: 'save and rescan' }).click()
+await page.getByRole('button', { name: 'remove ' + SCAN_ROOT + ' from scan roots' }).click()
+// THE SERVER'S OWN ANSWER, captured as it arrives. The page's control is where the
+// refusal is READ, but the refusal is the server's sentence and only the server can
+// produce it: the world half of this claim is settled by the answer itself, and the
+// page's text is compared against it.
+const staleAnswer = await Promise.all([
+  page.waitForResponse((r) => r.url().endsWith('/config') && r.request().method() === 'PATCH',
+    { timeout: 10_000 }).catch(() => null),
+  page.getByRole('button', { name: 'save and rescan' }).click(),
+]).then(([r]) => r)
+const serverRefusal = staleAnswer ? (await staleAnswer.json().catch(() => ({}))) : {}
 await page.waitForSelector('[data-form="setup-save"] .ic-inline-refusal')
 const refusalText = await page.locator('[data-form="setup-save"] .ic-inline-refusal').innerText()
-if (/config changed/.test(refusalText)) ok('render', 'a stale digest surfaces the server\'s refusal at the control')
-else bad('render', 'a stale digest surfaces the server\'s refusal at the control', refusalText)
+const serverSentence = String(serverRefusal?.detail ?? '')
+if (serverRefusal?.error === 'stale_config' && /config changed/.test(serverSentence)
+    && /config changed/.test(refusalText)) {
+  ok('world', 'a stale digest surfaces the server\'s refusal at the control',
+    'the server answered stale_config, and the control shows its own sentence')
+} else {
+  bad('world', 'a stale digest surfaces the server\'s refusal at the control',
+    `the server answered ${JSON.stringify(serverRefusal)}, the control shows "${refusalText}"`)
+}
 const conflictWord = await page.locator('[data-form="setup-save"]').innerText()
 if (/state\s+conflict/.test(conflictWord.replace(/\s+/g, ' '))) ok('render', 'the editor reads conflict, not dirty')
 else bad('render', 'the editor reads conflict, not dirty', `save region reads "${conflictWord.replace(/\s+/g, ' ')}"`)

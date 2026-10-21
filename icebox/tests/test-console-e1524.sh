@@ -13,6 +13,28 @@
 #
 # usage: _shared/test-console-e1524.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
+#
+# THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
+#
+#   ok  <kind> <observation> <claim> [detail]
+#   bad <kind> <observation> <claim> <detail>
+#
+#   kind         world      the claim is settled by an observation from OUTSIDE the console
+#                render     the claim is about WHAT THE CONSOLE SHOWS — its wording, a row's
+#                           text, a control it offers — and the page is the right evidence
+#                unsettled  the claim is about the world and the page is the only evidence
+#                harness    the claim is about THIS TEST RIG
+#
+#   observation  the thing that settles the claim: `file` (the sendlog ledger on disk),
+#                `server` (the server's own answer), `git`, `tmux`, `machine`, `rig` — or
+#                `page`, the console's own word. A NAME OF A READING is also allowed, and
+#                the check resolves it against the driver's own READING_KINDS: a claim
+#                about the world that rests on a reading the PAGE produced is UNSETTLED,
+#                and the check reaches that verdict on its own.
+#
+# THE DRIVER THIS WRAPPER READS ITS READINGS FROM. The check needs it to resolve a reading
+# name against the place the reading came from.
+DRIVER=console-usage-drive.mjs
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -68,8 +90,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
-bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+ok()  { PASS=$((PASS+1)); if [[ -n "${4:-}" ]]; then printf '  ok    %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; else printf '  ok    %s/%s  %s\n' "$1" "$2" "$3"; fi; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -243,34 +265,12 @@ jget() { python3 -c "import json,sys;print(json.load(open('$J')).get('$1',''))";
 printf '== counted here ==\n'
 
 # 1. the number on the page is the number this script sent
-# THE NUMBER ON THE PAGE, for a platform this server used. This is the clause the first
-# pass could not render, and the reason the session is a real REPL.
-PAGE_CLAUDE="$(python3 -c "
-import json
-rows=json.load(open('$J')).get('platformRows') or []
-for r in rows:
-    if r.get('platform') == 'claude':
-        print(r.get('sends'))
-        break
-else:
-    print('')")"
-if [[ "$PAGE_CLAUDE" == "$DELIVERED_COUNT" ]]; then ok "the page shows $DELIVERED_COUNT sends for claude, the platform this run used"
-else bad "the page shows $DELIVERED_COUNT sends for claude" "the page says '$PAGE_CLAUDE'"; fi
-
-# Only the licensed rows. A fifth row for something that is not a platform is the defect
-# the first version shipped.
-ROW_SET="$(python3 -c "
-import json
-rows=json.load(open('$J')).get('platformRows') or []
-print(','.join(sorted(r.get('platform','') for r in rows)))")"
-if [[ "$ROW_SET" == "claude,codex,gemini,grok" ]]; then ok "exactly the four named platforms have rows"
-else bad "exactly the four named platforms have rows" "rows: $ROW_SET"; fi
-
-# Dashboard reads are INSIDE the row, which is where § Usage puts them.
-if [[ "$(jget rowHasReads)" == "True" ]]; then ok "a platform row carries its dashboard-read figure"
-else bad "a platform row carries its dashboard-read figure" "the row has no reads column"; fi
-
-# 2. and the ledger, read independently, agrees
+#
+# THE LEDGER FIRST, because it is the witness. The page derives its numbers from the
+# ledger, so a harness that derived its expected numbers from the ledger too would be
+# comparing one reading of a file against another reading of the same file. The ledger
+# here is read as a SECOND OPINION: the count of settlements the server's own writer
+# appended, against the count of deliveries the server itself confirmed.
 LEDGER_DIR="$(cd "$SCANROOT/used" && git rev-parse --path-format=absolute --git-common-dir)"
 LEDGER_SENDS="$(python3 -c "
 import json
@@ -282,8 +282,46 @@ for line in open('$LEDGER_DIR/iahp-sendlog.jsonl'):
     except ValueError: continue
     if row.get('foreground'): n+=1
 print(n)" 2>/dev/null || echo 0)"
-if [[ "$LEDGER_SENDS" == "$DELIVERED_COUNT" ]]; then ok "the ledger holds the same $DELIVERED_COUNT settlements"
-else bad "the ledger holds the same $DELIVERED_COUNT settlements" "the ledger has $LEDGER_SENDS"; fi
+
+# THE NUMBER ON THE PAGE, for a platform this server used. This is the clause the first
+# pass could not render, and the reason the session is a real REPL.
+#
+# THREE NUMBERS, ONE CLAIM. The page's row, the ledger's rows and the number of
+# deliveries the server confirmed are three independent readings of one fact — the number
+# of sends that really happened. The page's word settles nothing on its own; it agrees
+# with the ledger, or the claim is false.
+PAGE_CLAUDE="$(python3 -c "
+import json
+rows=json.load(open('$J')).get('platformRows') or []
+for r in rows:
+    if r.get('platform') == 'claude':
+        print(r.get('sends'))
+        break
+else:
+    print('')")"
+if [[ "$PAGE_CLAUDE" == "$DELIVERED_COUNT" && "$LEDGER_SENDS" == "$DELIVERED_COUNT" ]]; then
+  ok world file "the page shows the same number of claude sends as the ledger holds" "$DELIVERED_COUNT"
+else
+  bad world file "the page shows the same number of claude sends as the ledger holds" \
+    "the page says '$PAGE_CLAUDE', the ledger holds $LEDGER_SENDS, the server confirmed $DELIVERED_COUNT"
+fi
+
+# Only the licensed rows. A fifth row for something that is not a platform is the defect
+# the first version shipped.
+ROW_SET="$(python3 -c "
+import json
+rows=json.load(open('$J')).get('platformRows') or []
+print(','.join(sorted(r.get('platform','') for r in rows)))")"
+if [[ "$ROW_SET" == "claude,codex,gemini,grok" ]]; then ok render platformRows "exactly the four named platforms have rows"
+else bad render platformRows "exactly the four named platforms have rows" "rows: $ROW_SET"; fi
+
+# Dashboard reads are INSIDE the row, which is where § Usage puts them.
+if [[ "$(jget rowHasReads)" == "True" ]]; then ok render platformRows "a platform row carries its dashboard-read figure"
+else bad render platformRows "a platform row carries its dashboard-read figure" "the row has no reads column"; fi
+
+# 2. and the ledger, read independently, agrees
+if [[ "$LEDGER_SENDS" == "$DELIVERED_COUNT" ]]; then ok world file "the ledger holds the same number of settlements the server confirmed" "$DELIVERED_COUNT"
+else bad world file "the ledger holds the same number of settlements the server confirmed" "the ledger has $LEDGER_SENDS"; fi
 
 # 3. a platform with no activity shows 0 counted and the WORD unreported — not a zero,
 # because nobody told this server anything about it
@@ -296,21 +334,37 @@ for r in rows:
         break
 else:
     print('|')")"
-if [[ "${IDLE_ROW%%|*}" == 0 ]]; then ok "a platform with no activity counts 0"
-else bad "a platform with no activity counts 0" "grok reads '${IDLE_ROW%%|*}'"; fi
-if [[ "${IDLE_ROW##*|}" == "unreported" ]]; then ok "and its connector figure is the word unreported"
-else bad "and its connector figure is the word unreported" "it reads '${IDLE_ROW##*|}'"; fi
+# AND THE LEDGER AGREES THAT NOTHING HAPPENED. A zero on the page is a claim about the
+# world, and the world's half is that the ledger holds no row for that platform.
+GROK_ROWS="$(python3 -c "
+import json
+n=0
+for line in open('$LEDGER_DIR/iahp-sendlog.jsonl'):
+    line=line.strip()
+    if not line: continue
+    try: row=json.loads(line)
+    except ValueError: continue
+    if str(row.get('foreground','')).strip() == 'grok': n+=1
+print(n)" 2>/dev/null || echo 0)"
+if [[ "${IDLE_ROW%%|*}" == 0 && "$GROK_ROWS" == 0 ]]; then
+  ok world file "a platform with no activity counts 0 — and the ledger holds no row for it"
+else
+  bad world file "a platform with no activity counts 0 — and the ledger holds no row for it" \
+    "the page reads '${IDLE_ROW%%|*}' and the ledger holds $GROK_ROWS grok row(s)"
+fi
+if [[ "${IDLE_ROW##*|}" == "unreported" ]]; then ok render platformRows "and its connector figure is the word unreported"
+else bad render platformRows "and its connector figure is the word unreported" "it reads '${IDLE_ROW##*|}'"; fi
 
 # 4. no money figure anywhere on the screen
 BODY="$(jget bodyText)"
 case "$BODY" in
-  *'$'*|*USD*|*cost*|*spend*|*bill*) bad "no money figure is on the page" "found a money word in the body" ;;
-  *) ok "no money figure is on the page" ;;
+  *'$'*|*USD*|*cost*|*spend*|*bill*) bad render bodyText "no money figure is on the page" "found a money word in the body" ;;
+  *) ok render bodyText "no money figure is on the page" ;;
 esac
 
 # 5. the gate's own instrument: per-part counts exist and move
-if [[ "$(jget partsPanelInFrame)" == "True" ]]; then ok "the per-part panel is inside the captured frame"
-else bad "the per-part panel is inside the captured frame" "below the fold — the fix to it is unphotographed"; fi
+if [[ "$(jget partsPanelInFrame)" == "True" ]]; then ok render partsPanelInFrame "the per-part panel is inside the captured frame"
+else bad render partsPanelInFrame "the per-part panel is inside the captured frame" "below the fold — the fix to it is unphotographed"; fi
 # AND THE FRAME IS THE ONE THAT WAS MEASURED. The panel sits in a scrolling region whose
 # position did not survive between driver calls, so an in-frame measurement taken at one
 # scroll position and a capture taken at another would read as proof while photographing
@@ -319,49 +373,62 @@ SCROLL_MEASURED="$(python3 -c "
 import json; print(json.load(open('$J'))['partsPanelRect']['scrollTop'])")"
 SCROLL_CAPTURE="$(jget partsPanelScrollAtCapture)"
 if [[ -n "$SCROLL_CAPTURE" && "$SCROLL_CAPTURE" == "$SCROLL_MEASURED" ]]; then
-  ok "and the capture was taken at the scroll position that was measured ($SCROLL_CAPTURE)"
+  ok harness rig "and the capture was taken at the scroll position that was measured" "$SCROLL_CAPTURE"
 else
-  bad "and the capture was taken at the scroll position that was measured" \
+  bad harness rig "and the capture was taken at the scroll position that was measured" \
     "measured at '$SCROLL_MEASURED', captured at '$SCROLL_CAPTURE'"
 fi
 
 PARTS_SHOWN="$(jget partsShown)"
 case "$PARTS_SHOWN" in
-  *E15.19*) ok "the per-part table counts the part the sends went through (E15.19)" ;;
-  *) bad "the per-part table counts the part the sends went through" "read: ${PARTS_SHOWN:0:200}" ;;
+  *E15.19*) ok render partsShown "the per-part table counts the part the sends went through" "E15.19" ;;
+  *) bad render partsShown "the per-part table counts the part the sends went through" "read: ${PARTS_SHOWN:0:200}" ;;
 esac
 # And it MOVES — a counter that is merely present could be a constant.
 BEFORE_READS="$(jget readsBefore)"
 AFTER_READS="$(jget readsAfter)"
-if [[ -n "$AFTER_READS" && "$AFTER_READS" -gt "$BEFORE_READS" ]]; then
-  ok "the dashboard-read count moves with use: $BEFORE_READS -> $AFTER_READS"
+# AND THE SERVER'S OWN ANSWER AGREES WITH IT. The page's counter is the console's word
+# about the count; the server's own /usage is the count.
+SERVER_READS="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" 2>/dev/null \
+  | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])" 2>/dev/null || echo '')"
+#
+# THE COMPARISON IS NOT EQUALITY, AND IT CANNOT BE. The counter moves while the check is
+# running — the console's own polling is dashboard reads too — so the server's answer is
+# read AFTER the page's and is therefore at least as large. What the claim needs is that
+# the page's number is not AHEAD of the server's own (a page that invented a count would
+# be), and that the count MOVED between the two readings.
+if [[ -n "$AFTER_READS" && -n "$SERVER_READS" && "$AFTER_READS" -gt "$BEFORE_READS" \
+      && "$SERVER_READS" -ge "$AFTER_READS" ]]; then
+  ok world server "the count the page shows is the server's own count, and it moved with use" \
+    "$BEFORE_READS -> $AFTER_READS, the server says $SERVER_READS"
 else
-  bad "the dashboard-read count moves with use" "before '$BEFORE_READS' after '$AFTER_READS'"
+  bad world server "the count the page shows is the server's own count, and it moved with use" \
+    "before '$BEFORE_READS' after '$AFTER_READS', the server says '${SERVER_READS:-(no answer)}'"
 fi
 
 # The gate's split is usable: the console's own traffic is named, not `unknown`.
 SOURCES="$(jget partSources)"
 case "$SOURCES" in
-  *console*) ok "the per-part table names the console as a source" ;;
-  *) bad "the per-part table names the console as a source" "sources read: ${SOURCES:0:160}" ;;
+  *console*) ok render partSources "the per-part table names the console as a source" ;;
+  *) bad render partSources "the per-part table names the console as a source" "sources read: ${SOURCES:0:160}" ;;
 esac
 # E15.25's traffic is the page fetching its own document and assets. Left as `unknown` it
 # made the console the busiest part on the board; named, it is what the gate calls a zero.
 case "$SOURCES" in
-  *"page load"*) ok "the console's own page loads are named, not left unknown" ;;
-  *) bad "the console's own page loads are named" "no 'page load' source in the table" ;;
+  *"page load"*) ok render partSources "the console's own page loads are named, not left unknown" ;;
+  *) bad render partSources "the console's own page loads are named" "no 'page load' source in the table" ;;
 esac
 UNKNOWN_LEFT="$(python3 -c "
 import json
 print(json.load(open('$J')).get('partsShown','').count('unknown'))")"
-if [[ "$UNKNOWN_LEFT" == 0 ]]; then ok "no part's traffic is left unattributed"
-else bad "no part's traffic is left unattributed" "$UNKNOWN_LEFT row(s) still read unknown"; fi
+if [[ "$UNKNOWN_LEFT" == 0 ]]; then ok render partsShown "no part's traffic is left unattributed"
+else bad render partsShown "no part's traffic is left unattributed" "$UNKNOWN_LEFT row(s) still read unknown"; fi
 
 # The reads cell must not repeat a server-wide number per platform.
 # The orphan line: a reader holding a ledger of N sends against a page showing fewer needs
 # a path on screen between the two numbers.
-if [[ "$(jget headAligned)" == "True" ]]; then ok "every column head sits over its own column"
-else bad "every column head sits over its own column" "the head row and the data rows do not line up"; fi
+if [[ "$(jget headAligned)" == "True" ]]; then ok render headAligned "every column head sits over its own column"
+else bad render headAligned "every column head sits over its own column" "the head row and the data rows do not line up"; fi
 
 # The orphan line: a reader holding a ledger of N sends against a page showing fewer needs
 # a path on screen between the two numbers.
@@ -380,13 +447,13 @@ UNATTRIBUTED=0
 ORPHAN="$(jget orphanLine)"
 if [[ "$UNATTRIBUTED" -gt 0 ]]; then
   case "$ORPHAN" in
-    *"in no row above"*) ok "the page explains where a send that is in no row went: $ORPHAN" ;;
-    *) bad "the page explains where a send that is in no row went" "read: ${ORPHAN:-(absent)} — $UNATTRIBUTED send(s) landed in no row" ;;
+    *"in no row above"*) ok render orphanLine "the page explains where a send that is in no row went" "$ORPHAN" ;;
+    *) bad render orphanLine "the page explains where a send that is in no row went" "read: ${ORPHAN:-(absent)} — $UNATTRIBUTED send(s) landed in no row" ;;
   esac
 else
   case "$ORPHAN" in
-    *"in no row above"*) bad "the page claims a send went to no row" "every send landed, so nothing is in no row — the page reads: ${ORPHAN:0:120}" ;;
-    *) ok "and the page claims no send went to no row, because every send landed" ;;
+    *"in no row above"*) bad render orphanLine "and the page claims no send went to no row, because every send landed" "every send landed, so nothing is in no row — the page reads: ${ORPHAN:0:120}" ;;
+    *) ok render orphanLine "and the page claims no send went to no row, because every send landed" ;;
   esac
 fi
 
@@ -394,8 +461,32 @@ READS_CELL="$(python3 -c "
 import json
 rows=json.load(open('$J')).get('platformRows') or []
 print(sorted({str(r.get('reads')) for r in rows}))")"
-if [[ "$READS_CELL" == "['n/a']" ]]; then ok "the reads cell says n/a rather than a server-wide number"
-else bad "the reads cell says n/a rather than a server-wide number" "cells read: $READS_CELL"; fi
+if [[ "$READS_CELL" == "['n/a']" ]]; then ok render platformRows "the reads cell says n/a rather than a server-wide number"
+else bad render platformRows "the reads cell says n/a rather than a server-wide number" "cells read: $READS_CELL"; fi
+
+# AND THE TABLE REALLY IS THE SERVER'S OWN TABLE. The per-part table is a claim about the
+# world — these are the parts this server counted for — and the world's half is settled by
+# the server's OWN answer, compared with the rows the page drew. The comparison is of the
+# PARTS, not of the totals: the totals are a live counter and they move while the check is
+# running (the console's own polling is counted), so only the population is comparable.
+USAGE_ANSWER="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" 2>/dev/null || echo '')"
+SERVER_PARTS="$(printf '%s' "$USAGE_ANSWER" | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print(''); raise SystemExit
+print(' '.join(sorted((d.get('parts') or {}).keys())))" 2>/dev/null || echo '')"
+PAGE_PARTS="$(python3 -c "
+import json
+rows = json.load(open('$J')).get('partRows') or []
+print(' '.join(sorted(str(r.get('part', '')) for r in rows)))")"
+if [[ -n "$SERVER_PARTS" && "$SERVER_PARTS" == "$PAGE_PARTS" ]]; then
+  ok world server "the per-part table really is the server's own table" "$(printf '%s' "$SERVER_PARTS" | wc -w | tr -d ' ') part(s)"
+else
+  bad world server "the per-part table really is the server's own table" \
+    "the server names: ${SERVER_PARTS:-(none)} | the page shows: ${PAGE_PARTS:-(none)}"
+fi
 
 # Every LOADED part is in the table, including the ones at zero — a gate that looks for a
 # part at zero cannot read a table that omits them.
@@ -403,14 +494,14 @@ LOADED="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" |
 LISTED="$(python3 -c "
 import json
 print(len(json.load(open('$J')).get('partRows') or []))")"
-if [[ "$LISTED" -ge "$LOADED" ]]; then ok "every loaded part is in the table ($LISTED listed, $LOADED loaded)"
-else bad "every loaded part is in the table" "$LISTED listed against $LOADED loaded"; fi
+if [[ "$LISTED" -ge "$LOADED" ]]; then ok world server "every loaded part is in the table" "$LISTED listed, $LOADED loaded"
+else bad world server "every loaded part is in the table" "$LISTED listed against $LOADED loaded"; fi
 ZEROS="$(python3 -c "
 import json
 rows=json.load(open('$J')).get('partRows') or []
 print(sum(1 for r in rows if r.get('total') == '0'))")"
-if [[ "$ZEROS" -gt 0 ]]; then ok "a part nothing has touched shows as zero ($ZEROS of them)"
-else bad "a part nothing has touched shows as zero" "no zero row — the gate has nothing to find"; fi
+if [[ "$ZEROS" -gt 0 ]]; then ok render partRows "a part nothing has touched shows as zero" "$ZEROS of them"
+else bad render partRows "a part nothing has touched shows as zero" "no zero row — the gate has nothing to find"; fi
 
 # A 14-day gate reading a counter that dies with the process is not a gate. Restart and
 # check the number survived.
@@ -420,9 +511,9 @@ IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/con
 sleep 1
 AFTER_RESTART="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
 if [[ -n "$AFTER_RESTART" && "$AFTER_RESTART" -ge "$BEFORE_RESTART" ]]; then
-  ok "the count survives a server restart: $BEFORE_RESTART -> $AFTER_RESTART"
+  ok world server "the count survives a server restart" "$BEFORE_RESTART -> $AFTER_RESTART"
 else
-  bad "the count survives a server restart" "before $BEFORE_RESTART, after ${AFTER_RESTART:-(no answer)}"
+  bad world server "the count survives a server restart" "before $BEFORE_RESTART, after ${AFTER_RESTART:-(no answer)}"
 fi
 
 
@@ -456,9 +547,9 @@ PLATFORM_CHECK="$(cd "$SCANROOT/used" && python3 "$PYCHK" 2>&1 | tail -1)"
 # rows through the real writer make it SENDS+2 and nothing else changes.
 EXPECT=$(( DELIVERED_COUNT + 2 ))
 if [[ "$PLATFORM_CHECK" == "claude $EXPECT nonplatform 0" ]]; then
-  ok "the counter agrees with the page and moves with the ledger: $PLATFORM_CHECK"
+  ok world file "the counter agrees with the page and moves with the ledger" "$PLATFORM_CHECK"
 else
-  bad "the counter agrees with the page and moves with the ledger" "said: $PLATFORM_CHECK (expected claude $EXPECT nonplatform 0)"
+  bad world file "the counter agrees with the page and moves with the ledger" "said: $PLATFORM_CHECK (expected claude $EXPECT nonplatform 0)"
 fi
 
 # "UNTOUCHED" IS NOT "THE LIST DID NOT CHANGE", AND IT IS NOT "THE KILL REMOVED NOTHING
@@ -471,19 +562,19 @@ fi
 # guard — the one way a suite could still reach somebody else's session.
 kill_own_sessions
 if [[ -z "$(tmux_guard_leftovers)" ]]; then
-  ok "this suite left none of its own tmux sessions behind"
+  ok harness rig "this suite left none of its own tmux sessions behind"
 else
-  bad "this suite left none of its own tmux sessions behind" "still running: $(tmux_guard_leftovers | tr '\n' ' ')"
+  bad harness rig "this suite left none of its own tmux sessions behind" "still running: $(tmux_guard_leftovers | tr '\n' ' ')"
 fi
 if [[ -z "$(tmux_guard_refusals)" ]]; then
-  ok "and every tmux session this suite killed was its own"
+  ok harness rig "and every tmux session this suite killed was its own"
 else
-  bad "every tmux session this suite killed was its own" "refused as foreign: $(tmux_guard_refusals | tr '\n' ' ')"
+  bad harness rig "every tmux session this suite killed was its own" "refused as foreign: $(tmux_guard_refusals | tr '\n' ' ')"
 fi
 if [[ -z "$(tmux_guard_audit_source)" ]]; then
-  ok "and it holds no kill that escaped the guard"
+  ok harness rig "and it holds no kill that escaped the guard"
 else
-  bad "it holds no kill that escaped the guard" "$(tmux_guard_audit_source)"
+  bad harness rig "it holds no kill that escaped the guard" "$(tmux_guard_audit_source)"
 fi
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"

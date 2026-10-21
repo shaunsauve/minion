@@ -43,6 +43,13 @@ const record = {}
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
 const READING_KINDS = {
+  // THE THREE STATES, EACH A READING OF ITS OWN. A driver that declares only the
+  // top-level keys it happens to think of leaves the rest of its readings undeclared, and
+  // an undeclared reading is one nobody can settle a claim on. The wrapper names these
+  // three by the tag it wrote them under, so the check can resolve them.
+  '90-worktrees-reapable': 'page',
+  '92-worktrees-quarantine': 'page',
+  '94-worktrees-nothing': 'page',
   detail: 'page',
   navEntries: 'page',
   quarantineDetail: 'page',

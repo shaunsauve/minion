@@ -58,6 +58,24 @@ A domain whose route is missing still has its place in the navigation. Hiding it
 
 **Every claim this console makes about the world is settled by an observation from OUTSIDE the console, and never by the console's own word.** The server's own answer, the server's own state on disk, the machine, a real process, the OS's own tables — those are witnesses, because they are not the thing making the claim. The page's rendered pixels and the text it printed are **supporting signal only**: they may be recorded, printed, shown to a judge and compared against a witness, but they never *decide* anything. The reason is not fussiness about test hygiene. A page asked "are you running?" and answered "yes" has asked the claimant; the console can render a row that says `running` while the process it names is gone, and the row will go on saying `running` for as long as nobody asks anything outside it. **A claim the page cannot falsify about itself is not a claim; it is a picture of a claim.** So the two rules that follow from this are not optional. **A console claim about the world must carry an out-of-page observation**, and **a claim that can only ever be evidenced by the page has to be reworded in the UI rather than tested** — because there is nothing to test. `_shared/test-console-claim-settlement.sh` is the gate: every console driver declares, at the site where it makes the claim, what settles that claim, and the check names every suite whose world-claim rests on the page's own word and nothing else.
 
+### The claim carries the witness with it
+
+**A claim about the world must carry the OBSERVATION that settles it, and it carries it at the site that makes the claim.** The settlement is not a paragraph in this document and not a convention a reader is trusted to apply: it is an argument, at the place the claim is made, and the argument has to fit.
+
+Three shapes carry it, and all three say the same thing in their own language.
+
+| Shape | Where it lives | How it declares |
+|---|---|---|
+| an assertion suite | `console/tests/*.mjs` | `settle(kind, id, name, settledBy, passed, …)` — the kind is the FIRST argument, and `settledBy` names the witness |
+| a reading suite | `_shared/console-*-drive.mjs` | `READING_KINDS` — for every reading it takes, where that reading came from |
+| **a wrapper** | `_shared/test-console-*.sh` | `ok\|bad <kind> <observation> <claim> [detail]` — the kind is the first argument and the OBSERVATION is the second |
+
+The wrapper is where the readings become claims, so it is where the discipline has to bite hardest, and it is the shape a reader of a test log meets first: the line a suite prints names the kind and the witness beside it (`ok world/tmux  the prompt reached the session that was already running`). **The observation is either a direct one — `tmux`, `git`, `file`, `server`, `machine`, `rig` — or the NAME OF A READING the wrapper took from its driver**, and the gate resolves a reading name against that driver's own `READING_KINDS`. That resolution is what gives the gate teeth: **a claim about the world that rests on a reading the page produced is unsettled, and the gate reaches that verdict on its own** rather than being told. Without it the count would be worth nothing, because a wrapper could relabel a page-only claim as `world` and the gate would have nothing to say.
+
+The four kinds are the four things a claim can be, and they are not interchangeable: **`world`** — settled by an observation from outside the console; **`render`** — a claim about *what the console shows* (its wording, a control it offers, a row's text, a layout), where the page is the right and only evidence; **`unsettled`** — a claim about the world whose only evidence is the page's own word, which is the defect class; **`harness`** — a claim about the test rig.
+
+**A wrapper that declares SOME of its claims and not others is a wrapper the gate cannot classify, and the gate exits 2 rather than reporting a clean result it did not earn.** A wrapper that declares none is **outside the population**, and the gate names it, because a gate that quietly stopped looking at a suite is a gate that stopped being one.
+
 ## Tokens
 
 No existing palette. These exist so a later implementation has one scale. Lane colours match the scheme `kb`'s retired interactive board used: backlog cyan, doing yellow, done green. Selection is weight and a mark, never a hue, so it cannot be read as a lane.
