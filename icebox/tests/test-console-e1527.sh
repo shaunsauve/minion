@@ -208,7 +208,7 @@ else bad world file "$CARD is now first in the file" "first is $FIRST_IN_FILE"; 
 # the world, and it is settled by a COMPARISON: the ids the page drew on one side, the
 # ids the file's own lines carry on the other. A board that renders a card the file does
 # not hold — or drops one it does — is a picture of a board.
-FILE_IDS="$(grep -oE 'T-BOARD-[A-Z-]+' "$TODO_FILE" | sort -u | tr '\n' ' ')"
+FILE_IDS="$(grep -oE 'T-BOARD-[A-Z-]+' "$TODO_FILE" | sort -u | tr '\n' ' ' | sed 's/ *$//')"
 PAGE_IDS="$(python3 -c "
 import json, re
 d = json.load(open('$J'))
@@ -219,7 +219,7 @@ ids = set()
 for t in texts:
     ids.update(re.findall(r'T-BOARD-[A-Z-]+', t))
 print(' '.join(sorted(ids)))")"
-if [[ "$(echo "$FILE_IDS" | tr ' ' '\n' | sort | tr '\n' ' ')" == "$PAGE_IDS" ]]; then
+if [[ "$FILE_IDS" == "$PAGE_IDS" ]]; then
   ok world file "the board's rows really are the file's rows — every id in the file is on the board, and every id on the board is in the file"
 else
   bad world file "the board's rows really are the file's rows — every id in the file is on the board, and every id on the board is in the file" \

@@ -391,11 +391,18 @@ AFTER_READS="$(jget readsAfter)"
 # about the count; the server's own /usage is the count.
 SERVER_READS="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" 2>/dev/null \
   | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])" 2>/dev/null || echo '')"
-if [[ -n "$AFTER_READS" && "$AFTER_READS" -gt "$BEFORE_READS" && "$AFTER_READS" == "$SERVER_READS" ]]; then
-  ok world server "the dashboard-read count moves with use, and the server's own answer agrees" \
-    "$BEFORE_READS -> $AFTER_READS"
+#
+# THE COMPARISON IS NOT EQUALITY, AND IT CANNOT BE. The counter moves while the check is
+# running — the console's own polling is dashboard reads too — so the server's answer is
+# read AFTER the page's and is therefore at least as large. What the claim needs is that
+# the page's number is not AHEAD of the server's own (a page that invented a count would
+# be), and that the count MOVED between the two readings.
+if [[ -n "$AFTER_READS" && -n "$SERVER_READS" && "$AFTER_READS" -gt "$BEFORE_READS" \
+      && "$SERVER_READS" -ge "$AFTER_READS" ]]; then
+  ok world server "the count the page shows is the server's own count, and it moved with use" \
+    "$BEFORE_READS -> $AFTER_READS, the server says $SERVER_READS"
 else
-  bad world server "the dashboard-read count moves with use, and the server's own answer agrees" \
+  bad world server "the count the page shows is the server's own count, and it moved with use" \
     "before '$BEFORE_READS' after '$AFTER_READS', the server says '${SERVER_READS:-(no answer)}'"
 fi
 
