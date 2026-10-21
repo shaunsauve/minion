@@ -522,6 +522,14 @@ if (stagedTwice.length === 2) {
   bad('render', 'flow/second-press-adds-nothing', 'a second press adds nothing — the staged selection is not doubled',
     stagedTwice.map((p) => basename(p)).join(', '))
 }
+// AND THE WORLD'S HALF: nothing was WRITTEN. The textarea above is the page's own
+// evidence, and it can only ever show what the page holds; the write count at the
+// server is the fact, and the two are separate claims that can fail separately.
+if (writes.length === 0) {
+  ok('world', 'flow/second-press-wrote-nothing', 'a second press wrote nothing at the server')
+} else {
+  bad('world', 'flow/second-press-wrote-nothing', `${writes.length} write(s) reached the server`)
+}
 
 const digestBefore = (await outOfPage('/config')).body.digest
 await page.getByRole('button', { name: 'save and rescan' }).click()

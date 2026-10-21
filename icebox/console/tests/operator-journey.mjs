@@ -397,10 +397,21 @@ try {
       }, 10000)
     }
   }
-  const refusedWhileListed = /recipe|delete|registered/i.test(refusal)
-  record('render', 'J6/forget-on-a-listed-row-is-refused', refusedWhileListed,
-    refusedWhileListed ? 'the server refused a forget on a listed row and named the step that would make it work'
-      : 'the server did not refuse a forget on a listed row')
+  // THE SERVER'S OWN ANSWER TO THE SAME VERB. The page's detail text is the console's
+  // rendering of the refusal; the REFUSAL is a fact about the server, and the server's
+  // own answer to a forget on a still-registered daemon is the witness for it. One line
+  // of out-of-page reading, and the claim stops resting on the page.
+  const forgetKey = mine?.key ?? daemonId
+  const outOfPageForget = await outOfPage(`/daemons/${encodeURIComponent(forgetKey)}/forget`,
+    { method: 'POST' })
+  const forgetAnswer = JSON.stringify(outOfPageForget.body ?? {})
+  const serverRefused = outOfPageForget.status >= 400
+    || /still registered|remove its daemon\.json|recipe/i.test(forgetAnswer)
+  const refusedWhileListed = serverRefused && /recipe|delete|registered/i.test(refusal)
+  record('world', 'J6/forget-on-a-listed-row-is-refused', refusedWhileListed,
+    refusedWhileListed
+      ? "the server refused a forget on a listed row — its own answer says so — and the page named the step that would make it work"
+      : `the server did not refuse a forget on a listed row (its own answer: ${forgetAnswer.slice(0, 200)})`)
 
   // The step the refusal names: the recipe goes.
   const recipePath = join(projectDir, 'daemon.json')

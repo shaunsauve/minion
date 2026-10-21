@@ -42,9 +42,26 @@ TWO SHAPES OF SUITE, AND BOTH CARRY THE FACT AT THE SITE.
         betaSession: 'harness',  // a name this driver invented, not a reading at all
       }
 
+  A WRAPPER is the shell around a driver, and it is where the readings become claims.
+  `_shared/test-console-*.sh` are these. Its assertion helper takes the kind FIRST and the
+  OBSERVATION that settles the claim SECOND — so a wrapper carries the witness at the site
+  that makes the claim, and cannot settle a claim about the world with the page's own word
+  without the check saying so:
+
+      ok  <kind> <observation> <claim> [detail]
+      bad <kind> <observation> <claim> <detail>
+
+  The observation is either one of `page tmux git file server machine rig`, or the NAME OF A
+  READING the wrapper takes from its driver — which the check resolves against that
+  driver's own READING_KINDS. So a claim about the world that rests on a reading the page
+  produced is UNSETTLED, and the check reaches that verdict ON ITS OWN, from the
+  declaration, rather than being told. A wrapper that does not carry the kind at all is
+  OUTSIDE THE POPULATION and is named as such.
+
   The check refuses to guess. A suite whose assertion helper does not take the kind first,
-  or whose reading has no declared kind, is a suite this check CANNOT CLASSIFY, and the
-  check exits 2 rather than reporting a clean result it did not earn.
+  or whose reading has no declared kind, or whose wrapper names no driver, is a suite this
+  check CANNOT CLASSIFY, and the check exits 2 rather than reporting a clean result it did
+  not earn.
 
 WHAT THE CHECK REPORTS, AND WHY IT IS A CHECK AND NOT A SURVEY. Every claim that is not
 `world` is named, with the suite it belongs to, and the suites that carry one are named
@@ -81,6 +98,33 @@ ASSERT_HELPERS = ('settle', 'ok', 'bad', 'record', 'check', 'assert')
 # means "wait for the page to settle", would be read as an assertion helper.
 ASSERTION_PARAMS = ('passed', 'claim', 'why', 'ok')
 
+# ---------------------------------------------------------------------------
+# THE WRAPPER SHAPE. A wrapper is the SHELL around a driver: it stands the rig up, drives
+# the page, and then turns what it read into claims. E23.2 left every wrapper outside the
+# population, because a wrapper makes claims of its own and that dispatch could not edit
+# them; E23.3 brings them in, and the discipline is the same one the assertion suites got.
+#
+# A wrapper's assertion helper takes the KIND first and the OBSERVATION second:
+#
+#     ok  <kind> <observation> <claim> [detail]
+#     bad <kind> <observation> <claim> <detail>
+#
+# The OBSERVATION is what settles the claim — the thing that was looked at. It is either one
+# of the names below, or the NAME OF A READING the wrapper takes from its driver, which the
+# check resolves against that driver's own READING_KINDS. So a wrapper cannot settle a
+# world-claim with the page's own word without the check saying so, and it cannot invent a
+# reading the driver never took.
+# ---------------------------------------------------------------------------
+
+# THE OBSERVATIONS A WRAPPER MAY NAME. `page` is the console's own word and its pixels; every
+# other name is outside the console — the session table, a repository's own state, a file on
+# disk, the server's own answer, the OS's own tables, or the rig itself.
+OBSERVATIONS = ('page', 'tmux', 'git', 'file', 'server', 'machine', 'rig')
+# AND THE TWO THAT CANNOT SETTLE A CLAIM ABOUT THE WORLD: the page's own word, and a name the
+# rig invented for itself. A world-claim that rests on either is UNSETTLED — and the check
+# reaches that verdict on its own, from the declaration, rather than being told.
+NON_SETTLING = ('page', 'self')
+
 
 # ---------------------------------------------------------------------------
 # A SMALL JAVASCRIPT READER. Comments and string bodies are masked so that a call to
@@ -88,7 +132,7 @@ ASSERTION_PARAMS = ('passed', 'claim', 'why', 'ok')
 # does not move the argument scan.
 # ---------------------------------------------------------------------------
 
-def mask_js(src: str) -> str:
+def mask_js(src: str, keep_strings: bool = False) -> str:
     """Return `src` with comment bodies, string bodies, template text and regex bodies
     replaced by spaces.
 
@@ -185,7 +229,8 @@ def mask_js(src: str) -> str:
             continue
         if c in ('"', "'"):
             j = quoted_end(i, c)
-            blank(i, j + 1)
+            if not keep_strings:
+                blank(i, j + 1)
             i = j + 1
             prev = '"'
             continue
@@ -298,6 +343,260 @@ def literal_kind(arg: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# A SMALL SHELL READER. The wrappers are bash, and their assertions live in the shell
+# rather than in JavaScript — so the check reads them the same way it reads the JS: the
+# fact is carried at the site that makes the claim, and the site's shape IS the
+# declaration.
+# ---------------------------------------------------------------------------
+
+def shell_scan(src: str):
+    """The tokens of a shell file, and a mask of the same length.
+
+    The tokens are ('word'|'op'|'comment', text, start, end). The MASK blanks every
+    character that is inside a string or a comment, and leaves everything else — so a
+    reader can find `ok` as a COMMAND rather than as a word in a message, and the length
+    is unchanged so positions still line up.
+
+    A SHELL READER THAT GETS THE QUOTING WRONG IS A READER THAT MISSES CLAIMS, and these
+    files are full of the case that does it: `X="$(python3 -c "...")"` — a double-quoted
+    word whose command substitution opens a SECOND round of quoting. A reader that treats
+    the first `"` as the end of the string loses the whole rest of the file, and the claims
+    after it are then invisible to the check that exists to name them.
+
+    So the quoting is read the way the shell reads it: a quoted string is a WORD, and the
+    quoting inside it — including a command substitution's own quoting — is consumed as a
+    unit.
+    """
+    n = len(src)
+    out = list(src)
+    tokens: list[tuple] = []
+
+    def blank(a: int, b: int) -> None:
+        for k in range(max(0, a), min(b, n)):
+            if src[k] != '\n':
+                out[k] = ' '
+
+    def consume_quoted(i: int, q: str) -> int:
+        """Consume the quoted string whose opening quote is at i. Returns the index after
+        the closing quote."""
+        if q == "'":
+            j = src.find("'", i + 1)
+            j = n if j < 0 else j
+            blank(i + 1, j)
+            return (j + 1) if j < n else n
+        j = i + 1
+        while j < n:
+            c = src[j]
+            if c == '\\':
+                blank(j, j + 2)
+                j += 2
+                continue
+            if c == '"':
+                blank(i + 1, j)
+                return j + 1
+            if c == '$' and src.startswith('$(', j):
+                j = consume_subst(j)
+                continue
+            if c == '$' and src.startswith('${', j):
+                k = src.find('}', j)
+                k = n if k < 0 else k
+                blank(j, k + 1)
+                j = k + 1
+                continue
+            if c == '`':
+                j = consume_backtick(j)
+                continue
+            blank(j, j + 1)
+            j += 1
+        blank(i + 1, n)
+        return n
+
+    def consume_subst(i: int) -> int:
+        """Consume the `$( ... )` whose `$(` is at i."""
+        j = i + 2
+        depth = 1
+        while j < n:
+            c = src[j]
+            if c == '\\':
+                j += 2
+                continue
+            if c == "'":
+                j = consume_quoted(j, "'")
+                continue
+            if c == '"':
+                j = consume_quoted(j, '"')
+                continue
+            if c == '$' and src.startswith('$(', j):
+                j = consume_subst(j)
+                continue
+            if c == '`':
+                j = consume_backtick(j)
+                continue
+            if c == '(':
+                depth += 1
+                j += 1
+                continue
+            if c == ')':
+                depth -= 1
+                j += 1
+                if depth == 0:
+                    blank(i, j)
+                    return j
+                continue
+            j += 1
+        blank(i, n)
+        return n
+
+    def consume_backtick(i: int) -> int:
+        """Consume the back-quoted command whose backtick is at i."""
+        j = i + 1
+        while j < n:
+            c = src[j]
+            if c == '\\':
+                j += 2
+                continue
+            if c == '`':
+                blank(i, j + 1)
+                return j + 1
+            if c == '$' and src.startswith('$(', j):
+                j = consume_subst(j)
+                continue
+            j += 1
+        blank(i, n)
+        return n
+
+    i = 0
+    while i < n:
+        c = src[i]
+        if c == '#' and (i == 0 or src[i - 1].isspace()):
+            j = src.find('\n', i)
+            j = n if j < 0 else j
+            blank(i, j)
+            tokens.append(('comment', src[i:j], i, j))
+            i = j
+            continue
+        if c.isspace():
+            i += 1
+            continue
+        if c in ';|&()<>':
+            if c == '&' and src.startswith('&&', i):
+                tokens.append(('op', '&&', i, i + 2))
+                i += 2
+                continue
+            if c == '|' and src.startswith('||', i):
+                tokens.append(('op', '||', i, i + 2))
+                i += 2
+                continue
+            if c == '>' and src.startswith('>>', i):
+                tokens.append(('op', '>>', i, i + 2))
+                i += 2
+                continue
+            if c == '<' and src.startswith('<<', i):
+                # A HERE-DOCUMENT. The body is not code, and the shell never parses it, so
+                # it is skipped whole: a python program inside one may contain anything at
+                # all, including the word `ok`.
+                m = re.match(r'<<-?\s*([A-Za-z_][A-Za-z0-9_]*)', src[i:])
+                if m:
+                    delim = m.group(1)
+                    eol = src.find('\n', i)
+                    eol = n if eol < 0 else eol
+                    k = eol + 1
+                    while k <= n:
+                        e2 = src.find('\n', k)
+                        e2 = n if e2 < 0 else e2
+                        if src[k:e2].strip() == delim:
+                            blank(i, e2)
+                            tokens.append(('op', '<<heredoc', i, e2))
+                            i = e2
+                            break
+                        if e2 >= n:
+                            blank(i, n)
+                            i = n
+                            break
+                        k = e2 + 1
+                    continue
+            tokens.append(('op', c, i, i + 1))
+            i += 1
+            continue
+        # A WORD: bare parts, quoted parts and command substitutions, ending at whitespace
+        # or an operator.
+        start = i
+        while i < n:
+            c = src[i]
+            if c.isspace() or c in ';|&()<>':
+                break
+            if c == '\\':
+                i += 2
+                continue
+            if c in ('"', "'"):
+                i = consume_quoted(i, c)
+                continue
+            if c == '$' and src.startswith('$(', i):
+                i = consume_subst(i)
+                continue
+            if c == '`':
+                i = consume_backtick(i)
+                continue
+            i += 1
+        tokens.append(('word', src[start:i], start, i))
+    return tokens, ''.join(out)
+
+
+def unquote(word: str) -> str:
+    """The text of a shell word, without the quotes that held it."""
+    w = word.strip()
+    if len(w) >= 2 and w[0] in ('"', "'") and w[-1] == w[0]:
+        return w[1:-1]
+    return w
+
+
+def shell_call_sites(src: str):
+    """Every `ok ...` / `bad ...` command in a shell file, with its arguments.
+
+    A command word is one that stands where a command can stand: at the start of a line,
+    after `;`, after `&&` or `||`, after `|`, after `(`, or after a keyword. The helper
+    DEFINITION (`ok() { ... }`) is not a call, and neither is the word `ok` inside a quoted
+    message.
+    """
+    tokens, mask = shell_scan(src)
+    # The arguments of a call are read off the TOKEN stream, not off the text: the text
+    # cannot say where one word ends and the next begins when a word carries a command
+    # substitution with spaces in it.
+    by_start = {}
+    for idx, t in enumerate(tokens):
+        by_start.setdefault(t[2], idx)
+    sites = []
+    for m in re.finditer(r'(?<![\w$])(ok|bad)(?![\w$])', mask):
+        name = m.group(1)
+        after = m.end()
+        if after < len(mask) and mask[after] == '(':
+            continue                      # the definition, not a call
+        if after < len(mask) and not mask[after].isspace():
+            continue                      # `okand`, `bad-thing`: not this word
+        # THE POSITION MUST BE ONE A COMMAND CAN STAND IN. The LINE is what counts: a call
+        # that opens a line is a command, and a call after `then`, `else` or `&&` is a
+        # command too. What is not a command position is the middle of an argument list.
+        line_head = mask[:m.start()].rsplit('\n', 1)[-1].rstrip()
+        if line_head:
+            last = re.split(r'[\s;&|()]', line_head)[-1]
+            if last and last not in ('then', 'do', 'else', 'elif', 'if', 'while', 'until',
+                                     '{', '!', 'time', 'in', 'esac'):
+                continue
+        idx = by_start.get(m.start())
+        if idx is None:
+            continue
+        words = []
+        j = idx + 1
+        while j < len(tokens) and tokens[j][0] == 'word':
+            words.append((tokens[j][1], tokens[j][2], tokens[j][3]))
+            j += 1
+            if len(words) >= 4:
+                break
+        sites.append((name, words, m.start()))
+    return sites
+
+
+# ---------------------------------------------------------------------------
 # THE POPULATION. Every tracked console driver, discovered by git so an untracked file is
 # invisible and a new one is picked up without anybody editing a list.
 # ---------------------------------------------------------------------------
@@ -312,6 +611,23 @@ def population(repo: str) -> list[str]:
     files = git_ls(repo, ['console/tests/*.mjs', '_shared/console-*-drive.mjs',
                           '_shared/console-ui-suite.mjs'])
     return sorted(files)
+
+
+def wrapper_population(repo: str) -> list[str]:
+    """Every tracked console wrapper, discovered by git so an untracked file is invisible."""
+    return sorted(git_ls(repo, ['_shared/test-console-*.sh']))
+
+
+def wrapper_driver(src: str) -> str | None:
+    """The driver a wrapper reads its readings from, as the wrapper declares it.
+
+    The wrapper says which driver it drives; the check then resolves every reading name
+    the wrapper rests a claim on against THAT driver's own READING_KINDS. A wrapper that
+    names no driver, or names one that does not exist, is a wrapper this check cannot
+    read — and it says so rather than guessing.
+    """
+    m = re.search(r'^\s*DRIVER\s*=\s*["\']?([^"\'\s#]+)["\']?\s*$', src, re.M)
+    return m.group(1) if m else None
 
 
 def read_kinds(src: str) -> dict[str, str]:
@@ -336,7 +652,7 @@ def read_kinds(src: str) -> dict[str, str]:
     kinds = {}
     for line in body.split('\n'):
         line = line.split('//')[0]
-        mm = re.match(r"\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?\s*:\s*['\"]([a-z]+)['\"]", line)
+        mm = re.match(r"\s*['\"]?([A-Za-z0-9_][A-Za-z0-9_-]*)['\"]?\s*:\s*['\"]([a-z]+)['\"]", line)
         if mm:
             kinds[mm.group(1)] = mm.group(2)
     return kinds
@@ -422,6 +738,54 @@ def merge_branches(claims: list[dict]) -> list[dict]:
     return out
 
 
+def merge_wrapper_claims(claims: list[dict]) -> list[dict]:
+    """One claim per assertion, not one per branch.
+
+    `ok <kind> <observation> "the claim"` and `bad <kind> <observation> "the claim" -- the
+    same claim text — are ONE assertion written in two branches. Two branches that
+    disagree about the settlement are a disagreement about the fact, and they are
+    reported rather than counted twice.
+    """
+    families: dict[str, list[dict]] = {}
+    for c in claims:
+        families.setdefault(c['key'], []).append(c)
+    out: list[dict] = []
+    for key, group in families.items():
+        kinds = {c['kind'] for c in group}
+        if len(kinds) > 1:
+            raise ValueError(
+                f'the two branches of one assertion disagree about its settlement: '
+                f'{key!r} is {sorted(kinds)}')
+        out.append(group[0])
+    return out
+
+
+def driver_kinds(repo: str, files: list[str], driver: str) -> dict[str, str] | None:
+    """The READING_KINDS map of the driver a wrapper declares, or None when it cannot be read.
+
+    The driver is looked for in the population first — so the red-proof's scratch copy is
+    read from the copy — and in the repository next, so a wrapper whose driver is not
+    itself a driver (a capture tool, say) can still be read.
+    """
+    for rel in files:
+        if os.path.basename(rel) == driver and not rel.endswith('.sh'):
+            try:
+                src = open(os.path.join(repo, rel), encoding='utf-8').read()
+            except OSError:
+                continue
+            kinds = read_kinds(src)
+            if kinds:
+                return kinds
+    path = os.path.join(repo, '_shared', driver)
+    if os.path.isfile(path):
+        try:
+            src = open(path, encoding='utf-8').read()
+        except OSError:
+            return None
+        return read_kinds(src)
+    return None
+
+
 # ---------------------------------------------------------------------------
 
 def main() -> int:
@@ -441,13 +805,14 @@ def main() -> int:
             sys.stderr.write('console-claim-settlement: not a git checkout\n')
             return 2
 
-    files = listed if listed is not None else population(repo)
+    files = listed if listed is not None else (population(repo) + wrapper_population(repo))
     if not files:
         sys.stderr.write('console-claim-settlement: the console population is EMPTY — '
                          'refusing to report a clean result it did not earn\n')
         return 2
 
     unclassified: list[str] = []
+    outside: list[str] = []
     suites: list[dict] = []
     counts = {k: 0 for k in KINDS}
     reading_counts = {k: 0 for k in READING_KINDS}
@@ -461,6 +826,12 @@ def main() -> int:
             continue
 
         entry = {'suite': rel, 'claims': [], 'shape': None}
+
+        # --- shape C: a wrapper. It is read in its own pass, below, because a shell file
+        # and a JavaScript file do not share a grammar and a reader that tried both would
+        # read neither.
+        if rel.endswith('.sh'):
+            continue
 
         # --- shape A: an assertion suite
         assert_helpers = []
@@ -529,9 +900,15 @@ def main() -> int:
                         unclassified.append(
                             f'{rel}: the reading `{f}` has no declared settlement kind — this check '
                             f'cannot classify it')
+                # THE DECLARED NAME MUST NAME A READING THE DRIVER TAKES, and a reading may
+                # be recorded under a key that appears only inside a STRING — a tag like
+                # `90-worktrees-reapable`. So the search is made over the source with its
+                # COMMENTS masked and its strings left visible: a name in a comment is not
+                # a reading, and a name in a string is.
+                visible = mask_js(src, keep_strings=True)
                 for f in sorted(kinds):
                     if f not in fields and not re.search(
-                            r'(?<![\w$])' + re.escape(f) + r'(?![\w$])', masked):
+                            r'(?<![\w$])' + re.escape(f) + r'(?![\w$])', visible):
                         unclassified.append(
                             f'{rel}: the settlement kind declared for `{f}` names a reading the '
                             f'driver never takes — the declaration and the driver disagree')
@@ -548,13 +925,110 @@ def main() -> int:
         if entry['claims']:
             suites.append(entry)
 
+    # --- shape C: THE WRAPPERS. The shell around each driver, where the readings the
+    # driver brought become claims. A wrapper names the OBSERVATION that settles each of
+    # its claims, and the check resolves a reading name against the driver's own
+    # READING_KINDS — so a claim about the world that rests on a reading the PAGE produced
+    # is UNSETTLED, and the check reaches that verdict on its own rather than being told.
+    for rel in [f for f in files if f.endswith('.sh')]:
+        path = os.path.join(repo, rel)
+        try:
+            src = open(path, encoding='utf-8').read()
+        except OSError as exc:
+            unclassified.append(f'{rel}: unreadable ({exc})')
+            continue
+
+        sites = shell_call_sites(src)
+        if not sites:
+            outside.append(rel)
+            continue
+
+        declared: list[str | None] = []
+        for name, words, _ in sites:
+            if not words:
+                declared.append(None)
+                continue
+            first = unquote(words[0][0])
+            declared.append(first if first in KINDS else None)
+        if all(d is None for d in declared):
+            # A wrapper that does not carry the kind is a wrapper the discipline has not
+            # reached. It is NOT judged, and it is NOT silently skipped: it is named.
+            outside.append(rel)
+            continue
+        if any(d is None for d in declared):
+            unclassified.append(
+                f'{rel}: some of its assertions name a settlement kind and some do not — '
+                f'this check cannot classify them')
+            continue
+
+        driver = wrapper_driver(src)
+        if driver is None:
+            unclassified.append(
+                f'{rel}: the wrapper declares no DRIVER — this check cannot tell which '
+                f'readings it may rest a claim on')
+            continue
+        # `DRIVER=none` is a wrapper that reads no readings at all — the gate's own
+        # wrapper, which drives the check rather than a driver. Its observations are all
+        # direct, and there is nothing to resolve.
+        dk = {} if driver == 'none' else driver_kinds(repo, files, driver)
+        if dk is None:
+            unclassified.append(
+                f'{rel}: the driver it declares ({driver}) is not in the population and cannot '
+                f'be read — this check cannot resolve the readings it rests claims on')
+            continue
+
+        raw_claims = [(name, words) for name, words, _ in sites]
+        claims = []
+        for name, words in raw_claims:
+            kind = unquote(words[0][0])
+            observation = unquote(words[1][0]) if len(words) > 1 else ''
+            claim = unquote(words[2][0]) if len(words) > 2 else ''
+            if not observation:
+                unclassified.append(
+                    f'{rel}: an assertion names no observation — the thing that settles it is '
+                    f'the fact this check exists to read')
+                continue
+            origin = None
+            if observation not in OBSERVATIONS:
+                origin = dk.get(observation)
+                if origin is None:
+                    unclassified.append(
+                        f'{rel}: the observation {observation!r} is neither one of the known '
+                        f'observations ({"/".join(OBSERVATIONS)}) nor a reading {driver} took '
+                        f'— this check cannot classify the claim')
+                    continue
+            # THE VERDICT THE CHECK REACHES ON ITS OWN. A claim about the world whose
+            # settlement is the page's own word — or a name the rig invented for itself —
+            # is not settled at all, whatever the call site says it is.
+            effective = kind
+            if kind == 'world' and (observation in NON_SETTLING or
+                                    (origin is not None and origin in NON_SETTLING)):
+                effective = 'unsettled'
+            claims.append({'kind': effective, 'declared': kind, 'helper': name,
+                           'family': 'wrapper', 'key': claim, 'claim': claim,
+                           'observation': observation, 'origin': origin or observation})
+        try:
+            merged = merge_wrapper_claims(claims)
+        except ValueError as exc:
+            unclassified.append(f'{rel}: {exc}')
+            merged = claims
+        entry = {'suite': rel, 'claims': merged, 'shape': 'wrapper',
+                 'driver': driver}
+        for c in merged:
+            counts[c['kind']] += 1
+        suites.append(entry)
+
     # --- the report
     print('console-claim-settlement: what settles each claim a console suite makes')
-    print(f'  population: {len(files)} tracked console driver(s), {len(suites)} of them carry claims')
+    n_js = len([f for f in files if not f.endswith('.sh')])
+    n_sh = len([f for f in files if f.endswith('.sh')])
+    print(f'  population: {n_js} tracked console driver(s) and {n_sh} wrapper(s); '
+          f'{len(suites)} of them carry claims')
     print()
     named: list[str] = []
     assertion_suites = [s for s in suites if s['shape'] == 'assertion']
     reading_suites = [s for s in suites if s['shape'] == 'reading']
+    wrapper_suites = [s for s in suites if s['shape'] == 'wrapper']
 
     print('  THE ASSERTION SUITES — the console\'s own claims, and what settles each of them.')
     print()
@@ -570,6 +1044,40 @@ def main() -> int:
                 print(f'          {mark}  {c["claim"]}')
         if unsettled:
             named.append(s['suite'])
+
+    if wrapper_suites:
+        print()
+        print('  THE WRAPPERS — the shell around each driver, where the readings the driver')
+        print('  brought become claims. A wrapper names the OBSERVATION that settles each claim,')
+        print('  and the check resolves a reading name against the driver\'s own READING_KINDS:')
+        print('  a claim about the world that rests on a reading the PAGE produced is UNSETTLED,')
+        print('  and the check reaches that verdict on its own rather than being told.')
+        print()
+        for s in wrapper_suites:
+            page_claims = [c for c in s['claims'] if c['kind'] in PAGE_KINDS]
+            unsettled = [c for c in s['claims'] if c['kind'] == 'unsettled']
+            tally = {k: sum(1 for c in s['claims'] if c['kind'] == k) for k in KINDS}
+            obs = {}
+            for c in s['claims']:
+                obs[c['observation']] = obs.get(c['observation'], 0) + 1
+            print(f'    {s["suite"]}  ' + '  '.join(f'{k}={tally[k]}' for k in KINDS if tally[k]) +
+                  '  |  settled by: ' +
+                  '  '.join(f'{o}={n}' for o, n in sorted(obs.items())))
+            if page_claims:
+                print(f'        resting on the page\'s own word ({len(page_claims)}):')
+                for c in page_claims:
+                    mark = 'UNSETTLED' if c['kind'] == 'unsettled' else 'render   '
+                    print(f'          {mark}  [{c["observation"]}] {c["claim"]}')
+            if unsettled:
+                named.append(s['suite'])
+
+    if outside:
+        print()
+        print(f'  OUTSIDE THE POPULATION — {len(outside)} wrapper(s) whose assertions do not carry')
+        print('  the kind at the site that makes the claim. They are NOT judged, and they are NOT')
+        print('  silently skipped: the discipline has not reached them yet, and this is the list.')
+        for o in outside:
+            print(f'    {o}')
 
     if reading_suites:
         print()
