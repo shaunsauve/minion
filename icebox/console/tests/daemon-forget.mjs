@@ -560,12 +560,17 @@ try {
     await openDetail(firstId)
     await detailButtons().filter({ hasText: /^forget$/ }).first().click()
     const confirm = (await page.locator('[data-form="daemon-forget"]').innerText().catch(() => ''))
+    const confirmFlat = confirm.replace(/\s+/g, ' ')
+    const portCell = (await page.locator('.ic-detail .ic-field', { has: page.locator('.ic-field-label', { hasText: /^port$/ }) })
+      .locator('.ic-field-value').innerText().catch(() => '')).trim()
     settle('render', 'verbs/the-confirm-names-what-forget-refuses',
       'the confirm names the two refusals BEFORE the press, rather than letting the operator find out',
       'the page (supporting signal only — the server decides, and the assertion below is what settles it)',
-      /will refuse/i.test(confirm) && new RegExp(String(firstPort)).test(confirm) && /running on pid/i.test(confirm),
-      `the confirm reads: ${confirm.replace(/\s+/g, ' ').slice(0, 190)}…`,
-      `the confirm does not name port ${firstPort}, does not say the press will be refused, or does not say the daemon is running — reads: ${confirm.replace(/\s+/g, ' ').slice(0, 190)}`)
+      /is still registered — remove its daemon\.json \(or take the project out of server\.managed\) before forgetting it, or a future daemon will be handed the port this one is holding(?! \(port)/.test(confirmFlat)
+        && /running on pid/i.test(confirmFlat)
+        && portCell === String(firstPort),
+      `the confirm reads: ${confirmFlat.slice(0, 190)}… and the port cell reads "${portCell}"`,
+      `the confirm is not the server's registered sentence, adds a page port suffix, does not say the daemon is running, or the port cell is not ${firstPort} — confirm: ${confirmFlat.slice(0, 190)} port cell: "${portCell}"`)
     await shot('forget-confirm-refuses')
     // `lastAnswer` IS CLEARED HERE, and the first version of this step did not — so the
     // assertion below read the 200 from the START press three steps earlier and called it the
