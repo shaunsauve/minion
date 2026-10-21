@@ -62,7 +62,10 @@
 # EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, an
 # ignored evidence path, or a mutation that would not apply. Every other red is exit 1.
 #
-# usage: _shared/test-console-daemon-request.sh [out-dir]
+# usage: _shared/test-console-daemon-request.sh [out-dir] [--no-page]
+#        --no-page runs the clean pass on the server-http rung too. The mutation
+#        passes already skip the page; this flag is how the world assertions are
+#        gathered without a browser.
 # exit:  0 every assertion held and all three mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
 #        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
@@ -104,7 +107,18 @@ die2() { printf 'test-console-daemon-request: %s\n' "$1" >&2; exit 2; }
 
 [[ -f "$DRIVER" ]] || die2 "no guard at $DRIVER"
 
-OUT="${1:-}"
+OUT=""
+NO_PAGE=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-page) NO_PAGE=1 ;;
+    --*) die2 "unknown argument $arg" ;;
+    *)
+      if [[ -n "$OUT" ]]; then die2 "unknown argument $arg"; fi
+      OUT="$arg"
+      ;;
+  esac
+done
 if [[ -z "$OUT" ]]; then
   OUT="$REPO/docs/captures/e253-request-$(date +%Y%m%dT%H%M%S)"
   printf 'test-console-daemon-request: evidence in %s\n' "$OUT"
@@ -125,19 +139,24 @@ bash "$HERE/console-dist-current.sh" "$REPO" test-console-daemon-request "$OUT" 
 
 # THE RUNG IS PROBED BEFORE THE FIXTURE IS BUILT, so an absent engine costs a second and not a
 # minute. Exit 3 from `probe()` means "this machine has no console-l0": an absent instrument,
-# not a failed check — and still a red suite here.
-if ! node --input-type=module -e "
-import { probe } from '$HERE/harness-rung.mjs'
-probe('console-l0')
-" 2>"$OUT/rung.txt"; then
-  sed 's/^/  rung: /' "$OUT/rung.txt" >&2
-  die2 "the console-l0 pixel rung is unavailable — $(head -1 "$OUT/rung.txt")"
-fi
+# not a failed check — and still a red suite here. `--no-page` does not probe it: that pass
+# settles the world by HTTP, the process table and the socket table, which is server-http.
 "$PY" -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' \
   "$HERE/server_daemons.py" 2>"$OUT/rung.txt" || die2 "server_daemons.py does not parse"
 "$PY" -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' \
   "$HERE/project_asks.py" 2>"$OUT/rung.txt" || die2 "project_asks.py does not parse"
-printf 'test-console-daemon-request: rung console-l0 (playwright pixels) probed\n'
+if [[ "$NO_PAGE" -eq 1 ]]; then
+  printf 'test-console-daemon-request: rung server-http (no page; process table, socket table, cold files)\n'
+else
+  if ! node --input-type=module -e "
+import { probe } from '$HERE/harness-rung.mjs'
+probe('console-l0')
+" 2>"$OUT/rung.txt"; then
+    sed 's/^/  rung: /' "$OUT/rung.txt" >&2
+    die2 "the console-l0 pixel rung is unavailable — $(head -1 "$OUT/rung.txt")"
+  fi
+  printf 'test-console-daemon-request: rung console-l0 (playwright pixels) probed\n'
+fi
 
 ROOT="$(fixture_mktemp console-daemon-request-work "test-console-daemon-request-work")" || exit 2
 
@@ -420,7 +439,7 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   # WAIT FOR THE SERVER, AND FOR THE PAGE ONLY WHEN A PASS WILL DRIVE ONE. The bundle it serves
   # arrives after the socket, so a page pass must wait for the page; a `--no-page` pass must not,
   # or three mutation passes each buy a page they will never open.
-  if [[ -z "$mutate" ]]; then
+  if [[ -z "$mutate" && "$NO_PAGE" -eq 0 ]]; then
     for i in $(seq 1 150); do
       if curl -sf "http://127.0.0.1:$port/" 2>/dev/null | grep -q '<script'; then ready=1; break; fi
       sleep 0.2
@@ -441,7 +460,8 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   fi
   printf '   server ready %ss\n' "$((SECONDS - t_fix))"
   local extra=()
-  [[ -n "$mutate" ]] && extra+=("--mutate=$mutate" "--no-page")
+  [[ -n "$mutate" ]] && extra+=("--mutate=$mutate")
+  if [[ -n "$mutate" || "$NO_PAGE" -eq 1 ]]; then extra+=("--no-page"); fi
   # `PYTHON_UNDER_TEST` is PASSED ON, never inherited by accident: the driver runs the agent's
   # tool, and a tool measured with a different interpreter than the one the wrapper is testing
   # is a fixture reporting somebody else's python as a broken product.

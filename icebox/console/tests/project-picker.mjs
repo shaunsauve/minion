@@ -38,6 +38,11 @@
 // shows a refusal instead of a login. It is applied to the COMPILED `state.js` this process
 // serves, and section 9's three assertions are the ones it must turn red.
 //
+// A FOURTH, for the digest gate on the save. `--mutate=save-drops-the-digest` takes the
+// `digest` key out of the body `configPatch` sends, so `flow/save-is-digest-gated` is the
+// assertion that can see a save the page no longer gates. Applied to the compiled `api.js`
+// this process serves, never to the working tree.
+//
 // THE FIXTURE KEEPS TWO FACTS THAT A HAND-WRITTEN STUB WOULD ROUND OFF. The scan root is
 // the path the operator TYPES (`/var/folders/...`, a symlink on macOS) while every project
 // path the server reports is RESOLVED (`/private/var/folders/...`) — so a page that matched
@@ -47,7 +52,7 @@
 // section is where the route's own resolution can be seen rather than assumed.
 //
 // usage:  node console/tests/project-picker.mjs <out-dir> <fixture-root>
-//                                 [--mutate=save-registers-directory|tick-all]
+//                                 [--mutate=save-registers-directory|tick-all|save-drops-the-digest]
 // exit:   0 every assertion passed
 //         1 an assertion failed
 //         2 the check could not run (no bundle, no backend, mutation would not apply)
@@ -65,7 +70,7 @@ const DIST = join(CONSOLE, 'dist')
 const BACKEND = join(CONSOLE, 'tests', 'picker-backend.py')
 const SHARED = join(REPO, '_shared')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
-const ALLOWED_MUTATIONS = ['save-registers-directory', 'tick-all', 'connector-establish-drops-the-secret']
+const ALLOWED_MUTATIONS = ['save-registers-directory', 'tick-all', 'connector-establish-drops-the-secret', 'save-drops-the-digest']
 
 const OUT = process.argv[2]
 const ROOT = process.argv[3]
@@ -124,6 +129,7 @@ let setupJs = readFileSync(join(DIST, 'panels', 'setup.js'), 'utf8')
 // once and SERVED FROM MEMORY, exactly as `setupJs` is. Reading it from disk inside the
 // asset server instead is how a mutation reports green on the unmutated page.
 let stateJs = readFileSync(join(DIST, 'state.js'), 'utf8')
+let apiJs = readFileSync(join(DIST, 'api.js'), 'utf8')
 
 // RED-PROOF 1 — THE WRITE REGISTERS THE DIRECTORY RATHER THAN THE SELECTION. The press
 // writes the scanned directory into `scanRoots` and leaves `managed` as it was, which is
@@ -148,6 +154,12 @@ const SECRET_MUTATION_BEFORE =
   `const answer = await api.connectorEstablish(platform, label, secret, browserProfile || undefined);`
 const SECRET_MUTATION_AFTER =
   `const answer = await api.connectorEstablish(platform, label, '', browserProfile || undefined);`
+
+// RED-PROOF 4 — THE SAVE BODY DROPS THE DIGEST KEY. The page still calls configPatch,
+// and the body that leaves it no longer carries `digest`, which is the one field
+// `flow/save-is-digest-gated` reads back off the request.
+const DIGEST_MUTATION_BEFORE = `configPatch: (digest, set) => call('PATCH', '/config', { digest, set }),`
+const DIGEST_MUTATION_AFTER = `configPatch: (_digest, set) => call('PATCH', '/config', { set }),`
 
 if (MUTATE !== '' && !ALLOWED_MUTATIONS.includes(MUTATE)) {
   console.log(`project-picker: no mutation named "${MUTATE}" (${ALLOWED_MUTATIONS.join(' | ')}) — refusing to report green`)
@@ -174,12 +186,20 @@ if (MUTATE === 'save-registers-directory') {
     console.log('project-picker: --mutate=connector-establish-drops-the-secret did not match the shipped establish — refusing to report green')
     process.exit(2)
   }
+} else if (MUTATE === 'save-drops-the-digest') {
+  const before = apiJs
+  apiJs = apiJs.replace(DIGEST_MUTATION_BEFORE, DIGEST_MUTATION_AFTER)
+  if (apiJs === before || apiJs.split(DIGEST_MUTATION_AFTER).length !== 2) {
+    console.log('project-picker: --mutate=save-drops-the-digest did not match the shipped configPatch once — refusing to report green')
+    process.exit(2)
+  }
 }
 
 const readAsset = (url) => {
   if (url === '/' || url.startsWith('/?')) return INDEX_HTML
   if (url === '/app/panels/setup.js') return setupJs
   if (url === '/app/state.js') return stateJs
+  if (url === '/app/api.js') return apiJs
   if (url.startsWith('/app/')) return readFileSync(join(DIST, url.slice(5)), 'utf8')
   if (url.startsWith('/console/')) return readFileSync(join(CONSOLE, 'public', url.slice(9)), 'utf8')
   if (url.startsWith('/@tswb/core/')) {
