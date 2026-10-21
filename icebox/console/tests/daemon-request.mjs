@@ -476,6 +476,13 @@ try {
     + (settledReason(first) ? `: ${settledReason(first).slice(0, 110)}` : '')
     + ` and the row reads "${rowAfterRefusal?.state}" — a restart of a stopped daemon that started one is a back door to the verb the policy withholds`)
 
+  // THE REFUSAL HAS BEEN READ. Once the operator starts this daemon, a server that
+  // replays every receipt would honour this same file — it was refused only because
+  // nothing was running — and that replay takes the one act of the pass. The restart
+  // the agent asks for next would then carry "refused" while the process was replaced
+  // by the replay. The file's answer is already on the record above.
+  if (first) { try { unlinkSync(first) } catch { /* already gone */ } }
+
   // =========================================================================
   // STEP 3 — THE OPERATOR STARTS IT. Everything from here on has a running process under it,
   // so the agent's ask is a real lifecycle action and not a sentence.
@@ -633,6 +640,33 @@ try {
   }
   at('the page has been read and the frames taken')
 
+  // THE RE-FIRE CLAIM HAS ALREADY BEEN READ, and the page has already been shot. The stop,
+  // the request that names another project's daemon, and the stop after the recipe is gone
+  // each measure one verb. A server that acts again on every file that already carries a
+  // receipt — the refire mutation, which is the only pass that does — would otherwise keep
+  // replacing this daemon on every later tick, and those three claims would go red because
+  // the restart was replayed rather than because the verb failed. The files whose receipts
+  // were already read are removed here, and an in-flight replay is left to finish, so the
+  // next claim reads a daemon that is no longer being replaced.
+  const retire = () => {
+    for (const project of [projectA, projectB]) {
+      for (const path of requestFiles(project)) {
+        try { unlinkSync(path) } catch { /* already gone */ }
+      }
+    }
+  }
+  retire()
+  let previousStamp = null
+  await until(async () => {
+    retire()
+    const r = await rowOf(idA)
+    const stamp = `${r?.pid ?? ''}:${r?.started_at ?? ''}:${r?.state ?? ''}`
+    if (previousStamp !== null && previousStamp === stamp) return r || true
+    previousStamp = stamp
+    return undefined
+  }, 8000, 1200)
+  at('the requests already answered were retired')
+
   // =========================================================================
   // B'S ASK IS SETTLED ALONE, WHILE A IS STILL RUNNING. The file is written into project B,
   // carries A's path, and names A's daemon. The server derives the daemon from where it FOUND
@@ -763,7 +797,17 @@ try {
   // agent's ask would be refused whether or not the policy had anything to say.
   // =========================================================================
   at('project A is clean and the ask is refused')
+  // THE STOP JUST HONOURED IS STILL A FILE. A server that replays every receipt would act
+  // on it again the moment this next start comes up, and the gone-recipe stop below would
+  // then be asking to stop a process the replay had already ended — a `failed` receipt for
+  // a daemon with no recipe and no pid, which is the replay and not this claim. Same
+  // retirement as after the re-fire reading: the files already answered go, and the asks
+  // this section writes come after.
+  retire()
+  await sleep(2200)
+  retire()
   const restarted2 = await operatorStart()
+  retire()
   const recipeA = join(projectA, 'daemon.json')
   try { unlinkSync(recipeA) } catch (e) { note(`could not delete the recipe: ${String(e)}`) }
   const orphan = await until(async () => {
@@ -803,12 +847,34 @@ try {
   // would be refused by `forget()`'s own liveness check rather than reaching the port. A red
   // proof that proves the refusal is real, rather than proves it is real by accident, is the
   // whole point of the pass.
+  //
+  // THE STOP'S RECEIPT IS FROZEN THE MOMENT IT LANDS, inside that same second. A server that
+  // replays every file will honour this stop, and the next tick — the process now dead, the
+  // recipe already gone — raises "nothing to act on" and overwrites that receipt with
+  // "failed". The state captured here is the settle that actually stopped the process.
+  const stop2Freeze = (async () => {
+    const appeared = await until(() => {
+      const files = requestFiles(projectA).filter((p) => !filesBeforeGone.has(p))
+      return files.find((p) => receiptOf(p)?.verb === 'stop') || undefined
+    }, 2000, 40)
+    if (!appeared) return { path: null, state: null }
+    const state = await until(() => {
+      const s = settledState(appeared)
+      return s && s !== 'acting' ? s : undefined
+    }, SETTLE_MS, 40)
+    if (state === 'done') {
+      try { unlinkSync(appeared) } catch { /* already gone */ }
+    }
+    return { path: appeared, state }
+  })()
   await sleep(1100)
   agentAsk(projectA, idA, 'forget', 'freeing the port for the next one')
   const goneFresh = requestFiles(projectA).filter((p) => !filesBeforeGone.has(p))
-  const stopReq2 = goneFresh.find((p) => receiptOf(p)?.verb === 'stop') ?? null
+  const frozenStop = await stop2Freeze
+  const stopReq2 = frozenStop.path
+  const stop2State = frozenStop.state
   const forgetReq = goneFresh.find((p) => receiptOf(p)?.verb === 'forget') ?? null
-  await awaitReceipts([stopReq2, forgetReq])
+  await awaitReceipts([forgetReq])
   at('the gone-recipe stop and the refused forget are settled')
   const coldAfterForget = coldRecord(orphan?.key ?? '')
   const rowAfterForget = await rowOf(idA)
@@ -827,11 +893,11 @@ try {
   settle('world', 'gone/a-stop-request-honours-a-daemon-with-no-recipe',
     'a stop asked for by an agent still works on a daemon whose recipe is gone, and the row stays gone',
     'the receipt read cold, the process table, and the server\'s own GET /daemons',
-    stopReq2 && settledState(stopReq2) === 'done' && !processTable(orphan?.pid).alive
+    stopReq2 && stop2State === 'done' && !processTable(orphan?.pid).alive
       && rowAfterForget?.registered === false
       && rowAfterForget?.state === 'stopped' && rowAfterForget?.port === firstPort,
-    `"${settledState(stopReq2)}"; pid ${orphan?.pid} alive=${processTable(orphan?.pid).alive}; the row still reads "${rowAfterForget?.state}", registered=${String(rowAfterForget?.registered)}, port ${rowAfterForget?.port}`,
-    `the receipt reads ${stopReq2 ? `"${settledState(stopReq2)}"` : 'ABSENT'} and the row reads "${rowAfterForget?.state}" registered=${String(rowAfterForget?.registered)}`)
+    `"${stop2State}"; pid ${orphan?.pid} alive=${processTable(orphan?.pid).alive}; the row still reads "${rowAfterForget?.state}", registered=${String(rowAfterForget?.registered)}, port ${rowAfterForget?.port}`,
+    `the receipt reads ${stopReq2 ? `"${stop2State}"` : 'ABSENT'} and the row reads "${rowAfterForget?.state}" registered=${String(rowAfterForget?.registered)}`)
 
   // =========================================================================
   // STEP 13 — AND THE REQUESTS ARE STILL NOT IN GIT, AFTER THE FLOW DELETED A FILE ITSELF.
