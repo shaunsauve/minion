@@ -29,6 +29,41 @@ const { browser, ctx, page, noise } = await openPage()
 
 const record = {}
 
+// THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
+//   world — the reading was taken from OUTSIDE the console: the server's own answer, a file
+//           on disk, the machine, a real process.
+//   page  — the reading is the console's own word or its pixels.
+//   self  — the driver INVENTED it: a prompt it sent, a name it chose. It is an input to a
+//           check, not evidence, and it is neither the world's nor the page's.
+//
+// This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
+// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// readings rather than judging the suite on them. A suite whose wrapper settles its claim
+// against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
+// a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
+const READING_KINDS = {
+  badgeAfter: 'page',
+  badgeBefore: 'page',
+  boardHead: 'page',
+  cardRows: 'page',
+  cardRowsAfter: 'page',
+  deleteCancelStatus: 'page',
+  deleteConfirm: 'page',
+  detailBefore: 'page',
+  doingRows: 'page',
+  heldDetail: 'page',
+  idWidths: 'page',
+  lanesVisible: 'page',
+  listSequence: 'page',
+  moveStatus: 'page',
+  projectsAfter: 'page',
+  projectsBefore: 'page',
+  rescanStatus: 'page',
+  taskPriorityOnCard: 'page',
+  taskPriorityStateWord: 'page',
+  taskPriorityStatus: 'page',
+}
+
 async function openProject(name) {
   await page.locator('.ic-switcher-current').click()
   await page.locator('.ic-switcher-row', { hasText: name }).first().click()

@@ -94,8 +94,8 @@ let pass = 0
 let fail = 0
 let skipped = 0
 
-function settle(id, name, settledBy, passed, detail = '', why = '') {
-  results.push({ id, name, settledBy, ok: !!passed, detail, why })
+function settle(kind, id, name, settledBy, passed, detail = '', why = '') {
+  results.push({ id, name, kind, settledBy, ok: !!passed, detail, why })
   if (passed) {
     pass++
     console.log(`  ok    ${name}  [${settledBy}]${detail ? '  — ' + detail : ''}`)
@@ -428,7 +428,7 @@ try {
   const markerA = await until(() => {
     try { return JSON.parse(readFileSync(join(projectA, '.iahp', 'marker.json'), 'utf8')) } catch { return undefined }
   }, 8000, 90) ?? null
-  settle('discovery/two-registered-projects-serve-their-daemons',
+  settle('world', 'discovery/two-registered-projects-serve-their-daemons',
     'both projects are registered and list a daemon, and each carries the marker its agents are told to read',
     "the server's own GET /daemons, plus the marker file on disk",
     !!rowB && !!markerA && !!markerA?.server?.url,
@@ -446,7 +446,7 @@ try {
   const files0 = requestFiles(projectA)
   const first = files0[0] ?? null
   const doc1 = first ? receiptOf(first) : null
-  settle('ask/the-agent-needed-no-address-and-no-key',
+  settle('world', 'ask/the-agent-needed-no-address-and-no-key',
     'the agent asked with a command that takes only a directory, an id and a verb — and the file it wrote names nothing else',
     'the request file the TOOL wrote, read cold off disk by this process',
     ask1.status === 0 && !!doc1 && doc1.verb === 'restart' && doc1.id === idA
@@ -466,7 +466,7 @@ try {
   await awaitReceipts([first])
   at('the first ask was refused')
   const rowAfterRefusal = await rowOf(idA)
-  settle('verbs/restart-is-not-a-back-door-to-start',
+  settle('world', 'verbs/restart-is-not-a-back-door-to-start',
     'a restart asked for on a daemon that is not running is REFUSED, and nothing started',
     'the receipt the server wrote into the request file, read cold, plus GET /daemons and the process table',
     first && settledState(first) === 'refused' && /nothing is running/i.test(settledReason(first))
@@ -485,7 +485,7 @@ try {
   const body1 = await until(() => daemonSays(firstPort), SETTLE_MS, 90)
   const proc1 = processTable(body1?.pid)
   const sock1 = socketTable(firstPort)
-  settle('start/the-operator-started-a-real-process',
+  settle('world', 'start/the-operator-started-a-real-process',
     'the daemon is running as a process both the process table and the socket table know',
     "the daemon's own HTTP body (pid, bound_port), the process table (ps -p), the socket table (lsof -sTCP:LISTEN)",
     !!body1 && proc1.alive && sock1.pids.includes(body1.pid) && body1.bound_port === firstPort,
@@ -520,7 +520,7 @@ try {
     return b && b.pid !== body1?.pid ? { row: r, body: b } : undefined
   }, SETTLE_MS, 90)
   const proc2 = processTable(restarted?.body?.pid)
-  settle('restart/an-ask-from-an-agent-replaces-the-process',
+  settle('world', 'restart/an-ask-from-an-agent-replaces-the-process',
     'a restart asked for by an agent, with no address and no key, made a different process on the SAME port',
     "the daemon's own HTTP body (pid, bound_port), the process table (ps -p), the socket table, and the receipt read cold",
     !!restarted && settledState(restartReq) === 'done' && proc2.alive
@@ -530,7 +530,7 @@ try {
     `pid ${body1?.pid} → ${restarted?.body?.pid ?? 'none'} on port ${restarted?.body?.bound_port ?? 'none'} (was ${firstPort})`
     + `, receipt "${settledState(restartReq)}" — an agent's ask either reached the process table or it did not`)
 
-  settle('verbs/start-is-the-operators-and-is-refused-by-name',
+  settle('world', 'verbs/start-is-the-operators-and-is-refused-by-name',
     'an agent asking to START a daemon is refused, and says start is the operator\'s verb',
     'the receipt the server wrote into the request file, read cold',
     startReq && settledState(startReq) === 'refused' && /operator's verb/i.test(settledReason(startReq)),
@@ -539,7 +539,7 @@ try {
     + (settledReason(startReq) ? `: ${settledReason(startReq).slice(0, 130)}` : '')
     + ' — starting a daemon marks it as one the server brings back after it restarts, and that is the operator\'s decision')
 
-  settle('verbs/an-unknown-id-is-refused-with-the-ones-that-exist',
+  settle('world', 'verbs/an-unknown-id-is-refused-with-the-ones-that-exist',
     'an ask naming a daemon this project does not register is refused, and the refusal names the ids that do exist',
     'the receipt the server wrote into the request file, read cold',
     unknownReq && settledState(unknownReq) === 'refused' && settledReason(unknownReq).includes(idA),
@@ -563,7 +563,7 @@ try {
   at('the idle ticks elapsed')
   const afterIdle = { ...(await rowOf(idA)) }
   const procAfterIdle = processTable(afterIdle.pid)
-  settle('re-fire/an-honoured-request-is-not-acted-on-again',
+  settle('world', 're-fire/an-honoured-request-is-not-acted-on-again',
     '2.2s after the ask was honoured — more than two watcher ticks — the daemon was not replaced again',
     'the server\'s own GET /daemons (pid AND started_at, both from the record) and the process table',
     beforeIdle.pid !== null && afterIdle.pid === beforeIdle.pid
@@ -599,7 +599,7 @@ try {
       .evaluateAll((ns) => ns.map((n) => n.getAttribute('data-request-state')))
     const bodyText = await page.locator('.ic-domain-body [data-form="daemon-requests"]')
       .innerText().catch(() => '')
-    settle('page/the-servers-screen-shows-what-was-asked-and-what-happened',
+    settle('render', 'page/the-servers-screen-shows-what-was-asked-and-what-happened',
       'the Servers screen lists the requests with who asked, why, and the outcome the server returned',
       'the page (supporting signal only — the server\'s own GET /daemons is what settles the claims above)',
       pageStates.length === asks.length && pageStates.length > 0
@@ -612,7 +612,7 @@ try {
       + `${new RegExp(SESSION).test(bodyText) ? '' : `never names who asked (${SESSION}) `}`)
     await openDetail(idA)
     const detailText = await page.locator('.ic-detail [data-form="daemon-requests"]').innerText().catch(() => '')
-    settle('page/the-daemons-own-detail-names-its-requests',
+    settle('render', 'page/the-daemons-own-detail-names-its-requests',
       'the detail of a daemon lists the requests made about THAT daemon, and says who made them',
       'the page (supporting signal only)',
       /requests agents made about this daemon/i.test(detailText)
@@ -674,7 +674,7 @@ try {
     return processTable(r?.pid ?? restarted?.body?.pid).alive === false ? r : undefined
   }, SETTLE_MS, 90)
   const coldAfterStop = coldRecord(afterStop?.key ?? '')
-  settle('stop/an-ask-from-an-agent-ended-the-process-and-kept-the-port',
+  settle('world', 'stop/an-ask-from-an-agent-ended-the-process-and-kept-the-port',
     'a stop asked for by an agent ended the process and left the port assigned to it',
     'the process table (ps -p), the socket table (lsof -sTCP:LISTEN), and the state file read COLD',
     !!afterStop && settledState(stopReq) === 'done' && !processTable(restarted?.body?.pid).alive
@@ -691,7 +691,7 @@ try {
   // =========================================================================
   const rowAfterForeign = await rowOf(idA)
   const coldAfterForeign = coldRecord(rowAfterForeign?.key ?? '')
-  settle('attribution/a-request-cannot-name-another-projects-daemon',
+  settle('world', 'attribution/a-request-cannot-name-another-projects-daemon',
     'a request written in project B, carrying project A\'s path, did not touch A\'s daemon',
     'the receipt in B\'s request file read cold, plus A\'s row and its record on disk',
     settledState(foreign) === 'refused' && settledReason(foreign).includes('no daemon with the id')
@@ -709,7 +709,7 @@ try {
   // rewritten it, which is the clobbering every other reader in this library refuses.
   // =========================================================================
   const brokenAfter = readFileSync(broken, 'utf8')
-  settle('refusal/a-malformed-request-is-left-exactly-as-it-was',
+  settle('world', 'refusal/a-malformed-request-is-left-exactly-as-it-was',
     'a request the server cannot parse is reported as one and NOT rewritten — the file is byte-identical afterwards',
     'the file\'s bytes before and after, plus the server\'s own GET /daemons naming it invalid',
     brokenBefore === brokenAfter && !!reportedBroken
@@ -727,7 +727,7 @@ try {
   // next and would otherwise be indistinguishable from a product that dirtied the repository.
   // =========================================================================
   const statusA = sh('git', ['-C', projectA, 'status', '--porcelain'])
-  settle('hygiene/the-project-is-still-clean-after-every-ask',
+  settle('world', 'hygiene/the-project-is-still-clean-after-every-ask',
     'every request written into this project left `git status` empty',
     '`git status --porcelain` run in the project, by this process',
     statusA.status === 0 && statusA.out.trim() === '',
@@ -754,7 +754,7 @@ try {
     const r = await rowOf(idA)
     return r && r.registered === false && r.state === 'running' ? r : undefined
   }, 5000, 90)
-  settle('gone/the-row-survives-its-recipe-being-deleted',
+  settle('world', 'gone/the-row-survives-its-recipe-being-deleted',
     'with its recipe deleted and its process still running, the daemon KEEPS ITS ROW and the port it was given',
     "the server's own GET /daemons, the recipe file's absence on disk, and the process table",
     !!orphan && orphan.port === firstPort && processTable(orphan.pid).alive,
@@ -796,7 +796,7 @@ try {
   at('the gone-recipe stop and the refused forget are settled')
   const coldAfterForget = coldRecord(orphan?.key ?? '')
   const rowAfterForget = await rowOf(idA)
-  settle('verbs/an-agents-forget-is-refused-and-the-port-stays',
+  settle('world', 'verbs/an-agents-forget-is-refused-and-the-port-stays',
     'an agent asking to forget its own daemon is REFUSED — and the record and the port it holds are still there afterwards',
     'the receipt the server wrote into the request file, and the state file read COLD by this process',
     forgetReq && settledState(forgetReq) === 'refused' && /operator's verb/i.test(settledReason(forgetReq))
@@ -808,7 +808,7 @@ try {
     + `, and the record on disk ${coldAfterForget ? `still holds port ${coldAfterForget.port}` : 'IS GONE'}`
     + ' — an agent naming its own daemon does not get to decide what the NEXT one binds to')
 
-  settle('gone/a-stop-request-honours-a-daemon-with-no-recipe',
+  settle('world', 'gone/a-stop-request-honours-a-daemon-with-no-recipe',
     'a stop asked for by an agent still works on a daemon whose recipe is gone, and the row stays gone',
     'the receipt read cold, the process table, and the server\'s own GET /daemons',
     stopReq2 && settledState(stopReq2) === 'done' && !processTable(orphan?.pid).alive
@@ -824,7 +824,7 @@ try {
   // =========================================================================
   const statusEnd = sh('git', ['-C', projectA, 'status', '--porcelain'])
   const dirtyIahp = statusEnd.out.split('\n').map((l) => l.trim()).filter((l) => l.includes('.iahp'))
-  settle('hygiene/nothing-under-iahp-is-in-git-after-the-flow-deleted-a-file',
+  settle('world', 'hygiene/nothing-under-iahp-is-in-git-after-the-flow-deleted-a-file',
     'after the flow deleted the recipe itself, `git status` reports nothing under `.iahp/`',
     '`git status --porcelain` run in the project, by this process',
     statusEnd.status === 0 && dirtyIahp.length === 0,
@@ -844,10 +844,10 @@ try {
 
   const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
   if (errors.length > 0) {
-    settle('page/no-console-errors', 'the page reported no errors of its own',
+    settle('render', 'page/no-console-errors', 'the page reported no errors of its own',
       "the page's own console", false, '', errors.slice(0, 3).join(' | '))
   }} catch (e) {
-  settle('driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
+  settle('harness', 'driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
     `threw: ${String(e).split('\n').slice(0, 3).join(' / ')}`)
 } finally {
   try { writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n') } catch { /* the flow is the verdict */ }

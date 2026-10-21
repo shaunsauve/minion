@@ -398,7 +398,7 @@ async function inkIn(pageRect, clipTo) {
 
 const assertions = []
 let lastT0 = Date.now()
-function record(id, ok, why, data = {}) {
+function record(kind, id, ok, why, data = {}) {
   assertions.push({ id, ok, why, data, ms: Date.now() - lastT0 })
   console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${id} — ${why}  [${Date.now() - lastT0}ms]`)
   lastT0 = Date.now()
@@ -423,7 +423,7 @@ async function graded(id, fn) {
   try {
     await fn()
   } catch (e) {
-    record(id, false, `the page could not be driven to the state this grades: ${String(e.message).split('\n')[0]}`)
+    record('harness', id, false, `the page could not be driven to the state this grades: ${String(e.message).split('\n')[0]}`)
   }
 }
 
@@ -456,7 +456,7 @@ await graded('A1', async () => {
   const FLOOR = 0.01
   const blank = rows.filter((r) => r.ink < FLOOR)
   writeFileSync(join(out, `a1-domains${MUTATION ? '-' + MUTATION : ''}.json`), JSON.stringify(rows, null, 1))
-  record('A1', blank.length === 0,
+  record('render', 'A1', blank.length === 0,
     blank.length === 0
       ? `${rows.length} domain(s) painted; lowest ink ${Math.min(...rows.map((r) => r.ink)).toFixed(4)} of a ${FLOOR} floor`
       : `blank body area on: ${blank.map((r) => `${r.domain} (ink ${r.ink}, ${r.chars} chars of DOM text)`).join(', ')}`,
@@ -505,7 +505,7 @@ await graded('A2', async () => {
     const b = await r.json()
     return (b.projects ?? []).map((p) => ({ name: p.name, checkouts: p.checkouts }))
   }, base)
-  record('A2', wrong.length === 0 && cards.length > 0,
+  record('world', 'A2', wrong.length === 0 && cards.length > 0,
     wrong.length === 0 && cards.length > 0
       ? `sessions on every card equal the fixture: ${cards.map((c) => `${c.name}=${sessionsOf(c)}`).join(' ')} (server checkouts: ${server.map((s) => `${s.name}=${s.checkouts}`).join(' ')})`
       : `a session count contradicts the fixture: ${wrong.map((w) => `${w.name} rendered ${w.rendered}, the fixture holds ${w.expected}`).join('; ')}`,
@@ -542,7 +542,7 @@ await graded('A3', async () => {
   // The server's own sentence, and the state word § Capability writes on the control.
   const ok = /REFUSED/.test(text) && word === 'refused'
   const painted = refusalInk.fraction > 0.005 && wordInk.fraction > 0.005
-  record('A3', ok && painted,
+  record('render', 'A3', ok && painted,
     ok && painted
       ? `the refusal is on the card and painted: "${text.slice(0, 60)}…" state word "${word}", ink ${refusalInk.fraction.toFixed(4)}/${wordInk.fraction.toFixed(4)}`
       : !ok
@@ -606,7 +606,7 @@ await graded('A4', async () => {
     : await inkIn(geo.tail, geo.pane ?? geo.rect)
   const paintedTail = tailInk.fraction > 0.01
   const ok = completeInDom && fits && paintedTail
-  record('A4', ok,
+  record('render', 'A4', ok,
     ok
       ? `the whole reason is on screen: ${rendered.length} chars, ends "${rendered.slice(-28)}", tail ink ${tailInk.fraction.toFixed(4)}`
       : !completeInDom
@@ -643,7 +643,7 @@ await graded('A5', async () => {
   }
   const filled = rowCount > 0 && after.fields >= 3 && after.ink > 0.01 && after.marked === 1
   const ok = namedBefore && beforeInk.fraction > 0.01 && filled
-  record('A5', ok,
+  record('render', 'A5', ok,
     ok
       ? `empty pane names its state ("${before.replace(/^Detail\s+/, '')}"), then the selection fills it: ${after.fields} field(s), ink ${after.ink}`
       : !namedBefore
@@ -699,7 +699,7 @@ await graded('A6', async () => {
     return (s.sessions ?? []).filter((x) => (x.projects ?? []).some(
       (k) => k.includes('/' + chip.trim() + '/'))).length
   })
-  record('A6', seen >= oracleSessions && rows >= Math.min(oracleSessions, mine),
+  record('world', 'A6', seen >= oracleSessions && rows >= Math.min(oracleSessions, mine),
     seen === 0
       ? `/sessions reports NO session while the fixture holds ${oracleSessions} live session(s) — the\n` +
         `       inventory filter drops a linked-worktree session before any caller can attribute it`
@@ -720,7 +720,7 @@ await graded('A7', async () => {
   const text = await (await page.locator('.ic-domain-body').innerText().catch(() => ''))
   const m = /moderation\s+([0-9.]+)/.exec(text)
   const got = m ? m[1] : null
-  record('A7', got === '0.530',
+  record('render', 'A7', got === '0.530',
     got === null ? 'the held-out figures are not on the screen at all'
       : got === '0.530' ? 'moderation reads 0.530 — the recorded precision survives JSON'
       : `moderation reads ${got}, and DESIGN.md's Laya section argues the third decimal specifically`,
@@ -735,7 +735,7 @@ await graded('A8', async () => {
     return { total: rows.length, withWord: rows.filter((r) => (r.innerText || '').trim().length > 0
       && /backlog|doing|done/.test(r.innerText)).length }
   })
-  record('A8', named.total === 0 || named.withWord === named.total,
+  record('render', 'A8', named.total === 0 || named.withWord === named.total,
     named.total === 0 ? 'the board is empty — nothing to name its lane, which is not a pass'
       : named.withWord === named.total ? `all ${named.total} row(s) name their lane in text`
       : `${named.total - named.withWord} of ${named.total} row(s) carry a colour and no word`,
@@ -759,7 +759,7 @@ await graded('A9', async () => {
     await page.waitForTimeout(200)
   }
   const ink = await contentInk(page, '.ic-domain[data-domain="worktrees"] .ic-domain-body')
-  record('A9', verdict !== null,
+  record('render', 'A9', verdict !== null,
     verdict === null
       ? 'the reap safety question is not answered on screen — only per-row verdicts, or nothing'
       : `one line answers it: "${verdict.slice(0, 60)}" (body ink ${ink.fraction.toFixed(5)})`,
@@ -787,7 +787,7 @@ await graded('A10', async () => {
   await page.waitForTimeout(3000)
   page.off('request', count)
   // THREE is generous: one fetch, and a re-render or two that must NOT refetch.
-  record('A10', n > 0 && n <= 3,
+  record('world', 'A10', n > 0 && n <= 3,
     n === 0 ? 'the agent route was never requested - the panel does not fetch at all'
       : n <= 3 ? `${n} request(s) for one selection - the fetch is keyed to the session`
       : `${n} requests in 3s for ONE selection - the fetch is keyed to the render`,
@@ -821,7 +821,7 @@ await graded('A11', async () => {
     if (answers || (!stuck && t !== '')) break
     await page.waitForTimeout(150)
   }
-  record('A11', answers && !stuck,
+  record('render', 'A11', answers && !stuck,
     stuck ? 'the pane is still reading - it never resolved, on a session it did fetch'
       : answers ? `the pane answers: ${(t.match(/no agent state[^\n]*/i) || ['a value'])[0].slice(0, 60)}`
       : 'the pane neither reports a value nor names an absence',
