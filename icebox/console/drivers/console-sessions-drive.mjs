@@ -120,7 +120,30 @@ record.confirmButtonsInView = await page.evaluate(() => {
   })
 })
 await page.screenshot({ path: join(out, '11b-terminate-confirm.png') })
-await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' }).click()
+// WAIT FOR THE CANCEL CONTROL TO BE THERE **AND ON SCREEN**, then scroll it into view
+// before pressing it.
+//
+// Two failures hide in one line, and this drive has now met both. The control APPEARS on a
+// state change, and a fixed 300ms is a guess about how long the browser takes to paint it.
+// And the confirm pair can sit BELOW THE FOLD of the detail panel -- the daemon-forget suite
+// measures exactly that ("whether the buttons are actually ON SCREEN when the confirm opens,
+// measured rather than eyeballed") -- and Playwright's click waits for VISIBILITY, so a
+// button that is present and scrolled out of the panel is a click that never lands.
+//
+// So: wait for it to be visible, scroll it into view, and press it.
+const cancelBox = page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' })
+const cancelDeadline = Date.now() + 15000
+let cancelVisible = false
+while (Date.now() < cancelDeadline) {
+  if (await cancelBox.count() > 0 && await cancelBox.first().isVisible().catch(() => false)) {
+    cancelVisible = true
+    break
+  }
+  await page.waitForTimeout(150)
+}
+if (!cancelVisible) throw new Error('the terminate control never offered a cancel that was on screen')
+await cancelBox.first().scrollIntoViewIfNeeded().catch(() => {})
+await cancelBox.first().click()
 await page.waitForTimeout(300)
 record.terminateCancelStatus = await page.locator('.ic-status').innerText()
 
