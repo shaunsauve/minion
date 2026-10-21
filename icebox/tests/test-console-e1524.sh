@@ -464,6 +464,30 @@ print(sorted({str(r.get('reads')) for r in rows}))")"
 if [[ "$READS_CELL" == "['n/a']" ]]; then ok render platformRows "the reads cell says n/a rather than a server-wide number"
 else bad render platformRows "the reads cell says n/a rather than a server-wide number" "cells read: $READS_CELL"; fi
 
+# AND THE TABLE REALLY IS THE SERVER'S OWN TABLE. The per-part table is a claim about the
+# world — these are the parts this server counted for — and the world's half is settled by
+# the server's OWN answer, compared with the rows the page drew. The comparison is of the
+# PARTS, not of the totals: the totals are a live counter and they move while the check is
+# running (the console's own polling is counted), so only the population is comparable.
+USAGE_ANSWER="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" 2>/dev/null || echo '')"
+SERVER_PARTS="$(printf '%s' "$USAGE_ANSWER" | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print(''); raise SystemExit
+print(' '.join(sorted((d.get('parts') or {}).keys())))" 2>/dev/null || echo '')"
+PAGE_PARTS="$(python3 -c "
+import json
+rows = json.load(open('$J')).get('partRows') or []
+print(' '.join(sorted(str(r.get('part', '')) for r in rows)))")"
+if [[ -n "$SERVER_PARTS" && "$SERVER_PARTS" == "$PAGE_PARTS" ]]; then
+  ok world server "the per-part table really is the server's own table" "$(printf '%s' "$SERVER_PARTS" | wc -w | tr -d ' ') part(s)"
+else
+  bad world server "the per-part table really is the server's own table" \
+    "the server names: ${SERVER_PARTS:-(none)} | the page shows: ${PAGE_PARTS:-(none)}"
+fi
+
 # Every LOADED part is in the table, including the ones at zero — a gate that looks for a
 # part at zero cannot read a table that omits them.
 LOADED="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" | python3 -c "import json,sys;print(len(json.load(sys.stdin)['parts']))")"
