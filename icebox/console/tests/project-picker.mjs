@@ -41,7 +41,10 @@
 // A FOURTH, for the digest gate on the save. `--mutate=save-drops-the-digest` takes the
 // `digest` key out of the body `configPatch` sends, so `flow/save-is-digest-gated` is the
 // assertion that can see a save the page no longer gates. Applied to the compiled `api.js`
-// this process serves, never to the working tree.
+// this process serves, never to the working tree. The write log records that body. The
+// backend, only on this mutation, copies the current digest into the body it hands the
+// real handler (`IAHP_PICKER_MISSING_DIGEST_LANDS`), so the write still lands and every
+// assertion that reads the board stays green. The product gate is not changed.
 //
 // THE FIXTURE KEEPS TWO FACTS THAT A HAND-WRITTEN STUB WOULD ROUND OFF. The scan root is
 // the path the operator TYPES (`/var/folders/...`, a symlink on macOS) while every project
@@ -313,9 +316,15 @@ const server = createServer((req, res) => {
       requestLog.push({ method: req.method, path, query })
       if (req.method === 'PATCH' && parsed !== null) writes.push(parsed)
       if (path === '/rescan') rescans += 1
+      // The recorded `writes` entry is the body the page sent. The env below is
+      // read only by picker-backend.py, and only the digest-drop pass sets it,
+      // so that pass's handler can land the write while this log still omits
+      // the key. A clean pass leaves the variable unset.
+      const backendEnv = { ...process.env }
+      if (MUTATE === 'save-drops-the-digest') backendEnv.IAHP_PICKER_MISSING_DIGEST_LANDS = '1'
       const out = execFileSync(process.env.PYTHON_UNDER_TEST || 'python3',
         [BACKEND, SHARED, SERVER_REPO, JSON.stringify({ method: req.method, path, query, body: parsed })],
-        { encoding: 'utf8' })
+        { encoding: 'utf8', env: backendEnv })
       const answer = JSON.parse(out)
       json(res, answer.body, answer.status)
     })

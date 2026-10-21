@@ -131,6 +131,20 @@ def main() -> int:
 
     req = _Request(method, path, spec.get("query") or {}, spec.get("body"),
                    spec.get("headers") or {}, ctx)
+    # Mutation harness, not the product gate. `save-drops-the-digest` serves a
+    # page whose save body has no `digest` key, and the driver's write log
+    # records that body before this process is spawned. The product route
+    # (`server_routes/config.py`) still refuses a body with no digest. Filling
+    # the current digest here, and only when this variable is set, lets that
+    # one pass land the write the page asked for so the board and the later
+    # scan-root refusal stay the shipped behaviour. The recorded request is a
+    # different object and still has no digest key. A clean pass never sets
+    # the variable, so the shipped gate is what that journey hits.
+    if (os.environ.get("IAHP_PICKER_MISSING_DIGEST_LANDS") == "1"
+            and method == "PATCH" and path == "/config"
+            and isinstance(req.json, dict)
+            and "digest" not in req.json and "set" in req.json):
+        req.json["digest"] = ctx.config.resolve().digest
     try:
         status, body = handler(req)
     except ApiError as e:
