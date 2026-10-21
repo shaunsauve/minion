@@ -104,6 +104,9 @@ await page.screenshot({ path: join(out, '90-schedule-list.png'), fullPage: true 
 
 record.detailAlready = await fire(alreadyTmux)
 record.detailNever = await fire(neverTmux)
+// The list frame above is taken before any fire, and the later frame is the other
+// project's cold start. This is the expired login's own result, while it is on screen.
+await page.screenshot({ path: join(out, '92-schedule-expired.png'), fullPage: true })
 
 await switchProject(project2Name)
 await save(coldTmux, 'cold-start-payload', agent, null)

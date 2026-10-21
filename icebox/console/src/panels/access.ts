@@ -1048,10 +1048,20 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
   const gone = d.registered === false
   const running = d.state === 'running' && d.pid !== null && d.pid !== undefined
 
+  // The sentence the server returned for THIS row, at the control. The status line
+  // also carries it; a long one was clipped there, so the control is where it is read.
+  const attachRefusal = (): void => {
+    const r = state.lastRefusal
+    if (r !== null && r.where === 'servers' && r.subject === key) {
+      box.appendChild(el('p', 'ic-inline-refusal', r.text))
+    }
+  }
+
   if (forgetOpen !== key) {
     box.dataset.forgetOpen = 'closed'
     box.appendChild(el('div', 'ic-pane-head', 'forget — the one verb that gives the port back'))
     box.appendChild(button('forget', () => { forgetOpen = key; state.changed() }))
+    attachRefusal()
     return box
   }
   box.dataset.forgetOpen = 'confirm'
@@ -1069,7 +1079,10 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
     parts.push(`The server will refuse this: ${String(d.path ?? 'the recipe')} is what registers ${String(d.id ?? 'this daemon')}, and forgetting a registered daemon would free port ${port ?? 'it'} while the row still claimed it. Delete the recipe and this row stays here, still holding ${port === null ? 'nothing' : `port ${port}`}, until you press this again.`)
   }
   if (running) {
-    parts.push(`It is running on pid ${String(d.pid)}, so this will be refused too — stop it first, or the process is left with no handle iahp can reach it by.`)
+    // The sentence `server_daemons.forget()` returns, not a paraphrase of it. The
+    // previous wording ended "iahp can reach it by", and that is a different sentence.
+    parts.push(`${key} is still running on pid ${String(d.pid)} — stop it before forgetting it, `
+      + 'or the process is left with no handle this server can reach it by')
   }
   for (const part of parts) box.appendChild(el('p', 'ic-confirm-consequence', part))
   box.appendChild(button('confirm forget', () => {
@@ -1081,6 +1094,7 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
     state.status = { text: 'cancelled — nothing was forgotten', kind: 'plain' }
     state.changed()
   }))
+  attachRefusal()
   // No scroll here: this block is not in the document yet, and the caller scrolls it once it
   // is. See the note at the call site, which is where the capture's problem was fixed.
   return box

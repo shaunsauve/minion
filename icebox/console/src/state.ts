@@ -977,8 +977,13 @@ async loadReap(quietly = false): Promise<void> {
         const sel = this.selection.get()
         if (sel?.kind === 'servers' && sel.id === key) this.selection.set(null)
       }
+      if (this.lastRefusal?.where === 'servers' && this.lastRefusal.subject === key) this.lastRefusal = null
     } else {
+      // Beside the control as well as on the status line. The line is one row at the
+      // edge of the screen, and the sentence the server just returned was clipped there
+      // while the control still showed an earlier, different refusal.
       this.note(answer)
+      this.lastRefusal = { where: 'servers', text: answer.detail, subject: key }
     }
     this.changed()
   }
