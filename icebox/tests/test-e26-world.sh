@@ -398,7 +398,13 @@ JSON
   printf '%s' "$HTTP_BODY" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if "still registered" in d.get("detail","") else 1)' \
     && ok "forget is refused while the recipe is registered" \
     || bad "forget is refused while the recipe is registered" "$HTTP_BODY"
-  if ps -o pid= -p "$pid" >/dev/null 2>&1; then ok "the registered-forget refusal left the process alive"; else bad "the registered-forget refusal left the process alive" "pid $pid is gone"; fi
+  if ps -o pid= -p "$pid" >/dev/null 2>&1; then
+    ok "the registered-forget refusal left the process alive"
+    observe "registered-forget left live pid $pid"
+    process_table "$pid"
+  else
+    bad "the registered-forget refusal left the process alive" "pid $pid is gone"
+  fi
 
   # Launch edit: the running argv stays, the next launch differs.
   "$PY" - "$alpha/daemon.json" <<'PY'
@@ -493,7 +499,13 @@ PY
   printf '%s' "$HTTP_BODY" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if "still running" in d.get("detail","") else 1)' \
     && ok "forget is refused while the process is running" \
     || bad "forget is refused while the process is running" "$HTTP_BODY"
-  if ps -o pid= -p "$pid" >/dev/null 2>&1; then ok "the running-forget refusal left the process alive"; else bad "the running-forget refusal left the process alive" "pid $pid is gone"; fi
+  if ps -o pid= -p "$pid" >/dev/null 2>&1; then
+    ok "the running-forget refusal left the process alive"
+    observe "running-forget left live pid $pid"
+    process_table "$pid"
+  else
+    bad "the running-forget refusal left the process alive" "pid $pid is gone"
+  fi
 
   split_http "$(http POST "$base/daemons/$qakey/stop")"
   sleep 0.4
