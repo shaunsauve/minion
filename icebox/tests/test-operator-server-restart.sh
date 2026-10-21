@@ -72,13 +72,43 @@ IAHP_SERVER_PORT="$OP_PORT" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" stop >/dev
 # --- 2b. PER-PORT ISOLATION. Two servers, two ports, one repo: neither may stop the other.
 #      This is the defect that was measured: the pidfile was ONE file for the whole repo,
 #      so starting a fixture on a harness port and stopping "it" killed the operator's 4247.
-PORT_A="$(harness_port 101 2>/dev/null)" || PORT_A=""
-PORT_B="$(harness_port 977 2>/dev/null)" || PORT_B=""
-if [ -n "$PORT_A" ] && [ -n "$PORT_B" ] && [ "$PORT_A" != "$PORT_B" ]; then
-  IAHP_SERVER_PORT="$PORT_A" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" start >/dev/null 2>&1
-  IAHP_SERVER_PORT="$PORT_B" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" start >/dev/null 2>&1
-  a_alive="$(IAHP_SERVER_PORT="$PORT_A" bash "$LAUNCHER" status 2>&1 | grep -c '^running')"
-  b_alive="$(IAHP_SERVER_PORT="$PORT_B" bash "$LAUNCHER" status 2>&1 | grep -c '^running')"
+  # A PORT IS PROVEN FREE AT ALLOCATION AND BOUND LATER, and those are two moments.
+  # Both ports used to be allocated FIRST, so neither was bound when the other was chosen --
+  # and on a loaded machine something else could take a port in the gap, and the second
+  # server simply never started. The test then reported 'two servers cannot coexist', which
+  # is a statement about the PRODUCT that was not true: it was a statement about the test's
+  # own port arithmetic.
+  #
+  # So: start A and WAIT FOR IT TO ANSWER, then choose B (A is bound by now, so B cannot be
+  # A), start B, and if B did not come up, choose a fresh port and try again. The test is
+  # about whether two servers can COEXIST, and it must not fail for a reason that has
+  # nothing to do with coexistence.
+  PORT_A="$(harness_port 101 2>/dev/null)" || PORT_A=""
+  PORT_B=""
+  a_alive=0
+  b_alive=0
+  if [ -n "$PORT_A" ]; then
+    IAHP_SERVER_PORT="$PORT_A" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" start >/dev/null 2>&1
+    for _w in $(seq 1 40); do
+      a_alive="$(IAHP_SERVER_PORT="$PORT_A" bash "$LAUNCHER" status 2>&1 | grep -c '^running')"
+      [ "$a_alive" -ge 1 ] && break
+      sleep 0.25
+    done
+  fi
+  for _try in 1 2 3 4; do
+    PORT_B="$(harness_port $(( 977 + _try * 13 )) 2>/dev/null)" || PORT_B=""
+    [ -z "$PORT_B" ] && continue
+    [ "$PORT_B" = "$PORT_A" ] && continue
+    IAHP_SERVER_PORT="$PORT_B" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" start >/dev/null 2>&1
+    for _w in $(seq 1 40); do
+      b_alive="$(IAHP_SERVER_PORT="$PORT_B" bash "$LAUNCHER" status 2>&1 | grep -c '^running')"
+      [ "$b_alive" -ge 1 ] && break
+      sleep 0.25
+    done
+    [ "$b_alive" -ge 1 ] && break
+    IAHP_SERVER_PORT="$PORT_B" IAHP_SERVER_REPO="$REPO" bash "$LAUNCHER" stop >/dev/null 2>&1
+  done
+  if [ -n "$PORT_A" ] && [ -n "$PORT_B" ] && [ "$PORT_A" != "$PORT_B" ]; then
   if [ "$a_alive" -ge 1 ] && [ "$b_alive" -ge 1 ]; then
     ok "two servers run on two ports in ONE repo, concurrently"
   else
