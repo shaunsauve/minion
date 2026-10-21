@@ -491,7 +491,9 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
 # --- the four passes --------------------------------------------------------------
 # `mutation:assertion` — the assertion the mutation is REQUIRED to turn red. More than one may
 # go red: one defect often has more than one symptom, and a ratchet demanding exactly one would
-# be demanding that a defect have exactly one symptom.
+# be demanding that a defect have exactly one symptom. `trusts-the-file-project` is the
+# exception. Its red is B's request acting on A's daemon, and any other red means this guard
+# still cannot see that act on its own.
 PASSES=(
   'clean:'
   'agent-forgets:verbs/an-agents-forget-is-refused-and-the-port-stays'
@@ -570,6 +572,23 @@ print(" ".join(a["id"] for a in d.get("results", []) if a.get("ok") is False))
   elif [[ "$rc" -eq 0 ]]; then
     bad "the $label mutation turns $want red" \
       "the driver stayed GREEN with the server broken — $want cannot see this defect"
+  elif [[ "$want" == "attribution/a-request-cannot-name-another-projects-daemon" ]]; then
+    why="$("$PY" -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    print("")
+    raise SystemExit
+hit = next((a for a in d.get("results", []) if a.get("id") == sys.argv[2] and a.get("ok") is False), {})
+print(hit.get("why") or "")
+' "$out/daemon-request.json" "$want" 2>/dev/null)"
+    if [[ "$broke" == "$want" && "$why" == *"acted on A's daemon"* ]]; then
+      ok "the $label mutation turns $want red — B acted on A's daemon, and nothing else went red"
+    else
+      bad "the $label mutation turns $want red" \
+        "only $want may go red, and only because B acted on A's daemon; broke [${broke:-nothing}]; why: ${why:-none} — $RUN_TALLY"
+    fi
   elif [[ " $broke " != *" $want "* ]]; then
     bad "the $label mutation turns $want red" \
       "it went red, but not on $want: it broke [${broke:-nothing}] — $RUN_TALLY"

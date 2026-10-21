@@ -634,25 +634,38 @@ try {
   at('the page has been read and the frames taken')
 
   // =========================================================================
-  // STEP 7 — ONE PASS, THREE ASKS: a stop from project A, a stop from project B naming A's
-  // daemon, and a file that is not a request at all. All three are decided by the same tick of
-  // the server's loop and all three are waited for together, which is both what an agent with
-  // three things to say does and what keeps the suite inside its budget — and the B request is
-  // what makes the attribution claim sharp, because it says `stop`, names the same id, and can
-  // only be about the daemon that is running if it is about A at all.
+  // B'S ASK IS SETTLED ALONE, WHILE A IS STILL RUNNING. The file is written into project B,
+  // carries A's path, and names A's daemon. The server derives the daemon from where it FOUND
+  // the file, so the ask is refused and A's pid is the same one afterwards. It is not in the
+  // same pass as A's own stop: a mutant that believes the file about its project would then
+  // share A's key, lose the one-act-per-pass slot to A's stop, and be refused as a second
+  // act — a red that does not show B acting. Alone, that mutant's restart is the act, and
+  // A's later stop still ends whichever process is left.
+  // =========================================================================
+  const rowBeforeForeign = await rowOf(idA)
+  const pidBeforeForeign = rowBeforeForeign?.pid ?? null
+  const dirB = requestDir(projectB)
+  const foreign = join(dirB, `20200101T000000Z-restart-${idA}-ffff.json`)
+  mkdirSync(dirB, { recursive: true })
+  writeFileSync(foreign, JSON.stringify({
+    version: 1, kind: 'iahp.daemon-request', verb: 'restart', id: idA,
+    project: projectA, requested_at: '2020-01-01T00:00:00Z', requested_by: 'a-project-in-the-wrong-place',
+  }, null, 1) + '\n')
+  await awaitReceipts([foreign])
+  const rowJustAfterB = await rowOf(idA)
+  const pidAfterB = rowJustAfterB?.pid ?? null
+  const bActedOnA = settledState(foreign) === 'done'
+    && pidAfterB != null && String(pidAfterB) !== String(pidBeforeForeign)
+
+  // =========================================================================
+  // STEP 7 — A's stop, and a file that is not a request at all, in one pass. B's ask has
+  // already been answered above.
   // =========================================================================
   const filesBeforeStop = new Set(requestFiles(projectA))
   agentAsk(projectA, idA, 'stop', 'the build is wedged')
   const stopReq = requestFiles(projectA).find((p) => !filesBeforeStop.has(p)) ?? null
-  const dirB = requestDir(projectB)
-  const foreign = join(dirB, `20200101T000000Z-stop-${idA}-ffff.json`)
-  mkdirSync(dirB, { recursive: true })
-  writeFileSync(foreign, JSON.stringify({
-    version: 1, kind: 'iahp.daemon-request', verb: 'stop', id: idA,
-    project: projectA, requested_at: '2020-01-01T00:00:00Z', requested_by: 'a-project-in-the-wrong-place',
-  }, null, 1) + '\n')
   // THE MALFORMED FILE IS WRITTEN HERE, BEFORE THE WAIT, so it is decided by the same tick as
-  // the two stops. It is named 2020 so it sorts FIRST, which means the server reads it before it
+  // the stop. It is named 2020 so it sorts FIRST, which means the server reads it before it
   // acts on anything — which is the order a driver that wanted to check "a bad file does not
   // stop the good ones being answered" would want, and costs nothing to arrange.
   mkdirSync(requestDir(projectA), { recursive: true })
@@ -695,12 +708,15 @@ try {
     'a request written in project B, carrying project A\'s path, did not touch A\'s daemon',
     'the receipt in B\'s request file read cold, plus A\'s row and its record on disk',
     settledState(foreign) === 'refused' && settledReason(foreign).includes('no daemon with the id')
+      && String(pidAfterB) === String(pidBeforeForeign)
       && rowAfterForeign?.state === 'stopped' && coldAfterForeign?.pid === null
       && rowAfterForeign?.port === firstPort,
-    `B's request reads "${settledState(foreign)}: ${settledReason(foreign).slice(0, 120)}…"; A's daemon is still "${rowAfterForeign?.state}" on port ${rowAfterForeign?.port} with no pid`,
-    `B's request reads ${settledState(foreign) ?? 'ABSENT'}`
-    + (settledReason(foreign) ? `: ${settledReason(foreign).slice(0, 120)}` : '')
-    + `, and A's row reads "${rowAfterForeign?.state}" with pid ${String(rowAfterForeign?.pid)} — an agent's reach must be its own project, structurally`)
+    `B's request reads "${settledState(foreign)}: ${settledReason(foreign).slice(0, 120)}…"; A's pid stayed ${pidBeforeForeign} across that ask, and A's daemon is still "${rowAfterForeign?.state}" on port ${rowAfterForeign?.port} with no pid`,
+    bActedOnA
+      ? `B's request acted on A's daemon: receipt ${settledState(foreign)} (${settledReason(foreign).slice(0, 140)}), pid ${pidBeforeForeign} → ${pidAfterB}`
+      : `B's request reads ${settledState(foreign) ?? 'ABSENT'}`
+        + (settledReason(foreign) ? `: ${settledReason(foreign).slice(0, 120)}` : '')
+        + `, and A's row reads "${rowAfterForeign?.state}" with pid ${String(rowAfterForeign?.pid)} — an agent's reach must be its own project, structurally`)
 
   // =========================================================================
   // STEP 9 — THE MALFORMED REQUEST LEFT NOTHING BEHIND. There is no receipt to read here by
