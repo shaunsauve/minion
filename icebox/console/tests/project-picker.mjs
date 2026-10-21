@@ -98,7 +98,12 @@ const ok = (kind, id, claim, detail = '') => {
 const bad = (kind, id, claim, why) => {
   fail++
   results.push({ id, kind, ok: false, why })
-  console.log(`  FAIL  ${id}  ${claim} — ${why}`)
+  // FAIL IS THE SHIPPED PATH'S MISS. A mutation pass is required to miss the assertion
+  // it names, and the wrapper reads that miss from the JSON, not from this word. Printing
+  // FAIL for that expected miss made the click log read as though the shipped save had
+  // registered the wrong projects.
+  const mark = MUTATE === '' ? 'FAIL' : 'red '
+  console.log(`  ${mark}  ${id}  ${claim} — ${why}`)
 }
 
 // --- the rung, and the refusal that is not a failure -------------------------
