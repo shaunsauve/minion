@@ -60,8 +60,8 @@ const ALLOWED_MUTATIONS = ['no-collision', 'loop-loud', 'no-schedule-poll', 'apo
 
 let pass = 0
 let fail = 0
-const ok = (name, detail = '') => { pass++; console.log(`  ok    ${name}${detail ? '  — ' + detail : ''}`) }
-const bad = (name, why) => { fail++; console.log(`  FAIL  ${name} — ${why}`) }
+const ok = (kind, name, detail = '') => { pass++; console.log(`  ok    ${name}${detail ? '  — ' + detail : ''}`) }
+const bad = (kind, name, why) => { fail++; console.log(`  FAIL  ${name} — ${why}`) }
 
 // --- the rung, and the refusal that is not a failure -------------------------
 let chromium
@@ -498,18 +498,18 @@ const READ_ROWS = () => [...document.querySelectorAll('.ic-card')].map((cardEl) 
 })
 const rows = await page.evaluate(READ_ROWS)
 
-if (noise.length > 0) { bad('the board rendered without error', noise.join('; ')); noise.length = 0 }
-else ok('the board rendered without error')
+if (noise.length > 0) { bad('render', 'the board rendered without error', noise.join('; ')); noise.length = 0 }
+else ok('render', 'the board rendered without error')
 
 // A1 — EACH COLLIDING ROW NAMES THE SHARED ID AND THE SIBLING, AND THE PAIR NAMES EACH OTHER.
 const dup = rows.filter((r) => r.id === DUP_A || r.id === DUP_B)
 const other = (id) => (id === DUP_A ? DUP_B : DUP_A)
 const unnamed = dup.filter((r) => r.note === null || !r.note.text.includes('T001') || !r.note.text.includes(other(r.id)))
 if (dup.length === 2 && unnamed.length === 0) {
-  ok('each colliding row names the written id and the sibling that shares it',
+  ok('world', 'each colliding row names the written id and the sibling that shares it',
     dup.map((r) => `${r.id} → "${r.note.text}"`).join('  ·  '))
 } else {
-  bad('each colliding row names the written id and the sibling that shares it',
+  bad('world', 'each colliding row names the written id and the sibling that shares it',
     unnamed.length === 0
       ? `only ${dup.length} of the two colliding cards are on screen`
       : unnamed.map((r) => `${r.id} shows ${r.note === null ? 'no notice at all' : JSON.stringify(r.note.text)}`).join('; '))
@@ -523,10 +523,10 @@ const QUIET_IDS = ['T-UNIQUE', 'TODO.md:140']
 const quiet = rows.filter((r) => QUIET_IDS.includes(r.id))
 const wronglyMarked = quiet.filter((r) => r.note !== null)
 if (quiet.length === 2 && wronglyMarked.length === 0) {
-  ok('a unique id and a line that wrote none both carry no notice',
+  ok('render', 'a unique id and a line that wrote none both carry no notice',
     `the branch is on emptiness, and both read "${quiet.map((r) => r.id).join('" and "')}"`)
 } else {
-  bad('a unique id and a line that wrote none both carry no notice',
+  bad('render', 'a unique id and a line that wrote none both carry no notice',
     quiet.length === 2 ? wronglyMarked.map((r) => `${r.id} shows "${r.note.text}"`).join('; ') : `only ${quiet.length} of the two quiet cards are on screen`)
 }
 
@@ -538,10 +538,10 @@ const unpainted = paint.filter((n) => n.box.width <= 0 || n.box.height <= 0 || n
 const offCard = paint.filter((n) => n.box.right > (rows.find((r) => r.note === n)?.contentRight ?? 0))
 const shared = paint.filter((n) => rows.find((r) => r.note === n)?.noteSharesALineWithTheTitle)
 if (paint.length === 2 && unpainted.length === 0 && shared.length === 0 && offCard.length === 0) {
-  ok('the notice is painted, on a line of its own, inside its card',
+  ok('render', 'the notice is painted, on a line of its own, inside its card',
     `${Math.round(paint[0].box.width)}×${Math.round(paint[0].box.height)}px on ${paint[0].display}, colour ${paint[0].color}`)
 } else {
-  bad('the notice is painted, on a line of its own, inside its card',
+  bad('render', 'the notice is painted, on a line of its own, inside its card',
     [
       unpainted.length ? `${unpainted.length} notice(s) have no box` : '',
       shared.length ? `${shared.length} notice(s) share a line with the title` : '',
@@ -564,10 +564,10 @@ const detailOf = async (id) => {
 const dupDetail = await detailOf(DUP_A)
 const quietDetail = await detailOf('T-UNIQUE')
 if (dupDetail.includes('T001') && dupDetail.includes(DUP_B) && !quietDetail.includes('not unique')) {
-  ok('the detail pane names the collision, and an ordinary card names none',
+  ok('render', 'the detail pane names the collision, and an ordinary card names none',
     `selecting ${DUP_A} names its sibling; T-UNIQUE carries none`)
 } else {
-  bad('the detail pane names the collision, and an ordinary card names none',
+  bad('render', 'the detail pane names the collision, and an ordinary card names none',
     `the colliding card's detail ${dupDetail.includes(DUP_B) ? 'names the sibling' : 'does NOT name the sibling'}; the unique card's detail ${quietDetail.includes('not unique') ? 'carries a notice it should not' : 'carries none'}`)
 }
 
@@ -594,8 +594,8 @@ const appeared = await page.waitForFunction(
   null, { timeout: 15_000 },
 ).then(() => true, () => false)
 const said = await status()
-if (appeared) ok('the reap answer reaches the status line', JSON.stringify(said))
-else bad('the reap answer reaches the status line', `the line still reads ${JSON.stringify(await status())} 15s after the press`)
+if (appeared) ok('render', 'the reap answer reaches the status line', JSON.stringify(said))
+else bad('render', 'the reap answer reaches the status line', `the line still reads ${JSON.stringify(await status())} 15s after the press`)
 
 // A2 — AND IT IS STILL THERE AFTER THE WHOLE PER-PROJECT LOOP HAS LANDED. The loop is
 // asserted to have HAPPENED first: a guard that watched a sentence survive nothing would
@@ -607,10 +607,10 @@ const loopRan = await reapAnsweredAt(PROJECTS.length)
 await page.waitForTimeout(REAP_MS + 800)
 const afterLoop = await status()
 if (loopRan && afterLoop === said && said !== '') {
-  ok('the sentence survives every reap preview the page sent on its own account',
+  ok('render', 'the sentence survives every reap preview the page sent on its own account',
     `${counts.reapDone} previews answered, the last ${Math.round(REAP_MS / 1000) + 1}s ago, and the line still reads the same sentence`)
 } else {
-  bad('the sentence survives every reap preview the page sent on its own account',
+  bad('render', 'the sentence survives every reap preview the page sent on its own account',
     !loopRan
       ? `only ${counts.reapDone} of ${PROJECTS.length} reap previews came back inside 20s (${counts.reap} sent), so there was no loop to survive`
       : `the line read ${JSON.stringify(said)} and now reads ${JSON.stringify(afterLoop)} after ${counts.reapDone} previews`)
@@ -663,10 +663,10 @@ if (establishResponse !== null && establishResponse.status() === 200
     && connector !== undefined && connector.label === 'schedule-login'
     && connector.platform === 'facebook' && connector.state === 'ready'
     && typeof connector.id === 'string' && connector.id.length > 0) {
-  ok('the server registered the login the operator just made, and the page shows that row',
+  ok('world', 'the server registered the login the operator just made, and the page shows that row',
     `${connector.platform}/${connector.label} is ${connector.state}, id ${connector.id}`)
 } else {
-  bad('the server registered the login the operator just made, and the page shows that row',
+  bad('world', 'the server registered the login the operator just made, and the page shows that row',
     `establish answered ${establishResponse === null ? 'nothing' : establishResponse.status()}, `
     + `the registry holds ${JSON.stringify(registryRows).slice(0, 160)}`)
 }
@@ -675,9 +675,9 @@ if (establishResponse !== null && establishResponse.status() === 200
 const shownConnector = await page.locator('.ic-row.ic-connector').first()
   .getAttribute('data-connector', { timeout: 3000 }).catch(() => null)
 if (connector !== undefined && shownConnector === connector.id) {
-  ok('the page shows the row the server named, by the id the server minted', shownConnector)
+  ok('render', 'the page shows the row the server named, by the id the server minted', shownConnector)
 } else {
-  bad('the page shows the row the server named, by the id the server minted',
+  bad('render', 'the page shows the row the server named, by the id the server minted',
     `page shows ${JSON.stringify(shownConnector)}, server named ${JSON.stringify(connector?.id)}`)
 }
 
@@ -707,10 +707,10 @@ const scheduleId = storedRows.length === 1 ? storedRows[0].id : undefined
 if (createResponse !== null && createResponse.status() === 200
     && storedRows.length === 1 && storedRows[0].tmux === SCHEDULE_TMUX
     && storedRows[0].login_id === connector?.id && storedRows[0].last_result === 'never') {
-  ok('the server wrote the schedule into the project, and the page shows it',
+  ok('world', 'the server wrote the schedule into the project, and the page shows it',
     `id ${storedRows[0].id}, tmux ${storedRows[0].tmux}, naming login ${storedRows[0].login_id}`)
 } else {
-  bad('the server wrote the schedule into the project, and the page shows it',
+  bad('world', 'the server wrote the schedule into the project, and the page shows it',
     `create answered ${createResponse === null ? 'nothing' : createResponse.status()}, `
     + `the project holds ${JSON.stringify(storedRows).slice(0, 200)}`)
 }
@@ -754,7 +754,7 @@ while (learned === null && Date.now() < pollDeadline) {
     const fire = await outOfPage(`/schedule/${encodeURIComponent(PROJECTS[0].path)}`
       + `/${encodeURIComponent(scheduleId ?? '')}/fire`, { method: 'POST' })
     if (fire.status !== 200) {
-      bad('the fixture could not fire the schedule through the server\'s own route',
+      bad('harness', 'the fixture could not fire the schedule through the server\'s own route',
         `the fire answered ${fire.status} ${JSON.stringify(fire.body).slice(0, 160)}`)
     }
   }
@@ -762,10 +762,10 @@ while (learned === null && Date.now() < pollDeadline) {
   await page.waitForTimeout(250)
 }
 if (firstReading === 'never' && learned !== null && counts.schedule > readsAfterFirst) {
-  ok('the Schedule row learns a fire with no reload and no interaction',
+  ok('world', 'the Schedule row learns a fire with no reload and no interaction',
     `read "${firstReading}" on arrival, then "${FIRED_WORD}" after ${Math.round((learned - (pollDeadline - 25_000)) / 100) / 10}s, on read ${counts.schedule} of the list (the page asked again ${counts.schedule - readsAfterFirst} time(s) unasked)`)
 } else {
-  bad('the Schedule row learns a fire with no reload and no interaction',
+  bad('world', 'the Schedule row learns a fire with no reload and no interaction',
     firstReading !== 'never'
       ? `the row read ${JSON.stringify(firstReading)} on arrival, so the guard cannot see a change`
       : learned === null
@@ -838,10 +838,10 @@ await page.waitForTimeout(APOC_MS + 800)
 const readEnough = counts.apocList >= APOC_LIST_READS
   && counts.apocFile >= APOC_WALK_FILE_READS + APOC_CLICK_READS
 if (rowAppeared && walkRan && readEnough) {
-  ok('the apocrypha walk listed every project and read every file, and the operator read one',
+  ok('world', 'the apocrypha walk listed every project and read every file, and the operator read one',
     `${counts.apocList} list read(s) for ${APOC_LIST_READS} projects, ${counts.apocFile} file read(s) for ${APOC_WALK_FILE_READS} listed files plus the click's`)
 } else {
-  bad('the apocrypha walk listed every project and read every file, and the operator read one',
+  bad('world', 'the apocrypha walk listed every project and read every file, and the operator read one',
     !rowAppeared
       ? 'the row the server refuses never appeared, so there was no operator gesture to judge'
       : `only ${counts.apocList}/${APOC_LIST_READS} list reads and ${counts.apocFile}/${APOC_WALK_FILE_READS + APOC_CLICK_READS} file reads came back inside 30s, so there was no walk to survive`)
@@ -854,10 +854,10 @@ if (rowAppeared && walkRan && readEnough) {
 // detail, and this panel has no status line of its own.
 const apoc = await readApoc()
 if (readEnough && apoc.groupRefusal === APOC.beta.listRefusal) {
-  ok('a group refusal survives the next projects\u2019 reads and is on the panel',
+  ok('render', 'a group refusal survives the next projects\u2019 reads and is on the panel',
     `"${apoc.groupRefusal}" — still there after ${counts.apocList} list reads and ${counts.apocFile} file reads`)
 } else {
-  bad('a group refusal survives the next projects\u2019 reads and is on the panel',
+  bad('render', 'a group refusal survives the next projects\u2019 reads and is on the panel',
     !readEnough
       ? 'the walk did not finish, so there is nothing to have survived'
       : `the panel reads ${JSON.stringify(apoc.groupRefusal)} where the server's refusal ${JSON.stringify(APOC.beta.listRefusal)} should be`)
@@ -873,10 +873,10 @@ const alpha = apoc.groups.find((g) => g.head === 'alpha')
 const alphaRows = Object.fromEntries((alpha?.rows ?? []).map((r) => [r.file, r.rest]))
 const AFTER = ['three.md', 'four.md']
 if (readEnough && alphaRows['two.md'] === APOC.alpha.refuse['two.md'] && AFTER.every((f) => alphaRows[f] === f)) {
-  ok('a refused file says so on its own row, and the files after it in the same project still read',
+  ok('world', 'a refused file says so on its own row, and the files after it in the same project still read',
     `two.md carries "${alphaRows['two.md']}", and ${AFTER.map((f) => `${f} carries "${alphaRows[f]}"`).join(', ')} — read after it`)
 } else {
-  bad('a refused file says so on its own row, and the files after it in the same project still read',
+  bad('world', 'a refused file says so on its own row, and the files after it in the same project still read',
     alpha === undefined
       ? `no alpha group on the panel; heads are ${JSON.stringify(apoc.groups.map((g) => g.head))}`
       : `two.md reads ${JSON.stringify(alphaRows['two.md'] ?? '(no row)')}, and ${AFTER.map((f) => `${f} reads ${JSON.stringify(alphaRows[f] ?? '(no row)')}`).join(', ')}`)
@@ -890,17 +890,17 @@ if (readEnough && alphaRows['two.md'] === APOC.alpha.refuse['two.md'] && AFTER.e
 // the shared line would still fail here.
 const afterWalk = await status()
 if (readEnough && afterWalk === APOC.alpha.refuse['two.md']) {
-  ok('the refusal the operator\u2019s click raised survives every read the walk sent after it',
+  ok('render', 'the refusal the operator\u2019s click raised survives every read the walk sent after it',
     `the line still reads "${afterWalk}" with ${counts.apocList} list reads and ${counts.apocFile} file reads behind it`)
 } else {
-  bad('the refusal the operator\u2019s click raised survives every read the walk sent after it',
+  bad('render', 'the refusal the operator\u2019s click raised survives every read the walk sent after it',
     readEnough
       ? `the line reads ${JSON.stringify(afterWalk)} where the click's refusal ${JSON.stringify(APOC.alpha.refuse['two.md'])} should be`
       : 'the walk did not finish, so there is nothing to have survived')
 }
 
-if (noise.length > 0) { bad('the whole run rendered without a page error', noise.join('; ')); noise.length = 0 }
-else ok('the whole run rendered without a page error')
+if (noise.length > 0) { bad('render', 'the whole run rendered without a page error', noise.join('; ')); noise.length = 0 }
+else ok('render', 'the whole run rendered without a page error')
 
 await page.waitForTimeout(200)
 await ctx.close()

@@ -71,8 +71,8 @@ const WIDTHS = [380, 560, 700, 799, 800, 860, 920, 980, 1040, 1120, 1280, 1440]
 
 let pass = 0
 let fail = 0
-const ok = (name, detail = '') => { pass++; console.log(`  ok    ${name}${detail ? '  — ' + detail : ''}`) }
-const bad = (name, why) => { fail++; console.log(`  FAIL  ${name} — ${why}`) }
+const ok = (kind, name, detail = '') => { pass++; console.log(`  ok    ${name}${detail ? '  — ' + detail : ''}`) }
+const bad = (kind, name, why) => { fail++; console.log(`  FAIL  ${name} — ${why}`) }
 
 // --- the rung, and the refusal that is not a failure -------------------------
 let chromium
@@ -388,7 +388,7 @@ for (const width of WIDTHS) {
   const tallest = Math.max(...cards.map((c) => c.cardH))
   SWEEP.push({ width, arrangement, fleetMinRest, tallest, worst: worst.id })
 
-  if (noise.length > 0) { bad(`@${width} the page rendered without error`, noise.join('; ')); noise.length = 0 }
+  if (noise.length > 0) { bad('render', `@${width} the page rendered without error`, noise.join('; ')); noise.length = 0 }
 
   // A1 — NO CHILD'S COLUMN IS NARROWER THAN THE TEXT IN IT, ON ANY CARD IN THE FLEET.
   // This is the brief's own sentence as a measurable condition: a child that gets a real
@@ -406,10 +406,10 @@ for (const width of WIDTHS) {
   const squeezed = cards.flatMap((c) =>
     c.children.filter((k) => k.w < k.minContent - 1).map((k) => ({ c, k })))
   if (squeezed.length === 0) {
-    ok(`@${width} every child's column fits its own text, on all ${cards.length} cards`,
+    ok('render', `@${width} every child's column fits its own text, on all ${cards.length} cards`,
       `tightest is ${Math.round(Math.min(...cards.flatMap((c) => c.children.map((k) => k.w - k.minContent))))}px of slack, ${arrangement} arrangement`)
   } else {
-    bad(`@${width} every child's column fits its own text`,
+    bad('render', `@${width} every child's column fits its own text`,
       squeezed.map(({ c, k }) => `${c.id} ${k.cls} ${Math.round(k.w)}px column for ${Math.round(k.minContent)}px of text (${c.tracks} tracks for ${c.childCount} children)`).join('; '))
   }
 
@@ -417,9 +417,9 @@ for (const width of WIDTHS) {
   // words: not a target, a floor below which the column has stopped being a column. The
   // fleet minimum is the number, which is why this is not a per-card figure.
   const floor = 6 * worst.fontSize
-  if (worst.rest.w >= floor) ok(`@${width} the narrowest title column is usable`,
+  if (worst.rest.w >= floor) ok('render', `@${width} the narrowest title column is usable`,
     `${Math.round(fleetMinRest)}px ≥ ${Math.round(floor)}px (worst card ${worst.id})`)
-  else bad(`@${width} the narrowest title column is usable`,
+  else bad('render', `@${width} the narrowest title column is usable`,
     `${Math.round(fleetMinRest)}px wide on ${worst.id}, below the ${Math.round(floor)}px floor — the row has stopped being a row`)
 
   // A3 — THE ID'S COLUMN GIVES IT WHAT IT NEEDS AND NO MORE, ON EVERY CARD. This is the
@@ -440,9 +440,9 @@ for (const width of WIDTHS) {
     const alone = c.children.every((k) => k === c.id_ || Math.abs(k.top - c.id_.top) > 1)
     return !alone && c.id_.w > c.id_.minContent + 1
   })
-  if (fatIds.length === 0) ok(`@${width} every id's column is only as wide as the id`,
+  if (fatIds.length === 0) ok('render', `@${width} every id's column is only as wide as the id`,
     `widest is ${Math.round(Math.max(...cards.map((c) => c.id_.w - c.id_.minContent)))}px of slack`)
-  else bad(`@${width} every id's column is only as wide as the id`,
+  else bad('render', `@${width} every id's column is only as wide as the id`,
     fatIds.map((c) => `${c.id} ${Math.round(c.id_.w)}px column for ${Math.round(c.id_.minContent)}px of id on a shared line`).join('; '))
 
   // A4 — NO CARD IS TALLER THAN ITS TITLE WOULD BE AT THE FLOOR COLUMN, ON EVERY CARD.
@@ -470,10 +470,10 @@ for (const width of WIDTHS) {
   }
   const tall = cards.filter((c) => c.cardH > ceilingOf(c))
   if (tall.length === 0) {
-    ok(`@${width} no card is taller than its title at the floor`,
+    ok('render', `@${width} no card is taller than its title at the floor`,
       `tallest ${Math.round(tallest)}px over a ${Math.round(Math.min(...cards.map(ceilingOf)))}px–${Math.round(Math.max(...cards.map(ceilingOf)))}px ceiling, line box ${Math.round(worst.lineH)}px`)
   } else {
-    bad(`@${width} no card is taller than its title at the floor`,
+    bad('render', `@${width} no card is taller than its title at the floor`,
       tall.map((c) => `${c.id} ${Math.round(c.cardH)}px tall over a ${Math.round(ceilingOf(c))}px ceiling (title column ${Math.round(c.rest.w)}px)`).join('; '))
   }
 
@@ -482,9 +482,9 @@ for (const width of WIDTHS) {
   // 245px column for 329px of `nowrap` text: every box ended inside the card while the
   // id painted 84px past its edge. Measuring boxes alone would have called that green.
   const spilled = cards.filter((c) => c.widestRight > c.contentRight + 1)
-  if (spilled.length === 0) ok(`@${width} nothing overflows any card`,
+  if (spilled.length === 0) ok('render', `@${width} nothing overflows any card`,
     `rightmost is inside every card, worst by ${Math.round(Math.max(...cards.map((c) => c.contentRight - c.widestRight)))}px`)
-  else bad(`@${width} nothing overflows any card`,
+  else bad('render', `@${width} nothing overflows any card`,
     spilled.map((c) => `${c.id} ${c.spill.cls} ends ${Math.round(c.widestRight - c.contentRight)}px past the content edge (${Math.round(c.spill.w)}px box, ${Math.round(c.spill.sw)}px of text)`).join('; '))
 }
 

@@ -86,8 +86,8 @@ mkdirSync(out, { recursive: true })
 const results = []
 let pass = 0
 let fail = 0
-const record = (id, ok, why, extra = {}) => {
-  results.push({ id, ok: !!ok, why, ...extra })
+const record = (kind, id, ok, why, extra = {}) => {
+  results.push({ id, kind, ok: !!ok, why, ...extra })
   if (ok) { pass += 1; console.log(`  ok    ${id} — ${why}`) } else { fail += 1; console.log(`  FAIL  ${id} — ${why}`) }
 }
 
@@ -197,7 +197,7 @@ try {
   await dirField().fill(dirname(projectDir))
   await page.getByRole('button', { name: 'find projects in it' }).click()
   const picked = await until(async () => (await pickRows().count()) > 0, 25000)
-  record('J2/picker-lists-the-candidates', picked,
+  record('render', 'J2/picker-lists-the-candidates', picked,
     picked ? 'the directory was scanned and the picker listed what is in it'
       : 'the picker never listed a candidate for the directory the operator named')
   await shot('picker')
@@ -216,7 +216,7 @@ try {
     const addTicked = page.getByRole('button', { name: /add the ticked/ })
     if (await addTicked.count()) await addTicked.first().click()
     const staged = (await managedBox().inputValue().catch(() => '')).split('\n').filter(Boolean)
-    record('J2/the-tick-stages-as-a-managed-path', staged.length > 0,
+    record('render', 'J2/the-tick-stages-as-a-managed-path', staged.length > 0,
       staged.length > 0 ? `the ticked candidate is staged in the managed list (${staged.length} path(s))`
         : 'the ticked candidate never reached the managed list')
     await page.locator('[data-form="setup-save"] button', { hasText: 'save and rescan' }).first().click()
@@ -225,7 +225,7 @@ try {
       const ps = Array.isArray(r.body) ? r.body : (r.body?.projects ?? [])
       return ps.some((p) => String(p.key ?? '').includes('operator-journey'))
     }, 30000)
-    record('J2/the-ticked-project-is-registered', saved,
+    record('world', 'J2/the-ticked-project-is-registered', saved,
       saved ? "the server's own project list carries the project the operator ticked"
         : 'the server does not list the project the operator ticked')
     await shot('registered')
@@ -237,14 +237,14 @@ try {
   // ---------------------------------------------------------------------------
   await openServers()
   const rowThere = await until(async () => (await daemonRow(daemonId).count()) > 0, 20000)
-  record('J6/the-registered-project-has-a-daemon-row', rowThere,
+  record('render', 'J6/the-registered-project-has-a-daemon-row', rowThere,
     rowThere ? 'the daemon of the project the operator just registered is on the Servers screen'
       : 'the project the operator registered has no row on the Servers screen')
 
   const listed = await outOfPage('/daemons')
   const daemons = listed.body?.daemons ?? []
   const mine = daemons.find((d) => String(d.id ?? '').includes(daemonId))
-  record('J6/the-server-lists-it-too', !!mine,
+  record('world', 'J6/the-server-lists-it-too', !!mine,
     mine ? `the server's own daemon list carries it (port ${mine.port ?? '?'})`
       : "the server's own daemon list does not carry it")
 
@@ -262,10 +262,10 @@ try {
     return row && row.pid && pidAlive(row.pid)
   }, 25000)
   let startedRow = (await outOfPage('/daemons')).body?.daemons?.find((x) => String(x.id ?? '').includes(daemonId))
-  record('J6/start-brings-the-process-up', started,
+  record('world', 'J6/start-brings-the-process-up', started,
     started ? `the daemon's own process is alive (pid ${startedRow?.pid})`
       : 'the daemon has no live process after a start')
-  record('J6/the-port-is-bound', started && portBound(startedRow?.port),
+  record('world', 'J6/the-port-is-bound', started && portBound(startedRow?.port),
     started && portBound(startedRow?.port) ? 'the port the server allocated is bound by that process'
       : 'the port the server allocated is not bound')
   await shot('started')
@@ -287,10 +287,10 @@ try {
     return row && row.pid && row.pid !== pidBefore && pidAlive(row.pid)
   }, 30000)
   const afterRestart = (await outOfPage('/daemons')).body?.daemons?.find((x) => String(x.id ?? '').includes(daemonId))
-  record('J6/restart-brings-a-different-process', restarted,
+  record('world', 'J6/restart-brings-a-different-process', restarted,
     restarted ? `the process changed (pid ${pidBefore} -> ${afterRestart?.pid})`
       : `the process did not change across a restart (pid ${pidBefore})`)
-  record('J6/restart-keeps-the-port', restarted && afterRestart?.port === portBefore,
+  record('world', 'J6/restart-keeps-the-port', restarted && afterRestart?.port === portBefore,
     restarted && afterRestart?.port === portBefore ? 'the port the daemon holds survived the restart'
       : `the port changed across a restart (${portBefore} -> ${afterRestart?.port})`)
 
@@ -311,7 +311,7 @@ try {
   }, 30000)
   let receipt = null
   try { receipt = JSON.parse(readFileSync(reqPath, 'utf8')).settled ?? null } catch { receipt = null }
-  record('J8/the-server-settles-the-request', settled,
+  record('world', 'J8/the-server-settles-the-request', settled,
     settled ? `the server wrote a receipt into the agent's own file (${receipt?.status ?? 'settled'})`
       : 'the server never settled the request the agent wrote')
   const agentRestarted = await until(async () => {
@@ -319,10 +319,10 @@ try {
     const row = d.find((x) => String(x.id ?? '').includes(daemonId))
     return row && row.pid && row.pid !== afterRestart?.pid && pidAlive(row.pid)
   }, 30000)
-  record('J8/the-agents-request-actually-happened', agentRestarted,
+  record('world', 'J8/the-agents-request-actually-happened', agentRestarted,
     agentRestarted ? "the daemon the agent asked about really did change process"
       : "the agent's request was settled but the daemon did not change")
-  record('J8/the-operator-sees-the-request', (await page.locator('[data-form="daemon-requests"]').count()) > 0,
+  record('render', 'J8/the-operator-sees-the-request', (await page.locator('[data-form="daemon-requests"]').count()) > 0,
     (await page.locator('[data-form="daemon-requests"]').count()) > 0
       ? 'the Servers screen carries a block for the requests the agent made'
       : 'the Servers screen shows no block for the agent requests')
@@ -354,7 +354,7 @@ try {
   // THE ASSERTION, CORRECT THIS TIME. The daemon being GONE is the FAILURE -- an agent
   // asked to forget, and the daemon it named was forgotten. The daemon being THERE, with
   // the refusal written into the agent's own file, is the PASS.
-  record('J8/an-agent-may-not-forget', stillThere && (refused || untouched),
+  record('world', 'J8/an-agent-may-not-forget', stillThere && (refused || untouched),
     stillThere
       ? (refused
           ? "the server refused the agent's forget, wrote the refusal into the agent's own file, and the daemon kept its row and its port"
@@ -374,7 +374,7 @@ try {
     const row = d.find((x) => String(x.id ?? '').includes(daemonId))
     return !row || !row.pid || !pidAlive(row.pid)
   }, 25000)
-  record('J6/stop-ends-the-process', stopped,
+  record('world', 'J6/stop-ends-the-process', stopped,
     stopped ? 'the daemon has no live process after a stop' : 'the process is still alive after a stop')
   await shot('stopped')
 
@@ -398,7 +398,7 @@ try {
     }
   }
   const refusedWhileListed = /recipe|delete|registered/i.test(refusal)
-  record('J6/forget-on-a-listed-row-is-refused', refusedWhileListed,
+  record('render', 'J6/forget-on-a-listed-row-is-refused', refusedWhileListed,
     refusedWhileListed ? 'the server refused a forget on a listed row and named the step that would make it work'
       : 'the server did not refuse a forget on a listed row')
 
@@ -410,7 +410,7 @@ try {
     const d = (await outOfPage('/daemons')).body?.daemons ?? []
     return d.some((x) => String(x.id ?? '').includes(daemonId))
   }, 10000)
-  record('J6/a-row-whose-recipe-is-gone-keeps-its-row', rowSurvives,
+  record('world', 'J6/a-row-whose-recipe-is-gone-keeps-its-row', rowSurvives,
     rowSurvives ? 'the row survives its recipe, holding the port until the operator frees it'
       : 'the row vanished with its recipe, and the port it held is now unreclaimable')
 
@@ -427,7 +427,7 @@ try {
     return !d.some((x) => String(x.id ?? '').includes(daemonId))
   }, 25000)
   const record_gone = !Object.values(serverState()).some((r) => JSON.stringify(r).includes(daemonId))
-  record('J6/forget-frees-the-port-and-the-record', forgotten && record_gone,
+  record('world', 'J6/forget-frees-the-port-and-the-record', forgotten && record_gone,
     forgotten && record_gone ? 'the row is gone and the server\'s own record no longer names the daemon'
       : `forget left the row (${forgotten ? 'gone from the list' : 'still listed'}) and the record (${record_gone ? 'gone' : 'present'})`)
   await shot('forgotten')
@@ -443,7 +443,7 @@ try {
   const remove = page.locator(`[aria-label*="${projectDir}"]`).first()
   const removed = await remove.count() > 0
   if (removed) await remove.click()
-  record('J4/the-entry-carries-its-own-remove', removed,
+  record('render', 'J4/the-entry-carries-its-own-remove', removed,
     removed ? 'the managed list carries a remove control that names the entry it removes'
       : 'the managed list carries no remove control naming the entry')
   await page.locator('[data-form="setup-save"] button', { hasText: 'save and rescan' }).first().click()
@@ -468,13 +468,13 @@ try {
   const r2 = await outOfPage('/projects')
   const ps2 = Array.isArray(r2.body) ? r2.body : (r2.body?.projects ?? [])
   const mine2 = ps2.find((p) => String(p.key ?? '').includes('operator-journey'))
-  record('J4/the-declaration-is-gone', undeclared,
+  record('world', 'J4/the-declaration-is-gone', undeclared,
     undeclared
       ? `the project is no longer DECLARED (origin: ${mine2?.origin ?? 'gone'}) — a rescan still discovers it, which is the union merge and what the page says`
       : `the project is still declared (origin: ${mine2?.origin ?? 'gone'}) after the operator removed it`)
   await shot('unregistered')
 } catch (err) {
-  record('J0/the-journey-ran-to-the-end', false, `the journey threw: ${err?.message ?? err}`)
+  record('harness', 'J0/the-journey-ran-to-the-end', false, `the journey threw: ${err?.message ?? err}`)
 } finally {
   await ctx.close().catch(() => {})
   await browser.close().catch(() => {})

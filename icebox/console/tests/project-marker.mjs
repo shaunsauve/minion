@@ -72,14 +72,14 @@ let fail = 0
 const results = []
 /** `id` is the STABLE NAME the wrapper greps for; `claim` is the sentence a reader of the log
  *  needs and never has to open this file to get. */
-const ok = (id, claim, detail = '') => {
+const ok = (kind, id, claim, detail = '') => {
   pass++
   results.push({ id, ok: true, detail: `${claim}${detail ? ' — ' + detail : ''}` })
   console.log(`  ok    ${id}  ${claim}${detail ? '  — ' + detail : ''}`)
 }
-const bad = (id, claim, why) => {
+const bad = (kind, id, claim, why) => {
   fail++
-  results.push({ id, ok: false, why })
+  results.push({ id, kind, ok: false, why })
   console.log(`  FAIL  ${id}  ${claim} — ${why}`)
 }
 
@@ -160,11 +160,11 @@ if (PHASE === 'seed') {
   const seeded = await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
   const written = (seeded.body.markers?.written ?? []).map((w) => w.path)
   if (cfg.status === 200 && saved.status === 200 && written.length === 2) {
-    ok('seed/the-registry-and-the-markers-exist-before-the-server-moves',
+    ok('world', 'seed/the-registry-and-the-markers-exist-before-the-server-moves',
       'two projects were registered and both were given markers naming this server',
       written.map((p) => p.split('/').pop()).join(', '))
   } else {
-    bad('seed/the-registry-and-the-markers-exist-before-the-server-moves',
+    bad('world', 'seed/the-registry-and-the-markers-exist-before-the-server-moves',
       'two projects were registered and both were given markers naming this server',
       `config ${cfg.status}, patch ${saved.status}, written ${JSON.stringify(written)}`)
   }
@@ -189,18 +189,18 @@ if (PHASE === 'restart') {
   const doc = readMarker(BRAVO)
   const written = rescan.status === 200 && doc !== null && doc.server?.url === SELF
   if (written) {
-    ok('restart/address-change-is-refreshed-on-disk',
+    ok('world', 'restart/address-change-is-refreshed-on-disk',
       'a server on a new port rewrote the marker on disk to name itself',
       `${doc.server.url} at ${doc.written_at}`)
   } else {
-    bad('restart/address-change-is-refreshed-on-disk',
+    bad('world', 'restart/address-change-is-refreshed-on-disk',
       'a server on a new port rewrote the marker on disk to name itself',
       `rescan ${rescan.status}; marker server.url is ${JSON.stringify(doc?.server?.url)} against ${SELF}`)
   }
   if (gitStatus(BRAVO) === '') {
-    ok('restart/git-status-stays-clean', 'the rewritten marker left git status clean', BRAVO)
+    ok('world', 'restart/git-status-stays-clean', 'the rewritten marker left git status clean', BRAVO)
   } else {
-    bad('restart/git-status-stays-clean', 'the rewritten marker left git status clean',
+    bad('world', 'restart/git-status-stays-clean', 'the rewritten marker left git status clean',
       gitStatus(BRAVO))
   }
   writeFileSync(join(OUT, 'project-marker.json'),
@@ -222,7 +222,7 @@ async function waitFor(what, test, ms = 15000) {
     if (await test()) return true
     await new Promise((r) => setTimeout(r, 50))
   }
-  bad('flow/reached-the-state-it-needed', 'the flow reached the state it needed', `waited for ${what}`)
+  bad('harness', 'flow/reached-the-state-it-needed', 'the flow reached the state it needed', `waited for ${what}`)
   return false
 }
 
@@ -250,10 +250,10 @@ const board = await outOfPage('/projects')
 const byName = Object.fromEntries((board.body.projects ?? []).map((p) => [p.name, p]))
 const names = (board.body.projects ?? []).map((p) => p.name).sort()
 if (board.status === 200 && JSON.stringify(names) === JSON.stringify(['alpha', 'bravo', 'charlie-wt'])) {
-  ok('register/server-lists-three-projects', 'the server holds exactly the two scanned and the one declared',
+  ok('world', 'register/server-lists-three-projects', 'the server holds exactly the two scanned and the one declared',
     names.join(', '))
 } else {
-  bad('register/server-lists-three-projects', 'the server holds exactly the two scanned and the one declared',
+  bad('world', 'register/server-lists-three-projects', 'the server holds exactly the two scanned and the one declared',
     `${board.status} with ${JSON.stringify(names)}`)
 }
 
@@ -265,11 +265,11 @@ if (alpha && alpha.server?.url === `http://127.0.0.1:${port}` && alpha.server?.p
     && alpha.project?.key === alphaRow?.key && alpha.project?.path === alphaRow?.path
     && alpha.project?.name === 'alpha'
     && typeof alpha.written_at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(alpha.written_at)) {
-  ok('marker/carries-the-address-and-the-identity',
+  ok('world', 'marker/carries-the-address-and-the-identity',
     'the marker names this server\'s address, the project\'s key and path, and when it was written',
     `${alpha.server.url} · ${alpha.written_at}`)
 } else {
-  bad('marker/carries-the-address-and-the-identity',
+  bad('world', 'marker/carries-the-address-and-the-identity',
     'the marker names this server\'s address, the project\'s key and path, and when it was written',
     JSON.stringify(alpha?.server) + ' / ' + JSON.stringify(alpha?.project) + ' / ' + JSON.stringify(alpha?.written_at))
 }
@@ -287,10 +287,10 @@ if (typeof ledger === 'string') {
   ledgerWhy = `${ledger} (exists: ${existsSync(ledger)}, in ${commonOfAlpha})`
 }
 if (ledgerOk) {
-  ok('marker/the-ledger-path-reads-back-to-a-file',
+  ok('world', 'marker/the-ledger-path-reads-back-to-a-file',
     'the ledger path in the marker is a file that exists, in the repository\'s common git dir', ledger)
 } else {
-  bad('marker/the-ledger-path-reads-back-to-a-file',
+  bad('world', 'marker/the-ledger-path-reads-back-to-a-file',
     'the ledger path in the marker is a file that exists, in the repository\'s common git dir', ledgerWhy)
 }
 
@@ -298,10 +298,10 @@ const asks = alpha?.asks
 if (Array.isArray(asks) && asks.length === 2
     && asks.every((a) => typeof a === 'string' && a.length > 20)
     && /daemon\.json/.test(asks[0]) && /ledger/.test(asks[1])) {
-  ok('marker/carries-the-two-asks', 'the marker carries both asks: register a daemon config, use the ledger',
+  ok('world', 'marker/carries-the-two-asks', 'the marker carries both asks: register a daemon config, use the ledger',
     `${asks.length} sentences`)
 } else {
-  bad('marker/carries-the-two-asks', 'the marker carries both asks: register a daemon config, use the ledger',
+  bad('world', 'marker/carries-the-two-asks', 'the marker carries both asks: register a daemon config, use the ledger',
     JSON.stringify(asks))
 }
 
@@ -313,11 +313,11 @@ const wtDoc = readMarker(CHARLIE_WT)
 const wtRow = byName['charlie-wt']
 if (wtDoc && wtDoc.project?.path === CHARLIE_WT && wtDoc.project?.key === wtRow?.key
     && existsSync(markerPath(CHARLIE_WT)) && !existsSync(join(CHARLIE_PRIMARY, MARKER))) {
-  ok('linked/marker-lands-in-the-worktree-the-operator-sees',
+  ok('world', 'linked/marker-lands-in-the-worktree-the-operator-sees',
     'the marker landed in the linked worktree that was registered, and not in the primary checkout',
     `${CHARLIE_WT}`)
 } else {
-  bad('linked/marker-lands-in-the-worktree-the-operator-sees',
+  bad('world', 'linked/marker-lands-in-the-worktree-the-operator-sees',
     'the marker landed in the linked worktree that was registered, and not in the primary checkout',
     `worktree marker: ${wtDoc?.project?.path ?? 'none'}; primary has one: ${existsSync(join(CHARLIE_PRIMARY, MARKER))}`)
 }
@@ -325,11 +325,11 @@ if (wtDoc && wtDoc.project?.path === CHARLIE_WT && wtDoc.project?.key === wtRow?
 const excludePath = git(['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], CHARLIE_WT).trim()
 const excludeText = existsSync(excludePath) ? readFileSync(excludePath, 'utf8') : ''
 if (excludePath.endsWith('/.git/info/exclude') && excludeText.split('\n').some((l) => l.trim() === '.iahp/')) {
-  ok('linked/the-exclusion-is-the-common-git-dirs',
+  ok('world', 'linked/the-exclusion-is-the-common-git-dirs',
     'the exclusion went through git rev-parse --git-path info/exclude, and it names the common dir',
     excludePath)
 } else {
-  bad('linked/the-exclusion-is-the-common-git-dirs',
+  bad('world', 'linked/the-exclusion-is-the-common-git-dirs',
     'the exclusion went through git rev-parse --git-path info/exclude, and it names the common dir',
     `${excludePath} → ${JSON.stringify(excludeText.split('\n').slice(-3))}`)
 }
@@ -340,22 +340,22 @@ const STATUSED = [[ALPHA, 'alpha'], [BRAVO, 'bravo'], [CHARLIE_WT, 'charlie-wt']
 const statuses = STATUSED.map(([dir, name]) => [name, dir, gitStatus(dir)])
 const dirty = statuses.filter(([, , out]) => out !== '')
 if (dirty.length === 0) {
-  ok('clean/git-status-stays-clean',
+  ok('world', 'clean/git-status-stays-clean',
     'no project the server wrote a marker into has an untracked or modified file',
     STATUSED.map(([d]) => d).map((d) => d.split('/').pop()).join(', ') + ' — all clean')
 } else {
-  bad('clean/git-status-stays-clean',
+  bad('world', 'clean/git-status-stays-clean',
     'no project the server wrote a marker into has an untracked or modified file',
     dirty.map(([n, , o]) => `${n}: ${o.split('\n').join(' | ')}`).join('; '))
 }
 
 // --- 5. a project that is NOT registered has no marker ------------------------
 if (!existsSync(join(DELTA, MARKER)) && !existsSync(join(CHARLIE_PRIMARY, MARKER))) {
-  ok('absent/an-unregistered-repo-has-no-marker',
+  ok('world', 'absent/an-unregistered-repo-has-no-marker',
     'a repository the server does not hold carries no marker at all',
     `neither ${DELTA} nor the primary checkout has one`)
 } else {
-  bad('absent/an-unregistered-repo-has-no-marker',
+  bad('world', 'absent/an-unregistered-repo-has-no-marker',
     'a repository the server does not hold carries no marker at all',
     `delta: ${existsSync(join(DELTA, MARKER))}, primary: ${existsSync(join(CHARLIE_PRIMARY, MARKER))}`)
 }
@@ -366,10 +366,10 @@ await page.locator('.ic-nav-item[data-domain="home"]').click()
 await page.waitForSelector('.ic-home-card', { timeout: 15000 })
 const cards = await page.locator('.ic-home-card .ic-id').allInnerTexts()
 if (JSON.stringify(cards.sort()) === JSON.stringify(['alpha', 'bravo', 'charlie-wt'])) {
-  ok('board/the-page-lists-the-registered-projects', 'the board drew the three registered projects',
+  ok('world', 'board/the-page-lists-the-registered-projects', 'the board drew the three registered projects',
     cards.join(', '))
 } else {
-  bad('board/the-page-lists-the-registered-projects', 'the board drew the three registered projects',
+  bad('world', 'board/the-page-lists-the-registered-projects', 'the board drew the three registered projects',
     JSON.stringify(cards))
 }
 await page.screenshot({ path: join(OUT, 'home-registered.png'), fullPage: true })
@@ -381,11 +381,11 @@ const after = [ALPHA, BRAVO, CHARLIE_WT].map((d) => [d, statSync(markerPath(d)).
 const moved = before.filter(([d, m], i) => after[i][1] !== m).map(([d]) => d)
 const unchangedKeys = (second.body.markers?.unchanged ?? []).map((u) => u.key)
 if (moved.length === 0 && unchangedKeys.length === 3) {
-  ok('stable/a-rescan-that-changes-nothing-writes-nothing',
+  ok('world', 'stable/a-rescan-that-changes-nothing-writes-nothing',
     'a second rescan rewrote no marker — not the file, not its mtime',
     `${unchangedKeys.length} reported unchanged`)
 } else {
-  bad('stable/a-rescan-that-changes-nothing-writes-nothing',
+  bad('world', 'stable/a-rescan-that-changes-nothing-writes-nothing',
     'a second rescan rewrote no marker — not the file, not its mtime',
     `moved: ${JSON.stringify(moved)}; unchanged: ${JSON.stringify(unchangedKeys)}`)
 }
@@ -402,11 +402,11 @@ writeFileSync(markerPath(ALPHA), JSON.stringify(stale, null, 1) + '\n')
 await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
 const repaired = readMarker(ALPHA)
 if (repaired?.server?.url === `http://127.0.0.1:${port}` && repaired.written_at_epoch !== staleAt) {
-  ok('refresh/a-marker-naming-a-dead-address-is-rewritten',
+  ok('world', 'refresh/a-marker-naming-a-dead-address-is-rewritten',
     'a marker whose address was wrong was rewritten to name the live server, and its timestamp moved',
     `${repaired.server.url} · written_at ${staleAt} → ${repaired.written_at_epoch}`)
 } else {
-  bad('refresh/a-marker-naming-a-dead-address-is-rewritten',
+  bad('world', 'refresh/a-marker-naming-a-dead-address-is-rewritten',
     'a marker whose address was wrong was rewritten to name the live server, and its timestamp moved',
     `${JSON.stringify(repaired?.server)} · epoch ${staleAt} → ${repaired?.written_at_epoch}`)
 }
@@ -426,11 +426,11 @@ const excludeAfter = existsSync(alphaExclude)
 const ledgerStill = typeof ledger === 'string' && existsSync(ledger)
 if (forget.status === 200 && !existsSync(markerPath(ALPHA)) && !existsSync(join(ALPHA, MARKER))
     && (afterForget.body.projects ?? []).every((p) => p.name !== 'alpha')) {
-  ok('forget/the-marker-goes-when-the-row-does',
+  ok('world', 'forget/the-marker-goes-when-the-row-does',
     'forgetting a project removed its marker and left the registry',
     `${forget.status}; ${JSON.stringify(forget.body.marker ?? {})}`)
 } else {
-  bad('forget/the-marker-goes-when-the-row-does',
+  bad('world', 'forget/the-marker-goes-when-the-row-does',
     'forgetting a project removed its marker and left the registry',
     `status ${forget.status}; marker still there: ${existsSync(markerPath(ALPHA))}; row still there: ${(afterForget.body.projects ?? []).some((p) => p.name === 'alpha')}`)
 }
@@ -438,19 +438,19 @@ if (forget.status === 200 && !existsSync(markerPath(ALPHA)) && !existsSync(join(
 // THE LEDGER SURVIVES THE FORGET, because it is not the server's to take back and a footprint
 // that vanishes is a footprint the forget watermark could resurrect the next project on.
 if (ledgerStill) {
-  ok('forget/the-ledger-is-left-alone', 'the ledger was not deleted with the marker — an agent may have written blocks into it',
+  ok('world', 'forget/the-ledger-is-left-alone', 'the ledger was not deleted with the marker — an agent may have written blocks into it',
     ledger)
 } else {
-  bad('forget/the-ledger-is-left-alone', 'the ledger was not deleted with the marker — an agent may have written blocks into it',
+  bad('world', 'forget/the-ledger-is-left-alone', 'the ledger was not deleted with the marker — an agent may have written blocks into it',
     `${ledger} is gone`)
 }
 
 // AND THE EXCLUSION LINE GOES WITH THE MARKER, so the project is not left silently ignoring a
 // `.iahp/` directory that no longer exists and that some other tool might create.
 if (!excludeAfter) {
-  ok('forget/the-exclusion-line-goes-too', "alpha's exclude file no longer names .iahp/", alphaExclude)
+  ok('world', 'forget/the-exclusion-line-goes-too', "alpha's exclude file no longer names .iahp/", alphaExclude)
 } else {
-  bad('forget/the-exclusion-line-goes-too', "alpha's exclude file no longer names .iahp/", alphaExclude)
+  bad('world', 'forget/the-exclusion-line-goes-too', "alpha's exclude file no longer names .iahp/", alphaExclude)
 }
 
 // --- 10. a DECLARED project cannot be forgotten, and keeps its marker ----------
@@ -460,11 +460,11 @@ const declaredForget = await outOfPage(
   `/projects/${encodeURIComponent(byName['charlie-wt'].key)}/forget`, { method: 'POST' })
 const wtStillThere = existsSync(markerPath(CHARLIE_WT))
 if (declaredForget.status === 400 && wtStillThere) {
-  ok('forget/a-declared-project-is-refused-and-keeps-its-marker',
+  ok('world', 'forget/a-declared-project-is-refused-and-keeps-its-marker',
     'the registry refused to forget a declared project, so its marker is still true and still there',
     `${declaredForget.status} ${declaredForget.body.error}`)
 } else {
-  bad('forget/a-declared-project-is-refused-and-keeps-its-marker',
+  bad('world', 'forget/a-declared-project-is-refused-and-keeps-its-marker',
     'the registry refused to forget a declared project, so its marker is still true and still there',
     `${declaredForget.status}; marker still there: ${wtStillThere}`)
 }
@@ -482,11 +482,11 @@ const offlineScan = await outOfPage('/rescan', { method: 'POST', body: JSON.stri
 const offlineNamed = (offlineScan.body.markers?.unreachable ?? []).some((u) => u.key === bravoKey)
 const bravoKept = readMarker(bravoAside) !== null
 if (offlineScan.status === 200 && offlineNamed && bravoKept) {
-  ok('unreachable/an-offline-project-keeps-its-marker',
+  ok('world', 'unreachable/an-offline-project-keeps-its-marker',
     'a project whose working tree went away is named unreachable and keeps the marker it had',
     `${offlineScan.status}; ${(offlineScan.body.markers.unreachable ?? []).length} unreachable`)
 } else {
-  bad('unreachable/an-offline-project-keeps-its-marker',
+  bad('world', 'unreachable/an-offline-project-keeps-its-marker',
     'a project whose working tree went away is named unreachable and keeps the marker it had',
     `status ${offlineScan.status}; named: ${offlineNamed}; marker kept: ${bravoKept}`)
 }
@@ -511,20 +511,20 @@ const noMarker = !existsSync(markerPath(BRAVO))
 chmodSync(bravoExclude, 0o644)
 await outOfPage('/rescan', { method: 'POST', body: JSON.stringify({}) })
 if (refusedScan.status === 200 && refusedRow && stillListed && bravoClean && noMarker) {
-  ok('advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan',
+  ok('world', 'advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan',
     'with the exclude file unwritable the rescan still answered 200 and kept the project, and wrote no marker',
     refusedRow.reason ?? '')
 } else {
-  bad('advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan',
+  bad('world', 'advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan',
     'with the exclude file unwritable the rescan still answered 200 and kept the project, and wrote no marker',
     `status ${refusedScan.status}; refused row: ${JSON.stringify(refusedRow)}; registered: ${stillListed}; clean: ${bravoClean}; no marker: ${noMarker}`)
 }
 const bravoRecovered = readMarker(BRAVO) !== null
 if (bravoRecovered && gitStatus(BRAVO) === '') {
-  ok('advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again',
+  ok('world', 'advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again',
     'the next rescan wrote the marker that the refusal had held back, and excluded it again')
 } else {
-  bad('advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again',
+  bad('world', 'advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again',
     'the next rescan wrote the marker that the refusal had held back, and excluded it again',
     `marker: ${bravoRecovered}; git status: ${JSON.stringify(gitStatus(BRAVO))}`)
 }
@@ -540,9 +540,9 @@ await browser.close()
 
 const errors = noise.filter((n) => !/favicon/.test(n))
 if (errors.length === 0) {
-  ok('page/no-error', 'the page raised no error')
+  ok('render', 'page/no-error', 'the page raised no error')
 } else {
-  bad('page/no-error', 'the page raised no error', errors.slice(0, 2).join(' | '))
+  bad('render', 'page/no-error', 'the page raised no error', errors.slice(0, 2).join(' | '))
 }
 
 writeFileSync(join(OUT, 'project-marker.json'), JSON.stringify({

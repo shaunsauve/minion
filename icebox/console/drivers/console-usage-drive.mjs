@@ -21,6 +21,40 @@ mkdirSync(out, { recursive: true })
 const { browser, ctx, page, noise } = await openPage()
 
 const record = {}
+
+// THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
+//   world — the reading was taken from OUTSIDE the console: the server's own answer, a file
+//           on disk, the machine, a real process.
+//   page  — the reading is the console's own word or its pixels.
+//   self  — the driver INVENTED it: a prompt it sent, a name it chose. It is an input to a
+//           check, not evidence, and it is neither the world's nor the page's.
+//
+// This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
+// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// readings rather than judging the suite on them. A suite whose wrapper settles its claim
+// against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
+// a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
+const READING_KINDS = {
+  bodyAfter: 'page',
+  bodyText: 'page',
+  headAligned: 'page',
+  headGlyphEdges: 'page',
+  navState: 'page',
+  nonPlatform: 'page',
+  orphanLine: 'page',
+  partRows: 'page',
+  partSources: 'page',
+  partsAfter: 'page',
+  partsPanelInFrame: 'page',
+  partsPanelRect: 'page',
+  partsPanelScrollAtCapture: 'page',
+  partsShown: 'page',
+  platformRows: 'page',
+  readsAfter: 'page',
+  readsBefore: 'page',
+  rowHasReads: 'page',
+}
+
 const openUsage = async () => {
   await page.locator('.ic-nav-item[data-domain="usage"]').click()
   await page.waitForTimeout(800)

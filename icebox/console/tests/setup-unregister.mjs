@@ -47,8 +47,8 @@ const ALLOWED_MUTATIONS = ['stray-wipe', 'save-on-clear', 'connector-establish-d
 
 let pass = 0
 let fail = 0
-const ok = (name, detail = '') => { pass++; console.log(`  ok    ${name}${detail ? '  — ' + detail : ''}`) }
-const bad = (name, why) => { fail++; console.log(`  FAIL  ${name} — ${why}`) }
+const ok = (kind, name, detail = '') => { pass++; console.log(`  ok    ${name}${detail ? '  — ' + detail : ''}`) }
+const bad = (kind, name, why) => { fail++; console.log(`  FAIL  ${name} — ${why}`) }
 
 // --- the rung, and the refusal that is not a failure -------------------------
 let chromium
@@ -305,7 +305,7 @@ const lastWrite = () => writes[writes.length - 1]
 async function pressRole(name) {
   const locator = page.getByRole('button', { name })
   if (await locator.count() === 0) {
-    bad(`the "${name}" control is on the page`, 'it is not there')
+    bad('harness', `the "${name}" control is on the page`, 'it is not there')
     return false
   }
   await locator.click()
@@ -318,7 +318,7 @@ async function waitFor(what, test, ms = 10000) {
     if (test()) return true
     await new Promise((r) => setTimeout(r, 50))
   }
-  bad(`waited for ${what}`, 'it never happened')
+  bad('harness', `waited for ${what}`, 'it never happened')
   return false
 }
 
@@ -327,14 +327,14 @@ await openSetup()
 
 const counts = await entryRows().locator('.ic-entry-count').allInnerTexts()
 if (counts[0] === 'registers 4 projects by scanning') {
-  ok('the scan row counts the four projects a scan registered')
+  ok('world', 'the scan row counts the four projects a scan registered')
 } else {
-  bad('the scan row counts the four projects a scan registered', `read "${counts[0]}"`)
+  bad('world', 'the scan row counts the four projects a scan registered', `read "${counts[0]}"`)
 }
 if (counts[1] === 'registers 1 project') {
-  ok('the managed row counts the one project only its declaration registers')
+  ok('world', 'the managed row counts the one project only its declaration registers')
 } else {
-  bad('the managed row counts the one project only its declaration registers', `read "${counts[1]}"`)
+  bad('world', 'the managed row counts the one project only its declaration registers', `read "${counts[1]}"`)
 }
 
 // A managed path that a scan ALSO finds must read zero: removing it drops nothing. This is
@@ -345,9 +345,9 @@ config = { scanRoots: [SCAN_ROOT], managed: [MANAGED, '/private/tmp/projects/alp
 await openSetup()
 const dup = await entryRows().locator('.ic-entry-count').allInnerTexts()
 if (dup[2] === 'registers nothing on its own') {
-  ok('a managed entry a scan also finds reads zero, not one')
+  ok('world', 'a managed entry a scan also finds reads zero, not one')
 } else {
-  bad('a managed entry a scan also finds reads zero, not one', `read "${dup[2]}"`)
+  bad('world', 'a managed entry a scan also finds reads zero, not one', `read "${dup[2]}"`)
 }
 
 // --- 2. the controls are named, and reachable by keyboard ---------------------
@@ -355,8 +355,8 @@ if (dup[2] === 'registers nothing on its own') {
 // absent rather than asserting that a string exists in a file.
 for (const [label, entry] of [['scan roots', SCAN_ROOT], ['managed projects', MANAGED]]) {
   const ctl = page.getByRole('button', { name: `remove ${entry} from ${label}` })
-  if (await ctl.count() === 1) ok(`a remove control names the entry it removes (${label})`)
-  else bad(`a remove control names the entry it removes (${label})`, `${await ctl.count()} matched`)
+  if (await ctl.count() === 1) ok('render', `a remove control names the entry it removes (${label})`)
+  else bad('render', `a remove control names the entry it removes (${label})`, `${await ctl.count()} matched`)
 }
 
 // Tab reaches it: focus the control before it and press Tab, rather than calling `.focus()`
@@ -365,14 +365,14 @@ for (const [label, entry] of [['scan roots', SCAN_ROOT], ['managed projects', MA
 await page.getByRole('button', { name: `remove ${SCAN_ROOT} from scan roots` }).focus()
 await page.keyboard.press('Tab')
 const landed = await page.evaluate(() => document.activeElement?.getAttribute('data-setup-focus') ?? document.activeElement?.tagName ?? '')
-if (landed === 'textarea-managed') ok('Tab carries focus off a remove control into the next field')
-else bad('Tab carries focus off a remove control into the next field', `focus landed on ${landed}`)
+if (landed === 'textarea-managed') ok('render', 'Tab carries focus off a remove control into the next field')
+else bad('render', 'Tab carries focus off a remove control into the next field', `focus landed on ${landed}`)
 // And Shift+Tab comes back, which is the half a keyboard operator notices when it is
 // missing: a control reachable in one direction only is a control half the page cannot use.
 await page.keyboard.press('Shift+Tab')
 const back = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')
-if (back === `remove ${SCAN_ROOT} from scan roots`) ok('Shift+Tab comes back to the remove control')
-else bad('Shift+Tab comes back to the remove control', `focus landed on ${back}`)
+if (back === `remove ${SCAN_ROOT} from scan roots`) ok('render', 'Shift+Tab comes back to the remove control')
+else bad('render', 'Shift+Tab comes back to the remove control', `focus landed on ${back}`)
 
 // --- 3. a remove STAGES: it edits the draft and sends nothing ----------------
 // TWO ENTRIES IN THE MANAGED LIST, so both halves of the focus rule are exercised on one
@@ -380,25 +380,25 @@ else bad('Shift+Tab comes back to the remove control', `focus landed on ${back}`
 config = { scanRoots: [SCAN_ROOT], managed: [MANAGED, ALPHA] }
 await openSetup()
 await page.getByRole('button', { name: `remove ${MANAGED} from managed projects` }).click()
-if ((await managed().inputValue()) === ALPHA) ok('the removed line is gone and the other entry is untouched')
-else bad('the removed line is gone and the other entry is untouched', `textarea reads "${await managed().inputValue()}"`)
-if (writes.length === 0) ok('no write left the browser (a remove is not a save)')
-else bad('no write left the browser (a remove is not a save)', `${writes.length} write(s) sent`)
+if ((await managed().inputValue()) === ALPHA) ok('render', 'the removed line is gone and the other entry is untouched')
+else bad('render', 'the removed line is gone and the other entry is untouched', `textarea reads "${await managed().inputValue()}"`)
+if (writes.length === 0) ok('world', 'no write left the browser (a remove is not a save)')
+else bad('world', 'no write left the browser (a remove is not a save)', `${writes.length} write(s) sent`)
 const stateWord = await page.locator('[data-form="setup-save"]').innerText()
-if (/state\s+dirty/.test(stateWord.replace(/\s+/g, ' '))) ok('the editor reads dirty after a staged removal')
-else bad('the editor reads dirty after a staged removal', `save region reads "${stateWord.replace(/\s+/g, ' ')}"`)
+if (/state\s+dirty/.test(stateWord.replace(/\s+/g, ' '))) ok('render', 'the editor reads dirty after a staged removal')
+else bad('render', 'the editor reads dirty after a staged removal', `save region reads "${stateWord.replace(/\s+/g, ' ')}"`)
 
 // Focus follows the removal: onto the row that took this one's place when there is one, and
 // onto the textarea when the list just went empty, which is the only control left to carry on
 // from. Both halves on one screen, because losing focus after emptying a list costs a
 // keyboard operator the whole page.
 const afterRemove = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? '')
-if (afterRemove === `remove ${ALPHA} from managed projects`) ok('focus follows the removal to the row that took its place')
-else bad('focus follows the removal to the row that took its place', `focus landed on ${afterRemove}`)
+if (afterRemove === `remove ${ALPHA} from managed projects`) ok('render', 'focus follows the removal to the row that took its place')
+else bad('render', 'focus follows the removal to the row that took its place', `focus landed on ${afterRemove}`)
 await page.getByRole('button', { name: `remove ${ALPHA} from managed projects` }).click()
 const afterLast = await page.evaluate(() => document.activeElement?.dataset?.setupFocus ?? '')
-if (afterLast === 'textarea-managed') ok('removing the last entry hands focus to the field it emptied')
-else bad('removing the last entry hands focus to the field it emptied', `focus is on ${afterLast}`)
+if (afterLast === 'textarea-managed') ok('render', 'removing the last entry hands focus to the field it emptied')
+else bad('render', 'removing the last entry hands focus to the field it emptied', `focus is on ${afterLast}`)
 await openSetup()
 
 // --- 4. the save is the one that was already there, digest and all -----------
@@ -411,14 +411,14 @@ await waitFor('the save to reach the server', () => writes.length > 0)
 await waitFor('the rescan the save runs', () => rescanCalls.length > 0)
 const sent = lastWrite()
 if (sent !== undefined && JSON.stringify(sent.set.managed) === '[]' && JSON.stringify(sent.set.scanRoots) === JSON.stringify([SCAN_ROOT])) {
-  ok('the save sent the staged lists, not the loaded ones')
+  ok('world', 'the save sent the staged lists, not the loaded ones')
 } else {
-  bad('the save sent the staged lists, not the loaded ones', `sent ${JSON.stringify(sent?.set)}`)
+  bad('world', 'the save sent the staged lists, not the loaded ones', `sent ${JSON.stringify(sent?.set)}`)
 }
-if (sent?.digest === digestBefore) ok('the save is gated on the digest the page read', sent.digest)
-else bad('the save is gated on the digest the page read', `sent digest ${sent?.digest}, page had read ${digestBefore}`)
-if (rescanCalls.length > 0) ok('the save still ran the rescan it always ran')
-else bad('the save still ran the rescan it always ran', 'no POST /rescan')
+if (sent?.digest === digestBefore) ok('world', 'the save is gated on the digest the page read', sent.digest)
+else bad('world', 'the save is gated on the digest the page read', `sent digest ${sent?.digest}, page had read ${digestBefore}`)
+if (rescanCalls.length > 0) ok('world', 'the save still ran the rescan it always ran')
+else bad('world', 'the save still ran the rescan it always ran', 'no POST /rescan')
 
 // --- 5. THE STRAY PRESS. Clear-all cannot empty the registration -------------
 // THE WRITE LOG IS CLEARED HERE, and it is the log that makes every "nothing was sent"
@@ -431,42 +431,42 @@ await openSetup()
 await page.getByRole('button', { name: 'clear all' }).focus()
 await page.keyboard.press('Enter')
 const subject = await probe('.ic-confirm-subject')
-if (subject.trim() === 'Clear both lists?') ok('the press opens a confirmation that names both lists')
-else bad('the press opens a confirmation that names both lists', `subject reads "${subject.trim()}"`)
+if (subject.trim() === 'Clear both lists?') ok('render', 'the press opens a confirmation that names both lists')
+else bad('render', 'the press opens a confirmation that names both lists', `subject reads "${subject.trim()}"`)
 
 const consequence = await probe('.ic-confirm-consequence')
 // The count, because "a confirmation that names the consequence" is a claim about what the
 // number is, not about the existence of a paragraph.
-if (consequence.includes('5 projects')) ok('the confirmation names how many projects stop being found', consequence.trim())
-else bad('the confirmation names how many projects stop being found', consequence.trim())
+if (consequence.includes('5 projects')) ok('render', 'the confirmation names how many projects stop being found', consequence.trim())
+else bad('render', 'the confirmation names how many projects stop being found', consequence.trim())
 // AND THE HALF THAT IS TRUE. Rescan is a union merge, so the five stay on the board; a
 // confirmation that promised otherwise would send the operator looking for projects that
 // never went anywhere.
-if (/keeps what it has already found/.test(consequence)) ok('the confirmation says the registry keeps what it found')
-else bad('the confirmation says the registry keeps what it found', consequence.trim())
+if (/keeps what it has already found/.test(consequence)) ok('render', 'the confirmation says the registry keeps what it found')
+else bad('render', 'the confirmation says the registry keeps what it found', consequence.trim())
 
 // The confirmation as an operator sees it, since its whole job is to be read before a press
 // decides anything.
 await page.screenshot({ path: join(CONSOLE, 'dist', 'setup-unregister-confirm.png'), fullPage: true })
 
 const focusedConfirm = await page.evaluate(() => document.activeElement?.dataset?.setupFocus ?? '')
-if (focusedConfirm === 'confirm-clear') ok('focus moves to the confirm, so the action is finishable by keyboard')
-else bad('focus moves to the confirm, so the action is finishable by keyboard', `focus is on ${focusedConfirm}`)
+if (focusedConfirm === 'confirm-clear') ok('render', 'focus moves to the confirm, so the action is finishable by keyboard')
+else bad('render', 'focus moves to the confirm, so the action is finishable by keyboard', `focus is on ${focusedConfirm}`)
 
 if ((await scanRoots().inputValue()) === SCAN_ROOT && (await managed().inputValue()) === MANAGED) {
-  ok('THE STRAY PRESS WIPED NOTHING — both lists still hold what they held')
+  ok('world', 'THE STRAY PRESS WIPED NOTHING — both lists still hold what they held')
 } else {
-  bad('THE STRAY PRESS WIPED NOTHING — both lists still hold what they held',
+  bad('world', 'THE STRAY PRESS WIPED NOTHING — both lists still hold what they held',
     `scanRoots "${await scanRoots().inputValue()}", managed "${await managed().inputValue()}"`)
 }
-if (writes.length === 0) ok('the stray press sent no write')
-else bad('the stray press sent no write', `${writes.length} write(s) sent`)
+if (writes.length === 0) ok('world', 'the stray press sent no write')
+else bad('world', 'the stray press sent no write', `${writes.length} write(s) sent`)
 
 // Escape-equivalent: cancel puts both lists back in reach and changes nothing.
 if (await pressRole('cancel') && (await scanRoots().inputValue()) === SCAN_ROOT && (await managed().inputValue()) === MANAGED && writes.length === 0) {
-  ok('cancel leaves both lists and the server alone')
+  ok('world', 'cancel leaves both lists and the server alone')
 } else {
-  bad('cancel leaves both lists and the server alone', 'something moved after cancel')
+  bad('world', 'cancel leaves both lists and the server alone', 'something moved after cancel')
 }
 
 // --- 6. the confirmed clear stages, and the save is what sends it -------------
@@ -476,25 +476,25 @@ await page.keyboard.press('Enter')
 // a convenience), so a second Enter is the whole action. Clicking it first and then pressing
 // Enter would fire stageClear twice and then press the button the clear handed focus to.
 if (await page.getByRole('button', { name: 'confirm clear all' }).count() === 0) {
-  bad('the "confirm clear all" control is on the page', 'it is not there')
+  bad('render', 'the "confirm clear all" control is on the page', 'it is not there')
 } else {
   await page.keyboard.press('Enter')
 }
 if ((await scanRoots().inputValue()) === '' && (await managed().inputValue()) === '') {
-  ok('the confirmed clear empties both lists in the editor')
+  ok('render', 'the confirmed clear empties both lists in the editor')
 } else {
-  bad('the confirmed clear empties both lists in the editor', 'a list still holds something')
+  bad('render', 'the confirmed clear empties both lists in the editor', 'a list still holds something')
 }
-if (writes.length === 0) ok('the confirmed clear still sent nothing — it is an edit, not a save')
-else bad('the confirmed clear still sent nothing — it is an edit, not a save', `${writes.length} write(s) sent`)
+if (writes.length === 0) ok('world', 'the confirmed clear still sent nothing — it is an edit, not a save')
+else bad('world', 'the confirmed clear still sent nothing — it is an edit, not a save', `${writes.length} write(s) sent`)
 
 await page.getByRole('button', { name: 'save and rescan' }).click()
 await waitFor('the cleared save to reach the server', () => writes.length > 0)
 const cleared = lastWrite()
 if (cleared !== undefined && JSON.stringify(cleared.set) === JSON.stringify({ scanRoots: [], managed: [] })) {
-  ok('one save sent both lists empty — the server already accepts this, so no route was added')
+  ok('world', 'one save sent both lists empty — the server already accepts this, so no route was added')
 } else {
-  bad('one save sent both lists empty — the server already accepts this, so no route was added', `sent ${JSON.stringify(cleared?.set)}`)
+  bad('world', 'one save sent both lists empty — the server already accepts this, so no route was added', `sent ${JSON.stringify(cleared?.set)}`)
 }
 
 // --- 7. a conflict keeps the operator's text, INCLUDING a staged removal -------
@@ -505,18 +505,18 @@ await page.getByRole('button', { name: `remove ${SCAN_ROOT} from scan roots` }).
 await page.getByRole('button', { name: 'save and rescan' }).click()
 await page.waitForSelector('[data-form="setup-save"] .ic-inline-refusal')
 const refusalText = await page.locator('[data-form="setup-save"] .ic-inline-refusal').innerText()
-if (/config changed/.test(refusalText)) ok('a stale digest surfaces the server\'s refusal at the control')
-else bad('a stale digest surfaces the server\'s refusal at the control', refusalText)
+if (/config changed/.test(refusalText)) ok('render', 'a stale digest surfaces the server\'s refusal at the control')
+else bad('render', 'a stale digest surfaces the server\'s refusal at the control', refusalText)
 const conflictWord = await page.locator('[data-form="setup-save"]').innerText()
-if (/state\s+conflict/.test(conflictWord.replace(/\s+/g, ' '))) ok('the editor reads conflict, not dirty')
-else bad('the editor reads conflict, not dirty', `save region reads "${conflictWord.replace(/\s+/g, ' ')}"`)
+if (/state\s+conflict/.test(conflictWord.replace(/\s+/g, ' '))) ok('render', 'the editor reads conflict, not dirty')
+else bad('render', 'the editor reads conflict, not dirty', `save region reads "${conflictWord.replace(/\s+/g, ' ')}"`)
 // The staged removal IS the operator's text now. A page that re-seeded the draft here would
 // silently undo the edit the operator made and told the server about — the worst possible
 // outcome of a refusal, because nothing would say so.
 if ((await scanRoots().inputValue()) === '' && (await managed().inputValue()) === MANAGED) {
-  ok('the refused save kept the operator\'s text, the staged removal included')
+  ok('render', 'the refused save kept the operator\'s text, the staged removal included')
 } else {
-  bad('the refused save kept the operator\'s text, the staged removal included',
+  bad('render', 'the refused save kept the operator\'s text, the staged removal included',
     `scanRoots "${await scanRoots().inputValue()}", managed "${await managed().inputValue()}"`)
 }
 refuse = false
@@ -529,17 +529,17 @@ registered = []
 await openSetup()
 const setupCopy = await page.locator('.ic-unavailable p').first().innerText()
 if (!/at least one directory/i.test(setupCopy) && /empty/i.test(setupCopy)) {
-  ok('the empty state no longer tells the operator they have left something out')
+  ok('render', 'the empty state no longer tells the operator they have left something out')
 } else {
-  bad('the empty state no longer tells the operator they have left something out', setupCopy)
+  bad('render', 'the empty state no longer tells the operator they have left something out', setupCopy)
 }
 await page.locator('.ic-nav-item[data-domain="board"]').click()
 await page.waitForSelector('.ic-unavailable')
 const cardCopy = await page.locator('.ic-unavailable').first().innerText()
 if (cardCopy.includes(setupCopy.split('.')[0])) {
-  ok('the five fallback screens say the same sentence Setup does')
+  ok('render', 'the five fallback screens say the same sentence Setup does')
 } else {
-  bad('the five fallback screens say the same sentence Setup does', `card reads "${cardCopy.replace(/\s+/g, ' ').slice(0, 90)}"`)
+  bad('render', 'the five fallback screens say the same sentence Setup does', `card reads "${cardCopy.replace(/\s+/g, ' ').slice(0, 90)}"`)
 }
 
 // --- 9. the row holds its layout at the narrow end ----------------------------
@@ -551,14 +551,14 @@ const overflow = await page.evaluate(() => {
   const rows = [...document.querySelectorAll('.ic-entry')]
   return rows.map((r) => ({ over: r.scrollWidth - r.clientWidth, text: r.textContent?.slice(0, 40) ?? '' }))
 })
-if (overflow.every((r) => r.over <= 1)) ok('an entry row does not overflow at 380px', `${overflow.length} rows`)
-else bad('an entry row does not overflow at 380px', JSON.stringify(overflow))
+if (overflow.every((r) => r.over <= 1)) ok('render', 'an entry row does not overflow at 380px', `${overflow.length} rows`)
+else bad('render', 'an entry row does not overflow at 380px', JSON.stringify(overflow))
 // WITH TWO ROOTS the page must not divide a count it does not own.
 const twoRoots = await entryRows().locator('.ic-entry-count').allInnerTexts()
 if (/does not say which found which/.test(twoRoots[0] ?? '')) {
-  ok('with two scan roots the row says the server does not divide the count')
+  ok('render', 'with two scan roots the row says the server does not divide the count')
 } else {
-  bad('with two scan roots the row says the server does not divide the count', `read "${twoRoots[0]}"`)
+  bad('render', 'with two scan roots the row says the server does not divide the count', `read "${twoRoots[0]}"`)
 }
 
 await page.screenshot({ path: join(CONSOLE, 'dist', 'setup-unregister-380.png'), fullPage: true })
@@ -582,9 +582,9 @@ const CONNECTOR_SECRET = 'fixture-secret-not-a-credential'
 await page.locator('.ic-nav-item[data-domain="connectors"]').click()
 await page.waitForSelector('[data-form="connector-establish"]', { timeout: 5000 }).catch(() => {})
 if (await page.locator('.ic-row.ic-connector').count() === 0) {
-  ok('the registry holds no login before the operator makes one')
+  ok('world', 'the registry holds no login before the operator makes one')
 } else {
-  bad('the registry holds no login before the operator makes one',
+  bad('world', 'the registry holds no login before the operator makes one',
     `${await page.locator('.ic-row.ic-connector').count()} row(s) already on the screen`)
 }
 await page.locator('[data-form="connector-establish"] input[name="platform"]').fill('facebook')
@@ -605,10 +605,10 @@ const row = registryRows.length === 1 ? registryRows[0] : undefined
 if (establishResponse !== null && establishResponse.status() === 200
     && row !== undefined && row.label === 'work' && row.platform === 'facebook'
     && row.state === 'ready' && typeof row.id === 'string' && row.id.length > 0) {
-  ok('the server registered the login the operator just made',
+  ok('world', 'the server registered the login the operator just made',
     `${row.platform}/${row.label} is ${row.state}, id ${row.id}`)
 } else {
-  bad('the server registered the login the operator just made',
+  bad('world', 'the server registered the login the operator just made',
     `establish answered ${establishResponse === null ? 'nothing' : establishResponse.status()}, `
     + `the registry holds ${JSON.stringify(registryRows).slice(0, 160)}`)
 }
@@ -619,9 +619,9 @@ if (establishResponse !== null && establishResponse.status() === 200
 const shownId = await page.locator('.ic-row.ic-connector').first()
   .getAttribute('data-connector', { timeout: 3000 }).catch(() => null)
 if (row !== undefined && shownId !== null && shownId === row.id) {
-  ok('the page shows the row the server named, by the id the server minted', shownId)
+  ok('render', 'the page shows the row the server named, by the id the server minted', shownId)
 } else {
-  bad('the page shows the row the server named, by the id the server minted',
+  bad('render', 'the page shows the row the server named, by the id the server minted',
     `page shows ${JSON.stringify(shownId)}, server named ${JSON.stringify(row?.id)}`)
 }
 
@@ -631,9 +631,9 @@ const stored = existsSync(registryFile) ? readFileSync(registryFile, 'utf8') : '
 const answered = JSON.stringify(registry.body)
 const onPage = await page.locator('body').innerText().catch(() => '')
 if (stored.includes(CONNECTOR_SECRET) && !answered.includes(CONNECTOR_SECRET) && !onPage.includes(CONNECTOR_SECRET)) {
-  ok('the secret is in the machine-local registry and in no answer and on no page')
+  ok('world', 'the secret is in the machine-local registry and in no answer and on no page')
 } else {
-  bad('the secret is in the machine-local registry and in no answer and on no page',
+  bad('world', 'the secret is in the machine-local registry and in no answer and on no page',
     `stored ${stored.includes(CONNECTOR_SECRET)}, answered ${answered.includes(CONNECTOR_SECRET)}, `
     + `on the page ${onPage.includes(CONNECTOR_SECRET)}`)
 }

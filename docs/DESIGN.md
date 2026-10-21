@@ -54,6 +54,10 @@ Every control is in one of these states, and **the state is written on the contr
 
 A domain whose route is missing still has its place in the navigation. Hiding it would make the console look finished.
 
+## What a claim about the world may rest on
+
+**Every claim this console makes about the world is settled by an observation from OUTSIDE the console, and never by the console's own word.** The server's own answer, the server's own state on disk, the machine, a real process, the OS's own tables — those are witnesses, because they are not the thing making the claim. The page's rendered pixels and the text it printed are **supporting signal only**: they may be recorded, printed, shown to a judge and compared against a witness, but they never *decide* anything. The reason is not fussiness about test hygiene. A page asked "are you running?" and answered "yes" has asked the claimant; the console can render a row that says `running` while the process it names is gone, and the row will go on saying `running` for as long as nobody asks anything outside it. **A claim the page cannot falsify about itself is not a claim; it is a picture of a claim.** So the two rules that follow from this are not optional. **A console claim about the world must carry an out-of-page observation**, and **a claim that can only ever be evidenced by the page has to be reworded in the UI rather than tested** — because there is nothing to test. `_shared/test-console-claim-settlement.sh` is the gate: every console driver declares, at the site where it makes the claim, what settles that claim, and the check names every suite whose world-claim rests on the page's own word and nothing else.
+
 ## Tokens
 
 No existing palette. These exist so a later implementation has one scale. Lane colours match the scheme `kb`'s retired interactive board used: backlog cyan, doing yellow, done green. Selection is weight and a mark, never a hue, so it cannot be read as a lane.
