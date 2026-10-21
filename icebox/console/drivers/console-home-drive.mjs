@@ -65,6 +65,17 @@ await page.waitForFunction(
 ).catch(() => {})
 record.fullCounts = await card(fullProject).locator('.ic-home-count').allInnerTexts()
 record.fullNamed = await card(fullProject).locator('.ic-home-named .ic-row-meta').allInnerTexts()
+// THE EMPTY PROJECT'S COUNTS ARE RE-READ HERE TOO, and that is the fix. They were read
+// ONCE, at the top, BEFORE the wait above -- so the worktree count was still the '…' that
+// means "not counted yet", because the count costs a reap subprocess per project and a
+// loaded machine does not finish it before the page is read. The FULL project's counts were
+// re-read after the wait; the EMPTY project's were not, so the suite asserted against a
+// count that had not arrived and failed on a machine that was merely busy.
+//
+// The failure read 'sessions=0 worktrees=… daemons=0' -- the '…' is the tell, and it is
+// the same shape as the fixed 1200ms this wait replaced: a fixed reading standing in for
+// an event that has not happened yet.
+record.emptyCounts = await counts(emptyProject)
 // T-CONSOLE-TOKEN-CASING: the card head's second span IS the project path (home.ts's
 // `head.append(... p.path)`), read as a DOM string rather than a screenshot so a future
 // normalising call shows up as an unequal string, not a glyph an L0 judge has to squint at.

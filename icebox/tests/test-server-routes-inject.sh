@@ -390,6 +390,21 @@ assert "prompt: boundary rested on pane stability" "True" \
 assert "prompt: session is the one selected" "$CLAUDE_SESS" "$(echo "$RESP_BODY" | jget '["session"]')"
 assert "prompt: sender pid is the server" "$SERVER_PID" "$(echo "$RESP_BODY" | jget '["sender"]["pid"]')"
 PROMPT_ROW="$(echo "$RESP_BODY" | jget '["row_id"]')"
+# WAIT FOR THE PANE TO SHOW THE PROMPT, rather than asking once.
+#
+# The DELIVERY is asserted on its own, three lines above, from the server's own answer. This
+# checks something else: that the PANE drew it. Those are two different events, and the
+# second one is a render -- the server wrote to the pane and the terminal has not yet
+# painted it. Asking once read the pane before the paint, and failed on a machine that was
+# merely busy.
+#
+# So: wait for the pane, bounded. A prompt that never arrives is a prompt that never
+# arrived, and the bound is what turns "not yet" into a failure.
+_pane_deadline=$(( SECONDS + 20 ))
+while [[ $SECONDS -lt $_pane_deadline ]]; do
+  if pane_has "$CLAUDE_SESS" "$PROMPT_TEXT"; then break; fi
+  sleep 0.25
+done
 if pane_has "$CLAUDE_SESS" "$PROMPT_TEXT"; then
   assert "prompt: pane contains the prompt" "yes" "yes"
 else
