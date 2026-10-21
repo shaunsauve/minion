@@ -494,8 +494,9 @@ def shell_scan(src: str):
             if c == '<' and src.startswith('<<', i):
                 # A HERE-DOCUMENT. The body is not code, and the shell never parses it, so
                 # it is skipped whole: a python program inside one may contain anything at
-                # all, including the word `ok`.
-                m = re.match(r'<<-?\s*([A-Za-z_][A-Za-z0-9_]*)', src[i:])
+                # all, including the word `ok`. The delimiter may be QUOTED — `<<'EOF'` is
+                # the common form — and the quotes are not part of the delimiter.
+                m = re.match(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", src[i:])
                 if m:
                     delim = m.group(1)
                     eol = src.find('\n', i)
