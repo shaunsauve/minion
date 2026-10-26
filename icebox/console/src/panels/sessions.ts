@@ -86,6 +86,7 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
       created,
     )
     if (s.panes.some((p) => p.dead)) row.append(el('span', 'ic-row-meta', 'dead'))
+    if (s.browser_holder) row.append(el('span', 'ic-row-meta', 'holds the browser'))
     row.addEventListener('click', () => {
       state.selection.set({ kind: 'sessions', id: s.name })
       state.changed()
@@ -114,6 +115,7 @@ export function renderSessionsDetail(state: ConsoleState, root: HTMLElement): vo
   }
 
   root.appendChild(el('h4', undefined, session.name))
+  if (session.browser_holder) root.appendChild(field('browser', 'holds the browser'))
   root.appendChild(field('cwd', session.cwd))
   root.appendChild(field('created', String(session.created)))
 
