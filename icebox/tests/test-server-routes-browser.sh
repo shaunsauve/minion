@@ -114,21 +114,22 @@ git -C "$FIXROOT" config user.name t
 # `git common dir` from the project path, and a directory that is not a
 # repository is refused before a keystroke is sent.
 P_ATTACH="$FIXROOT/attach"
+P_LATER="$FIXROOT/later"
 P_READY="$FIXROOT/ready"
 P_EXPIRED="$FIXROOT/expired"
 P_BARE="$FIXROOT/bare"
 P_MISS="$FIXROOT/missing-login"
 P_PANEL="$FIXROOT/from-panel"
 P_OUT="$ROOT/outside"
-for d in "$P_ATTACH" "$P_READY" "$P_EXPIRED" "$P_BARE" "$P_MISS" "$P_PANEL" "$P_OUT"; do
+for d in "$P_ATTACH" "$P_LATER" "$P_READY" "$P_EXPIRED" "$P_BARE" "$P_MISS" "$P_PANEL" "$P_OUT"; do
   mkdir -p "$d"
 done
-mkdir -p "$P_ATTACH/.iahp"
+mkdir -p "$P_LATER/.iahp"
 MARKER_URL="http://127.0.0.1:${PORT}/marker-e27"
-printf '{"server":{"url":"%s"}}\n' "$MARKER_URL" > "$P_ATTACH/.iahp/marker.json"
+printf '{"server":{"url":"%s"}}\n' "$MARKER_URL" > "$P_LATER/.iahp/marker.json"
 
 cat > "$FIXROOT/.agents.json" <<JSON
-{"server": {"port": $PORT, "staleAfterSeconds": 3600, "managed": ["$P_ATTACH", "$P_READY", "$P_EXPIRED", "$P_BARE", "$P_MISS", "$P_PANEL"]}, "landing": {"branch": "main", "durable": ["main"]}}
+{"server": {"port": $PORT, "staleAfterSeconds": 3600, "managed": ["$P_ATTACH", "$P_LATER", "$P_READY", "$P_EXPIRED", "$P_BARE", "$P_MISS", "$P_PANEL"]}, "landing": {"branch": "main", "durable": ["main"]}}
 JSON
 
 export IAHP_SERVER_REPO="$FIXROOT"
@@ -180,7 +181,7 @@ unpaired="$(hit "$BASE/browser/choices")"
 assert_grep "unpaired choices are refused with the server sentence" "browser bridge requires the pairing token" "$unpaired"
 
 tmux new-session -d -s "$S_OUT" -c "$P_OUT"
-tmux new-session -d -s "$S_ATTACH" -c "$P_ATTACH" -- /bin/bash
+tmux new-session -d -s "$S_ATTACH" -c "$P_LATER" -- /bin/bash
 sleep 0.3
 # A client that is already attached, so the bridge's client is a second one.
 "$PY" - "$S_ATTACH" "$ROOT/holder.pid" <<'PY' &
@@ -229,6 +230,15 @@ assert "browser_profile" not in blob
 assert "secret" not in blob
 PY
 assert "choice payload matches inventory, managed projects, and public connectors" "0" "$?"
+session_cwd="$(tmux display-message -t "$S_ATTACH" -p '#{pane_current_path}')"
+"$PY" - "$choices" "$session_cwd" <<'PY'
+import json, os, sys
+choices, cwd = sys.argv[1:]
+first = os.path.realpath(json.loads(choices)["projects"][0]["path"])
+here = os.path.realpath(cwd)
+assert here != first, (here, first)
+PY
+assert "attached session is not in the first managed project" "0" "$?"
 
 ready_body="$(hit -H 'Content-Type: application/json' -X POST "$BASE/connectors" \
   -d "{\"platform\":\"local\",\"label\":\"ready-one\",\"secret\":\"$SECRET\"}")"
@@ -351,7 +361,7 @@ cap_key="$(tmux capture-pane -p -J -S -80 -t "$S_ATTACH")"
 assert_grep "keystroke appears in the pane" "E27KEY" "$cap_key"
 
 inject="$(hit -H 'Content-Type: application/json' -X POST "$BASE/inject" \
-  -d "{\"project\":\"$P_ATTACH\",\"session\":\"$S_ATTACH\",\"text\":\"E27INJECT\"}")"
+  -d "{\"project\":\"$P_LATER\",\"session\":\"$S_ATTACH\",\"text\":\"E27INJECT\"}")"
 assert "inject still delivers" "True" "$(printf '%s' "$inject" | jget '["delivered"]')"
 row_id="$(printf '%s' "$inject" | jget '["row_id"]')"
 if [[ -n "$row_id" && "$row_id" != "None" ]]; then

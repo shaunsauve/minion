@@ -148,9 +148,19 @@ function chromeStub() {
 
 function loadPanel(document, fetchImpl, chromeImpl) {
   const listeners = {}
+  let discarded = false
+  // A side-panel document unload aborts a fetch that did not set keepalive.
+  const fetch = (url, opts) => {
+    const call = Promise.resolve(fetchImpl(url, opts))
+    if (opts && opts.keepalive) return call
+    return call.then((value) => {
+      if (discarded) throw new Error("aborted by document unload")
+      return value
+    })
+  }
   const window = {
     document,
-    fetch: fetchImpl,
+    fetch,
     chrome: chromeImpl,
     setTimeout,
     clearTimeout,
@@ -161,6 +171,7 @@ function loadPanel(document, fetchImpl, chromeImpl) {
       const ev = { type, preventDefault() {} }
       let pending
       for (const fn of listeners[type] || []) pending = fn(ev)
+      if (type === "pagehide") discarded = true
       return pending
     },
   }
@@ -406,9 +417,18 @@ if ((mock.document.els["iahp-screen"].textContent || "").includes("browser tools
   process.exit(1)
 }
 const closed = await mock.dispatchEvent("pagehide")
-const detachBodies = calls.filter((c) => String(c.url).includes("/browser/detach")).map((c) => JSON.parse(c.opts.body))
+const detachCalls = calls.filter((c) => String(c.url).includes("/browser/detach"))
+const detachBodies = detachCalls.map((c) => JSON.parse(c.opts.body))
 if (!detachBodies.length || detachBodies.some((body) => body.claim !== firstClaim)) {
   console.error("closing the panel did not drop its own claim", detachBodies, firstClaim)
+  process.exit(1)
+}
+if (detachBodies.some((body) => Object.prototype.hasOwnProperty.call(body, "project"))) {
+  console.error("detach posted a project path", detachBodies)
+  process.exit(1)
+}
+if (detachCalls.some((c) => !c.opts || c.opts.keepalive !== true)) {
+  console.error("detach fetch does not outlive pagehide", detachCalls.map((c) => c.opts && c.opts.keepalive))
   process.exit(1)
 }
 if (!closed || !closed.every((row) => row.data && row.data.grant_absent_before_loss === true)) {
