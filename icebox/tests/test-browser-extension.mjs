@@ -32,14 +32,61 @@ const FIXTURE_TEXT = "Visible fixture text E27"
 const FIXTURE_COOKIE = "E27COOKIEVALUE"
 const FIXTURE_SECRET = "E27SECRETVALUE"
 
-function element(id) {
+const SELECTS = new Set(["iahp-sessions", "iahp-projects", "iahp-connectors"])
+
+function inputElement(id) {
   return {
     id,
     value: "",
     textContent: "",
-    _items: [],
     _pending: null,
     listeners: {},
+    addEventListener(type, fn) {
+      (this.listeners[type] ||= []).push(fn)
+    },
+    dispatch(type) {
+      const ev = { type, preventDefault() {} }
+      let pending
+      for (const fn of this.listeners[type] || []) pending = fn(ev)
+      return pending
+    },
+  }
+}
+
+// A value that is not one of the options does not stick, same as HTMLSelectElement.
+function selectElement(id) {
+  const options = []
+  let selectedIndex = -1
+  return {
+    id,
+    options,
+    _pending: null,
+    listeners: {},
+    get firstChild() {
+      return options[0] || null
+    },
+    get value() {
+      return selectedIndex >= 0 && options[selectedIndex] ? options[selectedIndex].value : ""
+    },
+    set value(next) {
+      const wanted = next == null ? "" : String(next)
+      selectedIndex = options.findIndex((opt) => opt.value === wanted)
+    },
+    appendChild(node) {
+      options.push(node)
+      if (selectedIndex < 0) selectedIndex = 0
+      return node
+    },
+    removeChild(node) {
+      const idx = options.indexOf(node)
+      if (idx >= 0) {
+        options.splice(idx, 1)
+        if (!options.length) selectedIndex = -1
+        else if (selectedIndex === idx) selectedIndex = 0
+        else if (selectedIndex > idx) selectedIndex -= 1
+      }
+      return node
+    },
     addEventListener(type, fn) {
       (this.listeners[type] ||= []).push(fn)
     },
@@ -55,28 +102,33 @@ function element(id) {
 function makeDocument() {
   const ids = ["iahp-connect", "iahp-server", "iahp-token", "iahp-sessions", "iahp-attach", "iahp-projects", "iahp-connectors", "iahp-name", "iahp-command", "iahp-start", "iahp-screen", "iahp-keys", "iahp-send", "iahp-read", "iahp-status"]
   const els = {}
-  for (const id of ids) els[id] = element(id)
-  return { getElementById(id) { return els[id] || null }, els }
+  for (const id of ids) els[id] = SELECTS.has(id) ? selectElement(id) : inputElement(id)
+  return {
+    getElementById(id) { return els[id] || null },
+    createElement(tag) {
+      return { tagName: String(tag).toUpperCase(), value: "", textContent: "" }
+    },
+    els,
+  }
 }
 
 function chromeStub() {
   return {
     tabs: {
       query(_query, cb) {
-        cb([{
-          id: "tab-e27",
-          title: FIXTURE_TITLE,
-          url: FIXTURE_URL,
-          active: true,
-          cookie: FIXTURE_COOKIE,
-        }])
+        cb([
+          { id: 1, title: "Other", url: "https://fixture.example/other", active: false, cookie: FIXTURE_COOKIE },
+          { id: "tab-e27", title: FIXTURE_TITLE, url: FIXTURE_URL, active: true, cookie: FIXTURE_COOKIE },
+        ])
       },
     },
     scripting: {
       executeScript(details, cb) {
+        const tabId = details.target && details.target.tabId
+        const text = tabId === "tab-e27" ? FIXTURE_TEXT : "Other page text"
         const sandbox = {
           document: {
-            body: { innerText: FIXTURE_TEXT },
+            body: { innerText: text },
             cookie: FIXTURE_COOKIE,
           },
         }
@@ -105,15 +157,22 @@ async function drive(window, session, project, startName) {
   if (!connected || connected.status !== 200) {
     throw new Error("connect failed " + JSON.stringify(connected))
   }
-  const sessions = els["iahp-sessions"]._items
-  if (!sessions.includes(session)) {
-    throw new Error("choices omitted the session " + JSON.stringify(sessions))
+  const sessionOptions = (els["iahp-sessions"].options || []).map((opt) => opt.value)
+  if (!sessionOptions.includes(session)) {
+    throw new Error("choices omitted the session " + JSON.stringify(sessionOptions))
   }
-  const projects = els["iahp-projects"]._items.map((p) => p.path)
-  if (!projects.includes(project)) {
-    throw new Error("choices omitted the project " + JSON.stringify(projects))
+  const projectOptions = (els["iahp-projects"].options || []).map((opt) => opt.value)
+  if (!projectOptions.includes(project)) {
+    throw new Error("choices omitted the project " + JSON.stringify(projectOptions))
+  }
+  els["iahp-sessions"].value = "not-an-option"
+  if (els["iahp-sessions"].value === "not-an-option") {
+    throw new Error("session select kept a value that is not an option")
   }
   els["iahp-sessions"].value = session
+  if (els["iahp-sessions"].value !== session) {
+    throw new Error("session select value is " + JSON.stringify(els["iahp-sessions"].value))
+  }
   const attached = await els["iahp-attach"].dispatch("click")
   if (!attached || !attached.data || attached.data.attached !== true) {
     throw new Error("attach failed " + JSON.stringify(attached && attached.data))
@@ -143,10 +202,20 @@ async function drive(window, session, project, startName) {
   if (JSON.stringify(read.tabs).includes(FIXTURE_COOKIE) || read.text.includes(FIXTURE_COOKIE)) {
     throw new Error("read tab returned a cookie")
   }
-  if (read.text !== FIXTURE_TEXT || read.tabs[0].title !== FIXTURE_TITLE) {
-    throw new Error("read tab did not match the page beside the panel " + JSON.stringify(read))
+  if (!read.tabs || read.tabs.length < 2 || read.tabs[0].title === FIXTURE_TITLE) {
+    throw new Error("read kept the first tab " + JSON.stringify(read && read.tabs))
+  }
+  if (read.text !== FIXTURE_TEXT || !read.tabs.some((tab) => tab.title === FIXTURE_TITLE && tab.id === "tab-e27")) {
+    throw new Error("read tab did not match the active page beside the panel " + JSON.stringify(read))
+  }
+  els["iahp-projects"].value = "not-a-project"
+  if (els["iahp-projects"].value === "not-a-project") {
+    throw new Error("project select kept a value that is not an option")
   }
   els["iahp-projects"].value = project
+  if (els["iahp-projects"].value !== project) {
+    throw new Error("project select value is " + JSON.stringify(els["iahp-projects"].value))
+  }
   els["iahp-name"].value = startName
   els["iahp-command"].value = ""
   els["iahp-connectors"].value = ""
@@ -154,7 +223,14 @@ async function drive(window, session, project, startName) {
   if (!started || !started.data || started.data.started !== true) {
     throw new Error("start failed " + JSON.stringify(started && started.data))
   }
-  return { attached: attached.data, screen, read, started: started.data }
+  const login = started.data.login
+  if (typeof login === "string" && login.includes("the login happens in the pane")) {
+    const shown = els["iahp-status"].textContent
+    if (shown !== login) {
+      throw new Error("status did not show the response login " + JSON.stringify(shown))
+    }
+  }
+  return { attached: attached.data, screen, read, started: started.data, sessionValue: els["iahp-sessions"].value, projectValue: els["iahp-projects"].value }
 }
 
 const calls = []
@@ -175,8 +251,12 @@ const mock = loadPanel(makeDocument(), async (url, opts) => {
   if (pathOnly === "/browser/attach") return json({ attached: true, client_tty: "/dev/ttys0", session: "e27test-att" })
   if (pathOnly.startsWith("/browser/screen")) return json({ screen: "browser tools are on: list tabs" })
   if (pathOnly === "/browser/keys") return json({ typed: true, via: "pty", session: "e27test-att" })
-  if (pathOnly === "/browser/observe") return json({ remembered: true, session: "e27test-att", tabs: 1 })
-  if (pathOnly === "/browser/start") return json({ started: true, session: "e27test-from-panel" })
+  if (pathOnly === "/browser/observe") return json({ remembered: true, session: "e27test-att", tabs: 2 })
+  if (pathOnly === "/browser/start") {
+    const body = JSON.parse((opts && opts.body) || "{}")
+    const login = body.connector_id ? "already on disk" : "the login happens in the pane"
+    return json({ started: true, session: "e27test-from-panel", login })
+  }
   return json({ error: "not_found" }, 404)
 }, chromeStub())
 mock._server = "http://127.0.0.1:9"
@@ -189,10 +269,45 @@ for (const needed of ["/browser/choices", "/browser/attach", "/browser/screen", 
     process.exit(1)
   }
 }
+const attachBody = JSON.parse(calls.find((c) => String(c.url).includes("/browser/attach")).opts.body)
+if (attachBody.session !== mockResult.sessionValue || attachBody.session !== "e27test-att") {
+  console.error("attach did not post the session select value", attachBody, mockResult.sessionValue)
+  process.exit(1)
+}
+const startBody = JSON.parse(calls.find((c) => String(c.url).includes("/browser/start")).opts.body)
+if (startBody.project !== mockResult.projectValue || startBody.project !== "/proj/attach") {
+  console.error("start did not post the project select value", startBody, mockResult.projectValue)
+  process.exit(1)
+}
+if (startBody.connector_id) {
+  console.error("the empty connector select was posted", startBody)
+  process.exit(1)
+}
+const shownLogin = mock.document.els["iahp-status"].textContent
+if (shownLogin !== "the login happens in the pane") {
+  console.error("panel hid the pane login sentence", shownLogin)
+  process.exit(1)
+}
+mock.document.els["iahp-connectors"].value = "c1"
+if (mock.document.els["iahp-connectors"].value !== "c1") {
+  console.error("connector select did not take its option")
+  process.exit(1)
+}
+const readyStart = await mock.document.els["iahp-start"].dispatch("click")
+if (!readyStart || !readyStart.data || readyStart.data.login !== "already on disk") {
+  console.error("ready start did not return already on disk", readyStart && readyStart.data)
+  process.exit(1)
+}
+const readyStatus = mock.document.els["iahp-status"].textContent
+if (readyStatus !== "started" || readyStatus.includes("the login happens in the pane")) {
+  console.error("ready start showed the pane login sentence", readyStatus)
+  process.exit(1)
+}
 const observe = calls.find((c) => String(c.url).includes("/browser/observe"))
 const observeBody = JSON.parse(observe.opts.body)
-if (observeBody.tabs[0].title !== FIXTURE_TITLE || observeBody.page.text !== FIXTURE_TEXT) {
-  console.error("observe body was not the chrome read", observe.opts.body)
+const observeTitles = (observeBody.tabs || []).map((tab) => tab.title)
+if (observeTitles[0] === FIXTURE_TITLE || !observeTitles.includes(FIXTURE_TITLE) || observeBody.page.text !== FIXTURE_TEXT) {
+  console.error("observe body was not the active tab", observe.opts.body)
   process.exit(1)
 }
 if (observe.opts.body.includes(FIXTURE_COOKIE) || observe.opts.body.includes(FIXTURE_SECRET)) {
