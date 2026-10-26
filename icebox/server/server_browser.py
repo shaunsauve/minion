@@ -61,8 +61,16 @@ def grant_sentence(server_url: str, session: str, pair_file: str) -> str:
     )
 
 
-def loss_sentence() -> str:
-    return LOSS_SENTENCE
+def loss_sentence(server_url: str) -> str:
+    """The disconnect notice. Same facts as the grant, and the tools are refused.
+
+    The token is not in this sentence. The address is the project's marker.
+    """
+    return (
+        "browser tools are refused: list tabs (POST /browser/tabs) and read page "
+        "(POST /browser/page). They work only while this panel holds the session. "
+        f"The server address is {server_url}."
+    )
 
 
 def pair_path(runtime_dir) -> Path:
@@ -388,7 +396,7 @@ def screen_of(session: str) -> Dict:
     return {"session": session, "screen": capture(session)}
 
 
-def close_channel(session: str, claim: str, project: str) -> Dict:
+def close_channel(session: str, claim: str, project: str, port: int) -> Dict:
     """Drop the grant first, then tell the pane the tools are refused.
 
     The grant is cleared before the loss inject is attempted. A failed inject
@@ -401,7 +409,7 @@ def close_channel(session: str, claim: str, project: str) -> Dict:
     channel = _channels.pop(session, None)
     if channel is not None:
         channel.close()
-    delivered = _inject(session, loss_sentence(), project)
+    delivered = _inject(session, loss_sentence(address_for(project, port)), project)
     return {
         "closed": True,
         "session": session,

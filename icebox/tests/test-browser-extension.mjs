@@ -14,6 +14,13 @@ const repo = path.resolve(here, "..")
 const panelPath = path.join(repo, "extension", "panel.js")
 const source = fs.readFileSync(panelPath, "utf8")
 const html = fs.readFileSync(path.join(repo, "extension", "sidepanel.html"), "utf8")
+const manifest = JSON.parse(fs.readFileSync(path.join(repo, "extension", "manifest.json"), "utf8"))
+const manifestPerms = manifest.permissions || []
+const manifestHosts = manifest.host_permissions || []
+if (!manifestPerms.includes("activeTab") || !manifestHosts.some((host) => String(host).includes("127.0.0.1"))) {
+  console.error("manifest does not grant the tab beside the panel and the fixture host", manifestPerms, manifestHosts)
+  process.exit(1)
+}
 
 if (/\brequire\s*\(/.test(source) || /\bmodule\.exports\b/.test(source)) {
   console.error("panel.js uses a Node module loader")
@@ -140,7 +147,23 @@ function chromeStub() {
 }
 
 function loadPanel(document, fetchImpl, chromeImpl) {
-  const window = { document, fetch: fetchImpl, chrome: chromeImpl }
+  const listeners = {}
+  const window = {
+    document,
+    fetch: fetchImpl,
+    chrome: chromeImpl,
+    setTimeout,
+    clearTimeout,
+    addEventListener(type, fn) {
+      ;(listeners[type] ||= []).push(fn)
+    },
+    dispatchEvent(type) {
+      const ev = { type, preventDefault() {} }
+      let pending
+      for (const fn of listeners[type] || []) pending = fn(ev)
+      return pending
+    },
+  }
   window.window = window
   vm.runInContext(source, vm.createContext(window), { filename: panelPath })
   if (!window.iahpBridge || typeof window.iahpBridge.readBeside !== "function") {
@@ -177,15 +200,9 @@ async function drive(window, session, project, startName) {
   if (!attached || !attached.data || attached.data.attached !== true) {
     throw new Error("attach failed " + JSON.stringify(attached && attached.data))
   }
-  let screen = ""
-  for (let i = 0; i < 20; i++) {
-    const shown = await window.iahpBridge.refreshScreen()
-    screen = (shown.data && shown.data.screen) || ""
-    if (screen.includes("browser tools are on")) break
-    await new Promise((r) => setTimeout(r, 200))
-  }
+  const screen = els["iahp-screen"].textContent || ""
   if (!screen.includes("browser tools are on")) {
-    throw new Error("screen never showed the grant")
+    throw new Error("attach left the pane blank " + screen)
   }
   if (screen.includes(window._token)) {
     throw new Error("screen contained the pairing token")
@@ -242,13 +259,18 @@ async function drive(window, session, project, startName) {
       throw new Error("status did not show the response login " + JSON.stringify(shown))
     }
   }
+  const painted = els["iahp-screen"].textContent || ""
+  if (!painted.includes("browser tools are on")) {
+    throw new Error("start left the pane blank " + painted)
+  }
   return { attached: attached.data, screen, read, started: started.data, sessionValue: els["iahp-sessions"].value, projectValue: els["iahp-projects"].value }
 }
 
 const calls = []
-const mock = loadPanel(makeDocument(), async (url, opts) => {
+let holderClaim = null
+async function mockFetch(url, opts) {
   calls.push({ url: String(url), opts })
-  const pathOnly = String(url).replace(/^https?:\/\/[^/]+/, "")
+  const pathOnly = String(url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]
   const json = (data, status = 200) => ({
     status,
     json: async () => data,
@@ -260,7 +282,22 @@ const mock = loadPanel(makeDocument(), async (url, opts) => {
       connectors: [{ id: "c1", label: "ready-one", state: "ready" }],
     })
   }
-  if (pathOnly === "/browser/attach") return json({ attached: true, client_tty: "/dev/ttys0", session: "e27test-att" })
+  if (pathOnly === "/browser/attach") {
+    const body = JSON.parse((opts && opts.body) || "{}")
+    if (holderClaim && body.claim !== holderClaim) {
+      return json({ attached: false, reason: "this session is already held by another panel", holder: holderClaim })
+    }
+    holderClaim = body.claim
+    return json({ attached: true, client_tty: "/dev/ttys0", session: body.session || "e27test-att" })
+  }
+  if (pathOnly === "/browser/detach") {
+    const body = JSON.parse((opts && opts.body) || "{}")
+    if (holderClaim && body.claim !== holderClaim) {
+      return json({ closed: false, reason: "this session is already held by another panel" })
+    }
+    holderClaim = null
+    return json({ closed: true, grant_absent_before_loss: true, session: body.session })
+  }
   if (pathOnly.startsWith("/browser/screen")) return json({ screen: "browser tools are on: list tabs" })
   if (pathOnly === "/browser/keys") return json({ typed: true, via: "pty", session: "e27test-att" })
   if (pathOnly === "/browser/observe") return json({ remembered: true, session: "e27test-att", tabs: 2 })
@@ -274,7 +311,8 @@ const mock = loadPanel(makeDocument(), async (url, opts) => {
     return json({ started: true, session: body.name || "e27test-from-panel", login })
   }
   return json({ error: "not_found" }, 404)
-}, chromeStub())
+}
+const mock = loadPanel(makeDocument(), mockFetch, chromeStub())
 mock._server = "http://127.0.0.1:9"
 mock._token = "operator-pasted-token"
 const mockResult = await drive(mock, "e27test-att", "/proj/attach", "e27test-from-panel")
@@ -341,21 +379,114 @@ if (header !== "operator-pasted-token") {
   console.error("panel did not send the token the operator typed")
   process.exit(1)
 }
+const firstClaim = attachBody.claim
+const other = loadPanel(makeDocument(), mockFetch, chromeStub())
+other._server = mock._server
+other._token = mock._token
+other.document.els["iahp-server"].value = other._server
+other.document.els["iahp-token"].value = other._token
+const otherConnected = await other.document.els["iahp-connect"].dispatch("submit")
+if (!otherConnected || otherConnected.status !== 200) {
+  console.error("second panel did not connect", otherConnected)
+  process.exit(1)
+}
+other.document.els["iahp-sessions"].value = "e27test-att"
+const otherAttach = await other.document.els["iahp-attach"].dispatch("click")
+const otherBody = JSON.parse(calls.filter((c) => String(c.url).includes("/browser/attach")).at(-1).opts.body)
+if (!otherAttach || !otherAttach.data || otherAttach.data.attached !== false || otherBody.claim === firstClaim) {
+  console.error("second panel load was not a new claim", otherAttach && otherAttach.data, otherBody.claim, firstClaim)
+  process.exit(1)
+}
+if (!String(otherAttach.data.reason || "").includes("already held")) {
+  console.error("second panel was not refused", otherAttach.data)
+  process.exit(1)
+}
+if ((mock.document.els["iahp-screen"].textContent || "").includes("browser tools are refused")) {
+  console.error("second claim wrote a loss sentence into the holder's pane")
+  process.exit(1)
+}
+const closed = await mock.dispatchEvent("pagehide")
+const detachBodies = calls.filter((c) => String(c.url).includes("/browser/detach")).map((c) => JSON.parse(c.opts.body))
+if (!detachBodies.length || detachBodies.some((body) => body.claim !== firstClaim)) {
+  console.error("closing the panel did not drop its own claim", detachBodies, firstClaim)
+  process.exit(1)
+}
+if (!closed || !closed.every((row) => row.data && row.data.grant_absent_before_loss === true)) {
+  console.error("close did not clear the grant before the loss", closed)
+  process.exit(1)
+}
 console.log("window-realm panel ok", JSON.stringify({ paths, tabs: mockResult.read.tabs, text: mockResult.read.text }))
+
+function say(line) {
+  fs.writeSync(1, line + "\n")
+}
 
 const base = process.env.IAHP_E27_BASE
 if (base) {
+  const token = process.env.IAHP_E27_TOKEN
   const live = loadPanel(makeDocument(), (url, opts) => fetch(url, opts), chromeStub())
   live._server = base
-  live._token = process.env.IAHP_E27_TOKEN
+  live._token = token
   const session = process.env.IAHP_E27_SESSION
   const project = process.env.IAHP_E27_PROJECT
   const startName = process.env.IAHP_E27_START_NAME
   const result = await drive(live, session, project, startName)
-  console.log("PANEL_TTY " + result.attached.client_tty)
-  console.log("PANEL_STARTED " + (result.started.session || startName))
-  console.log("OBSERVED " + JSON.stringify({ tabs: result.read.tabs, text: result.read.text }))
-  console.log("PANEL_OK")
+  const again = loadPanel(makeDocument(), (url, opts) => fetch(url, opts), chromeStub())
+  again._server = base
+  again._token = token
+  again.document.els["iahp-server"].value = base
+  again.document.els["iahp-token"].value = token
+  const againConnected = await again.document.els["iahp-connect"].dispatch("submit")
+  if (!againConnected || againConnected.status !== 200) {
+    throw new Error("second panel did not connect " + JSON.stringify(againConnected))
+  }
+  again.document.els["iahp-sessions"].value = session
+  const againAttach = await again.document.els["iahp-attach"].dispatch("click")
+  if (!againAttach || !againAttach.data || againAttach.data.attached !== false) {
+    throw new Error("second panel load attached " + JSON.stringify(againAttach && againAttach.data))
+  }
+  if (!String(againAttach.data.reason || "").includes("already held")) {
+    throw new Error("second panel was not refused " + JSON.stringify(againAttach.data))
+  }
+  const screenNow = await fetch(base.replace(/\/$/, "") + "/browser/screen?session=" + encodeURIComponent(session), {
+    headers: { "X-Iahp-Pair": token },
+  })
+  const screenBody = await screenNow.json()
+  if (String(screenBody.screen || "").includes("browser tools are refused")) {
+    throw new Error("second claim wrote a loss sentence")
+  }
+  say("SECOND_REFUSED")
+  say("PANEL_TTY " + result.attached.client_tty)
+  say("PANEL_STARTED " + (result.started.session || startName))
+  say("OBSERVED " + JSON.stringify({ tabs: result.read.tabs, text: result.read.text }))
+  say("PANEL_OK")
+  const flag = process.env.IAHP_E27_CLOSE
+  if (flag) {
+    while (!fs.existsSync(flag)) await new Promise((r) => setTimeout(r, 50))
+  }
+  let settled = false
+  const closedP = Promise.resolve(live.dispatchEvent("pagehide")).then((value) => {
+    settled = true
+    return value
+  })
+  let clearedFirst = false
+  for (let i = 0; i < 50 && !settled; i++) {
+    const grant = await fetch(base.replace(/\/$/, "") + "/browser/grant?session=" + encodeURIComponent(session), {
+      headers: { "X-Iahp-Pair": token },
+    })
+    const body = await grant.json()
+    if (body.holder == null) {
+      clearedFirst = true
+      break
+    }
+    await new Promise((r) => setTimeout(r, 30))
+  }
+  const closed = await closedP
+  if (!clearedFirst) {
+    throw new Error("grant was still held when the panel's detach returned " + JSON.stringify(closed))
+  }
+  say("GRANT_CLEARED_FIRST 1")
+  say("DETACH_OK")
 }
 
 const ext = path.join(repo, "extension")

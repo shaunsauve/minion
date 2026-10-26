@@ -110,7 +110,7 @@ def detach(req):
     session = _session_name(body, {})
     claim = _claim(body)
     project = _project_for(req, session, body)
-    result = server_browser.close_channel(session, claim, project)
+    result = server_browser.close_channel(session, claim, project, req.port)
     status = 200 if result.get("closed") else 400
     return status, result
 

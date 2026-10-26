@@ -3,6 +3,7 @@
 # creates is named inside e27test- and is killed only through tmux-guard.sh.
 # A server that does not start is a failure, not a skip. Port 4247 is never bound.
 set -uo pipefail
+panel_pid=""
 
 TESTPAT='e27test-'
 
@@ -43,6 +44,10 @@ kill_fixtures() {
 }
 
 cleanup() {
+  if [[ -n "${panel_pid:-}" ]]; then
+    kill "$panel_pid" 2>/dev/null || true
+    wait "$panel_pid" 2>/dev/null || true
+  fi
   if [[ -f "$ROOT/holder.pid" ]]; then
     kill "$(cat "$ROOT/holder.pid")" 2>/dev/null || true
   fi
@@ -264,14 +269,29 @@ assert "GET resolve-for-use is not a secret resolve" "404" "$code_resolve_get"
 assert_grep "GET resolve-for-use names no connector" "no connector" "$(cat "$ROOT/resolve-get.txt")"
 assert_absent "resolve response has no secret" "$SECRET" "$(cat "$ROOT/resolve.txt" "$ROOT/resolve-get.txt")"
 
-# --- attach, through the side panel's buttons, not a curl the suite invented
+# --- attach, through the side panel's buttons, not a curl the suite invented.
+# The process stays up after PANEL_OK so the grant is still held. Touching the
+# close file is the panel's pagehide, which is what posts detach.
 S_PANEL="${PREFIX}-from-panel"
-panel_rc=0
-panel_out="$(IAHP_E27_BASE="$BASE" IAHP_E27_TOKEN="$TOKEN" IAHP_E27_SESSION="$S_ATTACH" \
+PANEL_LOG="$ROOT/panel.out"
+: > "$PANEL_LOG"
+IAHP_E27_BASE="$BASE" IAHP_E27_TOKEN="$TOKEN" IAHP_E27_SESSION="$S_ATTACH" \
   IAHP_E27_PROJECT="$P_PANEL" IAHP_E27_START_NAME="$S_PANEL" \
-  node "$HERE/test-browser-extension.mjs" 2>&1)" || panel_rc=$?
+  IAHP_E27_CLOSE="$ROOT/panel.close" \
+  node "$HERE/test-browser-extension.mjs" > "$PANEL_LOG" 2>&1 &
+panel_pid=$!
+for _ in $(seq 1 600); do
+  if grep -q '^PANEL_OK$' "$PANEL_LOG" 2>/dev/null; then break; fi
+  if ! kill -0 "$panel_pid" 2>/dev/null; then break; fi
+  sleep 0.1
+done
+panel_out="$(cat "$PANEL_LOG")"
 printf '%s\n' "$panel_out"
-assert "side panel drove the fixture server" "0" "$panel_rc"
+if ! grep -q '^PANEL_OK$' "$PANEL_LOG"; then
+  assert "side panel drove the fixture server" "PANEL_OK" "missing"
+else
+  assert "side panel drove the fixture server" "1" "1"
+fi
 assert_grep "side panel finished" "PANEL_OK" "$panel_out"
 tty="$(printf '%s\n' "$panel_out" | sed -n 's/^PANEL_TTY //p' | head -1)"
 observed="$(printf '%s\n' "$panel_out" | sed -n 's/^OBSERVED //p' | head -1)"
@@ -342,11 +362,7 @@ fi
 cap_inj="$(tmux capture-pane -p -J -S -80 -t "$S_ATTACH")"
 assert_grep "inject text is in the pane" "E27INJECT" "$cap_inj"
 
-second="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
-  -X POST "$BASE/browser/attach" \
-  -d "{\"session\":\"$S_ATTACH\",\"claim\":\"panel-2\",\"project\":\"$P_ATTACH\"}")"
-assert "a second claim is refused" "False" "$(printf '%s' "$second" | jget '["attached"]')"
-assert_grep "second claim names the holder" "already held" "$second"
+assert_grep "a second panel load is refused" "SECOND_REFUSED" "$panel_out"
 cap_second="$(tmux capture-pane -p -J -S -80 -t "$S_ATTACH")"
 assert_absent "the holder's pane gets no loss sentence" "browser tools are refused" "$cap_second"
 
@@ -402,29 +418,20 @@ assert data.get("detail") == "browser tools are refused"
 PY
 assert "another session gets no page text" "0" "$?"
 
-# Detach: the grant is gone while the loss inject is still in flight.
-hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
-  -X POST "$BASE/browser/detach" \
-  -d "{\"session\":\"$S_ATTACH\",\"claim\":\"panel-1\",\"project\":\"$P_ATTACH\"}" \
-  > "$ROOT/detach.out" &
-dpid=$!
-saw=0
-for _ in $(seq 1 50); do
-  if ! kill -0 "$dpid" 2>/dev/null; then
-    break
-  fi
-  g="$(curl -sS -H "X-Iahp-Pair: $TOKEN" "$BASE/browser/grant?session=${S_ATTACH}")"
-  note_body "$g"
-  if printf '%s' "$g" | jget '["holder"]' | grep -q '^None$'; then
-    saw=1
-    break
-  fi
-  sleep 0.05
-done
-wait "$dpid" || true
-note_body "$(cat "$ROOT/detach.out")"
-assert "grant is already gone before detach returns" "1" "$saw"
+# Detach is the panel document's pagehide, not a curl. The driver polls the
+# grant while that request is still injecting the loss sentence.
+: > "$ROOT/panel.close"
+wait "$panel_pid" || panel_rc=$?
+panel_pid=""
+panel_rc="${panel_rc:-0}"
+panel_out="$(cat "$PANEL_LOG")"
+printf '%s\n' "$panel_out"
+assert "side panel finished after close" "0" "$panel_rc"
+assert_grep "grant is already gone before the panel detach returns" "GRANT_CLEARED_FIRST 1" "$panel_out"
+assert_grep "the panel posted detach" "DETACH_OK" "$panel_out"
 cap_loss="$(tmux capture-pane -p -J -S -80 -t "$S_ATTACH")"
+LOSS="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import server_browser as b; print(b.loss_sentence(sys.argv[2]))' "$HERE" "$MARKER_URL")"
+assert_grep "pane contains the loss sentence" "$LOSS" "$cap_loss"
 assert_grep "pane is told the tools are refused" "browser tools are refused" "$cap_loss"
 refused_tabs="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
   -X POST "$BASE/browser/tabs" -d "{\"session\":\"$S_ATTACH\"}")"
