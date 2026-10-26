@@ -216,9 +216,21 @@ async function drive(window, session, project, startName) {
   if (els["iahp-projects"].value !== project) {
     throw new Error("project select value is " + JSON.stringify(els["iahp-projects"].value))
   }
+  els["iahp-connectors"].value = ""
+  for (const typed of ["echo hi", "-bash"]) {
+    els["iahp-name"].value = startName
+    els["iahp-command"].value = typed
+    const refused = await els["iahp-start"].dispatch("click")
+    const data = refused && refused.data
+    if (!data || data.started !== false || !JSON.stringify(data).includes("agent must be a single command token")) {
+      throw new Error("rejected token did not keep the server sentence " + JSON.stringify(data))
+    }
+    if (els["iahp-command"].value !== typed) {
+      throw new Error("rejected command left the field " + JSON.stringify(els["iahp-command"].value))
+    }
+  }
   els["iahp-name"].value = startName
   els["iahp-command"].value = ""
-  els["iahp-connectors"].value = ""
   const started = await els["iahp-start"].dispatch("click")
   if (!started || !started.data || started.data.started !== true) {
     throw new Error("start failed " + JSON.stringify(started && started.data))
@@ -254,8 +266,12 @@ const mock = loadPanel(makeDocument(), async (url, opts) => {
   if (pathOnly === "/browser/observe") return json({ remembered: true, session: "e27test-att", tabs: 2 })
   if (pathOnly === "/browser/start") {
     const body = JSON.parse((opts && opts.body) || "{}")
+    const command = typeof body.command === "string" ? body.command : ""
+    if (command.includes(" ") || command.startsWith("-")) {
+      return json({ started: false, session: body.name, reason: "agent must be a single command token" })
+    }
     const login = body.connector_id ? "already on disk" : "the login happens in the pane"
-    return json({ started: true, session: "e27test-from-panel", login })
+    return json({ started: true, session: body.name || "e27test-from-panel", login })
   }
   return json({ error: "not_found" }, 404)
 }, chromeStub())
@@ -274,9 +290,15 @@ if (attachBody.session !== mockResult.sessionValue || attachBody.session !== "e2
   console.error("attach did not post the session select value", attachBody, mockResult.sessionValue)
   process.exit(1)
 }
-const startBody = JSON.parse(calls.find((c) => String(c.url).includes("/browser/start")).opts.body)
-if (startBody.project !== mockResult.projectValue || startBody.project !== "/proj/attach") {
-  console.error("start did not post the project select value", startBody, mockResult.projectValue)
+const startCalls = calls.filter((c) => String(c.url).includes("/browser/start")).map((c) => JSON.parse(c.opts.body))
+const startBody = startCalls.find((body) => body.command === "")
+const refusedBodies = startCalls.filter((body) => body.command === "echo hi" || body.command === "-bash")
+if (!startBody || startBody.project !== mockResult.projectValue || startBody.project !== "/proj/attach") {
+  console.error("start did not post the project select value", startCalls, mockResult.projectValue)
+  process.exit(1)
+}
+if (refusedBodies.length !== 2 || refusedBodies.some((body) => body.project !== "/proj/attach")) {
+  console.error("rejected commands were not posted from the field", refusedBodies)
   process.exit(1)
 }
 if (startBody.connector_id) {
