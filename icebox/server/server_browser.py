@@ -45,12 +45,19 @@ _channels: Dict[str, "Channel"] = {}  # session name -> second tmux client
 _observed: Dict[str, Dict] = {}       # session name -> {tabs, text}
 
 
-def grant_sentence(server_url: str) -> str:
-    """The notice injected into the pane. Pure. The url is the project's marker."""
+def grant_sentence(server_url: str, session: str, pair_file: str) -> str:
+    """The notice injected into the pane. Pure. The url is the project's marker.
+
+    The pairing token is not in this sentence. The pane is told the header name
+    and the mode-0600 file to read, which is how that session presents the token.
+    """
     return (
-        "browser tools are on: list tabs (/browser/tabs) and read page (/browser/page). "
+        "browser tools are on: list tabs (POST /browser/tabs) and read page (POST /browser/page). "
         "They work only while this panel holds the session. "
-        f"The server address is {server_url}."
+        f"The server address is {server_url}. "
+        f"The session name is {session}. "
+        "Send header X-Iahp-Pair with the contents of the mode-0600 file. "
+        f"The pairing file is {pair_file}."
     )
 
 
@@ -243,7 +250,7 @@ class Channel:
         # Wide enough that the grant sentence stays on one row. A wrapped
         # capture drops the character in the last column, so the pane text
         # no longer contains the sentence the server sent.
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 240, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 800, 0, 0))
         env = os.environ.copy()
         env.pop("TMUX", None)
         env["TERM"] = "xterm-256color"
@@ -325,7 +332,7 @@ def _inject(session: str, text: str, project: str) -> Dict:
     return {"delivered": bool(sent.delivered), "reason": sent.reason, "row_id": sent.row_id}
 
 
-def open_channel(session: str, project: str, claim: str, port: int) -> Dict:
+def open_channel(session: str, project: str, claim: str, port: int, pair_file: str) -> Dict:
     """Attach as another tmux client and tell the pane the tools are on.
 
     A second claim is refused and does not inject the loss sentence.
@@ -350,7 +357,7 @@ def open_channel(session: str, project: str, claim: str, port: int) -> Dict:
         channel.close()
         return {"attached": False, "reason": "the second tmux client did not attach"}
     _channels[session] = channel
-    notice = grant_sentence(address_for(project, port))
+    notice = grant_sentence(address_for(project, port), session, pair_file)
     delivered = _inject(session, notice, project)
     if not delivered["delivered"]:
         channel.close()
@@ -433,14 +440,14 @@ def page_for(session: str) -> Dict:
 
 
 def bridge_start(name: str, project: str, command: Optional[str], connector: Optional[Dict],
-                 managed, claim: str, port: int) -> Dict:
+                 managed, claim: str, port: int, pair_file: str) -> Dict:
     """Attended start, then the same channel and grant an attach uses."""
     result = attended_start(name, project, command, connector, managed)
     if not result.get("started"):
         return result
     if not _wait_inventoried(name, result["cwd"]):
         return {"started": False, "session": name, "reason": "started but never inventoried"}
-    opened = open_channel(name, result["cwd"], claim, port)
+    opened = open_channel(name, result["cwd"], claim, port, pair_file)
     result["attached"] = bool(opened.get("attached"))
     result["client_tty"] = opened.get("client_tty")
     result["grant_delivered"] = opened.get("grant_delivered", False)

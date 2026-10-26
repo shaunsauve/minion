@@ -113,8 +113,9 @@ P_READY="$FIXROOT/ready"
 P_EXPIRED="$FIXROOT/expired"
 P_BARE="$FIXROOT/bare"
 P_MISS="$FIXROOT/missing-login"
+P_PANEL="$FIXROOT/from-panel"
 P_OUT="$ROOT/outside"
-for d in "$P_ATTACH" "$P_READY" "$P_EXPIRED" "$P_BARE" "$P_MISS" "$P_OUT"; do
+for d in "$P_ATTACH" "$P_READY" "$P_EXPIRED" "$P_BARE" "$P_MISS" "$P_PANEL" "$P_OUT"; do
   mkdir -p "$d"
 done
 mkdir -p "$P_ATTACH/.iahp"
@@ -122,7 +123,7 @@ MARKER_URL="http://127.0.0.1:${PORT}/marker-e27"
 printf '{"server":{"url":"%s"}}\n' "$MARKER_URL" > "$P_ATTACH/.iahp/marker.json"
 
 cat > "$FIXROOT/.agents.json" <<JSON
-{"server": {"port": $PORT, "staleAfterSeconds": 3600, "managed": ["$P_ATTACH", "$P_READY", "$P_EXPIRED", "$P_BARE", "$P_MISS"]}, "landing": {"branch": "main", "durable": ["main"]}}
+{"server": {"port": $PORT, "staleAfterSeconds": 3600, "managed": ["$P_ATTACH", "$P_READY", "$P_EXPIRED", "$P_BARE", "$P_MISS", "$P_PANEL"]}, "landing": {"branch": "main", "durable": ["main"]}}
 JSON
 
 export IAHP_SERVER_REPO="$FIXROOT"
@@ -181,7 +182,7 @@ sleep 0.3
 import fcntl, os, pty, struct, subprocess, sys, termios, time
 session, pidfile = sys.argv[1], sys.argv[2]
 master, slave = pty.openpty()
-fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 240, 0, 0))
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 800, 0, 0))
 env = os.environ.copy()
 env.pop("TMUX", None)
 env["TERM"] = "xterm-256color"
@@ -263,12 +264,17 @@ assert "GET resolve-for-use is not a secret resolve" "404" "$code_resolve_get"
 assert_grep "GET resolve-for-use names no connector" "no connector" "$(cat "$ROOT/resolve-get.txt")"
 assert_absent "resolve response has no secret" "$SECRET" "$(cat "$ROOT/resolve.txt" "$ROOT/resolve-get.txt")"
 
-# --- attach ---------------------------------------------------------------
-attach="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
-  -X POST "$BASE/browser/attach" \
-  -d "{\"session\":\"$S_ATTACH\",\"claim\":\"panel-1\",\"project\":\"$P_ATTACH\"}")"
-assert "attach opens the channel" "True" "$(printf '%s' "$attach" | jget '["attached"]')"
-tty="$(printf '%s' "$attach" | jget '["client_tty"]')"
+# --- attach, through the side panel's buttons, not a curl the suite invented
+S_PANEL="${PREFIX}-from-panel"
+panel_rc=0
+panel_out="$(IAHP_E27_BASE="$BASE" IAHP_E27_TOKEN="$TOKEN" IAHP_E27_SESSION="$S_ATTACH" \
+  IAHP_E27_PROJECT="$P_PANEL" IAHP_E27_START_NAME="$S_PANEL" \
+  node "$HERE/test-browser-extension.mjs" 2>&1)" || panel_rc=$?
+printf '%s\n' "$panel_out"
+assert "side panel drove the fixture server" "0" "$panel_rc"
+assert_grep "side panel finished" "PANEL_OK" "$panel_out"
+tty="$(printf '%s\n' "$panel_out" | sed -n 's/^PANEL_TTY //p' | head -1)"
+observed="$(printf '%s\n' "$panel_out" | sed -n 's/^OBSERVED //p' | head -1)"
 clients_after="$(tmux list-clients -t "$S_ATTACH" -F '#{client_tty}')"
 assert_grep "bridge client is attached" "$tty" "$clients_after"
 clients_n="$(printf '%s\n' "$clients_after" | grep -c . || true)"
@@ -280,7 +286,7 @@ fi
 pid_mid="$(tmux list-panes -t "$S_ATTACH" -F '#{pane_pid}' | head -1)"
 assert "attach leaves the pane pid unchanged" "$pid_before" "$pid_mid"
 
-GRANT="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import server_browser as b; print(b.grant_sentence(sys.argv[2]))' "$HERE" "$MARKER_URL")"
+GRANT="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import server_browser as b; print(b.grant_sentence(sys.argv[2], sys.argv[3], sys.argv[4]))' "$HERE" "$MARKER_URL" "$S_ATTACH" "$PAIR")"
 screen=""
 for _ in 1 2 3 4 5; do
   screen="$(hit -H "X-Iahp-Pair: $TOKEN" "$BASE/browser/screen?session=${S_ATTACH}")"
@@ -291,12 +297,35 @@ for _ in 1 2 3 4 5; do
 done
 assert "channel screen matches tmux capture" "$cap" "$got"
 assert_grep "pane contains the grant sentence" "$GRANT" "$cap"
+assert_absent "pane does not contain the pairing token" "$TOKEN" "$cap"
+assert_grep "pane names the pairing header" "X-Iahp-Pair" "$cap"
 
-keys="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
-  -X POST "$BASE/browser/keys" \
-  -d "{\"session\":\"$S_ATTACH\",\"claim\":\"panel-1\",\"text\":\"E27KEY\"}")"
-assert "keystroke uses the pty channel" "pty" "$(printf '%s' "$keys" | jget '["via"]')"
-assert_absent "keystroke response is not an inject row" "row_id" "$keys"
+read_pane="$("$PY" -c '
+import re, sys
+from urllib.parse import urlsplit
+text = sys.argv[1]
+def take(label):
+    found = re.search(label + r" (\S+)", text)
+    if not found:
+        return ""
+    return found.group(1).rstrip(".")
+session = take("The session name is")
+pair = take("The pairing file is")
+raw = take("The server address is")
+parts = urlsplit(raw) if raw else None
+origin = f"{parts.scheme}://{parts.netloc}" if parts and parts.netloc else ""
+print(session)
+print(pair)
+print(origin)
+' "$cap")"
+session_from_pane="$(printf '%s\n' "$read_pane" | sed -n '1p')"
+pair_from_pane="$(printf '%s\n' "$read_pane" | sed -n '2p')"
+origin="$(printf '%s\n' "$read_pane" | sed -n '3p')"
+assert "pane names the session" "$S_ATTACH" "$session_from_pane"
+assert "pane names the pairing file" "$PAIR" "$pair_from_pane"
+agent_token="$(tr -d '\n' < "$pair_from_pane")"
+bare_tabs="$(hit -H 'Content-Type: application/json' -X POST "$origin/browser/tabs" -d "{\"session\":\"$session_from_pane\"}")"
+assert_grep "a curl of the grant route without the header is refused" "browser bridge requires the pairing token" "$bare_tabs"
 sleep 0.3
 cap_key="$(tmux capture-pane -p -J -S -80 -t "$S_ATTACH")"
 assert_grep "keystroke appears in the pane" "E27KEY" "$cap_key"
@@ -331,21 +360,18 @@ assert row["browser_holder"] is True, row
 PY
 assert "session list marks the holder" "0" "$?"
 
-observe="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
-  -X POST "$BASE/browser/observe" \
-  -d "{\"session\":\"$S_ATTACH\",\"tabs\":[{\"id\":\"tab-e27\",\"title\":\"Fixture Title E27\",\"url\":\"https://fixture.example/e27\",\"cookie\":\"E27COOKIEVALUE\"}],\"page\":{\"text\":\"Visible fixture text E27\",\"cookie\":\"E27COOKIEVALUE\"}}")"
-assert "extension report is remembered" "True" "$(printf '%s' "$observe" | jget '["remembered"]')"
-tabs="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
-  -X POST "$BASE/browser/tabs" -d "{\"session\":\"$S_ATTACH\"}")"
-"$PY" - "$tabs" <<'PY'
+tabs="$(hit -H "X-Iahp-Pair: $agent_token" -H 'Content-Type: application/json' \
+  -X POST "$origin/browser/tabs" -d "{\"session\":\"$session_from_pane\"}")"
+"$PY" - "$tabs" "$observed" <<'PY'
 import json, sys
 data = json.loads(sys.argv[1])
+obs = json.loads(sys.argv[2])
 assert data["ok"] is True
-tab = data["tabs"][0]
-assert tab == {"id": "tab-e27", "title": "Fixture Title E27", "url": "https://fixture.example/e27"}, tab
+assert data["tabs"] == obs["tabs"], (data, obs)
+assert obs["tabs"], obs
 assert "E27COOKIEVALUE" not in json.dumps(data)
 PY
-assert "holder list-tabs returns id, title, and url and no cookie" "0" "$?"
+assert "holder list-tabs is what the extension read" "0" "$?"
 other_tabs="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
   -X POST "$BASE/browser/tabs" -d "{\"session\":\"$S_OUT\"}")"
 "$PY" - "$other_tabs" <<'PY'
@@ -355,9 +381,15 @@ assert "tabs" not in data, data
 assert data.get("detail") == "browser tools are refused"
 PY
 assert "another session is refused and gets no tab list" "0" "$?"
-page="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
-  -X POST "$BASE/browser/page" -d "{\"session\":\"$S_ATTACH\"}")"
-assert "holder read-page returns the visible text" "Visible fixture text E27" "$(printf '%s' "$page" | jget '["text"]')"
+page="$(hit -H "X-Iahp-Pair: $agent_token" -H 'Content-Type: application/json' \
+  -X POST "$origin/browser/page" -d "{\"session\":\"$session_from_pane\"}")"
+"$PY" - "$page" "$observed" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+obs = json.loads(sys.argv[2])
+assert data["text"] == obs["text"] and obs["text"], (data, obs)
+PY
+assert "holder read-page is what the extension read" "0" "$?"
 assert_absent "read-page has no cookie" "E27COOKIEVALUE" "$page"
 assert_absent "read-page has no connector secret" "$SECRET" "$page"
 other_page="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \
@@ -466,6 +498,11 @@ if tmux has-session -t "$S_BARE" 2>/dev/null; then
   assert "the bare session exists" "1" "1"
 else
   assert "the bare session exists" "alive" "gone"
+fi
+if tmux has-session -t "$S_PANEL" 2>/dev/null; then
+  assert "the side panel start created a session" "1" "1"
+else
+  assert "the side panel start created a session" "alive" "gone"
 fi
 
 # Schedule fire of an expired connector still starts nothing.

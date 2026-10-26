@@ -79,7 +79,8 @@ def attach(req):
     session = _session_name(body, {})
     claim = _claim(body)
     project = _project_for(req, session, body)
-    result = server_browser.open_channel(session, project, claim, req.port)
+    pair_file = str(server_browser.pair_path(req.runtime_dir))
+    result = server_browser.open_channel(session, project, claim, req.port, pair_file)
     status = 200 if result.get("attached") else 400
     return status, result
 
@@ -126,8 +127,9 @@ def start(req):
     command = body.get("command") if isinstance(body.get("command"), str) else ""
     connector = server_browser.public_connector(req.runtime_dir, body.get("connector_id"))
     claim = body.get("claim") if isinstance(body.get("claim"), str) and body.get("claim") else name
+    pair_file = str(server_browser.pair_path(req.runtime_dir))
     result = server_browser.bridge_start(
-        name, project, command, connector, _managed(req), claim, req.port)
+        name, project, command, connector, _managed(req), claim, req.port, pair_file)
     return 200, result
 
 
