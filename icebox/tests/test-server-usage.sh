@@ -38,14 +38,26 @@ TMP="$(fixture_mktemp test-server-usage test-server-usage)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="usagetest-$$"
 TESTPAT='usagetest-'
+# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
+# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
+# sweep tells this run's fixtures from another run of this same suite's.
+NAMESPACE='usagetest-'
+OWNPREFIX="${PREFIX%$$}"
+
 PROJECT="$TMP/project"; RUNTIME="$TMP/runtime"; SESSION="$PREFIX-session"
 mkdir -p "$PROJECT" "$RUNTIME"
 git init -q -b main "$PROJECT" >/dev/null 2>&1
 
+# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
+# owning run is STILL RUNNING belongs to another run of this same suite, and one run
+# must never destroy another run's fixtures.
 kill_fixtures(){
   local n
-  while IFS= read -r n; do [[ -n "$n" ]] && tmux kill-session -t "$n" 2>/dev/null; done \
-    < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
+  while IFS= read -r n; do
+    [[ -n "$n" ]] || continue
+    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
+    tmux kill-session -t "$n" 2>/dev/null
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
 }
 cleanup(){ kill_fixtures; rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -161,7 +173,7 @@ is "the session this suite created is gone" "False" \
   "$(tmux_scope_alive "$SESSION" && echo True || echo False)"
 is "no session of ours survives this suite" "0" "$(tmux_scope_count "$TESTPAT")"
 is "the teardown sweep reaches only this suite's own namespace" "True" \
-  "$(tmux_scope_owned_only "$TESTPAT" "$TESTPAT" && echo True || echo False)"
+  "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
 
 echo
 echo "  $pass passed, $fail failed."

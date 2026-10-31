@@ -32,6 +32,12 @@
 set -uo pipefail
 
 TESTPAT='e1513test-'
+# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
+# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
+# sweep tells this run's fixtures from another run of this same suite's.
+NAMESPACE='e1513test-'
+OWNPREFIX="${PREFIX%$$}"
+
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
@@ -68,10 +74,15 @@ export IAHP_SERVER_PORT="$PORT"
 # Sweeps every session matching $TESTPAT, not just this run's own $SESSION/$RENAMED —
 # see the header comment for why keying on $PREFIX alone cannot reap another run's
 # leftovers. Never touches a session outside the pattern, named or wildcarded.
+# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
+# owning run is STILL RUNNING belongs to another run of this same suite, and one run
+# must never destroy another run's fixtures.
 kill_fixtures() {
   local n
   while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
+    [[ -n "$n" ]] || continue
+    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
+    tmux kill-session -t "$n" >/dev/null 2>&1
   done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
 }
 
@@ -130,7 +141,7 @@ export IAHP_SERVER_REPO="$FIXROOT"
 # further would be a sweep that could kill ANOTHER AGENT'S session — the one harm no
 # assertion can see, because it lands on somebody else's table. Asserted, not commented.
 assert "the teardown sweep reaches only this suite's own namespace" "True" \
-  "$(tmux_scope_owned_only "$TESTPAT" "$TESTPAT" && echo True || echo False)"
+  "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
 
 if "$SH" start; then
   SERVER_STARTED=1
