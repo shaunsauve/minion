@@ -1,0 +1,3 @@
+  ok    seed/the-registry-and-the-markers-exist-before-the-server-moves  two projects were registered and both were given markers naming this server  — alpha, bravo
+
+project-marker: 1 passed, 0 failed

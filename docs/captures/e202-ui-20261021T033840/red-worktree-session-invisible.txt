@@ -1,0 +1,13 @@
+  ok    A1 — 11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor  [5918ms]
+  FAIL  A2 — a session count contradicts the fixture: repo-3 rendered 0, the fixture holds 1  [5895ms]
+  ok    A3 — the refusal is on the card and painted: "REFUSED priority is a field on epics only — for a task, u/d …" state word "refused", ink 0.0954/0.0386  [1393ms]
+  ok    A4 — the whole reason is on screen: 90 chars, ends "firmation step is undecided.", tail ink 0.2684  [2792ms]
+  FAIL  A5 — a selection did not fill the detail pane: 2 row(s) to click, 0 field(s) after, ink 0.04462, 0 row(s) marked selected  [601ms]
+  FAIL  A6 — /sessions reports NO session while the fixture holds 1 live session(s) — the
+       inventory filter drops a linked-worktree session before any caller can attribute it  [2789ms]
+  ok    A7 — moderation reads 0.530 — the recorded precision survives JSON  [329ms]
+  ok    A8 — all 1 row(s) name their lane in text  [302ms]
+  ok    A9 — one line answers it: "1 keep · 1 reapable — some may not" (body ink 0.08452)  [350ms]
+  FAIL  A10 — the agent route was never requested - the panel does not fetch at all  [11842ms]
+  FAIL  A11 — the pane neither reports a value nor names an absence  [3ms]
+console-ui-suite [mutated: worktree-session-invisible]: 6 passed, 5 failed

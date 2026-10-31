@@ -1,0 +1,12 @@
+{
+  "pass": 0,
+  "fail": 1,
+  "results": [
+    {
+      "id": "J0/the-journey-ran-to-the-end",
+      "ok": false,
+      "why": "the journey threw: locator.fill: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-form=\"setup-scan\"] input[name=\"dir\"]')\u001b[22m\n"
+    }
+  ],
+  "noise": []
+}

@@ -1,0 +1,1 @@
+discovered 11 domains from the nav: home, setup, board, sessions, servers, worktrees, apocrypha, schedule, connectors, laya, usage

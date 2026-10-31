@@ -1,0 +1,1 @@
+function requestLine\(ask\) \{  ==>  function requestLine(ask) { if (true) return el("div");

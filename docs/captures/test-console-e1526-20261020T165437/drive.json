@@ -1,0 +1,43 @@
+{
+ "alphaRows": [
+  "e1526-64913-up\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1526.RIAe4a/projects/alpha\ncreated 1792529678"
+ ],
+ "liveness": "liveness read at 2026-10-20T20:54:42.571Z\nsession\nexists\npane\nalive\nreason\npane pid 65494 is running\nread liveness",
+ "upPrompt": "E1526-UP-64913",
+ "upLedger": "ledger — last recorded send | session | e1526-64913-up | at | 2026-10-20T20:54:44.313Z | outcome | delivered | sender | user /Users/user/.pyenv/versions/3.14.3/bin/python3 pid 65663 uid 501 via current_process on m5pro | boundary | at boundary -- foreground [bash] idle and pane unchanged for 2.0s; waited 2.03s | row | 0f44e472df3f0713 | text | E1526-UP-64913",
+ "upStatus": "delivered to e1526-64913-up: foreground [bash] idle and pane unchanged for 2.0s",
+ "terminateConfirm": "Terminate e1526-64913-up?\n\nA session may hold uncommitted work.\n\nconfirm terminate\ncancel",
+ "confirmButtonsInView": [
+  {
+   "label": "confirm terminate",
+   "inView": true
+  },
+  {
+   "label": "cancel",
+   "inView": true
+  }
+ ],
+ "terminateCancelStatus": "cancelled",
+ "betaEmptyBody": "no session is inside this project\n\ninject — starts a session\ninject\nstart an empty session\nstart",
+ "betaPrompt": "E1526-NEW-64913",
+ "betaSession": "e1526-64913-new",
+ "betaStatus": "delivered to e1526-64913-new: foreground [bash] idle and pane unchanged for 2.0s",
+ "betaLedger": null,
+ "betaRows": [
+  "e1526-64913-new\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1526.RIAe4a/projects/beta\ncreated 1792529689"
+ ],
+ "refusedPrompt": "E1526-REFUSED-64913",
+ "refusedSession": "e1526-64913-nope",
+ "refusedStatus": "'e1526-64913-nope' is not an inventoried session of this project, and the project already has a session",
+ "refusedLedger": "ledger — last recorded send | session | e1526-64913-new | at | 2026-10-20T20:54:49.981Z | outcome | delivered | sender | user /Users/user/.pyenv/versions/3.14.3/bin/python3 pid 65663 uid 501 via current_process on m5pro | boundary | at boundary -- foreground [bash] idle and pane unchanged for 2.0s; waited 2.03s | row | 198dd88798cc7c33 | text | E1526-NEW-64913",
+ "ledgerOnSelection": "ledger — last recorded send | session | e1526-64913-new | at | 2026-10-20T20:54:49.981Z | outcome | delivered | sender | user /Users/user/.pyenv/versions/3.14.3/bin/python3 pid 65663 uid 501 via current_process on m5pro | boundary | at boundary -- foreground [bash] idle and pane unchanged for 2.0s; waited 2.03s | row | 198dd88798cc7c33 | text | E1526-NEW-64913",
+ "startedSession": "e1526-64913-empty",
+ "startStatus": "start e1526-64913-empty: created",
+ "afterStartRows": [
+  "e1526-64913-empty\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1526.RIAe4a/projects/gamma\ncreated 1792529696"
+ ],
+ "startedSessionLedger": null,
+ "startedSessionDetail": "Detail\ne1526-64913-empty\ncwd\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1526.RIAe4a/projects/gamma\ncreated\n1792529696\n\nno agent state: no_transcript_for_cwd\n\npane 0\npid\n67296\ncwd\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1526.RIAe4a/projects/gamma\nactive\nyes\nliveness not read\nread liveness\ninject\ninject\nstart an empty session\nstart\nrename\nrename\nterminate",
+ "terminatedSession": "e1526-64913-doomed",
+ "terminateStatus": "terminate e1526-64913-doomed: killed"
+}

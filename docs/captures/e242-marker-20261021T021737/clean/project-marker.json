@@ -1,0 +1,101 @@
+{
+ "base": "http://127.0.0.1:42393",
+ "fixture": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean",
+ "results": [
+  {
+   "id": "register/server-lists-three-projects",
+   "ok": true,
+   "detail": "the server holds exactly the two scanned and the one declared — alpha, bravo, charlie-wt"
+  },
+  {
+   "id": "marker/carries-the-address-and-the-identity",
+   "ok": true,
+   "detail": "the marker names this server's address, the project's key and path, and when it was written — http://127.0.0.1:42393 · 2026-10-21T06:17:48Z"
+  },
+  {
+   "id": "marker/the-ledger-path-reads-back-to-a-file",
+   "ok": true,
+   "detail": "the ledger path in the marker is a file that exists, in the repository's common git dir — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/src/alpha/.git/iahp-pm-coord.md"
+  },
+  {
+   "id": "marker/carries-the-two-asks",
+   "ok": true,
+   "detail": "the marker carries both asks: register a daemon config, use the ledger — 2 sentences"
+  },
+  {
+   "id": "linked/marker-lands-in-the-worktree-the-operator-sees",
+   "ok": true,
+   "detail": "the marker landed in the linked worktree that was registered, and not in the primary checkout — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/worktree/charlie-wt"
+  },
+  {
+   "id": "linked/the-exclusion-is-the-common-git-dirs",
+   "ok": true,
+   "detail": "the exclusion went through git rev-parse --git-path info/exclude, and it names the common dir — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/primary/charlie/.git/info/exclude"
+  },
+  {
+   "id": "clean/git-status-stays-clean",
+   "ok": true,
+   "detail": "no project the server wrote a marker into has an untracked or modified file — alpha, bravo, charlie-wt, charlie — all clean"
+  },
+  {
+   "id": "absent/an-unregistered-repo-has-no-marker",
+   "ok": true,
+   "detail": "a repository the server does not hold carries no marker at all — neither /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/elsewhere/delta nor the primary checkout has one"
+  },
+  {
+   "id": "board/the-page-lists-the-registered-projects",
+   "ok": true,
+   "detail": "the board drew the three registered projects — alpha, bravo, charlie-wt"
+  },
+  {
+   "id": "stable/a-rescan-that-changes-nothing-writes-nothing",
+   "ok": true,
+   "detail": "a second rescan rewrote no marker — not the file, not its mtime — 3 reported unchanged"
+  },
+  {
+   "id": "refresh/a-marker-naming-a-dead-address-is-rewritten",
+   "ok": true,
+   "detail": "a marker whose address was wrong was rewritten to name the live server, and its timestamp moved — http://127.0.0.1:42393 · written_at 1792563468 → 1792563471"
+  },
+  {
+   "id": "forget/the-marker-goes-when-the-row-does",
+   "ok": true,
+   "detail": "forgetting a project removed its marker and left the registry — 200; {\"key\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/src/alpha/.git\",\"removed\":true,\"reason\":\"the marker and its exclusion are gone\"}"
+  },
+  {
+   "id": "forget/the-ledger-is-left-alone",
+   "ok": true,
+   "detail": "the ledger was not deleted with the marker — an agent may have written blocks into it — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/src/alpha/.git/iahp-pm-coord.md"
+  },
+  {
+   "id": "forget/the-exclusion-line-goes-too",
+   "ok": true,
+   "detail": "alpha's exclude file no longer names .iahp/ — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/src/alpha/.git/info/exclude"
+  },
+  {
+   "id": "forget/a-declared-project-is-refused-and-keeps-its-marker",
+   "ok": true,
+   "detail": "the registry refused to forget a declared project, so its marker is still true and still there — 400 bad_request"
+  },
+  {
+   "id": "unreachable/an-offline-project-keeps-its-marker",
+   "ok": true,
+   "detail": "a project whose working tree went away is named unreachable and keeps the marker it had — 200; 1 unreachable"
+  },
+  {
+   "id": "advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan",
+   "ok": true,
+   "detail": "with the exclude file unwritable the rescan still answered 200 and kept the project, and wrote no marker — could not write /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/src/bravo/.git/info/exclude: [Errno 13] Permission denied: '/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.NKqMCj/clean/src/bravo/.git/info/exclude' — not writing a marker that would dirty git status"
+  },
+  {
+   "id": "advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again",
+   "ok": true,
+   "detail": "the next rescan wrote the marker that the refusal had held back, and excluded it again"
+  },
+  {
+   "id": "page/no-error",
+   "ok": true,
+   "detail": "the page raised no error"
+  }
+ ]
+}

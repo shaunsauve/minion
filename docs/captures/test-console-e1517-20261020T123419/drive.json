@@ -1,0 +1,35 @@
+{
+ "fullCounts": [
+  "1\nsessions",
+  "1\nworktrees",
+  "1\ndaemons"
+ ],
+ "fullNamed": [
+  "e1517-82296-session",
+  "wip/e1517-seat"
+ ],
+ "emptyCounts": [
+  "0 sessions",
+  "0 worktrees",
+  "0 daemons"
+ ],
+ "unreachableText": "",
+ "libraryStrip": "",
+ "homeProjectPath": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1517.gQE7wp/projects/full-project",
+ "afterSessionsClick": {
+  "domain": ">\nSessions",
+  "project": "full-project",
+  "rows": 1,
+  "rowPath": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1517.gQE7wp/projects/full-project"
+ },
+ "afterDaemonClick": {
+  "domain": ">\nServers",
+  "filterNote": "showing only: full-project\nshow all",
+  "rows": 1
+ },
+ "afterWorktreesClick": {
+  "domain": ">\nWorktrees",
+  "project": "full-project",
+  "rows": 1
+ }
+}
