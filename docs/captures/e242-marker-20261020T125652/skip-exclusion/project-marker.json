@@ -1,0 +1,101 @@
+{
+ "base": "http://127.0.0.1:44829",
+ "fixture": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion",
+ "results": [
+  {
+   "id": "register/server-lists-three-projects",
+   "ok": true,
+   "detail": "the server holds exactly the two scanned and the one declared — alpha, bravo, charlie-wt"
+  },
+  {
+   "id": "marker/carries-the-address-and-the-identity",
+   "ok": true,
+   "detail": "the marker names this server's address, the project's key and path, and when it was written — http://127.0.0.1:44829 · 2026-10-20T16:57:16Z"
+  },
+  {
+   "id": "marker/the-ledger-path-reads-back-to-a-file",
+   "ok": true,
+   "detail": "the ledger path in the marker is a file that exists, in the repository's common git dir — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion/src/alpha/.git/iahp-pm-coord.md"
+  },
+  {
+   "id": "marker/carries-the-two-asks",
+   "ok": true,
+   "detail": "the marker carries both asks: register a daemon config, use the ledger — 2 sentences"
+  },
+  {
+   "id": "linked/marker-lands-in-the-worktree-the-operator-sees",
+   "ok": true,
+   "detail": "the marker landed in the linked worktree that was registered, and not in the primary checkout — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion/worktree/charlie-wt"
+  },
+  {
+   "id": "linked/the-exclusion-is-the-common-git-dirs",
+   "ok": false,
+   "why": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion/primary/charlie/.git/info/exclude → [\"# *.[oa]\",\"# *~\",\"\"]"
+  },
+  {
+   "id": "clean/git-status-stays-clean",
+   "ok": false,
+   "why": "alpha: ?? .iahp/; bravo: ?? .iahp/; charlie-wt: ?? .iahp/"
+  },
+  {
+   "id": "absent/an-unregistered-repo-has-no-marker",
+   "ok": true,
+   "detail": "a repository the server does not hold carries no marker at all — neither /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion/elsewhere/delta nor the primary checkout has one"
+  },
+  {
+   "id": "board/the-page-lists-the-registered-projects",
+   "ok": true,
+   "detail": "the board drew the three registered projects — alpha, bravo, charlie-wt"
+  },
+  {
+   "id": "stable/a-rescan-that-changes-nothing-writes-nothing",
+   "ok": true,
+   "detail": "a second rescan rewrote no marker — not the file, not its mtime — 3 reported unchanged"
+  },
+  {
+   "id": "refresh/a-marker-naming-a-dead-address-is-rewritten",
+   "ok": true,
+   "detail": "a marker whose address was wrong was rewritten to name the live server, and its timestamp moved — http://127.0.0.1:44829 · written_at 1792515436 → 1792515437"
+  },
+  {
+   "id": "forget/the-marker-goes-when-the-row-does",
+   "ok": true,
+   "detail": "forgetting a project removed its marker and left the registry — 200; {\"key\":\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion/src/alpha/.git\",\"removed\":true,\"reason\":\"the marker and its exclusion are gone\"}"
+  },
+  {
+   "id": "forget/the-ledger-is-left-alone",
+   "ok": true,
+   "detail": "the ledger was not deleted with the marker — an agent may have written blocks into it — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion/src/alpha/.git/iahp-pm-coord.md"
+  },
+  {
+   "id": "forget/the-exclusion-line-goes-too",
+   "ok": true,
+   "detail": "alpha's exclude file no longer names .iahp/ — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.ONVPSi/skip-exclusion/src/alpha/.git/info/exclude"
+  },
+  {
+   "id": "forget/a-declared-project-is-refused-and-keeps-its-marker",
+   "ok": true,
+   "detail": "the registry refused to forget a declared project, so its marker is still true and still there — 400 bad_request"
+  },
+  {
+   "id": "unreachable/an-offline-project-keeps-its-marker",
+   "ok": true,
+   "detail": "a project whose working tree went away is named unreachable and keeps the marker it had — 200; 1 unreachable"
+  },
+  {
+   "id": "advisory/a-marker-that-cannot-be-written-does-not-fail-the-rescan",
+   "ok": false,
+   "why": "status 200; refused row: undefined; registered: true; clean: false; no marker: false"
+  },
+  {
+   "id": "advisory/the-marker-comes-back-when-the-exclude-file-is-writable-again",
+   "ok": false,
+   "why": "marker: true; git status: \"?? .iahp/\""
+  },
+  {
+   "id": "page/no-error",
+   "ok": true,
+   "detail": "the page raised no error"
+  }
+ ]
+}
