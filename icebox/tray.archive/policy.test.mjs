@@ -35,9 +35,18 @@ function fakeElectron() {
     this.url = null;
     this.shown = 0;
     this.hidden = 0;
+    const win = this;
+    this.webContents = {
+      handlers: {},
+      on(event, fn) { this.handlers[event] = fn; },
+      getURL() { return win.url; },
+    };
   }
   BrowserWindow.prototype.on = function on(event, fn) { this.handlers[event] = fn; };
-  BrowserWindow.prototype.loadURL = function loadURL(url) { this.url = url; };
+  BrowserWindow.prototype.loadURL = function loadURL(url) {
+    this.url = url;
+    this.webContents.handlers['did-finish-load']?.();
+  };
   BrowserWindow.prototype.show = function show() { this.shown += 1; };
   BrowserWindow.prototype.hide = function hide() { this.hidden += 1; };
   BrowserWindow.prototype.focus = function focus() { this.focused = true; };
@@ -73,12 +82,16 @@ test('four triggers are one reveal path and do not start a server', () => {
   assert.equal(shell.handleArgv(['node', 'cli.mjs', 'open']).trigger, 'iahp-open');
   assert.equal(shell.secondLaunch().trigger, 'second-launch');
   assert.equal(shell.handleArgv(['node', 'cli.mjs']).trigger, 'second-launch');
+  assert.equal(
+    shell.handleArgv(['/Electron', '--flag', '/Users/user/src/iahp/desktop/main.mjs']).trigger,
+    'second-launch',
+  );
 
   assert.equal(shell.serversStarted, 1);
   assert.equal(shell.serverUp, true);
   assert.deepEqual(
     shell.decisions.filter((d) => d.action === 'reveal').map((d) => d.trigger),
-    ['menu-open', 'shortcut', 'iahp-open', 'second-launch', 'second-launch'],
+    ['menu-open', 'shortcut', 'iahp-open', 'second-launch', 'second-launch', 'second-launch'],
   );
   assert.equal(shell.decisions.filter((d) => d.effects.includes('start-server')).length, 1);
 });

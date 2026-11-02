@@ -32,7 +32,13 @@ export function menuItems() {
 }
 
 export function parseArgs(argv) {
-  const rest = argv.slice(2).filter((arg) => !String(arg).startsWith('-'));
+  // Electron's second-instance argv shifts the entry script past argv[1]
+  // whenever a flag occupies that slot. The script path is not a command.
+  const rest = argv.slice(2).filter((arg) => {
+    const text = String(arg);
+    if (text.startsWith('-')) return false;
+    return text !== 'main.mjs' && !text.endsWith('/main.mjs') && !text.endsWith('\\main.mjs');
+  });
   const parsed = { command: 'boot', trigger: null };
   for (const arg of rest) {
     if (arg === 'open') {

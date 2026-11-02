@@ -101,6 +101,13 @@ test('the shipped shell starts one server and a second launch does not', async (
   assert.equal(boot.port, port);
   assert.notEqual(boot.port, 4247);
 
+  const loaded = await waitFor(() => {
+    const match = primary.text().match(/iahp shell: loaded (\S+)/);
+    return match ? match[1] : null;
+  }, 20000, 'window url');
+  assert.equal(loaded, `http://127.0.0.1:${port}/`);
+  assert.doesNotMatch(primary.text(), /load-failed/);
+
   const health = await waitFor(async () => {
     try {
       const got = await get(port, '/health');
