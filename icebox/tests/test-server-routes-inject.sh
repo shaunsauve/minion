@@ -32,6 +32,12 @@ if [[ "$MODE" != "suite" && "$MODE" != "launch" ]]; then
 fi
 
 TESTPAT='e1519test-|e1519probe-'
+# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
+# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
+# sweep tells this run's fixtures from another run of this same suite's.
+NAMESPACE='e1519'
+OWNPREFIX="${PREFIX%$$}"
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 export PYTHONPATH="$HERE"
@@ -57,10 +63,15 @@ SCRATCH="${E1519_SCRATCH:-}"
 export IAHP_SERVER_PORT="$PORT"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
+# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
+# owning run is STILL RUNNING belongs to another run of this same suite, and one run
+# must never destroy another run's fixtures.
 kill_fixtures() {
   local n
   while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
+    [[ -n "$n" ]] || continue
+    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
+    tmux kill-session -t "$n" >/dev/null 2>&1
   done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT" || true)
 }
 

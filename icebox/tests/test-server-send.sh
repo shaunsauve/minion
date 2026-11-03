@@ -66,6 +66,12 @@ git init -q -b main "$IN" >/dev/null 2>&1
 # is being fixed for, in the other direction. A pattern that reaches no further than the
 # suite's own namespace cannot do that, and `tmux_scope_owned_only` is the guard on it.
 TESTPAT='sendtest-'
+# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
+# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
+# sweep tells this run's fixtures from another run of this same suite's.
+NAMESPACE='sendtest-'
+OWNPREFIX="${PREFIX%$$}"
+
 # Sweeps by PATTERN, not by this run's own $PREFIX. The invariant the suite promises is
 # "no session of mine survives this run" -- and a sweep keyed on $PREFIX (this run's own
 # $$) can only ever reap the four names THIS run just made. Any fixture left behind by an
@@ -78,10 +84,17 @@ TESTPAT='sendtest-'
 # The pattern is THIS SUITE'S OWN NAMESPACE and nothing wider, so the sweep cannot reach
 # another agent's session -- and `tmux_scope_owned_only` below is the guard that proves it
 # stayed that way, rather than a comment that would have allowed it to widen quietly.
+# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
+# owning run is STILL RUNNING belongs to another run of this same suite, and one run
+# must never destroy another run's fixtures: measured, a suite that fails because a
+# DIFFERENT run of the same suite was alive at the same time is a suite reporting on
+# the machine rather than on the product.
 kill_fixtures(){
   local n
   while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" 2>/dev/null
+    [[ -n "$n" ]] || continue
+    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
+    tmux kill-session -t "$n" 2>/dev/null
   done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
 }
 # THE COUNT IS SCOPED TO THIS SUITE'S OWN PREFIX, which is the whole point of it: a count of
@@ -415,7 +428,7 @@ is "the count of this suite's own surviving sessions is zero" "0" "$(tmux_scope_
 # own namespace could kill ANOTHER AGENT'S session, and no assertion inside this suite
 # could ever see that happen.
 is "the teardown sweep reaches only this suite's own namespace" "True" \
-  "$(tmux_scope_owned_only "$TESTPAT" "$TESTPAT" && echo True || echo False)"
+  "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
 
 echo
 echo "8. the guard itself goes RED — red-then-green, on the SCOPED guard"
@@ -465,7 +478,7 @@ else
     && ok "RED on a WIDENED SWEEP — a pattern reaching past this suite's own namespace is refused" \
     || bad "guard accepted a widened sweep" "False" "True"
   is "GREEN — the sweep pattern this suite actually uses is inside its own namespace" "True" \
-    "$(tmux_scope_owned_only "$TESTPAT" "$TESTPAT" && echo True || echo False)"
+    "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
 
   is "GREEN again once the canary is gone — the guard is not stuck red" "0" "$(tmux_scope_count "$TESTPAT")"
 fi
