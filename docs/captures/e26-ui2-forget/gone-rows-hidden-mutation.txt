@@ -1,0 +1,1 @@
+gone-rows-hidden: applied to /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-forget-work.XQ7EjK/gone-rows-hidden/mutant/_shared/server_daemons.py at line 777 (anchor: view() / neutralize)

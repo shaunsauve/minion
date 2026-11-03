@@ -26,6 +26,46 @@ mkdirSync(out, { recursive: true })
 const { browser, ctx, page, noise } = await openPage()
 
 const record = {}
+
+// THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
+//   world — the reading was taken from OUTSIDE the console: the server's own answer, a file
+//           on disk, the machine, a real process.
+//   page  — the reading is the console's own word or its pixels.
+//   self  — the driver INVENTED it: a prompt it sent, a name it chose. It is an input to a
+//           check, not evidence, and it is neither the world's nor the page's.
+//
+// This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
+// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// readings rather than judging the suite on them. A suite whose wrapper settles its claim
+// against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
+// a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
+const READING_KINDS = {
+  apocryphaFiles: 'page',
+  applyControl: 'page',
+  applyDisabled: 'page',
+  deleteControls: 'page',
+  dirtyState: 'page',
+  headingShown: 'page',
+  layaBody: 'page',
+  layaDecisionForm: 'page',
+  layaDecisionRows: 'page',
+  layaRegions: 'page',
+  openedContent: 'page',
+  openedDigest: 'page',
+  quarantineDeleteControls: 'page',
+  quarantineDetail: 'page',
+  quarantineRows: 'page',
+  rawBody: 'page',
+  rawDisclosure: 'page',
+  reapBranches: 'page',
+  reapDetail: 'page',
+  reapRows: 'page',
+  saveStatus: 'page',
+  savedText: 'page',
+  staleDraftKept: 'page',
+  staleStatus: 'page',
+}
+
 const open = async (domain) => {
   await page.locator(`.ic-nav-item[data-domain="${domain}"]`).click()
   await page.waitForTimeout(600)
@@ -143,7 +183,7 @@ if (await page.locator('.ic-raw summary').count() > 0) {
 // from the page is proven where it belongs — `_shared/test-server-routes-decisions.sh` asserts
 // `POST /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, which is a claim
 // about what the server answers and needs no browser (`.agents.json` -> harness.escalationRule).
-// Laya's own three regions are driven by `_shared/console-e1522.sh`.
+// Laya's own three regions are driven by `_shared/test-console-e1522.sh`.
 await open('laya')
 record.layaBody = await page.locator('.ic-domain-body').innerText()
 record.layaRegions = await page.locator('[data-form^="laya-"]').evaluateAll(

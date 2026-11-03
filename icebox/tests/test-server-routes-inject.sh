@@ -4,14 +4,14 @@
 # calls server_send.send_text (dry_run false). The suite does not send by calling
 # server_send itself, and it does not type the payload with tmux send-keys.
 #
-# SAFETY: every session this suite mutates matches $TESTPAT, and every assertion it
-# makes about tmux is about the sessions IT CREATED. It used to compare the machine's
-# WHOLE session table before and after, which reports on the machine rather than on
-# this suite: the table is global, so one unrelated session appearing between the two
-# snapshots reddened it - measured, this suite was red in a full run for that reason.
-# The scoped form is in `_shared/tmux-scope.sh`.
-# A sweep keyed on this run's pid would leave an earlier run's fixture looking like
-# a real session (test-server-routes-sessions.sh). Membership in $TESTPAT is the proof.
+# SAFETY: every session this suite mutates matches $TESTPAT. The guard is
+# _shared/tmux-guard.sh: this suite kills only through it, and it refuses a name that is
+# not this suite's own. The OLD guard compared the whole machine's tmux table before and
+# after, which is a fact about the WORLD — another agent's session appearing mid-run
+# reddened this suite (9/1 in the acceptance run) and the failure had nothing to do with
+# what the suite was testing. Membership in $TESTPAT is the proof of being a fixture, so
+# the sweep keys on the PATTERN, not on this run's pid: a sweep keyed on the pid would
+# leave an earlier run's fixture behind for ever (test-server-routes-sessions.sh).
 #
 # The Claude session is `claude` with --strict-mcp-config and --permission-mode plan.
 # A default `claude` on this machine puts `uv` in the pane's foreground process
@@ -32,12 +32,6 @@ if [[ "$MODE" != "suite" && "$MODE" != "launch" ]]; then
 fi
 
 TESTPAT='e1519test-|e1519probe-'
-# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
-# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
-# sweep tells this run's fixtures from another run of this same suite's.
-NAMESPACE='e1519'
-OWNPREFIX="${PREFIX%$$}"
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 export PYTHONPATH="$HERE"
@@ -48,31 +42,30 @@ SH="$HERE/iahp-server.sh"
 # commented "far from 4247", and one of them overflowed past 65535.
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
-# shellcheck source=/dev/null
-source "$HERE/tmux-scope.sh"
 PORT="$(harness_port)" || exit 2
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
+. "$HERE/tmux-guard.sh"
 ROOT="$(fixture_mktemp server-routes-inject test-server-routes-inject)" || exit $?
 FAILED=0
 PASSED=0
 SERVER_STARTED=0
 PREFIX="e1519test-$$"
 SCRATCH="${E1519_SCRATCH:-}"
+# THE NAMES THIS SUITE OWNS, AND THE FAMILY IT BELONGS TO. The own prefix is THIS RUN's,
+# and every assertion is scoped to it: a concurrent run of this same suite has a different
+# pid in its names, and a suite that treats another run's live fixture as its own will
+# either report a phantom leftover or kill a stranger's fixture. The family is used for one
+# thing only — reaping the debris an earlier run left behind when it died abnormally, and
+# only when the process that owned it is gone.
+tmux_guard_init "${PREFIX}-" "$TESTPAT"
 
 export IAHP_SERVER_PORT="$PORT"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
-# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
-# owning run is STILL RUNNING belongs to another run of this same suite, and one run
-# must never destroy another run's fixtures.
 kill_fixtures() {
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] || continue
-    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
-    tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT" || true)
+  tmux_guard_sweep
+  tmux_guard_reap_stale
 }
 
 cleanup() {
@@ -99,6 +92,18 @@ assert() {
 }
 
 jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }
+
+# THE SCOPED CLAIM, and it is three checks, all of them about this suite's own actions.
+# The old one was "the machine's tmux table is byte-identical before and after", which is
+# a fact about the WORLD: another agent's session appearing mid-run reddened this suite
+# (9/1 in the acceptance run) and said nothing about the code. What this suite actually
+# promises is that it left nothing behind, killed nothing that was not its own, and holds
+# no unguarded kill — and none of those three can be moved by a stranger.
+assert_isolation() {  # assert_isolation <where>
+  assert "$1: no tmux session of this suite survives" "" "$(tmux_guard_leftovers)"
+  assert "$1: every tmux session this suite killed was its own" "" "$(tmux_guard_refusals)"
+  assert "$1: this suite issues no raw tmux session-kill of its own" "" "$(tmux_guard_audit_source)"
+}
 
 git_repo() {
   local dir="$1"
@@ -190,13 +195,6 @@ git_repo "$PROJECT_EMPTY"
 export IAHP_SERVER_REPO="$FIXROOT"
 BASE="http://127.0.0.1:$PORT"
 
-# -- SAFETY: the sweep may only reach THIS SUITE's own namespace ------------------------
-# The teardown kills every session matching $TESTPAT, so a pattern that reached further
-# would be a sweep that could kill ANOTHER AGENT'S session — the one harm no assertion
-# can see, because it lands on somebody else's table. Asserted, not commented.
-assert "the teardown sweep reaches only this suite's own namespace" "True" \
-  "$(tmux_scope_owned_only "$TESTPAT" "e1519" && echo True || echo False)"
-
 if "$SH" start; then
   SERVER_STARTED=1
 else
@@ -233,10 +231,11 @@ if [[ "$MODE" == "launch" ]]; then
   else
     assert "launch: pane contains the sent text" "yes" "no"
   fi
-  # SCOPED: the session THIS suite created, by name. It used to compare the machine's
-  # whole session table, which reports on the machine rather than on this suite.
-  assert "launch: the session this suite created still exists" "True" \
-    "$(tmux_scope_alive "$LAUNCH_SESS" && echo True || echo False)"
+  # THE OLD LINE HERE WAS "launch: real tmux sessions unchanged" — a comparison of the whole
+  # machine's table, which a stranger's session moved. What the launch mode actually owes is
+  # that its own fixture is gone and that it killed nothing of anybody else's.
+  kill_fixtures
+  assert_isolation "launch"
   echo "  ${PASSED} passed, ${FAILED} failed."
   [[ "$FAILED" -eq 0 ]]
   exit $?
@@ -339,7 +338,43 @@ if [[ "$ready" != "yes" ]]; then
 fi
 
 tty="$(tmux display-message -p -t "$CLAUDE_SESS" '#{pane_tty}' 2>/dev/null || true)"
-fg_comms="$(ps -t "${tty#/dev/}" -o stat=,comm= 2>/dev/null | awk '/\+/{print $2}' | xargs)"
+# WAIT FOR `claude` TO BECOME FOREGROUND BEFORE ASKING WHO IS.
+#
+# The composer appearing and `claude` becoming the foreground process group are
+# two different events, and the check below happened straight after the first
+# one. Under load — another agent's suite on the same box, a busy machine — the
+# second had not happened yet, so the foreground group was empty and the suite
+# reported a FAILURE for a condition it had simply not waited for. It passed
+# alone and failed in a full run, which is the definition of a race.
+#
+# The wait is BOUNDED, and it waits for `claude` to APPEAR in the foreground
+# group -- not to be alone in it. The exact-match check below is unchanged and
+# still declines to certify when a second foreground member makes a turn
+# boundary unobservable; that decline is correct and is not what this wait
+# touches. What this wait touches is the difference between "claude is not
+# foreground yet" (wait) and "claude is foreground alongside something else"
+# (decline, as before).
+fg_comms=""
+fg_settled="no"
+for _attempt in $(seq 1 40); do
+  # A ZOMBIE IS NOT A FOREGROUND MEMBER. `stat` carries Z for a process that has
+  # exited and is waiting to be reaped, and a foreground zombie is "Z+" -- so the
+  # plain /\+/ match swept them in. A zombie has no process running: it cannot
+  # receive input, it cannot be the thing whose turn boundary matters, and it is
+  # the SUITE'S OWN leftovers from earlier runs. Counting them made the group
+  # 'claude <defunct> <defunct> ...' and the exact-match check below declined to
+  # certify a boundary that was perfectly observable.
+  fg_comms="$(ps -t "${tty#/dev/}" -o stat=,comm= 2>/dev/null | awk '/\+/ && $1 !~ /Z/ {print $2}' | xargs)"
+  case " $fg_comms " in
+    *" claude "*|" claude") fg_settled="yes"; break ;;
+  esac
+  tmux has-session -t "$CLAUDE_SESS" 2>/dev/null || break
+  sleep 0.25
+done
+if [[ "$fg_settled" != "yes" ]]; then
+  FAILED=$((FAILED+1))
+  repl_fail "claude never reached the foreground process group of its own pane (foreground='${fg_comms}'), so a turn boundary cannot be told"
+fi
 if [[ "$fg_comms" != "claude" ]]; then
   FAILED=$((FAILED+1))
   repl_fail "claude is up but the foreground process group is '$fg_comms', so a turn boundary cannot be told"
@@ -355,6 +390,21 @@ assert "prompt: boundary rested on pane stability" "True" \
 assert "prompt: session is the one selected" "$CLAUDE_SESS" "$(echo "$RESP_BODY" | jget '["session"]')"
 assert "prompt: sender pid is the server" "$SERVER_PID" "$(echo "$RESP_BODY" | jget '["sender"]["pid"]')"
 PROMPT_ROW="$(echo "$RESP_BODY" | jget '["row_id"]')"
+# WAIT FOR THE PANE TO SHOW THE PROMPT, rather than asking once.
+#
+# The DELIVERY is asserted on its own, three lines above, from the server's own answer. This
+# checks something else: that the PANE drew it. Those are two different events, and the
+# second one is a render -- the server wrote to the pane and the terminal has not yet
+# painted it. Asking once read the pane before the paint, and failed on a machine that was
+# merely busy.
+#
+# So: wait for the pane, bounded. A prompt that never arrives is a prompt that never
+# arrived, and the bound is what turns "not yet" into a failure.
+_pane_deadline=$(( SECONDS + 20 ))
+while [[ $SECONDS -lt $_pane_deadline ]]; do
+  if pane_has "$CLAUDE_SESS" "$PROMPT_TEXT"; then break; fi
+  sleep 0.25
+done
 if pane_has "$CLAUDE_SESS" "$PROMPT_TEXT"; then
   assert "prompt: pane contains the prompt" "yes" "yes"
 else
@@ -495,17 +545,17 @@ with open(dest, "w", encoding="utf-8") as fh:
 PY
 fi
 
-# SCOPED SAFETY. This used to compare the machine's WHOLE session table before and
-# after — an assertion that reported on the machine rather than on this suite, because
-# the table is global and another agent's session appearing between the two snapshots
-# reddened it. What it reached for is asked of the sessions THIS SUITE CREATED: the
-# fixtures exist while the suite needs them, and none of them survives its teardown.
-assert "the sessions this suite created exist" "True" \
-  "$(tmux_scope_alive "$KEYS_SESS" && echo True || echo False)"
+# THE ISOLATION CLAIM, SCOPED TO THIS SUITE. The old line here compared the whole machine's
+# tmux table before and after — a fact about the WORLD, which another agent's session moved
+# (this suite went 9/1 in the acceptance run for that reason alone). What is true, and
+# checkable, is that this suite left nothing of its own behind, killed nothing that was not
+# its own, and holds no kill that escaped the guard.
 kill_fixtures
-leftover="$(tmux_scope_live "$TESTPAT")"
-assert "no fixture session survives" "" "$leftover"
-assert "the count of this suite's own surviving sessions is zero" "0" "$(tmux_scope_count "$TESTPAT")"
+assert_isolation "teardown"
+# AND THE FIXTURE REALLY EXISTED — a scoped fact, and the one the old global compare was
+# standing in for. The session this suite created was in the table, and now it is not.
+tmux has-session -t "$NAMED_SESS" 2>/dev/null
+assert "the session this suite created is gone" "1" "$?"
 
 echo
 echo "  ${PASSED} passed, ${FAILED} failed."

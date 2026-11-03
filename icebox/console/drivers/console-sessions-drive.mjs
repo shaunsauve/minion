@@ -38,6 +38,47 @@ const { browser, ctx, page, noise } = await openPage()
 
 const record = {}
 
+// THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
+//   world — the reading was taken from OUTSIDE the console: the server's own answer, a file
+//           on disk, the machine, a real process.
+//   page  — the reading is the console's own word or its pixels.
+//   self  — the driver INVENTED it: a prompt it sent, a name it chose. It is an input to a
+//           check, not evidence, and it is neither the world's nor the page's.
+//
+// This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
+// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// readings rather than judging the suite on them. A suite whose wrapper settles its claim
+// against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
+// a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
+const READING_KINDS = {
+  afterStartRows: 'page',
+  alphaRows: 'page',
+  betaEmptyBody: 'page',
+  betaLedger: 'page',
+  betaPrompt: 'self',
+  betaRows: 'page',
+  betaSession: 'self',
+  betaStatus: 'page',
+  confirmButtonsInView: 'page',
+  ledgerOnSelection: 'page',
+  liveness: 'page',
+  refusedLedger: 'page',
+  refusedPrompt: 'self',
+  refusedSession: 'self',
+  refusedStatus: 'page',
+  startStatus: 'self',
+  startedSession: 'self',
+  startedSessionDetail: 'page',
+  startedSessionLedger: 'page',
+  terminateCancelStatus: 'page',
+  terminateConfirm: 'page',
+  terminateStatus: 'page',
+  terminatedSession: 'self',
+  upLedger: 'page',
+  upPrompt: 'self',
+  upStatus: 'page',
+}
+
 async function openProject(name) {
   await page.locator('.ic-switcher-current').click()
   await page.locator('.ic-switcher-row', { hasText: name }).first().click()
@@ -93,7 +134,17 @@ await page.screenshot({ path: join(out, '11-injected.png') })
 // unpressed control proves nothing. Cancelled rather than confirmed, because the session is
 // still needed; the real terminate happens at the end against a session nothing depends on.
 await page.locator('.ic-detail [data-form="terminate"] button').click()
-await page.waitForTimeout(300)
+// WAIT FOR THE CONFIRM/CANCEL PAIR, RATHER THAN GUESSING HOW LONG THE PANEL TAKES TO
+// PAINT IT. A fixed 300ms is a guess about the browser, and it fails on a loaded
+// machine -- the click below timed out and took the suite to exit 2, on a run that
+// passed alone. Same treatment as the second terminate further down.
+const confirmPairDeadline = Date.now() + 15000
+let cancelReady = false
+while (Date.now() < confirmPairDeadline) {
+  if (await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' }).count() > 0) { cancelReady = true; break }
+  await page.waitForTimeout(150)
+}
+if (!cancelReady) throw new Error('the terminate control never offered its cancel')
 record.terminateConfirm = await page.locator('.ic-detail [data-form="terminate"]').innerText()
 // Whether the buttons are actually ON SCREEN when the confirm opens, measured rather than
 // eyeballed: a destructive control whose buttons sit below the fold is a dialog the
@@ -110,7 +161,30 @@ record.confirmButtonsInView = await page.evaluate(() => {
   })
 })
 await page.screenshot({ path: join(out, '11b-terminate-confirm.png') })
-await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' }).click()
+// WAIT FOR THE CANCEL CONTROL TO BE THERE **AND ON SCREEN**, then scroll it into view
+// before pressing it.
+//
+// Two failures hide in one line, and this drive has now met both. The control APPEARS on a
+// state change, and a fixed 300ms is a guess about how long the browser takes to paint it.
+// And the confirm pair can sit BELOW THE FOLD of the detail panel -- the daemon-forget suite
+// measures exactly that ("whether the buttons are actually ON SCREEN when the confirm opens,
+// measured rather than eyeballed") -- and Playwright's click waits for VISIBILITY, so a
+// button that is present and scrolled out of the panel is a click that never lands.
+//
+// So: wait for it to be visible, scroll it into view, and press it.
+const cancelBox = page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'cancel' })
+const cancelDeadline = Date.now() + 15000
+let cancelVisible = false
+while (Date.now() < cancelDeadline) {
+  if (await cancelBox.count() > 0 && await cancelBox.first().isVisible().catch(() => false)) {
+    cancelVisible = true
+    break
+  }
+  await page.waitForTimeout(150)
+}
+if (!cancelVisible) throw new Error('the terminate control never offered a cancel that was on screen')
+await cancelBox.first().scrollIntoViewIfNeeded().catch(() => {})
+await cancelBox.first().click()
 await page.waitForTimeout(300)
 record.terminateCancelStatus = await page.locator('.ic-status').innerText()
 
@@ -170,9 +244,28 @@ await openSessions()
 const startedSession = `e1526-${token}-empty`
 await page.locator('[data-form="start"] input[name="start-name"]').first().fill(startedSession)
 await page.locator('[data-form="start"] button').first().click()
-await page.waitForTimeout(2500)
+// WAIT FOR THE SESSION TO BE CREATED, RATHER THAN GUESSING HOW LONG THAT TAKES.
+//
+// This was a fixed 2500ms, and on a loaded machine 2.5s was not enough for a tmux
+// session to start: the row was not in the list, and the click below timed out and took
+// the whole suite to exit 2. It passed one run in four, which is a race wearing a
+// duration's clothes.
+//
+// The wait is on the STATUS LINE, and that is deliberate rather than incidental. The
+// status line names the session it created, so waiting for it proves the session exists
+// WITHOUT making a request -- and a request is what CLEARS the status line, so a wait
+// that polled the sessions list would have cleared the very sentence the shot below
+// exists to photograph. The shot is taken before the selection for exactly that reason,
+// and this keeps that order intact.
+let startSaid = ''
+const startDeadline = Date.now() + 30000
+while (Date.now() < startDeadline) {
+  startSaid = await page.locator('.ic-status').innerText()
+  if (startSaid.includes(startedSession)) break
+  await page.waitForTimeout(250)
+}
 record.startedSession = startedSession
-record.startStatus = await page.locator('.ic-status').innerText()
+record.startStatus = startSaid
 // Shot taken HERE, before anything else is clicked. The status line clears when the next
 // request starts, and selecting the new session to show its empty ledger is a request — so
 // the previous capture proved the empty ledger and lost the sentence that said the session
@@ -198,12 +291,37 @@ await openProject('delta')
 await openSessions()
 await page.locator('[data-form="start"] input[name="start-name"]').first().fill(doomed)
 await page.locator('[data-form="start"] button').first().click()
-await page.waitForTimeout(2500)
-await openSessions()
+// Same discipline as the first start: wait for the STATUS to name the session, then for
+// the ROW to be in the list. The list is re-read on navigation, so a session that started
+// after the last re-read is not in it, and a blind click on a row that is not there yet
+// times out and takes the suite with it.
+let doomedSaid = ''
+const doomedDeadline = Date.now() + 30000
+while (Date.now() < doomedDeadline) {
+  doomedSaid = await page.locator('.ic-status').innerText()
+  if (doomedSaid.includes(doomed)) break
+  await page.waitForTimeout(250)
+}
+let doomedRow = false
+while (Date.now() < doomedDeadline) {
+  await openSessions()
+  if (await page.locator(`.ic-row[data-session="${doomed}"]`).count() > 0) { doomedRow = true; break }
+  await page.waitForTimeout(400)
+}
+if (!doomedRow) throw new Error(`the session '${doomed}' started (status: ${doomedSaid}) but its row never appeared in the list`)
 await page.locator(`.ic-row[data-session="${doomed}"]`).click()
 await page.waitForTimeout(300)
 await page.locator('.ic-detail [data-form="terminate"] button').click()
-await page.waitForTimeout(300)
+// WAIT FOR THE CONFIRM CONTROL TO APPEAR. It is a state change in the detail panel, and
+// a fixed 300ms is a guess about how long the browser takes to paint it -- a guess that
+// fails on a loaded machine and passes on a quiet one.
+const confirmDeadline = Date.now() + 15000
+let confirmReady = false
+while (Date.now() < confirmDeadline) {
+  if (await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'confirm terminate' }).count() > 0) { confirmReady = true; break }
+  await page.waitForTimeout(150)
+}
+if (!confirmReady) throw new Error('the terminate control never offered its confirm')
 await page.locator('.ic-detail [data-form="terminate"] button', { hasText: 'confirm terminate' }).click()
 await page.waitForTimeout(1500)
 record.terminatedSession = doomed

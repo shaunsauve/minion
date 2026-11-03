@@ -92,8 +92,8 @@ let pass = 0
 let fail = 0
 let skipped = 0
 
-function settle(id, name, settledBy, passed, detail = '', why = '') {
-  results.push({ id, name, settledBy, ok: !!passed, detail, why })
+function settle(kind, id, name, settledBy, passed, detail = '', why = '') {
+  results.push({ id, name, kind, settledBy, ok: !!passed, detail, why })
   if (passed) {
     pass++
     console.log(`  ok    ${name}  [${settledBy}]${detail ? '  — ' + detail : ''}`)
@@ -430,7 +430,7 @@ try {
   // =========================================================================
   const declaredVia = await declare()
   const scanRow = await until(() => rowOf(scanId), 8000, 200)
-  settle('discovery/the-scan-only-project-serves-its-daemon',
+  settle('world', 'discovery/the-scan-only-project-serves-its-daemon',
     'a project reached only by a scan root lists its daemon, and the page is never asked for a path',
     "the server's own GET /daemons, after the operator's own declaration or rescan",
     !!scanRow,
@@ -446,7 +446,7 @@ try {
     await openDetail(firstId)
     const labels = (await detailButtons().allInnerTexts()).map((t) => t.trim())
     const hasAll = ['start', 'stop', 'restart', 'forget'].every((v) => labels.includes(v))
-    settle('verbs/the-four-are-on-the-page',
+    settle('render', 'verbs/the-four-are-on-the-page',
       'the detail offers start, stop, restart AND forget',
       'the page (supporting signal only — no world claim rests on it)',
       hasAll,
@@ -463,7 +463,7 @@ try {
     const inputs = await page.locator('.ic-detail input, .ic-detail textarea').count()
     const portText = await page.locator('.ic-field', { has: page.locator('.ic-field-label', { hasText: /^port$/ }) })
       .locator('.ic-field-value').innerText().catch(() => '')
-    settle('verbs/the-port-is-shown-not-asked-for',
+    settle('render', 'verbs/the-port-is-shown-not-asked-for',
       'nothing on the detail is an input, and the port is printed rather than typed',
       'the page (supporting signal only)',
       inputs === 0 && portText.trim() !== '',
@@ -491,7 +491,7 @@ try {
   const firstPort = started ? (await rowOf(firstId))?.port : null
   const proc1 = processTable(started?.pid)
   const sock1 = socketTable(firstPort)
-  settle('start/a-real-process-on-that-port',
+  settle('world', 'start/a-real-process-on-that-port',
     'starting it produced a process the process table and the socket table both know',
     "the daemon's own HTTP body, then the process table (ps -p) and the socket table (lsof -sTCP:LISTEN)",
     !!started && proc1.alive && sock1.pids.includes(started.pid) && started.bound_port === firstPort,
@@ -512,7 +512,7 @@ try {
     return body && body.pid !== pidBefore ? body : undefined
   }, SETTLE_MS, 200)
   const proc2 = processTable(restarted?.pid)
-  settle('restart/a-new-process-on-the-same-port',
+  settle('world', 'restart/a-new-process-on-the-same-port',
     'restarting it made a different process, and it came back on the same port',
     "the daemon's own HTTP body (pid, bound_port) and the process table (ps -p)",
     !!restarted && proc2.alive && restarted.bound_port === firstPort && restarted.pid !== pidBefore,
@@ -529,7 +529,7 @@ try {
   await until(async () => (processTable(pidBefore).alive === false ? true : undefined), SETTLE_MS, 150)
   const afterStop = await rowOf(firstId)
   const sockAfterStop = socketTable(firstPort)
-  settle('stop/the-process-is-gone-and-the-row-still-owns-the-port',
+  settle('world', 'stop/the-process-is-gone-and-the-row-still-owns-the-port',
     'stopping it ended the process and left the port assigned — a stop is not a forget',
     'the process table (ps -p) and the socket table (lsof -sTCP:LISTEN), against the row the server itself returns',
     !processTable(pidBefore).alive && sockAfterStop.pids.length === 0
@@ -560,12 +560,17 @@ try {
     await openDetail(firstId)
     await detailButtons().filter({ hasText: /^forget$/ }).first().click()
     const confirm = (await page.locator('[data-form="daemon-forget"]').innerText().catch(() => ''))
-    settle('verbs/the-confirm-names-what-forget-refuses',
+    const confirmFlat = confirm.replace(/\s+/g, ' ')
+    const portCell = (await page.locator('.ic-detail .ic-field', { has: page.locator('.ic-field-label', { hasText: /^port$/ }) })
+      .locator('.ic-field-value').innerText().catch(() => '')).trim()
+    settle('render', 'verbs/the-confirm-names-what-forget-refuses',
       'the confirm names the two refusals BEFORE the press, rather than letting the operator find out',
       'the page (supporting signal only — the server decides, and the assertion below is what settles it)',
-      /will refuse/i.test(confirm) && new RegExp(String(firstPort)).test(confirm) && /running on pid/i.test(confirm),
-      `the confirm reads: ${confirm.replace(/\s+/g, ' ').slice(0, 190)}…`,
-      `the confirm does not name port ${firstPort}, does not say the press will be refused, or does not say the daemon is running — reads: ${confirm.replace(/\s+/g, ' ').slice(0, 190)}`)
+      /is still registered — remove its daemon\.json \(or take the project out of server\.managed\) before forgetting it, or a future daemon will be handed the port this one is holding(?! \(port)/.test(confirmFlat)
+        && /running on pid/i.test(confirmFlat)
+        && portCell === String(firstPort),
+      `the confirm reads: ${confirmFlat.slice(0, 190)}… and the port cell reads "${portCell}"`,
+      `the confirm is not the server's registered sentence, adds a page port suffix, does not say the daemon is running, or the port cell is not ${firstPort} — confirm: ${confirmFlat.slice(0, 190)} port cell: "${portCell}"`)
     await shot('forget-confirm-refuses')
     // `lastAnswer` IS CLEARED HERE, and the first version of this step did not — so the
     // assertion below read the 200 from the START press three steps earlier and called it the
@@ -577,7 +582,7 @@ try {
   const registeredAnswer = PAGE ? lastAnswer : post(daemonRoute((await rowOf(firstId))?.key ?? '', 'forget'))
   const registeredKey = (await rowOf(firstId))?.key ?? ''
   const stillHeld = coldRecord(registeredKey)
-  settle('forget/refuses-while-the-recipe-is-registered',
+  settle('world', 'forget/refuses-while-the-recipe-is-registered',
     'forgetting a daemon whose recipe still registers it is REFUSED, and the record and its port survive',
     "the server's own HTTP answer, then the state file on disk read COLD by this process",
     registeredAnswer?.status === 400 && !!stillHeld?.port,
@@ -599,7 +604,7 @@ try {
     const r = await rowOf(firstId)
     return r && r.registered === false ? r : undefined
   }, 4000, 200)
-  settle('forget/the-row-survives-until-it-is-forgotten',
+  settle('world', 'forget/the-row-survives-until-it-is-forgotten',
     'with its recipe deleted the daemon KEEPS ITS ROW, still holding the port — and says the recipe is gone',
     "the server's own GET /daemons, and the recipe file's absence on disk",
     !!orphan && orphan.port === firstPort && orphan.state === 'running',
@@ -621,7 +626,7 @@ try {
       const v = await daemonRow(firstId).getAttribute('data-registered').catch(() => null)
       return v === 'gone' ? v : undefined
     }, 20_000, 400)
-    settle('page/the-row-says-its-recipe-is-gone',
+    settle('render', 'page/the-row-says-its-recipe-is-gone',
       'the PAGE itself notices the row\'s recipe is gone — it does not wait for a navigation',
       'the page (supporting signal only — the server\'s own GET /daemons is what settles the claim above)',
       caught === 'gone',
@@ -644,7 +649,7 @@ try {
   const runningAnswer = await act(firstId, 'forget')
   const heldRunning = coldRecord(orphan?.key ?? '')
   const procStillThere = processTable(orphanPid)
-  settle('forget/refuses-a-running-daemon',
+  settle('world', 'forget/refuses-a-running-daemon',
     'forgetting a daemon that is still RUNNING is refused, and the process is still reachable afterwards',
     "the server's own HTTP answer, the process table (ps -p), and the state file read COLD",
     runningAnswer?.status === 400 && procStillThere.alive && !!heldRunning?.pid,
@@ -665,7 +670,7 @@ try {
   const forgotten = await until(async () => ((await rowOf(firstId)) ? undefined : true), SETTLE_MS, 200)
   const coldAfterForget = stateFile()
   const keyGoneCold = !!orphan?.key && coldAfterForget ? !(orphan.key in (coldAfterForget.daemons ?? {})) : false
-  settle('forget/the-record-is-gone-from-the-state-file',
+  settle('world', 'forget/the-record-is-gone-from-the-state-file',
     'forgetting it deleted the server\'s record — read cold from disk, not through the server that wrote it',
     'the state file on disk, read COLD by this process, plus the server\'s own GET /daemons',
     !!forgotten && keyGoneCold,
@@ -691,7 +696,7 @@ try {
     return body ? { row: r, body } : undefined
   }, SETTLE_MS, 200)
   const secondSock = socketTable(second?.row?.port)
-  settle('forget/the-freed-port-goes-to-the-next-daemon',
+  settle('world', 'forget/the-freed-port-goes-to-the-next-daemon',
     'the port the forgotten daemon held is the port the NEXT daemon was given',
     "the daemon's own HTTP body (bound_port), the socket table (lsof -sTCP:LISTEN), and the row the server itself returns",
     !!second && second.row?.port === firstPort && second.body?.bound_port === firstPort
@@ -712,7 +717,7 @@ try {
   const projectForget = firstKey ? post(`/projects/${encodeURIComponent(firstKey)}/forget`) : null
   const projectStillThere = (await serverSays('/projects'))?.projects?.some((p) => p.key === firstKey)
   const firstRowNow = await rowOf(firstId)
-  settle('project/a-declared-rows-registry-row-cannot-be-forgotten',
+  settle('world', 'project/a-declared-rows-registry-row-cannot-be-forgotten',
     'the PROJECT row of a declared project cannot be forgotten — and forgetting the daemon did not unregister it',
     "the server's own POST /projects/<key>/forget and GET /projects, after the daemon was forgotten",
     projectForget !== null && projectForget.status === 400 && projectStillThere === true
@@ -731,7 +736,7 @@ try {
     const declaredText = await detailText()
     await openDetail(scanId)
     const scannedText = await detailText()
-    settle('project/the-page-names-both-lifetimes',
+    settle('render', 'project/the-page-names-both-lifetimes',
       'the row names BOTH lifetimes, on a row that can be forgotten and on one that cannot',
       'the page (supporting signal only)',
       /cannot be forgotten/i.test(declaredText) && /can be forgotten/i.test(scannedText)
@@ -763,11 +768,11 @@ try {
 
   const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
   if (errors.length > 0) {
-    settle('page/no-console-errors', 'the page reported no errors of its own',
+    settle('render', 'page/no-console-errors', 'the page reported no errors of its own',
       "the page's own console", false, '', errors.slice(0, 3).join(' | '))
   }
 } catch (e) {
-  settle('driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
+  settle('harness', 'driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
     `threw: ${String(e).split('\n').slice(0, 3).join(' / ')}`)
 } finally {
   try { writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n') } catch { /* the flow is the verdict */ }

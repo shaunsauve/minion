@@ -28,7 +28,10 @@
 #
 # WHY THIS FILE EXISTS. The driver was run by typing its path. `run-suites.sh` discovers
 # `git ls-files -- '*test*.sh'`, so a `.mjs` under `console/tests/` is invisible to it, and
-# `console-gates.sh` discovers `_shared/console-*.sh` — neither runner could see it. **A guard
+# `_shared/console-gates.sh` discovered `_shared/console-*.sh` — and that runner was
+# itself discovered by nothing, so neither runner could see it. (It is gone as of
+# 2026-10-20: the harnesses it drove are `_shared/test-console-*.sh` now, and
+# `run-suites.sh` discovers them.) **A guard
 # that runs on demand is a guard that runs when somebody remembers, and the defect it exists to
 # catch is a LAYOUT regression that ships as a one-line CSS change nobody opens a browser for.**
 # So the fix is the convention `_shared/test-console-ui.sh` already records in its own header:
@@ -36,16 +39,17 @@
 # untracked copy is invisible to that glob, which is the same reason `find` was replaced with
 # `git ls-files`: what the runner reads is what it will run."
 #
-# why run-suites AND NOT console-gates.sh. `console-gates.sh` excludes itself from run-suites in
-# its own words — "these cost minutes each because each one starts a real server and drives a real
-# browser, and the suite's headline target is a wall clock under sixty seconds". This one starts
+# WHY THIS IS IN THE FAST PATH, WHICH USED TO BE THE OTHER RUNNER. The console CAPTURE harnesses
+# cost minutes each because each one starts a real server and drives a real browser, and the
+# suite's headline target is a wall clock under sixty seconds — that is why they used to live in
+# `_shared/console-gates.sh`, a runner nothing discovered, and why they are
+# `_shared/test-console-*.sh` in the suite now. This one starts
 # an ephemeral `node:http` server on port 0, launches ONE chromium, resizes ONE page through
 # twelve widths and measures four cards at each: all four passes together run in a few seconds.
 # And the ceiling was never "no browser" — `_shared/test-console-ui.sh` already carries a fixture
 # fleet, a real server and thirteen browser drivers into the fast path. The line is minutes, not
-# engines, and this is on the right side of it. `console-gates.sh` is also the runner whose
-# harnesses each take a capture directory; this driver captures nothing, because its verdict is
-# measured widths and not a frame.
+# engines, and this is on the right side of it. The console capture harnesses each take a capture
+# directory; this driver captures nothing, because its verdict is measured widths and not a frame.
 #
 # THREE RED-PROOFS RUN INSIDE THE SUITE, because this surface has now carried THREE defects and
 # one of them (the six tracks) was fixed while the other two were still live:
@@ -59,9 +63,8 @@
 # version of the driver appended its mutation to a variable the asset server then ignored, and
 # `--mutate=implicit-track` reported green on the unmutated page until that was fixed.
 #
-# THE RUNG BEING ABSENT IS A RED SUITE HERE, and the two console runners disagree about this on
-# purpose. `console-gates.sh` calls exit 3 "not a failure, a missing instrument"; run-suites does
-# not, and `_shared/test-console-ui.sh` states why: "It is still a red suite here, because a gate
+# THE RUNG BEING ABSENT IS A RED SUITE HERE. The console capture runner used to call exit 3 "not a
+# failure, a missing instrument"; run-suites does not, and `_shared/test-console-ui.sh` states why: "It is still a red suite here, because a gate
 # that did not run is the one thing run-suites.sh exists to prevent." run-suites' own header agrees
 # — "EMPTY IS A REFUSAL, NOT A PASS. A runner that reports green having executed nothing is the
 # defect it exists to prevent." The line below says WHICH instrument was absent, so the reader fixes

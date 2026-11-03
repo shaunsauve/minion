@@ -157,6 +157,8 @@ export interface Session {
    *  the repo the preview was issued for — never a worktree path. So the server resolves it
    *  (`_shared/server_routes/sessions.py` § `_keys_for_cwd`) and the page reads the answer. */
   projects: string[]
+  /** True when this session holds the browser grant. Absent means it does not. */
+  browser_holder?: boolean
 }
 
 /** The sender's measured credentials, as the ledger recorded them. An OBJECT, not a

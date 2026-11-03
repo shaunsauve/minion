@@ -1,0 +1,145 @@
+{
+ "pass": 17,
+ "fail": 0,
+ "skipped": 0,
+ "mutate": "clean",
+ "page": true,
+ "results": [
+  {
+   "id": "setup/declaration-is-on-disk",
+   "name": "the operator's declaration reached the config file the server reads",
+   "settledBy": "the server repo's .agents.local.json on disk, with the server's own GET /config",
+   "ok": true,
+   "detail": "made the page (Setup → managed and scan roots → save and rescan); managed now holds [e251-fixture-project]",
+   "why": "after saving and rescanning, managed on disk reads [[\"/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.FAgMda/clean/e251-fixture-project\"]] and never gained /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.FAgMda/clean/e251-fixture-project"
+  },
+  {
+   "id": "discovery/scan-discovered-project-serves-its-daemon",
+   "name": "a project the server only ever REACHED BY SCANNING serves the daemon at its root",
+   "settledBy": "the server's own GET /projects (the registry row) and GET /daemons (the daemon row it must produce)",
+   "ok": true,
+   "detail": "registry row origin=discovered, and /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.FAgMda/clean/scanroot/e251-scan-only::e251-scan-only-daemon lists as \"stopped\"",
+   "why": "POST /rescan ran with /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.FAgMda/clean/scanroot as a scan root; the registry holds the project and GET /daemons lists its daemon — a marker in that project promises a daemon this server will not honour"
+  },
+  {
+   "id": "discovery/marker-ask-is-one-the-server-keeps",
+   "name": "the marker in the scanned-only project asks for a daemon.json — and the server lists one",
+   "settledBy": "the marker file on disk, read cold by a second process",
+   "ok": true,
+   "detail": "\"Register this project's daemon with iahp: write a `daemon.json` at the p…\"",
+   "why": "the marker does ask for a daemon.json and the server does not list one — e251-scan-only-daemon is absent from /daemons"
+  },
+  {
+   "id": "watch/start-produces-a-real-process",
+   "name": "starting it produced a process the process table and the socket table both know",
+   "settledBy": "the daemon's own HTTP body, then the process table and the socket table",
+   "ok": true,
+   "detail": "pid 92610 on 34000",
+   "why": "the daemon answered as pid 92610, and the process/socket tables do not show it there"
+  },
+  {
+   "id": "pending/nothing-pending-before-an-edit",
+   "name": "a recipe nobody has edited reports no pending change",
+   "settledBy": "the server's own GET /daemons, with the page's rendering as supporting signal",
+   "ok": true,
+   "detail": "pending_differs=false; page reads \"same\" and both launches are identical already",
+   "why": "the row reports pending_differs=false before anything was edited"
+  },
+  {
+   "id": "pending/server-names-the-difference",
+   "name": "the server says the launch it is running and the launch it would run next DIFFER, and names what changed",
+   "settledBy": "the server's own GET /daemons — pending_differs, and pending_changes naming the field and both readings",
+   "ok": true,
+   "detail": "pending_differs=true; argv change names 2",
+   "why": "the recipe on disk says --gen 2 and /daemons reports pending_differs=true with changes [{\"field\":\"argv\",\"was\":[\"/Users/user/.pyenv/versions/3.14.3/bin/python3\",\"-u\",\"reload_daemon.py\",\"--marker\",\"e251-dmn-marker-91422\",\"--port\",\"34000\",\"--gen\",\"1\",\"--daemon-id\",\"e251-watch-daemon\"],\"now\":[\"/Users/user/.pyenv/versions/3.14.3/bin/python3\",\"-u\",\"reload_daemon.py\",\"--marker\",\"e251-dmn-marker-91422\",\"--port\",\"34000\",\"--gen\",\"2\",\"--daemon-id\",\"e251-watch-daemon\"]}] — an edited recipe that the row does not report as pending is invisible to the operator"
+  },
+  {
+   "id": "pending/running-process-keeps-the-old-argv",
+   "name": "the running process still reports the OLD generation on the SAME pid — the edit is pending, not applied",
+   "settledBy": "the daemon's own HTTP body, then the process table",
+   "ok": true,
+   "detail": "the daemon reports generation 1 pid 92610; the record's pending argv asks for /Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34000 --gen 2 --daemon-id e251-watch-daemon",
+   "why": "after the edit the daemon reports generation 1 on pid 92610 (ps: 92610 /Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34000 --gen 1 --daemon-id e251-watch-daemon)"
+  },
+  {
+   "id": "pending/state-file-holds-the-running-argv",
+   "name": "the state file on disk holds the running argv, so the two readings are comparable",
+   "settledBy": "the server's own state file, read cold from disk by a second process",
+   "ok": true,
+   "detail": "/Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34000 --gen 1 --daemon-id e251-watch-daemon",
+   "why": "the state file for /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.FAgMda/clean/e251-fixture-project::e251-watch-daemon carries argv [\"/Users/user/.pyenv/versions/3.14.3/bin/python3\",\"-u\",\"reload_daemon.py\",\"--marker\",\"e251-dmn-marker-91422\",\"--port\",\"34000\",\"--gen\",\"1\",\"--daemon-id\",\"e251-watch-daemon\"] — without it the page would have nothing honest to compare the recipe against"
+  },
+  {
+   "id": "pending/detail-shows-both-launches-and-says-they-differ",
+   "name": "the daemon's detail shows the launch it is running and the launch it would run next, and says they differ",
+   "settledBy": "the page's own rendering — supporting signal; the three assertions above settle the claims",
+   "ok": true,
+   "detail": "running: \"/Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34000 --gen 1 --daemon-id e251-watch-daemon\" · next: \"/Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34000 --gen 2 --daemon-id e251-watch-daemon\" · note: \"the recipe changed after this was started — Restart applies it, and until then the running\"",
+   "why": "the detail reads pending=\"differs\" with running=\"/Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34000 --gen 1 --daemon-id e251-watch-daemon\" and next=\"/Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34000 --gen 2 --daemon-id e251-watch-daemon\" and the sentence \"the recipe changed after this was started — Restart applies it, and until then the running launch is the one above\""
+  },
+  {
+   "id": "detail/reload-mode-is-in-the-operators-words",
+   "name": "the detail says WHO reloads this daemon, in words rather than as the recipe's token",
+   "settledBy": "the page's own rendering — supporting signal; the server's own `reload` settles the mode",
+   "ok": true,
+   "detail": "\"reload iahp polls these paths and restarts the daemon when one changes\"",
+   "why": "the detail's reload field reads \"reload iahp polls these paths and restarts the daemon when one changes\" — the operator cannot tell which supervisor is in charge from it"
+  },
+  {
+   "id": "self/handover-is-what-the-daemon-read",
+   "name": "the daemon was launched with the paths it is to watch, and told iahp is not watching them",
+   "settledBy": "the daemon's own HTTP body — the environment iahp handed it, quoted back by the process it started",
+   "ok": true,
+   "detail": "mode=self watch_paths=\"self-payload.txt\"",
+   "why": "the daemon reports mode=\"self\" and watch_paths=\"self-payload.txt\""
+  },
+  {
+   "id": "detail/self-mode-is-in-the-operators-words",
+   "name": "the detail says the daemon watches ITSELF, so the operator is not left inferring it from a token",
+   "settledBy": "the page's own rendering — supporting signal; the daemon's own body settles the mode",
+   "ok": true,
+   "detail": "\"reload the daemon watches itself — iahp handed it these paths at launch and does not poll them\"",
+   "why": "the detail's reload field for the self daemon reads \"reload the daemon watches itself — iahp handed it these paths at launch and does not poll them\""
+  },
+  {
+   "id": "self/one-restart",
+   "name": "a `self` daemon reloaded ITSELF exactly once, and iahp did not restart it as well",
+   "settledBy": "the fixture daemon's own generation log on disk, after a wait long enough for a second supervisor to have acted",
+   "ok": true,
+   "detail": "generations: 1@92714 → 1@92714; waited 4500ms around the touch",
+   "why": "the daemon's generation log holds 2 generation(s) [1@92714, 1@92714] — one is its own reload and the rest is iahp polling a process it agreed not to supervise"
+  },
+  {
+   "id": "self/iahp-did-not-replace-the-process",
+   "name": "the reloading process is the SAME pid — nothing but the daemon restarted it",
+   "settledBy": "the process table (ps -p), with the fixture's own generation log for the count",
+   "ok": true,
+   "detail": "pid 92714 before, 92714 after; ps: 92714 /Users/user/.pyenv/versions/3.14.3/bin/python3 -u reload_daemon.py --marker e251-dmn-marker-91422 --port 34001 --gen 1 --watch-arg self-payload.txt --daemon-id e251-self-daemon",
+   "why": "the self daemon's pid moved from 92714 to 92714 — iahp replaced a process that reloads itself"
+  },
+  {
+   "id": "watch/iahp-still-polls",
+   "name": "a `watch` daemon beside it IS restarted by iahp when its path changes — the mode decides, not the server",
+   "settledBy": "the fixture daemon's own generation log on disk, and the daemon's own body for the pid",
+   "ok": true,
+   "detail": "2 generation(s); pid 92610 → 92815",
+   "why": "the watch daemon did not come back: 2 generation(s), pid 92610 → 92815 — skipping a `self` row has taken the polling with it"
+  },
+  {
+   "id": "watch/restart-names-the-path",
+   "name": "and the restart says WHICH path changed, so the operator can account for it",
+   "settledBy": "the server's own GET /daemons — last_restart_reason",
+   "ok": true,
+   "detail": "\"watched path changed: /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.FAgMda/clean/e251-fixture-project/watch-payload.txt\"",
+   "why": "the row's last_restart_reason reads \"watched path changed: /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.FAgMda/clean/e251-fixture-project/watch-payload.txt\" — a restart nobody can account for"
+  },
+  {
+   "id": "cleanup/row-follows-the-registration",
+   "name": "clearing the declaration does NOT unlist the recipe — the registry row is what keeps a project's daemon servable",
+   "settledBy": "the server repo's .agents.local.json on disk, the server's own GET /daemons (the row AND its `registered` flag), and POST /projects/<key>/forget",
+   "ok": true,
+   "detail": "managed is empty and the recipe still lists as \"stopped\" registered=true; the project-level forget answered nothing (refused, as a declared row must be)",
+   "why": "the recipe stopped being listed the moment the declaration was cleared — no forget was needed"
+  }
+ ]
+}

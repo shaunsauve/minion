@@ -69,8 +69,8 @@ const results = []
 let pass = 0
 let fail = 0
 
-function settle(id, name, settledBy, passed, detail = '', why = '') {
-  results.push({ id, name, settledBy, ok: !!passed, detail, why })
+function settle(kind, id, name, settledBy, passed, detail = '', why = '') {
+  results.push({ id, name, kind, settledBy, ok: !!passed, detail, why })
   if (passed) {
     pass++
     console.log(`  ok    ${name}  [${settledBy}]${detail ? '  — ' + detail : ''}`)
@@ -309,7 +309,7 @@ try {
 
   const managedBefore = managedOnDisk()
   const rowBefore = await daemonRow()
-  settle('register/nothing-before',
+  settle('world', 'register/nothing-before',
     'before the save the server itself holds no recipe for this project',
     "the server's own GET /daemons", rowBefore === null,
     `managed held ${managedBefore.length} entr${managedBefore.length === 1 ? 'y' : 'ies'}`,
@@ -324,7 +324,7 @@ try {
 
   // THE OBSERVATION IS THE FILE ON DISK, not the page's copy of it: exactly one entry gained,
   // and it is the fixture's directory.
-  settle('register/config-gained-exactly-one',
+  settle('world', 'register/config-gained-exactly-one',
     'the config file on disk gained exactly the entry',
     "the server repo's .agents.local.json, read from disk", !!saved && saved.includes(projectDir),
     `managed is now [${(saved ?? []).map((p) => p.split('/').pop()).join(', ') || 'unreadable'}]`,
@@ -332,7 +332,7 @@ try {
   await shot('setup-registered')
 
   const recipe = await daemonRow()
-  settle('register/server-carries-recipe',
+  settle('world', 'register/server-carries-recipe',
     "the server's own /daemons answer carries the recipe",
     "the server's own GET /daemons", !!recipe && (recipe.command ?? []).includes('echo_server.py')
       && recipe.source === `project:${projectDir.split('/').pop()}`,
@@ -357,7 +357,7 @@ try {
   }, SETTLE_MS, 200)
   const startPid = started?.pid ?? null
   const inTable = processTable(startPid)
-  settle('register/start-produces-a-real-process',
+  settle('world', 'register/start-produces-a-real-process',
     'clicking start produced a process the process table can find',
     "the daemon's own HTTP body, then the process table",
     !!started && inTable.alive && inTable.args.includes('echo_server.py'),
@@ -384,7 +384,7 @@ try {
   // =========================================================================
   const startedRow = await daemonRow()
   const noPortYet = recipe?.port === null || recipe?.port === undefined
-  settle('never-started/no-port-assigned',
+  settle('world', 'never-started/no-port-assigned',
     'a daemon nobody has started carries no port — the assignment is created by the FIRST START, not by the registration',
     "the server's own GET /daemons, read before the click and again after it",
     noPortYet && cellBeforeStart === null
@@ -404,7 +404,7 @@ try {
   const edited = JSON.parse(readFileSync(recipePath, 'utf8'))
   const genIndex = (edited.daemons?.[0]?.command ?? []).indexOf('--gen')
   if (genIndex < 0) {
-    settle('reload/fixture-has-a-generation-marker',
+    settle('harness', 'reload/fixture-has-a-generation-marker',
       "the fixture's recipe carries a generation to change",
       'the fixture on disk', false, '', `${recipePath} has no --gen marker, so step 2 has nothing to re-read`)
   } else {
@@ -418,7 +418,7 @@ try {
     await row().waitFor({ timeout: 10_000 })
 
     const afterEdit = await daemonRow()
-    settle('reload/recipe-is-new',
+    settle('world', 'reload/recipe-is-new',
       'the recipe the server now holds is the new one',
       "the server's own GET /daemons", genOf(afterEdit) === '2',
       `recipe generation ${genOf(afterEdit)}; the running daemon was started as ${started?.generation}`,
@@ -430,7 +430,7 @@ try {
     // body would read 2.
     const stillOld = await daemonSays(started?.port)
     const stillAlive = processTable(startPid)
-    settle('reload/process-untouched',
+    settle('world', 'reload/process-untouched',
       'the running daemon still reports the OLD generation and the SAME pid — the recipe was re-read without replacing the process',
       "the daemon's own HTTP body, then the process table",
       stillOld?.generation === '1' && stillOld?.pid === startPid && stillAlive.alive,
@@ -449,7 +449,7 @@ try {
   await page.waitForTimeout(250)
   const named = await pagePort()
   const listening = socketTable(named)
-  settle('url/socket-table-binds-that-pid',
+  settle('world', 'url/socket-table-binds-that-pid',
     "the socket table shows the daemon's pid listening on exactly the port the page names",
     'the socket table (lsof -sTCP:LISTEN)',
     !!named && listening.pids.length === 1 && listening.pids[0] === startPid,
@@ -457,14 +457,14 @@ try {
     `the page names port ${named}; the socket table holds [${listening.pids.join(', ') || 'nothing'}] there`)
 
   const own = await daemonSays(named)
-  settle('url/daemon-names-the-same-port',
+  settle('world', 'url/daemon-names-the-same-port',
     "the daemon's own body names the same port",
     "the daemon's own HTTP body", own?.port === named && own?.bound_port === named,
     `its body names ${own?.port} and reports it bound ${own?.bound_port}`,
     `the body served on ${named} names port ${own?.port} (bound ${own?.bound_port})`)
 
   const plan = (await serverSays('/daemons'))?.port_range
-  settle('url/port-inside-the-declared-range',
+  settle('world', 'url/port-inside-the-declared-range',
     "the port the server allocated is inside the range the server declares, and is not the operator's own",
     "the server's own GET /daemons port_range, which it reads from the repo's .agents.json",
     !!named && Array.isArray(plan) && named >= plan[0] && named <= plan[1] && named !== 4247,
@@ -498,7 +498,7 @@ try {
   }
   let landed = null
   try { landed = JSON.parse(followed.text ?? '') } catch { landed = null }
-  settle('follow/body-is-the-daemon',
+  settle('world', 'follow/body-is-the-daemon',
     "following the link returns the DAEMON's own text — its service name, its own pid and its own argv",
     "the daemon's own HTTP body, reached by CLICKING the dashboard's link",
     landed?.service === SERVICE && landed?.pid === startPid && Array.isArray(landed?.argv)
@@ -508,7 +508,7 @@ try {
     `the link returned ${landed ? `service=${landed.service} pid=${landed.pid}` : `nothing usable (${followed.error ?? 'not JSON'})`}`)
 
   const health = await serverSays('/health')
-  settle('follow/came-from-the-daemon-port',
+  settle('world', 'follow/came-from-the-daemon-port',
     "the answer came from the daemon's port, not the iahp server's",
     "the pid in the daemon's own body against the server's /health pid",
     landed?.pid === startPid && landed?.pid !== health?.pid
@@ -530,18 +530,18 @@ try {
   }, SETTLE_MS, 200)
   const newPid = restarted?.pid ?? null
   const oldGone = processTable(startPid)
-  settle('restart/new-process',
+  settle('world', 'restart/new-process',
     "after restart the daemon's own body reports a NEW pid",
     "the daemon's own HTTP body", !!restarted,
     restarted ? `pid ${startPid} → ${newPid}` : `the daemon on ${named} still answers as pid ${startPid}`,
     `restart did not replace the process — the daemon on ${named} still answers as pid ${startPid}, the same pid it had before the click`)
-  settle('restart/old-process-gone',
+  settle('world', 'restart/old-process-gone',
     'the old pid is absent from the process table',
     'the process table (ps -p)', !oldGone.alive,
     `ps has no pid ${startPid}`,
     `pid ${startPid} is still in the process table after the restart: "${oldGone.args}"`)
   const rebind = socketTable(named)
-  settle('restart/port-unchanged',
+  settle('world', 'restart/port-unchanged',
     'the port did not move: the socket table shows the NEW pid on the SAME port',
     'the socket table (lsof -sTCP:LISTEN), with the daemon\'s own body for the port',
     !!restarted && restarted.port === named && rebind.pids.length === 1 && rebind.pids[0] === newPid,
@@ -560,19 +560,19 @@ try {
     return r.error === 'ECONNREFUSED' ? r : undefined
   }, SETTLE_MS, 200)
   const stillRunning = processTable(newPid)
-  settle('stop/process-gone',
+  settle('world', 'stop/process-gone',
     'the pid is absent from the process table',
     'the process table (ps -p)', !!newPid && !stillRunning.alive,
     `ps has no pid ${newPid}`,
     newPid ? `pid ${newPid} is still running after stop: "${stillRunning.args}"`
       : 'no process had ever taken over, so there was nothing for the stop to end')
   const stillBound = socketTable(named)
-  settle('stop/port-free-in-the-socket-table',
+  settle('world', 'stop/port-free-in-the-socket-table',
     'the socket table shows NOTHING listening on that port',
     'the socket table (lsof -sTCP:LISTEN)', stillBound.pids.length === 0,
     `127.0.0.1:${named} is held by nobody`,
     `the socket table still holds [${stillBound.pids.join(', ')}] on ${named}`)
-  settle('stop/connection-refused',
+  settle('world', 'stop/connection-refused',
     'a connection to that port is refused',
     "the kernel's own answer (ECONNREFUSED)", !!refused,
     `connecting to 127.0.0.1:${named} is refused`,
@@ -582,14 +582,14 @@ try {
   // perceptual flow asks for it.
   const stoppedState = await rowState()
   const deadLinks = await openLink().count().catch(() => 0)
-  settle('stop/page-offers-no-link',
+  settle('render', 'stop/page-offers-no-link',
     'and the page shows it stopped and offers no link to a dead port',
     "the page's own rendering — supporting signal only; the three assertions above settle this",
     deadLinks === 0 && stoppedState === 'stopped',
     `row reads "${stoppedState}" with ${deadLinks} link(s)`,
     `the row reads "${stoppedState}" and still offers ${deadLinks} link(s) to a dead port`)
   // THE HREF THE DASHBOARD OFFERED, FOLLOWED AGAIN FROM THE OTHER SIDE.
-  settle('stop/link-now-refused',
+  settle('world', 'stop/link-now-refused',
     'the href the dashboard offered, followed again after the stop, is refused',
     "the kernel's own answer (ECONNREFUSED)",
     (await get(`http://127.0.0.1:${named}/`, 1500)).error === 'ECONNREFUSED',
@@ -613,7 +613,7 @@ try {
   // =========================================================================
   const stoppedRow = await daemonRow()
   const cellAfterStop = await pagePort()
-  settle('stop/recipe-still-listed',
+  settle('world', 'stop/recipe-still-listed',
     'the recipe is still listed after the stop — the registration outlived the process, and that is what separates a stop from a forget',
     "the server's own GET /daemons (the same key is still in the list, carrying no pid)",
     !!stoppedRow && stoppedRow.key === recipe?.key && stoppedRow.pid === null,
@@ -624,7 +624,7 @@ try {
         ? `/daemons lists ${stoppedRow.key} where ${recipe?.key} was registered`
         : `the recipe is still listed but it carries pid ${stoppedRow.pid}`)
 
-  settle('stop/assignment-survives',
+  settle('world', 'stop/assignment-survives',
     'the port assignment survives the stop — the number left on the row is this daemon\'s OWN reserved port, not a listener',
     "the server's own GET /daemons (the assignment, held against the port the daemon's own body reported it was bound to), with the socket table for the contrast that nobody is listening on it",
     stoppedRow?.port === named && own?.bound_port === named && stillBound.pids.length === 0,
@@ -658,7 +658,7 @@ try {
   const allRows = (await serverSays('/daemons'))?.daemons ?? []
   const bad = allRows.find((d) => d.state === 'invalid')
   if (!bad) {
-    settle('invalid/server-names-why',
+    settle('world', 'invalid/server-names-why',
       'a recipe that cannot register keeps its row and says why',
       "the server's own GET /daemons — the refusal and its reason; the page's sentence is supporting signal",
       false, '',
@@ -683,7 +683,7 @@ try {
       rendered = ''
       note(`the invalid row was not clickable: ${String(e).split('\n')[0]}`)
     }
-    settle('invalid/server-names-why',
+    settle('world', 'invalid/server-names-why',
       'a recipe that cannot register keeps its row and says why — and the sentence it cannot register for is named',
       "the server's own GET /daemons — the refusal and the reason it gives; the page's rendering of that reason is supporting signal only",
       why.length > 0 && rendered.includes(why),
@@ -728,7 +728,7 @@ try {
   }, 10_000, 200)
   const managedAfter = managedOnDisk().length
   const rowAfter = await daemonRow()
-  settle('cleanup/unregistered',
+  settle('world', 'cleanup/unregistered',
     'the fixture project was taken out of the config and its daemon released, and the server no longer lists its recipe',
     "the server repo's .agents.local.json on disk, then POST /daemons/<key>/forget, then the server's own GET /daemons",
     !!cleared && !!unregistered,
@@ -739,11 +739,11 @@ try {
 
   const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
   if (errors.length > 0) {
-    settle('page/no-console-errors', 'the page reported no errors of its own',
+    settle('render', 'page/no-console-errors', 'the page reported no errors of its own',
       "the page's own console", false, '', errors.slice(0, 3).join(' | '))
   }
 } catch (e) {
-  settle('driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
+  settle('harness', 'driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
     `threw: ${String(e).split('\n').slice(0, 3).join(' / ')}`)
 } finally {
   try { writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n') } catch { /* the flow is the verdict */ }

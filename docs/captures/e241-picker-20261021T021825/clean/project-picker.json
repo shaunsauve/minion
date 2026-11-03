@@ -1,0 +1,171 @@
+{
+ "mutation": null,
+ "src": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-picker-work.iucMcz/clean/src",
+ "ticked": [
+  "alpha",
+  "charlie"
+ ],
+ "fixture_repo": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-picker-work.iucMcz/clean/repo",
+ "results": [
+  {
+   "id": "candidates/server-answers-four",
+   "ok": true,
+   "detail": "the server answers four candidates for the directory — 4 in 564ms"
+  },
+  {
+   "id": "candidates/page-drew-the-server-list",
+   "ok": true,
+   "detail": "the picker drew exactly the candidates the server named, in its order — alpha, bravo, charlie, delta"
+  },
+  {
+   "id": "candidates/page-sent-the-typed-path",
+   "ok": true,
+   "detail": "the page sent the directory the operator typed, not one it chose"
+  },
+  {
+   "id": "candidates/one-box-per-candidate",
+   "ok": true,
+   "detail": "each candidate has a box whose accessible name carries its path, and an unticked one is unticked"
+  },
+  {
+   "id": "candidates/not-a-directory-refused",
+   "ok": true,
+   "detail": "the server refuses a path that is not a directory — 400 bad_request"
+  },
+  {
+   "id": "candidates/refusal-is-the-servers-sentence",
+   "ok": true,
+   "detail": "the refusal on screen is the server's own sentence, at the picker — not an existing directory: /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/consol"
+  },
+  {
+   "id": "candidates/refusal-keeps-the-typed-text",
+   "ok": true,
+   "detail": "the refused scan kept the operator's text in the field"
+  },
+  {
+   "id": "acts/picker-directory-is-not-a-scan-root",
+   "ok": true,
+   "detail": "scanning a directory through the picker did not put it in the scan roots"
+  },
+  {
+   "id": "flow/add-control-counts-the-ticks",
+   "ok": true,
+   "detail": "the add control names how many are ticked — add the ticked 2 projects to managed"
+  },
+  {
+   "id": "flow/staged-as-managed-paths",
+   "ok": true,
+   "detail": "the ticked two were staged as managed paths, resolved by the server — alpha, charlie"
+  },
+  {
+   "id": "flow/staged-not-sent",
+   "ok": true,
+   "detail": "the press STAGED — nothing was written to the server"
+  },
+  {
+   "id": "flow/second-press-adds-nothing",
+   "ok": true,
+   "detail": "a second press adds nothing — the staged selection is not doubled"
+  },
+  {
+   "id": "flow/save-carries-the-selection",
+   "ok": true,
+   "detail": "the save carried the selection in managed and NOTHING in scan roots"
+  },
+  {
+   "id": "flow/save-is-digest-gated",
+   "ok": true,
+   "detail": "the save is gated on the digest the page read — sha256:17cd546b1f34f0881a49a87be06cf7f52de36e4b9064e56bfa41178c8f497a1d"
+  },
+  {
+   "id": "board/only-the-ticked-two",
+   "ok": true,
+   "detail": "the board lists exactly the two that were ticked — alpha, charlie"
+  },
+  {
+   "id": "board/unticked-bravo-absent",
+   "ok": true,
+   "detail": "the unticked project \"bravo\" is not registered anywhere"
+  },
+  {
+   "id": "board/unticked-delta-absent",
+   "ok": true,
+   "detail": "the unticked project \"delta\" is not registered anywhere"
+  },
+  {
+   "id": "board/origin-is-declared",
+   "ok": true,
+   "detail": "both are registered by DECLARATION, not by a scan of the directory — {\"alpha\":\"declared\",\"charlie\":\"declared\"}"
+  },
+  {
+   "id": "board/route-reports-managed-afterwards",
+   "ok": true,
+   "detail": "the picker's own list now reports the two as already managed and the other two as not — {\"alpha\":true,\"bravo\":false,\"charlie\":true,\"delta\":false}"
+  },
+  {
+   "id": "board/screen-shows-the-two",
+   "ok": true,
+   "detail": "the board screen shows those two project rows and no others — alpha, charlie"
+  },
+  {
+   "id": "submodule/nested-repo-found",
+   "ok": true,
+   "detail": "a submodule one level deeper is found, which a `*/.git` glob would miss — echo, nested"
+  },
+  {
+   "id": "picker/stale-directory-withdraws-list",
+   "ok": true,
+   "detail": "editing the directory withdraws the list rather than leaving it under a field that no longer names it"
+  },
+  {
+   "id": "write/refused-save-sent-exactly-one-write",
+   "ok": true,
+   "detail": "the refused save sent exactly one write, and the server refused it"
+  },
+  {
+   "id": "write/bad-scan-root-refused",
+   "ok": true,
+   "detail": "the server still refuses a scanRoots entry that is not a directory — 400 bad_request"
+  },
+  {
+   "id": "write/refusal-at-the-save-control",
+   "ok": true,
+   "detail": "the write refusal is the server's own sentence, shown at the save — scanRoots entry is not an existing directory: /private/var/folders/5p/4nlq0rmj6fg_wp03tcjk"
+  },
+  {
+   "id": "write/refusal-keeps-the-typed-text",
+   "ok": true,
+   "detail": "the refused save kept the operator's scanRoots text"
+  },
+  {
+   "id": "write/refused-write-registered-nothing",
+   "ok": true,
+   "detail": "the refused write changed nothing — the board still holds exactly the two"
+  },
+  {
+   "id": "connectors/the-registry-starts-empty",
+   "ok": true,
+   "detail": "the registry holds no login before the operator makes one"
+  },
+  {
+   "id": "connectors/the-server-registered-the-login",
+   "ok": true,
+   "detail": "the server's own route registered the login the operator just made — facebook/work is ready, id 7a5dc986627a"
+  },
+  {
+   "id": "connectors/the-page-shows-the-servers-own-row",
+   "ok": true,
+   "detail": "the page shows the row the server named, by the id the server minted — 7a5dc986627a"
+  },
+  {
+   "id": "connectors/the-secret-is-stored-and-never-answered",
+   "ok": true,
+   "detail": "the secret is in the machine-local registry and in no answer and on no page"
+  },
+  {
+   "id": "page/no-error",
+   "ok": true,
+   "detail": "the page raised no error"
+  }
+ ]
+}

@@ -48,6 +48,7 @@ from server_static import StaticBody  # noqa: E402
 import server_usage  # noqa: E402
 import server_daemons  # noqa: E402
 import server_schedule  # noqa: E402
+import server_browser  # noqa: E402
 
 # PUT excluded on purpose (T-SERVER-PUT-DEAD): admitting it here without a do_PUT on
 # Handler below let a route module declare PUT, load clean, pass validation, and 501
@@ -608,6 +609,7 @@ def main():
     resolved = ctx.config.resolve()
     port = int(os.environ.get("IAHP_SERVER_PORT") or resolved.config["port"])
     ctx.port = port
+    server_browser.ensure_pair(runtime_dir)
 
     Handler.dispatch_table = build_dispatch_table(modules)
     Handler.ctx = ctx

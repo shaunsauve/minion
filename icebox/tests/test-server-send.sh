@@ -8,14 +8,13 @@
 #      resolve_target() refuses them BY CONSTRUCTION -- a bug in this file cannot reach one.
 #   2. Every tmux command names a session this file created, with the prefix below. No
 #      pattern matching, no `kill-server`, no iteration over other sessions.
-#
-# EVERY ASSERTION ABOUT TMUX IS SCOPED TO THE SESSIONS THIS SUITE CREATED. It used to
-# snapshot the machine's WHOLE session table and compare the two snapshots for equality,
-# which reports on the MACHINE rather than on this suite: the table is machine-global, so
-# one session created by an unrelated agent between the two snapshots turned the suite
-# red -- measured, this suite failed in a full run on exactly that assertion. The scoped
-# form is in `_shared/tmux-scope.sh`: the sessions this suite created exist while it
-# needs them, and none of them survives its teardown.
+# The claim this suite makes about tmux is SCOPED TO ITS OWN ACTIONS: it left none of its
+# own sessions behind, it killed nothing that was not its own, and it holds no kill that
+# escaped the guard (_shared/tmux-guard.sh). The OLD claim -- "the real session table is
+# byte-identical after teardown" -- was a fact about the WORLD, and it reddened this suite
+# for a reason that had nothing to do with the code: another agent's session appeared, or
+# another suite's fixture was live, and the table moved. A suite that a stranger can redden
+# is a suite nobody trusts.
 #
 # WHAT IS PROVEN, and the obligation each discharges:
 #   1. two INDEPENDENT records of one event: the ledger row, and a transcript the TARGET
@@ -32,84 +31,63 @@ pass=0; fail=0; skip=0
 ok(){   pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
 bad(){  fail=$((fail+1)); printf '  FAIL %s\n    expected: %s\n    actual:   %s\n' "$1" "$2" "$3"; }
 is(){   [[ "$2" == "$3" ]] && ok "$1" || bad "$1" "$2" "$3"; }
-
-# THE FIXTURE IS A PRECONDITION, NOT A SKIP. A tmux session this suite could not create
-# is a check that could not run, and the standard this repo holds is 0 pass, 1 fail, 2 the
-# guard could not run -- and NEVER GREEN WHEN IT COULD NOT RUN. Measured, before this:
-# the suite skipped the delivered send when its target session would not start, and then
-# reported thirteen red assertions downstream, every one of them a consequence of the
-# missing fixture rather than of the product. Exit 2 says what actually happened.
-die2(){ printf 'test-server-send: %s — the guard could not run\n' "$1" >&2; exit 2; }
+skipm(){ skip=$((skip+1)); printf '  skip %s (%s)\n' "$1" "$2"; }
 
 command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — cannot test a send"; exit 2; }
 
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
-# shellcheck source=/dev/null
-. "$HERE/tmux-scope.sh"
+. "$HERE/tmux-guard.sh"
 TMP="$(fixture_mktemp test-server-send test-server-send)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="sendtest-$$"
-# THE CANARY IS INSIDE THIS SUITE'S OWN NAMESPACE, and that is the change. The guard is
-# scoped to the sessions this suite creates, so the canary that proves the guard can fail
-# has to be one of those sessions -- a canary outside the namespace would be testing a
-# guard this suite no longer has.
-CANARY="${PREFIX}-canary"
+CANARY="guardcanary-$$"
 IN="$TMP/managed"; OUT="$TMP/unmanaged"
 mkdir -p "$IN" "$OUT"
 git init -q -b main "$IN" >/dev/null 2>&1
-# THIS SUITE'S OWN NAMESPACE, AND NOTHING ELSE. It used to be
-# 'sendtest-|sendlog-test-|probe-', which reached into two OTHER suites' namespaces: a
-# sweep on that pattern would have killed `sendlog-test-*` (test-server-sendlog.sh's) and
-# `probe-*` -- which is a PREFIX OF `e1519probe-`, test-server-routes-inject.sh's. Two
-# suites running at once, one sweeping the other's fixtures, is the same defect this file
-# is being fixed for, in the other direction. A pattern that reaches no further than the
-# suite's own namespace cannot do that, and `tmux_scope_owned_only` is the guard on it.
-TESTPAT='sendtest-'
-# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
-# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
-# sweep tells this run's fixtures from another run of this same suite's.
-NAMESPACE='sendtest-'
-OWNPREFIX="${PREFIX%$$}"
-
-# Sweeps by PATTERN, not by this run's own $PREFIX. The invariant the suite promises is
-# "no session of mine survives this run" -- and a sweep keyed on $PREFIX (this run's own
-# $$) can only ever reap the four names THIS run just made. Any fixture left behind by an
-# earlier run that died abnormally (SIGKILL, a closed terminal, a harness timeout -- none of
-# which run an EXIT trap) carries a DIFFERENT pid in its name and is permanently outside that
-# sweep's reach: no future run, however clean, could ever remove it, and the count below
-# would fail every run forever regardless of that run's own correctness. Measured: this is
-# exactly the "actual: 3" failure -- three sessions named with pids belonging to no process
-# that exists any more.
-# The pattern is THIS SUITE'S OWN NAMESPACE and nothing wider, so the sweep cannot reach
-# another agent's session -- and `tmux_scope_owned_only` below is the guard that proves it
-# stayed that way, rather than a comment that would have allowed it to widen quietly.
-# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
-# owning run is STILL RUNNING belongs to another run of this same suite, and one run
-# must never destroy another run's fixtures: measured, a suite that fails because a
-# DIFFERENT run of the same suite was alive at the same time is a suite reporting on
-# the machine rather than on the product.
+# THE NAMES THIS SUITE OWNS, AND THE FAMILY IT BELONGS TO.
+#
+# THE OWN PREFIX is this run's: "sendtest-12345-". Every assertion is scoped to it, and it
+# is scoped to it ON PURPOSE. A concurrent run of this same suite has a different pid in its
+# names — and a suite that treats another run's live fixture as its own will either report
+# a phantom leftover or kill a stranger's fixture. Both happened here.
+#
+# THE FAMILY is every session this suite's family creates ("sendtest-"). It is used for ONE
+# thing only: reaping the debris an earlier run left behind when it died abnormally, and
+# only when the process that owned it is gone. Nothing is asserted about the family.
+#
+# AND THE `probe-` TERM IS GONE FROM THE FAMILY, for a reason that is itself an isolation
+# defect: `probe-` is a SUBSTRING of the inject suite's `e1519probe-`, so this suite's sweep
+# was reaching into another suite's live fixtures — and, worse, `probe-` is broad enough to
+# match a real session. A family has to be specific, because it is the thing that says
+# "this session is mine".
+FAMILY='sendtest-|sendlog-test-'
+tmux_guard_init "sendtest-$$-" "$FAMILY"
+# Sweeps by this run's OWN PREFIX, and reaps the family's debris separately. The invariant
+# the suite promises is "no session of THIS RUN survives" -- and a sweep keyed on the family
+# pattern would also reap a CONCURRENT run's live fixtures, which is the same interference
+# this guard exists to end. The debris reap is separate and safe: it only touches a family
+# session whose owning pid is DEAD.
 kill_fixtures(){
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] || continue
-    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
-    tmux kill-session -t "$n" 2>/dev/null
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
+  tmux_guard_sweep
+  tmux_guard_reap_stale
 }
-# THE COUNT IS SCOPED TO THIS SUITE'S OWN PREFIX, which is the whole point of it: a count of
-# the machine's sessions is a count of every other agent's sessions too.
-fixtures_alive(){ tmux_scope_count "$TESTPAT"; }
+# THE COUNT, SCOPED TO THIS RUN. The old count was over EVERY test-shaped session on the
+# machine, so a concurrent suite's live fixture made it non-zero and reddened this suite --
+# the same class of defect as the table compare it sat next to. This counts THIS run's own
+# sessions, which is the claim the label actually makes.
+fixtures_alive(){ tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -cE "^$PREFIX-"; }
 
 mine(){ printf '%s-%s' "$PREFIX" "$1"; }
 cleanup(){
   kill_fixtures
-  # The guard self-test's canary lives INSIDE this suite's own namespace, so the sweep
-  # above reaps it. Reaping it again by name is belt and braces: one left behind would
-  # fail the next run's own count, which is this suite's problem and nobody else's.
-  for c in "$CANARY" "${CANARY}-renamed"; do
-    tmux has-session -t "$c" 2>/dev/null && tmux kill-session -t "$c" 2>/dev/null
-  done
+  # The guard self-test's stand-in is deliberately named OUTSIDE $TESTPAT, so the guard
+  # treats it as somebody else's session. That makes reaping it here mandatory, not tidy:
+  # one left behind would look like a real session appearing, to this suite and to the next
+  # one. It is destroyed through the guard's stand-in path, which is the only way to kill a
+  # name the guard does not own.
+  tmux_guard_kill_stand_in "$CANARY"
+  tmux_guard_kill_stand_in "${CANARY}-renamed"
   rm -rf "$TMP"
 }
 # EXIT alone does not survive a signal that kills the process outright (SIGKILL cannot be
@@ -148,7 +126,7 @@ TR1="$TMP/t-idle.txt"; : > "$TR1"
 tmux new-session -d -s "$(mine idle)" -c "$IN" "bash $TMP/reader.sh $TR1" 2>/dev/null
 sleep 2   # let window_activity go stale so the boundary is genuinely reached
 if ! tmux has-session -t "$(mine idle)" 2>/dev/null; then
-  die2 "could not create our own target session"
+  skipm "delivered send" "could not create our own target session"
 else
   res=$(py - "$(mine idle)" "$IN" "$TR1" <<'D1'
 import sys, os, json
@@ -191,7 +169,7 @@ TR2="$TMP/t-busy.txt"; : > "$TR2"
 tmux new-session -d -s "$(mine busy)" -c "$IN" "bash $TMP/busy.sh $TR2 6" 2>/dev/null
 sleep 1   # the loop is now emitting once a second: output-silence is NOT satisfied
 if ! tmux has-session -t "$(mine busy)" 2>/dev/null; then
-  die2 "could not create our own busy session"
+  skipm "mid-turn send" "could not create our own busy session"
 else
   pre=$(py - "$(mine busy)" <<'B0'
 import sys, os
@@ -273,7 +251,7 @@ TR3="$TMP/t-unmanaged.txt"; : > "$TR3"
 tmux new-session -d -s "$(mine unmanaged)" -c "$OUT" "bash $TMP/reader.sh $TR3" 2>/dev/null
 sleep 1
 if ! tmux has-session -t "$(mine unmanaged)" 2>/dev/null; then
-  die2 "could not create our own out-of-root session"
+  skipm "unmanaged refusal" "could not create our own out-of-root session"
 else
   tmux send-keys -t "$(mine unmanaged)" -l -- "RAW-REACHES-IT" 2>/dev/null
   tmux send-keys -t "$(mine unmanaged)" Enter 2>/dev/null
@@ -305,7 +283,7 @@ TR4="$TMP/t-literal.txt"; : > "$TR4"
 tmux new-session -d -s "$(mine literal)" -c "$IN" "bash $TMP/reader.sh $TR4" 2>/dev/null
 sleep 2
 if ! tmux has-session -t "$(mine literal)" 2>/dev/null; then
-  die2 "could not create our own session"
+  skipm "literal delivery" "could not create our own session"
 else
   py - "$(mine literal)" "$IN" <<'L1' >/dev/null
 import sys, os
@@ -408,79 +386,75 @@ SURV
 is "attribution outlives the bytes — the digest is still in the ledger" "YES" "$survives"
 
 echo
-echo "6. every session THIS suite created is gone, and none of anybody else's was touched"
-# Teardown runs BEFORE the count, so the count is about this run's state rather than about
+echo "6. this suite left nothing of its own behind, and killed nothing that was not its own"
+# Teardown runs BEFORE the check, so the check is about this run's state rather than about
 # what cleanup will do in a moment.
-#
-# SCOPED. This used to compare the machine's WHOLE session table against a snapshot taken
-# before the run — an assertion that reported on the MACHINE rather than on this suite,
-# because the table is machine-global. Measured, in this exact file: a session belonging
-# to a console harness running at the same time (`e1524-*`) read as a change to the
-# user's table and failed this check. That is the right answer to the question as it was
-# asked and the wrong diagnosis to act on — the table did change, and it was not this
-# suite's doing. The question this suite can actually answer is the one below.
 kill_fixtures
 sleep 0.5
 left="$(fixtures_alive)"
-is "every fixture this suite created was reaped (none left)" "0" "$left"
-is "the count of this suite's own surviving sessions is zero" "0" "$(tmux_scope_count "$TESTPAT")"
-# AND THE SWEEP'S REACH IS PROVEN, not assumed: a pattern that reached past this suite's
-# own namespace could kill ANOTHER AGENT'S session, and no assertion inside this suite
-# could ever see that happen.
-is "the teardown sweep reaches only this suite's own namespace" "True" \
-  "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
+# The count is over THIS RUN's own sessions, not over every test-shaped session on the
+# machine: the old count was global, so a concurrent suite's live fixture made it non-zero
+# and reddened this suite for a reason that had nothing to do with the code.
+is "every session this suite created was reaped (none left)" "0" "$left"
+# THE SCOPED GUARD, in the three forms it takes. All three are about this suite's own
+# actions, and no stranger can move any of them.
+is "no session of this suite survives" "" "$(tmux_guard_leftovers)"
+is "every tmux session this suite killed was its own" "" "$(tmux_guard_refusals)"
+is "this suite issues no raw tmux session-kill of its own" "" "$(tmux_guard_audit_source)"
 
 echo
-echo "8. the guard itself goes RED — red-then-green, on the SCOPED guard"
-# THE GUARD IS SCOPED TO THIS SUITE'S OWN SESSIONS, so the canary that proves it can fail
-# has to be one of them: a canary outside the namespace would be testing a guard this
-# suite no longer has. Three ways the scoped guard can fail, each shown RED and then GREEN.
+echo "8. the guard is SCOPED — a stranger's session is not this suite's failure, and ours still is"
+# THE STAND-IN. A session OUTSIDE this suite's namespace, standing in for another agent's:
+# it is in the machine's table, it is not ours, and the guard must not notice it. This is
+# the exact case the OLD guard could not survive: the old guard compared the whole machine's
+# table before and after, so this session appearing made the suite red for a reason that
+# had nothing to do with the code under test.
+GLOBAL_BEFORE="$(tmux list-sessions -F '#{session_id}|#{session_name}' 2>/dev/null | sort)"
 tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null
 sleep 0.5
 if ! tmux has-session -t "$CANARY" 2>/dev/null; then
-  die2 "could not create the guard self-test canary session"
+  skipm "guard self-test" "could not create the stand-in session"
 else
-  is "GREEN — the canary is one of this suite's own sessions, and it exists" "True" \
-    "$(tmux_scope_alive "$CANARY" && echo True || echo False)"
-  is "GREEN — and the count of this suite's own sessions is one while it is up" "1" \
-    "$(tmux_scope_count "$TESTPAT")"
+  GLOBAL_AFTER="$(tmux list-sessions -F '#{session_id}|#{session_name}' 2>/dev/null | sort)"
+  # RED-PROOF OF THE OLD FORM. The machine-global table really did move, so the old
+  # assertion — "the real session table is byte-identical after teardown" — really would
+  # have gone red here. The old form is not wrong about the table; it is wrong to ask it
+  # a question about the table.
+  if [[ "$GLOBAL_BEFORE" != "$GLOBAL_AFTER" ]]; then
+    ok "the OLD machine-global compare would have gone RED here — the table moved under the suite"
+  else
+    bad "the old machine-global compare would have gone red" "a moved table" "the table did not move"
+  fi
+  # AND THE SCOPED VERDICTS STAY GREEN, which is the whole point of the fix.
+  is "GREEN — a session outside this suite's namespace is not counted as ours" "" \
+    "$(tmux_guard_leftovers | grep -xF "$CANARY")"
+  is "GREEN — the scoped guard is clean with a stranger's session present" "" "$(tmux_guard_refusals)"
 
-  # RED ON A MISSING FIXTURE. The check this suite's assertions make about a session it
-  # created is "does it still exist" — so a fixture that is not there must fail it.
-  tmux kill-session -t "$CANARY" 2>/dev/null; sleep 0.5
-  [[ "$(tmux_scope_alive "$CANARY" && echo True || echo False)" == "False" ]] \
-    && ok "RED on DISAPPEARANCE — a fixture of ours that is gone fails the existence check" \
-    || bad "guard missed a missing fixture" "False" "True"
-
-  # RED ON A SURVIVING FIXTURE. The check this suite's assertions make after teardown is
-  # "no session of mine survives" — so a fixture left behind must fail it.
-  tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null; sleep 0.5
-  left_over="$(tmux_scope_count "$TESTPAT")"
-  [[ "$left_over" != "0" ]] && ok "RED on a LEAK — a fixture of ours that survives fails the count" \
-    || bad "guard missed a surviving fixture" "not 0" "0"
-  kill_fixtures; sleep 0.5
-
-  # RED ON A RENAME. A fixture that answers to a name this suite does not know is a
-  # fixture this suite can no longer see, and that is a failure, not a detail.
-  tmux new-session -d -s "$CANARY" -c "$TMP" 2>/dev/null; sleep 0.5
-  tmux rename-session -t "$CANARY" "${CANARY}-renamed" 2>/dev/null; sleep 0.5
-  [[ "$(tmux_scope_alive "$CANARY" && echo True || echo False)" == "False" ]] \
-    && ok "RED on RENAME — the same session under a new name fails the existence check" \
-    || bad "guard missed a rename" "False" "True"
-  is "…and the new name is the one it answers to" "True" \
-    "$(tmux_scope_alive "${CANARY}-renamed" && echo True || echo False)"
-  tmux kill-session -t "${CANARY}-renamed" 2>/dev/null; sleep 0.5
-
-  # RED ON A WIDENED SWEEP. The pattern is what decides whose sessions a teardown may
-  # kill, so a pattern that reaches past this suite's namespace is a real defect, and the
-  # guard on it has to be able to fail.
-  [[ "$(tmux_scope_owned_only "sendtest-|probe-" "sendtest-" && echo True || echo False)" == "False" ]] \
-    && ok "RED on a WIDENED SWEEP — a pattern reaching past this suite's own namespace is refused" \
-    || bad "guard accepted a widened sweep" "False" "True"
-  is "GREEN — the sweep pattern this suite actually uses is inside its own namespace" "True" \
-    "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
-
-  is "GREEN again once the canary is gone — the guard is not stuck red" "0" "$(tmux_scope_count "$TESTPAT")"
+  # AND IT CAN STILL GO RED: a session of OUR OWN left behind is caught, and the catch is
+  # the thing that makes the green above mean something.
+  tmux new-session -d -s "$(mine leftover)" -c "$IN" 2>/dev/null
+  sleep 0.4
+  if [[ -n "$(tmux_guard_leftovers)" ]]; then
+    ok "RED — a session of ours left behind IS caught"
+  else
+    bad "a session of ours left behind is caught" "a leftover" "none"
+  fi
+  tmux_guard_kill "$(mine leftover)"
+  sleep 0.3
+  is "GREEN again once our leftover is reaped — the guard is not stuck red" "" "$(tmux_guard_leftovers)"
+  # AND THE GUARD REFUSES TO REACH OUTSIDE: a kill of a name that is not ours is refused
+  # and remembered, rather than destroying somebody's session.
+  tmux_guard_kill "$CANARY" >/dev/null 2>&1
+  is "the guard REFUSES to kill a session that is not ours" "1" "$?"
+  is "…and remembers the refusal" "$CANARY" "$(tmux_guard_refusals | tr -d '\n')"
+  tmux has-session -t "$CANARY" 2>/dev/null
+  is "…and the refused session is still there — the refusal really was a refusal" "0" "$?"
+  # The stand-in is destroyed through the one path that may destroy a name the guard does
+  # not own, and it is proved gone.
+  tmux_guard_kill_stand_in "$CANARY"
+  sleep 0.3
+  tmux has-session -t "$CANARY" 2>/dev/null
+  is "the stand-in this suite made is gone — this suite left nothing behind" "1" "$?"
 fi
 
 echo

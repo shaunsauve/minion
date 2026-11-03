@@ -11,8 +11,9 @@
 #
 # WHY THIS FILE EXISTS. The driver was run by typing its path, which means it ran whenever
 # somebody remembered. `run-suites.sh` discovers `git ls-files -- '*test*.sh'`, so a `.mjs` under
-# `console/tests/` is invisible to it; `console-gates.sh` discovers `_shared/console-*.sh` —
-# neither runner could see it, and 505 lines of driver, two mutation modes and three careful
+# `console/tests/` is invisible to it; `_shared/console-gates.sh` discovered `_shared/console-*.sh`
+# and was itself discovered by nothing — neither runner could see it, and 505 lines of driver,
+# two mutation modes and three careful
 # non-zero exits gated nothing. **A guard that runs on demand is a guard that runs when somebody
 # remembers, and the defect it exists to catch is a CONFIRMATION DIALOG that stops confirming —
 # a one-line panel change nobody opens a browser for.** The fix is the convention
@@ -21,9 +22,11 @@
 # glob, which is the same reason `find` was replaced with `git ls-files` — what the runner reads
 # is what it will run.
 #
-# WHY run-suites AND NOT console-gates.sh. `console-gates.sh` says why it is not folded in, in
-# its own words: "these cost minutes each because each one starts a real server and drives a real
-# browser, and the suite's headline target is a wall clock under sixty seconds". This one starts
+# WHY THIS IS IN THE FAST PATH, WHICH USED TO BE THE OTHER RUNNER. The console CAPTURE harnesses
+# cost minutes each because each one starts a real server and drives a real browser, and the
+# suite's headline target is a wall clock under sixty seconds — that is why they used to live in
+# `_shared/console-gates.sh`, a runner nothing discovered, and why they are
+# `_shared/test-console-*.sh` in the suite now. This one starts
 # an ephemeral `node:http` server on port 0, launches ONE chromium three times, and makes one
 # page's worth of gestures — twelve seconds measured, against the sibling's four for twelve
 # widths. The ceiling was never "no browser"; `_shared/test-console-ui.sh` already carries a
@@ -42,7 +45,7 @@
 # to find. `board-row-columns.mjs` captures no frames; this one writes three PNGs into
 # `console/dist` for a human to look at. Nothing CONSUMES them — no L0 judge reads this
 # directory, and its verdict is the stub's write log and the measured DOM — so it is not a
-# capture harness in the `console-gates.sh` sense and does not need one of those runners' capture
+# capture harness in the console CAPTURE sense and does not need one of those harnesses' capture
 # directories. The three images are a by-product of driving a page that renders one, not the
 # measurement.
 #
@@ -60,8 +63,8 @@
 # died on a 30s locator timeout. A guard that can be green over last build's code is not a guard,
 # which is why `console-dist-current.sh` is called here and not only in the sibling.
 #
-# THE RUNG BEING ABSENT IS A RED SUITE HERE. `console-gates.sh` calls exit 3 "not a failure, a
-# missing instrument"; run-suites does not, and `_shared/test-console-ui.sh` states why: "It is
+# THE RUNG BEING ABSENT IS A RED SUITE HERE. The console capture runner used to call exit 3 "not a
+# failure, a missing instrument"; run-suites does not, and `_shared/test-console-ui.sh` states why: "It is
 # still a red suite here, because a gate that did not run is the one thing run-suites.sh exists
 # to prevent." The line below says WHICH instrument was absent, so the reader fixes the machine
 # rather than chasing a phantom product defect.

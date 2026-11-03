@@ -1,9 +1,31 @@
 #!/usr/bin/env bash
 # test-console-e1801 — E18.1's Worktrees flow: the deleting surface, in all three states it has.
 #
-#   test-console-e1801.sh <out-dir>     builds three throwaway projects, drives the page, asserts
+#   test-console-e1801.sh [out-dir]    builds three throwaway projects, drives the page, asserts
 #
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run · 3 rung absent
+#
+# THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
+#
+#   ok  <kind> <observation> <claim> [detail]
+#   bad <kind> <observation> <claim> <detail>
+#
+#   kind         world      the claim is settled by an observation from OUTSIDE the console
+#                render     the claim is about WHAT THE CONSOLE SHOWS — its wording, a row's
+#                           text, a control it offers — and the page is the right evidence
+#                unsettled  the claim is about the world and the page is the only evidence
+#                harness    the claim is about THIS TEST RIG
+#
+#   observation  the thing that settles the claim: `git` (the reaper's own porcelain and
+#                the repository's own refs), `server` (the server's own answer), `file`,
+#                `tmux`, `machine`, `rig` — or `page`, the console's own word. A NAME OF A
+#                READING is also allowed, and the check resolves it against the driver's
+#                own READING_KINDS: a claim about the world that rests on a reading the
+#                PAGE produced is UNSETTLED, and the check reaches that verdict on its own.
+#
+# THE DRIVER THIS WRAPPER READS ITS READINGS FROM. The check needs it to resolve a reading
+# name against the place the reading came from.
+DRIVER=console-worktrees-drive.mjs
 #
 # THREE PROJECTS, DELIBERATELY, and each is a different question:
 #   reapable    a branch whose work is already on main — the reaper calls it `spent`, so the
@@ -54,8 +76,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
-bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+ok()  { PASS=$((PASS+1)); if [[ -n "${4:-}" ]]; then printf '  ok    %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; else printf '  ok    %s/%s  %s\n' "$1" "$2" "$3"; fi; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -129,78 +151,109 @@ echo "== the page against the reaper's own rows =="
 # The ground truth each assertion is measured against — the script the page relays.
 REAP_BRANCH="$(bash "$HERE/worktree-reap.sh" "$R_PATH" --porcelain 2>/dev/null \
   | awk -F'\t' '$2=="reapable"{print $3; exit}')"
+Q_BRANCH="$(bash "$HERE/worktree-reap.sh" "$Q_PATH" --porcelain 2>/dev/null \
+  | awk -F'\t' '$3 ~ /quarantine/ {print $3; exit}')"
 Q_CODE="$(bash "$HERE/worktree-reap.sh" "$Q_PATH" --porcelain 2>/dev/null \
   | awk -F'\t' '$3 ~ /quarantine/ {print $4; exit}')"
 
 [[ -n "$REAP_BRANCH" ]] || { echo "  ABORT  the reaper found nothing reapable in the fixture — every row check below would be vacuous" >&2; exit 1; }
 [[ "$Q_CODE" == "quarantine" ]] || { echo "  ABORT  the quarantine fixture did not produce code=quarantine (got '${Q_CODE:-none}')" >&2; exit 1; }
 
+# AND THE BRANCH REALLY IS THERE. The worktree screen fronts a branch that exists in a
+# repository, and the repository's own refs are where that fact lives. A row the reaper
+# names and the repository does not hold is a picture of a branch.
+if git -C "$R_PATH" show-ref --verify --quiet "refs/heads/$REAP_BRANCH" 2>/dev/null; then
+  ok world git "the branch the reaper named really exists in the repository's own refs ($REAP_BRANCH)"
+else
+  bad world git "the branch the reaper named really exists in the repository's own refs ($REAP_BRANCH)" \
+    "no such ref in $R_PATH"
+fi
+if [[ -n "$Q_BRANCH" ]] && git -C "$Q_PATH" show-ref --verify --quiet "refs/heads/$Q_BRANCH" 2>/dev/null; then
+  ok world git "the quarantined branch really exists in the repository's own refs ($Q_BRANCH)"
+else
+  bad world git "the quarantined branch really exists in the repository's own refs ($Q_BRANCH)" \
+    "no such ref in $Q_PATH"
+fi
+
 R_ROWS="$(jq_ "d['90-worktrees-reapable']['rowCount']")"
-[[ "${R_ROWS:-0}" -ge 1 ]] && ok "the reapable project shows a row ($R_ROWS)" \
-  || bad "reapable rows" "page showed $R_ROWS where the reaper names $REAP_BRANCH"
+[[ "${R_ROWS:-0}" -ge 1 ]] && ok world git "the reapable project shows a row" "$R_ROWS" \
+  || bad world git "the reapable project shows a row" "page showed $R_ROWS where the reaper names $REAP_BRANCH"
 
 R_TEXT="$(jq_ "' '.join(d['90-worktrees-reapable']['rows'])")"
 grep -qF -- "$REAP_BRANCH" <<<"$R_TEXT" \
-  && ok "and the row names the branch the REAPER named, not one the page derived" \
-  || bad "row branch" "reaper says $REAP_BRANCH; page rows read: $(cut -c1-70 <<<"$R_TEXT")"
+  && ok world git "and the row names the branch the REAPER named, not one the page derived" \
+  || bad world git "and the row names the branch the REAPER named, not one the page derived" "reaper says $REAP_BRANCH; page rows read: $(cut -c1-70 <<<"$R_TEXT")"
 
 Q_TEXT="$(jq_ "' '.join(d['92-worktrees-quarantine']['rows']) + ' ' + d['92-worktrees-quarantine']['bodyText']")"
+# THE REAPER FLAGGED THIS ROW, AND THE PAGE SAYS SO IN WORDS. Two sides of one comparison:
+# the reaper's own code, and the word the row carries.
 grep -qi "adjudicate" <<<"$Q_TEXT" \
-  && ok "a quarantine row says 'adjudicate' as TEXT, not only as a colour" \
-  || bad "quarantine wording" "no 'adjudicate' in the rendered row: $(cut -c1-80 <<<"$Q_TEXT")"
+  && ok world git "a quarantine row says 'adjudicate' as TEXT, not only as a colour" \
+  || bad world git "a quarantine row says 'adjudicate' as TEXT, not only as a colour" "no 'adjudicate' in the rendered row: $(cut -c1-80 <<<"$Q_TEXT")"
 
 QD="$(jq_ "d.get('quarantineDetail','')")"
 grep -qi "never deleted" <<<"$QD" \
-  && ok "and its detail says a quarantined branch is never deleted from here" \
-  || bad "quarantine detail" "detail does not refuse deletion: $(cut -c1-80 <<<"$QD")"
+  && ok render quarantineDetail "and its detail says a quarantined branch is never deleted from here" \
+  || bad render quarantineDetail "and its detail says a quarantined branch is never deleted from here" "detail does not refuse deletion: $(cut -c1-80 <<<"$QD")"
 
 N_ROWS="$(jq_ "d['94-worktrees-nothing']['rowCount']")"
 N_TEXT="$(jq_ "' '.join(d['94-worktrees-nothing']['emptyText'])")"
-[[ "${N_ROWS:-1}" -eq 0 ]] && ok "the nothing-to-reap project shows no rows" \
-  || bad "empty rows" "expected 0 rows, page showed $N_ROWS"
-[[ -n "${N_TEXT// /}" ]] && ok "and says something rather than rendering blank: $(cut -c1-54 <<<"$N_TEXT")" \
-  || bad "empty state" "the body was empty, so 'nothing to do' is indistinguishable from 'not read yet'"
+[[ "${N_ROWS:-1}" -eq 0 ]] && ok world git "the nothing-to-reap project shows no rows" \
+  || bad world git "the nothing-to-reap project shows no rows" "expected 0 rows, page showed $N_ROWS"
+[[ -n "${N_TEXT// /}" ]] && ok render 94-worktrees-nothing "and says something rather than rendering blank" \
+  || bad render 94-worktrees-nothing "and says something rather than rendering blank" "the body was empty, so 'nothing to do' is indistinguishable from 'not read yet'"
 
 echo "== Apply: drawn, inert, and saying which half is missing =="
 A_PRESENT="$(jq_ "d['90-worktrees-reapable']['applyPresent']")"
 A_TEXT="$(jq_ "d['90-worktrees-reapable']['applyText']")"
-[[ "$A_PRESENT" == "True" ]] && ok "Apply is drawn rather than hidden" \
-  || bad "apply present" "no Apply control rendered; § Worktrees says hiding it is wrong"
+[[ "$A_PRESENT" == "True" ]] && ok render 90-worktrees-reapable "Apply is drawn rather than hidden" \
+  || bad render 90-worktrees-reapable "Apply is drawn rather than hidden" "no Apply control rendered; § Worktrees says hiding it is wrong"
 grep -qiE "does not send|undecided|confirmation" <<<"$A_TEXT" \
-  && ok "and its label names the confirmation step as the undecided half" \
-  || bad "apply label" "label does not say which half is missing: $(cut -c1-80 <<<"$A_TEXT")"
+  && ok render 90-worktrees-reapable "and its label names the confirmation step as the undecided half" \
+  || bad render 90-worktrees-reapable "and its label names the confirmation step as the undecided half" "label does not say which half is missing: $(cut -c1-80 <<<"$A_TEXT")"
 
 # AND IT MUST BE TRUE OF THIS SCREEN, not just of the server. The sentence rendered unchanged on
 # a project with zero rows and on one whose only row is a `keep` — true of the server, false of
 # anything on screen, and an operator can read it as "there is something here apply would act on".
+#
+# THE REAPER IS THE WITNESS. "There is nothing here to apply" is a claim about the world,
+# and the world says it through the reaper's own rows: neither project has a reapable
+# branch. The label is the console's rendering of that fact, and the comparison is what
+# settles it.
 Q_APPLY="$(jq_ "d['92-worktrees-quarantine']['applyText'].replace(chr(10),' ')")"
 N_APPLY="$(jq_ "d['94-worktrees-nothing']['applyText'].replace(chr(10),' ')")"
 grep -qi "nothing here to apply" <<<"$Q_APPLY" \
-  && ok "on a keep-only project it says there is nothing here to apply" \
-  || bad "apply scope (quarantine)" "claims the server can apply where no row is reapable: $(cut -c1-70 <<<"$Q_APPLY")"
+  && ok world git "on a keep-only project it says there is nothing here to apply" \
+  || bad world git "on a keep-only project it says there is nothing here to apply" "claims the server can apply where no row is reapable: $(cut -c1-70 <<<"$Q_APPLY")"
 grep -qi "nothing here to apply" <<<"$N_APPLY" \
-  && ok "and the same on a project with no rows at all" \
-  || bad "apply scope (empty)" "claims applicability on an empty screen: $(cut -c1-70 <<<"$N_APPLY")"
+  && ok world git "and the same on a project with no rows at all" \
+  || bad world git "and the same on a project with no rows at all" "claims applicability on an empty screen: $(cut -c1-70 <<<"$N_APPLY")"
 
 echo "== the raw preview is available, not merely parsed =="
 RAW="$(jq_ "' '.join(d.get('detail',{}).get('rawDisclosure',[]))")"
 grep -qF "the reaper's own output" <<<"$RAW" \
-  && ok "the raw preview sits behind a disclosure with the label § Worktrees specifies" \
-  || bad "raw disclosure" "label read: '$RAW'"
+  && ok render detail "the raw preview sits behind a disclosure with the label § Worktrees specifies" \
+  || bad render detail "the raw preview sits behind a disclosure with the label § Worktrees specifies" "label read: '$RAW'"
 # IN THE DETAIL, per § Worktrees, and with the raw text actually CAPTURED rather than inferred
 # from a computed font stack. An L0 judge refused that stack as a DOM claim and was right: the
 # disclosure was collapsed in every frame, so the monospace requirement was never on a pixel.
 IN_DETAIL="$(jq_ "d.get('detail',{}).get('rawInDetail',0)")"
-[[ "${IN_DETAIL:-0}" -ge 1 ]] && ok "the disclosure is in the DETAIL, where § Worktrees puts it" \
-  || bad "raw placement" "not inside .ic-detail — § Worktrees says the detail carries it"
+[[ "${IN_DETAIL:-0}" -ge 1 ]] && ok render detail "the disclosure is in the DETAIL, where § Worktrees puts it" \
+  || bad render detail "the disclosure is in the DETAIL, where § Worktrees puts it" "not inside .ic-detail — § Worktrees says the detail carries it"
 RAWTEXT="$(jq_ "d.get('detail',{}).get('rawTextVisible','')")"
-[[ -n "${RAWTEXT// /}" ]] && ok "and opening it shows the reaper's output as text ($(printf %s "$RAWTEXT" | wc -c | tr -d " ") bytes captured)" \
-  || bad "raw text" "the disclosure opened to nothing, so monospace is still unjudgeable"
+# AND THE TEXT IS THE REAPER'S OWN. The disclosure does not summarise the reaper; it shows
+# what the reaper wrote, and the branch the reaper named is in it. That comparison is what
+# settles the claim, and the page's word alone would not.
+if [[ -n "${RAWTEXT// /}" ]] && grep -qF -- "$REAP_BRANCH" <<<"$RAWTEXT"; then
+  ok world git "and opening it shows the reaper's own output as text" "$(printf %s "$RAWTEXT" | wc -c | tr -d " ") bytes captured"
+else
+  bad world git "and opening it shows the reaper's own output as text" "the disclosure opened to nothing the reaper wrote ($(printf %s "${RAWTEXT:-}" | wc -c | tr -d " ") bytes captured)"
+fi
 
 echo "== evidence integrity =="
 [[ -n "$PID_BEFORE" && "$PID_BEFORE" == "$PID_AFTER" ]] \
-  && ok "every frame came from ONE server process (pid $PID_BEFORE)" \
-  || bad "one process" "pid was $PID_BEFORE before the drive and $PID_AFTER after"
+  && ok world server "every frame came from ONE server process" "pid $PID_BEFORE" \
+  || bad world server "every frame came from ONE server process" "pid was $PID_BEFORE before the drive and $PID_AFTER after"
 
 printf '\n  %s passed, %s failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"
 [[ "$FAIL" -eq 0 ]]

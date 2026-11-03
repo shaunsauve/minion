@@ -1,0 +1,124 @@
+{
+  "base": "http://127.0.0.1:38597",
+  "at": "2026-10-20T17:02:03.385Z",
+  "projectCount": 3,
+  "cardsSettled": true,
+  "switcherRows": 3,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "rows": [
+    {
+      "domain": "home",
+      "ms": 39,
+      "trips": 1,
+      "nodes": 143,
+      "chars": 435,
+      "rows": 0,
+      "head": "Home",
+      "empty": false
+    },
+    {
+      "domain": "setup",
+      "ms": 31,
+      "trips": 0,
+      "nodes": 139,
+      "chars": 1080,
+      "rows": 0,
+      "head": "Setup",
+      "empty": false
+    },
+    {
+      "domain": "board",
+      "ms": 32,
+      "trips": 1,
+      "nodes": 119,
+      "chars": 27,
+      "rows": 0,
+      "head": "Board list 1 of 3 next list todos epics combined",
+      "empty": true
+    },
+    {
+      "domain": "sessions",
+      "ms": 99,
+      "trips": 1,
+      "nodes": 123,
+      "chars": 96,
+      "rows": 0,
+      "head": "Sessions 0",
+      "empty": false
+    },
+    {
+      "domain": "servers",
+      "ms": 34,
+      "trips": 1,
+      "nodes": 115,
+      "chars": 255,
+      "rows": 0,
+      "head": "Servers 0",
+      "empty": false
+    },
+    {
+      "domain": "worktrees",
+      "ms": 93,
+      "trips": 1,
+      "nodes": 113,
+      "chars": 92,
+      "rows": 0,
+      "head": "Worktrees 0",
+      "empty": false
+    },
+    {
+      "domain": "apocrypha",
+      "ms": 33,
+      "trips": 1,
+      "nodes": 112,
+      "chars": 8,
+      "rows": 0,
+      "head": "Apocrypha 0",
+      "empty": true
+    },
+    {
+      "domain": "schedule",
+      "ms": 33,
+      "trips": 1,
+      "nodes": 133,
+      "chars": 147,
+      "rows": 0,
+      "head": "Schedule 0",
+      "empty": false
+    },
+    {
+      "domain": "connectors",
+      "ms": 99,
+      "trips": 3,
+      "nodes": 124,
+      "chars": 104,
+      "rows": 0,
+      "head": "Connectors 0",
+      "empty": false
+    },
+    {
+      "domain": "laya",
+      "ms": 97,
+      "trips": 2,
+      "nodes": 98,
+      "chars": 7,
+      "rows": 0,
+      "head": "Laya",
+      "empty": true
+    },
+    {
+      "domain": "usage",
+      "ms": 29,
+      "trips": 2,
+      "nodes": 98,
+      "chars": 23,
+      "rows": 0,
+      "head": "Usage 0 platforms",
+      "empty": true
+    }
+  ],
+  "pageErrors": []
+}

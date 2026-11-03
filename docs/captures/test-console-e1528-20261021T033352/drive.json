@@ -1,0 +1,42 @@
+{
+ "apocryphaFiles": [
+  "notes.md\nNotes On The Subject",
+  "stale.md\nthe second file"
+ ],
+ "headingShown": "Notes On The Subject",
+ "openedContent": "# Notes On The Subject\n\nthe original line\n",
+ "openedDigest": "Detail\nnotes.md\ndigest\ne8141f832e5f436bec37b1134238557f5255e0fd8d1508d3949e616360399733\nstate\nclean\nsave\nload what is on disk",
+ "dirtyState": "Detail\nnotes.md\ndigest\ne8141f832e5f436bec37b1134238557f5255e0fd8d1508d3949e616360399733\nstate\ndirty\nsave\nload what is on disk",
+ "savedText": "edited from the console at",
+ "saveStatus": "saved notes.md",
+ "staleStatus": "stale.md changed on disk -- nothing was written",
+ "staleDraftKept": "a save made against a digest that is now stale\n",
+ "reapBranches": [
+  "wip/e1528-seat",
+  "wip/quarantine/20261021T073352Z"
+ ],
+ "reapRows": [
+  "live\nwip/e1528-seat\nkeep\n1 commits not on main; touched 0m ago — live, do not land",
+  "quarantine\nwip/quarantine/20261021T073352Z\nkeep\nquarantined dirty state — adjudicate: 1 commits not on main"
+ ],
+ "reapDetail": "Detail\nwip/e1528-seat\npreview token\nc130ef333e8965cbdee118aafb54884f\nthe reaper's own output\nverdict\nkeep\ncode\nlive\nreason\n1 commits not on main; touched 0m ago — live, do not land\nrepo\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1528.dbhSyO/projects/subject\n\nApply is on the domain, below the list.",
+ "deleteControls": 0,
+ "quarantineRows": [
+  "wip/quarantine/20261021T073352Z"
+ ],
+ "quarantineDetail": "Detail\nwip/quarantine/20261021T073352Z\npreview token\nc130ef333e8965cbdee118aafb54884f\nthe reaper's own output\nverdict\nkeep\ncode\nquarantine\nreason\nquarantined dirty state — adjudicate: 1 commits not on main\nrepo\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1528.dbhSyO/projects/subject\nquarantine\n\nA quarantined branch is adjudicated, never deleted from here.",
+ "quarantineDeleteControls": 0,
+ "applyControl": "apply\nunavailable\nNothing on this screen is reapable, so there is nothing here to apply. The server can apply where there is; this page does not send it yet — the confirmation step is undecided.",
+ "applyDisabled": true,
+ "rawDisclosure": "the reaper's own output",
+ "rawBody": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1528.dbhSyO/projects/subject\tkeep\twip/e1528-seat\tlive\t1 commits not on main; touched 0m ago — live, do not land\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1528.dbhSyO/projects/subject\tkeep\twip/quarantine/20261021T073352Z\tquarantine\tquarantined dirty state — adjudicate: 1 commits not on main\n",
+ "layaBody": "activity\nstate\nnot configured\nlast consultation\nnone yet\ncorpus\n0 / ~8000\nheld-out\nguardrails 0.762 · routing 0.659 · moderation 0.530 — recorded 2026-09-30, not measured here\nconfig\ndaemon id or localhost endpoint\ncorpus path\noption-count ceiling\nminimum confidence to surface\nsave config\nbehavior\n(none)\noff\npropose\nquarantine_adjudication\nsession_attention\nsave behavior\ndecide\nlocked\nlaya may propose and rank, never decide\nterminate\nlocked\na destructive verb never reads a laya answer\nreap\nlocked\na destructive verb never reads a laya answer\ndelete\nlocked\na destructive verb never reads a laya answer",
+ "layaRegions": [
+  "laya-activity",
+  "laya-config",
+  "laya-behavior",
+  "laya-locked"
+ ],
+ "layaDecisionForm": 0,
+ "layaDecisionRows": 0
+}

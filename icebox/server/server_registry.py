@@ -463,6 +463,34 @@ def rescan(scan_roots: List[str], managed_paths: List[str], config_store,
                                  if isinstance(prior, dict) and prior.get("first_seen") is not None
                                  else taken_at)
             entries[common] = row
+        # A declaration the operator removed from `managed` is no longer declared.
+        # The row stays — a rescan is a union, so an offline project is not dropped —
+        # but `origin` has to stop saying `declared`. Otherwise `forget` keeps refusing
+        # with "edit config.managed" after that edit has already been saved, and a
+        # project no scan root will rediscover can never leave the list. A path that
+        # is still in `managed`, including one git could not resolve this pass, is
+        # left declared.
+        managed_real = set()
+        for raw in managed_paths:
+            try:
+                managed_real.add(os.path.realpath(raw))
+            except OSError:
+                managed_real.add(raw)
+        for common, entry in list(entries.items()):
+            if common in prepared or not isinstance(entry, dict):
+                continue
+            if entry.get("origin") != "declared" or common in declared_commons:
+                continue
+            path = entry.get("path") or ""
+            try:
+                real = os.path.realpath(path) if path else ""
+            except OSError:
+                real = path
+            if path in managed_paths or real in managed_real:
+                continue
+            entry = dict(entry)
+            entry["origin"] = ("footprint" if has_durable_footprint(common) else "discovered")
+            entries[common] = entry
         current.clear()
         current.update({"taken_at": taken_at, "entries": entries})
         return entries

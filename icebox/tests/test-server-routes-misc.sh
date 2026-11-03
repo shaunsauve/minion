@@ -25,26 +25,21 @@
 #
 # TMUX FIXTURES, THIS SUITE'S OWN, AND NOBODY ELSE'S. Two sessions are created, both
 # inside this suite's own fixture project, both named within the family pattern below.
+# The claim this suite makes about tmux is SCOPED TO ITS OWN ACTIONS, and it is checked
+# through _shared/tmux-guard.sh: it left nothing of its own behind, it killed nothing
+# that was not its own, and it holds no kill that escaped the guard.
 #
-# EVERY ASSERTION ABOUT TMUX IN THIS SUITE IS SCOPED TO THE SESSIONS THIS SUITE CREATED.
-# It used to snapshot the machine's WHOLE session table and compare the two snapshots for
-# equality, which does not report on this suite at all: the table is machine-global, so one
-# session created by an unrelated agent between the two snapshots turned the suite red.
-# Measured: this suite went 57/1 in one run of three, and the assertion that failed was
-# that one. The scoped form is in `_shared/tmux-scope.sh`, and the reason it can be scoped
-# is that the teardown sweep is keyed on this suite's OWN prefix, so it cannot reach
-# somebody else's session in the first place.
+# THE OLD CLAIM WAS "the real sessions on this machine are byte-identical before and
+# after" — a fact about the WORLD. This suite went 57/1 in one run of three because
+# another agent's session appeared while it ran, and the failure had nothing to do with
+# what the suite was testing. The EQUALITY-not-a-count reasoning behind it was sound
+# about the table and beside the point: a suite has no standing to assert a fact about
+# every other session on the machine, and no way to keep that fact still.
 #
 # EXIT CODES: 0 pass, 1 fail, 2 the guard could not run. NEVER green when it could not run.
 set -uo pipefail
 
 TESTPAT='routemisc'
-# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
-# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
-# sweep tells this run's fixtures from another run of this same suite's.
-NAMESPACE='routemisc'
-OWNPREFIX="${PREFIX%$$}"
-
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
@@ -54,8 +49,6 @@ SH="$HERE/iahp-server.sh"
 # operator's own server (4247) lives.
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
-# shellcheck source=/dev/null
-source "$HERE/tmux-scope.sh"
 command -v curl >/dev/null 2>&1 || { echo "test-server-routes-misc: curl is not on PATH — the guard cannot run" >&2; exit 2; }
 command -v tmux  >/dev/null 2>&1 || { echo "test-server-routes-misc: tmux is not on PATH — the guard cannot run" >&2; exit 2; }
 PORT="$(harness_port)" || { echo "test-server-routes-misc: no free harness port — the guard cannot run" >&2; exit 2; }
@@ -70,6 +63,7 @@ if (( HI > 65535 )); then LO=$(( PORT - 403 )); HI=$(( PORT - 400 )); fi
 RESERVED="$LO $HI"
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
+. "$HERE/tmux-guard.sh"
 ROOT="$(fixture_mktemp server-routes-misc test-server-routes-misc)" || exit $?
 FAILED=0; PASSED=0; SERVER_STARTED=0; RED_STARTED=0
 # The clock is reported, because a suite slow enough to skip is a gate that is not running.
@@ -96,17 +90,11 @@ cleanup() {
 }
 # Sweeps every session matching $TESTPAT, not just this run's own two names — a fixture
 # left behind by a run that died abnormally carries a different pid and would otherwise
-# masquerade as a real session for ever.
-# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
-# owning run is STILL RUNNING belongs to another run of this same suite, and one run
-# must never destroy another run's fixtures.
+# masquerade as a real session for ever. The kill goes through the guard, which refuses a
+# name that is not ours and remembers every refusal.
 kill_fixtures() {
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] || continue
-    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
-    tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
+  tmux_guard_sweep
+  tmux_guard_reap_stale
 }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
@@ -205,12 +193,13 @@ DAEMON_KEY_Q="$(q "$DAEMON_KEY")"
 LEDGER="$PROJECT_RESOLVED/.git/iahp-sendlog.jsonl"
 RUNTIME="$FIXROOT/.git/iahp-server"
 
-# -- SAFETY: the sweep may only reach THIS SUITE's own namespace ------------------------
-# The teardown below kills every session matching $TESTPAT, so a pattern that reached
-# further would be a sweep that could kill ANOTHER AGENT'S session — the one harm no
-# assertion can see, because it lands on somebody else's table. Asserted, not commented.
-assert "the teardown sweep reaches only this suite's own namespace" "True" \
-  "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
+# -- the names this suite owns, and the family it belongs to --------------------------
+# The own prefix is THIS RUN's, and every assertion is scoped to it: a concurrent run of
+# this same suite has a different pid in its names, and a suite that treats another run's
+# live fixture as its own will either report a phantom leftover or kill a stranger's
+# fixture. The family is used for one thing only — reaping the debris an earlier run left
+# behind when it died abnormally, and only when the process that owned it is gone.
+tmux_guard_init "$PREFIX" "$TESTPAT"
 
 # -- start: EMPTY IS A REFUSAL applies to the suite itself --------------------------------
 if "$SH" start; then
@@ -336,15 +325,6 @@ tmux split-window -t "$DEAD_SESSION:0" -c "$PROJECT_RESOLVED" /bin/sh
 tmux respawn-pane -k -t "$DEAD_SESSION:0.1" "true"
 sleep 0.4
 tmux select-pane -t "$DEAD_SESSION:0.1"
-
-# SCOPED: the two sessions THIS suite created, by name. This is the assertion the
-# machine-global one was reaching for, asked of the suite's OWN sessions — and it is
-# asked of each of them separately, so "one of mine is missing" is visible rather than
-# hidden inside a set comparison.
-assert "the live session this suite created exists" "True" \
-  "$(tmux_scope_alive "$LIVE_SESSION" && echo True || echo False)"
-assert "the dead session this suite created exists" "True" \
-  "$(tmux_scope_alive "$DEAD_SESSION" && echo True || echo False)"
 
 questions1="$(api "$BASE/questions")"
 assert "GET /questions: a dead pane raises exactly one question" "1" \
@@ -512,19 +492,27 @@ assert_contains "…and says so" "leaves /@tswb/runtime/" "$(api "$BASE$ESCAPED"
 assert_not_contains "…and the refused body leaked the file" "OUTSIDE-THE-MOUNT" "$(api "$BASE$ESCAPED")"
 
 # =============================================================================
-# SAFETY, SCOPED TO THIS SUITE'S OWN SESSIONS. It used to snapshot the machine's WHOLE
-# session table and compare the two snapshots for equality — an assertion that reported
-# on the machine rather than on this suite, because the table is global and another
-# agent's session appearing between the two snapshots reddened it. What it reached for
-# is asked of the suite's OWN sessions instead, and asked of each of them by name.
+# SAFETY, SCOPED TO THIS SUITE. The old check here compared the whole machine's tmux
+# table before and after and called the two byte-identical. That is a fact about the
+# WORLD, and this suite went 57/1 in one run of three because another agent's session
+# appeared while it ran — a failure with nothing to do with the code under test. What is
+# true, and checkable, and about this suite alone:
+#
+#   - it left none of its own sessions behind;
+#   - every session it killed was one of its own;
+#   - it holds no `tmux kill-session` that escaped the guard, which is the one way a
+#     suite could still reach somebody else's session.
 # =============================================================================
-# Our own fixtures are reaped HERE, not left to the EXIT trap, so the assertion below is
-# about this run's state rather than about what cleanup will do in a moment.
 kill_fixtures
 sleep 0.2
-leftover="$(tmux_scope_live "$TESTPAT")"
-assert "no fixture session of ours survives this suite" "" "$leftover"
-assert "the count of this suite's own surviving sessions is zero" "0" "$(tmux_scope_count "$TESTPAT")"
+assert "no session of this suite survives" "" "$(tmux_guard_leftovers)"
+assert "every tmux session this suite killed was its own" "" "$(tmux_guard_refusals)"
+assert "this suite issues no raw tmux session-kill of its own" "" "$(tmux_guard_audit_source)"
+# AND THE FIXTURES REALLY EXISTED — the scoped fact the old global compare stood in for.
+tmux has-session -t "$LIVE_SESSION" 2>/dev/null
+assert "the session this suite created is gone" "1" "$?"
+tmux has-session -t "$DEAD_SESSION" 2>/dev/null
+assert "the second session this suite created is gone" "1" "$?"
 
 # =============================================================================
 # RED-PROOF — this suite's assertions CAN go red, and here is the proof, every run.

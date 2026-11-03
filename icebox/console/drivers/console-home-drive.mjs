@@ -37,6 +37,31 @@ mkdirSync(out, { recursive: true })
 const { browser, ctx, page, noise } = await openPage()
 
 const record = {}
+
+// THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
+//   world — the reading was taken from OUTSIDE the console: the server's own answer, a file
+//           on disk, the machine, a real process.
+//   page  — the reading is the console's own word or its pixels.
+//   self  — the driver INVENTED it: a prompt it sent, a name it chose. It is an input to a
+//           check, not evidence, and it is neither the world's nor the page's.
+//
+// This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
+// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// readings rather than judging the suite on them. A suite whose wrapper settles its claim
+// against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
+// a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
+const READING_KINDS = {
+  afterDaemonClick: 'page',
+  afterSessionsClick: 'page',
+  afterWorktreesClick: 'page',
+  emptyCounts: 'page',
+  fullCounts: 'page',
+  fullNamed: 'page',
+  homeProjectPath: 'page',
+  libraryStrip: 'page',
+  unreachableText: 'page',
+}
+
 const card = (name) => page.locator('.ic-home-card').filter({ hasText: name }).first()
 const counts = async (name) => {
   const c = card(name)
@@ -65,6 +90,17 @@ await page.waitForFunction(
 ).catch(() => {})
 record.fullCounts = await card(fullProject).locator('.ic-home-count').allInnerTexts()
 record.fullNamed = await card(fullProject).locator('.ic-home-named .ic-row-meta').allInnerTexts()
+// THE EMPTY PROJECT'S COUNTS ARE RE-READ HERE TOO, and that is the fix. They were read
+// ONCE, at the top, BEFORE the wait above -- so the worktree count was still the '…' that
+// means "not counted yet", because the count costs a reap subprocess per project and a
+// loaded machine does not finish it before the page is read. The FULL project's counts were
+// re-read after the wait; the EMPTY project's were not, so the suite asserted against a
+// count that had not arrived and failed on a machine that was merely busy.
+//
+// The failure read 'sessions=0 worktrees=… daemons=0' -- the '…' is the tell, and it is
+// the same shape as the fixed 1200ms this wait replaced: a fixed reading standing in for
+// an event that has not happened yet.
+record.emptyCounts = await counts(emptyProject)
 // T-CONSOLE-TOKEN-CASING: the card head's second span IS the project path (home.ts's
 // `head.append(... p.path)`), read as a DOM string rather than a screenshot so a future
 // normalising call shows up as an unequal string, not a glyph an L0 judge has to squint at.

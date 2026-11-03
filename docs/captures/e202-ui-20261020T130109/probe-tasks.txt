@@ -1,0 +1,5 @@
+      ok   0.8s   1 step(s)  which project has an agent in it
+      ok   3.6s   3 step(s)  what is a running agent spending
+      ok   1.3s   1 step(s)  can I delete anything without losing work
+      ok   0.5s   1 step(s)  how do I get a new repo into this
+  ok    e205-tasks: all four real questions answerable (4/4 answerable)

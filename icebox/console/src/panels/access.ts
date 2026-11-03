@@ -898,16 +898,20 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   if (!gone) {
     actions.appendChild(button('start', () => void state.daemonAction(String(d.key), 'start')))
   } else {
-    actions.appendChild(unavailableButton('start', 'the recipe is gone — there is nothing left to run'))
+    actions.appendChild(unavailableButton('start', `no registered daemon with key '${String(d.key)}'`))
   }
   actions.appendChild(button('stop', () => void state.daemonAction(String(d.key), 'stop')))
+  // J6 § The Port names this press. The log it reads sits below the project note, and a
+  // capture of the verb row showed the press off the fold, so the same control is here,
+  // beside stop, where the row is already on screen. The one under the log stays.
+  actions.appendChild(button('refresh output', () => void state.loadDaemonLog(String(d.key))))
   // RESTART IS STOP-THEN-START AND THERE IS NO START, so a row with no recipe has no restart
   // either — the server refuses it with `no registered daemon with key`, which is true and
   // obscure. Rendered the SAME WAY as the start above rather than merely greyed: a control
   // that is dimmed and still clickable is § Capability's word lying about the control, and
   // the first version of this row showed exactly that pairing.
   if (gone) {
-    actions.appendChild(unavailableButton('restart', 'there is no recipe to run again — forget, then start a daemon that is registered'))
+    actions.appendChild(unavailableButton('restart', `no registered daemon with key '${String(d.key)}'`))
   } else {
     actions.appendChild(button('restart', () => void state.daemonAction(String(d.key), 'restart')))
   }
@@ -936,7 +940,15 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
   // document, so a `scrollIntoView` inside it addresses a detached node and does nothing —
   // the capture showed the confirm sitting under the fold with its buttons off screen, and
   // `sessions.ts § terminateControl` has the same latent no-op beside it.
+  // The closed control has the same fold once start and restart carry the server's
+  // gone-recipe sentence: that row is taller, the refusal renders under the button, and
+  // the status line clips the same sentence. `nearest` moves only a refusal that is
+  // actually off the pane.
   if (forget.dataset.forgetOpen === 'confirm') forget.scrollIntoView({ block: 'center' })
+  else {
+    const shown = forget.querySelector('.ic-inline-refusal')
+    if (shown) shown.scrollIntoView({ block: 'nearest' })
+  }
   // THE PROJECT'S OWN LIFETIME, WHICH IS NOT THIS DAEMON'S. See `projectLifetimeNote`.
   root.appendChild(projectLifetimeNote(d))
   // AND WHAT AN AGENT ASKED FOR ON THIS ROW, which is the operator's only view of a change they
@@ -1048,10 +1060,20 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
   const gone = d.registered === false
   const running = d.state === 'running' && d.pid !== null && d.pid !== undefined
 
+  // The sentence the server returned for THIS row, at the control. The status line
+  // also carries it; a long one was clipped there, so the control is where it is read.
+  const attachRefusal = (): void => {
+    const r = state.lastRefusal
+    if (r !== null && r.where === 'servers' && r.subject === key) {
+      box.appendChild(el('p', 'ic-inline-refusal', r.text))
+    }
+  }
+
   if (forgetOpen !== key) {
     box.dataset.forgetOpen = 'closed'
     box.appendChild(el('div', 'ic-pane-head', 'forget — the one verb that gives the port back'))
     box.appendChild(button('forget', () => { forgetOpen = key; state.changed() }))
+    attachRefusal()
     return box
   }
   box.dataset.forgetOpen = 'confirm'
@@ -1066,10 +1088,19 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
     // THE REGISTRATION REFUSAL, said as the operator's situation rather than as the
     // server's rule: the recipe is what keeps this row here, so freeing the port now would
     // leave a row that still lists and no longer owns the port.
-    parts.push(`The server will refuse this: ${String(d.path ?? 'the recipe')} is what registers ${String(d.id ?? 'this daemon')}, and forgetting a registered daemon would free port ${port ?? 'it'} while the row still claimed it. Delete the recipe and this row stays here, still holding ${port === null ? 'nothing' : `port ${port}`}, until you press this again.`)
+    // The sentence `server_daemons.forget()` returns, with nothing after it. The port
+    // number stays in the port field above this control; appending it here made the
+    // sentence no longer the server's.
+    parts.push(
+      `${key} is still registered — remove its daemon.json (or take the project out of `
+      + `server.managed) before forgetting it, or a future daemon will be handed the port `
+      + `this one is holding`)
   }
   if (running) {
-    parts.push(`It is running on pid ${String(d.pid)}, so this will be refused too — stop it first, or the process is left with no handle iahp can reach it by.`)
+    // The sentence `server_daemons.forget()` returns, not a paraphrase of it. The
+    // previous wording ended "iahp can reach it by", and that is a different sentence.
+    parts.push(`${key} is still running on pid ${String(d.pid)} — stop it before forgetting it, `
+      + 'or the process is left with no handle this server can reach it by')
   }
   for (const part of parts) box.appendChild(el('p', 'ic-confirm-consequence', part))
   box.appendChild(button('confirm forget', () => {
@@ -1081,6 +1112,7 @@ function forgetControl(state: ConsoleState, d: Record<string, any>): HTMLElement
     state.status = { text: 'cancelled — nothing was forgotten', kind: 'plain' }
     state.changed()
   }))
+  attachRefusal()
   // No scroll here: this block is not in the document yet, and the caller scrolls it once it
   // is. See the note at the call site, which is where the capture's problem was fixed.
   return box
