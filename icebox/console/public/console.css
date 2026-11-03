@@ -407,7 +407,18 @@ html, body {
   white-space: nowrap;
 }
 
-.ic-status[data-kind="refused"] { color: var(--status-refused); }
+/* A refusal is the server's own sentence. The single row above clips it, and a
+ * clipped sentence is a different sentence, so this kind grows and wraps. */
+.ic-status[data-kind="refused"] {
+  color: var(--status-refused);
+  flex: 0 0 auto;
+  height: auto;
+  min-height: var(--status-h);
+  align-items: flex-start;
+  padding: var(--space-1) var(--space-page);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* --- narrow: the nav is one row, the detail sits under the list ----------
  *

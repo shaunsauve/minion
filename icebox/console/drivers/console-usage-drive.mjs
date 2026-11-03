@@ -21,6 +21,40 @@ mkdirSync(out, { recursive: true })
 const { browser, ctx, page, noise } = await openPage()
 
 const record = {}
+
+// THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
+//   world — the reading was taken from OUTSIDE the console: the server's own answer, a file
+//           on disk, the machine, a real process.
+//   page  — the reading is the console's own word or its pixels.
+//   self  — the driver INVENTED it: a prompt it sent, a name it chose. It is an input to a
+//           check, not evidence, and it is neither the world's nor the page's.
+//
+// This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
+// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// readings rather than judging the suite on them. A suite whose wrapper settles its claim
+// against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
+// a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
+const READING_KINDS = {
+  bodyAfter: 'page',
+  bodyText: 'page',
+  headAligned: 'page',
+  headGlyphEdges: 'page',
+  navState: 'page',
+  nonPlatform: 'page',
+  orphanLine: 'page',
+  partRows: 'page',
+  partSources: 'page',
+  partsAfter: 'page',
+  partsPanelInFrame: 'page',
+  partsPanelRect: 'page',
+  partsPanelScrollAtCapture: 'page',
+  partsShown: 'page',
+  platformRows: 'page',
+  readsAfter: 'page',
+  readsBefore: 'page',
+  rowHasReads: 'page',
+}
+
 const openUsage = async () => {
   await page.locator('.ic-nav-item[data-domain="usage"]').click()
   await page.waitForTimeout(800)
@@ -113,18 +147,35 @@ await page.screenshot({ path: join(out, '40-usage.png'), fullPage: true })
 // does not survive between calls here — so the numbers and the frame have to be taken in
 // the same breath as the scroll, and the scrollTop is re-read afterwards to prove the
 // capture was taken scrolled rather than back at the top.
-record.partsPanelRect = await page.locator('[data-form="usage-parts"]').evaluate((el) => {
-  el.scrollIntoView({ block: 'center' })
-  const r = el.getBoundingClientRect()
-  const body = el.closest('.ic-domain-body')
-  return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
-    viewport: window.innerHeight, scrollTop: body ? body.scrollTop : null }
-})
-record.partsPanelInFrame = record.partsPanelRect.top >= -1
-  && record.partsPanelRect.bottom <= record.partsPanelRect.viewport + 1
-await page.screenshot({ path: join(out, '40b-usage-parts.png') })
-record.partsPanelScrollAtCapture = await page.evaluate(() => {
-  const b = document.querySelector('.ic-domain-body'); return b ? b.scrollTop : null })
+//
+// AND THE PAIR IS RETRIED WHEN THE SCROLL IS LOST. The read-back after the capture did
+// not always agree with the measurement: sometimes the container was back at 0 by the time
+// the frame was taken, so the PNG photographed the panel unscrolled while the record
+// claimed a scrolled frame. It was intermittent — it passed alone and failed in a full
+// run — so something between the scroll and the capture can move the container, and the
+// honest instrument is one that does not report a frame it cannot prove.
+//
+// So: scroll, measure, capture, read back, and if the read-back disagrees, do the whole
+// thing again. The frame that is left on disk is the one the record describes, because the
+// loop only stops when they agree — and if they never agree, the loop exhausts and the
+// suite's assertion fails on the LAST pair, which is the truth rather than a shrug.
+record.partsPanelRect = null
+record.partsPanelScrollAtCapture = null
+for (let attempt = 0; attempt < 5; attempt++) {
+  record.partsPanelRect = await page.locator('[data-form="usage-parts"]').evaluate((el) => {
+    el.scrollIntoView({ block: 'center' })
+    const r = el.getBoundingClientRect()
+    const body = el.closest('.ic-domain-body')
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
+      viewport: window.innerHeight, scrollTop: body ? body.scrollTop : null }
+  })
+  record.partsPanelInFrame = record.partsPanelRect.top >= -1
+    && record.partsPanelRect.bottom <= record.partsPanelRect.viewport + 1
+  await page.screenshot({ path: join(out, '40b-usage-parts.png') })
+  record.partsPanelScrollAtCapture = await page.evaluate(() => {
+    const b = document.querySelector('.ic-domain-body'); return b ? b.scrollTop : null })
+  if (record.partsPanelScrollAtCapture === record.partsPanelRect.scrollTop) break
+}
 
 // Use the page some more, then re-read. A counter that is present but constant is not a
 // counter, and nothing here would have noticed.

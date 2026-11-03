@@ -1,0 +1,13 @@
+
+E20.5 — four real questions, timed
+
+  ok   0.8s   1 step(s)  which project has an agent in it
+         → repo-3 — its card reads a non-zero session count
+  ok   2.8s   3 step(s)  what is a running agent spending
+         → detail answers: (named absence)
+  ok   1.3s   1 step(s)  can I delete anything without losing work
+         → one line answers it without a click: "1 keep · 1 reapable — some may not"
+  ok   0.5s   1 step(s)  how do I get a new repo into this
+         → the roots field is on this screen
+
+  4/4 answerable on this page.

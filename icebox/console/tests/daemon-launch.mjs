@@ -81,8 +81,8 @@ let pass = 0
 let fail = 0
 let skipped = 0
 
-function settle(id, name, settledBy, passed, detail = '', why = '') {
-  results.push({ id, name, settledBy, ok: !!passed, detail, why })
+function settle(kind, id, name, settledBy, passed, detail = '', why = '') {
+  results.push({ id, name, kind, settledBy, ok: !!passed, detail, why })
   if (passed) {
     pass++
     console.log(`  ok    ${name}  [${settledBy}]${detail ? '  — ' + detail : ''}`)
@@ -394,7 +394,7 @@ try {
     const m = managedOnDisk()
     return m.includes(projectDir) ? m : undefined
   }, 6000, 200)
-  settle('setup/declaration-is-on-disk',
+  settle('world', 'setup/declaration-is-on-disk',
     'the operator\'s declaration reached the config file the server reads',
     "the server repo's .agents.local.json on disk, with the server's own GET /config",
     !!registered,
@@ -416,7 +416,7 @@ try {
     return list.find((p) => p.key === rawKey) ?? undefined
   }, 4000, 200)
   const scanRow = registryRow ? await until(() => rowOf(scanId), 4000, 200) : undefined
-  settle('discovery/scan-discovered-project-serves-its-daemon',
+  settle('world', 'discovery/scan-discovered-project-serves-its-daemon',
     'a project the server only ever REACHED BY SCANNING serves the daemon at its root',
     "the server's own GET /projects (the registry row) and GET /daemons (the daemon row it must produce)",
     !!registryRow && !!scanRow,
@@ -439,7 +439,7 @@ try {
   } catch { marker = null }
   const asks = Array.isArray(marker?.asks) ? marker.asks : []
   const daemonAsk = asks.find((a) => /daemon\.json/i.test(String(a))) ?? ''
-  settle('discovery/marker-ask-is-one-the-server-keeps',
+  settle('world', 'discovery/marker-ask-is-one-the-server-keeps',
     'the marker in the scanned-only project asks for a daemon.json — and the server lists one',
     'the marker file on disk, read cold by a second process',
     !!daemonAsk && !!scanRow,
@@ -465,7 +465,7 @@ try {
     return (await daemonSays(r.port)) ?? undefined
   }, SETTLE_MS, 200)
   const watchPid = started?.pid ?? null
-  settle('watch/start-produces-a-real-process',
+  settle('world', 'watch/start-produces-a-real-process',
     'starting it produced a process the process table and the socket table both know',
     "the daemon's own HTTP body, then the process table and the socket table",
     !!started && processTable(watchPid).alive
@@ -486,7 +486,7 @@ try {
     const beforeRunning = await fieldText('running')
     const beforePending = await fieldText('pending')
     const beforeNote = await page.locator('[data-launch-note]').first().getAttribute('data-launch-note').catch(() => null)
-    settle('pending/nothing-pending-before-an-edit',
+    settle('world', 'pending/nothing-pending-before-an-edit',
       'a recipe nobody has edited reports no pending change',
       "the server's own GET /daemons, with the page's rendering as supporting signal",
       beforeRow?.pending_differs === false && (beforeRow?.pending_changes ?? []).length === 0
@@ -509,7 +509,7 @@ try {
   const entry = (recipe.daemons ?? []).find((d) => d.id === watchId)
   const genIndex = (entry?.command ?? []).indexOf('--gen')
   if (genIndex < 0) {
-    settle('pending/fixture-carries-a-generation',
+    settle('harness', 'pending/fixture-carries-a-generation',
       "the fixture's recipe carries a generation to change",
       'the fixture on disk', false, '', `${recipePath} has no --gen marker, so step 3 has nothing to change`)
   } else {
@@ -530,7 +530,7 @@ try {
     const afterRow = await rowOf(watchId)
     const changes = afterRow?.pending_changes ?? []
     const argvChange = changes.find((c) => c.field === 'argv') ?? null
-    settle('pending/server-names-the-difference',
+    settle('world', 'pending/server-names-the-difference',
       'the server says the launch it is running and the launch it would run next DIFFER, and names what changed',
       "the server's own GET /daemons — pending_differs, and pending_changes naming the field and both readings",
       afterRow?.pending_differs === true && argvChange !== null
@@ -546,7 +546,7 @@ try {
     // process table, and the state file read cold from disk — none of them is the page.
     const stillOld = await daemonSays(started?.port)
     const stillAlive = processTable(watchPid)
-    settle('pending/running-process-keeps-the-old-argv',
+    settle('world', 'pending/running-process-keeps-the-old-argv',
       'the running process still reports the OLD generation on the SAME pid — the edit is pending, not applied',
       "the daemon's own HTTP body, then the process table",
       stillOld?.generation === was && stillOld?.pid === watchPid && stillAlive.alive,
@@ -559,7 +559,7 @@ try {
       const st = JSON.parse(readFileSync(join(serverRepo, '.git', 'iahp-server', 'daemons.json'), 'utf8'))
       record = st?.daemons?.[afterRow?.key] ?? null
     } catch { record = null }
-    settle('pending/state-file-holds-the-running-argv',
+    settle('world', 'pending/state-file-holds-the-running-argv',
       'the state file on disk holds the running argv, so the two readings are comparable',
       'the server\'s own state file, read cold from disk by a second process',
       Array.isArray(record?.argv) && record.argv.includes(was) && !record.argv.includes('2'),
@@ -575,7 +575,7 @@ try {
       const shownPending = await fieldText('pending')
       const shownNote = await page.locator('[data-launch-note]').first().getAttribute('data-launch-note').catch(() => null)
       const shownSentence = await page.locator('[data-launch-note="differs"] .ic-inline-refusal').innerText().catch(() => '')
-      settle('pending/detail-shows-both-launches-and-says-they-differ',
+      settle('render', 'pending/detail-shows-both-launches-and-says-they-differ',
         'the daemon\'s detail shows the launch it is running and the launch it would run next, and says they differ',
         "the page's own rendering — supporting signal; the three assertions above settle the claims",
         shownNote === 'differs' && shownRunning.includes(was) && shownPending.includes('2')
@@ -585,7 +585,7 @@ try {
         + ` and the sentence ${JSON.stringify(shownSentence)}`)
 
       const reloadWord = await fieldByLabel('reload').innerText().catch(() => '')
-      settle('detail/reload-mode-is-in-the-operators-words',
+      settle('render', 'detail/reload-mode-is-in-the-operators-words',
         'the detail says WHO reloads this daemon, in words rather than as the recipe\'s token',
         "the page's own rendering — supporting signal; the server's own `reload` settles the mode",
         /iahp polls these paths/i.test(reloadWord),
@@ -623,7 +623,7 @@ try {
     return (await daemonSays(r.port)) ?? undefined
   }, SETTLE_MS, 200)
   const selfPid = selfStarted?.pid ?? null
-  settle('self/handover-is-what-the-daemon-read',
+  settle('world', 'self/handover-is-what-the-daemon-read',
     'the daemon was launched with the paths it is to watch, and told iahp is not watching them',
     "the daemon's own HTTP body — the environment iahp handed it, quoted back by the process it started",
     !!selfStarted && selfStarted.mode === 'self' && String(selfStarted.watch_paths ?? '') !== '',
@@ -634,7 +634,7 @@ try {
   if (PAGE) {
     await openDetail(selfId)
     const handoverWord = await fieldByLabel('reload').innerText().catch(() => '')
-    settle('detail/self-mode-is-in-the-operators-words',
+    settle('render', 'detail/self-mode-is-in-the-operators-words',
       'the detail says the daemon watches ITSELF, so the operator is not left inferring it from a token',
       "the page's own rendering — supporting signal; the daemon's own body settles the mode",
       /watches itself/i.test(handoverWord) && /does not poll/i.test(handoverWord),
@@ -666,7 +666,7 @@ try {
   await sleep(SECOND_SUPERVISOR_MS)
 
   const selfGens = generations(selfId)
-  settle('self/one-restart',
+  settle('world', 'self/one-restart',
     'a `self` daemon reloaded ITSELF exactly once, and iahp did not restart it as well',
     "the fixture daemon's own generation log on disk, after a wait long enough for a second supervisor to have acted",
     selfGens.length === 2,
@@ -676,7 +676,7 @@ try {
 
   const selfAfter = await daemonSays(selfStarted?.port)
   const oldSelf = processTable(selfPid)
-  settle('self/iahp-did-not-replace-the-process',
+  settle('world', 'self/iahp-did-not-replace-the-process',
     'the reloading process is the SAME pid — nothing but the daemon restarted it',
     'the process table (ps -p), with the fixture\'s own generation log for the count',
     !!selfAfter && selfAfter.pid === selfPid && oldSelf.alive && selfGens.length === 2,
@@ -691,7 +691,7 @@ try {
   // =========================================================================
   const watchGens = generations(watchId)
   const watchNow = await daemonSays(started?.port)
-  settle('watch/iahp-still-polls',
+  settle('world', 'watch/iahp-still-polls',
     'a `watch` daemon beside it IS restarted by iahp when its path changes — the mode decides, not the server',
     "the fixture daemon's own generation log on disk, and the daemon's own body for the pid",
     watchGens.length === 2 && watchNow?.pid !== watchPid && !!watchPid,
@@ -700,7 +700,7 @@ try {
     + ' — skipping a `self` row has taken the polling with it')
 
   const watchReason = (await rowOf(watchId))?.last_restart_reason ?? ''
-  settle('watch/restart-names-the-path',
+  settle('world', 'watch/restart-names-the-path',
     'and the restart says WHICH path changed, so the operator can account for it',
     "the server's own GET /daemons — last_restart_reason",
     /watched path changed/.test(watchReason),
@@ -745,7 +745,7 @@ try {
   // process starting.
   const afterClear = await until(async () => (await rowOf(watchId)) ?? undefined, 2500, 200)
   const forgetAnswer = postJSON(`/projects/${registryKey(projectDir)}/forget`, {})
-  settle('cleanup/row-follows-the-registration',
+  settle('world', 'cleanup/row-follows-the-registration',
     'clearing the declaration does NOT unlist the recipe — the registry row is what keeps a project\'s daemon servable',
     "the server repo's .agents.local.json on disk, the server's own GET /daemons (the row AND its `registered` flag), and POST /projects/<key>/forget",
     !!cleared && !!afterClear && afterClear.registered === true,
@@ -763,11 +763,11 @@ try {
 
   const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
   if (errors.length > 0) {
-    settle('page/no-console-errors', 'the page reported no errors of its own',
+    settle('render', 'page/no-console-errors', 'the page reported no errors of its own',
       "the page's own console", false, '', errors.slice(0, 3).join(' | '))
   }
 } catch (e) {
-  settle('driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
+  settle('harness', 'driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
     `threw: ${String(e).split('\n').slice(0, 3).join(' / ')}`)
 } finally {
   try { writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n') } catch { /* the flow is the verdict */ }

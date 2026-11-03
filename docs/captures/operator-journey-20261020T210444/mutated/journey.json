@@ -1,0 +1,27 @@
+{
+  "pass": 3,
+  "fail": 1,
+  "results": [
+    {
+      "id": "J2/picker-lists-the-candidates",
+      "ok": true,
+      "why": "the directory was scanned and the picker listed what is in it"
+    },
+    {
+      "id": "J2/the-tick-stages-as-a-managed-path",
+      "ok": true,
+      "why": "the ticked candidate is staged in the managed list (1 path(s))"
+    },
+    {
+      "id": "J2/the-ticked-project-is-registered",
+      "ok": true,
+      "why": "the server's own project list carries the project the operator ticked"
+    },
+    {
+      "id": "J0/the-journey-ran-to-the-end",
+      "ok": false,
+      "why": "the journey threw: locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ic-row[data-daemon]').first() to be visible\u001b[22m\n"
+    }
+  ],
+  "noise": []
+}

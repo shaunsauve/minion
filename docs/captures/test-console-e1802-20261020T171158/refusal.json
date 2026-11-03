@@ -1,0 +1,1 @@
+{"error": "bad_request", "detail": "scanRoots entry is not an existing directory: /var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T//test-console-e1802.5y5A38/there-is-no-such-directory \u2014 a `managed` entry may be absent (a declared project can be offline), a scan root cannot"}

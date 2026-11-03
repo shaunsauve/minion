@@ -1,0 +1,77 @@
+{
+ "base": "http://127.0.0.1:44394",
+ "at": "2026-10-21T05:44:10.594Z",
+ "mutation": "reap-summary-removed",
+ "mutationApplied": true,
+ "assertions": [
+  {
+   "id": "A1",
+   "ok": true,
+   "why": "11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor",
+   "ms": 5152
+  },
+  {
+   "id": "A2",
+   "ok": true,
+   "why": "sessions on every card equal the fixture: repo-1=0 repo-2=0 repo-3=1 (server checkouts: repo-1=1 repo-2=1 repo-3=2)",
+   "ms": 714
+  },
+  {
+   "id": "A3",
+   "ok": true,
+   "why": "the refusal is on the card and painted: \"REFUSED priority is a field on epics only — for a task, u/d …\" state word \"refused\", ink 0.0954/0.0386",
+   "ms": 1107
+  },
+  {
+   "id": "A4",
+   "ok": true,
+   "why": "the whole reason is on screen: 176 chars, ends \"firmation step is undecided.\", tail ink 0.2606",
+   "ms": 2714
+  },
+  {
+   "id": "A5",
+   "ok": true,
+   "why": "empty pane names its state (\"no row is selected\"), then the selection fills it: 5 field(s), ink 0.1003",
+   "ms": 601
+  },
+  {
+   "id": "A6",
+   "ok": true,
+   "why": "all 1 session(s) reported and 1 row(s) painted",
+   "ms": 1431
+  },
+  {
+   "id": "A7",
+   "ok": true,
+   "why": "moderation reads 0.530 — the recorded precision survives JSON",
+   "ms": 268
+  },
+  {
+   "id": "A8",
+   "ok": true,
+   "why": "all 1 row(s) name their lane in text",
+   "ms": 266
+  },
+  {
+   "id": "A9",
+   "ok": false,
+   "why": "the reap safety question is not answered on screen — only per-row verdicts, or nothing",
+   "ms": 20366
+  },
+  {
+   "id": "A10",
+   "ok": true,
+   "why": "1 request(s) for one selection - the fetch is keyed to the session",
+   "ms": 4019
+  },
+  {
+   "id": "A11",
+   "ok": true,
+   "why": "the pane answers: no agent state: no_transcript_for_cwd",
+   "ms": 2
+  }
+ ],
+ "passed": 10,
+ "failed": 1,
+ "pageErrors": []
+}

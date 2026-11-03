@@ -1,0 +1,77 @@
+{
+ "base": "http://127.0.0.1:35878",
+ "at": "2026-10-21T07:39:31.025Z",
+ "mutation": "clip-apply-reason",
+ "mutationApplied": true,
+ "assertions": [
+  {
+   "id": "A1",
+   "ok": true,
+   "why": "11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor",
+   "ms": 6325
+  },
+  {
+   "id": "A2",
+   "ok": true,
+   "why": "sessions on every card equal the fixture: repo-1=0 repo-2=0 repo-3=1 (server checkouts: repo-1=1 repo-2=1 repo-3=2)",
+   "ms": 5024
+  },
+  {
+   "id": "A3",
+   "ok": true,
+   "why": "the refusal is on the card and painted: \"REFUSED priority is a field on epics only — for a task, u/d …\" state word \"refused\", ink 0.0954/0.0386",
+   "ms": 1314
+  },
+  {
+   "id": "A4",
+   "ok": false,
+   "why": "the reason box runs past its pane: right edge 1150 vs pane 1019",
+   "ms": 2705
+  },
+  {
+   "id": "A5",
+   "ok": true,
+   "why": "empty pane names its state (\"no row is selected\"), then the selection fills it: 5 field(s), ink 0.09871",
+   "ms": 701
+  },
+  {
+   "id": "A6",
+   "ok": true,
+   "why": "all 1 session(s) reported and 1 row(s) painted",
+   "ms": 3998
+  },
+  {
+   "id": "A7",
+   "ok": true,
+   "why": "moderation reads 0.530 — the recorded precision survives JSON",
+   "ms": 331
+  },
+  {
+   "id": "A8",
+   "ok": true,
+   "why": "all 1 row(s) name their lane in text",
+   "ms": 269
+  },
+  {
+   "id": "A9",
+   "ok": true,
+   "why": "one line answers it: \"1 keep · 1 reapable — some may not\" (body ink 0.08466)",
+   "ms": 385
+  },
+  {
+   "id": "A10",
+   "ok": true,
+   "why": "1 request(s) for one selection - the fetch is keyed to the session",
+   "ms": 4018
+  },
+  {
+   "id": "A11",
+   "ok": true,
+   "why": "the pane answers: no agent state: no_transcript_for_cwd",
+   "ms": 509
+  }
+ ],
+ "passed": 10,
+ "failed": 1,
+ "pageErrors": []
+}

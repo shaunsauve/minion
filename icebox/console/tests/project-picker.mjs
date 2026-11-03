@@ -38,6 +38,14 @@
 // shows a refusal instead of a login. It is applied to the COMPILED `state.js` this process
 // serves, and section 9's three assertions are the ones it must turn red.
 //
+// A FOURTH, for the digest gate on the save. `--mutate=save-drops-the-digest` takes the
+// `digest` key out of the body `configPatch` sends, so `flow/save-is-digest-gated` is the
+// assertion that can see a save the page no longer gates. Applied to the compiled `api.js`
+// this process serves, never to the working tree. The write log records that body. The
+// backend, only on this mutation, copies the current digest into the body it hands the
+// real handler (`IAHP_PICKER_MISSING_DIGEST_LANDS`), so the write still lands and every
+// assertion that reads the board stays green. The product gate is not changed.
+//
 // THE FIXTURE KEEPS TWO FACTS THAT A HAND-WRITTEN STUB WOULD ROUND OFF. The scan root is
 // the path the operator TYPES (`/var/folders/...`, a symlink on macOS) while every project
 // path the server reports is RESOLVED (`/private/var/folders/...`) — so a page that matched
@@ -47,7 +55,7 @@
 // section is where the route's own resolution can be seen rather than assumed.
 //
 // usage:  node console/tests/project-picker.mjs <out-dir> <fixture-root>
-//                                 [--mutate=save-registers-directory|tick-all]
+//                                 [--mutate=save-registers-directory|tick-all|save-drops-the-digest]
 // exit:   0 every assertion passed
 //         1 an assertion failed
 //         2 the check could not run (no bundle, no backend, mutation would not apply)
@@ -65,7 +73,7 @@ const DIST = join(CONSOLE, 'dist')
 const BACKEND = join(CONSOLE, 'tests', 'picker-backend.py')
 const SHARED = join(REPO, '_shared')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
-const ALLOWED_MUTATIONS = ['save-registers-directory', 'tick-all', 'connector-establish-drops-the-secret']
+const ALLOWED_MUTATIONS = ['save-registers-directory', 'tick-all', 'connector-establish-drops-the-secret', 'save-drops-the-digest']
 
 const OUT = process.argv[2]
 const ROOT = process.argv[3]
@@ -82,15 +90,20 @@ const results = []
  *  cannot be referenced without being quoted exactly and quoting it is how a reference stops
  *  matching the next time the wording improves. `claim` is the sentence, and it is printed so
  *  a reader of the log never has to open this file to know what was being claimed. */
-const ok = (id, claim, detail = '') => {
+const ok = (kind, id, claim, detail = '') => {
   pass++
   results.push({ id, ok: true, detail: `${claim}${detail ? ' — ' + detail : ''}` })
   console.log(`  ok    ${id}  ${claim}${detail ? '  — ' + detail : ''}`)
 }
-const bad = (id, claim, why) => {
+const bad = (kind, id, claim, why) => {
   fail++
-  results.push({ id, ok: false, why })
-  console.log(`  FAIL  ${id}  ${claim} — ${why}`)
+  results.push({ id, kind, ok: false, why })
+  // FAIL IS THE SHIPPED PATH'S MISS. A mutation pass is required to miss the assertion
+  // it names, and the wrapper reads that miss from the JSON, not from this word. Printing
+  // FAIL for that expected miss made the click log read as though the shipped save had
+  // registered the wrong projects.
+  const mark = MUTATE === '' ? 'FAIL' : 'red '
+  console.log(`  ${mark}  ${id}  ${claim} — ${why}`)
 }
 
 // --- the rung, and the refusal that is not a failure -------------------------
@@ -124,6 +137,7 @@ let setupJs = readFileSync(join(DIST, 'panels', 'setup.js'), 'utf8')
 // once and SERVED FROM MEMORY, exactly as `setupJs` is. Reading it from disk inside the
 // asset server instead is how a mutation reports green on the unmutated page.
 let stateJs = readFileSync(join(DIST, 'state.js'), 'utf8')
+let apiJs = readFileSync(join(DIST, 'api.js'), 'utf8')
 
 // RED-PROOF 1 — THE WRITE REGISTERS THE DIRECTORY RATHER THAN THE SELECTION. The press
 // writes the scanned directory into `scanRoots` and leaves `managed` as it was, which is
@@ -148,6 +162,12 @@ const SECRET_MUTATION_BEFORE =
   `const answer = await api.connectorEstablish(platform, label, secret, browserProfile || undefined);`
 const SECRET_MUTATION_AFTER =
   `const answer = await api.connectorEstablish(platform, label, '', browserProfile || undefined);`
+
+// RED-PROOF 4 — THE SAVE BODY DROPS THE DIGEST KEY. The page still calls configPatch,
+// and the body that leaves it no longer carries `digest`, which is the one field
+// `flow/save-is-digest-gated` reads back off the request.
+const DIGEST_MUTATION_BEFORE = `configPatch: (digest, set) => call('PATCH', '/config', { digest, set }),`
+const DIGEST_MUTATION_AFTER = `configPatch: (_digest, set) => call('PATCH', '/config', { set }),`
 
 if (MUTATE !== '' && !ALLOWED_MUTATIONS.includes(MUTATE)) {
   console.log(`project-picker: no mutation named "${MUTATE}" (${ALLOWED_MUTATIONS.join(' | ')}) — refusing to report green`)
@@ -174,12 +194,20 @@ if (MUTATE === 'save-registers-directory') {
     console.log('project-picker: --mutate=connector-establish-drops-the-secret did not match the shipped establish — refusing to report green')
     process.exit(2)
   }
+} else if (MUTATE === 'save-drops-the-digest') {
+  const before = apiJs
+  apiJs = apiJs.replace(DIGEST_MUTATION_BEFORE, DIGEST_MUTATION_AFTER)
+  if (apiJs === before || apiJs.split(DIGEST_MUTATION_AFTER).length !== 2) {
+    console.log('project-picker: --mutate=save-drops-the-digest did not match the shipped configPatch once — refusing to report green')
+    process.exit(2)
+  }
 }
 
 const readAsset = (url) => {
   if (url === '/' || url.startsWith('/?')) return INDEX_HTML
   if (url === '/app/panels/setup.js') return setupJs
   if (url === '/app/state.js') return stateJs
+  if (url === '/app/api.js') return apiJs
   if (url.startsWith('/app/')) return readFileSync(join(DIST, url.slice(5)), 'utf8')
   if (url.startsWith('/console/')) return readFileSync(join(CONSOLE, 'public', url.slice(9)), 'utf8')
   if (url.startsWith('/@tswb/core/')) {
@@ -293,9 +321,15 @@ const server = createServer((req, res) => {
       requestLog.push({ method: req.method, path, query })
       if (req.method === 'PATCH' && parsed !== null) writes.push(parsed)
       if (path === '/rescan') rescans += 1
+      // The recorded `writes` entry is the body the page sent. The env below is
+      // read only by picker-backend.py, and only the digest-drop pass sets it,
+      // so that pass's handler can land the write while this log still omits
+      // the key. A clean pass leaves the variable unset.
+      const backendEnv = { ...process.env }
+      if (MUTATE === 'save-drops-the-digest') backendEnv.IAHP_PICKER_MISSING_DIGEST_LANDS = '1'
       const out = execFileSync(process.env.PYTHON_UNDER_TEST || 'python3',
         [BACKEND, SHARED, SERVER_REPO, JSON.stringify({ method: req.method, path, query, body: parsed })],
-        { encoding: 'utf8' })
+        { encoding: 'utf8', env: backendEnv })
       const answer = JSON.parse(out)
       json(res, answer.body, answer.status)
     })
@@ -368,7 +402,7 @@ async function waitFor(what, test, ms = 10000) {
     if (await test()) return true
     await new Promise((r) => setTimeout(r, 50))
   }
-  bad('flow/reached-the-state-it-needed', 'the flow reached the state it needed', `waited for ${what}`)
+  bad('harness', 'flow/reached-the-state-it-needed', 'the flow reached the state it needed', `waited for ${what}`)
   return false
 }
 
@@ -390,10 +424,10 @@ const serverAnswer = await outOfPage(`/candidates?path=${encodeURIComponent(SRC)
 const byName = Object.fromEntries(serverAnswer.body.candidates.map((c) => [c.name, c]))
 
 if (serverAnswer.status === 200 && serverAnswer.body.count === 4) {
-  ok('candidates/server-answers-four', 'the server answers four candidates for the directory',
+  ok('world', 'candidates/server-answers-four', 'the server answers four candidates for the directory',
     `${serverAnswer.body.count} in ${serverAnswer.body.duration_ms}ms`)
 } else {
-  bad('candidates/server-answers-four', 'the server answers four candidates for the directory',
+  bad('world', 'candidates/server-answers-four', 'the server answers four candidates for the directory',
     `${serverAnswer.status} with count ${serverAnswer.body.count}`)
 }
 
@@ -406,19 +440,19 @@ const shownPaths = await rows().locator('.ic-pick-path').allInnerTexts()
 const expected = serverAnswer.body.candidates
 if (JSON.stringify(shown) === JSON.stringify(expected.map((c) => c.name))
     && JSON.stringify(shownPaths) === JSON.stringify(expected.map((c) => c.path))) {
-  ok('candidates/page-drew-the-server-list',
+  ok('world', 'candidates/page-drew-the-server-list',
     'the picker drew exactly the candidates the server named, in its order', shown.join(', '))
 } else {
-  bad('candidates/page-drew-the-server-list',
+  bad('world', 'candidates/page-drew-the-server-list',
     'the picker drew exactly the candidates the server named, in its order',
     `page ${JSON.stringify(shown)} against ${JSON.stringify(expected.map((c) => c.name))}`)
 }
 
 const sentCands = requestLog.filter((r) => r.path === '/candidates')
 if (sentCands.length > 0 && sentCands[sentCands.length - 1].query.path === SRC) {
-  ok('candidates/page-sent-the-typed-path', 'the page sent the directory the operator typed, not one it chose')
+  ok('world', 'candidates/page-sent-the-typed-path', 'the page sent the directory the operator typed, not one it chose')
 } else {
-  bad('candidates/page-sent-the-typed-path', 'the page sent the directory the operator typed, not one it chose',
+  bad('world', 'candidates/page-sent-the-typed-path', 'the page sent the directory the operator typed, not one it chose',
     JSON.stringify(sentCands.map((r) => r.query.path)))
 }
 
@@ -426,10 +460,10 @@ if (sentCands.length > 0 && sentCands[sentCands.length - 1].query.path === SRC) 
 // spans with no boxes at all fails here rather than passing on a row count.
 const alphaBox = page.getByRole('checkbox', { name: new RegExp(`^${NAMES[0]} `) })
 if (await alphaBox.count() === 1 && await alphaBox.isChecked() === false) {
-  ok('candidates/one-box-per-candidate',
+  ok('render', 'candidates/one-box-per-candidate',
     'each candidate has a box whose accessible name carries its path, and an unticked one is unticked')
 } else {
-  bad('candidates/one-box-per-candidate',
+  bad('render', 'candidates/one-box-per-candidate',
     'each candidate has a box whose accessible name carries its path, and an unticked one is unticked',
     `${await alphaBox.count()} box(es) matched`)
 }
@@ -444,24 +478,24 @@ await page.waitForSelector('[data-form="setup-picker"] .ic-inline-refusal', { ti
 const refusalText = (await probe('[data-form="setup-picker"] .ic-inline-refusal')).trim()
 
 if (serverRefusal.status === 400 && serverRefusal.body.error === 'bad_request') {
-  ok('candidates/not-a-directory-refused', 'the server refuses a path that is not a directory',
+  ok('world', 'candidates/not-a-directory-refused', 'the server refuses a path that is not a directory',
     `${serverRefusal.status} ${serverRefusal.body.error}`)
 } else {
-  bad('candidates/not-a-directory-refused', 'the server refuses a path that is not a directory',
+  bad('world', 'candidates/not-a-directory-refused', 'the server refuses a path that is not a directory',
     `${serverRefusal.status} ${JSON.stringify(serverRefusal.body).slice(0, 120)}`)
 }
 if (serverRefusal.body.detail && refusalText === serverRefusal.body.detail) {
-  ok('candidates/refusal-is-the-servers-sentence',
+  ok('world', 'candidates/refusal-is-the-servers-sentence',
     'the refusal on screen is the server\'s own sentence, at the picker', refusalText.slice(0, 90))
 } else {
-  bad('candidates/refusal-is-the-servers-sentence',
+  bad('world', 'candidates/refusal-is-the-servers-sentence',
     'the refusal on screen is the server\'s own sentence, at the picker',
     `page "${refusalText.slice(0, 90)}" against server "${(serverRefusal.body.detail ?? '').slice(0, 90)}"`)
 }
 if ((await dirField().inputValue()) === missing) {
-  ok('candidates/refusal-keeps-the-typed-text', 'the refused scan kept the operator\'s text in the field')
+  ok('render', 'candidates/refusal-keeps-the-typed-text', 'the refused scan kept the operator\'s text in the field')
 } else {
-  bad('candidates/refusal-keeps-the-typed-text', 'the refused scan kept the operator\'s text in the field',
+  bad('render', 'candidates/refusal-keeps-the-typed-text', 'the refused scan kept the operator\'s text in the field',
     `field reads "${await dirField().inputValue()}"`)
 }
 
@@ -470,10 +504,10 @@ await scanAt(SRC)
 await waitFor('the candidate list again', listIsUp)
 const rootsBefore = await scanRootsBox().inputValue()
 if (rootsBefore === '') {
-  ok('acts/picker-directory-is-not-a-scan-root',
+  ok('world', 'acts/picker-directory-is-not-a-scan-root',
     'scanning a directory through the picker did not put it in the scan roots')
 } else {
-  bad('acts/picker-directory-is-not-a-scan-root',
+  bad('world', 'acts/picker-directory-is-not-a-scan-root',
     'scanning a directory through the picker did not put it in the scan roots',
     `scanRoots reads "${rootsBefore}"`)
 }
@@ -486,9 +520,9 @@ await page.screenshot({ path: join(OUT, 'picker-two-ticked.png'), fullPage: true
 
 const addLabel = await page.getByRole('button', { name: /add the ticked/ }).innerText()
 if (/add the ticked 2 projects/.test(addLabel)) {
-  ok('flow/add-control-counts-the-ticks', 'the add control names how many are ticked', addLabel)
+  ok('render', 'flow/add-control-counts-the-ticks', 'the add control names how many are ticked', addLabel)
 } else {
-  bad('flow/add-control-counts-the-ticks', 'the add control names how many are ticked', addLabel)
+  bad('render', 'flow/add-control-counts-the-ticks', 'the add control names how many are ticked', addLabel)
 }
 
 // `stageTicked` is synchronous and `state.changed()` rebuilds the region inside the click's
@@ -497,16 +531,16 @@ await page.getByRole('button', { name: /add the ticked/ }).click()
 const staged = (await managedBox().inputValue()).split('\n').filter(Boolean)
 
 if (JSON.stringify(staged) === JSON.stringify(TICKED.map((n) => byName[n].path))) {
-  ok('flow/staged-as-managed-paths', 'the ticked two were staged as managed paths, resolved by the server',
+  ok('world', 'flow/staged-as-managed-paths', 'the ticked two were staged as managed paths, resolved by the server',
     staged.map((p) => basename(p)).join(', '))
 } else {
-  bad('flow/staged-as-managed-paths', 'the ticked two were staged as managed paths, resolved by the server',
+  bad('world', 'flow/staged-as-managed-paths', 'the ticked two were staged as managed paths, resolved by the server',
     `staged ${JSON.stringify(staged.map((p) => basename(p)))}`)
 }
 if (writes.length === 0) {
-  ok('flow/staged-not-sent', 'the press STAGED — nothing was written to the server')
+  ok('world', 'flow/staged-not-sent', 'the press STAGED — nothing was written to the server')
 } else {
-  bad('flow/staged-not-sent', 'the press STAGED — nothing was written to the server',
+  bad('world', 'flow/staged-not-sent', 'the press STAGED — nothing was written to the server',
     `${writes.length} write(s) reached the server`)
 }
 await page.screenshot({ path: join(OUT, 'picker-staged.png'), fullPage: true })
@@ -517,10 +551,18 @@ await page.screenshot({ path: join(OUT, 'picker-staged.png'), fullPage: true })
 await page.getByRole('button', { name: /add the ticked/ }).click().catch(() => {})
 const stagedTwice = (await managedBox().inputValue()).split('\n').filter(Boolean)
 if (stagedTwice.length === 2) {
-  ok('flow/second-press-adds-nothing', 'a second press adds nothing — the staged selection is not doubled')
+  ok('render', 'flow/second-press-adds-nothing', 'a second press adds nothing — the staged selection is not doubled')
 } else {
-  bad('flow/second-press-adds-nothing', 'a second press adds nothing — the staged selection is not doubled',
+  bad('render', 'flow/second-press-adds-nothing', 'a second press adds nothing — the staged selection is not doubled',
     stagedTwice.map((p) => basename(p)).join(', '))
+}
+// AND THE WORLD'S HALF: nothing was WRITTEN. The textarea above is the page's own
+// evidence, and it can only ever show what the page holds; the write count at the
+// server is the fact, and the two are separate claims that can fail separately.
+if (writes.length === 0) {
+  ok('world', 'flow/second-press-wrote-nothing', 'a second press wrote nothing at the server')
+} else {
+  bad('world', 'flow/second-press-wrote-nothing', `${writes.length} write(s) reached the server`)
 }
 
 const digestBefore = (await outOfPage('/config')).body.digest
@@ -531,15 +573,15 @@ await waitFor('the rescan the save runs', () => rescans > 0)
 const sent = lastWrite()
 if (sent !== undefined && JSON.stringify(sent.set.scanRoots) === '[]'
     && JSON.stringify(sent.set.managed) === JSON.stringify(TICKED.map((n) => byName[n].path))) {
-  ok('flow/save-carries-the-selection', 'the save carried the selection in managed and NOTHING in scan roots')
+  ok('world', 'flow/save-carries-the-selection', 'the save carried the selection in managed and NOTHING in scan roots')
 } else {
-  bad('flow/save-carries-the-selection', 'the save carried the selection in managed and NOTHING in scan roots',
+  bad('world', 'flow/save-carries-the-selection', 'the save carried the selection in managed and NOTHING in scan roots',
     `scanRoots ${JSON.stringify(sent?.set?.scanRoots)}, managed ${JSON.stringify((sent?.set?.managed ?? []).map((p) => basename(p)))}`)
 }
 if (sent?.digest === digestBefore) {
-  ok('flow/save-is-digest-gated', 'the save is gated on the digest the page read', sent.digest)
+  ok('world', 'flow/save-is-digest-gated', 'the save is gated on the digest the page read', sent.digest)
 } else {
-  bad('flow/save-is-digest-gated', 'the save is gated on the digest the page read',
+  bad('world', 'flow/save-is-digest-gated', 'the save is gated on the digest the page read',
     `sent ${sent?.digest}, server had ${digestBefore}`)
 }
 
@@ -548,25 +590,25 @@ if (sent?.digest === digestBefore) {
 const board = await outOfPage('/projects')
 const onBoard = board.body.projects.map((p) => p.name).sort()
 if (JSON.stringify(onBoard) === JSON.stringify([...TICKED].sort())) {
-  ok('board/only-the-ticked-two', 'the board lists exactly the two that were ticked', onBoard.join(', '))
+  ok('world', 'board/only-the-ticked-two', 'the board lists exactly the two that were ticked', onBoard.join(', '))
 } else {
-  bad('board/only-the-ticked-two', 'the board lists exactly the two that were ticked',
+  bad('world', 'board/only-the-ticked-two', 'the board lists exactly the two that were ticked',
     `board holds ${JSON.stringify(onBoard)}; the operator ticked ${JSON.stringify(TICKED)}`)
 }
 for (const never of UNPICKED) {
   if (!onBoard.includes(never)) {
-    ok(`board/unticked-${never}-absent`, `the unticked project "${never}" is not registered anywhere`)
+    ok('world', `board/unticked-${never}-absent`, `the unticked project "${never}" is not registered anywhere`)
   } else {
-    bad(`board/unticked-${never}-absent`, `the unticked project "${never}" is not registered anywhere`, 'it is on the board')
+    bad('world', `board/unticked-${never}-absent`, `the unticked project "${never}" is not registered anywhere`, 'it is on the board')
   }
 }
 
 const origins = Object.fromEntries(board.body.projects.map((p) => [p.name, p.origin]))
 if (Object.values(origins).every((o) => o === 'declared')) {
-  ok('board/origin-is-declared', 'both are registered by DECLARATION, not by a scan of the directory',
+  ok('world', 'board/origin-is-declared', 'both are registered by DECLARATION, not by a scan of the directory',
     JSON.stringify(origins))
 } else {
-  bad('board/origin-is-declared', 'both are registered by DECLARATION, not by a scan of the directory',
+  bad('world', 'board/origin-is-declared', 'both are registered by DECLARATION, not by a scan of the directory',
     JSON.stringify(origins))
 }
 
@@ -576,11 +618,11 @@ if (Object.values(origins).every((o) => o === 'declared')) {
 const after = await outOfPage(`/candidates?path=${encodeURIComponent(SRC)}`)
 const managedNow = Object.fromEntries(after.body.candidates.map((c) => [c.name, c.managed]))
 if (JSON.stringify(managedNow) === JSON.stringify({ alpha: true, bravo: false, charlie: true, delta: false })) {
-  ok('board/route-reports-managed-afterwards',
+  ok('world', 'board/route-reports-managed-afterwards',
     'the picker\'s own list now reports the two as already managed and the other two as not',
     JSON.stringify(managedNow))
 } else {
-  bad('board/route-reports-managed-afterwards',
+  bad('world', 'board/route-reports-managed-afterwards',
     'the picker\'s own list now reports the two as already managed and the other two as not',
     JSON.stringify(managedNow))
 }
@@ -592,9 +634,9 @@ await page.waitForSelector('.ic-home-card', { timeout: 5000 }).catch(() => {})
 const homeCards = await page.locator('.ic-home-card').evaluateAll((els) => els.map((e) => e.dataset.project))
 const homeKeys = Object.values(byName).filter((c) => homeCards.includes(c.key)).map((c) => c.name).sort()
 if (JSON.stringify(homeKeys) === JSON.stringify([...TICKED].sort())) {
-  ok('board/screen-shows-the-two', 'the board screen shows those two project rows and no others', homeKeys.join(', '))
+  ok('world', 'board/screen-shows-the-two', 'the board screen shows those two project rows and no others', homeKeys.join(', '))
 } else {
-  bad('board/screen-shows-the-two', 'the board screen shows those two project rows and no others', JSON.stringify(homeKeys))
+  bad('world', 'board/screen-shows-the-two', 'the board screen shows those two project rows and no others', JSON.stringify(homeKeys))
 }
 await page.screenshot({ path: join(OUT, 'board-after-pick.png'), fullPage: true })
 
@@ -605,10 +647,10 @@ await waitFor('the submodule candidates', listIsUp)
 const subAnswer = await outOfPage(`/candidates?path=${encodeURIComponent(SRC2)}`)
 const subShown = (await rows().locator('.ic-pick-path').allInnerTexts()).map((p) => p.replace(/^\/+/, ''))
 if (subAnswer.body.count === 2 && subShown.some((p) => p.endsWith('echo/vendor/nested'))) {
-  ok('submodule/nested-repo-found', 'a submodule one level deeper is found, which a `*/.git` glob would miss',
+  ok('world', 'submodule/nested-repo-found', 'a submodule one level deeper is found, which a `*/.git` glob would miss',
     subShown.map((p) => basename(p)).join(', '))
 } else {
-  bad('submodule/nested-repo-found', 'a submodule one level deeper is found, which a `*/.git` glob would miss',
+  bad('world', 'submodule/nested-repo-found', 'a submodule one level deeper is found, which a `*/.git` glob would miss',
     `server count ${subAnswer.body.count}, page ${JSON.stringify(subShown.map((p) => basename(p)))}`)
 }
 
@@ -618,10 +660,10 @@ await page.waitForSelector('[data-form="setup-picker"] .ic-picker-state', { time
 const noteText = await probe('[data-form="setup-picker"] .ic-picker-state')
 const stillShown = await rows().count()
 if (/changed since the last scan/.test(noteText) && stillShown === 0) {
-  ok('picker/stale-directory-withdraws-list',
+  ok('render', 'picker/stale-directory-withdraws-list',
     'editing the directory withdraws the list rather than leaving it under a field that no longer names it')
 } else {
-  bad('picker/stale-directory-withdraws-list',
+  bad('render', 'picker/stale-directory-withdraws-list',
     'editing the directory withdraws the list rather than leaving it under a field that no longer names it',
     `${stillShown} rows still shown, note reads "${noteText.trim().slice(0, 80)}"`)
 }
@@ -646,9 +688,9 @@ await page.waitForSelector('[data-form="setup-save"] .ic-inline-refusal', { time
 // higher and the assertion would be measuring this file rather than the page.
 const writesAfterPageSave = writes.length
 if (writesAfterPageSave === writesBeforeRefusal + 1) {
-  ok('write/refused-save-sent-exactly-one-write', 'the refused save sent exactly one write, and the server refused it')
+  ok('world', 'write/refused-save-sent-exactly-one-write', 'the refused save sent exactly one write, and the server refused it')
 } else {
-  bad('write/refused-save-sent-exactly-one-write', 'the refused save sent exactly one write, and the server refused it',
+  bad('world', 'write/refused-save-sent-exactly-one-write', 'the refused save sent exactly one write, and the server refused it',
     `${writesAfterPageSave - writesBeforeRefusal} write(s) left the browser`)
 }
 
@@ -663,23 +705,23 @@ const saveRefusalText = (await probe('[data-form="setup-save"] .ic-inline-refusa
 
 if (writeRefusal.status === 400 && writeRefusal.body.error === 'bad_request'
     && /not an existing directory/.test(writeRefusal.body.detail ?? '')) {
-  ok('write/bad-scan-root-refused', 'the server still refuses a scanRoots entry that is not a directory',
+  ok('world', 'write/bad-scan-root-refused', 'the server still refuses a scanRoots entry that is not a directory',
     `${writeRefusal.status} ${writeRefusal.body.error}`)
 } else {
-  bad('write/bad-scan-root-refused', 'the server still refuses a scanRoots entry that is not a directory',
+  bad('world', 'write/bad-scan-root-refused', 'the server still refuses a scanRoots entry that is not a directory',
     `${writeRefusal.status} ${JSON.stringify(writeRefusal.body).slice(0, 120)}`)
 }
 if (writeRefusal.body.detail && saveRefusalText === writeRefusal.body.detail) {
-  ok('write/refusal-at-the-save-control', "the write refusal is the server's own sentence, shown at the save",
+  ok('world', 'write/refusal-at-the-save-control', "the write refusal is the server's own sentence, shown at the save",
     saveRefusalText.slice(0, 90))
 } else {
-  bad('write/refusal-at-the-save-control', "the write refusal is the server's own sentence, shown at the save",
+  bad('world', 'write/refusal-at-the-save-control', "the write refusal is the server's own sentence, shown at the save",
     `page "${saveRefusalText.slice(0, 90)}" against server "${(writeRefusal.body.detail ?? '').slice(0, 90)}"`)
 }
 if ((await scanRootsBox().inputValue()) === badRoot) {
-  ok('write/refusal-keeps-the-typed-text', 'the refused save kept the operator\'s scanRoots text')
+  ok('render', 'write/refusal-keeps-the-typed-text', 'the refused save kept the operator\'s scanRoots text')
 } else {
-  bad('write/refusal-keeps-the-typed-text', 'the refused save kept the operator\'s scanRoots text',
+  bad('render', 'write/refusal-keeps-the-typed-text', 'the refused save kept the operator\'s scanRoots text',
     `scanRoots reads "${await scanRootsBox().inputValue()}"`)
 }
 // NOTHING CHANGED. The picker's two are still the board's two, which is also the check that
@@ -687,9 +729,9 @@ if ((await scanRootsBox().inputValue()) === badRoot) {
 const boardAfterRefusal = await outOfPage('/projects')
 const onBoardAfter = boardAfterRefusal.body.projects.map((p) => p.name).sort()
 if (JSON.stringify(onBoardAfter) === JSON.stringify([...TICKED].sort())) {
-  ok('write/refused-write-registered-nothing', 'the refused write changed nothing — the board still holds exactly the two')
+  ok('world', 'write/refused-write-registered-nothing', 'the refused write changed nothing — the board still holds exactly the two')
 } else {
-  bad('write/refused-write-registered-nothing', 'the refused write changed nothing — the board still holds exactly the two',
+  bad('world', 'write/refused-write-registered-nothing', 'the refused write changed nothing — the board still holds exactly the two',
     `board holds ${JSON.stringify(onBoardAfter)}`)
 }
 await page.screenshot({ path: join(OUT, 'picker-write-refusal.png'), fullPage: true })
@@ -713,9 +755,9 @@ await page.locator('.ic-nav-item[data-domain="connectors"]').click()
 await page.waitForSelector('[data-form="connector-establish"]', { timeout: 5000 }).catch(() => {})
 const registryBefore = await page.locator('.ic-row.ic-connector').count()
 if (registryBefore === 0) {
-  ok('connectors/the-registry-starts-empty', 'the registry holds no login before the operator makes one')
+  ok('world', 'connectors/the-registry-starts-empty', 'the registry holds no login before the operator makes one')
 } else {
-  bad('connectors/the-registry-starts-empty', 'the registry holds no login before the operator makes one',
+  bad('world', 'connectors/the-registry-starts-empty', 'the registry holds no login before the operator makes one',
     `${registryBefore} row(s) already on the screen`)
 }
 
@@ -739,11 +781,11 @@ const row = registered.length === 1 ? registered[0] : undefined
 if (establishResponse !== null && establishResponse.status() === 200
     && row !== undefined && row.label === 'work' && row.platform === 'facebook'
     && row.state === 'ready' && typeof row.id === 'string' && row.id.length > 0) {
-  ok('connectors/the-server-registered-the-login',
+  ok('world', 'connectors/the-server-registered-the-login',
     'the server\'s own route registered the login the operator just made',
     `${row.platform}/${row.label} is ${row.state}, id ${row.id}`)
 } else {
-  bad('connectors/the-server-registered-the-login',
+  bad('world', 'connectors/the-server-registered-the-login',
     'the server\'s own route registered the login the operator just made',
     `establish answered ${establishResponse === null ? 'nothing' : establishResponse.status()}, `
     + `the registry holds ${JSON.stringify(registered).slice(0, 160)}`)
@@ -756,10 +798,10 @@ if (establishResponse !== null && establishResponse.status() === 200
 const shownId = await page.locator('.ic-row.ic-connector').first()
   .getAttribute('data-connector', { timeout: 3000 }).catch(() => null)
 if (row !== undefined && shownId !== null && shownId === row.id) {
-  ok('connectors/the-page-shows-the-servers-own-row',
+  ok('render', 'connectors/the-page-shows-the-servers-own-row',
     'the page shows the row the server named, by the id the server minted', shownId)
 } else {
-  bad('connectors/the-page-shows-the-servers-own-row',
+  bad('render', 'connectors/the-page-shows-the-servers-own-row',
     'the page shows the row the server named, by the id the server minted',
     `page shows ${JSON.stringify(shownId)}, server named ${JSON.stringify(row?.id)}`)
 }
@@ -772,10 +814,10 @@ const stored = existsSync(registryFile) ? readFileSync(registryFile, 'utf8') : '
 const answered = JSON.stringify(registry.body)
 const onPage = await page.locator('body').innerText().catch(() => '')
 if (stored.includes(CONNECTOR_SECRET) && !answered.includes(CONNECTOR_SECRET) && !onPage.includes(CONNECTOR_SECRET)) {
-  ok('connectors/the-secret-is-stored-and-never-answered',
+  ok('world', 'connectors/the-secret-is-stored-and-never-answered',
     'the secret is in the machine-local registry and in no answer and on no page')
 } else {
-  bad('connectors/the-secret-is-stored-and-never-answered',
+  bad('world', 'connectors/the-secret-is-stored-and-never-answered',
     'the secret is in the machine-local registry and in no answer and on no page',
     `stored ${stored.includes(CONNECTOR_SECRET)}, answered ${answered.includes(CONNECTOR_SECRET)}, `
     + `on the page ${onPage.includes(CONNECTOR_SECRET)}`)
@@ -789,9 +831,9 @@ server.close()
 
 const errors = noise.filter((n) => !/favicon/.test(n))
 if (errors.length > 0) {
-  bad('page/no-error', 'the page raised no error', errors.slice(0, 2).join(' | '))
+  bad('render', 'page/no-error', 'the page raised no error', errors.slice(0, 2).join(' | '))
 } else {
-  ok('page/no-error', 'the page raised no error')
+  ok('render', 'page/no-error', 'the page raised no error')
 }
 
 writeFileSync(join(OUT, 'project-picker.json'), JSON.stringify({

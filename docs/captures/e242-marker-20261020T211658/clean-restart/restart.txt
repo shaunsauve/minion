@@ -1,0 +1,4 @@
+  ok    restart/address-change-is-refreshed-on-disk  a server on a new port rewrote the marker on disk to name itself  — http://127.0.0.1:37024 at 2026-10-21T01:17:12Z
+  ok    restart/git-status-stays-clean  the rewritten marker left git status clean  — /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.y6xl1G/clean-restart/src/bravo
+
+project-marker: 2 passed, 0 failed

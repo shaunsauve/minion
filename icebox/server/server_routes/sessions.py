@@ -47,6 +47,7 @@ See also:
 import os
 import server_sessions
 import server_agentstate
+import server_browser
 import server_registry as sr
 from server_config import ApiError
 from typing import Dict, List, Optional, Tuple
@@ -148,6 +149,7 @@ def _session_view(s, entries: Dict[str, Dict]) -> dict:
             keys.update(_keys_for_cwd(p.cwd, entries))
     view = _session_dict(s)
     view["projects"] = sorted(keys)
+    view["browser_holder"] = server_browser.is_holder(s.name)
     return view
 
 

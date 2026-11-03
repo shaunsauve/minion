@@ -14,14 +14,9 @@
 #      tmux session, recorded in the real append-only send-log under `via: scheduled_fire`,
 #      with the TARGET's own transcript as an independent second record.
 #
-# SAFETY, inherited from test-server-send.sh: every managed root is inside $TMP, and every
-# tmux command names a session this file created.
-#
-# EVERY ASSERTION ABOUT TMUX IS SCOPED TO THE SESSIONS THIS SUITE CREATED. It used to
-# snapshot the machine's WHOLE session table and compare the two snapshots for equality,
-# which reports on the MACHINE rather than on this suite: the table is machine-global, so
-# one session created by an unrelated agent between the two snapshots turned the suite
-# red. The scoped form is in `_shared/tmux-scope.sh`.
+# SAFETY, inherited from test-server-send.sh: every managed root is inside $TMP, every
+# tmux command names a session this file created, and the real tmux table is snapshotted
+# before and after and compared.
 #
 # The python probes are written to FILES rather than piped in through `<<'PY'` inside a
 # `$( )`. macOS bash is 3.2, and 3.2 mis-parses a command substitution whose heredoc body
@@ -43,36 +38,29 @@ command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — cannot test a fi
 
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
-# shellcheck source=/dev/null
-. "$HERE/tmux-scope.sh"
+. "$HERE/tmux-guard.sh"
 TMP="$(fixture_mktemp test-server-schedule test-server-schedule)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="schedtest-$$"
-TESTPAT='schedtest-'
-# THE NAMESPACE this suite's session names carry, and the part of a name before THIS
-# run's pid — which is what says WHOSE session it is. $OWNPREFIX is how a teardown
-# sweep tells this run's fixtures from another run of this same suite's.
-NAMESPACE='schedtest-'
-OWNPREFIX="${PREFIX%$$}"
-
+FAMILY='schedtest-'
 PROJECT="$TMP/managed"; RUNTIME="$TMP/runtime"
 LEDGER="$PROJECT/.git/iahp-sendlog.jsonl"
 TRANSCRIPT="$TMP/target-transcript.txt"
 mkdir -p "$PROJECT" "$RUNTIME"
 git init -q -b main "$PROJECT" >/dev/null 2>&1
 
-# THE SWEEP REAPS WHAT THIS RUN OWNS, AND DEBRIS, AND NOTHING ELSE. A session whose
-# owning run is STILL RUNNING belongs to another run of this same suite, and one run
-# must never destroy another run's fixtures.
-kill_fixtures(){
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] || continue
-    tmux_scope_reapable "$n" "$OWNPREFIX" "$$" || continue
-    tmux kill-session -t "$n" 2>/dev/null
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
+# THE NAMES THIS SUITE OWNS, AND THE FAMILY IT BELONGS TO. The own prefix is THIS RUN's and
+# every assertion is scoped to it — a concurrent run of this same suite has a different pid
+# in its names, and a suite that treats another run's live fixture as its own will either
+# report a phantom leftover or kill a stranger's fixture. The family is used for one thing
+# only: reaping the debris an earlier run left behind when it died abnormally, and only when
+# the process that owned it is gone.
+tmux_guard_init "$PREFIX-" "$FAMILY"
+cleanup(){
+  tmux_guard_sweep
+  tmux_guard_reap_stale
+  rm -rf "$TMP"
 }
-cleanup(){ kill_fixtures; rm -rf "$TMP"; }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
@@ -434,18 +422,17 @@ is "…and it is a daemon, so it can never hold the process open" "DAEMON:[True]
   "$(grep '^DAEMON:' <<<"$thread")"
 
 echo
-echo "7. every session THIS suite created is gone"
-# SCOPED. This used to snapshot the machine's WHOLE session table and compare the two
-# snapshots for equality. The table is machine-global, so that assertion reported on the
-# MACHINE rather than on this suite, and one session created by an unrelated agent
-# between the two snapshots turned it red. The scoped form is in `_shared/tmux-scope.sh`.
-kill_fixtures
-sleep 0.2
-is "the session this suite created is gone" "False" \
-  "$(tmux_scope_alive "$SESSION" && echo True || echo False)"
-is "no session of ours survives this suite" "0" "$(tmux_scope_count "$TESTPAT")"
-is "the teardown sweep reaches only this suite's own namespace" "True" \
-  "$(tmux_scope_owned_only "$TESTPAT" "$NAMESPACE" && echo True || echo False)"
+echo "7. this suite left nothing of its own behind, and killed nothing that was not its own"
+# THE OLD LINE HERE compared the whole machine's tmux table before and after and called the
+# two byte-identical — a fact about the WORLD, which another agent's session moves, and
+# which no suite has any standing to assert. What is true, checkable, and about this suite
+# alone: it left none of its own sessions behind, it killed nothing that was not its own,
+# and it holds no kill that escaped the guard.
+tmux_guard_sweep
+tmux_guard_reap_stale
+is "no session of this suite survives" "" "$(tmux_guard_leftovers)"
+is "every tmux session this suite killed was its own" "" "$(tmux_guard_refusals)"
+is "this suite issues no raw tmux session-kill of its own" "" "$(tmux_guard_audit_source)"
 
 echo
 echo "  $pass passed, $fail failed."

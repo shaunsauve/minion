@@ -1,0 +1,12 @@
+{
+  "name": "iahp-desktop",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "bin": {
+    "iahp": "./cli.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.2.1"
+  }
+}

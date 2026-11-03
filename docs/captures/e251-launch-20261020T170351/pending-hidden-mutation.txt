@@ -1,0 +1,1 @@
+pending-hidden: applied to the copy at /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.wx3ODs/pending-hidden/mutant/_shared/server_daemons.py
