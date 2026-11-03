@@ -1,0 +1,7 @@
+{
+ "rowCountProject1": 2,
+ "detailAlready": "Detail\ne1518-already-39755\ntime\n* * * * *\npayload\nprompt\ntext\nalready-running-payload\nagent\n(none — this tmux must already exist)\nlogin\n(none)\nlast result\nfired\nfire now\ndelete",
+ "detailNever": "Detail\ne1518-never-39755\ntime\n* * * * *\npayload\nprompt\ntext\nshould-never-send-payload\nagent\nbash\nlogin\n7b5686eb93cf\nlast result\nconnector expired\nfire now\ndelete",
+ "rowCountProject2": 1,
+ "detailCold": "Detail\ne1518-cold-39755\ntime\n* * * * *\npayload\nprompt\ntext\ncold-start-payload\nagent\nbash\nlogin\n(none)\nlast result\nstarted\nfire now\ndelete"
+}

@@ -1,0 +1,12 @@
+  ok    A1 — 11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor  [5538ms]
+  ok    A2 — sessions on every card equal the fixture: repo-1=0 repo-2=0 repo-3=1 (server checkouts: repo-1=1 repo-2=1 repo-3=2)  [714ms]
+  FAIL  A3 — the refusal is in the DOM but not painted: ink 0.00000 on the sentence, 0.00000 on the state word  [1139ms]
+  ok    A4 — the whole reason is on screen: 176 chars, ends "firmation step is undecided.", tail ink 0.2606  [2733ms]
+  ok    A5 — empty pane names its state ("no row is selected"), then the selection fills it: 5 field(s), ink 0.0992  [608ms]
+  ok    A6 — all 1 session(s) reported and 1 row(s) painted  [2007ms]
+  ok    A7 — moderation reads 0.530 — the recorded precision survives JSON  [273ms]
+  ok    A8 — all 1 row(s) name their lane in text  [264ms]
+  ok    A9 — one line answers it: "1 keep · 1 reapable — some may not" (body ink 0.08466)  [331ms]
+  ok    A10 — 1 request(s) for one selection - the fetch is keyed to the session  [3990ms]
+  ok    A11 — the pane answers: no agent state: no_transcript_for_cwd  [2ms]
+console-ui-suite [mutated: silent-refusal]: 10 passed, 1 failed

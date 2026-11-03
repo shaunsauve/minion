@@ -94,8 +94,8 @@ let pass = 0
 let fail = 0
 let skipped = 0
 
-function settle(id, name, settledBy, passed, detail = '', why = '') {
-  results.push({ id, name, settledBy, ok: !!passed, detail, why })
+function settle(kind, id, name, settledBy, passed, detail = '', why = '') {
+  results.push({ id, name, kind, settledBy, ok: !!passed, detail, why })
   if (passed) {
     pass++
     console.log(`  ok    ${name}  [${settledBy}]${detail ? '  — ' + detail : ''}`)
@@ -428,7 +428,7 @@ try {
   const markerA = await until(() => {
     try { return JSON.parse(readFileSync(join(projectA, '.iahp', 'marker.json'), 'utf8')) } catch { return undefined }
   }, 8000, 90) ?? null
-  settle('discovery/two-registered-projects-serve-their-daemons',
+  settle('world', 'discovery/two-registered-projects-serve-their-daemons',
     'both projects are registered and list a daemon, and each carries the marker its agents are told to read',
     "the server's own GET /daemons, plus the marker file on disk",
     !!rowB && !!markerA && !!markerA?.server?.url,
@@ -446,7 +446,7 @@ try {
   const files0 = requestFiles(projectA)
   const first = files0[0] ?? null
   const doc1 = first ? receiptOf(first) : null
-  settle('ask/the-agent-needed-no-address-and-no-key',
+  settle('world', 'ask/the-agent-needed-no-address-and-no-key',
     'the agent asked with a command that takes only a directory, an id and a verb — and the file it wrote names nothing else',
     'the request file the TOOL wrote, read cold off disk by this process',
     ask1.status === 0 && !!doc1 && doc1.verb === 'restart' && doc1.id === idA
@@ -466,7 +466,7 @@ try {
   await awaitReceipts([first])
   at('the first ask was refused')
   const rowAfterRefusal = await rowOf(idA)
-  settle('verbs/restart-is-not-a-back-door-to-start',
+  settle('world', 'verbs/restart-is-not-a-back-door-to-start',
     'a restart asked for on a daemon that is not running is REFUSED, and nothing started',
     'the receipt the server wrote into the request file, read cold, plus GET /daemons and the process table',
     first && settledState(first) === 'refused' && /nothing is running/i.test(settledReason(first))
@@ -475,6 +475,13 @@ try {
     `the receipt reads ${first ? `"${settledState(first)}"` : 'ABSENT'}`
     + (settledReason(first) ? `: ${settledReason(first).slice(0, 110)}` : '')
     + ` and the row reads "${rowAfterRefusal?.state}" — a restart of a stopped daemon that started one is a back door to the verb the policy withholds`)
+
+  // THE REFUSAL HAS BEEN READ. Once the operator starts this daemon, a server that
+  // replays every receipt would honour this same file — it was refused only because
+  // nothing was running — and that replay takes the one act of the pass. The restart
+  // the agent asks for next would then carry "refused" while the process was replaced
+  // by the replay. The file's answer is already on the record above.
+  if (first) { try { unlinkSync(first) } catch { /* already gone */ } }
 
   // =========================================================================
   // STEP 3 — THE OPERATOR STARTS IT. Everything from here on has a running process under it,
@@ -485,7 +492,7 @@ try {
   const body1 = await until(() => daemonSays(firstPort), SETTLE_MS, 90)
   const proc1 = processTable(body1?.pid)
   const sock1 = socketTable(firstPort)
-  settle('start/the-operator-started-a-real-process',
+  settle('world', 'start/the-operator-started-a-real-process',
     'the daemon is running as a process both the process table and the socket table know',
     "the daemon's own HTTP body (pid, bound_port), the process table (ps -p), the socket table (lsof -sTCP:LISTEN)",
     !!body1 && proc1.alive && sock1.pids.includes(body1.pid) && body1.bound_port === firstPort,
@@ -520,7 +527,7 @@ try {
     return b && b.pid !== body1?.pid ? { row: r, body: b } : undefined
   }, SETTLE_MS, 90)
   const proc2 = processTable(restarted?.body?.pid)
-  settle('restart/an-ask-from-an-agent-replaces-the-process',
+  settle('world', 'restart/an-ask-from-an-agent-replaces-the-process',
     'a restart asked for by an agent, with no address and no key, made a different process on the SAME port',
     "the daemon's own HTTP body (pid, bound_port), the process table (ps -p), the socket table, and the receipt read cold",
     !!restarted && settledState(restartReq) === 'done' && proc2.alive
@@ -530,7 +537,7 @@ try {
     `pid ${body1?.pid} → ${restarted?.body?.pid ?? 'none'} on port ${restarted?.body?.bound_port ?? 'none'} (was ${firstPort})`
     + `, receipt "${settledState(restartReq)}" — an agent's ask either reached the process table or it did not`)
 
-  settle('verbs/start-is-the-operators-and-is-refused-by-name',
+  settle('world', 'verbs/start-is-the-operators-and-is-refused-by-name',
     'an agent asking to START a daemon is refused, and says start is the operator\'s verb',
     'the receipt the server wrote into the request file, read cold',
     startReq && settledState(startReq) === 'refused' && /operator's verb/i.test(settledReason(startReq)),
@@ -539,7 +546,7 @@ try {
     + (settledReason(startReq) ? `: ${settledReason(startReq).slice(0, 130)}` : '')
     + ' — starting a daemon marks it as one the server brings back after it restarts, and that is the operator\'s decision')
 
-  settle('verbs/an-unknown-id-is-refused-with-the-ones-that-exist',
+  settle('world', 'verbs/an-unknown-id-is-refused-with-the-ones-that-exist',
     'an ask naming a daemon this project does not register is refused, and the refusal names the ids that do exist',
     'the receipt the server wrote into the request file, read cold',
     unknownReq && settledState(unknownReq) === 'refused' && settledReason(unknownReq).includes(idA),
@@ -563,7 +570,7 @@ try {
   at('the idle ticks elapsed')
   const afterIdle = { ...(await rowOf(idA)) }
   const procAfterIdle = processTable(afterIdle.pid)
-  settle('re-fire/an-honoured-request-is-not-acted-on-again',
+  settle('world', 're-fire/an-honoured-request-is-not-acted-on-again',
     '2.2s after the ask was honoured — more than two watcher ticks — the daemon was not replaced again',
     'the server\'s own GET /daemons (pid AND started_at, both from the record) and the process table',
     beforeIdle.pid !== null && afterIdle.pid === beforeIdle.pid
@@ -599,7 +606,7 @@ try {
       .evaluateAll((ns) => ns.map((n) => n.getAttribute('data-request-state')))
     const bodyText = await page.locator('.ic-domain-body [data-form="daemon-requests"]')
       .innerText().catch(() => '')
-    settle('page/the-servers-screen-shows-what-was-asked-and-what-happened',
+    settle('render', 'page/the-servers-screen-shows-what-was-asked-and-what-happened',
       'the Servers screen lists the requests with who asked, why, and the outcome the server returned',
       'the page (supporting signal only — the server\'s own GET /daemons is what settles the claims above)',
       pageStates.length === asks.length && pageStates.length > 0
@@ -612,7 +619,7 @@ try {
       + `${new RegExp(SESSION).test(bodyText) ? '' : `never names who asked (${SESSION}) `}`)
     await openDetail(idA)
     const detailText = await page.locator('.ic-detail [data-form="daemon-requests"]').innerText().catch(() => '')
-    settle('page/the-daemons-own-detail-names-its-requests',
+    settle('render', 'page/the-daemons-own-detail-names-its-requests',
       'the detail of a daemon lists the requests made about THAT daemon, and says who made them',
       'the page (supporting signal only)',
       /requests agents made about this daemon/i.test(detailText)
@@ -633,26 +640,66 @@ try {
   }
   at('the page has been read and the frames taken')
 
+  // THE RE-FIRE CLAIM HAS ALREADY BEEN READ, and the page has already been shot. The stop,
+  // the request that names another project's daemon, and the stop after the recipe is gone
+  // each measure one verb. A server that acts again on every file that already carries a
+  // receipt — the refire mutation, which is the only pass that does — would otherwise keep
+  // replacing this daemon on every later tick, and those three claims would go red because
+  // the restart was replayed rather than because the verb failed. The files whose receipts
+  // were already read are removed here, and an in-flight replay is left to finish, so the
+  // next claim reads a daemon that is no longer being replaced.
+  const retire = () => {
+    for (const project of [projectA, projectB]) {
+      for (const path of requestFiles(project)) {
+        try { unlinkSync(path) } catch { /* already gone */ }
+      }
+    }
+  }
+  retire()
+  let previousStamp = null
+  await until(async () => {
+    retire()
+    const r = await rowOf(idA)
+    const stamp = `${r?.pid ?? ''}:${r?.started_at ?? ''}:${r?.state ?? ''}`
+    if (previousStamp !== null && previousStamp === stamp) return r || true
+    previousStamp = stamp
+    return undefined
+  }, 8000, 1200)
+  at('the requests already answered were retired')
+
   // =========================================================================
-  // STEP 7 — ONE PASS, THREE ASKS: a stop from project A, a stop from project B naming A's
-  // daemon, and a file that is not a request at all. All three are decided by the same tick of
-  // the server's loop and all three are waited for together, which is both what an agent with
-  // three things to say does and what keeps the suite inside its budget — and the B request is
-  // what makes the attribution claim sharp, because it says `stop`, names the same id, and can
-  // only be about the daemon that is running if it is about A at all.
+  // B'S ASK IS SETTLED ALONE, WHILE A IS STILL RUNNING. The file is written into project B,
+  // carries A's path, and names A's daemon. The server derives the daemon from where it FOUND
+  // the file, so the ask is refused and A's pid is the same one afterwards. It is not in the
+  // same pass as A's own stop: a mutant that believes the file about its project would then
+  // share A's key, lose the one-act-per-pass slot to A's stop, and be refused as a second
+  // act — a red that does not show B acting. Alone, that mutant's restart is the act, and
+  // A's later stop still ends whichever process is left.
+  // =========================================================================
+  const rowBeforeForeign = await rowOf(idA)
+  const pidBeforeForeign = rowBeforeForeign?.pid ?? null
+  const dirB = requestDir(projectB)
+  const foreign = join(dirB, `20200101T000000Z-restart-${idA}-ffff.json`)
+  mkdirSync(dirB, { recursive: true })
+  writeFileSync(foreign, JSON.stringify({
+    version: 1, kind: 'iahp.daemon-request', verb: 'restart', id: idA,
+    project: projectA, requested_at: '2020-01-01T00:00:00Z', requested_by: 'a-project-in-the-wrong-place',
+  }, null, 1) + '\n')
+  await awaitReceipts([foreign])
+  const rowJustAfterB = await rowOf(idA)
+  const pidAfterB = rowJustAfterB?.pid ?? null
+  const bActedOnA = settledState(foreign) === 'done'
+    && pidAfterB != null && String(pidAfterB) !== String(pidBeforeForeign)
+
+  // =========================================================================
+  // STEP 7 — A's stop, and a file that is not a request at all, in one pass. B's ask has
+  // already been answered above.
   // =========================================================================
   const filesBeforeStop = new Set(requestFiles(projectA))
   agentAsk(projectA, idA, 'stop', 'the build is wedged')
   const stopReq = requestFiles(projectA).find((p) => !filesBeforeStop.has(p)) ?? null
-  const dirB = requestDir(projectB)
-  const foreign = join(dirB, `20200101T000000Z-stop-${idA}-ffff.json`)
-  mkdirSync(dirB, { recursive: true })
-  writeFileSync(foreign, JSON.stringify({
-    version: 1, kind: 'iahp.daemon-request', verb: 'stop', id: idA,
-    project: projectA, requested_at: '2020-01-01T00:00:00Z', requested_by: 'a-project-in-the-wrong-place',
-  }, null, 1) + '\n')
   // THE MALFORMED FILE IS WRITTEN HERE, BEFORE THE WAIT, so it is decided by the same tick as
-  // the two stops. It is named 2020 so it sorts FIRST, which means the server reads it before it
+  // the stop. It is named 2020 so it sorts FIRST, which means the server reads it before it
   // acts on anything — which is the order a driver that wanted to check "a bad file does not
   // stop the good ones being answered" would want, and costs nothing to arrange.
   mkdirSync(requestDir(projectA), { recursive: true })
@@ -674,7 +721,7 @@ try {
     return processTable(r?.pid ?? restarted?.body?.pid).alive === false ? r : undefined
   }, SETTLE_MS, 90)
   const coldAfterStop = coldRecord(afterStop?.key ?? '')
-  settle('stop/an-ask-from-an-agent-ended-the-process-and-kept-the-port',
+  settle('world', 'stop/an-ask-from-an-agent-ended-the-process-and-kept-the-port',
     'a stop asked for by an agent ended the process and left the port assigned to it',
     'the process table (ps -p), the socket table (lsof -sTCP:LISTEN), and the state file read COLD',
     !!afterStop && settledState(stopReq) === 'done' && !processTable(restarted?.body?.pid).alive
@@ -691,16 +738,19 @@ try {
   // =========================================================================
   const rowAfterForeign = await rowOf(idA)
   const coldAfterForeign = coldRecord(rowAfterForeign?.key ?? '')
-  settle('attribution/a-request-cannot-name-another-projects-daemon',
+  settle('world', 'attribution/a-request-cannot-name-another-projects-daemon',
     'a request written in project B, carrying project A\'s path, did not touch A\'s daemon',
     'the receipt in B\'s request file read cold, plus A\'s row and its record on disk',
     settledState(foreign) === 'refused' && settledReason(foreign).includes('no daemon with the id')
+      && String(pidAfterB) === String(pidBeforeForeign)
       && rowAfterForeign?.state === 'stopped' && coldAfterForeign?.pid === null
       && rowAfterForeign?.port === firstPort,
-    `B's request reads "${settledState(foreign)}: ${settledReason(foreign).slice(0, 120)}…"; A's daemon is still "${rowAfterForeign?.state}" on port ${rowAfterForeign?.port} with no pid`,
-    `B's request reads ${settledState(foreign) ?? 'ABSENT'}`
-    + (settledReason(foreign) ? `: ${settledReason(foreign).slice(0, 120)}` : '')
-    + `, and A's row reads "${rowAfterForeign?.state}" with pid ${String(rowAfterForeign?.pid)} — an agent's reach must be its own project, structurally`)
+    `B's request reads "${settledState(foreign)}: ${settledReason(foreign).slice(0, 120)}…"; A's pid stayed ${pidBeforeForeign} across that ask, and A's daemon is still "${rowAfterForeign?.state}" on port ${rowAfterForeign?.port} with no pid`,
+    bActedOnA
+      ? `B's request acted on A's daemon: receipt ${settledState(foreign)} (${settledReason(foreign).slice(0, 140)}), pid ${pidBeforeForeign} → ${pidAfterB}`
+      : `B's request reads ${settledState(foreign) ?? 'ABSENT'}`
+        + (settledReason(foreign) ? `: ${settledReason(foreign).slice(0, 120)}` : '')
+        + `, and A's row reads "${rowAfterForeign?.state}" with pid ${String(rowAfterForeign?.pid)} — an agent's reach must be its own project, structurally`)
 
   // =========================================================================
   // STEP 9 — THE MALFORMED REQUEST LEFT NOTHING BEHIND. There is no receipt to read here by
@@ -709,7 +759,7 @@ try {
   // rewritten it, which is the clobbering every other reader in this library refuses.
   // =========================================================================
   const brokenAfter = readFileSync(broken, 'utf8')
-  settle('refusal/a-malformed-request-is-left-exactly-as-it-was',
+  settle('world', 'refusal/a-malformed-request-is-left-exactly-as-it-was',
     'a request the server cannot parse is reported as one and NOT rewritten — the file is byte-identical afterwards',
     'the file\'s bytes before and after, plus the server\'s own GET /daemons naming it invalid',
     brokenBefore === brokenAfter && !!reportedBroken
@@ -727,7 +777,7 @@ try {
   // next and would otherwise be indistinguishable from a product that dirtied the repository.
   // =========================================================================
   const statusA = sh('git', ['-C', projectA, 'status', '--porcelain'])
-  settle('hygiene/the-project-is-still-clean-after-every-ask',
+  settle('world', 'hygiene/the-project-is-still-clean-after-every-ask',
     'every request written into this project left `git status` empty',
     '`git status --porcelain` run in the project, by this process',
     statusA.status === 0 && statusA.out.trim() === '',
@@ -747,14 +797,24 @@ try {
   // agent's ask would be refused whether or not the policy had anything to say.
   // =========================================================================
   at('project A is clean and the ask is refused')
+  // THE STOP JUST HONOURED IS STILL A FILE. A server that replays every receipt would act
+  // on it again the moment this next start comes up, and the gone-recipe stop below would
+  // then be asking to stop a process the replay had already ended — a `failed` receipt for
+  // a daemon with no recipe and no pid, which is the replay and not this claim. Same
+  // retirement as after the re-fire reading: the files already answered go, and the asks
+  // this section writes come after.
+  retire()
+  await sleep(2200)
+  retire()
   const restarted2 = await operatorStart()
+  retire()
   const recipeA = join(projectA, 'daemon.json')
   try { unlinkSync(recipeA) } catch (e) { note(`could not delete the recipe: ${String(e)}`) }
   const orphan = await until(async () => {
     const r = await rowOf(idA)
     return r && r.registered === false && r.state === 'running' ? r : undefined
   }, 5000, 90)
-  settle('gone/the-row-survives-its-recipe-being-deleted',
+  settle('world', 'gone/the-row-survives-its-recipe-being-deleted',
     'with its recipe deleted and its process still running, the daemon KEEPS ITS ROW and the port it was given',
     "the server's own GET /daemons, the recipe file's absence on disk, and the process table",
     !!orphan && orphan.port === firstPort && processTable(orphan.pid).alive,
@@ -787,16 +847,38 @@ try {
   // would be refused by `forget()`'s own liveness check rather than reaching the port. A red
   // proof that proves the refusal is real, rather than proves it is real by accident, is the
   // whole point of the pass.
+  //
+  // THE STOP'S RECEIPT IS FROZEN THE MOMENT IT LANDS, inside that same second. A server that
+  // replays every file will honour this stop, and the next tick — the process now dead, the
+  // recipe already gone — raises "nothing to act on" and overwrites that receipt with
+  // "failed". The state captured here is the settle that actually stopped the process.
+  const stop2Freeze = (async () => {
+    const appeared = await until(() => {
+      const files = requestFiles(projectA).filter((p) => !filesBeforeGone.has(p))
+      return files.find((p) => receiptOf(p)?.verb === 'stop') || undefined
+    }, 2000, 40)
+    if (!appeared) return { path: null, state: null }
+    const state = await until(() => {
+      const s = settledState(appeared)
+      return s && s !== 'acting' ? s : undefined
+    }, SETTLE_MS, 40)
+    if (state === 'done') {
+      try { unlinkSync(appeared) } catch { /* already gone */ }
+    }
+    return { path: appeared, state }
+  })()
   await sleep(1100)
   agentAsk(projectA, idA, 'forget', 'freeing the port for the next one')
   const goneFresh = requestFiles(projectA).filter((p) => !filesBeforeGone.has(p))
-  const stopReq2 = goneFresh.find((p) => receiptOf(p)?.verb === 'stop') ?? null
+  const frozenStop = await stop2Freeze
+  const stopReq2 = frozenStop.path
+  const stop2State = frozenStop.state
   const forgetReq = goneFresh.find((p) => receiptOf(p)?.verb === 'forget') ?? null
-  await awaitReceipts([stopReq2, forgetReq])
+  await awaitReceipts([forgetReq])
   at('the gone-recipe stop and the refused forget are settled')
   const coldAfterForget = coldRecord(orphan?.key ?? '')
   const rowAfterForget = await rowOf(idA)
-  settle('verbs/an-agents-forget-is-refused-and-the-port-stays',
+  settle('world', 'verbs/an-agents-forget-is-refused-and-the-port-stays',
     'an agent asking to forget its own daemon is REFUSED — and the record and the port it holds are still there afterwards',
     'the receipt the server wrote into the request file, and the state file read COLD by this process',
     forgetReq && settledState(forgetReq) === 'refused' && /operator's verb/i.test(settledReason(forgetReq))
@@ -808,14 +890,14 @@ try {
     + `, and the record on disk ${coldAfterForget ? `still holds port ${coldAfterForget.port}` : 'IS GONE'}`
     + ' — an agent naming its own daemon does not get to decide what the NEXT one binds to')
 
-  settle('gone/a-stop-request-honours-a-daemon-with-no-recipe',
+  settle('world', 'gone/a-stop-request-honours-a-daemon-with-no-recipe',
     'a stop asked for by an agent still works on a daemon whose recipe is gone, and the row stays gone',
     'the receipt read cold, the process table, and the server\'s own GET /daemons',
-    stopReq2 && settledState(stopReq2) === 'done' && !processTable(orphan?.pid).alive
+    stopReq2 && stop2State === 'done' && !processTable(orphan?.pid).alive
       && rowAfterForget?.registered === false
       && rowAfterForget?.state === 'stopped' && rowAfterForget?.port === firstPort,
-    `"${settledState(stopReq2)}"; pid ${orphan?.pid} alive=${processTable(orphan?.pid).alive}; the row still reads "${rowAfterForget?.state}", registered=${String(rowAfterForget?.registered)}, port ${rowAfterForget?.port}`,
-    `the receipt reads ${stopReq2 ? `"${settledState(stopReq2)}"` : 'ABSENT'} and the row reads "${rowAfterForget?.state}" registered=${String(rowAfterForget?.registered)}`)
+    `"${stop2State}"; pid ${orphan?.pid} alive=${processTable(orphan?.pid).alive}; the row still reads "${rowAfterForget?.state}", registered=${String(rowAfterForget?.registered)}, port ${rowAfterForget?.port}`,
+    `the receipt reads ${stopReq2 ? `"${stop2State}"` : 'ABSENT'} and the row reads "${rowAfterForget?.state}" registered=${String(rowAfterForget?.registered)}`)
 
   // =========================================================================
   // STEP 13 — AND THE REQUESTS ARE STILL NOT IN GIT, AFTER THE FLOW DELETED A FILE ITSELF.
@@ -824,7 +906,7 @@ try {
   // =========================================================================
   const statusEnd = sh('git', ['-C', projectA, 'status', '--porcelain'])
   const dirtyIahp = statusEnd.out.split('\n').map((l) => l.trim()).filter((l) => l.includes('.iahp'))
-  settle('hygiene/nothing-under-iahp-is-in-git-after-the-flow-deleted-a-file',
+  settle('world', 'hygiene/nothing-under-iahp-is-in-git-after-the-flow-deleted-a-file',
     'after the flow deleted the recipe itself, `git status` reports nothing under `.iahp/`',
     '`git status --porcelain` run in the project, by this process',
     statusEnd.status === 0 && dirtyIahp.length === 0,
@@ -844,10 +926,10 @@ try {
 
   const errors = noise.filter((n) => n.startsWith('pageerror') || n.startsWith('requestfailed'))
   if (errors.length > 0) {
-    settle('page/no-console-errors', 'the page reported no errors of its own',
+    settle('render', 'page/no-console-errors', 'the page reported no errors of its own',
       "the page's own console", false, '', errors.slice(0, 3).join(' | '))
   }} catch (e) {
-  settle('driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
+  settle('harness', 'driver/completed', 'the driver ran the whole flow', 'the driver itself', false, '',
     `threw: ${String(e).split('\n').slice(0, 3).join(' / ')}`)
 } finally {
   try { writeFileSync(join(out, 'console-messages.txt'), noise.join('\n') + '\n') } catch { /* the flow is the verdict */ }

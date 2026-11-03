@@ -1,0 +1,16 @@
+{
+ "projects": {
+  "repo-3": {
+   "sessions": 1
+  },
+  "repo-2": {
+   "sessions": 0
+  },
+  "repo-1": {
+   "sessions": 0
+  }
+ },
+ "boardProject": "repo-3",
+ "reapProject": "repo-1",
+ "card": "T-FLEET-3-A"
+}

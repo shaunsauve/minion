@@ -1,0 +1,3 @@
+console-fleet: 3 repo(s), 1 live session(s), 9 branch(es) under /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-ui.P4LoIA/fleet/scan
+console-fleet: built in 0.9s for 3 repos
+console-fleet: 1 session(s) LEFT RUNNING — kill them with: tmux kill-session -t fleet10768-*

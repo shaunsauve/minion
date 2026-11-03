@@ -32,22 +32,25 @@ command -v tmux >/dev/null 2>&1 || { echo "tmux not on PATH — a ledger row nee
 
 # fixture-root.sh: refuse a fixture root that is, or is inside, a real checkout
 . "$HERE/fixture-root.sh"
+. "$HERE/tmux-guard.sh"
 TMP="$(fixture_mktemp test-server-usage test-server-usage)" || exit $?
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 PREFIX="usagetest-$$"
-TESTPAT='usagetest-'
+FAMILY='usagetest-'
 PROJECT="$TMP/project"; RUNTIME="$TMP/runtime"; SESSION="$PREFIX-session"
 mkdir -p "$PROJECT" "$RUNTIME"
 git init -q -b main "$PROJECT" >/dev/null 2>&1
 
-SNAP_BEFORE="$TMP/real.before"
-real_sessions(){ tmux list-sessions -F '#{session_id}|#{session_name}|#{session_created}' 2>/dev/null \
-                   | grep -vE "$TESTPAT" | sort; }
-real_sessions > "$SNAP_BEFORE"
+# THE NAMES THIS SUITE OWNS, AND THE FAMILY IT BELONGS TO. The own prefix is THIS RUN's
+# and every assertion is scoped to it — a concurrent run of this same suite has a different
+# pid in its names, and a suite that treats another run's live fixture as its own will
+# either report a phantom leftover or kill a stranger's fixture. The family is used for one
+# thing only: reaping the debris an earlier run left behind when it died abnormally, and
+# only when the process that owned it is gone.
+tmux_guard_init "$PREFIX-" "$FAMILY"
 cleanup(){
-  local n
-  while IFS= read -r n; do [[ -n "$n" ]] && tmux kill-session -t "$n" 2>/dev/null; done \
-    < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$TESTPAT")
+  tmux_guard_sweep
+  tmux_guard_reap_stale
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -151,14 +154,24 @@ case "$(g WHY "$empty")" in
 esac
 
 echo
-echo "4. the user own real tmux sessions are untouched"
-SNAP_AFTER="$TMP/real.after"
-real_sessions > "$SNAP_AFTER"
-if diff -q "$SNAP_BEFORE" "$SNAP_AFTER" >/dev/null 2>&1; then
-  ok "the real tmux table is byte-identical before and after"
-else
-  bad "the real tmux table changed" "identical" "$(diff "$SNAP_BEFORE" "$SNAP_AFTER" | head -6)"
-fi
+echo "4. this suite left nothing of its own behind, and killed nothing that was not its own"
+# THE OLD LINE HERE compared the whole machine's tmux table before and after and called the
+# two byte-identical — a fact about the WORLD, which another agent's session moved, and which
+# reddened this suite ("the real tmux table changed") for a reason that had nothing to do with
+# the counters under test. What is true, checkable, and about this suite alone:
+#
+#   - it left none of its own sessions behind;
+#   - every session it killed was one of its own;
+#   - it holds no `tmux kill-session` that escaped the guard — the one way a suite could
+#     still reach somebody else's session.
+tmux_guard_sweep
+tmux_guard_reap_stale
+is "no session of this suite survives" "" "$(tmux_guard_leftovers)"
+is "every tmux session this suite killed was its own" "" "$(tmux_guard_refusals)"
+is "this suite issues no raw tmux session-kill of its own" "" "$(tmux_guard_audit_source)"
+# AND THE FIXTURE REALLY EXISTED — the scoped fact the old global compare stood in for.
+tmux has-session -t "$SESSION" 2>/dev/null
+is "the session this suite created is gone" "1" "$?"
 
 echo
 echo "  $pass passed, $fail failed."

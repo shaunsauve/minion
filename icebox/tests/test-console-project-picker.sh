@@ -29,14 +29,18 @@
 # driver and two careful non-zero exits gated nothing. THIS FILE MATCHES THE GLOB, so once it
 # is tracked it runs with the rest and no change to the runner was needed.
 #
-# THREE PASSES, AND BOTH MUTATIONS MUST GO RED ON THE ASSERTION THEY NAME:
+# FOUR PASSES, AND EACH MUTATION MUST GO RED ON THE ASSERTION IT NAMES:
 #   save-registers-directory — the press stages the SCANNED ROOT into `scanRoots` instead of
 #     the ticked paths into `managed`, so the rescan finds everything one level under the
 #     directory and the board shows four where the operator ticked two. This is
 #     docs/EPICS.md § E24.1's own named likely blocker.
 #   tick-all — the press ignores the boxes and stages the server's whole list, so a project
 #     the operator did NOT tick appears. The other half of the same sentence.
-# Both are applied to the COMPILED panel the driver SERVES, never to the working tree and
+#   save-drops-the-digest — the save body omits the digest key. The wrapper fails this
+#     pass unless `flow/save-is-digest-gated` is the only assertion that goes red. The
+#     backend lands that write (see picker-backend.py) so the board stays the two ticked
+#     projects; the recorded request is what the assertion reads.
+# Each is applied to the COMPILED panel the driver SERVES, never to the working tree and
 # never to the assertions. **A mutation that cannot be APPLIED exits 2 and fails this suite**:
 # a red-proof that quietly proves nothing is worse than none.
 #
@@ -67,7 +71,8 @@
 # broken picker.
 #
 # usage: _shared/test-console-project-picker.sh [out-dir]
-# exit:  0 every assertion held and both mutations went red on the assertion each names
+# exit:  0 every assertion held, the two board mutations went red on the assertion each
+#        names, and save-drops-the-digest went red on flow/save-is-digest-gated alone
 #        1 an assertion failed, or a mutation stayed green
 #        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
 #          path, mutation would not apply)
@@ -110,6 +115,7 @@ PASSES=(
   'clean:'
   "save-registers-directory:$BOARD"
   "tick-all:$BOARD"
+  'save-drops-the-digest:flow/save-is-digest-gated'
 )
 
 OUT="${1:-}"
@@ -232,6 +238,9 @@ print(" ".join(a["id"] for a in d.get("results", []) if not a["ok"]))
   elif [[ "$rc" -eq 0 ]]; then
     bad "the $label mutation turns $want red" \
       "the driver stayed GREEN with the defect restored — $want cannot see it"
+  elif [[ "$want" == "flow/save-is-digest-gated" && "$broke" != "$want" ]]; then
+    bad "the $label mutation turns $want red" \
+      "only $want may go red, and it broke [${broke:-nothing}] — $RUN_TALLY"
   elif [[ " $broke " != *" $want "* ]]; then
     bad "the $label mutation turns $want red" \
       "it went red, but not on $want: it broke [${broke:-nothing}] — $RUN_TALLY"

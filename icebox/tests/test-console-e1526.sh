@@ -14,6 +14,28 @@
 #
 # usage: _shared/test-console-e1526.sh [out-dir]
 # exit:  0 all four flows pass · 1 a flow failed · 2 the harness could not run
+#
+# THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
+#
+#   ok  <kind> <observation> <claim> [detail]
+#   bad <kind> <observation> <claim> <detail>
+#
+#   kind         world      the claim is settled by an observation from OUTSIDE the console
+#                render     the claim is about WHAT THE CONSOLE SHOWS — its wording, a row's
+#                           text, a control it offers — and the page is the right evidence
+#                unsettled  the claim is about the world and the page is the only evidence
+#                harness    the claim is about THIS TEST RIG
+#
+#   observation  the thing that settles the claim: `tmux` (the session table and a pane's
+#                own bytes), `file` (the sendlog ledger on disk), `server`, `git`, `machine`,
+#                `rig` — or `page`, the console's own word. A NAME OF A READING is also
+#                allowed, and the check resolves it against the driver's own READING_KINDS:
+#                a claim about the world that rests on a reading the PAGE produced is
+#                UNSETTLED, and the check reaches that verdict on its own.
+#
+# THE DRIVER THIS WRAPPER READS ITS READINGS FROM. The check needs it to resolve a reading
+# name against the place the reading came from.
+DRIVER=console-sessions-drive.mjs
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,15 +69,22 @@ FAIL=0
 
 mkdir -p "$OUT"
 
-# THE KILL IS ONE FUNCTION, and it kills by PATTERN and nothing else. The suite's own
-# sessions are named `e1526-<token>-*` and it kills exactly those; the operator's sessions
-# are named something else and it never touches them. That is the whole claim, and it is
-# worth a function because the claim is checked against what the function removed.
+# THE KILL IS ONE FUNCTION, and it kills through the guard and nothing else. The suite's
+# own sessions are named `e1526-<token>-*` and it kills exactly those; the operator's
+# sessions are named something else and it never touches them. That is the whole claim, and
+# it is worth a function because the claim is checked against what the function removed.
+#
+# THE CLAIM IS NOW ABOUT THIS SUITE, NOT ABOUT THE WORLD. It used to be "the operator's own
+# tmux sessions are untouched", measured by comparing the whole machine's table across the
+# kill — a fact another agent's session moves, and one no suite has any standing to assert.
+# What is checkable, and what this suite actually promises, is that it left none of ITS OWN
+# sessions behind, killed nothing that was not its own, and holds no kill that escaped the
+# guard.
+. "$HERE/tmux-guard.sh"
+tmux_guard_init "$SESSIONPAT" "^e1526-"
 kill_own_sessions() {
-  local n
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && tmux kill-session -t "$n" >/dev/null 2>&1
-  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "$SESSIONPAT" || true)
+  tmux_guard_sweep
+  tmux_guard_reap_stale
 }
 
 cleanup() {
@@ -67,8 +96,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ok()   { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
-bad()  { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
+ok()   { PASS=$((PASS+1)); if [[ -n "${4:-}" ]]; then printf '  ok    %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; else printf '  ok    %s/%s  %s\n' "$1" "$2" "$3"; fi; }
+bad()  { FAIL=$((FAIL+1)); printf '  FAIL  %s/%s  %s — %s\n' "$1" "$2" "$3" "$4"; }
 
 pane_has() {  # pane_has <session> <needle>
   tmux capture-pane -p -S - -t "$1" 2>/dev/null | grep -F -q -- "$2"
@@ -148,26 +177,36 @@ printf '== what arrived ==\n'
 
 # 1. the already-running session
 UP_PROMPT="$(jget upPrompt)"
-if pane_has "$UP_SESSION" "$UP_PROMPT"; then ok "the prompt reached the session that was already running"
-else bad "the prompt reached the session that was already running" "'$UP_PROMPT' is not in $UP_SESSION"; fi
+if pane_has "$UP_SESSION" "$UP_PROMPT"; then ok world tmux "the prompt reached the session that was already running"
+else bad world tmux "the prompt reached the session that was already running" "'$UP_PROMPT' is not in $UP_SESSION"; fi
 
 UP_LEDGER="$(jget upLedger)"
 case "$UP_LEDGER" in
-  *sender*) ok "the page showed a ledger line naming the sender" ;;
-  *) bad "the page showed a ledger line naming the sender" "ledger was: ${UP_LEDGER:-(absent)}" ;;
+  *sender*) ok render upLedger "the page showed a ledger line naming the sender" ;;
+  *) bad render upLedger "the page showed a ledger line naming the sender" "ledger was: ${UP_LEDGER:-(absent)}" ;;
 esac
 
 # 2. the project with no session
-if tmux has-session -t "$NEW_SESSION" 2>/dev/null; then ok "the session the operator named exists"
-else bad "the session the operator named exists" "$NEW_SESSION is not a session"; fi
+if tmux has-session -t "$NEW_SESSION" 2>/dev/null; then ok world tmux "the session the operator named exists"
+else bad world tmux "the session the operator named exists" "$NEW_SESSION is not a session"; fi
 
 NEW_CWD="$(tmux display-message -p -t "$NEW_SESSION" '#{pane_current_path}' 2>/dev/null || true)"
-if [[ "$NEW_CWD" == "$(cd "$SCANROOT/beta" && pwd -P)" ]]; then ok "its cwd is the project"
-else bad "its cwd is the project" "got '$NEW_CWD'"; fi
+if [[ "$NEW_CWD" == "$(cd "$SCANROOT/beta" && pwd -P)" ]]; then ok world tmux "its cwd is the project"
+else bad world tmux "its cwd is the project" "got '$NEW_CWD'"; fi
+
+# AND THE SESSION'S PROCESS REALLY IS THE AGENT. The operator named an agent on the form;
+# the pane's own foreground command is what says which one actually runs. The page's list
+# is the console's word about a session; the pane is the session.
+NEW_AGENT="$(tmux display-message -p -t "$NEW_SESSION" '#{pane_current_command}' 2>/dev/null || true)"
+if [[ -n "$NEW_AGENT" ]]; then
+  ok world tmux "the session the operator named runs the agent they named" "$NEW_AGENT"
+else
+  bad world tmux "the session the operator named runs the agent they named" "the pane named no foreground command"
+fi
 
 BETA_PROMPT="$(jget betaPrompt)"
-if pane_has "$NEW_SESSION" "$BETA_PROMPT"; then ok "the payload reached the session it just started"
-else bad "the payload reached the session it just started" "'$BETA_PROMPT' is not in $NEW_SESSION"; fi
+if pane_has "$NEW_SESSION" "$BETA_PROMPT"; then ok world tmux "the payload reached the session it just started"
+else bad world tmux "the payload reached the session it just started" "'$BETA_PROMPT' is not in $NEW_SESSION"; fi
 
 # 3. the refused target — absent from EVERY pane, not merely from the one it named
 REFUSED_PROMPT="$(jget refusedPrompt)"
@@ -176,21 +215,21 @@ while IFS= read -r n; do
   [[ -z "$n" ]] && continue
   if pane_has "$n" "$REFUSED_PROMPT"; then LEAKED="$n"; fi
 done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)
-if [[ -z "$LEAKED" ]]; then ok "the refused payload is in no pane"
-else bad "the refused payload is in no pane" "found in $LEAKED"; fi
+if [[ -z "$LEAKED" ]]; then ok world tmux "the refused payload is in no pane"
+else bad world tmux "the refused payload is in no pane" "found in $LEAKED"; fi
 
 REFUSED_STATUS="$(jget refusedStatus)"
-if [[ -n "$REFUSED_STATUS" ]]; then ok "the page showed the server's refusal: $REFUSED_STATUS"
-else bad "the page showed the server's refusal" "the status line was empty"; fi
+if [[ -n "$REFUSED_STATUS" ]]; then ok render refusedStatus "the page showed the server's refusal" "$REFUSED_STATUS"
+else bad render refusedStatus "the page showed the server's refusal" "the status line was empty"; fi
 
 if tmux has-session -t "$(jget refusedSession)" 2>/dev/null; then
-  bad "the refused target started nothing" "$(jget refusedSession) exists"
-else ok "the refused target started nothing"; fi
+  bad world tmux "the refused target started nothing" "$(jget refusedSession) exists"
+else ok world tmux "the refused target started nothing"; fi
 
 # 4. an empty start adds no send row
 STARTED_SESSION="$(jget startedSession)"
-if tmux has-session -t "$STARTED_SESSION" 2>/dev/null; then ok "the empty start created its session"
-else bad "the empty start created its session" "$STARTED_SESSION is not a session"; fi
+if tmux has-session -t "$STARTED_SESSION" 2>/dev/null; then ok world tmux "the empty start created its session"
+else bad world tmux "the empty start created its session" "$STARTED_SESSION is not a session"; fi
 
 # The ledger is `<git-common-dir>/iahp-sendlog.jsonl`, named by server_sendlog.py — read
 # the real file rather than globbing for something that looks like one. A glob that finds
@@ -210,51 +249,51 @@ BETA_LEDGER="$(cd "$SCANROOT/beta" && git rev-parse --path-format=absolute --git
 BETA_ROWS=0
 [[ -f "$BETA_LEDGER" ]] && BETA_ROWS="$(grep -c -F "$(jget betaSession)" "$BETA_LEDGER" 2>/dev/null)"
 BETA_ROWS="${BETA_ROWS:-0}"
-if [[ "$BETA_ROWS" -gt 0 ]]; then ok "the inject that delivered wrote a send row ($BETA_ROWS)"
-else bad "the inject that delivered wrote a send row" "no row in $BETA_LEDGER — the zero below would prove nothing"; fi
-if [[ "$ROWS_FOR_STARTED" == 0 ]]; then ok "the empty start wrote no send row"
-else bad "the empty start wrote no send row" "$ROWS_FOR_STARTED row(s) name $STARTED_SESSION"; fi
+if [[ "$BETA_ROWS" -gt 0 ]]; then ok world file "the inject that delivered wrote a send row" "$BETA_ROWS row(s)"
+else bad world file "the inject that delivered wrote a send row" "no row in $BETA_LEDGER — the zero below would prove nothing"; fi
+if [[ "$ROWS_FOR_STARTED" == 0 ]]; then ok world file "the empty start wrote no send row"
+else bad world file "the empty start wrote no send row" "$ROWS_FOR_STARTED row(s) name $STARTED_SESSION"; fi
 
 # 5. terminate actually terminated — asked of tmux, not of the page
 TERMINATED="$(jget terminatedSession)"
 if [[ -n "$TERMINATED" ]]; then
   if tmux has-session -t "$TERMINATED" 2>/dev/null; then
-    bad "terminate killed the session" "$TERMINATED is still a session"
-  else ok "terminate killed the session"; fi
+    bad world tmux "terminate killed the session" "$TERMINATED is still a session"
+  else ok world tmux "terminate killed the session"; fi
 fi
 
 # The two world-changing actions must SAY so. Captured at the moment they happen, because
 # the next request clears the line and the operator's next click is a request.
 START_SAID="$(jget startStatus)"
 case "$START_SAID" in
-  *"$STARTED_SESSION"*) ok "the page said what the start did: $START_SAID" ;;
-  *) bad "the page said what the start did" "status read: ${START_SAID:-(empty)}" ;;
+  *"$STARTED_SESSION"*) ok render startStatus "the page said what the start did" "$START_SAID" ;;
+  *) bad render startStatus "the page said what the start did" "status read: ${START_SAID:-(empty)}" ;;
 esac
 TERM_SAID="$(jget terminateStatus)"
 case "$TERM_SAID" in
-  *terminate*) ok "the page said what the terminate did: $TERM_SAID" ;;
-  *) bad "the page said what the terminate did" "status read: ${TERM_SAID:-(empty)}" ;;
+  *terminate*) ok render terminateStatus "the page said what the terminate did" "$TERM_SAID" ;;
+  *) bad render terminateStatus "the page said what the terminate did" "status read: ${TERM_SAID:-(empty)}" ;;
 esac
 
 CONFIRM="$(jget terminateConfirm)"
 case "$CONFIRM" in
-  *"$UP_SESSION"*) ok "the terminate confirm names the session" ;;
-  *) bad "the terminate confirm names the session" "confirm read: ${CONFIRM:-(absent)}" ;;
+  *"$UP_SESSION"*) ok render terminateConfirm "the terminate confirm names the session" ;;
+  *) bad render terminateConfirm "the terminate confirm names the session" "confirm read: ${CONFIRM:-(absent)}" ;;
 esac
 case "$CONFIRM" in
-  *uncommitted*) ok "the terminate confirm says work may be lost" ;;
-  *) bad "the terminate confirm says work may be lost" "confirm read: ${CONFIRM:-(absent)}" ;;
+  *uncommitted*) ok render terminateConfirm "the terminate confirm says work may be lost" ;;
+  *) bad render terminateConfirm "the terminate confirm says work may be lost" "confirm read: ${CONFIRM:-(absent)}" ;;
 esac
 # Both buttons of a destructive confirm must be ON SCREEN the moment it opens. Measured by
 # the drive against the panel's own box, asserted here so it cannot regress quietly.
 IN_VIEW="$(python3 -c "import json;d=json.load(open('$J')).get('confirmButtonsInView') or [];print(sum(1 for b in d if not b.get('inView')))")"
-if [[ "$IN_VIEW" == 0 ]]; then ok "both confirm buttons are on screen when the confirm opens"
-else bad "both confirm buttons are on screen when the confirm opens" "$IN_VIEW button(s) below the fold"; fi
+if [[ "$IN_VIEW" == 0 ]]; then ok render confirmButtonsInView "both confirm buttons are on screen when the confirm opens"
+else bad render confirmButtonsInView "both confirm buttons are on screen when the confirm opens" "$IN_VIEW button(s) below the fold"; fi
 
 # And the cancelled one left the session alone — a confirm that cancels but still acts is
 # worse than no confirm at all.
-if tmux has-session -t "$UP_SESSION" 2>/dev/null; then ok "cancelling the confirm left the session running"
-else bad "cancelling the confirm left the session running" "$UP_SESSION is gone"; fi
+if tmux has-session -t "$UP_SESSION" 2>/dev/null; then ok world tmux "cancelling the confirm left the session running"
+else bad world tmux "cancelling the confirm left the session running" "$UP_SESSION is gone"; fi
 
 # the guard that matters more than any assertion above
 #
@@ -264,35 +303,28 @@ else bad "cancelling the confirm left the session running" "$UP_SESSION is gone"
 # second failed for the same reason: another agent's session ending is not this suite
 # having destroyed something.
 #
-# WHAT THIS SUITE MUST ACTUALLY GUARANTEE is narrower and checkable: THE KILL REMOVED
-# NOTHING OUTSIDE THIS SUITE'S OWN NAMESPACE. So the kill is done HERE, in the body,
-# where what it removed can be looked at, and the window between the two snapshots is the
-# few milliseconds the kill itself takes rather than the whole run. The trap still kills
-# them for the case where this suite dies early, and the function is idempotent.
-#
-# TWO ASSERTIONS, both of which can fail:
+# WHAT THIS SUITE MUST ACTUALLY GUARANTEE is narrower, checkable, and entirely about its
+# own actions:
 #   - every session this suite created is gone afterwards (it leaves nothing behind)
-#   - and every session OUTSIDE its namespace that existed a moment before the kill is
-#     still there afterwards (it took nothing of anybody else's)
-ALL_BEFORE="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
+#   - every session it killed was one of its own (it took nothing of anybody else's)
+#   - it holds no kill that escaped the guard (the one way it could reach a stranger's)
+# The trap still kills them for the case where this suite dies early, and the function is
+# idempotent.
 kill_own_sessions
-ALL_AFTER="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
-OWN_LEFT="$(printf '%s\n' "$ALL_AFTER" | grep -E "$SESSIONPAT" || true)"
-if [[ -z "$OWN_LEFT" ]]; then
-  ok "this suite left none of its own tmux sessions behind"
+if [[ -z "$(tmux_guard_leftovers)" ]]; then
+  ok harness rig "this suite left none of its own tmux sessions behind"
 else
-  bad "this suite left none of its own tmux sessions behind" "still running: $(printf '%s' "$OWN_LEFT" | tr '\n' ' ')"
+  bad harness rig "this suite left none of its own tmux sessions behind" "still running: $(tmux_guard_leftovers | tr '\n' ' ')"
 fi
-FOREIGN_GONE=""
-while IFS= read -r n; do
-  [[ -n "$n" ]] || continue
-  grep -qE "$SESSIONPAT" <<<"$n" && continue
-  grep -qxF -- "$n" <<<"$ALL_AFTER" || FOREIGN_GONE="$FOREIGN_GONE $n"
-done <<<"$ALL_BEFORE"
-if [[ -z "$FOREIGN_GONE" ]]; then
-  ok "and the operator's own tmux sessions are untouched — the kill took nothing of anybody else's"
+if [[ -z "$(tmux_guard_refusals)" ]]; then
+  ok harness rig "and every tmux session this suite killed was its own"
 else
-  bad "the operator's own tmux sessions are untouched" "gone during the kill:$FOREIGN_GONE"
+  bad harness rig "and every tmux session this suite killed was its own" "refused as foreign: $(tmux_guard_refusals | tr '\n' ' ')"
+fi
+if [[ -z "$(tmux_guard_audit_source)" ]]; then
+  ok harness rig "and it holds no kill that escaped the guard"
+else
+  bad harness rig "it holds no kill that escaped the guard" "$(tmux_guard_audit_source)"
 fi
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"

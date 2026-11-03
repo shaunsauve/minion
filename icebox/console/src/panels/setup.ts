@@ -89,6 +89,15 @@ export const NO_ROOTS_SENTENCE =
  *  here may treat them as one list. */
 type ListKind = 'scanRoots' | 'managed'
 
+/** The save is the next press, and the rebuild has to put it on screen.
+ *
+ *  Staging appends managed rows. Those rows push the save below the fold of `.ic-domain-body`,
+ *  which is the pane that scrolls — the document does not. `restoreFocus` keeps `preventScroll`
+ *  on every other rebuild, because a keystroke or a poll must not jump the pane. This flag is
+ *  the one rebuild that exists to name the next press, and a focus that does not scroll leaves
+ *  that press off the screen the operator is looking at. */
+let bringSaveIntoView = false
+
 /** FOCUS CARRIES ACROSS THE REBUILD, and it has to be remembered rather than read.
  *
  *  `DomainPanel.render` empties the whole domain body on every `state.changed()` — a
@@ -221,6 +230,10 @@ function keyable(e: HTMLElement, key: string): HTMLElement {
  *  it — a rebuild that has not cost the operator their place must not take it from wherever
  *  they have since moved to. */
 function restoreFocus(root: HTMLElement): void {
+  if (bringSaveIntoView) {
+    bringSaveIntoView = false
+    root.querySelector<HTMLElement>('[data-setup-focus="save"]')?.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }
   if (focusedKey === null) return
   const active = document.activeElement
   if (active !== null && active !== document.body) return
@@ -493,6 +506,7 @@ function stageTicked(state: ConsoleState, draft: NonNullable<ConsoleState['setup
   // registers anything. Leaving focus on a control that has just gone `unavailable` is how a
   // keyboard operator ends up tabbing through the region to find out what happened.
   focusedKey = 'save'
+  bringSaveIntoView = true
   state.status = {
     text: `${count(add.length, 'project')} staged as managed — press save and rescan to send it`,
     kind: 'plain',
@@ -762,6 +776,7 @@ function clearAllControl(state: ConsoleState, draft: NonNullable<ConsoleState['s
     draft.dirty = true
     clearOpen = false
     focusedKey = 'save'
+    bringSaveIntoView = true
     // The status line says the write has NOT happened, because that is the half of this the
     // press did not do and the only half the operator has not been shown yet.
     state.status = { text: 'both lists cleared here — press save and rescan to send it', kind: 'plain' }

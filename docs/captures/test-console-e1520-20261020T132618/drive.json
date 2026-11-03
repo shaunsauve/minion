@@ -1,0 +1,19 @@
+{
+ "rowCount": 2,
+ "labels": [
+  "work",
+  "personal"
+ ],
+ "platforms": [
+  "facebook",
+  "facebook"
+ ],
+ "states": [
+  "ready",
+  "ready"
+ ],
+ "pageText": "iahp\nno project\n●\nlive\npid 75555\nuptime 1s\nrescan\nHome\nSetup\nBoard\nSessions\nServers\nWorktrees\nApocrypha\nSchedule\n>\nConnectors\nLaya\nUsage\nConnectors\n2\nwork\nfacebook\nready\n>\npersonal\nfacebook\nready\nestablish a login\nplatform, e.g. facebook\nlabel, e.g. work\nsecret\nestablish\nDetail\nfacebook / personal\nplatform\nfacebook\nlabel\npersonal\nstate\nready\nlast accepted\n2026-10-20T17:26:21Z\nlast asked by\nnothing yet\nreplace this login\nnew secret\nreplace\nestablished facebook/personal",
+ "detailBeforeReplace": "Detail\nfacebook / work\nplatform\nfacebook\nlabel\nwork\nstate\nready\nlast accepted\n2026-10-20T17:26:21Z\nlast asked by\nnothing yet\nreplace this login\nnew secret\nreplace",
+ "detailAfterReplace": "Detail\nfacebook / work\nplatform\nfacebook\nlabel\nwork\nstate\nready\nlast accepted\n2026-10-20T17:26:22Z\nlast asked by\nnothing yet\nreplace this login\nnew secret\nreplace",
+ "pageTextAfterReplace": "iahp\nno project\n●\nlive\npid 75555\nuptime 1s\nrescan\nHome\nSetup\nBoard\nSessions\nServers\nWorktrees\nApocrypha\nSchedule\n>\nConnectors\nLaya\nUsage\nConnectors\n2\n>\nwork\nfacebook\nready\npersonal\nfacebook\nready\nestablish a login\nplatform, e.g. facebook\nlabel, e.g. work\nsecret\nestablish\nDetail\nfacebook / work\nplatform\nfacebook\nlabel\nwork\nstate\nready\nlast accepted\n2026-10-20T17:26:22Z\nlast asked by\nnothing yet\nreplace this login\nnew secret\nreplace\nreplaced the login for facebook/work"
+}

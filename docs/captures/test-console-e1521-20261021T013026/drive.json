@@ -1,0 +1,12 @@
+{
+ "groupNames": [
+  "no-files",
+  "no-key",
+  "with-files"
+ ],
+ "headingAlpha": "First Heading Here",
+ "headingBeta": "Second Note's Own Heading",
+ "noKeyText": "no-key\n\nthis project has no apocrypha key",
+ "noFilesText": "no-files\n\nno private material",
+ "openedAlphaContent": "# First Heading Here\n\nbody text"
+}

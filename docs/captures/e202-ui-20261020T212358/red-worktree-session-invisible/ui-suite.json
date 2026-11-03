@@ -1,0 +1,77 @@
+{
+ "base": "http://127.0.0.1:38833",
+ "at": "2026-10-21T01:25:08.956Z",
+ "mutation": "worktree-session-invisible",
+ "mutationApplied": true,
+ "assertions": [
+  {
+   "id": "A1",
+   "ok": true,
+   "why": "11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor",
+   "ms": 5370
+  },
+  {
+   "id": "A2",
+   "ok": false,
+   "why": "a session count contradicts the fixture: repo-3 rendered 0, the fixture holds 1",
+   "ms": 1423
+  },
+  {
+   "id": "A3",
+   "ok": true,
+   "why": "the refusal is on the card and painted: \"REFUSED priority is a field on epics only — for a task, u/d …\" state word \"refused\", ink 0.0954/0.0386",
+   "ms": 1392
+  },
+  {
+   "id": "A4",
+   "ok": true,
+   "why": "the whole reason is on screen: 176 chars, ends \"firmation step is undecided.\", tail ink 0.2606",
+   "ms": 2731
+  },
+  {
+   "id": "A5",
+   "ok": true,
+   "why": "empty pane names its state (\"no row is selected\"), then the selection fills it: 5 field(s), ink 0.09946",
+   "ms": 599
+  },
+  {
+   "id": "A6",
+   "ok": false,
+   "why": "/sessions reports NO session while the fixture holds 1 live session(s) — the\n       inventory filter drops a linked-worktree session before any caller can attribute it",
+   "ms": 1397
+  },
+  {
+   "id": "A7",
+   "ok": true,
+   "why": "moderation reads 0.530 — the recorded precision survives JSON",
+   "ms": 292
+  },
+  {
+   "id": "A8",
+   "ok": true,
+   "why": "all 1 row(s) name their lane in text",
+   "ms": 264
+  },
+  {
+   "id": "A9",
+   "ok": true,
+   "why": "one line answers it: \"1 keep · 1 reapable — some may not\" (body ink 0.08466)",
+   "ms": 327
+  },
+  {
+   "id": "A10",
+   "ok": false,
+   "why": "the agent route was never requested - the panel does not fetch at all",
+   "ms": 11852
+  },
+  {
+   "id": "A11",
+   "ok": false,
+   "why": "the pane neither reports a value nor names an absence",
+   "ms": 4
+  }
+ ],
+ "passed": 7,
+ "failed": 4,
+ "pageErrors": []
+}

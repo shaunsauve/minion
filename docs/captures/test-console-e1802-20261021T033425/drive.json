@@ -1,0 +1,82 @@
+{
+ "fallback": {
+  "board": "BoardsetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.open Setup",
+  "sessions": "SessionssetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.Sessions lists only sessions whose working directory is inside a managed project, and no project is managed yet — so no session can appear here, however many are running.open Setup",
+  "worktrees": "WorktreessetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.open Setup",
+  "apocrypha": "ApocryphasetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.open Setup",
+  "schedule": "SchedulesetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.open Setup"
+ },
+ "card": {
+  "board": "setup This server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.",
+  "sessions": "setup This server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is. Sessions lists only sessions whose working directory is inside a managed project, and no project is managed yet — so no session can appear here, however many are running.",
+  "worktrees": "setup This server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.",
+  "apocrypha": "setup This server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.",
+  "schedule": "setup This server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is."
+ },
+ "headMeta": {
+  "board": "setup",
+  "sessions": "setup",
+  "worktrees": "setup",
+  "apocrypha": "setup",
+  "schedule": "setup"
+ },
+ "navEntries": [
+  ">\nHome",
+  "Setup",
+  "Board",
+  "Sessions",
+  "Servers",
+  "Worktrees",
+  "Apocrypha",
+  "Schedule",
+  "Connectors",
+  "Laya",
+  "Usage"
+ ],
+ "setupText": "SetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.rootsDirectories to scanManaged, even if a scan would miss them.clear allpickerDirectory to look in — the picker only reads it. Registering a whole directory is a different act, and that is the scan roots list above.find projects in itPoint the picker at a directory to see the repositories one level inside it. Nothing here is registered until the ticked ones are added to the managed list and save and rescan sends it.add the ticked to managedAdding puts the ticked projects into the managed list. It registers nothing on its own — save and rescan sends it — and it never adds a project that was not ticked.savedigestsha256:9b5b8bdb2c8f0db95b4f1eb140bcab5e2da1fdf5380ebfde6b5a722986a71d3fstatecleansave and rescanload what is on disk",
+ "setupFields": [
+  {
+   "name": "scanRoots",
+   "placeholder": "one directory per line"
+  },
+  {
+   "name": "managed",
+   "placeholder": "one directory per line"
+  },
+  {
+   "name": "scanDir",
+   "placeholder": "a directory holding repositories"
+  }
+ ],
+ "setupLabels": [
+  "roots",
+  "Directories to scan",
+  "Managed, even if a scan would miss them.",
+  "picker",
+  "Directory to look in — the picker only reads it. Registering a whole directory is a different act, and that is the scan roots list above.",
+  "save",
+  "digest",
+  "state"
+ ],
+ "sessionsText": "SessionssetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.Sessions lists only sessions whose working directory is inside a managed project, and no project is managed yet — so no session can appear here, however many are running.open Setup",
+ "genericFallback": "BoardsetupsetupThis server has no directories to scan and no managed projects. That is a configuration in its own right — the save accepts both lists empty — so add a directory below when you want one registered, or leave it as it is.open Setup",
+ "sessionsDiffersFromGeneric": true,
+ "beforeSave": {
+  "stateWord": "save\ndigest\nsha256:9b5b8bdb2c8f0db95b4f1eb140bcab5e2da1fdf5380ebfde6b5a722986a71d3f\nstate\ndirty\nsave and rescan\nload what is on disk"
+ },
+ "afterSave": {
+  "status": "",
+  "stateWord": "save digest sha256:5967715b82c3642f74ad7776664db8252191a5d1ed7a269fd4c529784035837a state clean save and rescan load what is on disk",
+  "rootsText": "/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T//test-console-e1802.2AqzCP/projects"
+ },
+ "outOfBand": {
+  "status": 200,
+  "digestBefore": "sha256:5967715b82c3642f74ad7776664db8252191a5d1ed7a269fd4c529784035837a"
+ },
+ "afterStale": {
+  "status": "config changed: had 'sha256:5967715b82c3642f74ad7776664db8252191a5d1ed7a269fd4c529784035837a', now 'sha256:50a912e3720c9bba076b9a8a6d79523a1fcc3cc353c57d01c8ce9999ed42ed80'",
+  "inlineRefusal": "config changed: had 'sha256:5967715b82c3642f74ad7776664db8252191a5d1ed7a269fd4c529784035837a', now 'sha256:50a912e3720c9bba076b9a8a6d79523a1fcc3cc353c57d01c8ce9999ed42ed80'",
+  "stateWord": "save digest sha256:50a912e3720c9bba076b9a8a6d79523a1fcc3cc353c57d01c8ce9999ed42ed80 state conflict config changed: had 'sha256:5967715b82c3642f74ad7776664db8252191a5d1ed7a269fd4c529784035837a', now 'sha256:50a912e3720c9bba076b9a8a6d79523a1fcc3cc353c57d01c8ce9999ed42ed80' save and rescan load what is on disk",
+  "rootsText": "/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T//test-console-e1802.2AqzCP/projects\n"
+ }
+}

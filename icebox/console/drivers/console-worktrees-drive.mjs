@@ -30,6 +30,31 @@ const { browser, ctx, page, noise } = await openPage()
 
 const record = {}
 
+// THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
+//   world — the reading was taken from OUTSIDE the console: the server's own answer, a file
+//           on disk, the machine, a real process.
+//   page  — the reading is the console's own word or its pixels.
+//   self  — the driver INVENTED it: a prompt it sent, a name it chose. It is an input to a
+//           check, not evidence, and it is neither the world's nor the page's.
+//
+// This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
+// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// readings rather than judging the suite on them. A suite whose wrapper settles its claim
+// against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
+// a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
+const READING_KINDS = {
+  // THE THREE STATES, EACH A READING OF ITS OWN. A driver that declares only the
+  // top-level keys it happens to think of leaves the rest of its readings undeclared, and
+  // an undeclared reading is one nobody can settle a claim on. The wrapper names these
+  // three by the tag it wrote them under, so the check can resolve them.
+  '90-worktrees-reapable': 'page',
+  '92-worktrees-quarantine': 'page',
+  '94-worktrees-nothing': 'page',
+  detail: 'page',
+  navEntries: 'page',
+  quarantineDetail: 'page',
+}
+
 // WAIT FOR THE LIST TO SETTLE, NOT FOR A DURATION. Opening this domain forks a reap preview per
 // repo, which is a subprocess — a fixed sleep reads whatever happened to arrive and reported an
 // empty list on a populated project about every other run elsewhere in this suite.

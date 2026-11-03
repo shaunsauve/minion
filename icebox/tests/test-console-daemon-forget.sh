@@ -28,7 +28,9 @@
 # must be RED, and on the assertion named beside it. **A mutation that cannot be APPLIED
 # exits 2 and fails this suite**: a red-proof that quietly proves nothing is worse than none.
 #
-# WHAT THE THREE MUTATIONS ARE, and what staying green would MEAN:
+# WHAT THE THREE MUTATIONS ARE, and what staying green would MEAN. The targets live in
+# _shared/mutation-anchor.py, anchored on the function and the shape of the behaviour
+# rather than on a block of prose:
 #   forget-keeps-record — `forget()` returns without deleting the key. The row disappears (it
 #     was already a gone-recipe row) and the page says forgotten, while `start()` still counts
 #     the port as taken and the next daemon is allocated somewhere else. Green afterwards
@@ -333,71 +335,21 @@ PY
 }
 
 # --- the mutations --------------------------------------------------------------
-# Each is ONE exact string, replaced in the COPY, and each must match EXACTLY ONCE. A mutation
-# that matched twice would rewrite the wrong one; one that matched zero times would leave the
-# server correct and the red-proof would prove nothing. Both are refusals.
+# THE MECHANISM IS _shared/mutation-anchor.py, and it is anchored on BEHAVIOUR rather than
+# on a block of prose. The old mechanism replaced a literal run of source text — three
+# things at once, the exact indentation, the exact wording and the exact position of that
+# wording — and a commit rewrote server_daemons.py and moved it, so two of the three
+# mutations stopped applying and the suite (correctly) refused to report a mutation it had
+# not applied. The new mechanism finds its target in the SYNTAX TREE: the function's name
+# and the shape of the behaviour inside it. Reindentation, rewording, a new helper and a
+# new state-write mechanism all leave the shape alone.
+#
+# Each mutation must still match EXACTLY ONCE. A mutation that matched twice would rewrite
+# the wrong one; one that matched zero times would leave the server correct and the
+# red-proof would prove nothing. Both are refusals, and a refusal exits 2 — the guard could
+# not run, which is never green.
 apply_mutation() {  # apply_mutation <shared-copy> <name> -> 0 applied, 2 could not apply
-  "$PY" - "$1" "$2" <<'PY'
-import sys
-shared, name = sys.argv[1:3]
-
-MUTATIONS = {
-    # The release that does not release. The row disappears and the server answers
-    # `forgotten: true`, while `start()` still counts the port as taken and allocates the next
-    # daemon somewhere else: the page is right and the world is not, which is the exact shape
-    # E23.1's standard exists to catch.
-    'forget-keeps-record': (
-        'server_daemons.py',
-        '    del data["daemons"][key]\n    _write_state(runtime_dir, data)\n',
-        '    # MUTANT: the record survives. `start()` still counts this port as taken, so the\n'
-        '    # next daemon is allocated somewhere else and the port was never released.\n'
-        '    _write_state(runtime_dir, data)\n',
-    ),
-    # The refusal on a live process, removed. The record is the only handle this server has on
-    # a pid it started, and deleting it orphans a process nothing here can ever stop again.
-    'forget-ignores-running': (
-        'server_daemons.py',
-        '    if _pid_alive(record.get("pid")):\n'
-        '        raise DaemonError(\n'
-        '            f"{key} is still running on pid {record[\'pid\']} — stop it before forgetting it, "\n',
-        '    if False and _pid_alive(record.get("pid")):  # MUTANT: the liveness refusal is gone\n'
-        '        raise DaemonError(\n'
-        '            f"{key} is still running on pid {record[\'pid\']} — stop it before forgetting it, "\n',
-    ),
-    # The row a gone recipe still owns, not listed. The operator deletes the recipe — the step
-    # the refusal above names — and the row vanishes with the port it is holding, which is how
-    # the whole flow becomes unreachable while the leak it exists to close keeps leaking.
-    'gone-rows-hidden': (
-        'server_daemons.py',
-        '    for key in sorted(data["daemons"]):\n'
-        '        if key in listed or not isinstance(data["daemons"][key], dict):\n'
-        '            continue\n'
-        '        rows.append(_orphan_row(key, data["daemons"][key], projects))\n',
-        '    # MUTANT: a record whose recipe is gone is not listed, so the row the operator\n'
-        '    # needs in order to press forget disappears while its port stays reserved.\n',
-    ),
-}
-
-if name not in MUTATIONS:
-    sys.stderr.write('unknown mutation %r\n' % (name,))
-    sys.exit(2)
-rel, before, after = MUTATIONS[name]
-path = '%s/%s' % (shared, rel)
-try:
-    text = open(path).read()
-except OSError as exc:
-    sys.stderr.write('cannot read %s: %s\n' % (path, exc))
-    sys.exit(2)
-found = text.count(before)
-if found != 1:
-    # REFUSED twice over: zero means the mutation no longer exists and the red-proof would prove
-    # nothing; more than one means this line cannot be addressed uniquely.
-    sys.stderr.write('%s: the mutation text appears %d time(s), exactly 1 required\n' % (rel, found))
-    sys.exit(2)
-open(path, 'w').write(text.replace(before, after))
-print('%s: applied to the copy at %s' % (name, path))
-sys.exit(0)
-PY
+  "$PY" "$HERE/mutation-anchor.py" "$1/server_daemons.py" "$2"
 }
 
 # --- one pass --------------------------------------------------------------------

@@ -93,6 +93,28 @@ record it as unobservable rather than as a failure.
 
 ---
 
+## The one that is EXECUTED
+
+**`_shared/test-operator-journey.sh` is this catalog's executable form.** Nineteen steps,
+through the console, by clicking, against a real server with a real project and a real
+daemon process behind it — and **every step settled out of page**: the server's own answer,
+the server's own state on disk, and the machine.
+
+It drives **J2 → J6 → J8 → J4** in that order, and the order is the point. Every other
+console suite covers a slice with its own fixture, and a suite that proves six slices
+separately has not proved that the sixth slice's project is the same project the first
+slice made. The failure mode that hides behind is a console that shows a fresh fixture
+every time, which is exactly what a per-domain suite looks like.
+
+Its assertions are named with the journey they belong to (`J2/`, `J4/`, `J6/`, `J8/`), so a
+step that goes red names the journey it broke.
+
+**And it can fail.** The red-proof takes the request block out of the Servers screen, and
+the journey must go red on exactly that step — and only that step, because the agent's
+request still HAPPENS whether or not the page shows it. That is the whole reason every
+step is settled out of page: a journey that could not tell the difference between the
+thing happening and the page showing it would not be a journey at all.
+
 ## The nav, and the journey that owns each entry
 
 Every one of the eleven nav entries in `docs/DESIGN.md § Shell` maps to at least one journey. The

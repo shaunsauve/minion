@@ -1,0 +1,66 @@
+{
+ "projectsBefore": [
+  "early\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1527.X8Dasq/projects/early\nhere"
+ ],
+ "rescanStatus": "",
+ "projectsAfter": [
+  "early\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1527.X8Dasq/projects/early\nhere",
+  "latecomer\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1527.X8Dasq/projects/latecomer\nhere"
+ ],
+ "boardHead": "Board\nbacklog 2doing 1done 1\nlist 1 of 3\nnext list\ntodos\nepics\ncombined",
+ "cardRows": [
+  "backlog\n2\nT-BOARD-SECOND\nthe card the operator moves up, so its rank changes in the file.",
+  "backlog\n3\nT-BOARD-SECOND-BUT-LONGER-IDENTIFIER\nshares a prefix with the one above, so an elided id would collapse the pair."
+ ],
+ "lanesVisible": 1,
+ "listSequence": [
+  {
+   "head": "list 1 of 3\nnext list",
+   "cards": [
+    "backlog\n2\nT-BOARD-SECOND\nthe card the operator moves up, so its rank changes in the file.",
+    "backlog\n3\nT-BOARD-SECOND-BUT-LONGER-IDENTIFIER\nshares a prefix with the one above, so an elided id would collapse the pair."
+   ]
+  },
+  {
+   "head": "list 2 of 3\nnext list",
+   "cards": [
+    "doing\n@latecomer\n1\nT-BOARD-FIRST\nthe card that starts at the top of the backlog."
+   ]
+  },
+  {
+   "head": "list 3 of 3\nnext list",
+   "cards": [
+    "done\nT-BOARD-DONE\na finished card, so the done list is not empty."
+   ]
+  }
+ ],
+ "badgeBefore": "2",
+ "detailBefore": "Detail\nT-BOARD-SECOND\n\n**T-BOARD-SECOND — the card the operator moves up, so its rank changes in the file.**\n\nfile\ndocs/TODO.md:5\nwritten id\nT-BOARD-SECOND\nrank\n2\nholder\nnobody\nlane\nbacklog\nkind\ntask\norder\nmove up\nmove down\nan epic part's priority\nset priority\nthe card's line\nsave line\nmark complete\ndelete",
+ "moveStatus": "moved T-BOARD-SECOND up",
+ "cardRowsAfter": [
+  "backlog\n>\n1\nT-BOARD-SECOND\nthe card the operator moves up, so its rank changes in the file.",
+  "backlog\n3\nT-BOARD-SECOND-BUT-LONGER-IDENTIFIER\nshares a prefix with the one above, so an elided id would collapse the pair."
+ ],
+ "badgeAfter": "1",
+ "doingRows": [
+  "doing\n@latecomer\n2\nT-BOARD-FIRST\nthe card that starts at the top of the backlog."
+ ],
+ "heldDetail": "Detail\nT-BOARD-FIRST\n\n**T-BOARD-FIRST — the card that starts at the top of the backlog.**\n\nfile\ndocs/TODO.md:5\nwritten id\nT-BOARD-FIRST\nrank\n2\nholder\nlatecomer since 1792517380\nlane\ndoing\nkind\ntask\norder\nmove up\nmove down\nan epic part's priority\nset priority\nthe card's line\nsave line\nmark complete\ndelete",
+ "taskPriorityStatus": "REFUSED priority is a field on epics only — for a task, u/d IS its priority",
+ "taskPriorityOnCard": "REFUSED priority is a field on epics only — for a task, u/d IS its priority",
+ "taskPriorityStateWord": "refused",
+ "deleteConfirm": "Delete T-BOARD-SECOND?\n\nThe card and the lines it owns are removed from the file.\n\nconfirm delete\ncancel",
+ "deleteCancelStatus": "cancelled",
+ "idWidths": [
+  {
+   "claimed": "T-BOARD-SECOND",
+   "rendered": "T-BOARD-SECOND",
+   "overflowing": false
+  },
+  {
+   "claimed": "T-BOARD-SECOND-BUT-LONGER-IDENTIFIER",
+   "rendered": "T-BOARD-SECOND-BUT-LONGER-IDENTIFIER",
+   "overflowing": false
+  }
+ ]
+}

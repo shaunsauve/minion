@@ -1,0 +1,38 @@
+{
+  "base": "http://127.0.0.1:44209",
+  "out": "/Users/user/src/iahp/docs/captures/test-console-fixture-20261020T171232/populated",
+  "rung": "console-l0",
+  "domains": [
+    "home",
+    "setup",
+    "board",
+    "sessions",
+    "servers",
+    "worktrees",
+    "apocrypha",
+    "schedule",
+    "connectors",
+    "laya",
+    "usage"
+  ],
+  "frames": [
+    "frame-00-shell.png",
+    "frame-01-home.png",
+    "frame-02-setup.png",
+    "frame-03-board.png",
+    "frame-04-sessions.png",
+    "frame-05-servers.png",
+    "frame-06-worktrees.png",
+    "frame-07-apocrypha.png",
+    "frame-08-schedule.png",
+    "frame-09-connectors.png",
+    "frame-10-laya.png",
+    "frame-11-usage.png"
+  ],
+  "missing": [],
+  "pageErrors": [],
+  "notes": [
+    "discovered 11 domains from the nav: home, setup, board, sessions, servers, worktrees, apocrypha, schedule, connectors, laya, usage"
+  ],
+  "verdict": "MATCHED"
+}
