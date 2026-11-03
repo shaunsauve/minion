@@ -1,0 +1,58 @@
+{
+ "navEntries": [
+  ">\nHome",
+  "Setup",
+  "Board",
+  "Sessions",
+  "Servers",
+  "Worktrees",
+  "Apocrypha",
+  "Schedule",
+  "Connectors",
+  "Laya",
+  "Usage"
+ ],
+ "90-worktrees-reapable": {
+  "rowCount": 1,
+  "rows": [
+   "spent\nspent/landed-work\nreapable\nlanded on main"
+  ],
+  "emptyText": [],
+  "bodyText": "spent\nspent/landed-work\nreapable\nlanded on main no row is selected",
+  "applyPresent": true,
+  "applyText": "refresh\napply\nunavailable\nThe server can apply; this page does not send it yet — the confirmation step is undecided.",
+  "applyCapability": "unavailable"
+ },
+ "detail": {
+  "text": "Detail\nspent/landed-work\npreview token\n9ed39b07dfd0ca63e8d89da13fbcbd96\nthe reaper's own output\nverdict\nreapable\ncode\nspent\nreason\nlanded on main\nrepo\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1801.4a6cLS/projects/reapable-project\n\nApply is on the domain, below the list.",
+  "rawDisclosure": [
+   "the reaper's own output"
+  ],
+  "rawFontClaim": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  "rawInDetail": 1,
+  "rawTextVisible": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1801.4a6cLS/projects/reapable-project\treapable\tspent/landed-work\tspent\tlanded on main"
+ },
+ "92-worktrees-quarantine": {
+  "rowCount": 1,
+  "rows": [
+   "quarantine\nwip/quarantine/needs-a-human\nkeep\nquarantined dirty state — adjudicate: 1 commits not on main"
+  ],
+  "emptyText": [],
+  "bodyText": "quarantine\nwip/quarantine/needs-a-human\nkeep\nquarantined dirty state — adjudicate: 1 commits not on main no row is selected",
+  "applyPresent": true,
+  "applyText": "refresh\napply\nunavailable\nNothing on this screen is reapable, so there is nothing here to apply. The server can apply where there is; this page does not send it yet — the confirmation step is undecided.",
+  "applyCapability": "unavailable"
+ },
+ "quarantineDetail": "Detail\nwip/quarantine/needs-a-human\npreview token\n54e519f1f3794fe1328bedff65b9a345\nthe reaper's own output\nverdict\nkeep\ncode\nquarantine\nreason\nquarantined dirty state — adjudicate: 1 commits not on main\nrepo\n/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/test-console-e1801.4a6cLS/projects/quarantine-project\nquarantine\n\nA quarantined branch is adjudicated, never deleted from here.",
+ "94-worktrees-nothing": {
+  "rowCount": 0,
+  "rows": [],
+  "emptyText": [
+   "the preview found nothing to reap in this project"
+  ],
+  "bodyText": "the preview found nothing to reap in this project no row is selected",
+  "applyPresent": true,
+  "applyText": "refresh\napply\nunavailable\nNothing on this screen is reapable, so there is nothing here to apply. The server can apply where there is; this page does not send it yet — the confirmation step is undecided.",
+  "applyCapability": "unavailable"
+ }
+}

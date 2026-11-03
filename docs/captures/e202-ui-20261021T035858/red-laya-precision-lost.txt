@@ -1,0 +1,12 @@
+  ok    A1 — 11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor  [5102ms]
+  ok    A2 — sessions on every card equal the fixture: repo-1=0 repo-2=0 repo-3=1 (server checkouts: repo-1=1 repo-2=1 repo-3=2)  [713ms]
+  ok    A3 — the refusal is on the card and painted: "REFUSED priority is a field on epics only — for a task, u/d …" state word "refused", ink 0.0954/0.0386  [1124ms]
+  ok    A4 — the whole reason is on screen: 176 chars, ends "firmation step is undecided.", tail ink 0.2606  [2716ms]
+  ok    A5 — empty pane names its state ("no row is selected"), then the selection fills it: 5 field(s), ink 0.10004  [598ms]
+  ok    A6 — all 1 session(s) reported and 1 row(s) painted  [1354ms]
+  FAIL  A7 — moderation reads 0.53, and DESIGN.md's Laya section argues the third decimal specifically  [266ms]
+  ok    A8 — all 1 row(s) name their lane in text  [283ms]
+  ok    A9 — one line answers it: "1 keep · 1 reapable — some may not" (body ink 0.08466)  [305ms]
+  ok    A10 — 1 request(s) for one selection - the fetch is keyed to the session  [3997ms]
+  ok    A11 — the pane answers: no agent state: no_transcript_for_cwd  [2ms]
+console-ui-suite [mutated: laya-precision-lost]: 10 passed, 1 failed

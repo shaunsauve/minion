@@ -1,0 +1,90 @@
+[
+ {
+  "domain": "home",
+  "chars": 435,
+  "nodes": 143,
+  "ink": 0.10332,
+  "pixels": 173724,
+  "total": 1681440
+ },
+ {
+  "domain": "setup",
+  "chars": 1074,
+  "nodes": 139,
+  "ink": 0.07157,
+  "pixels": 272646,
+  "total": 3809280
+ },
+ {
+  "domain": "board",
+  "chars": 60,
+  "nodes": 130,
+  "ink": 0.09322,
+  "pixels": 10383,
+  "total": 111384
+ },
+ {
+  "domain": "sessions",
+  "chars": 132,
+  "nodes": 117,
+  "ink": 0.07285,
+  "pixels": 18377,
+  "total": 252252
+ },
+ {
+  "domain": "servers",
+  "chars": 253,
+  "nodes": 115,
+  "ink": 0.07978,
+  "pixels": 33978,
+  "total": 425880
+ },
+ {
+  "domain": "worktrees",
+  "chars": 91,
+  "nodes": 113,
+  "ink": 0.08844,
+  "pixels": 16805,
+  "total": 190008
+ },
+ {
+  "domain": "apocrypha",
+  "chars": 80,
+  "nodes": 120,
+  "ink": 0.01489,
+  "pixels": 8290,
+  "total": 556920
+ },
+ {
+  "domain": "schedule",
+  "chars": 146,
+  "nodes": 133,
+  "ink": 0.08368,
+  "pixels": 76483,
+  "total": 914004
+ },
+ {
+  "domain": "connectors",
+  "chars": 103,
+  "nodes": 124,
+  "ink": 0.07983,
+  "pixels": 48381,
+  "total": 606060
+ },
+ {
+  "domain": "laya",
+  "chars": 605,
+  "nodes": 156,
+  "ink": 0.06676,
+  "pixels": 202993,
+  "total": 3040480
+ },
+ {
+  "domain": "usage",
+  "chars": 1540,
+  "nodes": 238,
+  "ink": 0.04476,
+  "pixels": 170520,
+  "total": 3809280
+ }
+]

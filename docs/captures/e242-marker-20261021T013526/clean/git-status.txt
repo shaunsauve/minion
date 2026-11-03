@@ -1,0 +1,8 @@
+alpha  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.M6AfAX/clean/src/alpha)
+  CLEAN — no output at all
+bravo  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.M6AfAX/clean/src/bravo)
+  CLEAN — no output at all
+charlie-wt  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.M6AfAX/clean/worktree/charlie-wt)
+  CLEAN — no output at all
+charlie (primary, not registered)  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.M6AfAX/clean/primary/charlie)
+  CLEAN — no output at all

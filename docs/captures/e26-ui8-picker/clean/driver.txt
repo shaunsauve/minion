@@ -1,0 +1,36 @@
+project-picker: shipped picker and shipped save path — 4 projects in the directory, 2 to be ticked
+  ok    candidates/server-answers-four  the server answers four candidates for the directory  — 4 in 270ms
+  ok    candidates/page-drew-the-server-list  the picker drew exactly the candidates the server named, in its order  — alpha, bravo, charlie, delta
+  ok    candidates/page-sent-the-typed-path  the page sent the directory the operator typed, not one it chose
+  ok    candidates/one-box-per-candidate  each candidate has a box whose accessible name carries its path, and an unticked one is unticked
+  ok    candidates/not-a-directory-refused  the server refuses a path that is not a directory  — 400 bad_request
+  ok    candidates/refusal-is-the-servers-sentence  the refusal on screen is the server's own sentence, at the picker  — not an existing directory: /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/consol
+  ok    candidates/refusal-keeps-the-typed-text  the refused scan kept the operator's text in the field
+  ok    acts/picker-directory-is-not-a-scan-root  scanning a directory through the picker did not put it in the scan roots
+  ok    flow/add-control-counts-the-ticks  the add control names how many are ticked  — add the ticked 2 projects to managed
+  ok    flow/staged-as-managed-paths  the ticked two were staged as managed paths, resolved by the server  — alpha, charlie
+  ok    flow/staged-not-sent  the press STAGED — nothing was written to the server
+  ok    flow/second-press-adds-nothing  a second press adds nothing — the staged selection is not doubled
+  ok    flow/second-press-wrote-nothing  a second press wrote nothing at the server
+  ok    flow/save-carries-the-selection  the save carried the selection in managed and NOTHING in scan roots
+  ok    flow/save-is-digest-gated  the save is gated on the digest the page read  — sha256:17cd546b1f34f0881a49a87be06cf7f52de36e4b9064e56bfa41178c8f497a1d
+  ok    board/only-the-ticked-two  the board lists exactly the two that were ticked  — alpha, charlie
+  ok    board/unticked-bravo-absent  the unticked project "bravo" is not registered anywhere
+  ok    board/unticked-delta-absent  the unticked project "delta" is not registered anywhere
+  ok    board/origin-is-declared  both are registered by DECLARATION, not by a scan of the directory  — {"alpha":"declared","charlie":"declared"}
+  ok    board/route-reports-managed-afterwards  the picker's own list now reports the two as already managed and the other two as not  — {"alpha":true,"bravo":false,"charlie":true,"delta":false}
+  ok    board/screen-shows-the-two  the board screen shows those two project rows and no others  — alpha, charlie
+  ok    submodule/nested-repo-found  a submodule one level deeper is found, which a `*/.git` glob would miss  — echo, nested
+  ok    picker/stale-directory-withdraws-list  editing the directory withdraws the list rather than leaving it under a field that no longer names it
+  ok    write/refused-save-sent-exactly-one-write  the refused save sent exactly one write, and the server refused it
+  ok    write/bad-scan-root-refused  the server still refuses a scanRoots entry that is not a directory  — 400 bad_request
+  ok    write/refusal-at-the-save-control  the write refusal is the server's own sentence, shown at the save  — scanRoots entry is not an existing directory: /private/var/folders/5p/4nlq0rmj6fg_wp03tcjk
+  ok    write/refusal-keeps-the-typed-text  the refused save kept the operator's scanRoots text
+  ok    write/refused-write-registered-nothing  the refused write changed nothing — the board still holds exactly the two
+  ok    connectors/the-registry-starts-empty  the registry holds no login before the operator makes one
+  ok    connectors/the-server-registered-the-login  the server's own route registered the login the operator just made  — facebook/work is ready, id 8de750c6a80d
+  ok    connectors/the-page-shows-the-servers-own-row  the page shows the row the server named, by the id the server minted  — 8de750c6a80d
+  ok    connectors/the-secret-is-stored-and-never-answered  the secret is in the machine-local registry and in no answer and on no page
+  ok    page/no-error  the page raised no error
+
+project-picker: 33 passed, 0 failed

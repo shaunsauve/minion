@@ -1,0 +1,127 @@
+{
+ "pass": 6,
+ "fail": 4,
+ "skipped": 4,
+ "mutate": "forget/the-row-survives-until-it-is-forgotten",
+ "page": false,
+ "results": [
+  {
+   "id": "discovery/the-scan-only-project-serves-its-daemon",
+   "name": "a project reached only by a scan root lists its daemon, and the page is never asked for a path",
+   "kind": "world",
+   "settledBy": "the server's own GET /daemons, after the operator's own declaration or rescan",
+   "ok": true,
+   "detail": "made the server's own PATCH /config and POST /rescan; e252-scan-only lists as \"stopped\" from project:e252-scan-only",
+   "why": "after declaring /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-forget-work.XQ7EjK/gone-rows-hidden/e252-fixture-project and /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-forget-work.XQ7EjK/gone-rows-hidden/e252-second-project (and scanning /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-forget-work.XQ7EjK/gone-rows-hidden/scanroot), GET /daemons lists no e252-scan-only"
+  },
+  {
+   "id": "verbs/the-four-are-on-the-page",
+   "name": "the detail offers start, stop, restart AND forget",
+   "ok": null,
+   "skipped": true,
+   "why": "this pass drove no page; the clean pass settles the rendering"
+  },
+  {
+   "id": "verbs/the-port-is-shown-not-asked-for",
+   "name": "nothing on the detail is an input, and the port is printed",
+   "ok": null,
+   "skipped": true,
+   "why": "this pass drove no page; the clean pass settles the rendering"
+  },
+  {
+   "id": "start/a-real-process-on-that-port",
+   "name": "starting it produced a process the process table and the socket table both know",
+   "kind": "world",
+   "settledBy": "the daemon's own HTTP body, then the process table (ps -p) and the socket table (lsof -sTCP:LISTEN)",
+   "ok": true,
+   "detail": "pid 8883 alive=true, LISTENing on 34000: 8883, the daemon reports bound_port 34000",
+   "why": "started=true pid=8883 procTable=true socketTable=[8883] bound_port=34000 port=34000"
+  },
+  {
+   "id": "restart/a-new-process-on-the-same-port",
+   "name": "restarting it made a different process, and it came back on the same port",
+   "kind": "world",
+   "settledBy": "the daemon's own HTTP body (pid, bound_port) and the process table (ps -p)",
+   "ok": true,
+   "detail": "pid 8883 → 8913, still on 34000 (bound_port 34000), process table says alive=true",
+   "why": "restart never produced a second process: still pid 8913 on port 34000"
+  },
+  {
+   "id": "stop/the-process-is-gone-and-the-row-still-owns-the-port",
+   "name": "stopping it ended the process and left the port assigned — a stop is not a forget",
+   "kind": "world",
+   "settledBy": "the process table (ps -p) and the socket table (lsof -sTCP:LISTEN), against the row the server itself returns",
+   "ok": true,
+   "detail": "ps says pid 8883 is gone, nothing LISTENs on 34000, and the row still reads \"stopped\" on port 34000",
+   "why": "pid alive=false, socket=[], row=\"stopped\" port=34000 (was 34000)"
+  },
+  {
+   "id": "forget/refuses-while-the-recipe-is-registered",
+   "name": "forgetting a daemon whose recipe still registers it is REFUSED, and the record and its port survive",
+   "kind": "world",
+   "settledBy": "the server's own HTTP answer, then the state file on disk read COLD by this process",
+   "ok": true,
+   "detail": "the server answered 400: \"bad_request\"; the record on disk still holds port 34000",
+   "why": "the forget was answered 400 (expected 400) and the state file holds port 34000 — a registered daemon must not be forgetable"
+  },
+  {
+   "id": "forget/the-row-survives-until-it-is-forgotten",
+   "name": "with its recipe deleted the daemon KEEPS ITS ROW, still holding the port — and says the recipe is gone",
+   "kind": "world",
+   "settledBy": "the server's own GET /daemons, and the recipe file's absence on disk",
+   "ok": false,
+   "detail": "daemon.json is gone from disk and the row still reads \"undefined\" on port undefined, registered=undefined",
+   "why": "after deleting /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-forget-work.XQ7EjK/gone-rows-hidden/e252-fixture-project/daemon.json, GET /daemons lists NO ROW AT ALL — a port held by a record nothing on this screen shows is held against every future daemon for ever"
+  },
+  {
+   "id": "page/the-row-says-its-recipe-is-gone",
+   "name": "the page itself notices the row's recipe is gone",
+   "ok": null,
+   "skipped": true,
+   "why": "this pass drove no page; the clean pass settles the rendering"
+  },
+  {
+   "id": "forget/refuses-a-running-daemon",
+   "name": "forgetting a daemon that is still RUNNING is refused, and the process is still reachable afterwards",
+   "kind": "world",
+   "settledBy": "the server's own HTTP answer, the process table (ps -p), and the state file read COLD",
+   "ok": false,
+   "detail": "the server answered 0: \"\"; pid null is still alive=false and the record still holds pid undefined on port undefined",
+   "why": "the forget was answered 0 (expected 400); the process is alive=false; the record holds NOTHING — forgetting a live daemon orphans a process nothing here can stop"
+  },
+  {
+   "id": "forget/the-record-is-gone-from-the-state-file",
+   "name": "forgetting it deleted the server's record — read cold from disk, not through the server that wrote it",
+   "kind": "world",
+   "settledBy": "the state file on disk, read COLD by this process, plus the server's own GET /daemons",
+   "ok": false,
+   "detail": "GET /daemons no longer lists e252-first; the state file on disk holds 1 key(s), and undefined is STILL THERE",
+   "why": "this pass never saw the row it was meant to forget, so there was no key to look for"
+  },
+  {
+   "id": "forget/the-freed-port-goes-to-the-next-daemon",
+   "name": "the port the forgotten daemon held is the port the NEXT daemon was given",
+   "kind": "world",
+   "settledBy": "the daemon's own HTTP body (bound_port), the socket table (lsof -sTCP:LISTEN), and the row the server itself returns",
+   "ok": false,
+   "detail": "e252-first held 34000; e252-second was allocated 34001 and is LISTENing on it as pid 9025",
+   "why": "the forgotten daemon held port 34000 and the next daemon was allocated 34001 — a released port that nobody can be given is a port nobody can prove was released"
+  },
+  {
+   "id": "project/a-declared-rows-registry-row-cannot-be-forgotten",
+   "name": "the PROJECT row of a declared project cannot be forgotten — and forgetting the daemon did not unregister it",
+   "kind": "world",
+   "settledBy": "the server's own POST /projects/<key>/forget and GET /projects, after the daemon was forgotten",
+   "ok": true,
+   "detail": "POST /projects/…/forget answered 400; the project is still registered=true; the daemon row is gone=true",
+   "why": "the project forget was answered 400 (expected a refusal for a declared row); the project is still registered=true"
+  },
+  {
+   "id": "project/the-page-names-both-lifetimes",
+   "name": "the row names both lifetimes",
+   "ok": null,
+   "skipped": true,
+   "why": "this pass drove no page; the clean pass settles the rendering"
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+the marker names: /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.EvEONL/skip-exclusion/src/alpha/.git/iahp-pm-coord.md
+
+# iahp coordination ledger
+
+One file per repository, at `iahp-pm-coord.md` in the git COMMON dir, so every worktree and
+every session on this codebase reads and writes the same one.
+
+Read the blocks below before you act on this repository, and post or refresh your own block
+when you start, change or finish something another session would need to know about. One
+block per session: a heading naming the session, then what it is doing, what it has touched
+and what it is handing on.
+
+This file is written once by the iahp server, when the project is registered. Nothing in
+iahp rewrites it after that.

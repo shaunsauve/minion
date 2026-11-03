@@ -1,0 +1,12 @@
+{
+  "pass": 0,
+  "fail": 1,
+  "results": [
+    {
+      "id": "J0/the-journey-ran-to-the-end",
+      "ok": false,
+      "why": "the journey threw: locator.waitFor: Error: strict mode violation: locator('[data-form=\"setup-save\"] button') resolved to 2 elements:\n    1) <button type=\"button\" class=\"ic-button\" data-capability=\"live\" data-setup-focus=\"save\">save and rescan</button> aka getByRole('button', { name: 'save and rescan' })\n    2) <button type=\"button\" class=\"ic-button\" data-capability=\"live\" data-setup-focus=\"load-disk\">load what is on disk</button> aka getByRole('button', { name: 'load what is on disk' })\n\nCall log:\n\u001b[2m  - waiting for locator('[data-form=\"setup-save\"] button') to be visible\u001b[22m\n"
+    }
+  ],
+  "noise": []
+}

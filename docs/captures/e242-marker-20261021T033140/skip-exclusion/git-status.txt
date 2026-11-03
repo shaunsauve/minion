@@ -1,0 +1,8 @@
+alpha  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.l2MYeq/skip-exclusion/src/alpha)
+?? .iahp/
+bravo  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.l2MYeq/skip-exclusion/src/bravo)
+?? .iahp/
+charlie-wt  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.l2MYeq/skip-exclusion/worktree/charlie-wt)
+?? .iahp/
+charlie (primary, not registered)  (/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.l2MYeq/skip-exclusion/primary/charlie)
+  CLEAN — no output at all
