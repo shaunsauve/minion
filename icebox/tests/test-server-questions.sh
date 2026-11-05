@@ -82,7 +82,7 @@ assert "the question carries the registered type" \
   "TYPE:quarantine_adjudication" "$(grep '^TYPE:' <<<"$result")"
 assert "the question names the quarantine branch, not the ordinary stranded one" \
   "SUBJECT:wip/quarantine/needs-a-human" "$(grep '^SUBJECT:' <<<"$result")"
-assert "the options are reap/SKILL.md's own three" \
+assert "the options are skills/reap/SKILL.md's own three" \
   "OPTIONS:merge,delete,escalate" "$(grep '^OPTIONS:' <<<"$result")"
 
 # The grounding claim: `because` must quote the REAPER, not a sentence this module composed.

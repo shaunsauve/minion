@@ -25,7 +25,7 @@ re-previewed rather than reconciled.
 See also:
   _shared/worktree-reap.sh - owns the porcelain contract (--porcelain) and every safety net
                              (unlanded/dirty/locked/occupied/quarantine/... ) this module relays.
-  reap/SKILL.md            - owns the verdict/code vocabulary and the bucket each code belongs
+  skills/reap/SKILL.md            - owns the verdict/code vocabulary and the bucket each code belongs
                              to; this module keeps no second copy of that table.
   _shared/test-server-reap.sh - this module's suite; builds throwaway fixture repos and diffs
                              this module's output against the script's own, byte for byte.
@@ -113,7 +113,7 @@ class StalePreview(RuntimeError):
 
 # code emitted by worktree-reap.sh for a `wip/quarantine/*` branch (its REAP_CODES vocabulary,
 # declared once at that script's own top). Checked by equality only — this is not a second copy
-# of the REAP_CODES table; reap/SKILL.md § Quarantine branches owns what every OTHER code means.
+# of the REAP_CODES table; skills/reap/SKILL.md § Quarantine branches owns what every OTHER code means.
 QUARANTINE_CODE = "quarantine"
 
 # token -> (repo it was issued for, the exact porcelain that preview captured). One process-wide
@@ -186,7 +186,7 @@ def to_porcelain(parsed: List[Row]) -> str:
 def needs_adjudication(row: Row) -> bool:
     """True iff row.code is the literal 'quarantine' worktree-reap.sh emits for a
     `wip/quarantine/*` branch — a claim to adjudicate, never ordinary stranded work
-    (reap/SKILL.md § Quarantine branches). This is an equality check against the script's own
+    (skills/reap/SKILL.md § Quarantine branches). This is an equality check against the script's own
     vocabulary, not a recomputation of what the code means."""
     return row.code == QUARANTINE_CODE
 

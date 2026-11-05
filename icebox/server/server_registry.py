@@ -27,8 +27,8 @@ See also:
                                 (two repos must never disagree about what one repo is).
   _shared/worktree-reap.sh   - the GIT_OPTIONAL_LOCKS=0 / no-git-status precedent this
                                 module's scan follows.
-  claim/claim.sh:90-93       - <common>/iahp-claims, the first durable footprint.
-  pm/SKILL.md:106            - <common>/iahp-pm-coord.md, the second durable footprint.
+  skills/claim/claim.sh:90-93       - <common>/iahp-claims, the first durable footprint.
+  skills/pm/SKILL.md:106            - <common>/iahp-pm-coord.md, the second durable footprint.
   _shared/park-marker.sh     - <worktree-gitdir>/iahp-parked, a transient watermark input.
   _shared/land-from-worktree.sh:421 - <common>/iahp-land-lock/pid, a transient watermark input.
 """

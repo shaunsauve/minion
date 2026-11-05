@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """server_send — the attributed send E15.5's ledger licenses. Text and images, to a session.
 
-READ `baseline/references/isolation.md` BEFORE CHANGING ANYTHING HERE. That file refuses
+READ `skills/baseline/references/isolation.md` BEFORE CHANGING ANYTHING HERE. That file refuses
 `tmux send-keys` into another session's pane and names the three conditions a replacement
 must meet. This module is legitimate only while it meets all three, and each is a code path
 below rather than a claim:
@@ -52,7 +52,7 @@ MEASURED, AND IT IS WHY THE BOUNDARY PREDICATE IS SHAPED THE WAY IT IS:
 
 See also:
   docs/EPICS.md § E15.5                    the spec and its proof obligation.
-  baseline/references/isolation.md         the ban, and the three conditions.
+  skills/baseline/references/isolation.md         the ban, and the three conditions.
   docs/e15-server-design.md § 9            the design; § 9.4 the boundary; § 9.5 images.
   _shared/server_sendlog.py                the ledger. READ-ONLY from here.
   _shared/server_sessions.py               E15.4's inventory; the one tmux pane parser.

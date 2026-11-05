@@ -35,8 +35,8 @@ run. There is **no dependency manifest of any kind** in this repo — no
 oversight but the current contract, and stdlib-only is how that contract stays true.
 
 **The honest version of "stdlib-only", because it is not absolute here.** Three
-third-party packages do appear: `openpyxl` (`canadian-accountant/scripts/build_workbook.py`),
-`markdown` + `weasyprint` (`patent-lawyer/scripts/markdown_to_pdf.py`), and pyobjc
+third-party packages do appear: `openpyxl` (`skills/canadian-accountant/scripts/build_workbook.py`),
+`markdown` + `weasyprint` (`skills/patent-lawyer/scripts/markdown_to_pdf.py`), and pyobjc
 (`_shared/native_ax.py`, bare module-level). Every one of them is in a **leaf domain
 tool that is optional** — a skill you either invoke or never touch. **None is in shared
 coordination machinery.** And the cost is visible: `markdown_to_pdf.py:40` tells the user
@@ -138,8 +138,8 @@ Two details the layout is actually buying:
   and is thereby protected from the `find`-descends-into-`.claude/worktrees/` defect
   that script's header records (18 suites counted as 36 on 2026-10-03). **That glob
   misses every Python test file in the repo** — `_shared/browser-resolve.test.py`,
-  `canadian-accountant/scripts/test_build_workbook.py` and
-  `park/scripts/test_render_transcript.py` are all invoked by hand and are in no
+  `skills/canadian-accountant/scripts/test_build_workbook.py` and
+  `skills/park/scripts/test_render_transcript.py` are all invoked by hand and are in no
   canonical run. So the server's suite is a `.sh` that shells into Python, never a
   bare `test_server.py`; see T4.
 
@@ -269,10 +269,10 @@ one key, `_shared/check-requirement-coverage.sh` inlines two more `json.load` bl
 a fifth implementation.
 
 *Writing.* **There is no safe writer in the repo at all.** The only script that writes
-either file is `setup/check-config.sh`, a repair tool rather than a library — and the
+either file is `skills/setup/check-config.sh`, a repair tool rather than a library — and the
 "preserve every other key" rule is **declared in prose and left to the agent to perform
-by hand**: `yolo/SKILL.md:35-37`, `rwc/SKILL.md:33-37` ("One `.agents.json` write; never
-touch other keys") and `park/SKILL.md:220` ("never rewrite that file, other skills own
+by hand**: `skills/yolo/SKILL.md:35-37`, `skills/rwc/SKILL.md:33-37` ("One `.agents.json` write; never
+touch other keys") and `skills/park/SKILL.md:220` ("never rewrite that file, other skills own
 other keys") all state the obligation and none implements it. A hand-performed invariant
 across three skills and 45 possible concurrent checkouts is the clobber waiting to happen.
 So the server's writer is the **first implemented** one, and T1 should be written for
@@ -286,7 +286,7 @@ Its four parts are each lifted from something that already works here:
 - *Digest guard and refuse* — `_shared/kb_edit.py`'s `digest()` / `Stale` / `os.replace`
   contract, which exists because 45 worktrees of one repo can all edit one file. The
   refusal precedent is in the config file's own history:
-  `setup/check-config.sh:156-166` computes `clash = [k for k in new if k in cur and
+  `skills/setup/check-config.sh:156-166` computes `clash = [k for k in new if k in cur and
   cur[k] != new[k]]`, prints `CONFLICT` and **leaves the file alone** rather than
   guessing. That is the behaviour `PATCH` returns 409 for.
 - *Atomic replace* — `path + '.tmp'` then `os.replace`, as in `_shared/kb_edit.py:42-51` and
@@ -296,14 +296,14 @@ Its four parts are each lifted from something that already works here:
   *slow* concurrent edit; the lock closes the read-then-write race between two server
   threads.
 
-**One compatibility check this design owes `setup/check-config.sh`.** That script
+**One compatibility check this design owes `skills/setup/check-config.sh`.** That script
 already classifies keys as machine-local and **migrates them out of the committed file**:
 `STATE = {'state','checkpoint','tasks'}` per skill key, and
 `TOP = {'yolo','wordBudget','noFocusSteal'}` at top level. `server.forgotten` is machine
 state by the same logic, so either that name is added to
 its `STATE` set, or a `server` block that lands in `.agents.json` by mistake stays there
 and becomes committed machine paths — the leak § 3 exists to prevent. **This is a
-one-line coordination point with `setup/check-config.sh`, and it is easy to miss;** it is
+one-line coordination point with `skills/setup/check-config.sh`, and it is easy to miss;** it is
 called out in T1.
 
 **This was not reached by inventing a dotfile, so there is no blocker to report
@@ -619,7 +619,7 @@ installed-not-committed doctrine already says how to add one.
 
 **Pidfile and runtime dir: `<git-common-dir>/iahp-server/`, holding `pid` and `log`.**
 Chosen over `/tmp` and over a repo dotfile. The common dir is already where this library
-puts cross-worktree runtime state — `iahp-claims` (`claim/claim.sh`), `iahp-land-lock`
+puts cross-worktree runtime state — `iahp-claims` (`skills/claim/claim.sh`), `iahp-land-lock`
 (`_shared/land-from-worktree.sh`), apocrypha's own fallback — it is shared by every
 linked worktree so one checkout's server is every checkout's server, it survives a
 worktree reap (`_shared/durability-ladder.md`), and it is never committed because it is
@@ -708,10 +708,10 @@ working tree holds a `.git` *file*, not a directory, and its common dir lives un
 alone — including the 68 in § Verification — is a floor, not a total.
 
 **Registration is by footprint, never by agents reporting in.** No endpoint exists for an
-agent to announce itself, and that absence is the design: `claim/SKILL.md` forbids making a
+agent to announce itself, and that absence is the design: `skills/claim/SKILL.md` forbids making a
 claiming path depend on an optional tool, and an agent that must call the server is a server
 that is no longer optional. The durable footprint names are verified present in code —
-`claim/claim.sh:93`, `pm/SKILL.md:106` — with the transient pair at `park-marker.sh` and
+`skills/claim/claim.sh:93`, `skills/pm/SKILL.md:106` — with the transient pair at `park-marker.sh` and
 `_shared/land-from-worktree.sh:421`.
 
 **But footprints are the increment, not the mechanism — measured, 8 of 68.** Only 8 repos
@@ -783,7 +783,7 @@ of that line because it is intent (§ 4), so it stays with the config.
 **It costs no new location, which is what decides it.** § 6 already puts the pidfile and log
 in `<git-common-dir>/iahp-server/`, so the cache lands in a directory this design had already
 specified and nothing is invented. That directory is also exactly where this library already
-keeps cross-worktree derived state: `claim/claim.sh` → `<common>/iahp-claims`,
+keeps cross-worktree derived state: `skills/claim/claim.sh` → `<common>/iahp-claims`,
 `_shared/land-from-worktree.sh` → `<common>/iahp-land-lock`, `apocrypha.sh`'s fallback →
 `<common>/apocrypha`. `AGENTS.md`'s "no new dotfile, no new directory" governs *skill config*
 — "If a skill needs per-project **config**" — and does not reach a derived cache in the git
@@ -1018,7 +1018,7 @@ keying on the common dir — but it is a real bug in a file E15.7 will build on.
    measured; if it is second-resolution in practice, § 4's same-second hole returns and
    the watermark needs a sequence counter instead.
 7. **The scan reads `~/src` only via the configured roots** — it does not go looking for
-   repos elsewhere on the machine, and `baseline/SKILL.md § The Current Repo Is the
+   repos elsewhere on the machine, and `skills/baseline/SKILL.md § The Current Repo Is the
    Default Scope` is read as permitting a scan the user explicitly configured.
 
 ## Could not verify on disk
@@ -1057,7 +1057,7 @@ prevent. It is small and it blocks three parts, so it lands early and alone.
 mtime change; `flock`-held, digest-guarded, re-read-before-write, atomically-replaced
 write that preserves foreign keys. Generalise `_shared/browser-resolve.py:157-166`'s merge
 off the `browser` key rather than writing a fifth reader. **Carries the
-`setup/check-config.sh` coordination point from § 3:** add `forgotten` to its `STATE` set,
+`skills/setup/check-config.sh` coordination point from § 3:** add `forgotten` to its `STATE` set,
 or a misplaced `server` block becomes committed machine paths.
 *Proven by:* a test that puts an unrelated key (`"pm": {...}`) in `.agents.local.json`,
 has the writer change `scanRoots`, and asserts the foreign key is **byte-identical**
@@ -1115,7 +1115,7 @@ interface, and it will be kept" — and the ledger module carries an AST asserti
 contains no `send-keys`, so the prohibition is enforced by its own suite rather than by
 intent.
 
-`baseline/references/isolation.md` is **not amended**. The draft replacement text is in
+`skills/baseline/references/isolation.md` is **not amended**. The draft replacement text is in
 § 9.6 below, unapplied, because the epic makes amending it part of done *if the part lands*
 and the part has not landed while no send exists. Amending now would make the doctrine false
 in the other direction — advertising a route nobody can take.
@@ -1330,7 +1330,7 @@ retention be stated. Four decisions:
 - **Why not delete immediately after delivery:** the ledger would then assert that an image was
   sent with nothing to check it against during the window when someone would actually look.
 
-### 9.6 DRAFT replacement for `baseline/references/isolation.md` — NOT APPLIED
+### 9.6 DRAFT replacement for `skills/baseline/references/isolation.md` — NOT APPLIED
 
 To be applied **only when a send exists and E15.5 lands.** Two sites need it, not one (§ 9.7).
 

@@ -131,7 +131,7 @@ git -C "$SCANROOT/$NEWPROJ" commit -qm "a board"
 # exercised rather than rendered empty on every card. A real claim through claim.sh, not a
 # hand-written record: the holder and `since` the board reports come from the store, and a
 # fixture that fakes the store is testing the fake.
-(cd "$SCANROOT/$NEWPROJ" && "$REPO/claim/claim.sh" acquire T-BOARD-FIRST >/dev/null 2>&1) \
+(cd "$SCANROOT/$NEWPROJ" && "$REPO/skills/claim/claim.sh" acquire T-BOARD-FIRST >/dev/null 2>&1) \
   || echo "test-console-e1527: claim.sh could not acquire — the held mark will be unexercised" >&2
 
 TODO_FILE="$SCANROOT/$NEWPROJ/docs/TODO.md"

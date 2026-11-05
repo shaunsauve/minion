@@ -17,7 +17,7 @@ session, the worktree, the reap row and the private file each have exactly one h
 page reads them from there.
 
 The executable form of an entry — how a tester drives it, and the pattern each one follows — is
-`tester/user-journeys.md`; this file supplies the intent that form executes.
+`skills/tester/user-journeys.md`; this file supplies the intent that form executes.
 
 **How to read an entry.** Each journey carries an **intent** (the situation and the goal, in prose,
 in the present tense), the **actors** who perform it, a **priority**, a **signature** (the one
@@ -128,7 +128,7 @@ stated so no later reader mistakes one for the other:
   were counted, and the counts are reproducible by eye from the two tables.
 - **What is NOT checked:** that the journeys describe what the console actually does. That is
   judgement, and it is discharged by driving the console — not by reading this file.
-- **What CAN be checked, and is:** the citations in this file resolve. `skill-manager/scripts/check_refs.py`
+- **What CAN be checked, and is:** the citations in this file resolve. `skills/skill-manager/scripts/check_refs.py`
   reads every `§` reference and every pointed-at path and reports the ones that do not resolve.
 
 | Nav entry | Owning journey | Also touched by |

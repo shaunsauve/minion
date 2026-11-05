@@ -1,0 +1,1 @@
+  ok    fleet-probe: 3 project card(s) on Home, settled=True

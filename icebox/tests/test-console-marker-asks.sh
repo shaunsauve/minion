@@ -20,7 +20,7 @@
 # `console-contract` (python, no browser) and `server-http` (curl plus this server). None of
 # them starts a language model, and `.agents.json → harness` declares no agent CLI, so **no
 # configured rung can run a real agent in a marked project.** What this guard runs instead is
-# the instruction itself: the commands `claim/SKILL.md § Act on the marker` carries are read
+# the instruction itself: the commands `skills/claim/SKILL.md § Act on the marker` carries are read
 # out of that file and executed in a project this fixture server really registered, and the
 # results are settled against the server, the disk, `git status` and a separate process. That
 # catches a skill that reads the marker and does nothing, a tool that writes where the server
@@ -39,7 +39,7 @@
 #   entry-point-without-the-line — `AGENTS.md § What to do now` loses its marker bullet, so the
 #     entry point every model reads says nothing about project-local state. Green afterwards
 #     would mean the structural layer cannot see the line it exists to hold.
-#   skill-without-the-act — `claim/SKILL.md` loses § Act on the marker entirely, so no skill
+#   skill-without-the-act — `skills/claim/SKILL.md` loses § Act on the marker entirely, so no skill
 #     carries the procedure and the guard has no command to run. Green afterwards would mean
 #     the wiring assertion is reading something other than the skill.
 #   daemon-where-the-server-cannot-see — `write_recipe` writes `.iahp/daemon.json` instead of the
@@ -269,13 +269,13 @@ start_server() {  # start_server <fixroot> <port> <label> -> 0 ready, 2 not
 # --- the overlays and the mutations ---------------------------------------------
 # Each mutating pass gets an OVERLAY of exactly the three library files the guard reads, so the
 # working tree is never edited and no pass can be contaminated by another's mutation. The
-# overlay is what `--repo` points at: `AGENTS.md`, `claim/SKILL.md`, and `_shared/` holding the
+# overlay is what `--repo` points at: `AGENTS.md`, `skills/claim/SKILL.md`, and `_shared/` holding the
 # tool plus the `server_marker` it imports.
 make_overlay() {  # make_overlay <label> <dest> -> 0
   local label="$1" dest="$2"
   rm -rf "$dest"; mkdir -p "$dest/claim" "$dest/_shared" || return 2
   cp "$REPO/AGENTS.md" "$dest/AGENTS.md" || return 2
-  cp "$REPO/claim/SKILL.md" "$dest/claim/SKILL.md" || return 2
+  cp "$REPO/skills/claim/SKILL.md" "$dest/skills/claim/SKILL.md" || return 2
   cp "$REPO/_shared/project_asks.py" "$dest/_shared/project_asks.py" || return 2
   cp "$REPO/_shared/server_marker.py" "$dest/_shared/server_marker.py" || return 2
   return 0
@@ -290,7 +290,7 @@ overlay, name = sys.argv[1:3]
 LINE = ("2. **A registered project leaves a marker: if `.iahp/marker.json` exists in the project, "
         "read it before planning work** — it says an iahp server manages this project, and it "
         "carries the server's address, the coordination ledger's path and the two things this "
-        "project is asked to do; `claim/SKILL.md § Act on the marker` is the procedure, and it is "
+        "project is asked to do; `skills/claim/SKILL.md § Act on the marker` is the procedure, and it is "
         "two commands. The substance lives in the marker, not here, so what it asks for can "
         "change without an edit to this file. **No marker means nothing to do** — say so and "
         "move on; do not go looking for one.\n")
@@ -311,7 +311,7 @@ def sub_once(path, before, after, what):
 
 
 agents = overlay + "/AGENTS.md"
-skill = overlay + "/claim/SKILL.md"
+skill = overlay + "/skills/claim/SKILL.md"
 tool = overlay + "/_shared/project_asks.py"
 
 if name == "entry-point-without-the-line":
@@ -321,10 +321,10 @@ elif name == "skill-without-the-act":
     text = open(skill).read()
     m = re.search(r"^## Act on the marker.*?(?=^## )", text, re.M | re.S)
     if not m:
-        sys.stderr.write("claim/SKILL.md has no `## Act on the marker` section to remove\n")
+        sys.stderr.write("skills/claim/SKILL.md has no `## Act on the marker` section to remove\n")
         raise SystemExit(2)
     open(skill, "w").write(text[:m.start()] + text[m.end():])
-    print("%s: removed § Act on the marker from claim/SKILL.md" % name)
+    print("%s: removed § Act on the marker from skills/claim/SKILL.md" % name)
 elif name == "daemon-where-the-server-cannot-see":
     sub_once(tool, '    path = Path(project) / RECIPE_BASENAME\n',
              '    path = Path(project) / ".iahp" / RECIPE_BASENAME  # MUTANT: a recipe the\n'

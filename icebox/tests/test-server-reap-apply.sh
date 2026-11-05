@@ -261,7 +261,7 @@ approved = sorted(x.branch for x in pv.rows if x.verdict == "reapable")
 # closing paren and counts quotes it has no business reading — and an apostrophe whose
 # partner is swallowed by a double-quoted span opens a string that never closes, failing
 # the whole file at EOF with no line number near the cause. Recorded in
-# baseline/references/isolation.md; paid for again here on 2026-10-08.
+# skills/baseline/references/isolation.md; paid for again here on 2026-10-08.
 open(os.path.join(os.environ["DIRTY"], "file.txt"), "a").write("someone is working here\n")
 try:
     server_reap.apply(r, pv.token)

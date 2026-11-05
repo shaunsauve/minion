@@ -1,0 +1,12 @@
+  ok    A1 — 11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor  [5388ms]
+  ok    A2 — sessions on every card equal the fixture: repo-1=0 repo-2=0 repo-3=1 (server checkouts: repo-1=1 repo-2=1 repo-3=2)  [2833ms]
+  ok    A3 — the refusal is on the card and painted: "REFUSED priority is a field on epics only — for a task, u/d …" state word "refused", ink 0.0954/0.0386  [1132ms]
+  FAIL  A4 — the reason box runs past its pane: right edge 1150 vs pane 1019  [2703ms]
+  ok    A5 — empty pane names its state ("no row is selected"), then the selection fills it: 5 field(s), ink 0.0998  [698ms]
+  ok    A6 — all 1 session(s) reported and 1 row(s) painted  [1783ms]
+  ok    A7 — moderation reads 0.530 — the recorded precision survives JSON  [269ms]
+  ok    A8 — all 1 row(s) name their lane in text  [264ms]
+  ok    A9 — one line answers it: "1 keep · 1 reapable — some may not" (body ink 0.08466)  [325ms]
+  ok    A10 — 1 request(s) for one selection - the fetch is keyed to the session  [3992ms]
+  ok    A11 — the pane answers: no agent state: no_transcript_for_cwd  [2ms]
+console-ui-suite [mutated: clip-apply-reason]: 10 passed, 1 failed

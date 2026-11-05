@@ -25,7 +25,7 @@ See also:
   _shared/server_reap.py   - relays the reaper's rows; `needing_adjudication` is the candidate
                            set for the quarantine question, never recomputed here.
   _shared/server_sessions.py - inventory() and liveness(), the live session table.
-  reap/SKILL.md            - owns merge/delete/escalate, the quarantine option vocabulary.
+  skills/reap/SKILL.md            - owns merge/delete/escalate, the quarantine option vocabulary.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ import server_sessions
 # fatal, and the cost of asking too rarely is a question raised on the next look.
 IDLE_SECONDS = 1800
 
-# reap/SKILL.md's own vocabulary for adjudicating a quarantine branch. Named here because the
+# skills/reap/SKILL.md's own vocabulary for adjudicating a quarantine branch. Named here because the
 # option set has to be stated to be offered; the VERDICT that a branch needs adjudicating is
 # still the reaper's, read from its rows.
 QUARANTINE_OPTIONS = ("merge", "delete", "escalate")

@@ -49,7 +49,7 @@ See also:
                                          DONE/PROVEN BY text this module is built to satisfy.
   docs/e15-server-design.md §§ 5, 8   - the HTTP surface and route-module contract this
                                          module's eventual HTTP half will have to follow.
-  _shared/server_reap.py              - quarantine_adjudication's source: reap/SKILL.md §
+  _shared/server_reap.py              - quarantine_adjudication's source: skills/reap/SKILL.md §
                                          Quarantine branches' merge/delete/escalate judgement.
   _shared/server_sessions.py          - session_attention's source: inventory()'s live session
                                          list is exactly the candidate set that decision ranks.
@@ -417,7 +417,7 @@ QUARANTINE_ADJUDICATION = register_decision_type(
     "quarantine_adjudication",
     "Is a wip/quarantine/* branch's content still applicable, superseded by work already on "
     "the landing branch, or impossible to tell from the repo alone and routed to the user "
-    "(reap/SKILL.md § Quarantine branches; server_reap.py's QUARANTINE_CODE)?",
+    "(skills/reap/SKILL.md § Quarantine branches; server_reap.py's QUARANTINE_CODE)?",
     max_options=3,
 )
 

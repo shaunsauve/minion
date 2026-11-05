@@ -347,7 +347,7 @@ def _claim_store_untouched():
     after = claim_store_snapshot(FIX)
     is_("iahp-claims is byte-for-byte unchanged by a mutation", before, after)
 
-    # Static check, same shape as claim/test-claim-ledger.sh's "one task
+    # Static check, same shape as skills/claim/test-claim-ledger.sh's "one task
     # store" sweep: the module's own SOURCE never references the claim
     # store directly (kb_board.py's claims() is the only reader, and it is
     # read-only there too).
@@ -421,7 +421,7 @@ def _perceptual_rung():
     assertion"). The block now exists, so the thing worth holding is that it still names a
     rung for pixels and a command that says whether that rung is there — a declaration with no
     probe is a standing `available: true` nobody re-checks, which is the trap
-    `baseline/SKILL.md § Harness Defaults` calls worse than a `false`.
+    `skills/baseline/SKILL.md § Harness Defaults` calls worse than a `false`.
     """
     import json
     cfg_path = os.path.join(os.environ["TEST_REPO_ROOT"], ".agents.json")

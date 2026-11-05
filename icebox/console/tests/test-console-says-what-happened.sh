@@ -13,7 +13,7 @@
 # under `console/tests/` is invisible to it and a guard that runs when somebody remembers is a
 # guard that does not run. The wrapper lives beside the driver it wraps rather than in
 # `_shared/` because the driver is the console's own and so is its gate; `claim/` and
-# `park/scripts/` already keep their `test-*.sh` in their own tree.
+# `skills/park/scripts/` already keep their `test-*.sh` in their own tree.
 #
 # FOUR RED-PROOFS RUN INSIDE THE SUITE, one per assertion group, each reverting a behaviour
 # this project has SHIPPED: `--mutate=no-collision` restores the row that computes the

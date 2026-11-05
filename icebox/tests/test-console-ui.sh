@@ -470,7 +470,7 @@ probe_tasks() {
 #
 # THEY RUN CONCURRENTLY, and that is a budget decision with a cost stated: six serial driver
 # runs cost 1m52s, which is nearly twice the whole suite's 60s wall-clock target for a gate
-# that `tester/SKILL.md § The Budget` says must run on every commit — and a gate too slow to
+# that `skills/tester/SKILL.md § The Budget` says must run on every commit — and a gate too slow to
 # run is the gate that does not run. Thirteen read-only passes against one fixture server in
 # parallel cost about as much as one of them serially. Nothing here writes: the one write in
 # the suite is A3's priority set, which kb REFUSES, so no file and no card moves.

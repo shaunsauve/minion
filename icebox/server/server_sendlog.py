@@ -5,7 +5,7 @@ THIS MODULE DELIBERATELY CONTAINS NO DELIVERY. No `tmux send-keys`, no pane writ
 subprocess that could type into a session. `docs/EPICS.md` § E15.5 orders it that way --
 "Build the record first and the send second. A send that works before the ledger does is
 the forbidden thing with a nicer interface, and it will be kept." The ledger is not a
-feature of that part, it is its LICENCE: `baseline/references/isolation.md` refuses
+feature of that part, it is its LICENCE: `skills/baseline/references/isolation.md` refuses
 `tmux send-keys` into another session's pane precisely because the channel cannot say who
 typed, and names the three things a replacement must provide -- a durable identity for the
 receiving session, delivery at a turn boundary, and a ledger row recording the TRUE sender.
@@ -48,7 +48,7 @@ ledger. Deleting this file destroys attribution and nothing rebuilds it.
 
 See also:
   docs/EPICS.md § E15.5                     the spec, and the ban it has to earn past.
-  baseline/references/isolation.md          the refusal, and the three conditions.
+  skills/baseline/references/isolation.md          the refusal, and the three conditions.
   docs/e15-server-design.md § 9             the channel design; § 3/§ 4 for the state rules.
   _shared/server_sessions.py                E15.4's inventory; session resolution reads tmux
                                             the same way, and never caches liveness.

@@ -237,7 +237,8 @@ printf 'test-console-daemon-lifecycle: the operator'"'"'s server on 4247 reads %
 # --- the fixture ----------------------------------------------------------------
 # TWO REPOS, NOT ONE, and that is the whole shape of the fixture rather than an arrangement of
 # directories. `_shared/server_daemons.py § discover` finds recipes two ways — a `daemon.json`
-# beside a `*/SKILL.md` in the server's OWN repo (`skill:<name>`), and a `daemon.json` at the
+# beside a `SKILL.md` in the server's OWN repo (`skill:<name>`): `skills/<name>/SKILL.md`
+# when that tree holds any, otherwise `<name>/SKILL.md` one level down. And a `daemon.json` at the
 # ROOT of a directory named in `server.managed` (`project:<name>`). The first version of this
 # fixture built the project INSIDE the server repo, so `discover` registered it as a skill on the
 # very first read: `register/nothing-before` failed in all three passes, and step 1 — the whole

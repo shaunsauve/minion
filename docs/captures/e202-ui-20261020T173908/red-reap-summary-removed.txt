@@ -1,0 +1,12 @@
+  ok    A1 — 11 domain(s) painted; lowest ink 0.0149 of a 0.01 floor  [4884ms]
+  ok    A2 — sessions on every card equal the fixture: repo-1=0 repo-2=0 repo-3=1 (server checkouts: repo-1=1 repo-2=1 repo-3=2)  [699ms]
+  ok    A3 — the refusal is on the card and painted: "REFUSED priority is a field on epics only — for a task, u/d …" state word "refused", ink 0.0954/0.0386  [1127ms]
+  ok    A4 — the whole reason is on screen: 176 chars, ends "firmation step is undecided.", tail ink 0.2606  [2717ms]
+  ok    A5 — empty pane names its state ("no row is selected"), then the selection fills it: 5 field(s), ink 0.09993  [633ms]
+  ok    A6 — all 1 session(s) reported and 1 row(s) painted  [1230ms]
+  ok    A7 — moderation reads 0.530 — the recorded precision survives JSON  [270ms]
+  ok    A8 — all 1 row(s) name their lane in text  [268ms]
+  FAIL  A9 — the reap safety question is not answered on screen — only per-row verdicts, or nothing  [20399ms]
+  ok    A10 — 1 request(s) for one selection - the fetch is keyed to the session  [4019ms]
+  ok    A11 — the pane answers: no agent state: no_transcript_for_cwd  [2ms]
+console-ui-suite [mutated: reap-summary-removed]: 10 passed, 1 failed

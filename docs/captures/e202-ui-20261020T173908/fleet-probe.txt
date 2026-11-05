@@ -1,0 +1,12 @@
+fleet-probe: 3 project card(s) on Home (settled: true), 3 switcher row(s)
+  home            28ms    1 trips    143 nodes    435 chars  Home
+  setup           30ms    0 trips    139 nodes   1080 chars  Setup
+  board           30ms    1 trips    119 nodes     27 chars  Board list 1 of 3 next list todos 
+  sessions       100ms    1 trips    123 nodes     96 chars  Sessions 0
+  servers         30ms    1 trips    115 nodes    255 chars  Servers 0
+  worktrees       98ms    1 trips    113 nodes     92 chars  Worktrees 0
+  apocrypha       33ms    1 trips    112 nodes      8 chars  Apocrypha 0
+  schedule       167ms    6 trips    133 nodes    147 chars  Schedule 0
+  connectors      99ms    2 trips    124 nodes    104 chars  Connectors 0
+  laya            99ms    1 trips     98 nodes      7 chars  Laya
+  usage           32ms    2 trips     98 nodes     23 chars  Usage 0 platforms

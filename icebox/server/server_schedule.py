@@ -43,7 +43,7 @@ to then refuse to send into it would leave a session running for no reason the o
 for.
 
 EVERY FIRE GOES THROUGH `server_send.send_text(..., origin="scheduled_fire")` — the same
-attributed, ledger-first, turn-boundary-gated path E15.5 built and `baseline/references/isolation.md`
+attributed, ledger-first, turn-boundary-gated path E15.5 built and `skills/baseline/references/isolation.md`
 guards, never a second send mechanism. See that module and `server_sendlog.peer_from_scheduled_fire()`
 for why a second origin tag was the right fix rather than a second path. The scheduler below
 reuses that one path for both routes on purpose: a fire on its `time` and a fire-now press are

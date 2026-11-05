@@ -1,0 +1,121 @@
+{
+  "pass": 19,
+  "fail": 0,
+  "results": [
+    {
+      "id": "J2/picker-lists-the-candidates",
+      "kind": "render",
+      "ok": true,
+      "why": "the directory was scanned and the picker listed what is in it"
+    },
+    {
+      "id": "J2/the-tick-stages-as-a-managed-path",
+      "kind": "render",
+      "ok": true,
+      "why": "the ticked candidate is staged in the managed list (1 path(s))"
+    },
+    {
+      "id": "J2/the-ticked-project-is-registered",
+      "kind": "world",
+      "ok": true,
+      "why": "the server's own project list carries the project the operator ticked"
+    },
+    {
+      "id": "J6/the-registered-project-has-a-daemon-row",
+      "kind": "render",
+      "ok": true,
+      "why": "the daemon of the project the operator just registered is on the Servers screen"
+    },
+    {
+      "id": "J6/the-server-lists-it-too",
+      "kind": "world",
+      "ok": true,
+      "why": "the server's own daemon list carries it (port ?)"
+    },
+    {
+      "id": "J6/start-brings-the-process-up",
+      "kind": "world",
+      "ok": true,
+      "why": "the daemon's own process is alive (pid 77141)"
+    },
+    {
+      "id": "J6/the-port-is-bound",
+      "kind": "world",
+      "ok": true,
+      "why": "the port the server allocated is bound by that process"
+    },
+    {
+      "id": "J6/restart-brings-a-different-process",
+      "kind": "world",
+      "ok": true,
+      "why": "the process changed (pid 77141 -> 77650)"
+    },
+    {
+      "id": "J6/restart-keeps-the-port",
+      "kind": "world",
+      "ok": true,
+      "why": "the port the daemon holds survived the restart"
+    },
+    {
+      "id": "J8/the-server-settles-the-request",
+      "kind": "world",
+      "ok": true,
+      "why": "the server wrote a receipt into the agent's own file (settled)"
+    },
+    {
+      "id": "J8/the-agents-request-actually-happened",
+      "kind": "world",
+      "ok": true,
+      "why": "the daemon the agent asked about really did change process"
+    },
+    {
+      "id": "J8/the-operator-sees-the-request",
+      "kind": "render",
+      "ok": true,
+      "why": "the Servers screen carries a block for the requests the agent made"
+    },
+    {
+      "id": "J8/an-agent-may-not-forget",
+      "kind": "world",
+      "ok": true,
+      "why": "the server refused the agent's forget, wrote the refusal into the agent's own file, and the daemon kept its row and its port"
+    },
+    {
+      "id": "J6/stop-ends-the-process",
+      "kind": "world",
+      "ok": true,
+      "why": "the daemon has no live process after a stop"
+    },
+    {
+      "id": "J6/forget-on-a-listed-row-is-refused",
+      "kind": "render",
+      "ok": true,
+      "why": "the server refused a forget on a listed row and named the step that would make it work"
+    },
+    {
+      "id": "J6/a-row-whose-recipe-is-gone-keeps-its-row",
+      "kind": "world",
+      "ok": true,
+      "why": "the row survives its recipe, holding the port until the operator frees it"
+    },
+    {
+      "id": "J6/forget-frees-the-port-and-the-record",
+      "kind": "world",
+      "ok": true,
+      "why": "the row is gone and the server's own record no longer names the daemon"
+    },
+    {
+      "id": "J4/the-entry-carries-its-own-remove",
+      "kind": "render",
+      "ok": true,
+      "why": "the managed list carries a remove control that names the entry it removes"
+    },
+    {
+      "id": "J4/the-declaration-is-gone",
+      "kind": "world",
+      "ok": true,
+      "why": "the project is no longer DECLARED (origin: footprint) — a rescan still discovers it, which is the union merge and what the page says"
+    }
+  ],
+  "noise": []
+}

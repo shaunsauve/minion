@@ -11,7 +11,7 @@
   {
    "id": "structural/skill-carries-the-act",
    "ok": true,
-   "detail": "claim/SKILL.md \u00a7 Act on the marker is 4458 chars; the tool it names resolves to /Users/user/src/iahp-seats/pickerev/_shared/project_asks.py "
+   "detail": "skills/claim/SKILL.md \u00a7 Act on the marker is 4458 chars; the tool it names resolves to /Users/user/src/iahp-seats/pickerev/_shared/project_asks.py "
   },
   {
    "id": "marker/read-off-disk",

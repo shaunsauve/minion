@@ -1,0 +1,22 @@
+{
+ "asks": [
+  "Register this project's daemon with iahp: write a `daemon.json` at the project root and iahp will list it on its Servers screen, where the operator can start, stop, restart and inject into it.",
+  "Cooperate through the coordination ledger: read the `ledger` path in this file before you act on this repository, and post or refresh your own block there, so every other worktree or session on the same codebase can see what you are doing."
+ ],
+ "kind": "iahp.project-marker",
+ "ledger": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.y6xl1G/clean-restart/src/bravo/.git/iahp-pm-coord.md",
+ "note": "Machine-local. The iahp server writes this because the project is registered with a local iahp server; it describes that one machine's server on that one port and is not meant to be committed.",
+ "project": {
+  "key": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.y6xl1G/clean-restart/src/bravo/.git",
+  "name": "bravo",
+  "path": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-project-marker-work.y6xl1G/clean-restart/src/bravo"
+ },
+ "server": {
+  "host": "127.0.0.1",
+  "port": 37017,
+  "url": "http://127.0.0.1:37017"
+ },
+ "version": 1,
+ "written_at": "2026-10-21T01:17:09Z",
+ "written_at_epoch": 1792545429
+}

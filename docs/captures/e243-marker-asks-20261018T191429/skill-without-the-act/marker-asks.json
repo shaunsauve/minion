@@ -11,7 +11,7 @@
   {
    "id": "structural/skill-carries-the-act",
    "ok": false,
-   "detail": "claim/SKILL.md \u00a7 Act on the marker is 0 chars; the tool it names resolves to None \u2014 which is not there"
+   "detail": "skills/claim/SKILL.md \u00a7 Act on the marker is 0 chars; the tool it names resolves to None \u2014 which is not there"
   },
   {
    "id": "marker/read-off-disk",

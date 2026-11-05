@@ -364,7 +364,13 @@ def discover(repo_root: str, project_paths: Optional[List[str]] = None) -> List[
     — an order that changes between reads makes a list nobody can diff."""
     found: List[Dict] = []
     root = Path(repo_root)
-    for skill in sorted(root.glob("*/SKILL.md")):
+    # The library keeps skills at skills/<name>/SKILL.md. A fixture, and any
+    # repo that has not moved, still places <name>/SKILL.md one level down.
+    # Use the skills/ tree when it holds any; otherwise the one-level form.
+    skill_mds = sorted(root.glob("skills/*/SKILL.md"))
+    if not skill_mds:
+        skill_mds = sorted(root.glob("*/SKILL.md"))
+    for skill in skill_mds:
         recipe = skill.parent / RECIPE_BASENAME
         if recipe.is_file():
             found.extend(_read_recipe_file(recipe, f"skill:{skill.parent.name}"))

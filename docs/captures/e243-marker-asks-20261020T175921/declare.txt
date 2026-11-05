@@ -1,0 +1,1 @@
+declared 5 managed project(s) and 5 scan root(s)

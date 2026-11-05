@@ -429,13 +429,13 @@ what the read produces.
 **THE ENTRY POINT NAMES THE MARKER ONCE, AND NOTHING ELSE REPEATS IT.** One line, inside
 `AGENTS.md § What to do now` — *"if `.iahp/marker.json` exists in the project, read it before
 planning work"* — because that is the section a session reaches before it has chosen a skill.
-`CLAUDE.md`, `CODEX.md`, `OPENCODE.md` and `GROK.md` each begin "Read **AGENTS.md** first" and
+`CLAUDE.md`, `CODEX.md`, `OPENCODE.md` and `GROK.md` each begin by requiring the root `AGENTS.md` be read before the first reply or tool call, and
 each says in its own words that they carry only their runtime's deltas, so all four inherit
 the line and none of them restates it. Four copies would be a second thing to go stale, and the
 marker itself is where the asks change — which is the whole reason the line can stay this
 short.
 
-**THE ASKS ARE COMMANDS, NOT PROSE.** `claim/SKILL.md § Act on the marker` carries
+**THE ASKS ARE COMMANDS, NOT PROSE.** `skills/claim/SKILL.md § Act on the marker` carries
 `_shared/project_asks.py` and its verbs: `brief` reads the marker and prints the asks, the
 other sessions' ledger blocks and the commands; `post` reads the ledger and then posts or
 refreshes this session's block; `daemon` writes or merges this project's `daemon.json` and says
