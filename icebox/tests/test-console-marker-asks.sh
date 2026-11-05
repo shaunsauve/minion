@@ -36,7 +36,7 @@
 # server — which is most of why this fits in a fraction of the budget.
 #
 # WHAT THE FOUR MUTATIONS ARE, and what staying green would MEAN:
-#   entry-point-without-the-line — `AGENTS.md § What to do now` loses its marker bullet, so the
+#   entry-point-without-the-line — `skills/AGENTS.md § What to do now` loses its marker bullet, so the
 #     entry point every model reads says nothing about project-local state. Green afterwards
 #     would mean the structural layer cannot see the line it exists to hold.
 #   skill-without-the-act — `skills/claim/SKILL.md` loses § Act on the marker entirely, so no skill
@@ -269,12 +269,12 @@ start_server() {  # start_server <fixroot> <port> <label> -> 0 ready, 2 not
 # --- the overlays and the mutations ---------------------------------------------
 # Each mutating pass gets an OVERLAY of exactly the three library files the guard reads, so the
 # working tree is never edited and no pass can be contaminated by another's mutation. The
-# overlay is what `--repo` points at: `AGENTS.md`, `skills/claim/SKILL.md`, and `_shared/` holding the
+# overlay is what `--repo` points at: `skills/AGENTS.md`, `skills/claim/SKILL.md`, and `_shared/` holding the
 # tool plus the `server_marker` it imports.
 make_overlay() {  # make_overlay <label> <dest> -> 0
   local label="$1" dest="$2"
-  rm -rf "$dest"; mkdir -p "$dest/claim" "$dest/_shared" || return 2
-  cp "$REPO/AGENTS.md" "$dest/AGENTS.md" || return 2
+  rm -rf "$dest"; mkdir -p "$dest/skills/claim" "$dest/_shared" || return 2
+  cp "$REPO/skills/AGENTS.md" "$dest/skills/AGENTS.md" || return 2
   cp "$REPO/skills/claim/SKILL.md" "$dest/skills/claim/SKILL.md" || return 2
   cp "$REPO/_shared/project_asks.py" "$dest/_shared/project_asks.py" || return 2
   cp "$REPO/_shared/server_marker.py" "$dest/_shared/server_marker.py" || return 2
@@ -310,13 +310,13 @@ def sub_once(path, before, after, what):
     print("%s: %s" % (name, what))
 
 
-agents = overlay + "/AGENTS.md"
+agents = overlay + "/skills/AGENTS.md"
 skill = overlay + "/skills/claim/SKILL.md"
 tool = overlay + "/_shared/project_asks.py"
 
 if name == "entry-point-without-the-line":
     sub_once(agents, LINE, "2. You have the purpose. Pick your skill.\n",
-             "removed the marker bullet from AGENTS.md § What to do now")
+             "removed the marker bullet from skills/AGENTS.md § What to do now")
 elif name == "skill-without-the-act":
     text = open(skill).read()
     m = re.search(r"^## Act on the marker.*?(?=^## )", text, re.M | re.S)

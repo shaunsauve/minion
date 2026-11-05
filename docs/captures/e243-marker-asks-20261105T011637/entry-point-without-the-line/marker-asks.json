@@ -1,0 +1,47 @@
+{
+ "guard": "marker-asks",
+ "passed": 7,
+ "failed": 1,
+ "results": [
+  {
+   "id": "structural/entry-point-carries-the-line",
+   "ok": false,
+   "detail": "skills/AGENTS.md \u00a7 What to do now carries 0 line(s) naming `.iahp/marker.json` and saying to read it before planning work \u2014 the entry point does not carry the line at all"
+  },
+  {
+   "id": "structural/skill-carries-the-act",
+   "ok": true,
+   "detail": "skills/claim/SKILL.md \u00a7 Act on the marker is 8125 chars; the tool it names resolves to /private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/entry-point-without-the-line-overlay/_shared/project_asks.py "
+  },
+  {
+   "id": "marker/read-off-disk",
+   "ok": true,
+   "detail": "/private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/declared/entry-point-without-the-line/.iahp/marker.json names server http://127.0.0.1:37538 and ledger /private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/declared/entry-point-without-the-line/.git/iahp-pm-coord.md (present)"
+  },
+  {
+   "id": "brief/reads-the-marker-and-prints-the-asks",
+   "ok": true,
+   "detail": "brief exited 0; it printed the ledger path yes and 2/2 of the marker's own asks"
+  },
+  {
+   "id": "ledger/a-second-reader-finds-the-block",
+   "ok": true,
+   "detail": "post exited 0; a separate process reading the marker named ledger answered rc=0: FOUND ## e243-seat-45538 in /private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/declared/entry-point-without-the-line/.git/iahp-pm-coord.md"
+  },
+  {
+   "id": "daemon/the-server-discovers-it",
+   "ok": true,
+   "detail": "daemon exited 0; /private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/declared/entry-point-without-the-line/daemon.json holds the recipe (yes); GET /daemons on http://127.0.0.1:37538 names /private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/declared/entry-point-without-the-line::e243-echo among 3 row(s)"
+  },
+  {
+   "id": "project/git-status-stays-clean",
+   "ok": true,
+   "detail": "git status in /private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/declared/entry-point-without-the-line reports 0 line(s) touching .iahp (of 1 total)"
+  },
+  {
+   "id": "honest/a-scanned-only-projects-daemon-ask-is-kept",
+   "ok": true,
+   "detail": "/private/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T/console-marker-asks-work.StZWZ3/scanroot/entry-point-without-the-line/unmanaged carries a marker; the command exited 0 and reported the daemon listed; GET /daemons carries the row as 'stopped'"
+  }
+ ]
+}

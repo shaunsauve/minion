@@ -206,7 +206,7 @@ rescan's read and its write is a real race, and `$EDITOR` does not take an advis
 locking discipline on the server's side can see it coming. The full reasoning, and why this
 costs no new location, is in § 7 § *Where the cache lives*.
 
-No new dotfile. No new directory. `AGENTS.md § Per-Project Configuration` bans both
+No new dotfile. No new directory. `skills/AGENTS.md § Per-Project Configuration` bans both
 in terms ("Not a new dotfile. Not a new directory"), and `.agents.local.json` is the
 named precedent for exactly this content: "machine-local runtime state. Overlays
 `.agents.json` key by key." It is already in `.gitignore`.

@@ -1,0 +1,1 @@
+entry-point-without-the-line: removed the marker bullet from skills/AGENTS.md § What to do now
