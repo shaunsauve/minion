@@ -279,11 +279,36 @@ _STATUS_FOR_CODE = {
     "not_found": 404,
     "method_not_allowed": 405,
     "inject_refused": 400,
+    "foreign_request": 403,
 }
 
 
 def _status_for(code: str) -> int:
     return _STATUS_FOR_CODE.get(code, 400)
+
+
+def _foreign_request(headers, port: int) -> Optional[str]:
+    """Why a browser must not be served this request, or None.
+
+    Binding to loopback does not stop the operator's own browser, so any page they open can
+    send to this server: a POST it cannot read the answer to still types into a session.
+    A Host that is not this server is DNS rebinding, a foreign page reading us under its own
+    name. Browsers send Origin on every cross-site write, and "null" counts as foreign. No
+    Origin is a same-origin read or a non-browser client, neither of them a page's request.
+
+    An extension's origin is allowed because extension/panel.js is a client of this server,
+    and a page cannot claim that scheme.
+    """
+    local = (f"127.0.0.1:{port}", f"localhost:{port}")
+    host = headers.get("Host")
+    if host not in local:
+        return f"Host {host!r} is not this server"
+    origin = headers.get("Origin")
+    if origin is None or origin.startswith("chrome-extension://"):
+        return None
+    if origin not in tuple(f"http://{name}" for name in local):
+        return f"Origin {origin!r} is not this server"
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -327,6 +352,16 @@ class Handler(BaseHTTPRequestHandler):
             raise sc.ApiError("bad_request", "request body is not valid JSON")
 
     def _dispatch(self, method: str):
+        # Here and not per route: a route added later is covered without remembering to be.
+        refusal = _foreign_request(self.headers, self.server.server_address[1])
+        if refusal:
+            # Drained, because closing on unread bytes can reset the connection before the
+            # client reads the answer.
+            self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))
+            self._send_json(_status_for("foreign_request"),
+                            {"error": "foreign_request", "detail": refusal})
+            return
+
         split = urlsplit(self.path)
         # Matched RAW (still percent-encoded): a project key is an absolute path like
         # `/Users/me/src/foo/.git` (§ 5, "<key> is URL-encoded"), so unquoting the whole

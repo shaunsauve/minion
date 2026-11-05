@@ -296,6 +296,50 @@ PY
 assert "keys: ledger row is before the keystrokes and names the sender" "yes" "$ORDER"
 
 # =============================================================================
+# 1b. What the operator's browser can be made to send. A page cannot read the answer, so the
+#     claim is about the pane: a foreign request leaves nothing there, and the two real
+#     browser clients (the console, same-origin; extension/panel.js) still deliver.
+# =============================================================================
+post_as() {  # post_as <text> <curl header args...>
+  local text="$1"; shift
+  local body
+  body="$("$PY" -c 'import json,sys; print(json.dumps({"project":sys.argv[1],"session":sys.argv[2],"text":sys.argv[3]}))' \
+    "$PROJECT_UP" "$KEYS_SESS" "$text")"
+  curl -s -m 45 -w '\n%{http_code}' -X POST "$BASE/inject" -d "$body" "$@"
+}
+ROWS_BEFORE="$("$PY" -c 'import server_sendlog as SL,sys; print(len(SL.read_rows(sys.argv[1])))' "$PROJECT_UP")"
+FOREIGN_TEXT="E1519-FOREIGN-${PREFIX}"
+while IFS='|' read -r label header; do
+  split_resp "$(post_as "$FOREIGN_TEXT" -H 'Content-Type: text/plain' -H "$header")"
+  assert "foreign $label: HTTP 403" "403" "$RESP_STATUS"
+  assert "foreign $label: names the refusal" "foreign_request" "$(echo "$RESP_BODY" | jget '["error"]')"
+done <<EOF
+page|Origin: https://evil.example
+sandboxed page|Origin: null
+other local page|Origin: http://127.0.0.1:1
+rebound name|Host: evil.example:$PORT
+loopback on another port|Host: 127.0.0.1:1
+EOF
+assert "foreign: GET under a rebound name is refused" "403" \
+  "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PORT" "$BASE/projects")"
+sleep 0.5
+assert "foreign: no ledger row was added" "$ROWS_BEFORE" \
+  "$("$PY" -c 'import server_sendlog as SL,sys; print(len(SL.read_rows(sys.argv[1])))' "$PROJECT_UP")"
+pane_has "$KEYS_SESS" "$FOREIGN_TEXT"
+assert "foreign: payload never reached the pane" "1" "$?"
+while IFS='|' read -r label origin; do
+  OWN_TEXT="E1519-OWN-${label}-${PREFIX}"
+  split_resp "$(post_as "$OWN_TEXT" -H 'Content-Type: application/json' -H "Origin: $origin")"
+  assert "own $label: delivered" "200" "$RESP_STATUS"
+  sleep 0.5
+  pane_has "$KEYS_SESS" "$OWN_TEXT"
+  assert "own $label: payload reached the pane" "0" "$?"
+done <<EOF
+console|http://127.0.0.1:$PORT
+extension|chrome-extension://abcdefghijklmnop
+EOF
+
+# =============================================================================
 # 2. Prompt into a session whose foreground is claude. Boundary rests on pane
 #    stability. Setup keystrokes (trust the fresh folder) are not the payload.
 # =============================================================================
