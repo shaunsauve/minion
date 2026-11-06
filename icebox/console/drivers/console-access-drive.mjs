@@ -183,7 +183,7 @@ if (await page.locator('.ic-raw summary').count() > 0) {
 // from the page is proven where it belongs — `_shared/test-server-routes-decisions.sh` asserts
 // `POST /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, which is a claim
 // about what the server answers and needs no browser (`.agents.json` -> harness.escalationRule).
-// Laya's own three regions are driven by `_shared/console-e1522.sh`.
+// Laya's own three regions are driven by `_shared/test-console-e1522.sh`.
 await open('laya')
 record.layaBody = await page.locator('.ic-domain-body').innerText()
 record.layaRegions = await page.locator('[data-form^="laya-"]').evaluateAll(

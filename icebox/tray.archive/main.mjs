@@ -3,6 +3,7 @@
 // that server. Closing the window hides it. Quit stops the child server.
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createShell, menuItems, GLOBAL_SHORTCUT, choosePort, parseArgs } from './policy.mjs';
 import { claimShell } from './instance.mjs';
@@ -83,10 +84,6 @@ export async function wire(opts) {
     apply(shell.hide());
   };
 
-  const userData = shellUserData();
-  if (typeof app.setPath === 'function') app.setPath('userData', userData);
-  if (typeof app.setName === 'function') app.setName('IAHP');
-
   const leave = (why) => {
     console.error(`iahp shell: ${why}`);
     if (opts.realExit === false) {
@@ -96,13 +93,22 @@ export async function wire(opts) {
     process.exit(0);
   };
 
+  const userData = shellUserData();
+  if (typeof app.setPath === 'function') app.setPath('userData', userData);
+  if (typeof app.setName === 'function') app.setName('IAHP');
+
   const acceptArgv = (secondArgv) => {
     console.error(`iahp shell: command ${JSON.stringify(secondArgv)}`);
-    if (parseArgs(secondArgv).command === 'hide') {
-      onClose({ preventDefault() {} });
-      return;
+    try {
+      if (parseArgs(secondArgv).command === 'hide') {
+        onClose({ preventDefault() {} });
+        return;
+      }
+      apply(shell.handleArgv(secondArgv));
+    } catch (err) {
+      // A bad argv must not raise Electron's uncaught-exception dialog.
+      console.error(err && err.stack ? err.stack : err);
     }
-    apply(shell.handleArgv(secondArgv));
   };
 
   const claim = opts.claim ?? claimShell;
@@ -113,6 +119,9 @@ export async function wire(opts) {
     return { role: 'second', shell, ctx };
   }
 
+  // After the socket claim, so a second process delivers the real argv and
+  // exits before Electron rewrites it. Electron resolves `ready` only once
+  // this module finishes evaluating; this call stays before whenReady.
   if (!app.requestSingleInstanceLock()) {
     await claimed.close?.();
     leave('second-exit');
@@ -164,6 +173,12 @@ export async function wire(opts) {
   });
   ctx.window = win;
   win.on('close', onClose);
+  win.webContents.on('did-finish-load', () => {
+    console.error(`iahp shell: loaded ${win.webContents.getURL()}`);
+  });
+  win.webContents.on('did-fail-load', (_event, code, description, url) => {
+    console.error(`iahp shell: load-failed ${code} ${url} ${description}`);
+  });
   win.loadURL(`http://127.0.0.1:${shell.port}/`);
   if (decision.effects.includes('show')) showWindow(win);
 
@@ -176,15 +191,24 @@ function isDirect() {
 }
 
 if (isDirect()) {
+  const require = createRequire(import.meta.url);
+  let imported;
   try {
-    const imported = await import('electron');
-    const electron = imported.app ? imported : imported.default;
-    if (!electron?.app) {
-      throw new Error(`electron.app missing (${Object.keys(imported).join(',')})`);
-    }
-    await wire({ electron });
+    imported = require('electron');
   } catch (err) {
     console.error(err && err.stack ? err.stack : err);
     process.exit(1);
   }
+  const electron = imported && imported.app ? imported : imported && imported.default;
+  if (!electron?.app) {
+    const keys = imported && typeof imported === 'object' ? Object.keys(imported).join(',') : typeof imported;
+    console.error(`electron.app missing (${keys})`);
+    process.exit(1);
+  }
+  // Not awaited. The entry module must finish evaluating before Electron will
+  // resolve app.whenReady(); awaiting that promise here never returns.
+  void wire({ electron }).catch((err) => {
+    console.error(err && err.stack ? err.stack : err);
+    process.exit(1);
+  });
 }

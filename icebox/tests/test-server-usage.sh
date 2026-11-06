@@ -71,7 +71,7 @@ project, runtime, session = sys.argv[1], sys.argv[2], sys.argv[3]
 st = SL.resolve_session(session)
 
 # One fire into a known platform, and one into a plain shell. Recorded through the module
-# that owns the ledger and the constructor that names a fire. console-e1524.sh sets the
+# that owns the ledger and the constructor that names a fire. test-console-e1524.sh sets the
 # same precedent for the same reason: hand-written JSON would be this harness agreeing
 # with its own idea of the format rather than with the writer.
 for content, fg in (("fire-into-claude", "claude"), ("fire-into-bash", "bash")):

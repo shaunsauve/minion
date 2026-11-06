@@ -1,0 +1,47 @@
+{
+ "guard": "marker-asks",
+ "passed": 7,
+ "failed": 1,
+ "results": [
+  {
+   "id": "structural/entry-point-carries-the-line",
+   "ok": true,
+   "detail": "AGENTS.md \u00a7 What to do now carries 1 line(s) naming `.iahp/marker.json` and saying to read it before planning work: \u201c2. **A registered project leaves a marker: if `.iahp/marker.json` exists in the project, r\u2026\u201d"
+  },
+  {
+   "id": "structural/skill-carries-the-act",
+   "ok": true,
+   "detail": "claim/SKILL.md \u00a7 Act on the marker is 8111 chars; the tool it names resolves to /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.sJBPqQ/post-writes-nothing-overlay/_shared/project_asks.py "
+  },
+  {
+   "id": "marker/read-off-disk",
+   "ok": true,
+   "detail": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.sJBPqQ/declared/post-writes-nothing/.iahp/marker.json names server http://127.0.0.1:40412 and ledger /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.sJBPqQ/declared/post-writes-nothing/.git/iahp-pm-coord.md (present)"
+  },
+  {
+   "id": "brief/reads-the-marker-and-prints-the-asks",
+   "ok": true,
+   "detail": "brief exited 0; it printed the ledger path yes and 2/2 of the marker's own asks"
+  },
+  {
+   "id": "ledger/a-second-reader-finds-the-block",
+   "ok": false,
+   "detail": "post exited 0; a separate process reading the marker named ledger answered rc=1: NO-BLOCK-FOR ## e243-seat-48412; the ledger holds: (no blocks)"
+  },
+  {
+   "id": "daemon/the-server-discovers-it",
+   "ok": true,
+   "detail": "daemon exited 0; /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.sJBPqQ/declared/post-writes-nothing/daemon.json holds the recipe (yes); GET /daemons on http://127.0.0.1:40412 names /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.sJBPqQ/declared/post-writes-nothing::e243-echo among 5 row(s)"
+  },
+  {
+   "id": "project/git-status-stays-clean",
+   "ok": true,
+   "detail": "git status in /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.sJBPqQ/declared/post-writes-nothing reports 0 line(s) touching .iahp (of 1 total)"
+  },
+  {
+   "id": "honest/a-scanned-only-projects-daemon-ask-is-kept",
+   "ok": true,
+   "detail": "/private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.sJBPqQ/scanroot/post-writes-nothing/unmanaged carries a marker; the command exited 0 and reported the daemon listed; GET /daemons carries the row as 'stopped'"
+  }
+ ]
+}

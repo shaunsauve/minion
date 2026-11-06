@@ -2,7 +2,7 @@
 # console-fleet — N real repos under one scan root, so the page is measured at the size it
 # is actually used at.
 #
-# WHY THIS EXISTS, AND WHY IT IS NOT THE SAME AS console-fixture.sh.
+# WHY THIS EXISTS, AND WHY IT IS NOT THE SAME AS test-console-fixture.sh.
 #
 # Every fixture this repo has ever built makes TWO projects. The richest makes thirteen ROWS of
 # worktree, not thirteen repos. So eleven screens have been built and judged, and none of them has

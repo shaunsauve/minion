@@ -1,0 +1,145 @@
+{
+ "navState": ">\nUsage",
+ "bodyText": "per platform\nplatform\nsent\ndelivered\nfires\nreads\nreported\nclaude\n4\n4\n0\nn/a\nunreported\ncodex\n0\n0\n0\nn/a\nunreported\ngemini\n0\n0\n0\nn/a\nunreported\ngrok\n0\n0\n0\nn/a\nunreported\n\nsent: ledger rows whose delivery foreground was measured. delivered: those whose outcome was delivered.\n\nfires: counted from send-log rows whose sender.via is scheduled_fire; none recorded yet — a schedule fires on its stored time or from the fire-now control, and both write the same kind of row\n\nreads: server-wide; a read is not attributable to one platform — the server-wide total is below\n\nreported: no connector is established yet — E15.20\n\nwhat was counted, and over what\ndashboard reads\n181\ncounting since\n2026-10-20T16:52:29.498Z\nledgers read\n3\nsends with no measured foreground\n0\nsends into a non-platform\n0\nscheduled fires\n0\nfires into a non-platform\n0\nfires with no measured foreground\n0\nunparseable ledger rows\n0\nper part — the 14-day gate reads this\n\nevery part this server loaded, plus any part the counter remembers\n\npart\nrequests\nby source — the gate discounts traffic that is the server observing itself\nE15.1\n7\nserver start 2, harness 2, console 3\nE15.2\n0\nnothing has been done through this part\nE15.4\n1\nconsole 1\nE15.6\n0\nnothing has been done through this part\nE15.7\n0\nnothing has been done through this part\nE15.10\n0\nnothing has been done through this part\nE15.16\n0\nnothing has been done through this part\nE15.18\n0\nnothing has been done through this part\nE15.19\n4\nharness 4\nE15.20\n0\nnothing has been done through this part\nE15.22\n0\nnothing has been done through this part\nE15.24\n1\nconsole 1\nE15.25\n168\npage load 168\nE15.26\n0\nnothing has been done through this part\nE15.29\n0\nnothing has been done through this part\nE24.1\n0\nnothing has been done through this part",
+ "platformRows": [
+  {
+   "platform": "claude",
+   "sends": 4,
+   "delivered": 4,
+   "fires": 0,
+   "reads": "n/a",
+   "readsServerWide": 181,
+   "reported": "unreported"
+  },
+  {
+   "platform": "codex",
+   "sends": 0,
+   "delivered": 0,
+   "fires": 0,
+   "reads": "n/a",
+   "readsServerWide": 181,
+   "reported": "unreported"
+  },
+  {
+   "platform": "gemini",
+   "sends": 0,
+   "delivered": 0,
+   "fires": 0,
+   "reads": "n/a",
+   "readsServerWide": 181,
+   "reported": "unreported"
+  },
+  {
+   "platform": "grok",
+   "sends": 0,
+   "delivered": 0,
+   "fires": 0,
+   "reads": "n/a",
+   "readsServerWide": 181,
+   "reported": "unreported"
+  }
+ ],
+ "partsShown": "per part — the 14-day gate reads this\n\nevery part this server loaded, plus any part the counter remembers\n\npart\nrequests\nby source — the gate discounts traffic that is the server observing itself\nE15.1\n7\nserver start 2, harness 2, console 3\nE15.2\n0\nnothing has been done through this part\nE15.4\n1\nconsole 1\nE15.6\n0\nnothing has been done through this part\nE15.7\n0\nnothing has been done through this part\nE15.10\n0\nnothing has been done through this part\nE15.16\n0\nnothing has been done through this part\nE15.18\n0\nnothing has been done through this part\nE15.19\n4\nharness 4\nE15.20\n0\nnothing has been done through this part\nE15.22\n0\nnothing has been done through this part\nE15.24\n1\nconsole 1\nE15.25\n168\npage load 168\nE15.26\n0\nnothing has been done through this part\nE15.29\n0\nnothing has been done through this part\nE24.1\n0\nnothing has been done through this part",
+ "orphanLine": "",
+ "headAligned": true,
+ "headGlyphEdges": {
+  "head": [
+   "platform:268",
+   "sent:405",
+   "delivered:483",
+   "fires:561",
+   "reads:639",
+   "reported:745"
+  ],
+  "row": [
+   "claude:252",
+   "4:405",
+   "4:483",
+   "0:561",
+   "n/a:639",
+   "unreported:745"
+  ]
+ },
+ "partRows": [
+  {
+   "part": "E15.1",
+   "total": "7"
+  },
+  {
+   "part": "E15.2",
+   "total": "0"
+  },
+  {
+   "part": "E15.4",
+   "total": "1"
+  },
+  {
+   "part": "E15.6",
+   "total": "0"
+  },
+  {
+   "part": "E15.7",
+   "total": "0"
+  },
+  {
+   "part": "E15.10",
+   "total": "0"
+  },
+  {
+   "part": "E15.16",
+   "total": "0"
+  },
+  {
+   "part": "E15.18",
+   "total": "0"
+  },
+  {
+   "part": "E15.19",
+   "total": "4"
+  },
+  {
+   "part": "E15.20",
+   "total": "0"
+  },
+  {
+   "part": "E15.22",
+   "total": "0"
+  },
+  {
+   "part": "E15.24",
+   "total": "1"
+  },
+  {
+   "part": "E15.25",
+   "total": "168"
+  },
+  {
+   "part": "E15.26",
+   "total": "0"
+  },
+  {
+   "part": "E15.29",
+   "total": "0"
+  },
+  {
+   "part": "E24.1",
+   "total": "0"
+  }
+ ],
+ "partSources": "per part — the 14-day gate reads this\n\nevery part this server loaded, plus any part the counter remembers\n\npart\nrequests\nby source — the gate discounts traffic that is the server observing itself\nE15.1\n7\nserver start 2, harness 2, console 3\nE15.2\n0\nnothing has been done through this part\nE15.4\n1\nconsole 1\nE15.6\n0\nnothing has been done through this part\nE15.7\n0\nnothing has been done through this part\nE15.10\n0\nnothing has been done through this part\nE15.16\n0\nnothing has been done through this part\nE15.18\n0\nnothing has been done through this part\nE15.19\n4\nharness 4\nE15.20\n0\nnothing has been done through this part\nE15.22\n0\nnothing has been done through this part\nE15.24\n1\nconsole 1\nE15.25\n168\npage load 168\nE15.26\n0\nnothing has been done through this part\nE15.29\n0\nnothing has been done through this part\nE24.1\n0\nnothing has been done through this part",
+ "nonPlatform": "what was counted, and over what\ndashboard reads\n181\ncounting since\n2026-10-20T16:52:29.498Z\nledgers read\n3\nsends with no measured foreground\n0\nsends into a non-platform\n0\nscheduled fires\n0\nfires into a non-platform\n0\nfires with no measured foreground\n0\nunparseable ledger rows\n0",
+ "rowHasReads": true,
+ "readsBefore": 181,
+ "partsPanelRect": {
+  "top": 129,
+  "bottom": 856,
+  "height": 727,
+  "viewport": 900,
+  "scrollTop": 643
+ },
+ "partsPanelInFrame": true,
+ "partsPanelScrollAtCapture": 643,
+ "bodyAfter": "per platform\nplatform\nsent\ndelivered\nfires\nreads\nreported\nclaude\n4\n4\n0\nn/a\nunreported\ncodex\n0\n0\n0\nn/a\nunreported\ngemini\n0\n0\n0\nn/a\nunreported\ngrok\n0\n0\n0\nn/a\nunreported\n\nsent: ledger rows whose delivery foreground was measured. delivered: those whose outcome was delivered.\n\nfires: counted from send-log rows whose sender.via is scheduled_fire; none recorded yet — a schedule fires on its stored time or from the fire-now control, and both write the same kind of row\n\nreads: server-wide; a read is not attributable to one platform — the server-wide total is below\n\nreported: no connector is established yet — E15.20\n\nwhat was counted, and over what\ndashboard reads\n190\ncounting since\n2026-10-20T16:52:29.498Z\nledgers read\n3\nsends with no measured foreground\n0\nsends into a non-platform\n0\nscheduled fires\n0\nfires into a non-platform\n0\nfires with no measured foreground\n0\nunparseable ledger rows\n0\nper part — the 14-day gate reads this\n\nevery part this server loaded, plus any part the counter remembers\n\npart\nrequests\nby source — the gate discounts traffic that is the server observing itself\nE15.1\n7\nserver start 2, harness 2, console 3\nE15.2\n1\nconsole 1\nE15.4\n3\nconsole 3\nE15.6\n3\nconsole 3\nE15.7\n0\nnothing has been done through this part\nE15.10\n0\nnothing has been done through this part\nE15.16\n2\nconsole 2\nE15.18\n0\nnothing has been done through this part\nE15.19\n4\nharness 4\nE15.20\n0\nnothing has been done through this part\nE15.22\n0\nnothing has been done through this part\nE15.24\n2\nconsole 2\nE15.25\n168\npage load 168\nE15.26\n0\nnothing has been done through this part\nE15.29\n0\nnothing has been done through this part\nE24.1\n0\nnothing has been done through this part",
+ "readsAfter": 190,
+ "partsAfter": "per part — the 14-day gate reads this\n\nevery part this server loaded, plus any part the counter remembers\n\npart\nrequests\nby source — the gate discounts traffic that is the server observing itself\nE15.1\n7\nserver start 2, harness 2, console 3\nE15.2\n1\nconsole 1\nE15.4\n3\nconsole 3\nE15.6\n3\nconsole 3\nE15.7\n0\nnothing has been done through this part\nE15.10\n0\nnothing has been done through this part\nE15.16\n2\nconsole 2\nE15.18\n0\nnothing has been done through this part\nE15.19\n4\nharness 4\nE15.20\n0\nnothing has been done through this part\nE15.22\n0\nnothing has been done through this part\nE15.24\n2\nconsole 2\nE15.25\n168\npage load 168\nE15.26\n0\nnothing has been done through this part\nE15.29\n0\nnothing has been done through this part\nE24.1\n0\nnothing has been done through this part"
+}
