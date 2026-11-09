@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // The desktop app. Starts the Electron shell, which starts the Python server
 // and leaves a menu-bar icon up. A second run reveals the shell already running.
+import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shellUserData } from './main.mjs';
 import { RESERVED_PORT } from './policy.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,9 +43,68 @@ export function pickPort(env = process.env, run = spawnSync) {
   return String(result.stdout).trim();
 }
 
+export function shellLogPath(root = repoRoot) {
+  return path.join(shellUserData(root), 'shell.log');
+}
+
 function isDirect() {
   const entry = process.argv[1];
   return Boolean(entry) && path.resolve(entry) === fileURLToPath(import.meta.url);
+}
+
+// The command returns on the port line, which is printed before the window loads.
+// A pipe would close on that return and the next shell write would die with SIGPIPE,
+// taking the server with it. The shell keeps this log open and the command only tails it.
+function followShell(electron, args, env) {
+  const logPath = shellLogPath();
+  fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  const offset = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0;
+  const outFd = fs.openSync(logPath, 'a');
+  const errFd = fs.openSync(logPath, 'a');
+  const child = spawn(electron, [path.join(here, 'main.mjs'), ...args], {
+    env,
+    detached: true,
+    stdio: ['ignore', outFd, errFd],
+  });
+  child.unref();
+  fs.closeSync(outFd);
+  fs.closeSync(errFd);
+
+  const started = Date.now();
+  let shown = 0;
+  let finished = false;
+  const finish = (code) => {
+    if (finished) return;
+    finished = true;
+    clearInterval(timer);
+    process.exit(code);
+  };
+  const readNew = () => {
+    try {
+      const buf = fs.readFileSync(logPath);
+      return buf.subarray(offset).toString('utf8');
+    } catch {
+      return '';
+    }
+  };
+  const timer = setInterval(() => {
+    const text = readNew();
+    if (text.length > shown) {
+      fs.writeSync(2, text.slice(shown));
+      shown = text.length;
+    }
+    if (/iahp shell: port /.test(text) || /second-exit/.test(text)) finish(0);
+    else if (Date.now() - started > 20000) {
+      console.error(text || 'iahp: shell did not start');
+      finish(1);
+    }
+  }, 30);
+  child.on('exit', (code) => {
+    const text = readNew();
+    if (text.length > shown) fs.writeSync(2, text.slice(shown));
+    if (/iahp shell: port /.test(text) || /second-exit/.test(text)) finish(0);
+    else finish(code ?? 1);
+  });
 }
 
 if (isDirect()) {
@@ -51,29 +112,7 @@ if (isDirect()) {
     const env = commandEnv(process.env, pickPort(process.env));
     const require = createRequire(path.join(here, 'package.json'));
     const electron = require('electron');
-    const child = spawn(electron, [path.join(here, 'main.mjs'), ...launchArgs()], {
-      env,
-      detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let text = '';
-    const take = (chunk) => {
-      text += chunk;
-      process.stderr.write(chunk);
-      if (/iahp shell: port /.test(text) || /second-exit/.test(text)) {
-        child.unref();
-        child.stdout.unref();
-        child.stderr.unref();
-        process.exit(0);
-      }
-    };
-    child.stdout.on('data', take);
-    child.stderr.on('data', take);
-    child.on('exit', (code) => process.exit(code ?? 1));
-    setTimeout(() => {
-      console.error(text || 'iahp: shell did not start');
-      process.exit(1);
-    }, 20000).unref();
+    followShell(electron, launchArgs(), env);
   } catch (err) {
     console.error(err && err.message ? err.message : err);
     process.exit(1);
