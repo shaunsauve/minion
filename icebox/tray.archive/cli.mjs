@@ -93,7 +93,8 @@ function followShell(electron, args, env) {
       fs.writeSync(2, text.slice(shown));
       shown = text.length;
     }
-    if (/iahp shell: port /.test(text) || /second-exit/.test(text)) finish(0);
+    // second-exit is the joiner leaving. The port line after it is the primary's.
+    if (/iahp shell: port /.test(text)) finish(0);
     else if (Date.now() - started > 20000) {
       console.error(text || 'iahp: shell did not start');
       finish(1);
@@ -101,9 +102,12 @@ function followShell(electron, args, env) {
   }, 30);
   child.on('exit', (code) => {
     const text = readNew();
-    if (text.length > shown) fs.writeSync(2, text.slice(shown));
-    if (/iahp shell: port /.test(text) || /second-exit/.test(text)) finish(0);
-    else finish(code ?? 1);
+    if (text.length > shown) {
+      fs.writeSync(2, text.slice(shown));
+      shown = text.length;
+    }
+    if (/iahp shell: port /.test(text)) finish(0);
+    else if (code !== 0) finish(code ?? 1);
   });
 }
 

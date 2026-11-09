@@ -62,7 +62,12 @@ export async function wire(opts) {
   const server = opts.server ?? serverChild();
   const shell = createShell(env.IAHP_SERVER_PORT);
   const ctx = { shell, server, quitting: false, window: null };
-  console.error(`iahp shell: port ${shell.port} pid ${process.pid} ppid ${process.ppid}`);
+  // Only the primary announces. A joiner has its own port and pid by the time this
+  // runs, and the launcher returns on the first port line it sees. Announcing here
+  // made a second unpinned launch look like a different shell.
+  const announce = () => {
+    console.error(`iahp shell: port ${shell.port} pid ${process.pid} ppid ${process.ppid}`);
+  };
 
   const apply = (decision) => {
     if (decision.action === 'quit') ctx.quitting = true;
@@ -98,6 +103,7 @@ export async function wire(opts) {
   if (typeof app.setName === 'function') app.setName('IAHP');
 
   const acceptArgv = (secondArgv) => {
+    announce();
     console.error(`iahp shell: command ${JSON.stringify(secondArgv)}`);
     try {
       if (parseArgs(secondArgv).command === 'hide') {
@@ -132,6 +138,8 @@ export async function wire(opts) {
   app.on('second-instance', (_event, secondArgv) => acceptArgv(secondArgv));
   app.on('window-all-closed', () => {});
   app.on('will-quit', () => globalShortcut.unregisterAll?.());
+
+  announce();
 
   // Boot before the window exists so a tray or shortcut failure cannot skip the server.
   const decision = shell.handleArgv(argv);

@@ -4,7 +4,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shellLogPath } from './cli.mjs';
@@ -13,17 +12,6 @@ import { shellUserData } from './main.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
 const cli = path.join(here, 'cli.mjs');
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
 
 function listenerPid(port) {
   const out = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
@@ -45,9 +33,17 @@ function socketHeld() {
   return out.status === 0;
 }
 
-function launch(args, port) {
-  const env = { ...process.env, IAHP_SERVER_PORT: String(port) };
+function portLines(text) {
+  return [...text.matchAll(/iahp shell: port (\d+) pid (\d+)/g)].map((match) => ({
+    port: Number(match[1]),
+    pid: Number(match[2]),
+  }));
+}
+
+function launch(args) {
+  const env = { ...process.env };
   delete env.IAHP_OPERATOR_SERVER;
+  delete env.IAHP_SERVER_PORT;
   const logPath = shellLogPath(repoRoot);
   const offset = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0;
   const child = spawn(process.execPath, [cli, ...args], {
@@ -86,16 +82,12 @@ async function get(port, pathname) {
 
 test('node desktop/cli.mjs starts one server, a second launch joins it, and quit stops both', async () => {
   const before4247 = reserved4247();
-  const clearPort = await freePort();
-  assert.notEqual(clearPort, 4247);
-  const clearing = launch(['quit'], clearPort);
+  const clearing = launch(['quit']);
   await waitFor(() => clearing.child.exitCode !== null, 20000, 'quit to return');
   assert.equal(clearing.child.exitCode, 0);
   await waitFor(() => !socketHeld(), 20000, 'old shell to exit');
 
-  const port = await freePort();
-  assert.notEqual(port, 4247);
-  const primary = launch([], port);
+  const primary = launch([]);
   let boot;
   try {
     boot = await waitFor(() => {
@@ -106,8 +98,8 @@ test('node desktop/cli.mjs starts one server, a second launch joins it, and quit
   } catch (err) {
     throw new Error(`${err.message}\n${primary.text()}\n${primary.log()}`);
   }
-  assert.equal(boot.port, port);
   assert.notEqual(boot.port, 4247);
+  const port = boot.port;
 
   let loaded;
   try {
@@ -141,9 +133,15 @@ test('node desktop/cli.mjs starts one server, a second launch joins it, and quit
   const sessionBody = JSON.parse(sessions.body);
   assert.ok(Array.isArray(sessionBody.sessions));
 
-  const second = launch([], port);
+  const second = launch([]);
   await waitFor(() => second.child.exitCode !== null, 20000, 'second launch to return');
   assert.equal(second.child.exitCode, 0);
+  const secondLines = portLines(second.log());
+  assert.ok(secondLines.length >= 1);
+  for (const line of secondLines) {
+    assert.equal(line.port, boot.port);
+    assert.equal(line.pid, boot.pid);
+  }
   await waitFor(() => /second-exit/.test(second.log()), 10000, 'second-exit');
   assert.equal(spawnSync('kill', ['-0', String(boot.pid)]).status, 0);
   const again = await get(port, '/health');
@@ -151,7 +149,7 @@ test('node desktop/cli.mjs starts one server, a second launch joins it, and quit
   assert.equal(listenerPid(port), health.pid);
   assert.equal(reserved4247(), before4247);
 
-  const quitting = launch(['quit'], port);
+  const quitting = launch(['quit']);
   await waitFor(() => quitting.child.exitCode !== null, 20000, 'quit to return');
   assert.equal(quitting.child.exitCode, 0);
   await waitFor(() => {
