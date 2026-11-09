@@ -33,8 +33,47 @@ function field(label: string, value: string): HTMLElement {
   return wrap
 }
 
-/** The list half. Rows are name, cwd and created; a dead pane puts the word "dead" on the
- *  row, from the server's own `dead` field rather than from anything this page decides. */
+/** The `tokens` object from one agent read, or null when that read has no tokens field. */
+export function tokensOf(agent: { data?: unknown } | undefined): { kind?: string; value?: unknown } | null {
+  const data = agent?.data
+  if (data == null || typeof data !== 'object') return null
+  const fields = (data as { fields?: unknown }).fields
+  if (fields == null || typeof fields !== 'object') return null
+  const tokens = (fields as { tokens?: unknown }).tokens
+  if (tokens == null || typeof tokens !== 'object') return null
+  return tokens as { kind?: string; value?: unknown }
+}
+
+/** What one row shows for spend. An absent or missing figure is the words `not reported`.
+ *  A value the server actually returned, including zero, is that value. */
+export function spendText(tokens: { kind?: string; value?: unknown } | null | undefined): string {
+  if (tokens == null || tokens.kind !== 'value') return 'not reported'
+  const value = tokens.value
+  if (value === undefined || value === null || value === '') return 'not reported'
+  return String(value)
+}
+
+export interface LiveSessionRow<T> {
+  session: T
+  spend: string
+}
+
+/** The Sessions list: a row only when liveness says the pane is alive, labelled with
+ *  that session's spend. A session with no liveness read is not a row. */
+export function liveSessionRows<T extends { name: string }>(
+  sessions: readonly T[],
+  liveness: Readonly<Record<string, { paneAlive: boolean | null } | undefined>>,
+  tokensByName: Readonly<Record<string, { kind?: string; value?: unknown } | null | undefined>>,
+): LiveSessionRow<T>[] {
+  const rows: LiveSessionRow<T>[] = []
+  for (const session of sessions) {
+    if (liveness[session.name]?.paneAlive !== true) continue
+    rows.push({ session, spend: spendText(tokensByName[session.name]) })
+  }
+  return rows
+}
+
+/** The list half. Rows are the live sessions and each one's spend. */
 export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void {
   if (state.sessionsRefusal !== null) {
     body.appendChild(el('p', 'ic-empty', state.sessionsRefusal.detail))
@@ -60,10 +99,20 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
     body.appendChild(startForm(state))
     return
   }
+  const readsKey = here.map((s) => s.name).sort().join('\0')
+  if (state.sessionReadsKey !== readsKey) {
+    body.appendChild(el('p', 'ic-empty', 'reading'))
+    return
+  }
 
+  const rows = liveSessionRows(
+    here,
+    state.liveness,
+    Object.fromEntries(here.map((s) => [s.name, tokensOf(state.agentState[s.name])])),
+  )
   const list = el('div', 'ic-rows')
   const selected = state.selection.get()
-  for (const s of here) {
+  for (const { session: s, spend } of rows) {
     const row = document.createElement('button')
     row.type = 'button'
     row.className = 'ic-row'
@@ -84,6 +133,7 @@ export function renderSessionsBody(state: ConsoleState, body: HTMLElement): void
       el('span', 'ic-id', s.name),
       cwd,
       created,
+      el('span', 'ic-row-spend', spend),
     )
     if (s.panes.some((p) => p.dead)) row.append(el('span', 'ic-row-meta', 'dead'))
     if (s.browser_holder) row.append(el('span', 'ic-row-meta', 'holds the browser'))

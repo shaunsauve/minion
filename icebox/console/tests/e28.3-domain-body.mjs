@@ -99,9 +99,17 @@ function jsonFor(path, scenario) {
     return { config: { scanRoots: [], managed }, digest: 'd1' }
   }
   if (path === '/projects') return { projects: [PROJECT] }
+  // Home stores this body and reads `.rows`. `{}` is not an empty preview.
+  if (path.startsWith('/reap/') && path.endsWith('/preview')) return { rows: [] }
   if (path === '/sessions') {
     const sessions = scenario === 'named' ? [session('alpha-session'), session('beta-session')] : []
     return { sessions }
+  }
+  if (path.startsWith('/sessions/') && path.endsWith('/liveness')) {
+    return { exists: true, pane_alive: true, reason: 'pane pid is running' }
+  }
+  if (path.startsWith('/sessions/') && path.endsWith('/agent')) {
+    return { attribution: 'fixture', fields: { tokens: { kind: 'value', value: '12', detail: {} } } }
   }
   if (path === '/daemons') {
     return {
@@ -134,10 +142,21 @@ async function open(page, port) {
 async function bodyOf(page, id) {
   await page.locator(`.ic-nav-item[data-domain="${id}"]`).click()
   const body = page.locator(`.ic-domain[data-domain="${id}"] .ic-domain-body`)
-  await page.waitForFunction((domain) => {
-    const el = document.querySelector(`.ic-domain[data-domain="${domain}"] .ic-domain-body`)
-    return el !== null && el.textContent.trim().length > 0
-  }, id, { timeout: 15000 })
+  if (id === 'sessions') {
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.ic-domain[data-domain="sessions"] .ic-domain-body')
+      if (el === null) return false
+      if (el.querySelector('.ic-row[data-session]')) return true
+      const text = el.textContent || ''
+      return text.includes('no session is inside this project')
+        || text.includes('No managed roots are configured')
+    }, null, { timeout: 15000 })
+  } else {
+    await page.waitForFunction((domain) => {
+      const el = document.querySelector(`.ic-domain[data-domain="${domain}"] .ic-domain-body`)
+      return el !== null && el.textContent.trim().length > 0
+    }, id, { timeout: 15000 })
+  }
   return (await body.innerText()).trim()
 }
 

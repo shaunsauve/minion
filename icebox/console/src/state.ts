@@ -163,6 +163,9 @@ export class ConsoleState {
    *  session record: the amux gate forbids a stored status field, and a liveness answer
    *  without its read time is indistinguishable from one. */
   liveness: Record<string, { exists: boolean; paneAlive: boolean | null; reason: string; at: string }> = {}
+  /** Sorted session names whose liveness (and, for the live ones, agent read) the
+   *  list has already taken. The list stays on "reading" until this matches. */
+  sessionReadsKey = ''
   /** The last inject's own answer — the immediate outcome, which is a different claim
    *  from the recorded row below and is kept separate from it. */
   lastInject: InjectResult | null = null
@@ -390,13 +393,13 @@ export class ConsoleState {
    *  sat on "reading the agent transcript…" forever, because the request that would have
    *  settled it also re-triggered the render that made it. A fetch keyed on a RENDER rather
    *  than on a SELECTION is a fetch that never finishes. */
-  async loadAgentState(name: string, force = false): Promise<void> {
+  async loadAgentState(name: string, force = false, quiet = false): Promise<void> {
     if (this.agentState[name] && !force) return
     this.agentState[name] = { loading: true, data: this.agentState[name]?.data ?? null }
-    this.changed()
+    if (!quiet) this.changed()
     const data = await sessionAgent(name).catch((e) => ({ ok: false, reason: String(e) }))
     this.agentState[name] = { loading: false, data }
-    this.changed()
+    if (!quiet) this.changed()
   }
 
   async loadConfig(quietly = false): Promise<void> {
@@ -669,7 +672,29 @@ export class ConsoleState {
       this.sessionsRefusal = answer
       this.note(answer)
     }
+    if (this.domainId === 'sessions' && this.sessionsRefusal === null) {
+      await this.refreshSessionReads()
+    }
     this.changed()
+  }
+
+  /** Liveness for every session on this project, then the agent read for each live one.
+   *  One paint after both, so a row is never shown before its spend is known. */
+  private async refreshSessionReads(): Promise<void> {
+    const names = this.sessionsHere().map((s) => s.name)
+    await Promise.all(names.map(async (name) => {
+      const answer = await api.liveness(name)
+      if (!answer.ok) return
+      this.liveness[name] = {
+        exists: answer.value.exists,
+        paneAlive: answer.value.pane_alive,
+        reason: answer.value.reason,
+        at: new Date().toISOString(),
+      }
+    }))
+    const live = names.filter((name) => this.liveness[name]?.paneAlive === true)
+    await Promise.all(live.map((name) => this.loadAgentState(name, true, true)))
+    this.sessionReadsKey = names.slice().sort().join('\0')
   }
 
   /** `/sessions` answers every session under every managed root, with no project parameter.
