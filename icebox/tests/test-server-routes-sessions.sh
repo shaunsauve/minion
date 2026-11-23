@@ -152,6 +152,19 @@ sessions1="$(curl -s "$BASE/sessions")"
 names="$(echo "$sessions1" | "$PY" -c "import json,sys; print(sorted(s['name'] for s in json.load(sys.stdin)['sessions']))")"
 assert "GET /sessions: the hand-started fixture appears, and ONLY it" "['$SESSION']" "$names"
 
+OUTSIDE="$ROOT/outside"
+mkdir -p "$OUTSIDE"
+tmux new-session -d -s "${PREFIX}-outside" -c "$OUTSIDE"
+sleep 0.2
+observed="$(curl -s "$BASE/sessions")"
+obs_names="$(echo "$observed" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print('fixture' if '$SESSION' in {s['name'] for s in d.get('observed', [])} else 'missing-fixture')")"
+assert "GET /sessions observed: the managed fixture is in the dashboard list" "fixture" "$obs_names"
+obs_out="$(echo "$observed" | "$PY" -c "import json,sys; d=json.load(sys.stdin); print('outside' if '${PREFIX}-outside' in {s['name'] for s in d.get('observed', [])} else 'missing-outside')")"
+assert "GET /sessions observed: a session outside managed is on the dashboard" "outside" "$obs_out"
+still="$(echo "$observed" | "$PY" -c "import json,sys; print(sorted(s['name'] for s in json.load(sys.stdin)['sessions']))")"
+assert "GET /sessions: the outside session is not in the steer list" "['$SESSION']" "$still"
+tmux_guard_kill "${PREFIX}-outside" >/dev/null
+
 live1="$(curl -s "$BASE/sessions/$SESSION/liveness")"
 assert "GET liveness: exists=True" "True" "$(echo "$live1" | jget '["exists"]')"
 assert "GET liveness: pane_alive=True" "True" "$(echo "$live1" | jget '["pane_alive"]')"

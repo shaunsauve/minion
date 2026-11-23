@@ -465,7 +465,7 @@ export const api = {
    *  with no project selected the page never sent the request at all. */
   read: <T>(method: 'GET' | 'POST', path: string) => call<T>(method, path),
 
-  sessions: () => call<{ sessions: Session[] }>('GET', '/sessions'),
+  sessions: () => call<{ sessions: Session[]; observed?: Session[] }>('GET', '/sessions'),
 
   apocryphaList: (repo: string) =>
     call<{ files: string[]; apocrypha_key: string | null }>('GET', `/apocrypha/${encodeURIComponent(repo)}/files`),

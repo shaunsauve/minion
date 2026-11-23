@@ -19,10 +19,10 @@ ESM with relative internal imports and are consumed through an import map by the
 other host, so a bundler buys nothing here and costs a build dependency plus a second way
 to be wrong about which tree is live. Recorded in docs/EPICS.md § E15.25.
 
-WHY THE PACKAGES ARE RESOLVED THROUGH node_modules RATHER THAN A SIBLING PATH: npm's
-`file:` link is what pins the dependency to `../tswb-pinned`, and the pin is the thing
-that stopped one repo compiling against another repo's mid-edit working tree. Reading the
-sibling directly would walk around the pin.
+WHY THE PACKAGES ARE RESOLVED THROUGH node_modules RATHER THAN A SIBLING PATH: the
+dependency is a tarball (`console/pin-tswb.sh` packs `@tswb/core`; npm extracts a copy).
+A `file:` directory is a symlink, which is how one repo compiled against another's
+mid-edit dist. Reading the sibling directly would walk around the copy.
 
 A missing tree is a 404 with its own sentence, not a stack trace: the console's build
 output is gitignored, so a fresh clone that has not run `just console-build` asks for

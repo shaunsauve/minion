@@ -59,8 +59,8 @@ if [[ -n "$OUT_DIR" && -d "$OUT_DIR" ]]; then
 fi
 
 # AND EVERY `file:` DEPENDENCY MUST STILL BE THERE, because the page is served from it rather
-# than bundled into dist. `console/node_modules/@tswb/core` is a symlink into a sibling checkout;
-# when that checkout's working tree lost the package, `dist` was current, the server started, the
+# than bundled into dist. The install extracts a copy from console/.pin; a directory `file:`
+# link is a symlink, and when that target disappeared `dist` was current, the server started, the
 # health route answered — and the page served a blank body with four 404s on its stylesheets and
 # its one import. Every console harness then sat for thirty seconds and died on
 # `waitForSelector('.ic-health .ic-health-value')`, which names nothing a reader can act on.

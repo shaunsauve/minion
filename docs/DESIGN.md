@@ -560,6 +560,8 @@ There is no gesture that moves a card from one list to another. A card is in doi
 
 The dashboard. One card per registered project that is reachable. The card shows the project name and path, then three counts: sessions whose cwd is inside that project, worktrees on that repo, and daemons that project registered. A count of zero is the digit `0`, not a hidden row.
 
+Agents that are not inside a managed project are still drawn, under **agents** when nothing is registered and **also running** when cards are on screen. Each row is the session name and its cwd. That list is `observed` on `GET /sessions`. It is not `sessions`, and it is not permission to inject: send still admits only a session `inventory()` returns for a managed root.
+
 **A COUNT MAY CLAIM THREE THINGS, AND ONLY THREE. (E20.3, 2026-12-13 — this rule was MISSING,
 and its absence cost a real defect.)** The page has had three count states all along and this
 section described two:

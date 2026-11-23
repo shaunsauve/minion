@@ -92,6 +92,14 @@ print("absent" if "$NAME" not in names else "present:unexpected")
 PYEOF
 )
 assert "a session outside every managed root is not inventoried" "absent" "$OUT"
+OUT=$("$PY" - <<PYEOF
+import sys; sys.path.insert(0, "$HERE")
+import server_sessions as ss
+names = {s.name for s in ss.observe()}
+print("present" if "$NAME" in names else "absent")
+PYEOF
+)
+assert "observe lists a session outside every managed root" "present" "$OUT"
 tmux kill-session -t "$NAME" 2>/dev/null
 
 echo

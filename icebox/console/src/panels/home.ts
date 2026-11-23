@@ -137,6 +137,21 @@ export function renderHomeBody(state: ConsoleState, body: HTMLElement, openDomai
     body.appendChild(un)
   }
 
+  // Agents `inventory()` drops are still activity. The steer list stays the allow-list
+  // for inject; this section is the ones that list excludes, with or without a repo.
+  const engaged = new Set(state.sessions.map((s) => s.name))
+  const loose = state.observed.filter((s) => !engaged.has(s.name))
+  if (loose.length > 0) {
+    const block = el('div', 'ic-home-agents')
+    block.appendChild(el('div', 'ic-pane-head', reachable.length === 0 ? 'agents' : 'also running'))
+    for (const s of loose) {
+      const row = el('div', 'ic-row-rest')
+      row.textContent = `${s.name}  ${s.cwd}`
+      block.appendChild(row)
+    }
+    body.appendChild(block)
+  }
+
   if (reachable.length === 0 && unreachable.length === 0) {
     body.appendChild(el('p', 'ic-empty', 'no project is registered'))
   }

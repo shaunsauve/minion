@@ -86,8 +86,8 @@ def resolve(mount: Mount, rel: str) -> StaticBody:
 
     The guard is realpath containment, not string inspection: `..` is the obvious attack
     and the one a prefix check catches, but a symlink out of the tree is the one it does
-    not, and these mounts point at `node_modules/@tswb/core`, which IS a symlink into a
-    sibling checkout. So each candidate is resolved and then required to sit under the
+    not, and these mounts point at `node_modules/@tswb/core`, which used to be a symlink
+    into a sibling checkout. So each candidate is resolved and then required to sit under the
     resolved mount directory — which is also why the mount directory is resolved once per
     call rather than cached: a rebuilt dependency can replace the link underneath us.
     """

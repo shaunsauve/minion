@@ -160,7 +160,14 @@ def list_sessions(req):
     # never scans either, and a second way to enumerate projects is a second thing to keep
     # correct.
     entries = sr.load_registry_cache(req.registry_cache_path).get("entries", {})
-    return 200, {"sessions": [_session_view(s, entries) for s in sessions]}
+    # `sessions` stays the steer allow-list. `observed` is the dashboard: every live
+    # session, attributed when a registry entry matches and still present when none does.
+    # One function must not be both, because send treats `inventory()` membership as permission.
+    observed = server_sessions.observe()
+    return 200, {
+        "sessions": [_session_view(s, entries) for s in sessions],
+        "observed": [_session_view(s, entries) for s in observed],
+    }
 
 
 def get_liveness(req, name):

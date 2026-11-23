@@ -158,6 +158,9 @@ export class ConsoleState {
   /** The Sessions screen's own state. It is here rather than in the panel because the
    *  list and the detail are siblings in the layout tree, not parent and child. */
   sessions: Session[] = []
+  /** Every live session, including ones `sessions` excludes. The dashboard reads this.
+   *  Absent on an older server, in which case the dashboard has only the steer list. */
+  observed: Session[] = []
   sessionsRefusal: Refusal | null = null
   /** Liveness, with the time it was READ. Never persisted and never merged into the
    *  session record: the amux gate forbids a stored status field, and a liveness answer
@@ -666,9 +669,11 @@ export class ConsoleState {
     const answer = await api.sessions()
     if (answer.ok) {
       this.sessions = answer.value.sessions ?? []
+      this.observed = answer.value.observed ?? this.sessions
       this.sessionsRefusal = null
     } else {
       this.sessions = []
+      this.observed = []
       this.sessionsRefusal = answer
       this.note(answer)
     }

@@ -301,6 +301,15 @@ def inventory(managed_roots: Iterable[StrPath]) -> List[Session]:
     ]
 
 
+def observe() -> List[Session]:
+    """Every live tmux session, whether or not it is inside a managed root.
+
+    The dashboard reads this. `inventory()` does not grow to match it: send treats
+    membership in `inventory()` as permission to inject, and a session outside every
+    managed root is the case that permission exists to refuse."""
+    return _group_into_sessions(list_panes())
+
+
 def _pane_is_engaged(cwd: str, roots: List[Path]) -> bool:
     """Is this pane inside a managed root — asking git when the answer is not a path prefix?
 
