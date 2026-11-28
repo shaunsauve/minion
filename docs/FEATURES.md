@@ -18,7 +18,7 @@ only which surfaces exist.*
 - Laya — journey: J15 · concept: Ranker
 - Usage — journey: J16 · concept: Cost
 - Console top bar — journey: J1 · concept: Registered project
-- Console status line — journey: J1 · concept: Server
+- Console status line — journey: J6 · concept: Server
 - Desktop menu icon — journey: none — concept: Shell
 - Desktop window — journey: none — concept: Shell
 
