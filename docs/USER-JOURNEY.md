@@ -1,6 +1,6 @@
 # User journeys — what the iahp server console is FOR
 
-*pm-owned product intent. `/tester` turns each entry below into an executable journey; `/ajs`
+*`/journey`-owned; pm sets priority. `/journey run` has `/tester` act each entry out; `/journey sweep`
 runs the same set hostilely. This file says **what a person can do and what makes it true** — it
 does not say how the console is built. `docs/DESIGN.md` is the design; `docs/EPICS.md` is the
 backlog; this is the intent they are both answerable to.*
@@ -17,7 +17,7 @@ session, the worktree, the reap row and the private file each have exactly one h
 page reads them from there.
 
 The executable form of an entry — how a tester drives it, and the pattern each one follows — is
-`skills/tester/user-journeys.md`; this file supplies the intent that form executes.
+`skills/journey/user-journeys.md`; this file supplies the intent that form executes.
 
 **How to read an entry.** Each journey carries an **intent** (the situation and the goal, in prose,
 in the present tense), the **actors** who perform it, a **priority**, a **signature** (the one
