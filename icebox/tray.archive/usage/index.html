@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>Plan usage</title>
+  <style>
+    :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
+    body { margin: 24px; }
+    h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+    p.sub { margin: 0 0 20px; color: #666; }
+    article { border: 1px solid #ccc; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    h2 { font-size: 16px; margin: 0; }
+    .src { font-size: 12px; color: #666; }
+    .line { margin: 8px 0; font-size: 15px; }
+    .line.bad { color: #a33; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    button, input { font: inherit; }
+    input { flex: 1; min-width: 0; padding: 4px 8px; }
+    button { padding: 4px 10px; }
+  </style>
+</head>
+<body>
+  <h1>Usage left</h1>
+  <p class="sub">One row per plan. A saved key stays in the macOS keychain. This window never shows it.</p>
+  <div id="rows"></div>
+  <script>
+    const root = document.getElementById("rows");
+
+    function sourceLabel(row) {
+      if (row.source === "keychain") return "saved key";
+      if (row.source === "local") return row.login === "expired" ? "login expired" : "login on this Mac";
+      return "not registered";
+    }
+
+    function draw(rows) {
+      root.replaceChildren();
+      for (const row of rows) {
+        const card = document.createElement("article");
+        const head = document.createElement("header");
+        const title = document.createElement("h2");
+        title.textContent = row.name;
+        const src = document.createElement("span");
+        src.className = "src";
+        src.textContent = sourceLabel(row);
+        head.append(title, src);
+        const line = document.createElement("div");
+        line.className = "line" + (row.ok ? "" : " bad");
+        line.textContent = row.line;
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const useLocal = document.createElement("button");
+        useLocal.textContent = "Use login on this Mac";
+        useLocal.onclick = () => window.plans.useLocal(row.id).then(draw);
+        const input = document.createElement("input");
+        input.type = "password";
+        input.placeholder = "Paste key";
+        input.autocomplete = "off";
+        const save = document.createElement("button");
+        save.textContent = "Save key";
+        save.onclick = () => {
+          const secret = input.value;
+          input.value = "";
+          if (!secret.trim()) return;
+          window.plans.saveKey(row.id, secret).then(draw);
+        };
+        const forget = document.createElement("button");
+        forget.textContent = "Forget";
+        forget.onclick = () => window.plans.forget(row.id).then(draw);
+        actions.append(useLocal, input, save, forget);
+        card.append(head, line, actions);
+        root.append(card);
+      }
+    }
+
+    window.plans.snapshot().then(draw);
+  </script>
+</body>
+</html>

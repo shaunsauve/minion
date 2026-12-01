@@ -1,0 +1,133 @@
+// Turn provider usage payloads into one line of "what is left".
+// No credentials in, no credentials out.
+
+function pctLeft(used) {
+  if (typeof used !== "number" || Number.isNaN(used)) return null;
+  return Math.max(0, Math.round((100 - used) * 10) / 10);
+}
+
+function when(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function windowLeft(label, bucket) {
+  if (!bucket || typeof bucket.utilization !== "number") return null;
+  const left = pctLeft(bucket.utilization);
+  const reset = when(bucket.resets_at);
+  return reset ? `${label} ${left}% left, resets ${reset}` : `${label} ${left}% left`;
+}
+
+export function parseClaude(body) {
+  const parts = [
+    windowLeft("5h", body?.five_hour),
+    windowLeft("week", body?.seven_day),
+    windowLeft("week opus", body?.seven_day_opus),
+    windowLeft("week sonnet", body?.seven_day_sonnet),
+  ].filter(Boolean);
+  const extra = body?.extra_usage;
+  if (extra && typeof extra.monthly_limit === "number" && typeof extra.used_credits === "number") {
+    const left = Math.max(0, Math.round((extra.monthly_limit - extra.used_credits) * 100) / 100);
+    parts.push(`extra $${left} left`);
+  }
+  if (!parts.length) return { ok: false, line: "Claude answered, but no usage windows were in the body." };
+  return { ok: true, line: parts.join(" · ") };
+}
+
+function chatWindow(label, w) {
+  if (!w || typeof w.used_percent !== "number") return null;
+  const left = pctLeft(w.used_percent);
+  const secs = w.reset_after_seconds;
+  if (typeof secs === "number" && secs > 0) {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const t = h > 0 ? `${h}h ${m}m` : `${m}m`;
+    return `${label} ${left}% left, resets in ${t}`;
+  }
+  return `${label} ${left}% left`;
+}
+
+export function parseChatgpt(body) {
+  const plan = body?.plan_type ? String(body.plan_type) : "plan";
+  const parts = [
+    chatWindow("5h", body?.rate_limit?.primary_window),
+    chatWindow("week", body?.rate_limit?.secondary_window),
+  ].filter(Boolean);
+  const credits = body?.credits;
+  if (credits && typeof credits.balance === "number") parts.push(`credits ${credits.balance}`);
+  else if (credits && credits.has_credits === false) parts.push("no extra credits");
+  if (!parts.length) return { ok: false, line: `${plan}: ChatGPT answered, but no rate-limit windows were in the body.` };
+  return { ok: true, line: `${plan}: ${parts.join(" · ")}` };
+}
+
+function num(v) {
+  if (typeof v === "number" && !Number.isNaN(v)) return v;
+  if (typeof v === "string" && v.trim() !== "" && !Number.isNaN(Number(v))) return Number(v);
+  return null;
+}
+
+export function parseMinimax(body) {
+  const rows = body?.model_remains || body?.data?.model_remains;
+  if (Array.isArray(rows) && rows[0]) {
+    const row = rows[0];
+    const parts = [];
+    if (typeof row.current_interval_remaining_percent === "number") {
+      parts.push(`5h ${row.current_interval_remaining_percent}% left`);
+    }
+    if (typeof row.current_weekly_remaining_percent === "number") {
+      parts.push(`week ${row.current_weekly_remaining_percent}% left`);
+    }
+    if (parts.length) return { ok: true, line: parts.join(" · ") };
+  }
+  const found = [];
+  const walk = (node, path) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach((item, i) => walk(item, `${path}[${i}]`));
+      return;
+    }
+    for (const [k, v] of Object.entries(node)) {
+      const n = num(v);
+      const name = k.toLowerCase();
+      if (n !== null && /remain|left|used|total|percent|quota|limit|balance/.test(name)) {
+        found.push(`${path ? path + "." : ""}${k}=${n}`);
+      } else if (v && typeof v === "object") {
+        walk(v, path ? `${path}.${k}` : k);
+      }
+    }
+  };
+  walk(body, "");
+  if (!found.length) return { ok: false, line: "MiniMax answered, but no remain/used/total fields were in the body." };
+  return { ok: true, line: found.slice(0, 8).join(" · ") };
+}
+
+export function parseGrok(body) {
+  const cfg = body?.config && typeof body.config === "object" ? body.config : body;
+  const used = num(cfg?.creditUsagePercent);
+  const prepaid = num(cfg?.prepaidBalance?.val ?? cfg?.prepaidBalance);
+  const end = cfg?.currentPeriod?.end || cfg?.billingPeriodEnd;
+  const parts = [];
+  if (used !== null) {
+    const reset = when(end);
+    parts.push(reset ? `included ${pctLeft(used)}% left, resets ${reset}` : `included ${pctLeft(used)}% left`);
+  }
+  if (prepaid) parts.push(`prepaid ${prepaid}`);
+  if (!parts.length) return { ok: false, line: "Grok answered, but no allowance fields were in the body." };
+  return { ok: true, line: parts.join(" · ") };
+}
+
+export function parseGemini(body) {
+  const buckets = Array.isArray(body?.buckets) ? body.buckets : [];
+  const parts = buckets.slice(0, 6).map((b) => {
+    const name = b.modelId || b.tokenType || "quota";
+    const frac = num(b.remainingFraction);
+    if (frac !== null) return `${name} ${Math.round(frac * 1000) / 10}% left`;
+    const amt = num(b.remainingAmount);
+    if (amt !== null) return `${name} ${amt} left`;
+    return null;
+  }).filter(Boolean);
+  if (!parts.length) return { ok: false, line: "Gemini answered, but no quota buckets were in the body." };
+  return { ok: true, line: parts.join(" · ") };
+}
