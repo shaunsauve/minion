@@ -1,37 +1,14 @@
-import { app, BrowserWindow, ipcMain } from "electron";
-import path from "node:path";
+#!/usr/bin/env node
+// Retired as a second Electron process. The shell owns the usage window.
 import { fileURLToPath } from "node:url";
-import { snapshot } from "./fetch-usage.mjs";
-import { forget, saveKey, writePlan } from "./sources.mjs";
+import path from "node:path";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-
-function createWindow() {
-  const win = new BrowserWindow({
-    width: 720,
-    height: 640,
-    title: "Plan usage",
-    webPreferences: {
-      preload: path.join(here, "preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  win.loadFile(path.join(here, "index.html"));
+function isDirect() {
+  const entry = process.argv[1];
+  return Boolean(entry) && path.resolve(entry) === fileURLToPath(import.meta.url);
 }
 
-app.whenReady().then(() => {
-  ipcMain.handle("snapshot", () => snapshot());
-  ipcMain.handle("use-local", (_e, id) => {
-    writePlan(id, "local");
-    return snapshot();
-  });
-  ipcMain.handle("save-key", (_e, id, secret) => saveKey(id, secret).then(() => snapshot()));
-  ipcMain.handle("forget", (_e, id) => forget(id).then(() => snapshot()));
-  createWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
-});
-
-app.on("window-all-closed", () => app.quit());
+if (isDirect()) {
+  console.error("iahp: usage lives in the desktop shell. Run: node desktop/cli.mjs");
+  process.exit(1);
+}

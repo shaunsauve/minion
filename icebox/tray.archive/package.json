@@ -8,8 +8,5 @@
   },
   "devDependencies": {
     "electron": "^45.2.1"
-  },
-  "scripts": {
-    "usage": "electron usage/main.mjs"
   }
 }

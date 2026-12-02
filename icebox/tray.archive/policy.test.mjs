@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {
   createShell,
   revealDecision,
+  usageDecision,
   REVEAL_TRIGGERS,
   GLOBAL_SHORTCUT,
   menuItems,
 } from './policy.mjs';
+import { snapshot } from './usage/fetch-usage.mjs';
+import { PROVIDERS } from './usage/sources.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,9 +33,12 @@ function fakeElectron() {
     dock: { hidden: false, hide() { this.hidden = true; } },
   };
   const registered = [];
-  function BrowserWindow() {
+  const windows = [];
+  function BrowserWindow(opts) {
+    this.opts = opts;
     this.handlers = {};
     this.url = null;
+    this.file = null;
     this.shown = 0;
     this.hidden = 0;
     const win = this;
@@ -41,22 +47,33 @@ function fakeElectron() {
       on(event, fn) { this.handlers[event] = fn; },
       getURL() { return win.url; },
     };
+    windows.push(this);
   }
   BrowserWindow.prototype.on = function on(event, fn) { this.handlers[event] = fn; };
   BrowserWindow.prototype.loadURL = function loadURL(url) {
     this.url = url;
     this.webContents.handlers['did-finish-load']?.();
   };
+  BrowserWindow.prototype.loadFile = function loadFile(file) {
+    this.file = file;
+  };
   BrowserWindow.prototype.show = function show() { this.shown += 1; };
   BrowserWindow.prototype.hide = function hide() { this.hidden += 1; };
   BrowserWindow.prototype.focus = function focus() { this.focused = true; };
   BrowserWindow.prototype.isMinimized = function isMinimized() { return false; };
-  function Tray() { this.menu = null; }
+  function Tray() { this.menu = null; this.handlers = {}; }
   Tray.prototype.setContextMenu = function setContextMenu(menu) { this.menu = menu; };
   Tray.prototype.setToolTip = function setToolTip() {};
+  Tray.prototype.on = function on(event, fn) { this.handlers[event] = fn; };
+  const ipcMain = {
+    handlers: {},
+    handle(channel, fn) { this.handlers[channel] = fn; },
+  };
   return {
     app,
     registered,
+    windows,
+    ipcMain,
     BrowserWindow,
     Tray,
     Menu: { buildFromTemplate(template) { return template; } },
@@ -94,6 +111,25 @@ test('four triggers are one reveal path and do not start a server', () => {
     ['menu-open', 'shortcut', 'iahp-open', 'second-launch', 'second-launch', 'second-launch'],
   );
   assert.equal(shell.decisions.filter((d) => d.effects.includes('start-server')).length, 1);
+});
+
+test('tray click is usage, not reveal, and reveal never shows usage', () => {
+  const shell = createShell(40816);
+  shell.boot();
+  const click = usageDecision();
+  assert.deepEqual(click.effects, ['show-usage']);
+  assert.equal(click.action, 'usage');
+  assert.equal(click.trigger, 'tray-click');
+  const fired = shell.usage();
+  assert.deepEqual(fired.effects, ['show-usage']);
+  assert.ok(!fired.effects.includes('show'));
+  for (const trigger of REVEAL_TRIGGERS) {
+    const decision = revealDecision(trigger);
+    assert.deepEqual(decision.effects, ['show']);
+    assert.ok(!decision.effects.includes('show-usage'));
+  }
+  assert.equal(shell.reveal('menu-open').action, 'reveal');
+  assert.equal(shell.serversStarted, 1);
 });
 
 test('a second boot does not spawn another server', () => {
@@ -192,6 +228,44 @@ test('wire: menu, shortcut, iahp open, and a second launch reveal once', async (
     result.shell.decisions.filter((d) => d.action === 'reveal').map((d) => d.trigger),
     ['menu-open', 'shortcut', 'iahp-open', 'second-launch'],
   );
+  assert.equal(result.ctx.window.url, 'http://127.0.0.1:40816/');
+  const dashboardShown = result.ctx.window.shown;
+  assert.equal(dashboardShown, 5);
+
+  const usageShownBefore = result.ctx.usage.shown;
+  result.tray.handlers.click();
+  assert.equal(result.ctx.window.shown, dashboardShown);
+  assert.equal(result.ctx.usage.shown, usageShownBefore + 1);
+  assert.match(result.ctx.usage.file, /usage\/index\.html$/);
+  assert.equal(result.ctx.window.url, 'http://127.0.0.1:40816/');
+  assert.ok(!result.shell.decisions.filter((d) => d.action === 'usage').some((d) => d.effects.includes('show')));
+  assert.deepEqual(result.template.map((item) => item.label), ['Open', 'Quit']);
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 503, text: async () => '' });
+  let fromIpc;
+  let fromSnapshot;
+  try {
+    fromIpc = await electron.ipcMain.handlers.snapshot();
+    fromSnapshot = await snapshot();
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  assert.deepEqual(fromIpc, fromSnapshot);
+  assert.deepEqual(fromIpc.map((row) => row.name), PROVIDERS.map((p) => p.name));
+  for (const row of fromIpc) {
+    assert.equal(Object.hasOwn(row, 'token'), false);
+    assert.equal(Object.hasOwn(row, 'secret'), false);
+    assert.equal(Object.hasOwn(row, 'key'), false);
+    assert.equal(typeof row.line, 'string');
+  }
+
+  let usagePrevented = false;
+  result.ctx.usage.handlers.close({ preventDefault() { usagePrevented = true; } });
+  assert.equal(usagePrevented, true);
+  assert.equal(result.ctx.usage.hidden, 1);
+  assert.equal(result.shell.serverUp, true);
+  assert.deepEqual(stopped, []);
 
   let prevented = false;
   result.ctx.window.handlers.close({ preventDefault() { prevented = true; } });

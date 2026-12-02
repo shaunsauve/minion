@@ -76,23 +76,26 @@ async function gemini(cred) {
 
 const FETCHERS = { claude, grok, minimax, chatgpt, gemini };
 
-export async function snapshot() {
-  const plans = readPlans();
+export async function snapshot(opts = {}) {
+  const plans = (opts.readPlans ?? readPlans)();
+  const statusOf = opts.localStatus ?? localStatus;
+  const credOf = opts.credential ?? credential;
+  const fetchers = opts.fetchers ?? FETCHERS;
   const rows = [];
   for (const provider of PROVIDERS) {
     const source = plans[provider.id] || "local";
-    const login = await localStatus(provider.id);
+    const login = await statusOf(provider.id);
     if (source === "local" && login === "none" && !plans[provider.id]) {
       rows.push({ id: provider.id, name: provider.name, source: "none", login, ok: false, line: "Not registered." });
       continue;
     }
-    const cred = await credential(provider.id, source === "none" ? "local" : source);
+    const cred = await credOf(provider.id, source === "none" ? "local" : source);
     if (cred.error) {
       rows.push({ id: provider.id, name: provider.name, source, login, ok: false, line: cred.error });
       continue;
     }
     try {
-      const usage = await FETCHERS[provider.id](cred);
+      const usage = await fetchers[provider.id](cred);
       rows.push({ id: provider.id, name: provider.name, source, login, ok: Boolean(usage.ok), line: usage.line || usage.error || "No usage." });
     } catch (err) {
       rows.push({ id: provider.id, name: provider.name, source, login, ok: false, line: err.message || "Request failed." });

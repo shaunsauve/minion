@@ -66,12 +66,17 @@ export function parseArgs(argv) {
   return parsed;
 }
 
-/** One path for every way the window is revealed. Never starts a server. */
+/** One path for every way the dashboard is revealed. Never starts a server. Never shows usage. */
 export function revealDecision(trigger) {
   if (!REVEAL_TRIGGERS.includes(trigger)) {
     throw new Error(`iahp shell: unknown trigger ${trigger}`);
   }
   return { action: 'reveal', trigger, effects: ['show'] };
+}
+
+/** Tray click. Distinct from Open. Never starts a server. Never shows the dashboard. */
+export function usageDecision() {
+  return { action: 'usage', trigger: 'tray-click', effects: ['show-usage'] };
 }
 
 export function createShell(port) {
@@ -80,6 +85,7 @@ export function createShell(port) {
     port: chosen,
     serverUp: false,
     visible: false,
+    usageVisible: false,
     running: false,
     serversStarted: 0,
     lastTrigger: null,
@@ -94,9 +100,22 @@ export function createShell(port) {
     secondLaunch() {
       return shell.reveal('second-launch');
     },
+    usage() {
+      const decision = usageDecision();
+      shell.usageVisible = true;
+      shell.lastTrigger = decision.trigger;
+      shell.decisions.push(decision);
+      return decision;
+    },
     hide() {
       shell.visible = false;
       const decision = { action: 'hide', trigger: null, effects: ['hide'] };
+      shell.decisions.push(decision);
+      return decision;
+    },
+    hideUsage() {
+      shell.usageVisible = false;
+      const decision = { action: 'hide-usage', trigger: null, effects: ['hide-usage'] };
       shell.decisions.push(decision);
       return decision;
     },

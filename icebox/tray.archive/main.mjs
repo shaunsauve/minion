@@ -7,6 +7,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createShell, menuItems, GLOBAL_SHORTCUT, choosePort, parseArgs } from './policy.mjs';
 import { claimShell } from './instance.mjs';
+import { snapshot } from './usage/fetch-usage.mjs';
+import { forget, saveKey, writePlan } from './usage/sources.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(here, '..');
@@ -56,12 +58,12 @@ function showWindow(win) {
 
 export async function wire(opts) {
   const electron = opts.electron;
-  const { app, BrowserWindow, Tray, Menu, globalShortcut, nativeImage } = electron;
+  const { app, BrowserWindow, Tray, Menu, globalShortcut, nativeImage, ipcMain } = electron;
   const env = opts.env ?? process.env;
   const argv = opts.argv ?? process.argv;
   const server = opts.server ?? serverChild();
   const shell = createShell(env.IAHP_SERVER_PORT);
-  const ctx = { shell, server, quitting: false, window: null };
+  const ctx = { shell, server, quitting: false, window: null, usage: null };
   // Only the primary announces. A joiner has its own port and pid by the time this
   // runs, and the launcher returns on the first port line it sees. Announcing here
   // made a second unpinned launch look like a different shell.
@@ -75,7 +77,9 @@ export async function wire(opts) {
       if (effect === 'start-server') server.start(shell.port);
       else if (effect === 'stop-server') server.stop(shell.port);
       else if (effect === 'show') showWindow(ctx.window);
+      else if (effect === 'show-usage') showWindow(ctx.usage);
       else if (effect === 'hide') ctx.window?.hide();
+      else if (effect === 'hide-usage') ctx.usage?.hide();
       else if (effect === 'quit-shell') leave('quit');
       else throw new Error(`iahp shell: unknown effect ${effect}`);
     }
@@ -156,6 +160,14 @@ export async function wire(opts) {
 
   const image = nativeImage.createFromPath(path.join(here, 'iconTemplate.png'));
   image.setTemplateImage?.(true);
+  ipcMain.handle('snapshot', () => snapshot());
+  ipcMain.handle('use-local', (_e, id) => {
+    writePlan(id, 'local');
+    return snapshot();
+  });
+  ipcMain.handle('save-key', (_e, id, secret) => saveKey(id, secret).then(() => snapshot()));
+  ipcMain.handle('forget', (_e, id) => forget(id).then(() => snapshot()));
+
   const tray = new Tray(image);
   tray.setToolTip?.('IAHP');
   const template = menuItems().map((item) => ({
@@ -166,6 +178,7 @@ export async function wire(opts) {
     },
   }));
   tray.setContextMenu(Menu.buildFromTemplate(template));
+  tray.on?.('click', () => apply(shell.usage()));
   app.dock?.hide?.();
 
   const registered = globalShortcut.register(GLOBAL_SHORTCUT, () => {
@@ -188,6 +201,26 @@ export async function wire(opts) {
     console.error(`iahp shell: load-failed ${code} ${url} ${description}`);
   });
   win.loadURL(`http://127.0.0.1:${shell.port}/`);
+
+  const usageWin = new BrowserWindow({
+    width: 720,
+    height: 640,
+    show: false,
+    title: 'Plan usage',
+    webPreferences: {
+      preload: path.join(here, 'usage', 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  ctx.usage = usageWin;
+  usageWin.on('close', (event) => {
+    if (ctx.quitting) return;
+    event?.preventDefault?.();
+    apply(shell.hideUsage());
+  });
+  usageWin.loadFile(path.join(here, 'usage', 'index.html'));
+
   if (decision.effects.includes('show')) showWindow(win);
 
   return { role: 'primary', shell, ctx, tray, template, shortcut: GLOBAL_SHORTCUT, registered };
