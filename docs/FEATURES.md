@@ -20,14 +20,13 @@ only which surfaces exist.*
 - Console top bar — journey: J1 · concept: Registered project
 - Console status line — journey: J6 · concept: Server
 - Desktop menu icon — journey: none — concept: Shell
-- Desktop window — journey: none — concept: Shell
+- Desktop usage surface — journey: none — concept: Plan remaining
 
-**The two `none`s are a gap in the catalog, not in the product.** The desktop app is built —
-`desktop/` holds `cli.mjs`, `instance.mjs`, `main.mjs` and `policy.mjs`, `E28.2`–`E28.4` each
-carry a `core-open=0` verdict line and `E29`'s reads `perceptual=MATCHED` — and no journey
-covers it: all sixteen journeys in `docs/USER-JOURNEY.md` are console journeys. The intent a journey would carry is
-already written: `docs/EPICS.md` § E28.2 holds the prose, § E30.2 holds the newer one. The
-gap is a row in `docs/TODO.md` (`T-DESKTOP-JOURNEY`).
+**The two `none`s are a gap in the catalog, not in the product.** Iteration 1 is remaining
+usage from a menu-bar icon (`docs/EPICS.md` E33). The E28 console-in-a-window shell is
+superseded and will live in `desktop.archive/` for code reuse. All sixteen journeys in
+`docs/USER-JOURNEY.md` are still console journeys. The gap is a row in `docs/TODO.md`
+(`T-DESKTOP-JOURNEY`).
 
 **Five concepts resolve to the journey, not to `ONTOLOGY.md`.** `Card`, `Private file`,
 `Prompt`, `Login` and `Cost` are the console's own nouns; the ontology defines none of them,
