@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-server-routes-board — E15.13's per-part suite for board.py: a REAL server
 # process, started on a non-default port against throwaway fixture repos, driven over
-# real HTTP exactly the way a client would. Separate from _shared/test-server-routes.sh
+# real HTTP exactly the way a client would. Separate from iahp-desktop/tests/test-server-routes.sh
 # (shared, another part's file) and from _shared/test-edit.sh (which proves kb_edit.py's own
 # mutations directly, no HTTP) — this one proves only the wiring: a project key resolves
 # to a repo, a mutation lands in the markdown file and is readable back through git, and
@@ -18,7 +18,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server lives. Twenty-three scripts each had their own base and span, every one

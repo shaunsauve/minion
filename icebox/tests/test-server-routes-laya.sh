@@ -6,7 +6,7 @@
 # route. What existed was the FILENAME STRING `server_routes/laya.py` inside other
 # suites' grep lists — an absence check about which files may name a model. That is not a
 # test of the route: nothing ever asked the server for /laya. The page calls both
-# (console/src/api.ts:496 and :501), so the panel the operator edits was never exercised
+# (iahp-desktop/console/src/api.ts:496 and :501), so the panel the operator edits was never exercised
 # over the wire.
 #
 # WHAT IS SETTLED, AND BY WHAT. Every claim is settled by a real HTTP response AND by the
@@ -29,7 +29,7 @@
 # produced", so the values must survive the round trip as "0.762" and not as 0.762.
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE, the same reason as
-# _shared/test-server-routes-decisions.sh: IAHP_SERVER_ROUTES points at a fixture
+# iahp-desktop/tests/test-server-routes-decisions.sh: IAHP_SERVER_ROUTES points at a fixture
 # directory holding a fresh copy of config.py (for /health, which iahp-server.sh's own
 # start() polls) and this part's laya.py, so a WIP module another session is editing
 # cannot fail this suite for a reason that has nothing to do with laya.
@@ -39,7 +39,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server (4247) lives.
@@ -103,7 +103,7 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 
 mkdir -p "$ROUTES_FIXTURE"
-cp "$HERE/server_routes/config.py" "$HERE/server_routes/laya.py" "$ROUTES_FIXTURE/"
+cp "$HERE/../server/server_routes/config.py" "$HERE/../server/server_routes/laya.py" "$ROUTES_FIXTURE/"
 
 export IAHP_SERVER_REPO="$FIXROOT"
 export IAHP_SERVER_ROUTES="$ROUTES_FIXTURE"
@@ -293,7 +293,7 @@ git -C "$RED_ROOT" commit -qm init
 cat > "$RED_ROOT/.agents.json" <<JSON
 {"server": {"port": $RED_PORT, "staleAfterSeconds": 3600}, "landing": {"branch": "main", "durable": ["main"]}}
 JSON
-cp "$HERE/server_routes/config.py" "$HERE/server_routes/laya.py" "$RED_ROUTES/"
+cp "$HERE/../server/server_routes/config.py" "$HERE/../server/server_routes/laya.py" "$RED_ROUTES/"
 
 if "$PY" - "$RED_ROUTES/laya.py" <<'PY'
 import sys

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-operator-server-restart — the guard on the operator's own launcher.
 #
-# WHY THIS EXISTS. `_shared/iahp-server.sh` wired `harness_reserved_check` at the one point
+# WHY THIS EXISTS. `iahp-desktop/server/iahp-server.sh` wired `harness_reserved_check` at the one point
 # where a port becomes a socket, which is correct: `harness.reservedPorts` holds the
 # OPERATOR'S OWN server and no fixture may bind it, drive a mutating flow against it, or stop
 # it. But `iahp-server.sh` IS the operator's launcher, so the guard also made 4247
@@ -23,8 +23,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-LAUNCHER="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+LAUNCHER="$HERE/../server/iahp-server.sh"
 RESERVED_PORT="4247"
 
 pass=0; fail=0
@@ -130,10 +130,12 @@ fi
 
 # --- 3. THE FLAG DOES NOT LEAK -------------------------------------------------------
 leak=0
-if grep -rnE "export +IAHP_OPERATOR_SERVER" "$REPO/_shared" "$REPO"/_shared/*.sh 2>/dev/null | head -1 | grep -q .; then
+if grep -rnE "export +IAHP_OPERATOR_SERVER" "$REPO/_shared" "$REPO"/_shared/*.sh \
+    "$REPO/iahp-desktop" "$REPO"/iahp-desktop/*/*.sh 2>/dev/null | head -1 | grep -q .; then
   leak=1
 fi
-if grep -rn "IAHP_OPERATOR_SERVER" "$REPO"/_shared/test-*.sh 2>/dev/null | grep -v "test-operator-server-restart" | head -1 | grep -q .; then
+if grep -rn "IAHP_OPERATOR_SERVER" "$REPO"/_shared/test-*.sh "$REPO"/iahp-desktop/tests/test-*.sh 2>/dev/null \
+    | grep -v "test-operator-server-restart" | head -1 | grep -q .; then
   leak=1
 fi
 if [ "$leak" -eq 0 ]; then
@@ -271,7 +273,7 @@ fi
 #      refusal must go RED -- otherwise the assertions above are decoration.
 BAK2="$(mktemp)"; cp "$LAUNCHER" "$BAK2"
 trap 'cp "$BAK2" "$LAUNCHER"; rm -f "$BAK2"' EXIT INT TERM
-if python3 "$HERE/mutate-stop-guard.py" "$LAUNCHER" 2>/dev/null; then
+if python3 "$HERE/../../_shared/mutate-stop-guard.py" "$LAUNCHER" 2>/dev/null; then
   MUT_P="$(harness_port 5152 2>/dev/null)" || MUT_P=""
   if [ -n "$MUT_P" ]; then
     sleep 300 & MUT_FOREIGN=$!

@@ -5,19 +5,19 @@
 # Two projects: one with a session, a worktree and a daemon all at once, one with none of the
 # three. Without the empty one, "a count of zero is the digit 0" has no subject.
 #
-# usage: _shared/test-console-e1517.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-e1517.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1517 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
@@ -99,10 +99,10 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1517 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1517 "$OUT" || exit 2
 
 echo "test-console-e1517: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
@@ -117,7 +117,7 @@ curl -sf -X POST -H 'X-Iahp-Source: harness' \
   "http://127.0.0.1:$PORT/daemons/$("$PY" -c "import urllib.parse;print(urllib.parse.quote('$DKEY',safe=''))")/start" >/dev/null
 sleep 0.8
 
-node "$HERE/console-home-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$FULL" "$EMPTY"
+node "$HERE/../console/drivers/console-home-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$FULL" "$EMPTY"
 DRIVE=$?
 [[ "$DRIVE" == 0 ]] || { echo "test-console-e1517: the drive script exited $DRIVE" >&2; exit 2; }
 

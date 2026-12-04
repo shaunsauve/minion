@@ -3,7 +3,7 @@
 # observation, and the gate can see it.
 #
 # WHAT THIS IS FOR. E23.2 built the rule and the gate: a console claim about the world is
-# settled by an observation from OUTSIDE the console, and `_shared/test-console-claim-settlement.sh`
+# settled by an observation from OUTSIDE the console, and `iahp-desktop/tests/test-console-claim-settlement.sh`
 # names every suite whose claim rests on the page's own word. What E23.2 could not do was
 # reach the WRAPPERS — the shell around each driver, where the readings the driver brought
 # become claims — because a wrapper makes claims of its own and that dispatch could not
@@ -35,7 +35,7 @@
 # is in `harness.reservedPorts` and is the one port no fixture may bind; this suite binds
 # nothing at all, and the fingerprint is the proof of that.
 #
-# usage: _shared/test-console-e233.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-e233.sh [out-dir]
 # exit:  0 every assertion held · 1 an assertion failed · 2 the guard could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -58,8 +58,8 @@ DRIVER=none
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-CHECK="$HERE/console-claim-settlement.py"
+REPO="$(cd "$HERE/../.." && pwd)"
+CHECK="$HERE/../console/drivers/console-claim-settlement.py"
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 PASSED=0
@@ -92,11 +92,11 @@ printf 'test-console-e233: the operator'"'"'s server on 4247 reads %s (pid:start
 
 # THE FIVE DOMAINS E23.3 NAMES, and the wrapper that drives each.
 DOMAINS=(
-  "sessions:_shared/test-console-e1526.sh"
-  "worktrees:_shared/test-console-e1801.sh"
-  "board:_shared/test-console-e1527.sh"
-  "usage:_shared/test-console-e1524.sh"
-  "schedule:_shared/test-console-e1518.sh"
+  "sessions:iahp-desktop/tests/test-console-e1526.sh"
+  "worktrees:iahp-desktop/tests/test-console-e1801.sh"
+  "board:iahp-desktop/tests/test-console-e1527.sh"
+  "usage:iahp-desktop/tests/test-console-e1524.sh"
+  "schedule:iahp-desktop/tests/test-console-e1518.sh"
 )
 
 # --- 1 & 2. the gate runs, and the five wrappers are in its population ------------
@@ -138,15 +138,15 @@ trap cleanup EXIT INT TERM
 
 build_copy() {
   rm -rf "$SCRATCH/console" "$SCRATCH/_shared"
-  mkdir -p "$SCRATCH/console/tests" "$SCRATCH/_shared" || return 1
-  cp "$REPO"/console/tests/*.mjs "$SCRATCH/console/tests/" 2>/dev/null
-  cp "$REPO"/_shared/console-*.mjs "$SCRATCH/_shared/" 2>/dev/null
-  cp "$REPO"/_shared/test-console-e1526.sh "$SCRATCH/_shared/" 2>/dev/null
+  mkdir -p "$SCRATCH/iahp-desktop/console/tests" "$SCRATCH/iahp-desktop/console/drivers" || return 1
+  cp "$REPO"/iahp-desktop/console/tests/*.mjs "$SCRATCH/console/tests/" 2>/dev/null
+  cp "$REPO"/iahp-desktop/console/drivers/console-*.mjs "$SCRATCH/iahp-desktop/console/drivers/" 2>/dev/null
+  cp "$REPO"/iahp-desktop/tests/test-console-e1526.sh "$SCRATCH/_shared/" 2>/dev/null
   # THE POPULATION THE COPY IS JUDGED OVER — the same discovery the real gate uses, so the
   # red-proof judges the same population and not a hand-written one.
-  ( cd "$SCRATCH" && find console/tests -name '*.mjs'; \
-    find _shared -name 'console-*-drive.mjs'; \
-    find _shared -name 'console-ui-suite.mjs'; \
+  ( cd "$SCRATCH" && find iahp-desktop/console/tests -name '*.mjs'; \
+    find iahp-desktop/console/drivers -name 'console-*-drive.mjs'; \
+    find iahp-desktop/console/drivers -name 'console-ui-suite.mjs'; \
     find _shared -name 'test-console-e1526.sh' ) \
     | sed "s|^|$SCRATCH/|" | sort > "$SCRATCH/population.txt"
   sed "s|^$SCRATCH/||" "$SCRATCH/population.txt" > "$SCRATCH/population-rel.txt"
@@ -155,7 +155,7 @@ build_copy() {
 # 3. THE MECHANICAL RED-PROOF. The claim says `world`; the observation names a reading
 #    the PAGE produced. The gate must reach the verdict on its own.
 build_copy || { echo "test-console-e233: could not build the copy" >&2; exit 2; }
-cat >> "$SCRATCH/_shared/test-console-e1526.sh" <<'EOF'
+cat >> "$SCRATCH/iahp-desktop/tests/test-console-e1526.sh" <<'EOF'
 
 # THE RED-PROOF'S ASSERTION. A claim about the world — the daemon is running — whose only
 # evidence is a reading the PAGE produced. The kind says `world`; the observation names
@@ -182,7 +182,7 @@ fi
 #    not others is a wrapper the gate cannot read, and the gate exits 2 rather than
 #    reporting a clean result it did not earn.
 build_copy || { echo "test-console-e233: could not build the copy" >&2; exit 2; }
-cat >> "$SCRATCH/_shared/test-console-e1526.sh" <<'EOF'
+cat >> "$SCRATCH/iahp-desktop/tests/test-console-e1526.sh" <<'EOF'
 
 # THE CANNOT-CLASSIFY RED-PROOF. One assertion that names no kind at all, in a wrapper
 # whose other assertions do. The gate must refuse to classify the file rather than report

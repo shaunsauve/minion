@@ -11,7 +11,7 @@
 # The part names its own give-up condition and it is honoured: nothing here asks a
 # platform's billing API for anything. The counted number is this server's own log.
 #
-# usage: _shared/test-console-e1524.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-e1524.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -38,14 +38,14 @@ DRIVER=console-usage-drive.mjs
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1524 "${1:-}")" || exit 2
 
 TOKEN="$$"
@@ -118,7 +118,7 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 git -C "$FIXROOT" add -A; git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1524 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1524 "$OUT" || exit 2
 
 # A session whose FOREGROUND IS A PLATFORM. docs/DESIGN.md § Usage licenses a row only for
 # Claude, Grok, Codex, Gemini or a connector platform — so a send into a `bash` session is a
@@ -173,7 +173,7 @@ done
 }
 
 echo "test-console-e1524: port $PORT, session $SESSION, $SENDS sends"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1524: no server on $PORT" >&2; exit 2; }
@@ -255,7 +255,7 @@ fi
 echo "test-console-e1524: $DELIVERED_COUNT deliveries counted in total"
 sleep 6
 
-node "$HERE/console-usage-drive.mjs" "http://127.0.0.1:$PORT" "$OUT"
+node "$HERE/../console/drivers/console-usage-drive.mjs" "http://127.0.0.1:$PORT" "$OUT"
 DRIVE=$?
 [[ "$DRIVE" == 0 ]] || { echo "test-console-e1524: the drive script exited $DRIVE" >&2; exit 2; }
 
@@ -507,7 +507,7 @@ else bad render partRows "a part nothing has touched shows as zero" "no zero row
 # check the number survived.
 BEFORE_RESTART="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" "$SH" start >/dev/null 2>&1
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" "$SH" start >/dev/null 2>&1
 sleep 1
 AFTER_RESTART="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
 if [[ -n "$AFTER_RESTART" && "$AFTER_RESTART" -ge "$BEFORE_RESTART" ]]; then

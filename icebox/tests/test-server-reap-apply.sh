@@ -362,7 +362,7 @@ assert "git agrees: exactly the preview's reapable set is gone (squash case)" \
 # A83 asks for the apply path enumerated with its population stated, showing no call that
 # re-runs classification. The population is every git-invoking call reachable from apply():
 # it calls raw() (the dry run), raw_apply() (the script's own --apply), and nothing else.
-apply_git_calls="$("$PY" - "$HERE/server_reap.py" <<'PY'
+apply_git_calls="$("$PY" - "$HERE/../server/server_reap.py" <<'PY'
 import ast, sys
 tree = ast.parse(open(sys.argv[1]).read())
 fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "apply")
@@ -382,7 +382,7 @@ PY
 assert "apply() calls only the two script relays and its own helpers — no classifier" \
   "ApplyResult,PreviewNotFound,RepoMismatch,StalePreview,_describe_drift,_parse,raw,raw_apply" \
   "$apply_git_calls"
-subprocess_sites="$(grep -c 'subprocess.run' "$HERE/server_reap.py")"
+subprocess_sites="$(grep -c 'subprocess.run' "$HERE/../server/server_reap.py")"
 assert "the module has exactly two subprocess sites: the dry run and the apply" \
   "2" "$subprocess_sites"
 
@@ -398,7 +398,7 @@ if [[ "${1:-}" == "--mutations" ]]; then
   echo
   echo "--- red proof: the staleness gate, removed ---"
   mutant_dir="$ROOT/mutant"; mkdir -p "$mutant_dir"
-  cp "$HERE/server_reap.py" "$mutant_dir/server_reap.py"
+  cp "$HERE/../server/server_reap.py" "$mutant_dir/server_reap.py"
   "$PY" - "$mutant_dir/server_reap.py" "$HERE/worktree-reap.sh" <<'PY'
 import sys
 p, real_script = sys.argv[1], sys.argv[2]

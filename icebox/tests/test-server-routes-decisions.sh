@@ -6,7 +6,7 @@
 # touch or duplicate).
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE: this suite does NOT point IAHP_SERVER_ROUTES at
-# the real _shared/server_routes/ directory, because other parts' route modules are
+# the real iahp-desktop/server/server_routes/ directory, because other parts' route modules are
 # being added there concurrently right now (docs/e15-server-design.md § 8's whole point
 # is that this is safe to do in parallel) and a WIP file mid-edit would fail this
 # suite's server for a reason that has nothing to do with decisions.py. The fixture
@@ -22,7 +22,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib.sh"  # server_population(), absence_control() -- T-ABSENCE-POPULATION
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server lives. Twenty-three scripts each had their own base and span, every one
@@ -73,7 +73,7 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 
 mkdir -p "$ROUTES_FIXTURE"
-cp "$HERE/server_routes/config.py" "$HERE/server_routes/decisions.py" "$ROUTES_FIXTURE/"
+cp "$HERE/../server/server_routes/config.py" "$HERE/../server/server_routes/decisions.py" "$ROUTES_FIXTURE/"
 
 LOG_PATH="$(git -C "$FIXROOT" rev-parse --path-format=absolute --git-common-dir)/iahp-server/decisions.jsonl"
 
@@ -217,7 +217,7 @@ assert "the log on disk has one line per event (3 decisions attempted->2 recorde
 no_delete="$("$PY" -c "
 import sys; sys.path.insert(0, '$HERE')
 import importlib.util
-spec = importlib.util.spec_from_file_location('decisions', '$HERE/server_routes/decisions.py')
+spec = importlib.util.spec_from_file_location('decisions', '$HERE/../server/server_routes/decisions.py')
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 print('DELETE' in {method for method, _p, _h in m.ROUTES})
 ")"
@@ -229,7 +229,7 @@ assert "server_routes/decisions.py declares no DELETE route" "False" "$no_delete
 # which builds the dispatch table and routes every request. Both suites now call the SAME
 # _shared/lib.sh functions (server_population()/absence_control()) so they cannot drift
 # back into stating different populations from each other.
-if ! POPULATION=$(server_population "$HERE"); then
+if ! POPULATION=$(server_population "$HERE/../server"); then
   FAILED=$((FAILED+1)); printf '  FAIL  %s\n' "server_population() refused -- see stderr; the absence check below is skipped"
 else
   POP_COUNT=$(wc -l <<<"$POPULATION" | tr -d ' ')
@@ -247,7 +247,7 @@ else
 
   echo
   echo "--- positive control: prove the SAME grep still catches a mention before trusting its silence ---"
-  CONTROL_OUT=$(absence_control "$HERE/server_board.py" "laya" "$ROOT/absence-control")
+  CONTROL_OUT=$(absence_control "$HERE/../server/server_board.py" "laya" "$ROOT/absence-control")
   CONTROL_RC=$?
   RED_LINE=$(grep '^RED:' <<<"$CONTROL_OUT")
   GREEN_LINE=$(grep '^GREEN:' <<<"$CONTROL_OUT")

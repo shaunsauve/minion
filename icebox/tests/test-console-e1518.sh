@@ -3,7 +3,7 @@
 # named tmux and then injects, and a fire naming an expired login that sends nothing and
 # starts nothing.
 #
-# usage: _shared/test-console-e1518.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-e1518.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -30,14 +30,14 @@ DRIVER=console-schedule-drive.mjs
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1518 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
@@ -107,7 +107,7 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1518 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1518 "$OUT" || exit 2
 
 # The "already running" target is pre-started, in project-one, so its fire must read
 # 'fired', not 'started'. project-two holds the cold-start target: server_sessions'
@@ -117,7 +117,7 @@ tmux new-session -d -s "$ALREADY_TMUX" -c "$PROJECT1_PATH" bash
 sleep 0.3
 
 echo "test-console-e1518: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" "$SH" start >/dev/null 2>&1
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
   || { echo "test-console-e1518: no server on $PORT" >&2; exit 2; }
@@ -137,7 +137,7 @@ CHECK_STATE="$(curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/conn
   | "$PY" -c "import json,sys;print(json.load(sys.stdin)['state'])")"
 [[ "$CHECK_STATE" == "expired" ]] || { echo "test-console-e1518: fixture error — connector did not read back expired (got $CHECK_STATE)" >&2; exit 2; }
 
-node "$HERE/console-schedule-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" \
+node "$HERE/../console/drivers/console-schedule-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" \
   "project-one" "project-two" "$ALREADY_TMUX" "$COLD_TMUX" "$NEVER_TMUX" "$AGENT" "$EXPIRED_ID"
 DRIVE=$?
 [[ "$DRIVE" == 0 ]] || { echo "test-console-e1518: the drive script exited $DRIVE" >&2; exit 2; }

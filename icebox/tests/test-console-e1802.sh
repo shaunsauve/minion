@@ -12,14 +12,14 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1802 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
@@ -36,7 +36,7 @@ PASS=0; FAIL=0; STARTED=0; RED_STARTED=0; RED_PORT=""; RED_REPO=""
 
 cleanup() {
   if [[ "$RED_STARTED" == 1 ]]; then
-    IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" "$ROOT/mutant/_shared/iahp-server.sh" stop >/dev/null 2>&1 || true
+    IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" "$ROOT/mutant/iahp-desktop/server/iahp-server.sh" stop >/dev/null 2>&1 || true
   fi
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
@@ -69,9 +69,9 @@ echo seed > "$SCANROOT/added-from-the-page/f"
 git -C "$SCANROOT/added-from-the-page" add -A
 git -C "$SCANROOT/added-from-the-page" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1802 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1802 "$OUT" || exit 2
 echo "test-console-e1802: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
@@ -87,7 +87,7 @@ NROOTS="$("$PY" -c "import json,sys;d=json.loads(sys.argv[1] or '{}');c=d.get('c
   || bad "precondition" "the server reports $NROOTS scan root(s) — the fallback is NOT what would be judged"
 
 PID_BEFORE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
-node "$HERE/console-setup-drive.mjs" "$BASE" "$OUT" "$SCANROOT"
+node "$HERE/../console/drivers/console-setup-drive.mjs" "$BASE" "$OUT" "$SCANROOT"
 rc=$?
 [[ "$rc" -eq 3 ]] && { echo "test-console-e1802: the capture rung is unavailable — THE GATE DID NOT RUN, which is a failure here" >&2; exit 2; }
 [[ "$rc" -ne 0 ]] && echo "test-console-e1802: the driver reported $rc — see console-messages.txt" >&2
@@ -301,7 +301,7 @@ echo "== the red-proof: the scanRoots refusal can be broken, and the check sees 
 MUTANT="$ROOT/mutant"
 mkdir -p "$MUTANT" || exit 2
 cp -R "$HERE" "$MUTANT/_shared" || exit 2
-rm -rf "$MUTANT/_shared/__pycache__" "$MUTANT/_shared/server_routes/__pycache__"
+rm -rf "$MUTANT/_shared/__pycache__" "$MUTANT/iahp-desktop/server/server_routes/__pycache__"
 RED_PORT="$(harness_port $(( $$ + 7 )))" || exit 2
 # THE COPY'S OWN `.agents.json`, one level above the copy, with its OWN port. The repo's
 # real `.agents.json` names the operator's own server, and a copy that inherits it would
@@ -317,7 +317,7 @@ json.dump({
     "harness": harness,
 }, open(dst, "w"), indent=1)
 PY
-APPLIED="$("$PY" - "$MUTANT/_shared/server_config.py" <<'PY'
+APPLIED="$("$PY" - "$MUTANT/iahp-desktop/server/server_config.py" <<'PY'
 import sys
 path = sys.argv[1]
 before = "                if not os.path.isdir(r):\n"
@@ -345,8 +345,8 @@ else
   git -C "$RED_REPO" config user.name t
   echo seed > "$RED_REPO/f"
   git -C "$RED_REPO" add -A; git -C "$RED_REPO" commit -qm init
-  IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" IAHP_CONSOLE_DIR="$REPO/console" \
-    "$MUTANT/_shared/iahp-server.sh" start >"$OUT/red-server-start.txt" 2>&1
+  IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
+    "$MUTANT/iahp-desktop/server/iahp-server.sh" start >"$OUT/red-server-start.txt" 2>&1
   RED_STARTED=1
   RED_READY=0
   for _i in $(seq 1 60); do

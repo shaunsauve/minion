@@ -12,7 +12,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/.." && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
 ARCH="$ROOT/docs/ARCHITECTURE.md"
 REQ="$ROOT/docs/REQUIREMENTS.md"
 PASSED=0
@@ -62,7 +62,7 @@ BOTH=(
   "plan remaining"
   "not console Usage"
   "not session spend"
-  "_shared/iahp-server.sh"
+  "iahp-desktop/server/iahp-server.sh"
   "port other than 4247"
   "CommandOrControl+Alt+I"
   "iahp open"

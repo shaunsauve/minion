@@ -2,7 +2,7 @@
 # test-console-daemon-forget — E25.2: the operator drives the whole lifecycle of a daemon
 # without knowing how it is built, and every verb's effect is settled OUTSIDE the console.
 #
-# THE GUARD IS `console/tests/daemon-forget.mjs`. It drives the flow by clicking — Setup, the
+# THE GUARD IS `iahp-desktop/console/tests/daemon-forget.mjs`. It drives the flow by clicking — Setup, the
 # `managed` and `scanRoots` textareas, save and rescan, Servers, the row, start, restart, stop,
 # forget, confirm forget — and settles every claim about the world against something that is
 # not the page: the PROCESS TABLE (`ps -p`), the SOCKET TABLE (`lsof -sTCP:LISTEN`), the
@@ -68,10 +68,10 @@
 # `git check-ignore` below is the instrument; "it sounds like a tracked path" is not. The run
 # also PROVES it, at the end, by asking git what would be added.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, an
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `iahp-desktop/console/dist`, an absent rung, an
 # ignored evidence path, or a mutation that would not apply. Every other red is exit 1.
 #
-# usage: _shared/test-console-daemon-forget.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-daemon-forget.sh [out-dir]
 # exit:  0 every assertion held and all three mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
 #        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
@@ -79,8 +79,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-DRIVER="$REPO/console/tests/daemon-forget.mjs"
+REPO="$(cd "$HERE/../.." && pwd)"
+DRIVER="$REPO/iahp-desktop/console/tests/daemon-forget.mjs"
 PY="${PYTHON_UNDER_TEST:-python3}"
 cd "$REPO" || exit 2
 
@@ -128,7 +128,7 @@ fi
 
 # THE BUNDLE IS THE PAGE UNDER TEST. Driving last build's code is how harnesses in this repo
 # report green on a change that was never loaded; this refuses rather than warns.
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-daemon-forget "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-daemon-forget "$OUT" || exit 2
 
 # THE RUNG IS PROBED BEFORE THE FIXTURE IS BUILT, so an absent engine costs a second and not a
 # minute. Exit 3 from `probe()` means "this machine has no console-l0": an absent instrument,
@@ -141,7 +141,7 @@ probe('console-l0')
   die2 "the console-l0 pixel rung is unavailable — $(head -1 "$OUT/rung.txt")"
 fi
 "$PY" -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' \
-  "$HERE/server_daemons.py" 2>"$OUT/rung.txt" || die2 "server_daemons.py does not parse"
+  "$HERE/../server/server_daemons.py" 2>"$OUT/rung.txt" || die2 "server_daemons.py does not parse"
 printf 'test-console-daemon-forget: rung console-l0 (playwright pixels) probed\n'
 
 ROOT="$(fixture_mktemp console-daemon-forget-work "test-console-daemon-forget-work")" || exit 2
@@ -349,7 +349,7 @@ PY
 # red-proof would prove nothing. Both are refusals, and a refusal exits 2 — the guard could
 # not run, which is never green.
 apply_mutation() {  # apply_mutation <shared-copy> <name> -> 0 applied, 2 could not apply
-  "$PY" "$HERE/mutation-anchor.py" "$1/server_daemons.py" "$2"
+  "$PY" "$HERE/../../_shared/mutation-anchor.py" "$1/server_daemons.py" "$2"
 }
 
 # --- one pass --------------------------------------------------------------------
@@ -381,7 +381,7 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   # is the fixture repo — that is where the registry, the config and the runtime directory live
   # — and `IAHP_CONSOLE_DIR` is the REAL console, because the page is the shipped page and only
   # the registry and the config are the fixture's.
-  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/console" \
+  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
        "$shared/iahp-server.sh" start >"$out/server-start.txt" 2>&1; then
     printf '  FAIL  %s — the server did not start on %s; see %s\n' "$label" "$port" "$out/server-start.txt"
     return 2

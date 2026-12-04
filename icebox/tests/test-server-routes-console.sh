@@ -5,7 +5,7 @@
 # The fixture builds its OWN console tree — an index, an asset, a dist file and a
 # stand-in @tswb package — rather than pointing the server at this repo's. Two
 # reasons, and the second is the one that matters: a suite that served the real
-# console/dist would pass or fail on whether somebody had run `npx tsc` in the last
+# iahp-desktop/console/dist would pass or fail on whether somebody had run `npx tsc` in the last
 # minute, and it would be reading a tree another session may be rewriting.
 #
 # What it proves: every prefix resolves, dist-before-package-root ordering for
@@ -17,7 +17,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server lives. Twenty-three scripts each had their own base and span, every one

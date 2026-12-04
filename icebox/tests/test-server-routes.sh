@@ -18,7 +18,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server lives. Twenty-three scripts each had their own base and span, every one
@@ -129,7 +129,7 @@ parts="$(echo "$health" | "$PY" -c "import json,sys; print(sorted(json.load(sys.
 # this assertion. What this still catches that the literal did not is a module whose PART
 # changed, one added without the suite being told, and any future path where a module is
 # skipped rather than refused.
-declared_parts="$("$PY" - "$HERE/server_routes" <<'PY'
+declared_parts="$("$PY" - "$HERE/../server/server_routes" <<'PY'
 import ast, pathlib, sys
 parts = set()
 for p in sorted(pathlib.Path(sys.argv[1]).glob("*.py")):

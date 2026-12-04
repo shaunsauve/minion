@@ -22,7 +22,7 @@
 # them, and their own assertions are about the rig.
 #
 # TWO SHAPES, AND BOTH CARRY THE FACT AT THE SITE.
-#   AN ASSERTION SUITE asserts: `console/tests/*.mjs` and `_shared/console-ui-suite.mjs`.
+#   AN ASSERTION SUITE asserts: `iahp-desktop/console/tests/*.mjs` and `iahp-desktop/console/drivers/console-ui-suite.mjs`.
 #       function settle(kind, id, name, settledBy, passed, detail, why) { ... }
 #   A READING SUITE drives the page and hands its wrapper what it read:
 #   `_shared/console-*-drive.mjs`, each declaring a READING_KINDS map.
@@ -38,7 +38,7 @@
 # is in `harness.reservedPorts` and is the one port no fixture may bind; this check binds
 # nothing at all, and the fingerprint is the proof of that.
 #
-# usage: _shared/test-console-claim-settlement.sh
+# usage: iahp-desktop/tests/test-console-claim-settlement.sh
 # exit:  0 the classification completed and no suite carries an unsettled claim
 #        1 a suite carries a claim about the world whose only evidence is the page's word
 #        2 the check could not run, could not complete the classification, or its own
@@ -65,8 +65,8 @@ DRIVER=none
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-CHECK="$HERE/console-claim-settlement.py"
+REPO="$(cd "$HERE/../.." && pwd)"
+CHECK="$HERE/../console/drivers/console-claim-settlement.py"
 PY="${PYTHON_UNDER_TEST:-python3}"
 cd "$REPO" || exit 2
 
@@ -127,17 +127,17 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/console-claim-settlement.XXXXXX")" || exit
 cleanup() { rm -rf "$SCRATCH"; }
 trap cleanup EXIT INT TERM
 
-mkdir -p "$SCRATCH/console/tests" "$SCRATCH/_shared" || exit 2
-cp "$REPO"/console/tests/*.mjs "$SCRATCH/console/tests/" 2>/dev/null
-cp "$REPO"/_shared/console-*.mjs "$SCRATCH/_shared/" 2>/dev/null
+mkdir -p "$SCRATCH/iahp-desktop/console/tests" "$SCRATCH/iahp-desktop/console/drivers" || exit 2
+cp "$REPO"/iahp-desktop/console/tests/*.mjs "$SCRATCH/console/tests/" 2>/dev/null
+cp "$REPO"/iahp-desktop/console/drivers/console-*.mjs "$SCRATCH/iahp-desktop/console/drivers/" 2>/dev/null
 # THE POPULATION THE COPY IS JUDGED OVER — the same discovery the real check uses, so the
 # red-proof judges the same population and not a hand-written one. `console-capture.mjs` and
 # `console-capture-manifest.mjs` are capture TOOLS, not suites: the real check's glob does
 # not name them, and a copy judged over a wider population would grade a tool's `settle()` —
 # which waits for the page — as an assertion helper.
-( cd "$SCRATCH" && find console/tests -name '*.mjs'; \
-  find _shared -name 'console-*-drive.mjs'; \
-  find _shared -name 'console-ui-suite.mjs' ) | sed "s|^|$SCRATCH/|" | sort > "$SCRATCH/population.txt"
+( cd "$SCRATCH" && find iahp-desktop/console/tests -name '*.mjs'; \
+  find iahp-desktop/console/drivers -name 'console-*-drive.mjs'; \
+  find iahp-desktop/console/drivers -name 'console-ui-suite.mjs' ) | sed "s|^|$SCRATCH/|" | sort > "$SCRATCH/population.txt"
 sed "s|^$SCRATCH/||" "$SCRATCH/population.txt" > "$SCRATCH/population-rel.txt"
 
 # THE INJECTION. A driver whose assertion helper is a module-level function, so the
@@ -158,7 +158,7 @@ if [[ "$RED_RC" -eq 2 ]]; then
 elif [[ "$RED_RC" -eq 0 ]]; then
   bad harness rig "the red-proof goes red on a page-only claim" \
       "the check stayed GREEN with the page-only claim in it — this instrument cannot see the defect it exists for"
-elif ! printf '%s\n' "$RED_OUT" | grep -q 'console/tests/board-row-columns.mjs'; then
+elif ! printf '%s\n' "$RED_OUT" | grep -q 'iahp-desktop/console/tests/board-row-columns.mjs'; then
   bad harness rig "the red-proof goes red on a page-only claim" \
       "it went red but did not NAME the suite that carries the page-only claim"
 else

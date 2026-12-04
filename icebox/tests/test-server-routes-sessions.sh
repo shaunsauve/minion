@@ -15,7 +15,7 @@
 # escaped the guard.
 #
 # FILTERS AND SWEEPS BY FAMILY PATTERN, NOT BY THIS RUN'S OWN PID (mirrors
-# _shared/test-server-send.sh's TESTPAT fix, 10548d5). A sweep/filter keyed on
+# iahp-desktop/tests/test-server-send.sh's TESTPAT fix, 10548d5). A sweep/filter keyed on
 # "${PREFIX}" (this run's own $$) can only ever recognise and reap the names THIS run
 # just made. A fixture left behind by an earlier run that died abnormally (SIGKILL, a
 # closed terminal, a harness timeout — none of which run an EXIT trap) carries a
@@ -35,7 +35,7 @@ TESTPAT='e1513test-'
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server lives. Twenty-three scripts each had their own base and span, every one

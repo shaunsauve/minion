@@ -43,7 +43,7 @@ TESTPAT='routemisc'
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server (4247) lives.
@@ -57,7 +57,7 @@ if (( PORT < 1 || PORT > 65535 )); then
   exit 2
 fi
 # The daemon port range, declared in the FIXTURE repo (not hardcoded in the server), four
-# wide with BOTH ends reserved — the same shape _shared/test-server-daemons.sh uses.
+# wide with BOTH ends reserved — the same shape iahp-desktop/tests/test-server-daemons.sh uses.
 LO=$(( PORT + 400 )); HI=$(( PORT + 403 ))
 if (( HI > 65535 )); then LO=$(( PORT - 403 )); HI=$(( PORT - 400 )); fi
 RESERVED="$LO $HI"
@@ -164,8 +164,8 @@ cat > "$FIXROOT/log-daemon/daemon.json" <<JSON
 }
 JSON
 
-# A console tree of our OWN — never this repo's console/dist, which another session may
-# be rewriting (the reason _shared/test-server-routes-console.sh builds its own).
+# A console tree of our OWN — never this repo's iahp-desktop/console/dist, which another session may
+# be rewriting (the reason iahp-desktop/tests/test-server-routes-console.sh builds its own).
 mkdir -p "$CONSOLE/public" "$CONSOLE/dist" \
          "$CONSOLE/node_modules/@tswb/core/dist" "$CONSOLE/node_modules/@tswb/core/css" \
          "$CONSOLE/node_modules/@tswb/runtime/dist" "$CONSOLE/node_modules/@tswb/runtime/css"
@@ -541,7 +541,7 @@ git -C "$RED_ROOT" commit -qm init
 cat > "$RED_ROOT/.agents.json" <<JSON
 {"server": {"port": $RED_PORT, "staleAfterSeconds": 3600, "managed": ["$PROJECT"]}, "landing": {"branch": "main", "durable": ["main"]}}
 JSON
-cp "$HERE/server_routes/"*.py "$RED_ROUTES/"
+cp "$HERE/../server/server_routes/"*.py "$RED_ROUTES/"
 
 if "$PY" - "$RED_ROUTES/sendlog.py" <<'PY'
 import sys

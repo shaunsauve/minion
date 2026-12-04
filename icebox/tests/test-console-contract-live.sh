@@ -2,7 +2,7 @@
 # test-console-contract-live — the LIVE half of the contract check: does a running server
 # serve every route the modules declare?
 #
-# WHY THIS EXISTS. `_shared/console-contract.py` answered ONE direction of the contract:
+# WHY THIS EXISTS. `iahp-desktop/console/drivers/console-contract.py` answered ONE direction of the contract:
 # does every call the PAGE makes name a route the server has? The other direction decides
 # whether the server is working at all — does every route the server DECLARES get
 # SERVED? A route can be declared, pass the loader's PART/ROUTES/ERRORS validation, and
@@ -35,8 +35,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-CHECK="$HERE/console-contract.py"
-ROUTES_SRC="$HERE/server_routes"
+CHECK="$HERE/../console/drivers/console-contract.py"
+ROUTES_SRC="$HERE/../server/server_routes"
 FAILED=0; PASSED=0
 START_S="$(date +%s)"
 

@@ -26,10 +26,10 @@
 # repository on this machine twice. The env override exists precisely so this script never
 # creates one.
 #
-# usage: _shared/test-console-fixture.sh [out-dir-root]
+# usage: iahp-desktop/tests/test-console-fixture.sh [out-dir-root]
 # exit:  0 every assertion held · 1 an assertion failed · 2 the harness could not run
 #
-# WHY THIS FILE IS A SUITE AND NOT A HELPER. It was `_shared/test-console-fixture.sh` — a
+# WHY THIS FILE IS A SUITE AND NOT A HELPER. It was `iahp-desktop/tests/test-console-fixture.sh` — a
 # fixture that stood a server up and took two captures — and NOTHING SOURCED IT. Every
 # other console fixture is called by a suite; this one was called by nothing, which makes
 # it dead code carrying claims: the "refuses to capture a state this fixture did not
@@ -48,8 +48,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
@@ -59,7 +59,7 @@ bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT_ROOT="$(console_out test-console-fixture "${1:-}")" || exit 2
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -131,10 +131,10 @@ git -C "$FIXROOT" commit -qm "fixture config"
 # carry its OWN copy of that check — the duplication `console-dist-current.sh`'s header
 # complains about, in a file that also never ran — so it calls the one guard now, which
 # also refuses a capture directory that already holds files.
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-fixture "$OUT_ROOT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-fixture "$OUT_ROOT" || exit 2
 
 echo "test-console-fixture: port $PORT, scan root $SCANROOT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 
@@ -151,7 +151,7 @@ FAILED=0
 # BEFORE the rescan. Capturing populated first and then trying to get back would mean forgetting
 # projects, which is a different code path and a worse fixture.
 echo "test-console-fixture: capturing the empty state"
-node "$HERE/console-capture.mjs" "$BASE" "$OUT_ROOT/empty" || FAILED=1
+node "$HERE/../console/drivers/console-capture.mjs" "$BASE" "$OUT_ROOT/empty" || FAILED=1
 if [[ -f "$OUT_ROOT/empty/capture-report.json" ]]; then
   ok "the empty state was captured"
 else
@@ -173,7 +173,7 @@ fi
 ok "the rescan registered $REGISTERED project(s), so the populated state is a state that happened"
 
 echo "test-console-fixture: capturing the populated state"
-node "$HERE/console-capture.mjs" "$BASE" "$OUT_ROOT/populated" || FAILED=1
+node "$HERE/../console/drivers/console-capture.mjs" "$BASE" "$OUT_ROOT/populated" || FAILED=1
 if [[ -f "$OUT_ROOT/populated/capture-report.json" ]]; then
   ok "the populated state was captured"
 else

@@ -36,7 +36,7 @@ export APOCRYPHA_DIR="$APO"
 export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
 export TEST_PROJECT="$PROJECT" TEST_WORKTREE="$WORKTREE" TEST_SUB="$SUB" \
        TEST_BARE="$BARE" TEST_APO="$APO" TEST_ABSENT_APO="$ABSENT_APO" \
-       TEST_APOCRYPHA_SH="$HERE/apocrypha.sh"
+       TEST_APOCRYPHA_SH="$HERE/../../_shared/apocrypha.sh"
 
 python3 - <<'PY'
 import os, shutil, subprocess, sys, tempfile, inspect

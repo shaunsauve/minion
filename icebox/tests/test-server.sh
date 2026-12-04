@@ -190,7 +190,7 @@ except sc.ApiError as e:
 
 # apocrypha_key() must equal apocrypha.sh's own apocrypha_repo_key() -- called, not re-derived
 shell_key = subprocess.run(
-    ["bash", "-c", ". '$HERE/apocrypha.sh' && apocrypha_repo_key"],
+    ["bash", "-c", ". '$HERE/../../_shared/apocrypha.sh' && apocrypha_repo_key"],
     cwd=plain, capture_output=True, text=True).stdout.strip()
 report("apocrypha_key() matches apocrypha.sh's apocrypha_repo_key() exactly",
        sr.apocrypha_key(plain) == shell_key, f"{sr.apocrypha_key(plain)!r} != {shell_key!r}")
@@ -392,7 +392,7 @@ refuses "loader refuses an empty routes directory (EMPTY IS A REFUSAL)" "$BROKEN
 out="$("$PY" -c "
 import sys; sys.path.insert(0, '$HERE')
 import iahp_server as S
-mods = S.load_routes('$HERE/server_routes')
+mods = S.load_routes('$HERE/../server/server_routes')
 table = S.build_dispatch_table(mods)
 print(len(table))
 " 2>&1)"

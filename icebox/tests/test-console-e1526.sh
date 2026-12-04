@@ -12,7 +12,7 @@
 # routes-inject.sh keeps, for the same reason: a suite that can kill the user's work is a
 # worse defect than anything it tests.
 #
-# usage: _shared/test-console-e1526.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-e1526.sh [out-dir]
 # exit:  0 all four flows pass · 1 a flow failed · 2 the harness could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -39,14 +39,14 @@ DRIVER=console-sessions-drive.mjs
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1526 "${1:-}")" || exit 2
 
 TOKEN="$$"
@@ -147,7 +147,7 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1526 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1526 "$OUT" || exit 2
 
 
 # The session that is ALREADY running when the operator opens the page. A plain shell that
@@ -157,13 +157,13 @@ tmux new-session -d -s "$UP_SESSION" -c "$SCANROOT/alpha" "bash -c 'while :; do 
   || { echo "test-console-e1526: could not create the session: $(cat "$ROOT/tmux.err")" >&2; exit 2; }
 
 echo "test-console-e1526: port $PORT, session $UP_SESSION"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1526: no server on $PORT" >&2; exit 2; }
 curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 
-node "$HERE/console-sessions-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$UP_SESSION" "$NEW_SESSION" "$TOKEN"
+node "$HERE/../console/drivers/console-sessions-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$UP_SESSION" "$NEW_SESSION" "$TOKEN"
 DRIVE=$?
 if [[ "$DRIVE" != 0 ]]; then
   echo "test-console-e1526: the drive script exited $DRIVE" >&2

@@ -3,10 +3,10 @@
 # server process.
 #
 # WHY A SUITE AT ALL: `GET /schedule/<repo>` and `POST /schedule/<repo>` appeared in
-# console/tests/console-says-what-happened.mjs ONLY as a STUB — `if (url.startsWith(
+# iahp-desktop/console/tests/console-says-what-happened.mjs ONLY as a STUB — `if (url.startsWith(
 # '/schedule/'))` — so the browser's own fetch never reached the server's route.
 # `DELETE /schedule/<repo>/<id>` and `POST /schedule/<repo>/<id>/fire` were referenced by
-# NO test file at all, even though the page calls both (console/src/api.ts:542, :545).
+# NO test file at all, even though the page calls both (iahp-desktop/console/src/api.ts:542, :545).
 #
 # WHAT IS SETTLED, AND BY WHAT. Every claim is settled by a real HTTP response AND by the
 # server's OWN state — for a schedule, that state lives IN THE TARGET PROJECT
@@ -29,7 +29,7 @@
 # session started before the refusal is exactly the defect the ordering prevents.
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE, the same reason as
-# _shared/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
+# iahp-desktop/tests/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
 # fixture directory holding fresh copies of config.py (for /health, which iahp-server.sh's
 # own start() polls), schedule.py, and connectors.py (the fixture needs a connector to
 # name). A WIP module another session is editing cannot fail this suite for a reason that
@@ -40,7 +40,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server (4247) lives.
@@ -89,7 +89,7 @@ jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }  # jg
 api() { curl -s -H 'X-Iahp-Source: harness' "$@"; }
 # A path segment: a filesystem path has slashes, and the route's `[^/]+` group needs the
 # slashes percent-encoded or the path stops being one segment. Same helper as
-# _shared/test-server-daemons.sh's q().
+# iahp-desktop/tests/test-server-daemons.sh's q().
 q() { printf '%s' "$1" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=""))'; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -119,7 +119,7 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 
 mkdir -p "$ROUTES_FIXTURE"
-cp "$HERE/server_routes/config.py" "$HERE/server_routes/schedule.py" "$HERE/server_routes/connectors.py" "$ROUTES_FIXTURE/"
+cp "$HERE/../server/server_routes/config.py" "$HERE/../server/server_routes/schedule.py" "$HERE/../server/server_routes/connectors.py" "$ROUTES_FIXTURE/"
 
 export IAHP_SERVER_REPO="$FIXROOT"
 export IAHP_SERVER_ROUTES="$ROUTES_FIXTURE"
@@ -378,7 +378,7 @@ git -C "$RED_ROOT" commit -qm init
 cat > "$RED_ROOT/.agents.json" <<JSON
 {"server": {"port": $RED_PORT, "staleAfterSeconds": 3600, "managed": ["$PROJECT"]}, "landing": {"branch": "main", "durable": ["main"]}}
 JSON
-cp "$HERE/server_routes/config.py" "$HERE/server_routes/schedule.py" "$HERE/server_routes/connectors.py" "$RED_ROUTES/"
+cp "$HERE/../server/server_routes/config.py" "$HERE/../server/server_routes/schedule.py" "$HERE/../server/server_routes/connectors.py" "$RED_ROUTES/"
 
 if "$PY" - "$RED_ROUTES/schedule.py" <<'PY'
 import sys

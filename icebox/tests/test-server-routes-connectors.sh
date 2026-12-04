@@ -7,7 +7,7 @@
 # {connectors: []})` — so the page's own fetch never reached the server's route. A stub
 # answers the browser; the route was never exercised. `GET /connectors/<id>` and
 # `POST /connectors/<id>/replace` were not referenced by any test file at all, even though
-# the page calls both (console/src/api.ts:548 and :552).
+# the page calls both (iahp-desktop/console/src/api.ts:548 and :552).
 #
 # WHAT IS SETTLED, AND BY WHAT. Every claim below is settled by a real HTTP response AND
 # by the server's OWN state on disk (the runtime dir it wrote), never by calling
@@ -26,7 +26,7 @@
 # "the secret did not come back" check while having thrown the login away.
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE, the same reason as
-# _shared/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
+# iahp-desktop/tests/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
 # fixture directory holding a fresh copy of config.py (for /health, which iahp-server.sh's
 # own start() polls) and this part's connectors.py, so a WIP module another session is
 # editing cannot fail this suite for a reason that has nothing to do with connectors.
@@ -37,7 +37,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
 # before it is returned, and never one of `harness.reservedPorts` — which is where the
 # operator's own server (4247) lives. Twenty-three scripts each had their own base and span,
@@ -107,7 +107,7 @@ cat > "$FIXROOT/.agents.json" <<JSON
 JSON
 
 mkdir -p "$ROUTES_FIXTURE"
-cp "$HERE/server_routes/config.py" "$HERE/server_routes/connectors.py" "$ROUTES_FIXTURE/"
+cp "$HERE/../server/server_routes/config.py" "$HERE/../server/server_routes/connectors.py" "$ROUTES_FIXTURE/"
 
 export IAHP_SERVER_REPO="$FIXROOT"
 export IAHP_SERVER_ROUTES="$ROUTES_FIXTURE"
@@ -182,7 +182,7 @@ assert_not_contains "GET /connectors: the list does not carry the secret either"
 
 # =============================================================================
 # GET /connectors/<id> — the detail route. Not referenced by ANY test file before this
-# one, and the page calls it (console/src/api.ts:548).
+# one, and the page calls it (iahp-desktop/console/src/api.ts:548).
 # =============================================================================
 detail1="$(api "$BASE/connectors/$ID1")"
 assert "GET /connectors/<id>: round-trips the id" "$ID1" "$(echo "$detail1" | jget '["id"]')"
@@ -292,7 +292,7 @@ git -C "$RED_ROOT" commit -qm init
 cat > "$RED_ROOT/.agents.json" <<JSON
 {"server": {"port": $RED_PORT, "staleAfterSeconds": 3600}, "landing": {"branch": "main", "durable": ["main"]}}
 JSON
-cp "$HERE/server_routes/config.py" "$HERE/server_routes/connectors.py" "$RED_ROUTES/"
+cp "$HERE/../server/server_routes/config.py" "$HERE/../server/server_routes/connectors.py" "$RED_ROUTES/"
 
 if "$PY" - "$RED_ROUTES/connectors.py" <<'PY'
 import sys

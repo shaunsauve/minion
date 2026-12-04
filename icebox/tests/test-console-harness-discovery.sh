@@ -37,7 +37,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 cd "$REPO" || exit 2
 
 PASS=0; FAIL=0
@@ -57,7 +57,9 @@ cleanup() { rm -rf "$LISTDIR"; }
 trap cleanup EXIT
 DISCOVERED_FILE="$LISTDIR/discovered"
 FAMILY_FILE="$LISTDIR/family"
-if ! git ls-files -- '*test*.sh' | grep -vE '^synced/' | grep -vE '^_shared/test-budget\.sh$' | sort > "$DISCOVERED_FILE"; then
+if ! git ls-files -- '*test*.sh' | grep -vE '^synced/' | grep -vE '^_shared/test-budget\.sh$' \
+    | grep -vE '^iahp-desktop/tests/(harness-rung|fixture-root|tmux-guard|lib|worktree-reap)\.sh$' \
+    | sort > "$DISCOVERED_FILE"; then
   echo "test-console-harness-discovery: git ls-files failed — refusing to report" >&2
   exit 2
 fi

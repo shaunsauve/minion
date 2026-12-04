@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-server-agentstate — proves _shared/server_agentstate.py reads each of E19.3a's
+# test-server-agentstate — proves iahp-desktop/server/server_agentstate.py reads each of E19.3a's
 # fields off a REAL-SHAPED transcript, and proves the two guards that would otherwise be
 # unfalsifiable: the token dedup and the staleness refusal.
 #
@@ -45,7 +45,7 @@ FIXCFG=""; FIXROOT=""; PORT=""; STARTED=0
 cleanup() {
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" CLAUDE_CONFIG_DIR="$FIXCFG" \
-      "$HERE/iahp-server.sh" stop >/dev/null 2>&1 || true
+      "$HERE/../server/iahp-server.sh" stop >/dev/null 2>&1 || true
   fi
   tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -F "$PREFIX" | while read -r s; do
     tmux kill-session -t "$s" 2>/dev/null
@@ -322,10 +322,10 @@ echo "=== THE MUTANT: deduplicating on uuid must FAIL the same stated-total asse
 # The module is copied, the ONE line that chooses the dedup key is rewritten to return
 # `record.get("uuid")`, and the SAME assertion runs against the copy.
 MUTANT="$TMP/mutant"; mkdir -p "$MUTANT"
-cp "$HERE/server_agentstate.py" "$MUTANT/server_agentstate.py"
+cp "$HERE/../server/server_agentstate.py" "$MUTANT/server_agentstate.py"
 sed -i '' 's|^\( *\)mid = message.get("id")  # MUTANT-TARGET.*|\1mid = record.get("uuid")  # MUTANT-TARGET|' \
   "$MUTANT/server_agentstate.py"
-if cmp -s "$HERE/server_agentstate.py" "$MUTANT/server_agentstate.py"; then
+if cmp -s "$HERE/../server/server_agentstate.py" "$MUTANT/server_agentstate.py"; then
   assert "the mutant actually changed the dedup key" "mutated" \
     "the sed changed nothing, so the proof below would be vacuous"
 else
@@ -443,7 +443,7 @@ if ! PORT="$(harness_port)"; then
   echo "  FAIL  could not allocate a harness port"; exit 1
 fi
 if IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" CLAUDE_CONFIG_DIR="$FIXCFG" \
-     "$HERE/iahp-server.sh" start >/dev/null 2>&1; then
+     "$HERE/../server/iahp-server.sh" start >/dev/null 2>&1; then
   STARTED=1
 fi
 if [[ "$STARTED" == 1 ]]; then

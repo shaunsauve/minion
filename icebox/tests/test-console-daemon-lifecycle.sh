@@ -2,7 +2,7 @@
 # test-console-daemon-lifecycle — E23.1: the console's daemon lifecycle, claimed by the page
 # and SETTLED BY THE WORLD.
 #
-# THE GUARD IS `console/tests/daemon-lifecycle.mjs`. It drives the six steps by clicking — Setup
+# THE GUARD IS `iahp-desktop/console/tests/daemon-lifecycle.mjs`. It drives the six steps by clicking — Setup
 # → the `managed` textarea → save and rescan; reload the recipe on disk; the entry-point URL;
 # restart; stop; follow the link — and settles every claim against the PROCESS TABLE, the
 # SOCKET TABLE or the DAEMON'S OWN HTTP BODY. The page's own word is printed as supporting
@@ -77,12 +77,12 @@
 # judge reads. Only the evidence moved, and it moved because the evidence is what outlives the
 # seat.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, an
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `iahp-desktop/console/dist`, an absent rung, an
 # ignored evidence path, or a mutation that would not apply. Every other red is exit 1, and the
 # line says which of the two it was, because a machine with no rung is not a product with a
 # broken lifecycle.
 #
-# usage: _shared/test-console-daemon-lifecycle.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-daemon-lifecycle.sh [out-dir]
 # exit:  0 every assertion held and both mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
 #        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
@@ -90,8 +90,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-DRIVER="$REPO/console/tests/daemon-lifecycle.mjs"
+REPO="$(cd "$HERE/../.." && pwd)"
+DRIVER="$REPO/iahp-desktop/console/tests/daemon-lifecycle.mjs"
 PY="${PYTHON_UNDER_TEST:-python3}"
 # FROM THE CHECKOUT ROOT. `run-suites.sh` already cds here for exactly this class of reason, and a
 # suite invoked from anywhere must not depend on where the caller happened to be.
@@ -170,7 +170,7 @@ mkdir -p "$OUT" || exit 2
 # reported green on a change that was never loaded; this refuses rather than warns. It also
 # refuses a non-empty capture directory, so a judge never scores one run's frames beside
 # another's.
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-daemon-lifecycle "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-daemon-lifecycle "$OUT" || exit 2
 
 # THE RUNG IS PROBED BEFORE THE FIXTURE IS BUILT, so an absent engine costs a second and not a
 # minute. Exit 3 from `probe()` means "this machine has no console-l0": an absent instrument, not
@@ -236,7 +236,7 @@ printf 'test-console-daemon-lifecycle: the operator'"'"'s server on 4247 reads %
 
 # --- the fixture ----------------------------------------------------------------
 # TWO REPOS, NOT ONE, and that is the whole shape of the fixture rather than an arrangement of
-# directories. `_shared/server_daemons.py § discover` finds recipes two ways — a `daemon.json`
+# directories. `iahp-desktop/server/server_daemons.py § discover` finds recipes two ways — a `daemon.json`
 # beside a `SKILL.md` in the server's OWN repo (`skill:<name>`): `skills/<name>/SKILL.md`
 # when that tree holds any, otherwise `<name>/SKILL.md` one level down. And a `daemon.json` at the
 # ROOT of a directory named in `server.managed` (`project:<name>`). The first version of this
@@ -261,7 +261,7 @@ build_fixture() {  # build_fixture <fixroot> <project> <port> -> 0, or non-zero 
   printf '# fixture server repo\n' > "$fixroot/README.md"
   printf '# e231 fixture project\n' > "$project/README.md"
   # THE HARNESS BLOCK IS COPIED FROM THE REAL REPO, never retyped, for two reasons. The server
-  # allocates every daemon port from `harness.agentPortRange` (`_shared/server_daemons.py`
+  # allocates every daemon port from `harness.agentPortRange` (`iahp-desktop/server/server_daemons.py`
   # § port_plan) and REFUSES to guess when none is declared, so the fixture repo must declare
   # one; and copying keeps the declared range and the real one the same fact instead of two.
   "$PY" - "$REPO/.agents.json" "$fixroot/.agents.json" "$port" <<'PY' || return 2
@@ -433,7 +433,7 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   # is the fixture repo — that is where the registry, the config and the runtime directory live —
   # and `IAHP_CONSOLE_DIR` is the REAL console, because the page is the shipped page and only the
   # registry and the config are the fixture's.
-  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/console" \
+  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
        "$shared/iahp-server.sh" start >"$out/server-start.txt" 2>&1; then
     printf '  FAIL  %s — the server did not start on %s; see %s\n' "$label" "$port" "$out/server-start.txt"
     return 2

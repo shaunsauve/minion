@@ -10,19 +10,19 @@
 #   - a decision whose decider is laya is refused                         → read the
 #     decision log and confirm nothing was appended.
 #
-# usage: _shared/test-console-e1528.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-e1528.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1528 "${1:-}")" || exit 2
 
 # THE PORT IS DECLARED, NOT GUESSED: `harness.agentPortRange` in `.agents.json`, proved free
@@ -100,10 +100,10 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1528 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1528 "$OUT" || exit 2
 
 echo "test-console-e1528: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   APOCRYPHA_DIR="$APO" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1528: no server on $PORT" >&2; exit 2; }
@@ -130,7 +130,7 @@ printf '# Notes On The Subject\n\nthe original line\n' > "$PRIVATE_DIR/notes.md"
 printf 'the second file\n' > "$PRIVATE_DIR/stale.md"
 echo "test-console-e1528: private material at $PRIVATE_DIR"
 
-node "$HERE/console-access-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$PROJ" "notes.md" "stale.md"
+node "$HERE/../console/drivers/console-access-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$PROJ" "notes.md" "stale.md"
 DRIVE=$?
 [[ "$DRIVE" == 0 ]] || { echo "test-console-e1528: the drive script exited $DRIVE" >&2; exit 2; }
 
@@ -212,9 +212,9 @@ else bad "apply cannot be pressed" "it is pressable"; fi
 # and asserted that a laya-attributed decision was refused there. E15.22 replaced that form with
 # § Laya's three hug regions, which declare no list and no detail — so the form has not existed
 # for weeks, and this harness died on a thirty-second wait for one of its inputs. The refusal is
-# proven at the rung it belongs to: `_shared/test-server-routes-decisions.sh` asserts `POST
+# proven at the rung it belongs to: `iahp-desktop/tests/test-server-routes-decisions.sh` asserts `POST
 # /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, red-proofed there.
-# Laya's regions and its locked controls are driven by `_shared/test-console-e1522.sh`.
+# Laya's regions and its locked controls are driven by `iahp-desktop/tests/test-console-e1522.sh`.
 REGIONS="$(jget layaRegions)"
 case "$REGIONS" in
   *laya-activity*laya-config*laya-behavior*) ok "Laya draws its three regions in order: $REGIONS" ;;
@@ -245,7 +245,7 @@ esac
 
 # The counterpart that used to make the laya refusal mean something — a HUMAN-decided decision
 # being accepted — moved with it. Both halves now live in
-# `_shared/test-server-routes-decisions.sh`, where the pair is what proves the refusal is about
+# `iahp-desktop/tests/test-server-routes-decisions.sh`, where the pair is what proves the refusal is about
 # laya rather than about a broken form, and neither half needs a page.
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"

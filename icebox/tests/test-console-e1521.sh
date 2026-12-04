@@ -7,19 +7,19 @@
 # all — apocrypha_repo_key() returns None for it, which is a different fact from "empty"
 # and the page must say which.
 #
-# usage: _shared/test-console-e1521.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-e1521.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1521 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
@@ -86,10 +86,10 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm init
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1521 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1521 "$OUT" || exit 2
 
 echo "test-console-e1521: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   APOCRYPHA_DIR="$APO" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
@@ -118,7 +118,7 @@ curl -sf -X POST -H 'X-Iahp-Source: harness' -H 'Content-Type: application/json'
   "http://127.0.0.1:$PORT/apocrypha/$("$PY" -c "import urllib.parse;print(urllib.parse.quote('$WITH_FILES_PATH',safe=''))")/files/beta.md" \
   -d "{\"content\": \"# $H2\n\nmore text\", \"expect_digest\": \"\"}" >/dev/null
 
-node "$HERE/console-apocrypha-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$WITH_FILES" "$NO_FILES" "$NO_KEY"
+node "$HERE/../console/drivers/console-apocrypha-drive.mjs" "http://127.0.0.1:$PORT" "$OUT" "$WITH_FILES" "$NO_FILES" "$NO_KEY"
 DRIVE=$?
 [[ "$DRIVE" == 0 ]] || { echo "test-console-e1521: the drive script exited $DRIVE" >&2; exit 2; }
 

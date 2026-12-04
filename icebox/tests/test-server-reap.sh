@@ -128,7 +128,7 @@ assert "apply() without preview() is refused" "REFUSED" "$result"
 
 # --- 5. apply() after preview() passes the gate and returns a result -------
 # E15.15 replaced the NotImplementedError this used to assert. The deletion itself is
-# proved against real git state in _shared/test-server-reap-apply.sh; here the claim is
+# proved against real git state in iahp-desktop/tests/test-server-reap-apply.sh; here the claim is
 # only that a valid token reaches a result rather than an exception.
 result="$(HERE="$HERE" REPO="$ROOT/repoA" "$PY" - <<'PY'
 import os, sys
@@ -183,7 +183,7 @@ assert "apply() token cannot be reused" "REFUSED" "$result"
 # protects goes the wrong way, never touch the real file.
 if [[ "${1:-}" == "--mutations" ]]; then
   mutant_dir="$ROOT/mutant"; mkdir -p "$mutant_dir"
-  cp "$HERE/server_reap.py" "$mutant_dir/server_reap.py"
+  cp "$HERE/../server/server_reap.py" "$mutant_dir/server_reap.py"
   # Remove the refusal: apply() now treats a bogus token as if preview() had issued it,
   # by substituting a fabricated repo binding instead of raising PreviewNotFound.
   python3 - "$mutant_dir/server_reap.py" "$HERE/worktree-reap.sh" <<'PY'

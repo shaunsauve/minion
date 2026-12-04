@@ -244,7 +244,7 @@ echo
 echo "=== terminate_check: refuses a park marker, reason carries the summary ==="
 NAME="${PREFIX}parked"
 R="$TMP/parked_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
-( cd "$R" && . "$HERE/park-marker.sh" && park_marker_write "server_sessions suite probe" )
+( cd "$R" && . "$HERE/../../_shared/park-marker.sh" && park_marker_write "server_sessions suite probe" )
 tmux new-session -d -s "$NAME" -c "$R"
 OUT=$("$PY" - <<PYEOF
 import sys; sys.path.insert(0, "$HERE")

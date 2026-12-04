@@ -2,7 +2,7 @@
 # test-console-ui — E20.2's gate: ELEVEN assertions about the RENDERED console, driven through
 # the page, with a red-proof for each one.
 #
-# WHAT THIS IS FOR. `_shared/console-contract.py` is the route gate and it is not replaced: it
+# WHAT THIS IS FOR. `iahp-desktop/console/drivers/console-contract.py` is the route gate and it is not replaced: it
 # answers "does every call the bundle makes name a route the server has", which is the cheapest
 # question about this product and catches six of seven defects found during E15. It cannot see
 # a count that lies, a body that renders nothing, a refusal nobody can read, a sentence clipped
@@ -22,7 +22,7 @@
 # suite fail: "the defect is gone" and "my mutation did not land" are different facts, and a
 # red-proof that silently proves nothing is worse than no red-proof at all.
 #
-# THE FIXTURE IS THE EXISTING ONE. `_shared/console-fleet.sh` builds real repos, real branches,
+# THE FIXTURE IS THE EXISTING ONE. `iahp-desktop/console/drivers/console-fleet.sh` builds real repos, real branches,
 # real linked worktrees and real live tmux sessions; this harness does not rebuild any of that. It
 # gives the server a scan root AND a managed root over the fleet, because `/sessions` only
 # inventories sessions under MANAGED roots, and the session that makes the count assertion falsifiable
@@ -49,10 +49,10 @@
 #
 # THE FIXTURE STAYS IN `$TMPDIR` (`ROOT` below) — a scratch root nobody reads — and so does the
 # `generations.log` shape a fixture daemon writes into its OWN CWD, which is a fixture's own
-# working file and not evidence: `_shared/test-console-daemon-launch.sh:270` has one and is right
+# working file and not evidence: `iahp-desktop/tests/test-console-daemon-launch.sh:270` has one and is right
 # to keep it. Only the evidence moved, and it moved because the evidence is what outlives the seat.
 #
-# usage: _shared/test-console-ui.sh [out-dir]
+# usage: iahp-desktop/tests/test-console-ui.sh [out-dir]
 # exit:  0 every assertion passed and every mutation went red as required
 #        1 an assertion failed, or a mutation did not
 #        2 the harness could not run (stale bundle, no rung, ignored evidence path, fixture
@@ -60,8 +60,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE PROBE INHERITS THIS DIRECTORY. `harness-rung.mjs` spawns each rung's own probe with
 # `/bin/sh -c`, and ESM resolves `playwright` by walking UP FROM THE WORKING DIRECTORY — so a
 # suite invoked from anywhere but the checkout root reports the rung absent on a machine that
@@ -160,7 +160,7 @@ mkdir -p "$OUT" || exit 2
 
 # THE BUNDLE IS THE PAGE UNDER TEST, and driving last build's code is how ten harnesses once
 # reported green on a change that was never loaded. Refused, not warned.
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-ui "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-ui "$OUT" || exit 2
 
 PORT="$(harness_port)" || exit 2
 
@@ -192,7 +192,7 @@ cleanup() {
   fi
   # THE FLEET'S SESSIONS OUTLIVE ITS BUILD ON PURPOSE, so the caller owns them. This caller is a
   # suite that runs on every commit: leaving a session behind would put a fixture tmux session
-  # next to the operator's own, which is the collision `_shared/test-server-send.sh`'s session
+  # next to the operator's own, which is the collision `iahp-desktop/tests/test-server-send.sh`'s session
   # guard exists to catch.
   [[ -n "$SESSION_GLOB" ]] && tmux kill-session -t "$SESSION_GLOB" 2>/dev/null
   return 0
@@ -202,7 +202,7 @@ trap cleanup EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 echo "test-console-ui: building a $FLEET_N-project fleet under $ROOT"
-SCAN="$("$HERE/console-fleet.sh" "$FLEET_N" "$FLEET" 2>"$OUT/fleet.txt")" || {
+SCAN="$("$HERE/../console/drivers/console-fleet.sh" "$FLEET_N" "$FLEET" 2>"$OUT/fleet.txt")" || {
   sed 's/^/  fleet: /' "$OUT/fleet.txt" >&2; bad "the fleet built" "see fleet.txt"; exit 1
 }
 sed 's/^/  fleet: /' "$OUT/fleet.txt"
@@ -342,7 +342,7 @@ json.dump({"projects": projects, "boardProject": session_repo, "reapProject": re
 PY
 
 echo "test-console-ui: server on port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
@@ -397,7 +397,7 @@ fi
 run_suite() {  # run_suite <label> [args...]  -> 0 pass · 1 assertion failed · 2 could not run
   local label="$1"; shift
   mkdir -p "$OUT/$label"
-  node "$HERE/console-ui-suite.mjs" "$BASE" "$OUT/$label" "$OUT/oracle.json" "$@" \
+  node "$HERE/../console/drivers/console-ui-suite.mjs" "$BASE" "$OUT/$label" "$OUT/oracle.json" "$@" \
     > "$OUT/$label.txt" 2>&1
   local rc=$?
   sed 's/^/    /' "$OUT/$label.txt"
@@ -427,7 +427,7 @@ fi
 # adding serial passes to a suite already twice its wall-clock target.
 # ---------------------------------------------------------------------------
 probe_fleet() {
-  node "$HERE/fleet-probe.mjs" "$BASE" "$OUT/fleet-probe.json" >"$OUT/fleet-probe.txt" 2>&1
+  node "$HERE/../../_shared/fleet-probe.mjs" "$BASE" "$OUT/fleet-probe.json" >"$OUT/fleet-probe.txt" 2>&1
   local rc=$?
   local cards settled
   cards=$(python3 -c "
@@ -453,7 +453,7 @@ except Exception:
 probe_tasks() {
   # Exits non-zero when a question is unanswerable, so the gate is honest by construction
   # rather than by a summary line that cannot contradict the report above it.
-  node "$HERE/e205-tasks.mjs" "$BASE" >"$OUT/e205-tasks.txt" 2>&1
+  node "$HERE/../../_shared/e205-tasks.mjs" "$BASE" >"$OUT/e205-tasks.txt" 2>&1
   local rc=$?
   sed 's/^/    /' "$OUT/e205-tasks.txt" | grep -E '^\s+(ok|GAP)' || true
   local score
@@ -488,7 +488,7 @@ for pair in "${MUTANTS[@]}"; do
   # a DEFECT. Measured 2026-10-13: three failures in eight runs at N=12, every one of them
   # `waiting for .ic-health .ic-health-value`, which no mutation can affect.
   while [[ "$(jobs -rp | wc -l | tr -d ' ')" -ge 4 ]]; do sleep 0.2; done
-  node "$HERE/console-ui-suite.mjs" "$BASE" "$OUT/red-$m" "$OUT/oracle.json" "--mutate=$m" \
+  node "$HERE/../console/drivers/console-ui-suite.mjs" "$BASE" "$OUT/red-$m" "$OUT/oracle.json" "--mutate=$m" \
     > "$OUT/red-$m.txt" 2>&1 &
   MUT_PIDS+=("$!")
 done

@@ -31,7 +31,7 @@ server on 4247 is not touched, stopped, or even noticed.
 
 EXIT CODES: 0 pass · 1 fail · 2 the guard could not run.
 
-Run: python3 _shared/server-state-concurrency.test.py
+Run: python3 iahp-desktop/tests/server-state-concurrency.test.py
 """
 
 from __future__ import annotations

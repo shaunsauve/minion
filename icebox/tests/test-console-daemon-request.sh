@@ -2,7 +2,7 @@
 # test-console-daemon-request — E25.3: an agent asks iahp to act on a daemon, with nothing but
 # its own working directory, and the server decides which asks it honours and what it did.
 #
-# THE GUARD IS `console/tests/daemon-request.mjs`. Every claim about the world is settled by an
+# THE GUARD IS `iahp-desktop/console/tests/daemon-request.mjs`. Every claim about the world is settled by an
 # instrument OUTSIDE the console: the REQUEST FILE read cold off disk including the receipt the
 # server wrote into it, the PROCESS TABLE (`ps -p`), the SOCKET TABLE (`lsof -sTCP:LISTEN`),
 # the daemon's OWN HTTP body, the server's OWN `GET /daemons`, its state file read cold by a
@@ -59,10 +59,10 @@
 # `git check-ignore` below is the instrument; "it sounds like a tracked path" is not. The run
 # also PROVES it, at the end, by asking git what would be added.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `console/dist`, an absent rung, an
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `iahp-desktop/console/dist`, an absent rung, an
 # ignored evidence path, or a mutation that would not apply. Every other red is exit 1.
 #
-# usage: _shared/test-console-daemon-request.sh [out-dir] [--no-page]
+# usage: iahp-desktop/tests/test-console-daemon-request.sh [out-dir] [--no-page]
 #        --no-page runs the clean pass on the server-http rung too. The mutation
 #        passes already skip the page; this flag is how the world assertions are
 #        gathered without a browser.
@@ -73,8 +73,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-DRIVER="$REPO/console/tests/daemon-request.mjs"
+REPO="$(cd "$HERE/../.." && pwd)"
+DRIVER="$REPO/iahp-desktop/console/tests/daemon-request.mjs"
 PY="${PYTHON_UNDER_TEST:-python3}"
 cd "$REPO" || exit 2
 
@@ -135,14 +135,14 @@ fi
 
 # THE BUNDLE IS THE PAGE UNDER TEST. Driving last build's code is how harnesses in this repo
 # report green on a change that was never loaded; this refuses rather than warns.
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-daemon-request "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-daemon-request "$OUT" || exit 2
 
 # THE RUNG IS PROBED BEFORE THE FIXTURE IS BUILT, so an absent engine costs a second and not a
 # minute. Exit 3 from `probe()` means "this machine has no console-l0": an absent instrument,
 # not a failed check — and still a red suite here. `--no-page` does not probe it: that pass
 # settles the world by HTTP, the process table and the socket table, which is server-http.
 "$PY" -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' \
-  "$HERE/server_daemons.py" 2>"$OUT/rung.txt" || die2 "server_daemons.py does not parse"
+  "$HERE/../server/server_daemons.py" 2>"$OUT/rung.txt" || die2 "server_daemons.py does not parse"
 "$PY" -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' \
   "$HERE/project_asks.py" 2>"$OUT/rung.txt" || die2 "project_asks.py does not parse"
 if [[ "$NO_PAGE" -eq 1 ]]; then
@@ -430,7 +430,7 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   # is the fixture repo — that is where the registry, the config and the runtime directory live
   # — and `IAHP_CONSOLE_DIR` is the REAL console, because the page is the shipped page and only
   # the registry and the config are the fixture's.
-  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/console" \
+  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
        "$shared/iahp-server.sh" start >"$out/server-start.txt" 2>&1; then
     printf '  FAIL  %s — the server did not start on %s; see %s\n' "$label" "$port" "$out/server-start.txt"
     return 2

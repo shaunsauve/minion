@@ -228,7 +228,7 @@ echo "6. this module contains no send — asserted by AST, not by grep"
 # grep cannot tell this module's prose about send-keys from a call to it, and the docstring
 # discusses the ban at length. `kb/test-kb.sh` sets the precedent: assert the property on the
 # parsed tree, where a string inside a docstring is structurally distinct from an argument.
-nosend=$(py - "$HERE/server_sendlog.py" <<'AST'
+nosend=$(py - "$HERE/../server/server_sendlog.py" <<'AST'
 import ast, sys
 tree = ast.parse(open(sys.argv[1]).read())
 docstrings = set()

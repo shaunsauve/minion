@@ -45,14 +45,14 @@ DRIVER=console-worktrees-drive.mjs
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-SH="$HERE/iahp-server.sh"
+REPO="$(cd "$HERE/../.." && pwd)"
+SH="$HERE/../server/iahp-server.sh"
 # THE OUT-DIRECTORY IS OPTIONAL, and `run-suites.sh` runs every suite with NO arguments.
 # A suite that needs one is a suite nobody runs, which is the state this whole rename
 # exists to end. A bare invocation gets a fresh directory under `docs/captures/`, where
 # git carries it, and the receipt names it so the frames can be read afterwards.
 # shellcheck source=/dev/null
-. "$HERE/console-out.sh"
+. "$HERE/../console/drivers/console-out.sh"
 OUT="$(console_out test-console-e1801 "${1:-}")" || exit 2
 PY="${PYTHON_UNDER_TEST:-python3}"
 
@@ -118,10 +118,10 @@ JSON
 git -C "$FIXROOT" add -A
 git -C "$FIXROOT" commit -qm "fixture config"
 
-bash "$HERE/console-dist-current.sh" "$REPO" test-console-e1801 "$OUT" || exit 2
+bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1801 "$OUT" || exit 2
 
 echo "test-console-e1801: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
@@ -135,7 +135,7 @@ curl -sf -X POST -H 'X-Iahp-Source: harness' "$BASE/rescan" >/dev/null
 PID_BEFORE="$(curl -sf -H 'X-Iahp-Source: harness' "$BASE/health" \
   | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("pid",""))')"
 
-node "$HERE/console-worktrees-drive.mjs" "$BASE" "$OUT" \
+node "$HERE/../console/drivers/console-worktrees-drive.mjs" "$BASE" "$OUT" \
   reapable-project quarantine-project nothing-project
 rc=$?
 [[ "$rc" -eq 3 ]] && { echo "test-console-e1801: the capture rung is unavailable — THE GATE DID NOT RUN, which is a failure here" >&2; exit 2; }
