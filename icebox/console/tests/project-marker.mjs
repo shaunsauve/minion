@@ -31,7 +31,7 @@
 // See also:
 //   _shared/server_marker.py  - the five decisions, each named where the code is.
 //   iahp-desktop/console/tests/picker-backend.py - the in-process answer E24.1 settles its claims with.
-//   _shared/test-console-daemon-lifecycle.sh - the wrapper shape this mirrors.
+//   iahp-desktop/tests/test-console-daemon-lifecycle.sh - the wrapper shape this mirrors.
 
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'

@@ -11,7 +11,7 @@ and never becomes the shared file § 8 is built to avoid.
 THE LOADER'S WHOLE JOB IS FAILING LOUD (§ 8). A plugin loader that skips a broken module
 gives an endpoint that is absent with no error — a 404 indistinguishable from a typo. So
 every validation failure below is a startup refusal: `SystemExit` naming the file and the
-reason, nothing bound. This is tested directly by `_shared/test-server.sh` against a
+reason, nothing bound. This is tested directly by `iahp-desktop/tests/test-server.sh` against a
 fixture directory of deliberately broken modules; a loader that merely logs and continues
 fails that test on purpose.
 

@@ -43,7 +43,7 @@ TWO SHAPES OF SUITE, AND BOTH CARRY THE FACT AT THE SITE.
       }
 
   A WRAPPER is the shell around a driver, and it is where the readings become claims.
-  `_shared/test-console-*.sh` are these. Its assertion helper takes the kind FIRST and the
+  `iahp-desktop/tests/test-console-*.sh` are these. Its assertion helper takes the kind FIRST and the
   OBSERVATION that settles the claim SECOND — so a wrapper carries the witness at the site
   that makes the claim, and cannot settle a claim about the world with the page's own word
   without the check saying so:
@@ -617,7 +617,7 @@ def population(repo: str) -> list[str]:
 
 def wrapper_population(repo: str) -> list[str]:
     """Every tracked console wrapper, discovered by git so an untracked file is invisible."""
-    return sorted(git_ls(repo, ['_shared/test-console-*.sh']))
+    return sorted(git_ls(repo, ['iahp-desktop/tests/test-console-*.sh']))
 
 
 def wrapper_driver(src: str) -> str | None:

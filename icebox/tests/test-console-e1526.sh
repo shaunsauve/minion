@@ -8,7 +8,7 @@
 #
 # SESSIONS. Every tmux session this script touches is one it created, named `e1526-<token>-*`,
 # and it kills only names matching that pattern. It records the operator's real sessions
-# before and after and fails if that set changed — the same guard _shared/test-server-
+# before and after and fails if that set changed — the same guard iahp-desktop/tests/test-server-
 # routes-inject.sh keeps, for the same reason: a suite that can kill the user's work is a
 # worse defect than anything it tests.
 #

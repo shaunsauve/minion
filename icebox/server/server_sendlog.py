@@ -52,7 +52,7 @@ See also:
   docs/e15-server-design.md § 9             the channel design; § 3/§ 4 for the state rules.
   iahp-desktop/server/server_sessions.py                E15.4's inventory; session resolution reads tmux
                                             the same way, and never caches liveness.
-  _shared/test-server-sendlog.sh            this module's suite.
+  iahp-desktop/tests/test-server-sendlog.sh            this module's suite.
 """
 
 from __future__ import annotations

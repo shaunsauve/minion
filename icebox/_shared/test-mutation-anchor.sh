@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # test-mutation-anchor — the red-proof for the mutation mechanism itself.
 #
-# THE DEFECT THIS EXISTS TO FIX. `_shared/test-console-daemon-forget.sh` proves its guards by
-# mutating a COPY of `_shared/server_daemons.py`. Its mutations used to replace a literal run
+# THE DEFECT THIS EXISTS TO FIX. `iahp-desktop/tests/test-console-daemon-forget.sh` proves its guards by
+# mutating a COPY of `iahp-desktop/server/server_daemons.py`. Its mutations used to replace a literal run
 # of source text, and a commit rewrote that file — 233 lines changed — and moved the text, so
 # two of the three mutations stopped applying and the suite refused to report a mutation it
 # had not applied ("the mutation text appears 0 times"). The suite was right to refuse; the

@@ -26,7 +26,7 @@
 # cost minutes each because each one starts a real server and drives a real browser, and the
 # suite's headline target is a wall clock under sixty seconds — that is why they used to live in
 # `_shared/console-gates.sh`, a runner nothing discovered, and why they are
-# `_shared/test-console-*.sh` in the suite now. This one starts
+# `iahp-desktop/tests/test-console-*.sh` in the suite now. This one starts
 # an ephemeral `node:http` server on port 0, launches ONE chromium three times, and makes one
 # page's worth of gestures — twelve seconds measured, against the sibling's four for twelve
 # widths. The ceiling was never "no browser"; `iahp-desktop/tests/test-console-ui.sh` already carries a

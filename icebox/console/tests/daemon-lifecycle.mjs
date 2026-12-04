@@ -653,7 +653,7 @@ try {
   //
   // IT IS THE SERVER REPO'S OWN SKILL, discovered with no operator action, so the four steps
   // above are untouched by its presence — see `build_fixture` in
-  // `_shared/test-console-daemon-lifecycle.sh` for why the managed route was refused.
+  // `iahp-desktop/tests/test-console-daemon-lifecycle.sh` for why the managed route was refused.
   // =========================================================================
   const allRows = (await serverSays('/daemons'))?.daemons ?? []
   const bad = allRows.find((d) => d.state === 'invalid')

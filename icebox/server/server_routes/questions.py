@@ -8,7 +8,7 @@ recorder E15.10 already built. A write verb here would be a second way to record
 decision, which is how the board ended up with two parsers.
 
 Nothing in this module or the one under it chooses or ranks. The absence check in
-_shared/test-server-decisionlog.sh enumerates every file the server loads for the model's
+iahp-desktop/tests/test-server-decisionlog.sh enumerates every file the server loads for the model's
 name and allows only four declared carriers; this module is not one, so it does not name it
 — including to say it does not use it, which is how a check like that gets diluted to
 nothing.

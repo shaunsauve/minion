@@ -180,10 +180,10 @@ if (await page.locator('.ic-raw summary').count() > 0) {
 // died on a thirty-second wait for an input the design had removed.
 //
 // So what is recorded is the shape, and the absence. The laya-decides refusal it used to drive
-// from the page is proven where it belongs — `_shared/test-server-routes-decisions.sh` asserts
+// from the page is proven where it belongs — `iahp-desktop/tests/test-server-routes-decisions.sh` asserts
 // `POST /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, which is a claim
 // about what the server answers and needs no browser (`.agents.json` -> harness.escalationRule).
-// Laya's own three regions are driven by `_shared/test-console-e1522.sh`.
+// Laya's own three regions are driven by `iahp-desktop/tests/test-console-e1522.sh`.
 await open('laya')
 record.layaBody = await page.locator('.ic-domain-body').innerText()
 record.layaRegions = await page.locator('[data-form^="laya-"]').evaluateAll(

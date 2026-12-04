@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """mutation-anchor — a mutation target that survives a refactor.
 
-THE DEFECT THIS EXISTS TO FIX. `_shared/test-console-daemon-forget.sh` proves its own
-guards by mutating a COPY of `_shared/server_daemons.py`: two of its three mutations
+THE DEFECT THIS EXISTS TO FIX. `iahp-desktop/tests/test-console-daemon-forget.sh` proves its own
+guards by mutating a COPY of `iahp-desktop/server/server_daemons.py`: two of its three mutations
 replaced a block of literal prose, and a commit rewrote that file — 233 lines changed —
 and moved the text. The suite then correctly refused to report a mutation it had not
 applied ("the mutation text appears 0 times"), which is the right behaviour and still a

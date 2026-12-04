@@ -638,7 +638,7 @@ if (loopRan && afterLoop === said && said !== '') {
 // scheduler pass does to the file it reads from; between the two readings this driver
 // clicks nothing, types nothing and reloads nothing.
 //
-// `_shared/server_schedule.sh` owns the interval and `_shared/test-server-schedule.sh` owns
+// `_shared/server_schedule.sh` owns the interval and `iahp-desktop/tests/test-server-schedule.sh` owns
 // the pass. What is under test here is only the question the sweep left open: does the PAGE
 // ask again, and does it repaint when the answer changed.
 await page.click('[data-domain="connectors"]')

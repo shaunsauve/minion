@@ -48,7 +48,7 @@ See also:
   iahp-desktop/server/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
                                 honour, and calls `matches()` once per minute to fire.
   iahp-desktop/server/server_routes/schedule.py — the HTTP surface whose 400 carries the refusal.
-  _shared/test-server-schedule.sh — the matcher table and the end-to-end fire.
+  iahp-desktop/tests/test-server-schedule.sh — the matcher table and the end-to-end fire.
 """
 
 from __future__ import annotations

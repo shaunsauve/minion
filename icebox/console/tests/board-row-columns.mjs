@@ -207,7 +207,7 @@ const readAsset = (url) => {
 // NOT A MOCK OF THE SHELL. Every field below is the shape the page reads, and every
 // card is the shape the server sends; what is stubbed is the server, which is the only
 // thing this guard has no business standing up (a real one needs a real registry, real
-// worktrees and a live tmux session — `_shared/test-console-ui.sh` is the harness for that).
+// worktrees and a live tmux session — `iahp-desktop/tests/test-console-ui.sh` is the harness for that).
 const PROJECT = { key: '/tmp/sweep-fixture/repo', name: 'repo', path: '/tmp/sweep-fixture/repo', reachable: true }
 
 // THE FLEET, sized off the REAL board rather than invented. The widths and lengths are

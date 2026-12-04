@@ -53,7 +53,7 @@ See also:
                                          Quarantine branches' merge/delete/escalate judgement.
   iahp-desktop/server/server_sessions.py          - session_attention's source: inventory()'s live session
                                          list is exactly the candidate set that decision ranks.
-  _shared/test-server-decisionlog.sh  - this module's suite.
+  iahp-desktop/tests/test-server-decisionlog.sh  - this module's suite.
 """
 
 from __future__ import annotations
@@ -408,7 +408,7 @@ def pending(entries: Sequence[Decision]) -> List[Decision]:
 
 # ---------------------------------------------------------------------------------------
 # Decision types the server's EXISTING pure-logic modules actually mediate TODAY, grounded
-# in landed code rather than invented — see _shared/test-server-decisionlog.sh and this
+# in landed code rather than invented — see iahp-desktop/tests/test-server-decisionlog.sh and this
 # part's report for what was considered and explicitly excluded (a fixed rule is not a
 # decision; a deterministic safety gate is not a judgement call).
 # ---------------------------------------------------------------------------------------

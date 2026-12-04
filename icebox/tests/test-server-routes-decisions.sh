@@ -224,7 +224,7 @@ print('DELETE' in {method for method, _p, _h in m.ROUTES})
 assert "server_routes/decisions.py declares no DELETE route" "False" "$no_delete"
 
 # ABSENCE CHECK, over the FULL population this suite can state -- T-ABSENCE-POPULATION's
-# half 1. The old version here greped only server_routes/*.py, and _shared/test-server-
+# half 1. The old version here greped only server_routes/*.py, and iahp-desktop/tests/test-server-
 # decisionlog.sh's own check greped only server_*.py; neither looked at iahp_server.py,
 # which builds the dispatch table and routes every request. Both suites now call the SAME
 # _shared/lib.sh functions (server_population()/absence_control()) so they cannot drift

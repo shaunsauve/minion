@@ -56,7 +56,7 @@ See also:
   docs/EPICS.md § E19.3a              - the design, the measurements, the trap.
   iahp-desktop/server/server_sessions.py          - owns the pane -> cwd chain this module reads
                                         through, and is never re-derived here.
-  _shared/test-server-agentstate.sh   - this module's suite, including the two mutants.
+  iahp-desktop/tests/test-server-agentstate.sh   - this module's suite, including the two mutants.
 """
 
 from __future__ import annotations

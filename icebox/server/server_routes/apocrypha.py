@@ -19,7 +19,7 @@ apocrypha material ride along inside an unrelated response:
                         already held — same shape server_apocrypha.py's own
                         population sweep already proves for the bare function.
 
-_shared/test-server-routes-apocrypha.sh re-runs that same sweep methodology one
+iahp-desktop/tests/test-server-routes-apocrypha.sh re-runs that same sweep methodology one
 layer up: against the running HTTP server rather than the bare module, and
 widens the enumerated population to these three routes plus a cross-check that
 GET /health, GET /config and GET /projects (other parts' routes, read-only

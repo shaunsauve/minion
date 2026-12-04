@@ -56,7 +56,7 @@ See also:
   docs/e15-server-design.md § 9            the design; § 9.4 the boundary; § 9.5 images.
   iahp-desktop/server/server_sendlog.py                the ledger. READ-ONLY from here.
   iahp-desktop/server/server_sessions.py               E15.4's inventory; the one tmux pane parser.
-  _shared/test-server-send.sh              this module's suite.
+  iahp-desktop/tests/test-server-send.sh              this module's suite.
 """
 
 from __future__ import annotations

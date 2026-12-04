@@ -77,7 +77,7 @@ See also:
                                        consults rather than re-deriving.
   iahp-desktop/server/server_reap.py            - the sibling pure-logic module for E15.6; same
                                        "relay/gate, never re-derive" discipline.
-  _shared/test-server-sessions.sh   - this module's suite.
+  iahp-desktop/tests/test-server-sessions.sh   - this module's suite.
 """
 
 from __future__ import annotations

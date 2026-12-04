@@ -25,9 +25,9 @@ the task that added this file):
    gating on it is excluded on principle, not by convention).
 3. No destructive verb. This module has no DELETE/terminate route, and reads no laya
    field to decide anything (see 2) — so it cannot become the gate § E15.10 excludes.
-   _shared/test-server-routes-decisions.sh's absence check greps server_routes/*.py
+   iahp-desktop/tests/test-server-routes-decisions.sh's absence check greps server_routes/*.py
    (excluding this file, which is expected to mention laya) for the string "laya" and
-   asserts zero hits — the sibling check _shared/test-server-decisionlog.sh already
+   asserts zero hits — the sibling check iahp-desktop/tests/test-server-decisionlog.sh already
    runs over iahp-desktop/server/server_*.py never looks inside server_routes/, so that population
    was incomplete for exactly the files this part adds; this file's suite closes that
    gap for server_routes/ rather than editing the suite it does not own.

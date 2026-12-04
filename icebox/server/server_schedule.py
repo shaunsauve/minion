@@ -441,7 +441,7 @@ def tick(runtime_dir, managed_roots: Sequence[str], projects: Sequence[str],
 
     `now` is the moment the due-ness question is asked. It is a parameter, not a global, so
     the question can be asked at a chosen minute and still fire for real;
-    `_shared/test-server-schedule.sh` drives it that way rather than sleeping through one.
+    `iahp-desktop/tests/test-server-schedule.sh` drives it that way rather than sleeping through one.
     """
     fired: List[Dict] = []
     for project in projects:

@@ -27,7 +27,7 @@ See also:
                              (unlanded/dirty/locked/occupied/quarantine/... ) this module relays.
   skills/reap/SKILL.md            - owns the verdict/code vocabulary and the bucket each code belongs
                              to; this module keeps no second copy of that table.
-  _shared/test-server-reap.sh - this module's suite; builds throwaway fixture repos and diffs
+  iahp-desktop/tests/test-server-reap.sh - this module's suite; builds throwaway fixture repos and diffs
                              this module's output against the script's own, byte for byte.
 """
 

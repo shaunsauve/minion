@@ -30,7 +30,7 @@
 # `git ls-files -- '*test*.sh'`, so a `.mjs` under `iahp-desktop/console/tests/` is invisible to it, and
 # `_shared/console-gates.sh` discovered `_shared/console-*.sh` — and that runner was
 # itself discovered by nothing, so neither runner could see it. (It is gone as of
-# 2026-10-20: the harnesses it drove are `_shared/test-console-*.sh` now, and
+# 2026-10-20: the harnesses it drove are `iahp-desktop/tests/test-console-*.sh` now, and
 # `run-suites.sh` discovers them.) **A guard
 # that runs on demand is a guard that runs when somebody remembers, and the defect it exists to
 # catch is a LAYOUT regression that ships as a one-line CSS change nobody opens a browser for.**
@@ -43,7 +43,7 @@
 # cost minutes each because each one starts a real server and drives a real browser, and the
 # suite's headline target is a wall clock under sixty seconds — that is why they used to live in
 # `_shared/console-gates.sh`, a runner nothing discovered, and why they are
-# `_shared/test-console-*.sh` in the suite now. This one starts
+# `iahp-desktop/tests/test-console-*.sh` in the suite now. This one starts
 # an ephemeral `node:http` server on port 0, launches ONE chromium, resizes ONE page through
 # twelve widths and measures four cards at each: all four passes together run in a few seconds.
 # And the ceiling was never "no browser" — `iahp-desktop/tests/test-console-ui.sh` already carries a fixture

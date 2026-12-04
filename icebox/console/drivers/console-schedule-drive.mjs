@@ -64,7 +64,7 @@ async function save(tmux, text, agentValue, loginId) {
   // one it would never act on, so a driver that filled `2026-10-08T12:00:00Z` now got a
   // 400 and saved nothing. `* * * * *` is in the subset and says the same thing here:
   // these schedules are fired from the page by hand, and the interval itself is
-  // `_shared/test-server-schedule.sh`'s job.
+  // `iahp-desktop/tests/test-server-schedule.sh`'s job.
   await page.locator('[data-form="schedule-create"] input[name="time"]').fill('* * * * *')
   await page.locator('[data-form="schedule-create"] input[name="text"]').fill(text)
   if (agentValue) await page.locator('[data-form="schedule-create"] input[name="agent"]').fill(agentValue)
