@@ -40,7 +40,7 @@ the underlying file object, just not the kind a digest guards against.
 
 Every function takes `log_path` explicitly — no hidden default location and no module-level
 mutable path. Pure-logic modules in this codebase do not own a file location (see
-`_shared/server_apocrypha.py`'s per-call `_apocrypha_root()` and `_shared/server_reap.py`'s
+`iahp-desktop/server/server_apocrypha.py`'s per-call `_apocrypha_root()` and `iahp-desktop/server/server_reap.py`'s
 per-call `repo` argument); the part that eventually attaches HTTP decides where the real log
 lives, and every test here points at its own scratch fixture.
 
@@ -49,9 +49,9 @@ See also:
                                          DONE/PROVEN BY text this module is built to satisfy.
   docs/e15-server-design.md §§ 5, 8   - the HTTP surface and route-module contract this
                                          module's eventual HTTP half will have to follow.
-  _shared/server_reap.py              - quarantine_adjudication's source: skills/reap/SKILL.md §
+  iahp-desktop/server/server_reap.py              - quarantine_adjudication's source: skills/reap/SKILL.md §
                                          Quarantine branches' merge/delete/escalate judgement.
-  _shared/server_sessions.py          - session_attention's source: inventory()'s live session
+  iahp-desktop/server/server_sessions.py          - session_attention's source: inventory()'s live session
                                          list is exactly the candidate set that decision ranks.
   _shared/test-server-decisionlog.sh  - this module's suite.
 """

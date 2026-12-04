@@ -18,9 +18,9 @@ here — docs/EPICS.md § The amux gate: "a status field in the server's own dat
 the defect, not the feature").
 
 See also:
-  _shared/server_config.py   - owns .agents.local.json's `server.forgotten` writer/reader;
+  iahp-desktop/server/server_config.py   - owns .agents.local.json's `server.forgotten` writer/reader;
                                 this module only calls read_forgotten()/write_forgotten().
-  _shared/atomic_state.py    - the sibling-lock discipline every shared state file uses;
+  iahp-desktop/server/atomic_state.py    - the sibling-lock discipline every shared state file uses;
                                 update_registry_cache() is this module's only sanctioned
                                 read-modify-write, and it is built on that.
   _shared/apocrypha.sh       - apocrypha_repo_key(), called via subprocess, never re-derived
@@ -345,7 +345,7 @@ def update_registry_cache(path: str, mutate) -> object:
     row.
 
     The lock is the SAME sibling `<path>.lock` `save_registry_cache` has always used: one
-    lock per data file, never two. `_shared/atomic_state.py` owns it, so no caller can
+    lock per data file, never two. `iahp-desktop/server/atomic_state.py` owns it, so no caller can
     re-implement the discipline and get it subtly wrong."""
     return atomic_state.update_json(path, mutate,
                                     read=load_registry_cache,

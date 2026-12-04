@@ -39,11 +39,11 @@ every OTHER race. Either alone is a false sense of safety; relying on only the l
 here would silently stop protecting the file the moment a second process touched it.
 
 See also:
-  _shared/server_board.py          - render()/set_priority()/set_text()/remove()/
+  iahp-desktop/server/server_board.py          - render()/set_priority()/set_text()/remove()/
                                       complete()/reorder(), unchanged by this file.
-  _shared/server_routes/projects.py - the project-key -> repo path lookup this module
+  iahp-desktop/server/server_routes/projects.py - the project-key -> repo path lookup this module
                                       copies rather than re-deriving a second way to fail.
-  _shared/server_registry.py       - load_registry_cache(), read here, never written.
+  iahp-desktop/server/server_registry.py       - load_registry_cache(), read here, never written.
   docs/e15-server-design.md § 8    - the route contract (PART/ROUTES/ERRORS) this
                                       module satisfies.
 """

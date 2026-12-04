@@ -2,12 +2,12 @@
 """server_routes/config.py — E15.1's /config, /config/reload and PATCH /config.
 
 Thin on purpose: every real decision (what is hand-written, the digest gate, the
-atomic write) lives in _shared/server_config.py. This module only shapes HTTP bodies
+atomic write) lives in iahp-desktop/server/server_config.py. This module only shapes HTTP bodies
 and lets ApiError propagate — iahp_server.py is the only place that turns an ApiError
 into a status line, so this file never duplicates that mapping.
 
 See also:
-  _shared/server_config.py - ConfigStore.resolve()/.reload()/.patch_hand_keys(), ApiError.
+  iahp-desktop/server/server_config.py - ConfigStore.resolve()/.reload()/.patch_hand_keys(), ApiError.
   docs/e15-server-design.md § 5 - the response shapes this module is reproducing exactly.
 """
 

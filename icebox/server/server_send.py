@@ -54,8 +54,8 @@ See also:
   docs/EPICS.md § E15.5                    the spec and its proof obligation.
   skills/baseline/references/isolation.md         the ban, and the three conditions.
   docs/e15-server-design.md § 9            the design; § 9.4 the boundary; § 9.5 images.
-  _shared/server_sendlog.py                the ledger. READ-ONLY from here.
-  _shared/server_sessions.py               E15.4's inventory; the one tmux pane parser.
+  iahp-desktop/server/server_sendlog.py                the ledger. READ-ONLY from here.
+  iahp-desktop/server/server_sessions.py               E15.4's inventory; the one tmux pane parser.
   _shared/test-server-send.sh              this module's suite.
 """
 

@@ -2,7 +2,7 @@
 """server_routes/questions.py — E15.29's open-decisions surface, over HTTP.
 
 Thin, same posture as the other route modules: every decision lives in
-_shared/server_questions.py. GET only, and that is structural rather than an omission —
+iahp-desktop/server/server_questions.py. GET only, and that is structural rather than an omission —
 this surface reports which questions are open; ANSWERING one is `POST /decisions`, the
 recorder E15.10 already built. A write verb here would be a second way to record a
 decision, which is how the board ended up with two parsers.

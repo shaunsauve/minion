@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """server_routes/daemons.py — E15.16's supervisor, over HTTP.
 
-Thin on purpose: every decision lives in _shared/server_daemons.py, including the one that
+Thin on purpose: every decision lives in iahp-desktop/server/server_daemons.py, including the one that
 shapes the whole part — a daemon's `state` is COMPUTED from the process table when it is
 asked, never stored. This module shapes HTTP bodies and lets DaemonError become a refusal.
 
@@ -37,9 +37,9 @@ because that is the route the Servers screen reads on its timer, and because the
 written back into the request files rather than kept in a store that could disagree with them.
 
 See also:
-  _shared/server_daemons.py - forget()/port_plan()/declared_ports()/view()'s gone-recipe
+  iahp-desktop/server/server_daemons.py - forget()/port_plan()/declared_ports()/view()'s gone-recipe
                                rows, AGENT_VERBS, and settle_requests()'s four decisions.
-  _shared/server_routes/projects.py - the repo-level forget this one mirrors.
+  iahp-desktop/server/server_routes/projects.py - the repo-level forget this one mirrors.
   _shared/project_asks.py - the agent's half: the `ask` verb that writes the file this reads.
 """
 

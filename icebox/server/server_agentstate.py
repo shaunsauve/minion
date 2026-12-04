@@ -54,7 +54,7 @@ absence, which is the honest answer rather than a second reader bolted on here.
 
 See also:
   docs/EPICS.md § E19.3a              - the design, the measurements, the trap.
-  _shared/server_sessions.py          - owns the pane -> cwd chain this module reads
+  iahp-desktop/server/server_sessions.py          - owns the pane -> cwd chain this module reads
                                         through, and is never re-derived here.
   _shared/test-server-agentstate.sh   - this module's suite, including the two mutants.
 """

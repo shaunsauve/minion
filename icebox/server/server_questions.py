@@ -20,11 +20,11 @@ non-decisions, and the cheapest way to build one is a surface that asks "which s
 attention?" every time anyone looks. A clean repo and a healthy session produce zero questions.
 
 See also:
-  _shared/server_decisionlog.py - the recorder an answer goes to; owns the type registry and
+  iahp-desktop/server/server_decisionlog.py - the recorder an answer goes to; owns the type registry and
                            the refusal § E15.10 requires. This module registers no types.
-  _shared/server_reap.py   - relays the reaper's rows; `needing_adjudication` is the candidate
+  iahp-desktop/server/server_reap.py   - relays the reaper's rows; `needing_adjudication` is the candidate
                            set for the quarantine question, never recomputed here.
-  _shared/server_sessions.py - inventory() and liveness(), the live session table.
+  iahp-desktop/server/server_sessions.py - inventory() and liveness(), the live session table.
   skills/reap/SKILL.md            - owns merge/delete/escalate, the quarantine option vocabulary.
 """
 

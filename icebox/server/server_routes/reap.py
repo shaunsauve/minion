@@ -24,9 +24,9 @@ AND what was refused at delete time, because "the target is gone" is half a
 proof and the half that matters is that nothing else went with it.
 
 See also:
-  _shared/server_reap.py - the module this file is a thin HTTP shape over;
+  iahp-desktop/server/server_reap.py - the module this file is a thin HTTP shape over;
                            owns the relay/gate contract, not repeated here.
-  _shared/server_routes/projects.py - the <key>-is-a-url-encoded-path precedent
+  iahp-desktop/server/server_routes/projects.py - the <key>-is-a-url-encoded-path precedent
                            this file's <repo> segment follows.
   docs/e15-server-design.md § 8 - the route-module contract (PART/ROUTES/ERRORS).
   docs/e15-server-design.md § 10.4 - what an unauthenticated caller reaches here

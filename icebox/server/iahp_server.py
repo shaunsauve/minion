@@ -5,7 +5,7 @@ route loader (docs/e15-server-design.md § 8).
 WHAT THIS FILE OWNS AND WHAT IT DELIBERATELY DOES NOT. It owns binding loopback-only,
 single-instance locking, parsing a raw HTTP request into a read-only `Request`, and
 discovering/validating/dispatching route modules. It owns NO endpoint logic at all — every
-handler lives in `_shared/server_routes/*.py`, so this file never grows a per-part branch
+handler lives in `iahp-desktop/server/server_routes/*.py`, so this file never grows a per-part branch
 and never becomes the shared file § 8 is built to avoid.
 
 THE LOADER'S WHOLE JOB IS FAILING LOUD (§ 8). A plugin loader that skips a broken module
@@ -16,11 +16,13 @@ fixture directory of deliberately broken modules; a loader that merely logs and 
 fails that test on purpose.
 
 See also:
-  _shared/server_config.py   - ConfigStore, ApiError, CORE_ERRORS; this file maps ApiError
-                                to an HTTP status and renders the closed error body.
-  _shared/server_registry.py - the registry cache this file never edits directly; routes do.
-  _shared/server_routes/*.py - the contract this file's loader validates (PART/ROUTES/ERRORS).
-  _shared/iahp-server.sh     - the start/stop/status wrapper that execs this file.
+  iahp-desktop/server/server_config.py   - ConfigStore, ApiError, CORE_ERRORS; this file maps
+                                ApiError to an HTTP status and renders the closed error body.
+  iahp-desktop/server/server_registry.py - the registry cache this file never edits directly;
+                                routes do.
+  iahp-desktop/server/server_routes/*.py - the contract this file's loader validates
+                                (PART/ROUTES/ERRORS).
+  iahp-desktop/server/iahp-server.sh     - the start/stop/status wrapper that execs this file.
   _shared/native_ax.py:319-323 - the exact Popen(start_new_session=True) detachment this
                                 file's wrapper reuses rather than inventing its own.
 """
@@ -42,6 +44,11 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The library directory joins the path because `kb_*` and `server_marker` stayed behind in
+# `_shared/` (§ 0 of docs/specs/iahp-desktop.md: the library may not import the desktop, so
+# a module the library needs cannot move). `_shared/` is not a package, so this is a flat
+# insertion and not an import of a parent.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_shared"))
 import server_config as sc  # noqa: E402  (sys.path must be set first)
 import server_registry as sr  # noqa: E402
 from server_static import StaticBody  # noqa: E402
@@ -620,7 +627,7 @@ def _run_schedules(runtime_dir, managed_roots, interval=None):
     watched, and a schedule in that project still is not picked up until the server
     restarts. The two halves disagree again — exactly the defect this call's sibling
     comment used to wave at — and it is not fixed here because the fix belongs in
-    `_shared/server_schedule.py`: `run_forever` takes a list, so re-resolving means
+    `iahp-desktop/server/server_schedule.py`: `run_forever` takes a list, so re-resolving means
     giving it a reader. Stated rather than hidden, which is what the old comment did.
     """
     kwargs = {} if interval is None else {"interval": interval}
@@ -630,7 +637,7 @@ def _run_schedules(runtime_dir, managed_roots, interval=None):
 
 
 def main():
-    repo_root = os.environ.get("IAHP_SERVER_REPO") or str(Path(__file__).resolve().parent.parent)
+    repo_root = os.environ.get("IAHP_SERVER_REPO") or str(Path(__file__).resolve().parents[2])
     runtime_dir = runtime_dir_for(repo_root)
     lock_dir = acquire_singleton_lock(runtime_dir)
 

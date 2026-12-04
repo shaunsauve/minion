@@ -14,9 +14,9 @@ no payload is POST /sessions (server_routes/sessions.py), not this route, and
 this route never calls start().
 
 See also:
-  _shared/server_send.py       - send_text(); the ledger row is written there, first.
-  _shared/server_sessions.py   - inventory(), start_command(), start() (unchanged).
-  _shared/server_sendlog.py    - the row this module reads back for the sender.
+  iahp-desktop/server/server_send.py       - send_text(); the ledger row is written there, first.
+  iahp-desktop/server/server_sessions.py   - inventory(), start_command(), start() (unchanged).
+  iahp-desktop/server/server_sendlog.py    - the row this module reads back for the sender.
 """
 
 import time

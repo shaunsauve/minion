@@ -33,13 +33,13 @@ this whole field exists for; the ordinary case — a session in the project's ow
 is answered by a string comparison against the registry cache, with no subprocess at all.
 
 See also:
-  _shared/server_sessions.py       - inventory()/liveness()/terminate()/start()/
+  iahp-desktop/server/server_sessions.py       - inventory()/liveness()/terminate()/start()/
                                       rename() and their *_check() gates, unchanged.
-  _shared/server_agentstate.py      - E19.3a's per-agent fields, read fresh from the
+  iahp-desktop/server/server_agentstate.py      - E19.3a's per-agent fields, read fresh from the
                                       machine on every call, like everything else here.
-  _shared/server_routes/config.py  - req.config, the shared ConfigStore read here for
+  iahp-desktop/server/server_routes/config.py  - req.config, the shared ConfigStore read here for
                                       the `managed` roots inventory() is scoped to.
-  _shared/server_registry.py       - git_common_dir(), the one resolver for which repo a
+  iahp-desktop/server/server_registry.py       - git_common_dir(), the one resolver for which repo a
                                       path belongs to, read here rather than re-derived.
   docs/e15-server-design.md § 8    - the route contract this module satisfies.
 """

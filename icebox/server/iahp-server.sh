@@ -49,7 +49,9 @@ set -eu
 # callers, which is `baseline § A Mechanism That Reports Success and Does Nothing` wearing a
 # refusal.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="${IAHP_SERVER_REPO:-$(cd "$HERE/.." && pwd)}"
+# The launcher lives at <repo>/iahp-desktop/server/, so the repo root is two levels up. It
+# was one before the desktop boundary (docs/specs/iahp-desktop.md § 4H).
+REPO_ROOT="${IAHP_SERVER_REPO:-$(cd "$HERE/../.." && pwd)}"
 SERVER_PY="$HERE/iahp_server.py"
 COMMON="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
   || { echo "iahp-server.sh: $REPO_ROOT is not a git repository" >&2; exit 1; }
@@ -63,7 +65,10 @@ LOGFILE="$RUNTIME_DIR/log"
 # reach the operator's server by ANY route: not a failed allocation, not a hardcoded 4247,
 # not a stale export inherited from a parent shell.
 # shellcheck source=/dev/null
-[ -r "$HERE/harness-rung.sh" ] && . "$HERE/harness-rung.sh"
+# The harness is the library's, so it is read from the library directory rather than from
+# beside this file — a `[ -r "$HERE/harness-rung.sh" ]` that quietly stopped matching would
+# drop the reserved-port guard with no error at all.
+[ -r "$HERE/../../_shared/harness-rung.sh" ] && . "$HERE/../../_shared/harness-rung.sh"
 if [[ -z "${IAHP_SERVER_PORT:-}" ]]; then
   echo "iahp-server.sh: IAHP_SERVER_PORT must be set. It has no default on purpose." >&2
   echo "  The old default was 4247 -- the OPERATOR'S OWN SERVER -- and an empty value silently" >&2
@@ -126,7 +131,7 @@ mkdir -p "$RUNTIME_DIR"
 # fixture happens to be running.
 #
 # So the lock is keyed on the PORT, and the SHAPE IS THE SERVER'S, not this file's:
-# `_shared/iahp_server.py § acquire_singleton_lock` creates `<runtime_dir>/lock.<port>/pid`.
+# `iahp-desktop/server/iahp_server.py § acquire_singleton_lock` creates `<runtime_dir>/lock.<port>/pid`.
 # This file reads that same path. Two files naming one path in two shapes is how they
 # drift, so the shape is written once, here, and the server follows it.
 LOCKDIR="$RUNTIME_DIR/lock.$PORT"

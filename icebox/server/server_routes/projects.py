@@ -16,8 +16,8 @@ two repos colliding on one apocrypha key, because it holds the common-dir rows a
 itself does not.
 
 See also:
-  _shared/server_registry.py - rescan()/forget()/unforget()/load_registry_cache()/reachable().
-  _shared/server_config.py   - ApiError, ConfigStore (req.config).
+  iahp-desktop/server/server_registry.py - rescan()/forget()/unforget()/load_registry_cache()/reachable().
+  iahp-desktop/server/server_config.py   - ApiError, ConfigStore (req.config).
   _shared/server_marker.py   - the `.iahp/` marker, written after a rescan and removed after
                                a forget; the port it needs is `req.port`.
 """

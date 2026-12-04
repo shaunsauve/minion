@@ -75,7 +75,7 @@ See also:
   _shared/park-marker.sh            - the park-marker gate terminate_check() consults.
   _shared/classify-dirty.sh         - tracked-vs-ignored-dirt classifier terminate_check()
                                        consults rather than re-deriving.
-  _shared/server_reap.py            - the sibling pure-logic module for E15.6; same
+  iahp-desktop/server/server_reap.py            - the sibling pure-logic module for E15.6; same
                                        "relay/gate, never re-derive" discipline.
   _shared/test-server-sessions.sh   - this module's suite.
 """

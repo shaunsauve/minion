@@ -45,9 +45,9 @@ near-misses, because a blunt "day-of-month must be <= 28" rule would pass the th
 expressions above by refusing eleven that work.
 
 See also:
-  _shared/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
+  iahp-desktop/server/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
                                 honour, and calls `matches()` once per minute to fire.
-  _shared/server_routes/schedule.py — the HTTP surface whose 400 carries the refusal.
+  iahp-desktop/server/server_routes/schedule.py — the HTTP surface whose 400 carries the refusal.
   _shared/test-server-schedule.sh — the matcher table and the end-to-end fire.
 """
 

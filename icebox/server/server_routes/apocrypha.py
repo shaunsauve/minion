@@ -26,9 +26,9 @@ GET /health, GET /config and GET /projects (other parts' routes, read-only
 probed) never carry apocrypha content either.
 
 See also:
-  _shared/server_apocrypha.py - owns path derivation, confinement and the
+  iahp-desktop/server/server_apocrypha.py - owns path derivation, confinement and the
                            digest-gated write; this file adds no logic over it.
-  _shared/server_routes/projects.py - the <key>-is-a-url-encoded-path precedent
+  iahp-desktop/server/server_routes/projects.py - the <key>-is-a-url-encoded-path precedent
                            this file's <repo> and <relpath> segments follow.
   docs/e15-server-design.md § 8 - the route-module contract (PART/ROUTES/ERRORS).
   docs/e15-server-design.md § 10.4 - what an unauthenticated caller reaches here
