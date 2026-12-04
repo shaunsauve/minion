@@ -22,15 +22,15 @@
 # 40 of them cost 40× something. Building the fleet is itself measured (see TIMING below) because
 # "how long does it take to have 40 projects" is an answer an operator wants.
 #
-# usage: _shared/console-fleet.sh <count> <out-dir-root>
+# usage: iahp-desktop/console/drivers/console-fleet.sh <count> <out-dir-root>
 # prints: the scan root on stdout, and a timing line per phase on stderr
 # exit:   0 built · 2 refused (the path is not a throwaway) · 3 a repo failed to build
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
-[ -r "$HERE/fixture-root.sh" ] && . "$HERE/fixture-root.sh"
-[ -r "$HERE/harness-rung.sh" ] && . "$HERE/harness-rung.sh"
+[ -r "$HERE/../../../_shared/fixture-root.sh" ] && . "$HERE/../../../_shared/fixture-root.sh"
+[ -r "$HERE/../../../_shared/harness-rung.sh" ] && . "$HERE/../../../_shared/harness-rung.sh"
 
 N="${1:-12}"
 OUT="${2:-$(mktemp -d "${TMPDIR:-/tmp}/fleet.XXXXXX")}"

@@ -16,7 +16,7 @@
 // `e1526-<what>-<token>` and one of them leaked a live session into the operator's list;
 // the wrapper's before/after guard caught it, which is the only reason it was noticed.
 //
-// usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <session> <beta-session> <token>
+// usage: node iahp-desktop/console/drivers/console-sessions-drive.mjs <base-url> <out-dir> <session> <beta-session> <token>
 // exit:  0 every flow driven · 2 the page errored, or a flow could not be driven
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ import { openPage, pageErrors } from './harness-rung.mjs'
 
 const [base, out, upSession, newSession, token] = process.argv.slice(2)
 if (!base || !out || !upSession || !newSession || !token) {
-  console.error('usage: node _shared/console-sessions-drive.mjs <base-url> <out-dir> <session> <beta-session> <token>')
+  console.error('usage: node iahp-desktop/console/drivers/console-sessions-drive.mjs <base-url> <out-dir> <session> <beta-session> <token>')
   process.exit(64)
 }
 
@@ -46,7 +46,7 @@ const record = {}
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// population `iahp-desktop/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.

@@ -31,7 +31,7 @@
 //     port. An agent acting on its own initiative is a different risk from an operator
 //     deciding.
 //
-// usage: node console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>
+// usage: node iahp-desktop/console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -75,7 +75,7 @@ const MUTATIONS = {
 }
 const [base, out, projectArg, daemonId, serverRepoArg] = argvAll.filter((a) => !a.startsWith('--'))
 if (!base || !out || !projectArg || !daemonId || !serverRepoArg) {
-  console.error('usage: node console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>')
+  console.error('usage: node iahp-desktop/console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>')
   process.exit(64)
 }
 const projectDir = realpathSync(projectArg)

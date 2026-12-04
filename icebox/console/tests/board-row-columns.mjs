@@ -51,7 +51,7 @@
 // REFUSES with exit 2 rather than passing silently: "the defect is gone" and "my
 // mutation did not land" are different facts and only one is green.
 //
-// usage:  node console/tests/board-row-columns.mjs [--mutate=implicit-track|container-blind|split-too-early]
+// usage:  node iahp-desktop/console/tests/board-row-columns.mjs [--mutate=implicit-track|container-blind|split-too-early]
 // exit:   0 every assertion passed at every width
 //         1 an assertion failed
 //         2 the check could not run (stale bundle, mutation would not apply)
@@ -86,7 +86,7 @@ try {
 if (chromium === undefined) { console.log('board-row-columns: no chromium in the rung'); process.exit(3) }
 
 // --- console/dist IS THE PAGE UNDER TEST --------------------------------------
-// Driving console/src, or last build's console/dist, is how ten harnesses in this repo
+// Driving iahp-desktop/console/src, or last build's console/dist, is how ten harnesses in this repo
 // reported green on a change that was never loaded. Compare src against the newest FILE
 // inside dist — a directory's mtime does not move when a rebuild overwrites the same
 // filenames, so a `-newer dist` test refuses forever once src is touched.
@@ -105,7 +105,7 @@ const newestUnder = (dir) => {
 const newestDist = newestUnder(DIST)
 if (newestDist === 0) { console.log('board-row-columns: console/dist is empty — build first'); process.exit(2) }
 if (newestUnder(join(CONSOLE, 'src')) > newestDist) {
-  console.log('board-row-columns: console/src is newer than console/dist — rebuild (`npm run build`) first')
+  console.log('board-row-columns: iahp-desktop/console/src is newer than console/dist — rebuild (`npm run build`) first')
   process.exit(2)
 }
 

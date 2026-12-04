@@ -11,7 +11,7 @@
 // — and the stub answered EVERY method, so `establish` and `create` were never really
 // called either. The browser's path and the HTTP path could not disagree, because they never
 // met. Both routes are the server's own now, dispatched through the real route modules
-// (`console/tests/route-backend.py`, which loads `_shared/server_routes/*.py` through the
+// (`iahp-desktop/console/tests/route-backend.py`, which loads `iahp-desktop/server/server_routes/*.py` through the
 // real loader and calls the same handler the dispatcher would), and the OPERATOR makes the
 // login and the schedule through the page's own forms — so what the page shows is what the
 // server holds.
@@ -23,20 +23,20 @@
 // the accepted change folds new truth into an existing check; four separate drivers would
 // have paid four boots for four claims about one page.
 //
-// WHY A BROWSER AND NOT A PARSE OF THE SOURCE. `grep collides_with console/src/` returned
+// WHY A BROWSER AND NOT A PARSE OF THE SOURCE. `grep collides_with iahp-desktop/console/src/` returned
 // nothing while the server was sending the field on every card and the two cinder `T001`
 // cards sat on the page reading as ordinary rows — the page discarded a field it had never
 // been told about, which no assertion over the text of the bundle could see. The notice's
 // PAINTED box is measured the same way: `display: block` is in the stylesheet either way,
 // and only a laid-out box says the sentence is on screen and inside its card.
 //
-// WHY IT MOUNTS THE PRODUCT'S OWN `console/dist`. Driving `console/src`, or last build's
+// WHY IT MOUNTS THE PRODUCT'S OWN `console/dist`. Driving `iahp-desktop/console/src`, or last build's
 // dist, is how ten harnesses in this repo reported green on a change that was never loaded.
 // Each mutation is applied to the SERVED copy, never to what the assertions read — the
 // first version of `board-row-columns.mjs` appended its CSS to a variable the asset server
 // then ignored and reported PASSING.
 //
-// usage:  node console/tests/console-says-what-happened.mjs [--mutate=no-collision|loop-loud|no-schedule-poll|apoc-walk-loud]
+// usage:  node iahp-desktop/console/tests/console-says-what-happened.mjs [--mutate=no-collision|loop-loud|no-schedule-poll|apoc-walk-loud]
 // exit:   0 every assertion held
 //         1 an assertion failed
 //         2 the check could not run (stale bundle, mutation would not apply)
@@ -53,7 +53,7 @@ const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
 const REPO = dirname(CONSOLE)
 const DIST = join(CONSOLE, 'dist')
 const BACKEND = join(CONSOLE, 'tests', 'route-backend.py')
-const SHARED = join(REPO, '_shared')
+const SHARED = join(REPO, 'iahp-desktop', 'server')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
 const ALLOWED_MUTATIONS = ['no-collision', 'loop-loud', 'no-schedule-poll', 'apoc-walk-loud',
   'connector-establish-drops-the-secret', 'schedule-save-drops-the-prompt']
@@ -93,7 +93,7 @@ const newestUnder = (dir) => {
 const newestDist = newestUnder(DIST)
 if (newestDist === 0) { console.log('console-says-what-happened: console/dist is empty — build first'); process.exit(2) }
 if (newestUnder(join(CONSOLE, 'src')) > newestDist) {
-  console.log('console-says-what-happened: console/src is newer than console/dist — rebuild (`npm run build`) first')
+  console.log('console-says-what-happened: iahp-desktop/console/src is newer than console/dist — rebuild (`npm run build`) first')
   process.exit(2)
 }
 
@@ -224,7 +224,7 @@ const readAsset = (url) => {
 
 // --- the stub server ---------------------------------------------------------
 // NOT A MOCK OF THE PAGE. Every field below is a shape the real server sends
-// (`_shared/server_board.py`'s `render()` is the source of the card's shape) and what is
+// (`iahp-desktop/server/server_board.py`'s `render()` is the source of the card's shape) and what is
 // stubbed is the server, the only thing this guard has no business standing up.
 //
 // THE TWO REGISTRIES ARE NOT STUBBED, and they cannot be: a schedule's definition lives IN
@@ -247,7 +247,7 @@ for (const name of ['alpha', 'beta', 'gamma', 'delta']) mkdirSync(join(PROJECTS_
 // `/private/var/...`, and reading it back means reading the resolved path.
 const PROJECTS_RESOLVED = realpathSync(PROJECTS_DIR)
 // THE SERVER'S OWN CONFIG. `managed` names the directory the projects live in, because
-// `_shared/server_routes/schedule.py` refuses a repository outside a managed root
+// `iahp-desktop/server/server_routes/schedule.py` refuses a repository outside a managed root
 // ("is not inside a managed root") — the schedule routes are only reachable for a project
 // the server is actually registered for, and a fixture that pretended otherwise would be
 // testing a route that cannot be reached.
@@ -553,7 +553,7 @@ if (paint.length === 2 && unpainted.length === 0 && shared.length === 0 && offCa
 // A4 — THE DETAIL PANE STATES IT TOO, and only for a card that collides. The row carries it
 // in one squeezed cell; this is where the operator decides WHICH of the two to act on.
 //
-// SCOPED TO `.ic-detail`, and that is the same trap `_shared/console-ui-suite.mjs` records:
+// SCOPED TO `.ic-detail`, and that is the same trap `iahp-desktop/console/drivers/console-ui-suite.mjs` records:
 // an unscoped read of the layout root also returns the LIST, so the colliding rows' own notices
 // answer the assertion for the ordinary card and it passes on the wrong evidence.
 const detailOf = async (id) => {

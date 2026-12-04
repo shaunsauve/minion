@@ -42,12 +42,12 @@
 // the operator never has to know it.
 //
 // See also:
-//   _shared/server_daemons.py   - forget()'s two refusals, view()'s gone-recipe rows,
+//   iahp-desktop/server/server_daemons.py   - forget()'s two refusals, view()'s gone-recipe rows,
 //                                 project_fact()'s answer on a project's own lifetime
-//   _shared/server_registry.py  - `forget()`, which refuses a DECLARED project for ever
-//   console/src/panels/access.ts - the four verbs, and the two lifetimes stated side by side
+//   iahp-desktop/server/server_registry.py  - `forget()`, which refuses a DECLARED project for ever
+//   iahp-desktop/console/src/panels/access.ts - the four verbs, and the two lifetimes stated side by side
 //
-// usage: node console/tests/daemon-forget.mjs <base-url> <out-dir> <first-project> <second-project> <scan-only-project> <server-repo> [--mutate=NAME] [--no-page]
+// usage: node iahp-desktop/console/tests/daemon-forget.mjs <base-url> <out-dir> <first-project> <second-project> <scan-only-project> <server-repo> [--mutate=NAME] [--no-page]
 // exit:  0 every assertion that ran held
 //        1 an assertion failed
 //        2 the check could not run (stale bundle, no harness block, no socket-table instrument)
@@ -68,7 +68,7 @@ const [base, out, firstArg, secondArg, scanOnlyArg, serverRepoArg] = positional
 const MUTATE = (argvAll.find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
 const PAGE = !argvAll.includes('--no-page')
 if (!base || !out || !firstArg || !secondArg || !scanOnlyArg || !serverRepoArg) {
-  console.error('usage: node console/tests/daemon-forget.mjs <base-url> <out-dir> <first-project> <second-project> <scan-only-project> <server-repo> [--mutate=NAME] [--no-page]')
+  console.error('usage: node iahp-desktop/console/tests/daemon-forget.mjs <base-url> <out-dir> <first-project> <second-project> <scan-only-project> <server-repo> [--mutate=NAME] [--no-page]')
   process.exit(64)
 }
 // PHYSICAL PATHS, resolved before anything compares two of them: `TMPDIR` on a Mac sits under

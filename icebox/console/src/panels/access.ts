@@ -976,7 +976,7 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
  *  merge — so `POST /daemons/<key>/forget` and `POST /projects/<key>/forget` are now two
  *  verbs with two different lifetimes, and the operator meets both. Worse, the second one is
  *  refused outright, for ever, while the registry row's `origin` is `declared`
- *  (`_shared/server_registry.py § forget`).
+ *  (`iahp-desktop/server/server_registry.py § forget`).
  *
  *  THE JUDGEMENT, WHICH IS THE POINT OF THE BLOCK: **a project whose row cannot be forgotten
  *  still has a daemon whose port can be freed, and the two must not bleed into each other.**

@@ -4,7 +4,7 @@
 // It records what the UI said. Whether the saved behavior actually changes the next
 // recorded decision is the shell wrapper's question, checked directly against the server.
 //
-// usage: node _shared/console-laya-drive.mjs <base-url> <out-dir> <type-to-tick>
+// usage: node iahp-desktop/console/drivers/console-laya-drive.mjs <base-url> <out-dir> <type-to-tick>
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import { openPage, pageErrors } from './harness-rung.mjs'
 
 const [base, out, typeToTick] = process.argv.slice(2)
 if (!base || !out || !typeToTick) {
-  console.error('usage: node _shared/console-laya-drive.mjs <base-url> <out-dir> <type-to-tick>')
+  console.error('usage: node iahp-desktop/console/drivers/console-laya-drive.mjs <base-url> <out-dir> <type-to-tick>')
   process.exit(64)
 }
 
@@ -33,7 +33,7 @@ const record = {}
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `_shared/console-claim-settlement.py` reads — so the check REPORTS these
+// population `iahp-desktop/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.

@@ -269,7 +269,7 @@ function dropLine(text: string, at: number): string {
  *
  *  A project is registered by a CAUSE and the server already says which one: `origin` is
  *  `declared` when a `managed` path named the repo and `footprint`/`discovered` when a scan
- *  root found it (`_shared/server_registry.py` § rescan). That attribution is the only
+ *  root found it (`iahp-desktop/server/server_registry.py` § rescan). That attribution is the only
  *  honest source for these numbers, and `panels/home.ts` records why the page cannot make one
  *  itself: a scan root is the string the operator typed (`/tmp/projects`) while a project path
  *  is the server's realpath (`/private/tmp/projects/…`), so a `startsWith` here would answer
@@ -656,7 +656,7 @@ export function renderSetupBody(state: ConsoleState, body: HTMLElement): void {
     ? NO_ROOTS_SENTENCE
     // THE RETAINED CLAUSE. This sentence used to be able to read "5 projects registered from
     // 0 scan roots, with 0 managed projects", which is true and impossible to act on: the
-    // registry's rescan is a UNION merge (`_shared/server_registry.py` § rescan), so a cleared
+    // registry's rescan is a UNION merge (`iahp-desktop/server/server_registry.py` § rescan), so a cleared
     // list stops the server finding those repos again and keeps the ones it already holds.
     // Reachable only since this panel could empty the lists on purpose, and the operator who
     // gets here needs the difference between "stopped searching" and "unregistered".
@@ -727,7 +727,7 @@ export function renderSetupBody(state: ConsoleState, body: HTMLElement): void {
  *  IT NAMES BOTH HALVES OF WHAT HAPPENS, because the obvious half is a promise the server does
  *  not keep. Clearing the lists stops the server FINDING those repos on the next scan; it does
  *  not unregister what it already holds, because rescan is a union merge
- *  (`_shared/server_registry.py` § rescan). A confirmation reading "5 projects will stop being
+ *  (`iahp-desktop/server/server_registry.py` § rescan). A confirmation reading "5 projects will stop being
  *  registered" would be false on this server, and the operator who believed it would look for
  *  five projects that are still on the board. */
 function clearAllControl(state: ConsoleState, draft: NonNullable<ConsoleState['setupDraft']>): HTMLElement {

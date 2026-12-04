@@ -15,7 +15,7 @@
 // rather than passing silently: "the defect is gone" and "my mutation did not land" are
 // different facts and only one of them is green.
 //
-// usage: node _shared/console-ui-suite.mjs <base-url> <out-dir> <oracle.json> [--mutate=<id>]
+// usage: node iahp-desktop/console/drivers/console-ui-suite.mjs <base-url> <out-dir> <oracle.json> [--mutate=<id>]
 // exit:  0 every assertion passed · 1 an assertion failed · 2 the harness could not run
 //        (3 comes from harness-rung.mjs: the pixel rung is unavailable, not failed)
 
@@ -30,7 +30,7 @@ const MUTATION = mutateFlag ? mutateFlag.slice('--mutate='.length) : null
 const onlyFlag = flags.find((f) => f.startsWith('--only='))
 const ONLY = onlyFlag ? onlyFlag.slice('--only='.length).split(',') : null
 if (!base || !out || !oraclePath) {
-  console.error('usage: node _shared/console-ui-suite.mjs <base-url> <out-dir> <oracle.json> [--mutate=<id>] [--only=A1,A2]')
+  console.error('usage: node iahp-desktop/console/drivers/console-ui-suite.mjs <base-url> <out-dir> <oracle.json> [--mutate=<id>] [--only=A1,A2]')
   process.exit(64)
 }
 const oracle = JSON.parse(readFileSync(oraclePath, 'utf8'))

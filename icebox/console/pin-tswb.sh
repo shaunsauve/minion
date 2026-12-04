@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Freeze @tswb/core into console/.pin/tswb-core.tgz.
+# Freeze @tswb/core into iahp-desktop/console/.pin/tswb-core.tgz.
 #
 # npm extracts a file: tarball into node_modules as a copy. A file: directory is
 # a symlink, and the page is served from that path on every request — so a
@@ -32,7 +32,9 @@ find_src() {
     return 0
   fi
   local parent
-  parent="$(cd "$HERE/../.." && pwd)"
+  # The checkout is a SIBLING OF THE REPO, so the search starts above the repo root —
+  # three levels up now that the console lives at iahp-desktop/console/.
+  parent="$(cd "$HERE/../../.." && pwd)"
   if [[ -f "$parent/tswb-pinned/packages/core/package.json" ]]; then
     printf '%s\n' "$parent/tswb-pinned"
     return 0
@@ -46,7 +48,7 @@ find_src() {
 
 SRC="$(find_src)" || {
   echo "pin-tswb: no tswb checkout to pack." >&2
-  echo "  Looked for \$TSWB_SRC, then ../tswb-pinned, then ../tswb." >&2
+  echo "  Looked for \$TSWB_SRC, then ../../../tswb-pinned, then ../../../tswb." >&2
   exit 1
 }
 if [[ ! -f "$SRC/packages/core/package.json" ]]; then

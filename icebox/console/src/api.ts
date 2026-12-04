@@ -42,7 +42,7 @@ export interface Project {
   reachable: boolean
   /** WHY THIS PROJECT IS REGISTERED, as the server decided it: `declared` when a `managed`
    *  path named the repo, `footprint`/`discovered` when a scan root found it
-   *  (`_shared/server_registry.py` § rescan). It is the only attribution the page has — the
+   *  (`iahp-desktop/server/server_registry.py` § rescan). It is the only attribution the page has — the
    *  page cannot derive one, because a scan root is the string the operator typed while a
    *  project path is the server's realpath (`panels/home.ts` records that defect).
    *  Optional because a registry entry written before this field existed carries none, and an
@@ -155,7 +155,7 @@ export interface Session {
    *  `checkouts: 2` (docs/EPICS.md § E20.1 FINDING 1). The alternative the page *does*
    *  hold, `/reap/<repo>/preview`'s rows, carries `branch`/`verdict`/`code`/`reason` and
    *  the repo the preview was issued for — never a worktree path. So the server resolves it
-   *  (`_shared/server_routes/sessions.py` § `_keys_for_cwd`) and the page reads the answer. */
+   *  (`iahp-desktop/server/server_routes/sessions.py` § `_keys_for_cwd`) and the page reads the answer. */
   projects: string[]
   /** True when this session holds the browser grant. Absent means it does not. */
   browser_holder?: boolean
@@ -266,7 +266,7 @@ export interface PlatformRow {
     sends: number
     sends_delivered: number
     fires: number
-    /** What the `fires` column is COUNTED FROM, plus the current state — `_shared/server_usage.py`
+    /** What the `fires` column is COUNTED FROM, plus the current state — `iahp-desktop/server/server_usage.py`
      *  `_fires_note()`, printed verbatim under the column. It was `fires_unavailable_because` and
      *  held the sentence "no scheduler exists yet — E15.18", which stopped being true while the
      *  column it annotated stayed hardcoded at zero (T-SWEEP-4). A key that reads as an excuse
@@ -309,7 +309,7 @@ export interface UsageBody {
  *  A candidate is a POSSIBILITY, not a project: it is not in `server.managed`, it is in no
  *  registry cache, and nothing the operator does to it has any effect until the Setup page
  *  stages it into `managed` and the existing digest-gated save sends that. The route writes
- *  nothing (`_shared/server_routes/candidates.py`), which is why this type has no `origin`
+ *  nothing (`iahp-desktop/server/server_routes/candidates.py`), which is why this type has no `origin`
  *  and no `reachable` — a candidate cannot be "declared" or "discovered" yet, and typing
  *  those fields here would be inventing a state the server never reports. */
 export interface Candidate {
@@ -364,7 +364,7 @@ export interface ConfigBody {
 }
 
 /** A row the server never sends `secret` or `browser_profile` on — see
- *  `_shared/server_connectors.py`'s `_public()`. The type says so by omitting both
+ *  `iahp-desktop/server/server_connectors.py`'s `_public()`. The type says so by omitting both
  *  fields entirely, rather than typing them `string | undefined` and inviting a reader
  *  to wonder whether an absent value in one response means something different from an
  *  absent one in another. */
@@ -508,7 +508,7 @@ export const api = {
    *  prefix on a stale write rather than raising. A 200 here is not a success.
    *
    *  FOUR NAMED CALLS, not one with the verb interpolated. The verb was a parameter and
-   *  `_shared/console-contract.py` could not check the resulting path against the route
+   *  `iahp-desktop/console/drivers/console-contract.py` could not check the resulting path against the route
    *  table — a call site assembled from a variable is exactly the shape whose wrong verb
    *  and wrong path cost this drive six defects. Naming them makes every one checkable
    *  without a browser. */

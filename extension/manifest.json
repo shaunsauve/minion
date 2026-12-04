@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "IAHP bridge",
+  "version": "0.1.0",
+  "description": "A side panel whose only peer is the IAHP server.",
+  "permissions": ["tabs", "scripting", "activeTab", "sidePanel"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "IAHP bridge"
+  }
+}

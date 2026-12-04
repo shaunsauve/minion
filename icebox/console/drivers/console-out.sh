@@ -2,7 +2,7 @@
 # console-out — where a console harness puts its capture directory, and whether that
 # directory is readable by the next checkout.
 #
-#   source _shared/console-out.sh
+#   source iahp-desktop/console/drivers/console-out.sh
 #   OUT="$(console_out test-console-e1802 "${1:-}")" || exit 2
 #
 # WHY A FUNCTION AND NOT A LINE IN EACH HARNESS. Every console harness needed an

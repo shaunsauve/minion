@@ -26,7 +26,7 @@ THE VOCABULARY. Four kinds, and a suite says which one at the site where it make
 
 TWO SHAPES OF SUITE, AND BOTH CARRY THE FACT AT THE SITE.
 
-  AN ASSERTION SUITE asserts. `console/tests/*.mjs` and `_shared/console-ui-suite.mjs` are
+  AN ASSERTION SUITE asserts. `iahp-desktop/console/tests/*.mjs` and `iahp-desktop/console/drivers/console-ui-suite.mjs` are
   these. Their assertion helper takes the kind as its FIRST ARGUMENT — the helper's own
   signature is the declaration, so a suite cannot forget what it meant to say:
 
@@ -34,7 +34,7 @@ TWO SHAPES OF SUITE, AND BOTH CARRY THE FACT AT THE SITE.
       const ok = (kind, name, detail = '') => { ... }
 
   A READING SUITE drives the page and records what it read; its WRAPPER turns those readings
-  into claims. `_shared/console-*-drive.mjs` are these. The driver declares the kind of the
+  into claims. `iahp-desktop/console/drivers/console-*-drive.mjs` are these. The driver declares the kind of the
   claim the suite makes about each reading it hands over:
 
       const READING_KINDS = {
@@ -609,8 +609,9 @@ def git_ls(repo: str, patterns: list[str]) -> list[str]:
 
 
 def population(repo: str) -> list[str]:
-    files = git_ls(repo, ['console/tests/*.mjs', '_shared/console-*-drive.mjs',
-                          '_shared/console-ui-suite.mjs'])
+    files = git_ls(repo, ['iahp-desktop/console/tests/*.mjs',
+                          'iahp-desktop/console/drivers/console-*-drive.mjs',
+                          'iahp-desktop/console/drivers/console-ui-suite.mjs'])
     return sorted(files)
 
 
@@ -777,7 +778,7 @@ def driver_kinds(repo: str, files: list[str], driver: str) -> dict[str, str] | N
             kinds = read_kinds(src)
             if kinds:
                 return kinds
-    path = os.path.join(repo, '_shared', driver)
+    path = os.path.join(repo, 'iahp-desktop', 'console', 'drivers', driver)
     if os.path.isfile(path):
         try:
             src = open(path, encoding='utf-8').read()
