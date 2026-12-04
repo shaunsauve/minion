@@ -122,8 +122,10 @@ Tracked-file counts, from `git ls-files <glob> | wc -l`.
    `~/.claude/skills/_shared/provider-dispatch.sh` — names the server, the console, the tray
    or the extension **zero** times:
    `rg -n 'server|console|desktop' _shared/provider-dispatch.sh` → no output.
-2. `~/src/dotfiles/bin/claudex` names `_shared` exactly twice, both times
-   `provider-dispatch.sh`: `rg -n '_shared' ~/src/dotfiles/bin/claudex`.
+2. `~/src/dotfiles/bin/claudex` names a `_shared/` path exactly twice, both times
+   `provider-dispatch.sh`: `rg -n '_shared/' ~/src/dotfiles/bin/claudex` → 2 lines (56, 407).
+   (The looser `rg -n '_shared'` returns 4, because two of them are the function name
+   `_claudex_link_shared`.)
 3. `setup.sh` names the server, console, tray or extension **zero** times:
    `rg -n 'iahp-server|iahp_server|server_|console|desktop|extension' setup.sh` → only pi's
    unrelated `extensions` lines.
@@ -192,7 +194,7 @@ Occurrences across `_shared/test-server*.sh` and `_shared/test-console*.sh`, fro
 | `$HERE/lib.sh` | 2 | library | forwarder |
 | `$HERE/console-*` (4 more) | 8 | `../console/drivers/` | path update |
 
-**Recommended fix: six one-line forwarder files in `iahp-desktop/tests/`** —
+**Recommended fix: seven one-line forwarder files in `iahp-desktop/tests/`** —
 `harness-rung.sh`, `harness-rung.mjs`, `fixture-root.sh`, `worktree-reap.sh`,
 `tmux-guard.sh`, `project_asks.py`, `lib.sh` — each doing nothing but sourcing or exec'ing the
 library original by absolute path resolved from the repo root. That removes 117 of the ~250
@@ -235,9 +237,22 @@ Count: `rg -uu -c '<union of moving paths>' skills` → those three files.
 
 ### F. `docs/` — the 10 worst, all path updates
 
-Staying docs that cite a moving path, from
-`rg -uu -c '<union>' $(git ls-files docs | rg -v '^docs/captures/')` with the moving files
-themselves filtered out — **28 staying files, 357 lines**:
+Staying files that cite a moving path — **25 files, 351 lines** — from
+`rg -uu -c '<union of the moving paths>' skills _shared claude justfile setup.sh .agents.json README.md $(git ls-files docs | rg -v '^docs/captures/')`
+with the moving files themselves filtered out (the union is
+`_shared/iahp_server\.py|_shared/iahp-server\.sh|_shared/server_[a-z_]+\.py|_shared/server_routes|_shared/console-[a-z0-9-]+|_shared/test-server[a-z0-9-]*\.sh|_shared/test-console[a-z0-9-]*\.sh`).
+Counted without this spec: its own 15 citations of today's paths would make it 26 files and
+366 lines, and those 15 are updated in step 5 like any other.
+
+Seventeen of the 25 are not docs (`_shared/project_asks.py` 5, `justfile` 4,
+`_shared/test-kb.sh` 4, `_shared/kb_core.py` 4, `.agents.json` 4,
+`skills/baseline/references/isolation.md` 3, `skills/claim/SKILL.md` 2,
+`_shared/test-mutation-anchor.sh` 2, `_shared/mutation-anchor.py` 2, and one line each in
+`skills/setup/check-config.sh`, `_shared/tmux-guard.sh`, `_shared/test-tmux-isolation.sh`,
+`_shared/test-budget.sh`, `_shared/refs-baseline.txt`, `_shared/acceptance-reachability.py`,
+`_shared/NOTES-E16.md`, `README.md`) and are covered by 4A–4E. The eight docs by this count,
+worst first, followed by the three that carry only a bare `console/` / `desktop/` /
+`extension/` name (a separate count, `rg -uu -c '(^|[^A-Za-z0-9_./-])(console|desktop|extension)/' ...`):
 
 | File | Lines citing a moving path |
 |---|---|
