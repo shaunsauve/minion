@@ -114,7 +114,7 @@ curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 APO_DIR="$(curl -sf "http://127.0.0.1:$PORT/apocrypha" 2>/dev/null)" || true
 PRIVATE_DIR="$(python3 - <<PY
 import sys
-sys.path.insert(0, "$REPO/_shared")
+sys.path.insert(0, "$REPO/iahp-desktop/server")
 import server_apocrypha as apo
 print(apo.apocrypha_dir_for("$SCANROOT/$PROJ"))
 PY

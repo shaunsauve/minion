@@ -290,18 +290,22 @@ echo "== the red-proof: the scanRoots refusal can be broken, and the check sees 
 #
 # HOW THE SERVER IS BROKEN WITHOUT TOUCHING THE WORKING TREE. `iahp_server.py` resolves
 # its siblings from its OWN directory (`sys.path.insert(0, str(Path(__file__).resolve()
-# .parent))`), so each `_shared/` copy is a complete server: copy the tree, mutate ONE
-# line in the copy, and start the server FROM THE COPY. The copy's parent carries its own
-# `.agents.json`, because the copied `iahp-server.sh` reads the harness declarations from
-# the parent of its own directory.
+# .parent))`) and the library from `<root>/_shared`, so a copy that mirrors the repo's
+# layout — `iahp-desktop/server/` beside the whole `_shared/` — is a complete server: copy
+# both, mutate ONE line in the copy, and start the server FROM THE COPY. The copy's root
+# carries its own `.agents.json`, because the copied `iahp-server.sh` reads the harness
+# declarations two levels up from its own directory.
 #
 # THE MUTATION MUST LAND EXACTLY ONCE. Zero matches means the line this red-proof names is
 # gone and the red-proof would prove nothing; more than one means it cannot be addressed
 # uniquely. Both are refusals, and both fail the suite.
 MUTANT="$ROOT/mutant"
 mkdir -p "$MUTANT" || exit 2
-cp -R "$HERE" "$MUTANT/_shared" || exit 2
-rm -rf "$MUTANT/_shared/__pycache__" "$MUTANT/iahp-desktop/server/server_routes/__pycache__"
+mkdir -p "$MUTANT/iahp-desktop" || exit 2
+cp -R "$HERE/../server" "$MUTANT/iahp-desktop/server" || exit 2
+cp -R "$REPO/_shared" "$MUTANT/_shared" || exit 2
+rm -rf "$MUTANT/_shared/__pycache__" "$MUTANT/iahp-desktop/server/__pycache__" \
+  "$MUTANT/iahp-desktop/server/server_routes/__pycache__"
 RED_PORT="$(harness_port $(( $$ + 7 )))" || exit 2
 # THE COPY'S OWN `.agents.json`, one level above the copy, with its OWN port. The repo's
 # real `.agents.json` names the operator's own server, and a copy that inherits it would

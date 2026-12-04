@@ -104,7 +104,7 @@ unlanded_branch repoA keep-me-unlanded
 before="$(branches repoA)"
 result="$(HERE="$HERE" REPO="$ROOT/repoA" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -148,7 +148,7 @@ wt_before="$(worktrees repoW)"
   echo "  ABORT  repoW has no second worktree — § 1b would be vacuous" >&2; exit 1; }
 result="$(HERE="$HERE" REPO="$ROOT/repoW" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -178,7 +178,7 @@ unlanded_branch repoB keep-me-b
 before_b="$(branches repoB)"
 result="$(HERE="$HERE" REPO="$ROOT/repoB" ROOTDIR="$ROOT" "$PY" - <<'PY'
 import os, subprocess, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -219,7 +219,7 @@ assert "a refused apply deleted nothing at all" "" "$deleted_b"
 # A stale token is consumed: retrying it is refused as a missing preview, not re-evaluated.
 retry="$(HERE="$HERE" REPO="$ROOT/repoB" "$PY" - <<'PY'
 import os, subprocess, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -249,7 +249,7 @@ wt_before_e="$(worktrees repoE)"
 br_before_e="$(branches repoE)"
 result="$(HERE="$HERE" REPO="$ROOT/repoE" DIRTY="$ROOT/repoE-wt-worktree-goes-dirty" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -294,7 +294,7 @@ spent_branch    repoC worktree-spent-c
 before_c="$(branches repoC)"
 result="$(HERE="$HERE" REPO="$ROOT/repoC" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -327,7 +327,7 @@ before_s="$(branches repoS)"
 
 result="$(HERE="$HERE" REPO="$ROOT/repoS" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -423,7 +423,7 @@ PY
   before_d="$(branches repoD)"
   mutant_result="$(HERE="$mutant_dir" REPO="$ROOT/repoD" "$PY" - <<'PY'
 import os, subprocess, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.environ["HERE"])  # HERE is the mutant dir here; server_reap is stdlib-only
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)

@@ -30,7 +30,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== basic round trip: record, read back, outcome starts pending (None) ==="
 LOG="$TMP/basic.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 d = dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"],
                         "merge", "agent:reap-skill", context={"branch": "wip/quarantine/x274"})
@@ -47,7 +47,7 @@ echo
 echo "=== an outcome is attached LATER, by a separate call, never at decision time ==="
 LOG="$TMP/later.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 d = dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"],
                         "delete", "agent:reap-skill")
@@ -67,7 +67,7 @@ echo
 echo "=== complete_decision refuses an unknown id ==="
 LOG="$TMP/unknown.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 try:
     dl.complete_decision("$LOG", "deadbeefdeadbeef", "x", "y")
@@ -82,7 +82,7 @@ echo
 echo "=== complete_decision refuses a second completion of the same decision ==="
 LOG="$TMP/twice.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 d = dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"],
                         "escalate", "agent:reap-skill")
@@ -100,7 +100,7 @@ echo
 echo "=== record_decision refuses when chosen is not one of options ==="
 LOG="$TMP/notamember.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 try:
     dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"],
@@ -116,7 +116,7 @@ echo
 echo "=== laya may propose, never decide: decided_by naming laya is refused ==="
 LOG="$TMP/layadecide.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 try:
     dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"],
@@ -132,7 +132,7 @@ echo
 echo "=== a laya suggestion may ride along with a human/agent decider, labelled with confidence ==="
 LOG="$TMP/layaride.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 d = dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"],
                         "delete", "human:shaun",
@@ -149,7 +149,7 @@ assert "laya's suggestion is carried, labelled, confidence intact — decider is
 echo
 echo "=== THE >20 REFUSAL, RED then GREEN against the real module (monkeypatch, not a file swap) ==="
 RED=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 dl._MAX_OPTIONS_HARD_CEILING = 1000   # simulates the guard's constant being widened/removed
 try:
@@ -163,7 +163,7 @@ echo "    with the ceiling constant patched away (simulating the guard removed):
 assert "RED: without the ceiling check, a 77-option type (Banking77's own size) is accepted" "accepted_without_guard" "$RED"
 
 GREEN=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 # Fresh process, real unpatched module — the guard is in its normal state.
 try:
@@ -181,7 +181,7 @@ echo
 echo "=== the per-type cap is enforced at record time too, independent of the 20-ceiling ==="
 LOG="$TMP/typecap.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 t = dl.register_decision_type("fixture_capped_3", "fixture only", 3)
 try:
@@ -196,7 +196,7 @@ assert "a type's own (lower) cap is enforced, not just the absolute ceiling" "ok
 echo
 echo "=== re-registering a type with the SAME shape is idempotent; a DIFFERENT shape is refused ==="
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 t1 = dl.register_decision_type("fixture_idempotent", "same", 4)
 t2 = dl.register_decision_type("fixture_idempotent", "same", 4)
@@ -215,7 +215,7 @@ echo
 echo "=== compute_option_counts is COMPUTED FROM THE LOG, not echoed from the declared cap ==="
 LOG="$TMP/computed.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 # Declared cap is 10, but every real decision recorded under it only ever offers 3 options —
 # compute_option_counts() must report 3 (what the log actually holds), never 10 (what the
@@ -238,7 +238,7 @@ echo
 echo "=== every computed per-type count is under 20 (docs/EPICS.md § E15.10's DONE line) ==="
 LOG="$TMP/under20.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"], "merge", "agent:a")
 dl.record_decision("$LOG", dl.SESSION_ATTENTION, ["iahp", "iahp2", "infra"], "iahp2", "human:shaun")
@@ -252,7 +252,7 @@ echo
 echo "=== many sequential appends to one log all survive (flock does not drop or corrupt a line) ==="
 LOG="$TMP/manyappends.jsonl"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 for i in range(25):
     dl.record_decision("$LOG", dl.QUARANTINE_ADJUDICATION, ["merge", "delete", "escalate"], "merge", f"agent:{i}")
@@ -264,7 +264,7 @@ assert "25 sequential appends read back as 25 entries, none dropped or merged" "
 echo
 echo "=== reading a log that does not exist yet is empty, not an error ==="
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_decisionlog as dl
 print(len(dl.read_entries("$TMP/never_written.jsonl")))
 PYEOF

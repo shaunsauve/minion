@@ -50,7 +50,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
-const REPO = dirname(CONSOLE)
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is iahp-desktop/console; the repo root is two up
 const DIST = join(CONSOLE, 'dist')
 const BACKEND = join(CONSOLE, 'tests', 'route-backend.py')
 const SHARED = join(REPO, 'iahp-desktop', 'server')
@@ -289,7 +289,7 @@ const DUP_B = 'T001@TODO.md:54'
  *  only window in which T-SWEEP-14 is visible at all. */
 const REAP_MS = 400
 /** The server's own scheduler pass fires the schedule this long after the page first
- *  asks for it, and the pass itself is not what is under test: `_shared/server_schedule.sh`
+ *  asks for it, and the pass itself is not what is under test: `iahp-desktop/server/server_schedule.py`
  *  owns that. What is under test is whether the PAGE ever asks again. */
 const SCHEDULE_FIRES_MS = 8000
 
@@ -638,7 +638,7 @@ if (loopRan && afterLoop === said && said !== '') {
 // scheduler pass does to the file it reads from; between the two readings this driver
 // clicks nothing, types nothing and reloads nothing.
 //
-// `_shared/server_schedule.sh` owns the interval and `iahp-desktop/tests/test-server-schedule.sh` owns
+// `iahp-desktop/server/server_schedule.py` owns the interval and `iahp-desktop/tests/test-server-schedule.sh` owns
 // the pass. What is under test here is only the question the sweep left open: does the PAGE
 // ask again, and does it repaint when the answer changed.
 await page.click('[data-domain="connectors"]')

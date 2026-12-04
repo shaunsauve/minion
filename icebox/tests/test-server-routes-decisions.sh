@@ -215,7 +215,7 @@ assert "the log on disk has one line per event (3 decisions attempted->2 recorde
 # anything. Structural: no DELETE route exists in this module at all.
 # =============================================================================
 no_delete="$("$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
+import sys; sys.path.insert(0, '$HERE/../server')
 import importlib.util
 spec = importlib.util.spec_from_file_location('decisions', '$HERE/../server/server_routes/decisions.py')
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)

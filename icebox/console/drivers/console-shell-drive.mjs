@@ -19,7 +19,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openPage, pageErrors } from './harness-rung.mjs'
+import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 // THE SETTLEMENT OF EVERY READING THIS DRIVER TAKES, declared once, here.
 //   world — the reading was taken from OUTSIDE the console: the server's own answer, a file

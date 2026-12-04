@@ -51,7 +51,7 @@ NAME="${PREFIX}shape"
 D="$TMP/shape"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$D"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 panes = [p for p in ss.list_panes() if p.session == "$NAME"]
 ok = len(panes) == 1 and panes[0].cwd == "$D" and isinstance(panes[0].pid, int) and panes[0].pid > 0
@@ -69,7 +69,7 @@ NAME="${PREFIX}byhand"
 # Started exactly as a human would: a bare `tmux new-session`, no module involved.
 tmux new-session -d -s "$NAME" -c "$ROOT/proj"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 names = sorted(s.name for s in ss.inventory(["$ROOT"]))
 print("present:" + repr(names) if "$NAME" in names else "ABSENT:" + repr(names))
@@ -85,7 +85,7 @@ NAME="${PREFIX}outside"
 OUTSIDE="$TMP/outside"; mkdir -p "$OUTSIDE"; OUTSIDE="$(cd "$OUTSIDE" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$OUTSIDE"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 names = {s.name for s in ss.inventory(["$ROOT"])}
 print("absent" if "$NAME" not in names else "present:unexpected")
@@ -93,7 +93,7 @@ PYEOF
 )
 assert "a session outside every managed root is not inventoried" "absent" "$OUT"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 names = {s.name for s in ss.observe()}
 print("present" if "$NAME" in names else "absent")
@@ -109,7 +109,7 @@ SIB2="$TMP/sib/iahp-private"; mkdir -p "$SIB2"; SIB2="$(cd "$SIB2" && pwd -P)"
 NAME="${PREFIX}sibling"
 tmux new-session -d -s "$NAME" -c "$SIB2"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 names = {s.name for s in ss.inventory(["$SIB1"])}
 print("absent" if "$NAME" not in names else "present:unexpected")
@@ -124,7 +124,7 @@ NAME="${PREFIX}alive"
 D="$TMP/alive"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$D"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 lv = ss.liveness("$NAME")
 print(f"{lv.exists}:{lv.pane_alive}")
@@ -137,7 +137,7 @@ echo
 echo "=== liveness: a name tmux never had reads exists=False ==="
 NAME="${PREFIX}never-existed-${RANDOM}"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 lv = ss.liveness("$NAME")
 print(f"{lv.exists}:{lv.pane_alive}")
@@ -169,7 +169,7 @@ for _ in $(seq 1 60); do
 done
 HASSESSION=$(tmux has-session -t "$NAME" 2>/dev/null; echo $?)
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 lv = ss.liveness("$NAME")
 print(f"{lv.exists}:{lv.pane_alive}:{lv.reason}")
@@ -193,13 +193,13 @@ mk_repo "$ROOT2/session"
 NAME="${PREFIX}willbekilled"
 tmux new-session -d -s "$NAME" -c "$ROOT2/session"
 BEFORE_LV=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 print(ss.liveness("$NAME").exists)
 PYEOF
 )
 BEFORE_INV=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 print("$NAME" in {s.name for s in ss.inventory(["$ROOT2"])})
 PYEOF
@@ -208,13 +208,13 @@ echo "    before external kill: liveness.exists=$BEFORE_LV, in inventory=$BEFORE
 # Killed exactly as a human would — OUTSIDE the module, no help from it.
 tmux kill-session -t "$NAME"
 AFTER_LV=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 print(ss.liveness("$NAME").exists)
 PYEOF
 )
 AFTER_INV=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 print("$NAME" in {s.name for s in ss.inventory(["$ROOT2"])})
 PYEOF
@@ -231,7 +231,7 @@ NAME="${PREFIX}clean"
 R="$TMP/clean_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$R"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.terminate_check("$NAME")
 print(rc.allowed)
@@ -247,7 +247,7 @@ R="$TMP/parked_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
 ( cd "$R" && . "$HERE/../../_shared/park-marker.sh" && park_marker_write "server_sessions suite probe" )
 tmux new-session -d -s "$NAME" -c "$R"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.terminate_check("$NAME")
 ok = (not rc.allowed) and "server_sessions suite probe" in rc.reason and any("server_sessions suite probe" in e for e in rc.evidence)
@@ -267,7 +267,7 @@ echo "uncommitted change" >> "$R/seed.txt"   # a TRACKED file, dirtied, never st
 R="$(cd "$R" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$R"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.terminate_check("$NAME")
 ok = (not rc.allowed) and len(rc.evidence) >= 1 and "seed.txt" in rc.evidence[0]
@@ -288,7 +288,7 @@ mkdir -p "$R/build"; echo "artifact bytes" > "$R/build/out.bin"
 R="$(cd "$R" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$R"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.terminate_check("$NAME")
 print(rc.allowed)
@@ -303,7 +303,7 @@ NAME="${PREFIX}nongit"
 D="$TMP/nongit"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$D"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.terminate_check("$NAME")
 print(rc.allowed)
@@ -320,7 +320,7 @@ echo "uncommitted change" >> "$R/seed.txt"
 R="$(cd "$R" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$R"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 res = ss.terminate("$NAME")
 print(f"{res.terminated}|{res.reason}")
@@ -337,7 +337,7 @@ NAME="${PREFIX}killme"
 R="$TMP/killme_repo"; mk_repo "$R"; R="$(cd "$R" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$R"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 res = ss.terminate("$NAME")
 print(f"{res.terminated}|{res.reason}")
@@ -352,7 +352,7 @@ echo
 echo "=== start_check: refuses a cwd that does not exist (tmux itself would NOT fail here) ==="
 NAME="${PREFIX}baddir"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.start_check("$NAME", "/no/such/dir/at/all")
 print(rc.allowed)
@@ -366,7 +366,7 @@ NAME="${PREFIX}taken"
 D="$TMP/taken"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$D"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.start_check("$NAME", "$D")
 print(rc.allowed)
@@ -381,7 +381,7 @@ OCCUPIED="${PREFIX}occupied"
 D="$TMP/occupied"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$OCCUPIED" -c "$D"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.start_check("${PREFIX}second", "$D")
 ok = (not rc.allowed) and "$OCCUPIED" in rc.reason
@@ -397,7 +397,7 @@ ROOT3="$TMP/managed3"; mkdir -p "$ROOT3/session"; ROOT3="$(cd "$ROOT3" && pwd -P
 mk_repo "$ROOT3/session"
 NAME="${PREFIX}started"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 res = ss.start("$NAME", "$ROOT3/session")
 names = {s.name for s in ss.inventory(["$ROOT3"])}
@@ -413,7 +413,7 @@ echo "=== start(): refuses and creates nothing when start_check fails ==="
 NAME="${PREFIX}refusestart"
 tmux new-session -d -s "$NAME" -c "$TMP"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 res = ss.start("$NAME", "$TMP")  # name already taken by the session just created above
 print(res.started)
@@ -425,7 +425,7 @@ tmux kill-session -t "$NAME" 2>/dev/null
 echo
 echo "=== rename_check: refuses a nonexistent old name ==="
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.rename_check("${PREFIX}never-$RANDOM", "${PREFIX}whatever")
 print(rc.allowed)
@@ -440,7 +440,7 @@ D="$TMP/renold"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$NAME" -c "$D"
 tmux new-session -d -s "$TAKEN" -c "$D"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 rc = ss.rename_check("$NAME", "$TAKEN")
 print(rc.allowed)
@@ -457,7 +457,7 @@ D="$TMP/renamed"; mkdir -p "$D"; D="$(cd "$D" && pwd -P)"
 tmux new-session -d -s "$OLD" -c "$D"
 PID_BEFORE=$(tmux list-panes -t "$OLD" -F '#{pane_pid}')
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 res = ss.rename("$OLD", "$NEW")
 lv_old = ss.liveness("$OLD")
@@ -480,7 +480,7 @@ echo "=== classify-dirty exit-3 ('could not verify') is handled, exercised at th
 # honest way to prove exit 3 is handled, disclosed as helper-level rather than gate-level.
 NOTAREPO="$TMP/not_a_repo"; mkdir -p "$NOTAREPO"; NOTAREPO="$(cd "$NOTAREPO" && pwd -P)"
 OUT=$("$PY" - <<PYEOF
-import sys; sys.path.insert(0, "$HERE")
+import sys; sys.path.insert(0, "$HERE/../server")
 import server_sessions as ss
 from pathlib import Path
 rows, could_not_verify = ss._classify_dirty(Path("$NOTAREPO"))

@@ -9,7 +9,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openPage, pageErrors } from './harness-rung.mjs'
+import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 // WAIT FOR THE ROW, THEN COUNT. A fixed sleep is a guess about a subprocess: the worktree list
 // comes from a reap preview that forks git per repo, and 900ms is sometimes enough and

@@ -100,7 +100,7 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
-py(){ PYTHONPATH="$HERE" python3 "$@"; }
+py(){ PYTHONPATH="$HERE/../server" python3 "$@"; }
 
 # A target that writes its OWN transcript. This is the independent record: the file is
 # written by the target's process from what it read on its stdin, not by the sender.

@@ -21,8 +21,8 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openPage, pageErrors } from './harness-rung.mjs'
-import { decodePng, inkFraction } from './png-ink.mjs'
+import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
+import { decodePng, inkFraction } from '../../../_shared/png-ink.mjs'
 
 const [base, out, oraclePath, ...flags] = process.argv.slice(2)
 const mutateFlag = flags.find((f) => f.startsWith('--mutate='))

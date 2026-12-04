@@ -16,7 +16,7 @@ REPO="${1:?usage: console-dist-current.sh <repo-root> <caller-name>}"
 WHO="${2:-console harness}"
 
 if [[ ! -d "$REPO/iahp-desktop/console/dist" ]]; then
-  echo "$WHO: $REPO/console/dist is missing — run 'just console-build' first" >&2
+  echo "$WHO: $REPO/iahp-desktop/console/dist is missing — run 'just console-build' first" >&2
   exit 2
 fi
 

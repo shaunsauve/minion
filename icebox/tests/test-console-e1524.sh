@@ -525,7 +525,7 @@ printf '== a platform row, against the real counter ==\n'
 PYCHK="$ROOT/platform_check.py"
 cat > "$PYCHK" <<PYEOF
 import sys
-sys.path.insert(0, "$REPO/_shared")
+sys.path.insert(0, "$REPO/iahp-desktop/server")
 import server_sendlog as SL
 import server_usage
 

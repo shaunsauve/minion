@@ -45,8 +45,13 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+# The server modules are in iahp-desktop/server/, and the library modules they reach (kb_*,
+# server_marker) in _shared/ — the two directories this suite's own directory held before
+# the desktop move. Library first, so the server directory ends up at sys.path[0].
+SERVER = HERE.parent / "server"
+for _root in (HERE.parents[1] / "_shared", SERVER):
+    if str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
 
 SLEEP = 0.6          # the widened window, in seconds
 BARRIER_TIMEOUT = 60

@@ -64,7 +64,7 @@ tmux has-session -t "$SESSION" 2>/dev/null || { echo "could not create session $
 # ---- probe: write real scheduled_fire rows, then read the counter back -----------
 cat > "$TMP/probe_fires.py" <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_sendlog as SL, server_usage
 
 project, runtime, session = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -105,7 +105,7 @@ PY
 # ---- probe: an empty ledger, so a zero is not read as "impossible" ---------------
 cat > "$TMP/probe_empty.py" <<'PY'
 import os, subprocess, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_usage
 
 os.makedirs(sys.argv[1], exist_ok=True)

@@ -78,7 +78,7 @@ worker=test-worker
 claimed_at=$(date +%s)
 EOF
 
-export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$HERE/../server${PYTHONPATH:+:$PYTHONPATH}"
 export TEST_REPO_ROOT="$REPO_ROOT" TEST_FIXTURE="$FIX" TEST_DUP="$DUP" TEST_TMP="$TMP"
 
 python3 - <<'PY'
@@ -179,7 +179,7 @@ def _lane_agreement():
         "import kb_board as B, kb_core as K; "
         "_r, _t, _p, _h, _u = B.load({repo!r}); "
         "sys.stdout.write(K.show(K.visible('combined', _t, _p)))"
-    ).format(shared=os.path.dirname(os.path.abspath(S.__file__)), repo=REAL_REPO)
+    ).format(shared=os.path.abspath(S._SHARED_DIR), repo=REAL_REPO)  # kb_* stay in _shared/
     cli = subprocess.run(
         [sys.executable, "-c", show_src],
         capture_output=True, text=True, cwd=REAL_REPO,

@@ -39,7 +39,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
-const REPO = dirname(CONSOLE)
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is iahp-desktop/console; the repo root is two up
 const DIST = join(CONSOLE, 'dist')
 const MARKER = '.iahp'
 

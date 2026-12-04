@@ -13,7 +13,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openPage, pageErrors } from './harness-rung.mjs'
+import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out, reapable, quarantine, nothing] = process.argv.slice(2)
 if (!base || !out || !reapable || !quarantine || !nothing) {

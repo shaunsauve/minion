@@ -58,8 +58,13 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+# The server modules are in iahp-desktop/server/, and the library modules they reach (kb_*,
+# server_marker) in _shared/ — the two directories this suite's own directory held before
+# the desktop move. Library first, so the server directory ends up at sys.path[0].
+SERVER = HERE.parent / "server"
+for _root in (HERE.parents[1] / "_shared", SERVER):
+    if str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
 
 SLEEP = 0.6          # the widened window, in seconds
 
@@ -282,7 +287,7 @@ def make_mutant(root: Path) -> Path:
     what the code looked like before the fix — so it is copied as it stands. Raises if
     the copy cannot be made: a mutant that silently failed to apply would make the
     red-proof vacuous."""
-    src = (HERE / "server_schedule.py").read_text()
+    src = (SERVER / "server_schedule.py").read_text()
     if "def _update(" in src:
         start = src.index("def _update(")
         end = src.index("\ndef ", start + 1)

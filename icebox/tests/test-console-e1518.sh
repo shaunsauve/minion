@@ -129,7 +129,7 @@ EXPIRED_ID="$(curl -sf -X POST -H 'X-Iahp-Source: harness' -H 'Content-Type: app
   "http://127.0.0.1:$PORT/connectors" -d '{"platform":"facebook","label":"e1518-expired","secret":"s"}' \
   | "$PY" -c "import json,sys;print(json.load(sys.stdin)['id'])")"
 "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
+import sys; sys.path.insert(0, '$HERE/../server')
 import server_connectors
 server_connectors.replace('$FIXROOT/.git/iahp-server', '$EXPIRED_ID', 'new-secret', state_value='expired')
 "

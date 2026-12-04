@@ -66,7 +66,7 @@ unlanded_branch repoQ "worktree-ordinary-stranded"
 
 result="$(HERE="$HERE" REPO="$ROOT/repoQ" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_questions as sq
 qs = sq.quarantine_questions([os.environ["REPO"]])
 print("COUNT:%d" % len(qs))
@@ -101,7 +101,7 @@ assert "'because' quotes the reaper's own reason verbatim" "$reaper_reason" "$be
 mkrepo repoClean
 result="$(HERE="$HERE" REPO="$ROOT/repoClean" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_questions as sq
 print("COUNT:%d" % len(sq.quarantine_questions([os.environ["REPO"]])))
 PY
@@ -117,7 +117,7 @@ sleep 0.4
 
 result="$(HERE="$HERE" MANAGED="$ROOT" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_questions as sq
 qs = sq.session_attention_questions([os.environ["MANAGED"]])
 print("COUNT:%d" % len(qs))
@@ -129,7 +129,7 @@ assert "a live, recently-active session raises no attention question" "COUNT:0" 
 # wrong reason. Confirm the inventory actually saw the session it declined to ask about.
 seen="$(HERE="$HERE" MANAGED="$ROOT" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_sessions
 names = sorted(s.name for s in server_sessions.inventory([os.environ["MANAGED"]]))
 print(",".join(names))
@@ -147,7 +147,7 @@ PY
 # from a later moment, which is what an idle session IS. Nothing about the session is faked.
 result="$(HERE="$HERE" MANAGED="$ROOT" "$PY" - <<'PY'
 import os, sys, time
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_questions as sq
 later = time.time() + sq.IDLE_SECONDS + 60
 qs = sq.session_attention_questions([os.environ["MANAGED"]], now=later)
@@ -172,7 +172,7 @@ esac
 # =============================================================================
 cap="$(HERE="$HERE" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_decisionlog as dl
 print(dl.SESSION_ATTENTION.max_options)
 PY
@@ -188,7 +188,7 @@ assert "the session type declares a cap at or under 20 (where laya collapses)" \
 # A53 could not reach, so it is asserted rather than described.
 result="$(HERE="$HERE" REPO="$ROOT/repoQ" LOG="$ROOT/decisions.jsonl" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_questions as sq
 import server_decisionlog as dl
 q = sq.quarantine_questions([os.environ["REPO"]])[0]

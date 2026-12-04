@@ -78,7 +78,7 @@ READER
 # ---- probe: which `time` strings save() accepts, and what it stores --------------
 cat > "$TMP/probe_save.py" <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_schedule as SS
 
 P = sys.argv[1]
@@ -115,7 +115,7 @@ PY
 # ---- probe: the matcher itself, over a fixed week --------------------------------
 cat > "$TMP/probe_cron.py" <<'PY'
 import datetime, os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_cron as C
 
 # Wednesday 2026-10-14 09:05 local, and the same Wednesday at midnight. Two reference
@@ -218,7 +218,7 @@ PY
 # ---- probe: one scheduler pass at a supplied minute ------------------------------
 cat > "$TMP/probe_tick.py" <<'PY'
 import datetime, os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_schedule as SS
 
 project, runtime, session = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -243,7 +243,7 @@ PY
 # ---- probe: what the ledger and the stored schedule now say ---------------------
 cat > "$TMP/probe_state.py" <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_schedule as SS, server_sendlog as SL
 
 project, ledger_repo, session = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -323,7 +323,7 @@ tmux has-session -t "$SESSION" 2>/dev/null || { echo "could not create session $
 
 HERE="$HERE" "$PY" -c "
 import os, sys
-sys.path.insert(0, '$HERE')
+sys.path.insert(0, '$HERE/../server')
 import server_schedule as SS
 SS.save('$RUNTIME', '$PROJECT', None, '$SESSION', '* * * * *', {'kind': 'prompt', 'text': 'SCHED-PROOF-ALPHA'})
 "
@@ -349,7 +349,7 @@ echo
 # ---- probe: which projects the background pass actually looks at -----------------
 cat > "$TMP/probe_discovery.py" <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_registry, server_schedule
 
 runtime, project, outside = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -370,7 +370,7 @@ PY
 # ---- probe: the server starts the pass as a daemon thread -----------------------
 cat > "$TMP/probe_thread.py" <<'PY'
 import os, sys, threading
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import iahp_server
 
 iahp_server._run_schedules(sys.argv[1], [sys.argv[2]], interval=3600)
@@ -390,7 +390,7 @@ is "…and the ledger is two rows" "2" "$(state_of LEDGER_FIRES)"
 
 HERE="$HERE" "$PY" -c "
 import os, sys
-sys.path.insert(0, '$HERE')
+sys.path.insert(0, '$HERE/../server')
 import server_schedule as SS
 SS.save('$RUNTIME', '$PROJECT', None, 'sess-never', '0 0 1 1 *', {'kind': 'prompt', 'text': 'NEVER-FIRES'})
 "
@@ -406,7 +406,7 @@ mkdir -p "$TMP/outside"
 git init -q -b main "$TMP/outside" >/dev/null 2>&1
 HERE="$HERE" "$PY" -c "
 import sys
-sys.path.insert(0, '$HERE')
+sys.path.insert(0, '$HERE/../server')
 import server_schedule as SS
 SS.save('$RUNTIME', '$TMP/outside', None, 'sess', '* * * * *', {'kind': 'prompt', 'text': 't'})
 " >/dev/null 2>&1

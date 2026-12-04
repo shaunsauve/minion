@@ -73,7 +73,7 @@ for repo in repoA repoB repoC; do
   direct="$("$HERE/worktree-reap.sh" "$ROOT/$repo" --porcelain)"
   via_module="$(HERE="$HERE" REPO="$ROOT/$repo" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 sys.stdout.write(server_reap.raw(os.environ["REPO"]))
 PY
@@ -85,7 +85,7 @@ done
 for repo in repoA repoB repoC; do
   result="$(HERE="$HERE" REPO="$ROOT/$repo" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 print("MATCH" if server_reap.to_porcelain(server_reap.rows(r)) == server_reap.raw(r) else "MISMATCH")
@@ -97,7 +97,7 @@ done
 # --- 3. quarantine surfaced distinctly, ordinary stranded work is not ------
 result="$(HERE="$HERE" REPO="$ROOT/repoC" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 rows = server_reap.rows(os.environ["REPO"])
 flagged = {r.branch for r in rows if server_reap.needs_adjudication(r)}
@@ -115,7 +115,7 @@ assert "quarantine flagged distinctly from ordinary unlanded — repoC" "OK" "$r
 # --- 4. apply() without a preceding preview() is refused --------------------
 result="$(HERE="$HERE" REPO="$ROOT/repoA" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 try:
     server_reap.apply(os.environ["REPO"], "never-issued-token")
@@ -132,7 +132,7 @@ assert "apply() without preview() is refused" "REFUSED" "$result"
 # only that a valid token reaches a result rather than an exception.
 result="$(HERE="$HERE" REPO="$ROOT/repoA" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -148,7 +148,7 @@ assert "apply() with a valid token passes the gate and returns an ApplyResult" "
 # --- 6. a token is scoped to the repo it was issued for --------------------
 result="$(HERE="$HERE" REPOA="$ROOT/repoA" REPOB="$ROOT/repoB" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 pv = server_reap.preview(os.environ["REPOA"])
 try:
@@ -163,7 +163,7 @@ assert "apply() refuses a token issued for a different repo" "REFUSED" "$result"
 # --- 7. a token is one-time: a second apply() with the same token refuses --
 result="$(HERE="$HERE" REPO="$ROOT/repoA" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_reap
 r = os.environ["REPO"]
 pv = server_reap.preview(r)
@@ -217,7 +217,7 @@ open(p, "w").write(src.replace(needle, mutated))
 PY
   mutant_result="$(HERE="$mutant_dir" REPO="$ROOT/repoA" "$PY" - <<'PY'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.environ["HERE"])  # HERE is the mutant dir here; server_reap is stdlib-only
 import server_reap
 try:
     server_reap.apply(os.environ["REPO"], "never-issued-token")

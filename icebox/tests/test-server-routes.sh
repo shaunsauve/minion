@@ -84,7 +84,7 @@ export IAHP_SERVER_REPO="$FIXROOT"
 # checked before the server even starts since it needs no running process.
 # =============================================================================
 missing_handlers="$("$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
+import sys; sys.path.insert(0, '$HERE/../server')
 import iahp_server as S
 print(','.join(m for m in sorted(S.KNOWN_METHODS) if not hasattr(S.Handler, 'do_' + m)))
 ")"

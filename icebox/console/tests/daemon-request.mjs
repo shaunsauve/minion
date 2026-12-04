@@ -65,7 +65,7 @@ import { dirname, join } from 'node:path'
 
 const HERE = dirname(import.meta.url.replace(/^file:\/\//, ''))
 const CONSOLE = join(HERE, '..')
-const REPO = join(CONSOLE, '..')
+const REPO = join(CONSOLE, '..', '..')   // CONSOLE is iahp-desktop/console; the repo root is two up
 const ASKS = join(REPO, '_shared', 'project_asks.py')
 
 const argvAll = process.argv.slice(2)

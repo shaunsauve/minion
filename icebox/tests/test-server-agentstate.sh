@@ -191,7 +191,7 @@ PYEOF
 ask() {
   PIDX="${3:-}" "$PY" - "$SESSION/$1" "$FIXCFG" "$2" <<'PYEOF'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 import server_agentstate as sas
 st = sas.agent_state("fixture-session", cwd=sys.argv[1], roots=[sys.argv[2]],
                      prompt_index=int(os.environ.get("PIDX") or 0))
@@ -333,7 +333,7 @@ else
 fi
 MUTANT_TOTAL=$("$PY" - "$MUTANT" "$SESSION/main" "$FIXCFG" <<'PYEOF'
 import os, sys
-sys.path.insert(0, os.environ["HERE"])
+sys.path.insert(0, os.path.join(os.environ["HERE"], "..", "server"))
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
 st = sas.agent_state("fixture-session", cwd=sys.argv[2], roots=[sys.argv[3]])
@@ -348,7 +348,7 @@ assert "THE SAME ASSERTION FAILS on the uuid-dedup mutant" "different" \
 
 echo
 echo "=== THE STALENESS GUARD: a stale transcript is refused, not served ==="
-STALE=$("$PY" - "$HERE" "$SESSION/stale" "$FIXCFG" <<'PYEOF'
+STALE=$("$PY" - "$HERE/../server" "$SESSION/stale" "$FIXCFG" <<'PYEOF'
 import json, sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
@@ -369,7 +369,7 @@ echo
 echo "=== THE SAME GUARD, NEUTRALISED: the refusal is the guard, not the fixture ==="
 # Identical fixture, identical call, only the threshold differs. Without this pair the
 # refusal above proves nothing — an unreadable fixture would refuse too.
-UNGUARDED=$("$PY" - "$HERE" "$SESSION/stale" "$FIXCFG" <<'PYEOF'
+UNGUARDED=$("$PY" - "$HERE/../server" "$SESSION/stale" "$FIXCFG" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
@@ -389,7 +389,7 @@ assert "a transcript whose records carry the cwd is found under a mismatched slu
   "$(ask main "str(st.joined)")"
 assert "the payload names the heuristic it joined on" "cwd + newest mtime" \
   "$(ask main "st.attribution.split(chr(40))[0].strip()")"
-NOCWD=$("$PY" - "$HERE" "$FIXCFG" <<'PYEOF'
+NOCWD=$("$PY" - "$HERE/../server" "$FIXCFG" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas
@@ -403,7 +403,7 @@ assert "a cwd no transcript records is refused by name, not guessed at" \
 
 echo
 echo "=== EVERY FIELD: a value or a named absence, with read_at AND source_path ==="
-SHAPE=$("$PY" - "$HERE" "$SESSION/main" "$FIXCFG" <<'PYEOF'
+SHAPE=$("$PY" - "$HERE/../server" "$SESSION/main" "$FIXCFG" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import server_agentstate as sas

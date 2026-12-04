@@ -51,7 +51,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { openPage, pageErrors } from './harness-rung.mjs'
+import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const argv = process.argv.slice(2)
 const base = argv[0]

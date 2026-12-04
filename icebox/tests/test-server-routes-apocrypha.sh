@@ -186,7 +186,7 @@ assert "POST missing expect_digest in body: error=bad_request" "bad_request" "$(
 # =============================================================================
 APO_DIR_FOR_PROJECT="$(APOCRYPHA_DIR="$APOCRYPHA_FAKE" "$PY" -c "
 import sys
-sys.path.insert(0, '$HERE')
+sys.path.insert(0, '$HERE/../server')
 import server_apocrypha as apo
 print(apo.apocrypha_dir_for('$PROJECT'))
 ")"

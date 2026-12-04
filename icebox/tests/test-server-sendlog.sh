@@ -38,7 +38,7 @@ trap cleanup EXIT
 R="$TMP/repo"; mkdir -p "$R"; git init -q -b main "$R" >/dev/null 2>&1
 LEDGER="$R/.git/iahp-sendlog.jsonl"
 
-py(){ PYTHONPATH="$HERE" python3 "$@"; }
+py(){ PYTHONPATH="$HERE/../server" python3 "$@"; }
 
 echo "1. the row is written before delivery, and read back from the FILE"
 py - "$R" <<'PY'

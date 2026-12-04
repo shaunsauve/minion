@@ -53,7 +53,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 # =============================================================================
 run_cases <<PY
 import sys, os, json, threading
-sys.path.insert(0, "$HERE")
+sys.path.insert(0, "$HERE/../server")
 import server_config as sc
 
 def report(label, cond, detail=""):
@@ -153,7 +153,7 @@ PY
 # =============================================================================
 run_cases <<PY
 import sys, os, json, subprocess, time
-sys.path.insert(0, "$HERE")
+sys.path.insert(0, "$HERE/../server")
 import server_registry as sr
 import server_config as sc
 
@@ -329,7 +329,7 @@ one_module_dir() {  # one_module_dir <name> <content> -> a fresh dir holding one
 refuses() {  # refuses <label> <dir>
   local label="$1" dir="$2" out
   out="$("$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
+import sys; sys.path.insert(0, '$HERE/../server')
 import iahp_server as S
 S.load_routes('$dir')
 print('NOT_REFUSED')
@@ -390,7 +390,7 @@ refuses "loader refuses an empty routes directory (EMPTY IS A REFUSAL)" "$BROKEN
 
 # Sanity: the REAL server_routes/ directory this part ships must load cleanly.
 out="$("$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
+import sys; sys.path.insert(0, '$HERE/../server')
 import iahp_server as S
 mods = S.load_routes('$HERE/../server/server_routes')
 table = S.build_dispatch_table(mods)

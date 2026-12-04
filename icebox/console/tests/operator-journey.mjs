@@ -40,7 +40,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CONSOLE = dirname(HERE)
-const REPO = dirname(CONSOLE)
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is iahp-desktop/console; the repo root is two up
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
 

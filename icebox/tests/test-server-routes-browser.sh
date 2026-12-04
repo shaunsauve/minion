@@ -316,7 +316,7 @@ fi
 pid_mid="$(tmux list-panes -t "$S_ATTACH" -F '#{pane_pid}' | head -1)"
 assert "attach leaves the pane pid unchanged" "$pid_before" "$pid_mid"
 
-GRANT="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import server_browser as b; print(b.grant_sentence(sys.argv[2], sys.argv[3], sys.argv[4]))' "$HERE" "$MARKER_URL" "$S_ATTACH" "$PAIR")"
+GRANT="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import server_browser as b; print(b.grant_sentence(sys.argv[2], sys.argv[3], sys.argv[4]))' "$HERE/../server" "$MARKER_URL" "$S_ATTACH" "$PAIR")"
 screen=""
 for _ in 1 2 3 4 5; do
   screen="$(hit -H "X-Iahp-Pair: $TOKEN" "$BASE/browser/screen?session=${S_ATTACH}")"
@@ -440,7 +440,7 @@ assert "side panel finished after close" "0" "$panel_rc"
 assert_grep "grant is already gone before the panel detach returns" "GRANT_CLEARED_FIRST 1" "$panel_out"
 assert_grep "the panel posted detach" "DETACH_OK" "$panel_out"
 cap_loss="$(tmux capture-pane -p -J -S -80 -t "$S_ATTACH")"
-LOSS="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import server_browser as b; print(b.loss_sentence(sys.argv[2]))' "$HERE" "$MARKER_URL")"
+LOSS="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import server_browser as b; print(b.loss_sentence(sys.argv[2]))' "$HERE/../server" "$MARKER_URL")"
 assert_grep "pane contains the loss sentence" "$LOSS" "$cap_loss"
 assert_grep "pane is told the tools are refused" "browser tools are refused" "$cap_loss"
 refused_tabs="$(hit -H "X-Iahp-Pair: $TOKEN" -H 'Content-Type: application/json' \

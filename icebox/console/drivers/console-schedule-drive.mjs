@@ -14,7 +14,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openPage, pageErrors } from './harness-rung.mjs'
+import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out, project1Name, project2Name, alreadyTmux, coldTmux, neverTmux, agent, expiredId] = process.argv.slice(2)
 if (!base || !out || !project1Name || !project2Name || !alreadyTmux || !coldTmux || !neverTmux || !agent || !expiredId) {

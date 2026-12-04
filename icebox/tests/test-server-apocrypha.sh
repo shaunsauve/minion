@@ -33,7 +33,7 @@ BARE="$TMP/bare.git"; git init -q --bare "$BARE"
 ABSENT_APO="$TMP/not-cloned"
 
 export APOCRYPHA_DIR="$APO"
-export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$HERE/../server${PYTHONPATH:+:$PYTHONPATH}"
 export TEST_PROJECT="$PROJECT" TEST_WORKTREE="$WORKTREE" TEST_SUB="$SUB" \
        TEST_BARE="$BARE" TEST_APO="$APO" TEST_ABSENT_APO="$ABSENT_APO" \
        TEST_APOCRYPHA_SH="$HERE/../../_shared/apocrypha.sh"

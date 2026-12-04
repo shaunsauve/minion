@@ -534,19 +534,23 @@ for entry in "${PASSES[@]}"; do
   want="${entry#*:}"
   [[ "$want" == "$label" ]] && want=""
   out="$OUT/$label"
-  # A MUTATING PASS RUNS FROM A COPY OF `_shared/`, NEVER FROM THE WORKING TREE. The copy lives
-  # one level under a scratch directory that holds an `.agents.json`, because the copied
-  # `iahp-server.sh` reads `harness.reservedPorts` from the parent of its own directory.
+  # A MUTATING PASS RUNS FROM A COPY OF THE SERVER, NEVER FROM THE WORKING TREE. The copy
+  # mirrors the repo's layout — `iahp-desktop/server/` beside the whole `_shared/` under a
+  # scratch root holding an `.agents.json` — because the copied `iahp-server.sh` reads
+  # `harness.reservedPorts` and sources the harness two levels up from its own directory, and
+  # `iahp_server.py` puts `<root>/_shared` on its path for the library modules it imports.
   if [[ -z "$want" ]]; then
-    shared="$HERE"
+    shared="$HERE/../server"
   else
     mutant="$ROOT/$label/mutant"
-    shared="$mutant/_shared"
+    shared="$mutant/iahp-desktop/server"
     rm -rf "$mutant"
     mkdir -p "$mutant" || exit 2
     cp "$REPO/.agents.json" "$mutant/.agents.json" || exit 2
-    cp -R "$HERE" "$shared" || exit 2
-    rm -rf "$shared/__pycache__" "$shared/server_routes/__pycache__"
+    mkdir -p "$mutant/iahp-desktop" || exit 2
+    cp -R "$HERE/../server" "$shared" || exit 2
+    cp -R "$REPO/_shared" "$mutant/_shared" || exit 2
+    rm -rf "$shared/__pycache__" "$shared/server_routes/__pycache__" "$mutant/_shared/__pycache__"
     if ! apply_mutation "$shared" "$label" >"$OUT/$label-mutation.txt" 2>&1; then
       bad "the $label mutation could be applied" \
         "$(grep -v '^$' "$OUT/$label-mutation.txt" | head -1) — a red-proof that quietly proves nothing is worse than none"
