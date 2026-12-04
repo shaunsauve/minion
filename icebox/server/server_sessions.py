@@ -87,7 +87,9 @@ import subprocess
 from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple, Union
 
-_SHARED_DIR = Path(__file__).resolve().parent
+# The library's scripts stay in _shared/ (docs/specs/iahp-desktop.md § 0); this module is
+# in iahp-desktop/server/, so the library is two directories up, not beside it.
+_SHARED_DIR = Path(__file__).resolve().parents[2] / "_shared"
 _PARK_MARKER_SH = _SHARED_DIR / "park-marker.sh"
 _CLASSIFY_DIRTY_SH = _SHARED_DIR / "classify-dirty.sh"
 

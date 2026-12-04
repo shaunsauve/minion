@@ -45,7 +45,9 @@ from typing import Dict, List, Optional
 import atomic_state
 from server_config import ApiError
 
-_SHARED_DIR = Path(__file__).resolve().parent
+# The library's scripts stay in _shared/ (docs/specs/iahp-desktop.md § 0); this module is
+# in iahp-desktop/server/, so the library is two directories up, not beside it.
+_SHARED_DIR = Path(__file__).resolve().parents[2] / "_shared"
 _APOCRYPHA_SH = _SHARED_DIR / "apocrypha.sh"
 
 _GIT_ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}

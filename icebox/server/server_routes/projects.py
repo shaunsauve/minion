@@ -120,8 +120,11 @@ def do_rescan(req):
         # server restarted on another port. It cannot fail the rescan: `server_marker` reports
         # a refusal instead of raising, because the registry is the fact and the marker is the
         # notice, and a notice that could not be delivered must not lose the fact.
+        # The cache is read HERE, not inside `server_marker`: the marker module is the library's
+        # and may not import the registry (docs/specs/iahp-desktop.md § 0).
         result["markers"] = server_marker.sync_registered(
-            req.registry_cache_path, server_marker.server_url(req.port))
+            sr.load_registry_cache(req.registry_cache_path).get("entries", {}),
+            server_marker.server_url(req.port))
     finally:
         req.scan_guard.finish()
     result["duration_ms"] = int((time.time() - started) * 1000)

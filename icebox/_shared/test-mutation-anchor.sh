@@ -33,7 +33,14 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 ENGINE="$HERE/mutation-anchor.py"
-MODULE="$HERE/server_daemons.py"
+# The subject is the desktop's server module, not the library's (docs/specs/iahp-desktop.md
+# § 0). A library-only checkout has no subject, which is a skip; a desktop that has lost the
+# module is still the loud exit 2 below.
+MODULE="$HERE/../iahp-desktop/server/server_daemons.py"
+if [[ ! -d "$HERE/../iahp-desktop" ]]; then
+  echo "test-mutation-anchor: skip — no iahp-desktop/ in this checkout, so no server_daemons.py to mutate"
+  exit 0
+fi
 
 pass=0; fail=0
 ok(){  pass=$((pass+1)); printf '  ok   %s\n' "$1"; }

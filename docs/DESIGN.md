@@ -67,8 +67,8 @@ Three shapes carry it, and all three say the same thing in their own language.
 | Shape | Where it lives | How it declares |
 |---|---|---|
 | an assertion suite | `iahp-desktop/console/tests/*.mjs` | `settle(kind, id, name, settledBy, passed, …)` — the kind is the FIRST argument, and `settledBy` names the witness |
-| a reading suite | `_shared/console-*-drive.mjs` | `READING_KINDS` — for every reading it takes, where that reading came from |
-| **a wrapper** | `_shared/test-console-*.sh` | `ok\|bad <kind> <observation> <claim> [detail]` — the kind is the first argument and the OBSERVATION is the second |
+| a reading suite | `iahp-desktop/console/drivers/console-*-drive.mjs` | `READING_KINDS` — for every reading it takes, where that reading came from |
+| **a wrapper** | `iahp-desktop/tests/test-console-*.sh` | `ok\|bad <kind> <observation> <claim> [detail]` — the kind is the first argument and the OBSERVATION is the second |
 
 The wrapper is where the readings become claims, so it is where the discipline has to bite hardest, and it is the shape a reader of a test log meets first: the line a suite prints names the kind and the witness beside it (`ok world/tmux  the prompt reached the session that was already running`). **The observation is either a direct one — `tmux`, `git`, `file`, `server`, `machine`, `rig` — or the NAME OF A READING the wrapper took from its driver**, and the gate resolves a reading name against that driver's own `READING_KINDS`. That resolution is what gives the gate teeth: **a claim about the world that rests on a reading the page produced is unsettled, and the gate reaches that verdict on its own** rather than being told. Without it the count would be worth nothing, because a wrapper could relabel a page-only claim as `world` and the gate would have nothing to say.
 

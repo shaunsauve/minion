@@ -823,7 +823,7 @@ mode for a cache and the wrong one for config — a third reason the two are not
 
 **Decision: one module per part in `iahp-desktop/server/server_routes/`, discovered by globbing that
 directory at startup. A part lands exactly two files — `iahp-desktop/server/server_routes/<part>.py`
-and `_shared/test-server-<part>.sh` — and edits nothing that already exists. Discovery is
+and `iahp-desktop/tests/test-server-<part>.sh` — and edits nothing that already exists. Discovery is
 validating and fails loud: any contract violation, and the server refuses to start.**
 
 **Why this is a hard requirement and not a preference.** E15.4, E15.6 and E15.7 are
@@ -952,7 +952,7 @@ designed, and it is worth saying out loud because it will happen to someone.
 ### What it buys the three concurrent parts, concretely
 
 E15.4, E15.6 and E15.7 each add `iahp-desktop/server/server_routes/{sessions,reap,apocrypha}.py` plus
-`_shared/test-server-{sessions,reap,apocrypha}.sh`. **Six new files, zero shared edits, no
+`iahp-desktop/tests/test-server-{sessions,reap,apocrypha}.sh`. **Six new files, zero shared edits, no
 possible merge conflict between the three** — and `run-suites.sh`'s `git ls-files --
 '*test*.sh'` picks each suite up with no registration step, so the test side is partitioned
 by the same mechanism as the code side.

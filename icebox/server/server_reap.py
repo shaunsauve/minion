@@ -39,7 +39,9 @@ import threading
 from pathlib import Path
 from typing import Dict, List, NamedTuple
 
-_SHARED_DIR = Path(__file__).resolve().parent
+# The library's scripts stay in _shared/ (docs/specs/iahp-desktop.md § 0); this module is
+# in iahp-desktop/server/, so the library is two directories up, not beside it.
+_SHARED_DIR = Path(__file__).resolve().parents[2] / "_shared"
 _WORKTREE_REAP = _SHARED_DIR / "worktree-reap.sh"
 
 
