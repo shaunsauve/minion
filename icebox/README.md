@@ -1,0 +1,10 @@
+# iahp desktop icebox
+
+Reference code cut from iahp desktop because no requested feature uses it (operator, 2026-12-05; E33 is the tray app in `iahp-desktop/tray/`). Nothing here is run or maintained. A new desktop feature searches here first and `git mv`s what it reuses back out, fixing imports in the same commit. Each folder keeps its original layout, so a file lifts back with one move.
+
+- `tray.archive/` — the previous desktop app: shell, `iahp open` CLI, policy and single-instance code, the old usage window and their tests.
+- `extension/` — the Chrome side panel (E27), whose only peer was the server's browser routes.
+- `server/` — the local Python server (`iahp_server.py`, its routes, daemons, board, sessions, reap, send), including `server_routes/browser.py`.
+- `console/` — the browser console the server served at `/`: TypeScript source, drivers and its tests.
+- `tests/` — the server and console suites, plus the forwarders to `_shared/` helpers they used.
+- Why each item was cut: `docs/specs/desktop-icebox.md`.

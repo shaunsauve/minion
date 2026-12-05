@@ -39,11 +39,11 @@ code is iceboxed with it.
 | Item | Files | Lines | Verdict | Evidence |
 |---|---|---|---|---|
 | `tray/` | 7 | 198 | **KEEP-FEATURE** | The E33.3 glance. `tray/main.mjs:87` puts the icon up and `:63` shows the glance on one click. |
-| `console/` | 56 | 21,537 | **KEEP-USED** | The operator's server serves it at `/`: `server/server_routes/console.py:61` resolves `<repo>/iahp-desktop/console`. The server's own counter records **9,504 page loads, last 2026-12-04**. `.agents.json:67-80` names its drivers as the `console-l0` and `console-contract` harness rungs. |
+| `console/` | 56 | 21,537 | **KEEP-USED** | The operator's server serves it at `/`: `server/server_routes/console.py:61` resolves `<repo>/iahp-desktop/icebox/console`. The server's own counter records **9,504 page loads, last 2026-12-04**. `.agents.json:67-80` names its drivers as the `console-l0` and `console-contract` harness rungs. |
 | `server/` | 39 of 40 | 11,548 | **KEEP-USED** | The operator's own server is running now from `server/iahp_server.py` (pid 27910, listening `127.0.0.1:4247`, started 11:20 today). The library calls it: `_shared/project_asks.py:158` does `GET {marker.server.url}/projects`, and `skills/claim/SKILL.md:208,218` tells an agent to run that tool. `.agents.json:57` names `server/iahp-server.sh` as the harness's `agentServerCommand`; `_shared/test-e26-world.sh:15` starts it. |
 | `server/server_routes/browser.py` | 1 | 178 | **ICEBOX** | Its 10 `/browser/*` routes are the extension's only client. The server's counter has **no `E27.1` row at all** — this route module has never served a request since counting began 2026-10-06. |
 | `extension/` | 4 | 296 | **ICEBOX** | A Chrome side panel whose only peer is the server. Never called (the row above), and not loaded in any browser profile on this machine: no `Preferences` or `Secure Preferences` under Chrome, Brave, Chromium or Edge contains the string `iahp`. `docs/EPICS.md` § E27 has no `met` line for any of its five parts. |
-| `tests/` | 67 of 70 | 20,016 | **KEEP-USED** | The library's own gates run them: `_shared/run-suites.sh:23` discovers every tracked `*test*.sh`, and `skills/skill-manager/scripts/check_refs.py:1390` globs `iahp-desktop/tests/test-*.sh` for its source-assertion check. The 3 files that go are listed below. |
+| `tests/` | 67 of 70 | 20,016 | **KEEP-USED** | The library's own gates run them: `_shared/run-suites.sh:23` discovers every tracked `*test*.sh`, and `skills/skill-manager/scripts/check_refs.py:1390` globs `iahp-desktop/icebox/tests/test-*.sh` for its source-assertion check. The 3 files that go are listed below. |
 | `tray.archive/` | 14 of 19 | 1,451 | **ICEBOX** | The old desktop app. Nothing imports it except `tray/main.mjs:6` and `tray/start.mjs:14`, and both of those references are repointed by this spec. Per-file table below. |
 
 ### The three `tests/` files that go
@@ -155,10 +155,10 @@ split.
 | 3 | `_shared/shell-l0-probe.py:18`, `_shared/shell-l0.test.py:70` | Guard string `iahp-desktop/tray.archive/cli.mjs` | Repoint both to the icebox path in step 2. The guard's job — refuse to launch the old shell — is unchanged. `skills/_shared` is a symlink to `_shared`, so these are one file, not two. |
 | 4 | `.gitignore:78` | `iahp-desktop/tray.archive/node_modules/` | Update the path, or delete the line: `.gitignore:83` (`node_modules/`) already covers it. |
 | 5 | `_shared/run-suites.sh:23-26` | Discovers `git ls-files -- '*test*.sh'`, so it would start running iceboxed suites | Add an icebox exclusion beside `^synced/` and the five forwarders. A gate that runs tests of code nothing ships is a red row nobody owns. |
-| 6 | `skills/skill-manager/scripts/check_refs.py:1390` | Its source-assertion population globs `iahp-desktop/tests/test-*.sh`; two suites leave it | Widen the glob to the icebox path in the same commit. A gate that quietly stops examining a suite is the failure that check exists to prevent (`docs/specs/iahp-desktop.md` § 4). |
-| 7 | The citation gate | `_shared/git-hooks/pre-commit` runs `check_refs.py` under `_shared/gate-records.sh`; a citation whose target does not exist is a new finding and refuses the commit | Update every citation to a moved path **in the same commit as the move**, then `_shared/gate-records.sh --ratchet` with `_shared/refs-baseline.txt` updated. The citations that name a moved path: `docs/ARCHITECTURE.md:567`, `docs/REQUIREMENTS.md:199`, `docs/VISION.md:112`, `docs/FEATURES.md:30`, `docs/EPICS.md:8420`, `docs/specs/iahp-desktop.md:47,51,71,312,314` (all `tray.archive/`); `REVIEW.md:27` (`tray.archive/main.mjs:163`); `REVIEW.md:134` and `docs/specs/iahp-desktop.md:70,76,329` (`extension/`); `docs/EPICS.md:7903` (`extension/`, `server_browser.py`); `docs/specs/iahp-desktop.md:138` (`server_browser.py` — the file stays, the row's list of importers changes); `iahp-desktop/tests/test-server-routes-inject.sh:301` (a comment naming `extension/panel.js`; its assertion at `:339` tests the server's own origin policy and keeps passing); `docs/TODO.md:19` (the row naming the stale test). **Which of these the pointer check actually flags is unmeasured** — the gate takes 15–25 minutes and was not run for this audit. Treat the list as "every citation that names a moved path" and update all of them. |
+| 6 | `skills/skill-manager/scripts/check_refs.py:1390` | Its source-assertion population globs `iahp-desktop/icebox/tests/test-*.sh`; two suites leave it | Widen the glob to the icebox path in the same commit. A gate that quietly stops examining a suite is the failure that check exists to prevent (`docs/specs/iahp-desktop.md` § 4). |
+| 7 | The citation gate | `_shared/git-hooks/pre-commit` runs `check_refs.py` under `_shared/gate-records.sh`; a citation whose target does not exist is a new finding and refuses the commit | Update every citation to a moved path **in the same commit as the move**, then `_shared/gate-records.sh --ratchet` with `_shared/refs-baseline.txt` updated. The citations that name a moved path: `docs/ARCHITECTURE.md:567`, `docs/REQUIREMENTS.md:199`, `docs/VISION.md:112`, `docs/FEATURES.md:30`, `docs/EPICS.md:8420`, `docs/specs/iahp-desktop.md:47,51,71,312,314` (all `tray.archive/`); `REVIEW.md:27` (`tray.archive/main.mjs:163`); `REVIEW.md:134` and `docs/specs/iahp-desktop.md:70,76,329` (`extension/`); `docs/EPICS.md:7903` (`extension/`, `server_browser.py`); `docs/specs/iahp-desktop.md:138` (`server_browser.py` — the file stays, the row's list of importers changes); `iahp-desktop/icebox/tests/test-server-routes-inject.sh:301` (a comment naming `extension/panel.js`; its assertion at `:339` tests the server's own origin policy and keeps passing); `docs/TODO.md:19` (the row naming the stale test). **Which of these the pointer check actually flags is unmeasured** — the gate takes 15–25 minutes and was not run for this audit. Treat the list as "every citation that names a moved path" and update all of them. |
 | 8 | `_shared/test-budget.sh:64` | Its test/product ratio counts all tracked `.py/.sh/.ts`; two suites leave | The reading changes by 658 lines on the test side. Nothing breaks. |
-| 9 | `.agents.json:85-87` | The `server-http` rung's driver is `iahp-desktop/tests/test-server-*.sh`; one suite leaves that glob | No edit needed — other suites still match. The rung loses one suite. |
+| 9 | `.agents.json:85-87` | The `server-http` rung's driver is `iahp-desktop/icebox/tests/test-server-*.sh`; one suite leaves that glob | No edit needed — other suites still match. The rung loses one suite. |
 | 10 | `justfile:3,26,32,41,45,52` | Names `server/` and `console/` only | Nothing moves; no edit. |
 
 ## What this spec does not decide
@@ -187,7 +187,7 @@ as `iconTemplate.png` contributes a few lines. Totals: `tray/` 7/198, `console/`
 `server/` 40/11,726, `tests/` 70/21,230, `extension/` 4/296, `tray.archive/` 19/2,023.
 
 **The operator's server is running.** `ps aux` shows
-`…/Python … /Users/user/src/iahp/iahp-desktop/server/iahp_server.py` (pid 27910); `lsof -nP
+`…/Python … /Users/user/src/iahp/iahp-desktop/icebox/server/iahp_server.py` (pid 27910); `lsof -nP
 -iTCP:4247 -sTCP:LISTEN` shows that pid listening on `127.0.0.1:4247`. Port 4247 was read, never
 bound, called or stopped. Two further `iahp_server.py` processes are another agent's fixture
 servers.
@@ -222,7 +222,7 @@ the skill's instruction — not on that counter.
 `~/Library/Application Support/{Google/Chrome,BraveSoftware/Brave-Browser,Chromium,Microsoft Edge}`
 contains the string `iahp`.
 
-**The stale test is red.** `bash iahp-desktop/tests/test-e32-desktop-docs.sh` → 22 passed, 29
+**The stale test is red.** `bash iahp-desktop/icebox/tests/test-e32-desktop-docs.sh` → 22 passed, 29
 failed, exit 1.
 
 **No LaunchAgent or cron starts anything in `iahp-desktop/`.** `~/Library/LaunchAgents` holds eight

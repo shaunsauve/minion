@@ -95,7 +95,7 @@ record it as unobservable rather than as a failure.
 
 ## The one that is EXECUTED
 
-**`iahp-desktop/tests/test-operator-journey.sh` is this catalog's executable form.** Nineteen steps,
+**`iahp-desktop/icebox/tests/test-operator-journey.sh` is this catalog's executable form.** Nineteen steps,
 through the console, by clicking, against a real server with a real project and a real
 daemon process behind it — and **every step settled out of page**: the server's own answer,
 the server's own state on disk, and the machine.

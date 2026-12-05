@@ -60,20 +60,20 @@ Tracked-file counts, from `git ls-files <glob> | wc -l`.
 
 | What | From | To | Files | Command |
 |---|---|---|---|---|
-| Server entry point | `_shared/iahp_server.py` | `iahp-desktop/server/` | 1 | `git ls-files _shared/iahp_server.py \| wc -l` |
-| Server launcher | `_shared/iahp-server.sh` | `iahp-desktop/server/` | 1 | `git ls-files _shared/iahp-server.sh \| wc -l` |
-| Server modules | `_shared/server_*.py` (20 today, 19 move) | `iahp-desktop/server/` | 19 | `git ls-files '_shared/server_*.py' \| wc -l` → 38, of which 18 are the routes below |
-| Server routes | `_shared/server_routes/` | `iahp-desktop/server/server_routes/` | 18 | `git ls-files _shared/server_routes \| wc -l` |
-| Shared state locking | `_shared/atomic_state.py` | `iahp-desktop/server/` | 1 | `rg -uu -l 'import atomic_state' _shared skills claude` → 6 files, all server modules |
-| Web console | `console/` | `iahp-desktop/console/` | 34 | `git ls-files console \| wc -l` |
-| Console drivers and guards | `_shared/console-*` | `iahp-desktop/console/drivers/` | 22 | `git ls-files '_shared/console-*' \| wc -l` |
+| Server entry point | `_shared/iahp_server.py` | `iahp-desktop/icebox/server/` | 1 | `git ls-files _shared/iahp_server.py \| wc -l` |
+| Server launcher | `_shared/iahp-server.sh` | `iahp-desktop/icebox/server/` | 1 | `git ls-files _shared/iahp-server.sh \| wc -l` |
+| Server modules | `_shared/server_*.py` (20 today, 19 move) | `iahp-desktop/icebox/server/` | 19 | `git ls-files '_shared/server_*.py' \| wc -l` → 38, of which 18 are the routes below |
+| Server routes | `_shared/server_routes/` | `iahp-desktop/icebox/server/server_routes/` | 18 | `git ls-files _shared/server_routes \| wc -l` |
+| Shared state locking | `_shared/atomic_state.py` | `iahp-desktop/icebox/server/` | 1 | `rg -uu -l 'import atomic_state' _shared skills claude` → 6 files, all server modules |
+| Web console | `console/` | `iahp-desktop/icebox/console/` | 34 | `git ls-files console \| wc -l` |
+| Console drivers and guards | `_shared/console-*` | `iahp-desktop/icebox/console/drivers/` | 22 | `git ls-files '_shared/console-*' \| wc -l` |
 | Browser side panel | `extension/` | `iahp-desktop/icebox/extension/` | 4 | `git ls-files extension \| wc -l` |
 | Tray app (archived) | `desktop/` | `iahp-desktop/icebox/tray.archive/` | 19 | `git ls-files desktop \| wc -l` |
-| Server suites | `_shared/test-server*.sh` | `iahp-desktop/tests/` | 28 | `git ls-files '_shared/test-server*' \| wc -l` |
-| Console suites | `_shared/test-console*.sh` | `iahp-desktop/tests/` | 28 | `git ls-files '_shared/test-console*' \| wc -l` |
-| Four more server/desktop suites | `_shared/test-operator-server-restart.sh`, `test-operator-journey.sh`, `test-e32-desktop-docs.sh`, `test-schedule-lock-race.sh` | `iahp-desktop/tests/` | 4 | the first two start the launcher (`rg -n 'iahp-server' _shared/test-operator-*.sh`); `test-e32-desktop-docs.sh` asserts on `_shared/iahp-server.sh` by name; `test-schedule-lock-race.sh` is the shell half of the Python suite below |
-| Two Python suites | `_shared/schedule-lock-race.test.py`, `_shared/server-state-concurrency.test.py` | `iahp-desktop/tests/` | 2 | both import or copy server modules (`rg -n 'import server_' _shared/server-state-concurrency.test.py`; the lock-race one copies `server_cron` and `server_connectors`) |
-| Extension suite | `_shared/test-browser-extension.mjs` | `iahp-desktop/tests/` | 1 | its header names `extension/panel.js` |
+| Server suites | `_shared/test-server*.sh` | `iahp-desktop/icebox/tests/` | 28 | `git ls-files '_shared/test-server*' \| wc -l` |
+| Console suites | `_shared/test-console*.sh` | `iahp-desktop/icebox/tests/` | 28 | `git ls-files '_shared/test-console*' \| wc -l` |
+| Four more server/desktop suites | `_shared/test-operator-server-restart.sh`, `test-operator-journey.sh`, `test-e32-desktop-docs.sh`, `test-schedule-lock-race.sh` | `iahp-desktop/icebox/tests/` | 4 | the first two start the launcher (`rg -n 'iahp-server' _shared/test-operator-*.sh`); `test-e32-desktop-docs.sh` asserts on `_shared/iahp-server.sh` by name; `test-schedule-lock-race.sh` is the shell half of the Python suite below |
+| Two Python suites | `_shared/schedule-lock-race.test.py`, `_shared/server-state-concurrency.test.py` | `iahp-desktop/icebox/tests/` | 2 | both import or copy server modules (`rg -n 'import server_' _shared/server-state-concurrency.test.py`; the lock-race one copies `server_cron` and `server_connectors`) |
+| Extension suite | `_shared/test-browser-extension.mjs` | `iahp-desktop/icebox/tests/` | 1 | its header names `extension/panel.js` |
 
 **Total: 181 tracked files.** (`1+1+19+18+1+34+22+4+19+28+28+4+2+1`.)
 
@@ -194,7 +194,7 @@ Occurrences across `_shared/test-server*.sh` and `_shared/test-console*.sh`, fro
 | `$HERE/lib.sh` | 2 | library | forwarder |
 | `$HERE/console-*` (4 more) | 8 | `../console/drivers/` | path update |
 
-**Recommended fix: seven one-line forwarder files in `iahp-desktop/tests/`** —
+**Recommended fix: seven one-line forwarder files in `iahp-desktop/icebox/tests/`** —
 `harness-rung.sh`, `harness-rung.mjs`, `fixture-root.sh`, `worktree-reap.sh`,
 `tmux-guard.sh`, `project_asks.py`, `lib.sh` — each doing nothing but sourcing or exec'ing the
 library original by absolute path resolved from the repo root. That removes 117 of the ~250
@@ -316,23 +316,23 @@ references later" is not available.
 touched: nothing in this step starts or stops a server.
 
 **Step 2 — the server.** `iahp_server.py`, `iahp-server.sh`, the 19 `server_*.py`,
-`server_routes/`, `atomic_state.py` → `iahp-desktop/server/`. In the same commit: the two
+`server_routes/`, `atomic_state.py` → `iahp-desktop/icebox/server/`. In the same commit: the two
 defaults in section 4H; `sys.path` gains the library directory so `kb_*` and `server_marker` still
 import; `justfile`'s `server` and `launch`; `.agents.json`'s `agentServerCommand`.
 *Check:* the operator restarts their own server
-(`IAHP_OPERATOR_SERVER=1 IAHP_SERVER_PORT=4247 bash iahp-desktop/server/iahp-server.sh start`)
+(`IAHP_OPERATOR_SERVER=1 IAHP_SERVER_PORT=4247 bash iahp-desktop/icebox/server/iahp-server.sh start`)
 and `curl -s -m 2 http://127.0.0.1:4247/health` answers 200 with a pid that matches
 `... status`.
 
 **Step 3 — the console, its drivers, the extension.** `console/` →
-`iahp-desktop/console/`; `_shared/console-*` → `iahp-desktop/console/drivers/`; `extension/` →
+`iahp-desktop/icebox/console/`; `_shared/console-*` → `iahp-desktop/icebox/console/drivers/`; `extension/` →
 `iahp-desktop/icebox/extension/`. In the same commit: the `server_routes/console.py` default if it
 was not already done, `justfile`'s `console-build` / `console-watch` / `console-capture`, and
 `.agents.json`'s `console-l0` driver and guard.
 *Check:* `just console-build` succeeds and the page loads at `/` and `/app/` from the new
 location.
 
-**Step 4 — the suites.** The 63 files of § 2 → `iahp-desktop/tests/`, plus the seven
+**Step 4 — the suites.** The 63 files of § 2 → `iahp-desktop/icebox/tests/`, plus the seven
 forwarders of section 4A, plus the remaining `$HERE` path updates.
 *Check:* `bash _shared/run-suites.sh` reports the same number of suites as before the step
 (the runner discovers by `git ls-files -- '*test*.sh'`, so the count is the honest measure

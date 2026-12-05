@@ -9,7 +9,7 @@ the rule it was serving: **no card id is ever cut off**, which is now `label()`'
 promise. The suite that asserted it over every card at every width,
 `kb/test-render.sh`, was deleted along with the curses board (T-KB-TWO-FRONT-ENDS); what
 carries the promise now is `kb_core.label()`'s own docstring and the width cases in
-`iahp-desktop/tests/test-server-board.sh`.
+`iahp-desktop/icebox/tests/test-server-board.sh`.
 
 Measured on this repo's real backlog, 2026-10-03:
 

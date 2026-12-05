@@ -56,7 +56,7 @@ A domain whose route is missing still has its place in the navigation. Hiding it
 
 ## What a claim about the world may rest on
 
-**Every claim this console makes about the world is settled by an observation from OUTSIDE the console, and never by the console's own word.** The server's own answer, the server's own state on disk, the machine, a real process, the OS's own tables — those are witnesses, because they are not the thing making the claim. The page's rendered pixels and the text it printed are **supporting signal only**: they may be recorded, printed, shown to a judge and compared against a witness, but they never *decide* anything. The reason is not fussiness about test hygiene. A page asked "are you running?" and answered "yes" has asked the claimant; the console can render a row that says `running` while the process it names is gone, and the row will go on saying `running` for as long as nobody asks anything outside it. **A claim the page cannot falsify about itself is not a claim; it is a picture of a claim.** So the two rules that follow from this are not optional. **A console claim about the world must carry an out-of-page observation**, and **a claim that can only ever be evidenced by the page has to be reworded in the UI rather than tested** — because there is nothing to test. `iahp-desktop/tests/test-console-claim-settlement.sh` is the gate: every console driver declares, at the site where it makes the claim, what settles that claim, and the check names every suite whose world-claim rests on the page's own word and nothing else.
+**Every claim this console makes about the world is settled by an observation from OUTSIDE the console, and never by the console's own word.** The server's own answer, the server's own state on disk, the machine, a real process, the OS's own tables — those are witnesses, because they are not the thing making the claim. The page's rendered pixels and the text it printed are **supporting signal only**: they may be recorded, printed, shown to a judge and compared against a witness, but they never *decide* anything. The reason is not fussiness about test hygiene. A page asked "are you running?" and answered "yes" has asked the claimant; the console can render a row that says `running` while the process it names is gone, and the row will go on saying `running` for as long as nobody asks anything outside it. **A claim the page cannot falsify about itself is not a claim; it is a picture of a claim.** So the two rules that follow from this are not optional. **A console claim about the world must carry an out-of-page observation**, and **a claim that can only ever be evidenced by the page has to be reworded in the UI rather than tested** — because there is nothing to test. `iahp-desktop/icebox/tests/test-console-claim-settlement.sh` is the gate: every console driver declares, at the site where it makes the claim, what settles that claim, and the check names every suite whose world-claim rests on the page's own word and nothing else.
 
 ### The claim carries the witness with it
 
@@ -66,9 +66,9 @@ Three shapes carry it, and all three say the same thing in their own language.
 
 | Shape | Where it lives | How it declares |
 |---|---|---|
-| an assertion suite | `iahp-desktop/console/tests/*.mjs` | `settle(kind, id, name, settledBy, passed, …)` — the kind is the FIRST argument, and `settledBy` names the witness |
-| a reading suite | `iahp-desktop/console/drivers/console-*-drive.mjs` | `READING_KINDS` — for every reading it takes, where that reading came from |
-| **a wrapper** | `iahp-desktop/tests/test-console-*.sh` | `ok\|bad <kind> <observation> <claim> [detail]` — the kind is the first argument and the OBSERVATION is the second |
+| an assertion suite | `iahp-desktop/icebox/console/tests/*.mjs` | `settle(kind, id, name, settledBy, passed, …)` — the kind is the FIRST argument, and `settledBy` names the witness |
+| a reading suite | `iahp-desktop/icebox/console/drivers/console-*-drive.mjs` | `READING_KINDS` — for every reading it takes, where that reading came from |
+| **a wrapper** | `iahp-desktop/icebox/tests/test-console-*.sh` | `ok\|bad <kind> <observation> <claim> [detail]` — the kind is the first argument and the OBSERVATION is the second |
 
 The wrapper is where the readings become claims, so it is where the discipline has to bite hardest, and it is the shape a reader of a test log meets first: the line a suite prints names the kind and the witness beside it (`ok world/tmux  the prompt reached the session that was already running`). **The observation is either a direct one — `tmux`, `git`, `file`, `server`, `machine`, `rig` — or the NAME OF A READING the wrapper took from its driver**, and the gate resolves a reading name against that driver's own `READING_KINDS`. That resolution is what gives the gate teeth: **a claim about the world that rests on a reading the page produced is unsettled, and the gate reaches that verdict on its own** rather than being told. Without it the count would be worth nothing, because a wrapper could relabel a page-only claim as `world` and the gate would have nothing to say.
 
@@ -241,7 +241,7 @@ The status line is the last sentence the server returned, including refusals. It
 **AND IT HAS A LIFETIME, WHICH IS NOT "UNTIL SOMETHING HAPPENS" (T-SWEEP-14).** Three
 separate things decide how long a sentence lives, and before this change none of them was
 written down, which is why the line could be gone in a second on one path and permanent on
-another. All three are load-bearing and all three are in `iahp-desktop/console/src/state.ts`:
+another. All three are load-bearing and all three are in `iahp-desktop/icebox/console/src/state.ts`:
 
 - **A read the page sent on its own never clears it.** `api.asBackground(fn)` marks
   everything sent inside it — the liveness poll, the Schedule poll — and `call` asks that
@@ -262,7 +262,7 @@ another. All three are load-bearing and all three are in `iahp-desktop/console/s
 - **Thirty seconds, when nothing replaces it.** `ConsoleState.STATUS_TTL_MS`, and the field
   is a property with a setter so that all twenty-odd writes arm the expiry rather than the
   twenty-odd places having to remember. Thirty is not a round number chosen for symmetry: it
-  is under the twelve seconds `iahp-desktop/console/drivers/console-ui-suite.mjs` already spent waiting out a
+  is under the twelve seconds `iahp-desktop/icebox/console/drivers/console-ui-suite.mjs` already spent waiting out a
   liveness tick to assert a refusal was still readable, plus the time an operator spends
   looking away from the line to act on it. It is not infinite because the line is not a log:
   thirty seconds after the operator stopped asking anything, the sentence is not the answer
@@ -356,7 +356,7 @@ children of roots, after each textarea:
 
 **EACH ENTRY CARRIES ITS OWN REMOVE, AND ITS OWN CONSEQUENCE.** Every line of the draft gets a row: the path, what it currently contributes, and a `remove` whose accessible name says *which* entry ("remove `/tmp/projects` from scan roots") — the visible word is only "remove", and a screen-reader user has no other way to tell five rows apart. Rows are built from the **draft**, not the saved config, because a remove edits text and has to be undoable in the text; a line typed and not yet saved says "not saved yet" instead of a count.
 
-**THE CONTRIBUTION IS THE SERVER'S ANSWER, AND THE PAGE CANNOT COMPUTE ONE.** Every registered project carries `origin` — `declared` when a `managed` path named it, `footprint`/`discovered` when a scan root found it (the `rescan` function in `iahp-desktop/server/server_registry.py`). A `managed` entry attributes exactly: when nothing else found the repo the server stores the declared string **verbatim** as that project's path, so `path === entry` is an equality the server chose. It reads **zero** for a managed path that is also under a scan root, and zero is the right answer — the scan keeps registering it, so removing the declaration drops nothing. Zero is also what a declaration with nothing registered from it reads, and the row does not say which of the two it is: "registers nothing on its own" is what both mean to the operator holding the button, and naming a reason the page cannot establish would be a guess in the sentence that exists so the operator does not have to make one.
+**THE CONTRIBUTION IS THE SERVER'S ANSWER, AND THE PAGE CANNOT COMPUTE ONE.** Every registered project carries `origin` — `declared` when a `managed` path named it, `footprint`/`discovered` when a scan root found it (the `rescan` function in `iahp-desktop/icebox/server/server_registry.py`). A `managed` entry attributes exactly: when nothing else found the repo the server stores the declared string **verbatim** as that project's path, so `path === entry` is an equality the server chose. It reads **zero** for a managed path that is also under a scan root, and zero is the right answer — the scan keeps registering it, so removing the declaration drops nothing. Zero is also what a declaration with nothing registered from it reads, and the row does not say which of the two it is: "registers nothing on its own" is what both mean to the operator holding the button, and naming a reason the page cannot establish would be a guess in the sentence that exists so the operator does not have to make one.
 
 A **scan root** does not attribute per root, and the row says so instead of dividing a count it does not own: the server says "a scan found this", not "THIS scan found it". With one scan root the whole scanned set is that root's and the row reads "registers 4 projects by scanning"; with two or more it reads "part of the 4 projects a scan registered — with 2 scan roots the server does not say which found which". Path arithmetic would be worse than useless here: a scan root is the string the operator typed (`/tmp/projects`) while a project path is the server's realpath (`/private/tmp/projects/alpha`), so `startsWith` answers zero for the directory just typed — the same defect § Home already fixed by reading `Session.projects` instead of comparing cwds.
 
@@ -461,7 +461,7 @@ row, and concludes iahp is broken. `project_asks.py` closes this from the agent'
 than by changing the server — it reads the project's own registry row for its `origin` and, when
 the row is not `declared`, says the daemon will stay invisible and names the one line in Setup
 that fixes it. (`honest/an-undeclared-project-is-told-the-truth` in
-`iahp-desktop/tests/test-console-marker-asks.sh` is that sentence, read off the tool's own output.)
+`iahp-desktop/icebox/tests/test-console-marker-asks.sh` is that sentence, read off the tool's own output.)
 
 **A LINKED WORKTREE HAS NO MARKER OF ITS OWN, AND READS ITS PRIMARY CHECKOUT'S.** The marker is
 written at the registered path, and `git rev-parse --git-common-dir` makes every worktree of
@@ -470,7 +470,7 @@ the one that would find nothing. `project_asks.py` falls back to the primary che
 and reports where it read it from. It reads; it writes nothing outside the tree the marker
 already belongs to, and the project's `git status` is untouched.
 
-**WHAT IS SETTLED, AND BY WHAT.** `iahp-desktop/tests/test-console-marker-asks.sh` (rung `server-http`):
+**WHAT IS SETTLED, AND BY WHAT.** `iahp-desktop/icebox/tests/test-console-marker-asks.sh` (rung `server-http`):
 `GET /daemons` names the recipe the skill wrote, a separate process reading the marker-named
 ledger finds the block, `git status` in the project reports nothing touching `.iahp/`, and four
 mutations each turn one named assertion red. **No configured harness rung can run a language
@@ -532,12 +532,12 @@ wrap, because at 380px the card is 348px wide and a 41-character id is 346px, so
 painted outside its own card. § Tokens is unconditional that an id is never **elided**, and wrapping
 is not eliding.
 
-`iahp-desktop/console/tests/board-row-columns.mjs` holds all of it: it mounts the product's own `ConsoleShell`
+`iahp-desktop/icebox/console/tests/board-row-columns.mjs` holds all of it: it mounts the product's own `ConsoleShell`
 against a stub server, opens the board by clicking the nav item, and measures four cards at twelve
 widths chosen to cross the band. It reports the MINIMUM title column over the fleet at every width
 rather than sampling cards by position, because the first version sampled the first two and
 reported green while a third collapsed to zero. Three red-proofs run inside
-`iahp-desktop/tests/test-console-board-row-columns.sh` on every commit: `--mutate=implicit-track` restores the
+`iahp-desktop/icebox/tests/test-console-board-row-columns.sh` on every commit: `--mutate=implicit-track` restores the
 six-track defect, `--mutate=container-blind` restores choosing the shape by the window, and
 `--mutate=split-too-early` puts the split's threshold back to 800. A guard that only runs when
 somebody remembers is not guarding the layout.
@@ -714,7 +714,7 @@ The file is only the recipe: how to invoke it, the working directory, what to wa
 
 An agent working in a registered project can ask iahp to act on one of that project's daemons, **knowing nothing but its own working directory**: not the server's port, not the daemon's `<path>::<id>` key, not the route, and holding no credential.
 
-**THE MECHANISM IS A FILE THE SERVER NOTICES.** An agent writes a request into `<project>/.iahp/requests/`, and the server settles it on the loop it already runs (`iahp-desktop/server/iahp_server.py § _watch_daemons`, once a second, against the rows it has just computed). **The endpoint was the other defensible shape and the file is the one that needs no address and no secret** — an agent calling `POST /daemons/<key>/stop` would have to read the marker to learn the port and read `GET /daemons` to learn the key, which is the two-step knowledge this part exists to remove; and it would have needed a credential, because a loopback POST that mutates a supervisor is indistinguishable from any other one. The file costs a directory an agent already knows about and a loop that already exists.
+**THE MECHANISM IS A FILE THE SERVER NOTICES.** An agent writes a request into `<project>/.iahp/requests/`, and the server settles it on the loop it already runs (`iahp-desktop/icebox/server/iahp_server.py § _watch_daemons`, once a second, against the rows it has just computed). **The endpoint was the other defensible shape and the file is the one that needs no address and no secret** — an agent calling `POST /daemons/<key>/stop` would have to read the marker to learn the port and read `GET /daemons` to learn the key, which is the two-step knowledge this part exists to remove; and it would have needed a credential, because a loopback POST that mutates a supervisor is indistinguishable from any other one. The file costs a directory an agent already knows about and a loop that already exists.
 
 **THE REQUEST'S HOME IS INSIDE THE MARKER'S DIRECTORY, FOR THREE REASONS AND ALL THREE ARE COSTS THE OTHER HOMES CHARGE.** The exclusion is already written for the directory, so a request cannot dirty `git status`; an agent already knows the directory, because `skills/AGENTS.md § What to do now` names the marker; and requests share the marker's lifetime, so a project that leaves the registry takes them with it. The project's git common dir — where the ledger lives — was the other candidate and was rejected: it is not the agent's working directory, so an agent would have to derive a path it was never told, and a request nobody can find in its own project is a request nobody writes.
 
@@ -734,7 +734,7 @@ An agent working in a registered project can ask iahp to act on one of that proj
 
 **THE OPERATOR SEES ALL OF IT.** The Servers screen carries a **requests block below the rows** — below rather than above because the capture showed what above costs: with nine requests on the board every daemon row, which is the reason the screen exists, was pushed off the bottom of the viewport, so an operator who opened Servers to look at a daemon saw a wall of somebody else's asks instead. It still renders when there are **no rows**, which is the case it most has to cover: a request can name a daemon that is not there — an unknown id, a file that does not parse — and those refusals are invisible by construction. Each line carries the project's name, the verb, the daemon, **who asked and why**, and **the server's own outcome sentence** rather than a summary of it. A daemon's own detail carries the same block filtered to that daemon, so reading one daemon never means scanning everybody's requests. The block is shown when there is nothing to show, as a sentence saying so.
 
-**WHAT IS SETTLED, AND BY WHAT.** `iahp-desktop/tests/test-console-daemon-request.sh` (rung `console-l0`): the request file written by the agent's own command, read cold; the receipt the server wrote into it, read cold; the process table, the socket table, the daemon's own body, `GET /daemons`, and the server's state file read cold by a second process; and `git status` in the fixture project. Eighteen assertions, four passes, 49s. Three mutations — the verb allowlist widened, the receipt no longer stopping a re-fire, and the daemon attributed from the file's own `project` field — each turn one named assertion red, and the forbidden-verb red-proof is taken at the one moment nothing else would refuse it: the recipe deleted and the process stopped, so forget would have succeeded and given the port back.
+**WHAT IS SETTLED, AND BY WHAT.** `iahp-desktop/icebox/tests/test-console-daemon-request.sh` (rung `console-l0`): the request file written by the agent's own command, read cold; the receipt the server wrote into it, read cold; the process table, the socket table, the daemon's own body, `GET /daemons`, and the server's state file read cold by a second process; and `git status` in the fixture project. Eighteen assertions, four passes, 49s. Three mutations — the verb allowlist widened, the receipt no longer stopping a re-fire, and the daemon attributed from the file's own `project` field — each turn one named assertion red, and the forbidden-verb red-proof is taken at the one moment nothing else would refuse it: the recipe deleted and the process stopped, so forget would have succeeded and given the port back.
 
 *(One sentence that stood here was removed with E25.2: "Until the supervisor route exists, the nav entry is present and the domain body says the server does not run registered daemons yet." The supervisor has existed since E15.16, and the sentence sat three paragraphs below a description of the four verbs it said did not exist. It is not replaced with anything — the domain is live, and the Capability section above is where a domain that is not says so.)*
 
@@ -773,7 +773,7 @@ that re-read the list are a navigation and a press, and the operator was doing n
 that says `never` beside a schedule that has demonstrably fired is this page asserting
 something false. `ConsoleShell.pollSchedule` therefore runs on the **same ten-second tick as
 the health poll**, not on a timer of its own — a second interval would be a second thing to
-start, stop and reason about, and the two would drift; `iahp-desktop/server/server_schedule.py` asks its
+start, stop and reason about, and the two would drift; `iahp-desktop/icebox/server/server_schedule.py` asks its
 own question every twenty seconds (`DEFAULT_PASS_INTERVAL_S`), so the read is comfortably more
 often than the thing it watches. It reads only while the Schedule domain is on screen, it
 reads through the same `asBackground` window, and a poll whose answer is unchanged does not
