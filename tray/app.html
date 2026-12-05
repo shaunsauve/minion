@@ -18,27 +18,46 @@
 <script>
   const root = document.getElementById("agents");
 
+  const rowEls = new Map();
+
+  // Fill a node with text, showing `command` spans in <code> without the backticks.
+  function fillHint(hint, text) {
+    hint.textContent = "";
+    text.split(/`([^`]*)`/).forEach((part, i) => {
+      if (i % 2) {
+        const code = document.createElement("code");
+        code.textContent = part;
+        hint.append(code);
+      } else if (part) hint.append(part);
+    });
+  }
+
+  // Create each row once; later calls only update the status word and sign-in line,
+  // so the MiniMax <input> and what is typed in it survive a refresh.
   function render(rows) {
-    root.textContent = "";
     for (const row of rows) {
-      const el = document.createElement("div");
-      el.className = "agent";
-      const head = document.createElement("div");
-      head.className = "head";
-      const name = document.createElement("span");
-      name.textContent = row.name;
-      const status = document.createElement("span");
-      status.textContent = row.status;
-      head.append(name, status);
-      el.append(head);
-      if (row.signIn) {
+      let r = rowEls.get(row.id);
+      if (!r) {
+        const el = document.createElement("div");
+        el.className = "agent";
+        const head = document.createElement("div");
+        head.className = "head";
+        const name = document.createElement("span");
+        const status = document.createElement("span");
+        head.append(name, status);
+        el.append(head);
         const hint = document.createElement("div");
         hint.className = "hint";
-        hint.textContent = row.signIn;
         el.append(hint);
+        if (row.id === "minimax") el.append(keyForm());
+        root.append(el);
+        r = { name, status, hint };
+        rowEls.set(row.id, r);
       }
-      if (row.id === "minimax") el.append(keyForm());
-      root.append(el);
+      r.name.textContent = row.name;
+      r.status.textContent = row.status;
+      r.hint.hidden = !row.signIn;
+      fillHint(r.hint, row.signIn || "");
     }
   }
 
