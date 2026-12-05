@@ -1,6 +1,15 @@
 import { parseChatgpt, parseClaude, parseGemini, parseGrok, parseMinimax } from "./parse.mjs";
 import { PROVIDERS, chatgptExpired, credential, localStatus, readPlans, refreshChatgpt } from "./sources.mjs";
 
+// retry-after is seconds or an HTTP date; answer in milliseconds, or undefined.
+function retryAfterMs(value) {
+  if (value == null || value === "") return undefined;
+  const text = String(value).trim();
+  if (/^\d+(\.\d+)?$/.test(text)) return Math.round(Number(text) * 1000);
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
+
 async function getJson(url, headers, init = {}) {
   const res = await fetch(url, { ...init, headers });
   const text = await res.text();
@@ -9,7 +18,10 @@ async function getJson(url, headers, init = {}) {
   if (!res.ok) {
     const raw = body?.error?.message || body?.message || body?.detail || "";
     const msg = String(raw).startsWith("<") ? "" : String(raw).replace(/\s+/g, " ").slice(0, 160);
-    return { error: `HTTP ${res.status}${msg ? ": " + msg : ""}` };
+    const out = { error: `HTTP ${res.status}${msg ? ": " + msg : ""}` };
+    const retryAfter = retryAfterMs(res.headers?.get?.("retry-after"));
+    if (retryAfter !== undefined) out.retryAfter = retryAfter;
+    return out;
   }
   return { body };
 }
@@ -31,6 +43,7 @@ async function minimax(cred) {
   if (got.error) {
     const other = await getJson("https://www.minimax.io/v1/api/openplatform/coding_plan/remains", headers);
     if (!other.error) got = other;
+    else if (other.retryAfter !== undefined) got = { ...got, retryAfter: Math.max(got.retryAfter ?? 0, other.retryAfter) };
   }
   if (got.error) return got;
   return parseMinimax(got.body);
@@ -74,7 +87,7 @@ async function gemini(cred) {
   return parseGemini(got.body);
 }
 
-const FETCHERS = { claude, grok, minimax, chatgpt, gemini };
+export const FETCHERS = { claude, grok, minimax, chatgpt, gemini };
 
 export async function snapshot(opts = {}) {
   const plans = (opts.readPlans ?? readPlans)();
