@@ -1,19 +1,89 @@
 // iahp tray: a menu-bar icon. One click shows the usage left for each registered agent.
+// The fetchers are the archived app's, imported — nothing here copies or restyles them.
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { snapshot } from "../tray.archive/usage/fetch-usage.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, Tray, nativeImage } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
+// The archived snapshot() marks an agent it has no plan and no local login for
+// with this line. Until E33.4 registers agents from the app, "registered" means
+// every row that is not that one.
+const NOT_REGISTERED = "Not registered.";
+
+export function registeredRows(rows) {
+  return rows.filter((row) => row.line !== NOT_REGISTERED);
+}
+
+// Only these four fields cross into the popover. Credentials never leave the fetchers.
+function glanceRows(rows) {
+  return registeredRows(rows).map(({ id, name, ok, line }) => ({ id, name, ok, line }));
+}
+
+let tray = null;
+let glance = null;
+
+function anchor(win) {
+  const bounds = tray.getBounds();
+  const area = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y }).workArea;
+  const [width, height] = win.getSize();
+  const centred = bounds.x + bounds.width / 2 - width / 2;
+  const x = Math.round(Math.min(Math.max(centred, area.x), area.x + area.width - width));
+  const y = Math.round(bounds.y + bounds.height + 4);
+  win.setPosition(x, y);
+}
+
+function ensureGlance() {
+  if (glance) return glance;
+  glance = new BrowserWindow({
+    width: 300,
+    height: 60,
+    show: false,
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    fullscreenable: false,
+    webPreferences: {
+      preload: path.join(here, "glance-preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  glance.loadFile(path.join(here, "glance.html"));
+  glance.on("blur", () => glance.hide());
+  return glance;
+}
+
+// This is what a click on the icon calls.
+export function showGlance() {
+  const win = ensureGlance();
+  anchor(win);
+  win.show();
+  win.focus();
+  win.webContents.send("glance-open");
+}
+
+ipcMain.handle("glance", async () => glanceRows(await snapshot()));
+ipcMain.on("glance-height", (_event, height) => {
+  if (!glance) return;
+  const [width] = glance.getSize();
+  glance.setSize(width, Math.max(40, Math.ceil(Number(height) || 40)));
+  anchor(glance);
+});
+
+// A tray app outlives its popover, so closing the popover must not quit.
 app.on("window-all-closed", () => {});
 
 app.whenReady().then(() => {
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
-  const tray = new Tray(image);
+  tray = new Tray(image);
   tray.setToolTip?.("IAHP");
+  tray.on("click", () => showGlance());
   app.dock?.hide?.();
 });
