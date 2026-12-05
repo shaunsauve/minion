@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import { snapshot } from "./fetch-usage.mjs";
 import { PROVIDERS } from "./sources.mjs";
 
@@ -54,17 +51,4 @@ test("an unregistered plan is not fetched and a credential never appears in a ro
   assert.equal(Object.hasOwn(claude, "token"), false);
   const others = registered.filter((row) => row.id !== "claude");
   assert.ok(others.every((row) => row.line === "Not registered."));
-});
-
-test("the usage entry is gone and usage/main.mjs does not start a process", () => {
-  const here = fileURLToPath(new URL(".", import.meta.url));
-  const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.scripts?.usage, undefined);
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./main.mjs", import.meta.url))], {
-    encoding: "utf8",
-    cwd: here,
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /usage lives in the desktop shell/);
-  assert.equal(result.stdout, "");
 });

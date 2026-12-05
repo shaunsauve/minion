@@ -1,16 +1,17 @@
 // iahp tray: a menu-bar icon. One click shows the usage left for each registered agent.
-// The fetchers are the archived app's, imported — nothing here copies or restyles them.
+// The fetchers in ./usage/ came from the previous desktop app, promoted out of the
+// icebox — nothing here copies or restyles them.
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { snapshot } from "../tray.archive/usage/fetch-usage.mjs";
+import { snapshot } from "./usage/fetch-usage.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// The archived snapshot() marks an agent it has no plan and no local login for
+// snapshot() marks an agent it has no plan and no local login for
 // with this line. Until E33.4 registers agents from the app, "registered" means
 // every row that is not that one.
 const NOT_REGISTERED = "Not registered.";
