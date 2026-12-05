@@ -4,7 +4,8 @@
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { snapshot } from "./usage/fetch-usage.mjs";
+import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
+import { REFRESH_MS, createRefresher } from "./refresh.mjs";
 import { paneStatus, saveKey } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
@@ -25,6 +26,15 @@ export function registeredRows(rows) {
 function glanceRows(rows) {
   return registeredRows(rows).map(({ id, name, ok, line }) => ({ id, name, ok, line }));
 }
+
+// Rounds, held answers and retry-after live in refresh.mjs; this file only wires it.
+const refresher = createRefresher({
+  snapshot,
+  fetchers: FETCHERS,
+  onRows: (rows) => {
+    if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
+  },
+});
 
 let tray = null;
 let glance = null;
@@ -99,13 +109,18 @@ ipcMain.handle("app-save-minimax-key", async (_event, value) => {
   let error = "";
   try {
     await saveKey("minimax", value);
+    refresher.forget("minimax"); // a new key is a new credential: the next click asks with it
   } catch {
     error = "Could not save the key."; // fixed sentence: an error's text could carry the secret
   }
   return { rows: await paneStatus(), error };
 });
 
-ipcMain.handle("glance", async () => glanceRows(await snapshot()));
+// The rows held now (null until the first round finishes); the click also queues a round behind them.
+ipcMain.handle("glance", () => {
+  const rows = refresher.click();
+  return rows && glanceRows(rows);
+});
 ipcMain.on("glance-height", (_event, height) => {
   if (!glance) return;
   const [width] = glance.getSize();
@@ -117,6 +132,8 @@ ipcMain.on("glance-height", (_event, height) => {
 app.on("window-all-closed", () => {});
 
 app.whenReady().then(() => {
+  refresher.refresh(true);
+  setInterval(() => refresher.refresh(true), REFRESH_MS);
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);

@@ -50,10 +50,10 @@
     }
 
     function open() {
-      plain("Checking usage…");
-      window.glance.rows().then(draw);
+      window.glance.rows().then((rows) => (rows ? draw(rows) : plain("Checking usage…")));
     }
 
+    window.glance.onRows(draw);
     window.glance.onOpen(open);
     open();
   </script>
