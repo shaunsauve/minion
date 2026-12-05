@@ -58,12 +58,25 @@ export function forget(id) {
     .then(() => writePlan(id, null));
 }
 
+// Vendors store expiry as ms, seconds or ISO text. 0 means unknown, which is never "expired".
+function expiryMs(value) {
+  if (typeof value === "string" && value.trim() && !Number.isNaN(Number(value))) value = Number(value);
+  if (typeof value === "number") return value > 0 ? (value < 1e11 ? value * 1000 : value) : 0;
+  const parsed = typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function isPast(value) {
+  const ms = expiryMs(value);
+  return ms > 0 && ms < Date.now();
+}
+
 async function claudeLocal() {
   const raw = await keychainGet("Claude Code-credentials", "user");
   if (!raw) return null;
   try {
-    const token = JSON.parse(raw)?.claudeAiOauth?.accessToken;
-    return token ? { token } : null;
+    const oauth = JSON.parse(raw)?.claudeAiOauth;
+    return oauth?.accessToken ? { token: oauth.accessToken, expired: isPast(oauth.expiresAt) } : null;
   } catch {
     return null;
   }
@@ -74,7 +87,7 @@ function grokLocal() {
     const bag = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".grok", "auth.json"), "utf8"));
     const rec = Object.values(bag).find((v) => v && typeof v === "object" && v.key);
     if (!rec?.key) return null;
-    return { token: rec.key, expiresAt: rec.expires_at || "" };
+    return { token: rec.key, expiresAt: rec.expires_at || "", expired: isPast(rec.expires_at) };
   } catch {
     return null;
   }
@@ -103,7 +116,7 @@ function chatgptLocal() {
     const accountId = bag?.tokens?.account_id;
     const refreshToken = bag?.tokens?.refresh_token;
     if (!token) return null;
-    return { token, accountId: accountId || "", refreshToken: refreshToken || "" };
+    return { token, accountId: accountId || "", refreshToken: refreshToken || "", expired: isPast(jwtExpMs(token)) };
   } catch {
     return null;
   }
@@ -209,6 +222,7 @@ export async function credential(id, source) {
   }
   const cred = await LOCAL[id]();
   if (!cred) return { error: "No login on this Mac. Paste a key, or sign in with that CLI." };
-  if (cred.expired) return { error: "Login on this Mac is expired. Sign in with that CLI, then refresh." };
+  // ChatGPT is exempt: its fetcher refreshes an expired token itself (fetch-usage.mjs), so it must be reached.
+  if (cred.expired && id !== "chatgpt") return { error: "Login on this Mac is expired. Sign in with that CLI, then refresh." };
   return cred;
 }
