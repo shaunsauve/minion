@@ -72,12 +72,19 @@
     label.append(input);
     const save = document.createElement("button");
     save.textContent = "Save";
-    form.append(label, save);
+    const failure = document.createElement("div");
+    failure.setAttribute("role", "alert");
+    failure.hidden = true;
+    form.append(label, save, failure);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const value = input.value;
       input.value = "";
-      if (value.trim()) render(await window.app.saveMinimaxKey(value));
+      if (!value.trim()) return;
+      const { rows, error } = await window.app.saveMinimaxKey(value);
+      render(rows);
+      failure.textContent = error;
+      failure.hidden = !error;
     });
     return form;
   }

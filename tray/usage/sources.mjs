@@ -1,5 +1,5 @@
 // Where a plan's credential comes from. Secrets stay in this process.
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,11 +45,22 @@ function keychainGet(service, account) {
     .catch(() => "");
 }
 
+// The secret goes to `security -i` on stdin, never into argv where `ps` would show it.
+function keychainAdd(id, secret) {
+  if (/["\r\n]/.test(secret)) return Promise.reject(new Error("unsupported character in key"));
+  return new Promise((resolve, reject) => {
+    const child = spawn("security", ["-i"], { stdio: ["pipe", "ignore", "ignore"] });
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("keychain refused"))));
+    child.stdin.on("error", () => {});
+    child.stdin.end(`add-generic-password -U -s ${SERVICE} -a ${id} -w "${secret}"\n`);
+  });
+}
+
 export function saveKey(id, secret) {
   const trimmed = String(secret || "").trim();
   if (!trimmed) throw new Error("empty key");
-  return exec("security", ["add-generic-password", "-U", "-s", SERVICE, "-a", id, "-w", trimmed])
-    .then(() => writePlan(id, "keychain"));
+  return keychainAdd(id, trimmed).then(() => writePlan(id, "keychain"));
 }
 
 export function forget(id) {

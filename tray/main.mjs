@@ -96,8 +96,13 @@ export function showApp() {
 ipcMain.handle("app-status", () => paneStatus());
 // The key goes straight to the keychain; the answer is status rows only, even on failure.
 ipcMain.handle("app-save-minimax-key", async (_event, value) => {
-  await saveKey("minimax", value).catch(() => {});
-  return paneStatus();
+  let error = "";
+  try {
+    await saveKey("minimax", value);
+  } catch {
+    error = "Could not save the key."; // fixed sentence: an error's text could carry the secret
+  }
+  return { rows: await paneStatus(), error };
 });
 
 ipcMain.handle("glance", async () => glanceRows(await snapshot()));
