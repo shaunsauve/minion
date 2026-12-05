@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>minion-watch</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 13px -apple-system, system-ui, sans-serif; margin: 20px; }
+  h1 { font-size: 15px; margin: 0 0 12px; }
+  .agent { padding: 10px 0; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+  .head { display: flex; justify-content: space-between; font-weight: 600; }
+  .hint { margin-top: 4px; opacity: .75; }
+  code { font-family: ui-monospace, monospace; }
+  form { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+  label { white-space: nowrap; }
+  input { flex: 1; }
+</style>
+<h1>Agents</h1>
+<div id="agents"></div>
+<script>
+  const root = document.getElementById("agents");
+
+  function render(rows) {
+    root.textContent = "";
+    for (const row of rows) {
+      const el = document.createElement("div");
+      el.className = "agent";
+      const head = document.createElement("div");
+      head.className = "head";
+      const name = document.createElement("span");
+      name.textContent = row.name;
+      const status = document.createElement("span");
+      status.textContent = row.status;
+      head.append(name, status);
+      el.append(head);
+      if (row.signIn) {
+        const hint = document.createElement("div");
+        hint.className = "hint";
+        hint.textContent = row.signIn;
+        el.append(hint);
+      }
+      if (row.id === "minimax") el.append(keyForm());
+      root.append(el);
+    }
+  }
+
+  function keyForm() {
+    const form = document.createElement("form");
+    const label = document.createElement("label");
+    label.textContent = "MiniMax plan key";
+    const input = document.createElement("input");
+    input.type = "password";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "MiniMax plan key");
+    label.append(input);
+    const save = document.createElement("button");
+    save.textContent = "Save";
+    form.append(label, save);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const value = input.value;
+      input.value = "";
+      if (value.trim()) render(await window.app.saveMinimaxKey(value));
+    });
+    return form;
+  }
+
+  const refresh = () => window.app.status().then(render);
+  window.app.onFocus(refresh);
+  refresh();
+</script>

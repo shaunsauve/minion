@@ -226,3 +226,25 @@ export async function credential(id, source) {
   if (cred.expired && id !== "chatgpt") return { error: "Login on this Mac is expired. Sign in with that CLI, then refresh." };
   return cred;
 }
+
+const SIGN_IN = {
+  claude: "Start `claude` and sign in.",
+  chatgpt: "Run `codex login`.",
+  grok: "Run `grok login`.",
+  gemini: "Sign in with the Gemini CLI.",
+  minimax: "Paste your MiniMax plan key below.",
+};
+
+const STATUS_WORD = { ready: "signed in", expired: "expired", none: "not signed in" };
+
+// One row per agent for the settings pane. Words only: no token, key or expiry date leaves here.
+export async function paneStatus() {
+  const plans = readPlans();
+  return Promise.all(
+    PROVIDERS.map(async ({ id, name }) => {
+      const status = plans[id] === "keychain" ? "key saved" : STATUS_WORD[await localStatus(id)];
+      const live = status === "signed in" || status === "key saved";
+      return { id, name, status, signIn: live ? "" : SIGN_IN[id] };
+    }),
+  );
+}

@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { snapshot } from "./usage/fetch-usage.mjs";
+import { paneStatus, saveKey } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen } = require("electron");
@@ -27,6 +28,7 @@ function glanceRows(rows) {
 
 let tray = null;
 let glance = null;
+let appWindow = null;
 
 function anchor(win) {
   const bounds = tray.getBounds();
@@ -69,6 +71,35 @@ export function showGlance() {
   win.webContents.send("glance-open");
 }
 
+// This is what a double-click on the icon calls. One window: a second call focuses it.
+export function showApp() {
+  if (glance?.isVisible()) glance.hide();
+  if (appWindow) {
+    appWindow.show();
+    appWindow.focus();
+    return;
+  }
+  appWindow = new BrowserWindow({
+    width: 440,
+    height: 420,
+    webPreferences: {
+      preload: path.join(here, "app-preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  appWindow.loadFile(path.join(here, "app.html"));
+  appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
+  appWindow.on("closed", () => { appWindow = null; });
+}
+
+ipcMain.handle("app-status", () => paneStatus());
+// The key goes straight to the keychain; the answer is status rows only, even on failure.
+ipcMain.handle("app-save-minimax-key", async (_event, value) => {
+  await saveKey("minimax", value).catch(() => {});
+  return paneStatus();
+});
+
 ipcMain.handle("glance", async () => glanceRows(await snapshot()));
 ipcMain.on("glance-height", (_event, height) => {
   if (!glance) return;
@@ -86,5 +117,6 @@ app.whenReady().then(() => {
   tray = new Tray(image);
   tray.setToolTip?.("minion-watch");
   tray.on("click", () => showGlance());
+  tray.on("double-click", () => showApp());
   app.dock?.hide?.();
 });
