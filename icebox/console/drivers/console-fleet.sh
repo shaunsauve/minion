@@ -22,7 +22,7 @@
 # 40 of them cost 40× something. Building the fleet is itself measured (see TIMING below) because
 # "how long does it take to have 40 projects" is an answer an operator wants.
 #
-# usage: iahp-desktop/console/drivers/console-fleet.sh <count> <out-dir-root>
+# usage: minion-watch/console/drivers/console-fleet.sh <count> <out-dir-root>
 # prints: the scan root on stdout, and a timing line per phase on stderr
 # exit:   0 built · 2 refused (the path is not a throwaway) · 3 a repo failed to build
 set -uo pipefail

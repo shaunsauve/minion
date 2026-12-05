@@ -43,7 +43,7 @@ holding the truth and not showing it.
     unasked is a loop nobody is watching, and TWO supervisors restarting one process on one
     file save is that loop with a second timer. So the mode is part of the recipe, it is
     VALIDATED here (a `self` daemon with nothing to watch is a refusal with a sentence, not
-    a daemon that quietly never reloads), and `iahp-desktop/server/iahp_server.py § _watch_daemons` skips
+    a daemon that quietly never reloads), and `minion-watch/server/iahp_server.py § _watch_daemons` skips
     every row that is not `watch` mode before it stats anything.
 
   - **THE PROJECTIONS: WHAT WOULD RUN NEXT, AGAINST WHAT IS RUNNING.** A running process
@@ -66,7 +66,7 @@ holding the truth and not showing it.
     succeed — the agent obeyed, nothing listed, and iahp looked broken
     (T-DAEMON-DISCOVERY-MANAGED-ONLY). `servable_projects()` is the one place the union is
     computed, so the routes and the watcher cannot hold two answers to "which projects exist"
-    — the defect `iahp-desktop/server/iahp_server.py § _watch_daemons` was already written to prevent.
+    — the defect `minion-watch/server/iahp_server.py § _watch_daemons` was already written to prevent.
     WHAT IT COSTS, measured on the operator's own registry before the change: 5 rows, all
     `discovered`, none of them shipping a root `daemon.json`, so the Servers screen grew by
     ZERO rows. What it changes is the promise, not the board: a scan-discovered project can
@@ -250,7 +250,7 @@ def servable_projects(managed: Optional[List[str]],
     plus every project the server's own REGISTRY holds, resolved, deduplicated and sorted.
 
     THE UNION IS COMPUTED HERE AND NOWHERE ELSE, because the two halves of one server holding
-    two answers to "which projects exist" is the defect `iahp-desktop/server/iahp_server.py § _watch_daemons`
+    two answers to "which projects exist" is the defect `minion-watch/server/iahp_server.py § _watch_daemons`
     already documents having shipped. The routes and the watcher both call this.
 
     RESOLVED, not passed through: the registry stores physical paths (`git_common_dir` is
@@ -332,7 +332,7 @@ def project_fact(directory: Optional[str],
     """What a page must be able to say about the project a recipe lives in.
 
     `forgettable` is the fact and it is deliberately BARE — no sentence. The registry's
-    refusal text belongs to the route that raises it (`iahp-desktop/server/server_registry.py § forget`),
+    refusal text belongs to the route that raises it (`minion-watch/server/server_registry.py § forget`),
     and every sentence on the Servers screen is written by the page, so a copy of the
     registry's wording here would be a second place for it to drift.
 
@@ -452,7 +452,7 @@ def _update_state(runtime_dir, mutate):
     change never costs another server's row.
 
     The lock is a sibling file, `<runtime>/daemons.json.lock`, and it is the same lock for
-    every writer of this file — `iahp-desktop/server/atomic_state.py` owns it."""
+    every writer of this file — `minion-watch/server/atomic_state.py` owns it."""
     return atomic_state.update_json(
         state_path(runtime_dir), mutate,
         read=lambda path: _read_state(Path(path).parent),

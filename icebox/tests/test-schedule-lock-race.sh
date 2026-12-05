@@ -14,7 +14,7 @@
 # project — and that placement is asserted here too, because "the lock is somewhere
 # sensible" is a claim that a file in the operator's working tree would quietly deny.
 #
-# The work is in `iahp-desktop/tests/schedule-lock-race.test.py`, which is also runnable on its
+# The work is in `minion-watch/tests/schedule-lock-race.test.py`, which is also runnable on its
 # own. This wrapper is here so the guard is found by the same `test-*.sh` glob every
 # other server guard is found by, and so the exit-code contract is stated in one place:
 #

@@ -16,7 +16,7 @@ const NARROW_MAX = 800
  *  `@container ic-row (min-width: 320px)` is the same floor for the card, and it is 32px
  *  smaller because the page padding sits between the leaf's edge and the card's own;
  *  320 + 32 = this. The 320 is measured, not chosen - `console.css` carries the
- *  arithmetic, and `iahp-desktop/console/tests/board-row-columns.mjs` re-measures the result across
+ *  arithmetic, and `minion-watch/console/tests/board-row-columns.mjs` re-measures the result across
  *  twelve widths on every commit. */
 const LIST_LEAF_MIN = 352
 
@@ -157,7 +157,7 @@ export class ConsoleShell {
 
   /** THE SCHEDULE LIST RIDES THE SAME TICK, and not a timer of its own. A second interval
    *  would be a second thing to start, stop and reason about, and the two would drift;
-   *  `iahp-desktop/server/server_schedule.py`'s pass asks its question every 20 seconds
+   *  `minion-watch/server/server_schedule.py`'s pass asks its question every 20 seconds
    *  (`DEFAULT_PASS_INTERVAL_S`), so a ten-second read is comfortably more often than the
    *  thing it is watching. It is the same clock, the same "the page asked, not the operator"
    *  wrapper, and the same rule that a poll which changed nothing does not wake anyone —

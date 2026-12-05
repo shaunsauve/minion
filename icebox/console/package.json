@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "The operator's page for the iahp server. Compiled by tsc, served by iahp-desktop/server/server_routes/console.py, never bundled.",
+  "description": "The operator's page for the iahp server. Compiled by tsc, served by minion-watch/server/server_routes/console.py, never bundled.",
   "scripts": {
     "preinstall": "bash pin-tswb.sh",
     "build": "tsc -p tsconfig.json",

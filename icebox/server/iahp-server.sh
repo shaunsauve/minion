@@ -49,8 +49,8 @@ set -eu
 # callers, which is `baseline § A Mechanism That Reports Success and Does Nothing` wearing a
 # refusal.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# The launcher lives at <repo>/iahp-desktop/server/, so the repo root is two levels up. It
-# was one before the desktop boundary (docs/specs/iahp-desktop.md § 4H).
+# The launcher lives at <repo>/minion-watch/server/, so the repo root is two levels up. It
+# was one before the desktop boundary (docs/specs/minion-watch.md § 4H).
 REPO_ROOT="${IAHP_SERVER_REPO:-$(cd "$HERE/../.." && pwd)}"
 SERVER_PY="$HERE/iahp_server.py"
 COMMON="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
@@ -131,7 +131,7 @@ mkdir -p "$RUNTIME_DIR"
 # fixture happens to be running.
 #
 # So the lock is keyed on the PORT, and the SHAPE IS THE SERVER'S, not this file's:
-# `iahp-desktop/server/iahp_server.py § acquire_singleton_lock` creates `<runtime_dir>/lock.<port>/pid`.
+# `minion-watch/server/iahp_server.py § acquire_singleton_lock` creates `<runtime_dir>/lock.<port>/pid`.
 # This file reads that same path. Two files naming one path in two shapes is how they
 # drift, so the shape is written once, here, and the server follows it.
 LOCKDIR="$RUNTIME_DIR/lock.$PORT"

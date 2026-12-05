@@ -6,7 +6,7 @@
 # route. What existed was the FILENAME STRING `server_routes/laya.py` inside other
 # suites' grep lists — an absence check about which files may name a model. That is not a
 # test of the route: nothing ever asked the server for /laya. The page calls both
-# (iahp-desktop/console/src/api.ts:496 and :501), so the panel the operator edits was never exercised
+# (minion-watch/console/src/api.ts:496 and :501), so the panel the operator edits was never exercised
 # over the wire.
 #
 # WHAT IS SETTLED, AND BY WHAT. Every claim is settled by a real HTTP response AND by the
@@ -29,7 +29,7 @@
 # produced", so the values must survive the round trip as "0.762" and not as 0.762.
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE, the same reason as
-# iahp-desktop/tests/test-server-routes-decisions.sh: IAHP_SERVER_ROUTES points at a fixture
+# minion-watch/tests/test-server-routes-decisions.sh: IAHP_SERVER_ROUTES points at a fixture
 # directory holding a fresh copy of config.py (for /health, which iahp-server.sh's own
 # start() polls) and this part's laya.py, so a WIP module another session is editing
 # cannot fail this suite for a reason that has nothing to do with laya.

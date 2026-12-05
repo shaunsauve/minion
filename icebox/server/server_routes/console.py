@@ -58,7 +58,7 @@ def _console_dir(req) -> Path:
     override = os.environ.get("IAHP_CONSOLE_DIR")
     if override:
         return Path(override)
-    return _repo(req) / "iahp-desktop" / "console"
+    return _repo(req) / "minion-watch" / "console"
 
 
 def _mount(req, prefix: str) -> Mount:

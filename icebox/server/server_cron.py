@@ -45,10 +45,10 @@ near-misses, because a blunt "day-of-month must be <= 28" rule would pass the th
 expressions above by refusing eleven that work.
 
 See also:
-  iahp-desktop/server/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
+  minion-watch/server/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
                                 honour, and calls `matches()` once per minute to fire.
-  iahp-desktop/server/server_routes/schedule.py — the HTTP surface whose 400 carries the refusal.
-  iahp-desktop/tests/test-server-schedule.sh — the matcher table and the end-to-end fire.
+  minion-watch/server/server_routes/schedule.py — the HTTP surface whose 400 carries the refusal.
+  minion-watch/tests/test-server-schedule.sh — the matcher table and the end-to-end fire.
 """
 
 from __future__ import annotations

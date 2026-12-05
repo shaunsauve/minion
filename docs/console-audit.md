@@ -350,7 +350,7 @@ correctly separates `page load 59` from console traffic.
 
 **I6 — the head reads `4 platform(s)`.** The parenthesised-s plural, in the head, in `text.muted`
 mono. This is *not* a re-report of the fixed `project(s)` finding — it is a different site that the
-same fix did not reach, and the reason it did not is the finding. `iahp-desktop/icebox/console/dist/panels/setup.js:79`
+same fix did not reach, and the reason it did not is the finding. `minion-watch/icebox/console/dist/panels/setup.js:79`
 records the fix and exports a shared `count()` helper for it; `console/dist/panels/usage.js:74`
 still builds `` `${platforms.length} platform(s)` `` by hand. Three further un-routed sites in the
 served bundle: `usage.js:476` (`send(s)`), `setup.js:13` (`root(s)`), `setup.js:17` and `:19`

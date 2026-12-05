@@ -36,7 +36,7 @@ PASS=0; FAIL=0; STARTED=0; RED_STARTED=0; RED_PORT=""; RED_REPO=""
 
 cleanup() {
   if [[ "$RED_STARTED" == 1 ]]; then
-    IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" "$ROOT/mutant/iahp-desktop/server/iahp-server.sh" stop >/dev/null 2>&1 || true
+    IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" "$ROOT/mutant/minion-watch/server/iahp-server.sh" stop >/dev/null 2>&1 || true
   fi
   if [[ "$STARTED" == 1 ]]; then
     IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1 || true
@@ -71,7 +71,7 @@ git -C "$SCANROOT/added-from-the-page" commit -qm init
 
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1802 "$OUT" || exit 2
 echo "test-console-e1802: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"
@@ -291,7 +291,7 @@ echo "== the red-proof: the scanRoots refusal can be broken, and the check sees 
 # HOW THE SERVER IS BROKEN WITHOUT TOUCHING THE WORKING TREE. `iahp_server.py` resolves
 # its siblings from its OWN directory (`sys.path.insert(0, str(Path(__file__).resolve()
 # .parent))`) and the library from `<root>/_shared`, so a copy that mirrors the repo's
-# layout — `iahp-desktop/server/` beside the whole `_shared/` — is a complete server: copy
+# layout — `minion-watch/server/` beside the whole `_shared/` — is a complete server: copy
 # both, mutate ONE line in the copy, and start the server FROM THE COPY. The copy's root
 # carries its own `.agents.json`, because the copied `iahp-server.sh` reads the harness
 # declarations two levels up from its own directory.
@@ -301,11 +301,11 @@ echo "== the red-proof: the scanRoots refusal can be broken, and the check sees 
 # uniquely. Both are refusals, and both fail the suite.
 MUTANT="$ROOT/mutant"
 mkdir -p "$MUTANT" || exit 2
-mkdir -p "$MUTANT/iahp-desktop" || exit 2
-cp -R "$HERE/../server" "$MUTANT/iahp-desktop/server" || exit 2
+mkdir -p "$MUTANT/minion-watch" || exit 2
+cp -R "$HERE/../server" "$MUTANT/minion-watch/server" || exit 2
 cp -R "$REPO/_shared" "$MUTANT/_shared" || exit 2
-rm -rf "$MUTANT/_shared/__pycache__" "$MUTANT/iahp-desktop/server/__pycache__" \
-  "$MUTANT/iahp-desktop/server/server_routes/__pycache__"
+rm -rf "$MUTANT/_shared/__pycache__" "$MUTANT/minion-watch/server/__pycache__" \
+  "$MUTANT/minion-watch/server/server_routes/__pycache__"
 RED_PORT="$(harness_port $(( $$ + 7 )))" || exit 2
 # THE COPY'S OWN `.agents.json`, one level above the copy, with its OWN port. The repo's
 # real `.agents.json` names the operator's own server, and a copy that inherits it would
@@ -321,7 +321,7 @@ json.dump({
     "harness": harness,
 }, open(dst, "w"), indent=1)
 PY
-APPLIED="$("$PY" - "$MUTANT/iahp-desktop/server/server_config.py" <<'PY'
+APPLIED="$("$PY" - "$MUTANT/minion-watch/server/server_config.py" <<'PY'
 import sys
 path = sys.argv[1]
 before = "                if not os.path.isdir(r):\n"
@@ -349,8 +349,8 @@ else
   git -C "$RED_REPO" config user.name t
   echo seed > "$RED_REPO/f"
   git -C "$RED_REPO" add -A; git -C "$RED_REPO" commit -qm init
-  IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
-    "$MUTANT/iahp-desktop/server/iahp-server.sh" start >"$OUT/red-server-start.txt" 2>&1
+  IAHP_SERVER_REPO="$RED_REPO" IAHP_SERVER_PORT="$RED_PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+    "$MUTANT/minion-watch/server/iahp-server.sh" start >"$OUT/red-server-start.txt" 2>&1
   RED_STARTED=1
   RED_READY=0
   for _i in $(seq 1 60); do

@@ -113,7 +113,7 @@ git -C "$FIXROOT" commit -qm "fixture config"
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-shell-sequence "$OUT" || exit 2
 
 echo "test-console-shell-sequence: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"

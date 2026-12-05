@@ -18,9 +18,9 @@ anything. That is what lets the Setup page offer a picker without offering a sec
 into the digest-gated write.
 
 See also:
-  iahp-desktop/server/server_registry.py - discover_candidates(), git_common_dir(), the ONLY finder.
-  iahp-desktop/server/server_routes/config.py - PATCH /config, the only route that registers a path.
-  iahp-desktop/server/server_routes/projects.py - GET /projects, where a registered candidate appears.
+  minion-watch/server/server_registry.py - discover_candidates(), git_common_dir(), the ONLY finder.
+  minion-watch/server/server_routes/config.py - PATCH /config, the only route that registers a path.
+  minion-watch/server/server_routes/projects.py - GET /projects, where a registered candidate appears.
   console/src/panels/setup.ts   - the picker that calls this, and stages what it ticks.
 """
 
@@ -49,7 +49,7 @@ def _declared_commons(managed_paths):
     reported as a RESOLVED realpath (`/private/tmp/x` on macOS), so a `path in managed`
     test answers "not declared" for a project that is declared — and would report a
     duplicate line in the picker's own staging. Git common dir is the one identity both
-    sides already agree on (`iahp-desktop/server/server_registry.py § identity`).
+    sides already agree on (`minion-watch/server/server_registry.py § identity`).
 
     A declaration that resolves to nothing is SKIPPED, not refused: `managed` is a
     declaration and a declared project on an unmounted volume is a legitimate state

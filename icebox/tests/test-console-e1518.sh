@@ -3,7 +3,7 @@
 # named tmux and then injects, and a fire naming an expired login that sends nothing and
 # starts nothing.
 #
-# usage: iahp-desktop/tests/test-console-e1518.sh [out-dir]
+# usage: minion-watch/tests/test-console-e1518.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -117,7 +117,7 @@ tmux new-session -d -s "$ALREADY_TMUX" -c "$PROJECT1_PATH" bash
 sleep 0.3
 
 echo "test-console-e1518: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" "$SH" start >/dev/null 2>&1
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
   || { echo "test-console-e1518: no server on $PORT" >&2; exit 2; }

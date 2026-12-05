@@ -38,7 +38,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-DRIVER="$REPO/iahp-desktop/console/tests/operator-journey.mjs"
+DRIVER="$REPO/minion-watch/console/tests/operator-journey.mjs"
 PY="${PYTHON_UNDER_TEST:-python3}"
 
 OUT="${1:-}"
@@ -166,7 +166,7 @@ start_server() {
   # console in it. Without the override the page would 404 and the journey would drive
   # nothing.
   IAHP_SERVER_REPO="$SERVER_REPO" IAHP_SERVER_PORT="$PORT" \
-    IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" "$HERE/../server/iahp-server.sh" start >/dev/null 2>&1
+    IAHP_CONSOLE_DIR="$REPO/minion-watch/console" "$HERE/../server/iahp-server.sh" start >/dev/null 2>&1
   for _ in $(seq 1 40); do
     curl -sf "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && return 0
     sleep 0.25

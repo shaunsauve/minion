@@ -35,12 +35,12 @@
 // own noise rather than the product's.
 //
 // See also:
-//   iahp-desktop/server/server_daemons.py       - `reload`, `launch()`, `launch_changes()`, `servable_projects()`
-//   iahp-desktop/server/iahp_server.py          - `_watch_daemons`, which skips every row that is not `watch`
+//   minion-watch/server/server_daemons.py       - `reload`, `launch()`, `launch_changes()`, `servable_projects()`
+//   minion-watch/server/iahp_server.py          - `_watch_daemons`, which skips every row that is not `watch`
 //   _shared/server_marker.py        - the `.iahp/marker.json` whose first ask claim 3 tests
 //   _shared/harness-rung.mjs        - the declared capture rung this driver probes and opens
 //
-// usage: node iahp-desktop/console/tests/daemon-launch.mjs <base-url> <out-dir> <project-dir> <server-repo> <scan-only-project> [--mutate=NAME] [--no-page]
+// usage: node minion-watch/console/tests/daemon-launch.mjs <base-url> <out-dir> <project-dir> <server-repo> <scan-only-project> [--mutate=NAME] [--no-page]
 // exit:  0 every assertion that ran held
 //        1 an assertion failed
 //        2 the check could not run (stale bundle, no harness block, no socket-table instrument)
@@ -53,7 +53,7 @@ import { dirname, join } from 'node:path'
 
 const HERE = dirname(import.meta.url.replace(/^file:\/\//, ''))
 const CONSOLE = join(HERE, '..')
-const REPO = join(CONSOLE, '..', '..')   // CONSOLE is iahp-desktop/console; the repo root is two up
+const REPO = join(CONSOLE, '..', '..')   // CONSOLE is minion-watch/console; the repo root is two up
 
 const argvAll = process.argv.slice(2)
 const positional = argvAll.filter((a) => !a.startsWith('--'))
@@ -61,7 +61,7 @@ const [base, out, projectArg, serverRepoArg, scanOnlyArg] = positional
 const MUTATE = (argvAll.find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
 const PAGE = !argvAll.includes('--no-page')
 if (!base || !out || !projectArg || !serverRepoArg || !scanOnlyArg) {
-  console.error('usage: node iahp-desktop/console/tests/daemon-launch.mjs <base-url> <out-dir> <project-dir> <server-repo> <scan-only-project> [--mutate=NAME] [--no-page]')
+  console.error('usage: node minion-watch/console/tests/daemon-launch.mjs <base-url> <out-dir> <project-dir> <server-repo> <scan-only-project> [--mutate=NAME] [--no-page]')
   process.exit(64)
 }
 // PHYSICAL PATHS, resolved before anything compares two of them: `TMPDIR` on a Mac sits under

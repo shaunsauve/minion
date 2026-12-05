@@ -58,7 +58,7 @@ trap cleanup EXIT
 DISCOVERED_FILE="$LISTDIR/discovered"
 FAMILY_FILE="$LISTDIR/family"
 if ! git ls-files -- '*test*.sh' | grep -vE '^synced/' | grep -vE '^_shared/test-budget\.sh$' \
-    | grep -vE '^iahp-desktop/tests/(harness-rung|fixture-root|tmux-guard|lib|worktree-reap)\.sh$' \
+    | grep -vE '^minion-watch/tests/(harness-rung|fixture-root|tmux-guard|lib|worktree-reap)\.sh$' \
     | sort > "$DISCOVERED_FILE"; then
   echo "test-console-harness-discovery: git ls-files failed — refusing to report" >&2
   exit 2

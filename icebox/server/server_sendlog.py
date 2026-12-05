@@ -50,9 +50,9 @@ See also:
   docs/EPICS.md § E15.5                     the spec, and the ban it has to earn past.
   skills/baseline/references/isolation.md          the refusal, and the three conditions.
   docs/e15-server-design.md § 9             the channel design; § 3/§ 4 for the state rules.
-  iahp-desktop/server/server_sessions.py                E15.4's inventory; session resolution reads tmux
+  minion-watch/server/server_sessions.py                E15.4's inventory; session resolution reads tmux
                                             the same way, and never caches liveness.
-  iahp-desktop/tests/test-server-sendlog.sh            this module's suite.
+  minion-watch/tests/test-server-sendlog.sh            this module's suite.
 """
 
 from __future__ import annotations
@@ -189,7 +189,7 @@ def resolve_session(session: str) -> Session:
     """Read `session`'s durable identity from tmux, right now.
 
     Reads it fresh on every call and caches nothing, for the reason
-    `iahp-desktop/server/server_sessions.py` documents at length: `amux-rs workers list` reported
+    `minion-watch/server/server_sessions.py` documents at length: `amux-rs workers list` reported
     `running: true` for a pane that died at launch, so any answer about a live thing must
     come from the thing. A stored session-id-to-name map would be exactly that cached answer,
     and would additionally inherit the name's mutability -- which is what makes it a worse

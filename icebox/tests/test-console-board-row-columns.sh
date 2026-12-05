@@ -2,7 +2,7 @@
 # test-console-board-row-columns - the board row's title still has a column to be read in,
 # at every width, in whatever box the page actually gave it.
 #
-# THE GUARD IS `iahp-desktop/console/tests/board-row-columns.mjs`. Sixty assertions across TWELVE widths
+# THE GUARD IS `minion-watch/console/tests/board-row-columns.mjs`. Sixty assertions across TWELVE widths
 # (380 through 1440, clustered either side of the 800px chrome breakpoint and either side of
 # the width at which the remainder stops holding a row) and FOUR cards, each one a child's
 # measured column against the text inside it, laid out by a browser from the shipped
@@ -27,14 +27,14 @@
 # printed for is whichever one measured worst.
 #
 # WHY THIS FILE EXISTS. The driver was run by typing its path. `run-suites.sh` discovers
-# `git ls-files -- '*test*.sh'`, so a `.mjs` under `iahp-desktop/console/tests/` is invisible to it, and
+# `git ls-files -- '*test*.sh'`, so a `.mjs` under `minion-watch/console/tests/` is invisible to it, and
 # `_shared/console-gates.sh` discovered `_shared/console-*.sh` — and that runner was
 # itself discovered by nothing, so neither runner could see it. (It is gone as of
-# 2026-10-20: the harnesses it drove are `iahp-desktop/tests/test-console-*.sh` now, and
+# 2026-10-20: the harnesses it drove are `minion-watch/tests/test-console-*.sh` now, and
 # `run-suites.sh` discovers them.) **A guard
 # that runs on demand is a guard that runs when somebody remembers, and the defect it exists to
 # catch is a LAYOUT regression that ships as a one-line CSS change nobody opens a browser for.**
-# So the fix is the convention `iahp-desktop/tests/test-console-ui.sh` already records in its own header:
+# So the fix is the convention `minion-watch/tests/test-console-ui.sh` already records in its own header:
 # "once this file is TRACKED it runs with the rest, and no change to the runner was needed. An
 # untracked copy is invisible to that glob, which is the same reason `find` was replaced with
 # `git ls-files`: what the runner reads is what it will run."
@@ -43,10 +43,10 @@
 # cost minutes each because each one starts a real server and drives a real browser, and the
 # suite's headline target is a wall clock under sixty seconds — that is why they used to live in
 # `_shared/console-gates.sh`, a runner nothing discovered, and why they are
-# `iahp-desktop/tests/test-console-*.sh` in the suite now. This one starts
+# `minion-watch/tests/test-console-*.sh` in the suite now. This one starts
 # an ephemeral `node:http` server on port 0, launches ONE chromium, resizes ONE page through
 # twelve widths and measures four cards at each: all four passes together run in a few seconds.
-# And the ceiling was never "no browser" — `iahp-desktop/tests/test-console-ui.sh` already carries a fixture
+# And the ceiling was never "no browser" — `minion-watch/tests/test-console-ui.sh` already carries a fixture
 # fleet, a real server and thirteen browser drivers into the fast path. The line is minutes, not
 # engines, and this is on the right side of it. The console capture harnesses each take a capture
 # directory; this driver captures nothing, because its verdict is measured widths and not a frame.
@@ -64,13 +64,13 @@
 # `--mutate=implicit-track` reported green on the unmutated page until that was fixed.
 #
 # THE RUNG BEING ABSENT IS A RED SUITE HERE. The console capture runner used to call exit 3 "not a
-# failure, a missing instrument"; run-suites does not, and `iahp-desktop/tests/test-console-ui.sh` states why: "It is still a red suite here, because a gate
+# failure, a missing instrument"; run-suites does not, and `minion-watch/tests/test-console-ui.sh` states why: "It is still a red suite here, because a gate
 # that did not run is the one thing run-suites.sh exists to prevent." run-suites' own header agrees
 # — "EMPTY IS A REFUSAL, NOT A PASS. A runner that reports green having executed nothing is the
 # defect it exists to prevent." The line below says WHICH instrument was absent, so the reader fixes
 # the machine rather than chasing a phantom product defect.
 #
-# usage: iahp-desktop/tests/test-console-board-row-columns.sh
+# usage: minion-watch/tests/test-console-board-row-columns.sh
 # exit:  0 every assertion held and the mutation went red
 #        1 an assertion failed, or the mutation did not
 #        2 the guard could not run (no driver, stale bundle, rung absent)
@@ -78,7 +78,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-DRIVER="$REPO/iahp-desktop/console/tests/board-row-columns.mjs"
+DRIVER="$REPO/minion-watch/console/tests/board-row-columns.mjs"
 # FROM THE CHECKOUT ROOT. `run-suites.sh` already cds here for exactly this class of reason, and the
 # driver's paths are resolved from the module file — but a suite that can be invoked from anywhere
 # must not depend on where the caller happened to be.
@@ -92,7 +92,7 @@ bad() { FAILED=$((FAILED+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
 
 # THE BUNDLE IS THE PAGE UNDER TEST, and driving last build's code is how ten harnesses in this repo
 # reported green on a change that was never loaded. One shared guard rather than a line per harness:
-# that is the reason `iahp-desktop/console/drivers/console-dist-current.sh` exists at all. The driver refuses a stale
+# that is the reason `minion-watch/console/drivers/console-dist-current.sh` exists at all. The driver refuses a stale
 # bundle too — this is belt and braces, and it is the one place the `file:` dependencies are checked.
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-board-row-columns || exit 2
 

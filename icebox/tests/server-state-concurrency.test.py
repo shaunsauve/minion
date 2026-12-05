@@ -31,7 +31,7 @@ server on 4247 is not touched, stopped, or even noticed.
 
 EXIT CODES: 0 pass · 1 fail · 2 the guard could not run.
 
-Run: python3 iahp-desktop/tests/server-state-concurrency.test.py
+Run: python3 minion-watch/tests/server-state-concurrency.test.py
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# The server modules are in iahp-desktop/server/, and the library modules they reach (kb_*,
+# The server modules are in minion-watch/server/, and the library modules they reach (kb_*,
 # server_marker) in _shared/ — the two directories this suite's own directory held before
 # the desktop move. Library first, so the server directory ends up at sys.path[0].
 SERVER = HERE.parent / "server"

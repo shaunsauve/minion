@@ -160,7 +160,7 @@ function title(text: string, id: string): string {
  *
  *  WHY IT SITS INSIDE THE TITLE CELL AND NOT BESIDE IT. The card is a hand-placed grid: seven
  *  tracks for seven children, each naming its own column, because a template that ends while the
- *  markup continues is the whole defect `iahp-desktop/console/tests/board-row-columns.mjs` exists to catch —
+ *  markup continues is the whole defect `minion-watch/console/tests/board-row-columns.mjs` exists to catch —
  *  an eighth child lands in an implicit track of min-content width, which is how the title was
  *  laid out 3px wide and wrapped one word per line. Adding a track instead would cost EVERY card
  *  a `max-content` column and a gap to give a column only a duplicate row needs. So the notice is

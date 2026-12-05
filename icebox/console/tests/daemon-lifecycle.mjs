@@ -2,7 +2,7 @@
 // drives its whole lifecycle — register, recipe re-read, entry-point URL, restart, stop,
 // follow the URL — with EVERY claim about the world settled by something outside the page.
 //
-// WHAT SETS THIS APART FROM `iahp-desktop/console/drivers/console-servers-drive.mjs` (which drove these same six
+// WHAT SETS THIS APART FROM `minion-watch/console/drivers/console-servers-drive.mjs` (which drove these same six
 // steps on 2026-10-17 and passed with three real defects live underneath it): that driver asked
 // the PAGE what was true. This one asks the PROCESS TABLE, the SOCKET TABLE and the DAEMON'S OWN
 // HTTP BODY, and reads the page for supporting signal only. Every assertion below carries a
@@ -15,11 +15,11 @@
 // about itself.
 //
 // See also:
-//   iahp-desktop/server/server_daemons.py   - the record this suite holds to account: intent, port, pid.
-//   iahp-desktop/server/server_routes/daemons.py - the four verbs the page's buttons call.
+//   minion-watch/server/server_daemons.py   - the record this suite holds to account: intent, port, pid.
+//   minion-watch/server/server_routes/daemons.py - the four verbs the page's buttons call.
 //   _shared/harness-rung.mjs    - the declared capture rung this driver probes and opens.
 //
-// usage: node iahp-desktop/console/tests/daemon-lifecycle.mjs <base-url> <out-dir> <project-dir> <daemon-id> [--mutate=NAME]
+// usage: node minion-watch/console/tests/daemon-lifecycle.mjs <base-url> <out-dir> <project-dir> <daemon-id> [--mutate=NAME]
 // exit:  0 every assertion held
 //        1 an assertion failed
 //        2 the check could not run (stale bundle, no harness block, no socket-table instrument)
@@ -34,7 +34,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CONSOLE = dirname(HERE)
-const REPO = dirname(dirname(CONSOLE))   // CONSOLE is iahp-desktop/console; the repo root is two up
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is minion-watch/console; the repo root is two up
 
 const argvAll = process.argv.slice(2)
 const positional = argvAll.filter((a) => !a.startsWith('--'))
@@ -43,7 +43,7 @@ const [base, out, projectArg, daemonId, serverRepoArg] = positional
 // by the wrapper before it started anything; nothing in this driver breaks the product.
 const MUTATE = (argvAll.find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
 if (!base || !out || !projectArg || !daemonId) {
-  console.error('usage: node iahp-desktop/console/tests/daemon-lifecycle.mjs <base-url> <out-dir> <project-dir> <daemon-id> [server-repo] [--mutate=NAME]')
+  console.error('usage: node minion-watch/console/tests/daemon-lifecycle.mjs <base-url> <out-dir> <project-dir> <daemon-id> [server-repo] [--mutate=NAME]')
   process.exit(64)
 }
 // THE OPERATOR'S PHYSICAL PATH, resolved before anything compares two of them. `TMPDIR` on a
@@ -54,7 +54,7 @@ const projectDir = realpathSync(projectArg)
 const recipePath = join(projectDir, 'daemon.json')
 const SERVICE = 'e231-fixture-daemon'
 // THE CONFIG FILE A HAND-WRITTEN ENTRY LANDS IN IS `.agents.local.json`, IN THE SERVER'S OWN
-// REPO — not in the project, and not the committed `.agents.json`. `iahp-desktop/server/server_config.py`
+// REPO — not in the project, and not the committed `.agents.json`. `minion-watch/server/server_config.py`
 // states both facts in its own header: "`.agents.json` is never written", and the local file is
 // where the hand-written half of `server` lives. A check that polled the committed file would
 // burn its whole timeout on a save that had already succeeded, which is the shape of a gate that
@@ -147,7 +147,7 @@ if (!chromium) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // HOW LONG A WAIT FOR THE WORLD MAY TAKE, and why it is 6s and not 30.
-// `iahp-desktop/server/server_daemons.py § stop` bounds its own work: 40 × 0.05s waiting for the process to
+// `minion-watch/server/server_daemons.py § stop` bounds its own work: 40 × 0.05s waiting for the process to
 // answer `kill -0`, then `child.wait(timeout=2)`. So the SLOWEST a healthy stop can be is about
 // four seconds, and a restart is that plus a start. Every observed healthy pass in this file
 // settles in well under one second.
@@ -369,7 +369,7 @@ try {
 
   // =========================================================================
   // CLAIM 1 OF THE FOUR PORTED FROM `_shared/console-e1516.sh`: A NEVER-STARTED DAEMON SHOWS
-  // NO PORT. `iahp-desktop/server/server_daemons.py § start` says it in a comment — "a port is allocated at
+  // NO PORT. `minion-watch/server/server_daemons.py § start` says it in a comment — "a port is allocated at
   // FIRST START rather than at registration, because a recipe nobody has run has no claim on
   // one" — and this is the assertion that makes the comment a claim about the product.
   //
@@ -635,7 +635,7 @@ try {
     + (stillBound.pids.length ? `, and the socket table still holds ${stillBound.pids.join(', ')} on ${named}` : ''))
   // WHY THE PAGE STILL SHOWS A NUMBER WITH NO LINK UNDER IT, said here because it is the reading
   // a later one will get wrong. The stop keeps the assignment and drops the process, so the cell
-  // is EMPTY OF A LINK rather than empty of a port, and `iahp-desktop/console/src/panels/access.ts` gates the
+  // is EMPTY OF A LINK rather than empty of a port, and `minion-watch/console/src/panels/access.ts` gates the
   // link on `state === 'running'` alone. A flow written as "after a stop the port cell is empty"
   // would be wrong about what it saw on the run that landed.
   note(`the port cell after the stop reads ${JSON.stringify(cellAfterStop)} — the assignment is kept, so the cell is empty of a LINK, not of a port`)
@@ -643,7 +643,7 @@ try {
   // =========================================================================
   // CLAIM 4 OF THE FOUR: A RECIPE THAT DOES NOT PARSE SAYS WHY IT DOES NOT REGISTER.
   //
-  // THE OBSERVATION IS THE SERVER'S OWN ANSWER. `iahp-desktop/server/server_daemons.py § _read_recipe_file`
+  // THE OBSERVATION IS THE SERVER'S OWN ANSWER. `minion-watch/server/server_daemons.py § _read_recipe_file`
   // REFUSES rather than skips — "a registration that silently does not register is
   // indistinguishable from one nobody wrote" — and puts the reason in the row as `invalid`.
   // That sentence is the thing being asserted. The page's rendering of it is SUPPORTING SIGNAL
@@ -653,7 +653,7 @@ try {
   //
   // IT IS THE SERVER REPO'S OWN SKILL, discovered with no operator action, so the four steps
   // above are untouched by its presence — see `build_fixture` in
-  // `iahp-desktop/tests/test-console-daemon-lifecycle.sh` for why the managed route was refused.
+  // `minion-watch/tests/test-console-daemon-lifecycle.sh` for why the managed route was refused.
   // =========================================================================
   const allRows = (await serverSays('/daemons'))?.daemons ?? []
   const bad = allRows.find((d) => d.state === 'invalid')

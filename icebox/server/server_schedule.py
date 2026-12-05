@@ -26,7 +26,7 @@ the same base, both change a row, both write, and the second write restores the 
 one's forgotten change. That was unreachable while the server's singleton lock was one per
 REPOSITORY; it is per-PORT now (commit 0a2b141, so a fixture can run its own server
 without killing the operator's), so two servers in one repository are a SUPPORTED state
-and this file has to be correct under concurrency. `iahp-desktop/server/atomic_state.py` owns the
+and this file has to be correct under concurrency. `minion-watch/server/atomic_state.py` owns the
 discipline — one implementation of it, so no module can re-implement it and disagree.
 
 THE SERVER DOES NOT INTERPRET THE PROMPT. `fire()` passes the stored text to
@@ -175,7 +175,7 @@ def _lock_path(runtime_dir, project: str) -> Path:
 class _NoWrite(Exception):
     """Raised by a `mutate` that decided there is nothing to write.
 
-    `iahp-desktop/server/atomic_state.py` promises that a `mutate` which RAISES leaves the file
+    `minion-watch/server/atomic_state.py` promises that a `mutate` which RAISES leaves the file
     untouched, and that promise is what this uses: a `delete` of a schedule that is not
     there, and a `_set_result` for a schedule that has since been deleted, must not
     write the file back — writing it back would CREATE `schedule.json` in a project
@@ -197,7 +197,7 @@ def _update(runtime_dir, project: str, mutate):
     that lands after somebody else's `save` records its result on the row that is
     actually there instead of restoring a pre-edit snapshot of the whole file.
 
-    `iahp-desktop/server/atomic_state.py` owns the discipline — the lock, and the read inside it.
+    `minion-watch/server/atomic_state.py` owns the discipline — the lock, and the read inside it.
     The `read`/`write` callbacks are this module's, because the file's shape, its
     default-on-corrupt behaviour and its bytes on disk are this module's business.
     """
@@ -441,7 +441,7 @@ def tick(runtime_dir, managed_roots: Sequence[str], projects: Sequence[str],
 
     `now` is the moment the due-ness question is asked. It is a parameter, not a global, so
     the question can be asked at a chosen minute and still fire for real;
-    `iahp-desktop/tests/test-server-schedule.sh` drives it that way rather than sleeping through one.
+    `minion-watch/tests/test-server-schedule.sh` drives it that way rather than sleeping through one.
     """
     fired: List[Dict] = []
     for project in projects:

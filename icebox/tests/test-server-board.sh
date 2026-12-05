@@ -351,7 +351,7 @@ def _claim_store_untouched():
     # store" sweep: the module's own SOURCE never references the claim
     # store directly (kb_board.py's claims() is the only reader, and it is
     # read-only there too).
-    src = open(os.path.join(os.environ["TEST_REPO_ROOT"], "iahp-desktop", "server", "server_board.py")).read()
+    src = open(os.path.join(os.environ["TEST_REPO_ROOT"], "minion-watch", "server", "server_board.py")).read()
     if re.search(r"^[^\n#]*iahp-claims", src, re.M):
         bad("server_board.py's own source names no claim-store path",
             "no match", "a reference to iahp-claims found")

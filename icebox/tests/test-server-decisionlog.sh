@@ -274,7 +274,7 @@ assert "a never-written log reads as empty history, not a missing-file error" "0
 echo
 echo "=== ABSENCE CHECK: no file the server loads consults laya (docs/EPICS.md § E15.10 PROVEN BY) ==="
 # Population + control both come from _shared/lib.sh's server_population()/absence_control()
-# (T-ABSENCE-POPULATION's extraction) — same functions iahp-desktop/tests/test-server-routes-decisions.sh
+# (T-ABSENCE-POPULATION's extraction) — same functions minion-watch/tests/test-server-routes-decisions.sh
 # calls, so the two suites cannot drift back into stating different populations.
 if ! POPULATION=$(server_population "$HERE/../server"); then
   FAILED=$((FAILED+1)); printf '  FAIL  %s\n' "server_population() refused -- see stderr; the absence check below is skipped"

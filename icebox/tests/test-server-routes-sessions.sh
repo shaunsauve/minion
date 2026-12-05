@@ -15,7 +15,7 @@
 # escaped the guard.
 #
 # FILTERS AND SWEEPS BY FAMILY PATTERN, NOT BY THIS RUN'S OWN PID (mirrors
-# iahp-desktop/tests/test-server-send.sh's TESTPAT fix, 10548d5). A sweep/filter keyed on
+# minion-watch/tests/test-server-send.sh's TESTPAT fix, 10548d5). A sweep/filter keyed on
 # "${PREFIX}" (this run's own $$) can only ever recognise and reap the names THIS run
 # just made. A fixture left behind by an earlier run that died abnormally (SIGKILL, a
 # closed terminal, a harness timeout — none of which run an EXIT trap) carries a

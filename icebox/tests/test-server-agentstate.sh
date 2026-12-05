@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-server-agentstate — proves iahp-desktop/server/server_agentstate.py reads each of E19.3a's
+# test-server-agentstate — proves minion-watch/server/server_agentstate.py reads each of E19.3a's
 # fields off a REAL-SHAPED transcript, and proves the two guards that would otherwise be
 # unfalsifiable: the token dedup and the staleness refusal.
 #

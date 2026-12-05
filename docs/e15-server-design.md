@@ -87,15 +87,15 @@ dependency is admitted.
 **Decision: flat files in `_shared/`, no new directory.**
 
 ```
-iahp-desktop/icebox/server/iahp_server.py          the HTTP layer: bind, pidfile, request object, dispatch
-iahp-desktop/icebox/server/server_config.py        resolve + reload + write the config overlay; core error codes
-iahp-desktop/icebox/server/server_registry.py      discovery, footprints, watermark, the registry.json cache
-iahp-desktop/icebox/server/server_routes/          ONE MODULE PER EPIC PART — see § 8
+minion-watch/icebox/server/iahp_server.py          the HTTP layer: bind, pidfile, request object, dispatch
+minion-watch/icebox/server/server_config.py        resolve + reload + write the config overlay; core error codes
+minion-watch/icebox/server/server_registry.py      discovery, footprints, watermark, the registry.json cache
+minion-watch/icebox/server/server_routes/          ONE MODULE PER EPIC PART — see § 8
     config.py                     E15.1: /config, /config/reload, /health
     projects.py                   E15.1: /projects, /rescan, /forget
-iahp-desktop/icebox/server/iahp-server.sh          start / stop / status wrapper (the only user entry point)
-iahp-desktop/icebox/tests/test-server.sh          the core suite (loader, config, registry)
-iahp-desktop/icebox/tests/test-server-routes.sh   the route-contract suite
+minion-watch/icebox/server/iahp-server.sh          start / stop / status wrapper (the only user entry point)
+minion-watch/icebox/tests/test-server.sh          the core suite (loader, config, registry)
+minion-watch/icebox/tests/test-server-routes.sh   the route-contract suite
 ```
 
 `server_routes/` is the one subdirectory, and § 8 is why: it is the partition that lets
@@ -134,7 +134,7 @@ Two details the layout is actually buying:
   are imported, so they are underscored; its wrapper is executed, so it is hyphenated.
 - **The suite wires itself up — but only if it is a shell file.**
   `_shared/run-suites.sh` discovers suites with `git ls-files -- '*test*.sh'`, so a
-  tracked `iahp-desktop/icebox/tests/test-server.sh` joins the canonical run with no registration step,
+  tracked `minion-watch/icebox/tests/test-server.sh` joins the canonical run with no registration step,
   and is thereby protected from the `find`-descends-into-`.claude/worktrees/` defect
   that script's header records (18 suites counted as 36 on 2026-10-03). **That glob
   misses every Python test file in the repo** — `_shared/browser-resolve.test.py`,
@@ -456,7 +456,7 @@ has always carried `registry_taken_at` and that field cannot exist without it.
  "config_mtime_ns": 1759500000123456789, "registry_taken_at": 1759499000,
  "parts": ["E15.1", "E15.10", "E15.2", "E15.4", "E15.6", "E15.7"]}
 ```
-**`pid` is a contract, not a convenience.** `iahp-desktop/icebox/server/iahp-server.sh` reads it to verify
+**`pid` is a contract, not a convenience.** `minion-watch/icebox/server/iahp-server.sh` reads it to verify
 **identity** — `status()` compares it against the pidfile, and `start()` compares it against the
 pid it spawned — because polling `/health` to decide startup succeeded, without checking *whose*
 server answered, lets a foreign process on the port produce a false success; and because the real
@@ -555,7 +555,7 @@ path that is already built. Cheap; cut it if the surface must stay at five.
 
 **Decision: `setsid`-equivalent detachment —
 `subprocess.Popen(..., start_new_session=True, stdout=DEVNULL, stderr=<logfile>)` —
-driven by `iahp-desktop/icebox/server/iahp-server.sh start`. launchd is the documented upgrade path, not
+driven by `minion-watch/icebox/server/iahp-server.sh start`. launchd is the documented upgrade path, not
 the E15.1 answer.**
 
 Chosen over a launchd `LaunchAgent`, and over a bare `&` background job.
@@ -594,7 +594,7 @@ designed:
    was removed with the CLI on 2026-10-15 — did `mkdir -p ~/.local/bin` and symlinked its
    target → `~/.local/bin/<name>`, **refusing to touch a non-symlink already there** and
    only noting it if `~/.local/bin` is not on `PATH`. A `link_server()` of the same shape
-   points `~/.local/bin/iahp-server` at `iahp-desktop/icebox/server/iahp-server.sh`. Teardown uses `unlink`,
+   points `~/.local/bin/iahp-server` at `minion-watch/icebox/server/iahp-server.sh`. Teardown uses `unlink`,
    never `rm`, which is what `verify_skills_link()` and `verify_grok_rules_link()` already
    do and what this repo's `CLAUDE.md` requires.
 2. **Nothing else.** No plist, no autostart, and **`setup.sh` must not start the
@@ -637,7 +637,7 @@ rather than trusting the lock's existence.
 curl /health                                   → 200, note pid P
 curl -X PATCH /config  -d '{"set":{...}}'      → 200
 kill -9 P                                      ← SIGKILL: no shutdown hook can run
-iahp-desktop/icebox/server/iahp-server.sh start                   → new pid P'
+minion-watch/icebox/server/iahp-server.sh start                   → new pid P'
 curl /health                                   → 200, pid P' != P
 curl /config                                   → the PATCHed value is present
 ```
@@ -821,9 +821,9 @@ mode for a cache and the wrong one for config — a third reason the two are not
 
 ## 8. Route registration: how a part adds an endpoint without a shared file
 
-**Decision: one module per part in `iahp-desktop/icebox/server/server_routes/`, discovered by globbing that
-directory at startup. A part lands exactly two files — `iahp-desktop/icebox/server/server_routes/<part>.py`
-and `iahp-desktop/icebox/tests/test-server-<part>.sh` — and edits nothing that already exists. Discovery is
+**Decision: one module per part in `minion-watch/icebox/server/server_routes/`, discovered by globbing that
+directory at startup. A part lands exactly two files — `minion-watch/icebox/server/server_routes/<part>.py`
+and `minion-watch/icebox/tests/test-server-<part>.sh` — and edits nothing that already exists. Discovery is
 validating and fails loud: any contract violation, and the server refuses to start.**
 
 **Why this is a hard requirement and not a preference.** E15.4, E15.6 and E15.7 are
@@ -841,7 +841,7 @@ Three module-level names. Nothing else is read, and nothing is imported from the
 declare them — a module is plain data plus functions.
 
 ```python
-# iahp-desktop/icebox/server/server_routes/projects.py
+# minion-watch/icebox/server/server_routes/projects.py
 PART   = "E15.1"                      # provenance, for GET /health and the 14-day gate
 ROUTES = [
     ("GET",  r"^/projects$",                      list_projects),
@@ -866,7 +866,7 @@ ERRORS = frozenset({"no_such_project", "not_a_repo"})   # codes THIS module may 
 
 ### How discovery works
 
-At startup, once: `sorted(glob('iahp-desktop/icebox/server/server_routes/*.py'))`, each loaded by
+At startup, once: `sorted(glob('minion-watch/icebox/server/server_routes/*.py'))`, each loaded by
 `importlib.util.spec_from_file_location` (already in the repo's stdlib vocabulary), then
 validated, then composed into one dispatch table. Sorted so the table is deterministic and
 a failure is reproducible.
@@ -902,7 +902,7 @@ debugging their own code for an hour. So every one of these is a startup **refus
    having loaded no routes is the same lie as a test runner reporting green having executed
    nothing.
 8. **Every verb in `KNOWN_METHODS` has a `Handler.do_<METHOD>`** — asserted in
-   `iahp-desktop/icebox/tests/test-server-routes.sh`. Rule 3 alone does not catch this: `KNOWN_METHODS` can admit a
+   `minion-watch/icebox/tests/test-server-routes.sh`. Rule 3 alone does not catch this: `KNOWN_METHODS` can admit a
    verb like `PUT` with no `Handler.do_PUT`, so a `PUT` route satisfies rule 3, loads clean, and
    501s on every request — this list's own failure mode, delivered by the validator rather than
    around it. The general form, worth more than the rule: **a validator that accepts from a set
@@ -924,8 +924,8 @@ debugging their own code for an hour. So every one of these is a startup **refus
   Encodes the path in a Python identifier, so `/projects/{key}/forget` is unexpressible, and
   it is still one file.
 - **A flat `_shared/server_<part>.py` glob**, with no directory. This is the live
-  alternative — as of writing, `iahp-desktop/icebox/server/server_sessions.py`, `iahp-desktop/icebox/server/server_reap.py` and
-  `iahp-desktop/icebox/server/server_apocrypha.py` already exist on disk in that shape — and it is rejected for
+  alternative — as of writing, `minion-watch/icebox/server/server_sessions.py`, `minion-watch/icebox/server/server_reap.py` and
+  `minion-watch/icebox/server/server_apocrypha.py` already exist on disk in that shape — and it is rejected for
   a reason that is not tidiness. A flat glob cannot distinguish a route module from
   `server_config.py` or `server_registry.py`, which legitimately export no `ROUTES`. So the
   loader needs an **opt-in** marker and must **silently skip** anything without it — and a
@@ -951,8 +951,8 @@ designed, and it is worth saying out loud because it will happen to someone.
 
 ### What it buys the three concurrent parts, concretely
 
-E15.4, E15.6 and E15.7 each add `iahp-desktop/icebox/server/server_routes/{sessions,reap,apocrypha}.py` plus
-`iahp-desktop/icebox/tests/test-server-{sessions,reap,apocrypha}.sh`. **Six new files, zero shared edits, no
+E15.4, E15.6 and E15.7 each add `minion-watch/icebox/server/server_routes/{sessions,reap,apocrypha}.py` plus
+`minion-watch/icebox/tests/test-server-{sessions,reap,apocrypha}.sh`. **Six new files, zero shared edits, no
 possible merge conflict between the three** — and `run-suites.sh`'s `git ls-files --
 '*test*.sh'` picks each suite up with no registration step, so the test side is partitioned
 by the same mechanism as the code side.
@@ -1052,7 +1052,7 @@ Five, each sized for one agent, each with the observable that proves it. **T3 gr
 nowhere to add an endpoint except a shared file, which is the collision § 8 exists to
 prevent. It is small and it blocks three parts, so it lands early and alone.
 
-**T1 — the config overlay loader/writer (`iahp-desktop/icebox/server/server_config.py`).** Resolve
+**T1 — the config overlay loader/writer (`minion-watch/icebox/server/server_config.py`).** Resolve
 `.agents.json` + `.agents.local.json` into one config with per-key provenance; reload on
 mtime change; `flock`-held, digest-guarded, re-read-before-write, atomically-replaced
 write that preserves foreign keys. Generalise `_shared/browser-resolve.py:157-166`'s merge
@@ -1066,7 +1066,7 @@ that ends with both keys present. No server needed — and this is the task with
 beyond the server, since `yolo`, `rwc` and `park` currently perform this invariant by
 hand.
 
-**T2 — discovery, footprints and the watermark (`iahp-desktop/icebox/server/server_registry.py`).**
+**T2 — discovery, footprints and the watermark (`minion-watch/icebox/server/server_registry.py`).**
 Two-level scan, footprint detection, `newest()` in ns, union-merge, the forget
 predicate. *Proven by:* a fixture of temp repos — one with a claim store, one with only
 a park marker, one with none, one made unreachable — where a `git init` appears after
@@ -1074,8 +1074,8 @@ one rescan, the unreachable one stays listed, forget survives two rescans, and c
 a claim dir brings it back. Asserted on function returns, no HTTP. This is the part the
 epic's met-when is actually about.
 
-**T3 — the validating route loader (`iahp-desktop/icebox/server/server_routes/` + the loader in
-`iahp-desktop/icebox/server/iahp_server.py`).** § 8's contract, discovery, and all seven refusals. **Unblocks
+**T3 — the validating route loader (`minion-watch/icebox/server/server_routes/` + the loader in
+`minion-watch/icebox/server/iahp_server.py`).** § 8's contract, discovery, and all seven refusals. **Unblocks
 the three concurrent parts, so it lands before them and is worth doing standalone even
 though it is the smallest task here.** *Proven by:* a fixture directory of deliberately
 broken modules — one raising on import, one missing `ROUTES`, one with an unanchored
@@ -1085,14 +1085,14 @@ file and the reason for every one**, and the server never binds its port. A load
 merely logs and continues fails this test, which is the whole point.
 
 **T4 — the HTTP layer, pidfile and E15.1's own two route modules
-(`iahp-desktop/icebox/server/iahp_server.py`, `iahp-desktop/icebox/server/iahp-server.sh`, `server_routes/{config,projects}.py`).**
+(`minion-watch/icebox/server/iahp_server.py`, `minion-watch/icebox/server/iahp-server.sh`, `server_routes/{config,projects}.py`).**
 Request object, loopback bind, `mkdir` single-instance lock, detached start/stop/status,
 idempotent `start`, and the nine endpoints as two modules under § 8's contract. *Proven by:*
 the § 6 `kill -9` transcript — `curl /health` before and after, pid changed, `PATCH`ed value
 still in `.agents.local.json` read with `cat`; plus `/health` returning 200 while a rescan is
 mid-flight, and a second `POST /rescan` getting 409 `scan_in_progress`.
 
-**T5 — `iahp-desktop/icebox/tests/test-server.sh` and `iahp-desktop/icebox/tests/test-server-routes.sh`.** The suites, plus the
+**T5 — `minion-watch/icebox/tests/test-server.sh` and `minion-watch/icebox/tests/test-server-routes.sh`.** The suites, plus the
 request-counter-by-`PART` if you want the 14-day gate to be applicable (§ Could-not-verify 2).
 *Proven by:* `_shared/run-suites.sh` picking both up with no registration edit, and each
 failing rather than reporting green when the server is not running — `run-suites.sh`'s own
@@ -1107,8 +1107,8 @@ parallel at all.
 
 ## 9. E15.5 — the attributed channel
 
-**Scope of this section: the LEDGER is built (`iahp-desktop/icebox/server/server_sendlog.py`,
-`iahp-desktop/icebox/tests/test-server-sendlog.sh`, 25 assertions green) and the CHANNEL is designed. No send
+**Scope of this section: the LEDGER is built (`minion-watch/icebox/server/server_sendlog.py`,
+`minion-watch/icebox/tests/test-server-sendlog.sh`, 25 assertions green) and the CHANNEL is designed. No send
 exists, deliberately.** § E15.5 orders that split — "Build the record first and the send
 second. A send that works before the ledger does is the forbidden thing with a nicer
 interface, and it will be kept" — and the ledger module carries an AST assertion that it
@@ -1344,7 +1344,7 @@ no attributed route" through "...no way to be accountable for either."):
 > stream; and it appends a row to `<git-common-dir>/iahp-sendlog.jsonl` naming the **true**
 > sender — pid, uid and start time read from the kernel over a UNIX socket, never a field the
 > caller filled in — and `fsync`s that row **before** delivery is attempted. Mechanism:
-> `iahp-desktop/icebox/server/server_sendlog.py`, `docs/e15-server-design.md` § 9.
+> `minion-watch/icebox/server/server_sendlog.py`, `docs/e15-server-design.md` § 9.
 >
 > **`tmux send-keys` run by hand stays refused, and that is not a contradiction.** The server
 > uses the same syscall underneath; what was ever forbidden is the *unattributed route*, not
@@ -1639,7 +1639,7 @@ verifying it would mean driving one of the user's real sessions.
 
 ### 9.9 The send, as built
 
-`iahp-desktop/icebox/server/server_send.py` + `iahp-desktop/icebox/tests/test-server-send.sh`. **34 assertions, 0 fail**; the
+`minion-watch/icebox/server/server_send.py` + `minion-watch/icebox/tests/test-server-send.sh`. **34 assertions, 0 fail**; the
 ledger's own suite still 25/0 and `server_sendlog.py` unmodified.
 
 **The three conditions, each a code path rather than a claim.** Durable identity via

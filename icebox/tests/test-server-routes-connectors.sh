@@ -7,7 +7,7 @@
 # {connectors: []})` — so the page's own fetch never reached the server's route. A stub
 # answers the browser; the route was never exercised. `GET /connectors/<id>` and
 # `POST /connectors/<id>/replace` were not referenced by any test file at all, even though
-# the page calls both (iahp-desktop/console/src/api.ts:548 and :552).
+# the page calls both (minion-watch/console/src/api.ts:548 and :552).
 #
 # WHAT IS SETTLED, AND BY WHAT. Every claim below is settled by a real HTTP response AND
 # by the server's OWN state on disk (the runtime dir it wrote), never by calling
@@ -26,7 +26,7 @@
 # "the secret did not come back" check while having thrown the login away.
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE, the same reason as
-# iahp-desktop/tests/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
+# minion-watch/tests/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
 # fixture directory holding a fresh copy of config.py (for /health, which iahp-server.sh's
 # own start() polls) and this part's connectors.py, so a WIP module another session is
 # editing cannot fail this suite for a reason that has nothing to do with connectors.
@@ -182,7 +182,7 @@ assert_not_contains "GET /connectors: the list does not carry the secret either"
 
 # =============================================================================
 # GET /connectors/<id> — the detail route. Not referenced by ANY test file before this
-# one, and the page calls it (iahp-desktop/console/src/api.ts:548).
+# one, and the page calls it (minion-watch/console/src/api.ts:548).
 # =============================================================================
 detail1="$(api "$BASE/connectors/$ID1")"
 assert "GET /connectors/<id>: round-trips the id" "$ID1" "$(echo "$detail1" | jget '["id"]')"

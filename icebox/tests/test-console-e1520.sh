@@ -3,7 +3,7 @@
 # form, each resolved by its own id, and the secret never on the page, in an HTTP response,
 # or in the project tree.
 #
-# usage: iahp-desktop/tests/test-console-e1520.sh [out-dir]
+# usage: minion-watch/tests/test-console-e1520.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
@@ -58,7 +58,7 @@ git -C "$FIXROOT" commit -qm init
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1520 "$OUT" || exit 2
 
 echo "test-console-e1520: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" "$SH" start >/dev/null 2>&1
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
   || { echo "test-console-e1520: no server on $PORT" >&2; exit 2; }

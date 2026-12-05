@@ -976,7 +976,7 @@ export function renderServersDetail(state: ConsoleState, root: HTMLElement): voi
  *  merge — so `POST /daemons/<key>/forget` and `POST /projects/<key>/forget` are now two
  *  verbs with two different lifetimes, and the operator meets both. Worse, the second one is
  *  refused outright, for ever, while the registry row's `origin` is `declared`
- *  (`iahp-desktop/server/server_registry.py § forget`).
+ *  (`minion-watch/server/server_registry.py § forget`).
  *
  *  THE JUDGEMENT, WHICH IS THE POINT OF THE BLOCK: **a project whose row cannot be forgotten
  *  still has a daemon whose port can be freed, and the two must not bleed into each other.**
@@ -1310,7 +1310,7 @@ export function renderScheduleBody(state: ConsoleState, body: HTMLElement): void
   // THE PLACEHOLDER NAMED THE FIELD AND NOTHING ELSE. `time` is a placeholder instant: the
   // field was a field nothing read (T-SWEEP-3), a `*/1 * * * *` schedule sat across three
   // wall-clock minutes and added no ledger row, and the expression was shown under a neutral
-  // word. It is now the five-field cron subset `iahp-desktop/server/server_cron.SUPPORTED` names, and an
+  // word. It is now the five-field cron subset `minion-watch/server/server_cron.SUPPORTED` names, and an
   // expression outside it is REFUSED at save with that same subset in the message — so the
   // field states the order rather than leaving the operator to guess it and read a 400 to learn
   // it. Spelled the way `server_cron._FIELDS` and its refusals spell it to the reader, which is

@@ -5,7 +5,7 @@
 // reaper, and whether anything was appended to the decision log are the shell wrapper's
 // questions — each has a subject outside the browser.
 //
-// usage: node iahp-desktop/console/drivers/console-access-drive.mjs <base-url> <out-dir> <project> <file>
+// usage: node minion-watch/console/drivers/console-access-drive.mjs <base-url> <out-dir> <project> <file>
 // exit:  0 driven · 2 the page errored or a step could not be driven
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -14,7 +14,7 @@ import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out, project, file, staleFile] = process.argv.slice(2)
 if (!base || !out || !project || !file || !staleFile) {
-  console.error('usage: node iahp-desktop/console/drivers/console-access-drive.mjs <base-url> <out-dir> <project> <file> <stale-file>')
+  console.error('usage: node minion-watch/console/drivers/console-access-drive.mjs <base-url> <out-dir> <project> <file> <stale-file>')
   process.exit(64)
 }
 
@@ -35,7 +35,7 @@ const record = {}
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `iahp-desktop/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
+// population `minion-watch/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
@@ -180,10 +180,10 @@ if (await page.locator('.ic-raw summary').count() > 0) {
 // died on a thirty-second wait for an input the design had removed.
 //
 // So what is recorded is the shape, and the absence. The laya-decides refusal it used to drive
-// from the page is proven where it belongs — `iahp-desktop/tests/test-server-routes-decisions.sh` asserts
+// from the page is proven where it belongs — `minion-watch/tests/test-server-routes-decisions.sh` asserts
 // `POST /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, which is a claim
 // about what the server answers and needs no browser (`.agents.json` -> harness.escalationRule).
-// Laya's own three regions are driven by `iahp-desktop/tests/test-console-e1522.sh`.
+// Laya's own three regions are driven by `minion-watch/tests/test-console-e1522.sh`.
 await open('laya')
 record.layaBody = await page.locator('.ic-domain-body').innerText()
 record.layaRegions = await page.locator('[data-form^="laya-"]').evaluateAll(

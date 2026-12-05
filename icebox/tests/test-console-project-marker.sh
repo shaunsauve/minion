@@ -2,7 +2,7 @@
 # test-console-project-marker — E24.2: a registered project carries a marker, and that
 # marker's presence leaves `git status` clean.
 #
-# THE GUARD IS `iahp-desktop/console/tests/project-marker.mjs`. It registers two projects by clicking —
+# THE GUARD IS `minion-watch/console/tests/project-marker.mjs`. It registers two projects by clicking —
 # Setup → the `scanRoots` and `managed` textareas → save and rescan — and then settles every
 # claim with an instrument that is NOT the page: `GET /projects` asked by the driver itself,
 # `.iahp/marker.json` read off disk with `readFileSync`, and `git status --porcelain` run IN
@@ -49,11 +49,11 @@
 # stops that server, starts one on a second `harness_port`, and runs the driver again with
 # `--phase=restart --url=...`. One rescan, no browser, two files read off disk.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `iahp-desktop/console/dist`, an absent rung, or
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `minion-watch/console/dist`, an absent rung, or
 # a mutation that would not apply. Every other red is exit 1, and the line says which of the
 # two it was, because a machine with no rung is not a product with a broken marker.
 #
-# usage: iahp-desktop/tests/test-console-project-marker.sh [out-dir]
+# usage: minion-watch/tests/test-console-project-marker.sh [out-dir]
 # exit:  0 every assertion held and both mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
 #        2 the guard could not run (no driver, stale bundle, absent rung, ignored evidence
@@ -62,7 +62,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-DRIVER="$REPO/iahp-desktop/console/tests/project-marker.mjs"
+DRIVER="$REPO/minion-watch/console/tests/project-marker.mjs"
 PY="${PYTHON_UNDER_TEST:-python3}"
 # FROM THE CHECKOUT ROOT. `run-suites.sh` already cds here for exactly this class of reason, and
 # a suite invoked from anywhere must not depend on where the caller happened to be.
@@ -318,7 +318,7 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
 
 start_server() {  # start_server <shared> <fixture-repo> <port> <out> <label> -> 0 ready, 2 not
   local shared="$1" fixroot="$2" port="$3" out="$4" label="$5" i ready=0
-  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
+  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
        "$shared/iahp-server.sh" start >"$out/server-start.txt" 2>&1; then
     printf '  FAIL  %s — the server did not start on %s; see %s\n' "$label" "$port" "$out/server-start.txt"
     return 2
@@ -426,7 +426,7 @@ for entry in "${PASSES[@]}"; do
   [[ "$want" == "$label" ]] && want=""
   out="$OUT/$label"
   # A MUTATING PASS RUNS FROM A COPY OF THE SERVER, NEVER FROM THE WORKING TREE. The copy
-  # mirrors the repo's layout — `iahp-desktop/server/` beside the whole `_shared/` under a
+  # mirrors the repo's layout — `minion-watch/server/` beside the whole `_shared/` under a
   # scratch root holding an `.agents.json` — because the copied `iahp-server.sh` reads
   # `harness.reservedPorts` and sources the harness two levels up from its own directory, and
   # `iahp_server.py` puts `<root>/_shared` on its path for the library modules it imports.
@@ -434,11 +434,11 @@ for entry in "${PASSES[@]}"; do
     shared="$HERE/../server"
   else
     mutant="$ROOT/$label-mutant"
-    shared="$mutant/iahp-desktop/server"
+    shared="$mutant/minion-watch/server"
     rm -rf "$mutant"
     mkdir -p "$mutant" || exit 2
     cp "$REPO/.agents.json" "$mutant/.agents.json" || exit 2
-    mkdir -p "$mutant/iahp-desktop" || exit 2
+    mkdir -p "$mutant/minion-watch" || exit 2
     cp -R "$HERE/../server" "$shared" || exit 2
     cp -R "$REPO/_shared" "$mutant/_shared" || exit 2
     rm -rf "$shared/__pycache__" "$shared/server_routes/__pycache__" "$mutant/_shared/__pycache__"

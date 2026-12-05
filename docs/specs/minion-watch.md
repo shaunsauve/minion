@@ -32,12 +32,12 @@ leave `_shared/` without breaking the claim skill in every project. **It stays.*
 
 ## 1. The folder
 
-**`iahp-desktop/` at the repo root.** (The one alternative worth naming is `app/`; it loses
+**`minion-watch/` at the repo root.** (The one alternative worth naming is `app/`; it loses
 because "app" says nothing about *which* app, and the operator's own word is "iahp desktop".
 `desktop/` cannot be the name — it is today's tray app, which E33.2 archives.)
 
 ```
-iahp-desktop/
+minion-watch/
   README.md          one page: what this is, how to start it, what it must never do
   server/            iahp_server.py, iahp-server.sh, server_*.py, server_routes/
   console/           the web console, verbatim from today's console/
@@ -60,20 +60,20 @@ Tracked-file counts, from `git ls-files <glob> | wc -l`.
 
 | What | From | To | Files | Command |
 |---|---|---|---|---|
-| Server entry point | `_shared/iahp_server.py` | `iahp-desktop/icebox/server/` | 1 | `git ls-files _shared/iahp_server.py \| wc -l` |
-| Server launcher | `_shared/iahp-server.sh` | `iahp-desktop/icebox/server/` | 1 | `git ls-files _shared/iahp-server.sh \| wc -l` |
-| Server modules | `_shared/server_*.py` (20 today, 19 move) | `iahp-desktop/icebox/server/` | 19 | `git ls-files '_shared/server_*.py' \| wc -l` → 38, of which 18 are the routes below |
-| Server routes | `_shared/server_routes/` | `iahp-desktop/icebox/server/server_routes/` | 18 | `git ls-files _shared/server_routes \| wc -l` |
-| Shared state locking | `_shared/atomic_state.py` | `iahp-desktop/icebox/server/` | 1 | `rg -uu -l 'import atomic_state' _shared skills claude` → 6 files, all server modules |
-| Web console | `console/` | `iahp-desktop/icebox/console/` | 34 | `git ls-files console \| wc -l` |
-| Console drivers and guards | `_shared/console-*` | `iahp-desktop/icebox/console/drivers/` | 22 | `git ls-files '_shared/console-*' \| wc -l` |
-| Browser side panel | `extension/` | `iahp-desktop/icebox/extension/` | 4 | `git ls-files extension \| wc -l` |
-| Tray app (archived) | `desktop/` | `iahp-desktop/icebox/tray.archive/` | 19 | `git ls-files desktop \| wc -l` |
-| Server suites | `_shared/test-server*.sh` | `iahp-desktop/icebox/tests/` | 28 | `git ls-files '_shared/test-server*' \| wc -l` |
-| Console suites | `_shared/test-console*.sh` | `iahp-desktop/icebox/tests/` | 28 | `git ls-files '_shared/test-console*' \| wc -l` |
-| Four more server/desktop suites | `_shared/test-operator-server-restart.sh`, `test-operator-journey.sh`, `test-e32-desktop-docs.sh`, `test-schedule-lock-race.sh` | `iahp-desktop/icebox/tests/` | 4 | the first two start the launcher (`rg -n 'iahp-server' _shared/test-operator-*.sh`); `test-e32-desktop-docs.sh` asserts on `_shared/iahp-server.sh` by name; `test-schedule-lock-race.sh` is the shell half of the Python suite below |
-| Two Python suites | `_shared/schedule-lock-race.test.py`, `_shared/server-state-concurrency.test.py` | `iahp-desktop/icebox/tests/` | 2 | both import or copy server modules (`rg -n 'import server_' _shared/server-state-concurrency.test.py`; the lock-race one copies `server_cron` and `server_connectors`) |
-| Extension suite | `_shared/test-browser-extension.mjs` | `iahp-desktop/icebox/tests/` | 1 | its header names `extension/panel.js` |
+| Server entry point | `_shared/iahp_server.py` | `minion-watch/icebox/server/` | 1 | `git ls-files _shared/iahp_server.py \| wc -l` |
+| Server launcher | `_shared/iahp-server.sh` | `minion-watch/icebox/server/` | 1 | `git ls-files _shared/iahp-server.sh \| wc -l` |
+| Server modules | `_shared/server_*.py` (20 today, 19 move) | `minion-watch/icebox/server/` | 19 | `git ls-files '_shared/server_*.py' \| wc -l` → 38, of which 18 are the routes below |
+| Server routes | `_shared/server_routes/` | `minion-watch/icebox/server/server_routes/` | 18 | `git ls-files _shared/server_routes \| wc -l` |
+| Shared state locking | `_shared/atomic_state.py` | `minion-watch/icebox/server/` | 1 | `rg -uu -l 'import atomic_state' _shared skills claude` → 6 files, all server modules |
+| Web console | `console/` | `minion-watch/icebox/console/` | 34 | `git ls-files console \| wc -l` |
+| Console drivers and guards | `_shared/console-*` | `minion-watch/icebox/console/drivers/` | 22 | `git ls-files '_shared/console-*' \| wc -l` |
+| Browser side panel | `extension/` | `minion-watch/icebox/extension/` | 4 | `git ls-files extension \| wc -l` |
+| Tray app (archived) | `desktop/` | `minion-watch/icebox/tray.archive/` | 19 | `git ls-files desktop \| wc -l` |
+| Server suites | `_shared/test-server*.sh` | `minion-watch/icebox/tests/` | 28 | `git ls-files '_shared/test-server*' \| wc -l` |
+| Console suites | `_shared/test-console*.sh` | `minion-watch/icebox/tests/` | 28 | `git ls-files '_shared/test-console*' \| wc -l` |
+| Four more server/desktop suites | `_shared/test-operator-server-restart.sh`, `test-operator-journey.sh`, `test-e32-desktop-docs.sh`, `test-schedule-lock-race.sh` | `minion-watch/icebox/tests/` | 4 | the first two start the launcher (`rg -n 'iahp-server' _shared/test-operator-*.sh`); `test-e32-desktop-docs.sh` asserts on `_shared/iahp-server.sh` by name; `test-schedule-lock-race.sh` is the shell half of the Python suite below |
+| Two Python suites | `_shared/schedule-lock-race.test.py`, `_shared/server-state-concurrency.test.py` | `minion-watch/icebox/tests/` | 2 | both import or copy server modules (`rg -n 'import server_' _shared/server-state-concurrency.test.py`; the lock-race one copies `server_cron` and `server_connectors`) |
+| Extension suite | `_shared/test-browser-extension.mjs` | `minion-watch/icebox/tests/` | 1 | its header names `extension/panel.js` |
 
 **Total: 181 tracked files.** (`1+1+19+18+1+34+22+4+19+28+28+4+2+1`.)
 
@@ -109,14 +109,14 @@ Tracked-file counts, from `git ls-files <glob> | wc -l`.
 - **`docs/` files about the console and the server stay in `docs/`.** They are the repo's
   record, the pre-commit gate resolves citations inside them, and `docs/ACCEPTANCE.md` cites
   them. Their *citations* are updated (section 4G); the files themselves do not move. (Moving them
-  under `iahp-desktop/docs/` is possible — the gate's corpus glob would still reach them —
+  under `minion-watch/docs/` is possible — the gate's corpus glob would still reach them —
   but it buys nothing and costs every citation in `docs/ACCEPTANCE.md`.)
 
 ---
 
 ## 3. What stays in the library, and why
 
-**The library keeps working with `iahp-desktop/` absent.** Three measurements:
+**The library keeps working with `minion-watch/` absent.** Three measurements:
 
 1. `_shared/provider-dispatch.sh` — the file `ccmix-router` and `claudex` look up at
    `~/.claude/skills/_shared/provider-dispatch.sh` — names the server, the console, the tray
@@ -194,7 +194,7 @@ Occurrences across `_shared/test-server*.sh` and `_shared/test-console*.sh`, fro
 | `$HERE/lib.sh` | 2 | library | forwarder |
 | `$HERE/console-*` (4 more) | 8 | `../console/drivers/` | path update |
 
-**Recommended fix: seven one-line forwarder files in `iahp-desktop/icebox/tests/`** —
+**Recommended fix: seven one-line forwarder files in `minion-watch/icebox/tests/`** —
 `harness-rung.sh`, `harness-rung.mjs`, `fixture-root.sh`, `worktree-reap.sh`,
 `tmux-guard.sh`, `project_asks.py`, `lib.sh` — each doing nothing but sourcing or exec'ing the
 library original by absolute path resolved from the repo root. That removes 117 of the ~250
@@ -309,30 +309,30 @@ Each step is one commit, and each commit carries **its own** reference updates a
 gate re-ratchet — a commit that leaves a dangling citation is refused, so "move now, fix
 references later" is not available.
 
-**Step 1 — the tray archive.** `desktop/` → `iahp-desktop/icebox/tray.archive/`; create the empty
-`iahp-desktop/tray/`.
-*Check:* `git ls-files iahp-desktop/icebox/tray.archive | wc -l` → 19, and
-`rg -uu 'iahp-server' iahp-desktop/tray` → no output (E33.2's own check). Port 4247 is not
+**Step 1 — the tray archive.** `desktop/` → `minion-watch/icebox/tray.archive/`; create the empty
+`minion-watch/tray/`.
+*Check:* `git ls-files minion-watch/icebox/tray.archive | wc -l` → 19, and
+`rg -uu 'iahp-server' minion-watch/tray` → no output (E33.2's own check). Port 4247 is not
 touched: nothing in this step starts or stops a server.
 
 **Step 2 — the server.** `iahp_server.py`, `iahp-server.sh`, the 19 `server_*.py`,
-`server_routes/`, `atomic_state.py` → `iahp-desktop/icebox/server/`. In the same commit: the two
+`server_routes/`, `atomic_state.py` → `minion-watch/icebox/server/`. In the same commit: the two
 defaults in section 4H; `sys.path` gains the library directory so `kb_*` and `server_marker` still
 import; `justfile`'s `server` and `launch`; `.agents.json`'s `agentServerCommand`.
 *Check:* the operator restarts their own server
-(`IAHP_OPERATOR_SERVER=1 IAHP_SERVER_PORT=4247 bash iahp-desktop/icebox/server/iahp-server.sh start`)
+(`IAHP_OPERATOR_SERVER=1 IAHP_SERVER_PORT=4247 bash minion-watch/icebox/server/iahp-server.sh start`)
 and `curl -s -m 2 http://127.0.0.1:4247/health` answers 200 with a pid that matches
 `... status`.
 
 **Step 3 — the console, its drivers, the extension.** `console/` →
-`iahp-desktop/icebox/console/`; `_shared/console-*` → `iahp-desktop/icebox/console/drivers/`; `extension/` →
-`iahp-desktop/icebox/extension/`. In the same commit: the `server_routes/console.py` default if it
+`minion-watch/icebox/console/`; `_shared/console-*` → `minion-watch/icebox/console/drivers/`; `extension/` →
+`minion-watch/icebox/extension/`. In the same commit: the `server_routes/console.py` default if it
 was not already done, `justfile`'s `console-build` / `console-watch` / `console-capture`, and
 `.agents.json`'s `console-l0` driver and guard.
 *Check:* `just console-build` succeeds and the page loads at `/` and `/app/` from the new
 location.
 
-**Step 4 — the suites.** The 63 files of § 2 → `iahp-desktop/icebox/tests/`, plus the seven
+**Step 4 — the suites.** The 63 files of § 2 → `minion-watch/icebox/tests/`, plus the seven
 forwarders of section 4A, plus the remaining `$HERE` path updates.
 *Check:* `bash _shared/run-suites.sh` reports the same number of suites as before the step
 (the runner discovers by `git ls-files -- '*test*.sh'`, so the count is the honest measure
@@ -353,10 +353,10 @@ green without `--no-verify`.
 - **Whether `server_marker.py` should be renamed** now that it lives in the library under a
   server name. That is a follow-up, and it is not a move.
 - **Whether `shell-l0` should move later** (§ 2), or whether the server's design docs should
-  move under `iahp-desktop/docs/` (§ 2).
+  move under `minion-watch/docs/` (§ 2).
 - **E33's fresh tray app** — what it looks like, and E33.4's per-provider login, which is
   `/architect`'s separate call.
-- **Whether `iahp-desktop/` should ever become its own repository.** The operator said
+- **Whether `minion-watch/` should ever become its own repository.** The operator said
   "within iahp"; one repo, one boundary.
 - **Edits to `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, `docs/EPICS.md` and
   `docs/TODO.md`** — those are pm/architect follow-ups after this spec lands.

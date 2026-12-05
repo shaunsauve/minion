@@ -47,12 +47,12 @@
 // drives the page and produces the frames a perceptual judge reads.
 //
 // See also:
-//   iahp-desktop/server/server_daemons.py  - AGENT_VERBS, settle_requests(), _refuse_verb(), and the
+//   minion-watch/server/server_daemons.py  - AGENT_VERBS, settle_requests(), _refuse_verb(), and the
 //                                receipt whose PRESENCE is what stops a request re-firing
 //   _shared/project_asks.py    - the `ask` verb, and why it checks no allowlist at all
-//   iahp-desktop/console/src/panels/access.ts - the requests block, on the screen and on the row
+//   minion-watch/console/src/panels/access.ts - the requests block, on the screen and on the row
 //
-// usage: node iahp-desktop/console/tests/daemon-request.mjs <base-url> <out-dir> <project-a> <project-b> <server-repo> [--mutate=NAME] [--no-page]
+// usage: node minion-watch/console/tests/daemon-request.mjs <base-url> <out-dir> <project-a> <project-b> <server-repo> [--mutate=NAME] [--no-page]
 // exit:  0 every assertion that ran held
 //        1 an assertion failed
 //        2 the check could not run (stale bundle, no harness block, no socket-table instrument)
@@ -65,7 +65,7 @@ import { dirname, join } from 'node:path'
 
 const HERE = dirname(import.meta.url.replace(/^file:\/\//, ''))
 const CONSOLE = join(HERE, '..')
-const REPO = join(CONSOLE, '..', '..')   // CONSOLE is iahp-desktop/console; the repo root is two up
+const REPO = join(CONSOLE, '..', '..')   // CONSOLE is minion-watch/console; the repo root is two up
 const ASKS = join(REPO, '_shared', 'project_asks.py')
 
 const argvAll = process.argv.slice(2)
@@ -74,7 +74,7 @@ const [base, out, projectAArg, projectBArg, serverRepoArg] = positional
 const MUTATE = (argvAll.find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
 const PAGE = !argvAll.includes('--no-page')
 if (!base || !out || !projectAArg || !projectBArg || !serverRepoArg) {
-  console.error('usage: node iahp-desktop/console/tests/daemon-request.mjs <base-url> <out-dir> <project-a> <project-b> <server-repo> [--mutate=NAME] [--no-page]')
+  console.error('usage: node minion-watch/console/tests/daemon-request.mjs <base-url> <out-dir> <project-a> <project-b> <server-repo> [--mutate=NAME] [--no-page]')
   process.exit(64)
 }
 // PHYSICAL PATHS, resolved before anything compares two of them — `TMPDIR` on a Mac sits under

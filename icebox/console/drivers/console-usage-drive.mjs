@@ -1,7 +1,7 @@
 // Drive E15.24's flow: open Usage, read the counted numbers, and read them again after
 // more use so the counter is shown to MOVE rather than merely to exist.
 //
-// usage: node iahp-desktop/console/drivers/console-usage-drive.mjs <base-url> <out-dir>
+// usage: node minion-watch/console/drivers/console-usage-drive.mjs <base-url> <out-dir>
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out] = process.argv.slice(2)
 if (!base || !out) {
-  console.error('usage: node iahp-desktop/console/drivers/console-usage-drive.mjs <base-url> <out-dir>')
+  console.error('usage: node minion-watch/console/drivers/console-usage-drive.mjs <base-url> <out-dir>')
   process.exit(64)
 }
 
@@ -30,7 +30,7 @@ const record = {}
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `iahp-desktop/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
+// population `minion-watch/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.

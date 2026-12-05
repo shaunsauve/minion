@@ -2,7 +2,7 @@
 """server_routes/laya.py — E15.22's control panel, over HTTP.
 
 Thin, same posture as server_routes/daemons.py and server_routes/connectors.py: every
-decision lives in iahp-desktop/server/server_laya.py. The one write route is digest-gated, same
+decision lives in minion-watch/server/server_laya.py. The one write route is digest-gated, same
 contract as PATCH /config — a stale digest is refused rather than silently merged.
 
 Declared as a laya carrier alongside server_laya.py, server_decisionlog.py and

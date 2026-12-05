@@ -3,8 +3,8 @@
 
 WHAT THIS IS, and why the console guard is not driving a hand-written stub.
 
-`iahp-desktop/console/tests/setup-unregister.mjs` answers the page from a stub whose shapes were copied by
-hand out of `iahp-desktop/server/server_routes/config.py`, and that is the right trade when the claim
+`minion-watch/console/tests/setup-unregister.mjs` answers the page from a stub whose shapes were copied by
+hand out of `minion-watch/server/server_routes/config.py`, and that is the right trade when the claim
 under test is about the PAGE (a stray press, a staged removal, a conflict). E24.1's claim is
 not only about the page: "the candidate list read from the server's own answer, and the
 board's rows read from the server's own `/projects`" is a claim about what the SERVER says.
@@ -23,9 +23,9 @@ guard therefore costs three passes' worth of browser time instead of three serve
 "the server's own answer" stops being something a suite has to trade wall clock for.
 
 See also:
-  iahp-desktop/server/iahp_server.py         - load_routes(), the Request shape, ScanGuard.
-  iahp-desktop/server/server_routes/*.py     - the handlers this dispatches to, by the route table.
-  iahp-desktop/console/tests/project-picker.mjs - the driver that calls this over HTTP.
+  minion-watch/server/iahp_server.py         - load_routes(), the Request shape, ScanGuard.
+  minion-watch/server/server_routes/*.py     - the handlers this dispatches to, by the route table.
+  minion-watch/console/tests/project-picker.mjs - the driver that calls this over HTTP.
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@
 # touch or duplicate).
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE: this suite does NOT point IAHP_SERVER_ROUTES at
-# the real iahp-desktop/server/server_routes/ directory, because other parts' route modules are
+# the real minion-watch/server/server_routes/ directory, because other parts' route modules are
 # being added there concurrently right now (docs/e15-server-design.md § 8's whole point
 # is that this is safe to do in parallel) and a WIP file mid-edit would fail this
 # suite's server for a reason that has nothing to do with decisions.py. The fixture
@@ -224,7 +224,7 @@ print('DELETE' in {method for method, _p, _h in m.ROUTES})
 assert "server_routes/decisions.py declares no DELETE route" "False" "$no_delete"
 
 # ABSENCE CHECK, over the FULL population this suite can state -- T-ABSENCE-POPULATION's
-# half 1. The old version here greped only server_routes/*.py, and iahp-desktop/tests/test-server-
+# half 1. The old version here greped only server_routes/*.py, and minion-watch/tests/test-server-
 # decisionlog.sh's own check greped only server_*.py; neither looked at iahp_server.py,
 # which builds the dispatch table and routes every request. Both suites now call the SAME
 # _shared/lib.sh functions (server_population()/absence_control()) so they cannot drift

@@ -2,7 +2,7 @@
 # test-console-project-picker — E24.1: an operator points the Setup picker at a directory,
 # ticks some of the projects it holds, and ONLY those appear on the board.
 #
-# THE GUARD IS `iahp-desktop/console/tests/project-picker.mjs`, and it is driven by CLICKING: type a
+# THE GUARD IS `minion-watch/console/tests/project-picker.mjs`, and it is driven by CLICKING: type a
 # directory into the picker, press "find projects in it", tick two of the four boxes, press
 # "add the ticked 2 projects to managed", press "save and rescan", read the board. Every step
 # is then SETTLED FROM OUTSIDE THE PAGE — the driver's own `GET /candidates` and its own
@@ -11,7 +11,7 @@
 # nothing. That is the standard E23.1 set for this surface and it is the point of the part.
 #
 # WHY THERE IS NO SERVER PROCESS, and why that is not a shortcut around the standard.
-# `iahp-desktop/console/tests/picker-backend.py` loads `iahp-desktop/server/server_routes/*.py` through
+# `minion-watch/console/tests/picker-backend.py` loads `minion-watch/server/server_routes/*.py` through
 # `iahp_server.load_routes` and calls the SAME handler the dispatcher would call, with the
 # same `Request` object shape, over a real `ConfigStore` and a real registry cache on disk.
 # So "the server's own answer" here is the server's own answer — it is simply obtained by
@@ -22,7 +22,7 @@
 # the TEST's opinion, and E24.1's done-means are claims about the server, not only about the
 # page.
 #
-# WHY THIS FILE EXISTS AT ALL, since `iahp-desktop/tests/test-console-daemon-lifecycle.sh` is the model
+# WHY THIS FILE EXISTS AT ALL, since `minion-watch/tests/test-console-daemon-lifecycle.sh` is the model
 # and the reason is the same one that retired `console-e1516.sh`. `run-suites.sh` discovers
 # `git ls-files -- '*test*.sh'`, so an untracked wrapper runs when somebody remembers it — and
 # `console-e1516.sh` was retired on 2026-10-17 for exactly that reason, while 505 lines of
@@ -65,12 +65,12 @@
 # THE FIXTURE STAYS IN `$TMPDIR` — it is a scratch root the trap deletes and nobody reads; only
 # the evidence moved, and it moved because the evidence is what outlives the seat.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `iahp-desktop/console/dist`, an absent rung, an
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `minion-watch/console/dist`, an absent rung, an
 # ignored evidence path, or a mutation that would not apply. Every other red is exit 1, and the
 # line says which of the two it was, because a machine with no rung is not a product with a
 # broken picker.
 #
-# usage: iahp-desktop/tests/test-console-project-picker.sh [out-dir]
+# usage: minion-watch/tests/test-console-project-picker.sh [out-dir]
 # exit:  0 every assertion held, the two board mutations went red on the assertion each
 #        names, and save-drops-the-digest went red on flow/save-is-digest-gated alone
 #        1 an assertion failed, or a mutation stayed green
@@ -80,8 +80,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-DRIVER="$REPO/iahp-desktop/console/tests/project-picker.mjs"
-BACKEND="$REPO/iahp-desktop/console/tests/picker-backend.py"
+DRIVER="$REPO/minion-watch/console/tests/project-picker.mjs"
+BACKEND="$REPO/minion-watch/console/tests/picker-backend.py"
 PY="${PYTHON_UNDER_TEST:-python3}"
 # FROM THE CHECKOUT ROOT. `run-suites.sh` already cds here for exactly this class of reason,
 # and the driver resolves its own paths from its module file — but a suite invoked from

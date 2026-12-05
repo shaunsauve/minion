@@ -27,7 +27,7 @@ See also:
                              (unlanded/dirty/locked/occupied/quarantine/... ) this module relays.
   skills/reap/SKILL.md            - owns the verdict/code vocabulary and the bucket each code belongs
                              to; this module keeps no second copy of that table.
-  iahp-desktop/tests/test-server-reap.sh - this module's suite; builds throwaway fixture repos and diffs
+  minion-watch/tests/test-server-reap.sh - this module's suite; builds throwaway fixture repos and diffs
                              this module's output against the script's own, byte for byte.
 """
 
@@ -39,8 +39,8 @@ import threading
 from pathlib import Path
 from typing import Dict, List, NamedTuple
 
-# The library's scripts stay in _shared/ (docs/specs/iahp-desktop.md § 0); this module is
-# in iahp-desktop/server/, so the library is two directories up, not beside it.
+# The library's scripts stay in _shared/ (docs/specs/minion-watch.md § 0); this module is
+# in minion-watch/server/, so the library is two directories up, not beside it.
 _SHARED_DIR = Path(__file__).resolve().parents[2] / "_shared"
 _WORKTREE_REAP = _SHARED_DIR / "worktree-reap.sh"
 

@@ -3,7 +3,7 @@
 #
 #   console-dist-current.sh <repo-root> <caller-name> [out-dir]
 #
-# The page under test is `console/dist`, never `iahp-desktop/console/src`. A harness that only checks the
+# The page under test is `console/dist`, never `minion-watch/console/src`. A harness that only checks the
 # directory EXISTS will happily drive last build's code and report green on it — the gate passes
 # while the change it was written to judge was never loaded. Every verdict from that run is
 # worth nothing, and nothing about the output says so.
@@ -15,23 +15,23 @@ set -uo pipefail
 REPO="${1:?usage: console-dist-current.sh <repo-root> <caller-name>}"
 WHO="${2:-console harness}"
 
-if [[ ! -d "$REPO/iahp-desktop/console/dist" ]]; then
-  echo "$WHO: $REPO/iahp-desktop/console/dist is missing — run 'just console-build' first" >&2
+if [[ ! -d "$REPO/minion-watch/console/dist" ]]; then
+  echo "$WHO: $REPO/minion-watch/console/dist is missing — run 'just console-build' first" >&2
   exit 2
 fi
 
 # Compared against the newest FILE in `dist`, never against `dist` itself: a directory's mtime
 # only moves when an entry is added or removed, so a rebuild that overwrites the same filenames
 # leaves it untouched and a `-newer dist` test would refuse forever once src was touched.
-NEWEST_DIST="$(find "$REPO/iahp-desktop/console/dist" -name '*.js' -print0 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -1)"
+NEWEST_DIST="$(find "$REPO/minion-watch/console/dist" -name '*.js' -print0 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -1)"
 if [[ -z "$NEWEST_DIST" ]]; then
   echo "$WHO: console/dist holds no built .js — run 'just console-build' first" >&2
   exit 2
 fi
 
-NEWER_SRC="$(find "$REPO/iahp-desktop/console/src" -name '*.ts' -newer "$NEWEST_DIST" -print -quit 2>/dev/null)"
+NEWER_SRC="$(find "$REPO/minion-watch/console/src" -name '*.ts' -newer "$NEWEST_DIST" -print -quit 2>/dev/null)"
 if [[ -n "$NEWER_SRC" ]]; then
-  echo "$WHO: REFUSED — iahp-desktop/console/src is newer than console/dist." >&2
+  echo "$WHO: REFUSED — minion-watch/console/src is newer than console/dist." >&2
   echo "  $NEWER_SRC changed since the last build, so the page would be last build's code." >&2
   echo "  Run 'just console-build' (or 'npm run build' in console/) and try again." >&2
   exit 2
@@ -59,19 +59,19 @@ if [[ -n "$OUT_DIR" && -d "$OUT_DIR" ]]; then
 fi
 
 # AND EVERY `file:` DEPENDENCY MUST STILL BE THERE, because the page is served from it rather
-# than bundled into dist. The install extracts a copy from iahp-desktop/console/.pin; a directory `file:`
+# than bundled into dist. The install extracts a copy from minion-watch/console/.pin; a directory `file:`
 # link is a symlink, and when that target disappeared `dist` was current, the server started, the
 # health route answered — and the page served a blank body with four 404s on its stylesheets and
 # its one import. Every console harness then sat for thirty seconds and died on
 # `waitForSelector('.ic-health .ic-health-value')`, which names nothing a reader can act on.
 #
-# The dependency names come from `iahp-desktop/console/package.json`, never from this file: a second list of
+# The dependency names come from `minion-watch/console/package.json`, never from this file: a second list of
 # packages is a second thing to forget to update.
-PKG="$REPO/iahp-desktop/console/package.json"
+PKG="$REPO/minion-watch/console/package.json"
 if [[ -f "$PKG" ]]; then
   while IFS= read -r dep; do
     [[ -n "$dep" ]] || continue
-    target="$REPO/iahp-desktop/console/node_modules/$dep"
+    target="$REPO/minion-watch/console/node_modules/$dep"
     if [[ ! -e "$target" ]]; then
       echo "$WHO: REFUSED — the page's dependency $dep is not there." >&2
       if [[ -L "$target" ]]; then

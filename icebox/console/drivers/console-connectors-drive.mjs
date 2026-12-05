@@ -7,7 +7,7 @@
 // response is the shell wrapper's question, checked against curl and the raw HTTP bodies
 // directly — not something this driver can prove from inside the page.
 //
-// usage: node iahp-desktop/console/drivers/console-connectors-drive.mjs <base-url> <out-dir> <secretA> <secretB>
+// usage: node minion-watch/console/drivers/console-connectors-drive.mjs <base-url> <out-dir> <secretA> <secretB>
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out, secretA, secretB] = process.argv.slice(2)
 if (!base || !out || !secretA || !secretB) {
-  console.error('usage: node iahp-desktop/console/drivers/console-connectors-drive.mjs <base-url> <out-dir> <secretA> <secretB>')
+  console.error('usage: node minion-watch/console/drivers/console-connectors-drive.mjs <base-url> <out-dir> <secretA> <secretB>')
   process.exit(64)
 }
 
@@ -36,7 +36,7 @@ const record = {}
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `iahp-desktop/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
+// population `minion-watch/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.

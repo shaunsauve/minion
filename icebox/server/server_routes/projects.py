@@ -16,8 +16,8 @@ two repos colliding on one apocrypha key, because it holds the common-dir rows a
 itself does not.
 
 See also:
-  iahp-desktop/server/server_registry.py - rescan()/forget()/unforget()/load_registry_cache()/reachable().
-  iahp-desktop/server/server_config.py   - ApiError, ConfigStore (req.config).
+  minion-watch/server/server_registry.py - rescan()/forget()/unforget()/load_registry_cache()/reachable().
+  minion-watch/server/server_config.py   - ApiError, ConfigStore (req.config).
   _shared/server_marker.py   - the `.iahp/` marker, written after a rescan and removed after
                                a forget; the port it needs is `req.port`.
 """
@@ -121,7 +121,7 @@ def do_rescan(req):
         # a refusal instead of raising, because the registry is the fact and the marker is the
         # notice, and a notice that could not be delivered must not lose the fact.
         # The cache is read HERE, not inside `server_marker`: the marker module is the library's
-        # and may not import the registry (docs/specs/iahp-desktop.md § 0).
+        # and may not import the registry (docs/specs/minion-watch.md § 0).
         result["markers"] = server_marker.sync_registered(
             sr.load_registry_cache(req.registry_cache_path).get("entries", {}),
             server_marker.server_url(req.port))

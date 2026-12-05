@@ -142,7 +142,7 @@ export class ConsoleState {
    *  chosen for symmetry: the refusals this line exists to carry are sentences, not words
    *  (`the time field takes a cron subset, and "whenever" is not one`), and the operator
    *  holding one generally has to look away from the line to act on it — at the board, at
-   *  the row, at a form 1000px up on a tall screen. `iahp-desktop/console/drivers/console-ui-suite.mjs` already
+   *  the row, at a form 1000px up on a tall screen. `minion-watch/console/drivers/console-ui-suite.mjs` already
    *  asserts the line still carries a board refusal twelve seconds after a liveness tick, so
    *  anything under that was already out of contract before this number existed.
    *

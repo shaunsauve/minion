@@ -1,6 +1,6 @@
 // E28.3: the shipped console chooses the domain body.
 //
-// The entry is the page the server serves: iahp-desktop/console/index.html loads console/dist
+// The entry is the page the server serves: minion-watch/console/index.html loads console/dist
 // through /app/main.js. This file does not reimplement that choice. It serves that
 // page, answers the reads the shell makes on boot, and reads the nav and the body
 // the page drew.

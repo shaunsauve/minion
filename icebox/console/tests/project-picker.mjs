@@ -54,7 +54,7 @@
 // working tree holds a `.git` FILE: a `*/.git` glob finds `echo` and nothing else, so that
 // section is where the route's own resolution can be seen rather than assumed.
 //
-// usage:  node iahp-desktop/console/tests/project-picker.mjs <out-dir> <fixture-root>
+// usage:  node minion-watch/console/tests/project-picker.mjs <out-dir> <fixture-root>
 //                                 [--mutate=save-registers-directory|tick-all|save-drops-the-digest]
 // exit:   0 every assertion passed
 //         1 an assertion failed
@@ -68,10 +68,10 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
-const REPO = dirname(dirname(CONSOLE))   // CONSOLE is iahp-desktop/console; the repo root is two up
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is minion-watch/console; the repo root is two up
 const DIST = join(CONSOLE, 'dist')
 const BACKEND = join(CONSOLE, 'tests', 'picker-backend.py')
-const SHARED = join(REPO, 'iahp-desktop', 'server')
+const SHARED = join(REPO, 'minion-watch', 'server')
 const MUTATE = (process.argv.slice(2).find((a) => a.startsWith('--mutate=')) ?? '').slice(9)
 const ALLOWED_MUTATIONS = ['save-registers-directory', 'tick-all', 'connector-establish-drops-the-secret', 'save-drops-the-digest']
 
@@ -307,7 +307,7 @@ const server = createServer((req, res) => {
   // BE A STUB IN THIS FILE — `if (url === '/connectors') return json(res, { connectors: [] })`
   // — and it answered EVERY method, so `establish` was never really called and the login
   // registry this page reads was a shape this file invented. It is the server's route now
-  // (`iahp-desktop/server/server_routes/connectors.py`), over the same `ConfigStore` and the same
+  // (`minion-watch/server/server_routes/connectors.py`), over the same `ConfigStore` and the same
   // machine-local runtime directory every other answer here comes from.
   if (url.startsWith('/candidates') || url.startsWith('/config') || url === '/rescan'
       || url.startsWith('/projects') || url === '/connectors') {
@@ -806,7 +806,7 @@ if (row !== undefined && shownId !== null && shownId === row.id) {
     `page shows ${JSON.stringify(shownId)}, server named ${JSON.stringify(row?.id)}`)
 }
 
-// THE SECRET IS STORED MACHINE-LOCAL AND IN NO ANSWER AT ALL. `iahp-desktop/server/server_connectors.py`
+// THE SECRET IS STORED MACHINE-LOCAL AND IN NO ANSWER AT ALL. `minion-watch/server/server_connectors.py`
 // keeps it in the server's runtime directory and drops it from every row that leaves over
 // HTTP — the stub could never show either half of this, because the stub never stored one.
 const registryFile = join(SERVER_REPO, '.iahp-runtime', 'connectors.json')

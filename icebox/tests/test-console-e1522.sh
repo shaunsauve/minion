@@ -3,7 +3,7 @@
 # saving `propose` on one ticked type changing whether the next decision of that type
 # carries a suggestion, and the locked controls staying locked after the save.
 #
-# usage: iahp-desktop/tests/test-console-e1522.sh [out-dir]
+# usage: minion-watch/tests/test-console-e1522.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
@@ -57,7 +57,7 @@ git -C "$FIXROOT" commit -qm init
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1522 "$OUT" || exit 2
 
 echo "test-console-e1522: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" "$SH" start >/dev/null 2>&1
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \
   || { echo "test-console-e1522: no server on $PORT" >&2; exit 2; }

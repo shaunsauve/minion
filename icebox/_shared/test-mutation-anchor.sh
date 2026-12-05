@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # test-mutation-anchor — the red-proof for the mutation mechanism itself.
 #
-# THE DEFECT THIS EXISTS TO FIX. `iahp-desktop/tests/test-console-daemon-forget.sh` proves its guards by
-# mutating a COPY of `iahp-desktop/server/server_daemons.py`. Its mutations used to replace a literal run
+# THE DEFECT THIS EXISTS TO FIX. `minion-watch/tests/test-console-daemon-forget.sh` proves its guards by
+# mutating a COPY of `minion-watch/server/server_daemons.py`. Its mutations used to replace a literal run
 # of source text, and a commit rewrote that file — 233 lines changed — and moved the text, so
 # two of the three mutations stopped applying and the suite refused to report a mutation it
 # had not applied ("the mutation text appears 0 times"). The suite was right to refuse; the
@@ -33,12 +33,12 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
 ENGINE="$HERE/mutation-anchor.py"
-# The subject is the desktop's server module, not the library's (docs/specs/iahp-desktop.md
+# The subject is the desktop's server module, not the library's (docs/specs/minion-watch.md
 # § 0). A library-only checkout has no subject, which is a skip; so does one whose server has
-# been iceboxed at iahp-desktop/icebox/server.
-MODULE="$HERE/../iahp-desktop/server/server_daemons.py"
+# been iceboxed at minion-watch/icebox/server.
+MODULE="$HERE/../minion-watch/server/server_daemons.py"
 if [[ ! -f "$MODULE" ]]; then
-  echo "test-mutation-anchor: skip — no server in this checkout (iceboxed at iahp-desktop/icebox/server), so no server_daemons.py to mutate"
+  echo "test-mutation-anchor: skip — no server in this checkout (iceboxed at minion-watch/icebox/server), so no server_daemons.py to mutate"
   exit 0
 fi
 

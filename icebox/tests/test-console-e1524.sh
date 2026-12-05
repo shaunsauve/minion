@@ -11,7 +11,7 @@
 # The part names its own give-up condition and it is honoured: nothing here asks a
 # platform's billing API for anything. The counted number is this server's own log.
 #
-# usage: iahp-desktop/tests/test-console-e1524.sh [out-dir]
+# usage: minion-watch/tests/test-console-e1524.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -173,7 +173,7 @@ done
 }
 
 echo "test-console-e1524: port $PORT, session $SESSION, $SENDS sends"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1524: no server on $PORT" >&2; exit 2; }
@@ -507,7 +507,7 @@ else bad render partRows "a part nothing has touched shows as zero" "no zero row
 # check the number survived.
 BEFORE_RESTART="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
 IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" "$SH" stop >/dev/null 2>&1
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/iahp-desktop/console" "$SH" start >/dev/null 2>&1
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" "$SH" start >/dev/null 2>&1
 sleep 1
 AFTER_RESTART="$(curl -sf -H "X-Iahp-Source: harness" "http://127.0.0.1:$PORT/usage" | python3 -c "import json,sys;print(json.load(sys.stdin)['dashboard_reads'])")"
 if [[ -n "$AFTER_RESTART" && "$AFTER_RESTART" -ge "$BEFORE_RESTART" ]]; then
@@ -525,7 +525,7 @@ printf '== a platform row, against the real counter ==\n'
 PYCHK="$ROOT/platform_check.py"
 cat > "$PYCHK" <<PYEOF
 import sys
-sys.path.insert(0, "$REPO/iahp-desktop/server")
+sys.path.insert(0, "$REPO/minion-watch/server")
 import server_sendlog as SL
 import server_usage
 

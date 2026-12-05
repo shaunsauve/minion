@@ -68,7 +68,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "iahp-desktop" / "server"))
+sys.path.insert(0, str(REPO / "minion-watch" / "server"))
 
 HERE = Path(__file__).resolve().parent
 
@@ -84,7 +84,7 @@ def route_table():
     invisible precisely when it mattered."""
     import iahp_server
 
-    modules = iahp_server.load_routes(str(REPO / "iahp-desktop" / "server" / "server_routes"))
+    modules = iahp_server.load_routes(str(REPO / "minion-watch" / "server" / "server_routes"))
     rows = []
     for rm in modules:
         for method, pattern, compiled, _groups, _handler in rm.entries:
@@ -315,7 +315,7 @@ def _write_fixture(root: Path, port: int):
 class LiveServer:
     """A server this check started, and will stop.
 
-    Started through `iahp-desktop/server/iahp-server.sh` — the only user entry point, and the one
+    Started through `minion-watch/server/iahp-server.sh` — the only user entry point, and the one
     that refuses to bind a reserved port — so the check cannot take the operator's
     server down even by accident."""
 
@@ -344,7 +344,7 @@ class LiveServer:
         self.env["IAHP_CONSOLE_DIR"] = str(self.console)
         if self.routes_dir is not None:
             self.env["IAHP_SERVER_ROUTES"] = str(self.routes_dir)
-        out = subprocess.run([str(REPO / "iahp-desktop" / "server" / "iahp-server.sh"), "start"], env=self.env,
+        out = subprocess.run([str(REPO / "minion-watch" / "server" / "iahp-server.sh"), "start"], env=self.env,
                              capture_output=True, text=True)
         if out.returncode != 0:
             return False
@@ -360,7 +360,7 @@ class LiveServer:
 
     def stop(self):
         if self.started and self.env is not None:
-            subprocess.run([str(REPO / "iahp-desktop" / "server" / "iahp-server.sh"), "stop"], env=self.env,
+            subprocess.run([str(REPO / "minion-watch" / "server" / "iahp-server.sh"), "stop"], env=self.env,
                            capture_output=True, text=True)
             self.started = False
         if self.root is not None:
@@ -464,7 +464,7 @@ def main():
             print(f"{r['part']:<8} {r['method']:<6} {r['pattern']}")
         return 0
 
-    api_ts = REPO / "iahp-desktop" / "console" / "src" / "api.ts"
+    api_ts = REPO / "minion-watch" / "console" / "src" / "api.ts"
     if "--client" in sys.argv:
         api_ts = Path(sys.argv[sys.argv.index("--client") + 1])
     if not api_ts.is_file():

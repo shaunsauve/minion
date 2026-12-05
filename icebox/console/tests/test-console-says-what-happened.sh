@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-console-says-what-happened - the console says what the server already knows.
 #
-# THE GUARD IS `iahp-desktop/console/tests/console-says-what-happened.mjs`: four assertions about a page
+# THE GUARD IS `minion-watch/console/tests/console-says-what-happened.mjs`: four assertions about a page
 # the server is already answering correctly and the page was discarding. T-SWEEP-13, a
 # duplicate task id that reached the row as two ordinary cards; T-SWEEP-14, a status line
 # emptied by the page's OWN per-project reads 322ms after it was set; T-SWEEP-15, a Schedule
@@ -10,7 +10,7 @@
 # over files, whose reads can be refused.
 #
 # WHY THIS FILE EXISTS. `run-suites.sh` discovers `git ls-files -- '*test*.sh'`, so an `.mjs`
-# under `iahp-desktop/console/tests/` is invisible to it and a guard that runs when somebody remembers is a
+# under `minion-watch/console/tests/` is invisible to it and a guard that runs when somebody remembers is a
 # guard that does not run. The wrapper lives beside the driver it wraps rather than in
 # `_shared/` because the driver is the console's own and so is its gate; `claim/` and
 # `skills/park/scripts/` already keep their `test-*.sh` in their own tree.
@@ -63,7 +63,7 @@ bad() { FAILED=$((FAILED+1)); printf '  FAIL  %s — %s\n' "$1" "$2"; }
 # THE BUNDLE IS THE PAGE UNDER TEST, and driving last build's code is how ten harnesses in this
 # repo reported green on a change that was never loaded. The driver refuses a stale bundle too;
 # this is where the `file:` dependency the page is served FROM is checked as well.
-bash "$REPO/iahp-desktop/console/drivers/console-dist-current.sh" "$REPO" test-console-says-what-happened || exit 2
+bash "$REPO/minion-watch/console/drivers/console-dist-current.sh" "$REPO" test-console-says-what-happened || exit 2
 
 # `RUN_TALLY` is the driver's own "N passed, M failed" line and `RUN_RC` its exit code and
 # nothing else: 0 held, 1 an assertion failed, 2 the check could not run, 3 the rung is absent.

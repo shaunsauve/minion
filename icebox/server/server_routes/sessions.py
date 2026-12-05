@@ -33,13 +33,13 @@ this whole field exists for; the ordinary case — a session in the project's ow
 is answered by a string comparison against the registry cache, with no subprocess at all.
 
 See also:
-  iahp-desktop/server/server_sessions.py       - inventory()/liveness()/terminate()/start()/
+  minion-watch/server/server_sessions.py       - inventory()/liveness()/terminate()/start()/
                                       rename() and their *_check() gates, unchanged.
-  iahp-desktop/server/server_agentstate.py      - E19.3a's per-agent fields, read fresh from the
+  minion-watch/server/server_agentstate.py      - E19.3a's per-agent fields, read fresh from the
                                       machine on every call, like everything else here.
-  iahp-desktop/server/server_routes/config.py  - req.config, the shared ConfigStore read here for
+  minion-watch/server/server_routes/config.py  - req.config, the shared ConfigStore read here for
                                       the `managed` roots inventory() is scoped to.
-  iahp-desktop/server/server_registry.py       - git_common_dir(), the one resolver for which repo a
+  minion-watch/server/server_registry.py       - git_common_dir(), the one resolver for which repo a
                                       path belongs to, read here rather than re-derived.
   docs/e15-server-design.md § 8    - the route contract this module satisfies.
 """

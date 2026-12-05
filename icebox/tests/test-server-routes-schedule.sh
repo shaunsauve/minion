@@ -3,10 +3,10 @@
 # server process.
 #
 # WHY A SUITE AT ALL: `GET /schedule/<repo>` and `POST /schedule/<repo>` appeared in
-# iahp-desktop/console/tests/console-says-what-happened.mjs ONLY as a STUB — `if (url.startsWith(
+# minion-watch/console/tests/console-says-what-happened.mjs ONLY as a STUB — `if (url.startsWith(
 # '/schedule/'))` — so the browser's own fetch never reached the server's route.
 # `DELETE /schedule/<repo>/<id>` and `POST /schedule/<repo>/<id>/fire` were referenced by
-# NO test file at all, even though the page calls both (iahp-desktop/console/src/api.ts:542, :545).
+# NO test file at all, even though the page calls both (minion-watch/console/src/api.ts:542, :545).
 #
 # WHAT IS SETTLED, AND BY WHAT. Every claim is settled by a real HTTP response AND by the
 # server's OWN state — for a schedule, that state lives IN THE TARGET PROJECT
@@ -29,7 +29,7 @@
 # session started before the refusal is exactly the defect the ordering prevents.
 #
 # ISOLATED ROUTES DIRECTORY ON PURPOSE, the same reason as
-# iahp-desktop/tests/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
+# minion-watch/tests/test-server-routes-decisions.sh: this suite points IAHP_SERVER_ROUTES at a
 # fixture directory holding fresh copies of config.py (for /health, which iahp-server.sh's
 # own start() polls), schedule.py, and connectors.py (the fixture needs a connector to
 # name). A WIP module another session is editing cannot fail this suite for a reason that
@@ -89,7 +89,7 @@ jget() { "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }  # jg
 api() { curl -s -H 'X-Iahp-Source: harness' "$@"; }
 # A path segment: a filesystem path has slashes, and the route's `[^/]+` group needs the
 # slashes percent-encoded or the path stops being one segment. Same helper as
-# iahp-desktop/tests/test-server-daemons.sh's q().
+# minion-watch/tests/test-server-daemons.sh's q().
 q() { printf '%s' "$1" | "$PY" -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=""))'; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
