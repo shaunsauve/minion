@@ -1,4 +1,4 @@
-# iahp desktop icebox — what in `minion-watch/` is not used
+# minion-watch icebox — what in `minion-watch/` is not used
 
 > `/architect`, 2026-12-05, for `T-DESKTOP-ICEBOX` (`docs/TODO.md:24`). Read-only audit; this
 > spec moves nothing. The move is a separate task.
@@ -109,7 +109,7 @@ point left; cutting them is an edit inside a kept file and a separate task, not 
 
 ## `icebox/README.md`
 
-> # iahp desktop icebox
+> # minion-watch icebox
 >
 > Code that was cut from `minion-watch/` because nothing used it, kept for reuse. Nothing here
 > runs, and nothing here is tested by the suite. Before you write new desktop code, look here

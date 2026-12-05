@@ -7,7 +7,7 @@
 #        1 a phrase is gone from a shipped section, or the red-proof did not go red
 #
 # THE SUBJECT IS THE TWO SECTIONS, not the rest of the files. E32.1's contract is
-# docs/ARCHITECTURE.md § The desktop app and docs/REQUIREMENTS.md § The desktop app.
+# docs/ARCHITECTURE.md § minion-watch and docs/REQUIREMENTS.md § minion-watch.
 # A grep of the whole file would pass a phrase that drifted into another heading.
 set -euo pipefail
 
@@ -20,9 +20,9 @@ FAILED=0
 
 extract() {
   awk '
-    /^## The desktop app$/ {on=1}
+    /^## minion-watch$/ {on=1}
     on {print}
-    on && NR>1 && /^## / && !/^## The desktop app$/ {exit}
+    on && NR>1 && /^## / && !/^## minion-watch$/ {exit}
   ' "$1"
 }
 

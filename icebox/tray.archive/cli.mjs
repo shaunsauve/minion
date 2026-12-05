@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The desktop app. Starts the Electron shell, which starts the Python server
+// minion-watch. Starts the Electron shell, which starts the Python server
 // and leaves a menu-bar icon up. A second run reveals the shell already running.
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';

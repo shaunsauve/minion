@@ -1,4 +1,4 @@
-// iahp tray: a menu-bar icon. One click shows the usage left for each registered agent.
+// minion-watch: a menu-bar icon. One click shows the usage left for each registered agent.
 // The fetchers in ./usage/ came from the previous desktop app, promoted out of the
 // icebox — nothing here copies or restyles them.
 import path from "node:path";
@@ -84,7 +84,7 @@ app.whenReady().then(() => {
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);
-  tray.setToolTip?.("IAHP");
+  tray.setToolTip?.("minion-watch");
   tray.on("click", () => showGlance());
   app.dock?.hide?.();
 });

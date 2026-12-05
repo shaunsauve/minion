@@ -1,5 +1,5 @@
 {
-  "name": "iahp-tray",
+  "name": "minion-watch",
   "private": true,
   "type": "module",
   "main": "main.mjs",

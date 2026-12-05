@@ -1,6 +1,6 @@
-# iahp desktop icebox
+# minion-watch icebox
 
-Reference code cut from iahp desktop because no requested feature uses it (operator, 2026-12-05; E33 is the tray app in `minion-watch/tray/`). Nothing here is run or maintained. A new desktop feature searches here first and `git mv`s what it reuses back out, fixing imports in the same commit. Each folder keeps its original layout, so a file lifts back with one move.
+Reference code cut from minion-watch because no requested feature uses it (operator, 2026-12-05; E33 is the tray app in `minion-watch/tray/`). Nothing here is run or maintained. A new desktop feature searches here first and `git mv`s what it reuses back out, fixing imports in the same commit. Each folder keeps its original layout, so a file lifts back with one move.
 
 - `tray.archive/` — the previous desktop app: shell, `iahp open` CLI, policy and single-instance code, the old usage window and their tests.
 - `extension/` — the Chrome side panel (E27), whose only peer was the server's browser routes.

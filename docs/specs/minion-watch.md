@@ -1,4 +1,4 @@
-# iahp desktop — the boundary and the layout
+# minion-watch — the boundary and the layout
 
 **What this is.** The written answer to E34.1: one folder for the operator's own app, every
 file that moves into it, what stays in the skill library and why, every reference the move
@@ -14,7 +14,7 @@ a later reader can re-run it rather than trust it. Counts were taken on 2026-12-
 
 > **The desktop may import the library. The library may not import the desktop.**
 
-That is the whole boundary. A file belongs to iahp desktop when nothing in the library needs
+That is the whole boundary. A file belongs to minion-watch when nothing in the library needs
 it to exist; a file belongs to the library when a skill, a hook or a shared script reaches it.
 
 There is exactly **one** violation of the rule in the tree today, and it decides one of the
@@ -33,7 +33,7 @@ leave `_shared/` without breaking the claim skill in every project. **It stays.*
 ## 1. The folder
 
 **`minion-watch/` at the repo root.** (The one alternative worth naming is `app/`; it loses
-because "app" says nothing about *which* app, and the operator's own word is "iahp desktop".
+because "app" says nothing about *which* app, and the operator's own word is "minion-watch".
 `desktop/` cannot be the name — it is today's tray app, which E33.2 archives.)
 
 ```
