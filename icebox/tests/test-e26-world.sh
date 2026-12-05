@@ -12,7 +12,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="${PYTHON_UNDER_TEST:-python3}"
-SH="$HERE/../iahp-desktop/server/iahp-server.sh"
+SH="$HERE/../server/iahp-server.sh"
 MODE="${1:-}"
 # shellcheck source=/dev/null
 source "$HERE/harness-rung.sh"
