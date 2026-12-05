@@ -21,8 +21,9 @@ only which surfaces exist.*
 - Console status line — journey: J6 · concept: Server
 - Desktop menu icon — journey: none — concept: Shell
 - Desktop usage surface — journey: none — concept: Plan remaining
+- Desktop settings pane — journey: none — concept: Login
 
-**The two `none`s are a gap in the catalog, not in the product.** `docs/EPICS.md` E33 is the
+**The three `none`s are a gap in the catalog, not in the product.** `docs/EPICS.md` E33 is the
 desktop from scratch: one click on the menu-bar icon glances at the usage quotas of the agents
 registered and logged in through the app; a double click opens the app, which holds a settings
 pane to set up and register each of Claude, ChatGPT, Gemini, Grok and MiniMax; usage comes from
