@@ -67,8 +67,8 @@ Tracked-file counts, from `git ls-files <glob> | wc -l`.
 | Shared state locking | `_shared/atomic_state.py` | `iahp-desktop/server/` | 1 | `rg -uu -l 'import atomic_state' _shared skills claude` → 6 files, all server modules |
 | Web console | `console/` | `iahp-desktop/console/` | 34 | `git ls-files console \| wc -l` |
 | Console drivers and guards | `_shared/console-*` | `iahp-desktop/console/drivers/` | 22 | `git ls-files '_shared/console-*' \| wc -l` |
-| Browser side panel | `extension/` | `iahp-desktop/extension/` | 4 | `git ls-files extension \| wc -l` |
-| Tray app (archived) | `desktop/` | `iahp-desktop/tray.archive/` | 19 | `git ls-files desktop \| wc -l` |
+| Browser side panel | `extension/` | `iahp-desktop/icebox/extension/` | 4 | `git ls-files extension \| wc -l` |
+| Tray app (archived) | `desktop/` | `iahp-desktop/icebox/tray.archive/` | 19 | `git ls-files desktop \| wc -l` |
 | Server suites | `_shared/test-server*.sh` | `iahp-desktop/tests/` | 28 | `git ls-files '_shared/test-server*' \| wc -l` |
 | Console suites | `_shared/test-console*.sh` | `iahp-desktop/tests/` | 28 | `git ls-files '_shared/test-console*' \| wc -l` |
 | Four more server/desktop suites | `_shared/test-operator-server-restart.sh`, `test-operator-journey.sh`, `test-e32-desktop-docs.sh`, `test-schedule-lock-race.sh` | `iahp-desktop/tests/` | 4 | the first two start the launcher (`rg -n 'iahp-server' _shared/test-operator-*.sh`); `test-e32-desktop-docs.sh` asserts on `_shared/iahp-server.sh` by name; `test-schedule-lock-race.sh` is the shell half of the Python suite below |
@@ -309,9 +309,9 @@ Each step is one commit, and each commit carries **its own** reference updates a
 gate re-ratchet — a commit that leaves a dangling citation is refused, so "move now, fix
 references later" is not available.
 
-**Step 1 — the tray archive.** `desktop/` → `iahp-desktop/tray.archive/`; create the empty
+**Step 1 — the tray archive.** `desktop/` → `iahp-desktop/icebox/tray.archive/`; create the empty
 `iahp-desktop/tray/`.
-*Check:* `git ls-files iahp-desktop/tray.archive | wc -l` → 19, and
+*Check:* `git ls-files iahp-desktop/icebox/tray.archive | wc -l` → 19, and
 `rg -uu 'iahp-server' iahp-desktop/tray` → no output (E33.2's own check). Port 4247 is not
 touched: nothing in this step starts or stops a server.
 
@@ -326,7 +326,7 @@ and `curl -s -m 2 http://127.0.0.1:4247/health` answers 200 with a pid that matc
 
 **Step 3 — the console, its drivers, the extension.** `console/` →
 `iahp-desktop/console/`; `_shared/console-*` → `iahp-desktop/console/drivers/`; `extension/` →
-`iahp-desktop/extension/`. In the same commit: the `server_routes/console.py` default if it
+`iahp-desktop/icebox/extension/`. In the same commit: the `server_routes/console.py` default if it
 was not already done, `justfile`'s `console-build` / `console-watch` / `console-capture`, and
 `.agents.json`'s `console-l0` driver and guard.
 *Check:* `just console-build` succeeds and the page loads at `/` and `/app/` from the new

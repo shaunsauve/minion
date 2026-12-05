@@ -27,7 +27,7 @@ desktop from scratch: one click on the menu-bar icon glances at the usage quotas
 registered and logged in through the app; a double click opens the app, which holds a settings
 pane to set up and register each of Claude, ChatGPT, Gemini, Grok and MiniMax; usage comes from
 each provider's own API and refreshes every 5 minutes. It is built in `iahp-desktop/tray/`; the
-E28 console-in-a-window shell is superseded and is archived at `iahp-desktop/tray.archive/` for
+E28 console-in-a-window shell is superseded and is archived at `iahp-desktop/icebox/tray.archive/` for
 function reuse. All sixteen journeys in `docs/USER-JOURNEY.md` are still console journeys. The
 gap is a row in `docs/TODO.md` (`T-DESKTOP-JOURNEY`).
 

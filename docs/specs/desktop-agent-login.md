@@ -37,10 +37,10 @@ For MiniMax the pane offers the key field.
 
 - **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage`, called with the OAuth token as a
   bearer, the header `anthropic-beta: oauth-2025-04-20` and a `User-Agent: claude-code/<version>`
-  (`iahp-desktop/tray.archive/usage/fetch-usage.mjs`, the `claude` function).
+  (`iahp-desktop/icebox/tray.archive/usage/fetch-usage.mjs`, the `claude` function).
 - **Credential:** a Claude Code subscription OAuth access token. Nothing else is accepted.
 - **Where it lives today:** the macOS keychain, service `Claude Code-credentials`, account `user`,
-  JSON field `claudeAiOauth.accessToken` (`iahp-desktop/tray.archive/usage/sources.mjs`, `claudeLocal`).
+  JSON field `claudeAiOauth.accessToken` (`iahp-desktop/icebox/tray.archive/usage/sources.mjs`, `claudeLocal`).
 - **On this Mac:** the item is present, `subscriptionType` is `pro`, and `expiresAt` is
   **2026-12-01T23:42:45Z — four days expired**.
   `security find-generic-password -s "Claude Code-credentials" -a user -w` piped into a script that
@@ -186,7 +186,7 @@ unknown, so the pane must not read a 429 as "signed in".
 - **No server, no port 4247.** The fetchers keep running in the main process; the page asks over
   Electron's own channel. Nothing is started and no port is opened.
 - **No restyling of the archive** and no new dependency: the window is the Electron already present
-  in `iahp-desktop/tray.archive/node_modules`.
+  in `iahp-desktop/icebox/tray.archive/node_modules`.
 
 ---
 
