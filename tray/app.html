@@ -81,15 +81,19 @@
     el.append(head, err, hint, label, confirm);
     const r = { el, icon, name, status, hint, label, confirm, err, id: row.id, shown: row.name, key: null };
 
+    // Enter and blur both land here; the guard stops the blur that follows Enter from asking twice.
+    let asking = false;
     const commit = async () => {
       const value = name.value;
-      if (value === r.shown) return;
+      if (asking || value === r.shown) return;
+      asking = true;
       const res = await window.app.rename(r.id, value);
+      asking = false;
       if (res.error) { name.value = r.shown; say(err, res.error); }
       else say(err, "");
       render(res);
     };
-    name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
     name.addEventListener("blur", commit);
 
     remove.addEventListener("click", () => {
