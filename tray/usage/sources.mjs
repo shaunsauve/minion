@@ -153,6 +153,19 @@ export const keychain = {
   del(service, account) {
     return exec("security", ["delete-generic-password", "-s", service, ...(account ? ["-a", account] : [])]).catch(() => {});
   },
+  // Renewal write-back. The JSON goes in hex on `security -i` stdin: argv would show the token to `ps`,
+  // and keychainAdd refuses the quotes JSON holds. -U updates the item the CLI made in place.
+  set(service, json) {
+    const acct = os.userInfo().username;
+    const hex = Buffer.from(json, "utf8").toString("hex");
+    return new Promise((resolve, reject) => {
+      const child = spawn("security", ["-i"], { stdio: ["pipe", "ignore", "ignore"] });
+      child.on("error", reject);
+      child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("keychain refused"))));
+      child.stdin.on("error", () => {});
+      child.stdin.end(`add-generic-password -U -s "${service}" -a "${acct}" -X ${hex}\n`);
+    });
+  },
 };
 
 // The secret goes to `security -i` on stdin, never into argv where `ps` would show it.
@@ -263,47 +276,143 @@ function jwtClientId(token) {
   }
 }
 
-// Codex access tokens expire. Refresh and write the new tokens back, because
-// OpenAI rotates the refresh token and dropping the new one logs Codex out.
-// It writes to cred.file, the account's own auth.json, never to the CLI's.
-export async function refreshChatgpt(cred) {
-  if (!cred?.refreshToken) return { error: "ChatGPT login has no refresh token. Sign in with Codex." };
-  const clientId = jwtClientId(cred.token) || "app_EMoamEEZ73f0CkXaXp7hrann";
-  const body = new URLSearchParams({
-    grant_type: "refresh_token",
-    client_id: clientId,
-    refresh_token: cred.refreshToken,
-  });
-  const res = await fetch("https://auth.openai.com/oauth/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    body,
-  });
-  const text = await res.text();
-  let parsed = null;
-  try { parsed = JSON.parse(text); } catch { parsed = null; }
-  if (!res.ok || !parsed?.access_token) {
-    return { error: "ChatGPT login expired. Sign in with Codex, then refresh." };
+// Renewal (spec R6). One in flight per account: a refresh token is single-use, so a second caller must
+// wait for the first and use its result rather than send the old token again.
+const renewing = new Map();
+
+// What the row says when a login cannot be renewed: the one command that signs this home in again.
+export function signInCommand(account) {
+  const home = homeOf(account);
+  switch (account.provider) {
+    case "claude": return `CLAUDE_CONFIG_DIR='${home}' claude auth login`;
+    case "chatgpt": return `CODEX_HOME='${home}' codex login`;
+    case "grok": return `GROK_HOME='${home}' grok login`;
+    case "gemini": return `GEMINI_CLI_HOME='${home}' gemini`;
+    default: return "";
   }
-  const file = cred.file;
-  if (!file) return { error: "ChatGPT login has no file to renew." };
-  const bag = JSON.parse(fs.readFileSync(file, "utf8"));
-  bag.tokens = {
-    ...bag.tokens,
-    access_token: parsed.access_token,
-    refresh_token: parsed.refresh_token || cred.refreshToken,
-    id_token: parsed.id_token || bag.tokens.id_token,
-  };
-  bag.last_refresh = new Date().toISOString();
-  const tmp = file + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(bag, null, 2) + "\n", { mode: 0o600 });
-  fs.renameSync(tmp, file);
-  return { token: parsed.access_token, accountId: cred.accountId || bag.tokens.account_id || "", file };
 }
 
-export function chatgptExpired(cred) {
-  const exp = jwtExpMs(cred?.token);
-  return exp > 0 && exp < Date.now() + 60_000;
+const loginExpired = (account) => ({ error: `Login expired. Run: ${signInCommand(account)}` });
+
+// Within 60 s of expiry counts as expired, so a token never dies between the check and the usage call.
+export function needsRenewal(cred) {
+  return Boolean(cred) && (cred.expired || (cred.expiresMs > 0 && cred.expiresMs < Date.now() + 60_000));
+}
+
+// The in-flight call re-reads the login inside the lock, so a caller holding a stale credential read
+// before another's renewal finished gets the renewed one and never sends the spent refresh token.
+function renewOnce(account, renew) {
+  const inflight = renewing.get(account.id);
+  if (inflight) return inflight;
+  const p = (async () => {
+    try {
+      const cred = await readLogin(account);
+      if (!cred) return loginExpired(account);
+      if (!needsRenewal(cred)) return cred;
+      return (await renew(cred)) ?? loginExpired(account);
+    } catch {
+      return loginExpired(account);
+    } finally {
+      renewing.delete(account.id);
+    }
+  })();
+  renewing.set(account.id, p);
+  return p;
+}
+
+async function postToken(url, init) {
+  const res = await fetch(url, { method: "POST", ...init });
+  if (!res.ok) return null;
+  try {
+    const parsed = JSON.parse(await res.text());
+    return parsed?.access_token ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJsonAtomic(file, value) {
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+// Claude Code's public OAuth client id and the token endpoint. Both UNVERIFIED against the live service
+// (community reverse-engineering, spec "How minion-watch signs in"): a failure is the "Login expired" row.
+const CLAUDE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+const CLAUDE_TOKEN_URL = "https://platform.claude.com/v1/oauth/token";
+
+export function renewClaude(account) {
+  return renewOnce(account, async (cred) => {
+    if (!cred.refreshToken) return null;
+    const got = await postToken(CLAUDE_TOKEN_URL, {
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ grant_type: "refresh_token", refresh_token: cred.refreshToken, client_id: CLAUDE_CLIENT_ID }),
+    });
+    if (!got) return null;
+    const expiresMs = Date.now() + (Number(got.expires_in) || 28800) * 1000;
+    const blob = {
+      ...cred.blob,
+      claudeAiOauth: { ...cred.blob.claudeAiOauth, accessToken: got.access_token, refreshToken: got.refresh_token || cred.refreshToken, expiresAt: expiresMs },
+    };
+    const home = homeOf(account);
+    if (cred.source === "keychain") await keychain.set(claudeService(home), JSON.stringify(blob));
+    else writeJsonAtomic(path.join(home, ".credentials.json"), blob);
+    return { token: got.access_token, refreshToken: blob.claudeAiOauth.refreshToken, expiresMs, expired: false };
+  });
+}
+
+// OIDC refresh at the token endpoint the entry's own oidc_issuer advertises. UNVERIFIED live.
+export function renewGrok(account) {
+  return renewOnce(account, async (cred) => {
+    if (!cred.refreshToken || !cred.issuer || !cred.clientId) return null;
+    const disc = await fetch(`${cred.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`);
+    if (!disc.ok) return null;
+    const endpoint = JSON.parse(await disc.text())?.token_endpoint;
+    if (typeof endpoint !== "string") return null;
+    const got = await postToken(endpoint, {
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: cred.refreshToken, client_id: cred.clientId }),
+    });
+    if (!got) return null;
+    const expiresMs = got.expires_in ? Date.now() + Number(got.expires_in) * 1000 : 0;
+    const file = path.join(homeOf(account), "auth.json");
+    const bag = JSON.parse(fs.readFileSync(file, "utf8"));
+    const rec = bag[cred.entry];
+    rec.key = got.access_token;
+    rec.refresh_token = got.refresh_token || cred.refreshToken;
+    if (expiresMs) rec.expires_at = new Date(expiresMs).toISOString();
+    writeJsonAtomic(file, bag);
+    return { token: got.access_token, refreshToken: rec.refresh_token, expiresMs, expired: false };
+  });
+}
+
+// Codex rotates the refresh token, so dropping the new one logs the account out. Writes only the
+// account's own <home>/auth.json, never the CLI's.
+export function refreshChatgpt(account) {
+  return renewOnce(account, async (cred) => {
+    if (!cred.refreshToken) return null;
+    const got = await postToken("https://auth.openai.com/oauth/token", {
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        client_id: jwtClientId(cred.token) || "app_EMoamEEZ73f0CkXaXp7hrann",
+        refresh_token: cred.refreshToken,
+      }),
+    });
+    if (!got) return null;
+    const file = path.join(homeOf(account), "auth.json");
+    const bag = JSON.parse(fs.readFileSync(file, "utf8"));
+    bag.tokens = {
+      ...bag.tokens,
+      access_token: got.access_token,
+      refresh_token: got.refresh_token || cred.refreshToken,
+      id_token: got.id_token || bag.tokens.id_token,
+    };
+    bag.last_refresh = new Date().toISOString();
+    writeJsonAtomic(file, bag);
+    return { token: got.access_token, accountId: cred.accountId, refreshToken: bag.tokens.refresh_token, file, expired: false };
+  });
 }
 
 export function geminiLocal() {
@@ -331,18 +440,25 @@ async function readLogin(account, deps = {}) {
   };
   switch (account.provider) {
     case "claude": {
-      let oauth = null;
+      let blob = null;
+      let source = "keychain";
       const raw = await kc.get(claudeService(home), "");
       if (raw) {
-        try { oauth = JSON.parse(raw)?.claudeAiOauth; } catch { oauth = null; }
+        try { blob = JSON.parse(raw); } catch { blob = null; }
       }
-      oauth ??= readJson(".credentials.json")?.claudeAiOauth;
-      return oauth?.accessToken ? { token: oauth.accessToken, expired: isPast(oauth.expiresAt) } : null;
+      if (!blob?.claudeAiOauth) { blob = readJson(".credentials.json"); source = "file"; }
+      const oauth = blob?.claudeAiOauth;
+      return oauth?.accessToken
+        ? { token: oauth.accessToken, refreshToken: oauth.refreshToken || "", expiresMs: expiryMs(oauth.expiresAt), expired: isPast(oauth.expiresAt), source, blob }
+        : null;
     }
     case "grok": {
       const bag = readJson("auth.json");
-      const rec = bag && Object.values(bag).find((v) => v && typeof v === "object" && v.key);
-      return rec?.key ? { token: rec.key, expiresAt: rec.expires_at || "", expired: isPast(rec.expires_at) } : null;
+      const entry = bag && Object.keys(bag).find((k) => bag[k] && typeof bag[k] === "object" && bag[k].key);
+      const rec = entry && bag[entry];
+      return rec
+        ? { token: rec.key, expiresAt: rec.expires_at || "", expiresMs: expiryMs(rec.expires_at), expired: isPast(rec.expires_at), refreshToken: rec.refresh_token || "", issuer: rec.oidc_issuer || "", clientId: rec.oidc_client_id || "", entry }
+        : null;
     }
     case "chatgpt": {
       const bag = readJson("auth.json");
@@ -353,6 +469,7 @@ async function readLogin(account, deps = {}) {
         accountId: bag.tokens.account_id || "",
         refreshToken: bag.tokens.refresh_token || "",
         file: path.join(home, "auth.json"),
+        expiresMs: jwtExpMs(token),
         expired: isPast(jwtExpMs(token)),
       };
     }
@@ -384,8 +501,8 @@ const NOT_SIGNED_IN = {
 export async function credential(account, deps) {
   const cred = await readLogin(account, deps);
   if (!cred) return { error: NOT_SIGNED_IN[account.provider] || "Not signed in." };
-  // ChatGPT is exempt: its fetcher renews an expired token itself (fetch-usage.mjs), so it must be reached.
-  if (cred.expired && account.provider !== "chatgpt") return { error: "Login expired." };
+  // These three fetchers renew an expired token themselves (fetch-usage.mjs), so they must be reached.
+  if (cred.expired && !["chatgpt", "claude", "grok"].includes(account.provider)) return { error: "Login expired." };
   return cred;
 }
 

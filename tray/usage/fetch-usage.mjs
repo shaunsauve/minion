@@ -1,5 +1,5 @@
 import { parseChatgpt, parseClaude, parseGemini, parseGrok, parseMinimax } from "./parse.mjs";
-import { chatgptExpired, credential, readAccounts, refreshChatgpt } from "./sources.mjs";
+import { credential, needsRenewal, readAccounts, refreshChatgpt, renewClaude, renewGrok } from "./sources.mjs";
 
 // retry-after is seconds or an HTTP date; answer in milliseconds, or undefined.
 function retryAfterMs(value) {
@@ -26,9 +26,16 @@ async function getJson(url, headers, init = {}) {
   return { body };
 }
 
-async function claude(cred) {
+// Renew first when the token is expired or within 60 s of it; a failed renewal is the row's error.
+async function renewed(cred, account, renew) {
+  return needsRenewal(cred) ? renew(account) : cred;
+}
+
+async function claude(cred, account) {
+  const live = await renewed(cred, account, renewClaude);
+  if (live.error) return live;
   const got = await getJson("https://api.anthropic.com/api/oauth/usage", {
-    Authorization: `Bearer ${cred.token}`,
+    Authorization: `Bearer ${live.token}`,
     "anthropic-beta": "oauth-2025-04-20",
     Accept: "application/json",
     "User-Agent": "claude-code/2.0.32",
@@ -49,13 +56,9 @@ async function minimax(cred) {
   return parseMinimax(got.body);
 }
 
-async function chatgpt(cred) {
-  let live = cred;
-  if (chatgptExpired(cred)) {
-    const refreshed = await refreshChatgpt(cred);
-    if (refreshed.error) return refreshed;
-    live = refreshed;
-  }
+async function chatgpt(cred, account) {
+  const live = await renewed(cred, account, refreshChatgpt);
+  if (live.error) return live;
   const headers = {
     Authorization: `Bearer ${live.token}`,
     Accept: "application/json",
@@ -67,9 +70,11 @@ async function chatgpt(cred) {
   return parseChatgpt(got.body);
 }
 
-async function grok(cred) {
+async function grok(cred, account) {
+  const live = await renewed(cred, account, renewGrok);
+  if (live.error) return live;
   const got = await getJson("https://cli-chat-proxy.grok.com/v1/billing?format=credits", {
-    Authorization: `Bearer ${cred.token}`,
+    Authorization: `Bearer ${live.token}`,
     Accept: "application/json",
     "x-grok-client-version": "1.0.70",
   });
