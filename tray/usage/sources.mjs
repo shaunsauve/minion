@@ -205,28 +205,6 @@ function isPast(value) {
   return ms > 0 && ms < Date.now();
 }
 
-export async function claudeLocal() {
-  const raw = await keychain.get("Claude Code-credentials", "user");
-  if (!raw) return null;
-  try {
-    const oauth = JSON.parse(raw)?.claudeAiOauth;
-    return oauth?.accessToken ? { token: oauth.accessToken, expired: isPast(oauth.expiresAt) } : null;
-  } catch {
-    return null;
-  }
-}
-
-export function grokLocal() {
-  try {
-    const bag = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".grok", "auth.json"), "utf8"));
-    const rec = Object.values(bag).find((v) => v && typeof v === "object" && v.key);
-    if (!rec?.key) return null;
-    return { token: rec.key, expiresAt: rec.expires_at || "", expired: isPast(rec.expires_at) };
-  } catch {
-    return null;
-  }
-}
-
 export async function minimaxLocal() {
   const script = "/Users/user/src/dotfiles/bin/minimax-key";
   if (!fs.existsSync(script)) return null;
@@ -234,23 +212,6 @@ export async function minimaxLocal() {
     const { stdout } = await exec(script, [], { timeout: 10000 });
     const token = stdout.trim();
     return token ? { token } : null;
-  } catch {
-    return null;
-  }
-}
-
-function codexAuthPath() {
-  return path.join(os.homedir(), ".codex", "auth.json");
-}
-
-export function chatgptLocal() {
-  try {
-    const bag = JSON.parse(fs.readFileSync(codexAuthPath(), "utf8"));
-    const token = bag?.tokens?.access_token;
-    const accountId = bag?.tokens?.account_id;
-    const refreshToken = bag?.tokens?.refresh_token;
-    if (!token) return null;
-    return { token, accountId: accountId || "", refreshToken: refreshToken || "", expired: isPast(jwtExpMs(token)) };
   } catch {
     return null;
   }
@@ -417,17 +378,6 @@ export function refreshChatgpt(account) {
     writeJsonAtomic(file, bag);
     return { token: got.access_token, accountId: cred.accountId, refreshToken: bag.tokens.refresh_token, file, expired: false };
   });
-}
-
-export function geminiLocal() {
-  try {
-    const bag = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".gemini", "oauth_creds.json"), "utf8"));
-    if (!bag?.access_token) return null;
-    const expiry = Number(bag.expiry_date) || 0;
-    return { token: bag.access_token, expired: expiry > 0 && expiry < Date.now() };
-  } catch {
-    return null;
-  }
 }
 
 // R1: an account's login lives in its own home, in the keychain item hashed from that home, or in iahp-plan.
@@ -734,14 +684,18 @@ export async function importOffer(roots = defaultCliRoots(), deps = {}) {
   const logins = await cliLogins(roots);
   const lives = await pooled(logins, 4, (l) => cliLiveness(l, roots, deps).catch(() => false));
   const hasGemini = deps.hasGemini ?? onPath("gemini");
+  const taken = new Set(); // R4: two rows may not propose one name (case-insensitive); the later one uses its folder name
   return logins.map((l, i) => {
     const noCli = l.provider === "gemini" && !hasGemini;
     const live = lives[i];
+    let name = l.provider === "claude" ? `Claude ${l.label}` : providerName(l.provider);
+    if (taken.has(name.toLowerCase()) && l.provider === "claude" && l.dir) name = `Claude ${path.basename(l.dir)}`;
+    taken.add(name.toLowerCase());
     return {
       // The folder name, not the label: two dirs can share a label (wikinaut, wikinaut-8e4ea600).
       id: `${l.provider}:${l.dir ? path.basename(l.dir) : l.label}`,
       provider: l.provider,
-      name: l.provider === "claude" ? `Claude ${l.label}` : providerName(l.provider),
+      name,
       live,
       ticked: live && !noCli,
       enabled: !noCli,

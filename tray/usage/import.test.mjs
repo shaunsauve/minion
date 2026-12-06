@@ -111,3 +111,14 @@ test("skip writes an empty accounts.json and the offer is gone; nothing ticked c
   assert.ok(fs.existsSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json")));
   assert.deepEqual(await sources.importOffer(b.roots, b.deps), []);
 });
+
+test("offer: two Claude dirs that share a label propose different names; the later one uses its folder name", async () => {
+  const { roots, deps } = stub();
+  const acct = (u) => ({ oauthAccount: { accountUuid: u, organizationUuid: "o" } });
+  put(path.join(roots.claudeDomains, "wikinaut", ".claude.json"), acct("u-w1"));
+  put(path.join(roots.claudeDomains, "wikinaut-8e4ea600", ".claude.json"), acct("u-w2"));
+  const names = (await sources.importOffer(roots, deps)).filter((o) => o.provider === "claude").map((o) => o.name);
+  assert.equal(new Set(names.map((n) => n.toLowerCase())).size, names.length);
+  assert.ok(names.includes("Claude wikinaut"));
+  assert.ok(names.includes("Claude wikinaut-8e4ea600"));
+});

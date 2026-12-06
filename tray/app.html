@@ -14,6 +14,10 @@
   .hint, .label, .confirm { margin-top: 4px; }
   .hint, .label { opacity: .75; }
   .err { margin-top: 4px; color: #c33; }
+  html, body { overflow-x: hidden; }
+  .offerRow { min-width: 0; }
+  .offerRow .name, .offerRow .status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .offerRow .status { flex: 0 1 auto; }
   code { font-family: ui-monospace, monospace; user-select: all; }
   form { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
   label { white-space: nowrap; }
@@ -59,6 +63,11 @@
     el.hidden = !text;
   }
 
+  // Any successful action clears every inline error, so a stale one never outlives the thing it was about.
+  function clearErrors() {
+    for (const el of document.querySelectorAll(".err")) say(el, "");
+  }
+
   function build(row) {
     const el = document.createElement("div");
     el.className = "agent";
@@ -97,7 +106,7 @@
       const res = await window.app.rename(r.id, value);
       asking = false;
       if (res.error) { name.value = r.shown; say(err, res.error); }
-      else say(err, "");
+      else clearErrors();
       render(res);
     };
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
@@ -111,7 +120,7 @@
       const no = document.createElement("button");
       no.textContent = "No";
       confirm.append(`Remove ${r.shown}? `, yes, " ", no);
-      yes.addEventListener("click", async () => render(await window.app.remove(r.id)));
+      yes.addEventListener("click", async () => { const res = await window.app.remove(r.id); clearErrors(); render(res); });
       no.addEventListener("click", () => { confirm.hidden = true; });
     });
     return r;
@@ -135,6 +144,7 @@
       input.value = "";
       if (!value.trim()) return;
       const res = await window.app.saveKey(r.id, value);
+      if (!res.error) clearErrors();
       render(res);
       say(r.err, res.error);
     });
@@ -208,12 +218,14 @@
   document.getElementById("importForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const res = await window.app.importLogins(ticked());
+    if (!res.error) clearErrors();
     say(document.getElementById("importErr"), res.error);
     drawOffer(res.offer);
     render(res);
   });
   document.getElementById("importSkip").addEventListener("click", async () => {
     const res = await window.app.skipImport();
+    clearErrors();
     drawOffer(res.offer);
     render(res);
   });
@@ -229,8 +241,8 @@
     event.preventDefault();
     const f = document.getElementById("newName");
     const res = await window.app.add(document.getElementById("provider").value, f.value);
+    if (!res.error) { clearErrors(); delete f.dataset.edited; }
     say(document.getElementById("addErr"), res.error);
-    if (!res.error) delete f.dataset.edited;
     render(res);
   });
   window.app.onFocus(refresh);
