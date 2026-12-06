@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher } from "./refresh.mjs";
-import { PROVIDERS, addAccount, defaultName, paneRows, readAccounts, removeAccount, renameAccount, saveKey } from "./usage/sources.mjs";
+import { PROVIDERS, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen } = require("electron");
@@ -142,6 +142,23 @@ ipcMain.handle("app-save-key", async (_event, id, value) => {
   return paneState(error);
 });
 
+// Import at first launch (E35.4). The offer is rows of words; an import answers with the pane state too.
+ipcMain.handle("app-import-offer", () => importOffer().catch(() => []));
+ipcMain.handle("app-import", async (_event, ticked) => {
+  let error = "";
+  try {
+    await importLogins(Array.isArray(ticked) ? ticked.map(String) : []);
+    roundSoon();
+  } catch {
+    error = "Could not import every login.";
+  }
+  return { ...(await paneState(error)), offer: await importOffer().catch(() => []) };
+});
+ipcMain.handle("app-import-skip", async () => {
+  await skipImport();
+  return { ...(await paneState()), offer: [] };
+});
+
 // The rows held now (null until the first round finishes); the click also queues a round behind them.
 ipcMain.handle("glance", () => {
   const rows = refresher.click();
@@ -158,6 +175,8 @@ ipcMain.on("glance-height", (_event, height) => {
 app.on("window-all-closed", () => {});
 
 app.whenReady().then(() => {
+  // Ask before the first round: a round may migrate plans.json and write accounts.json.
+  const firstLaunch = importPending();
   refresher.refresh(true);
   setInterval(() => refresher.refresh(true), REFRESH_MS);
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
@@ -167,4 +186,5 @@ app.whenReady().then(() => {
   tray.on("click", () => showGlance());
   tray.on("double-click", () => showApp());
   app.dock?.hide?.();
+  if (firstLaunch) showApp();
 });

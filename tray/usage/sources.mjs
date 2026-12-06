@@ -593,11 +593,13 @@ const dirLabel = (dir) => dir.replace(/-[0-9a-f]{8}$/, "");
 export async function cliLogins(roots = defaultCliRoots()) {
   const out = [];
   const add = (provider, label, identity) => identity && out.push({ provider, label, identity });
-  add("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)));
+  // `dir` is the CLI's config folder, kept for the liveness check only; it never crosses to a page.
+  const add2 = (provider, label, identity, dir) => identity && out.push({ provider, label, identity, dir });
+  add2("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)), path.join(path.dirname(roots.claudeDefault), ".claude"));
   let dirs = [];
   try { dirs = fs.readdirSync(roots.claudeDomains).sort(); } catch { /* none */ }
   for (const dir of dirs) {
-    add("claude", dirLabel(dir), identityFromFile("claude", readJsonFile(path.join(roots.claudeDomains, dir, ".claude.json"))));
+    add2("claude", dirLabel(dir), identityFromFile("claude", readJsonFile(path.join(roots.claudeDomains, dir, ".claude.json"))), path.join(roots.claudeDomains, dir));
   }
   add("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))));
   add("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))));
@@ -650,4 +652,140 @@ export async function paneRows(roots, deps) {
       };
     }),
   );
+}
+
+// ---- Import at first launch (E35.4, spec R10 and R11) ----
+// Liveness comes from the CLI's own status command or an expiry field, never a network call from here (R2).
+// An import makes a NEW home for Claude, ChatGPT, Grok and Gemini and copies no token (R10); only the static
+// MiniMax key is copied, through saveKey.
+
+// The offer is made on the launch that finds accounts.json absent. The answer is fixed on first ask (per
+// root), so a migration that writes the file mid-launch does not take the offer away, and a finished
+// import or skip does.
+const pending = new Map();
+export function importPending() {
+  const root = usageRoot();
+  if (!pending.has(root)) pending.set(root, !fs.existsSync(accountsPath()));
+  return pending.get(root);
+}
+
+// Reads only loggedIn and loginExpiresAt: the rest of the output carries the email. Never logged.
+async function claudeStatus(dir) {
+  let stdout = "";
+  try {
+    ({ stdout } = await exec("claude", ["auth", "status", "--json"], { env: { ...process.env, CLAUDE_CONFIG_DIR: dir }, timeout: 10000 }));
+  } catch (e) {
+    stdout = e?.stdout || ""; // a logged-out CLI exits nonzero but still prints its JSON
+  }
+  try {
+    const parsed = JSON.parse(stdout);
+    return { loggedIn: parsed.loggedIn, loginExpiresAt: parsed.loginExpiresAt };
+  } catch {
+    return { loggedIn: false };
+  }
+}
+
+function onPath(command) {
+  return String(process.env.PATH || "").split(path.delimiter).some((d) => {
+    try { fs.accessSync(path.join(d, command), fs.constants.X_OK); return true; } catch { return false; }
+  });
+}
+
+const isFuture = (value) => expiryMs(value) > Date.now();
+
+// ChatGPT: `codex login status` hung past 20 s on this Mac, so it is not used. Live is an access token whose
+// exp is in the future, or a refresh token present (the CLI renews it itself on its next run).
+async function cliLiveness(login, roots, deps = {}) {
+  switch (login.provider) {
+    case "claude": {
+      const st = await (deps.claudeStatus ?? claudeStatus)(login.dir);
+      return st?.loggedIn === true && isFuture(st.loginExpiresAt);
+    }
+    case "chatgpt": {
+      const t = readJsonFile(path.join(roots.codex, "auth.json"))?.tokens;
+      return Boolean(t) && (isFuture(jwtExpMs(t.access_token)) || Boolean(t.refresh_token));
+    }
+    case "grok": {
+      const bag = readJsonFile(path.join(roots.grok, "auth.json"));
+      const rec = bag && Object.values(bag).find((v) => v && typeof v === "object" && v.key);
+      return Boolean(rec) && isFuture(rec.expires_at);
+    }
+    case "gemini":
+      return isFuture(readJsonFile(path.join(roots.gemini, "oauth_creds.json"))?.expiry_date);
+    default:
+      return true; // MiniMax: a key does not expire
+  }
+}
+
+async function pooled(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) { const i = next++; out[i] = await fn(items[i]); }
+  }));
+  return out;
+}
+
+const providerName = (id) => PROVIDERS.find((p) => p.id === id).name;
+
+// Rows for the Import list: words only (R9). `id` is "<provider>:<label>", enough to find the login again.
+export async function importOffer(roots = defaultCliRoots(), deps = {}) {
+  if (!importPending()) return [];
+  const logins = await cliLogins(roots);
+  const lives = await pooled(logins, 4, (l) => cliLiveness(l, roots, deps).catch(() => false));
+  const hasGemini = deps.hasGemini ?? onPath("gemini");
+  return logins.map((l, i) => {
+    const noCli = l.provider === "gemini" && !hasGemini;
+    const live = lives[i];
+    return {
+      id: `${l.provider}:${l.label}`,
+      provider: l.provider,
+      name: l.provider === "claude" ? `Claude ${l.label}` : providerName(l.provider),
+      live,
+      ticked: live && !noCli,
+      enabled: !noCli,
+      note: noCli ? "No gemini command on this Mac, so it cannot sign in." : "",
+    };
+  });
+}
+
+// An empty file is the "already asked" mark. Anything migrated is kept.
+export async function skipImport() {
+  writeAccounts(readAccounts());
+  pending.set(usageRoot(), false);
+}
+
+// Exactly one account per ticked row (R11); nothing ticked creates nothing. Both ways end the offer.
+export async function importLogins(tickedIds, roots = defaultCliRoots(), deps = {}) {
+  if (!importPending()) return [];
+  const offer = await importOffer(roots, deps);
+  const made = [];
+  try {
+    for (const id of new Set(tickedIds)) {
+      const row = offer.find((o) => o.id === id);
+      if (!row?.enabled) continue;
+      let account;
+      try {
+        account = addAccount(row.provider, row.name);
+      } catch (e) {
+        if (!e.refusal) throw e;
+        account = addAccount(row.provider); // R4 refused the proposed name: take the default
+      }
+      made.push(account);
+      if (row.provider === "minimax") {
+        const key = await roots.minimaxKey?.();
+        try {
+          await (deps.saveKey ?? saveKey)(account.id, key);
+        } catch (e) {
+          await removeAccount(account.id); // no empty MiniMax row that can never sign in
+          made.pop();
+          throw e;
+        }
+      }
+    }
+  } finally {
+    writeAccounts(readAccounts());
+    pending.set(usageRoot(), false);
+  }
+  return made;
 }

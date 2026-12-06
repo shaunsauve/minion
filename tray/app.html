@@ -21,6 +21,13 @@
   #add { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 10px; }
   #empty { opacity: .75; }
 </style>
+<section id="import" hidden>
+  <h1>Import</h1>
+  <div class="hint">Logins found on this Mac. Each import gets its own sign-in; nothing is shared with the CLI.</div>
+  <div id="offer"></div>
+  <form id="importForm"><button id="importGo">Import</button><button type="button" id="importSkip">Skip</button></form>
+  <div id="importErr" class="err" role="alert" hidden></div>
+</section>
 <h1>Accounts</h1>
 <div id="accounts"></div>
 <div id="empty" hidden>No accounts yet. Pick a provider below and press Add.</div>
@@ -170,6 +177,46 @@
   }
 
   const icons = {};
+
+  // The Import list is drawn once; ticks are the operator's until Import or Skip.
+  function drawOffer(offer) {
+    document.getElementById("import").hidden = !offer.length;
+    const box = document.getElementById("offer");
+    box.textContent = "";
+    for (const o of offer) {
+      const row = document.createElement("label");
+      row.className = "agent head offerRow";
+      const tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.checked = o.ticked;
+      tick.disabled = !o.enabled;
+      tick.dataset.id = o.id;
+      tick.style.flex = "none";
+      const icon = document.createElement("span");
+      if (icons[o.provider]) icon.append(document.importNode(icons[o.provider], true));
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = o.name;
+      const live = document.createElement("span");
+      live.className = "status";
+      live.textContent = o.note || (o.live ? "live" : "expired");
+      row.append(tick, icon, name, live);
+      box.append(row);
+    }
+  }
+  const ticked = () => [...document.querySelectorAll("#offer input:checked")].map((i) => i.dataset.id);
+  document.getElementById("importForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const res = await window.app.importLogins(ticked());
+    say(document.getElementById("importErr"), res.error);
+    drawOffer(res.offer);
+    render(res);
+  });
+  document.getElementById("importSkip").addEventListener("click", async () => {
+    const res = await window.app.skipImport();
+    drawOffer(res.offer);
+    render(res);
+  });
   const refresh = () => window.app.accounts().then(render);
 
   document.getElementById("provider").addEventListener("change", () => {
@@ -192,5 +239,6 @@
       icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
     }
     refresh();
+    window.app.importOffer().then(drawOffer);
   });
 </script>

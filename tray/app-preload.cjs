@@ -8,5 +8,8 @@ contextBridge.exposeInMainWorld("app", {
   rename: (id, name) => ipcRenderer.invoke("app-rename", id, name),
   remove: (id) => ipcRenderer.invoke("app-remove", id),
   saveKey: (id, value) => ipcRenderer.invoke("app-save-key", id, value),
+  importOffer: () => ipcRenderer.invoke("app-import-offer"),
+  importLogins: (ticked) => ipcRenderer.invoke("app-import", ticked),
+  skipImport: () => ipcRenderer.invoke("app-import-skip"),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });
