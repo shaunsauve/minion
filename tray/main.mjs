@@ -1,21 +1,33 @@
 // minion-watch: a menu-bar icon. One click shows the usage left for each registered agent.
 // The fetchers in ./usage/ came from the previous desktop app, promoted out of the
 // icebox — nothing here copies or restyles them.
+import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher } from "./refresh.mjs";
-import { addAccount, paneStatus, readAccounts, saveKey } from "./usage/sources.mjs";
+import { PROVIDERS, addAccount, defaultName, paneRows, readAccounts, removeAccount, renameAccount, saveKey } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// Only these five fields cross into the popover. Credentials never leave the fetchers.
+// Icons are our own monochrome SVG files; markup crosses so the page can colour it with its text colour.
+const iconCache = new Map();
+export function iconSvg(provider) {
+  if (!iconCache.has(provider)) {
+    let svg = "";
+    try { svg = fs.readFileSync(path.join(here, "icons", `${provider}.svg`), "utf8"); } catch { /* no icon */ }
+    iconCache.set(provider, svg);
+  }
+  return iconCache.get(provider);
+}
+
+// Only these fields cross into the popover. Credentials never leave the fetchers.
 function glanceRows(rows) {
-  return rows.map(({ id, provider, name, ok, line }) => ({ id, provider, name, ok, line }));
+  return rows.map(({ id, provider, name, ok, line }) => ({ id, provider, name, ok, line, icon: iconSvg(provider) }));
 }
 
 // Rounds, held answers and retry-after live in refresh.mjs; this file only wires it.
@@ -94,22 +106,40 @@ export function showApp() {
   appWindow.on("closed", () => { appWindow = null; });
 }
 
-ipcMain.handle("app-status", () => paneStatus());
-// The key goes straight to the keychain; the answer is status rows only, even on failure.
-ipcMain.handle("app-save-minimax-key", async (_event, value) => {
+// Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
+// (which name only what the operator typed), never a key.
+const paneState = async (error = "") => ({
+  rows: await paneRows(),
+  providers: PROVIDERS.map(({ id, name }) => ({ id, name, next: defaultName(readAccounts(), id) })),
+  error,
+});
+const mutate = (fn, fallback) => async (_event, ...args) => {
   let error = "";
   try {
-    // The first MiniMax account holds the key; with none yet, one named MiniMax is made.
-    let account = readAccounts().find((a) => a.provider === "minimax");
-    if (!account) {
-      try { account = addAccount("minimax", "MiniMax"); } catch { account = addAccount("minimax"); }
-    }
-    await saveKey(account.id, value);
-    refresher.forget(account.id); // a new key is a new credential: the next click asks with it
+    await fn(...args);
+  } catch (e) {
+    error = e?.refusal ? e.message : fallback;
+  }
+  return paneState(error);
+};
+// A changed set of accounts changes the glance too, so ask for a round rather than wait for the timer.
+const roundSoon = () => refresher.refresh(true).catch(() => {});
+
+ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
+ipcMain.handle("app-accounts", () => paneState());
+ipcMain.handle("app-add", mutate((provider, name) => { addAccount(provider, name); roundSoon(); }, "Could not add the account."));
+ipcMain.handle("app-rename", mutate((id, name) => renameAccount(id, name), "Could not rename the account."));
+ipcMain.handle("app-remove", mutate(async (id) => { await removeAccount(id); refresher.forget(id); roundSoon(); }, "Could not remove the account."));
+// The key goes straight to the keychain; the answer carries status words only, even on failure.
+ipcMain.handle("app-save-key", async (_event, id, value) => {
+  let error = "";
+  try {
+    await saveKey(id, value);
+    refresher.forget(id); // a new key is a new credential: the next click asks with it
   } catch {
     error = "Could not save the key."; // fixed sentence: an error's text could carry the secret
   }
-  return { rows: await paneStatus(), error };
+  return paneState(error);
 });
 
 // The rows held now (null until the first round finishes); the click also queues a round behind them.

@@ -9,7 +9,8 @@
     html, body { margin: 0; }
     body { padding: 10px 14px; font-size: 13px; }
     .row { padding: 5px 0; }
-    .name { font-weight: 600; }
+    .name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .name svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
     .line { color: #555; }
     .line.bad { color: #a33; }
     .plain { margin: 0; color: #555; }
@@ -30,7 +31,7 @@
 
     function draw(rows) {
       if (!rows.length) {
-        plain("No agents registered.");
+        plain("No accounts yet. Double-click the icon to add one.");
         return;
       }
       root.replaceChildren();
@@ -39,7 +40,10 @@
         item.className = "row";
         const name = document.createElement("div");
         name.className = "name";
-        name.textContent = row.name;
+        // Our own icon files, sent by main; they follow the text colour through fill: currentColor.
+        const doc = new DOMParser().parseFromString(row.icon || "", "image/svg+xml").documentElement;
+        if (doc && doc.nodeName === "svg") name.append(document.importNode(doc, true));
+        name.append(row.name);
         const line = document.createElement("div");
         line.className = "line" + (row.ok ? "" : " bad");
         line.textContent = row.line;

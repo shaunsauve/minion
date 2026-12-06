@@ -1,8 +1,12 @@
-// Only status and the MiniMax key's one-way trip cross this boundary.
+// Rows are words only (R9). The one thing that crosses toward main is a typed MiniMax key.
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("app", {
-  status: () => ipcRenderer.invoke("app-status"),
-  saveMinimaxKey: (value) => ipcRenderer.invoke("app-save-minimax-key", value),
+  icons: () => ipcRenderer.invoke("app-icons"),
+  accounts: () => ipcRenderer.invoke("app-accounts"),
+  add: (provider, name) => ipcRenderer.invoke("app-add", provider, name),
+  rename: (id, name) => ipcRenderer.invoke("app-rename", id, name),
+  remove: (id) => ipcRenderer.invoke("app-remove", id),
+  saveKey: (id, value) => ipcRenderer.invoke("app-save-key", id, value),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });

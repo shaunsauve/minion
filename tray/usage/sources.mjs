@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 const exec = promisify(execFile);
 const SERVICE = "iahp-plan";
 
+// icons/: claude, openai (as chatgpt) and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok and minimax are letter marks (no Simple Icons slug).
 export const PROVIDERS = [
   { id: "claude", name: "Claude", icon: "claude.svg" },
   { id: "grok", name: "Grok", icon: "grok.svg" },
@@ -79,17 +80,20 @@ export function readAccounts() {
   }
 }
 
+// A refusal's text is safe for the pane (it names only what the operator typed); other errors are not.
+const refusal = (message) => Object.assign(new Error(message), { refusal: true });
+
 // R4: unique (case-insensitive), never empty.
 function checkName(accounts, name, exceptId) {
   const trimmed = String(name ?? "").trim();
-  if (!trimmed) throw new Error("A name cannot be empty.");
+  if (!trimmed) throw refusal("A name cannot be empty.");
   if (accounts.some((a) => a.id !== exceptId && a.name.toLowerCase() === trimmed.toLowerCase())) {
-    throw new Error(`There is already an account named ${trimmed}.`);
+    throw refusal(`There is already an account named ${trimmed}.`);
   }
   return trimmed;
 }
 
-function defaultName(accounts, provider) {
+export function defaultName(accounts, provider) {
   const base = PROVIDERS.find((p) => p.id === provider).name;
   for (let n = 1; ; n++) {
     const name = `${base} ${n}`;
@@ -506,27 +510,144 @@ export async function credential(account, deps) {
   return cred;
 }
 
-const SIGN_IN = {
-  claude: "Sign in with Claude Code.",
-  chatgpt: "Sign in with Codex.",
-  grok: "Sign in with Grok.",
-  gemini: "Sign in with the Gemini CLI.",
-  minimax: "Paste your MiniMax plan key below.",
+// ---- Identity and the "same account as" label (E35.3, spec R2 and R8) ----
+// Non-secret fields only: a uuid pair, a JWT claim, or a hash of a static key. Nothing here is sent anywhere.
+
+const readJsonFile = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
 };
+
+function jwtClaims(token) {
+  const parts = String(token || "").split(".");
+  if (parts.length < 2) return {};
+  try {
+    return JSON.parse(Buffer.from(parts[1], "base64url").toString());
+  } catch {
+    return {};
+  }
+}
+
+const keyHash = (key) => crypto.createHash("sha256").update(key).digest("hex").slice(0, 16);
+
+// Where each provider keeps its identity inside a folder (minion-watch home or CLI dir).
+// `file` is the identity file; the same shape serves both, so the two sides cannot disagree.
+const IDENTITY_FILE = {
+  claude: ".claude.json",
+  chatgpt: "auth.json",
+  grok: "auth.json",
+  gemini: path.join(".gemini", "oauth_creds.json"),
+};
+
+// Identity key from one parsed file, per the spec's "Account identity" table. "" when absent.
+function identityFromFile(provider, bag) {
+  if (!bag) return "";
+  if (provider === "claude") {
+    const o = bag.oauthAccount;
+    return o?.accountUuid ? `${o.accountUuid}/${o.organizationUuid || ""}` : "";
+  }
+  if (provider === "chatgpt") {
+    const claim = jwtClaims(bag.tokens?.id_token)["https://api.openai.com/auth"];
+    return claim?.chatgpt_user_id ? `${claim.chatgpt_user_id}/${claim.chatgpt_account_id || ""}` : "";
+  }
+  if (provider === "grok") {
+    const rec = Object.values(bag).find((v) => v && typeof v === "object" && v.key);
+    return rec?.user_id ? `${rec.user_id}/${rec.team_id || ""}` : "";
+  }
+  if (provider === "gemini") {
+    return jwtClaims(bag.id_token).sub || "";
+  }
+  return "";
+}
+
+// Identity of one minion-watch account. "" means unknown (not signed in yet).
+export async function identityOf(account, deps = {}) {
+  if (account.provider === "minimax") {
+    const key = await (deps.keychain ?? keychain).get(SERVICE, secretName(account));
+    return key ? keyHash(key) : "";
+  }
+  const file = IDENTITY_FILE[account.provider];
+  return file ? identityFromFile(account.provider, readJsonFile(path.join(homeOf(account), file))) : "";
+}
+
+// Where the CLI logins live on this Mac. A parameter, so a test points it at a scratch folder.
+export function defaultCliRoots() {
+  const home = os.homedir();
+  return {
+    claudeDefault: path.join(home, ".claude.json"), // the default ~/.claude keeps its file beside it, not inside
+    claudeDomains: path.join(home, ".claude-domains"),
+    codex: path.join(home, ".codex"),
+    grok: path.join(home, ".grok"),
+    gemini: path.join(home, ".gemini"),
+    minimaxKey: async () => (await minimaxLocal())?.token || "",
+  };
+}
+
+// "iahp-ce57e1ed" is shown as "iahp" (spec: the folder name without its 8-hex suffix).
+const dirLabel = (dir) => dir.replace(/-[0-9a-f]{8}$/, "");
+
+// Each CLI login on this Mac with its identity: [{ provider, label, identity }]. Identity only, no liveness.
+export async function cliLogins(roots = defaultCliRoots()) {
+  const out = [];
+  const add = (provider, label, identity) => identity && out.push({ provider, label, identity });
+  add("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)));
+  let dirs = [];
+  try { dirs = fs.readdirSync(roots.claudeDomains).sort(); } catch { /* none */ }
+  for (const dir of dirs) {
+    add("claude", dirLabel(dir), identityFromFile("claude", readJsonFile(path.join(roots.claudeDomains, dir, ".claude.json"))));
+  }
+  add("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))));
+  add("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))));
+  add("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))));
+  try {
+    const key = await roots.minimaxKey?.();
+    if (key) add("minimax", "minimax-key", keyHash(key));
+  } catch { /* no script, no comparison */ }
+  return out;
+}
+
+// R8: computed on every call, never stored. Map of account id -> label text ("" when none applies).
+// CLI names are in backticks so the pane draws them as <code>; other accounts are plain names.
+export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
+  const [logins, ids] = await Promise.all([cliLogins(roots), Promise.all(accounts.map((a) => identityOf(a, deps)))]);
+  const labels = new Map();
+  accounts.forEach((account, i) => {
+    const identity = ids[i];
+    if (!identity) return labels.set(account.id, "");
+    const cli = [...new Set(logins.filter((l) => l.provider === account.provider && l.identity === identity).map((l) => l.label))];
+    const others = accounts.filter((b, j) => j !== i && b.provider === account.provider && ids[j] === identity).map((b) => b.name);
+    const names = [...cli.map((n) => `\`${n}\``), ...others];
+    labels.set(account.id, names.length ? `same account as ${names.join(", ")}` : "");
+  });
+  return labels;
+}
 
 const STATUS_WORD = { ready: "signed in", expired: "expired", none: "not signed in" };
 
-// One row per provider for the pane (E35.3 rewrites the pane to one row per account). It reports the
-// provider's first account, in words only: no token, key or expiry date leaves here.
-export async function paneStatus() {
+// One row per account for the pane. Words only (R9): the id, provider, name, status, sign-in line and
+// label. The sign-in line holds the command in backticks; no token, key, email or expiry date is here.
+export async function paneRows(roots, deps) {
   const accounts = readAccounts();
+  const labels = await sameAs(accounts, roots, deps);
   return Promise.all(
-    PROVIDERS.map(async ({ id, name }) => {
-      const account = accounts.find((a) => a.provider === id);
-      const word = account ? STATUS_WORD[await accountStatus(account)] : STATUS_WORD.none;
-      const status = id === "minimax" && word === "signed in" ? "key saved" : word;
+    accounts.map(async (account) => {
+      const word = STATUS_WORD[await accountStatus(account, deps)];
+      const isKey = account.provider === "minimax";
+      const status = isKey && word === "signed in" ? "key saved" : word;
       const live = status === "signed in" || status === "key saved";
-      return { id, name, status, signIn: live ? "" : SIGN_IN[id] };
+      const command = signInCommand(account);
+      return {
+        id: account.id,
+        provider: account.provider,
+        name: account.name,
+        status,
+        needsKey: isKey,
+        signIn: live || isKey ? "" : `Run \`${command}\` in a terminal.`,
+        label: labels.get(account.id) || "",
+      };
     }),
   );
 }

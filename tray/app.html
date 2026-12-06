@@ -1,24 +1,39 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>minion-watch</title>
 <style>
   :root { color-scheme: light dark; }
   body { font: 13px -apple-system, system-ui, sans-serif; margin: 20px; }
   h1 { font-size: 15px; margin: 0 0 12px; }
   .agent { padding: 10px 0; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-  .head { display: flex; justify-content: space-between; font-weight: 600; }
-  .hint { margin-top: 4px; opacity: .75; }
-  code { font-family: ui-monospace, monospace; }
+  .head { display: flex; gap: 8px; align-items: center; }
+  .head svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
+  .head .name { flex: 1; font-weight: 600; }
+  .status { opacity: .75; }
+  .hint, .label, .confirm { margin-top: 4px; }
+  .hint, .label { opacity: .75; }
+  .err { margin-top: 4px; color: #c33; }
+  code { font-family: ui-monospace, monospace; user-select: all; }
   form { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
   label { white-space: nowrap; }
   input { flex: 1; }
+  #add { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 10px; }
+  #empty { opacity: .75; }
 </style>
-<h1>Agents</h1>
-<div id="agents"></div>
+<h1>Accounts</h1>
+<div id="accounts"></div>
+<div id="empty" hidden>No accounts yet. Pick a provider below and press Add.</div>
+<form id="add">
+  <select id="provider" aria-label="Provider"></select>
+  <input id="newName" aria-label="Account name">
+  <button>Add</button>
+</form>
+<div id="addErr" class="err" role="alert" hidden></div>
 <script>
-  const root = document.getElementById("agents");
-
+  const root = document.getElementById("accounts");
   const rowEls = new Map();
+  let providers = [];
 
   // Fill a node with text, showing `command` spans in <code> without the backticks.
   function fillHint(hint, text) {
@@ -32,36 +47,66 @@
     });
   }
 
-  // Create each row once; later calls only update the status word and sign-in line,
-  // so the MiniMax <input> and what is typed in it survive a refresh.
-  function render(rows) {
-    for (const row of rows) {
-      let r = rowEls.get(row.id);
-      if (!r) {
-        const el = document.createElement("div");
-        el.className = "agent";
-        const head = document.createElement("div");
-        head.className = "head";
-        const name = document.createElement("span");
-        const status = document.createElement("span");
-        head.append(name, status);
-        el.append(head);
-        const hint = document.createElement("div");
-        hint.className = "hint";
-        el.append(hint);
-        if (row.id === "minimax") el.append(keyForm());
-        root.append(el);
-        r = { name, status, hint };
-        rowEls.set(row.id, r);
-      }
-      r.name.textContent = row.name;
-      r.status.textContent = row.status;
-      r.hint.hidden = !row.signIn;
-      fillHint(r.hint, row.signIn || "");
-    }
+  function say(el, text) {
+    el.textContent = text || "";
+    el.hidden = !text;
   }
 
-  function keyForm() {
+  function build(row) {
+    const el = document.createElement("div");
+    el.className = "agent";
+    const head = document.createElement("div");
+    head.className = "head";
+    const icon = document.createElement("span");
+    icon.className = "icon";
+    const name = document.createElement("input");
+    name.className = "name";
+    name.setAttribute("aria-label", "Account name");
+    const status = document.createElement("span");
+    status.className = "status";
+    const remove = document.createElement("button");
+    remove.textContent = "Remove";
+    head.append(icon, name, status, remove);
+    const err = document.createElement("div");
+    err.className = "err";
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    const label = document.createElement("div");
+    label.className = "label";
+    const confirm = document.createElement("div");
+    confirm.className = "confirm";
+    confirm.hidden = true;
+    el.append(head, err, hint, label, confirm);
+    const r = { el, icon, name, status, hint, label, confirm, err, id: row.id, shown: row.name, key: null };
+
+    const commit = async () => {
+      const value = name.value;
+      if (value === r.shown) return;
+      const res = await window.app.rename(r.id, value);
+      if (res.error) { name.value = r.shown; say(err, res.error); }
+      else say(err, "");
+      render(res);
+    };
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
+    name.addEventListener("blur", commit);
+
+    remove.addEventListener("click", () => {
+      confirm.hidden = false;
+      confirm.textContent = "";
+      const yes = document.createElement("button");
+      yes.textContent = "Yes";
+      const no = document.createElement("button");
+      no.textContent = "No";
+      confirm.append(`Remove ${r.shown}? `, yes, " ", no);
+      yes.addEventListener("click", async () => render(await window.app.remove(r.id)));
+      no.addEventListener("click", () => { confirm.hidden = true; });
+    });
+    return r;
+  }
+
+  function keyForm(r) {
     const form = document.createElement("form");
     const label = document.createElement("label");
     label.textContent = "MiniMax plan key";
@@ -72,24 +117,76 @@
     label.append(input);
     const save = document.createElement("button");
     save.textContent = "Save";
-    const failure = document.createElement("div");
-    failure.setAttribute("role", "alert");
-    failure.hidden = true;
-    form.append(label, save, failure);
+    form.append(label, save);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const value = input.value;
       input.value = "";
       if (!value.trim()) return;
-      const { rows, error } = await window.app.saveMinimaxKey(value);
-      render(rows);
-      failure.textContent = error;
-      failure.hidden = !error;
+      const res = await window.app.saveKey(r.id, value);
+      render(res);
+      say(r.err, res.error);
     });
     return form;
   }
 
-  const refresh = () => window.app.status().then(render);
+  // Rows are created once and updated in place, so a half-typed name or key survives a refresh.
+  function render({ rows, providers: list }) {
+    providers = list;
+    const seen = new Set();
+    for (const row of rows) {
+      seen.add(row.id);
+      let r = rowEls.get(row.id);
+      if (!r) {
+        r = build(row);
+        if (row.needsKey) { r.key = keyForm(r); r.el.append(r.key); }
+        rowEls.set(row.id, r);
+      }
+      root.append(r.el); // keeps account order
+      r.shown = row.name;
+      if (document.activeElement !== r.name) r.name.value = row.name;
+      r.icon.textContent = "";
+      const svg = icons[row.provider];
+      if (svg) r.icon.append(document.importNode(svg, true));
+      r.status.textContent = row.status;
+      r.hint.hidden = !row.signIn;
+      fillHint(r.hint, row.signIn || "");
+      r.label.hidden = !row.label;
+      fillHint(r.label, row.label || "");
+    }
+    for (const [id, r] of rowEls) if (!seen.has(id)) { r.el.remove(); rowEls.delete(id); }
+    document.getElementById("empty").hidden = rows.length > 0;
+    const pick = document.getElementById("provider");
+    const chosen = pick.value;
+    pick.textContent = "";
+    for (const p of providers) pick.append(new Option(p.name, p.id));
+    if (chosen) pick.value = chosen;
+    const nameField = document.getElementById("newName");
+    if (!nameField.dataset.edited) nameField.value = providers.find((p) => p.id === pick.value)?.next || "";
+  }
+
+  const icons = {};
+  const refresh = () => window.app.accounts().then(render);
+
+  document.getElementById("provider").addEventListener("change", () => {
+    const f = document.getElementById("newName");
+    delete f.dataset.edited;
+    f.value = providers.find((p) => p.id === document.getElementById("provider").value)?.next || "";
+  });
+  document.getElementById("newName").addEventListener("input", (e) => { e.target.dataset.edited = "1"; });
+  document.getElementById("add").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const f = document.getElementById("newName");
+    const res = await window.app.add(document.getElementById("provider").value, f.value);
+    say(document.getElementById("addErr"), res.error);
+    if (!res.error) delete f.dataset.edited;
+    render(res);
+  });
   window.app.onFocus(refresh);
-  refresh();
+  window.app.icons().then((markup) => {
+    for (const [provider, svg] of Object.entries(markup)) {
+      icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+    }
+    refresh();
+  });
 </script>
