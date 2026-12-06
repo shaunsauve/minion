@@ -4,9 +4,9 @@
 export const REFRESH_MS = 5 * 60_000;
 
 export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = () => {} }) {
-  const held = new Map();      // agent id -> last usage answer (R2)
-  const notBefore = new Map(); // agent id -> time from retry-after (R4)
-  const forgot = new Map();    // agent id -> times forgotten, so a round in flight cannot re-hold an old key (R7)
+  const held = new Map();      // account id -> last usage answer (R2)
+  const notBefore = new Map(); // account id -> time from retry-after (R4)
+  const forgot = new Map();    // account id -> times forgotten, so a round in flight cannot re-hold an old key (R7)
   let lastFullAt = null;       // when the last full round was queued (R3)
   let lastRows = null;         // rows of the last finished round (R5)
   let queue = Promise.resolve(); // tail of the chain: one round at a time (R1)
@@ -14,14 +14,17 @@ export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = (
   let fullRound = false;
 
   // The only step a round skips is the usage request, and only for an agent that is not due.
-  const gated = Object.fromEntries(Object.keys(fetchers).map((id) => [id, (cred, ...rest) => gate(id, cred, rest)]));
+  // Keyed by provider because snapshot picks the fetcher by provider; the hold is keyed by account (R5).
+  const gated = Object.fromEntries(
+    Object.keys(fetchers).map((provider) => [provider, (cred, account) => gate(provider, account.id, cred, account)]),
+  );
 
-  async function gate(id, cred, rest) {
+  async function gate(provider, id, cred, account) {
     const blocked = (notBefore.get(id) ?? 0) > now();
     const due = !blocked && (fullRound || !held.has(id));
     if (!due && held.has(id)) return held.get(id);
     const generation = forgot.get(id) ?? 0;
-    const usage = await fetchers[id](cred, ...rest); // a throw holds nothing (R6)
+    const usage = await fetchers[provider](cred, account); // a throw holds nothing (R6)
     if ((forgot.get(id) ?? 0) === generation) {
       held.set(id, usage);
       if (usage?.retryAfter !== undefined) notBefore.set(id, now() + usage.retryAfter);

@@ -6,25 +6,16 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher } from "./refresh.mjs";
-import { paneStatus, saveKey } from "./usage/sources.mjs";
+import { addAccount, paneStatus, readAccounts, saveKey } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// snapshot() marks an agent it has no plan and no local login for
-// with this line. Until E33.4 registers agents from the app, "registered" means
-// every row that is not that one.
-const NOT_REGISTERED = "Not registered.";
-
-export function registeredRows(rows) {
-  return rows.filter((row) => row.line !== NOT_REGISTERED);
-}
-
-// Only these four fields cross into the popover. Credentials never leave the fetchers.
+// Only these five fields cross into the popover. Credentials never leave the fetchers.
 function glanceRows(rows) {
-  return registeredRows(rows).map(({ id, name, ok, line }) => ({ id, name, ok, line }));
+  return rows.map(({ id, provider, name, ok, line }) => ({ id, provider, name, ok, line }));
 }
 
 // Rounds, held answers and retry-after live in refresh.mjs; this file only wires it.
@@ -108,8 +99,13 @@ ipcMain.handle("app-status", () => paneStatus());
 ipcMain.handle("app-save-minimax-key", async (_event, value) => {
   let error = "";
   try {
-    await saveKey("minimax", value);
-    refresher.forget("minimax"); // a new key is a new credential: the next click asks with it
+    // The first MiniMax account holds the key; with none yet, one named MiniMax is made.
+    let account = readAccounts().find((a) => a.provider === "minimax");
+    if (!account) {
+      try { account = addAccount("minimax", "MiniMax"); } catch { account = addAccount("minimax"); }
+    }
+    await saveKey(account.id, value);
+    refresher.forget(account.id); // a new key is a new credential: the next click asks with it
   } catch {
     error = "Could not save the key."; // fixed sentence: an error's text could carry the secret
   }

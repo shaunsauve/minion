@@ -86,3 +86,121 @@ test("(c) a home with no login is not signed in, even though ~/.claude holds one
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// The rest of what E35.1 builds: R3, R4, R7, the accounts.json shape, Migration, and R1 for each provider.
+async function inScratch(fn) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "iahp-usage-test-"));
+  const was = { root: process.env.IAHP_USAGE_ROOT, trash: process.env.IAHP_USAGE_TRASH };
+  process.env.IAHP_USAGE_ROOT = path.join(root, "usage");
+  process.env.IAHP_USAGE_TRASH = path.join(root, "trash");
+  try {
+    await fn(process.env.IAHP_USAGE_ROOT);
+  } finally {
+    for (const [k, v] of [["IAHP_USAGE_ROOT", was.root], ["IAHP_USAGE_TRASH", was.trash]]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("readAccounts creates nothing when there is nothing to migrate", () =>
+  inScratch((root) => {
+    assert.deepEqual(sources.readAccounts(), []);
+    assert.equal(fs.existsSync(path.join(root, "accounts.json")), false);
+  }));
+
+test("add, rename: random ids, default names, unique and never empty, mode 0600", () =>
+  inScratch((root) => {
+    const one = sources.addAccount("claude");
+    const two = sources.addAccount("claude");
+    assert.deepEqual([one.name, two.name], ["Claude 1", "Claude 2"]);
+    assert.match(one.id, /^[0-9a-f]{8}$/);
+    assert.notEqual(one.id, two.id);
+    assert.ok(fs.statSync(sources.homeOf(one)).isDirectory());
+    assert.equal(fs.statSync(path.join(root, "accounts.json")).mode & 0o777, 0o600);
+    const file = JSON.parse(fs.readFileSync(path.join(root, "accounts.json"), "utf8"));
+    assert.equal(file.version, 2);
+    assert.deepEqual(file.accounts.map((a) => a.name), ["Claude 1", "Claude 2"]);
+
+    assert.throws(() => sources.addAccount("claude", "claude 2"), /already/);
+    assert.throws(() => sources.addAccount("claude", "   "), /empty/);
+    assert.throws(() => sources.renameAccount(one.id, "CLAUDE 2"), /already/);
+    const renamed = sources.renameAccount(one.id, "Max");
+    assert.equal(renamed.id, one.id); // R3: the id survives a rename
+    assert.equal(sources.addAccount("claude").name, "Claude 1"); // lowest free n
+    assert.equal(sources.renameAccount(one.id, "max").name, "max"); // its own name, other case
+    assert.deepEqual(sources.readAccounts().map((a) => a.id).slice(0, 2), [one.id, two.id]); // glance order
+  }));
+
+test("claudeService hashes the home", () => {
+  assert.match(sources.claudeService("/some/home"), /^Claude Code-credentials-[0-9a-f]{8}$/);
+  assert.notEqual(sources.claudeService("/some/home"), sources.claudeService("/some/other"));
+});
+
+test("remove takes the record, the keychain items and the home, and nothing else", () =>
+  inScratch(async (root) => {
+    const keep = sources.addAccount("claude");
+    const gone = sources.addAccount("claude");
+    const home = sources.homeOf(gone);
+    const deleted = [];
+    const real = sources.keychain.del;
+    sources.keychain.del = async (service, account) => { deleted.push([service, account]); };
+    try {
+      await sources.removeAccount(gone.id);
+    } finally {
+      sources.keychain.del = real;
+    }
+    assert.deepEqual(sources.readAccounts().map((a) => a.id), [keep.id]);
+    assert.equal(fs.existsSync(home), false);
+    assert.equal(fs.readdirSync(process.env.IAHP_USAGE_TRASH).length, 1);
+    assert.deepEqual(deleted, [[sources.claudeService(home), ""], ["iahp-plan", gone.id]]);
+    assert.ok(fs.existsSync(sources.homeOf(keep)));
+  }));
+
+test("migration: plans.json keychain entries become accounts, keeping their item; plans.json is untouched", () =>
+  inScratch((root) => {
+    fs.mkdirSync(root, { recursive: true });
+    const plans = JSON.stringify({ minimax: "keychain", claude: "local", grok: "keychain" });
+    fs.writeFileSync(path.join(root, "plans.json"), plans);
+    const accounts = sources.readAccounts();
+    assert.deepEqual(accounts.map((a) => [a.provider, a.name, a.keychainAccount]), [
+      ["grok", "Grok", "grok"],
+      ["minimax", "MiniMax", "minimax"],
+    ]);
+    assert.equal(fs.readFileSync(path.join(root, "plans.json"), "utf8"), plans);
+    assert.deepEqual(sources.readAccounts().map((a) => a.id), accounts.map((a) => a.id)); // once
+  }));
+
+test("migration with only local entries writes no accounts.json", () =>
+  inScratch((root) => {
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, "plans.json"), JSON.stringify({ claude: "local" }));
+    assert.deepEqual(sources.readAccounts(), []);
+    assert.equal(fs.existsSync(path.join(root, "accounts.json")), false);
+  }));
+
+test("each provider reads its own home only; a MiniMax key comes from iahp-plan under its record", () =>
+  inScratch(async () => {
+    const grok = sources.addAccount("grok");
+    fs.writeFileSync(
+      path.join(sources.homeOf(grok), "auth.json"),
+      JSON.stringify({ x: { key: "grok-home-token", expires_at: new Date(Date.now() + 1e7).toISOString() } }),
+    );
+    assert.equal((await sources.credential(grok)).token, "grok-home-token");
+
+    const gemini = sources.addAccount("gemini");
+    assert.match((await sources.credential(gemini)).error, /not signed in/i);
+
+    const mm = sources.addAccount("minimax");
+    const asked = [];
+    const keychain = { get: async (s, a) => { asked.push([s, a]); return "mm-key"; } };
+    assert.equal((await sources.credential(mm, { keychain })).token, "mm-key");
+    assert.deepEqual(asked, [["iahp-plan", mm.id]]);
+    assert.equal(await sources.accountStatus(mm, { keychain: { get: async () => "" } }), "none");
+  }));
+
+test("saveKey refuses an unknown account", () =>
+  inScratch(async () => {
+    await assert.rejects(sources.saveKey("nosuchid", "k"), /No such account/);
+  }));

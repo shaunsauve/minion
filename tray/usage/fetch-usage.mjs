@@ -1,5 +1,5 @@
 import { parseChatgpt, parseClaude, parseGemini, parseGrok, parseMinimax } from "./parse.mjs";
-import { PROVIDERS, chatgptExpired, credential, localStatus, readPlans, refreshChatgpt } from "./sources.mjs";
+import { chatgptExpired, credential, readAccounts, refreshChatgpt } from "./sources.mjs";
 
 // retry-after is seconds or an HTTP date; answer in milliseconds, or undefined.
 function retryAfterMs(value) {
@@ -89,29 +89,24 @@ async function gemini(cred) {
 
 export const FETCHERS = { claude, grok, minimax, chatgpt, gemini };
 
+// One row per account, in the order they were added. Only these five fields leave here.
 export async function snapshot(opts = {}) {
-  const plans = (opts.readPlans ?? readPlans)();
-  const statusOf = opts.localStatus ?? localStatus;
+  const accounts = (opts.readAccounts ?? readAccounts)();
   const credOf = opts.credential ?? credential;
   const fetchers = opts.fetchers ?? FETCHERS;
   const rows = [];
-  for (const provider of PROVIDERS) {
-    const source = plans[provider.id] || "local";
-    const login = await statusOf(provider.id);
-    if (source === "local" && login === "none" && !plans[provider.id]) {
-      rows.push({ id: provider.id, name: provider.name, source: "none", login, ok: false, line: "Not registered." });
-      continue;
-    }
-    const cred = await credOf(provider.id, source === "none" ? "local" : source);
+  for (const account of accounts) {
+    const { id, provider, name } = account;
+    const cred = await credOf(account);
     if (cred.error) {
-      rows.push({ id: provider.id, name: provider.name, source, login, ok: false, line: cred.error });
+      rows.push({ id, provider, name, ok: false, line: cred.error });
       continue;
     }
     try {
-      const usage = await fetchers[provider.id](cred);
-      rows.push({ id: provider.id, name: provider.name, source, login, ok: Boolean(usage.ok), line: usage.line || usage.error || "No usage." });
+      const usage = await fetchers[provider](cred, account);
+      rows.push({ id, provider, name, ok: Boolean(usage.ok), line: usage.line || usage.error || "No usage." });
     } catch (err) {
-      rows.push({ id: provider.id, name: provider.name, source, login, ok: false, line: err.message || "Request failed." });
+      rows.push({ id, provider, name, ok: false, line: err.message || "Request failed." });
     }
   }
   return rows;
