@@ -738,7 +738,8 @@ export async function importOffer(roots = defaultCliRoots(), deps = {}) {
     const noCli = l.provider === "gemini" && !hasGemini;
     const live = lives[i];
     return {
-      id: `${l.provider}:${l.label}`,
+      // The folder name, not the label: two dirs can share a label (wikinaut, wikinaut-8e4ea600).
+      id: `${l.provider}:${l.dir ? path.basename(l.dir) : l.label}`,
       provider: l.provider,
       name: l.provider === "claude" ? `Claude ${l.label}` : providerName(l.provider),
       live,
