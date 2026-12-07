@@ -647,12 +647,8 @@
       wrap.querySelector(".tr:not(.th):not(.off)")?.focus();
     }
 
-    wrap.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.target.closest?.("button") && wrap._primary && !wrap._primary.disabled) {
-        e.preventDefault();
-        wrap._primary.click();
-      }
-    });
+    // No Enter shortcut: only a deliberate press of the Import button imports (E35.13).
+    // Enter on a row does nothing; Enter/Space on the focused button is the native click.
 
     draw();
     if (rows === null) {
@@ -662,7 +658,7 @@
         rows = r;
         initTicks();
         draw();
-        focusFirst();
+        // Never move focus from an async load (E35.13).
       });
     }
     return wrap;
