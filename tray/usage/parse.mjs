@@ -73,7 +73,7 @@ export function parseChatgpt(body) {
   const credits = body?.credits;
   if (credits && typeof credits.balance === "number") parts.push(`credits ${credits.balance}`);
   else if (credits && credits.has_credits === false) parts.push("no extra credits");
-  if (!parts.length) return { ok: false, line: `${plan}: ChatGPT answered, but no rate-limit windows were in the body.` };
+  if (!parts.length) return { ok: false, line: `${plan}: Codex answered, but no rate-limit windows were in the body.` };
   return { ok: true, line: `${plan}: ${parts.join(" · ")}`, windows };
 }
 

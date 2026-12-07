@@ -10,12 +10,12 @@ import { promisify } from "node:util";
 const exec = promisify(execFile);
 const SERVICE = "iahp-plan";
 
-// icons/: claude, openai (as chatgpt) and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok from @lobehub/icons-static-svg@1.107.0 (MIT); minimax from the same @lobehub/icons-static-svg@1.107.0 (MIT).
+// icons/: claude and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok from @lobehub/icons-static-svg@1.107.0 (MIT); minimax from the same @lobehub/icons-static-svg@1.107.0 (MIT); codex (for the chatgpt id) from the same @lobehub/icons-static-svg@1.107.0 (MIT). openai is no longer used.
 export const PROVIDERS = [
   { id: "claude", name: "Claude", icon: "claude.svg" },
   { id: "grok", name: "Grok", icon: "grok.svg" },
   { id: "minimax", name: "MiniMax", icon: "minimax.svg" },
-  { id: "chatgpt", name: "ChatGPT", icon: "chatgpt.svg" },
+  { id: "chatgpt", name: "Codex", icon: "codex.svg" },
   { id: "gemini", name: "Gemini", icon: "gemini.svg" },
 ];
 

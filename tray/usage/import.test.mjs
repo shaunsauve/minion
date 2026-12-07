@@ -53,7 +53,7 @@ test("offer: absent accounts.json lists the logins found, live ones ticked, gemi
   assert.equal(by("Claude iahp").live, true);
   assert.equal(by("Claude old").live, false);
   assert.equal(by("Claude old").ticked, false);
-  assert.equal(by("ChatGPT").ticked, true);
+  assert.equal(by("Codex").ticked, true);
   assert.equal(by("Grok").live, false); // expired two hours ago
   assert.equal(by("MiniMax").ticked, true);
   assert.equal(by("Gemini").enabled, false);
@@ -61,7 +61,7 @@ test("offer: absent accounts.json lists the logins found, live ones ticked, gemi
   // E35.5: Source is where it was found, home shown as "~".
   assert.equal(by("Claude iahp").source, "~/domains/iahp-ce57e1ed");
   assert.equal(by("Claude default").source, "~/.claude");
-  assert.equal(by("ChatGPT").source, "~/codex");
+  assert.equal(by("Codex").source, "~/codex");
   assert.ok(offer.every((o) => typeof o.source === "string" && o.source.length > 0));
   // R9: words only.
   assert.doesNotMatch(JSON.stringify(offer), /SECRET|stub-minimax-key|u-max/);
@@ -133,7 +133,7 @@ test("offer: two Claude dirs that share a label propose different names; the lat
 test("E35.6 (i): importLogins writes importedFrom, the offer row id, on each new account", async () => {
   const { roots, deps } = stub();
   const offer = await sources.importOffer(roots, deps);
-  const ids = offer.filter((o) => ["Claude iahp", "ChatGPT"].includes(o.name)).map((o) => o.id);
+  const ids = offer.filter((o) => ["Claude iahp", "Codex"].includes(o.name)).map((o) => o.id);
   await sources.importLogins(ids, roots, deps);
   const accounts = sources.readAccounts();
   assert.deepEqual(accounts.map((a) => a.importedFrom).sort(), [...ids].sort());
