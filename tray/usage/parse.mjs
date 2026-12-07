@@ -123,9 +123,10 @@ export function parseMinimax(body) {
 
 export function parseGrok(body) {
   const cfg = body?.config && typeof body.config === "object" ? body.config : body;
-  const used = num(cfg?.creditUsagePercent);
-  const prepaid = num(cfg?.prepaidBalance?.val ?? cfg?.prepaidBalance);
   const end = cfg?.currentPeriod?.end || cfg?.billingPeriodEnd;
+  // Protobuf JSON drops zero-valued fields: a period with no percent means nothing used yet.
+  const used = num(cfg?.creditUsagePercent) ?? (cfg?.currentPeriod || cfg?.billingPeriodEnd ? 0 : null);
+  const prepaid = num(cfg?.prepaidBalance?.val ?? cfg?.prepaidBalance);
   const parts = [];
   if (used !== null) {
     const reset = when(end);
