@@ -26,6 +26,7 @@
     --lvl-warn-text: #9a5b00; --lvl-bad-text: #c62828;
     --band-warn: rgba(181,129,0,.10); --band-bad: rgba(215,0,21,.08); --gap: rgba(0,0,0,.035);
     --s-1: #007aff; --s-2: #7a5af5; --s-3: #0b7285; --s-4: #c2255c;
+    --s-5: #e8590c; --s-6: #2f9e44; --s-o: #8e8e93; /* E38: five more for the repo bars; s-o is "Other" */
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -40,6 +41,7 @@
       --lvl-warn-text: #ffd60a; --lvl-bad-text: #ff7b72;
       --band-warn: rgba(255,214,10,.10); --band-bad: rgba(255,69,58,.12); --gap: rgba(255,255,255,.04);
       --s-1: #0a84ff; --s-2: #9d87ff; --s-3: #3bc9db; --s-4: #f06595;
+      --s-5: #ff922b; --s-6: #51cf66; --s-o: #707076;
     }
   }
   * { box-sizing: border-box; }
@@ -219,6 +221,19 @@
   .av-empty { text-align: center; color: var(--text-2); padding: 18px 12px 14px; font-size: 12px; line-height: 16px; }
   .av-empty b { display: block; color: var(--text); font-weight: 600; font-size: 13px; margin-bottom: 3px; }
   .av-empty .lu { width: 22px; height: 22px; margin-bottom: 6px; }
+  .av-note { font-size: 12px; line-height: 16px; color: var(--text-2); margin: -2px 0 6px; }
+  .av-foot { font-size: 11px; line-height: 14px; color: var(--text-2); margin-top: 6px; }
+  .av-rbar { display: block; width: 100%; height: 150px; touch-action: none; }
+  .av-rbar text { font: 10px var(--font); fill: var(--text-2); }
+  .av-rbar .tt text { fill: var(--text); }
+  .av-rbar:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .av-repos { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; line-height: 16px; }
+  .av-repos th { text-align: right; font-size: 11px; font-weight: 500; color: var(--text-2); padding: 2px 0 2px 8px; border-bottom: 0.5px solid var(--sep); white-space: nowrap; }
+  .av-repos td { text-align: right; padding: 3px 0 3px 8px; border-bottom: 0.5px solid var(--sep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .av-repos tr:last-child td { border-bottom: 0; }
+  .av-repos th:first-child, .av-repos td:first-child { text-align: left; padding-left: 0; width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .av-repos .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: -0.5px; }
+  .av-repos .dg { color: var(--text-2); cursor: help; margin-left: 3px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #avSignin { margin: 0; }
   #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
@@ -259,7 +274,12 @@
     <div id="avSr"></div>
   </section>
   <section class="av-box" aria-labelledby="avTokTitle">
-    <div class="av-bh"><h2 id="avTokTitle">Tokens by repo</h2></div>
+    <div class="av-bh"><h2 id="avTokTitle">Repos using this login</h2></div>
+    <div class="av-note" id="avRepoNote" hidden></div>
+    <div id="avRepoChart" hidden></div>
+    <div class="av-legend" id="avRepoLegend"></div>
+    <table class="av-repos" id="avRepoTable" hidden></table>
+    <div class="av-foot" id="avRepoFoot" hidden></div>
     <div class="av-empty" id="avTok"></div>
   </section>
 </div>
@@ -1001,7 +1021,7 @@
   const toMs = (v) => (typeof v === "string" ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : typeof v === "number" ? v : null);
   const GAP_MS = 15 * 60_000, GAP_BAND_MS = 3_600_000;
 
-  const av = { id: null, range: "7d", acct: null, hist: null, over: new Map(), sig: null, tokA: 0, tokH: 0, chartKey: null, cursor: null, kb: false };
+  const av = { id: null, range: "7d", acct: null, hist: null, over: new Map(), sig: null, tokA: 0, tokH: 0, chartKey: null, cursor: null, kb: false, repos: null, repoH: 0, repoCur: null };
   const $ = (id) => document.getElementById(id);
   const avView = $("accountView");
   const avRow = () => lastRows.find((r) => r.id === av.id);
@@ -1009,7 +1029,7 @@
   $("avBack").append(lu("back"), "Accounts");
   $("avBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
   $("avBack").addEventListener("click", () => showAccountsView());
-  $("avTok").append(lu("bars"), el("b", null, "No token history yet"), "Token use by repo appears here once Minion Watch reads this Mac’s session logs.");
+  $("avTok").append(lu("bars"), el("b", null, "No sessions for this login on this Mac in this range."));
   for (const [id, short, long] of RANGES) {
     const b = el("button", null, short);
     b.type = "button";
@@ -1023,7 +1043,7 @@
 
   function showAccountsView() {
     av.id = null;
-    av.tokA++; av.tokH++;
+    av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true;
     accountsView.hidden = false;
     document.title = "Minion Watch";
@@ -1033,7 +1053,7 @@
     if (wiz.active || !id) { if (!id && !wiz.active) showAccountsView(); return; }
     const switching = av.id !== id;
     av.id = id;
-    if (switching) { av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
+    if (switching) { av.repos = null; av.repoCur = null; av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
     accountsView.hidden = true;
     avView.hidden = false;
     paintHead();
@@ -1124,6 +1144,7 @@
   async function loadHistory(showLoading) {
     const range = av.range, id = av.id, tok = ++av.tokH;
     if (showLoading) { av.hist = null; drawChart(); }
+    loadRepos();
     let ans = null;
     try { ans = await window.app.history(range, id); } catch { /* treated as nothing recorded */ }
     if (tok !== av.tokH || id !== av.id) return;
@@ -1135,6 +1156,149 @@
     }
     av.hist = { range, from: ans?.from ?? Date.now() - 7 * 86_400_000, to: ans?.to ?? Date.now(), series };
     drawChart();
+  }
+
+  // E38: repos charged to this login. The call is absent until build A lands, which reads as no repos.
+  async function loadRepos() {
+    const range = av.range, id = av.id, tok = ++av.repoH;
+    let ans = null;
+    try { if (typeof window.app.repos === "function") ans = await window.app.repos(range, id); } catch { /* treated as no repos */ }
+    if (tok !== av.repoH || id !== av.id) return;
+    av.repos = ans && Array.isArray(ans.repos) ? ans : null;
+    drawRepos();
+  }
+
+  const fmtTok = (n) => {
+    if (n < 1000) return String(n);
+    const u = n >= 1e9 ? [1e9, "B"] : n >= 1e6 ? [1e6, "M"] : [1e3, "k"];
+    const v = n / u[0];
+    return `${v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}${u[1]}`;
+  };
+  const fmtBucket = (t, w) => {
+    const a = new Date(t), b = new Date(t + w);
+    if (w >= 12 * 3_600_000) return `${WD[a.getDay()]} ${a.getDate()} ${MO[a.getMonth()]}` + (w > 36 * 3_600_000 ? ` – ${WD[new Date(t + w - 1).getDay()]} ${new Date(t + w - 1).getDate()} ${MO[new Date(t + w - 1).getMonth()]}` : "");
+    return `${WD[a.getDay()]} ${hm(a)}–${hm(b)}`;
+  };
+  const BASIS_TIP = { l: "Charged to whoever was signed in when Minion Watch read the log", k: "MiniMax key not recorded in the log" };
+  const REPO_COLORS = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)", "var(--s-5)", "var(--s-6)"];
+
+  function drawRepos() {
+    const r = av.repos;
+    const has = !!(r && r.repos.length);
+    for (const id of ["avRepoChart", "avRepoTable", "avRepoFoot"]) $(id).hidden = !has;
+    $("avTok").hidden = has;
+    $("avRepoLegend").hidden = !has;
+    const note = $("avRepoNote");
+    note.hidden = !(r && r.shared?.length);
+    note.textContent = r?.shared?.length ? `Shared with ${r.shared.join(", ")}` : "";
+    if (!has) { $("avRepoChart").textContent = ""; $("avRepoLegend").textContent = ""; return; }
+
+    const repos = r.repos;
+    const top = repos.slice(0, 6), rest = repos.slice(6);
+    const buckets = r.buckets || [];
+    const nb = buckets.length;
+    // Groups drawn bottom-up: top repos by rank, then Other.
+    const groups = top.map((p, i) => ({ name: p.name, color: REPO_COLORS[i], vals: p.series || [] }));
+    if (rest.length) groups.push({ name: "Other", color: "var(--s-o)", vals: Array.from({ length: nb }, (_, i) => rest.reduce((n, p) => n + (p.series?.[i] || 0), 0)) });
+    const totals = Array.from({ length: nb }, (_, i) => groups.reduce((n, g) => n + (g.vals[i] || 0), 0));
+    const max = Math.max(1, ...totals);
+
+    const host = $("avRepoChart");
+    host.textContent = "";
+    const H = 150, L = 38, Rr = 8, T = 8, B = 20;
+    const W = Math.max(240, Math.round(host.clientWidth || avView.clientWidth - 64 || 400));
+    const pw = W - L - Rr, ph = H - T - B;
+    const rangeLong = RANGES.find((x) => x[0] === av.range)[2];
+    const svg = sv("svg", { class: "av-rbar", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${$("avName").textContent}, tokens by repo over the last ${rangeLong}` });
+    const Y = (v) => T + (1 - v / max) * ph;
+    const bw = nb ? pw / nb : pw;
+    for (const v of [0, max / 2, max]) svg.append(sv("line", { x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--sep)" }), sv("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end" }, fmtTok(Math.round(v))));
+    const step = r.buckets.length > 1 ? buckets[1] - buckets[0] : r.to - r.from;
+    for (const [t, label, mid] of ticksFor(av.range, r.from, r.to)) {
+      const x = L + ((t - r.from) / (r.to - r.from)) * pw;
+      if (x < L || x > L + pw) continue;
+      svg.append(sv("line", { x1: x, x2: x, y1: T + ph, y2: T + ph + 3, stroke: "var(--text-2)" }));
+      let lx = x;
+      if (mid) { const nx = Math.min(L + ((t + 86_400_000 - r.from) / (r.to - r.from)) * pw, L + pw); lx = (Math.max(x, L) + nx) / 2; if (nx - Math.max(x, L) < 22) continue; }
+      svg.append(sv("text", { x: lx, y: H - 6, "text-anchor": "middle" }, label));
+    }
+    const gap = bw > 4 ? 1 : 0;
+    for (let i = 0; i < nb; i++) {
+      let acc = 0;
+      for (const g of groups) {
+        const v = g.vals[i] || 0;
+        if (!v) continue;
+        svg.append(sv("rect", { x: L + i * bw + gap / 2, y: Y(acc + v), width: Math.max(1, bw - gap), height: Math.max(0.5, Y(acc) - Y(acc + v)), fill: g.color }));
+        acc += v;
+      }
+    }
+    const live = sv("g", { class: "live" });
+    svg.append(live);
+    const showAt = (i) => {
+      live.textContent = "";
+      if (i == null || i < 0 || i >= nb) return;
+      const x = L + i * bw + bw / 2;
+      live.append(sv("line", { x1: x, x2: x, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-dasharray": "2 2" }));
+      const rows = groups.filter((g) => g.vals[i]).reverse();
+      const tw = 160, th = 22 + Math.max(1, rows.length) * 12 + 4;
+      const tx = x + 8 + tw > W - Rr ? x - 8 - tw : x + 8;
+      const g = sv("g", { class: "tt", transform: `translate(${tx},${T + 2})` });
+      g.append(sv("rect", { width: tw, height: th, rx: 6, fill: "var(--surface)", stroke: "var(--sep)" }), sv("text", { x: 8, y: 14, style: "font-weight:600" }, fmtBucket(buckets[i], step)));
+      if (!rows.length) g.append(sv("text", { x: 8, y: 27, style: "fill:var(--text-2)" }, "no tokens"));
+      rows.forEach((gr, j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: gr.color }), sv("text", { x: 18, y: 27 + j * 12 }, gr.name.length > 16 ? `${gr.name.slice(0, 15)}…` : gr.name), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, fmtTok(gr.vals[i]))));
+      live.append(g);
+    };
+    const hide = () => { live.textContent = ""; };
+    const idxAt = (ev) => { const b = svg.getBoundingClientRect(); const x = ((ev.clientX - b.left) / b.width) * W; return Math.min(nb - 1, Math.max(0, Math.floor((x - L) / bw))); };
+    if (nb) {
+      svg.tabIndex = 0;
+      svg.addEventListener("pointermove", (ev) => { av.repoKb = false; av.repoCur = idxAt(ev); showAt(av.repoCur); });
+      svg.addEventListener("pointerleave", () => { if (!av.repoKb) hide(); });
+      svg.addEventListener("blur", () => { av.repoKb = false; hide(); });
+      svg.addEventListener("keydown", (ev) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+        ev.preventDefault();
+        av.repoKb = true;
+        let i = av.repoCur ?? nb - 1;
+        if (ev.key === "ArrowLeft") i = Math.max(0, i - 1);
+        else if (ev.key === "ArrowRight") i = Math.min(nb - 1, i + 1);
+        else i = ev.key === "Home" ? 0 : nb - 1;
+        av.repoCur = i;
+        showAt(i);
+      });
+      if (av.repoKb && av.repoCur != null) showAt(av.repoCur);
+    }
+    host.append(svg);
+
+    const lg = $("avRepoLegend");
+    lg.textContent = "";
+    for (const g of groups) {
+      const s = sv("svg", { width: 9, height: 9, "aria-hidden": "true" });
+      s.append(sv("rect", { width: 9, height: 9, rx: 2, fill: g.color }));
+      const sp = el("span");
+      sp.append(s, g.name);
+      lg.append(sp);
+    }
+
+    const t = $("avRepoTable");
+    t.textContent = "";
+    t.append(el("caption", "sr", `Repos using this login, last ${rangeLong}`));
+    const head = el("tr");
+    for (const c of ["Repo", "Last used", "Sessions", "Tokens", "Cache reads"]) { const th = el("th", null, c); th.scope = "col"; head.append(th); }
+    t.append(head);
+    repos.forEach((p, i) => {
+      const tr = el("tr");
+      const nm = el("td");
+      nm.title = p.path || p.name;
+      if (i < 6) { const sw = el("span", "sw"); sw.style.background = REPO_COLORS[i]; nm.append(sw); }
+      nm.append(p.name);
+      if (BASIS_TIP[p.basis]) { const d = el("span", "dg", "†"); d.title = BASIS_TIP[p.basis]; nm.append(d); }
+      const tk = p.tokens || {};
+      tr.append(nm, el("td", null, p.last ? fmtAt(p.last) : "–"), el("td", null, String(p.sessions ?? 0)), el("td", null, fmtTok((tk.in || 0) + (tk.out || 0) + (tk.cw || 0))), el("td", null, fmtTok(tk.cr || 0)));
+      t.append(tr);
+    });
+    const sd = new Date(r.seenSince ?? r.from);
+    $("avRepoFoot").textContent = `From this Mac’s session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}`;
   }
 
   const visibleKey = (key) => {
@@ -1350,7 +1514,7 @@
       sr.append(t);
     }
   }
-  new ResizeObserver(() => { if (av.id && !avView.hidden) { const w = $("avChart").clientWidth; if (w && w !== av.w) { av.w = w; drawChart(); } } }).observe($("avChart"));
+  new ResizeObserver(() => { if (av.id && !avView.hidden) { const w = $("avChart").clientWidth; if (w && w !== av.w) { av.w = w; drawChart(); drawRepos(); } } }).observe($("avChart"));
 
   document.addEventListener("keydown", (e) => {
     if (avView.hidden) return;
