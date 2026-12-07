@@ -229,6 +229,7 @@ ipcMain.handle("glance", () => {
   const rows = refresher.click();
   return rows && glanceRows(rows);
 });
+ipcMain.on("glance-settings", () => showApp());
 ipcMain.on("glance-height", (_event, height) => {
   if (!glance) return;
   const [width] = glance.getSize();
