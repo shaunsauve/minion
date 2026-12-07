@@ -6,10 +6,10 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
-import { REFRESH_MS, createRefresher } from "./refresh.mjs";
+import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { query as queryHistory, record as recordHistory, recordNames, trim as trimHistory } from "./history/store.mjs";
 import { createSignIn } from "./usage/signin.mjs";
-import { PROVIDERS, accountStatus, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = require("electron");
@@ -27,18 +27,33 @@ export function iconSvg(provider) {
   return iconCache.get(provider);
 }
 
-// Only these fields cross into the popover. Credentials never leave the fetchers.
-function glanceRows(rows) {
-  return rows.map(({ id, provider, name, ok, line }) => ({ id, provider, name, ok, line, icon: iconSvg(provider) }));
-}
+// Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
+const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg);
+
+// Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
+// without credentials or a network call. Inert unless the variable is set; used by the E37 live check.
+const fakeUsage = (() => {
+  if (!process.env.IAHP_FAKE_USAGE) return null;
+  try { return JSON.parse(fs.readFileSync(process.env.IAHP_FAKE_USAGE, "utf8")); } catch { return null; }
+})();
+const fakeFetchers = fakeUsage && Object.fromEntries(Object.keys(FETCHERS).map((p) => [p, async (_cred, account) => fakeUsage[account.id]]));
+const fakeSnapshot = fakeUsage && (async ({ fetchers }) => {
+  const rows = [];
+  for (const { id, provider, name } of readAccounts()) {
+    if (!fakeUsage[id]) { rows.push({ id, provider, name, ok: false, line: "Not signed in." }); continue; }
+    const usage = await fetchers[provider]({}, { id, provider, name });
+    rows.push({ id, provider, name, ok: Boolean(usage.ok), line: usage.line || "No usage." });
+  }
+  return rows;
+});
 
 // Rounds, held answers and retry-after live in refresh.mjs; this file only wires it.
 // History (docs/specs/minion-watch-history.md): a real fetch is recorded; a held answer never reaches onAnswer (R1).
 // The first round of a calendar month trims whole months past 13 (R10). A disk error never stops a round.
 let trimmedMonth = "";
 const refresher = createRefresher({
-  snapshot,
-  fetchers: FETCHERS,
+  snapshot: fakeSnapshot ?? snapshot,
+  fetchers: fakeFetchers ?? FETCHERS,
   onAnswer: (id, usage, at) => {
     recordHistory(id, at, usage?.windows ?? { err: usage?.error || usage?.line || "no answer" });
   },
@@ -55,6 +70,10 @@ const refresher = createRefresher({
 let tray = null;
 let glance = null;
 let appWindow = null;
+let card = null;
+let cardId = null;      // account the card shows now
+let cardInside = false; // the pointer is on the card, so it stays open
+let closeTimer = null;
 // The wizard (E35.6) runs in the app window on the launch that finds accounts.json absent. It ends on
 // "Open Accounts", on Set up later, or when the window is closed.
 let wizardActive = false;
@@ -74,7 +93,7 @@ function anchor(win) {
 function ensureGlance() {
   if (glance) return glance;
   glance = new BrowserWindow({
-    width: 300,
+    width: 320,
     height: 60,
     show: false,
     frame: false,
@@ -90,7 +109,72 @@ function ensureGlance() {
   });
   glance.loadFile(path.join(here, "glance.html"));
   glance.on("blur", () => glance.hide());
+  glance.on("hide", hideCard);
   return glance;
+}
+
+// E37: the details card is its own window beside the glance, so a hover never grows the glance (spec R5).
+function ensureCard() {
+  if (card) return card;
+  card = new BrowserWindow({
+    width: 300,
+    height: 120,
+    show: false,
+    frame: false,
+    resizable: false,
+    focusable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: true,
+    fullscreenable: false,
+    webPreferences: {
+      preload: path.join(here, "card-preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  card.loadFile(path.join(here, "card.html"));
+  return card;
+}
+
+function hideCard() {
+  clearTimeout(closeTimer);
+  cardId = null;
+  cardInside = false;
+  if (card && !card.isDestroyed() && card.isVisible()) card.hide();
+}
+
+// On the glance's left when there is room, else its right; 6 pt away, level with the hovered row, inside the work area.
+function placeCard(rowTop) {
+  const [gx, gy] = glance.getPosition();
+  const [gw] = glance.getSize();
+  const [cw, ch] = card.getSize();
+  const area = screen.getDisplayNearestPoint({ x: gx, y: gy }).workArea;
+  const left = gx - 6 - cw;
+  const x = left >= area.x ? left : gx + gw + 6;
+  const y = Math.round(Math.min(Math.max(gy + rowTop, area.y), area.y + area.height - ch));
+  card.setPosition(Math.round(x), y);
+}
+
+async function cardPayload(id) {
+  const account = accountById(id);
+  if (!account) return null;
+  const rows = glanceRows(refresher.rows() ?? []);
+  const row = rows.find((r) => r.id === id);
+  const to = Date.now();
+  const hist = queryHistory("24h", id).accounts.find((a) => a.id === id);
+  const windows = {};
+  for (const [key, segs] of Object.entries(hist?.windows ?? {})) windows[key] = segs.map((seg) => seg.map(([t, used]) => [t, Math.max(0, 100 - used)]));
+  const notBefore = refresher.notBefore(id);
+  return {
+    id, provider: account.provider, name: account.name, icon: iconSvg(account.provider), now: to,
+    windows: row?.windows ?? [],
+    spark: { from: to - 86_400_000, to, windows },
+    login: await loginOf(account),
+    checkedAt: refresher.checkedAt(id),
+    heldUntil: notBefore && notBefore > to ? notBefore : null,
+    heldWhy: notBefore && notBefore > to ? refresher.heldLine(id) : null,
+  };
 }
 
 // This is what a click on the icon calls.
@@ -103,11 +187,14 @@ export function showGlance() {
 }
 
 // This is what a double-click on the icon calls. One window: a second call focuses it.
-export function showApp() {
+// opts.view "account" (E37) opens it on that account's dashboard; the wizard is never interrupted by it.
+export function showApp(opts = {}) {
   if (glance?.isVisible()) glance.hide();
+  const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
   if (appWindow) {
     appWindow.show();
     appWindow.focus();
+    if (toAccount && !wizardActive) showAccountView(toAccount);
     return;
   }
   wizardActive = importPending();
@@ -122,6 +209,7 @@ export function showApp() {
     },
   });
   appWindow.loadFile(path.join(here, "app.html"));
+  if (toAccount && !wizardActive) appWindow.webContents.once("did-finish-load", () => showAccountView(toAccount));
   appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
   appWindow.on("closed", () => {
     appWindow = null;
@@ -130,6 +218,14 @@ export function showApp() {
     wizardActive = false;
     if (unfinished) skipImport().catch(() => {});
   });
+}
+
+// The dashboard needs room for its charts: grow to 600 tall when shorter, then tell the page.
+function showAccountView(id) {
+  if (!appWindow || appWindow.isDestroyed()) return;
+  const [width, height] = appWindow.getSize();
+  if (height < 600) appWindow.setSize(width, 600);
+  appWindow.webContents.send("app-show-account", id);
 }
 
 // The wizard hands over to Accounts in the same window: resizable again, 440 x 420 at least.
@@ -174,6 +270,14 @@ const roundSoon = () => refresher.refresh(true).catch(() => {});
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
 ipcMain.handle("app-accounts", () => paneState());
+// The card's payload minus the sparkline, plus the pane row's status and sign-in state.
+ipcMain.handle("app-account", async (_event, id) => {
+  const payload = await cardPayload(String(id));
+  if (!payload) return null;
+  const { spark, ...rest } = payload;
+  const row = (await paneState()).rows.find((r) => r.id === payload.id);
+  return { ...rest, status: row?.status ?? "", signin: row?.signin ?? null };
+});
 // Ids, names, times and numbers only (history R11).
 ipcMain.handle("app-history", (_event, range, accountId) => queryHistory(String(range), accountId ? String(accountId) : undefined));
 // Rescan: a full round through the refresher (one at a time, hold-backs kept), then the rows as they stand.
@@ -265,10 +369,45 @@ ipcMain.handle("glance", () => {
   return rows && glanceRows(rows);
 });
 ipcMain.on("glance-settings", () => showApp());
+ipcMain.on("glance-open-account", (_event, id) => {
+  hideCard();
+  showApp({ view: "account", id: String(id) });
+});
+// id null: the pointer left. The card closes 200 ms later unless the pointer reached it first (spec "Timing").
+ipcMain.on("glance-hover", async (_event, id, rowTop) => {
+  if (!glance || glance.isDestroyed() || !glance.isVisible()) return;
+  clearTimeout(closeTimer);
+  if (id === null || id === undefined) {
+    closeTimer = setTimeout(() => { if (!cardInside) hideCard(); }, 200);
+    return;
+  }
+  const payload = await cardPayload(String(id));
+  if (!payload || !glance.isVisible()) return;
+  const win = ensureCard();
+  cardId = payload.id;
+  win.webContents.send("card-show", payload);
+  // Size to content once the page has drawn it, then place and show without taking focus.
+  const height = await win.webContents.executeJavaScript("new Promise((r) => requestAnimationFrame(() => r(document.body.scrollHeight)))").catch(() => 160);
+  if (cardId !== payload.id) return;
+  win.setSize(300, Math.max(60, Math.ceil(Number(height) || 160)));
+  placeCard(Number(rowTop) || 0);
+  win.showInactive();
+});
+ipcMain.on("card-pointer", (_event, inside) => {
+  cardInside = Boolean(inside);
+  if (cardInside) clearTimeout(closeTimer);
+  else if (cardId) closeTimer = setTimeout(() => { if (!cardInside) hideCard(); }, 200);
+});
+ipcMain.on("card-signin", (_event, id) => {
+  hideCard();
+  showApp({ view: "account", id: String(id) });
+});
 ipcMain.on("glance-height", (_event, height) => {
   if (!glance) return;
   const [width] = glance.getSize();
-  glance.setSize(width, Math.max(40, Math.ceil(Number(height) || 40)));
+  const tray_ = tray?.getBounds();
+  const max = tray_ ? screen.getDisplayNearestPoint({ x: tray_.x, y: tray_.y }).workArea.height - 40 : 800;
+  glance.setSize(width, Math.min(max, Math.max(40, Math.ceil(Number(height) || 40))));
   anchor(glance);
 });
 

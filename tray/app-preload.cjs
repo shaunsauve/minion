@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("app", {
   icons: () => ipcRenderer.invoke("app-icons"),
   accounts: () => ipcRenderer.invoke("app-accounts"),
+  account: (id) => ipcRenderer.invoke("app-account", id),
   history: (range, accountId) => ipcRenderer.invoke("app-history", range, accountId),
   add: (provider, name) => ipcRenderer.invoke("app-add", provider, name),
   rename: (id, name) => ipcRenderer.invoke("app-rename", id, name),
@@ -21,5 +22,6 @@ contextBridge.exposeInMainWorld("app", {
   signInCode: (id, text) => ipcRenderer.invoke("app-signin-code", id, text),
   signInOpen: (id) => ipcRenderer.invoke("app-signin-open", id),
   onChanged: (fn) => ipcRenderer.on("app-changed", () => fn()),
+  onShowAccount: (fn) => ipcRenderer.on("app-show-account", (_event, id) => fn(id)),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });
