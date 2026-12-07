@@ -20,6 +20,12 @@
     --bad: #c62828; --bad-bg: #fde7e7;
     --neutral: #6e6e73; --neutral-bg: #efeff1;
       --code-bg: rgba(0,0,0,.05); --btn-border: rgba(0,0,0,.18);
+    /* E37: levels (R1), bands, series */
+    --track: rgba(0,0,0,.08);
+    --lvl-ok: #248a3d; --lvl-warn: #b58100; --lvl-bad: #d70015;
+    --lvl-warn-text: #9a5b00; --lvl-bad-text: #c62828;
+    --band-warn: rgba(181,129,0,.10); --band-bad: rgba(215,0,21,.08); --gap: rgba(0,0,0,.035);
+    --s-1: #007aff; --s-2: #7a5af5; --s-3: #0b7285; --s-4: #c2255c;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -29,6 +35,11 @@
       --ok: #5fd47f; --ok-bg: #1f3a27; --warn: #ffc35a; --warn-bg: #3d3020;
       --bad: #ff7b72; --bad-bg: #3d2222; --neutral: #a1a1a6; --neutral-bg: #333336;
       --code-bg: rgba(255,255,255,.07); --btn-border: rgba(255,255,255,.14);
+      --track: rgba(255,255,255,.12);
+      --lvl-ok: #30d158; --lvl-warn: #ffd60a; --lvl-bad: #ff453a;
+      --lvl-warn-text: #ffd60a; --lvl-bad-text: #ff7b72;
+      --band-warn: rgba(255,214,10,.10); --band-bad: rgba(255,69,58,.12); --gap: rgba(255,255,255,.04);
+      --s-1: #0a84ff; --s-2: #9d87ff; --s-3: #3bc9db; --s-4: #f06595;
     }
   }
   * { box-sizing: border-box; }
@@ -51,7 +62,7 @@
   .pill.neutral { color: var(--neutral); background: var(--neutral-bg); }
   .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .25; } }
-  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin, #rescan.busy svg { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin, #rescan.busy svg { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } #accountView * { transition: none !important; animation: none !important; } }
   .ico { width: 16px; height: 16px; flex: none; display: inline-flex; color: var(--text); }
   .ico svg { width: 100%; height: 100%; fill: currentColor; }
   code { font: 12px/16px var(--mono); user-select: all; background: var(--code-bg); border-radius: 4px; padding: 1px 4px; }
@@ -163,6 +174,54 @@
   .progress { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); font-size: 12px; }
   .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--sep); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--ok); }
+
+  /* E37 build B: the account dashboard (docs/specs/minion-watch-glance.md, "Click: the account dashboard") */
+  #accountView { overflow-y: auto; overflow-x: hidden; gap: 14px; }
+  #accountView > * { flex: none; }
+  .lu { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .av-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 0 4px; margin: -4px 0 -4px -4px; border-radius: var(--r-ctl); color: var(--accent); background: none; border: 0; font: 13px var(--font); cursor: pointer; }
+  .av-back .lu { width: 16px; height: 16px; }
+  .av-back:hover { background: var(--hover); }
+  .av-back:focus-visible, .av-seg button:focus-visible, .av-key:focus-visible, .av-chart:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .av-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .av-head .ico { width: 20px; height: 20px; }
+  .av-head h1 { margin: 0; flex: 1; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .av-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .av-tiles > :only-child { grid-column: 1 / -1; }
+  .av-tile { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 8px 10px; min-width: 0; }
+  .av-tile .k { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+  .av-tile .big { display: flex; align-items: center; gap: 4px; font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .av-tile .big small { font-size: 12px; font-weight: 500; color: var(--text-2); margin-left: 2px; }
+  .av-tile .big .lu { width: 16px; height: 16px; stroke-width: 2.25; }
+  .av-tile .rs { font-size: 11px; line-height: 14px; color: var(--text-2); }
+  .lvl-warn { color: var(--lvl-warn-text); } .lvl-bad { color: var(--lvl-bad-text); }
+  .lbar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--track); margin: 4px 0 5px; }
+  .lbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--lvl-ok); }
+  .lbar.warn i { background: var(--lvl-warn); } .lbar.bad i { background: var(--lvl-bad); }
+  .lbar b { position: absolute; top: 0; bottom: 0; left: 20%; width: 1px; background: var(--text-2); opacity: .45; }
+  .av-login { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .av-login span { display: inline-flex; align-items: center; gap: 5px; }
+  .av-login .lvl-bad .lu { stroke-width: 2.25; }
+  .av-box { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 10px 12px; min-width: 0; }
+  .av-bh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .av-bh h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .av-seg { display: inline-flex; background: var(--hover); border: 0.5px solid var(--sep); border-radius: var(--r-ctl); padding: 1px; }
+  .av-seg button { border: 0; background: none; font: 12px/18px var(--font); color: var(--text); height: 20px; padding: 0 8px; border-radius: 5px; cursor: pointer; }
+  .av-seg button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 .5px 1.5px rgba(0,0,0,.25); font-weight: 600; }
+  .av-chart { display: block; width: 100%; height: 190px; touch-action: none; }
+  .av-chart text { font: 10px var(--font); fill: var(--text-2); }
+  .av-chart .tt text { fill: var(--text); }
+  .av-chart .tt text.dim { fill: var(--text-2); }
+  .av-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; line-height: 16px; color: var(--text-2); margin-top: 4px; }
+  .av-key, .av-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+  .av-key { background: none; border: 0; padding: 0 2px; font: inherit; color: inherit; cursor: pointer; border-radius: 4px; }
+  .av-key[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+  .av-empty { text-align: center; color: var(--text-2); padding: 18px 12px 14px; font-size: 12px; line-height: 16px; }
+  .av-empty b { display: block; color: var(--text); font-weight: 600; font-size: 13px; margin-bottom: 3px; }
+  .av-empty .lu { width: 22px; height: 22px; margin-bottom: 6px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #avSignin { margin: 0; }
+  #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
 </style>
 
 <!-- The mark, inlined once (the CSP blocks a file <img>). Source: brand/logo.svg; keep the path in step. -->
@@ -186,6 +245,23 @@
     <button class="btn">Add</button>
   </form>
   <div id="addErr" class="err" role="alert" hidden></div>
+</div>
+<div id="accountView" class="content" hidden>
+  <button type="button" class="av-back" id="avBack"></button>
+  <div class="av-head"><span id="avIcon"></span><h1 id="avName"></h1><span id="avStatus"></span></div>
+  <div id="avSignin" hidden></div>
+  <div class="av-tiles" id="avTiles" hidden></div>
+  <div class="av-login" id="avLogin"></div>
+  <section class="av-box" aria-labelledby="avPlanTitle">
+    <div class="av-bh"><h2 id="avPlanTitle">Plan left over time</h2><span class="av-seg" id="avSeg" role="group" aria-label="Range"></span></div>
+    <div id="avChart"></div>
+    <div class="av-legend" id="avLegend"></div>
+    <div id="avSr"></div>
+  </section>
+  <section class="av-box" aria-labelledby="avTokTitle">
+    <div class="av-bh"><h2 id="avTokTitle">Tokens by repo</h2></div>
+    <div class="av-empty" id="avTok"></div>
+  </section>
 </div>
 <div id="wizard" class="content" hidden></div>
 <script>
@@ -297,6 +373,12 @@
     reauth: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
     rescan: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    chev: '<path d="m9 18 6-6-6-6"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
+    bad: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+    warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    bars: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h3"/>',
   };
   function iconButton(kind, label) {
     const b = el("button", "ibtn");
@@ -318,7 +400,9 @@
     const status = el("span");
     const reauth = iconButton("reauth", "Sign in again from scratch");
     const remove = iconButton("trash", "Remove account");
-    head.append(icon, name, status, reauth, remove);
+    const open = iconButton("chev", "Open dashboard");
+    head.append(icon, name, status, reauth, remove, open);
+    open.addEventListener("click", () => showAccount(row.id));
     const err = el("div", "err");
     err.setAttribute("role", "alert");
     err.hidden = true;
@@ -327,7 +411,7 @@
     const confirm = el("div", "confirm");
     confirm.hidden = true;
     node.append(head, err, hint, label, confirm);
-    const r = { el: node, icon, name, status, hint, label, confirm, err, id: row.id, shown: row.name, key: null };
+    const r = { el: node, icon, open, name, status, hint, label, confirm, err, id: row.id, shown: row.name, key: null };
 
     // Enter and blur both land here; the guard stops the blur that follows Enter from asking twice.
     let asking = false;
@@ -427,6 +511,8 @@
     const nameField = document.getElementById("newName");
     if (!nameField.dataset.edited) nameField.value = providers.find((p) => p.id === pick.value)?.next || "";
     if (wiz.active && wiz.step === 2) updateSignIn();
+    for (const r of rowEls.values()) r.open.setAttribute("aria-label", `Open ${r.shown} dashboard`);
+    if (av.id) { if (avRow()) paintHead(); else showAccountsView(); }
   }
 
   // ---- The offer: started when asked for, shared by the wizard's Welcome and Choose steps ----
@@ -886,6 +972,394 @@
     c.append(stepDots(3), hero, footer(null, back, open));
   }
 
+  // ---- E37 build B: the account dashboard (a view in this window) ----
+  // Numbers, times and fixed words only (R9). The level comes from `left` by R1 and never from text.
+  const level = (left) => (left < 10 ? "bad" : left < 20 ? "warn" : "ok");
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const sv = (tag, attrs, text) => {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const lu = (kind) => {
+    const n = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${ICONS[kind]}</svg>`, "image/svg+xml").documentElement;
+    const i = document.importNode(n, true);
+    i.setAttribute("class", "lu");
+    return i;
+  };
+  const p2 = (n) => String(n).padStart(2, "0");
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const fmtAt = (ms) => { const d = new Date(ms); return sameDay(d, new Date()) ? hm(d) : `${WD[d.getDay()]} ${hm(d)}`; };
+  const winLabel = (key) => key.replace(/^week[ ·]+(.+)$/, "week · $1");
+  const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"]];
+  const DASH = ["", "5 3", "1.5 2.5", "8 3 1.5 3"];
+  const SERIES = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)"];
+  const toMs = (v) => (typeof v === "string" ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : typeof v === "number" ? v : null);
+  const GAP_MS = 15 * 60_000, GAP_BAND_MS = 3_600_000;
+
+  const av = { id: null, range: "7d", acct: null, hist: null, over: new Map(), sig: null, tokA: 0, tokH: 0, chartKey: null, cursor: null, kb: false };
+  const $ = (id) => document.getElementById(id);
+  const avView = $("accountView");
+  const avRow = () => lastRows.find((r) => r.id === av.id);
+
+  $("avBack").append(lu("back"), "Accounts");
+  $("avBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
+  $("avBack").addEventListener("click", () => showAccountsView());
+  $("avTok").append(lu("bars"), el("b", null, "No token history yet"), "Token use by repo appears here once minion-watch reads this Mac’s session logs.");
+  for (const [id, short, long] of RANGES) {
+    const b = el("button", null, short);
+    b.type = "button";
+    b.dataset.range = id;
+    b.setAttribute("aria-label", long);
+    b.addEventListener("click", () => { if (av.range !== id) { av.range = id; av.cursor = null; syncSeg(); loadHistory(true); } });
+    $("avSeg").append(b);
+  }
+  const syncSeg = () => { for (const b of $("avSeg").children) b.setAttribute("aria-pressed", String(b.dataset.range === av.range)); };
+  syncSeg();
+
+  function showAccountsView() {
+    av.id = null;
+    av.tokA++; av.tokH++;
+    avView.hidden = true;
+    accountsView.hidden = false;
+    document.title = "minion-watch";
+  }
+
+  function showAccount(id) {
+    if (wiz.active || !id) { if (!id && !wiz.active) showAccountsView(); return; }
+    const switching = av.id !== id;
+    av.id = id;
+    if (switching) { av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
+    accountsView.hidden = true;
+    avView.hidden = false;
+    paintHead();
+    paintAcct();
+    $("avBack").focus({ preventScroll: true });
+    loadAcct();
+    loadHistory(av.hist === null);
+  }
+
+  function paintHead() {
+    const row = avRow();
+    const a = av.acct;
+    const name = row?.name ?? a?.name ?? "";
+    $("avName").textContent = name;
+    document.title = name || "minion-watch";
+    $("avIcon").replaceChildren(iconEl(row?.provider ?? a?.provider ?? ""));
+    const status = row?.status ?? a?.status;
+    $("avStatus").replaceChildren(status ? pill(toneOf(status), status) : "");
+    // Sign-in controls when the account is not signed in; rebuilt only when something changed.
+    const box = $("avSignin");
+    const r = row ? { ...row } : a ? { id: a.id, status: a.status, signin: a.signin, signIn: a.signIn, canSignIn: a.canSignIn } : null;
+    const need = r && toneOf(r.status) !== "ok";
+    box.hidden = !need;
+    if (!need) { av.sig = null; box.textContent = ""; return; }
+    const sig = JSON.stringify([r.status, r.signin, r.canSignIn, r.needsKey]);
+    if (av.sig === sig) return;
+    av.sig = sig;
+    box.textContent = "";
+    if (r.canSignIn) box.append(signInControls(r, commandOf(r)));
+    else if (r.needsKey) box.append(el("div", "note", "Paste the plan key in Accounts."));
+    else { const h = el("div", "note"); fillHint(h, r.signIn || ""); box.append(h); }
+  }
+
+  async function loadAcct() {
+    const tok = ++av.tokA;
+    let a = null;
+    try { a = await window.app.account(av.id); } catch { /* keep what is shown */ }
+    if (tok !== av.tokA || !av.id) return;
+    if (a === null) { if (!avRow()) showAccountsView(); return; }
+    if (a) { av.acct = a; paintHead(); paintAcct(); drawChart(); }
+  }
+
+  function levelValue(left, big) {
+    const l = level(left);
+    const box = el("span", l === "ok" ? "" : "lvl-" + l);
+    box.style.cssText = "display:inline-flex;align-items:center;gap:" + (big ? 4 : 3) + "px" + (l === "ok" ? "" : ";font-weight:600");
+    if (l !== "ok") box.append(lu(l === "bad" ? "bad" : "warn"));
+    box.append(`${Math.round(left)}%`);
+    return box;
+  }
+
+  function paintAcct() {
+    const a = av.acct;
+    const wins = a?.windows || [];
+    const tiles = $("avTiles");
+    tiles.hidden = !wins.length;
+    tiles.textContent = "";
+    for (const w of wins) {
+      const l = level(w.left);
+      const t = el("div", "av-tile");
+      const big = el("div", "big" + (l === "ok" ? "" : " lvl-" + l));
+      if (l !== "ok") big.append(lu(l === "bad" ? "bad" : "warn"));
+      big.append(`${Math.round(w.left)}%`, el("small", null, "left"));
+      const bar = el("span", "lbar " + l);
+      const fill = document.createElement("i");
+      fill.style.width = Math.max(0, Math.min(100, w.left)) + "%";
+      bar.append(fill, document.createElement("b"));
+      t.append(el("div", "k", winLabel(w.key)), big, bar);
+      if (w.resetsAt) t.append(el("div", "rs", `resets ${fmtAt(w.resetsAt)}`));
+      tiles.append(t);
+    }
+    const line = $("avLogin");
+    line.textContent = "";
+    if (!a) return;
+    const item = (kind, text, cls) => { const s = el("span", cls || ""); s.append(lu(kind), text); line.append(s); };
+    const lg = a.login || { state: "unknown" };
+    if (lg.state === "renews") item("rescan", `Login renews automatically${lg.at ? ` · expires ${fmtAt(lg.at)}` : ""}`);
+    else if (lg.state === "expires") item("clock", `Login expires ${fmtAt(lg.at)}`);
+    else if (lg.state === "expired") item("bad", "Login expired", "lvl-bad");
+    else if (lg.state === "key") item("reauth", "Plan key · does not expire");
+    else item("clock", "Login expiry unknown");
+    let checked = a.checkedAt ? `Checked ${fmtAt(a.checkedAt)}` : "Not checked yet";
+    if (a.checkedAt && a.heldUntil && a.heldUntil > Date.now()) checked += ` · held until ${fmtAt(a.heldUntil)}${a.heldWhy ? ` (${a.heldWhy})` : ""}`;
+    item("clock", checked);
+  }
+
+  // The history call answers % used, bucketed to the lowest % left (R7). The page keeps % left.
+  async function loadHistory(showLoading) {
+    const range = av.range, id = av.id, tok = ++av.tokH;
+    if (showLoading) { av.hist = null; drawChart(); }
+    let ans = null;
+    try { ans = await window.app.history(range, id); } catch { /* treated as nothing recorded */ }
+    if (tok !== av.tokH || id !== av.id) return;
+    const acc = ans?.accounts?.find((x) => x.id === id);
+    const series = {};
+    for (const [key, segs] of Object.entries(acc?.windows || {})) {
+      const out = (segs || []).map((seg) => seg.map(([t, used, reset]) => [t, 100 - used, toMs(reset)])).filter((seg) => seg.length);
+      if (out.length) series[key] = out;
+    }
+    av.hist = { range, from: ans?.from ?? Date.now() - 7 * 86_400_000, to: ans?.to ?? Date.now(), series };
+    drawChart();
+  }
+
+  const visibleKey = (key) => {
+    const long = av.range !== "24h";
+    const o = av.over.get(`${key}|${long ? "l" : "s"}`);
+    return o !== undefined ? o : !(key === "5h" && long);
+  };
+  const keysOf = () => {
+    const out = (av.acct?.windows || []).map((w) => w.key);
+    for (const k of Object.keys(av.hist?.series || {})) if (!out.includes(k)) out.push(k);
+    return out;
+  };
+
+  function ticksFor(range, from, to) {
+    const out = []; // [t, label, centered-in-next]
+    const d = new Date(from);
+    if (range === "24h") {
+      d.setMinutes(0, 0, 0);
+      for (let i = 0; i < 30; i++) { const h = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + i); if (h.getTime() > to) break; if (h.getTime() >= from && h.getHours() % 4 === 0) out.push([h.getTime(), `${p2(h.getHours())}:00`]); }
+    } else if (range === "7d" || range === "30d") {
+      d.setHours(0, 0, 0, 0);
+      for (let i = 0; i < 40; i++) {
+        const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
+        if (m.getTime() > to) break;
+        if (range === "7d") out.push([m.getTime(), WD[m.getDay()], true]);
+        else if (m.getTime() >= from && m.getDay() === 1) out.push([m.getTime(), `${m.getDate()} ${MO[m.getMonth()]}`]);
+      }
+    } else {
+      d.setDate(1); d.setHours(0, 0, 0, 0);
+      for (let i = 0; i < 16; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); if (m.getTime() > to) break; if (m.getTime() >= from) out.push([m.getTime(), MO[m.getMonth()]]); }
+    }
+    return out;
+  }
+
+  const fmtPoint = (t, range, from, to) => {
+    const width = Math.floor((to - from) / 300);
+    const d = new Date(t);
+    if (width <= GAP_MS) return `${WD[d.getDay()]} ${hm(d)}`;
+    const a = new Date(Math.floor(t / width) * width), b = new Date(Math.floor(t / width) * width + width);
+    if (width >= 12 * 3_600_000) return `${WD[a.getDay()]} ${a.getDate()} ${MO[a.getMonth()]}` + (b.getDate() !== a.getDate() ? ` – ${WD[b.getDay()]} ${b.getDate()} ${MO[b.getMonth()]}` : "");
+    return `${WD[a.getDay()]} ${hm(a)}–${sameDay(a, b) ? hm(b) : `${WD[b.getDay()]} ${hm(b)}`}`;
+  };
+
+  function drawChart() {
+    const host = $("avChart");
+    if (!av.id) return;
+    host.textContent = "";
+    const H = 190, L = 36, R = 14, T = 8, B = 22;
+    const W = Math.max(240, Math.round(host.clientWidth || avView.clientWidth - 64 || 400));
+    const pw = W - L - R, ph = H - T - B;
+    const h = av.hist;
+    const rangeLong = RANGES.find((r) => r[0] === av.range)[2];
+    const name = $("avName").textContent;
+    const svg = sv("svg", { class: "av-chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name}, plan left over the last ${rangeLong}` });
+    const from = h?.from ?? Date.now() - 86_400_000, to = h?.to ?? Date.now();
+    const X = (t) => L + ((t - from) / (to - from)) * pw;
+    const Y = (v) => T + (1 - v / 100) * ph;
+    svg.append(
+      sv("rect", { x: L, y: Y(20), width: pw, height: Y(10) - Y(20), fill: "var(--band-warn)" }),
+      sv("rect", { x: L, y: Y(10), width: pw, height: Y(0) - Y(10), fill: "var(--band-bad)" }),
+    );
+    for (const v of [0, 50, 100]) svg.append(sv("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--sep)" }), sv("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end" }, `${v}%`));
+    svg.append(sv("text", { x: L - 5, y: Y(20) + 3, "text-anchor": "end" }, "20"), sv("text", { x: L - 5, y: Y(10) + 3, "text-anchor": "end" }, "10"));
+
+    const series = h?.series || {};
+    const keys = keysOf();
+    const total = Object.values(series).reduce((n, segs) => n + segs.reduce((m, s) => m + s.length, 0), 0);
+    // Gaps (R6): where no window has a sample for an hour or more; leading emptiness is not a gap.
+    if (total) {
+      const iv = Object.values(series).flat().map((s) => [s[0][0], s[s.length - 1][0]]).sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const [a, b] of iv) { const last = merged[merged.length - 1]; if (last && a - last[1] <= GAP_MS) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
+      const gaps = [];
+      for (let i = 1; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] >= GAP_BAND_MS) gaps.push([merged[i - 1][1], merged[i][0]]);
+      if (to - merged[merged.length - 1][1] >= GAP_BAND_MS) gaps.push([merged[merged.length - 1][1], to]);
+      for (const [a, b] of gaps) {
+        const x = X(a), w = Math.max(1, X(b) - X(a));
+        svg.append(sv("rect", { class: "gap", x, y: T, width: w, height: ph, fill: "var(--gap)" }));
+        if (w >= 12) svg.append(sv("text", { transform: `translate(${x + w / 2 + 3},${T + ph / 2}) rotate(-90)`, "text-anchor": "middle" }, "no data"));
+      }
+    }
+    for (const [t, label, mid] of ticksFor(av.range, from, to)) {
+      const x = X(t);
+      svg.append(sv("line", { x1: x, x2: x, y1: T + ph, y2: T + ph + 3, stroke: "var(--text-2)" }));
+      let lx = x;
+      if (mid) { const nx = Math.min(X(t + 86_400_000), L + pw); lx = (Math.max(x, L) + nx) / 2; if (nx - Math.max(x, L) < 22) continue; }
+      svg.append(sv("text", { x: lx, y: H - 6, "text-anchor": "middle" }, label));
+    }
+
+    const lines = []; // { key, color, segs }
+    keys.forEach((key, i) => {
+      if (!series[key] || !visibleKey(key)) return;
+      lines.push({ key, color: SERIES[i % 4], dash: DASH[i % 4], segs: series[key] });
+    });
+    for (const ln of lines) {
+      let d = "";
+      for (const seg of ln.segs) {
+        if (seg.length === 1) { svg.append(sv("circle", { cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 1.6, fill: ln.color })); continue; }
+        seg.forEach(([t, v], j) => { d += `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`; });
+      }
+      if (d) svg.append(sv("path", { d, fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-dasharray": ln.dash, "stroke-linejoin": "round" }));
+    }
+    // Reset markers: where a window's resetsAt passed (week* at every range, 5h at 24 h only).
+    const now = Date.now();
+    for (const ln of lines) {
+      if (ln.key === "5h" && av.range !== "24h") continue;
+      const seen = new Set();
+      for (const seg of ln.segs) seg.forEach(([, , r], j) => {
+        if (r == null || r < from || r > to || r > now) return;
+        const next = seg[j + 1];
+        if (next && next[0] < r) return;
+        const k = Math.round(r / 60_000);
+        if (seen.has(k)) return;
+        seen.add(k);
+        svg.append(sv("path", { d: `M${X(r)} ${T + ph + 1} l-3.5 5h7z`, fill: ln.color }));
+      });
+    }
+
+    if (h && !total) {
+      const g = sv("g", {});
+      g.append(sv("text", { x: L + pw / 2, y: T + ph / 2 - 4, "text-anchor": "middle", style: "font-size:13px;font-weight:600;fill:var(--text)" }, `No usage recorded in the last ${rangeLong}.`),
+        sv("text", { x: L + pw / 2, y: T + ph / 2 + 14, "text-anchor": "middle", style: "font-size:12px" }, "minion-watch records usage every 5 minutes while it runs."));
+      svg.append(g);
+    } else if (!h) svg.append(sv("text", { x: L + pw / 2, y: T + ph / 2 + 4, "text-anchor": "middle", style: "font-size:12px" }, "Loading…"));
+
+    // Hover readout and keyboard: a crosshair snapped to the nearest point, a dot per line, a tooltip.
+    const live = sv("g", { class: "live" });
+    svg.append(live);
+    const times = [...new Set(lines.flatMap((ln) => ln.segs.flat().map((p) => p[0])))].sort((a, b) => a - b);
+    const tol = Math.max(GAP_MS, 1.5 * Math.floor((to - from) / 300));
+    const nearest = (arr, t) => { let best = null; for (const p of arr) if (best === null || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; return best; };
+    const nearestTime = (t) => { let b = null; for (const x of times) if (b === null || Math.abs(x - t) < Math.abs(b - t)) b = x; return b; };
+    const showAt = (t) => {
+      live.textContent = "";
+      if (!h || !times.length) return;
+      const snap = nearestTime(t);
+      const inGap = snap === null || Math.abs(snap - t) > tol;
+      const at = inGap ? t : snap;
+      const x = X(at);
+      live.append(sv("line", { x1: x, x2: x, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-dasharray": "2 2" }));
+      const rows = [];
+      for (const ln of lines) {
+        const p = inGap ? null : nearest(ln.segs.flat(), at);
+        const ok = p && Math.abs(p[0] - at) <= tol;
+        if (ok) live.append(sv("circle", { cx: x, cy: Y(p[1]), r: 3, fill: ln.color, stroke: "var(--surface)", "stroke-width": 1.5 }));
+        rows.push([ln, ok ? Math.round(p[1]) : null]);
+      }
+      const tw = 150, th = 22 + (inGap ? 12 : rows.length * 12) + 4;
+      const tx = x + 8 + tw > W - R ? x - 8 - tw : x + 8;
+      const g = sv("g", { class: "tt", transform: `translate(${tx},${T + 4})` });
+      g.append(sv("rect", { width: tw, height: th, rx: 6, fill: "var(--surface)", stroke: "var(--sep)" }), sv("text", { x: 8, y: 14, style: "font-weight:600" }, fmtPoint(at, av.range, from, to)));
+      if (inGap) g.append(sv("text", { x: 8, y: 27, class: "dim" }, "no data"));
+      else rows.forEach(([ln, v], j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: ln.color }), sv("text", { x: 18, y: 27 + j * 12 }, winLabel(ln.key)), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, v == null ? "–" : `${v}% left`)));
+      live.append(g);
+    };
+    const hide = () => { live.textContent = ""; };
+    const tAt = (ev) => { const r = svg.getBoundingClientRect(); const x = ((ev.clientX - r.left) / r.width) * W; return from + ((Math.min(Math.max(x, L), L + pw) - L) / pw) * (to - from); };
+    if (h && times.length) {
+      svg.tabIndex = 0;
+      svg.addEventListener("pointermove", (ev) => { av.kb = false; av.cursor = tAt(ev); showAt(av.cursor); });
+      svg.addEventListener("pointerleave", () => { if (!av.kb) hide(); });
+      svg.addEventListener("blur", () => { av.kb = false; hide(); });
+      svg.addEventListener("keydown", (ev) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+        ev.preventDefault();
+        av.kb = true;
+        let i = av.cursor == null ? times.length - 1 : times.indexOf(nearestTime(av.cursor));
+        if (ev.key === "ArrowLeft") i = av.cursor == null ? i : Math.max(0, i - 1);
+        else if (ev.key === "ArrowRight") i = Math.min(times.length - 1, i + 1);
+        else i = ev.key === "Home" ? 0 : times.length - 1;
+        av.cursor = times[i];
+        showAt(av.cursor);
+      });
+      if (av.kb && av.cursor != null) showAt(av.cursor);
+    }
+    host.append(svg);
+
+    // Legend: one toggle per window, plus the reset marker.
+    const lg = $("avLegend");
+    lg.textContent = "";
+    keys.forEach((key, i) => {
+      const b = el("button", "av-key");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(visibleKey(key)));
+      const s = sv("svg", { width: 18, height: 6, "aria-hidden": "true" });
+      s.append(sv("line", { x1: 0, x2: 18, y1: 3, y2: 3, stroke: SERIES[i % 4], "stroke-width": 2, "stroke-dasharray": DASH[i % 4] }));
+      b.append(s, winLabel(key));
+      b.addEventListener("click", () => { av.over.set(`${key}|${av.range === "24h" ? "s" : "l"}`, !visibleKey(key)); drawChart(); $("avLegend").children[i]?.focus(); });
+      lg.append(b);
+    });
+    const rk = el("span");
+    const ts = sv("svg", { width: 9, height: 7, "aria-hidden": "true" });
+    ts.append(sv("path", { d: "M4.5 0l-4.5 7h9z", fill: "var(--text-2)" }));
+    rk.append(ts, "reset");
+    lg.append(rk);
+
+    // The same numbers as text, for a reader with no chart: last and lowest % left per window in range.
+    const sr = $("avSr");
+    sr.textContent = "";
+    if (h && total) {
+      const t = el("table", "sr");
+      t.append(el("caption", null, `${name}, plan left over the last ${rangeLong}`));
+      const head = el("tr");
+      for (const c of ["Window", "Last % left", "Lowest % left"]) head.append(el("th", null, c));
+      t.append(head);
+      for (const key of keys) {
+        const pts = (series[key] || []).flat();
+        if (!pts.length) continue;
+        const tr = el("tr");
+        tr.append(el("td", null, winLabel(key)), el("td", null, `${Math.round(pts[pts.length - 1][1])}%`), el("td", null, `${Math.round(Math.min(...pts.map((p) => p[1])))}%`));
+        t.append(tr);
+      }
+      sr.append(t);
+    }
+  }
+  new ResizeObserver(() => { if (av.id && !avView.hidden) { const w = $("avChart").clientWidth; if (w && w !== av.w) { av.w = w; drawChart(); } } }).observe($("avChart"));
+
+  document.addEventListener("keydown", (e) => {
+    if (avView.hidden) return;
+    if (e.key === "Escape" || (e.metaKey && e.key === "[")) { e.preventDefault(); showAccountsView(); }
+  });
+
+  let avReady = false, avPending;
+  window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
+
   const refresh = () => window.app.accounts().then(render);
 
   document.getElementById("provider").addEventListener("change", () => {
@@ -902,8 +1376,9 @@
     say(document.getElementById("addErr"), res.error);
     render(res);
   });
-  window.app.onFocus(refresh);
-  window.app.onChanged(refresh);
+  const refreshAll = () => { refresh(); if (av.id) { loadAcct(); loadHistory(false); } };
+  window.app.onFocus(refreshAll);
+  window.app.onChanged(refreshAll);
   window.app.icons().then(async (markup) => {
     for (const [provider, svg] of Object.entries(markup)) {
       icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
@@ -917,6 +1392,8 @@
     } else {
       accountsView.hidden = false;
     }
+    avReady = true;
+    if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
     refresh();
   });
 </script>
