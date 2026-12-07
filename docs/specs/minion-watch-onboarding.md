@@ -9,6 +9,8 @@
 
 **Today (E35.5).** On a launch that finds `accounts.json` absent, the app window opens with a plain Import table (tick, Name, Source, State) above the account rows. Import and Skip both end the offer for good. The sign-in commands then appear one per account row, in the same list as everything else. On this Mac the table holds about 17 rows: 16 Claude config dirs, several of them the same account, plus ChatGPT, Grok, Gemini and MiniMax.
 
+> **Correction (operator, 2026-12-06):** logins that are the same account are grouped into ONE Import row (by the non-secret identity key `sameAs` uses); Source reads the first folder "+N more", the hover lists all; a group imports as one account. The duplicate letter badges and coloured edges below are superseded.
+
 ## The shape
 One window. It has two pages and one sheet:
 - **Accounts**, the general config. It is the page the window opens on, except at first launch.
