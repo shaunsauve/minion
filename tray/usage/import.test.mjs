@@ -108,14 +108,15 @@ test("skip writes an empty accounts.json and the offer is gone; nothing ticked c
   assert.ok((await sources.importOffer(a.roots, a.deps)).length > 0);
   await sources.skipImport();
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json"), "utf8")).accounts, []);
-  assert.deepEqual(await sources.importOffer(a.roots, a.deps), []);
+  assert.equal(sources.importPending(), false);
+  assert.ok((await sources.importOffer(a.roots, a.deps)).length > 0); // E35.6: the offer outlives the first launch
 
   const b = stub();
   await sources.importOffer(b.roots, b.deps);
   assert.deepEqual(await sources.importLogins([], b.roots, b.deps), []);
   assert.deepEqual(sources.readAccounts(), []);
   assert.ok(fs.existsSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json")));
-  assert.deepEqual(await sources.importOffer(b.roots, b.deps), []);
+  assert.equal(sources.importPending(), false);
 });
 
 test("offer: two Claude dirs that share a label propose different names; the later one uses its folder name", async () => {
@@ -127,4 +128,104 @@ test("offer: two Claude dirs that share a label propose different names; the lat
   assert.equal(new Set(names.map((n) => n.toLowerCase())).size, names.length);
   assert.ok(names.includes("Claude wikinaut"));
   assert.ok(names.includes("Claude wikinaut-8e4ea600"));
+});
+
+test("E35.6 (i): importLogins writes importedFrom, the offer row id, on each new account", async () => {
+  const { roots, deps } = stub();
+  const offer = await sources.importOffer(roots, deps);
+  const ids = offer.filter((o) => ["Claude iahp", "ChatGPT"].includes(o.name)).map((o) => o.id);
+  await sources.importLogins(ids, roots, deps);
+  const accounts = sources.readAccounts();
+  assert.deepEqual(accounts.map((a) => a.importedFrom).sort(), [...ids].sort());
+  const raw = JSON.parse(fs.readFileSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json"), "utf8")).accounts;
+  assert.deepEqual(raw.map((a) => a.importedFrom).sort(), [...ids].sort());
+  // an account made by hand has none
+  assert.equal("importedFrom" in sources.addAccount("grok", "By hand"), false);
+});
+
+test("E35.6 (ii): after the first launch importOffer still returns rows; an imported one reads added and is not enabled", async () => {
+  const { roots, deps } = stub();
+  const first = await sources.importOffer(roots, deps);
+  const id = first.find((o) => o.name === "Claude iahp").id;
+  assert.ok(first.every((o) => o.added === false));
+  await sources.importLogins([id], roots, deps);
+  assert.equal(sources.importPending(), false);
+  const again = await sources.importOffer(roots, deps);
+  assert.equal(again.length, first.length);
+  const row = again.find((o) => o.id === id);
+  assert.equal(row.added, true);
+  assert.equal(row.enabled, false);
+  assert.equal(row.ticked, false);
+  assert.equal(again.filter((o) => o.added).length, 1);
+  // R9: the page gets the flag, never the field's value as a separate key
+  assert.ok(!("importedFrom" in row));
+  // and a second import of the same row makes nothing
+  assert.deepEqual(await sources.importLogins([id], roots, deps), []);
+  assert.equal(sources.readAccounts().length, 1);
+});
+
+test("E35.6 (iii): removing that account makes the row enabled again", async () => {
+  const { roots, deps, scratch } = stub();
+  process.env.IAHP_USAGE_TRASH = path.join(scratch, "trash");
+  const id = (await sources.importOffer(roots, deps)).find((o) => o.name === "Claude iahp").id;
+  const [account] = await sources.importLogins([id], roots, deps);
+  const real = sources.keychain.del;
+  sources.keychain.del = async () => {};
+  try {
+    await sources.removeAccount(account.id);
+  } finally {
+    sources.keychain.del = real;
+    delete process.env.IAHP_USAGE_TRASH;
+  }
+  const row = (await sources.importOffer(roots, deps)).find((o) => o.id === id);
+  assert.equal(row.added, false);
+  assert.equal(row.enabled, true);
+  assert.equal(row.ticked, true);
+});
+
+test("E35.6 (iv): importPending() is false after Skip, yet importOffer still returns rows", async () => {
+  const { roots, deps } = stub();
+  assert.equal(sources.importPending(), true);
+  await sources.skipImport();
+  assert.equal(sources.importPending(), false);
+  const offer = await sources.importOffer(roots, deps);
+  assert.ok(offer.length > 0);
+  assert.ok(offer.every((o) => o.added === false));
+  const made = await sources.importLogins([offer.find((o) => o.name === "Claude iahp").id], roots, deps);
+  assert.equal(made.length, 1);
+});
+
+test("E35.6: rows of one Claude identity share a dup letter and a sameAs label naming the other folders; nobody is merged", async () => {
+  const { roots, deps } = stub();
+  const same = { oauthAccount: { accountUuid: "u-max", organizationUuid: "o" } }; // same identity as iahp
+  put(path.join(roots.claudeDomains, "atlas-3f2a91c0", ".claude.json"), same);
+  const offer = await sources.importOffer(roots, deps);
+  const a = offer.find((o) => o.name === "Claude atlas");
+  const b = offer.find((o) => o.name === "Claude iahp");
+  assert.equal(a.dup, "a");
+  assert.equal(b.dup, "a");
+  assert.equal(a.sameAs, "same account as iahp");
+  assert.equal(b.sameAs, "same account as atlas");
+  assert.equal(offer.find((o) => o.name === "Claude old").dup, "");
+  assert.equal(offer.find((o) => o.name === "Claude old").sameAs, "");
+  assert.doesNotMatch(JSON.stringify(offer), /u-max|SECRET/);
+  assert.equal(a.ticked && b.ticked, true);
+});
+
+test("E35.6: a failed import reports which accounts it had made", async () => {
+  const { roots, deps, scratch } = stub();
+  process.env.IAHP_USAGE_TRASH = path.join(scratch, "trash");
+  const realDel = sources.keychain.del;
+  sources.keychain.del = async () => {}; // the failed MiniMax account is removed again; no real keychain call
+  try {
+    const offer = await sources.importOffer(roots, deps);
+    const ids = [offer.find((o) => o.name === "Claude iahp").id, offer.find((o) => o.provider === "minimax").id];
+    await assert.rejects(
+      sources.importLogins(ids, roots, { ...deps, saveKey: async () => { throw new Error("keychain refused"); } }),
+      (e) => Array.isArray(e.made) && e.made.length === 1 && e.made[0].importedFrom === ids[0],
+    );
+  } finally {
+    sources.keychain.del = realDel;
+    delete process.env.IAHP_USAGE_TRASH;
+  }
 });
