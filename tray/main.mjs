@@ -7,9 +7,10 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
-import { query as queryHistory, record as recordHistory, recordNames, trim as trimHistory } from "./history/store.mjs";
+import { query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
+import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { createSignIn } from "./usage/signin.mjs";
-import { PROVIDERS, accountStatus, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = require("electron");
@@ -55,6 +56,18 @@ const fakeSnapshot = fakeUsage && (async ({ fetchers }) => {
 // History (docs/specs/minion-watch-history.md): a real fetch is recorded; a held answer never reaches onAnswer (R1).
 // The first round of a calendar month trims whole months past 13 (R10). A disk error never stops a round.
 let trimmedMonth = "";
+// R9: one log scan after each round, on its own promise chain so two never overlap and a round never waits for one.
+// One waiting is enough: it reads whatever the logs hold when it starts.
+let scanChain = Promise.resolve();
+let scanWaiting = false;
+function queueScan() {
+  if (scanWaiting) return;
+  scanWaiting = true;
+  scanChain = scanChain.then(async () => {
+    scanWaiting = false;
+    try { await scanLogs(readAccounts(), await cliLogins()); } catch { /* history is best effort */ }
+  });
+}
 const refresher = createRefresher({
   snapshot: fakeSnapshot ?? snapshot,
   fetchers: fakeFetchers ?? FETCHERS,
@@ -67,6 +80,7 @@ const refresher = createRefresher({
       if (month !== trimmedMonth) { trimmedMonth = month; trimHistory(); }
       recordNames(rows);
     } catch { /* history is best effort */ }
+    queueScan();
     if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
   },
 });
@@ -284,6 +298,12 @@ ipcMain.handle("app-account", async (_event, id) => {
 });
 // Ids, names, times and numbers only (history R11).
 ipcMain.handle("app-history", (_event, range, accountId) => queryHistory(String(range), accountId ? String(accountId) : undefined));
+// E38: repos charged to this account's login (and any account with the same identity), from what the scan has recorded.
+ipcMain.handle("app-repos", async (_event, range, accountId) => {
+  const id = accountId ? String(accountId) : "";
+  const group = id ? await sameLogin(readAccounts(), id).catch(() => []) : [];
+  return repoRows(String(range), [id, ...group.map((g) => g.id)], { group });
+});
 // Rescan: a full round through the refresher (one at a time, hold-backs kept), then the rows as they stand.
 ipcMain.handle("app-rescan", async () => {
   await refresher.refresh(true).catch(() => {});

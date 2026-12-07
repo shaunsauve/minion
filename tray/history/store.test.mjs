@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createRefresher } from "../refresh.mjs";
-import { query, record, recordNames, trim } from "./store.mjs";
+import { query, record, recordNames, repos, trim } from "./store.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-history-"));
 let n = 0;
@@ -140,4 +140,24 @@ test("a bucket keeps the highest used percent, not the mean (E37 R7)", () => {
   const segs = query("7d", "a1", { now: start + 7 * 86_400_000 }).accounts[0].windows["5h"];
   assert.equal(Math.max(...segs.flat().map((p) => p[1])), 97);
   assert.equal(segs.flat().length < 7, true, "samples were bucketed");
+});
+
+// R10: last month's token file is compacted to one line per key and reads the same; a 14-month-old one is deleted.
+test("trim compacts last month's tokens and deletes past 13 months (R10)", () => {
+  const dir = fresh();
+  fs.mkdirSync(dir, { recursive: true });
+  const ln = (h, n) => JSON.stringify({ h, a: "acc", r: "root", s: "s1", b: n === 1 ? "o" : "l", l: `2026-11-10T0${n}:30:00Z`, in: 10, out: 1, cw: 0, cr: 5, n: 1 });
+  const file = path.join(dir, "tokens-2026-11.jsonl");
+  fs.writeFileSync(file, [ln("2026-11-10T01Z", 1), ln("2026-11-10T01Z", 2), ln("2026-11-10T02Z", 2)].join("\n") + "\n");
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { root: { name: "iahp", path: "/x/iahp" } } }));
+  fs.writeFileSync(path.join(dir, "tokens-2025-10.jsonl"), "{}\n");
+  const now = T("2026-12-01T00:10:00Z");
+  const before = repos("30d", ["acc"], { now });
+  trim(now);
+  assert.equal(fs.readFileSync(file, "utf8").trim().split("\n").length, 2);
+  assert.ok(!fs.existsSync(path.join(dir, "tokens-2025-10.jsonl")));
+  const after = repos("30d", ["acc"], { now });
+  assert.deepEqual(after.repos, before.repos);
+  assert.equal(after.repos[0].tokens.in, 30);
+  assert.equal(after.repos[0].basis, "l");
 });

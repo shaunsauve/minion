@@ -100,7 +100,7 @@ test("Codex, Grok (updates.jsonl only), Gemini; cursors add nothing twice; the b
     tc("2026-12-05T09:01:00Z", u1, 120), tc("2026-12-05T09:01:00Z", u1, 120), tc("2026-12-05T09:02:00Z", u1, 240)));
   const gs = path.join(roots.grok, "sessions", encodeURIComponent(proj), "g1");
   write(path.join(gs, "summary.json"), JSON.stringify({ info: { id: "g1", cwd: proj }, grok_home: roots.grok }));
-  const gu = (p, t) => ({ timestamp: Date.parse(t), method: "session/update", params: { update: { prompt_id: p, usage: { inputTokens: 7, outputTokens: 3, cachedReadTokens: 50, cacheCreationTokens: 1 } } } });
+  const gu = (p, t) => ({ timestamp: Date.parse(t), method: "session/update", params: { update: { prompt_id: p, usage: { inputTokens: 57, outputTokens: 3, cachedReadTokens: 50, cacheCreationTokens: 1 } } } });
   const upd = path.join(gs, "updates.jsonl");
   write(upd, jl(gu("p1", "2026-12-05T11:00:00Z"), gu("p2", "2026-12-05T11:05:00Z"), gu("p1", "2026-12-05T11:00:00Z")));
   write(path.join(roots.gemini, "projects.json"), JSON.stringify({ projects: { [proj]: "notes" } }));
@@ -117,7 +117,7 @@ test("Codex, Grok (updates.jsonl only), Gemini; cursors add nothing twice; the b
   const opts = { roots, identityOf: async (a) => ids[a.id] };
   // budget -1: each pass reads at most one file, so the backfill takes several passes and loses nothing
   let passes = 0;
-  for (let r; !(r = await scan(accounts, logins, { now: NOW, budgetMs: -1, ...opts })).done; passes++) assert.ok(passes < 20, JSON.stringify(r));
+  for (let r; !(r = await scan(accounts, logins, { now: NOW, budgetMs: -1, ...opts })).done; passes++) assert.ok(passes < 20);
   assert.ok(passes >= 2);
   const total = (id) => repos("30d", [id], { now: NOW }).repos[0];
   assert.deepEqual(total("accC").tokens, { in: 120, out: 40, cw: 0, cr: 80 });

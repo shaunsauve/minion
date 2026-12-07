@@ -539,7 +539,7 @@ const IDENTITY_FILE = {
 };
 
 // Identity key from one parsed file, per the spec's "Account identity" table. "" when absent.
-function identityFromFile(provider, bag) {
+export function identityFromFile(provider, bag) {
   if (!bag) return "";
   if (provider === "claude") {
     const o = bag.oauthAccount;

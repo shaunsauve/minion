@@ -131,7 +131,112 @@ export function query(range, accountId, { now = Date.now() } = {}) {
   return { range, from, to, accounts };
 }
 
-// R10: whole months older than 13 months, by file name. Nothing else is deleted.
+// ---- tokens (E36 part 2, E38) ----
+const HOUR = 3_600_000;
+const dayStart = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+const addDays = (ms, n) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
+
+// Hour buckets at 24h, day at 7d/30d, week (Monday) at 13mo; the last bucket holds `now`. DST-safe by stepping on dates.
+function bucketsFor(range, now) {
+  if (range === "24h") { const end = Math.floor(now / HOUR) * HOUR; return Array.from({ length: 24 }, (_, i) => end - (23 - i) * HOUR); }
+  const step = range === "13mo" ? 7 : 1;
+  const count = range === "7d" ? 7 : range === "30d" ? 30 : 57;
+  let end = dayStart(now);
+  if (range === "13mo") end = addDays(end, -((new Date(end).getDay() + 6) % 7));
+  return Array.from({ length: count }, (_, i) => addDays(end, -(count - 1 - i) * step));
+}
+
+const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
+
+function tokenLines(from, to) {
+  const dir = historyDir();
+  let files = [];
+  try { files = fs.readdirSync(dir); } catch { return []; }
+  const first = monthKey(from);
+  const last = monthKey(to);
+  const out = [];
+  for (const f of files.sort()) {
+    const m = /^tokens-(\d{4}-\d{2})\.jsonl$/.exec(f);
+    if (!m || m[1] < first || m[1] > last) continue;
+    let text = "";
+    try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; }
+    for (const raw of text.split("\n")) {
+      if (!raw) continue;
+      try { const e = JSON.parse(raw); if (typeof e?.a === "string" && typeof e.r === "string" && typeof e.h === "string") out.push(e); } catch { /* corrupt line: absent */ }
+    }
+  }
+  return out;
+}
+
+// Rows for the account ids given (E1: the caller adds every account with the same login; `group` names the others).
+// Only names, times and numbers (R11, E7): no session ids, cwds, branches or models.
+export function repos(range, accountIds, { now = Date.now(), group = [], home = os.homedir() } = {}) {
+  const want = new Set(Array.isArray(accountIds) ? accountIds : [accountIds]);
+  const buckets = bucketsFor(RANGES[range] ? range : "24h", now);
+  const index = new Map(buckets.map((b, i) => [b, i]));
+  const bucketOf = range === "24h" || !RANGES[range] ? (ms) => Math.floor(ms / HOUR) * HOUR : range === "13mo" ? (ms) => { const d = dayStart(ms); return addDays(d, -((new Date(d).getDay() + 6) % 7)); } : dayStart;
+  const from = buckets[0];
+  const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
+  const scanned = readJson(path.join(historyDir(), "scan.json"))?.from;
+  const rows = new Map();
+  for (const e of tokenLines(from, now)) {
+    if (!want.has(e.a)) continue;
+    const hs = Date.parse(e.h.slice(0, 13) + ":00:00Z");
+    const i = index.get(bucketOf(hs));
+    if (i === undefined || hs > now) continue;
+    let row = rows.get(e.r);
+    if (!row) rows.set(e.r, (row = { r: e.r, sessions: new Set(), t: { in: 0, out: 0, cw: 0, cr: 0 }, last: 0, w: { o: 0, l: 0, k: 0 }, series: buckets.map(() => 0) }));
+    row.sessions.add(e.s);
+    for (const k of ["in", "out", "cw", "cr"]) row.t[k] += e[k] || 0;
+    row.last = Math.max(row.last, Date.parse(e.l) || hs);
+    row.w[e.b] = (row.w[e.b] ?? 0) + (e.in || 0) + (e.out || 0) + (e.cw || 0) + (e.cr || 0);
+    row.series[i] += (e.in || 0) + (e.out || 0) + (e.cw || 0);
+  }
+  const out = [...rows.values()].map((row) => {
+    const k = known[row.r];
+    const p = k?.path ?? "";
+    // The basis is the weakest source that covers most of the tokens: owner records only when they are the majority.
+    const sum = row.w.o + row.w.l + row.w.k;
+    const basis = row.w.o * 2 > sum ? "o" : row.w.k > row.w.l ? "k" : row.w.o && !row.w.l && !row.w.k ? "o" : "l";
+    return { name: k?.name ?? "(unknown)", path: p ? tilde(p, home) : "", last: row.last, sessions: row.sessions.size, tokens: row.t, basis, series: row.series };
+  });
+  // E4: two rows with one name get their parent folder.
+  const count = new Map();
+  for (const r of out) count.set(r.name, (count.get(r.name) ?? 0) + 1);
+  for (const r of out) if (count.get(r.name) > 1 && r.path) r.name = `${path.basename(path.dirname(r.path.replace(/^~/, home)))}/${r.name}`;
+  out.sort((x, y) => y.tokens.in + y.tokens.out + y.tokens.cw - (x.tokens.in + x.tokens.out + x.tokens.cw));
+  const seenSince = typeof scanned === "number" ? Math.max(from, scanned) : from;
+  return { from, to: now, seenSince, shared: group.map((g) => g.name), buckets, repos: out };
+}
+
+// Rewrites one closed month with one line per h+a+r+s (temp file, then rename). The reader sums same-key lines, so
+// a compacted and an uncompacted month read the same.
+function compact(file) {
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+  const rank = { k: 0, l: 1, o: 2 };
+  const merged = new Map();
+  let raw = 0;
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    let e;
+    try { e = JSON.parse(line); } catch { continue; }
+    raw++;
+    const key = `${e.h}|${e.a}|${e.r}|${e.s}`;
+    const m = merged.get(key);
+    if (!m) { merged.set(key, { ...e }); continue; }
+    for (const k of ["in", "out", "cw", "cr", "n"]) m[k] = (m[k] || 0) + (e[k] || 0);
+    if ((rank[e.b] ?? 1) < (rank[m.b] ?? 1)) m.b = e.b;
+    if (e.l > m.l) m.l = e.l;
+  }
+  if (merged.size === raw) return;
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, [...merged.values()].map((e) => JSON.stringify(e)).join("\n") + "\n", { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+// R10: whole months older than 13 months, by file name, are deleted; last month's token file is compacted.
+// Nothing else is deleted.
 export function trim(now = Date.now()) {
   const dir = historyDir();
   const cur = new Date(now);
@@ -139,9 +244,13 @@ export function trim(now = Date.now()) {
   let files = [];
   try { files = fs.readdirSync(dir); } catch { return; }
   for (const f of files) {
-    const m = /^(?:plan|tokens)-(\d{4})-(\d{2})\.jsonl$/.exec(f);
-    if (m && monthIndex(Number(m[1]), Number(m[2])) < cutoff) {
+    const m = /^(plan|tokens)-(\d{4})-(\d{2})\.jsonl$/.exec(f);
+    if (!m) continue;
+    const idx = monthIndex(Number(m[2]), Number(m[3]));
+    if (idx < cutoff) {
       try { fs.rmSync(path.join(dir, f)); } catch { /* next month's trim tries again */ }
+    } else if (m[1] === "tokens" && idx === monthIndex(cur.getUTCFullYear(), cur.getUTCMonth() + 1) - 1) {
+      try { compact(path.join(dir, f)); } catch { /* the uncompacted file reads the same */ }
     }
   }
 }
