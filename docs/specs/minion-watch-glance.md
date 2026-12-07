@@ -23,7 +23,7 @@ The mockup used to review this design is a static HTML file with fake data, kept
 **Today.** The glance is 300 pt wide. Each account is a name with its provider icon, then one line of text (`5h 58% left, resets … · week …`), with a gear at the bottom. Nothing happens on hover. A click on a row does nothing, and a double-click on the icon opens Accounts.
 
 ## Words used here
-- **Window**: one of a provider's usage limits, with its own reset. Its keys come from `parse.mjs` `windows`. Claude has `5h`, `week`, `week opus` and `week sonnet`. ChatGPT and MiniMax have `5h` and `week`. Grok has `included`. Gemini has one window per model id.
+- **Window**: one of a provider's usage limits, with its own reset. Its keys come from `parse.mjs` `windows`. Claude has `5h`, `week`, `week opus` and `week sonnet`. ChatGPT and MiniMax have `5h` and `week`. Grok has `included`, plus `chat auto`, `chat fast`, `chat expert` and `chat heavy` once its grok.com session is signed in (E35.19). Gemini has one window per model id.
 - **% left**: `100 − used`, rounded to a whole number for display. History stores % used; every page shows % left.
 - **Level**: `bad` when % left is below 10, `warn` when below 20, and `ok` otherwise. These are the operator's red, yellow and green.
 
@@ -153,6 +153,16 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 
 **Back to Accounts.** Back, Esc or ⌘[ switches the view in place, with no window resize.
 
+## Grok chat windows (E35.19)
+The data side is `docs/specs/minion-watch-accounts.md` "Grok chat limits (E35.19)". This section covers only how it shows.
+- **One row, more windows.** A Grok account stays one glance row. Its windows, in order, are `included` (the CLI pool), then `chat auto`, `chat fast`, `chat expert` and `chat heavy`, for whichever modes answered.
+- **Glance (R3, unchanged).** Grok has no `5h` or `week`, so the glance shows its first two windows: `included` and `chat auto`. Any other `chat *` window below 20% left adds a line, as Claude's Opus week does. When the CLI is not signed in, the first two are `chat auto` and `chat fast`.
+- **Labels.** The glance's 38 pt label column drops the `chat ` prefix: `included` stays as it is, and the chat lines read `auto`, `fast`, `expert`, `heavy`. The card and the dashboard tiles use the full name with a middle dot: `chat · expert`.
+- **Reset line.** When the reset came from `waitTimeSeconds`, line 2 reads `resets 15:40 · in 1 h 57 m` as usual. When it is the rolling upper bound, it reads `rolling 2 h · back by 15:40`. Nothing used gives `rolling 2 h · full`.
+- **Login block on the card.** It has two lines for Grok: the CLI line from the table above, then the grok.com line from the accounts spec's state table (`grok.com chat · expires 3 Jan`, `grok.com chat not signed in — Sign in`, `grok.com sign-in expired — Sign in`, `grok.com check needed — Open`). `Sign in` and `Open` open the dashboard, whose header carries both sign-in controls.
+- **Row states.** A Grok row is `signin` only when both halves are signed out. With one half signed in, it is `ok` and draws the bars it has.
+- **Thresholds and history.** Unchanged: R1 for every window, and the plan chart draws one line per `chat *` key with the next series colour. The dashboard's `5h`-style default-hiding does not apply, because no chat window is a 5-hour sawtooth by name. All chat lines show.
+
 ## Tokens (added to the onboarding visual system)
 
 | Token | Light | Dark | Use |
@@ -182,7 +192,7 @@ Everything below carries ids, fixed words, numbers and epoch-millisecond times o
 |---|---|---|
 | `glance` / `glance-rows` (changed) | invoke / push | each row gains `windows: [{ key, left, resetsAt }]` (`left` 0–100, unrounded; `resetsAt` ms or null), `state: "ok" \| "signin" \| "error" \| "checking"`. `line` stays, for the error text. |
 | `glance-hover` | send, glance → main | `(id, rowTop, rowHeight)` in glance coordinates. Main fetches the detail, positions the card and shows it inactive. `id` null means "pointer left": main starts the 200 ms close unless the card reports the pointer inside it. |
-| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { from, to, windows: { key: [[t, left], …][] } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, checkedAt, heldUntil, heldWhy }`. `spark` is `query("24h", id)` mapped to % left. `heldWhy` is a status word like `HTTP 429`. |
+| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { from, to, windows: { key: [[t, left], …][] } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark` is `query("24h", id)` mapped to % left. `heldWhy` is a status word like `HTTP 429`. |
 | `card-pointer` | send, card → main | `(inside: boolean)`, which keeps the card open while the pointer is on it |
 | `card-signin` | send, card → main | `(id)`: the same as a click on the row |
 | `glance-open-account` | send, glance → main | `(id)`: hide the glance and the card, then `showApp({ view: "account", id })` |
@@ -221,6 +231,7 @@ The page never computes a level from text. It uses `windows[].left` and R1.
 - **Claude Max at 6% on 5h.** The glance shows a short red bar, `6%` in red semibold behind the `circle-alert` glyph, and the week bar green at 41%. The Opus week (72%) is not shown. The operator rests on the row. 400 ms later the card shows the 5h sawtooth with three resets today, the last point red, `resets 15:00 · in 1 h 12 m`, and `Login renews automatically · expires 22:32`.
 - **The Sonnet week drops to 18%.** The Claude row grows a third line, `sonnet`, in yellow with the `triangle-alert` glyph, because of R3. When the week resets, that line goes again.
 - **Grok is not signed in.** Its row reads `Not signed in · open to sign in`. A click opens its dashboard with the sign-in controls under the header and an empty plan chart (`No usage recorded …`).
+- **Grok with both sign-ins.** The glance row shows `included 82%` and `auto 64%`. After the operator spends Expert, a third line `expert 0%` appears in red, and the card's block reads `chat · expert` with `resets 15:40 · in 1 h 57 m` (E35.19).
 - **Bad: the laptop slept 02:10–06:40.** The sparklines break across that span and show a faint band. Nothing is drawn as 0%, and nothing joins the two sides (R6).
 - **Bad: a 429.** The bars show the held answer. The card reads `Checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never mistaken for a fresh one.
 

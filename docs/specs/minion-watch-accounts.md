@@ -12,17 +12,18 @@
 5. The first launch after the upgrade offers to import the logins it finds on this Mac. The operator ticks which ones. An import gives the account its own sign-in, never a shared copy of a CLI's token (operator, 2026-12-06).
 
 ## Rules that must always hold
-- **R1. Own homes only.** Each account has its own folder, `~/.config/iahp-usage/homes/<account id>/`. Credentials are read from that folder, from the keychain item derived from it, or from `iahp-plan`/`<account id>`. Nothing else.
+- **R1. Own homes only.** Each account has its own folder, `~/.config/iahp-usage/homes/<account id>/`. Credentials are read from that folder, from the keychain item derived from it, or from `iahp-plan`/`<account id>`. Nothing else. *Amended by E35.19:* a Grok account may also hold one grok.com web session, in the Electron partition `persist:grokweb-<account id>`. minion-watch never reads a cookie's value. It reads only whether the `sso` cookie is present and when it expires, through Electron's session API, and it sends requests from that partition so Chromium attaches the cookies itself.
 - **R2. A CLI login is read only for identity and liveness.** Both come from non-secret fields or the CLI's own status command: `.claude.json` `oauthAccount`, `claude auth status`, JWT claims, `auth.json` profile and expiry fields. No CLI token is sent to any network. The one exception is a MiniMax key the operator ticks at import (R10).
 - **R3. The id never changes.** An account's id is random, made once, and never derived from its provider or name. Usage held in memory, retry-after hold-backs and the keychain item are all keyed by the id, so renaming an account touches none of them. (This is the rule from the icebox's `server/server_connectors.py`: two accounts on one platform are two rows.)
 - **R4. Names are unique and never empty.** Uniqueness is case-insensitive. A new account defaults to `<Provider> <n>`, with the lowest free n.
 - **R5. Held state is per account.** `held`, `notBefore` and `forgot` in `refresh.mjs` are keyed by account id. A 429 on one Claude account holds back that account only.
 - **R6. One renewal at a time.** Renewal runs inside the fetch step, so it is chained by refresh R1. A refresh token is single-use, so two renewals in flight would sign the account out. Both the new access token and the new refresh token are written before the round goes on.
-- **R7. Remove takes away only what minion-watch made.** That means the record, the keychain item hashed from its home, the `iahp-plan` item, and the home folder (moved to the Trash).
+- **R7. Remove takes away only what minion-watch made.** That means the record, the keychain item hashed from its home, the `iahp-plan` item, and the home folder (moved to the Trash). For Grok it also means the `persist:grokweb-<id>` partition: its storage is cleared (`clearStorageData`), and re-auth clears it too (E35.19).
 - **R8. The same-account label is computed, never stored.** It is worked out again each time the pane opens or regains focus, so a CLI that has switched accounts is shown as it is now.
 - **R9. No credential, account email or token field reaches a page.** Only the id, provider, name, status word, sign-in line and label do, the same rule as the login spec part 5. Usage numbers and reset times, the last-checked time, and a login's expiry time with its renewal state (`renews`, `expires`, `expired`, `key`, `unknown`) may also reach a page: the time is a number read from the stored credential, and the credential itself never leaves the main process (E37, `docs/specs/minion-watch-glance.md`).
 - **R10. Import never copies a token that rotates.** A refresh token works once, so a shared copy breaks whichever side renews second. For Claude, ChatGPT, Grok and Gemini, an import creates a new account with its own home and starts that account's own sign-in. Only a static key (MiniMax) is copied, into `iahp-plan`/`<new id>`.
 - **R11. Import acts only on ticked rows.** Each import makes exactly one account. If nothing is ticked, nothing is created. The wizard opens on its own once, on the launch that finds `accounts.json` absent; the Import screen is reachable any time from `Import…` in Accounts, and a row already imported reads `added` and cannot be ticked (operator, 2026-12-06, *"I'd like the import config to be a sub-dialog screen of the general config"*; design in `docs/specs/minion-watch-onboarding.md`).
+- **R12. A web session is signed in inside minion-watch, never imported (E35.19).** No cookie is read from Chrome, Safari or any other browser profile, and no cookie value is stored by minion-watch's own code. This is promise 1 applied to cookies.
 
 ## How minion-watch signs in, per provider
 The pane's Add makes the record and its home folder. It then shows the one command that signs that home in. The operator runs it in a terminal, and the pane notices on focus, as it does today. Every command points the vendor's own CLI at minion-watch's home. No vendor gets a new OAuth client.
@@ -85,6 +86,102 @@ The array's order is the glance order, which is the order the accounts were adde
 
 **The test that fails today.** Give `snapshot` two stub Claude accounts. (a) It returns two rows with distinct ids; today it returns one row per provider. (b) After a stub 429 on account A, a round calls B and not A; today the hold-back is keyed `claude`. (c) `credential(account)` for a home with no login returns "not signed in" even when `~/.claude` holds a valid login; today it returns the CLI's token.
 
+## Grok chat limits (E35.19)
+**Asked (operator, 2026-12-07).** *"Also track grok bot usage as part of that same credential."* Then *"Grok bot seems to be usage tracked seperately based on my usage checks"*. pm found that `POST https://grok.com/rest/rate-limits` answers 403 `{code:7}` to the CLI's OIDC bearer, and that `cli-chat-proxy.grok.com/v1/billing` carries only the CLI credit pool. **The operator chose:** a "Sign in to grok.com" step on the Grok account, in its own window. The Grok row then shows chat limits beside the CLI pool.
+
+**Read this first: the endpoint may be frozen.** A public client reports that since grok.com moved to a weekly credit cap, `rest/rate-limits` "still answers, but always with full quotas ('50 of 50')". It reads the weekly figure from `GetGrokCreditsConfig` instead (seen: github.com/3Gb3/Ventude/pull/5, merged 2026-11-21). So the build is gated: part T5 below is a live probe, and the chat windows ship only if the probe shows the numbers move. If they do not, the operator question at the end of this section applies.
+
+### Where the web session lives
+- One Electron session per Grok account: `session.fromPartition("persist:grokweb-<account id>")`. Its files sit under Electron's `userData/Partitions/`, not in the home folder. The id is the account id (R3), so a rename touches nothing.
+- **Rules amended:** R1 (a second credential place for Grok), R7 (remove and re-auth clear the partition) and the new R12 (no import). R9 needs no change, because no cookie value is ever in minion-watch's hands to leak. Only `present` and an expiry time leave the session API.
+- **Clearing.** `clearAccount` in `sources.mjs` is pure Node and cannot reach Electron. It gets a `webSession` edge, built like `keychain`: `webSession.clear(account)` does nothing by default, and `main.mjs` sets it to `session.fromPartition(...).clearStorageData()`. Remove and re-auth both go through `clearAccount`, so they cannot drift. Tests swap the edge.
+
+### The sign-in window
+- The Grok row in Accounts and the dashboard get a second sign-in line: `grok.com: Sign in…`. It opens a normal window, 480×720, with its own title `Sign in to grok.com — <name>`. It loads `https://grok.com/` in the partition with `contextIsolation`, `sandbox`, no preload and no Node. `setWindowOpenHandler` lets the X, Google and Apple sign-in pop-ups open in the same partition. The user agent is set to the bundled Chromium's string without the `Electron/…` token, because Google refuses sign-in from embedded browsers that announce themselves (unverified for grok.com's flow; seen in general for Google OAuth).
+- **How the app knows it finished.** The app watches `ses.cookies.on("changed")` for a cookie named `sso` on `grok.com` that is not being removed, then waits for the window's page to land on `https://grok.com/` and closes the window. The community clients all authenticate with `sso`, usually together with `sso-rw` (seen: github.com/anojndr/grok.com-to-openai, github.com/imjustprism/grok-web-api). **Which of the two grok.com itself needs is unverified**, so `sso` alone counts as signed in. Closing the window by hand runs the same check once.
+- **What it says.**
+
+| State | Accounts and dashboard | Card login block (second line) |
+|---|---|---|
+| `sso` present, expiry in the future | `grok.com signed in · expires 3 Jan` | `grok.com chat · expires 3 Jan` (`clock`) |
+| `sso` present, session cookie (no expiry) | `grok.com signed in` | `grok.com chat · signed in` |
+| no `sso`, or past its expiry | `grok.com: Sign in…` | `grok.com chat not signed in — Sign in` (link opens the dashboard) |
+| last chat call answered 401 or 403 | `grok.com sign-in expired · Sign in again…` | `grok.com sign-in expired — Sign in` |
+| last chat call hit a Cloudflare check | `grok.com wants a browser check · Open…` | `grok.com check needed — Open` |
+
+  The expiry is the cookie's `expirationDate`, read in the main process. "Sign in again" opens the same window in the same partition. It does not clear the partition, so Cloudflare's clearance and the device id survive.
+
+### The request
+All facts are from public clients. None has been tried from this Mac.
+
+| Fact | Status |
+|---|---|
+| `POST https://grok.com/rest/rate-limits`, JSON body, authenticated by browser cookies | seen: github.com/steipete/CodexBar/issues/4432 (read from grok.com's public JS) |
+| Body `{"requestKind": "DEFAULT", "modelName": "<model>"}` | seen: greasyfork.org/en/scripts/530706-grok/code, github.com/orbitoo/grok_chat_proxy/blob/main/app.py |
+| `requestKind` values `DEFAULT`, `REASONING`, `DEEPSEARCH`, `DEEPERSEARCH` | seen: Grok+ userscript (greasyfork 530706); older, unverified for today's site |
+| Model names today: the site's modes Auto, Fast, Expert, Heavy. One userscript maps them to `grok-4-auto`, `grok-3`, `grok-4`, `grok-4-heavy`. One router sends `"auto"`. | seen: greasyfork.org/en/scripts/533963-grok-rate-limit-display/code (v6.0.15), github.com/ohld/grok2api/pull/17 (2026-09-30). Which spelling the server takes today is unverified. |
+| Response `remainingQueries`, `totalQueries`, `windowSizeSeconds` (e.g. 7200), and `waitTimeSeconds` once used up | seen: greasyfork.org/en/scripts/530706-grok/discussions/297436, discussions.apple.com/thread/256104173 |
+| Also `remainingTokens`, `totalTokens`; the web client prefers tokens over queries when both come | seen: CodexBar #4432 (maintainer reading the public JS) |
+| Basic accounts get `totalQueries` 7 on `auto` (20 on older accounts) | seen: ohld/grok2api#17 |
+| Always answers full since the weekly credit cap | seen as a claim: 3Gb3/Ventude#5. Unverified here. |
+| The web client signs its POSTs with `x-statsig-id`. A wrong one gives 401, and reused ones were reported to get 403. | seen: github.com/WormAlien/grok-cookie-mcp ARCHITECTURE.md, github.com/chenyme/grok2api/issues/582. **Whether `rate-limits` needs it is unverified.** |
+| grok.com sits behind Cloudflare (`cf_clearance`) and rejects Node's TLS fingerprint | seen: community proxy READMEs (search results for anojndr/grok.com-to-openai, grok-cookie-mcp); unverified here |
+
+**Recommendation: call from the partition, never from Node.** `session.fromPartition("persist:grokweb-<id>").fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body })` (Electron 45 has `ses.fetch`). It runs through Chromium's network stack, so the cookies (`sso`, `cf_clearance`), the TLS fingerprint and the user agent are the ones the operator signed in with. minion-watch never generates or copies an `x-statsig-id`. If the probe (T5) shows `ses.fetch` gets 401/403 because that header is missing, the fallback is a hidden window on `https://grok.com/` in the same partition that runs the request with `webContents.executeJavaScript`. Then the site's own code signs it. That fallback is decided by the probe, not built up front.
+
+**Calls per round.** One POST per mode in a fixed list, `CHAT_MODES = [["auto", "grok-4-auto"], ["fast", "grok-3"], ["expert", "grok-4"], ["heavy", "grok-4-heavy"]]`, all `requestKind: "DEFAULT"`. The list is one constant in `grokweb.mjs`, and T5 settles the spellings. That is four small POSTs per account every 5 minutes, the same cadence the open grok.com tab itself polls at (unverified).
+
+### What becomes windows
+- A mode answering with a total above 0 becomes one window keyed `chat <mode>` (`chat auto`, `chat fast`, `chat expert`, `chat heavy`). A mode whose total is 0, or which errors, has no window. Heavy on a plan without it simply does not appear.
+- **% left** is `remainingTokens / totalTokens` when both are present, otherwise `remainingQueries / totalQueries`, times 100. Stored as used = `100 − left`, the same as every window (`windows: { "chat auto": [used, resetsAt] }`).
+- **Reset.** With `waitTimeSeconds`, `resetsAt = now + waitTimeSeconds`. Otherwise, when something is used, `resetsAt = now + windowSizeSeconds`, which is an upper bound: the window is rolling, so the oldest query comes back sooner. With nothing used, `resetsAt` is null.
+- **One row.** The Grok account stays one row. Its windows are `included` (the CLI pool, unchanged) followed by the `chat *` windows in `CHAT_MODES` order. The glance, card and dashboard draw them under glance R3; see that spec's "Grok chat windows".
+- **Thresholds** are unchanged (glance R1). **History** is unchanged: the same `plan-YYYY-MM.jsonl` line per round carries the extra keys, and a mode that drops out is a gap (history R2), not a zero.
+
+### Failure modes
+| Case | What the row shows | Why |
+|---|---|---|
+| CLI signed in, grok.com not | `included` bar as today. The card's second login line reads `grok.com chat not signed in — Sign in`. | The CLI pool must never wait on the web |
+| grok.com signed in, CLI not | `chat *` bars. The `included` slot is absent, and the card's CLI line reads `Login expired — Sign in`. The row is `ok`. | Today `snapshot` stops at the credential error; for Grok it must go on to the web call |
+| Neither | `Not signed in · open to sign in` | As today |
+| 401 or 403 with a JSON body | Chat windows absent, web state `expired`. No retry until the next sign-in or 1 h, whichever is first. | A stale session; hammering it helps nothing |
+| A Cloudflare check (403 or 503 with an HTML body, or the `cf-mitigated: challenge` header) | Chat windows absent, web state `check`. No retry until the operator opens the window. | Only a person should pass a challenge. minion-watch never tries to solve one. |
+| 429 | The last chat answer is held, as refresh R2 holds a row, keyed `<id>:web` so the CLI pool keeps fetching | R5 per account; the CLI pool is a separate limiter |
+| A changed body (200 with no `remaining*`/`total*` pair) | That mode has no window. If every mode is like that, the card says `grok.com chat: unexpected answer`. | No guessing at new field names |
+| Every mode reads full, round after round, while the operator chats | Nothing automatic. T5 catches it once, live. | The endpoint may be frozen (Ventude#5). A heuristic that hides a real 100% would be worse. |
+
+### Scenarios
+- **Good.** The operator signs in to grok.com in the window. `sso` appears, the window closes, and the row reads `grok.com signed in · expires 3 Jan`. On the next round the glance shows `included 82%` and `auto 64%`. After 5 Expert questions, the card shows `chat · expert 0%` in red with `resets 15:40 · in 1 h 57 m`, taken from `waitTimeSeconds`, and the glance gains an `expert` line (R3, below 20%).
+- **Good.** Re-auth on the Grok account clears both the home and the partition. Both sign-in lines come back.
+- **Bad.** The `sso` cookie expires overnight. The `included` bar keeps updating, the chat bars stop with a gap in history, and the card reads `grok.com chat not signed in — Sign in`.
+- **Bad.** Cloudflare challenges the 5-minute POST. The chat windows drop and Accounts reads `grok.com wants a browser check · Open…`. The operator opens it, passes the check, and the next round fills the bars.
+- **Bad.** grok.com renames `remainingQueries`. Every mode lacks a pair, the chat bars drop, and the card reads `grok.com chat: unexpected answer`. The CLI pool is untouched.
+
+### Where the code differs (today → E35.19)
+- `sources.mjs` `clearAccount` touches the keychain and the home only → it also calls `webSession.clear(account)`.
+- `fetch-usage.mjs` `snapshot` pushes an error row on any credential error → for `grok` it calls the fetcher with the error so the web half can still answer.
+- `fetch-usage.mjs` `grok` makes one Node `fetch` → it makes the CLI call (if signed in) and the web calls (if signed in) and merges the windows.
+- `parse.mjs` has `parseGrok` for the pool only → new `parseGrokChat(answers)`.
+- `loginOf` returns one state → Grok also gets `web: { state, at }` (`signedin`, `expires`, `expired`, `check`, `none`).
+- `refresh.mjs` holds per account id → a web 429 holds `<id>:web`.
+- No Electron session is used outside the default today → `main.mjs` creates one partition per Grok account and the sign-in window.
+
+### Build (IC tasks)
+| # | Task | Files | Check without a sign-in |
+|---|---|---|---|
+| T1 | Red tests, then `parseGrokChat(answers)` where `answers` is `[{ mode, status, body, headers }]` → `{ windows, web }` | `tray/usage/parse.mjs`, `tray/usage/parse.test.mjs` | Stub bodies: queries only; tokens and queries (tokens win); exhausted with `waitTimeSeconds`; total 0 (no window); empty `{}`; an HTML 403; a JSON 401 |
+| T2 | The `webSession` edge; `clearAccount` calls it; `loginOf` gains `web` | `tray/usage/sources.mjs`, `tray/usage/accounts.test.mjs` | Remove and re-auth on a stub Grok account call `webSession.clear` once with that account; a Claude account does not |
+| T3 | `grok` fetcher merges both halves; `snapshot` lets Grok through on a credential error; web 429 hold keyed `<id>:web` | `tray/usage/fetch-usage.mjs`, `tray/refresh.mjs`, `tray/usage/snapshot.test.mjs` | Stub web fetch: CLI absent + web ok → row ok with `chat *` only; CLI ok + web 403 → `included` only, web `expired`; both absent → `Not signed in.`; web 429 → CLI still fetched next round |
+| T4 | `tray/usage/grokweb.mjs` (new, Electron only): `partitionOf(id)`, `openSignIn(account)`, `webLogin(account)` (`sso` presence and expiry), `chatFetch(account)` over `ses.fetch`, `CHAT_MODES`. `main.mjs`: sets `webSession.clear`, IPC `app-grok-web-signin(id)`, passes `chatFetch` to the fetcher. `IAHP_FAKE_GROKWEB=<json of mode → body>` answers `chatFetch` and reports signed in, for the visual check. | `tray/usage/grokweb.mjs`, `tray/main.mjs`, `tray/app.html`, `tray/app-preload.cjs`, `tray/card.html` | With `IAHP_FAKE_GROKWEB` and `IAHP_FAKE_USAGE`, a screenshot of the glance, card and dashboard shows `included` + `auto` bars, an `expert` red line, and the second login line |
+| T5 | **Live probe (operator, once).** The operator clicks `grok.com: Sign in…` on their Grok account and signs in. Then `IAHP_GROKWEB_PROBE=1` logs, per mode, the HTTP status, the field **names**, and `remaining/total`. No cookie and no body text is logged. The operator sends one Expert chat on grok.com and the probe runs again. | `tray/usage/grokweb.mjs` (probe flag) | Pass: one mode's `remaining` dropped by one. Fail: every mode is unchanged at full (endpoint frozen; see the question below), or 401/403 (header needed; build the hidden-window fallback). |
+
+T1–T3 need no Electron and no network. T4 needs Electron but no account. Only T5 needs the operator, and it takes about a minute.
+
+**Operator question, only if T5 finds the endpoint frozen.** Which number is "Grok bot" usage for you?
+- (a) the weekly **Grok Bot** meter. xAI's `bot.usage` over `wss://computer-hub.grok.com/v1/tools` reports `usagePercent` and `nextResetAtMs` (seen: github.com/steipete/CodexBar/issues/4633). It may accept the CLI's own bearer (unverified), which would need no web sign-in.
+- (b) grok.com's weekly credit share for chat. That is `GetGrokCreditsConfig` (`grok.com/grok_api_v2.GrokBuildBilling/GetGrokCreditsConfig`, gRPC-web). It now requires a browser-held key pair, so it would run from the hidden window (seen: github.com/steipete/CodexBar/blob/main/docs/grok.md).
+- (c) stop at the CLI pool.
+
 ## Decisions
 | Decision | Why | The alternative |
 |---|---|---|
@@ -98,6 +195,9 @@ The array's order is the glance order, which is the order the accounts were adde
 | Gemini without a `gemini` CLI cannot be ticked | An account that cannot sign in would be an empty row | Create it anyway and let it show "not signed in" |
 | A duplicate account is kept and labelled, not refused | Identity is known only after sign-in. Two tokens get two rate-limit windows. | Refuse the add, which cannot be done before the login exists |
 | The identity is cached in `accounts.json`; the label is computed | The label must follow CLI changes (R8). The key holds no secret. | Compute everything live, which means reading files each time the pane draws |
+| Grok chat limits come from a grok.com session signed in inside minion-watch (**operator, 2026-12-07**) | `rest/rate-limits` refuses the CLI bearer (403 `{code:7}`, pm), and importing browser cookies breaks promise 1 | Read cookies out of Chrome or Safari, as CodexBar does |
+| Chat calls go through the partition's `ses.fetch`, not Node `fetch` (E35.19) | The cookies, the TLS fingerprint and the user agent match the sign-in, which is what Cloudflare checks | Node `fetch` with copied cookies, which Cloudflare rejects and which puts cookie values in our code |
+| The chat windows ship only after a live probe shows they move (E35.19) | A public client reports the endpoint frozen at full since 2026-11-21 | Ship on the strength of older public clients |
 
 ## Proposed, not built
 Carried over verbatim from `docs/EPICS.md`. Promote any of these only on the operator's say-so.
