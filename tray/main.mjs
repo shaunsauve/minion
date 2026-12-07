@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher } from "./refresh.mjs";
+import { query as queryHistory, record as recordHistory, recordNames, trim as trimHistory } from "./history/store.mjs";
 import { createSignIn } from "./usage/signin.mjs";
 import { PROVIDERS, accountStatus, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
 
@@ -32,10 +33,21 @@ function glanceRows(rows) {
 }
 
 // Rounds, held answers and retry-after live in refresh.mjs; this file only wires it.
+// History (docs/specs/minion-watch-history.md): a real fetch is recorded; a held answer never reaches onAnswer (R1).
+// The first round of a calendar month trims whole months past 13 (R10). A disk error never stops a round.
+let trimmedMonth = "";
 const refresher = createRefresher({
   snapshot,
   fetchers: FETCHERS,
+  onAnswer: (id, usage, at) => {
+    recordHistory(id, at, usage?.windows ?? { err: usage?.error || usage?.line || "no answer" });
+  },
   onRows: (rows) => {
+    try {
+      const month = new Date().toISOString().slice(0, 7);
+      if (month !== trimmedMonth) { trimmedMonth = month; trimHistory(); }
+      recordNames(rows);
+    } catch { /* history is best effort */ }
     if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
   },
 });
@@ -162,6 +174,8 @@ const roundSoon = () => refresher.refresh(true).catch(() => {});
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
 ipcMain.handle("app-accounts", () => paneState());
+// Ids, names, times and numbers only (history R11).
+ipcMain.handle("app-history", (_event, range, accountId) => queryHistory(String(range), accountId ? String(accountId) : undefined));
 // Rescan: a full round through the refresher (one at a time, hold-backs kept), then the rows as they stand.
 ipcMain.handle("app-rescan", async () => {
   await refresher.refresh(true).catch(() => {});

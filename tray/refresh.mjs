@@ -3,7 +3,7 @@
 // Everything is in memory; a restart starts clean.
 export const REFRESH_MS = 5 * 60_000;
 
-export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = () => {} }) {
+export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = () => {}, onAnswer = () => {} }) {
   const held = new Map();      // account id -> last usage answer (R2)
   const notBefore = new Map(); // account id -> time from retry-after (R4)
   const forgot = new Map();    // account id -> times forgotten, so a round in flight cannot re-hold an old key (R7)
@@ -25,6 +25,7 @@ export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = (
     if (!due && held.has(id)) return held.get(id);
     const generation = forgot.get(id) ?? 0;
     const usage = await fetchers[provider](cred, account); // a throw holds nothing (R6)
+    try { onAnswer(account.id, usage, now()); } catch { /* history must not stop a round */ } // only a real fetch gets here (history R1)
     if ((forgot.get(id) ?? 0) === generation) {
       held.set(id, usage);
       if (usage?.retryAfter !== undefined) notBefore.set(id, now() + usage.retryAfter);
@@ -64,5 +65,11 @@ export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = (
       forgot.set(id, (forgot.get(id) ?? 0) + 1);
     },
     rows: () => lastRows,
+    // The latest plan windows per account (from held answers), so a page can draw bars without re-parsing.
+    windows() {
+      const out = {};
+      for (const [id, usage] of held) if (usage?.windows) out[id] = usage.windows;
+      return out;
+    },
   };
 }

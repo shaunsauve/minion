@@ -27,13 +27,17 @@ export function parseClaude(body) {
     windowLeft("week opus", body?.seven_day_opus),
     windowLeft("week sonnet", body?.seven_day_sonnet),
   ].filter(Boolean);
+  const windows = {};
+  for (const [key, bucket] of [["5h", body?.five_hour], ["week", body?.seven_day], ["week opus", body?.seven_day_opus], ["week sonnet", body?.seven_day_sonnet]]) {
+    if (bucket && typeof bucket.utilization === "number") windows[key] = [bucket.utilization, bucket.resets_at ?? null];
+  }
   const extra = body?.extra_usage;
   if (extra && typeof extra.monthly_limit === "number" && typeof extra.used_credits === "number") {
     const left = Math.max(0, Math.round((extra.monthly_limit - extra.used_credits) * 100) / 100);
     parts.push(`extra $${left} left`);
   }
   if (!parts.length) return { ok: false, line: "Claude answered, but no usage windows were in the body." };
-  return { ok: true, line: parts.join(" · ") };
+  return { ok: true, line: parts.join(" · "), windows };
 }
 
 function chatWindow(label, w) {
@@ -49,17 +53,28 @@ function chatWindow(label, w) {
   return `${label} ${left}% left`;
 }
 
+function chatWindowValue(w) {
+  if (!w || typeof w.used_percent !== "number") return null;
+  const secs = w.reset_after_seconds;
+  return [w.used_percent, typeof secs === "number" && secs > 0 ? new Date(Date.now() + secs * 1000).toISOString() : null];
+}
+
 export function parseChatgpt(body) {
   const plan = body?.plan_type ? String(body.plan_type) : "plan";
   const parts = [
     chatWindow("5h", body?.rate_limit?.primary_window),
     chatWindow("week", body?.rate_limit?.secondary_window),
   ].filter(Boolean);
+  const windows = {};
+  const five = chatWindowValue(body?.rate_limit?.primary_window);
+  const wk = chatWindowValue(body?.rate_limit?.secondary_window);
+  if (five) windows["5h"] = five;
+  if (wk) windows.week = wk;
   const credits = body?.credits;
   if (credits && typeof credits.balance === "number") parts.push(`credits ${credits.balance}`);
   else if (credits && credits.has_credits === false) parts.push("no extra credits");
   if (!parts.length) return { ok: false, line: `${plan}: ChatGPT answered, but no rate-limit windows were in the body.` };
-  return { ok: true, line: `${plan}: ${parts.join(" · ")}` };
+  return { ok: true, line: `${plan}: ${parts.join(" · ")}`, windows };
 }
 
 function num(v) {
@@ -73,13 +88,16 @@ export function parseMinimax(body) {
   if (Array.isArray(rows) && rows[0]) {
     const row = rows[0];
     const parts = [];
+    const windows = {};
     if (typeof row.current_interval_remaining_percent === "number") {
       parts.push(`5h ${row.current_interval_remaining_percent}% left`);
+      windows["5h"] = [Math.round((100 - row.current_interval_remaining_percent) * 10) / 10, null];
     }
     if (typeof row.current_weekly_remaining_percent === "number") {
       parts.push(`week ${row.current_weekly_remaining_percent}% left`);
+      windows.week = [Math.round((100 - row.current_weekly_remaining_percent) * 10) / 10, null];
     }
-    if (parts.length) return { ok: true, line: parts.join(" · ") };
+    if (parts.length) return { ok: true, line: parts.join(" · "), windows };
   }
   const found = [];
   const walk = (node, path) => {
@@ -114,20 +132,23 @@ export function parseGrok(body) {
     parts.push(reset ? `included ${pctLeft(used)}% left, resets ${reset}` : `included ${pctLeft(used)}% left`);
   }
   if (prepaid) parts.push(`prepaid ${prepaid}`);
+  const windows = used !== null ? { included: [used, end || null] } : {};
   if (!parts.length) return { ok: false, line: "Grok answered, but no allowance fields were in the body." };
-  return { ok: true, line: parts.join(" · ") };
+  return { ok: true, line: parts.join(" · "), windows };
 }
 
 export function parseGemini(body) {
   const buckets = Array.isArray(body?.buckets) ? body.buckets : [];
+  const windows = {};
   const parts = buckets.slice(0, 6).map((b) => {
     const name = b.modelId || b.tokenType || "quota";
     const frac = num(b.remainingFraction);
+    if (frac !== null) windows[name] = [Math.round((1 - frac) * 1000) / 10, b.resetTime || null];
     if (frac !== null) return `${name} ${Math.round(frac * 1000) / 10}% left`;
     const amt = num(b.remainingAmount);
     if (amt !== null) return `${name} ${amt} left`;
     return null;
   }).filter(Boolean);
   if (!parts.length) return { ok: false, line: "Gemini answered, but no quota buckets were in the body." };
-  return { ok: true, line: parts.join(" · ") };
+  return { ok: true, line: parts.join(" · "), windows };
 }

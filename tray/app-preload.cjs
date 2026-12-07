@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("app", {
   icons: () => ipcRenderer.invoke("app-icons"),
   accounts: () => ipcRenderer.invoke("app-accounts"),
+  history: (range, accountId) => ipcRenderer.invoke("app-history", range, accountId),
   add: (provider, name) => ipcRenderer.invoke("app-add", provider, name),
   rename: (id, name) => ipcRenderer.invoke("app-rename", id, name),
   remove: (id) => ipcRenderer.invoke("app-remove", id),
