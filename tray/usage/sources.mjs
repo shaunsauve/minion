@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 const exec = promisify(execFile);
 const SERVICE = "iahp-plan";
 
-// icons/: claude, openai (as chatgpt) and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok and minimax are letter marks (no Simple Icons slug).
+// icons/: claude, openai (as chatgpt) and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok from @lobehub/icons-static-svg@1.107.0 (MIT); minimax is still a letter mark (no Simple Icons slug).
 export const PROVIDERS = [
   { id: "claude", name: "Claude", icon: "claude.svg" },
   { id: "grok", name: "Grok", icon: "grok.svg" },
