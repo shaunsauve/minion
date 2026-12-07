@@ -687,13 +687,19 @@
       onSecondary: () => showStep(0),
       primaryLabel: (n) => (n ? `Import ${n} and continue` : "Continue without importing"),
       emptyLabel: "Continue",
-      onEmpty: () => showStep(3),
+      onEmpty: () => showStep(wiz.made.length ? 2 : 3),
       onPartial: (made) => made.forEach((id) => { if (!wiz.made.includes(id)) wiz.made.push(id); }),
       onImported: (made) => {
         made.forEach((id) => { if (!wiz.made.includes(id)) wiz.made.push(id); });
         showStep(wiz.made.length ? 2 : 3);
       },
     }));
+  }
+
+  // Back to Choose logins: a fresh read of the offer so accounts already made show as added. Writes nothing.
+  function backToChoose() {
+    startOffer();
+    showStep(1);
   }
 
   function stepSignIn(c) {
@@ -707,7 +713,9 @@
     wiz.later.addEventListener("click", () => showStep(3));
     const done = btn("Done", true);
     done.addEventListener("click", () => showStep(3));
-    c.append(head, progress, cards, footer(null, wiz.later, done));
+    const back = btn("Back");
+    back.addEventListener("click", backToChoose);
+    c.append(head, progress, cards, footer(null, back, wiz.later, done));
     updateSignIn();
   }
 
@@ -759,7 +767,9 @@
     hero.append(check, el("h2", null, allIn ? "You're set" : "Almost set"), el("p", null, summary), el("p", null, "Click the menu-bar icon for usage. Double-click it to come back here."));
     const open = btn("Open Accounts", true);
     open.addEventListener("click", () => leaveWizard());
-    c.append(stepDots(3), hero, footer(null, open));
+    const back = btn("Back");
+    back.addEventListener("click", () => (wiz.made.length ? showStep(2) : backToChoose()));
+    c.append(stepDots(3), hero, footer(null, back, open));
   }
 
   const refresh = () => window.app.accounts().then(render);
