@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+// minion-watch: the command agents launch (docs/specs/minion-watch-hub.md). `mcp` serves; `install --agents` prints config.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
+const self = path.join(here, "minion-watch");
+const [cmd, ...rest] = process.argv.slice(2);
+
+if (cmd === "mcp") {
+  await import(pathToFileURL(path.join(here, "..", "hub", "mcp.mjs"))).then((m) => m.serve());
+} else if (cmd === "install" && rest.includes("--agents")) {
+  process.stdout.write(`Minion Watch MCP: add it to each agent you want. Nothing below has been written for you.
+
+Claude Code (run once):
+  claude mcp add minion-watch -- ${self} mcp
+
+Codex (add to ~/.codex/config.toml):
+  [mcp_servers.minion-watch]
+  command = "${self}"
+  args = ["mcp"]
+
+Grok (add to ~/.grok/config.toml):
+  [mcp_servers.minion-watch]
+  command = "${self}"
+  args = ["mcp"]
+
+Gemini (add to the "mcpServers" object in ~/.gemini/settings.json):
+  "minion-watch": { "command": "${self}", "args": ["mcp"] }
+`);
+} else {
+  process.stderr.write("usage: minion-watch mcp | minion-watch install --agents\n");
+  process.exit(cmd ? 2 : 0);
+}
