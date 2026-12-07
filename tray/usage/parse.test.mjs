@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseChatgpt, parseClaude, parseGemini, parseGrok, parseMinimax } from "./parse.mjs";
+import { parseChatgpt, parseClaude, combineGrok, parseGemini, parseGrok, parseGrokBot, parseMinimax } from "./parse.mjs";
 
 test("claude turns utilization into percent left", () => {
   const out = parseClaude({
@@ -117,4 +117,50 @@ test("gemini windows are keyed by model id, used from remaining fraction", () =>
 
 test("a failed parse has no windows", () => {
   assert.equal(parseClaude({}).windows, undefined);
+});
+
+// E35.19: Grok Bot usage on the same Grok login.
+const BOT = { usagePercent: 4.259036, nextResetAtMs: 1796791166260, includedLimitZero: false, planLabel: "SuperGrok Plus", manageUrl: "https://secret.example/manage" };
+
+test("grok bot reads usagePercent and the reset as ISO, with the plan once", () => {
+  const out = parseGrokBot(BOT);
+  assert.deepEqual(out.windows, { bot: [4.259036, new Date(1796791166260).toISOString()] });
+  assert.match(out.line, /^Grok Bot 95\.7% left, resets /);
+  assert.match(out.line, /SuperGrok Plus/);
+  assert.doesNotMatch(out.line, /secret|manage/);
+});
+
+test("grok bot clamps a used percent over 100 to 100", () => {
+  const out = parseGrokBot({ usagePercent: 130, nextResetAtMs: 1796791166260 });
+  assert.equal(out.windows.bot[0], 100);
+  assert.match(out.line, /Grok Bot 0% left/);
+});
+
+test("grok bot: absent usagePercent or includedLimitZero means no window and no error", () => {
+  for (const r of [{}, { planLabel: "x" }, { usagePercent: 3, includedLimitZero: true }, null]) {
+    const out = parseGrokBot(r);
+    assert.deepEqual(out.windows, {});
+    assert.equal(out.line, "");
+  }
+});
+
+test("combineGrok: either half can fail without hiding the other", () => {
+  const billing = parseGrok({ config: { creditUsagePercent: 18, currentPeriod: { end: "2026-12-07T15:12:15Z" } } });
+  const bot = parseGrokBot(BOT);
+  const both = combineGrok(billing, bot);
+  assert.equal(both.ok, true);
+  assert.deepEqual(Object.keys(both.windows), ["included", "bot"]);
+  assert.match(both.line, /included 82% left.*Grok Bot 95\.7% left/);
+  const botDown = combineGrok(billing, { error: "timeout" });
+  assert.equal(botDown.ok, true);
+  assert.deepEqual(Object.keys(botDown.windows), ["included"]);
+  assert.match(botDown.line, /Grok Bot unavailable/);
+  const billingDown = combineGrok({ error: "HTTP 500" }, bot);
+  assert.equal(billingDown.ok, true);
+  assert.deepEqual(Object.keys(billingDown.windows), ["bot"]);
+  const absent = combineGrok(billing, parseGrokBot({}));
+  assert.deepEqual(Object.keys(absent.windows), ["included"]);
+  assert.doesNotMatch(absent.line, /Grok Bot/);
+  const neither = combineGrok({ error: "HTTP 500" }, { error: "timeout" });
+  assert.equal(neither.error, "HTTP 500");
 });
