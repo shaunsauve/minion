@@ -10,7 +10,10 @@ import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.
 import { query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { createSignIn } from "./usage/signin.mjs";
-import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
+import { createRecords } from "./hub/records.mjs";
+import { createHub } from "./hub/server.mjs";
+import { claimHub } from "./hub/socket.mjs";
+import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = require("electron");
@@ -435,6 +438,20 @@ ipcMain.on("glance-height", (_event, height) => {
   anchor(glance);
 });
 
+// E39 (docs/specs/minion-watch-hub.md): the hub socket. A second copy finds it answering and runs without the hub.
+let hubClaim = null;
+async function startHub() {
+  try {
+    const hub = createHub({ records: createRecords(), live: refresher });
+    hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);
+    if (hubClaim.role === "second") console.log("minion-watch: another copy answers the hub socket; running without the hub.");
+    else console.log("minion-watch: hub listening.");
+  } catch (e) {
+    console.error("minion-watch: hub not started:", e?.message ?? e); // the app still works without it
+  }
+}
+app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
+
 // A tray app outlives its popover, so closing the popover must not quit.
 app.on("window-all-closed", () => {});
 
@@ -442,6 +459,7 @@ app.whenReady().then(() => {
   // Ask before the first round: a round may migrate plans.json and write accounts.json.
   const firstLaunch = importPending();
   refresher.refresh(true);
+  startHub();
   setInterval(() => refresher.refresh(true), REFRESH_MS);
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);

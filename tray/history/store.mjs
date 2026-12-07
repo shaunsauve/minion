@@ -14,6 +14,10 @@ const RANGES = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "13mo": 396 * DAY }
 export const historyDir = () =>
   path.join(process.env.IAHP_USAGE_ROOT || path.join(os.homedir(), ".config", "iahp-usage"), "history");
 
+// E39: hub records live beside history, not in it (docs/specs/minion-watch-hub.md H12).
+export const hubDir = () => path.join(path.dirname(historyDir()), "hub");
+const KEEP_RECORD_MONTHS = 3;
+
 const toMs = (at) => (at instanceof Date ? at.getTime() : typeof at === "string" ? Date.parse(at) : Number(at));
 const monthKey = (ms) => new Date(ms).toISOString().slice(0, 7);
 const monthIndex = (y, m) => y * 12 + (m - 1);
@@ -238,19 +242,28 @@ function compact(file) {
 // R10: whole months older than 13 months, by file name, are deleted; last month's token file is compacted.
 // Nothing else is deleted.
 export function trim(now = Date.now()) {
-  const dir = historyDir();
   const cur = new Date(now);
-  const cutoff = monthIndex(cur.getUTCFullYear(), cur.getUTCMonth() + 1) - KEEP_MONTHS;
+  const thisMonth = monthIndex(cur.getUTCFullYear(), cur.getUTCMonth() + 1);
+  const dir = historyDir();
   let files = [];
-  try { files = fs.readdirSync(dir); } catch { return; }
+  try { files = fs.readdirSync(dir); } catch { /* no history yet; the hub's records are trimmed below */ }
   for (const f of files) {
     const m = /^(plan|tokens)-(\d{4})-(\d{2})\.jsonl$/.exec(f);
     if (!m) continue;
     const idx = monthIndex(Number(m[2]), Number(m[3]));
-    if (idx < cutoff) {
+    if (idx < thisMonth - KEEP_MONTHS) {
       try { fs.rmSync(path.join(dir, f)); } catch { /* next month's trim tries again */ }
-    } else if (m[1] === "tokens" && idx === monthIndex(cur.getUTCFullYear(), cur.getUTCMonth() + 1) - 1) {
+    } else if (m[1] === "tokens" && idx === thisMonth - 1) {
       try { compact(path.join(dir, f)); } catch { /* the uncompacted file reads the same */ }
+    }
+  }
+  // H12: note and event records are kept 3 months.
+  let records = [];
+  try { records = fs.readdirSync(hubDir()); } catch { return; }
+  for (const f of records) {
+    const m = /^records-(\d{4})-(\d{2})\.jsonl$/.exec(f);
+    if (m && monthIndex(Number(m[1]), Number(m[2])) < thisMonth - KEEP_RECORD_MONTHS) {
+      try { fs.rmSync(path.join(hubDir(), f)); } catch { /* next month's trim tries again */ }
     }
   }
 }

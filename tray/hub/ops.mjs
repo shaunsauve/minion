@@ -4,8 +4,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { historyDir, query, repos as repoRows } from "../history/store.mjs";
+import { historyDir, hubDir, query, repos as repoRows } from "../history/store.mjs";
 import { levelOf } from "../refresh.mjs";
+import { queryRecords } from "./records.mjs";
 import { identityFromFile, identityOf, readAccounts, usageRoot } from "../usage/sources.mjs";
 
 export const RANGES = ["24h", "7d", "30d", "13mo"];
@@ -69,11 +70,21 @@ function windowsOf(w) {
   });
 }
 
-function usageOf(accounts) {
+// live (E39b, only inside the app): the refresher's held answers, {windows(), checkedAt(id), notBefore(id)}.
+// An account with no held answer yet (before the first round) falls back to its newest plan line.
+function usageOf(accounts, live, now = Date.now()) {
   const newest = newestPlanLines();
+  const held = live?.windows() ?? {};
   const out = [];
   let asOf = null;
   for (const a of accounts) {
+    if (live && held[a.id]) {
+      const at = live.checkedAt(a.id);
+      const until = live.notBefore(a.id);
+      if (at) asOf = Math.max(asOf ?? 0, at);
+      out.push({ ...a, windows: windowsOf(held[a.id]), checkedAt: at ? iso(at) : null, ...(until && until > now ? { heldUntil: iso(until) } : {}) });
+      continue;
+    }
     const s = newest.get(a.id);
     if (!s) { out.push({ ...a, windows: [], checkedAt: null }); continue; }
     asOf = Math.max(asOf ?? 0, s.t);
@@ -101,9 +112,9 @@ function gitRoot(cwd) {
 }
 
 const OPS = {
-  async usage({ account } = {}, { now }) {
-    const { out, asOf } = usageOf(pickAccounts(accountList(), account));
-    return { live: false, asOf: iso(asOf ?? now), accounts: out };
+  async usage({ account } = {}, { now, live }) {
+    const { out, asOf } = usageOf(pickAccounts(accountList(), account), live, now);
+    return { live: Boolean(live), asOf: iso(asOf ?? now), accounts: out };
   },
 
   async history({ range, account } = {}, { now }) {
@@ -123,7 +134,7 @@ const OPS = {
     };
   },
 
-  async whoami({ cwd } = {}, { now, home, env, cwd: ownCwd }) {
+  async whoami({ cwd } = {}, { now, home, env, cwd: ownCwd, live }) {
     if (cwd !== undefined && typeof cwd !== "string") throw bad("cwd must be a string");
     const dir = cwd ?? ownCwd;
     const accounts = accountList();
@@ -138,7 +149,7 @@ const OPS = {
       if (!login || mine) { login = { provider, source: tilde(path.dirname(file), home) }; account = mine ?? null; }
       if (mine) break;
     }
-    const withLevels = account ? usageOf([account]).out[0] : null;
+    const withLevels = account ? usageOf([account], live, now).out[0] : null;
     let repo = null;
     const root = dir ? gitRoot(dir) : "";
     if (root) {
@@ -154,14 +165,14 @@ const OPS = {
         repo = { name: k.name, path: where, chargedLast7d: charged.map((c) => ({ ...c, last: iso(c.last) })) };
       }
     }
-    return { live: false, asOf: iso(now), login, account: withLevels, repo };
+    return { live: Boolean(live), asOf: iso(now), login, account: withLevels, repo };
   },
 
-  // Slice B stores records; until then there are none on disk.
-  async records(args = {}, { now }) {
+  // Records are written only by the app (H2); here they are read from the same files, live when the app answers.
+  async records(args = {}, { now, live }) {
     for (const k of ["kind", "subject", "since"]) if (args[k] !== undefined && typeof args[k] !== "string") throw bad(`${k} must be a string`);
     if (args.limit !== undefined && !(Number.isInteger(args.limit) && args.limit >= 1 && args.limit <= 200)) throw bad("limit must be an integer from 1 to 200");
-    return { live: false, asOf: iso(now), records: [] };
+    return { live: Boolean(live), asOf: iso(now), records: queryRecords(hubDir(), args, now) };
   },
 };
 
