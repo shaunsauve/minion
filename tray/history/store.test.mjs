@@ -130,3 +130,14 @@ test("trim deletes only whole months older than 13 months", () => {
   trim(T("2026-12-06T10:00:00Z"));
   assert.deepEqual(fs.readdirSync(dir).sort(), ["names.json", "notes.txt", "plan-2025-11.jsonl", "plan-2025-12.jsonl", "plan-2026-12.jsonl"]);
 });
+
+// E37 R7: a bucket keeps its lowest % left (highest % used), not the mean
+test("a bucket keeps the highest used percent, not the mean (E37 R7)", () => {
+  fresh();
+  const start = T("2026-12-01T00:00:00Z");
+  // 7 d / 300 points = 33.6 min buckets: 5-minute samples put ~7 in each; one spike of 97 in the first
+  for (let i = 0; i < 7; i++) record("a1", start + i * 300_000, { "5h": [i === 3 ? 97 : 10, null] });
+  const segs = query("7d", "a1", { now: start + 7 * 86_400_000 }).accounts[0].windows["5h"];
+  assert.equal(Math.max(...segs.flat().map((p) => p[1])), 97);
+  assert.equal(segs.flat().length < 7, true, "samples were bucketed");
+});
