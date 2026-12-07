@@ -540,9 +540,6 @@ export function defaultCliRoots() {
 // "iahp-ce57e1ed" is shown as "iahp" (spec: the folder name without its 8-hex suffix).
 const dirLabel = (dir) => dir.replace(/-[0-9a-f]{8}$/, "");
 
-// The folder name, not the label: two dirs can share a label (wikinaut, wikinaut-8e4ea600).
-const loginId = (l) => `${l.provider}:${l.dir ? path.basename(l.dir) : l.label}`;
-
 // Each CLI login on this Mac with its identity: [{ provider, label, identity }]. Identity only, no liveness.
 export async function cliLogins(roots = defaultCliRoots()) {
   const out = [];
@@ -582,8 +579,8 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
     const names = [...cli.map((n) => `\`${n}\``), ...others];
     const parts = names.length ? [`same account as ${names.join(", ")}`] : [];
     // E35.6 (accounts spec, Import at first launch): signed in, but as someone other than the login it was imported from.
-    const origin = account.importedFrom && logins.find((l) => loginId(l) === account.importedFrom);
-    if (origin && origin.identity !== identity) parts.push(`signed in as a different account than \`${origin.label}\``);
+    const origin = account.importedFrom && groupLogins(logins).find((g) => g.id === account.importedFrom);
+    if (origin && origin.members[0].identity !== identity) parts.push(`signed in as a different account than \`${origin.members[0].label}\``);
     labels.set(account.id, parts.join("; "));
   });
   return labels;
@@ -690,48 +687,47 @@ async function pooled(items, limit, fn) {
 
 const providerName = (id) => PROVIDERS.find((p) => p.id === id).name;
 
-// Rows for the Import list: words only (R9). `id` is "<provider>:<label>", enough to find the login again.
+// One Import row per distinct account, not per folder (operator, 2026-12-06): logins of one provider with the same
+// identity are one group. A login with no identity stays a group of its own. Pure, so it is tested on its own.
+// The id is "<provider>:<12 hex of a hash>": the raw identity never leaves this file (R2, R9).
+const groupId = (l) => `${l.provider}:${crypto.createHash("sha256").update(l.identity ? `id\0${l.identity}` : `dir\0${l.dir || l.label}`).digest("hex").slice(0, 12)}`;
+export function groupLogins(logins) {
+  const groups = new Map();
+  logins.forEach((l, index) => {
+    const id = groupId(l);
+    if (!groups.has(id)) groups.set(id, { id, provider: l.provider, members: [] });
+    groups.get(id).members.push({ ...l, index });
+  });
+  for (const g of groups.values()) g.members.sort((x, y) => (x.source < y.source ? -1 : x.source > y.source ? 1 : 0));
+  return [...groups.values()]; // in order of first appearance
+}
+
+// Rows for the Import list: words only (R9). `id` is the group id, enough to find the account again.
 export async function importOffer(roots = defaultCliRoots(), deps = {}) {
   const logins = await cliLogins(roots);
   const lives = await pooled(logins, 4, (l) => cliLiveness(l, roots, deps).catch(() => false));
   const hasGemini = deps.hasGemini ?? onPath("gemini");
   const imported = new Set(readAccounts().map((a) => a.importedFrom).filter(Boolean));
-  // Rows that are the same account share a letter (a, b, ...) in order of first appearance; nobody is merged.
-  const groups = new Map();
-  logins.forEach((l, i) => {
-    const key = `${l.provider}\0${l.identity}`;
-    groups.set(key, [...(groups.get(key) || []), i]);
-  });
-  const letters = new Map();
-  let nextLetter = 0;
-  for (const members of [...groups.values()].filter((m) => m.length > 1).sort((x, y) => x[0] - y[0])) {
-    const letter = String.fromCharCode(97 + nextLetter++);
-    members.forEach((i) => letters.set(i, letter));
-  }
-  const folder = (l) => dirLabel(l.dir ? path.basename(l.dir) : l.label);
   const taken = new Set(); // R4: two rows may not propose one name (case-insensitive); the later one uses its folder name
-  return logins.map((l, i) => {
-    const noCli = l.provider === "gemini" && !hasGemini;
-    const live = lives[i];
-    let name = l.provider === "claude" ? `Claude ${l.label}` : providerName(l.provider);
-    if (taken.has(name.toLowerCase()) && l.provider === "claude" && l.dir) name = `Claude ${path.basename(l.dir)}`;
+  return groupLogins(logins).map((g) => {
+    const first = g.members[0];
+    const noCli = g.provider === "gemini" && !hasGemini;
+    const live = g.members.some((m) => lives[m.index]); // live if any folder in the group is live
+    let name = g.provider === "claude" ? `Claude ${first.label}` : providerName(g.provider);
+    if (taken.has(name.toLowerCase()) && g.provider === "claude" && first.dir) name = `Claude ${path.basename(first.dir)}`;
     taken.add(name.toLowerCase());
-    const id = loginId(l);
-    const added = imported.has(id);
-    const dup = letters.get(i) || "";
-    const others = dup ? logins.filter((m, j) => j !== i && letters.get(j) === dup).map(folder) : [];
+    const added = imported.has(g.id);
     return {
-      id,
-      provider: l.provider,
+      id: g.id,
+      provider: g.provider,
       name,
-      source: l.source,
+      source: g.members.length > 1 ? `${first.source} +${g.members.length - 1} more` : first.source,
+      sources: g.members.map((m) => m.source), // every folder, `~`-shortened, for the hover (a path, never a token)
       live,
       ticked: live && !noCli && !added,
       enabled: !noCli && !added,
       added, // an account was made from this row and still exists (E35.6)
       note: noCli ? "No gemini command on this Mac, so it cannot sign in." : "",
-      dup, // a letter shared by rows that are one account; words only, no identity (R9)
-      sameAs: others.length ? `same account as ${others.join(", ")}` : "",
     };
   });
 }

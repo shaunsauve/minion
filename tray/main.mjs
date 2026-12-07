@@ -42,6 +42,11 @@ const refresher = createRefresher({
 let tray = null;
 let glance = null;
 let appWindow = null;
+// The wizard (E35.6) runs in the app window on the launch that finds accounts.json absent. It ends on
+// "Open Accounts", on Set up later, or when the window is closed.
+let wizardActive = false;
+const WIZARD_SIZE = { width: 440, height: 560 };
+const ACCOUNTS_SIZE = { width: 440, height: 420 };
 
 function anchor(win) {
   const bounds = tray.getBounds();
@@ -92,9 +97,11 @@ export function showApp() {
     appWindow.focus();
     return;
   }
+  wizardActive = importPending();
   appWindow = new BrowserWindow({
-    width: 440,
-    height: 420,
+    ...(wizardActive
+      ? { ...WIZARD_SIZE, resizable: false, title: "Set up minion-watch" }
+      : { ...ACCOUNTS_SIZE, resizable: true, minWidth: ACCOUNTS_SIZE.width, minHeight: ACCOUNTS_SIZE.height }),
     webPreferences: {
       preload: path.join(here, "app-preload.cjs"),
       contextIsolation: true,
@@ -103,7 +110,24 @@ export function showApp() {
   });
   appWindow.loadFile(path.join(here, "app.html"));
   appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
-  appWindow.on("closed", () => { appWindow = null; });
+  appWindow.on("closed", () => {
+    appWindow = null;
+    // Closing the window mid-wizard counts as Set up later: the wizard does not open again, Import… is still there.
+    const unfinished = wizardActive && importPending();
+    wizardActive = false;
+    if (unfinished) skipImport().catch(() => {});
+  });
+}
+
+// The wizard hands over to Accounts in the same window: resizable again, 440 x 420 at least.
+async function endWizard() {
+  if (importPending()) await skipImport(); // nothing was imported: write accounts.json as Set up later does
+  wizardActive = false;
+  if (!appWindow || appWindow.isDestroyed()) return;
+  appWindow.setResizable(true);
+  appWindow.setMinimumSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
+  appWindow.setSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
+  appWindow.setTitle("minion-watch");
 }
 
 // Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
@@ -142,21 +166,31 @@ ipcMain.handle("app-save-key", async (_event, id, value) => {
   return paneState(error);
 });
 
-// Import at first launch (E35.4). The offer is rows of words; an import answers with the pane state too.
+// Import (E35.4, E35.6). The offer is rows of words and answers at any time; an import answers with the pane
+// state and the ids it made. The offer comes back only on an error, so the table can show what did import.
+ipcMain.handle("app-mode", () => ({ wizard: wizardActive }));
 ipcMain.handle("app-import-offer", () => importOffer().catch(() => []));
 ipcMain.handle("app-import", async (_event, ticked) => {
   let error = "";
+  let made = [];
   try {
-    await importLogins(Array.isArray(ticked) ? ticked.map(String) : []);
-    roundSoon();
-  } catch {
+    made = await importLogins(Array.isArray(ticked) ? ticked.map(String) : []);
+  } catch (e) {
     error = "Could not import every login.";
+    made = Array.isArray(e?.made) ? e.made : [];
   }
-  return { ...(await paneState(error)), offer: await importOffer().catch(() => []) };
+  if (made.length) roundSoon();
+  const res = { ...(await paneState(error)), made: made.map((a) => a.id) };
+  if (error) res.offer = await importOffer().catch(() => []);
+  return res;
 });
 ipcMain.handle("app-import-skip", async () => {
   await skipImport();
-  return { ...(await paneState()), offer: [] };
+  return paneState();
+});
+ipcMain.handle("app-wizard-end", async () => {
+  await endWizard();
+  return paneState();
 });
 
 // The rows held now (null until the first round finishes); the click also queues a round behind them.

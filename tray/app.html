@@ -1,60 +1,198 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>minion-watch</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font: 13px -apple-system, system-ui, sans-serif; margin: 20px; }
-  h1 { font-size: 15px; margin: 0 0 12px; }
-  .agent { padding: 10px 0; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-  .head { display: flex; gap: 8px; align-items: center; }
-  .head svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
-  .head .name { flex: 1; font-weight: 600; }
-  .status { opacity: .75; }
-  .hint, .label, .confirm { margin-top: 4px; }
-  .hint, .label { opacity: .75; }
-  .err { margin-top: 4px; color: #c33; }
-  html, body { overflow-x: hidden; }
-  .offerRow { min-width: 0; }
-  .offerRow .name, .offerRow .status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .offerRow .status { flex: 0 1 auto; }
-  /* E35.5: Import list as a table. Rows scroll in their own box; the header row stays put. */
-  #offer { max-height: 17em; overflow-y: auto; overflow-x: hidden; }
-  .offerGrid { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, .6fr); gap: 4px 8px; align-items: center; padding: 6px 4px; min-width: 0; }
-  .offerGrid > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .offerHead { position: sticky; top: 0; background: Canvas; font-weight: 600; border-bottom: 1px solid color-mix(in srgb, currentColor 30%, transparent); z-index: 1; }
-  .offerGrid.offerRow { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-  .offerGrid .nm { display: flex; gap: 6px; align-items: center; }
-  .offerGrid .nm svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
-  .offerGrid .nm span { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .offerGrid .src { font-family: ui-monospace, monospace; opacity: .8; }
-  code { font-family: ui-monospace, monospace; user-select: all; }
-  form { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
-  label { white-space: nowrap; }
-  input { flex: 1; }
-  #add { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 10px; }
-  #empty { opacity: .75; }
+  /* E35.6: the visual system of docs/specs/minion-watch-onboarding.md. System fonts only; light and dark by
+     prefers-color-scheme. */
+  :root {
+    color-scheme: light dark;
+    --font: -apple-system, system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+    --r-ctl: 6px; --r-box: 10px;
+    --bg: #ececec; --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73;
+    --sep: rgba(0,0,0,.10); --hover: rgba(0,0,0,.04);
+    --accent: #007aff; --accent-tint: rgba(0,122,255,.08);
+    --ok: #1f8a3b; --ok-bg: #e3f5e8;
+    --warn: #9a5b00; --warn-bg: #fdf0d9;
+    --bad: #c62828; --bad-bg: #fde7e7;
+    --neutral: #6e6e73; --neutral-bg: #efeff1;
+      --code-bg: rgba(0,0,0,.05); --btn-border: rgba(0,0,0,.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --surface: #2a2a2a; --text: #f2f2f2; --text-2: #a1a1a6;
+      --sep: rgba(255,255,255,.10); --hover: rgba(255,255,255,.05);
+      --accent: #0a84ff; --accent-tint: rgba(10,132,255,.14);
+      --ok: #5fd47f; --ok-bg: #1f3a27; --warn: #ffc35a; --warn-bg: #3d3020;
+      --bad: #ff7b72; --bad-bg: #3d2222; --neutral: #a1a1a6; --neutral-bg: #333336;
+      --code-bg: rgba(255,255,255,.07); --btn-border: rgba(255,255,255,.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font: 13px/18px var(--font); display: flex; flex-direction: column; position: relative; }
+  .content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--s5); gap: var(--s4); position: relative; }
+
+  /* controls */
+  .btn { height: 24px; padding: 0 12px; border-radius: var(--r-ctl); font: 13px/1 var(--font); color: var(--text); background: var(--surface); border: 0.5px solid var(--btn-border); box-shadow: 0 0.5px 1px rgba(0,0,0,.12); cursor: pointer; white-space: nowrap; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.small { height: 20px; padding: 0 8px; font-size: 12px; }
+  .btn:focus-visible, .tr:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
+  .field { height: 24px; border-radius: var(--r-ctl); border: 0.5px solid var(--btn-border); background: var(--surface); color: var(--text); font: 13px var(--font); padding: 0 8px; min-width: 0; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 9px; font-size: 11px; line-height: 14px; font-weight: 500; white-space: nowrap; flex: none; }
+  .pill.ok { color: var(--ok); background: var(--ok-bg); }
+  .pill.warn { color: var(--warn); background: var(--warn-bg); }
+  .pill.neutral { color: var(--neutral); background: var(--neutral-bg); }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } }
+  .ico { width: 16px; height: 16px; flex: none; display: inline-flex; color: var(--text); }
+  .ico svg { width: 100%; height: 100%; fill: currentColor; }
+  code { font: 12px/16px var(--mono); user-select: all; background: var(--code-bg); border-radius: 4px; padding: 1px 4px; }
+  .err { color: var(--bad); }
+
+  /* Import screen (one component, two hosts) */
+  .imp { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
+  .imp-head h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+  .imp-head.wiz h2 { font-size: 20px; line-height: 26px; }
+  .sub { margin: 2px 0 0; color: var(--text-2); }
+  .steps { display: flex; align-items: center; gap: 6px; margin-bottom: var(--s2); color: var(--text-2); font-size: 11px; line-height: 14px; font-weight: 500; }
+  .steps i { width: 6px; height: 6px; border-radius: 50%; background: var(--sep); display: block; }
+  .steps i.past { background: var(--text-2); } .steps i.now { background: var(--accent); }
+  .steps span { margin-left: 4px; }
+  .tbl { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); }
+  .sheet .tbl { background: var(--bg); }
+  .tr { display: grid; grid-template-columns: 28px minmax(0, 1.5fr) minmax(0, 1fr) 72px; align-items: center; min-height: 30px; padding: 0 8px 0 4px; border-top: 0.5px solid var(--sep); cursor: default; position: relative; }
+  .tr > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+  .tr > :first-child { display: flex; justify-content: center; }
+  .tr:hover { background: var(--hover); }
+  .tr.ticked { background: var(--accent-tint); }
+  .tr.off { opacity: .55; }
+  .th { position: sticky; top: 0; z-index: 1; min-height: 26px; background: var(--surface); border-top: 0; border-bottom: 0.5px solid var(--sep); font-size: 11px; line-height: 14px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+  .sheet .th { background: var(--bg); }
+  .th:hover { background: var(--surface); }
+  .sheet .th:hover { background: var(--bg); }
+  .th + .tr { border-top: 0; }
+  .nm { display: flex !important; align-items: center; gap: 6px; }
+  .nm .t { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .src { font: 12px/16px var(--mono); color: var(--text-2); direction: rtl; text-align: left; }
+  .src bdi { direction: ltr; unicode-bidi: isolate; }
+  .skel { height: 10px; border-radius: 5px; background: var(--neutral-bg); display: block; }
+  .banner { border-radius: var(--r-ctl); padding: 6px 10px; color: var(--bad); background: var(--bad-bg); font-weight: 500; }
+  .imp-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
+  .count { color: var(--text-2); font-size: 11px; line-height: 14px; font-weight: 500; min-width: 0; }
+  .btns { display: flex; gap: var(--s2); flex: none; }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--text-2); background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: var(--s6); }
+  .sheet .empty { background: var(--bg); }
+  .empty b { color: var(--text); font-weight: 600; display: block; margin-bottom: 4px; }
+
+  /* Accounts (the general config) */
+  .pagehead { display: flex; align-items: center; justify-content: space-between; }
+  .pagehead h1 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+  .grouped { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
+  .agent { padding: 8px 12px; border-top: 0.5px solid var(--sep); min-width: 0; }
+  .agent:first-child { border-top: 0; }
+  .head { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .head .name { flex: 1; min-width: 0; font: 500 13px var(--font); color: var(--text); background: none; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: 4px; }
+  .head .name:hover { background: var(--hover); }
+  .hint, .label { margin: 4px 0 0 24px; color: var(--text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+  .confirm { margin: 6px 0 0 24px; }
+  .agent .err { margin: 4px 0 0 24px; font-size: 12px; }
+  .keyform { display: flex; gap: 8px; margin: 6px 0 0 24px; align-items: center; }
+  .keyform label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; white-space: nowrap; color: var(--text-2); }
+  .keyform input { flex: 1; min-width: 0; height: 24px; border-radius: var(--r-ctl); border: 0.5px solid var(--btn-border); background: var(--surface); color: var(--text); padding: 0 8px; font: 13px var(--font); }
+  #empty { color: var(--text-2); padding: var(--s4); text-align: center; }
+  .addform { display: flex; gap: 8px; align-items: center; }
+  .addform .field { flex: 1; }
+  .addform select.field { flex: none; }
+
+  /* the Import sheet */
+  .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.18); z-index: 5; animation: fadein 180ms ease-out; }
+  .sheet { position: absolute; top: 0; left: 12px; right: 12px; bottom: 12px; z-index: 6; background: var(--surface); border-radius: 0 0 var(--r-box) var(--r-box); box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: var(--s4); display: flex; flex-direction: column; animation: drop 180ms ease-out; }
+  .sheet.leaving, .backdrop.leaving { animation: fadeout 140ms ease-in forwards; }
+  @keyframes drop { from { transform: translateY(-24px); opacity: 0; } }
+  @keyframes fadein { from { opacity: 0; } }
+  @keyframes fadeout { to { opacity: 0; } }
+
+  /* wizard pages */
+  .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--s3); padding: 0 var(--s4); }
+  .hero h2 { font-size: 20px; line-height: 26px; margin: 0; font-weight: 600; }
+  .hero p { margin: 0; color: var(--text-2); max-width: 34ch; }
+  .appicon { width: 48px; height: 48px; border-radius: 11px; background: linear-gradient(160deg, var(--accent), #5e5ce6); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+  .icons-row { display: flex; gap: var(--s3); }
+  .icons-row .ico { width: 20px; height: 20px; color: var(--text-2); }
+  .status-line { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--sep); border-top-color: var(--text-2); animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .check { width: 48px; height: 48px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); display: flex; align-items: center; justify-content: center; }
+  .check svg { width: 26px; height: 26px; }
+  .wizfoot { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+  .wizfoot .right { display: flex; gap: var(--s2); margin-left: auto; }
+  .cards { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: var(--s2); }
+  .card { flex: none; background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 10px 12px; min-width: 0; }
+  .card .row1 { display: flex; align-items: center; gap: 8px; }
+  .card .row1 .n { flex: 1; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmd { margin-top: 8px; font: 12px/16px var(--mono); background: var(--code-bg); border-radius: var(--r-ctl); padding: 6px 8px; user-select: all; overflow-wrap: anywhere; }
+  .card .note { margin: 6px 0 0 24px; color: var(--text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+  .progress { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); font-size: 12px; }
+  .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--sep); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--ok); }
 </style>
-<section id="import" hidden>
-  <h1>Import</h1>
-  <div class="hint">Logins found on this Mac. Each import gets its own sign-in; nothing is shared with the CLI.</div>
-  <div id="offer"></div>
-  <form id="importForm"><button id="importGo">Import</button><button type="button" id="importSkip">Skip</button></form>
-  <div id="importErr" class="err" role="alert" hidden></div>
-</section>
-<h1>Accounts</h1>
-<div id="accounts"></div>
-<div id="empty" hidden>No accounts yet. Pick a provider below and press Add.</div>
-<form id="add">
-  <select id="provider" aria-label="Provider"></select>
-  <input id="newName" aria-label="Account name">
-  <button>Add</button>
-</form>
-<div id="addErr" class="err" role="alert" hidden></div>
+
+<div id="accountsView" class="content" hidden>
+  <div class="pagehead">
+    <h1>Accounts</h1>
+    <button type="button" class="btn" id="importOpen">Import…</button>
+  </div>
+  <div class="grouped">
+    <div id="accounts"></div>
+    <div id="empty" hidden>No accounts yet. Pick a provider below and press Add.</div>
+  </div>
+  <form id="add" class="addform">
+    <select id="provider" class="field" aria-label="Provider"></select>
+    <input id="newName" class="field" aria-label="Account name">
+    <button class="btn">Add</button>
+  </form>
+  <div id="addErr" class="err" role="alert" hidden></div>
+</div>
+<div id="wizard" class="content" hidden></div>
 <script>
   const root = document.getElementById("accounts");
   const rowEls = new Map();
   let providers = [];
+  let lastRows = [];
+  const icons = {};
+
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const btn = (text, primary) => {
+    const b = el("button", "btn" + (primary ? " primary" : ""), text);
+    b.type = "button";
+    return b;
+  };
+  const pill = (tone, text, dot) => {
+    const p = el("span", "pill " + tone);
+    if (dot) p.append(el("i", "dot"));
+    p.append(text);
+    return p;
+  };
+  const iconEl = (provider) => {
+    const s = el("span", "ico");
+    s.setAttribute("aria-hidden", "true");
+    if (icons[provider]) s.append(document.importNode(icons[provider], true));
+    return s;
+  };
+  const toneOf = (status) => (status === "signed in" || status === "key saved" ? "ok" : "warn");
 
   // Fill a node with text, showing `command` spans in <code> without the backticks.
   function fillHint(hint, text) {
@@ -68,44 +206,36 @@
     });
   }
 
-  function say(el, text) {
-    el.textContent = text || "";
-    el.hidden = !text;
+  function say(node, text) {
+    node.textContent = text || "";
+    node.hidden = !text;
   }
 
   // Any successful action clears every inline error, so a stale one never outlives the thing it was about.
   function clearErrors() {
-    for (const el of document.querySelectorAll(".err")) say(el, "");
+    for (const node of document.querySelectorAll(".err")) say(node, "");
   }
 
   function build(row) {
-    const el = document.createElement("div");
-    el.className = "agent";
-    const head = document.createElement("div");
-    head.className = "head";
-    const icon = document.createElement("span");
-    icon.className = "icon";
-    const name = document.createElement("input");
-    name.className = "name";
+    const node = el("div", "agent");
+    const head = el("div", "head");
+    const icon = el("span", "ico");
+    icon.setAttribute("aria-hidden", "true");
+    const name = el("input", "name");
     name.setAttribute("aria-label", "Account name");
-    const status = document.createElement("span");
-    status.className = "status";
-    const remove = document.createElement("button");
-    remove.textContent = "Remove";
+    const status = el("span");
+    const remove = el("button", "btn small", "Remove");
+    remove.type = "button";
     head.append(icon, name, status, remove);
-    const err = document.createElement("div");
-    err.className = "err";
+    const err = el("div", "err");
     err.setAttribute("role", "alert");
     err.hidden = true;
-    const hint = document.createElement("div");
-    hint.className = "hint";
-    const label = document.createElement("div");
-    label.className = "label";
-    const confirm = document.createElement("div");
-    confirm.className = "confirm";
+    const hint = el("div", "hint");
+    const label = el("div", "label");
+    const confirm = el("div", "confirm");
     confirm.hidden = true;
-    el.append(head, err, hint, label, confirm);
-    const r = { el, icon, name, status, hint, label, confirm, err, id: row.id, shown: row.name, key: null };
+    node.append(head, err, hint, label, confirm);
+    const r = { el: node, icon, name, status, hint, label, confirm, err, id: row.id, shown: row.name, key: null };
 
     // Enter and blur both land here; the guard stops the blur that follows Enter from asking twice.
     let asking = false;
@@ -125,10 +255,10 @@
     remove.addEventListener("click", () => {
       confirm.hidden = false;
       confirm.textContent = "";
-      const yes = document.createElement("button");
-      yes.textContent = "Yes";
-      const no = document.createElement("button");
-      no.textContent = "No";
+      const yes = el("button", "btn small", "Yes");
+      yes.type = "button";
+      const no = el("button", "btn small", "No");
+      no.type = "button";
       confirm.append(`Remove ${r.shown}? `, yes, " ", no);
       yes.addEventListener("click", async () => { const res = await window.app.remove(r.id); clearErrors(); render(res); });
       no.addEventListener("click", () => { confirm.hidden = true; });
@@ -137,7 +267,7 @@
   }
 
   function keyForm(r) {
-    const form = document.createElement("form");
+    const form = el("form", "keyform");
     const label = document.createElement("label");
     label.textContent = "MiniMax plan key";
     const input = document.createElement("input");
@@ -145,8 +275,7 @@
     input.autocomplete = "off";
     input.setAttribute("aria-label", "MiniMax plan key");
     label.append(input);
-    const save = document.createElement("button");
-    save.textContent = "Save";
+    const save = el("button", "btn small", "Save");
     form.append(label, save);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -164,6 +293,7 @@
   // Rows are created once and updated in place, so a half-typed name or key survives a refresh.
   function render({ rows, providers: list }) {
     providers = list;
+    lastRows = rows;
     const seen = new Set();
     for (const row of rows) {
       seen.add(row.id);
@@ -179,7 +309,7 @@
       r.icon.textContent = "";
       const svg = icons[row.provider];
       if (svg) r.icon.append(document.importNode(svg, true));
-      r.status.textContent = row.status;
+      r.status.replaceChildren(pill(toneOf(row.status), row.status));
       r.hint.hidden = !row.signIn;
       fillHint(r.hint, row.signIn || "");
       r.label.hidden = !row.label;
@@ -194,67 +324,435 @@
     if (chosen) pick.value = chosen;
     const nameField = document.getElementById("newName");
     if (!nameField.dataset.edited) nameField.value = providers.find((p) => p.id === pick.value)?.next || "";
+    if (wiz.active && wiz.step === 2) updateSignIn();
   }
 
-  const icons = {};
+  // ---- The offer: started when asked for, shared by the wizard's Welcome and Choose steps ----
+  const offerState = { rows: null, promise: null };
+  function startOffer() {
+    offerState.rows = null;
+    const mine = window.app.importOffer().then((r) => (Array.isArray(r) ? r : []), () => []).then((r) => {
+      if (offerState.promise === mine) offerState.rows = r;
+      return r;
+    });
+    offerState.promise = mine;
+    return mine;
+  }
 
-  // The Import list is drawn once; ticks are the operator's until Import or Skip.
-  function drawOffer(offer) {
-    document.getElementById("import").hidden = !offer.length;
-    const box = document.getElementById("offer");
-    box.textContent = "";
-    const cell = (text, cls) => {
-      const c = document.createElement("div");
-      if (cls) c.className = cls;
-      c.textContent = text;
-      c.title = text;
-      return c;
+  const stepDots = (n) => {
+    const s = el("div", "steps");
+    [0, 1, 2, 3].forEach((i) => s.append(el("i", i < n ? "past" : i === n ? "now" : "")));
+    s.append(el("span", null, `Step ${n + 1} of 4`));
+    return s;
+  };
+
+  // ---- THE Import screen: one function, two hosts (the sheet in Accounts, and wizard step 2) ----
+  // host = { kind: "sheet" | "wizard", title, step?, secondary, onSecondary, primaryLabel(n), emptyLabel, onEmpty,
+  //          onImported(made), onPartial?(made) }
+  function importScreen(host) {
+    const wrap = el("div", "imp");
+    let rows = offerState.rows; // null while the offer runs
+    let ticks = new Set();
+    let error = "";
+    let busy = false;
+
+    const canTick = (o) => o.enabled !== false && !o.added;
+    const initTicks = (keep) => {
+      ticks = new Set(rows.filter((o) => canTick(o) && (keep ? keep.has(o.id) : o.ticked)).map((o) => o.id));
     };
-    const all = document.createElement("input");
-    all.type = "checkbox";
-    all.ariaLabel = "Tick all";
-    const head = document.createElement("div");
-    head.className = "offerGrid offerHead";
-    head.append(all, cell("Name"), cell("Source"), cell("State"));
-    box.append(head);
-    const boxes = [];
-    for (const o of offer) {
-      const row = document.createElement("label");
-      row.className = "offerGrid offerRow";
-      const tick = document.createElement("input");
-      tick.type = "checkbox";
-      tick.checked = o.ticked;
-      tick.disabled = !o.enabled;
-      tick.dataset.id = o.id;
-      boxes.push(tick);
-      const nm = document.createElement("div");
-      nm.className = "nm";
-      nm.title = o.name;
-      const icon = document.createElement("span");
-      if (icons[o.provider]) icon.append(document.importNode(icons[o.provider], true));
-      const name = document.createElement("span");
-      name.textContent = o.name;
-      nm.append(icon, name);
-      row.append(tick, nm, cell(o.source || "", "src"), cell(o.note || (o.live ? "live" : "expired")));
-      box.append(row);
+    if (rows) initTicks();
+
+    function draw() {
+      wrap.textContent = "";
+      const head = el("div", "imp-head" + (host.kind === "wizard" ? " wiz" : ""));
+      if (host.step != null) head.append(stepDots(host.step));
+      head.append(el("h2", null, host.title), el("p", "sub", "Logins found on this Mac. Each one you import gets its own sign-in; your CLIs are not touched."));
+      wrap.append(head);
+
+      const secondary = btn(host.secondary);
+      const primary = btn("Import", true);
+      wrap._primary = primary;
+      const count = el("div", "count");
+      const btns = el("div", "btns");
+      btns.append(secondary, primary);
+      secondary.addEventListener("click", () => host.onSecondary());
+      const foot = el("div", "imp-foot");
+      foot.append(count, btns);
+
+      const loading = rows === null;
+      if (!loading && rows.length === 0) {
+        const e = el("div", "empty");
+        e.append(el("b", null, "No logins found on this Mac."), "Add an account by hand in Accounts.");
+        wrap.append(e);
+        primary.textContent = host.emptyLabel;
+        primary.addEventListener("click", () => host.onEmpty());
+        wrap.append(foot);
+        return;
+      }
+
+      const tbl = el("div", "tbl");
+      tbl.setAttribute("role", "grid");
+      tbl.setAttribute("aria-label", "Logins found on this Mac");
+      const th = el("div", "tr th");
+      th.setAttribute("role", "row");
+      const all = document.createElement("input");
+      all.type = "checkbox";
+      all.setAttribute("aria-label", "Select all importable logins");
+      const c0 = el("div");
+      c0.append(all);
+      th.append(c0, el("div", null, "Name"), el("div", null, "Source"), el("div", null, "State"));
+      tbl.append(th);
+      wrap.append(tbl);
+
+      const boxes = [];
+      const update = () => {
+        if (loading) return;
+        const usable = boxes.filter((b) => !b.cb.disabled);
+        const n = usable.filter((b) => b.cb.checked).length;
+        all.checked = n > 0 && n === usable.length;
+        all.indeterminate = n > 0 && n < usable.length;
+        all.disabled = usable.length === 0;
+        count.textContent = `${n} of ${usable.length} selected`;
+        primary.textContent = host.primaryLabel(n);
+        primary.disabled = busy || (host.kind === "sheet" && n === 0);
+        secondary.disabled = busy;
+      };
+
+      if (loading) {
+        for (let i = 0; i < 6; i++) {
+          const tr = el("div", "tr off");
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.disabled = true;
+          const a = el("div");
+          a.append(cb);
+          const n = el("div");
+          const s1 = el("span", "skel");
+          s1.style.width = 50 + ((i * 17) % 40) + "%";
+          n.append(s1);
+          const s = el("div");
+          const s2 = el("span", "skel");
+          s2.style.width = 60 + ((i * 23) % 35) + "%";
+          s.append(s2);
+          const st = el("div");
+          st.append(pill("neutral", "checking", true));
+          tr.append(a, n, s, st);
+          tbl.append(tr);
+        }
+        all.disabled = true;
+        primary.disabled = true;
+        count.textContent = "Looking for logins…";
+      } else {
+        rows.forEach((o, i) => {
+          const can = canTick(o);
+          const tr = el("div", "tr" + (can ? "" : " off"));
+          tr.setAttribute("role", "row");
+          tr.dataset.id = o.id;
+          tr.tabIndex = i === 0 ? 0 : -1;
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.disabled = !can;
+          cb.checked = can && ticks.has(o.id);
+          cb.tabIndex = -1;
+          cb.dataset.id = o.id;
+          cb.setAttribute("aria-label", "Import " + o.name);
+          const a = el("div");
+          a.append(cb);
+          const nm = el("div", "nm");
+          nm.title = o.name;
+          nm.append(iconEl(o.provider), el("span", "t", o.name));
+          const src = el("div", "src");
+          src.title = (o.sources && o.sources.length ? o.sources : [o.source || ""]).join("\n"); // every folder of the group
+          src.append(el("bdi", null, o.source || ""));
+          const st = el("div");
+          if (o.added) st.append(pill("neutral", "added"));
+          else if (o.enabled === false) st.append(pill("neutral", "no CLI"));
+          else if (o.live) st.append(pill("ok", "live"));
+          else st.append(pill("warn", "expired"));
+          st.title = [o.added ? "added as " + o.name : o.note || (o.live ? "live" : "expired")].filter(Boolean).join(" · ");
+          tr.append(a, nm, src, st);
+          const sync = () => {
+            if (cb.checked) ticks.add(o.id); else ticks.delete(o.id);
+            tr.classList.toggle("ticked", cb.checked);
+            tr.setAttribute("aria-checked", String(cb.checked));
+          };
+          const toggle = () => {
+            if (cb.disabled || busy) return;
+            cb.checked = !cb.checked;
+            sync();
+            update();
+          };
+          tr.addEventListener("click", (e) => {
+            tr.focus();
+            if (e.target !== cb) toggle(); else { sync(); update(); }
+          });
+          cb.addEventListener("click", (e) => e.stopPropagation());
+          cb.addEventListener("change", () => { sync(); update(); });
+          tr.addEventListener("keydown", (e) => {
+            if (e.key === " ") { e.preventDefault(); toggle(); }
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const list = [...tbl.querySelectorAll(".tr:not(.th)")];
+              const next = list[list.indexOf(tr) + (e.key === "ArrowDown" ? 1 : -1)];
+              if (next) { tr.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+            }
+          });
+          sync();
+          boxes.push({ cb, tr });
+          tbl.append(tr);
+        });
+        tbl.setAttribute("aria-rowcount", String(rows.length + 1));
+        all.addEventListener("change", () => {
+          if (busy) return;
+          const usable = boxes.filter((b) => !b.cb.disabled);
+          const every = usable.every((b) => b.cb.checked);
+          usable.forEach((b) => { b.cb.checked = !every; b.cb.dispatchEvent(new Event("change")); });
+        });
+      }
+      update();
+
+      if (error) {
+        const b = el("div", "banner", error);
+        b.setAttribute("role", "alert");
+        wrap.append(b);
+      }
+      wrap.append(foot);
+
+      primary.addEventListener("click", async () => {
+        if (busy || loading) return;
+        busy = true;
+        update();
+        const res = await window.app.importLogins([...ticks]);
+        busy = false;
+        render(res);
+        if (res.error) {
+          error = res.error;
+          rows = res.offer || [];
+          initTicks(new Set(ticks));
+          draw();
+          host.onPartial?.(res.made || []);
+          focusFirst();
+          return;
+        }
+        host.onImported(res.made || []);
+      });
     }
-    all.addEventListener("change", () => boxes.forEach((t) => { if (!t.disabled) t.checked = all.checked; }));
+
+    function focusFirst() {
+      wrap.querySelector(".tr:not(.th):not(.off)")?.focus();
+    }
+
+    wrap.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.target.closest?.("button") && wrap._primary && !wrap._primary.disabled) {
+        e.preventDefault();
+        wrap._primary.click();
+      }
+    });
+
+    draw();
+    if (rows === null) {
+      const mine = offerState.promise;
+      mine.then((r) => {
+        if (offerState.promise !== mine || !wrap.isConnected) return;
+        rows = r;
+        initTicks();
+        draw();
+        focusFirst();
+      });
+    }
+    return wrap;
   }
-  const ticked = () => [...document.querySelectorAll("#offer input:checked")].map((i) => i.dataset.id);
-  document.getElementById("importForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const res = await window.app.importLogins(ticked());
-    if (!res.error) clearErrors();
-    say(document.getElementById("importErr"), res.error);
-    drawOffer(res.offer);
+
+  // ---- The Import sheet over Accounts ----
+  const accountsView = document.getElementById("accountsView");
+  const importOpen = document.getElementById("importOpen");
+  function openSheet() {
+    if (document.querySelector(".sheet")) return;
+    startOffer();
+    const bd = el("div", "backdrop");
+    const sh = el("div", "sheet");
+    sh.setAttribute("role", "dialog");
+    sh.setAttribute("aria-modal", "true");
+    sh.setAttribute("aria-label", "Import logins");
+    let closed = false;
+    const close = (after) => {
+      if (closed) return;
+      closed = true;
+      accountsView.inert = false;
+      bd.classList.add("leaving");
+      sh.classList.add("leaving");
+      setTimeout(() => { bd.remove(); sh.remove(); }, 140);
+      (after || (() => importOpen.focus()))();
+    };
+    const screen = importScreen({
+      kind: "sheet",
+      title: "Import logins",
+      secondary: "Cancel",
+      onSecondary: () => close(),
+      primaryLabel: (n) => (n ? `Import ${n}` : "Import"),
+      emptyLabel: "Close",
+      onEmpty: () => close(),
+      onImported: (made) => close(() => rowEls.get(made[0])?.name.focus()),
+    });
+    sh.append(screen);
+    sh.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(); return; }
+      if (e.key === "Tab") { // focus stays inside the sheet
+        const items = [...sh.querySelectorAll("button:not(:disabled), [tabindex]:not([tabindex='-1']), input:not(:disabled):not([tabindex='-1'])")];
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+    accountsView.inert = true;
+    document.body.append(bd, sh);
+    (sh.querySelector(".tr:not(.th):not(.off)") || sh.querySelector("button"))?.focus();
+  }
+  importOpen.addEventListener("click", openSheet);
+
+  // ---- The first-launch wizard: Welcome, Choose logins, Sign in, Done ----
+  const wiz = { active: false, step: 0, made: [], body: document.getElementById("wizard"), cards: null, progress: null };
+
+  function showStep(n) {
+    wiz.step = n;
+    document.title = "Set up minion-watch";
+    wiz.body.textContent = "";
+    [stepWelcome, stepChoose, stepSignIn, stepDone][n](wiz.body);
+    const focus = wiz.body.querySelector(".btn.primary:not(:disabled)");
+    if (n !== 1) focus?.focus();
+  }
+
+  async function leaveWizard() {
+    const res = await window.app.endWizard();
+    wiz.active = false;
+    wiz.body.hidden = true;
+    wiz.body.textContent = "";
+    accountsView.hidden = false;
+    document.title = "minion-watch";
     render(res);
-  });
-  document.getElementById("importSkip").addEventListener("click", async () => {
-    const res = await window.app.skipImport();
-    clearErrors();
-    drawOffer(res.offer);
-    render(res);
-  });
+  }
+
+  function footer(left, ...right) {
+    const f = el("div", "wizfoot");
+    const r = el("div", "right");
+    r.append(...right);
+    if (left) f.append(left);
+    f.append(r);
+    return f;
+  }
+
+  function stepWelcome(c) {
+    const hero = el("div", "hero");
+    const row = el("div", "icons-row");
+    ["claude", "chatgpt", "grok", "gemini", "minimax"].forEach((p) => row.append(iconEl(p)));
+    const status = el("div", "status-line");
+    status.append(el("span", "spin"), "Looking for logins on this Mac…");
+    hero.append(
+      el("div", "appicon", "m"),
+      el("h2", null, "Set up minion-watch"),
+      el("p", null, "minion-watch shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."),
+      row,
+      status,
+    );
+    const later = btn("Set up later");
+    const go = btn("Continue", true);
+    let target = 1;
+    later.addEventListener("click", () => leaveWizard());
+    go.addEventListener("click", () => showStep(target));
+    const mine = offerState.promise;
+    mine.then((rows) => {
+      if (wiz.step !== 0 || offerState.promise !== mine) return;
+      status.textContent = rows.length ? `Found ${rows.length} login${rows.length === 1 ? "" : "s"}.` : "No logins found on this Mac.";
+      if (!rows.length) { go.textContent = "Continue to Accounts"; target = 3; }
+    });
+    c.append(stepDots(0), hero, footer(null, later, go));
+  }
+
+  function stepChoose(c) {
+    c.append(importScreen({
+      kind: "wizard",
+      step: 1,
+      title: "Choose logins",
+      secondary: "Back",
+      onSecondary: () => showStep(0),
+      primaryLabel: (n) => (n ? `Import ${n} and continue` : "Continue without importing"),
+      emptyLabel: "Continue",
+      onEmpty: () => showStep(3),
+      onPartial: (made) => made.forEach((id) => { if (!wiz.made.includes(id)) wiz.made.push(id); }),
+      onImported: (made) => {
+        made.forEach((id) => { if (!wiz.made.includes(id)) wiz.made.push(id); });
+        showStep(wiz.made.length ? 2 : 3);
+      },
+    }));
+  }
+
+  function stepSignIn(c) {
+    const head = el("div", "imp-head wiz");
+    head.append(stepDots(2), el("h2", null, "Sign in"), el("p", "sub", "Run each command in Terminal. This list updates when you come back to this window."));
+    const progress = el("div", "progress");
+    const cards = el("div", "cards");
+    wiz.cards = cards;
+    wiz.progress = progress;
+    wiz.later = btn("Finish later");
+    wiz.later.addEventListener("click", () => showStep(3));
+    const done = btn("Done", true);
+    done.addEventListener("click", () => showStep(3));
+    c.append(head, progress, cards, footer(null, wiz.later, done));
+    updateSignIn();
+  }
+
+  // Cards for only the accounts this import made, rebuilt from the latest pane rows.
+  function updateSignIn() {
+    const mine = lastRows.filter((r) => wiz.made.includes(r.id));
+    const signed = mine.filter((r) => toneOf(r.status) === "ok").length;
+    wiz.progress.textContent = "";
+    const bar = el("div", "bar");
+    const fill = el("i");
+    fill.style.width = (mine.length ? (100 * signed) / mine.length : 0) + "%";
+    bar.append(fill);
+    wiz.progress.append(el("span", null, `${signed} of ${mine.length} signed in`), bar);
+    wiz.later.hidden = mine.length > 0 && signed === mine.length;
+    wiz.cards.textContent = "";
+    for (const r of mine) {
+      const card = el("div", "card");
+      const r1 = el("div", "row1");
+      const word = r.status === "not signed in" ? "waiting" : r.status;
+      r1.append(iconEl(r.provider), el("span", "n", r.name), pill(toneOf(r.status), word));
+      card.append(r1);
+      const ok = toneOf(r.status) === "ok";
+      const cmd = /`([^`]*)`/.exec(r.signIn || "");
+      if (!ok && cmd) card.append(el("div", "cmd", cmd[1]));
+      else if (!ok && r.needsKey) card.append(el("div", "note", "Paste the plan key in Accounts."));
+      if (ok && r.label) {
+        const l = el("div", "note");
+        fillHint(l, r.label);
+        card.append(l);
+      }
+      wiz.cards.append(card);
+    }
+  }
+
+  function stepDone(c) {
+    const mine = lastRows.filter((r) => wiz.made.includes(r.id));
+    const signed = mine.filter((r) => toneOf(r.status) === "ok").length;
+    const allIn = signed === mine.length;
+    const hero = el("div", "hero");
+    const check = el("div", "check");
+    check.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    let summary;
+    if (!mine.length) summary = "No logins imported. Add accounts any time in Accounts, or use Import….";
+    else {
+      summary = `${mine.length} account${mine.length === 1 ? "" : "s"} added. `;
+      summary += allIn ? "All signed in." : `${signed} signed in; ${mine.length - signed} still need their command, which stays in Accounts.`;
+    }
+    hero.append(check, el("h2", null, allIn ? "You're set" : "Almost set"), el("p", null, summary), el("p", null, "Click the menu-bar icon for usage. Double-click it to come back here."));
+    const open = btn("Open Accounts", true);
+    open.addEventListener("click", () => leaveWizard());
+    c.append(stepDots(3), hero, footer(null, open));
+  }
+
   const refresh = () => window.app.accounts().then(render);
 
   document.getElementById("provider").addEventListener("change", () => {
@@ -272,11 +770,19 @@
     render(res);
   });
   window.app.onFocus(refresh);
-  window.app.icons().then((markup) => {
+  window.app.icons().then(async (markup) => {
     for (const [provider, svg] of Object.entries(markup)) {
       icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
     }
+    const mode = await window.app.mode();
+    if (mode.wizard) {
+      wiz.active = true;
+      startOffer(); // starts while the operator reads Welcome
+      wiz.body.hidden = false;
+      showStep(0);
+    } else {
+      accountsView.hidden = false;
+    }
     refresh();
-    window.app.importOffer().then(drawOffer);
   });
 </script>

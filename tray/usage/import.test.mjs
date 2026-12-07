@@ -195,21 +195,85 @@ test("E35.6 (iv): importPending() is false after Skip, yet importOffer still ret
   assert.equal(made.length, 1);
 });
 
-test("E35.6: rows of one Claude identity share a dup letter and a sameAs label naming the other folders; nobody is merged", async () => {
-  const { roots, deps } = stub();
-  const same = { oauthAccount: { accountUuid: "u-max", organizationUuid: "o" } }; // same identity as iahp
-  put(path.join(roots.claudeDomains, "atlas-3f2a91c0", ".claude.json"), same);
+// Operator, 2026-12-06: one Import row per distinct account, not per folder.
+function groupStub() {
+  const a = stub();
+  const acct = (u) => ({ oauthAccount: { accountUuid: u, organizationUuid: "o" } });
+  for (const d of ["atlas-3f2a91c0", "atlas-team-9b04e7d2", "lab-2a9fe470"]) put(path.join(a.roots.claudeDomains, d, ".claude.json"), acct("u-one")); // 3 dirs, one account
+  for (const d of ["web-c7d21e95", "web-0e6f4ab8"]) put(path.join(a.roots.claudeDomains, d, ".claude.json"), acct("u-two")); // 2 dirs, another
+  return a;
+}
+
+test("E35.6 groups: 3 dirs of one account and 2 of another make 2 rows, with +2 more / +1 more", async () => {
+  const { roots, deps } = groupStub();
   const offer = await sources.importOffer(roots, deps);
-  const a = offer.find((o) => o.name === "Claude atlas");
-  const b = offer.find((o) => o.name === "Claude iahp");
-  assert.equal(a.dup, "a");
-  assert.equal(b.dup, "a");
-  assert.equal(a.sameAs, "same account as iahp");
-  assert.equal(b.sameAs, "same account as atlas");
-  assert.equal(offer.find((o) => o.name === "Claude old").dup, "");
-  assert.equal(offer.find((o) => o.name === "Claude old").sameAs, "");
-  assert.doesNotMatch(JSON.stringify(offer), /u-max|SECRET/);
-  assert.equal(a.ticked && b.ticked, true);
+  const claude = offer.filter((o) => o.provider === "claude");
+  assert.equal(claude.length, 5); // default, iahp, old, and the two groups
+  const one = claude.find((o) => o.name === "Claude atlas");
+  const two = claude.find((o) => o.name === "Claude web-0e6f4ab8" || o.name === "Claude web");
+  assert.equal(one.source, "~/domains/atlas-3f2a91c0 +2 more");
+  assert.deepEqual(one.sources, ["~/domains/atlas-3f2a91c0", "~/domains/atlas-team-9b04e7d2", "~/domains/lab-2a9fe470"]);
+  assert.equal(two.source, "~/domains/web-0e6f4ab8 +1 more");
+  assert.equal(two.name, "Claude web"); // first folder (sorted) is web-0e6f4ab8; its label drops the 8-hex suffix
+  assert.deepEqual(claude.filter((o) => !o.source.includes("more")).map((o) => o.sources.length), [1, 1, 1]);
+  // R9: the id is a hash, never the identity; no duplicate fields remain
+  assert.match(one.id, /^claude:[0-9a-f]{12}$/);
+  assert.doesNotMatch(JSON.stringify(offer), /u-one|u-two|u-max|SECRET/);
+  assert.ok(offer.every((o) => !("dup" in o) && !("sameAs" in o)));
+});
+
+test("E35.6 groups: the group is live when any folder in it is live, expired when none is", async () => {
+  const { roots, deps } = stub();
+  const acct = (u) => ({ oauthAccount: { accountUuid: u, organizationUuid: "o" } });
+  put(path.join(roots.claudeDomains, "mix-aaaaaaaa", ".claude.json"), acct("u-mix"));
+  put(path.join(roots.claudeDomains, "old-22222222", ".claude.json"), acct("u-mix")); // "old-" dirs report expired in the stub
+  put(path.join(roots.claudeDomains, "gone-33333333", ".claude.json"), acct("u-gone"));
+  put(path.join(roots.claudeDomains, "old-44444444", ".claude.json"), acct("u-gone"));
+  const offer = await sources.importOffer(roots, deps);
+  assert.equal(offer.find((o) => o.name === "Claude mix").live, true);
+  assert.equal(offer.find((o) => o.name === "Claude mix").ticked, true);
+  const gone = offer.find((o) => o.name === "Claude gone");
+  assert.equal(gone.live, true); // gone-33333333 is live; only the all-expired case below is expired
+  const allOld = offer.find((o) => o.name === "Claude old"); // old-11111111 from the stub, one folder, expired
+  assert.equal(allOld.live, false);
+  put(path.join(roots.claudeDomains, "old-55555555", ".claude.json"), acct("u-old")); // joins the stub's old group
+  const again = await sources.importOffer(roots, deps);
+  assert.equal(again.find((o) => o.name === "Claude old").live, false);
+  assert.equal(again.find((o) => o.name === "Claude old").source, "~/domains/old-11111111 +1 more");
+});
+
+test("E35.6 groups: a login with no identity is a group of its own", () => {
+  const mk = (label, identity) => ({ provider: "claude", label, identity, dir: "/h/" + label, source: "~/" + label });
+  const groups = sources.groupLogins([mk("a", "x"), mk("b", ""), mk("c", ""), mk("d", "x")]);
+  assert.deepEqual(groups.map((g) => g.members.map((m) => m.label)), [["a", "d"], ["b"], ["c"]]);
+  assert.equal(new Set(groups.map((g) => g.id)).size, 3);
+});
+
+test("E35.6 groups: importing a group makes exactly one account, and the row then reads added", async () => {
+  const { roots, deps } = groupStub();
+  const one = (await sources.importOffer(roots, deps)).find((o) => o.name === "Claude atlas");
+  const made = await sources.importLogins([one.id], roots, deps);
+  assert.equal(made.length, 1);
+  assert.equal(made[0].importedFrom, one.id);
+  assert.equal(sources.readAccounts().length, 1);
+  assert.equal(fs.readdirSync(sources.homeOf(made[0])).length, 0); // a new home; no token copied (R10)
+  const row = (await sources.importOffer(roots, deps)).find((o) => o.id === one.id);
+  assert.equal(row.added, true);
+  assert.equal(row.enabled, false);
+  assert.equal(row.ticked, false);
+  assert.deepEqual(await sources.importLogins([one.id], roots, deps), []);
+});
+
+test("E35.6: an imported account that signs in as someone else is labelled so; one that signs in as the same account is not", async () => {
+  const { roots, deps } = groupStub();
+  const one = (await sources.importOffer(roots, deps)).find((o) => o.name === "Claude atlas");
+  const [account] = await sources.importLogins([one.id], roots, deps);
+  const acct = (u) => ({ oauthAccount: { accountUuid: u, organizationUuid: "o" } });
+  put(path.join(sources.homeOf(account), ".claude.json"), acct("u-other"));
+  assert.equal((await sources.sameAs(sources.readAccounts(), roots)).get(account.id), "signed in as a different account than `atlas`");
+  put(path.join(sources.homeOf(account), ".claude.json"), acct("u-one"));
+  const same = (await sources.sameAs(sources.readAccounts(), roots)).get(account.id);
+  assert.match(same, /^same account as `atlas`, `atlas-team`, `lab`$/);
 });
 
 test("E35.6: a failed import reports which accounts it had made", async () => {

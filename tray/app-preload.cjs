@@ -11,5 +11,7 @@ contextBridge.exposeInMainWorld("app", {
   importOffer: () => ipcRenderer.invoke("app-import-offer"),
   importLogins: (ticked) => ipcRenderer.invoke("app-import", ticked),
   skipImport: () => ipcRenderer.invoke("app-import-skip"),
+  mode: () => ipcRenderer.invoke("app-mode"),
+  endWizard: () => ipcRenderer.invoke("app-wizard-end"),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });
