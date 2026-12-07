@@ -7,8 +7,9 @@ export const NOW = Date.parse("2026-12-07T12:00:00Z");
 const jl = (...recs) => recs.map((r) => JSON.stringify(r)).join("\n") + "\n";
 const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 
-export function makeFixture() {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-hub-")));
+// short: a /tmp root, so a unix socket path inside it stays under macOS's 104-byte cap.
+export function makeFixture({ short = false } = {}) {
+  const base = fs.realpathSync(fs.mkdtempSync(short ? "/tmp/mwf-" : path.join(os.tmpdir(), "mw-hub-")));
   const root = path.join(base, "usage");
   const h = path.join(root, "history");
   put(path.join(root, "accounts.json"), JSON.stringify({ version: 2, accounts: [

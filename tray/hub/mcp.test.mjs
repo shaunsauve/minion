@@ -1,6 +1,8 @@
 // E39 slice A: spawn the stdio server and speak JSON-RPC to it (spec test (a)).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,10 +10,11 @@ import { makeFixture } from "./fixture.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fx = makeFixture();
+const fxShort = makeFixture({ short: true }); // a socket path must stay under 104 bytes
 
-function session() {
+function session(f = fx) {
   const child = spawn(process.execPath, [path.join(here, "mcp.mjs")], {
-    env: { ...process.env, IAHP_USAGE_ROOT: fx.root, CLAUDE_CONFIG_DIR: fx.claudeDir },
+    env: { ...process.env, IAHP_USAGE_ROOT: f.root, CLAUDE_CONFIG_DIR: f.claudeDir },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let buf = "";
@@ -53,7 +56,7 @@ test("initialize, tools/list, tools/call usage over stdio", async () => {
 
   const list = await s.ask("tools/list");
   const names = list.result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["history", "records", "repos", "usage", "whoami"]);
+  assert.deepEqual(names, ["event", "history", "note", "records", "repos", "usage", "whoami"]);
   for (const t of list.result.tools) {
     assert.equal(t.inputSchema.type, "object");
     assert.ok(t.description.length > 10);
@@ -86,4 +89,47 @@ test("bad args and unknown tools are isError results, not crashes", async () => 
   const alive = await s.ask("ping");
   assert.deepEqual(alive.result, {});
   await s.end();
+});
+
+// E39 slice B, spec test (b): a stub hub on the socket.
+test("note relays one socket line (src mcp:claude) and returns the app's id; with no hub it errors and writes no file", async () => {
+  const sock = path.join(fxShort.root, "hub.sock");
+  const got = [];
+  const stub = net.createServer((c) => {
+    let b = "";
+    c.on("data", (d) => {
+      b += d;
+      let i;
+      while ((i = b.indexOf("\n")) >= 0) {
+        const req = JSON.parse(b.slice(0, i)); b = b.slice(i + 1);
+        got.push(req);
+        c.write(JSON.stringify({ id: req.id, ok: true, result: { id: "01STUBULID" } }) + "\n");
+      }
+    });
+  });
+  await new Promise((r) => stub.listen(sock, r));
+  const s = session(fxShort);
+  await s.ask("initialize", {});
+  const ok = await s.ask("tools/call", { name: "note", arguments: { text: "remember this", subject: "topic:x" } });
+  assert.notEqual(ok.result.isError, true);
+  assert.equal(JSON.parse(ok.result.content[0].text).id, "01STUBULID");
+  assert.equal(got.length, 1);
+  assert.equal(got[0].src, "mcp:claude");
+  assert.equal(got[0].op, "write");
+  assert.deepEqual(got[0].args, { kind: "note", subj: "topic:x", p: { text: "remember this" } });
+  await s.end();
+  await new Promise((r) => stub.close(r));
+  fs.rmSync(sock, { force: true });
+
+  const s2 = session(fxShort);
+  await s2.ask("initialize", {});
+  const bad = await s2.ask("tools/call", { name: "note", arguments: { text: "lost" } });
+  assert.equal(bad.result.isError, true);
+  assert.match(bad.result.content[0].text, /Minion Watch is not running; nothing was recorded\./);
+  const ev = await s2.ask("tools/call", { name: "event", arguments: { name: "x" } });
+  assert.equal(ev.result.isError, true);
+  const read = await s2.ask("tools/call", { name: "usage", arguments: {} });
+  assert.equal(JSON.parse(read.result.content[0].text).live, false, "reads still answer from disk");
+  await s2.end();
+  assert.equal(fs.existsSync(path.join(fxShort.root, "hub")), false, "no hub folder or records file was written");
 });

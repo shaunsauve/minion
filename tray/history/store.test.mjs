@@ -161,3 +161,13 @@ test("trim compacts last month's tokens and deletes past 13 months (R10)", () =>
   assert.equal(after.repos[0].tokens.in, 30);
   assert.equal(after.repos[0].basis, "l");
 });
+
+// E39 H12: hub record months older than 3 are deleted with the same trim; other hub files stay.
+test("trim deletes hub records- months older than 3 and nothing else in hub/", () => {
+  const dir = fresh();
+  const hub = path.join(path.dirname(dir), "hub");
+  fs.mkdirSync(hub, { recursive: true });
+  for (const f of ["records-2026-07.jsonl", "records-2026-08.jsonl", "records-2026-09.jsonl", "records-2026-12.jsonl", "links.json"]) fs.writeFileSync(path.join(hub, f), "{}\n");
+  trim(T("2026-12-06T10:00:00Z"));
+  assert.deepEqual(fs.readdirSync(hub).sort(), ["links.json", "records-2026-09.jsonl", "records-2026-12.jsonl"]);
+});
