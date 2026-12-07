@@ -48,3 +48,54 @@ test("gemini reads remaining fraction", () => {
   assert.equal(out.ok, true);
   assert.match(out.line, /gemini-flash 50% left/);
 });
+
+test("claude windows carry used percent and reset, null windows left out", () => {
+  const out = parseClaude({
+    five_hour: { utilization: 6, resets_at: "2026-12-01T18:00:00Z" },
+    seven_day: { utilization: 35, resets_at: "2026-12-08T18:00:00Z" },
+    seven_day_opus: null,
+    seven_day_sonnet: { utilization: 12.5, resets_at: null },
+  });
+  assert.deepEqual(out.windows, {
+    "5h": [6, "2026-12-01T18:00:00Z"],
+    week: [35, "2026-12-08T18:00:00Z"],
+    "week sonnet": [12.5, null],
+  });
+});
+
+test("chatgpt windows carry used percent and a reset time from reset_after_seconds", () => {
+  const before = Date.now();
+  const out = parseChatgpt({
+    plan_type: "plus",
+    rate_limit: {
+      primary_window: { used_percent: 20, reset_after_seconds: 5400 },
+      secondary_window: { used_percent: 40 },
+    },
+  });
+  assert.deepEqual(Object.keys(out.windows), ["5h", "week"]);
+  assert.equal(out.windows["5h"][0], 20);
+  const at = Date.parse(out.windows["5h"][1]);
+  assert.ok(at >= before + 5400_000 && at <= Date.now() + 5400_000);
+  assert.deepEqual(out.windows.week, [40, null]);
+});
+
+test("minimax windows turn remaining into used", () => {
+  const out = parseMinimax({
+    model_remains: [{ current_interval_remaining_percent: 95, current_weekly_remaining_percent: 73 }],
+  });
+  assert.deepEqual(out.windows, { "5h": [5, null], week: [27, null] });
+});
+
+test("grok windows: included used percent and period end", () => {
+  const out = parseGrok({ config: { creditUsagePercent: 18, currentPeriod: { end: "2026-12-07T15:12:15Z" } } });
+  assert.deepEqual(out.windows, { included: [18, "2026-12-07T15:12:15Z"] });
+});
+
+test("gemini windows are keyed by model id, used from remaining fraction", () => {
+  const out = parseGemini({ buckets: [{ modelId: "gemini-flash", remainingFraction: 0.5, resetTime: "2026-12-02T00:00:00Z" }] });
+  assert.deepEqual(out.windows, { "gemini-flash": [50, "2026-12-02T00:00:00Z"] });
+});
+
+test("a failed parse has no windows", () => {
+  assert.equal(parseClaude({}).windows, undefined);
+});
