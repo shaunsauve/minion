@@ -101,7 +101,7 @@ export function defaultName(accounts, provider) {
   }
 }
 
-export function addAccount(provider, name) {
+export function addAccount(provider, name, importedFrom) {
   if (!PROVIDERS.some((p) => p.id === provider)) throw new Error("Unknown provider.");
   const accounts = readAccounts();
   const chosen = name === undefined || name === null ? defaultName(accounts, provider) : checkName(accounts, name);
@@ -109,6 +109,7 @@ export function addAccount(provider, name) {
   let id = newId();
   while (accounts.some((a) => a.id === id)) id = newId();
   const account = { id, provider, name: chosen, added: new Date().toISOString() };
+  if (importedFrom) account.importedFrom = importedFrom; // E35.6: the offer row id; no secret, never sent to the page
   fs.mkdirSync(homeOf(account), { recursive: true, mode: 0o700 });
   writeAccounts([...accounts, account]);
   return account;
@@ -539,6 +540,9 @@ export function defaultCliRoots() {
 // "iahp-ce57e1ed" is shown as "iahp" (spec: the folder name without its 8-hex suffix).
 const dirLabel = (dir) => dir.replace(/-[0-9a-f]{8}$/, "");
 
+// The folder name, not the label: two dirs can share a label (wikinaut, wikinaut-8e4ea600).
+const loginId = (l) => `${l.provider}:${l.dir ? path.basename(l.dir) : l.label}`;
+
 // Each CLI login on this Mac with its identity: [{ provider, label, identity }]. Identity only, no liveness.
 export async function cliLogins(roots = defaultCliRoots()) {
   const out = [];
@@ -576,7 +580,11 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
     const cli = [...new Set(logins.filter((l) => l.provider === account.provider && l.identity === identity).map((l) => l.label))];
     const others = accounts.filter((b, j) => j !== i && b.provider === account.provider && ids[j] === identity).map((b) => b.name);
     const names = [...cli.map((n) => `\`${n}\``), ...others];
-    labels.set(account.id, names.length ? `same account as ${names.join(", ")}` : "");
+    const parts = names.length ? [`same account as ${names.join(", ")}`] : [];
+    // E35.6 (accounts spec, Import at first launch): signed in, but as someone other than the login it was imported from.
+    const origin = account.importedFrom && logins.find((l) => loginId(l) === account.importedFrom);
+    if (origin && origin.identity !== identity) parts.push(`signed in as a different account than \`${origin.label}\``);
+    labels.set(account.id, parts.join("; "));
   });
   return labels;
 }
@@ -613,9 +621,9 @@ export async function paneRows(roots, deps) {
 // An import makes a NEW home for Claude, ChatGPT, Grok and Gemini and copies no token (R10); only the static
 // MiniMax key is copied, through saveKey.
 
-// The offer is made on the launch that finds accounts.json absent. The answer is fixed on first ask (per
-// root), so a migration that writes the file mid-launch does not take the offer away, and a finished
-// import or skip does.
+// importPending() governs only the wizard's auto-open (E35.6): the launch that finds accounts.json absent. The
+// answer is fixed on first ask (per root), so a migration that writes the file mid-launch does not take the
+// wizard away, and a finished import or skip does. The offer itself is available at any time.
 const pending = new Map();
 export function importPending() {
   const root = usageRoot();
@@ -684,10 +692,23 @@ const providerName = (id) => PROVIDERS.find((p) => p.id === id).name;
 
 // Rows for the Import list: words only (R9). `id` is "<provider>:<label>", enough to find the login again.
 export async function importOffer(roots = defaultCliRoots(), deps = {}) {
-  if (!importPending()) return [];
   const logins = await cliLogins(roots);
   const lives = await pooled(logins, 4, (l) => cliLiveness(l, roots, deps).catch(() => false));
   const hasGemini = deps.hasGemini ?? onPath("gemini");
+  const imported = new Set(readAccounts().map((a) => a.importedFrom).filter(Boolean));
+  // Rows that are the same account share a letter (a, b, ...) in order of first appearance; nobody is merged.
+  const groups = new Map();
+  logins.forEach((l, i) => {
+    const key = `${l.provider}\0${l.identity}`;
+    groups.set(key, [...(groups.get(key) || []), i]);
+  });
+  const letters = new Map();
+  let nextLetter = 0;
+  for (const members of [...groups.values()].filter((m) => m.length > 1).sort((x, y) => x[0] - y[0])) {
+    const letter = String.fromCharCode(97 + nextLetter++);
+    members.forEach((i) => letters.set(i, letter));
+  }
+  const folder = (l) => dirLabel(l.dir ? path.basename(l.dir) : l.label);
   const taken = new Set(); // R4: two rows may not propose one name (case-insensitive); the later one uses its folder name
   return logins.map((l, i) => {
     const noCli = l.provider === "gemini" && !hasGemini;
@@ -695,16 +716,22 @@ export async function importOffer(roots = defaultCliRoots(), deps = {}) {
     let name = l.provider === "claude" ? `Claude ${l.label}` : providerName(l.provider);
     if (taken.has(name.toLowerCase()) && l.provider === "claude" && l.dir) name = `Claude ${path.basename(l.dir)}`;
     taken.add(name.toLowerCase());
+    const id = loginId(l);
+    const added = imported.has(id);
+    const dup = letters.get(i) || "";
+    const others = dup ? logins.filter((m, j) => j !== i && letters.get(j) === dup).map(folder) : [];
     return {
-      // The folder name, not the label: two dirs can share a label (wikinaut, wikinaut-8e4ea600).
-      id: `${l.provider}:${l.dir ? path.basename(l.dir) : l.label}`,
+      id,
       provider: l.provider,
       name,
       source: l.source,
       live,
-      ticked: live && !noCli,
-      enabled: !noCli,
+      ticked: live && !noCli && !added,
+      enabled: !noCli && !added,
+      added, // an account was made from this row and still exists (E35.6)
       note: noCli ? "No gemini command on this Mac, so it cannot sign in." : "",
+      dup, // a letter shared by rows that are one account; words only, no identity (R9)
+      sameAs: others.length ? `same account as ${others.join(", ")}` : "",
     };
   });
 }
@@ -715,9 +742,8 @@ export async function skipImport() {
   pending.set(usageRoot(), false);
 }
 
-// Exactly one account per ticked row (R11); nothing ticked creates nothing. Both ways end the offer.
+// Exactly one account per ticked row (R11); nothing ticked creates nothing. A row already imported is skipped.
 export async function importLogins(tickedIds, roots = defaultCliRoots(), deps = {}) {
-  if (!importPending()) return [];
   const offer = await importOffer(roots, deps);
   const made = [];
   try {
@@ -726,10 +752,10 @@ export async function importLogins(tickedIds, roots = defaultCliRoots(), deps = 
       if (!row?.enabled) continue;
       let account;
       try {
-        account = addAccount(row.provider, row.name);
+        account = addAccount(row.provider, row.name, row.id);
       } catch (e) {
         if (!e.refusal) throw e;
-        account = addAccount(row.provider); // R4 refused the proposed name: take the default
+        account = addAccount(row.provider, undefined, row.id); // R4 refused the proposed name: take the default
       }
       made.push(account);
       if (row.provider === "minimax") {
@@ -743,9 +769,12 @@ export async function importLogins(tickedIds, roots = defaultCliRoots(), deps = 
         }
       }
     }
+  } catch (e) {
+    if (e && typeof e === "object") e.made = [...made]; // so the wizard still knows which accounts exist
+    throw e;
   } finally {
     writeAccounts(readAccounts());
-    pending.set(usageRoot(), false);
+    pending.set(usageRoot(), false); // the wizard has done its one auto-open
   }
   return made;
 }
