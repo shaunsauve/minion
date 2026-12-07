@@ -78,7 +78,7 @@
       const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
       return d ? d + " d" + (h ? " " + h + " h" : "") : h ? h + " h" + (mi ? " " + mi + " m" : "") : mi + " m";
     }
-    const LABEL = (key) => key.replace(/^week /, "week · ");
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week /, "week · ");
     const GAP_MS = 3_600_000; // R6: an hour or more of nothing gets a band
 
     // y: 0..100 % left; x: from..to. Gaps are never joined (R6).

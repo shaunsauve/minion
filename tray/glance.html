@@ -93,7 +93,7 @@
       const core = base.length ? base : windows.slice(0, 2);
       return windows.filter((w) => core.includes(w) || w.level !== "ok");
     }
-    const LABEL = (key) => key.replace(/^week /, "");
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week /, "");
 
     function winCells(grid, w) {
       const left = Math.round(w.left);

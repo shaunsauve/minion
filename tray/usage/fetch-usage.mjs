@@ -1,4 +1,4 @@
-import { parseChatgpt, parseClaude, parseGemini, parseGrok, parseMinimax } from "./parse.mjs";
+import { combineGrok, parseChatgpt, parseClaude, parseGemini, parseGrok, parseGrokBot, parseMinimax } from "./parse.mjs";
 import { credential, needsRenewal, readAccounts, refreshChatgpt, renewClaude, renewGrok } from "./sources.mjs";
 
 // retry-after is seconds or an HTTP date; answer in milliseconds, or undefined.
@@ -70,16 +70,61 @@ async function chatgpt(cred, account) {
   return parseChatgpt(got.body);
 }
 
+const BOT_URL = "wss://computer-hub.grok.com/v1/tools?role=bot_client";
+
+// One short-lived socket: hello, ask bot.usage, take the answer, close. Never reconnects, never logs the token.
+export function fetchGrokBot(token, { WebSocket: WS = globalThis.WebSocket, timeoutMs = 8000 } = {}) {
+  return new Promise((resolve) => {
+    let ws = null;
+    let timer = null;
+    let done = false;
+    let asked = false;
+    const finish = (out) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { ws?.close(); } catch { /* already closed */ }
+      resolve(out);
+    };
+    try {
+      if (!WS) throw new Error("no WebSocket");
+      ws = new WS(BOT_URL, { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      finish({ error: "Grok Bot unavailable" });
+      return;
+    }
+    timer = setTimeout(() => finish({ error: "Grok Bot timed out" }), timeoutMs);
+    ws.addEventListener("open", () => {
+      try { ws.send(JSON.stringify({ protocol_version: "1.0.0", kind: "bot_client" })); } catch { finish({ error: "Grok Bot unavailable" }); }
+    });
+    ws.addEventListener("message", (ev) => {
+      let msg = null;
+      try { msg = JSON.parse(String(ev.data)); } catch { return; }
+      if (msg?.id === 1) {
+        finish(msg.error ? { error: "Grok Bot unavailable" } : { result: msg.result ?? {} });
+      } else if (!asked) {
+        asked = true;
+        try { ws.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "bot.usage", params: {} })); } catch { finish({ error: "Grok Bot unavailable" }); }
+      }
+    });
+    ws.addEventListener("error", () => finish({ error: "Grok Bot unavailable" }));
+    ws.addEventListener("close", () => finish({ error: "Grok Bot unavailable" }));
+  });
+}
+
 async function grok(cred, account) {
   const live = await renewed(cred, account, renewGrok);
   if (live.error) return live;
-  const got = await getJson("https://cli-chat-proxy.grok.com/v1/billing?format=credits", {
-    Authorization: `Bearer ${live.token}`,
-    Accept: "application/json",
-    "x-grok-client-version": "1.0.70",
-  });
-  if (got.error) return got;
-  return parseGrok(got.body);
+  const [got, bot] = await Promise.all([
+    getJson("https://cli-chat-proxy.grok.com/v1/billing?format=credits", {
+      Authorization: `Bearer ${live.token}`,
+      Accept: "application/json",
+      "x-grok-client-version": "1.0.70",
+    }),
+    fetchGrokBot(live.token),
+  ]);
+  const billing = got.error ? got : parseGrok(got.body);
+  return combineGrok(billing, bot.error ? bot : parseGrokBot(bot.result));
 }
 
 async function gemini(cred) {

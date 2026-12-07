@@ -1014,7 +1014,7 @@
   const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const fmtAt = (ms) => { const d = new Date(ms); return sameDay(d, new Date()) ? hm(d) : `${WD[d.getDay()]} ${hm(d)}`; };
-  const winLabel = (key) => key.replace(/^week[ ·]+(.+)$/, "week · $1");
+  const winLabel = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
   const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"]];
   const DASH = ["", "5 3", "1.5 2.5", "8 3 1.5 3"];
   const SERIES = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)"];

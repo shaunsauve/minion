@@ -153,3 +153,34 @@ export function parseGemini(body) {
   if (!parts.length) return { ok: false, line: "Gemini answered, but no quota buckets were in the body." };
   return { ok: true, line: parts.join(" · "), windows };
 }
+
+// Grok Bot meter (bot.usage on the computer hub). Absent usagePercent or a zero included limit: no window, no error.
+export function parseGrokBot(result) {
+  const used = num(result?.usagePercent);
+  if (used === null || result?.includedLimitZero === true) return { windows: {}, line: "" };
+  const clamped = Math.max(0, Math.min(100, used));
+  const ms = num(result?.nextResetAtMs);
+  const reset = ms === null ? null : new Date(ms).toISOString();
+  const at = when(reset);
+  let line = `Grok Bot ${pctLeft(clamped)}% left${at ? `, resets ${at}` : ""}`;
+  if (typeof result?.planLabel === "string" && result.planLabel.trim()) line += ` (${result.planLabel.trim().slice(0, 40)})`;
+  return { windows: { bot: [clamped, reset] }, line };
+}
+
+// Billing and bot are independent: either half can fail without hiding the other.
+// billing is parseGrok's answer or {error}; bot is parseGrokBot's answer or {error}.
+export function combineGrok(billing, bot) {
+  const botOk = !bot?.error;
+  const hasBot = botOk && bot?.line;
+  if (billing?.error || billing?.ok === false) {
+    if (!hasBot) return billing;
+    return { ok: true, line: `${bot.line} · billing unavailable`, windows: { ...bot.windows } };
+  }
+  const parts = [billing.line];
+  const windows = { ...billing.windows };
+  if (hasBot) {
+    parts.push(bot.line);
+    Object.assign(windows, bot.windows);
+  } else if (!botOk) parts.push("Grok Bot unavailable");
+  return { ok: true, line: parts.join(" · "), windows };
+}
