@@ -93,7 +93,7 @@ export function showApp() {
     return;
   }
   appWindow = new BrowserWindow({
-    width: 600,
+    width: 440,
     height: 420,
     webPreferences: {
       preload: path.join(here, "app-preload.cjs"),
