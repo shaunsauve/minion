@@ -22,7 +22,7 @@
 - **R8. The same-account label is computed, never stored.** It is worked out again each time the pane opens or regains focus, so a CLI that has switched accounts is shown as it is now.
 - **R9. No credential, account email or token field reaches a page.** Only the id, provider, name, status word, sign-in line and label do, the same rule as the login spec part 5.
 - **R10. Import never copies a token that rotates.** A refresh token works once, so a shared copy breaks whichever side renews second. For Claude, ChatGPT, Grok and Gemini, an import creates a new account with its own home and starts that account's own sign-in. Only a static key (MiniMax) is copied, into `iahp-plan`/`<new id>`.
-- **R11. Import acts only on ticked rows.** Each import makes exactly one account. If nothing is ticked, nothing is created. The offer is made once, on the launch that finds `accounts.json` absent.
+- **R11. Import acts only on ticked rows.** Each import makes exactly one account. If nothing is ticked, nothing is created. The wizard opens on its own once, on the launch that finds `accounts.json` absent; the Import screen is reachable any time from `Import…` in Accounts, and a row already imported reads `added` and cannot be ticked (operator, 2026-12-06, *"I'd like the import config to be a sub-dialog screen of the general config"*; design in `docs/specs/minion-watch-onboarding.md`).
 
 ## How minion-watch signs in, per provider
 The pane's Add makes the record and its home folder. It then shows the one command that signs that home in. The operator runs it in a terminal, and the pane notices on focus, as it does today. Every command points the vendor's own CLI at minion-watch's home. No vendor gets a new OAuth client.
@@ -103,4 +103,4 @@ The array's order is the glance order, which is the order the accounts were adde
 Carried over verbatim from `docs/EPICS.md`. Promote any of these only on the operator's say-so.
 - E35: Signing a CLI in or out from the pane · a button that opens a terminal for sign-in.
 - E33: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
-- Added by this spec: showing an account's email or plan · reordering accounts · offering import again after the first launch.
+- Added by this spec: showing an account's email or plan · reordering accounts.
