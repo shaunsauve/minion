@@ -68,7 +68,7 @@
   .steps span { margin-left: 4px; }
   .tbl { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); }
   .sheet .tbl { background: var(--bg); }
-  .tr { display: grid; grid-template-columns: 28px minmax(0, 1.5fr) minmax(0, 1fr) 72px; align-items: center; min-height: 30px; padding: 0 8px 0 4px; border-top: 0.5px solid var(--sep); cursor: default; position: relative; }
+  .tr { display: grid; grid-template-columns: 28px minmax(0, 1.2fr) minmax(0, 1.3fr) 72px; align-items: center; min-height: 30px; padding: 0 8px 0 4px; border-top: 0.5px solid var(--sep); cursor: default; position: relative; }
   .tr > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
   .tr > :first-child { display: flex; justify-content: center; }
   .tr:hover { background: var(--hover); }
@@ -83,6 +83,10 @@
   .nm .t { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
   .src { font: 12px/16px var(--mono); color: var(--text-2); direction: rtl; text-align: left; }
   .src bdi { direction: ltr; unicode-bidi: isolate; }
+  .src.grp { display: flex; direction: ltr; }
+  .src.grp bdi { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
+  .src.grp bdi > span { direction: ltr; unicode-bidi: isolate; }
+  .src .more { flex: none; margin-left: 5px; }
   .skel { height: 10px; border-radius: 5px; background: var(--neutral-bg); display: block; }
   .banner { border-radius: var(--r-ctl); padding: 6px 10px; color: var(--bad); background: var(--bad-bg); font-weight: 500; }
   .imp-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
@@ -314,6 +318,7 @@
       fillHint(r.hint, row.signIn || "");
       r.label.hidden = !row.label;
       fillHint(r.label, row.label || "");
+      r.label.title = row.labelTitle || "";
     }
     for (const [id, r] of rowEls) if (!seen.has(id)) { r.el.remove(); rowEls.delete(id); }
     document.getElementById("empty").hidden = rows.length > 0;
@@ -463,7 +468,10 @@
           nm.append(iconEl(o.provider), el("span", "t", o.name));
           const src = el("div", "src");
           src.title = (o.sources && o.sources.length ? o.sources : [o.source || ""]).join("\n"); // every folder of the group
-          src.append(el("bdi", null, o.source || ""));
+          if (o.more) {
+            src.classList.add("grp");
+            const fb = el("bdi"); fb.append(el("span", null, o.folder || "")); src.append(fb, el("span", "more", o.more)); // "+N more" never truncates; only the folder does
+          } else src.append(el("bdi", null, o.source || ""));
           const st = el("div");
           if (o.added) st.append(pill("neutral", "added"));
           else if (o.enabled === false) st.append(pill("neutral", "no CLI"));
@@ -728,6 +736,7 @@
       if (ok && r.label) {
         const l = el("div", "note");
         fillHint(l, r.label);
+        l.title = r.labelTitle || "";
         card.append(l);
       }
       wiz.cards.append(card);

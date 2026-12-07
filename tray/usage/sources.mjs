@@ -569,19 +569,27 @@ export async function cliLogins(roots = defaultCliRoots()) {
 // R8: computed on every call, never stored. Map of account id -> label text ("" when none applies).
 // CLI names are in backticks so the pane draws them as <code>; other accounts are plain names.
 export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
+  const detail = await sameAsDetail(accounts, roots, deps);
+  return new Map([...detail].map(([id, d]) => [id, d.text]));
+}
+
+// Same as sameAs, but each value is { text, title }: text names the first account plus "+N more" (other minion-watch
+// accounts first, then CLI folders); title carries the full list for the hover.
+export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {}) {
   const [logins, ids] = await Promise.all([cliLogins(roots), Promise.all(accounts.map((a) => identityOf(a, deps)))]);
   const labels = new Map();
   accounts.forEach((account, i) => {
     const identity = ids[i];
-    if (!identity) return labels.set(account.id, "");
+    if (!identity) return labels.set(account.id, { text: "", title: "" });
     const cli = [...new Set(logins.filter((l) => l.provider === account.provider && l.identity === identity).map((l) => l.label))];
     const others = accounts.filter((b, j) => j !== i && b.provider === account.provider && ids[j] === identity).map((b) => b.name);
-    const names = [...cli.map((n) => `\`${n}\``), ...others];
-    const parts = names.length ? [`same account as ${names.join(", ")}`] : [];
+    const names = [...others, ...cli.map((n) => `\`${n}\``)];
+    const parts = names.length ? [`same account as ${names[0]}${names.length > 1 ? ` +${names.length - 1} more` : ""}`] : [];
+    const full = names.length ? `same account as ${names.join(", ").replaceAll("`", "")}` : "";
     // E35.6 (accounts spec, Import at first launch): signed in, but as someone other than the login it was imported from.
     const origin = account.importedFrom && groupLogins(logins).find((g) => g.id === account.importedFrom);
     if (origin && origin.members[0].identity !== identity) parts.push(`signed in as a different account than \`${origin.members[0].label}\``);
-    labels.set(account.id, parts.join("; "));
+    labels.set(account.id, { text: parts.join("; "), title: names.length > 1 ? [full, ...parts.slice(1)].join("; ") : "" });
   });
   return labels;
 }
@@ -592,7 +600,7 @@ const STATUS_WORD = { ready: "signed in", expired: "expired", none: "not signed 
 // label. The sign-in line holds the command in backticks; no token, key, email or expiry date is here.
 export async function paneRows(roots, deps) {
   const accounts = readAccounts();
-  const labels = await sameAs(accounts, roots, deps);
+  const labels = await sameAsDetail(accounts, roots, deps);
   return Promise.all(
     accounts.map(async (account) => {
       const word = STATUS_WORD[await accountStatus(account, deps)];
@@ -607,7 +615,8 @@ export async function paneRows(roots, deps) {
         status,
         needsKey: isKey,
         signIn: live || isKey ? "" : `Run \`${command}\` in a terminal.`,
-        label: labels.get(account.id) || "",
+        label: labels.get(account.id)?.text || "",
+        labelTitle: labels.get(account.id)?.title || "",
       };
     }),
   );
@@ -722,6 +731,8 @@ export async function importOffer(roots = defaultCliRoots(), deps = {}) {
       provider: g.provider,
       name,
       source: g.members.length > 1 ? `${first.source} +${g.members.length - 1} more` : first.source,
+      folder: first.source, // the folder alone and "+N more" alone, so the page can truncate only the folder (E35.6)
+      more: g.members.length > 1 ? `+${g.members.length - 1} more` : "",
       sources: g.members.map((m) => m.source), // every folder, `~`-shortened, for the hover (a path, never a token)
       live,
       ticked: live && !noCli && !added,

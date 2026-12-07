@@ -35,14 +35,32 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
   put(path.join(sources.homeOf(three), ".claude.json"), claudeJson("u-max", "o-team")); // same person, other org
 
   const labels = await sources.sameAs(sources.readAccounts(), roots);
-  assert.equal(labels.get(one.id), "same account as `broootab`, `iahp`, Claude 2");
-  assert.equal(labels.get(two.id), "same account as `broootab`, `iahp`, Claude 1");
+  // E35.6: the other minion-watch account is named first, then "+N more"; the full list is the hover.
+  assert.equal(labels.get(one.id), "same account as Claude 2 +2 more");
+  assert.equal(labels.get(two.id), "same account as Claude 1 +2 more");
   assert.equal(labels.get(three.id), "");
 
   // R9: the pane rows carry words only.
   const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
-  for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["id", "label", "name", "needsKey", "provider", "signIn", "status"]);
+  for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["id", "label", "labelTitle", "name", "needsKey", "provider", "signIn", "status"]);
   assert.doesNotMatch(JSON.stringify(rows), /example\.test|u-max/);
+  assert.equal(rows.find((r) => r.id === one.id).labelTitle, "same account as Claude 2, broootab, iahp");
+});
+
+test("E35.6 label: a 10-folder account reads first name +9 more, the whole list is the hover", async () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
+  const roots = { claudeDefault: path.join(scratch, "default.claude.json"), claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
+  put(roots.claudeDefault, claudeJson("u-many", "o-many"));
+  for (let i = 0; i < 9; i++) put(path.join(roots.claudeDomains, `f${i}-0000000${i}`, ".claude.json"), claudeJson("u-many", "o-many"));
+  const acct = sources.addAccount("claude");
+  put(path.join(sources.homeOf(acct), ".claude.json"), claudeJson("u-many", "o-many"));
+  const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
+  const row = rows.find((r) => r.id === acct.id);
+  assert.equal(row.label, "same account as `default` +9 more"); // 10 CLI folders: first + 9 more
+  assert.ok(row.label.length < 40);
+  assert.equal(row.labelTitle.split(", ").length, 10);
+  assert.match(row.labelTitle, /^same account as default, f0, /);
 });
 
 test("label: MiniMax keys match by hash, and an unsigned account has no label", async () => {
