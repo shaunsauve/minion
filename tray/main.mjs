@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher } from "./refresh.mjs";
 import { createSignIn } from "./usage/signin.mjs";
-import { PROVIDERS, accountStatus, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = require("electron");
@@ -165,6 +165,22 @@ ipcMain.handle("app-accounts", () => paneState());
 ipcMain.handle("app-add", mutate((provider, name) => { addAccount(provider, name); roundSoon(); }, "Could not add the account."));
 ipcMain.handle("app-rename", mutate((id, name) => renameAccount(id, name), "Could not rename the account."));
 ipcMain.handle("app-remove", mutate(async (id) => { await removeAccount(id); refresher.forget(id); roundSoon(); }, "Could not remove the account."));
+// E35.10: sign-in from scratch. Ignored while a sign-in runs for the account; otherwise clear, then sign in at once.
+ipcMain.handle("app-reauth", async (_event, id) => {
+  let error = "";
+  const account = accountById(id);
+  if (account && signIn.view(account.id).state !== "waiting") {
+    try {
+      await reauthAccount(account.id);
+      refresher.forget(account.id);
+      signIn.start(account);
+      roundSoon();
+    } catch {
+      error = "Could not sign the account in again.";
+    }
+  }
+  return paneState(error);
+});
 // The key goes straight to the keychain; the answer carries status words only, even on failure.
 ipcMain.handle("app-save-key", async (_event, id, value) => {
   let error = "";

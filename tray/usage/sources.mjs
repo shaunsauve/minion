@@ -110,7 +110,7 @@ export function addAccount(provider, name, importedFrom) {
   while (accounts.some((a) => a.id === id)) id = newId();
   const account = { id, provider, name: chosen, added: new Date().toISOString() };
   if (importedFrom) account.importedFrom = importedFrom; // E35.6: the offer row id; no secret, never sent to the page
-  fs.mkdirSync(homeOf(account), { recursive: true, mode: 0o700 });
+  prepareHome(account);
   writeAccounts([...accounts, account]);
   return account;
 }
@@ -126,15 +126,19 @@ export function renameAccount(id, name) {
 
 const secretName = (account) => account.keychainAccount || account.id;
 
-// R7: only what minion-watch made: the record, the item hashed from its home, its plan key, and the home (to the Trash).
-export async function removeAccount(id) {
-  const accounts = readAccounts();
-  const account = accounts.find((a) => a.id === id);
-  if (!account) throw new Error("No such account.");
-  writeAccounts(accounts.filter((a) => a.id !== id));
-  if (account.provider === "claude") await keychain.del(claudeService(homeOf(account)), "");
-  await keychain.del(SERVICE, secretName(account));
+// What a home holds before any sign-in. ChatGPT's login must land in a file, not a keyring entry (spec R-table).
+function prepareHome(account) {
   const home = homeOf(account);
+  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  if (account.provider === "chatgpt") fs.writeFileSync(path.join(home, "config.toml"), 'cli_auth_credentials_store = "file"\n');
+}
+
+// R7 minus the record: the item hashed from the home, the plan key, and the home (to the Trash). Shared by
+// remove and re-auth so the two cannot drift. Never reaches outside homes/<id> (R1).
+async function clearAccount(account) {
+  const home = homeOf(account);
+  if (account.provider === "claude") await keychain.del(claudeService(home), "");
+  await keychain.del(SERVICE, secretName(account));
   if (fs.existsSync(home)) {
     const trash = process.env.IAHP_USAGE_TRASH || path.join(os.homedir(), ".Trash");
     fs.mkdirSync(trash, { recursive: true });
@@ -146,6 +150,22 @@ export async function removeAccount(id) {
       fs.rmSync(home, { recursive: true, force: true });
     }
   }
+}
+
+export async function removeAccount(id) {
+  const accounts = readAccounts();
+  const account = accounts.find((a) => a.id === id);
+  if (!account) throw new Error("No such account.");
+  writeAccounts(accounts.filter((a) => a.id !== id));
+  await clearAccount(account);
+}
+
+// E35.10: start one account over. The record (id, name, added, importedFrom) stays; its sign-in does not.
+export async function reauthAccount(id) {
+  const account = readAccounts().find((a) => a.id === id);
+  if (!account) throw new Error("No such account.");
+  await clearAccount(account);
+  prepareHome(account);
 }
 
 // The keychain edge. Tests swap these methods; nothing else does.

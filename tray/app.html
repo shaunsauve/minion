@@ -104,6 +104,10 @@
   .agent:first-child { border-top: 0; }
   .head { display: flex; gap: 8px; align-items: center; min-width: 0; }
   .head .name { flex: 1; min-width: 0; font: 500 13px var(--font); color: var(--text); background: none; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: 4px; }
+  .ibtn { width: 22px; height: 22px; flex: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+  .ibtn:hover { background: var(--hover); }
+  .ibtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .ibtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .head .name:hover { background: var(--hover); }
   .hint, .label { margin: 4px 0 0 24px; color: var(--text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
   .confirm { margin: 6px 0 0 24px; }
@@ -274,6 +278,21 @@
     for (const node of document.querySelectorAll(".err")) say(node, "");
   }
 
+  // Lucide refresh-cw and trash-2 (ISC, lucide.dev). Static literals, parsed once.
+  const ICONS = {
+    reauth: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  };
+  function iconButton(kind, label) {
+    const b = el("button", "ibtn");
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    const svg = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${ICONS[kind]}</svg>`, "image/svg+xml").documentElement;
+    b.append(document.importNode(svg, true));
+    return b;
+  }
+
   function build(row) {
     const node = el("div", "agent");
     const head = el("div", "head");
@@ -282,9 +301,9 @@
     const name = el("input", "name");
     name.setAttribute("aria-label", "Account name");
     const status = el("span");
-    const remove = el("button", "btn small", "Remove");
-    remove.type = "button";
-    head.append(icon, name, status, remove);
+    const reauth = iconButton("reauth", "Sign in again from scratch");
+    const remove = iconButton("trash", "Remove account");
+    head.append(icon, name, status, reauth, remove);
     const err = el("div", "err");
     err.setAttribute("role", "alert");
     err.hidden = true;
@@ -310,17 +329,19 @@
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
     name.addEventListener("blur", commit);
 
-    remove.addEventListener("click", () => {
+    const ask = (question, act) => {
       confirm.hidden = false;
       confirm.textContent = "";
       const yes = el("button", "btn small", "Yes");
       yes.type = "button";
       const no = el("button", "btn small", "No");
       no.type = "button";
-      confirm.append(`Remove ${r.shown}? `, yes, " ", no);
-      yes.addEventListener("click", async () => { const res = await window.app.remove(r.id); clearErrors(); render(res); });
+      confirm.append(question + " ", yes, " ", no);
+      yes.addEventListener("click", async () => { confirm.hidden = true; const res = await act(); clearErrors(); render(res); say(err, res.error); });
       no.addEventListener("click", () => { confirm.hidden = true; });
-    });
+    };
+    remove.addEventListener("click", () => ask(`Remove ${r.shown}?`, () => window.app.remove(r.id)));
+    reauth.addEventListener("click", () => ask(`Sign ${r.shown} in again from scratch? Its current sign-in is removed.`, () => window.app.reauth(r.id)));
     return r;
   }
 

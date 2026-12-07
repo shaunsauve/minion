@@ -158,6 +158,41 @@ test("remove takes the record, the keychain items and the home, and nothing else
     assert.ok(fs.existsSync(sources.homeOf(keep)));
   }));
 
+test("re-auth deletes exactly its two keychain items, trashes and remakes its home, keeps id and name, touches nothing else", () =>
+  inScratch(async (root) => {
+    const other = sources.addAccount("chatgpt");
+    const mine = sources.addAccount("chatgpt", "Work");
+    const home = sources.homeOf(mine);
+    fs.writeFileSync(path.join(home, "auth.json"), "{}");
+    const deleted = [];
+    const real = sources.keychain.del;
+    sources.keychain.del = async (service, account) => { deleted.push([service, account]); };
+    try {
+      await sources.reauthAccount(mine.id);
+    } finally {
+      sources.keychain.del = real;
+    }
+    assert.deepEqual(deleted, [["iahp-plan", mine.id]]);
+    assert.deepEqual(fs.readdirSync(home), ["config.toml"]);
+    assert.match(fs.readFileSync(path.join(home, "config.toml"), "utf8"), /cli_auth_credentials_store = "file"/);
+    assert.equal(fs.statSync(home).mode & 0o777, 0o700);
+    const trashed = fs.readdirSync(process.env.IAHP_USAGE_TRASH);
+    assert.equal(trashed.length, 1);
+    assert.ok(fs.existsSync(path.join(process.env.IAHP_USAGE_TRASH, trashed[0], "auth.json")));
+    assert.deepEqual(sources.readAccounts().map((a) => [a.id, a.name]), [[other.id, other.name], [mine.id, "Work"]]);
+    assert.ok(fs.existsSync(path.join(sources.homeOf(other), "config.toml")));
+
+    const claude = sources.addAccount("claude");
+    deleted.length = 0;
+    sources.keychain.del = async (service, account) => { deleted.push([service, account]); };
+    try {
+      await sources.reauthAccount(claude.id);
+    } finally {
+      sources.keychain.del = real;
+    }
+    assert.deepEqual(deleted, [[sources.claudeService(sources.homeOf(claude)), ""], ["iahp-plan", claude.id]]);
+  }));
+
 test("migration: plans.json keychain entries become accounts, keeping their item; plans.json is untouched", () =>
   inScratch((root) => {
     fs.mkdirSync(root, { recursive: true });
