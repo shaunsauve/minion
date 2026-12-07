@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("app", {
   remove: (id) => ipcRenderer.invoke("app-remove", id),
   reauth: (id) => ipcRenderer.invoke("app-reauth", id),
   saveKey: (id, value) => ipcRenderer.invoke("app-save-key", id, value),
+  rescan: () => ipcRenderer.invoke("app-rescan"),
   importOffer: () => ipcRenderer.invoke("app-import-offer"),
   importLogins: (ticked) => ipcRenderer.invoke("app-import", ticked),
   skipImport: () => ipcRenderer.invoke("app-import-skip"),

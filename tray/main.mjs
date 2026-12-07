@@ -162,6 +162,11 @@ const roundSoon = () => refresher.refresh(true).catch(() => {});
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
 ipcMain.handle("app-accounts", () => paneState());
+// Rescan: a full round through the refresher (one at a time, hold-backs kept), then the rows as they stand.
+ipcMain.handle("app-rescan", async () => {
+  await refresher.refresh(true).catch(() => {});
+  return paneState();
+});
 ipcMain.handle("app-add", mutate((provider, name) => { addAccount(provider, name); roundSoon(); }, "Could not add the account."));
 ipcMain.handle("app-rename", mutate((id, name) => renameAccount(id, name), "Could not rename the account."));
 ipcMain.handle("app-remove", mutate(async (id) => { await removeAccount(id); refresher.forget(id); roundSoon(); }, "Could not remove the account."));

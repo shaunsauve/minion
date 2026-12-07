@@ -51,7 +51,7 @@
   .pill.neutral { color: var(--neutral); background: var(--neutral-bg); }
   .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .25; } }
-  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin, #rescan.busy svg { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } }
   .ico { width: 16px; height: 16px; flex: none; display: inline-flex; color: var(--text); }
   .ico svg { width: 100%; height: 100%; fill: currentColor; }
   code { font: 12px/16px var(--mono); user-select: all; background: var(--code-bg); border-radius: 4px; padding: 1px 4px; }
@@ -98,6 +98,10 @@
 
   /* Accounts (the general config) */
   .pagehead { display: flex; align-items: center; justify-content: space-between; }
+  .headbtns { display: flex; gap: var(--s2); }
+  #rescan { display: inline-flex; align-items: center; gap: 6px; }
+  #rescan svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #rescan.busy svg { animation: rot .8s linear infinite; }
   .pagehead h1 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
   .grouped { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
   .agent { padding: 8px 12px; border-top: 0.5px solid var(--sep); min-width: 0; }
@@ -167,7 +171,10 @@
 <div id="accountsView" class="content" hidden>
   <div class="pagehead">
     <h1>Accounts</h1>
-    <button type="button" class="btn" id="importOpen">Import…</button>
+    <span class="headbtns">
+      <button type="button" class="btn" id="rescan" title="Check every account now"><svg class="rcw" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="rescanLabel">Rescan</span></button>
+      <button type="button" class="btn" id="importOpen">Import…</button>
+    </span>
   </div>
   <div class="grouped">
     <div id="accounts"></div>
@@ -285,9 +292,10 @@
     for (const node of document.querySelectorAll(".err")) say(node, "");
   }
 
-  // Lucide refresh-cw and trash-2 (ISC, lucide.dev). Static literals, parsed once.
+  // Lucide key-round, refresh-cw and trash-2 (ISC, lucide-static 0.544.0, lucide.dev). Static literals, parsed once.
   const ICONS = {
-    reauth: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    reauth: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+    rescan: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
   };
   function iconButton(kind, label) {
@@ -708,6 +716,26 @@
     (sh.querySelector(".tr:not(.th):not(.off)") || sh.querySelector("button"))?.focus();
   }
   importOpen.addEventListener("click", openSheet);
+
+  // Rescan: a usage round now (renews expiring logins, keeps every hold-back), then this Mac's CLI logins again.
+  const rescan = document.getElementById("rescan");
+  rescan.querySelector("svg").append(...new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${ICONS.rescan}</svg>`, "image/svg+xml").documentElement.childNodes);
+  let rescanning = false;
+  rescan.addEventListener("click", async () => {
+    if (rescanning) return;
+    rescanning = true;
+    rescan.disabled = true;
+    rescan.classList.add("busy");
+    document.getElementById("rescanLabel").textContent = "Checking…";
+    try {
+      render(await window.app.rescan());
+      startOffer(); // drops the cached offer and reads this Mac's logins again; the sheet is not opened
+    } catch { /* the rows keep showing what they showed */ }
+    rescanning = false;
+    rescan.disabled = false;
+    rescan.classList.remove("busy");
+    document.getElementById("rescanLabel").textContent = "Rescan";
+  });
 
   // ---- The first-launch wizard: Welcome, Choose logins, Sign in, Done ----
   const wiz = { active: false, step: 0, made: [], body: document.getElementById("wizard"), cards: null, progress: null };
