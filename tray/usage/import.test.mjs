@@ -23,6 +23,7 @@ function stub() {
     grok: path.join(scratch, "grok"),
     gemini: path.join(scratch, "gemini"),
     minimaxKey: async () => "stub-minimax-key",
+    home: scratch, // so "~" shortening is testable without swapping HOME
   };
   const acct = (u) => ({ oauthAccount: { accountUuid: u, organizationUuid: "o" } });
   put(roots.claudeDefault, acct("u-def"));
@@ -57,6 +58,11 @@ test("offer: absent accounts.json lists the logins found, live ones ticked, gemi
   assert.equal(by("MiniMax").ticked, true);
   assert.equal(by("Gemini").enabled, false);
   assert.equal(by("Gemini").ticked, false);
+  // E35.5: Source is where it was found, home shown as "~".
+  assert.equal(by("Claude iahp").source, "~/domains/iahp-ce57e1ed");
+  assert.equal(by("Claude default").source, "~/.claude");
+  assert.equal(by("ChatGPT").source, "~/codex");
+  assert.ok(offer.every((o) => typeof o.source === "string" && o.source.length > 0));
   // R9: words only.
   assert.doesNotMatch(JSON.stringify(offer), /SECRET|stub-minimax-key|u-max/);
 });

@@ -18,6 +18,16 @@
   .offerRow { min-width: 0; }
   .offerRow .name, .offerRow .status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .offerRow .status { flex: 0 1 auto; }
+  /* E35.5: Import list as a table. Rows scroll in their own box; the header row stays put. */
+  #offer { max-height: 17em; overflow-y: auto; overflow-x: hidden; }
+  .offerGrid { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, .6fr); gap: 4px 8px; align-items: center; padding: 6px 4px; min-width: 0; }
+  .offerGrid > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .offerHead { position: sticky; top: 0; background: Canvas; font-weight: 600; border-bottom: 1px solid color-mix(in srgb, currentColor 30%, transparent); z-index: 1; }
+  .offerGrid.offerRow { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+  .offerGrid .nm { display: flex; gap: 6px; align-items: center; }
+  .offerGrid .nm svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
+  .offerGrid .nm span { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .offerGrid .src { font-family: ui-monospace, monospace; opacity: .8; }
   code { font-family: ui-monospace, monospace; user-select: all; }
   form { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
   label { white-space: nowrap; }
@@ -193,26 +203,42 @@
     document.getElementById("import").hidden = !offer.length;
     const box = document.getElementById("offer");
     box.textContent = "";
+    const cell = (text, cls) => {
+      const c = document.createElement("div");
+      if (cls) c.className = cls;
+      c.textContent = text;
+      c.title = text;
+      return c;
+    };
+    const all = document.createElement("input");
+    all.type = "checkbox";
+    all.ariaLabel = "Tick all";
+    const head = document.createElement("div");
+    head.className = "offerGrid offerHead";
+    head.append(all, cell("Name"), cell("Source"), cell("State"));
+    box.append(head);
+    const boxes = [];
     for (const o of offer) {
       const row = document.createElement("label");
-      row.className = "agent head offerRow";
+      row.className = "offerGrid offerRow";
       const tick = document.createElement("input");
       tick.type = "checkbox";
       tick.checked = o.ticked;
       tick.disabled = !o.enabled;
       tick.dataset.id = o.id;
-      tick.style.flex = "none";
+      boxes.push(tick);
+      const nm = document.createElement("div");
+      nm.className = "nm";
+      nm.title = o.name;
       const icon = document.createElement("span");
       if (icons[o.provider]) icon.append(document.importNode(icons[o.provider], true));
       const name = document.createElement("span");
-      name.className = "name";
       name.textContent = o.name;
-      const live = document.createElement("span");
-      live.className = "status";
-      live.textContent = o.note || (o.live ? "live" : "expired");
-      row.append(tick, icon, name, live);
+      nm.append(icon, name);
+      row.append(tick, nm, cell(o.source || "", "src"), cell(o.note || (o.live ? "live" : "expired")));
       box.append(row);
     }
+    all.addEventListener("change", () => boxes.forEach((t) => { if (!t.disabled) t.checked = all.checked; }));
   }
   const ticked = () => [...document.querySelectorAll("#offer input:checked")].map((i) => i.dataset.id);
   document.getElementById("importForm").addEventListener("submit", async (event) => {

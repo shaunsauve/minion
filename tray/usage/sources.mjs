@@ -542,21 +542,25 @@ const dirLabel = (dir) => dir.replace(/-[0-9a-f]{8}$/, "");
 // Each CLI login on this Mac with its identity: [{ provider, label, identity }]. Identity only, no liveness.
 export async function cliLogins(roots = defaultCliRoots()) {
   const out = [];
-  const add = (provider, label, identity) => identity && out.push({ provider, label, identity });
+  // `source` is where the login was found, `~`-shortened: a path, never a token. roots.home lets a test pick the home.
+  const home = roots.home || os.homedir();
+  const tilde = (p) => (p === home || p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
+  const add = (provider, label, identity, srcDir) => identity && out.push({ provider, label, identity, source: tilde(srcDir) });
   // `dir` is the CLI's config folder, kept for the liveness check only; it never crosses to a page.
-  const add2 = (provider, label, identity, dir) => identity && out.push({ provider, label, identity, dir });
+  const add2 = (provider, label, identity, dir) => identity && out.push({ provider, label, identity, dir, source: tilde(dir) });
   add2("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)), path.join(path.dirname(roots.claudeDefault), ".claude"));
   let dirs = [];
   try { dirs = fs.readdirSync(roots.claudeDomains).sort(); } catch { /* none */ }
   for (const dir of dirs) {
     add2("claude", dirLabel(dir), identityFromFile("claude", readJsonFile(path.join(roots.claudeDomains, dir, ".claude.json"))), path.join(roots.claudeDomains, dir));
   }
-  add("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))));
-  add("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))));
-  add("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))));
+  add("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))), roots.codex);
+  add("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))), roots.grok);
+  add("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))), roots.gemini);
   try {
     const key = await roots.minimaxKey?.();
-    if (key) add("minimax", "minimax-key", keyHash(key));
+    // Same script minimaxLocal() runs; its path is not exported, so it is repeated here for display only.
+    if (key) add("minimax", "minimax-key", keyHash(key), "/Users/user/src/dotfiles/bin/minimax-key");
   } catch { /* no script, no comparison */ }
   return out;
 }
@@ -696,6 +700,7 @@ export async function importOffer(roots = defaultCliRoots(), deps = {}) {
       id: `${l.provider}:${l.dir ? path.basename(l.dir) : l.label}`,
       provider: l.provider,
       name,
+      source: l.source,
       live,
       ticked: live && !noCli,
       enabled: !noCli,
