@@ -7,10 +7,11 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher } from "./refresh.mjs";
-import { PROVIDERS, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
+import { createSignIn } from "./usage/signin.mjs";
+import { PROVIDERS, accountStatus, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, removeAccount, renameAccount, saveKey, skipImport } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -132,8 +133,18 @@ async function endWizard() {
 
 // Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
 // (which name only what the operator typed), never a key.
+// Each account's sign-in runs here (E35.8). A change in a child's state, or its exit, tells the window to re-read.
+const signIn = createSignIn({
+  status: (account) => accountStatus(account),
+  onChange: (id) => {
+    if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
+    if (!signIn.view(id).error && signIn.view(id).state === "idle") roundSoon();
+  },
+});
+app.on("before-quit", () => signIn.stopAll());
+
 const paneState = async (error = "") => ({
-  rows: await paneRows(),
+  rows: (await paneRows()).map((row) => ({ ...row, signin: signIn.view(row.id) })),
   providers: PROVIDERS.map(({ id, name }) => ({ id, name, next: defaultName(readAccounts(), id) })),
   error,
 });
@@ -164,6 +175,26 @@ ipcMain.handle("app-save-key", async (_event, id, value) => {
     error = "Could not save the key."; // fixed sentence: an error's text could carry the secret
   }
   return paneState(error);
+});
+
+// Sign in (E35.8). The page names an account id; the command, its env and the URL stay in this process.
+const accountById = (id) => readAccounts().find((a) => a.id === String(id));
+ipcMain.handle("app-signin-start", async (_event, id) => {
+  const account = accountById(id);
+  if (account && (await accountStatus(account)) !== "ready") signIn.start(account);
+  return paneState();
+});
+ipcMain.handle("app-signin-cancel", async (_event, id) => {
+  signIn.cancel(String(id));
+  return paneState();
+});
+ipcMain.handle("app-signin-code", async (_event, id, text) => {
+  signIn.sendCode(String(id), text);
+  return paneState();
+});
+ipcMain.handle("app-signin-open", async (_event, id) => {
+  const url = signIn.url(String(id));
+  if (url.startsWith("https://")) await shell.openExternal(url).catch(() => {});
 });
 
 // Import (E35.4, E35.6). The offer is rows of words and answers at any time; an import answers with the pane

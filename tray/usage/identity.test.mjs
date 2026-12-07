@@ -42,7 +42,7 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
 
   // R9: the pane rows carry words only.
   const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
-  for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["id", "label", "labelTitle", "name", "needsKey", "provider", "signIn", "status"]);
+  for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["canSignIn", "id", "label", "labelTitle", "name", "needsKey", "provider", "signIn", "status"]);
   assert.doesNotMatch(JSON.stringify(rows), /example\.test|u-max/);
   assert.equal(rows.find((r) => r.id === one.id).labelTitle, "same account as Claude 2, broootab, iahp");
 });

@@ -107,6 +107,12 @@
   .head .name:hover { background: var(--hover); }
   .hint, .label { margin: 4px 0 0 24px; color: var(--text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
   .confirm { margin: 6px 0 0 24px; }
+  .signin { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+  .signin .sierr { color: var(--bad); }
+  .signin .wait { color: var(--text-2); }
+  .signin input { height: 20px; width: 110px; font: 12px var(--mono); }
+  .signin details { flex-basis: 100%; }
+  .signin summary { color: var(--text-2); font-size: 12px; cursor: pointer; }
   .agent .err { margin: 4px 0 0 24px; font-size: 12px; }
   .keyform { display: flex; gap: 8px; margin: 6px 0 0 24px; align-items: center; }
   .keyform label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; white-space: nowrap; color: var(--text-2); }
@@ -209,6 +215,54 @@
       } else if (part) hint.append(part);
     });
   }
+
+  // Sign in (E35.8). The page holds ids and words; the command, its env and the URL stay in main. A typed
+  // code survives the rebuilds that output from the CLI causes.
+  const typedCode = new Map();
+  const signature = (row) => JSON.stringify([row.status, row.signin]);
+  function signInControls(row, command) {
+    const box = el("div", "signin");
+    const s = row.signin || {};
+    if (s.state === "waiting") {
+      box.append(el("span", "wait", "Waiting for the browser…"));
+      if (s.url) {
+        const open = el("button", "btn small", "Open sign-in page");
+        open.type = "button";
+        open.addEventListener("click", () => window.app.signInOpen(row.id));
+        box.append(open);
+      }
+      if (s.needsCode) {
+        const field = document.createElement("input");
+        field.setAttribute("aria-label", "Sign-in code");
+        field.autocomplete = "off";
+        field.value = typedCode.get(row.id) || "";
+        field.addEventListener("input", () => typedCode.set(row.id, field.value));
+        const send = el("button", "btn small", "Send code");
+        send.type = "button";
+        const go = async () => { const v = field.value; field.value = ""; typedCode.delete(row.id); if (v.trim()) render(await window.app.signInCode(row.id, v)); };
+        send.addEventListener("click", go);
+        field.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+        box.append(field, send);
+      }
+      const cancel = el("button", "btn small", "Cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", async () => render(await window.app.signInCancel(row.id)));
+      box.append(cancel);
+      return box;
+    }
+    const go = el("button", "btn small primary", "Sign in");
+    go.type = "button";
+    go.addEventListener("click", async () => render(await window.app.signInStart(row.id)));
+    box.append(go);
+    if (s.error) { const e = el("span", "sierr", s.error); e.setAttribute("role", "alert"); box.append(e); }
+    if (command) {
+      const d = document.createElement("details");
+      d.append(el("summary", null, "Show command"), el("div", "cmd", command));
+      box.append(d);
+    }
+    return box;
+  }
+  const commandOf = (row) => /`([^`]*)`/.exec(row.signIn || "")?.[1] || "";
 
   function say(node, text) {
     node.textContent = text || "";
@@ -315,7 +369,14 @@
       if (svg) r.icon.append(document.importNode(svg, true));
       r.status.replaceChildren(pill(toneOf(row.status), row.status));
       r.hint.hidden = !row.signIn;
-      fillHint(r.hint, row.signIn || "");
+      if (row.canSignIn) {
+        const sig = signature(row);
+        // Rebuilt only when something changed, so an open "Show command" or a half-typed code stays put.
+        if (r.sig !== sig) { r.sig = sig; r.hint.replaceChildren(signInControls(row, commandOf(row))); }
+      } else {
+        r.sig = "";
+        fillHint(r.hint, row.signIn || "");
+      }
       r.label.hidden = !row.label;
       fillHint(r.label, row.label || "");
       r.label.title = row.labelTitle || "";
@@ -704,7 +765,7 @@
 
   function stepSignIn(c) {
     const head = el("div", "imp-head wiz");
-    head.append(stepDots(2), el("h2", null, "Sign in"), el("p", "sub", "Run each command in Terminal. This list updates when you come back to this window."));
+    head.append(stepDots(2), el("h2", null, "Sign in"), el("p", "sub", "Press Sign in for each account and finish in your browser. This list updates as you go."));
     const progress = el("div", "progress");
     const cards = el("div", "cards");
     wiz.cards = cards;
@@ -739,7 +800,8 @@
       card.append(r1);
       const ok = toneOf(r.status) === "ok";
       const cmd = /`([^`]*)`/.exec(r.signIn || "");
-      if (!ok && cmd) card.append(el("div", "cmd", cmd[1]));
+      if (!ok && r.canSignIn) { const c = signInControls(r, cmd?.[1] || ""); c.style.marginTop = "8px"; card.append(c); }
+      else if (!ok && cmd) card.append(el("div", "cmd", cmd[1]));
       else if (!ok && r.needsKey) card.append(el("div", "note", "Paste the plan key in Accounts."));
       if (ok && r.label) {
         const l = el("div", "note");
@@ -762,7 +824,7 @@
     if (!mine.length) summary = "No logins imported. Add accounts any time in Accounts, or use Import….";
     else {
       summary = `${mine.length} account${mine.length === 1 ? "" : "s"} added. `;
-      summary += allIn ? "All signed in." : `${signed} signed in; ${mine.length - signed} still need their command, which stays in Accounts.`;
+      summary += allIn ? "All signed in." : `${signed} signed in; ${mine.length - signed} still need signing in, which stays in Accounts.`;
     }
     hero.append(check, el("h2", null, allIn ? "You're set" : "Almost set"), el("p", null, summary), el("p", null, "Click the menu-bar icon for usage. Double-click it to come back here."));
     const open = btn("Open Accounts", true);
@@ -789,6 +851,7 @@
     render(res);
   });
   window.app.onFocus(refresh);
+  window.app.onChanged(refresh);
   window.app.icons().then(async (markup) => {
     for (const [provider, svg] of Object.entries(markup)) {
       icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;

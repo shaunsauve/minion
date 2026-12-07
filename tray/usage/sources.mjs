@@ -246,16 +246,29 @@ function jwtClientId(token) {
 // wait for the first and use its result rather than send the old token again.
 const renewing = new Map();
 
+// How this home is signed in again, as data (E35.8): minion-watch spawns it, never a shell string, and the only
+// environment it adds is the account's own home (R1). `text` is the same command for the "Show command" fallback.
+// Grok takes --oauth so it prints a URL instead of asking for a terminal; Gemini has no sign-in command.
+export function signInSpec(account) {
+  const home = homeOf(account);
+  const mk = (envKey, cmd, args) => ({
+    cmd,
+    args,
+    env: { [envKey]: home },
+    text: `${envKey}='${home}' ${[cmd, ...args].join(" ")}`,
+  });
+  switch (account.provider) {
+    case "claude": return mk("CLAUDE_CONFIG_DIR", "claude", ["auth", "login"]);
+    case "chatgpt": return mk("CODEX_HOME", "codex", ["login"]);
+    case "grok": return mk("GROK_HOME", "grok", ["login", "--oauth"]);
+    default: return null;
+  }
+}
+
 // What the row says when a login cannot be renewed: the one command that signs this home in again.
 export function signInCommand(account) {
-  const home = homeOf(account);
-  switch (account.provider) {
-    case "claude": return `CLAUDE_CONFIG_DIR='${home}' claude auth login`;
-    case "chatgpt": return `CODEX_HOME='${home}' codex login`;
-    case "grok": return `GROK_HOME='${home}' grok login`;
-    case "gemini": return `GEMINI_CLI_HOME='${home}' gemini`;
-    default: return "";
-  }
+  if (account.provider === "gemini") return `GEMINI_CLI_HOME='${homeOf(account)}' gemini`;
+  return signInSpec(account)?.text || "";
 }
 
 const loginExpired = (account) => ({ error: `Login expired. Run: ${signInCommand(account)}` });
@@ -615,6 +628,7 @@ export async function paneRows(roots, deps) {
         status,
         needsKey: isKey,
         signIn: live || isKey ? "" : `Run \`${command}\` in a terminal.`,
+        canSignIn: !live && !isKey && Boolean(signInSpec(account)),
         label: labels.get(account.id)?.text || "",
         labelTitle: labels.get(account.id)?.title || "",
       };

@@ -13,5 +13,10 @@ contextBridge.exposeInMainWorld("app", {
   skipImport: () => ipcRenderer.invoke("app-import-skip"),
   mode: () => ipcRenderer.invoke("app-mode"),
   endWizard: () => ipcRenderer.invoke("app-wizard-end"),
+  signInStart: (id) => ipcRenderer.invoke("app-signin-start", id),
+  signInCancel: (id) => ipcRenderer.invoke("app-signin-cancel", id),
+  signInCode: (id, text) => ipcRenderer.invoke("app-signin-code", id, text),
+  signInOpen: (id) => ipcRenderer.invoke("app-signin-open", id),
+  onChanged: (fn) => ipcRenderer.on("app-changed", () => fn()),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });
