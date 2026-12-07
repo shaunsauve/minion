@@ -465,7 +465,7 @@ async function readLogin(account, deps = {}) {
       const bag = readJson(".gemini", "oauth_creds.json");
       if (!bag?.access_token) return null;
       const expiry = Number(bag.expiry_date) || 0;
-      return { token: bag.access_token, expired: expiry > 0 && expiry < Date.now() };
+      return { token: bag.access_token, expiresMs: expiryMs(expiry), expired: expiry > 0 && expiry < Date.now() };
     }
     case "minimax": {
       const token = await kc.get(SERVICE, secretName(account));
@@ -492,6 +492,18 @@ export async function credential(account, deps) {
   // These three fetchers renew an expired token themselves (fetch-usage.mjs), so they must be reached.
   if (cred.expired && !["chatgpt", "claude", "grok"].includes(account.provider)) return { error: "Login expired." };
   return cred;
+}
+
+// E37: what the details card says about a login. Reads the credential in this process and returns a state word
+// and a time only (glance spec R9); the token and the refresh token never leave.
+export async function loginOf(account, deps) {
+  const cred = await readLogin(account, deps);
+  if (!cred) return { state: "expired", at: null };
+  if (account.provider === "minimax") return { state: "key", at: null };
+  const at = cred.expiresMs > 0 ? cred.expiresMs : null;
+  if (cred.expired) return { state: "expired", at };
+  if (cred.refreshToken) return { state: "renews", at };
+  return at ? { state: "expires", at } : { state: "unknown", at: null };
 }
 
 // ---- Identity and the "same account as" label (E35.3, spec R2 and R8) ----

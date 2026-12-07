@@ -78,20 +78,21 @@ function samplesSince(from, to) {
   return out.sort((x, y) => x.t - y.t);
 }
 
-// Mean of the points sharing a bucket, so a long range stays near MAX_POINTS per line.
+// E37 R7: a bucket keeps its lowest % left, which is its highest % used. A mean of a 5-hour sawtooth hides
+// how close the window came to running out, and running out is what the glance colours warn about.
 function bucket(segment, width) {
   if (width <= 0) return segment;
   const out = [];
   let cur = null;
   for (const [t, v, reset] of segment) {
     const b = Math.floor(t / width);
-    if (cur && cur.b === b) { cur.sum += v; cur.n += 1; cur.last = t; cur.reset = reset; }
+    if (cur && cur.b === b) { cur.max = Math.max(cur.max, v); cur.last = t; cur.reset = reset; }
     else {
-      if (cur) out.push([cur.last, Math.round((cur.sum / cur.n) * 10) / 10, cur.reset]);
-      cur = { b, sum: v, n: 1, last: t, reset };
+      if (cur) out.push([cur.last, cur.max, cur.reset]);
+      cur = { b, max: v, last: t, reset };
     }
   }
-  if (cur) out.push([cur.last, Math.round((cur.sum / cur.n) * 10) / 10, cur.reset]);
+  if (cur) out.push([cur.last, cur.max, cur.reset]);
   return out;
 }
 

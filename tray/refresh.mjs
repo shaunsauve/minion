@@ -3,9 +3,29 @@
 // Everything is in memory; a restart starts clean.
 export const REFRESH_MS = 5 * 60_000;
 
+// R1: the one level function. Strict, on the unrounded number: exactly 10 is warn, exactly 20 is ok.
+export const levelOf = (left) => (left < 10 ? "bad" : left < 20 ? "warn" : "ok");
+
+const SIGNIN_LINE = /^(not signed in|login expired)/i;
+
+// The rows a popover may see (docs/specs/minion-watch-glance.md IPC table): ids, words, numbers and times only.
+// windowsById is refresher.windows(): {id: {key: [usedPercent, resetsAt]}}, converted here to % left.
+export function glanceRows(rows, windowsById, iconOf) {
+  return rows.map(({ id, provider, name, ok, line }) => {
+    const windows = Object.entries(windowsById[id] ?? {}).map(([key, [used, reset]]) => {
+      const left = Math.max(0, Math.min(100, 100 - used));
+      const ms = reset ? Date.parse(reset) : NaN;
+      return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left) };
+    });
+    const state = ok === undefined && line === undefined ? "checking" : ok ? "ok" : SIGNIN_LINE.test(line ?? "") ? "signin" : "error";
+    return { id, provider, name, ok, line, icon: iconOf(provider), windows: ok ? windows : [], state };
+  });
+}
+
 export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = () => {}, onAnswer = () => {} }) {
   const held = new Map();      // account id -> last usage answer (R2)
   const notBefore = new Map(); // account id -> time from retry-after (R4)
+  const checked = new Map();   // account id -> when the last real fetch finished (the card's "Checked")
   const forgot = new Map();    // account id -> times forgotten, so a round in flight cannot re-hold an old key (R7)
   let lastFullAt = null;       // when the last full round was queued (R3)
   let lastRows = null;         // rows of the last finished round (R5)
@@ -25,6 +45,7 @@ export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = (
     if (!due && held.has(id)) return held.get(id);
     const generation = forgot.get(id) ?? 0;
     const usage = await fetchers[provider](cred, account); // a throw holds nothing (R6)
+    checked.set(id, now());
     try { onAnswer(account.id, usage, now()); } catch { /* history must not stop a round */ } // only a real fetch gets here (history R1)
     if ((forgot.get(id) ?? 0) === generation) {
       held.set(id, usage);
@@ -62,9 +83,13 @@ export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = (
     forget(id) {
       held.delete(id);
       notBefore.delete(id);
+      checked.delete(id);
       forgot.set(id, (forgot.get(id) ?? 0) + 1);
     },
     rows: () => lastRows,
+    checkedAt: (id) => checked.get(id) ?? null,
+    notBefore: (id) => notBefore.get(id) ?? null,
+    heldLine: (id) => held.get(id)?.line ?? null,
     // The latest plan windows per account (from held answers), so a page can draw bars without re-parsing.
     windows() {
       const out = {};
