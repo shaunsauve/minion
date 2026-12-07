@@ -1,5 +1,6 @@
 {
   "name": "minion-watch",
+  "productName": "Minion Watch",
   "private": true,
   "type": "module",
   "main": "main.mjs",

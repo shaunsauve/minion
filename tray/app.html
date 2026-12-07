@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>minion-watch</title>
+<title>Minion Watch</title>
 <style>
   /* E35.6: the visual system of docs/specs/minion-watch-onboarding.md. System fonts only; light and dark by
      prefers-color-scheme. */
@@ -824,7 +824,7 @@
 
   function showStep(n) {
     wiz.step = n;
-    document.title = "Set up minion-watch";
+    document.title = "Set up Minion Watch";
     wiz.body.textContent = "";
     [stepWelcome, stepChoose, stepSignIn, stepDone][n](wiz.body);
     const focus = wiz.body.querySelector(".btn.primary:not(:disabled)");
@@ -837,7 +837,7 @@
     wiz.body.hidden = true;
     wiz.body.textContent = "";
     accountsView.hidden = false;
-    document.title = "minion-watch";
+    document.title = "Minion Watch";
     render(res);
   }
 
@@ -858,8 +858,8 @@
     status.append(el("span", "spin"), "Looking for logins on this Mac…");
     hero.append(
       markEl(),
-      el("h2", null, "Set up minion-watch"),
-      el("p", null, "minion-watch shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."),
+      el("h2", null, "Set up Minion Watch"),
+      el("p", null, "Minion Watch shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."),
       row,
       status,
     );
@@ -1009,7 +1009,7 @@
   $("avBack").append(lu("back"), "Accounts");
   $("avBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
   $("avBack").addEventListener("click", () => showAccountsView());
-  $("avTok").append(lu("bars"), el("b", null, "No token history yet"), "Token use by repo appears here once minion-watch reads this Mac’s session logs.");
+  $("avTok").append(lu("bars"), el("b", null, "No token history yet"), "Token use by repo appears here once Minion Watch reads this Mac’s session logs.");
   for (const [id, short, long] of RANGES) {
     const b = el("button", null, short);
     b.type = "button";
@@ -1026,7 +1026,7 @@
     av.tokA++; av.tokH++;
     avView.hidden = true;
     accountsView.hidden = false;
-    document.title = "minion-watch";
+    document.title = "Minion Watch";
   }
 
   function showAccount(id) {
@@ -1048,7 +1048,7 @@
     const a = av.acct;
     const name = row?.name ?? a?.name ?? "";
     $("avName").textContent = name;
-    document.title = name || "minion-watch";
+    document.title = name || "Minion Watch";
     $("avIcon").replaceChildren(iconEl(row?.provider ?? a?.provider ?? ""));
     const status = row?.status ?? a?.status;
     $("avStatus").replaceChildren(status ? pill(toneOf(status), status) : "");
@@ -1256,7 +1256,7 @@
     if (h && !total) {
       const g = sv("g", {});
       g.append(sv("text", { x: L + pw / 2, y: T + ph / 2 - 4, "text-anchor": "middle", style: "font-size:13px;font-weight:600;fill:var(--text)" }, `No usage recorded in the last ${rangeLong}.`),
-        sv("text", { x: L + pw / 2, y: T + ph / 2 + 14, "text-anchor": "middle", style: "font-size:12px" }, "minion-watch records usage every 5 minutes while it runs."));
+        sv("text", { x: L + pw / 2, y: T + ph / 2 + 14, "text-anchor": "middle", style: "font-size:12px" }, "Minion Watch records usage every 5 minutes while it runs."));
       svg.append(g);
     } else if (!h) svg.append(sv("text", { x: L + pw / 2, y: T + ph / 2 + 4, "text-anchor": "middle", style: "font-size:12px" }, "Loading…"));
 

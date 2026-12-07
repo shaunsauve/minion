@@ -16,6 +16,10 @@ const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = requir
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
+// productName ("Minion Watch") would move Electron's userData; keep it where existing installs have it.
+app.setPath("userData", path.join(app.getPath("appData"), "minion-watch"));
+if (process.env.IAHP_SHOW_USERDATA) console.log("userData:", app.getPath("userData"));
+
 // Icons are our own monochrome SVG files; markup crosses so the page can colour it with its text colour.
 const iconCache = new Map();
 export function iconSvg(provider) {
@@ -200,7 +204,7 @@ export function showApp(opts = {}) {
   wizardActive = importPending();
   appWindow = new BrowserWindow({
     ...(wizardActive
-      ? { ...WIZARD_SIZE, resizable: false, title: "Set up minion-watch" }
+      ? { ...WIZARD_SIZE, resizable: false, title: "Set up Minion Watch" }
       : { ...ACCOUNTS_SIZE, resizable: true, minWidth: ACCOUNTS_SIZE.width, minHeight: ACCOUNTS_SIZE.height }),
     webPreferences: {
       preload: path.join(here, "app-preload.cjs"),
@@ -236,7 +240,7 @@ async function endWizard() {
   appWindow.setResizable(true);
   appWindow.setMinimumSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
   appWindow.setSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
-  appWindow.setTitle("minion-watch");
+  appWindow.setTitle("Minion Watch");
 }
 
 // Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
@@ -422,7 +426,7 @@ app.whenReady().then(() => {
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);
-  tray.setToolTip?.("minion-watch");
+  tray.setToolTip?.("Minion Watch");
   tray.on("click", () => showGlance());
   tray.on("double-click", () => showApp());
   app.dock?.hide?.();
