@@ -138,7 +138,9 @@
   .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--s3); padding: 0 var(--s4); }
   .hero h2 { font-size: 20px; line-height: 26px; margin: 0; font-weight: 600; }
   .hero p { margin: 0; color: var(--text-2); max-width: 34ch; }
-  .appicon { width: 48px; height: 48px; border-radius: 11px; background: linear-gradient(160deg, var(--accent), #5e5ce6); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+  .mark { display: block; flex: none; height: 20px; width: auto; color: var(--text); }
+  .pagehead h1 { display: flex; align-items: center; gap: 8px; }
+  .hero .mark { height: 48px; }
   .icons-row { display: flex; gap: var(--s3); }
   .icons-row .ico { width: 20px; height: 20px; color: var(--text-2); }
   .status-line { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; }
@@ -158,6 +160,9 @@
   .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--sep); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--ok); }
 </style>
+
+<!-- The mark, inlined once (the CSP blocks a file <img>). Source: brand/logo.svg; keep the path in step. -->
+<template id="markTpl"><svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 636" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M0 237A226 237 0 0 1 452 237V387A226 249 0 0 1 0 387ZM134 261a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z"/></svg></template>
 
 <div id="accountsView" class="content" hidden>
   <div class="pagehead">
@@ -189,6 +194,8 @@
     if (text != null) e.textContent = text;
     return e;
   };
+  const markEl = () => document.getElementById("markTpl").content.firstElementChild.cloneNode(true);
+  document.querySelector(".pagehead h1").prepend(markEl());
   const btn = (text, primary) => {
     const b = el("button", "btn" + (primary ? " primary" : ""), text);
     b.type = "button";
@@ -740,7 +747,7 @@
     const status = el("div", "status-line");
     status.append(el("span", "spin"), "Looking for logins on this Mac…");
     hero.append(
-      el("div", "appicon", "m"),
+      markEl(),
       el("h2", null, "Set up minion-watch"),
       el("p", null, "minion-watch shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."),
       row,
