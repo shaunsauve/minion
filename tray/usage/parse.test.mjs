@@ -43,6 +43,25 @@ test("grok reads the weekly pool under config", () => {
   assert.doesNotMatch(out.line, /prepaid/);
 });
 
+test("grok with a period but no creditUsagePercent means nothing used yet", () => {
+  const out = parseGrok({
+    config: {
+      currentPeriod: { type: "USAGE_PERIOD_TYPE_WEEKLY", start: "2026-12-07T15:12:15.286917+00:00", end: "2026-12-14T15:12:15.286917+00:00" },
+      onDemandCap: { val: 0 }, onDemandUsed: { val: 0 }, prepaidBalance: { val: 0 },
+      isUnifiedBillingUser: true, topUpMethod: "",
+      billingPeriodStart: "2026-12-07T15:12:15.286917+00:00", billingPeriodEnd: "2026-12-14T15:12:15.286917+00:00",
+    },
+  });
+  assert.equal(out.ok, true);
+  assert.match(out.line, /included 100% left/);
+  assert.equal(out.windows.included[0], 0);
+  assert.equal(out.windows.included[1], "2026-12-14T15:12:15.286917+00:00");
+});
+
+test("grok with neither percent nor period is still not ok", () => {
+  assert.equal(parseGrok({ config: { isUnifiedBillingUser: true } }).ok, false);
+});
+
 test("gemini reads remaining fraction", () => {
   const out = parseGemini({ buckets: [{ modelId: "gemini-flash", remainingFraction: 0.5 }] });
   assert.equal(out.ok, true);
