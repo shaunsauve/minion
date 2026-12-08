@@ -1053,25 +1053,6 @@ Verdict:   DIVERGE — 2026-10-03 · the spike's deliverable is a decision, and 
 
 ---
 
-**E3-THIN and the E2-LAND residue, added 2026-10-03 (A57–A68).** Two subjects. `E3-THIN` had
-**no coverage at all** and is the highest-priority genuinely-open epic in `docs/EPICS.md`;
-`E2-LAND` reads DONE with `A11` covering one of its six landed units. Both verdict columns below
-read **PENDING**: this was a `criteria` pass, not an `accept` pass, and nothing here is graded.
-`PENDING` is a word `iahp:_shared/check-acceptance.sh` does not know, so each `Ran-on` line carries
-the literal `as declared` for the reason recorded before A16 — an accommodation, not a fix.
-
-**The difficulty in E3-THIN, and how these criteria answer it.** The epic's intent is *"delete
-what only a human reader needed; keep every guard that protects data."* "Ceremony was removed" is
-trivially satisfiable and worthless; the criterion that earns its place is one that catches a
-**guard deleted along with the ceremony**. The distinction is made checkable by one definition:
-**a guard is a thing that can be made to refuse; ceremony cannot be made to refuse anything.** So
-A57 holds each retained guard to a fixture probe that must come back *refused* — behaviour, never
-the prose that describes it. Three escape routes stay open after that and each gets its own
-criterion: a guard whose prose is replaced by a pointer to a mechanism that was never installed
-(A58); a word-count reduction bought by deleting a guard (A59); and a pass that deletes the
-*script* a criterion ran on, leaving the guard described but no longer demonstrable (A60 — this
-one is not hypothetical, it happened to `A6` on 2026-09-29).
-
 A57–A68 cover iahp skill-library work (E1–E3) and stay in iahp's docs/ACCEPTANCE.md.
 
 ## Scope addendum 2026-10-03 (second) — the two parts cut today (A69–A80)
