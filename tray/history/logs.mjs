@@ -245,17 +245,35 @@ export async function scan(accounts, cliLogins, opts = {}) {
   const msOf = (t) => (typeof t === "number" ? (t < 1e12 ? t * 1000 : t) : Date.parse(t));
   const num = (x) => (Number.isFinite(x) ? x : 0);
   // R14: a cursor keeps its file's inode. A new inode, or a size below the offset, reads the file again from 0; the
-  // counted keys let only new records add. An entry written before E40 has no inode: it adopts the current one and
-  // keeps its offset, because its records were never put in a counted list and a re-read would count them twice.
+  // counted keys let only new records add.
+  // An entry written before E40 has no inode, and the records it counted were never put in a counted list, so a
+  // resume copying them into another file would count them again. Its first E40 run keys them without adding them:
+  // an appended log is read again from 0 with st.seed at the old offset (lines before it are only marked), and a
+  // rewritten one marks its first st.n messages or st.turn turns. Those position counts survive a new inode, since
+  // they describe the session, not the file's bytes.
   const entry = (job) => {
     const st = (state.files[job.file] ??= { off: 0, ino: job.ino });
-    if (st.ino === undefined) st.ino = job.ino;
-    else if (st.ino !== job.ino || (st.off ?? 0) > job.size) {
+    if (st.ino === undefined) {
+      st.ino = job.ino;
+      if (!job.rewrite) {
+        if ((st.off ?? 0) <= job.size) st.seed = st.off ?? 0; // a shrunk file is read as new, like any other
+        st.off = 0;
+      }
+    } else if (st.ino !== job.ino || (st.off ?? 0) > job.size) {
+      const keep = job.rewrite ? { n: st.n, turn: st.turn } : {};
       for (const k of Object.keys(st)) delete st[k];
       Object.assign(st, { off: 0, ino: job.ino });
+      for (const [k, v] of Object.entries(keep)) if (v !== undefined) st[k] = v;
     }
     delete st.ids; // pre-E40 per-file ids (R13 replaces them)
     return st;
+  };
+  // True while a pre-E40 appended log is re-read up to its old offset (see entry): the record was counted then.
+  const seeding = (st) => st.seed !== undefined && st.off < st.seed;
+  const readAppend = (job, st, handle) => {
+    const done = readLines(job.file, st, job.size, handle, over);
+    if (st.seed !== undefined && st.off >= st.seed) delete st.seed;
+    return done;
   };
 
   // Claude and MiniMax (R6: dedupe on message.id; subagent files carry the parent's sessionId, so they add tokens, not sessions).
@@ -264,7 +282,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
     const dirLogin = logins.find((l) => l.provider === "claude" && l.dir && path.resolve(l.dir) === path.resolve(job.dir));
     const dirLabel = dirLogin?.label ?? path.basename(job.dir).replace(/-[0-9a-f]{8}$/, "");
     const sidDefault = path.basename(job.file, ".jsonl");
-    const done = readLines(job.file, st, job.size, (line) => {
+    return readAppend(job, st, (line) => {
       if (!line.includes('"usage"') && !line.includes('"session-owner"')) return true;
       let r;
       try { r = JSON.parse(line); } catch { return true; }
@@ -279,6 +297,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const mid = typeof m.id === "string" && m.id ? m.id : null; // _dedup_key: message.id and nothing else
       const k = mid ? `c:${mid}` : `c:${r.sessionId || sidDefault}:${r.timestamp}:${num(u.output_tokens)}`;
       if (!isNew(k, ms)) return true;
+      if (seeding(st)) { mark(k, ms); return true; }
       if (!canResolve(r.cwd)) return false;
       let a, b;
       if (String(m.model || "").startsWith("MiniMax-")) { a = minimaxAccount(); b = "k"; }
@@ -286,8 +305,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
       else { a = accountFor("claude", dirLogin?.identity) ?? `cli:${dirLabel}`; b = "l"; }
       charge({ k, ms, a, b, cwd: r.cwd, s: r.sessionId || sidDefault, i: num(u.input_tokens), o: num(u.output_tokens), cw: num(u.cache_creation_input_tokens), cr: num(u.cache_read_input_tokens) });
       return true;
-    }, over);
-    return done;
+    });
   }
 
   // Codex: last_token_usage of each token_count event, never the cumulative total (R6).
@@ -296,7 +314,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
     delete st.lt; // pre-E40: the previous total (R13 keys on the total instead)
     const ident = identityFromFile("chatgpt", readJson(path.join(roots.codex, "auth.json"))) || loginIdentity("chatgpt");
     const a = accountFor("chatgpt", ident) ?? `cli:${loginLabel("chatgpt", ident) ?? "codex"}`;
-    return readLines(job.file, st, job.size, (line) => {
+    return readAppend(job, st, (line) => {
       if (!line.includes('"session_meta"') && !line.includes('"token_count"')) return true;
       let r;
       try { r = JSON.parse(line); } catch { return true; }
@@ -310,11 +328,12 @@ export async function scan(accounts, cliLogins, opts = {}) {
       // The cumulative total names the event: the same event written twice, or copied by a resume, has the same one.
       const k = total !== undefined ? `x:${sid}:${total}` : `x:${sid}:t:${r.timestamp}`;
       if (!isNew(k, ms)) return true;
+      if (seeding(st)) { mark(k, ms); return true; }
       if (!canResolve(st.cwd)) return false;
       // OpenAI counts cached input inside input_tokens; the page shows them apart.
       charge({ k, ms, a, b: "l", cwd: st.cwd, s: st.sid || path.basename(job.file), i: Math.max(0, num(last.input_tokens) - num(last.cached_input_tokens)), o: num(last.output_tokens), cr: num(last.cached_input_tokens) });
       return true;
-    }, over);
+    });
   }
 
   const grokAuth = new Map();
@@ -337,7 +356,10 @@ export async function scan(accounts, cliLogins, opts = {}) {
       if (!usage) return true;
       const sid = summary?.info?.id || path.basename(sdir);
       // A pre-E40 cursor's turns up to st.turn were charged then: they are counted now without being added again.
-      const before = st.turn ?? 0;
+      // With no usage.json cursor, a pre-E40 updates.jsonl cursor's np prompts were charged from there (turn n is the
+      // nth prompt, R13); an E40 one already put its turns' keys in the counted list.
+      const sib = state.files[path.join(sdir, "updates.jsonl")];
+      const before = st.turn ?? (sib && sib.ino === undefined ? sib.np ?? sib.ids?.length ?? 0 : 0);
       for (const t of (usage.turns ?? []).slice().sort((x, y) => x.turnNumber - y.turnNumber)) {
         const ms = msOf(t.endedAt);
         const k = `g:${sid}:${t.turnNumber}`;
@@ -351,11 +373,12 @@ export async function scan(accounts, cliLogins, opts = {}) {
       return true;
     }
     // R13: the nth distinct prompt_id is turn n, so a session read here and later from usage.json has the same keys.
-    // st.pids is that order (a few per turn of one session). A pre-E40 cursor kept only a count and recent ids.
-    if (!Array.isArray(st.pids)) st.pids = [...Array(Math.max(0, (st.np ?? 0) - (st.ids?.length ?? 0))).fill(null), ...(st.ids ?? [])];
+    // st.pids is that order (a few per turn of one session). A pre-E40 cursor kept only a count and recent ids, so
+    // entry() has it read the file again from 0 and the order is rebuilt.
+    if (!Array.isArray(st.pids)) st.pids = [];
     delete st.np;
     const sid = summary?.info?.id || path.basename(sdir);
-    const done = readLines(job.file, st, job.size, (line) => {
+    return readAppend(job, st, (line) => {
       if (!line.includes('"usage"')) return true;
       let r;
       try { r = JSON.parse(line); } catch { return true; }
@@ -366,12 +389,12 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const at = st.pids.indexOf(pid);
       const k = `g:${sid}:${at < 0 ? st.pids.length + 1 : at + 1}`;
       if (!isNew(k, ms)) { if (at < 0) st.pids.push(pid); return true; }
+      if (seeding(st)) { if (at < 0) st.pids.push(pid); mark(k, ms); return true; }
       if (!canResolve(cwd)) return false;
       if (at < 0) st.pids.push(pid);
       charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(u.inputTokens) - num(u.cachedReadTokens)), o: num(u.outputTokens), cw: num(u.cacheCreationTokens), cr: num(u.cachedReadTokens) });
       return true;
-    }, over);
-    return done;
+    });
   }
 
   // Gemini: each message by its id (R6, R13) in the rewritten-whole session file.
@@ -424,7 +447,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
   let files = 0;
   for (const job of jobs) {
     const st = state.files[job.file];
-    if (st && st.ino === undefined) st.ino = job.ino; // a pre-E40 cursor adopts its file's inode (see entry)
+    // A pre-E40 cursor (no inode) always runs once, unchanged or not, so its counted records get keys (see entry).
     if (st && st.ino === job.ino && (job.rewrite ? st.size === job.size && st.mt === job.mt : st.off === job.size)) continue;
     if (worked && over()) { done = false; break; }
     files++;
