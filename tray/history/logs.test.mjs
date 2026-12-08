@@ -135,3 +135,88 @@ test("Codex, Grok (updates.jsonl only), Gemini; cursors add nothing twice; the b
   assert.deepEqual(total("accG").tokens, { in: 21, out: 9, cw: 3, cr: 150 });
   assert.deepEqual(total("accC").tokens, { in: 180, out: 60, cw: 0, cr: 120 });
 });
+
+// E40 (a): a record is counted once by its own id, whatever file it is read from (R13, R14).
+test("E40 (a): a resume into a new file, a replaced file and a truncated one count each record once (R13, R14)", async () => {
+  fresh();
+  const proj = path.join(scratch, "e40a", "p");
+  fs.mkdirSync(proj, { recursive: true });
+  git(proj, "init", "-q");
+  git(proj, "commit", "-q", "--allow-empty", "-m", "root");
+  const cdir = path.join(scratch, "claude-e40a");
+  const f = (name) => path.join(cdir, "projects", "p", name);
+  const pad = "x".repeat(400); // long first records, so the truncated-and-regrown file ends below its old offset
+  const rec = (s, id) => ({ ...asst({ s, cwd: proj, id }), pad });
+  write(f("s1.jsonl"), jl(rec("s1", "a"), rec("s1", "b"), rec("s1", "c")));
+  write(f("s3.jsonl"), jl(rec("s3", "e"), rec("s3", "f"), rec("s3", "g")));
+  const accounts = [{ id: "accA", provider: "claude", name: "Max" }];
+  const logins = [{ provider: "claude", label: "a", identity: "uuidA/orgA", dir: cdir }];
+  const opts = { roots: { claude: [cdir] }, identityOf: async () => "uuidA/orgA" };
+  await scanAll(accounts, logins, opts);
+  assert.deepEqual(repos("30d", ["accA"], { now: NOW }).repos[0].tokens, { in: 60, out: 30, cw: 12, cr: 600 });
+
+  // claude --resume: session s1's three records copied into a new file, plus one new
+  write(f("s2.jsonl"), jl(rec("s1", "a"), rec("s1", "b"), rec("s1", "c"), asst({ s: "s2", cwd: proj, id: "d" })));
+  // the original replaced by a byte-identical copy: a new inode at the same size
+  const copy = path.join(scratch, "e40a", "s1.copy");
+  fs.copyFileSync(f("s1.jsonl"), copy);
+  const ino = fs.statSync(f("s1.jsonl")).ino;
+  fs.renameSync(copy, f("s1.jsonl"));
+  assert.notEqual(fs.statSync(f("s1.jsonl")).ino, ino);
+  // a file truncated to its first record and grown by two new ones
+  fs.truncateSync(f("s3.jsonl"), JSON.stringify(rec("s3", "e")).length + 1);
+  fs.appendFileSync(f("s3.jsonl"), jl(asst({ s: "s3", cwd: proj, id: "h" }), asst({ s: "s3", cwd: proj, id: "i" })));
+  await scanAll(accounts, logins, opts);
+
+  const row = repos("30d", ["accA"], { now: NOW }).repos[0];
+  assert.deepEqual(row.tokens, { in: 90, out: 45, cw: 18, cr: 900 }, "nine distinct records, each once");
+  assert.equal(row.sessions, 3);
+});
+
+// E40 (b): a repo whose folder is deleted and that returns at another path months later is one row (R15, R16, R17).
+test("E40 (b): delete-and-return keeps one row, renamed only by a newer record, with gaps not zeros (R15, R16, R17)", async () => {
+  fresh();
+  const base = path.join(scratch, "e40b");
+  const A = path.join(base, "A");
+  fs.mkdirSync(A, { recursive: true });
+  git(A, "init", "-q");
+  git(A, "commit", "-q", "--allow-empty", "-m", "root");
+  execFileSync("git", ["clone", "-q", "--bare", A, path.join(base, "R.git")], { stdio: "pipe" });
+  const cdir = path.join(scratch, "claude-e40b");
+  const proj = (slug, file) => path.join(cdir, "projects", slug, file);
+  const DAY = 86_400_000;
+  const T = Date.parse("2026-07-01T10:00:00Z");
+  const iso = (ms) => new Date(ms).toISOString();
+  const accounts = [{ id: "accA", provider: "claude", name: "Max" }];
+  const logins = [{ provider: "claude", label: "a", identity: "uuidA/orgA", dir: cdir }];
+  const opts = { roots: { claude: [cdir] }, identityOf: async () => "uuidA/orgA" };
+
+  write(proj("a", "s1.jsonl"), jl(asst({ s: "s1", cwd: A, id: "r1", t: iso(T) })));
+  await scanAll(accounts, logins, opts);
+  fs.rmSync(A, { recursive: true, force: true });
+  let all = repos("all", ["accA"], { now: NOW });
+  assert.equal(all.repos.length, 1, "a deleted folder keeps its row");
+  assert.equal(all.repos[0].name, "A");
+  assert.ok(all.buckets[0] <= T && all.buckets[0] > T - 32 * DAY, "All starts at the first record");
+
+  const B = path.join(base, "B");
+  execFileSync("git", ["clone", "-q", path.join(base, "R.git"), B], { stdio: "pipe" });
+  write(proj("b", "s2.jsonl"), jl(asst({ s: "s2", cwd: B, id: "r2", t: iso(T + 120 * DAY) })));
+  await scanAll(accounts, logins, opts);
+  all = repos("all", ["accA"], { now: NOW });
+  assert.equal(all.repos.length, 1, "the same root commit at a new path joins the row");
+  const row = all.repos[0];
+  assert.equal(row.name, "B");
+  assert.equal(row.sessions, 2);
+  assert.equal(row.series.filter((v) => v !== null).length, 2, "two months with records");
+  assert.ok(!row.series.includes(0), "months without records are gaps, never 0");
+
+  // a log from the gone /A, read late, charges the same row and does not rename it
+  write(proj("a", "s3.jsonl"), jl(asst({ s: "s3", cwd: A, id: "r3", t: iso(T + 10 * DAY) })));
+  await scanAll(accounts, logins, opts);
+  all = repos("all", ["accA"], { now: NOW });
+  assert.equal(all.repos.length, 1);
+  assert.equal(all.repos[0].name, "B");
+  assert.equal(all.repos[0].tokens.in, 30);
+  assert.equal(all.repos[0].sessions, 3);
+});

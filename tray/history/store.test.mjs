@@ -122,13 +122,34 @@ test("names: last seen name, and a vanished account is marked removed (R4)", () 
   assert.equal(JSON.stringify(out).includes("token"), false);
 });
 
-test("trim deletes only whole months older than 13 months", () => {
+// E40 (c), replacing "trim deletes only whole months older than 13 months": history is kept for good, so a month
+// past 13 becomes one line per UTC day instead of being deleted (R10, R12).
+test("E40 (c): trim compacts a month past 13 to day lines, removes only a stale .tmp and its counted list, and is idempotent (R10, R12)", () => {
   const dir = fresh();
   fs.mkdirSync(dir, { recursive: true });
-  const names = ["plan-2025-10.jsonl", "plan-2025-11.jsonl", "plan-2025-12.jsonl", "plan-2026-12.jsonl", "names.json", "notes.txt"];
-  for (const f of names) fs.writeFileSync(path.join(dir, f), "{}\n");
+  const jl = (...r) => r.map((x) => JSON.stringify(x)).join("\n") + "\n";
+  // 2025-10 is 14 months before 2026-12
+  fs.writeFileSync(path.join(dir, "plan-2025-10.jsonl"), jl(
+    { t: "2025-10-03T01:00:00.000Z", a: "a1", w: { "5h": [40, "r1"] } },
+    { t: "2025-10-03T02:00:00.000Z", a: "a1", w: { "5h": [55, "r2"] } },
+    { t: "2025-10-03T03:00:00.000Z", a: "a1", err: "HTTP 429" },
+    { t: "2025-10-03T04:00:00.000Z", a: "a1", w: { "5h": [50, "r3"] } },
+  ));
+  const tl = (h, s, b, l) => ({ h, a: "acc", r: "root", s, b, l, in: 10, out: 1, cw: 2, cr: 5, n: 1 });
+  fs.writeFileSync(path.join(dir, "tokens-2025-10.jsonl"), jl(
+    tl("2025-10-03T01Z", "s1", "o", "2025-10-03T01:20:00.000Z"),
+    tl("2025-10-03T01Z", "s1", "o", "2025-10-03T01:40:00.000Z"),
+    tl("2025-10-03T02Z", "s2", "l", "2025-10-03T02:10:00.000Z"),
+  ));
+  for (const f of ["plan-2025-11.jsonl", "plan-2026-12.jsonl", "names.json", "notes.txt", "counted-2025-10.txt", "counted-2026-12.txt", "tokens-2025-10.jsonl.tmp"]) fs.writeFileSync(path.join(dir, f), "{}\n");
   trim(T("2026-12-06T10:00:00Z"));
-  assert.deepEqual(fs.readdirSync(dir).sort(), ["names.json", "notes.txt", "plan-2025-11.jsonl", "plan-2025-12.jsonl", "plan-2026-12.jsonl"]);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["counted-2026-12.txt", "names.json", "notes.txt", "plan-2025-10.jsonl", "plan-2025-11.jsonl", "plan-2026-12.jsonl", "tokens-2025-10.jsonl"]);
+  assert.deepEqual(lines(path.join(dir, "plan-2025-10.jsonl")), [{ d: "2025-10-03", a: "a1", n: 3, e: 1, w: { "5h": [40, 55, 50, "r3"] } }]);
+  assert.deepEqual(lines(path.join(dir, "tokens-2025-10.jsonl")), [{ d: "2025-10-03", a: "acc", r: "root", b: "l", l: "2025-10-03T02:10:00.000Z", ns: 2, in: 30, out: 3, cw: 6, cr: 15, n: 3 }]);
+  const snap = () => Object.fromEntries(fs.readdirSync(dir).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), "utf8")]));
+  const once = snap();
+  trim(T("2026-12-06T10:00:00Z"));
+  assert.deepEqual(snap(), once, "a second trim changes no bytes");
 });
 
 // E37 R7: a bucket keeps its lowest % left (highest % used), not the mean
@@ -142,24 +163,55 @@ test("a bucket keeps the highest used percent, not the mean (E37 R7)", () => {
   assert.equal(segs.flat().length < 7, true, "samples were bucketed");
 });
 
-// R10: last month's token file is compacted to one line per key and reads the same; a 14-month-old one is deleted.
-test("trim compacts last month's tokens and deletes past 13 months (R10)", () => {
+// R10 (E40): every closed token month is compacted to one line per key and reads the same, including one missed
+// while the app was quit; a 14-month-old one is kept as day lines, no longer deleted.
+test("trim compacts every closed tokens month and keeps past 13 months (R10)", () => {
   const dir = fresh();
   fs.mkdirSync(dir, { recursive: true });
-  const ln = (h, n) => JSON.stringify({ h, a: "acc", r: "root", s: "s1", b: n === 1 ? "o" : "l", l: `2026-11-10T0${n}:30:00Z`, in: 10, out: 1, cw: 0, cr: 5, n: 1 });
+  const ln = (h, n) => JSON.stringify({ h, a: "acc", r: "root", s: "s1", b: n === 1 ? "o" : "l", l: `${h.slice(0, 10)}T0${n}:30:00Z`, in: 10, out: 1, cw: 0, cr: 5, n: 1 });
   const file = path.join(dir, "tokens-2026-11.jsonl");
   fs.writeFileSync(file, [ln("2026-11-10T01Z", 1), ln("2026-11-10T01Z", 2), ln("2026-11-10T02Z", 2)].join("\n") + "\n");
+  const missed = path.join(dir, "tokens-2026-09.jsonl");
+  fs.writeFileSync(missed, [ln("2026-09-10T01Z", 1), ln("2026-09-10T01Z", 2)].join("\n") + "\n");
   fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { root: { name: "iahp", path: "/x/iahp" } } }));
-  fs.writeFileSync(path.join(dir, "tokens-2025-10.jsonl"), "{}\n");
+  fs.writeFileSync(path.join(dir, "tokens-2025-10.jsonl"), ln("2025-10-10T01Z", 2) + "\n");
   const now = T("2026-12-01T00:10:00Z");
   const before = repos("30d", ["acc"], { now });
   trim(now);
   assert.equal(fs.readFileSync(file, "utf8").trim().split("\n").length, 2);
-  assert.ok(!fs.existsSync(path.join(dir, "tokens-2025-10.jsonl")));
+  assert.equal(fs.readFileSync(missed, "utf8").trim().split("\n").length, 1, "a month missed while the app was quit is compacted too");
+  assert.equal(lines(path.join(dir, "tokens-2025-10.jsonl"))[0].d, "2025-10-10");
   const after = repos("30d", ["acc"], { now });
   assert.deepEqual(after.repos, before.repos);
   assert.equal(after.repos[0].tokens.in, 30);
   assert.equal(after.repos[0].basis, "l");
+});
+
+// R17: All reaches back to the oldest line, reads day lines, joins day points only on consecutive days, and buckets
+// tokens by month with null (not 0) for a month with no line. 13 mo reads only full-detail lines.
+test("the All range reads day lines: plan by day with gaps, tokens by month with nulls (R17)", () => {
+  const dir = fresh();
+  fs.mkdirSync(dir, { recursive: true });
+  const jl = (...r) => r.map((x) => JSON.stringify(x)).join("\n") + "\n";
+  const dl = (d, max) => ({ d, a: "a1", n: 5, e: 0, w: { "5h": [1, max, 1, null] } });
+  fs.writeFileSync(path.join(dir, "plan-2026-03.jsonl"), jl(dl("2026-03-02", 30), dl("2026-03-03", 60), dl("2026-03-05", 20)));
+  record("a1", T("2026-12-05T10:00:00Z"), { "5h": [10, null] });
+  record("a1", T("2026-12-05T14:00:00Z"), { "5h": [45, null] });
+  record("a1", T("2026-12-06T09:00:00Z"), { "5h": [5, null] });
+  const now = T("2026-12-06T12:00:00Z");
+  const all = query("all", "a1", { now });
+  assert.ok(all.from <= T("2026-03-02T00:00:00Z"));
+  assert.deepEqual(all.accounts[0].windows["5h"].map((s) => s.map((p) => p[1])), [[30, 60], [20], [45, 5]]);
+  const year = query("13mo", "a1", { now }).accounts[0].windows["5h"].flat().map((p) => p[1]);
+  assert.ok(!year.includes(60), "13 mo reads only full-detail lines");
+
+  fs.writeFileSync(path.join(dir, "tokens-2026-03.jsonl"), jl({ d: "2026-03-02", a: "acc", r: "root", b: "l", l: "2026-03-02T09:00:00.000Z", ns: 2, in: 10, out: 1, cw: 0, cr: 5, n: 4 }));
+  fs.writeFileSync(path.join(dir, "tokens-2026-12.jsonl"), jl({ h: "2026-12-05T10Z", a: "acc", r: "root", s: "s9", b: "l", l: "2026-12-05T10:30:00.000Z", in: 5, out: 1, cw: 0, cr: 0, n: 1 }));
+  const r = repos("all", ["acc"], { now });
+  assert.equal(r.buckets.length, 10, "one bucket per month, March to December");
+  assert.deepEqual(r.repos[0].series, [11, null, null, null, null, null, null, null, null, 6]);
+  assert.equal(r.repos[0].sessions, 3);
+  assert.equal(r.repos[0].tokens.in, 15);
 });
 
 // E39 H12: hub record months older than 3 are deleted with the same trim; other hub files stay.
