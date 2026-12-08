@@ -428,17 +428,24 @@ export function trim(now = Date.now()) {
     if (f.endsWith(".tmp")) try { fs.rmSync(path.join(dir, f)); } catch { /* next trim */ }
   }
   const monthOf = (f) => /-(\d{4}-\d{2})\.\w+$/.exec(f)?.[1] ?? "";
+  // A month's counted list goes only once both its plan and tokens files compacted (or were absent), so a failed
+  // compaction never leaves a full-detail month with nothing to stop a re-count (R13).
+  const failed = new Set();
+  const counted = [];
   for (const f of files.filter((x) => !x.endsWith(".tmp")).sort((x, y) => monthOf(x).localeCompare(monthOf(y)) || x.localeCompare(y))) {
     const m = /^(plan|tokens|counted)-(\d{4})-(\d{2})\.(jsonl|txt)$/.exec(f);
     if (!m) continue;
     const idx = monthIndex(Number(m[2]), Number(m[3]));
     const file = path.join(dir, f);
     if (idx < thisMonth - KEEP_MONTHS) {
-      if (m[1] === "counted") { try { fs.rmSync(file); } catch { /* next trim */ } }
-      else try { compactDays(file); } catch { /* the full-detail file reads the same */ }
+      if (m[1] === "counted") counted.push([`${m[2]}-${m[3]}`, file]);
+      else try { compactDays(file); } catch { failed.add(`${m[2]}-${m[3]}`); /* the full-detail file reads the same */ }
     } else if (m[1] === "tokens" && idx < thisMonth) {
       try { compact(file); } catch { /* the uncompacted file reads the same */ }
     }
+  }
+  for (const [month, file] of counted) {
+    if (!failed.has(month)) try { fs.rmSync(file); } catch { /* next trim */ }
   }
   // H12: note and event records are kept 3 months.
   let records = [];

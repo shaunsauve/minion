@@ -9,7 +9,7 @@ import { levelOf } from "../refresh.mjs";
 import { queryRecords } from "./records.mjs";
 import { identityFromFile, identityOf, readAccounts, usageRoot } from "../usage/sources.mjs";
 
-export const RANGES = ["24h", "7d", "30d", "13mo"];
+export const RANGES = ["24h", "7d", "30d", "13mo", "all"];
 const iso = (ms) => new Date(ms).toISOString();
 const bad = (message) => Object.assign(new Error(message), { badArgs: true });
 

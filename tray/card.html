@@ -130,6 +130,7 @@
           r2.append(el("span", "", "resets " + when(w.resetsAt, now)), el("span", "", w.resetsAt > now ? "in " + inSpan(w.resetsAt - now) : "now"));
           b.append(r2);
         }
+        if (w.web && w.reportedAt) b.append(el("div", "r2", "from your browser, " + when(w.reportedAt, now)));
         root.append(b);
       });
       if (c.windows.length) {

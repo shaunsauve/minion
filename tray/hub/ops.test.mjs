@@ -35,6 +35,8 @@ test("history answers store.query and refuses a bad range", async () => {
   assert.ok(r.asOf);
   assert.equal(r.accounts.find((a) => a.id === "a1").windows["5h"].flat().length, 2);
   await assert.rejects(call("history", { range: "5y" }, ctx), /range/);
+  assert.equal((await call("history", { range: "all" }, ctx)).live, false, "R17: all is a range");
+  assert.equal((await call("repos", { range: "all" }, ctx)).live, false, "R17: all is a range");
   await assert.rejects(call("history", {}, ctx), /range/);
 });
 

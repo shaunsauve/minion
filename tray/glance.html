@@ -95,6 +95,10 @@
     }
     const LABEL = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week /, "");
 
+    // H10: a web bar is the browser's own report, so it says so and when (hh:mm, as the card writes a clock).
+    const pad = (n) => String(n).padStart(2, "0");
+    const hm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+
     function winCells(grid, w) {
       const left = Math.round(w.left);
       const bar = el("span", "bar " + w.level);
@@ -104,7 +108,12 @@
       const pct = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (w.level !== "ok") pct.append(glyph(w.level));
       pct.append(left + "%");
-      grid.append(el("span", "wl", LABEL(w.key)), bar, pct);
+      const wl = el("span", "wl", LABEL(w.key));
+      if (w.web && w.reportedAt) {
+        const why = "from your browser, " + hm(w.reportedAt);
+        wl.title = why; bar.title = why; pct.title = why;
+      }
+      grid.append(wl, bar, pct);
     }
 
     function describe(row) {

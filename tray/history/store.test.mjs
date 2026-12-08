@@ -152,6 +152,20 @@ test("E40 (c): trim compacts a month past 13 to day lines, removes only a stale 
   assert.deepEqual(snap(), once, "a second trim changes no bytes");
 });
 
+// R10: a month's counted list (R13) is the only thing stopping a re-count, so it goes only after both the plan and
+// the tokens file of that month compacted. A directory squatting on the plan file's .tmp name makes compactDays throw.
+test("trim keeps a month's counted list while its compaction failed (R10)", () => {
+  const dir = fresh();
+  fs.mkdirSync(path.join(dir, "plan-2025-10.jsonl.tmp"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "plan-2025-10.jsonl"), JSON.stringify({ t: "2025-10-03T01:00:00.000Z", a: "a1", w: { "5h": [40, "r1"] } }) + "\n");
+  fs.writeFileSync(path.join(dir, "counted-2025-10.txt"), "x\n");
+  fs.writeFileSync(path.join(dir, "plan-2025-09.jsonl"), JSON.stringify({ t: "2025-09-03T01:00:00.000Z", a: "a1", w: { "5h": [40, "r1"] } }) + "\n");
+  fs.writeFileSync(path.join(dir, "counted-2025-09.txt"), "x\n");
+  trim(T("2026-12-06T10:00:00Z"));
+  assert.equal(fs.existsSync(path.join(dir, "counted-2025-10.txt")), true, "the failed month keeps its counted list");
+  assert.equal(fs.existsSync(path.join(dir, "counted-2025-09.txt")), false, "a month that compacted drops it");
+});
+
 // E37 R7: a bucket keeps its lowest % left (highest % used), not the mean
 test("a bucket keeps the highest used percent, not the mean (E37 R7)", () => {
   fresh();
