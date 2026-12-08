@@ -1,6 +1,6 @@
 # Minion Watch: the menu-bar usage app. Bare `just` lists the recipes.
 
-app := "$HOME/src/minion-watch/tray"
+app := "$HOME/src/minion-watch/tray/node_modules/electron/dist/Electron.app"
 log := "/tmp/minion-watch.log"
 
 [private]

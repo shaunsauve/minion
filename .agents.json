@@ -19,6 +19,17 @@
       "version": 1,
       "at": "2026-10-10"
     },
+    "projectType": "desktop-app",
+    "note": "An Electron menu-bar tray app (tray/) with a browser extension (extension/). No HTTP server and no web page: nothing here is driven by a browser rung.",
+    "unitSuite": "just test",
+    "build": "just build",
+    "isolatedLaunch": "mkdir -p /tmp/<short> && IAHP_USAGE_ROOT=/tmp/<short>/root MINION_WATCH_USER_DATA=/tmp/<short>/ud \"tray/dist/mac/Minion Watch.app/Contents/MacOS/Minion Watch\" > /tmp/<short>/app.log 2>&1 &",
+    "isolatedLaunchNote": "IAHP_USAGE_ROOT must stay under 104 bytes in total (<root>/hub.sock is a unix socket path), so use a short /tmp dir, never a scratchpad path. MINION_WATCH_USER_DATA keeps Electron's userData off the operator's real appData/minion-watch. Remove /tmp/<short> afterwards.",
+    "stop": "pkill -f \"$HOME/src/minion-watch/tray/dist\""
+  },
+  "icebox_harness": {
+    "_why": "reference only; icebox code is not run",
+    "agentServerCommand": "IAHP_SERVER_REPO=<fixture-repo> IAHP_SERVER_PORT=<port> IAHP_CONSOLE_DIR=<repo>/icebox/console bash icebox/server/iahp-server.sh start",
     "projectType": "server",
     "secondaryType": "browser-web-app",
     "note": "The product is a local HTTP server; its dashboard is a no-framework TypeScript bundle served from console/dist. Both are driven here, which is why two rung families exist.",
@@ -36,7 +47,6 @@
       34000,
       47999
     ],
-    "agentServerCommand": "IAHP_SERVER_REPO=<fixture-repo> IAHP_SERVER_PORT=<port> IAHP_CONSOLE_DIR=<repo>/icebox/console bash icebox/server/iahp-server.sh start",
     "reservedPorts": [
       4247
     ],
