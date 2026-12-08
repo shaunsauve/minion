@@ -2,12 +2,13 @@
 // no network, no real login, no real keychain write.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { snapshot } from "./fetch-usage.mjs";
 import * as sources from "./sources.mjs";
 
-const SCRATCH = "/private/tmp/claude-501/-Users-user-src-iahp/62953f6d-1813-493e-a2df-1f8d1c9cad62/scratchpad/e35-2";
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "mw-renew-"));
 const CLAUDE = { id: "c1c1c1c1", provider: "claude", name: "Claude 1" };
 const GROK = { id: "9r9r9r9r", provider: "grok", name: "Grok 1" };
 const GPT = { id: "g9g9g9g9", provider: "chatgpt", name: "ChatGPT 1" };
