@@ -64,8 +64,17 @@ function noSecrets(v) {
 
 // H7, browser kinds: an @-address anywhere (selected text included) is refused, never redacted.
 function noAddresses(v) {
-  if (typeof v === "string") { if (ADDRESS.test(v)) throw refuse("Refused: a value looks like an email address."); return; }
+  if (typeof v === "string") { if (hasAddress(v)) throw refuse("Refused: a value looks like an email address."); return; }
   if (v && typeof v === "object") for (const x of Object.values(v)) noAddresses(x);
+}
+
+// H7: the same address pattern on the text a reader would see once the encoding is undone: NFKC folds full-width "＠".
+const hasAddress = (s) => ADDRESS.test(s) || ADDRESS.test(s.normalize("NFKC"));
+// A url or path is also tested percent-decoded ("%40" is "@"); text that will not decode is refused, not guessed at.
+function noEncodedAddress(s) {
+  let d;
+  try { d = decodeURIComponent(s); } catch { throw refuse("Refused: a value is not valid percent-encoding."); }
+  if (hasAddress(d)) throw refuse("Refused: a value looks like an email address.");
 }
 
 const isObj = (p) => p && typeof p === "object" && !Array.isArray(p);
@@ -108,6 +117,7 @@ function checkPage(p, { subj }) {
   if (!u || !["https:", "http:"].includes(u.protocol)) throw refuse("Refused: a page's url is an http or https address.");
   if (/[?#]/.test(url) || u.username || u.password || url !== u.origin + u.pathname) throw refuse("Refused: a page's url is origin and path only (no query, fragment or user@).");
   if (subj !== `web:${u.host}`) throw refuse(`A page's subject is web:<its host> (web:${u.host}).`);
+  noEncodedAddress(url);
   const out = { url, title: str(p.title, 300, "A page's title") };
   if (p.text !== undefined) out.text = str(p.text, MAX_TEXT, "A page's text");
   if (p.clipped !== undefined) {
@@ -127,6 +137,7 @@ function checkTabs(p, { subj, src }) {
     if (!SITE_HOSTS.has(x.host)) throw refuse(`Refused: tabs are taken only for sites.json hosts, not "${String(x.host).slice(0, 60)}".`);
     const pth = str(x.path, 200, "A tab's path");
     if (!pth.startsWith("/") || /[?#]/.test(pth)) throw refuse("Refused: a tab's path is a path only (no query or fragment).");
+    noEncodedAddress(pth);
     if (typeof x.active !== "boolean") throw refuse("A tab's active is true or false.");
     return { host: x.host, path: pth, title: str(x.title, 120, "A tab's title"), active: x.active };
   });
@@ -157,8 +168,27 @@ function checkEvent(p) {
 const monthOf = (ms) => new Date(ms).toISOString().slice(0, 7);
 
 // tabs.json: {"ext:<browser>": {id, t, at?, p}}, one entry per browser, replaced whole by write-then-rename.
-function readTabs(dir) {
-  try { const v = JSON.parse(fs.readFileSync(path.join(dir, "tabs.json"), "utf8")); return isObj(v) ? v : {}; } catch { return {}; }
+function readTabs(dir) { return readJsonFile(path.join(dir, "tabs.json")); }
+
+// A file that will not parse is moved to <name>.bad (over an older one) and the read starts fresh, so the next write
+// does not silently drop every other entry; links.json holds the operator's account choices. Missing is just empty.
+export function readJsonFile(file) {
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch { return {}; }
+  try { const v = JSON.parse(text); if (isObj(v)) return v; } catch { /* quarantined below */ }
+  try { fs.renameSync(file, `${file}.bad`); } catch { /* nothing more to do */ }
+  console.warn(`minion-watch hub: ${path.basename(file)} did not parse; kept as ${path.basename(file)}.bad and started fresh.`);
+  return {};
+}
+
+// A unique temp opened "wx" in the target's folder, then renamed over it: a symlink planted at a fixed temp name or at
+// the destination is never written through (rename replaces the link itself).
+export function writeFileAtomic(file, data, mode = 0o600) {
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+  const fd = fs.openSync(tmp, "wx", mode);
+  try { fs.writeSync(fd, data); fs.fchmodSync(fd, mode); } catch (e) { fs.closeSync(fd); fs.rmSync(tmp, { force: true }); throw e; }
+  fs.closeSync(fd);
+  try { fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 }
 
 // onUsage(stored): called with each accepted usage record, after it is kept, so links.mjs can join it to an account.
@@ -207,9 +237,7 @@ export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => 
       const all = readTabs(dir);
       all[src] = { id: stored.id, t: stored.t, ...(at ? { at } : {}), p };
       const file = path.join(dir, "tabs.json");
-      const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 });
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, JSON.stringify(all));
       return { id: stored.id };
     }
     fs.appendFileSync(path.join(dir, `records-${monthOf(t)}.jsonl`), line + "\n", { mode: 0o600 });

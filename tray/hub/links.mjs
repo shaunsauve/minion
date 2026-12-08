@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { hubDir, record } from "../history/store.mjs";
-import { queryRecords } from "./records.mjs";
+import { queryRecords, readJsonFile, writeFileAtomic } from "./records.mjs";
 
 // The provider each usage site's plan belongs to (usage/sources.mjs PROVIDERS ids).
 export const PROVIDER_OF_SITE = { "grok.com": "grok", "claude.ai": "claude", "chatgpt.com": "chatgpt" };
@@ -19,7 +19,7 @@ const keyOf = (subj, acct) => `${subj}|${acct ?? ""}`;
 // accounts(): the current [{id, provider, name}], read when needed so an added or removed account counts at once.
 export function createLinks({ dir = hubDir(), accounts }) {
   const file = path.join(dir, "links.json");
-  const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+  const read = () => readJsonFile(file);
 
   function candidates(subj) {
     const provider = PROVIDER_OF_SITE[subj.startsWith("web:") ? subj.slice(4) : ""];
@@ -65,9 +65,7 @@ export function createLinks({ dir = hubDir(), accounts }) {
       const links = read();
       links[keyOf(subj, acct)] = accountId;
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(links), { mode: 0o600 });
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, JSON.stringify(links));
     },
   };
 }

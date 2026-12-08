@@ -193,3 +193,28 @@ test("usage only from the native host, only for a sites.json usage host, only we
   assert.deepEqual(seen[0].p, ok.p);
   assert.equal(lines(path.join(dir, "records-2026-12.jsonl"))[0].kind, "usage", "kept in records- whether or not it is linked");
 });
+
+test("E39c fix: an address hidden by percent-encoding or full-width @ is refused (H7)", () => {
+  const { rec } = setup();
+  refused(() => rec.write("ext:chrome", { kind: "page", subj: "web:mail.example.com", p: { url: "https://mail.example.com/u/jane.doe%40example.com/inbox", title: "Inbox" } }), /email address/);
+  refused(() => rec.write("ext:chrome", { kind: "tabs", subj: "browser:chrome", p: { tabs: [{ host: "claude.ai", path: "/x/jane.doe%40example.com", title: "t", active: true }] } }), /email address/);
+  refused(() => rec.write("ext:chrome", { kind: "page", subj: "web:a.com", p: { url: "https://a.com/", title: "jane.doe\uFF20example.com" } }), /email address/);
+  refused(() => rec.write("ext:chrome", { kind: "page", subj: "web:a.com", p: { url: "https://a.com/%E0%A4%A", title: "t" } }), /percent-encoding/);
+});
+
+test("E39c fix: an unparseable tabs.json is kept as .bad and one temp symlink is not followed; other browsers survive", () => {
+  const { dir, rec } = setup();
+  const tabs = (b) => ({ kind: "tabs", subj: `browser:${b}`, p: { tabs: [] } });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "tabs.json"), '{"ext:chrome":{"t":"x"');
+  const warn = console.warn; let warned = 0; console.warn = () => { warned++; };
+  try { rec.write("ext:brave", tabs("brave")); } finally { console.warn = warn; }
+  assert.equal(warned, 1);
+  assert.equal(fs.readFileSync(path.join(dir, "tabs.json.bad"), "utf8"), '{"ext:chrome":{"t":"x"');
+  const victim = path.join(dir, "victim.txt");
+  fs.writeFileSync(victim, "precious\n");
+  fs.symlinkSync(victim, path.join(dir, "tabs.json.tmp"));
+  rec.write("ext:arc", tabs("arc"));
+  assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, "tabs.json"), "utf8"))).sort(), ["ext:arc", "ext:brave"]);
+});

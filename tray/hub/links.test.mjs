@@ -50,3 +50,19 @@ test("several accounts: kept unlinked and asked once; link() is checked and save
   assert.deepEqual(planLines().map((l) => [l.a, l.w["web chat"][0], l.src]), [["a2", 12, "web"]]);
   assert.deepEqual(links.pending().map((p) => p.acct), ["ffffffffffff"]);
 });
+
+test("E39c fix: an unparseable links.json is kept as .bad, and link() does not write through a temp symlink", () => {
+  const accounts = [{ id: "a1", provider: "claude", name: "Max" }, { id: "a2", provider: "claude", name: "Pro" }];
+  const { links } = setup(accounts);
+  const file = path.join(hubDir(), "links.json");
+  fs.mkdirSync(hubDir(), { recursive: true });
+  fs.writeFileSync(file, '{"web:claude.ai|0123456789ab":"a1"');
+  const victim = path.join(hubDir(), "victim.txt");
+  fs.writeFileSync(victim, "precious\n");
+  fs.symlinkSync(victim, `${file}.tmp`);
+  const warn = console.warn; console.warn = () => {};
+  try { links.link("web:claude.ai", null, "a2"); } finally { console.warn = warn; }
+  assert.equal(fs.readFileSync(`${file}.bad`, "utf8"), '{"web:claude.ai|0123456789ab":"a1"');
+  assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { "web:claude.ai|": "a2" });
+});
