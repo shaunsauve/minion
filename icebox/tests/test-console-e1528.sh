@@ -10,7 +10,7 @@
 #   - a decision whose decider is laya is refused                         → read the
 #     decision log and confirm nothing was appended.
 #
-# usage: minion-watch/tests/test-console-e1528.sh [out-dir]
+# usage: icebox/tests/test-console-e1528.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
@@ -103,7 +103,7 @@ git -C "$FIXROOT" commit -qm "fixture config"
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1528 "$OUT" || exit 2
 
 echo "test-console-e1528: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
   APOCRYPHA_DIR="$APO" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1528: no server on $PORT" >&2; exit 2; }
@@ -114,7 +114,7 @@ curl -sf -X POST "http://127.0.0.1:$PORT/rescan" >/dev/null || true
 APO_DIR="$(curl -sf "http://127.0.0.1:$PORT/apocrypha" 2>/dev/null)" || true
 PRIVATE_DIR="$(python3 - <<PY
 import sys
-sys.path.insert(0, "$REPO/minion-watch/server")
+sys.path.insert(0, "$REPO/icebox/server")
 import server_apocrypha as apo
 print(apo.apocrypha_dir_for("$SCANROOT/$PROJ"))
 PY
@@ -212,9 +212,9 @@ else bad "apply cannot be pressed" "it is pressable"; fi
 # and asserted that a laya-attributed decision was refused there. E15.22 replaced that form with
 # § Laya's three hug regions, which declare no list and no detail — so the form has not existed
 # for weeks, and this harness died on a thirty-second wait for one of its inputs. The refusal is
-# proven at the rung it belongs to: `minion-watch/tests/test-server-routes-decisions.sh` asserts `POST
+# proven at the rung it belongs to: `icebox/tests/test-server-routes-decisions.sh` asserts `POST
 # /decisions` with `decided_by=laya` answers 400 `laya_may_not_decide`, red-proofed there.
-# Laya's regions and its locked controls are driven by `minion-watch/tests/test-console-e1522.sh`.
+# Laya's regions and its locked controls are driven by `icebox/tests/test-console-e1522.sh`.
 REGIONS="$(jget layaRegions)"
 case "$REGIONS" in
   *laya-activity*laya-config*laya-behavior*) ok "Laya draws its three regions in order: $REGIONS" ;;
@@ -245,7 +245,7 @@ esac
 
 # The counterpart that used to make the laya refusal mean something — a HUMAN-decided decision
 # being accepted — moved with it. Both halves now live in
-# `minion-watch/tests/test-server-routes-decisions.sh`, where the pair is what proves the refusal is about
+# `icebox/tests/test-server-routes-decisions.sh`, where the pair is what proves the refusal is about
 # laya rather than about a broken form, and neither half needs a page.
 
 printf '\n%d passed, %d failed — evidence in %s\n' "$PASS" "$FAIL" "$OUT"

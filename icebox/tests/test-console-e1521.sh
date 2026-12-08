@@ -7,7 +7,7 @@
 # all — apocrypha_repo_key() returns None for it, which is a different fact from "empty"
 # and the page must say which.
 #
-# usage: minion-watch/tests/test-console-e1521.sh [out-dir]
+# usage: icebox/tests/test-console-e1521.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 set -uo pipefail
 
@@ -89,7 +89,7 @@ git -C "$FIXROOT" commit -qm init
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1521 "$OUT" || exit 2
 
 echo "test-console-e1521: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
   APOCRYPHA_DIR="$APO" "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf -H 'X-Iahp-Source: harness' "http://127.0.0.1:$PORT/health" >/dev/null \

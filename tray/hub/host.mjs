@@ -4,10 +4,10 @@
 // write with src "ext:<browser>", and the app's answer goes back framed. It never writes a file (H2) and relays
 // writes only: the browser cannot read through it.
 // See also:
-//   minion-watch/tray/hub/socket.mjs - askHub, the one request-and-reply on the hub socket.
-//   minion-watch/tray/hub/records.mjs - what the app checks on each relayed record.
-//   minion-watch/extension/manifest.json - the key (Chromium id) and gecko id this host lets in.
-//   minion-watch/tray/bin/minion-watch - `host --browser <name>` and `install --browser <name>`.
+//   tray/hub/socket.mjs - askHub, the one request-and-reply on the hub socket.
+//   tray/hub/records.mjs - what the app checks on each relayed record.
+//   extension/manifest.json - the key (Chromium id) and gecko id this host lets in.
+//   tray/bin/minion-watch - `host --browser <name>` and `install --browser <name>`.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

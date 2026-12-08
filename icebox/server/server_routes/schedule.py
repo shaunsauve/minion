@@ -2,7 +2,7 @@
 """server_routes/schedule.py — E15.18's scheduler, over HTTP.
 
 Thin, same posture as server_routes/daemons.py and server_routes/connectors.py: every
-decision lives in minion-watch/server/server_schedule.py. `<repo>` is the project's working-tree path,
+decision lives in icebox/server/server_schedule.py. `<repo>` is the project's working-tree path,
 URL-encoded — same convention as apocrypha and reap, because the definition lives IN that
 project (docs/DESIGN.md § Schedule), not under a registry key.
 

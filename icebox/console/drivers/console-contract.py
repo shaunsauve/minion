@@ -315,7 +315,7 @@ def _write_fixture(root: Path, port: int):
 class LiveServer:
     """A server this check started, and will stop.
 
-    Started through `minion-watch/server/iahp-server.sh` — the only user entry point, and the one
+    Started through `icebox/server/iahp-server.sh` — the only user entry point, and the one
     that refuses to bind a reserved port — so the check cannot take the operator's
     server down even by accident."""
 

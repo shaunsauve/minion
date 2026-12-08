@@ -26,7 +26,7 @@ THE VOCABULARY. Four kinds, and a suite says which one at the site where it make
 
 TWO SHAPES OF SUITE, AND BOTH CARRY THE FACT AT THE SITE.
 
-  AN ASSERTION SUITE asserts. `minion-watch/console/tests/*.mjs` and `minion-watch/console/drivers/console-ui-suite.mjs` are
+  AN ASSERTION SUITE asserts. `icebox/console/tests/*.mjs` and `icebox/console/drivers/console-ui-suite.mjs` are
   these. Their assertion helper takes the kind as its FIRST ARGUMENT — the helper's own
   signature is the declaration, so a suite cannot forget what it meant to say:
 
@@ -34,7 +34,7 @@ TWO SHAPES OF SUITE, AND BOTH CARRY THE FACT AT THE SITE.
       const ok = (kind, name, detail = '') => { ... }
 
   A READING SUITE drives the page and records what it read; its WRAPPER turns those readings
-  into claims. `minion-watch/console/drivers/console-*-drive.mjs` are these. The driver declares the kind of the
+  into claims. `icebox/console/drivers/console-*-drive.mjs` are these. The driver declares the kind of the
   claim the suite makes about each reading it hands over:
 
       const READING_KINDS = {
@@ -43,7 +43,7 @@ TWO SHAPES OF SUITE, AND BOTH CARRY THE FACT AT THE SITE.
       }
 
   A WRAPPER is the shell around a driver, and it is where the readings become claims.
-  `minion-watch/tests/test-console-*.sh` are these. Its assertion helper takes the kind FIRST and the
+  `icebox/tests/test-console-*.sh` are these. Its assertion helper takes the kind FIRST and the
   OBSERVATION that settles the claim SECOND — so a wrapper carries the witness at the site
   that makes the claim, and cannot settle a claim about the world with the page's own word
   without the check saying so:
@@ -609,15 +609,15 @@ def git_ls(repo: str, patterns: list[str]) -> list[str]:
 
 
 def population(repo: str) -> list[str]:
-    files = git_ls(repo, ['minion-watch/console/tests/*.mjs',
-                          'minion-watch/console/drivers/console-*-drive.mjs',
-                          'minion-watch/console/drivers/console-ui-suite.mjs'])
+    files = git_ls(repo, ['icebox/console/tests/*.mjs',
+                          'icebox/console/drivers/console-*-drive.mjs',
+                          'icebox/console/drivers/console-ui-suite.mjs'])
     return sorted(files)
 
 
 def wrapper_population(repo: str) -> list[str]:
     """Every tracked console wrapper, discovered by git so an untracked file is invisible."""
-    return sorted(git_ls(repo, ['minion-watch/tests/test-console-*.sh']))
+    return sorted(git_ls(repo, ['icebox/tests/test-console-*.sh']))
 
 
 def wrapper_driver(src: str) -> str | None:

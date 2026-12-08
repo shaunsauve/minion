@@ -16,9 +16,9 @@ Three mechanisms carry that:
      by this process at all, and patch_hand_keys() refuses any key outside HAND_KEYS.
 
 See also:
-  minion-watch/server/server_registry.py - the only other reader of read_forgotten()/write_forgotten();
+  icebox/server/server_registry.py - the only other reader of read_forgotten()/write_forgotten();
                                 consults the watermark, never re-derives this module's merge.
-  minion-watch/server/server_routes/config.py - the route handlers that expose resolve()/reload()/
+  icebox/server/server_routes/config.py - the route handlers that expose resolve()/reload()/
                                 patch_hand_keys() over HTTP.
   _shared/browser-resolve.py:157-166 - the one existing reader this module's merge
                                 generalises off the `browser` key (`load()`), per § 3.

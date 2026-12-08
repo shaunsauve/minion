@@ -3,7 +3,7 @@
 # observation, and the gate can see it.
 #
 # WHAT THIS IS FOR. E23.2 built the rule and the gate: a console claim about the world is
-# settled by an observation from OUTSIDE the console, and `minion-watch/tests/test-console-claim-settlement.sh`
+# settled by an observation from OUTSIDE the console, and `icebox/tests/test-console-claim-settlement.sh`
 # names every suite whose claim rests on the page's own word. What E23.2 could not do was
 # reach the WRAPPERS — the shell around each driver, where the readings the driver brought
 # become claims — because a wrapper makes claims of its own and that dispatch could not
@@ -35,7 +35,7 @@
 # is in `harness.reservedPorts` and is the one port no fixture may bind; this suite binds
 # nothing at all, and the fingerprint is the proof of that.
 #
-# usage: minion-watch/tests/test-console-e233.sh [out-dir]
+# usage: icebox/tests/test-console-e233.sh [out-dir]
 # exit:  0 every assertion held · 1 an assertion failed · 2 the guard could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -92,11 +92,11 @@ printf 'test-console-e233: the operator'"'"'s server on 4247 reads %s (pid:start
 
 # THE FIVE DOMAINS E23.3 NAMES, and the wrapper that drives each.
 DOMAINS=(
-  "sessions:minion-watch/tests/test-console-e1526.sh"
-  "worktrees:minion-watch/tests/test-console-e1801.sh"
-  "board:minion-watch/tests/test-console-e1527.sh"
-  "usage:minion-watch/tests/test-console-e1524.sh"
-  "schedule:minion-watch/tests/test-console-e1518.sh"
+  "sessions:icebox/tests/test-console-e1526.sh"
+  "worktrees:icebox/tests/test-console-e1801.sh"
+  "board:icebox/tests/test-console-e1527.sh"
+  "usage:icebox/tests/test-console-e1524.sh"
+  "schedule:icebox/tests/test-console-e1518.sh"
 )
 
 # --- 1 & 2. the gate runs, and the five wrappers are in its population ------------
@@ -138,15 +138,15 @@ trap cleanup EXIT INT TERM
 
 build_copy() {
   rm -rf "$SCRATCH/console" "$SCRATCH/_shared"
-  mkdir -p "$SCRATCH/minion-watch/console/tests" "$SCRATCH/minion-watch/console/drivers" || return 1
-  cp "$REPO"/minion-watch/console/tests/*.mjs "$SCRATCH/console/tests/" 2>/dev/null
-  cp "$REPO"/minion-watch/console/drivers/console-*.mjs "$SCRATCH/minion-watch/console/drivers/" 2>/dev/null
-  cp "$REPO"/minion-watch/tests/test-console-e1526.sh "$SCRATCH/_shared/" 2>/dev/null
+  mkdir -p "$SCRATCH/icebox/console/tests" "$SCRATCH/icebox/console/drivers" || return 1
+  cp "$REPO"/icebox/console/tests/*.mjs "$SCRATCH/console/tests/" 2>/dev/null
+  cp "$REPO"/icebox/console/drivers/console-*.mjs "$SCRATCH/icebox/console/drivers/" 2>/dev/null
+  cp "$REPO"/icebox/tests/test-console-e1526.sh "$SCRATCH/_shared/" 2>/dev/null
   # THE POPULATION THE COPY IS JUDGED OVER — the same discovery the real gate uses, so the
   # red-proof judges the same population and not a hand-written one.
-  ( cd "$SCRATCH" && find minion-watch/console/tests -name '*.mjs'; \
-    find minion-watch/console/drivers -name 'console-*-drive.mjs'; \
-    find minion-watch/console/drivers -name 'console-ui-suite.mjs'; \
+  ( cd "$SCRATCH" && find icebox/console/tests -name '*.mjs'; \
+    find icebox/console/drivers -name 'console-*-drive.mjs'; \
+    find icebox/console/drivers -name 'console-ui-suite.mjs'; \
     find _shared -name 'test-console-e1526.sh' ) \
     | sed "s|^|$SCRATCH/|" | sort > "$SCRATCH/population.txt"
   sed "s|^$SCRATCH/||" "$SCRATCH/population.txt" > "$SCRATCH/population-rel.txt"
@@ -155,7 +155,7 @@ build_copy() {
 # 3. THE MECHANICAL RED-PROOF. The claim says `world`; the observation names a reading
 #    the PAGE produced. The gate must reach the verdict on its own.
 build_copy || { echo "test-console-e233: could not build the copy" >&2; exit 2; }
-cat >> "$SCRATCH/minion-watch/tests/test-console-e1526.sh" <<'EOF'
+cat >> "$SCRATCH/icebox/tests/test-console-e1526.sh" <<'EOF'
 
 # THE RED-PROOF'S ASSERTION. A claim about the world — the daemon is running — whose only
 # evidence is a reading the PAGE produced. The kind says `world`; the observation names
@@ -182,7 +182,7 @@ fi
 #    not others is a wrapper the gate cannot read, and the gate exits 2 rather than
 #    reporting a clean result it did not earn.
 build_copy || { echo "test-console-e233: could not build the copy" >&2; exit 2; }
-cat >> "$SCRATCH/minion-watch/tests/test-console-e1526.sh" <<'EOF'
+cat >> "$SCRATCH/icebox/tests/test-console-e1526.sh" <<'EOF'
 
 # THE CANNOT-CLASSIFY RED-PROOF. One assertion that names no kind at all, in a wrapper
 # whose other assertions do. The gate must refuse to classify the file rather than report

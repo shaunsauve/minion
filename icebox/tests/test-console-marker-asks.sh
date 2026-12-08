@@ -7,7 +7,7 @@
 # skill's own document says", and `harness.escalationRule` picks the rung by the EVIDENCE the
 # question needs: this is the declared `server-http` rung (curl plus the server itself) plus the
 # filesystem. Nothing here needs pixels, so **there is deliberately no `console-dist-current.sh`
-# gate** — the guard never loads `minion-watch/console/dist`, so a stale bundle cannot make it report green,
+# gate** — the guard never loads `icebox/console/dist`, so a stale bundle cannot make it report green,
 # and adding the gate would let an unrelated rebuild failure read as a defect in the marker's
 # asks. E24.2's sibling wrapper runs it because its driver drives the page in a browser.
 #
@@ -66,7 +66,7 @@
 # EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, an absent rung, a server that would not start,
 # or a mutation that would not apply. Every other red is exit 1.
 #
-# usage: minion-watch/tests/test-console-marker-asks.sh [out-dir]
+# usage: icebox/tests/test-console-marker-asks.sh [out-dir]
 # exit:  0 every assertion held and all four mutations went red on the assertion each names
 #        1 an assertion failed, or a mutation stayed green
 #        2 the guard could not run
@@ -246,7 +246,7 @@ rescan() {  # rescan <url> -> 0 when every marker landed
 
 start_server() {  # start_server <fixroot> <port> <label> -> 0 ready, 2 not
   local fixroot="$1" port="$2" label="$3" i ready=0
-  if ! IAHP_SERVER_REPO="$fixroot/server-repo" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+  if ! IAHP_SERVER_REPO="$fixroot/server-repo" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
        "$HERE/../server/iahp-server.sh" start >"$OUT/server-start.txt" 2>&1; then
     printf '  FAIL  %s — the server did not start on %s; see %s\n' "$label" "$port" "$OUT/server-start.txt"
     return 2

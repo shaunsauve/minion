@@ -62,7 +62,7 @@ BOTH=(
   "plan remaining"
   "not console Usage"
   "not session spend"
-  "minion-watch/server/iahp-server.sh"
+  "icebox/server/iahp-server.sh"
   "port other than 4247"
   "CommandOrControl+Alt+I"
   "iahp open"

@@ -5,24 +5,24 @@ route loader (docs/e15-server-design.md § 8).
 WHAT THIS FILE OWNS AND WHAT IT DELIBERATELY DOES NOT. It owns binding loopback-only,
 single-instance locking, parsing a raw HTTP request into a read-only `Request`, and
 discovering/validating/dispatching route modules. It owns NO endpoint logic at all — every
-handler lives in `minion-watch/server/server_routes/*.py`, so this file never grows a per-part branch
+handler lives in `icebox/server/server_routes/*.py`, so this file never grows a per-part branch
 and never becomes the shared file § 8 is built to avoid.
 
 THE LOADER'S WHOLE JOB IS FAILING LOUD (§ 8). A plugin loader that skips a broken module
 gives an endpoint that is absent with no error — a 404 indistinguishable from a typo. So
 every validation failure below is a startup refusal: `SystemExit` naming the file and the
-reason, nothing bound. This is tested directly by `minion-watch/tests/test-server.sh` against a
+reason, nothing bound. This is tested directly by `icebox/tests/test-server.sh` against a
 fixture directory of deliberately broken modules; a loader that merely logs and continues
 fails that test on purpose.
 
 See also:
-  minion-watch/server/server_config.py   - ConfigStore, ApiError, CORE_ERRORS; this file maps
+  icebox/server/server_config.py   - ConfigStore, ApiError, CORE_ERRORS; this file maps
                                 ApiError to an HTTP status and renders the closed error body.
-  minion-watch/server/server_registry.py - the registry cache this file never edits directly;
+  icebox/server/server_registry.py - the registry cache this file never edits directly;
                                 routes do.
-  minion-watch/server/server_routes/*.py - the contract this file's loader validates
+  icebox/server/server_routes/*.py - the contract this file's loader validates
                                 (PART/ROUTES/ERRORS).
-  minion-watch/server/iahp-server.sh     - the start/stop/status wrapper that execs this file.
+  icebox/server/iahp-server.sh     - the start/stop/status wrapper that execs this file.
   _shared/native_ax.py:319-323 - the exact Popen(start_new_session=True) detachment this
                                 file's wrapper reuses rather than inventing its own.
 """
@@ -627,7 +627,7 @@ def _run_schedules(runtime_dir, managed_roots, interval=None):
     watched, and a schedule in that project still is not picked up until the server
     restarts. The two halves disagree again — exactly the defect this call's sibling
     comment used to wave at — and it is not fixed here because the fix belongs in
-    `minion-watch/server/server_schedule.py`: `run_forever` takes a list, so re-resolving means
+    `icebox/server/server_schedule.py`: `run_forever` takes a list, so re-resolving means
     giving it a reader. Stated rather than hidden, which is what the old comment did.
     """
     kwargs = {} if interval is None else {"interval": interval}

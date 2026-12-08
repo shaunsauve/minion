@@ -2,13 +2,13 @@
 """server_routes/questions.py — E15.29's open-decisions surface, over HTTP.
 
 Thin, same posture as the other route modules: every decision lives in
-minion-watch/server/server_questions.py. GET only, and that is structural rather than an omission —
+icebox/server/server_questions.py. GET only, and that is structural rather than an omission —
 this surface reports which questions are open; ANSWERING one is `POST /decisions`, the
 recorder E15.10 already built. A write verb here would be a second way to record a
 decision, which is how the board ended up with two parsers.
 
 Nothing in this module or the one under it chooses or ranks. The absence check in
-minion-watch/tests/test-server-decisionlog.sh enumerates every file the server loads for the model's
+icebox/tests/test-server-decisionlog.sh enumerates every file the server loads for the model's
 name and allows only four declared carriers; this module is not one, so it does not name it
 — including to say it does not use it, which is how a check like that gets diluted to
 nothing.

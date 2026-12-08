@@ -7,7 +7,7 @@
 // recorded the other three as unjudged. Five domains sharing one fallback either say the same
 // thing or they do not, and that is only answerable by looking at all five.
 //
-// usage: node minion-watch/console/drivers/console-setup-drive.mjs <base-url> <out-dir> <directory-to-add>
+// usage: node icebox/console/drivers/console-setup-drive.mjs <base-url> <out-dir> <directory-to-add>
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out, addRoot] = process.argv.slice(2)
 if (!base || !out || !addRoot) {
-  console.error('usage: node minion-watch/console/drivers/console-setup-drive.mjs <base-url> <out-dir> <directory-to-add>')
+  console.error('usage: node icebox/console/drivers/console-setup-drive.mjs <base-url> <out-dir> <directory-to-add>')
   process.exit(64)
 }
 
@@ -36,7 +36,7 @@ const record = { fallback: {}, card: {}, headMeta: {} }
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `minion-watch/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
+// population `icebox/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.

@@ -10,7 +10,7 @@
 // It records what the UI said. Whether `tmux has-session` and the real sendlog ledger agree
 // with that is the shell wrapper's question.
 //
-// usage: node minion-watch/console/drivers/console-schedule-drive.mjs <base-url> <out-dir> <project1-name> <project2-name> <already-tmux> <cold-tmux> <never-tmux> <agent> <expired-connector-id>
+// usage: node icebox/console/drivers/console-schedule-drive.mjs <base-url> <out-dir> <project1-name> <project2-name> <already-tmux> <cold-tmux> <never-tmux> <agent> <expired-connector-id>
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,7 +18,7 @@ import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out, project1Name, project2Name, alreadyTmux, coldTmux, neverTmux, agent, expiredId] = process.argv.slice(2)
 if (!base || !out || !project1Name || !project2Name || !alreadyTmux || !coldTmux || !neverTmux || !agent || !expiredId) {
-  console.error('usage: node minion-watch/console/drivers/console-schedule-drive.mjs <base-url> <out-dir> <project1-name> <project2-name> <already-tmux> <cold-tmux> <never-tmux> <agent> <expired-connector-id>')
+  console.error('usage: node icebox/console/drivers/console-schedule-drive.mjs <base-url> <out-dir> <project1-name> <project2-name> <already-tmux> <cold-tmux> <never-tmux> <agent> <expired-connector-id>')
   process.exit(64)
 }
 
@@ -39,7 +39,7 @@ const record = {}
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `minion-watch/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
+// population `icebox/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.
@@ -64,7 +64,7 @@ async function save(tmux, text, agentValue, loginId) {
   // one it would never act on, so a driver that filled `2026-10-08T12:00:00Z` now got a
   // 400 and saved nothing. `* * * * *` is in the subset and says the same thing here:
   // these schedules are fired from the page by hand, and the interval itself is
-  // `minion-watch/tests/test-server-schedule.sh`'s job.
+  // `icebox/tests/test-server-schedule.sh`'s job.
   await page.locator('[data-form="schedule-create"] input[name="time"]').fill('* * * * *')
   await page.locator('[data-form="schedule-create"] input[name="text"]').fill(text)
   if (agentValue) await page.locator('[data-form="schedule-create"] input[name="agent"]').fill(agentValue)

@@ -54,9 +54,9 @@ absence, which is the honest answer rather than a second reader bolted on here.
 
 See also:
   docs/EPICS.md § E19.3a              - the design, the measurements, the trap.
-  minion-watch/server/server_sessions.py          - owns the pane -> cwd chain this module reads
+  icebox/server/server_sessions.py          - owns the pane -> cwd chain this module reads
                                         through, and is never re-derived here.
-  minion-watch/tests/test-server-agentstate.sh   - this module's suite, including the two mutants.
+  icebox/tests/test-server-agentstate.sh   - this module's suite, including the two mutants.
 """
 
 from __future__ import annotations

@@ -2,8 +2,8 @@
 // Request {"id","op","args","src"}, reply {"id","ok","result"|"error"}. Moved from icebox/tray.archive/instance.mjs;
 // the listen -> EADDRINUSE -> ping -> unlink-stale -> listen-again sequence is kept, the argv hand-off is replaced.
 // See also:
-//   minion-watch/tray/hub/server.mjs - the handler this socket calls for each request line.
-//   minion-watch/tray/hub/mcp.mjs - the relay that calls askHub for each tool call.
+//   tray/hub/server.mjs - the handler this socket calls for each request line.
+//   tray/hub/mcp.mjs - the relay that calls askHub for each tool call.
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";

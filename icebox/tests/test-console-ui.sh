@@ -2,7 +2,7 @@
 # test-console-ui — E20.2's gate: ELEVEN assertions about the RENDERED console, driven through
 # the page, with a red-proof for each one.
 #
-# WHAT THIS IS FOR. `minion-watch/console/drivers/console-contract.py` is the route gate and it is not replaced: it
+# WHAT THIS IS FOR. `icebox/console/drivers/console-contract.py` is the route gate and it is not replaced: it
 # answers "does every call the bundle makes name a route the server has", which is the cheapest
 # question about this product and catches six of seven defects found during E15. It cannot see
 # a count that lies, a body that renders nothing, a refusal nobody can read, a sentence clipped
@@ -22,7 +22,7 @@
 # suite fail: "the defect is gone" and "my mutation did not land" are different facts, and a
 # red-proof that silently proves nothing is worse than no red-proof at all.
 #
-# THE FIXTURE IS THE EXISTING ONE. `minion-watch/console/drivers/console-fleet.sh` builds real repos, real branches,
+# THE FIXTURE IS THE EXISTING ONE. `icebox/console/drivers/console-fleet.sh` builds real repos, real branches,
 # real linked worktrees and real live tmux sessions; this harness does not rebuild any of that. It
 # gives the server a scan root AND a managed root over the fleet, because `/sessions` only
 # inventories sessions under MANAGED roots, and the session that makes the count assertion falsifiable
@@ -49,10 +49,10 @@
 #
 # THE FIXTURE STAYS IN `$TMPDIR` (`ROOT` below) — a scratch root nobody reads — and so does the
 # `generations.log` shape a fixture daemon writes into its OWN CWD, which is a fixture's own
-# working file and not evidence: `minion-watch/tests/test-console-daemon-launch.sh:270` has one and is right
+# working file and not evidence: `icebox/tests/test-console-daemon-launch.sh:270` has one and is right
 # to keep it. Only the evidence moved, and it moved because the evidence is what outlives the seat.
 #
-# usage: minion-watch/tests/test-console-ui.sh [out-dir]
+# usage: icebox/tests/test-console-ui.sh [out-dir]
 # exit:  0 every assertion passed and every mutation went red as required
 #        1 an assertion failed, or a mutation did not
 #        2 the harness could not run (stale bundle, no rung, ignored evidence path, fixture
@@ -192,7 +192,7 @@ cleanup() {
   fi
   # THE FLEET'S SESSIONS OUTLIVE ITS BUILD ON PURPOSE, so the caller owns them. This caller is a
   # suite that runs on every commit: leaving a session behind would put a fixture tmux session
-  # next to the operator's own, which is the collision `minion-watch/tests/test-server-send.sh`'s session
+  # next to the operator's own, which is the collision `icebox/tests/test-server-send.sh`'s session
   # guard exists to catch.
   [[ -n "$SESSION_GLOB" ]] && tmux kill-session -t "$SESSION_GLOB" 2>/dev/null
   return 0
@@ -342,7 +342,7 @@ json.dump({"projects": projects, "boardProject": session_repo, "reapProject": re
 PY
 
 echo "test-console-ui: server on port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 BASE="http://127.0.0.1:$PORT"

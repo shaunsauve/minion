@@ -19,16 +19,16 @@ apocrypha material ride along inside an unrelated response:
                         already held — same shape server_apocrypha.py's own
                         population sweep already proves for the bare function.
 
-minion-watch/tests/test-server-routes-apocrypha.sh re-runs that same sweep methodology one
+icebox/tests/test-server-routes-apocrypha.sh re-runs that same sweep methodology one
 layer up: against the running HTTP server rather than the bare module, and
 widens the enumerated population to these three routes plus a cross-check that
 GET /health, GET /config and GET /projects (other parts' routes, read-only
 probed) never carry apocrypha content either.
 
 See also:
-  minion-watch/server/server_apocrypha.py - owns path derivation, confinement and the
+  icebox/server/server_apocrypha.py - owns path derivation, confinement and the
                            digest-gated write; this file adds no logic over it.
-  minion-watch/server/server_routes/projects.py - the <key>-is-a-url-encoded-path precedent
+  icebox/server/server_routes/projects.py - the <key>-is-a-url-encoded-path precedent
                            this file's <repo> and <relpath> segments follow.
   docs/e15-server-design.md § 8 - the route-module contract (PART/ROUTES/ERRORS).
   docs/e15-server-design.md § 10.4 - what an unauthenticated caller reaches here

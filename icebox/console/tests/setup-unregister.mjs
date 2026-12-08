@@ -24,7 +24,7 @@
 // A mutation that cannot be applied exits 2 rather than passing: "the defect is gone" and
 // "my mutation did not land" are different facts.
 //
-// usage:  node minion-watch/console/tests/setup-unregister.mjs [--mutate=stray-wipe|save-on-clear]
+// usage:  node icebox/console/tests/setup-unregister.mjs [--mutate=stray-wipe|save-on-clear]
 // exit:   0 every assertion passed
 //         1 an assertion failed
 //         2 the check could not run (stale bundle, mutation would not apply)
@@ -38,7 +38,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
-const REPO = dirname(dirname(CONSOLE))   // CONSOLE is minion-watch/console; the repo root is two up
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is icebox/console; the repo root is two up
 const DIST = join(CONSOLE, 'dist')
 const BACKEND = join(CONSOLE, 'tests', 'picker-backend.py')
 const SHARED = join(REPO, 'minion-watch', 'server')
@@ -135,8 +135,8 @@ const readAsset = (url) => {
 }
 
 // --- the stub server --------------------------------------------------------
-// THE SHAPES ARE THE SERVER'S. `minion-watch/server/server_routes/config.py` § `_config_body` is where
-// `unreachable` and `digest` come from and `minion-watch/server/server_routes/projects.py` §
+// THE SHAPES ARE THE SERVER'S. `icebox/server/server_routes/config.py` § `_config_body` is where
+// `unreachable` and `digest` come from and `icebox/server/server_routes/projects.py` §
 // `_project_view` is where `origin` comes from; `rescan` is a union merge, so the save the
 // page makes afterwards answers with the same five projects it already had.
 //
@@ -144,7 +144,7 @@ const readAsset = (url) => {
 // '/connectors') return json(res, { connectors: [] })` — and it answered every method, so
 // the establish was never really called and the browser's path and the HTTP path could not
 // disagree: they never met. It is the SERVER'S route now, dispatched through the same
-// backend `project-picker.mjs` uses (`minion-watch/console/tests/picker-backend.py`, which loads the
+// backend `project-picker.mjs` uses (`icebox/console/tests/picker-backend.py`, which loads the
 // real route modules through the real loader and calls the same handler the dispatcher
 // would), over a real `ConfigStore` and a real machine-local runtime directory.
 const SCAN_ROOT = '/tmp/projects'                       // what the operator types
@@ -160,7 +160,7 @@ const PROJECTS = [
 ]
 
 // THE SERVER'S OWN ROOT FOR THIS FIXTURE, and it is a real directory because the login
-// registry is real state on disk: `minion-watch/server/server_connectors.py` keeps the registry in the
+// registry is real state on disk: `icebox/server/server_connectors.py` keeps the registry in the
 // server's machine-local runtime directory ("the secret and the browser profile live in the
 // machine-local server config, never in a project file"), so the route has to read a place
 // that exists. Everything else in this fixture is a SHAPE the page is shown — `/tmp/projects`

@@ -2,7 +2,7 @@
 # test-console-contract-live — the LIVE half of the contract check: does a running server
 # serve every route the modules declare?
 #
-# WHY THIS EXISTS. `minion-watch/console/drivers/console-contract.py` answered ONE direction of the contract:
+# WHY THIS EXISTS. `icebox/console/drivers/console-contract.py` answered ONE direction of the contract:
 # does every call the PAGE makes name a route the server has? The other direction decides
 # whether the server is working at all — does every route the server DECLARES get
 # SERVED? A route can be declared, pass the loader's PART/ROUTES/ERRORS validation, and

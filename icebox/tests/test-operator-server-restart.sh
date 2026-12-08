@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-operator-server-restart — the guard on the operator's own launcher.
 #
-# WHY THIS EXISTS. `minion-watch/server/iahp-server.sh` wired `harness_reserved_check` at the one point
+# WHY THIS EXISTS. `icebox/server/iahp-server.sh` wired `harness_reserved_check` at the one point
 # where a port becomes a socket, which is correct: `harness.reservedPorts` holds the
 # OPERATOR'S OWN server and no fixture may bind it, drive a mutating flow against it, or stop
 # it. But `iahp-server.sh` IS the operator's launcher, so the guard also made 4247
@@ -134,7 +134,7 @@ if grep -rnE "export +IAHP_OPERATOR_SERVER" "$REPO/_shared" "$REPO"/_shared/*.sh
     "$REPO/minion-watch" "$REPO"/minion-watch/*/*.sh 2>/dev/null | head -1 | grep -q .; then
   leak=1
 fi
-if grep -rn "IAHP_OPERATOR_SERVER" "$REPO"/_shared/test-*.sh "$REPO"/minion-watch/tests/test-*.sh 2>/dev/null \
+if grep -rn "IAHP_OPERATOR_SERVER" "$REPO"/_shared/test-*.sh "$REPO"/icebox/tests/test-*.sh 2>/dev/null \
     | grep -v "test-operator-server-restart" | head -1 | grep -q .; then
   leak=1
 fi

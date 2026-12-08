@@ -18,9 +18,9 @@ here — docs/EPICS.md § The amux gate: "a status field in the server's own dat
 the defect, not the feature").
 
 See also:
-  minion-watch/server/server_config.py   - owns .agents.local.json's `server.forgotten` writer/reader;
+  icebox/server/server_config.py   - owns .agents.local.json's `server.forgotten` writer/reader;
                                 this module only calls read_forgotten()/write_forgotten().
-  minion-watch/server/atomic_state.py    - the sibling-lock discipline every shared state file uses;
+  icebox/server/atomic_state.py    - the sibling-lock discipline every shared state file uses;
                                 update_registry_cache() is this module's only sanctioned
                                 read-modify-write, and it is built on that.
   _shared/apocrypha.sh       - apocrypha_repo_key(), called via subprocess, never re-derived
@@ -46,7 +46,7 @@ import atomic_state
 from server_config import ApiError
 
 # The library's scripts stay in _shared/ (docs/specs/minion-watch.md § 0); this module is
-# in minion-watch/server/, so the library is two directories up, not beside it.
+# in icebox/server/, so the library is two directories up, not beside it.
 _SHARED_DIR = Path(__file__).resolve().parents[2] / "_shared"
 _APOCRYPHA_SH = _SHARED_DIR / "apocrypha.sh"
 
@@ -347,7 +347,7 @@ def update_registry_cache(path: str, mutate) -> object:
     row.
 
     The lock is the SAME sibling `<path>.lock` `save_registry_cache` has always used: one
-    lock per data file, never two. `minion-watch/server/atomic_state.py` owns it, so no caller can
+    lock per data file, never two. `icebox/server/atomic_state.py` owns it, so no caller can
     re-implement the discipline and get it subtly wrong."""
     return atomic_state.update_json(path, mutate,
                                     read=load_registry_cache,

@@ -9,5 +9,5 @@
   pane to set up and register each of Claude, ChatGPT, Gemini, Grok and MiniMax. Usage comes
   from each provider's own API and refreshes every 5 minutes. It is not the eleven-domain
   console in a window. It is minion-watch: `minion-watch/` (`docs/specs/minion-watch.md`),
-  built fresh in `minion-watch/tray/`, with the previous desktop tree archived at
-  `minion-watch/icebox/tray.archive/` for function reuse. `docs/EPICS.md` E33 is the epic.
+  built fresh in `tray/`, with the previous desktop tree archived at
+  `icebox/tray.archive/` for function reuse. `docs/EPICS.md` E33 is the epic.

@@ -4,8 +4,8 @@
 // code is wanted, and a line from a fixed set. Never logged, because it can carry an email or a code.
 //
 // See also:
-//   minion-watch/tray/usage/sources.mjs - signInSpec (the command as data) and accountStatus (re-read on exit).
-//   minion-watch/tray/main.mjs - IPC that calls this and opens the URL with shell.openExternal.
+//   tray/usage/sources.mjs - signInSpec (the command as data) and accountStatus (re-read on exit).
+//   tray/main.mjs - IPC that calls this and opens the URL with shell.openExternal.
 import { spawn as nodeSpawn } from "node:child_process";
 import { signInSpec } from "./sources.mjs";
 

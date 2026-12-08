@@ -26,10 +26,10 @@
 # repository on this machine twice. The env override exists precisely so this script never
 # creates one.
 #
-# usage: minion-watch/tests/test-console-fixture.sh [out-dir-root]
+# usage: icebox/tests/test-console-fixture.sh [out-dir-root]
 # exit:  0 every assertion held · 1 an assertion failed · 2 the harness could not run
 #
-# WHY THIS FILE IS A SUITE AND NOT A HELPER. It was `minion-watch/tests/test-console-fixture.sh` — a
+# WHY THIS FILE IS A SUITE AND NOT A HELPER. It was `icebox/tests/test-console-fixture.sh` — a
 # fixture that stood a server up and took two captures — and NOTHING SOURCED IT. Every
 # other console fixture is called by a suite; this one was called by nothing, which makes
 # it dead code carrying claims: the "refuses to capture a state this fixture did not
@@ -134,7 +134,7 @@ git -C "$FIXROOT" commit -qm "fixture config"
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-fixture "$OUT_ROOT" || exit 2
 
 echo "test-console-fixture: port $PORT, scan root $SCANROOT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 

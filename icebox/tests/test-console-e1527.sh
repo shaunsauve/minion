@@ -10,7 +10,7 @@
 # and has already scanned once, so "a rescan shows a repo that was just created" is a
 # claim about the rescan rather than about startup.
 #
-# usage: minion-watch/tests/test-console-e1527.sh [out-dir]
+# usage: icebox/tests/test-console-e1527.sh [out-dir]
 # exit:  0 every check passes · 1 a check failed · 2 the harness could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -102,7 +102,7 @@ git -C "$FIXROOT" commit -qm "fixture config"
 bash "$HERE/../console/drivers/console-dist-current.sh" "$REPO" test-console-e1527 "$OUT" || exit 2
 
 echo "test-console-e1527: port $PORT"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1527: no server on $PORT" >&2; exit 2; }

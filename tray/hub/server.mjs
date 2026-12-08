@@ -1,8 +1,8 @@
 // E39 slice B (docs/specs/minion-watch-hub.md H2, H3): what the app does with one request line from the socket.
 // Reads are hub/ops.mjs with the refresher's held answers (live:true); the one write op goes through records.mjs.
 // See also:
-//   minion-watch/tray/hub/socket.mjs - the unix socket and NDJSON framing that calls handle().
-//   minion-watch/tray/hub/records.mjs - validation, rate limits and the append.
+//   tray/hub/socket.mjs - the unix socket and NDJSON framing that calls handle().
+//   tray/hub/records.mjs - validation, rate limits and the append.
 import { call } from "./ops.mjs";
 
 const SRC = /^(mcp|ext):[a-z0-9._-]{1,40}$/;

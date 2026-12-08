@@ -17,7 +17,7 @@ session, the worktree, the reap row and the private file each have exactly one h
 page reads them from there.
 
 The executable form of an entry — how a tester drives it, and the pattern each one follows — is
-`skills/journey/user-journeys.md`; this file supplies the intent that form executes.
+`iahp:skills/journey/user-journeys.md`; this file supplies the intent that form executes.
 
 **How to read an entry.** Each journey carries an **intent** (the situation and the goal, in prose,
 in the present tense), the **actors** who perform it, a **priority**, a **signature** (the one
@@ -95,7 +95,7 @@ record it as unobservable rather than as a failure.
 
 ## The one that is EXECUTED
 
-**`minion-watch/icebox/tests/test-operator-journey.sh` is this catalog's executable form.** Nineteen steps,
+**`icebox/tests/test-operator-journey.sh` is this catalog's executable form.** Nineteen steps,
 through the console, by clicking, against a real server with a real project and a real
 daemon process behind it — and **every step settled out of page**: the server's own answer,
 the server's own state on disk, and the machine.
@@ -128,7 +128,7 @@ stated so no later reader mistakes one for the other:
   were counted, and the counts are reproducible by eye from the two tables.
 - **What is NOT checked:** that the journeys describe what the console actually does. That is
   judgement, and it is discharged by driving the console — not by reading this file.
-- **What CAN be checked, and is:** the citations in this file resolve. `skills/skill-manager/scripts/check_refs.py`
+- **What CAN be checked, and is:** the citations in this file resolve. `iahp:skills/skill-manager/scripts/check_refs.py`
   reads every `§` reference and every pointed-at path and reports the ones that do not resolve.
 
 | Nav entry | Owning journey | Also touched by |
@@ -442,7 +442,7 @@ before the press.
 
 #### § The Brief
 
-From the project root the agent runs `python3 _shared/project_asks.py brief`. It prints the two
+From the project root the agent runs `python3 iahp:_shared/project_asks.py brief`. It prints the two
 asks, the other sessions' blocks already read off disk, and the commands that carry them out. In a
 project the server does not manage it says *no marker* and exits — nothing to do, move on.
 

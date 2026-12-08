@@ -35,8 +35,8 @@
 // error, and the runner exits with a code that cannot be mistaken for a pass.
 //
 // usage:
-//   node minion-watch/console/drivers/console-capture.mjs <base-url> <out-dir> <manifest.mjs>
-//   node minion-watch/console/drivers/console-capture.mjs <base-url> <out-dir> --domains     (capture every nav domain)
+//   node icebox/console/drivers/console-capture.mjs <base-url> <out-dir> <manifest.mjs>
+//   node icebox/console/drivers/console-capture.mjs <base-url> <out-dir> --domains     (capture every nav domain)
 //
 // EXIT CODES — three-valued on purpose, and never collapsed:
 //   0  every declared frame captured, no page error
@@ -59,7 +59,7 @@ const out = argv[1]
 const spec = argv[2]
 
 if (!base || !out) {
-  console.error('usage: node minion-watch/console/drivers/console-capture.mjs <base-url> <out-dir> [manifest.mjs | --domains]')
+  console.error('usage: node icebox/console/drivers/console-capture.mjs <base-url> <out-dir> [manifest.mjs | --domains]')
   process.exit(64)
 }
 

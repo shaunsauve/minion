@@ -5,7 +5,7 @@
 # The fixture builds its OWN console tree — an index, an asset, a dist file and a
 # stand-in @tswb package — rather than pointing the server at this repo's. Two
 # reasons, and the second is the one that matters: a suite that served the real
-# minion-watch/console/dist would pass or fail on whether somebody had run `npx tsc` in the last
+# icebox/console/dist would pass or fail on whether somebody had run `npx tsc` in the last
 # minute, and it would be reading a tree another session may be rewriting.
 #
 # What it proves: every prefix resolves, dist-before-package-root ordering for

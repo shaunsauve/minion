@@ -7,9 +7,9 @@ screen, going right left can shift lists"* — and `columns()`/`lane_need()` wen
 there is no allocation left to get right. What is still live below is the measurement and
 the rule it was serving: **no card id is ever cut off**, which is now `label()`'s own
 promise. The suite that asserted it over every card at every width,
-`kb/test-render.sh`, was deleted along with the curses board (T-KB-TWO-FRONT-ENDS); what
+`iahp:kb/test-render.sh`, was deleted along with the curses board (T-KB-TWO-FRONT-ENDS); what
 carries the promise now is `kb_core.label()`'s own docstring and the width cases in
-`minion-watch/icebox/tests/test-server-board.sh`.
+`icebox/tests/test-server-board.sh`.
 
 Measured on this repo's real backlog, 2026-10-03:
 

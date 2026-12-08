@@ -1,10 +1,10 @@
 // E39 slices B and C (docs/specs/minion-watch-hub.md H4-H8, H12, H13): the checks on a written record, the append,
 // the tabs.json replace, and the read. The app is the only writer (H2); the MCP relay's disk fallback only calls queryRecords.
 // See also:
-//   minion-watch/tray/hub/server.mjs - dispatches the socket's write and records ops here.
-//   minion-watch/tray/hub/links.mjs - receives each accepted usage record (onUsage) and joins it to an account.
-//   minion-watch/tray/history/store.mjs - hubDir() and trim(), which deletes records- months past 3 (H12).
-//   minion-watch/extension/sites.json - the one list of AI sites (H13), read here.
+//   tray/hub/server.mjs - dispatches the socket's write and records ops here.
+//   tray/hub/links.mjs - receives each accepted usage record (onUsage) and joins it to an account.
+//   tray/history/store.mjs - hubDir() and trim(), which deletes records- months past 3 (H12).
+//   extension/sites.json - the one list of AI sites (H13), read here.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

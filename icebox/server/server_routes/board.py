@@ -39,11 +39,11 @@ every OTHER race. Either alone is a false sense of safety; relying on only the l
 here would silently stop protecting the file the moment a second process touched it.
 
 See also:
-  minion-watch/server/server_board.py          - render()/set_priority()/set_text()/remove()/
+  icebox/server/server_board.py          - render()/set_priority()/set_text()/remove()/
                                       complete()/reorder(), unchanged by this file.
-  minion-watch/server/server_routes/projects.py - the project-key -> repo path lookup this module
+  icebox/server/server_routes/projects.py - the project-key -> repo path lookup this module
                                       copies rather than re-deriving a second way to fail.
-  minion-watch/server/server_registry.py       - load_registry_cache(), read here, never written.
+  icebox/server/server_registry.py       - load_registry_cache(), read here, never written.
   docs/e15-server-design.md § 8    - the route contract (PART/ROUTES/ERRORS) this
                                       module satisfies.
 """

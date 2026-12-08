@@ -3,9 +3,9 @@
 // hub/links.json as {"<subj>|<acct>": accountId}. A linked report becomes a plan line with src "web"; an unlinked one
 // stays only in records- and is shown nowhere.
 // See also:
-//   minion-watch/tray/hub/records.mjs - calls report() with each accepted usage record (onUsage).
-//   minion-watch/tray/history/store.mjs - record(), which writes the plan line, and its src field.
-//   minion-watch/tray/main.mjs - wires report() into the hub and pending()/link() to the dashboard's prompt.
+//   tray/hub/records.mjs - calls report() with each accepted usage record (onUsage).
+//   tray/history/store.mjs - record(), which writes the plan line, and its src field.
+//   tray/main.mjs - wires report() into the hub and pending()/link() to the dashboard's prompt.
 import fs from "node:fs";
 import path from "node:path";
 import { hubDir, record } from "../history/store.mjs";

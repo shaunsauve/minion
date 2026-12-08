@@ -5,7 +5,7 @@ shows a number at most about five minutes old without sending extra requests to 
 rate-limits. Design only. Read beside `docs/specs/desktop-agent-login.md`, whose part 4 promise it keeps.
 
 **Today.** Every click calls `snapshot()`, which sends one usage request per registered agent
-(`minion-watch/tray/main.mjs`, the `glance` handler). `glance.html` asks once when it loads and
+(`tray/main.mjs`, the `glance` handler). `glance.html` asks once when it loads and
 again on `glance-open`, so the first click can send two rounds. Nothing runs between clicks.
 
 ## The promises
@@ -45,8 +45,8 @@ again on `glance-open`, so the first click can send two rounds. Nothing runs bet
 
 ## The smallest build
 
-1. **`minion-watch/tray/usage/fetch-usage.mjs`.** `getJson` returns `retryAfter` in milliseconds beside `error` when the response carries `retry-after`, as seconds or an HTTP date. Each fetcher already returns `got` on error, so the value passes through. Export `FETCHERS`.
-2. **`minion-watch/tray/main.mjs`.** Add one `refresh(full)` that appends to `queue` and calls `snapshot({ fetchers })`. The `fetchers` it passes wrap `FETCHERS`: a due agent is requested and its answer held, with `notBefore` set from `retryAfter`; any other agent returns its held answer. Call `refresh(true)` in `whenReady` and from `setInterval(..., 5 * 60_000)`. The `glance` handler returns `lastRows` and starts `refresh(stale)`. Each finished round sends the rows to a visible glance. The MiniMax save handler deletes `held.minimax` and `notBefore.minimax`.
+1. **`tray/usage/fetch-usage.mjs`.** `getJson` returns `retryAfter` in milliseconds beside `error` when the response carries `retry-after`, as seconds or an HTTP date. Each fetcher already returns `got` on error, so the value passes through. Export `FETCHERS`.
+2. **`tray/main.mjs`.** Add one `refresh(full)` that appends to `queue` and calls `snapshot({ fetchers })`. The `fetchers` it passes wrap `FETCHERS`: a due agent is requested and its answer held, with `notBefore` set from `retryAfter`; any other agent returns its held answer. Call `refresh(true)` in `whenReady` and from `setInterval(..., 5 * 60_000)`. The `glance` handler returns `lastRows` and starts `refresh(stale)`. Each finished round sends the rows to a visible glance. The MiniMax save handler deletes `held.minimax` and `notBefore.minimax`.
 3. **`glance-preload.cjs` and `glance.html`.** Add one listener for pushed rows that calls the existing `draw`. When `rows()` returns nothing, show `Checking usage…` and wait for the push.
 
 `snapshot()` needs no change: its `opts.fetchers` seam carries the gate.

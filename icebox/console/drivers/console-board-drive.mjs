@@ -7,7 +7,7 @@
 // inversion this project is written against. The shell wrapper reads the file, before and
 // after, and makes that call.
 //
-// usage: node minion-watch/console/drivers/console-board-drive.mjs <base-url> <out-dir> <new-project> <card-id>
+// usage: node icebox/console/drivers/console-board-drive.mjs <base-url> <out-dir> <new-project> <card-id>
 // exit:  0 the flow was driven · 2 the page errored or a step could not be driven
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ import { openPage, pageErrors } from '../../../_shared/harness-rung.mjs'
 
 const [base, out, newProject, cardId] = process.argv.slice(2)
 if (!base || !out || !newProject || !cardId) {
-  console.error('usage: node minion-watch/console/drivers/console-board-drive.mjs <base-url> <out-dir> <new-project> <card-id>')
+  console.error('usage: node icebox/console/drivers/console-board-drive.mjs <base-url> <out-dir> <new-project> <card-id>')
   process.exit(64)
 }
 
@@ -37,7 +37,7 @@ const record = {}
 //           check, not evidence, and it is neither the world's nor the page's.
 //
 // This suite's WRAPPER turns these readings into claims, and the wrapper is outside the
-// population `minion-watch/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
+// population `icebox/console/drivers/console-claim-settlement.py` reads — so the check REPORTS these
 // readings rather than judging the suite on them. A suite whose wrapper settles its claim
 // against tmux, git or the file on disk is NOT a suite that rests on the page's word; it is
 // a suite whose DRIVER brings the page's word and whose WRAPPER brings the witness.

@@ -57,7 +57,7 @@ if (( PORT < 1 || PORT > 65535 )); then
   exit 2
 fi
 # The daemon port range, declared in the FIXTURE repo (not hardcoded in the server), four
-# wide with BOTH ends reserved — the same shape minion-watch/tests/test-server-daemons.sh uses.
+# wide with BOTH ends reserved — the same shape icebox/tests/test-server-daemons.sh uses.
 LO=$(( PORT + 400 )); HI=$(( PORT + 403 ))
 if (( HI > 65535 )); then LO=$(( PORT - 403 )); HI=$(( PORT - 400 )); fi
 RESERVED="$LO $HI"
@@ -164,8 +164,8 @@ cat > "$FIXROOT/log-daemon/daemon.json" <<JSON
 }
 JSON
 
-# A console tree of our OWN — never this repo's minion-watch/console/dist, which another session may
-# be rewriting (the reason minion-watch/tests/test-server-routes-console.sh builds its own).
+# A console tree of our OWN — never this repo's icebox/console/dist, which another session may
+# be rewriting (the reason icebox/tests/test-server-routes-console.sh builds its own).
 mkdir -p "$CONSOLE/public" "$CONSOLE/dist" \
          "$CONSOLE/node_modules/@tswb/core/dist" "$CONSOLE/node_modules/@tswb/core/css" \
          "$CONSOLE/node_modules/@tswb/runtime/dist" "$CONSOLE/node_modules/@tswb/runtime/css"

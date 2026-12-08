@@ -2,7 +2,7 @@ import pathlib
 import sys
 
 # Removes the stop() identity guard from iahp-server.sh, so the refusal cannot happen.
-# Used by minion-watch/tests/test-operator-server-restart.sh as the RED-PROOF for the refusal
+# Used by icebox/tests/test-operator-server-restart.sh as the RED-PROOF for the refusal
 # assertions: with the guard gone, stop() must kill the foreign process again, and the
 # suite's "the foreign process is STILL ALIVE" assertion must go red.
 p = pathlib.Path(sys.argv[1])

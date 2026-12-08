@@ -2,7 +2,7 @@
 # test-console-setup-unregister - an operator can take one directory entry out of Setup, and
 # nothing can empty the registration by accident.
 #
-# THE GUARD IS `minion-watch/console/tests/setup-unregister.mjs`: 32 assertions across nine sections, driven
+# THE GUARD IS `icebox/console/tests/setup-unregister.mjs`: 32 assertions across nine sections, driven
 # through a real browser against the SHIPPED panel and the SHIPPED save path — the entry counts
 # the server attributes, the accessible names of the remove controls, Tab and Shift+Tab across a
 # removal, that a removal stages and sends nothing, that the save carries the digest the page
@@ -11,13 +11,13 @@
 #
 # WHY THIS FILE EXISTS. The driver was run by typing its path, which means it ran whenever
 # somebody remembered. `run-suites.sh` discovers `git ls-files -- '*test*.sh'`, so a `.mjs` under
-# `minion-watch/console/tests/` is invisible to it; `_shared/console-gates.sh` discovered `_shared/console-*.sh`
+# `icebox/console/tests/` is invisible to it; `_shared/console-gates.sh` discovered `_shared/console-*.sh`
 # and was itself discovered by nothing — neither runner could see it, and 505 lines of driver,
 # two mutation modes and three careful
 # non-zero exits gated nothing. **A guard that runs on demand is a guard that runs when somebody
 # remembers, and the defect it exists to catch is a CONFIRMATION DIALOG that stops confirming —
 # a one-line panel change nobody opens a browser for.** The fix is the convention
-# `minion-watch/tests/test-console-board-row-columns.sh` already records: once this file is TRACKED it runs
+# `icebox/tests/test-console-board-row-columns.sh` already records: once this file is TRACKED it runs
 # with the rest, and no change to the runner was needed. An untracked copy is invisible to that
 # glob, which is the same reason `find` was replaced with `git ls-files` — what the runner reads
 # is what it will run.
@@ -26,10 +26,10 @@
 # cost minutes each because each one starts a real server and drives a real browser, and the
 # suite's headline target is a wall clock under sixty seconds — that is why they used to live in
 # `_shared/console-gates.sh`, a runner nothing discovered, and why they are
-# `minion-watch/tests/test-console-*.sh` in the suite now. This one starts
+# `icebox/tests/test-console-*.sh` in the suite now. This one starts
 # an ephemeral `node:http` server on port 0, launches ONE chromium three times, and makes one
 # page's worth of gestures — twelve seconds measured, against the sibling's four for twelve
-# widths. The ceiling was never "no browser"; `minion-watch/tests/test-console-ui.sh` already carries a
+# widths. The ceiling was never "no browser"; `icebox/tests/test-console-ui.sh` already carries a
 # fixture fleet and thirteen browser drivers into the fast path. The line is minutes, not
 # engines, and this is on the right side of it.
 #
@@ -43,7 +43,7 @@
 #
 # ONE THING IS DIFFERENT FROM ITS SIBLING, and it is stated rather than left for the next reader
 # to find. `board-row-columns.mjs` captures no frames; this one writes three PNGs into
-# `minion-watch/console/dist` for a human to look at. Nothing CONSUMES them — no L0 judge reads this
+# `icebox/console/dist` for a human to look at. Nothing CONSUMES them — no L0 judge reads this
 # directory, and its verdict is the stub's write log and the measured DOM — so it is not a
 # capture harness in the console CAPTURE sense and does not need one of those harnesses' capture
 # directories. The three images are a by-product of driving a page that renders one, not the
@@ -58,18 +58,18 @@
 # fails this suite**: a red-proof that quietly proves nothing is worse than none.
 #
 # AND THE STALE-BUNDLE TRAP IS MEASURED, NOT ASSUMED. Before this wrapper existed, running the
-# driver by hand drove a `minion-watch/console/dist` that predated the unregister panel entirely — zero of the
+# driver by hand drove a `icebox/console/dist` that predated the unregister panel entirely — zero of the
 # three source markers the driver asserts were in the bundle, and it reported five failures and
 # died on a 30s locator timeout. A guard that can be green over last build's code is not a guard,
 # which is why `console-dist-current.sh` is called here and not only in the sibling.
 #
 # THE RUNG BEING ABSENT IS A RED SUITE HERE. The console capture runner used to call exit 3 "not a
-# failure, a missing instrument"; run-suites does not, and `minion-watch/tests/test-console-ui.sh` states why: "It is
+# failure, a missing instrument"; run-suites does not, and `icebox/tests/test-console-ui.sh` states why: "It is
 # still a red suite here, because a gate that did not run is the one thing run-suites.sh exists
 # to prevent." The line below says WHICH instrument was absent, so the reader fixes the machine
 # rather than chasing a phantom product defect.
 #
-# usage: minion-watch/tests/test-console-setup-unregister.sh
+# usage: icebox/tests/test-console-setup-unregister.sh
 # exit:  0 every assertion held and both mutations went red
 #        1 an assertion failed, or a mutation did not
 #        2 the guard could not run (no driver, stale bundle, dependency gone)
@@ -77,7 +77,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-DRIVER="$REPO/minion-watch/console/tests/setup-unregister.mjs"
+DRIVER="$REPO/icebox/console/tests/setup-unregister.mjs"
 # FROM THE CHECKOUT ROOT. `run-suites.sh` already cds here for exactly this class of reason, and
 # the driver's paths are resolved from the module file — but a suite that can be invoked from
 # anywhere must not depend on where the caller happened to be.

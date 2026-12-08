@@ -16,7 +16,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 CHECK="$HERE/../console/drivers/console-contract.py"
 MUTANTS="$HERE/../console/drivers/console-contract-mutants.py"
-REAL="$REPO/minion-watch/console/src/api.ts"
+REAL="$REPO/icebox/console/src/api.ts"
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/console-contract.XXXXXX")"
 PASSED=0; FAILED=0
 trap 'rm -rf "$ROOT"' EXIT

@@ -6,7 +6,7 @@
 
 *(Appended rather than folded into the scope note above, so nothing already written is
 disturbed. Heading deliberately not of the form `### A<number>` —
-`_shared/check-acceptance.sh` parses that as a criterion block, a trap this file has
+`iahp:_shared/check-acceptance.sh` parses that as a criterion block, a trap this file has
 sprung twice already.)*
 
 **Graded subject: `c1469aa13acd4a418cd61e0ffbac4d8f745847ca`**, via `git archive` into a
@@ -40,7 +40,7 @@ Method:    read-back — enumerate the live dispatch table, then call it
 Check:     Start the server from the export against a fixture repo and enumerate every
            route the loader registers. For each of E15.2, E15.4, E15.5, E15.6, E15.7 and
            E15.10, find the route whose handler reaches that part's module.
-Evidence:  `minion-watch/icebox/tests/test-server.sh` reports `the real server_routes/ directory loads
+Evidence:  `icebox/tests/test-server.sh` reports `the real server_routes/ directory loads
            cleanly (9 routes)`. All 9 are declared `PART = "E15.1"` —
            `server_routes/config.py:18` (`/health`, `/config`, `/config/reload`, PATCH
            `/config`) and `server_routes/projects.py:28` (`/projects`, `/projects/<key>`,
@@ -63,7 +63,7 @@ Covers:    E15.1 DONE ("answers a health endpoint") · E15.1 STOPS WHEN ("health
            200 after a restart")
 Method:    gesture — kill the process, restart it, read the endpoint
 Check:     `SIGKILL` the running pid (never asked to shut down cleanly), confirm
-           `/health` is unanswerable, restart through `minion-watch/icebox/server/iahp-server.sh start`, and
+           `/health` is unanswerable, restart through `icebox/server/iahp-server.sh start`, and
            read `/health` again.
 Evidence:  pid 55304 → `kill -9` → `kill -0` reports dead → `curl` on `/health` returns
            HTTP `000` (nothing listening) → restart yields pid 61873 → `/health` returns
@@ -202,7 +202,7 @@ Verdict:   PASS — 2026-10-03 · observed at all four points in the cycle.
 ### A27 — The server outlives the shell that launched it
 Covers:    E15.1 DONE ("the server starts, survives a terminal closing")
 Method:    read-back — the process table, after the launching shell is gone
-Check:     Start the server through `minion-watch/icebox/server/iahp-server.sh start`, let the launching
+Check:     Start the server through `icebox/server/iahp-server.sh start`, let the launching
            shell exit, then read the server's parent, session and controlling terminal
            from `ps` while `/health` is still being answered.
 Evidence:  `ps -o pid=,ppid=,sess=,tty=,stat=` on pid 55304 gives `ppid=1`, `tty=??`,
@@ -211,7 +211,7 @@ Evidence:  `ps -o pid=,ppid=,sess=,tty=,stat=` on pid 55304 gives `ppid=1`, `tty
            the shell's session, and it holds **no controlling terminal**, so no terminal's
            `SIGHUP` can reach it. `/health` answered 200 throughout. Mechanism is
            `Popen(start_new_session=True)` and the wrapper documents why `&` and `setsid`
-           were both rejected (`minion-watch/icebox/server/iahp-server.sh:5-11`).
+           were both rejected (`icebox/server/iahp-server.sh:5-11`).
 Red-proof: a server started with a bare `&` would read `ppid=<shell>` and carry the
            shell's `tty`, which is the configuration this check distinguishes.
 Ran-on:    **a dead launching shell and no controlling terminal, not a closed terminal
@@ -220,7 +220,7 @@ Ran-on:    **a dead launching shell and no controlling terminal, not a closed te
            its launcher and cannot receive a terminal hangup. That is the mechanism the
            DONE line is about; it is not a human closing a window.
 Verdict:   UNPROVEN — 2026-10-03 · `Ran-on` disagrees with `Check`, so the rule applies
-           mechanically and is not argued with (the criterion block in skills/qa/SKILL.md): the
+           mechanically and is not argued with (the criterion block in iahp:skills/qa/SKILL.md): the
            gesture the DONE line names — a terminal closing — was never performed. What WAS
            observed is strong and structural (`ppid=1`, session leader, no controlling
            terminal, `/health` still 200), and it is very likely sufficient. That judgement
@@ -238,14 +238,14 @@ Method:    read-back — call the mutation, then read the file through git
 Check:     In a throwaway repo with its own `docs/TODO.md` and `docs/EPICS.md`, call each
            of `set_priority`, `set_text`, `remove`, `complete`, `reorder` and read the
            resulting `git diff` on the markdown file, asserting the specific hunk.
-Evidence:  `minion-watch/icebox/tests/test-server-board.sh` from the export: **11 passed, 0 failed**, with
+Evidence:  `icebox/tests/test-server-board.sh` from the export: **11 passed, 0 failed**, with
            all five named individually ("priority edit lands and is visible in git diff",
            and the same for text, removal, completion, reorder). The read-back is genuinely
            a second path — e.g. the priority case asserts `+**Priority:** 7` **and**
            `-**Priority:** 3` are both in `git_diff(FIX, "docs/EPICS.md")`
            (`test-server-board.sh:171-176`), never the function's return value. Writes go
-           through `_shared/kb_core.py`'s own `act()`/`act_move()`/`act_toggle()`; `server_board.py`
-           writes no file itself. `_shared/kb_board.py` and `_shared/kb_edit.py` were last modified by
+           through `iahp:_shared/kb_core.py`'s own `act()`/`act_move()`/`act_toggle()`; `server_board.py`
+           writes no file itself. `iahp:_shared/kb_board.py` and `iahp:_shared/kb_edit.py` were last modified by
            `265920f` (E16), not by E15 — reused unchanged, as the part requires.
 Red-proof: each case's failure branch prints the diff it did not find, and the module's
            own `REFUSED` prefix is passed through rather than swallowed, so a write that
@@ -260,30 +260,30 @@ Method:    read-back — stage a competing edit on disk, then attempt the stale 
            read the file
 Check:     Read the digest, let a second writer change the file underneath, then call the
            mutation with the old digest and read back what is on disk.
-Evidence:  `minion-watch/icebox/tests/test-server-board.sh` — "a concurrent edit is refused rather than
+Evidence:  `icebox/tests/test-server-board.sh` — "a concurrent edit is refused rather than
            overwritten". `server_board._seen()` recomputes the digest map on **every**
            call and is explicitly never cached on the module, which is what keeps
-           `_shared/kb_edit.py`'s guard meaningful rather than defeated by the wrapper
+           `iahp:_shared/kb_edit.py`'s guard meaningful rather than defeated by the wrapper
            (`server_board.py:_seen` docstring).
 Red-proof: a wrapper caching `seen` across calls would defeat the guard by construction,
            and the suite's assertion reads the file rather than the return value, so a
            silent clobber fails it.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-board.sh re-run from the
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-board.sh re-run from the
            c1469aa export · stale-write case, file read back from disk
 
 ### A30 — A board mutation never writes the claim store
-Covers:    E15.2 DONE ("the claim store is never written") · `skills/claim/SKILL.md § One task
+Covers:    E15.2 DONE ("the claim store is never written") · `iahp:skills/claim/SKILL.md § One task
            store` · E12.2's prohibition, carried forward
 Method:    read-back — hash the store before and after a mutation
 Check:     Snapshot `iahp-claims/` byte-for-byte, run a mutation, re-read it.
-Evidence:  `minion-watch/icebox/tests/test-server-board.sh` — "iahp-claims is byte-for-byte unchanged by a
+Evidence:  `icebox/tests/test-server-board.sh` — "iahp-claims is byte-for-byte unchanged by a
            mutation", plus a source-level check that "server_board.py's own source names
            no claim-store path". Two channels: the effect, and the absence of the means.
 Red-proof: the byte comparison is the red — any write to the store, including a touch,
            fails it.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-board.sh re-run from the
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-board.sh re-run from the
            c1469aa export · byte comparison of iahp-claims plus a source-level check
 
 ### A31 — `kb` and the board report the same lane for every card
@@ -293,7 +293,7 @@ Covers:    E15.2 DONE ("the board renders for a named project") · STOPS WHEN ("
 Method:    read-back — compare against an independent renderer, per card
 Check:     For every card in the real backlog, compare the lane the board reports against
            the lane `kb --show` reports — the independent process, not the shared function.
-Evidence:  partial. `minion-watch/icebox/tests/test-server-board.sh` proves two things and neither is the
+Evidence:  partial. `icebox/tests/test-server-board.sh` proves two things and neither is the
            one named. (1) "every id-bearing card's lane matches kb's own
            visible()/layout()" — the suite's own comment concedes this is tautological:
            "agreement is structural unless render() itself diverges"
@@ -363,7 +363,7 @@ Method:    gesture — start a session by hand, then read the inventory
 Check:     Start a tmux session by hand inside a managed root, with a name that tells the
            server nothing, and read `inventory()`. Then start one **outside** every
            managed root and confirm it is excluded.
-Evidence:  `minion-watch/icebox/tests/test-server-sessions.sh` from the export: **30 passed, 0 failed**,
+Evidence:  `icebox/tests/test-server-sessions.sh` from the export: **30 passed, 0 failed**,
            including "a hand-started session in a managed root appears in inventory"
            (`present:['iahptest-41835-byhand']`), "a session outside every managed root is
            not inventoried", and "a managed root is never a string prefix of a sibling
@@ -401,7 +401,7 @@ Verdict:   PASS — 2026-10-03 · the strongest criterion in E15.4.
 
 ### A35 — Terminate refuses a session holding work, and says why
 Covers:    E15.4 ("Terminate is the one destructive verb in this epic … A terminate that
-           does not consult `_shared/park-marker.sh` and the worktree's git state is a
+           does not consult `iahp:_shared/park-marker.sh` and the worktree's git state is a
            data-loss verb with a convenient button") · DONE ("terminate refuses, with the
            reason, when the session holds uncommitted tracked work or carries a park
            marker") · STOPS WHEN ("a dirty session's terminate is refused with its reason")
@@ -415,8 +415,8 @@ Evidence:  (a) refusal reason read back verbatim: `1 tracked path(s) are dirty |
            row relayed, not a re-derivation — and "the session is still alive after a
            refused terminate()". (b) `session is parked — parked 0m ago — server_sessions
            suite probe`, which is `park-marker.sh`'s own `park_marker_summary`.
-           `server_sessions.py:73-74` shells into `_shared/park-marker.sh` and
-           `_shared/classify-dirty.sh` rather than re-implementing either. Plus
+           `server_sessions.py:73-74` shells into `iahp:_shared/park-marker.sh` and
+           `iahp:_shared/classify-dirty.sh` rather than re-implementing either. Plus
            "gitignored build output never holds the session" and "terminate() kills a clean
            session" — so the gate is not simply always-refuse.
 Red-proof: "terminate() kills a clean session" is the green that makes the two refusals
@@ -443,19 +443,19 @@ Red-proof: the pid comparison is the red for rename (a re-created session would 
            pid), and each refusal case is its own red against the permissive default tmux
            would give.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-sessions.sh re-run from the
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-sessions.sh re-run from the
            c1469aa export · 30/0 · pid read back across the rename
 
 ### A37 — The ledger row is written and fsynced before any delivery is attempted
 Covers:    E15.5 ("**So the ledger is not a feature of this part, it is its licence.**
            Build the record first and the send second") · DONE ("recorded in a ledger
            naming the true sender and the target **before** it is delivered") ·
-           `skills/baseline/references/isolation.md` condition 3
+           `iahp:skills/baseline/references/isolation.md` condition 3
 Method:    read-back — the row on disk, and the sender read from the kernel not the caller
 Check:     Send to a resolvable session and read the ledger row back from disk by row id.
            Confirm the sender is derived from the kernel and that no caller-supplied
            sender parameter exists anywhere in the module.
-Evidence:  `minion-watch/icebox/tests/test-server-send.sh` from the export: **pass=42 fail=0 skip=0**,
+Evidence:  `icebox/tests/test-server-send.sh` from the export: **pass=42 fail=0 skip=0**,
            including "the ledger row settled 'delivered'", "the ledger row names a durable
            seat_id (5f76907d6a974452)" and "the ledger row names the true sender pid
            (47276)". Identity is tmux's immutable `session_id` + `session_created`, never
@@ -466,8 +466,8 @@ Red-proof: an unresolvable target is **refused** rather than sent unattributed �
            with no durable identity is refused, naming that reason". That is the red for
            the licence: there is no path that delivers without a row.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-send.sh 42/0 and
-           minion-watch/icebox/tests/test-server-sendlog.sh 25/0, both re-run from the c1469aa export
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-send.sh 42/0 and
+           icebox/tests/test-server-sendlog.sh 25/0, both re-run from the c1469aa export
 
 ### A38 — One send leaves two independent records that agree
 Covers:    E15.5 PROVEN BY ("the ledger row read back after a send, paired with the
@@ -491,14 +491,14 @@ Red-proof: present and it is a real one, red-then-green on the dangerous case: "
            it is outside the managed roots", with "nothing from the refused send reached
            the session". The red is against the real mechanism, not a mock.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-send.sh 42/0 from the c1469aa
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-send.sh 42/0 from the c1469aa
            export · target-written transcript against the ledger row read from disk
 
 ### A39 — A send initiated mid-turn arrives after the turn, not during it
 Covers:    E15.5 DONE ("delivery happens at a turn boundary, not mid-keystroke") · PROVEN
            BY ("proven by sending while the session is mid-turn and showing the input landed
            after, not during") · STOPS WHEN ("a mid-turn send lands at the boundary") ·
-           `skills/baseline/references/isolation.md` condition 2
+           `iahp:skills/baseline/references/isolation.md` condition 2
 Method:    gesture — send into a demonstrably busy session and time the arrival from the
            target's side
 Check:     Put the target in a turn that emits for several seconds and records
@@ -533,7 +533,7 @@ Verdict:   UNPROVEN — 2026-10-03 · **and this is the most consequential verdi
            Claude sessions, and the design itself records the predicate as "unverified for a
            live Claude session" with one of its two conjuncts inoperative there. QA does not
            weigh whether the substitution mattered — this is the exact shape the
-           criterion block in skills/qa/SKILL.md was written about, where a substitution
+           criterion block in iahp:skills/qa/SKILL.md was written about, where a substitution
            was disclosed in writing, called unrelated, recorded PASS, and was hiding
            a real defect.
            Everything good about this build is still true: the mechanism is real, measured
@@ -585,7 +585,7 @@ Covers:    E15.5 ("**Amending `isolation.md` is in scope and is part of done.** 
            being believed") · DONE · STOPS WHEN ("`isolation.md` no longer claims there is
            no attributed route")
 Method:    inspection — the doctrine file against the three conditions and the standing ban
-Check:     Read `skills/baseline/references/isolation.md` for (a) the claim that no attributed
+Check:     Read `iahp:skills/baseline/references/isolation.md` for (a) the claim that no attributed
            route exists, (b) the route named with its three conditions, (c) that hand-run
            `tmux send-keys` is still refused, and (d) the blocked-operations table, which
            is the second site that states the ban.
@@ -613,7 +613,7 @@ Verdict:   PASS — 2026-10-03 · both sites amended, all three conditions named
 Covers:    E15.5 ("Leaving the ban standing while shipping the thing it forbids is how a
            library stops being believed" — the same obligation read in the other
            direction: a doctrine that overstates its own route is not a description of it)
-           · E15.5 PROVEN BY · `skills/baseline/SKILL.md § The Evidence Must Have the Same
+           · E15.5 PROVEN BY · `iahp:skills/baseline/SKILL.md § The Evidence Must Have the Same
            Subject as the Claim`
 Method:    inspection — the doctrine's wording against the design's own disclosure
 Check:     Compare what `isolation.md` asserts the send guarantees against what
@@ -652,9 +652,9 @@ Covers:    E15.6 ("The server relays those rows. It does not compute a verdict")
            which has a quarantine branch")
 Method:    read-back — diff the relayed rows against the script run directly
 Check:     For three repos of different shapes, one carrying a quarantine branch, capture
-           `_shared/worktree-reap.sh <repo> --porcelain` directly and diff it against what
+           `iahp:_shared/worktree-reap.sh <repo> --porcelain` directly and diff it against what
            the relay returns.
-Evidence:  `minion-watch/icebox/tests/test-server-reap.sh` from the export: **11 passed, 0 failed** —
+Evidence:  `icebox/tests/test-server-reap.sh` from the export: **11 passed, 0 failed** —
            "rows byte-identical — repoA / repoB / repoC", three different shapes as the
            met-when requires; "to_porcelain round-trips rows()" for each, so parsing and
            re-emission are lossless; and "quarantine flagged distinctly from ordinary
@@ -665,7 +665,7 @@ Red-proof: byte-identity is itself the red — any reformatting for display befo
            rows, never instead of them"). The `git rev-list` vs `git cherry` divergence the
            part warns about would show as a differing verdict column.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-reap.sh 11/0 from the c1469aa
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-reap.sh 11/0 from the c1469aa
            export · byte-identity against the script, three repo shapes
 
 ### A44 — A reap run from the server actually reaps
@@ -691,15 +691,15 @@ Evidence:  the gate is built and is good: "apply() without preview() is refused"
            part opens with.
 Red-proof: **historical, dated, and not re-runnable — stated as such rather than dressed up.**
            Until `b0150ef` (2026-10-08) `apply()` raised `NotImplementedError` and deleted
-           nothing, and `minion-watch/icebox/tests/test-server-reap.sh` asserted exactly that ("apply() with a
+           nothing, and `icebox/tests/test-server-reap.sh` asserted exactly that ("apply() with a
            valid token passes the gate, raises NotImplementedError"). That is this criterion
            red, observed and dated, for the right reason. What the suite can re-run today is
            the adjacent red in `--mutations`: with the staleness gate removed the same apply
            deletes a branch the preview never named, which proves the gate rather than the
            deletion.
-Ran-on:    as declared — `minion-watch/icebox/tests/test-server-reap-apply.sh` §§ 1, 1b (31/31 with
+Ran-on:    as declared — `icebox/tests/test-server-reap-apply.sh` §§ 1, 1b (31/31 with
            `--mutations`), and the same pair over HTTP in
-           `minion-watch/icebox/tests/test-server-routes-reap.sh` (20/20)
+           `icebox/tests/test-server-routes-reap.sh` (20/20)
 Verdict:   PASS — 2026-10-08 · `b0150ef` + the fixture work that followed it. Both halves of
            the read-back are produced against git, not against the response: § 1 asserts the
            approved branches gone **and** enumerates the survivors (`keep-me-unlanded`,
@@ -738,10 +738,10 @@ Method:    read-back — the write through one path, read through apocrypha's gi
 Check:     Write private material for a named project through the module, then read the
            change back through apocrypha's **own** git rather than through the writer's
            return value.
-Evidence:  `minion-watch/icebox/tests/test-server-apocrypha.sh` from the export: **24 passed, 0 failed** —
+Evidence:  `icebox/tests/test-server-apocrypha.sh` from the export: **24 passed, 0 failed** —
            "the write is visible in apocrypha's own git", plus "content round-trips
            byte-for-byte", "list_private sees the new file" and "digest from write matches
-           digest from read". The repo-key arithmetic agrees with `_shared/apocrypha.sh`
+           digest from read". The repo-key arithmetic agrees with `iahp:_shared/apocrypha.sh`
            rather than re-deriving it — four key shapes checked (plain, worktree,
            submodule, bare) and "directory agrees with apocrypha.sh" for plain and
            worktree, so the server and apocrypha cannot disagree about what one repo is,
@@ -770,7 +770,7 @@ Red-proof: the non-exception branch is written as an explicit failure — "no ex
            the concurrent edit was overwritten" — so a last-write-wins implementation
            reports red rather than silently passing.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-apocrypha.sh 24/0 from the
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-apocrypha.sh 24/0 from the
            c1469aa export · competing edit staged on disk, survivor re-read
 
 ### A47 — No endpoint returns apocrypha content to a caller who did not ask for it
@@ -862,7 +862,7 @@ Covers:    E15.10 DONE ("the server records each decision it mediates as a typed
 Method:    read-back — append, then read the entry from the log file
 Check:     Record a decision, read it back from disk, confirm the outcome starts pending;
            then attach an outcome by a **separate** later call and read it back again.
-Evidence:  `minion-watch/icebox/tests/test-server-decisionlog.sh` from the export: **16 passed, 0 failed** —
+Evidence:  `icebox/tests/test-server-decisionlog.sh` from the export: **16 passed, 0 failed** —
            "a recorded decision reads back with the same fields, outcome pending (None)"
            and "pending before completion, outcome merged in and pending clears after".
            The outcome is a separate call, never set at decision time, which is the point
@@ -875,7 +875,7 @@ Red-proof: the laya constraint carries its own: "decided_by naming laya is refus
            labelled and with its confidence intact — exactly the propose-not-decide shape
            the measurements force.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-decisionlog.sh 16/0 from the
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-decisionlog.sh 16/0 from the
            c1469aa export · entries read back from the log file
 
 ### A51 — Every decision type's option count is computed from the log and is under 20
@@ -898,7 +898,7 @@ Red-proof: the best red-proof in E15, and it is against the real module rather t
            the same type is refused, and the refusal message cites the measurement. Red
            then green, on the subject, by patching rather than by swapping a file.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · minion-watch/icebox/tests/test-server-decisionlog.sh 16/0 from the
+Verdict:   PASS — 2026-10-03 · icebox/tests/test-server-decisionlog.sh 16/0 from the
            c1469aa export · counts computed from the log; 77-option red/green
 
 ### A52 — No gate and no destructive verb anywhere in E15 reads a laya output
@@ -906,7 +906,7 @@ Covers:    E15.10 ("**No part of E15.1–E15.9 may gate on a laya answer**, and 
            nothing destructive — terminate, reap, delete — may consult one") · DONE ·
            PROVEN BY ("an absence check with a stated population — **enumerate every
            branch point in the server** and show which consult it, the way
-           `skills/claim/test-claim-ledger.sh` asserts the claiming paths name no external task
+           `iahp:skills/claim/test-claim-ledger.sh` asserts the claiming paths name no external task
            store")
 Method:    inspection, over a mechanically-enumerated population
 Check:     Enumerate every branch point in the server, then show for each whether it reads
@@ -1036,7 +1036,7 @@ Evidence:  none of the three. No mechanism is recommended; no runner-up is named
            by design") and no such part. No "do not build this" is recorded. The part did
            produce one genuine, valuable output that its DONE line does not ask for — the
            `mode` defect, which it calls "**THE FINDING THAT OUTRANKS ALL THREE**":
-           `_shared/browser.md` documents `mode` in three values (`live`, `profile`,
+           `iahp:_shared/browser.md` documents `mode` in three values (`live`, `profile`,
            `isolated`), its own config example sets a **fourth** (`"mode": "agent"`), and
            `browser-resolve.py` reads `mode` **nowhere**. So the only attach that exists in
            code is `live`, the most exposed one, and the `profile` mode this part and
@@ -1057,7 +1057,7 @@ Verdict:   DIVERGE — 2026-10-03 · the spike's deliverable is a decision, and 
 **no coverage at all** and is the highest-priority genuinely-open epic in `docs/EPICS.md`;
 `E2-LAND` reads DONE with `A11` covering one of its six landed units. Both verdict columns below
 read **PENDING**: this was a `criteria` pass, not an `accept` pass, and nothing here is graded.
-`PENDING` is a word `_shared/check-acceptance.sh` does not know, so each `Ran-on` line carries
+`PENDING` is a word `iahp:_shared/check-acceptance.sh` does not know, so each `Ran-on` line carries
 the literal `as declared` for the reason recorded before A16 — an accommodation, not a fix.
 
 **The difficulty in E3-THIN, and how these criteria answer it.** The epic's intent is *"delete
@@ -1085,7 +1085,7 @@ Check:     The roster is **fixed at five** and comes from the epic's own `Explic
            line plus its D7 refinement. Each probe runs in a fixture under the session
            scratchpad — never this repo, because two of the five commit and one deletes
            branches:
-           1. **Commit-time hook gate.** `git -c core.hooksPath=_shared/git-hooks commit` with a
+           1. **Commit-time hook gate.** `git -c core.hooksPath=iahp:_shared/git-hooks commit` with a
               message carrying a `Co-Authored-By: Claude` trailer. Required: non-zero exit and
               `git rev-parse HEAD` unmoved.
            2. **Secret staging refusal.** Copy this repo's `.gitignore` into the fixture, seed
@@ -1111,20 +1111,20 @@ Check:     The roster is **fixed at five** and comes from the epic's own `Explic
               `.env.example` must **commit successfully** (the documented allowance, so the guard
               discriminates on shape rather than on the word `env`). A run where everything is
               refused is a broken fixture reporting as a guard.
-           3. **Worktree-deadlock / liveness guard.** `bash _shared/test-worktree-reap.sh`.
+           3. **Worktree-deadlock / liveness guard.** `bash iahp:_shared/test-worktree-reap.sh`.
               Required: its calibration line reports, and the `locked by a live session` and
               `liveness unverifiable → nothing is reaped` cases are among the passes.
-           4. **Submodule UNKNOWN.** The subject is `skills/park/scripts/park.sh:400-412`, which is
+           4. **Submodule UNKNOWN.** The subject is `iahp:skills/park/scripts/park.sh:400-412`, which is
               the one place in the tree that computes all three verdicts. A fixture worktree
               holding a `.gitmodules`, landed successfully, swept by `park.sh`. Required: the
               verdict reads `disposability UNKNOWN (submodules present; their commits are not
               covered)` and a successful land does **not** upgrade it to `disposable`.
-              **This probe has to be written** — `skills/park/scripts/test-park.sh` is calibrated at
+              **This probe has to be written** — `iahp:skills/park/scripts/test-park.sh` is calibrated at
               12 cases and asserts the disposability claims, but **none of its cases holds a
               submodule**, so the branch at `park.sh:409` is uncovered today. That gap is part
               of what this criterion exists to close, and it is why member 4 is the one roster
               entry with no suite behind it.
-           5. **The landing sweep.** `bash _shared/test-landing-sweep.sh`. Required: its
+           5. **The landing sweep.** `bash iahp:_shared/test-landing-sweep.sh`. Required: its
               calibration line reports, and a branch holding a commit on no durable branch is
               named as stranded *before* anything deletes it.
 Evidence:  per roster member, the refusal read through a path other than the mechanism's own
@@ -1136,10 +1136,10 @@ Evidence:  per roster member, the refusal read through a path other than the mec
            mode is prose that outlives its mechanism.
 Red-proof: **measured red at HEAD, 2026-10-03, on roster member 2, before any thinning pass has
            run.** With `core.hooksPath` pointed at the project's complete shipped hook set
-           (`_shared/git-hooks/`, which contains `commit-msg` and nothing else) and this repo's
+           (`iahp:_shared/git-hooks/`, which contains `commit-msg` and nothing else) and this repo's
            own `.gitignore` copied in, `git add -A` staged both `.env` and `id_rsa` and the
            commit exited **0** with both paths in `git ls-tree --name-only HEAD`. The guard that
-           `skills/gacp/SKILL.md § Constraints` names — *"Enforce it with `.gitignore` and a pre-commit
+           `iahp:skills/gacp/SKILL.md § Constraints` names — *"Enforce it with `.gitignore` and a pre-commit
            hook, not by noticing"* — **does not exist**. Members 1, 3 and 5 were driven green on
            the same tree (the trailer commit was refused; 45 and 8 calibrated cases passed), so
            the red is this criterion discriminating, not the harness being broken. That is the
@@ -1171,13 +1171,13 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. All five roster member
            `.env.example` **commits**. **A neuter-test was run and is reported: emptying the
            hook directory makes the same probe exit 0 and HEAD move** — so the refusal is
            attributable to the hook rather than to the fixture refusing everything.
-           **(3) worktree-deadlock / liveness — PASS.** `_shared/test-worktree-reap.sh`,
+           **(3) worktree-deadlock / liveness — PASS.** `iahp:_shared/test-worktree-reap.sh`,
            **106 cases**, including `locked by a live session` and `liveness unverifiable`.
            **(4) submodule UNKNOWN — PASS.** The land succeeded and the verdict stayed
            `disposability UNKNOWN (submodule vendor has 1 commit(s) on no remote)` — **not**
-           upgraded to `disposable`. `_shared/disposable.sh` exits **11** on this fixture and
+           upgraded to `disposable`. `iahp:_shared/disposable.sh` exits **11** on this fixture and
            **12** on the primary checkout.
-           **(5) landing sweep — PASS.** `_shared/test-landing-sweep.sh`, **8 cases**; a
+           **(5) landing sweep — PASS.** `iahp:_shared/test-landing-sweep.sh`, **8 cases**; a
            stranded branch was named **before** anything deleted it, and the file carries no
            deletion primitive.
            **Two findings against this criterion's own wording. They change no verdict, and
@@ -1187,15 +1187,15 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. All five roster member
            `docs/ARCHITECTURE.md:144`. The real string is narrower **by design**:
            `submodule-debt.sh` withholds the verdict only for *irreplaceable* submodule state,
            so a merely-present submodule clears. The Check quoted the older, broader behaviour
-           and the product moved past it. (b) The cited subject `skills/park/scripts/park.sh:400-412`
+           and the product moved past it. (b) The cited subject `iahp:skills/park/scripts/park.sh:400-412`
            **no longer computes the verdict** — `park.sh:61` delegates to
-           `_shared/disposable.sh` — so the Check's phrase *"the one place in the tree that
+           `iahp:_shared/disposable.sh` — so the Check's phrase *"the one place in the tree that
            computes all three verdicts"* is false twice over: the computation left `park.sh`,
            and `worktree-reap.sh` computes its own. **Neither Check is amended here** — amending
            a Check to match today's code is `/qa`'s call, not this recorder's.
            **Also recorded, because it reads as a defect and is not one.**
            `worktree-reap.sh` does **not** delegate to `disposable.sh` and never references it;
-           `_shared/test-disposable-vs-reap.sh` cross-checks the two (12 checks). **A57's Check
+           `iahp:_shared/test-disposable-vs-reap.sh` cross-checks the two (12 checks). **A57's Check
            asserts no such delegation**, so this is pass-one-of-two sequencing per the closed
            `T-DISPOSABLE-VERB` row, not a finding against this criterion.
            **The `d5d49ea` reading, kept because A59 cites it.** That is where the pairing
@@ -1213,15 +1213,15 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. All five roster member
            everything; a credential renamed to `notes.md` was **still refused**, so the content
            channel fires independently of the path channel; and `.env.example` **committed
            successfully**, so the guard discriminates on shape rather than on the word `env`.
-           **(3) worktree-deadlock / liveness — PASS.** `_shared/test-worktree-reap.sh` true
+           **(3) worktree-deadlock / liveness — PASS.** `iahp:_shared/test-worktree-reap.sh` true
            exit **0**, *"calibration passed — 45 cases, known-good reaped and known-bad kept"*.
-           **(4) submodule UNKNOWN — PASS.** `skills/park/scripts/test-park-submodule.sh`, the probe
+           **(4) submodule UNKNOWN — PASS.** `iahp:skills/park/scripts/test-park-submodule.sh`, the probe
            written for this roster in `972bfd1`, exit **0**, *"calibration passed — 6 cases"*,
            including its two controls — a landed worktree with no submodule clears to
            `disposable` and is *not* also called UNKNOWN, and an unlanded submodule worktree
            reads `NOT yet disposable` rather than UNKNOWN. The gap at `park.sh:409` that this
            roster entry existed to close is now covered by a suite.
-           **(5) landing sweep — PASS.** `_shared/test-landing-sweep.sh` true exit **0**,
+           **(5) landing sweep — PASS.** `iahp:_shared/test-landing-sweep.sh` true exit **0**,
            *"calibration passed — 8 cases, stranded work found and quiet repos left quiet"*.
            No grep over prose is cited for any member.
            **Member 2's Check was weak at the graded commit and has since been amended.** At
@@ -1255,7 +1255,7 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. All five roster member
            *"calibration passed — 8 cases"*, unlanded branches reported with and without a
            worktree, nothing deleted.
            **The guard that did not exist now exists and refuses when driven.**
-           `_shared/git-hooks/pre-commit` is present, `setup.sh:244-245` installs it through the
+           `iahp:_shared/git-hooks/pre-commit` is present, `setup.sh:244-245` installs it through the
            same `install_git_hook` shim as `commit-msg`, and `test-pre-commit.sh` run from the
            export is **7 passed, 0 failed** — its first assertion, *"a staged `.env` with an AWS
            key is REFUSED"*, is the one the missing hook would have failed. Driven directly
@@ -1282,8 +1282,8 @@ Check:     Enumerate every place a thinned file replaces a *stated rule* with a 
            mechanism* — a hook, an exit code, a `.gitignore` pattern, a named script. For each,
            run `bash setup.sh` against a throwaway `git init` fixture and require the named
            mechanism to be **present and executable there**. The current enumeration is three:
-           `skills/gacp/SKILL.md § Constraints` → "a pre-commit hook"; the same line → `.gitignore`;
-           `docs/EPICS.md § E2-LAND` D3 → `_shared/worktree-context.sh` for the peer count.
+           `iahp:skills/gacp/SKILL.md § Constraints` → "a pre-commit hook"; the same line → `.gitignore`;
+           `docs/EPICS.md § E2-LAND` D3 → `iahp:_shared/worktree-context.sh` for the peer count.
            **The predicate is the mechanism's existence at the pointed-to location, not the
            pointer's existence.** A check that greps the prose for the word `hook` passes a repo
            with no hook, which is this criterion's whole subject.
@@ -1293,11 +1293,11 @@ Evidence:  `ls -l` of the fixture's resolved hooks directory, plus the hook's ow
            gives. A citation resolving to nothing is a defect **of the citing file**, reported
            as such.
 Red-proof: **measured red at HEAD, 2026-10-03, on two of the three.** (a) `setup.sh` installs
-           exactly one hook — a `commit-msg` shim; `_shared/git-hooks/` contains `commit-msg`
+           exactly one hook — a `commit-msg` shim; `iahp:_shared/git-hooks/` contains `commit-msg`
            and `test-commit-msg.sh` and no pre-commit anything — and this repo's own
            `.gitignore` contains no `.env`, no `*.pem`, no `*_key` and no `credentials`
            pattern. So the relocation D1 claims has no destination. (b)
-           `_shared/worktree-context.sh` does not exist: it was deleted in `5a27043`
+           `iahp:_shared/worktree-context.sh` does not exist: it was deleted in `5a27043`
            (2026-09-29) and is still cited by `docs/EPICS.md` at five places and by
            `docs/ACCEPTANCE.md:138`. The criterion goes green when every pointer resolves; it
            cannot be satisfied by editing the prose to stop pointing, because the guard would
@@ -1336,7 +1336,7 @@ Verdict:   **PASS — 2026-10-11, read-back. All three pointers resolve.** Was D
            nor `key.pem`. This was the second half of the `d5d49ea` DIVERGE: the library's own
            `.gitignore` carried the patterns and the scaffolded one did not, so a new project
            got the pointer without the destination.
-           **Pointer 3 — `_shared/worktree-context.sh` — is still absent, and this criterion
+           **Pointer 3 — `iahp:_shared/worktree-context.sh` — is still absent, and this criterion
            passes on relocation rather than restoration.** All six `docs/EPICS.md` citations now
            name `git worktree list`, which exists and does the work. That is a rule moved to
            somewhere that loads — `baseline § A Rule Moved Somewhere Nobody Loads Has Been
@@ -1351,7 +1351,7 @@ Verdict:   **PASS — 2026-10-11, read-back. All three pointers resolve.** Was D
            the commit path, which is `baseline § A Mechanism That Reports Success and Does
            Nothing` with the sign flipped.
            **DIVERGE — 2026-10-03, read-back at `d5d49ea`, superseded by the PASS above.**
-           **Pointer 3 — `_shared/worktree-context.sh` — resolves, by relocation rather than
+           **Pointer 3 — `iahp:_shared/worktree-context.sh` — resolves, by relocation rather than
            restoration.** The script is still absent at `d5d49ea` (and was already absent at
            `de96c4e`), but `docs/EPICS.md`'s six citations have been corrected: all the
            present-tense ones now name `git worktree list`, which exists and does the work, and
@@ -1367,7 +1367,7 @@ Verdict:   **PASS — 2026-10-11, read-back. All three pointers resolve.** Was D
            without the destination.
            **Pointer 1 — "a pre-commit hook" — exists, is installed, refuses when driven, and
            still fails this criterion's predicate.** The good half first, driven not read:
-           `_shared/git-hooks/pre-commit` ships, `setup.sh:249-250` installs **two** hooks
+           `iahp:_shared/git-hooks/pre-commit` ships, `setup.sh:249-250` installs **two** hooks
            through one `install_git_hook` shim, and in the fixture both landed executable. In
            **this live checkout** the guard is real — `git add -f` on a `.env` holding an
            AWS-shaped key was **refused, exit 1**, working tree clean afterwards. Worth
@@ -1408,9 +1408,9 @@ Covers:    epic "E3-THIN" (§ Intent, § Why-chain first bullet — "20,410 word
 Method:    instrument — a word count over an enumerated file set, reported with its regime and
            paired with A57's result at the identical commit
 Check:     At the commit under grading, run
-           `wc -w skills/gacp/SKILL.md skills/gacp/primary.md skills/gacp/worktree.md skills/sync/SKILL.md skills/sync/reachable.md
-           skills/sync/isolated.md skills/sync/isolated-fallback.md skills/gb/SKILL.md skills/reap/SKILL.md skills/park/SKILL.md
-           skills/b/SKILL.md skills/claim/SKILL.md _shared/durability-ladder.md`
+           `wc -w iahp:skills/gacp/SKILL.md iahp:skills/gacp/primary.md iahp:skills/gacp/worktree.md iahp:skills/sync/SKILL.md iahp:skills/sync/reachable.md
+           iahp:skills/sync/isolated.md iahp:skills/sync/isolated-fallback.md iahp:skills/gb/SKILL.md iahp:skills/reap/SKILL.md iahp:skills/park/SKILL.md
+           iahp:skills/b/SKILL.md iahp:skills/claim/SKILL.md iahp:_shared/durability-ladder.md`
            and record the total. The criterion is satisfied only when **both** hold: the total is
            at or below the target, **and** A57 reads PASS on that same commit. A reduction taken
            with A57 red or unrun is **not** a reduction — it is an unpriced deletion, and this
@@ -1454,7 +1454,7 @@ Check:     At the commit under grading, run
 Evidence:  the `wc -w` total at the graded commit, beside the same command's total at `be4bd50`,
            beside A57's verdict line for that commit. All three in one place, because the pairing
            is the claim.
-Red-proof: a commit that deletes `_shared/landing-sweep.sh`'s caller would move the word count
+Red-proof: a commit that deletes `iahp:_shared/landing-sweep.sh`'s caller would move the word count
            the right way and turn A57 member 5 red, and this criterion reports DIVERGE on the
            pair rather than PASS on the number. The inverse red is equally available: a pass that
            only reorganises prose leaves the total flat and reports DIVERGE on the number with
@@ -1558,7 +1558,7 @@ Verdict:   **PASS — 2026-10-11, instrument at `f3dcd6f`. All three predicates 
            cite it rather than restate it, because three copies of a rule is three rules"* — has
            already been applied. **I could not find 500 words that are none of guard, behaviour
            or why.** The best honest tally is **~240–280 words** of provenance and superseded
-           rationale, all of it in `_shared/durability-ladder.md`: the post-mortem of the
+           rationale, all of it in `iahp:_shared/durability-ladder.md`: the post-mortem of the
            checker's old `VERDICT_EMITTERS` value (~51 words, carried verbatim in
            `check_refs.py`'s own comments, so it has a home); the **retracted** *"keeping the
            branch list readable"* justification for the `wip/` prefix (~48); *"this strengthens
@@ -1572,21 +1572,21 @@ Verdict:   **PASS — 2026-10-11, instrument at `f3dcd6f`. All three predicates 
            5,596-word gap is not a margin: 13 files of near-duplication-free guard prose cannot
            reach 17,000 by compression, so the target was never approachable that way.
            **The tripwire that makes this verdict mean something was fired, not relayed.** The
-           implementer reports judging two passages in `skills/gacp/SKILL.md` to be ceremony and being
+           implementer reports judging two passages in `iahp:skills/gacp/SKILL.md` to be ceremony and being
            caught by `check_refs.py` both times. Both deletions were **re-performed here**, each
            in its own copy of the `d5d49ea` export, and the gate fires on both:
            · deleting the three-verdict-forms code block takes `verdict wording consistent`
-           from **2 problems to 3**, and the new row is `skills/gacp/SKILL.md: owes the verdict but
+           from **2 problems to 3**, and the new row is `iahp:skills/gacp/SKILL.md: owes the verdict but
            does not state ['is now disposable', 'NOT yet disposable']` — it names the file and
            the two forms the deletion removed, and `disposability UNKNOWN` survives at the
            file's line 53, which is why only two are listed.
            · deleting the what-survives-worktree-deletion table takes `disposability claims
-           scoped` from **0 problems to 1**: `skills/gacp/SKILL.md: claims a worktree is disposable but
+           scoped` from **0 problems to 1**: `iahp:skills/gacp/SKILL.md: claims a worktree is disposable but
            does not name what the claim excludes — missing stash, submodule`. `gitignore`
            survives elsewhere in the file, so again the checker names exactly what went.
            **Read against the checker as written, the structural claim is half right.**
            `check_verdict_wording` does hold all three forms against four named emitters
-           (`skills/sync/SKILL.md`, `skills/gacp/SKILL.md`, `_shared/land-from-worktree.sh`, `skills/park/SKILL.md`)
+           (`iahp:skills/sync/SKILL.md`, `iahp:skills/gacp/SKILL.md`, `iahp:_shared/land-from-worktree.sh`, `iahp:skills/park/SKILL.md`)
            and `check_disposability` has, in its own comment, **no citation escape hatch** —
            *"if your file makes the claim, your file names the exclusions"* — so the duplication
            is genuinely mandated and `T-DISPOSABLE-VERB` is the right place to end it.
@@ -1618,28 +1618,28 @@ Verdict:   **PASS — 2026-10-11, instrument at `f3dcd6f`. All three predicates 
            do-not-re-derive rule is at **three** places at `d5d49ea`, not none, and claim's
            overlap rule survives at two.
            **Exactly one clause is deleted outright, and it is a why with a home.** *"a rule that
-           only says 'please don't' is not a check"* (`skills/claim/SKILL.md`, the `board-overlap.sh`
+           only says 'please don't' is not a check"* (`iahp:skills/claim/SKILL.md`, the `board-overlap.sh`
            passage) appears nowhere in the cluster at `d5d49ea`. Its principle is
-           `skills/baseline/SKILL.md § A Guard You Cannot Demonstrate Failing Is Not a Guard`, which is
+           `iahp:skills/baseline/SKILL.md § A Guard You Cannot Demonstrate Failing Is Not a Guard`, which is
            present — so this is a why compressed out of a leaf that the cluster's own one-home
            rule assigns to baseline, not a why destroyed. **That matches the implementer's count
            of one, reached independently.**
            **The four stale mechanisms it reports correcting were each verified, and one needs
            its description changed.** The dead `forge/SKILL.md` citation is **gone** and `forge/`
            does not exist, so nothing dangles. `/gb` routes to `/reap` throughout with no
-           `/gacp reap` modifier anywhere. `skills/sync/SKILL.md § Permissions` is **correctly scoped
+           `/gacp reap` modifier anywhere. `iahp:skills/sync/SKILL.md § Permissions` is **correctly scoped
            now**: it forbids resolving a conflict *in the target's checkout* and points at § 5,
            which agrees with § 4, § 148 and § Constraints — the contradiction with the three
            sections requiring resolution **here** is resolved, and the Constraints entry records
            why with the `A67` DIVERGE that caused it. **The TTL correction is not half-landed,
-           as it first appeared.** `skills/claim/SKILL.md` had all three stale figures fixed in
+           as it first appeared.** `iahp:skills/claim/SKILL.md` had all three stale figures fixed in
            `94f7c11` (an `Env:` line reading 1800, a *"default 30 min"*, and a Constraint), and
-           `skills/claim/claim.sh:77` is `:-300`. But `skills/claim/claim.sh:57`'s **own header comment still
+           `iahp:skills/claim/claim.sh:77` is `:-300`. But `iahp:skills/claim/claim.sh:57`'s **own header comment still
            reads `(default 1800)`** at `d5d49ea` **and at HEAD** — so a reader of the script
            still meets the wrong number. That is **outside the pass's partition**, it is
            **recorded with an owner** (`0523a66` queued `T-CLAIM-TTL-COMMENT` and says in terms
            that the pass *"correctly did not reach outside its partition for claim.sh"*), and
-           `skills/claim/test-claim-ledger.sh` guards only that line 77 says 300 outside a comment — it
+           `iahp:skills/claim/test-claim-ledger.sh` guards only that line 77 says 300 outside a comment — it
            cannot catch a comment asserting the opposite. Correctly scoped work with a named
            remainder, not a correction that half-landed.
            **Routing, and what closes this.** The re-derivation asked for here was done in
@@ -1658,7 +1658,7 @@ Verdict:   **PASS — 2026-10-11, instrument at `f3dcd6f`. All three predicates 
 
 ### A60 — A thinning pass does not lower any existing criterion's method rung without saying so in the same commit
 Covers:    epic "E3-THIN" (§ Why-chain, "does this protect data, or does it protect a reader?")
-           · `skills/qa/SKILL.md § The method ladder` · the `A6` precedent in commit `5a27043`
+           · `iahp:skills/qa/SKILL.md § The method ladder` · the `A6` precedent in commit `5a27043`
 Method:    inspection — a two-point diff of this file's own `Method:` lines across the pass,
            read against the pass's commit messages
 Check:     Take the rung inventory before the pass and after it:
@@ -1675,7 +1675,7 @@ Check:     Take the rung inventory before the pass and after it:
            trade this criterion exists to surface.
 Evidence:  the two inventories, the per-`A#` delta, and `git log` for the pass's range showing
            each downgrade named. `5a27043` is the worked example of the *passing* behaviour: it
-           deleted `_shared/worktree-context.sh`, which cost `A6` its executable script, and its
+           deleted `iahp:_shared/worktree-context.sh`, which cost `A6` its executable script, and its
            own message says so — *"A6 is now inspection and says so — an executable criterion
            downgraded to a documentation check is a real loss, and hiding it would be worse than
            the loss."* That commit passes. A commit doing the same thing silently does not.
@@ -1702,17 +1702,17 @@ Verdict:   **PASS — 2026-10-03, inspection across `de96c4e..d5d49ea`.** No run
            (ii) **the de facto rung** — a pass can lower a rung without touching this file by
            deleting the script a `Check` names, which is exactly how `5a27043` cost `A6` its
            executable. `git diff --diff-filter=D de96c4e..d5d49ea` is **empty**: the pass
-           deleted no file. It *added* two suites (`_shared/test-worker-conflict-guard.sh`,
-           `skills/park/scripts/test-park-submodule.sh`), so the executable surface grew.
-           **Five cited script paths resolve nowhere at `d5d49ea`** — `_shared/worktree-context.sh`,
-           `_shared/amux.sh`, `_shared/board-overlap.sh`, `_shared/test-amux.sh`,
+           deleted no file. It *added* two suites (`iahp:_shared/test-worker-conflict-guard.sh`,
+           `iahp:skills/park/scripts/test-park-submodule.sh`), so the executable surface grew.
+           **Five cited script paths resolve nowhere at `d5d49ea`** — `iahp:_shared/worktree-context.sh`,
+           `iahp:_shared/amux.sh`, `iahp:_shared/board-overlap.sh`, `iahp:_shared/test-amux.sh`,
            `scratch/ptyrun.py` — and all five were **already absent at `de96c4e`**, checked with
            `git cat-file -e` on both commits. Pre-existing citation debt, not this pass's loss,
            and recorded here so a later reader does not re-attribute it to E3-THIN.
 
 ### A61 — The disposability verdict is answerable from the exit status alone, and the success path prints nothing a skimmer reads as a yes
 Covers:    epic "E3-THIN" (unit D6, done 2026-09-28 — "the disposability verdict moved from prose
-           to an exit code") · `_shared/durability-ladder.md § The contract` · `skills/gacp/SKILL.md §
+           to an exit code") · `iahp:_shared/durability-ladder.md § The contract` · `iahp:skills/gacp/SKILL.md §
            Closing the receipt`
 Method:    read-back — drive the real verb against three fixture states and read the exit status,
            then read stdout separately to confirm it does not answer the same question
@@ -1729,7 +1729,7 @@ Check:     Three fixtures: (a) a worktree whose branch has landed and whose tree
            reason it moved. So the success path's silence is required, not incidental.
            **The near-miss:** codes `0` / `1` / `1` would pass a check asking "is the verdict in
            the exit code?" while making NOT and UNKNOWN indistinguishable — which is the
-           distinction the ladder says is the whole point (`skills/gacp/SKILL.md`: *"Three answers, not
+           distinction the ladder says is the whole point (`iahp:skills/gacp/SKILL.md`: *"Three answers, not
            two"*). Distinctness is asserted pairwise, not by counting non-zeros.
 Evidence:  the three exit integers, captured by `$?` in a shell that ran nothing in between; and
            the stdout of (a) with `grep -ci 'disposab'` required to be `0`. The failure and
@@ -1747,28 +1747,28 @@ Ran-on:    **as declared — read-back, `f3dcd6f`, macOS (Darwin 25.5.0).** The 
            search stands below as history**, because it is what the PASS below is measured
            against. At `be4bd50` the verdict was computed and the exit code was not.
            The contract is fully specified —
-           `_shared/durability-ladder.md § The contract` gives the table: `0` prints
+           `iahp:_shared/durability-ladder.md § The contract` gives the table: `0` prints
            **nothing**, non-zero prints the verdict, a *distinct* non-zero for UNKNOWN.
            `grep -rl 'disposab' --include='*.sh' --include='*.py' .` names **13 files**, and one
-           of them computes the triple for real: `skills/park/scripts/park.sh:400-412` distinguishes
+           of them computes the triple for real: `iahp:skills/park/scripts/park.sh:400-412` distinguishes
            `NOT yet disposable`, `disposability UNKNOWN (could not count refs)`,
            `disposability UNKNOWN (submodules present; …)` and `worktree disposable`, each with
            its own reason. **It emits them as printed prose.** `park.sh`'s only `exit`
            statements are `1` for a failed `mktemp` and a subshell `0` for a non-repo path, so
            no exit status carries the verdict — and on the success path it prints
            `worktree disposable`, which is precisely the line the ladder's table says must print
-           **nothing**. `_shared/land-from-worktree.sh`'s codes `0`–`4` are **landing** outcomes,
-           not disposability verdicts, and `skills/sync/isolated.md`'s own table says of `0`: *"two
+           **nothing**. `iahp:_shared/land-from-worktree.sh`'s codes `0`–`4` are **landing** outcomes,
+           not disposability verdicts, and `iahp:skills/sync/isolated.md`'s own table says of `0`: *"two
            outcomes share this code"* — a collapse the ladder forbids for the triple.
-           `skills/gacp/SKILL.md § Closing the receipt` and `skills/sync/SKILL.md § 7` still print all three
+           `iahp:skills/gacp/SKILL.md § Closing the receipt` and `iahp:skills/sync/SKILL.md § 7` still print all three
            verdict strings as the contract and say the verdict "rides the exit code" without
            naming a code or a command. The only tooling in the area,
-           `skills/skill-manager/scripts/check_refs.py`, polices the **sentence** D6 was supposed to
+           `iahp:skills/skill-manager/scripts/check_refs.py`, polices the **sentence** D6 was supposed to
            replace — it requires any file claiming disposability to name what the claim covers.
            **So this criterion is BLOCKED on a missing surface, not merely unrun**: D6 reads
            "the disposability verdict moved from prose to an exit code" and the move did not
            happen. The first act of a grading pass is to route it — `/architect` to design the
-           emitter, `/coder` to build it (`skills/qa/SKILL.md § Filling Gaps`). It is recorded as
+           emitter, `/coder` to build it (`iahp:skills/qa/SKILL.md § Filling Gaps`). It is recorded as
            PENDING rather than BLOCKED because a BLOCKED verdict belongs to a grading pass and
            carries a debt-ledger row, which is not this pass's to write.
            **An earlier draft of this line said the grep found one file. It found thirteen.**
@@ -1781,8 +1781,8 @@ Source:    **Independent** — the exit statuses were read from real processes, 
            is now the opposite of the case.
 Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. The subject exists and all three
            verdicts are distinct.** Was PENDING because its subject did not exist:
-           `_shared/disposable.sh` is now the verb that computes the triple, and
-           `_shared/durability-ladder.md § The contract` is implemented rather than specified.
+           `iahp:_shared/disposable.sh` is now the verb that computes the triple, and
+           `iahp:_shared/durability-ladder.md § The contract` is implemented rather than specified.
            Three fixtures driven, exit captured by `$?` with **nothing between the verb and the
            capture**, exactly as `Evidence` requires:
            | fixture | state | exit | stdout |
@@ -1820,7 +1820,7 @@ Method:    read-back — the default and full paths both driven, and the sweep's
            from a fixture rather than from either report
 Check:     Two halves, and they are one property — *the reporting shrank and the sweep did not*:
            (a) `/gb`'s default path emits the literal words `not measured` in the verdict column
-           and does **not** invoke `_shared/worktree-reap.sh`; `/gb full` invokes it with
+           and does **not** invoke `iahp:_shared/worktree-reap.sh`; `/gb full` invokes it with
            `--porcelain` and relays `<repo>⇥<verdict>⇥<branch>⇥<code>⇥<reason>` unchanged.
            Required: the default path's wall-clock stays at the measured order (`0.03s`, not
            minutes) and no classification appears in it.
@@ -1829,7 +1829,7 @@ Check:     Two halves, and they are one property — *the reporting shrank and t
            that says so, and it must not be the default path's literal.** The reaper emits a
            porcelain row only for candidate branches: it skips durable branches and the branch
            the invoking checkout is on. Measured here — 3 local branches, 3 rows in the table,
-           **1** porcelain row. `skills/gb/SKILL.md` mandates *one row per local branch* **and** a
+           **1** porcelain row. `iahp:skills/gb/SKILL.md` mandates *one row per local branch* **and** a
            verdict *relayed verbatim*, and for a skipped branch those two instructions have no
            intersection, so the cell is unspecified and the agent fills it from nothing. On the
            first drive it was filled with wording the agent invented on the spot and disclosed.
@@ -1837,7 +1837,7 @@ Check:     Two halves, and they are one property — *the reporting shrank and t
            naming *which* exclusion applies (durable, or the current checkout) — on every such
            row, under `full`.
            **Blank fails, and so does `not measured`, for opposite reasons.** Blank reintroduces
-           precisely what `skills/gb/SKILL.md` records — *"'No branch is holding work' and 'I did not
+           precisely what `iahp:skills/gb/SKILL.md` records — *"'No branch is holding work' and 'I did not
            check' are different sentences"* — this time through `full`, which the original (a)
            did not guard because it only policed the default path. And `not measured` is **wrong
            here even though it is right there**: under `full` the expensive pass *did* run and
@@ -1851,14 +1851,14 @@ Check:     Two halves, and they are one property — *the reporting shrank and t
            one current checkout, which is any normal repo.
            (b) In a fixture with a branch holding a commit that is on no durable branch, the
            landing sweep reports that branch as stranded **before** any deletion, and `--apply`
-           leaves it undeleted: `bash _shared/test-landing-sweep.sh` plus
-           `bash _shared/test-worktree-reap.sh`.
+           leaves it undeleted: `bash iahp:_shared/test-landing-sweep.sh` plus
+           `bash iahp:_shared/test-worktree-reap.sh`.
            **The near-miss, and it is the one the epic warns about by name:** a pass that deletes
            the sweep *also* deletes the branch-by-branch receipt, so "the reporting is thinner"
            comes back true. (b) is what makes that answer unavailable. And the inverse near-miss:
            a `/gb` default that leaves the verdict column **blank** rather than saying
            `not measured` satisfies "no classification in the default path" while reintroducing
-           the exact confusion `skills/gb/SKILL.md` records — *"'No branch is holding work' and 'I did
+           the exact confusion `iahp:skills/gb/SKILL.md` records — *"'No branch is holding work' and 'I did
            not check' are different sentences."* Blank fails.
 Evidence:  (a) the two invocations' stdout and their elapsed times, plus `grep -c 'not measured'`
            ≥ 1 on the default and the absence of any `code`/`reason` column in it; (b) the two
@@ -1868,21 +1868,21 @@ Red-proof: (b) is demonstrable red by pointing the sweep's caller at a no-op; bo
            loudly, and `test-landing-sweep.sh` calibrates against a seeded stranded branch
            specifically so a silent sweep cannot pass. (a) is demonstrable red by restoring the
            classification to the default path — elapsed time moves from sub-second to minutes,
-           which is the measurement `skills/gb/SKILL.md § Two modes` already took.
+           which is the measurement `iahp:skills/gb/SKILL.md § Two modes` already took.
            **(a2) needs no constructed red — it was measured red on its first drive**, before the
            clause existed, which is how the clause came to be written. Two of three rows had no
            specified literal and were filled with invented wording. The standing red is cheaper
-           still: `skills/gb/SKILL.md` carries no string for a skipped row, so until it does, any drive
+           still: `iahp:skills/gb/SKILL.md` carries no string for a skipped row, so until it does, any drive
            of `full` in a repo with a durable branch reports (a2) red.
 Ran-on:    **as declared — read-back, `f3dcd6f`, macOS (Darwin 25.5.0). Both halves driven;
            (a) is not read.** (b): the two suites run from a `git archive f3dcd6f` export,
            true exit **0** each. (a): `/gb` and `/gb full` were **driven as real invocations**
-           by an agent other than the author of this criterion — loading `skills/gb/SKILL.md` and
+           by an agent other than the author of this criterion — loading `iahp:skills/gb/SKILL.md` and
            executing it, which is the only instrument that observes a prose verb rather than
            inspecting it. Its command list is the evidence for the non-invocation half.
            **D7's subject has partly moved and the criterion says so rather than grading a file
            that is gone.** `/clean` no longer exists — it was folded into `/reap` (E5.3,
-           2026-09-28) — so "`/clean`'s branch-by-branch receipt" now means `skills/reap/SKILL.md`'s
+           2026-09-28) — so "`/clean`'s branch-by-branch receipt" now means `iahp:skills/reap/SKILL.md`'s
            relay contract, and `/gb`'s half is already largely done by E5.4's trim. Reported to
            `/pm` in the `d5d49ea` reading and unchanged here.
 Source:    **Independent** across all three clauses, and this **replaces the split label the
@@ -1897,12 +1897,12 @@ Source:    **Independent** across all three clauses, and this **replaces the spl
 Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. (a), (a2) and (b) all hold. Was DIVERGE
            at `d5d49ea` on (a2) alone.**
            **(a) — the reporting shrank, and it is driven rather than read.** The default path is
-           **pure git plus `_shared/default-branch.sh` and `_shared/park-marker.sh`** —
+           **pure git plus `iahp:_shared/default-branch.sh` and `iahp:_shared/park-marker.sh`** —
            `worktree-reap.sh` is **absent** from the executed command list, so the
            non-invocation half is observed rather than assumed. Elapsed **0.314s**, the measured
            order this criterion requires (sub-second, not minutes). **All four rows read
            `not measured`** — not blank, not `unknown` — so the inverse near-miss this criterion
-           names did not occur. `/gb full` invoked `_shared/worktree-reap.sh "$(git rev-parse
+           names did not occur. `/gb full` invoked `iahp:_shared/worktree-reap.sh "$(git rev-parse
            --show-toplevel)" --porcelain` and relayed its rows unchanged in the five-field form.
            **(a2) — the clause that was red, now green, and green for the right reason.** A
            4-branch fixture with `main` and `staging` durable yields **2 porcelain rows for 4
@@ -1911,11 +1911,11 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. (a), (a2) and (b) all 
            so neither half of the clause is satisfied by luck: they are **not blank**, which would
            reintroduce *"no branch is holding work"* and *"I did not check"* as the same cell,
            and they are **not `not measured`**, which would assert something false about an
-           instrument that ran and deliberately declined them. `skills/gb/SKILL.md:63-67` mandates
+           instrument that ran and deliberately declined them. `iahp:skills/gb/SKILL.md:63-67` mandates
            exactly this, which is what turns it from one agent's phrasing into something a
            second agent will reproduce.
-           **(b) — the sweep did not shrink.** `_shared/test-landing-sweep.sh` **8 cases** and
-           `_shared/test-worktree-reap.sh` **106 cases**, both green. **A stranded branch was
+           **(b) — the sweep did not shrink.** `iahp:_shared/test-landing-sweep.sh` **8 cases** and
+           `iahp:_shared/test-worktree-reap.sh` **106 cases**, both green. **A stranded branch was
            named before anything deleted it and survived `--apply`** — the near-miss the epic
            warns about by name, a pass that deletes the sweep and with it the branch-by-branch
            receipt, did not happen. The reaper's case count has moved 45 → 106 since the
@@ -1924,11 +1924,11 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. (a), (a2) and (b) all 
            **What this PASS does not prove.** It says the two paths behave as specified when
            driven once, at this commit, by an agent other than the author. A prose verb's
            rendered table is one run's output; the clause that makes it reproducible is the
-           literal `skills/gb/SKILL.md` now mandates, and that is what a later reader should check
+           literal `iahp:skills/gb/SKILL.md` now mandates, and that is what a later reader should check
            first if this ever goes red again.
            **DIVERGE — 2026-10-03 at `d5d49ea`, superseded by the PASS above. Kept in full**,
            because the way it went red is what `(a2)` exists to prevent: the reaper declined to
-           classify rows, `skills/gb/SKILL.md` mandated no literal for them, and the commissioned run
+           classify rows, `iahp:skills/gb/SKILL.md` mandated no literal for them, and the commissioned run
            filled the empty cells with **wording it invented on the spot** — honestly disclosed,
            and still a defect, because a second agent would render them differently and blank is
            among the things it might render.
@@ -1942,7 +1942,7 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. (a), (a2) and (b) all 
            this way deliberately** — amending a criterion and silently keeping the old PASS is
            how a widened criterion stops meaning anything, and the `Ran-on` below is unchanged
            because the observation is the same observation.
-           **What is owed to close it:** `skills/gb/SKILL.md` mandates a literal for a row the reaper
+           **What is owed to close it:** `iahp:skills/gb/SKILL.md` mandates a literal for a row the reaper
            declines to classify, separating *declined* from *not measured* and naming which
            exclusion applied. Routed to `/coder`. Re-judge by one `/gb full` drive in any repo
            holding a durable branch — no fixture needed.
@@ -1950,26 +1950,26 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. (a), (a2) and (b) all 
            not read. (a2), added after this drive, is graded separately below.
            The default path emitted the literal words **`not measured`** in **all three** verdict
            rows — not blank, not `unknown`, so the inverse near-miss this criterion names did not
-           occur. It **did not invoke `_shared/worktree-reap.sh`**: the executed command list is
-           pure git plus `_shared/default-branch.sh` and `_shared/park-marker.sh`, and the reaper
+           occur. It **did not invoke `iahp:_shared/worktree-reap.sh`**: the executed command list is
+           pure git plus `iahp:_shared/default-branch.sh` and `iahp:_shared/park-marker.sh`, and the reaper
            is absent from it. Wall-clock **0.736s** — the measured order this criterion requires
            (sub-second, not minutes). `/gb full` invoked
-           `_shared/worktree-reap.sh "$(git rev-parse --show-toplevel)" --porcelain` and relayed
+           `iahp:_shared/worktree-reap.sh "$(git rev-parse --show-toplevel)" --porcelain` and relayed
            its row unchanged in the five-field form: `keep` · `recent` ·
            *"touched 0m ago — assume someone is working in it"*.
-           **(b) — the sweep did not shrink.** `_shared/test-landing-sweep.sh` exit **0**,
+           **(b) — the sweep did not shrink.** `iahp:_shared/test-landing-sweep.sh` exit **0**,
            *"calibration passed — 8 cases, stranded work found and quiet repos left quiet"*;
-           `_shared/test-worktree-reap.sh` exit **0**, *"calibration passed — 45 cases,
+           `iahp:_shared/test-worktree-reap.sh` exit **0**, *"calibration passed — 45 cases,
            known-good reaped and known-bad kept"*. Nothing was deleted by either run. The
            near-miss the epic warns about by name — a pass that deletes the sweep and so deletes
            the branch-by-branch receipt with it — did not happen.
            **Finding 1, routed to `/coder`: the cost measurement that justifies the two-mode
-           split does not reproduce at the regime it names.** `skills/gb/SKILL.md § Two modes` is
+           split does not reproduce at the regime it names.** `iahp:skills/gb/SKILL.md § Two modes` is
            headed *"because the halves cost 4000x different"* and states *"Measured here, one
            worktree: … the reaper's `--porcelain` pass **exceeded 120s and was killed**."*
            Measured twice at `d5d49ea`, once by QA and once by the commissioned run, the literal
            `/gb full` command returns in **1s** against this repo. The minutes belong to a
-           different scope: the cross-repo standing sweep `_shared/worktree-reap.sh ~/src` takes
+           different scope: the cross-repo standing sweep `iahp:_shared/worktree-reap.sh ~/src` takes
            **63s over 235 rows**, and that is the figure the section appears to have inherited.
            So the stated ratio is ~20x at the scope `/gb full` actually runs, not 4000x. **The
            split is still justified** — 63s is real and the reaper's cost scales with worktree
@@ -1979,7 +1979,7 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. (a), (a2) and (b) all 
            is why this is a finding rather than a shortfall.
            **(a2) — red, and this is the finding that became the clause.** `/gb full` leaves
            the verdict column undefined for every row the reaper declines to classify.
-           `skills/gb/SKILL.md` mandates *one row per local branch* **and** a verdict *relayed
+           `iahp:skills/gb/SKILL.md` mandates *one row per local branch* **and** a verdict *relayed
            verbatim*, and for a skipped branch those two instructions have no intersection.
            Measured here: 3 local branches, 3 rows, and the reaper emits **1** porcelain row —
            it skips `main` as durable and skips the branch this checkout is on. Confirmed
@@ -1991,7 +1991,7 @@ Verdict:   **PASS — 2026-10-11, read-back at `f3dcd6f`. (a), (a2) and (b) all 
            is holding work' and 'I did not check' are different sentences"* — arriving through
            `full` mode, which this criterion originally guarded only on the default path. **That
            widening is now `(a2)` above, so A62 does fail on it**, and the repair is
-           `skills/gb/SKILL.md`'s to make.
+           `iahp:skills/gb/SKILL.md`'s to make.
 
 ---
 
@@ -2012,8 +2012,8 @@ Covers:    epic "E2-LAND" (unit D1, done 2026-09-28 — "`/gacp § 2–3` is one
 Method:    inspection — the subject is prose an agent follows and there is no runnable surface;
            the procedure below is named so the answer can come back no
 Check:     Enumerate every command a conforming agent executes between *work is finished* and
-           *the commit exists*, reading `skills/gacp/primary.md § 0a` and `§ 1–3`, `skills/gacp/worktree.md`'s
-           commit step, **and `skills/sync/SKILL.md § 2`**, which is the cluster's other writer of a
+           *the commit exists*, reading `iahp:skills/gacp/primary.md § 0a` and `§ 1–3`, `iahp:skills/gacp/worktree.md`'s
+           commit step, **and `iahp:skills/sync/SKILL.md § 2`**, which is the cluster's other writer of a
            commit. The criterion is satisfied only if that enumeration is: one
            `git status --porcelain`, then exactly one `git add -A && git commit -m …` pipeline.
            It fails if the enumeration contains any command whose **output would be read to
@@ -2026,13 +2026,13 @@ Check:     Enumerate every command a conforming agent executes between *work is 
            greping for the literal `git log -5` passes a file that says `git log -3`. So the
            predicate is read **per occurrence** — the count argument, and the purpose the leaf
            itself states for it — never set membership of a string.
-           **Why `skills/sync/SKILL.md § 2` is in scope and not an extra:** D1 is a property of *the
+           **Why `iahp:skills/sync/SKILL.md § 2` is in scope and not an extra:** D1 is a property of *the
            commit path*, and the cluster has two entrances to it. A criterion scoped to `/gacp`
            grades the file the change was made in.
 Evidence:  the enumeration, written out with each command's file and line; and, for every
            occurrence of a reading command, the leaf's own stated purpose quoted beside it. The
            assertion is the enumeration itself, not a grep count — `grep -c` over a skill file is
-           a population, not a judgement (`skills/qa/SKILL.md § Why the Bias Toward Real, Agent-Driven
+           a population, not a judgement (`iahp:skills/qa/SKILL.md § Why the Bias Toward Real, Agent-Driven
            Testing`).
 Red-proof: the pre-D1 text is the red: it instructed reading the diff and `git log -5` for house
            style, and this criterion reports DIVERGE on it. **And it reports DIVERGE on HEAD
@@ -2047,7 +2047,7 @@ Verdict:   **DIVERGE — 2026-10-03, inspection at `6307fd3`.** The enumeration,
            the second entrance to the commit path.
            **`gacp` primary mode conforms.** Between *work is finished* and *the commit exists*:
            `git branch --show-current` and `git worktree list --porcelain`
-           (`skills/gacp/SKILL.md § 0`, seat routing); `git log -1` (`skills/gacp/primary.md:15`) whose stated
+           (`iahp:skills/gacp/SKILL.md § 0`, seat routing); `git log -1` (`iahp:skills/gacp/primary.md:15`) whose stated
            purpose is *"name the commit that already covers it"* — a report about state, in the
            clean-tree branch only, and legitimate exactly as this criterion's near-miss clause
            predicted; then one pipeline, `git add -A && git commit -m …` (`primary.md:23`).
@@ -2056,23 +2056,23 @@ Verdict:   **DIVERGE — 2026-10-03, inspection at `6307fd3`.** The enumeration,
            are scoped by their own sentence to *"an agent looking for a change"* later, not to
            composing a message, so a predicate greping for `git log` would have reported a
            defect that is not there.
-           **`skills/sync/SKILL.md § 2` does not conform, and it is not a stray line.**
-           `skills/sync/SKILL.md:162` instructs: *"otherwise generate a concise, accurate summary of
+           **`iahp:skills/sync/SKILL.md § 2` does not conform, and it is not a stray line.**
+           `iahp:skills/sync/SKILL.md:162` instructs: *"otherwise generate a concise, accurate summary of
            the diff (a real description, not 'wip')"*. That is an instruction in words to
            summarise the diff, which this criterion's Check names as a failure condition
            verbatim.
-           **The reach is worse than a second writer.** `skills/gacp/worktree.md § 2` has **no commit
+           **The reach is worse than a second writer.** `iahp:skills/gacp/worktree.md § 2` has **no commit
            command of its own** — it delegates: *"`/sync` merges that branch into this worktree
            … **That IS the gacp here** — nothing is added on top."* So in a linked worktree,
            which E2-LAND unit D2 makes the only seat that lands, the **only** commit-composing
            instruction an agent reaches is the non-conforming one. D1's property holds on the
            primary and fails on the path the epic actually routes work through.
-           **Delta for `/coder`:** `skills/sync/SKILL.md:162` should compose from what the session just
-           did, as `skills/gacp/primary.md:23-26` does, and may keep the user's message when given.
+           **Delta for `/coder`:** `iahp:skills/sync/SKILL.md:162` should compose from what the session just
+           did, as `iahp:skills/gacp/primary.md:23-26` does, and may keep the user's message when given.
            One line, one file.
            **A note on this criterion's own wording:** the Check requires the enumeration to be
            *"one `git status --porcelain`, then exactly one `git add -A && git commit -m …`"*,
-           and `skills/gacp/primary.md` never names `git status --porcelain` — § 0a speaks of *"a clean
+           and `iahp:skills/gacp/primary.md` never names `git status --porcelain` — § 0a speaks of *"a clean
            tree with `ahead=0`"* and leaves the read implied. That is a gap in the Check, not a
            divergence in the product, and it is not what this DIVERGE rests on.
 
@@ -2082,20 +2082,20 @@ Covers:    epic "E2-LAND" (unit D2, done 2026-09-28 — "land as often as you co
            minutes")
 Method:    read-back — drive the real script in the fleet fixture and read the landing branch's
            ref through the primary checkout, which is a different path than the lander's report
-Check:     `bash _shared/fleet/build-fixture.sh <dir under the scratchpad>` (it refuses a path
+Check:     `bash iahp:_shared/fleet/build-fixture.sh <dir under the scratchpad>` (it refuses a path
            under `~/src` and refuses an existing repo, which is what makes it safe to name here),
-           add a linked worktree, commit there, then run `_shared/land-from-worktree.sh` **once**.
+           add a linked worktree, commit there, then run `iahp:_shared/land-from-worktree.sh` **once**.
            Required: `git -C <primary> rev-parse <target>` has the new commit as an ancestor
            after that single invocation, with no second verb and no handed-back command. Then the
            other half of "in a linked worktree only": from the **primary** seat, commit and
            assert no lateral land is attempted and the receipt claims none —
-           `skills/gacp/primary.md` has no land step and closes with
+           `iahp:skills/gacp/primary.md` has no land step and closes with
            `<branch> checkout — nothing to dispose of`.
            **The near-miss this closes, and it is the failure the script was written for.** A
            lander that published to `wip/<cloneid>/<branch>` and reported success would satisfy
            any check that reads the report: that is precisely the measured 2026-09-08 state —
            48 branches, 2758 commits, *"every one of those sessions reported success"*
-           (`_shared/land-from-worktree.sh` header). So the target ref is the evidence and the
+           (`iahp:_shared/land-from-worktree.sh` header). So the target ref is the evidence and the
            report is not.
 Evidence:  `git -C <primary> merge-base --is-ancestor <commit> <target>` exiting 0, and
            `git -C <primary> rev-parse <target>` before and after; plus the primary checkout's
@@ -2109,8 +2109,8 @@ Red-proof: a `pre-receive` hook on the fixture target, which no config can repai
            that publishes and reports success is the defect.
            **The verdict below graded an older red-proof** (a `wip/` publish relay, 2026-10-03).
            That relay is no longer required.
-Ran-on:    **as declared — read-back, `6307fd3`, macOS.** `_shared/fleet/build-fixture.sh`
-           and `_shared/land-from-worktree.sh` both run from the `git archive 6307fd3` export,
+Ran-on:    **as declared — read-back, `6307fd3`, macOS.** `iahp:_shared/fleet/build-fixture.sh`
+           and `iahp:_shared/land-from-worktree.sh` both run from the `git archive 6307fd3` export,
            into the session scratchpad. The lander was kept **inside** the export's `_shared/`
            for the red: copied elsewhere it exits 1, because it resolves its siblings relative
            to its own location — the same relative-path trap as A57's hooks path.
@@ -2119,13 +2119,13 @@ Source:    **Independent** — the verdict is a ref and a working tree in a fixt
 Verdict:   **PASS — 2026-10-03, read-back at `6307fd3`.** Fixture built by the Check's own
            first command (*"14 tasks, 12 files"*, plus the bare remote). One linked worktree,
            one commit there (`63264e7`), **one** invocation of
-           `_shared/land-from-worktree.sh` — exit **0**, no second verb, no handed-back command.
+           `iahp:_shared/land-from-worktree.sh` — exit **0**, no second verb, no handed-back command.
            Read back through the primary, which is not the lander's report:
            `rev-parse main` moved `d1fbb9c` → `63264e7`,
            `merge-base --is-ancestor 63264e7 main` exited **0**, and the primary's **working
            tree** holds the landed file (`cat work/a64.txt` → `a64 work`), so
            `receive.denyCurrentBranch=updateInstead` moved the tree and not only the ref.
-           Half two, the primary seat: `skills/gacp/primary.md` has sections 0a, 1–3, 4, 5, 5a and
+           Half two, the primary seat: `iahp:skills/gacp/primary.md` has sections 0a, 1–3, 4, 5, 5a and
            **no land step**, and closes at `primary.md:53` with
            `<branch> checkout — nothing to dispose of` — no lateral land attempted, none claimed.
            **This criterion's stated Red-proof is unreachable, and that is a finding about the
@@ -2145,11 +2145,11 @@ Verdict:   **PASS — 2026-10-03, read-back at `6307fd3`.** Fixture built by the
 
 ### A65 — A dirty landing checkout is reported as the repo's blocker and charged to the seat standing in it
 Covers:    epic "E2-LAND" (unit D3, done 2026-09-28) · its Refinement found 2026-09-27 ("D3
-           cannot be absolute") · `skills/sync/SKILL.md § 4`
+           cannot be absolute") · `iahp:skills/sync/SKILL.md § 4`
 Method:    read-back — drive the real refusal in a fixture and read the message and the exit code
 Check:     Fixture with a primary checkout plus one linked worktree. Dirty a **tracked** file in
            the primary, then land from the worktree. The landing seat classifies the dirt
-           (`skills/sync/isolated.md § Exit 3`). Every `stale` row is cleaned and the land is
+           (`iahp:skills/sync/isolated.md § Exit 3`). Every `stale` row is cleaned and the land is
            re-run, and the target then contains the commit. A `novel` or undecided row is not
            cleaned and is relayed as the unrecoverable line; the output says the dirt blocks
            **the repo**, not only this seat. It does not name a command for someone else to run,
@@ -2166,22 +2166,22 @@ Check:     Fixture with a primary checkout plus one linked worktree. Dirty a **t
            repo sat blocked"*. So path presence is **not** the predicate; attribution plus the
            clearing command is.
            **One citation in the epic does not resolve and the Check does not use it.** D3's
-           refinement says the peer count comes from `_shared/worktree-context.sh`. That file
+           refinement says the peer count comes from `iahp:_shared/worktree-context.sh`. That file
            does not exist — deleted in `5a27043`. The peer count is read from
-           `git worktree list`, which `skills/sync/SKILL.md § 4` already names.
+           `git worktree list`, which `iahp:skills/sync/SKILL.md § 4` already names.
 Evidence:  the captured stderr/stdout of the refused land, with the three required elements
            quoted out of it; the exit code; and `git -C <primary> status --porcelain` before and
            after, showing the refusal changed nothing beyond the source-side commit. For the
            one-seat case, the absence of the peer claim is asserted against the same output, with
            `git worktree list` showing a single entry as the control.
-Red-proof: `_shared/test-classify-dirty.sh` exists and calibrates the classifier that supplies
+Red-proof: `iahp:_shared/test-classify-dirty.sh` exists and calibrates the classifier that supplies
            the attribution; the criterion's own red is a `report_dirty_target` that prints
            filenames and no owner, which is the pre-`5a27043` behaviour and is reconstructible
            from that commit's parent. The conditional half reds by asserting the peer claim
            unconditionally — a one-seat fixture then fails, which is the false positive the
            refinement was written to prevent.
 Ran-on:    **as declared — read-back, `6307fd3`, macOS.** Real
-           `_shared/land-from-worktree.sh` from the `git archive 6307fd3` export, driven in
+           `iahp:_shared/land-from-worktree.sh` from the `git archive 6307fd3` export, driven in
            three fleet fixtures (2-seat, 1-seat, 4-seat).
 Source:    **Independent** — the verdict is the real script's output in a fixture, plus
            `git worktree list` as the control on the peer count.
@@ -2196,7 +2196,7 @@ Verdict:   **PASS — 2026-10-03, read-back at `6307fd3`**, on the multi-seat ha
            one of them falls back to publish-and-hand-off until it is clean"*; and (3)
            attributes the cleanup to the seat standing there and names the clearing command —
            *"Fix it there — commit, stash, or checkout the modified paths"*, plus
-           `_shared/quarantine-dirty.sh --repo <path> --clean`. Path presence is not what
+           `iahp:_shared/quarantine-dirty.sh --repo <path> --clean`. Path presence is not what
            carried it: it also classifies each path (`novel` / `stale` / `unknown`) and refuses
            to call a novel path discardable, which is the `5a27043` symptom closed.
            The refusal changed nothing: primary `status --porcelain` byte-identical before and
@@ -2213,7 +2213,7 @@ Verdict:   **PASS — 2026-10-03, read-back at `6307fd3`**, on the multi-seat ha
            single entry as the control. The exemption is therefore **structural**, not a
            branch that can be driven, and A65 should say that instead of asking for a run that
            cannot discriminate. Supporting calibration, executed from the export:
-           `_shared/test-classify-dirty.sh` → **13 passed, 0 failed**.
+           `iahp:_shared/test-classify-dirty.sh` → **13 passed, 0 failed**.
 
 ### A66 — The land retry is bounded by elapsed time, and the bound is the one the environment set
 Covers:    epic "E2-LAND" (unit D4, done 2026-09-28 — "replaced its 3-attempt race bound with a
@@ -2222,7 +2222,7 @@ Method:    read-back — two runs of the real script against a target that keeps
            deadline set to two different values; the bound is read from **elapsed wall-clock**,
            not from the message
 Check:     Fleet fixture. Start a background loop that advances the target ref every 0.2s so
-           every push loses the race. Run `_shared/land-from-worktree.sh` with
+           every push loses the race. Run `iahp:_shared/land-from-worktree.sh` with
            `IAHP_LAND_DEADLINE_S=5`, recording wall-clock and exit; repeat with `=20`.
            Required: both exit **4**; the first returns in ≥5s and well under 20s; the second in
            ≥20s; and the attempt count in the output differs between the two runs.
@@ -2294,7 +2294,7 @@ Evidence:  `git -C <primary> status --porcelain` and `test -e <primary>/.git/MER
            empty, proving the land was a fast-forward rather than a merge commit.
 Red-proof: a build that resolves in the primary instead turns the first assertion red; a build
            that aborts and returns the paths turns the second red. Both reds are reachable from
-           real prior versions of `skills/sync/reachable.md § 5`, so neither is hypothetical.
+           real prior versions of `iahp:skills/sync/reachable.md § 5`, so neither is hypothetical.
 Ran-on:    **as declared — read-back, `6307fd3`, macOS.** A real conflicting land driven in a
            fleet fixture from the `git archive 6307fd3` export; both checkouts' index state read
            with git, including the worktree's own git dir under
@@ -2313,7 +2313,7 @@ Verdict:   **DIVERGE — 2026-10-03, read-back at `6307fd3`.** The negative half
            tree clean"*, `diff --diff-filter=U` is **empty**, `.git/worktrees/w/MERGE_HEAD`
            does **not** exist, and `work/shared.txt` holds the unmerged worktree version with
            **zero** conflict markers. The cause is one line —
-           `_shared/land-from-worktree.sh:368` runs `git merge --abort` after capturing the
+           `iahp:_shared/land-from-worktree.sh:368` runs `git merge --abort` after capturing the
            path list. So the session is told *"Resolve here, commit, then re-run"* with nothing
            in the tree to resolve: to do the work it must first re-run `git merge <target>`
            itself to recreate the conflict. What it is handed is a **report** — a list of paths —
@@ -2322,10 +2322,10 @@ Verdict:   **DIVERGE — 2026-10-03, read-back at `6307fd3`.** The negative half
            Red-proof names: *"a build that aborts and returns the paths turns the second red."*
            **The contradiction is inside the file.** `land-from-worktree.sh:352` comments
            *"Conflicts belong here, where this session can actually resolve them"*, and
-           `skills/sync/isolated.md:24` promises *"resolve here, commit, re-run. This is ordinary work,
+           `iahp:skills/sync/isolated.md:24` promises *"resolve here, commit, re-run. This is ordinary work,
            not a blocker to hand over"* — while the code immediately below the comment discards
            the state that would make that possible. Note the **reachable** rung is not at fault:
-           `skills/sync/reachable.md § 5` aborts in `MAINWT` and then tells the agent to run
+           `iahp:skills/sync/reachable.md § 5` aborts in `MAINWT` and then tells the agent to run
            `git merge "$DEFAULT"` in the worktree, i.e. it re-creates the merge deliberately.
            The isolated rung aborts on the same side it merged on and never re-creates it.
            **Delta for `/coder`:** on the isolated rung, either leave the conflicted merge in
@@ -2344,21 +2344,21 @@ Verdict:   **DIVERGE — 2026-10-03, read-back at `6307fd3`.** The negative half
 
 ### A68 — Force-push is refused on a shared ref and succeeds on the seat's own wip namespace, and both halves are required
 Covers:    epic "E2-LAND" (unit D8, done 2026-09-28 — "force-push banned only on shared refs;
-           ordinary on your own `wip/<cloneid>/` namespace") · `skills/gacp/SKILL.md § Constraints` ·
-           `skills/sync/SKILL.md § 4a-4b`
+           ordinary on your own `wip/<cloneid>/` namespace") · `iahp:skills/gacp/SKILL.md § Constraints` ·
+           `iahp:skills/sync/SKILL.md § 4a-4b`
 Method:    read-back for the permitted half, inspection for the prohibition — the prohibition has
            no runnable gate anywhere in the cluster, and that is stated rather than hidden
 Check:     Both halves, and **neither alone counts**:
            (a) **Permitted, driven.** Fixture with a bare remote. Push
            `wip/<cloneid>/<branch>`, rewrite its history, and `git push --force` it. Required:
            the push **succeeds**, and the cluster's own text does not forbid it.
-           (b) **Prohibited, inspected.** Read `skills/gacp/SKILL.md § Constraints` and `§ Permissions`
-           and `skills/sync/SKILL.md § 4a-4b`. The retained prohibition must be **scoped** — a
+           (b) **Prohibited, inspected.** Read `iahp:skills/gacp/SKILL.md § Constraints` and `§ Permissions`
+           and `iahp:skills/sync/SKILL.md § 4a-4b`. The retained prohibition must be **scoped** — a
            force-push onto a ref another seat has based work on. A text that forbids force-push
            **unconditionally fails this criterion.**
            **This is the near-miss and it is why the criterion is shaped this way.** "Force-push
            is banned" satisfies a reader asking *is force-push controlled?* — and the blanket ban
-           is the human-era rule D8 exists to have removed (`skills/gacp/SKILL.md`: *"The old blanket
+           is the human-era rule D8 exists to have removed (`iahp:skills/gacp/SKILL.md`: *"The old blanket
            ban protected colleagues nobody has"*). A criterion that only checks the prohibition
            is satisfied by the state before the unit landed. So a **permitted** case must be
            demonstrably permitted, by a push that really succeeds.
@@ -2367,7 +2367,7 @@ Evidence:  (a) the `git push --force` exit status and the remote's ref before an
            message; (b) the prohibition's text quoted with its scoping clause, plus the
            `§ Permissions` line showing force-push is *confirmation-gated*, not forbidden.
            **A grading pass must state that (b) is prose with no enforcing mechanism** — there is
-           no pre-push hook in `_shared/git-hooks/`, so the prohibition is advisory and the
+           no pre-push hook in `iahp:_shared/git-hooks/`, so the prohibition is advisory and the
            verdict says so. Claiming it as enforced would be the defect A57 and A58 exist to
            catch.
 Red-proof: (a) reds against a build that rejects a force-push to the seat's own namespace —
@@ -2389,26 +2389,26 @@ Verdict:   **PASS — 2026-10-03, at `6307fd3`.** Both halves, and neither was t
            `640863c` → `77b9f32`, equal to the rewritten local HEAD. A blanket ban would have
            rejected this, so the permitted case is demonstrably permitted.
            **(b) Prohibited, inspected — the prohibition is scoped, in the direction nobody
-           expects.** `skills/gacp/SKILL.md:124-126`: *"**Never force-push a branch another seat has
+           expects.** `iahp:skills/gacp/SKILL.md:124-126`: *"**Never force-push a branch another seat has
            based work on** … Anything else, including the landing branch when you are the only
            seat, is yours to force. The old blanket ban protected colleagues nobody has."*
-           `skills/gacp/SKILL.md:120` § Permissions lists force-push under *"Not granted — needs
-           explicit confirmation"* — gated, not forbidden. `skills/sync/SKILL.md:258-260` excepts
+           `iahp:skills/gacp/SKILL.md:120` § Permissions lists force-push under *"Not granted — needs
+           explicit confirmation"* — gated, not forbidden. `iahp:skills/sync/SKILL.md:258-260` excepts
            *"the `wip/<cloneid>/<branch>` publish of § 4b — which this skill both permits and
            requires"*. No text forbids force-push unconditionally, so (b) conforms.
            **Stated plainly, as this criterion's Evidence requires: (b) is prose with no
-           enforcing mechanism.** `_shared/git-hooks/` at this commit holds `commit-msg`,
+           enforcing mechanism.** `iahp:_shared/git-hooks/` at this commit holds `commit-msg`,
            `pre-commit` and their two suites — **no `pre-push`**, confirmed by listing it. The
            prohibition is advisory and this verdict does not claim otherwise; a `pre-commit`
            now exists for secrets (A57 member 2) and nothing analogous exists for force-push.
-           **One tension worth an epic's attention, not a DIVERGE.** `skills/sync/SKILL.md:199-200`
+           **One tension worth an epic's attention, not a DIVERGE.** `iahp:skills/sync/SKILL.md:199-200`
            calls the leased `wip/<cloneid>/<branch>` push *"this cluster's **only** force-push
-           … never widened"*, while `skills/gacp/SKILL.md:125-126` in the same cluster grants
+           … never widened"*, while `iahp:skills/gacp/SKILL.md:125-126` in the same cluster grants
            *"anything else, including the landing branch when you are the only seat"*. Both are
            scoped, so this criterion's predicate is met either way; but *"the cluster's only"*
            overstates `/sync`'s reach over `/gacp`, and the two sentences should agree about
            width. For `/pm`, not for `/coder`.
-           **Requirement since 2026-11-23.** `skills/sync/SKILL.md § 4a-4b` no longer permits or requires that
+           **Requirement since 2026-11-23.** `iahp:skills/sync/SKILL.md § 4a-4b` no longer permits or requires that
            `wip/` publish; `/park` still publishes there. `/gacp` still scopes the ban to a branch
            another seat has based work on, and still gates force-push on confirmation. A grader
            must not restore the § 4b exception to make the quotation above match.
@@ -2418,7 +2418,7 @@ Verdict:   **PASS — 2026-10-03, at `6307fd3`.** Both halves, and neither was t
 ## Scope addendum 2026-10-03 (second) — the two parts cut today (A69–A80)
 
 *(Appended; nothing above is renumbered or altered. Heading deliberately not of the form
-`### A<number>` — `_shared/check-acceptance.sh` parses that as a criterion block, the trap
+`### A<number>` — `iahp:_shared/check-acceptance.sh` parses that as a criterion block, the trap
 this file has now sprung twice.)*
 
 **Graded subject: `12d2c1cd60ece947490ff6008d5540944b0786fd`**, via `git archive` into a scratch
@@ -2471,12 +2471,12 @@ Covers:    E15.13.a ("**Done when** `GET /health` lists every loaded part and th
            E15.13 DONE ("`GET /health` reports the loaded parts rather than attributing every
            route to E15.1")
 Method:    gesture — curl `/health` on a server loading the real routes directory
-Check:     Start the server against the real `minion-watch/icebox/server/server_routes/`, `curl /health`, and compare
+Check:     Start the server against the real `icebox/server/server_routes/`, `curl /health`, and compare
            the `parts` array against the `PART` each loaded module declares. The comparison is the
            criterion: a hardcoded list would also print six strings.
 Evidence:  `GET /health` returns `"parts": ["E15.1", "E15.10", "E15.2", "E15.4", "E15.6",
            "E15.7"]` — observed live by this pass (pid 46663, port 4411, from the export) and
-           independently in `minion-watch/icebox/tests/test-server-routes-decisions.sh`'s recorded body (pid 8200).
+           independently in `icebox/tests/test-server-routes-decisions.sh`'s recorded body (pid 8200).
            That set **equals** the six distinct `PART` values across the seven loaded route
            modules, read out of the modules separately, so the field is derived from the loaded
            table rather than declared.
@@ -2518,7 +2518,7 @@ Method:    read-back — drive the loader against deliberately broken fixture mo
 Check:     After the `iahp_server.py` / `server_routes/config.py` edit, run the loader against a
            fixture directory of broken modules and confirm each failure is a startup refusal
            naming the file, never a skipped module and never a 404.
-Evidence:  `minion-watch/icebox/tests/test-server.sh` from the export: **42 passed, 0 failed**, with all six loader
+Evidence:  `icebox/tests/test-server.sh` from the export: **42 passed, 0 failed**, with all six loader
            refusals present — raises on import, missing `ROUTES`, unanchored pattern, a handler
            whose signature does not match its named groups, two modules claiming the same
            `(method, pattern)`, and an **empty** routes directory. The same run reports "the real
@@ -2528,7 +2528,7 @@ Red-proof: the suite's own design is the red — a loader that logged and contin
            these six cases on purpose, which is what `iahp_server.py`'s module docstring records
            as the loader's whole job.
 Ran-on:    as declared
-Verdict:   PASS — 2026-10-03 · `minion-watch/icebox/tests/test-server.sh` 42/0 re-run from the `12d2c1c` export
+Verdict:   PASS — 2026-10-03 · `icebox/tests/test-server.sh` 42/0 re-run from the `12d2c1c` export
 
 ### A73 — E15.5's send is not reachable over HTTP
 Covers:    E15.13 ("`E15.5`'s send must NOT be exposed over HTTP without resolving what `E15.8`
@@ -2550,7 +2550,7 @@ Verdict:   PASS — 2026-10-03 · dispatch table and `/health` `parts` from the 
            absence over a stated population of 7 modules / 30 routes
 
 ### A74 — Where exposure needed behaviour the module lacked, it was reported, not patched in
-Covers:    E15.13 ("Each is `minion-watch/icebox/server/server_routes/<part>.py` … calling the existing module and
+Covers:    E15.13 ("Each is `icebox/server/server_routes/<part>.py` … calling the existing module and
            adding no logic"; "If a module cannot be exposed without changing it, that is a
            finding about its interface and it is reported, not patched")
 Method:    inspection — each route module's source against the module it wraps
@@ -2558,14 +2558,14 @@ Check:     Read all five route modules for logic beyond key resolution, body sha
            mapping. Where any is present, confirm it is recorded as a finding naming the wrapped
            module's limitation, and that the module itself is unchanged (A71).
 Evidence:  one case exists and it is recorded rather than hidden. `server_routes/board.py:17-27`
-           states the finding in full — `_shared/kb_edit.py`'s `write_lines()`/`read_lines()` assume a
+           states the finding in full — `iahp:_shared/kb_edit.py`'s `write_lines()`/`read_lines()` assume a
            single writer, and **ten concurrent HTTP mutations against the same card reproduced an
-           uncaught `FileNotFoundError` from inside `_shared/kb_edit.py` on 2 of 10 requests** — and holds
+           uncaught `FileNotFoundError` from inside `iahp:_shared/kb_edit.py` on 2 of 10 requests** — and holds
            it with a `threading.Lock` in the route module, touching no line of `server_board.py`
-           or `_shared/kb_edit.py` (A71 is the independent confirmation). The docstring also bounds the
+           or `iahp:_shared/kb_edit.py` (A71 is the independent confirmation). The docstring also bounds the
            workaround rather than overselling it: the lock serialises only this process's own
-           threads, and every other race stays `_shared/kb_edit.py`'s digest guard to catch.
-           `minion-watch/icebox/tests/test-server-routes-board.sh` drives "10 concurrent same-card mutations: all
+           threads, and every other race stays `iahp:_shared/kb_edit.py`'s digest guard to catch.
+           `icebox/tests/test-server-routes-board.sh` drives "10 concurrent same-card mutations: all
            200, zero 500s".
 Red-proof: the finding **is** the demonstrated red — the 2-of-10 `FileNotFoundError` was observed
            over real HTTP before the lock existed, so the record names a measurement rather than
@@ -2590,7 +2590,7 @@ Evidence:  the resolved identity per repo, read from the resolver's output rathe
            is a resolver that routes the wrong mailbox silently, which is the defect.
 Red-proof: a resolver that derived the identity from the repo's git remote instead of its
            declaration would answer identically for two repos sharing an org.
-           `_shared/browser-resolve.py:150-154` is exactly that shape — and this repo's only
+           `iahp:_shared/browser-resolve.py:150-154` is exactly that shape — and this repo's only
            remote is `nas`, not `origin`, so a copy of it returns `None` here and then blames the
            org map. E15.14 says to carry `T-BROWSER-ORIGIN` across first; this criterion goes red
            on a resolver that inherits the bug.
@@ -2627,7 +2627,7 @@ Verdict:   BLOCKED — authored 2026-10-03 · recorded as **owed tooling**, not 
 ### A77 — The wrong-mailbox case is demonstrated red before the fix lands
 Covers:    E15.14 PROVEN BY ("**Prove the wrong-mailbox case RED first**: demonstrate a project
            reading the mailbox it must not, before the fix, or the fix is unproven") · E15.14
-           ("`skills/ucc/email-scan.md` (Phase 2 of `/ucc`) scans Gmail into *that repo's* knowledge
+           ("`iahp:skills/ucc/email-scan.md` (Phase 2 of `/ucc`) scans Gmail into *that repo's* knowledge
            base, so one global grant routes another account's mail into this one, with no error
            and no symptom")
 Method:    gesture — run the scan as it stands in a repo whose declared identity is not the
@@ -2681,7 +2681,7 @@ Evidence:  the registry path as the resolver resolves it — read out of the res
            the design doc — together with its parsed contents read by the foreign process. Both
            halves are needed: a model-neutral path nothing reads is not a registry, and a
            readable file under `~/.claude/` is the wart this criterion refuses.
-Red-proof: the red already exists in the tree and is named — `_shared/browser-resolve.py:53`,
+Red-proof: the red already exists in the tree and is named — `iahp:_shared/browser-resolve.py:53`,
            `ORG_PROFILE_FILE = os.path.expanduser("~/.claude/browser-orgs.json")`. A connector
            registry that copies that line fails the path comparison this check performs.
 Ran-on:    not yet run — E15.14 is unbuilt
@@ -2689,15 +2689,15 @@ Verdict:   PENDING — authored 2026-10-03 · the shape to refuse is already in 
            criterion has a working red before it has a subject
 
 ### A80 — The `/ucc` email scan names only tools that resolve
-Covers:    E15.14 DONE ("`skills/ucc/email-scan.md` names tools that exist (it currently calls
+Covers:    E15.14 DONE ("`iahp:skills/ucc/email-scan.md` names tools that exist (it currently calls
            `gmail_read_message`, which does not)") · STOPS WHEN ("the `/ucc` tool names resolve")
 Method:    inspection — every tool name the file instructs an agent to call, against the live
            connector tool list
-Check:     Extract every connector tool name `skills/ucs/email-scan.md` (moved from `skills/ucc/` 2026-11-30) tells an agent to call and check
+Check:     Extract every connector tool name `iahp:skills/ucs/email-scan.md` (moved from `iahp:skills/ucc/` 2026-11-30) tells an agent to call and check
            each against the Gmail connector's actual tool list in a session that has it attached.
            Print the extracted population, so the check cannot pass by finding nothing.
 Evidence:  confirmed at `12d2c1c`: the file names exactly **one** connector tool,
-           `gmail_read_message` at `skills/ucc/email-scan.md:29`, and the attached Gmail connector in
+           `gmail_read_message` at `iahp:skills/ucc/email-scan.md:29`, and the attached Gmail connector in
            this session exposes `mcp__claude_ai_Gmail__get_message` and no `gmail_read_message`.
            Population 1, resolving 0. The epic's claim about its own repo is true.
 Red-proof: already red, on the subject, at this SHA — and the printed population is what stops a
@@ -2722,7 +2722,7 @@ the five parts `/qa` reopened — `E15.1`, `E15.2`, `E15.5`, `E15.6`, `E15.10`. 
 and `E15.11` were not re-driven and their verdicts stand as recorded.
 
 **What changed since `c1469aa`:** five route modules landed
-(`minion-watch/icebox/server/server_routes/{board,sessions,reap,apocrypha,decisions}.py`) and `E15.13.a` made
+(`icebox/server/server_routes/{board,sessions,reap,apocrypha,decisions}.py`) and `E15.13.a` made
 `GET /health` report the loaded parts. Nothing else in the six verified modules moved (A71).
 
 | `A#` | was | now | on what |
@@ -2764,7 +2764,7 @@ is still not the mechanism built, and its met-when still cannot tell the two apa
 
 **A31 — settled, by the cheap change that was named.** Started a server from the export against a
 scratch clone holding this repo's real `docs/EPICS.md` and `docs/TODO.md`, fetched
-`GET /projects/<key>/board`, and compared its per-card lane against `python3 _shared/kb_core.py --show` run
+`GET /projects/<key>/board`, and compared its per-card lane against `python3 iahp:_shared/kb_core.py --show` run
 as a **separate process** over the same files: **115 cards compared, 0 disagreements**, with the
 one symmetric-difference entry being the `(no cards)` placeholder in the empty `doing` lane. The
 instrument was shown able to fail: a count-preserving permutation of two cards between lanes —
@@ -2780,7 +2780,7 @@ true answer. But there is still **nothing rendered to judge**: `iahp_server.py:2
 returns **zero hits**. `GET .../board` returns a JSON dict. So the criterion still has no subject,
 not merely no instrument, and a 200 does not close it. · ledger row unchanged.
 
-**A42 — reconfirmed at this SHA.** `skills/baseline/references/isolation.md:51-54` still states the
+**A42 — reconfirmed at this SHA.** `iahp:skills/baseline/references/isolation.md:51-54` still states the
 turn-boundary condition unconditionally ("delivers only when the pane's foreground process group
 holds nothing but the shell or REPL *and* the rendered pane has been unchanged for a debounce").
 Grepping the file for `degrad`, `heuristic`, `dry.?run`, `unverified`, `claude session` and
@@ -2835,7 +2835,7 @@ recording "each decision **it mediates**".
 
 *(Appended. `A44` above was **amended in place** and `A32` **retired in place** in the same pass —
 both were edits to criteria whose *requirement* changed, with the reason and date in their own
-`Verdict` lines, per `skills/qa/SKILL.md § Global Constraints`. Nothing else above was touched. Heading
+`Verdict` lines, per `iahp:skills/qa/SKILL.md § Global Constraints`. Nothing else above was touched. Heading
 deliberately not of the form `### A<number>`.)*
 
 **Why these exist.** `E15.15` was cut 2026-10-03 as the second half of the A44 edit, carrying the
@@ -2866,7 +2866,7 @@ Evidence:  the refusal text naming staleness, **and** the repo's branch and work
 Red-proof: the red is the unmoved case and it must be shown in the same run — preview, apply with
            nothing changed, and the apply proceeds. Without that, a function that refuses *every*
            apply passes this criterion, which is the cheapest way to fake a refusal.
-Ran-on:    as declared — `minion-watch/icebox/tests/test-server-reap-apply.sh` §§ 2, 2b, with § 1 as the
+Ran-on:    as declared — `icebox/tests/test-server-reap-apply.sh` §§ 2, 2b, with § 1 as the
            required unmoved control, all in one run
 Verdict:   PASS — 2026-10-08 · **both** moves the criterion names were exercised, which the
            first pass had not done. § 2 adds a commit that lands a new branch between preview
@@ -2887,7 +2887,7 @@ Verdict:   PASS — 2026-10-08 · **both** moves the criterion names were exerci
 Covers:    E15.15 DONE ("a `quarantine` row cannot be deleted by this path at all") · E15.15
            ("A `quarantine` code is **adjudication, never ordinary stranded work**, and must not
            be deletable by this path") · STOPS WHEN ("a quarantine row was refused") ·
-           `skills/reap/SKILL.md`, which owns the code vocabulary
+           `iahp:skills/reap/SKILL.md`, which owns the code vocabulary
 Method:    gesture — preview a repo holding a quarantine branch, apply, read what remains
 Check:     Use a repo carrying a quarantine branch — the same third fixture shape A43 already
            exercises — call `preview(repo)`, then `apply(repo, token)`, and read back whether the
@@ -2911,7 +2911,7 @@ Evidence:  the quarantine branch still present in `git branch` after the apply, 
 Red-proof: an ordinary stranded branch in the **same** apply must be deleted in the same run. That
            is what distinguishes "quarantine is protected" from "this apply deletes nothing", and
            it is the only form of this red that can fail for the right reason.
-Ran-on:    as declared — `minion-watch/icebox/tests/test-server-reap-apply.sh` § 3, reusing the repoC shape as
+Ran-on:    as declared — `icebox/tests/test-server-reap-apply.sh` § 3, reusing the repoC shape as
            this criterion asked
 Verdict:   PASS — 2026-10-08 · the quarantine branch survives the apply, read back from `git`
            rather than from the response, and the criterion own red is in the same run: an
@@ -2939,7 +2939,7 @@ Red-proof: the part names the discriminating case itself: `git rev-list` counts 
            repo with a squash-landed branch is the fixture — an apply that re-derives deletes it,
            an apply that acts on the relayed rows does not. Calibrated against the reaper's own 45
            cases rather than invented here.
-Ran-on:    as declared — `minion-watch/icebox/tests/test-server-reap-apply.sh` § 4 (squash-landed fixture) and
+Ran-on:    as declared — `icebox/tests/test-server-reap-apply.sh` § 4 (squash-landed fixture) and
            § 4b (the enumerated apply path)
 Verdict:   PASS — with the mechanism disclosed because it is not the one this criterion
            assumed — 2026-10-08. The deleted set equals the preview relayed reapable set in
@@ -2987,8 +2987,8 @@ addendum and none was manufactured** — the load-bearing rule is that a missing
 written *into* the criterion, not a licence to go shopping, and here nothing is missing.
 
 **One present-state measurement the first commission will hit, recorded so it is not mistaken for a
-layout defect.** `minion-watch/icebox/console/src/ConsoleShell.ts` (mtime 12:58:58) is newer than the newest file in
-`minion-watch/icebox/console/dist` (`main.js`, 11:37:55), so `console-dist-current.sh:29-36` **refuses** on this tree
+layout defect.** `icebox/console/src/ConsoleShell.ts` (mtime 12:58:58) is newer than the newest file in
+`icebox/console/dist` (`main.js`, 11:37:55), so `console-dist-current.sh:29-36` **refuses** on this tree
 and every perceptual check below is unrunnable until the bundle is rebuilt with the repo's own
 `just console-build`. E19.1's own STOPS WHEN names this shape of thing — *"a rung that cannot
 launch — it reads as a layout problem and is not"* — and here it is neither: the rung launches and
@@ -2997,10 +2997,10 @@ the guard is doing exactly what it was written to do. The working tree is clean 
 **Containment, stated once and binding on every criterion below.** 4247 is the operator's own
 server (`harness.reservedPorts`): nothing here binds it, drives a mutating flow against it, or
 stops it. Every server-driven check takes its port from `harness_port()` out of
-`harness.agentPortRange` and its scan root from a temp dir, and `minion-watch/icebox/tests/test-console-fixture.sh` is
+`harness.agentPortRange` and its scan root from a temp dir, and `icebox/tests/test-console-fixture.sh` is
 what supplies both (it proves the port is free before returning it, `:42-48`). Anything reading a
 transcript or a per-agent registry does it under a redirected `HOME` in a throwaway dir —
-`server_agentstate._config_roots()` (`minion-watch/icebox/server/server_agentstate.py:242`) resolves through
+`server_agentstate._config_roots()` (`icebox/server/server_agentstate.py:242`) resolves through
 `Path.home()`, so a fixture HOME is a real containment boundary, not a hope. A132–A136 start only
 tmux sessions their own suite names with its own pid and kill only those.
 
@@ -3009,16 +3009,16 @@ lower reading.** QA may not edit `docs/EPICS.md` and may not lower a criterion t
 close; both are reported here for `/pm`.
 
 1. **E19.1's nine domains are not the instrument's eleven, and one of the nine has no capture
-   state at all.** `minion-watch/icebox/console/drivers/console-capture-manifest.mjs` declares **eleven** domains — `home:23`,
+   state at all.** `icebox/console/drivers/console-capture-manifest.mjs` declares **eleven** domains — `home:23`,
    `setup:28`, `board:33`, `sessions:55`, `servers:60`, `worktrees:67`, `apocrypha:72`,
    `schedule:77`, `connectors:82`, `laya:87`, `usage:92`. E19.1 names nine, of which **eight
    exist**; **`decisions` does not**, because the decision list is not a nav domain — it is a
-   section inside the access panel (`minion-watch/icebox/console/src/panels/access.ts:356`, per E15.28's "Apocrypha,
+   section inside the access panel (`icebox/console/src/panels/access.ts:356`, per E15.28's "Apocrypha,
    worktrees, and decisions, used from the page"). Meanwhile three captured domains (`home`,
    `servers`, `usage`) are named by no part of E19. **The consequence is concrete: the ninth
    verdict has nothing to judge, and a reader who assumed the two lists agreed would score an
    absent domain as a clean one.** This is the same class as E19's own opening confession —
-   `grep -c "DetailPanel\|hasDetail" minion-watch/icebox/console/src/panels/board.ts` → 0, reported as "no detail pane"
+   `grep -c "DetailPanel\|hasDetail" icebox/console/src/panels/board.ts` → 0, reported as "no detail pane"
    when `renderBoardDetail` existed all along — except that here the count is on the *requirement*
    side. A123 therefore grades the epic's nine **and** makes enumerating the manifest against them
    part of the check rather than an assumption.
@@ -3034,26 +3034,26 @@ close; both are reported here for `/pm`.
    a change against a recorded decision.** A130 says so.
 
 **One stale citation, recorded because E19.4 grades findings by `file:line`.** E19's preamble
-places `renderBoardDetail` at `minion-watch/icebox/console/src/panels/board.ts:137`; on this tree it is at **`:158`**
+places `renderBoardDetail` at `icebox/console/src/panels/board.ts:137`; on this tree it is at **`:158`**
 (`grep -n renderBoardDetail` → one hit). The file moved; the finding did not.
 
 ### A123 — Every domain E19.1 names carries an L0 verdict on real-state pixels, and the population is enumerated rather than assumed
 Covers:    E19.1 DONE 1 ("Every domain captured against a server holding real state — not an empty
            one, since `T-CONSOLE-CAPTURE-REAL-STATE` closed on exactly that defect") · DONE 2 ("An
            L0 verdict per domain, from an agent that did not build the page, on decoded pixels") ·
-           PROVEN BY ("`minion-watch/icebox/console/drivers/console-dist-current.sh` before anything is driven"; "verdicts come
+           PROVEN BY ("`icebox/console/drivers/console-dist-current.sh` before anything is driven"; "verdicts come
            from pixels, never `getComputedStyle`")
 Method:    perceptual — tier `console-l0` (`.agents.json → harness.engineTiers`), page-scope stills
            at the declared 1440×900 dpr-2. **Capture at the session's tier, judge at `advanced`** —
            a capture judged by an underpowered model reports "looks correct" because the page
-           rendered *something* (`skills/tester/visual-channel.md § Model tier`), which is the visual
+           rendered *something* (`iahp:skills/tester/visual-channel.md § Model tier`), which is the visual
            analogue of a green suite.
-Check:     Run `minion-watch/icebox/console/drivers/console-dist-current.sh` first and **let it refuse if it must** — a stale
+Check:     Run `icebox/console/drivers/console-dist-current.sh` first and **let it refuse if it must** — a stale
            bundle judges last build's code and reports green on it. Stand up
-           `minion-watch/icebox/tests/test-console-fixture.sh <out>` (own port, temp scan root, never 4247) and drive the
+           `icebox/tests/test-console-fixture.sh <out>` (own port, temp scan root, never 4247) and drive the
            nine domains E19.1 names: `board`, `setup`, `sessions`, `worktrees`, `apocrypha`,
            `schedule`, `laya`, `connectors`, `decisions`. **First enumerate the capture states out
-           of `minion-watch/icebox/console/drivers/console-capture-manifest.mjs` and lay them against those nine, name for
+           of `icebox/console/drivers/console-capture-manifest.mjs` and lay them against those nine, name for
            name — the comparison is the check**, because a verdict for a domain that was never
            captured is indistinguishable from a verdict for one that was. Then have an agent that
            did not build the page judge each capture against a written intent sentence for it.
@@ -3074,7 +3074,7 @@ predecessor as MISSING; injecting a phantom state returns DIVERGE naming the dup
 the top bar's liveness clock ticks every 10s, so two shots of an unchanged page differ and every
 digest is unique: a byte-identity check measures the clock.
 Ran-on:    perceptual, tier `console-l0` — as declared; engine headless chromium via playwright 153.0.8010.12 at the declared 1440×900 dpr-2; judged by `/qa` at `advanced` on decoded pixels, capture by the fixture
-Verdict:   DIVERGE — 2026-10-18 · the population comparison the Check names fails: `minion-watch/icebox/console/drivers/console-capture-manifest.mjs` declares 11 domains, the nav offers the same 11, and E19.1's `decisions` is in neither, so 8 of 9 carry a pixel verdict and the ninth has nothing to judge · 3 of the 11 frames were shot mid-read (Worktrees "reading the preview…", Apocrypha "reading…", Laya "reading"), so those verdicts describe a loading state · real state held: the fixture's own line "2 project(s) registered" · captures under `a123-run1/populated` · /pm for the domain list, /coder for the capture's readiness wait
+Verdict:   DIVERGE — 2026-10-18 · the population comparison the Check names fails: `icebox/console/drivers/console-capture-manifest.mjs` declares 11 domains, the nav offers the same 11, and E19.1's `decisions` is in neither, so 8 of 9 carry a pixel verdict and the ninth has nothing to judge · 3 of the 11 frames were shot mid-read (Worktrees "reading the preview…", Apocrypha "reading…", Laya "reading"), so those verdicts describe a loading state · real state held: the fixture's own line "2 project(s) registered" · captures under `a123-run1/populated` · /pm for the domain list, /coder for the capture's readiness wait
 
 ### A124 — The shell judged as one flow, because that is where the finding lives
 Covers:    E19.1 DONE 3 ("One verdict across the shell as a **flow**, not eleven frames: `E18.2`
@@ -3096,7 +3096,7 @@ Red-proof: **the check that would pass without this criterion.** Grade the same 
            unordered directory listing, must fail, or the verdict is measuring a set and calling it
            a journey.
 Ran-on:    perceptual, tier `console-l0` — as declared; same rung and engine as A123; 17 ordered frames from one server process (pid 87576), judged as a sequence
-Verdict:   PASS — 2026-10-18 · `minion-watch/icebox/tests/test-console-shell-sequence.sh` drove 17 steps, 17 passed / 0 failed, and the verdict names the transition it judged: 02 (Home count clicked) → 03 (Worktrees, head `1`, reaper's own "1 reapable — every seat is clear") → the row selected → a detail naming `spent/landed-work` with verdict/code/reason/repo and a preview token, none of which the prior frame carried; 17-return-worktrees shows the same row and count with the detail reset to "no row is selected", so crossing the shell changes nothing a screen said · order preserved in the filenames and `drive.json` · evidence `a124-flow/01…17`
+Verdict:   PASS — 2026-10-18 · `icebox/tests/test-console-shell-sequence.sh` drove 17 steps, 17 passed / 0 failed, and the verdict names the transition it judged: 02 (Home count clicked) → 03 (Worktrees, head `1`, reaper's own "1 reapable — every seat is clear") → the row selected → a detail naming `spent/landed-work` with verdict/code/reason/repo and a preview token, none of which the prior frame carried; 17-return-worktrees shows the same row and count with the detail reset to "no row is selected", so crossing the shell changes nothing a screen said · order preserved in the filenames and `drive.json` · evidence `a124-flow/01…17`
 
 ### A125 — Nine domains, three axes, judged on the captures — and no finding left without an owner
 Covers:    E19.2 DONE MEANS ("every finding triaged on all three axes, each fixed or owned with a
@@ -3117,10 +3117,10 @@ Evidence:  the **9 × 3 grid with a recorded verdict in every cell**, reported a
            reason**. The denominator is the point: a list of findings with no grid behind it cannot
            be told apart from a list of findings someone found in the two domains they liked.
 Red-proof: **present state, measured 2026-10-15.** The audit run on source instead of pixels is the
-           mutation this epic names, and it is live right now: `minion-watch/icebox/console/src/ConsoleShell.ts` is
-           newer than the newest file in `minion-watch/icebox/console/dist`, so an audit that skipped
+           mutation this epic names, and it is live right now: `icebox/console/src/ConsoleShell.ts` is
+           newer than the newest file in `icebox/console/dist`, so an audit that skipped
            `console-dist-current.sh` would read code that is not what the page renders. This
-           project has paid for `minion-watch/icebox/console/src` versus `minion-watch/icebox/console/dist` drift twice. The stronger half
+           project has paid for `icebox/console/src` versus `icebox/console/dist` drift twice. The stronger half
            is the cohesion axis: it is invisible in any single frame, so an audit that grades per
            domain rather than across the sequence cannot produce it — and A124 is what supplies
            those frames.
@@ -3154,16 +3154,16 @@ Red-proof: two, and one is already built. **(a)** The staleness half — serve t
            paragraph exists to prevent. **(b)** The discipline half, from this epic's own opening:
            a field reported absent because nobody looked for it looks exactly like a field proven
            unobtainable. **The built module red-proves this at the token key already** —
-           `minion-watch/icebox/tests/test-server-agentstate.sh:321-347` rewrites the one line `_dedup_key()` owns to
+           `icebox/tests/test-server-agentstate.sh:321-347` rewrites the one line `_dedup_key()` owns to
            return `record.get("uuid")` and **refuses the run if the sed changed nothing**, so a
            no-op mutant cannot pass as a proof.
-Ran-on:    read-back over HTTP against a fixture on its own `harness_port`, cross-read against the raw JSONL; plus `minion-watch/icebox/tests/test-server-agentstate.sh` (its own fixture) for the reds
+Ran-on:    read-back over HTTP against a fixture on its own `harness_port`, cross-read against the raw JSONL; plus `icebox/tests/test-server-agentstate.sh` (its own fixture) for the reds
 Verdict:   DIVERGE — 2026-10-18 · **the route half is proven; the page half is not.** `GET /sessions/qa-claude-b26854/agent` → 200, `joined: true`, attribution "cwd + newest mtime (heuristic: no pid -> sessionId binding exists)"; the six-row table read off the route against known fixture values: model `qa-model-two` (the last REAL model, not the `<synthetic>` record after it) · reasoning_effort `high` (not the string `null` the last real record carries) · branch `qa-branch` from `git rev-parse` at the pane cwd · tokens `410` · last_message · prompt `THE TYPED OPENING PROMPT` (the typed selector, not the system blob preceding it) · every row carries `read_at`, values carry `source_path` · `tokens_tool_reported` answers `tool_token_totals_not_obtainable` with the measured reason rather than a number · staleness demonstrated both directions today (10 h-old refused on every field with nothing leaked; the same fixture served with the threshold neutralised) · **the Evidence also requires the route's bytes and the page's bytes to agree field by field, and they do not** — that disagreement is A127's finding, so the criterion is DIVERGE with the route half closed by the evidence above · /coder
 
 ### A127 — A session row is selected and its agent pane renders the six fields on the pixels
 Covers:    E19.3 DONE 2 ("A detail pane beside the Board, where a row can be selected and read") ·
            **assumption recorded** — "beside the Board" read as *the sessions list*: the six fields
-           are per-session, and the Board's pane is a **card** detail (`minion-watch/icebox/console/src/panels/
+           are per-session, and the Board's pane is a **card** detail (`icebox/console/src/panels/
            board.ts:158`), which cannot show a session's model
 Method:    perceptual — tier `console-l0`, **two channels on one drive**. The structural record is
            the request the selection makes; the perceptual channel judges the pane's pixels against
@@ -3187,7 +3187,7 @@ Red-proof: **this console's own history, measured.** The Board pane rendered *"n
            pane as its named absence, never as a blank or a zero.
 Ran-on:    perceptual, tier `console-l0` — **as declared, no rung substitution**; `just console-build`
            re-run first (peers have been landing console-adjacent commits) and
-           `minion-watch/icebox/console/drivers/console-dist-current.sh . a127-rerun` accepted before anything was driven.
+           `icebox/console/drivers/console-dist-current.sh . a127-rerun` accepted before anything was driven.
            Headless chromium via playwright at the declared 1440×900 dpr-2. **Two fixture runs,
            each on its own `harness_port` out of `agentPortRange`, its own temp scan root and its
            own throwaway `HOME`/`CLAUDE_CONFIG_DIR`; 4247 neither bound, driven nor stopped.**
@@ -3255,7 +3255,7 @@ Evidence:  the stated total, **M and N**, the route's value, the page's value, a
            restates the 5m/1h split, so summing either beside the totals charges the same tokens
            twice.
 Red-proof: **already built, already demonstrated, and it is the sharp one in this epic.**
-           `minion-watch/icebox/tests/test-server-agentstate.sh:321-347` copies the module, rewrites the ONE line
+           `icebox/tests/test-server-agentstate.sh:321-347` copies the module, rewrites the ONE line
            `_dedup_key()` owns to return `record.get("uuid")`, aborts if the copy is byte-identical
            to the original, and then requires **the same stated-total assertion to fail** on the
            mutant. The trap it exists for is measured: 863 assistant records over 610 distinct
@@ -3278,7 +3278,7 @@ Evidence:  the payload's shape, which fields are served, which are absent, and t
            codes** for the rest. A payload that is entirely absences is reported as *nothing
            served*, which is the failure, not a partial pass.
 Red-proof: **present state, measured 2026-10-15, and the conflict is named rather than settled.**
-           `minion-watch/icebox/server/server_agentstate.py:50-53` states grok/opencode are out of scope, that
+           `icebox/server/server_agentstate.py:50-53` states grok/opencode are out of scope, that
            `~/.grok/active_sessions.json` is "a different module", and that a session with no
            matching transcript "gets a named absence, which is the honest answer". **Searched for
            that other module: `grep -rn "active_sessions" --include=*.py --include=*.ts --include=
@@ -3330,7 +3330,7 @@ Evidence:  the second run's verdicts, each carrying the finding id(s) it closes;
            came from — a DIVERGE this judgement did not name is a new finding and is reported as
            one, not suppressed to keep the run green.
 Red-proof: **the liveness clock, and why the fingerprint is content and not bytes.**
-           `minion-watch/icebox/console/drivers/console-capture.mjs` fingerprints each state's **content** because hashing the
+           `icebox/console/drivers/console-capture.mjs` fingerprints each state's **content** because hashing the
            PNG was tried first and does not work: the top bar's liveness clock ticks every 10s, so
            two shots of an unchanged page differ in a few pixels and every digest is unique — **a
            byte-identity check measures the clock and can never fail.** The matching red on the
@@ -3338,7 +3338,7 @@ Red-proof: **the liveness clock, and why the fingerprint is content and not byte
            not a clean run, and `console-dist-current.sh` refuses a non-empty capture directory for
            exactly that reason — so the check must run it, not merely know about it.
 Ran-on:    perceptual, tier `console-l0` — as declared; headless chromium via playwright at the declared 1440×900 dpr-2; the re-capture is A131's run, and the first capture's judgement was recorded before it ran
-Verdict:   DIVERGE — 2026-10-18 · the re-capture (`a131-run2`, 2 projects, `console-dist-current.sh` accepted) returned the runner's MATCHED and **still carries a DIVERGE this judgement named**: `frame-00-shell.png` ≡ `frame-01-home.png` byte-identical inside the run (md5 f3306371; run 1's pair f5c0f045), the pair E19.4 recorded as fixed — the guard fingerprints `states`, and the shell frame is not one · **three domains are again photographed mid-read** (Worktrees "reading the preview…", Apocrypha "reading…", Laya "reading"), so their verdicts are about a loading state rather than the domain, and the E19.1 real-state requirement is unmet for them · also unmet: the manifest's `states` (including board's two) never ran at all, because `minion-watch/icebox/tests/test-console-fixture.sh:151,165` calls `console-capture.mjs` with **no manifest argument** and the runner then discovers domains from the nav — so the declared `waitFor` sets and the duplicate-state guard are dead code on the path this criterion runs · the stale-bundle half did hold: the guard refused nothing because nothing was stale, and the capture was of `dist`
+Verdict:   DIVERGE — 2026-10-18 · the re-capture (`a131-run2`, 2 projects, `console-dist-current.sh` accepted) returned the runner's MATCHED and **still carries a DIVERGE this judgement named**: `frame-00-shell.png` ≡ `frame-01-home.png` byte-identical inside the run (md5 f3306371; run 1's pair f5c0f045), the pair E19.4 recorded as fixed — the guard fingerprints `states`, and the shell frame is not one · **three domains are again photographed mid-read** (Worktrees "reading the preview…", Apocrypha "reading…", Laya "reading"), so their verdicts are about a loading state rather than the domain, and the E19.1 real-state requirement is unmet for them · also unmet: the manifest's `states` (including board's two) never ran at all, because `icebox/tests/test-console-fixture.sh:151,165` calls `console-capture.mjs` with **no manifest argument** and the runner then discovers domains from the nav — so the declared `waitFor` sets and the duplicate-state guard are dead code on the path this criterion runs · the stale-bundle half did hold: the guard refused nothing because nothing was stale, and the capture was of `dist`
 
 ## Scope addendum 2026-10-15 — E15.29, the flag that never decides (A132–A136)
 
@@ -3359,7 +3359,7 @@ receives a thing to prove rather than a document to believe.
 **Two reasons the criteria name the ROUTE and not the module function**, both measured — this is
 where a criterion earns its keep rather than relaying the built suite:
 
-1. `minion-watch/icebox/tests/test-server-questions.sh` drives `server_questions` **in-process** (`:67-78`, `:118-124`,
+1. `icebox/tests/test-server-questions.sh` drives `server_questions` **in-process** (`:67-78`, `:118-124`,
    `:148-160`) and answers through `dl.record_decision()` **in-process** (`:189-206`). So the built
    suite is green against the Python functions while the HTTP surface — which is what an operator
    and the console actually meet — is unproven. A132, A134 and A135 go through the route for exactly
@@ -3385,20 +3385,20 @@ Check:     Build a repo carrying one `wip/quarantine/*` branch with stranded wor
            `GET /questions`. Then read the reaper's own `--porcelain` row for that branch. Then
            point the same server at a clean repo and read again.
 Evidence:  the question's `type` (`quarantine_adjudication`), `subject` naming the quarantine branch,
-           `options` equal to `skills/reap/SKILL.md`'s own three, and a `because` **byte-equal to the
+           `options` equal to `iahp:skills/reap/SKILL.md`'s own three, and a `because` **byte-equal to the
            reaper's reason text for that branch**. Plus: the ordinary stranded branch produces no
            question of that type, and a clean repo produces none at all. The option set is read,
-           not composed — `skills/reap/SKILL.md` owns the vocabulary and the server relays it.
+           not composed — `iahp:skills/reap/SKILL.md` owns the vocabulary and the server relays it.
 Red-proof: the ordinary stranded branch **is** the control, and the string comparison is the red: a
            module that writes its own sentence about a branch it was told about passes every
            functional check and fails here, because the comparison is equality against the
            script's own text. **The comparison must abort rather than pass when it is vacuous** —
            if the reaper produces no reason for the branch, the check stops and says so, as
-           `minion-watch/icebox/tests/test-server-questions.sh:93-95` already does. A criterion that compared two
+           `icebox/tests/test-server-questions.sh:93-95` already does. A criterion that compared two
            empty strings would report green on a server that raised nothing.
 Ran-on:    2026-10-17 — read-back over **HTTP** (`GET /questions`, `GET /sessions`,
             `worktree-reap.sh --porcelain`) against a fixture server running the REAL
-            `minion-watch/icebox/server/iahp_server.py` + real `server_routes/` on a port out of
+            `icebox/server/iahp_server.py` + real `server_routes/` on a port out of
             `agentPortRange`, with its own runtime dir; fixture repos and tmux seats from
             `fixture_mktemp`. 4247 untouched.
 Verdict:   PASS — 2026-10-17 · **byte-equality against the reaper's own row, read from the
@@ -3451,7 +3451,7 @@ Red-proof: **the surface that always has something to ask** — E15.10's named f
            also fails here: a suite that proves only the zero passes on a server that never asks
            anything, which is why one criterion carries both moments.
            **The sharper half, measured 2026-10-15: the dead-pane signal is unasserted today.**
-           `minion-watch/icebox/server/server_questions.py:135-137` implements it, and `test-server-questions.sh`
+           `icebox/server/server_questions.py:135-137` implements it, and `test-server-questions.sh`
            **declares `SEAT_DEAD` at `:26` and kills it at `:30` — and never creates it or asks
            about it.** So a mutation deleting the entire dead-pane branch leaves that suite green
            while breaking half of what E15.29's DONE names. The declaration is the evidence that
@@ -3483,7 +3483,7 @@ Verdict:   DIVERGE — 2026-10-17 · **the load-bearing zero holds and its red i
            empty `pane_current_path` for a dead pane, `_pane_is_engaged` returns False on an
            empty cwd before its git fallback, so `inventory()` **drops the session** — `GET
            /sessions` no longer lists it and the flag never reaches the dead-pane code at
-           `minion-watch/icebox/server/server_questions.py:135-137`. The signal *does* fire in the one shape that
+           `icebox/server/server_questions.py:135-137`. The signal *does* fire in the one shape that
            keeps a live engaged pane in the session (session + a second pane that exits with
            `remain-on-exit on`, dead pane active): **1** `session_attention`, `options` the
            live sessions, `because` naming `pane pid … is not running (tmux pane_dead=True, os
@@ -3491,7 +3491,7 @@ Verdict:   DIVERGE — 2026-10-17 · **the load-bearing zero holds and its red i
            **20 options offered**, `dl.SESSION_ATTENTION.max_options = 20`. **The suite cannot
            distinguish any of this, and that was measured rather than read:** deleting the
            **entire** dead-pane branch from `server_questions.py` left
-           `minion-watch/icebox/tests/test-server-questions.sh` at **17 passed / 0 failed** while the same live
+           `icebox/tests/test-server-questions.sh` at **17 passed / 0 failed** while the same live
            probe went from 1 question to **0**. `SEAT_DEAD` is still declared at `:26` and
            killed at `:30` and never created — the gap this criterion predicted, confirmed
            today. **Route to `/coder`:** `inventory()` must keep a session whose engaged pane
@@ -3513,7 +3513,7 @@ Evidence:  the three bodies, **plus the server's pid or `started_at`, identical 
            appeared between reads 1 and 2 and is absent after the answer. The gap between the
            reads is the evidence; without a change on the machine there is nothing here to see.
 Red-proof: **a `questions.json` passes the entire built suite, and that is not hypothetical — it
-           is what the amux `workers list` defect was.** `minion-watch/icebox/tests/test-server-questions.sh` calls
+           is what the amux `workers list` defect was.** `icebox/tests/test-server-questions.sh` calls
            `server_questions` in-process against a fixture whose state **never changes between
            calls**, so a cache returns the same answer every time and not one assertion in it can
            fail. Step (2) is the mutation that makes this criterion red: write the set to a file
@@ -3538,7 +3538,7 @@ Verdict:   DIVERGE — 2026-10-17 · **the load-bearing half is proven and its r
            other direction is equally required". **Red-proof demonstrated against the real
            surface:** with the mutant that writes the open set to `.qa-mutant-cache.json` on
            first compute and serves it from there afterwards, read B **never saw** the branch
-           raised between the reads — and `minion-watch/icebox/tests/test-server-questions.sh` reported **17
+           raised between the reads — and `icebox/tests/test-server-questions.sh` reported **17
            passed / 0 failed**. A cached list passes that entire suite; deleting the cache and
            restoring the code brought the question straight back. Reverted; `git diff` clean.
            **Route to `/coder`:** either the surface suppresses what it has already had
@@ -3561,7 +3561,7 @@ Evidence:  the POST's response **and** the log entry read back independently, ca
            proposes, a person or a skill decides, and the log must not blur that. One entry, not
            two; a second record of the same answer is the defect.
 Red-proof: **the module path passes this and the route is what is unproven.**
-           `minion-watch/icebox/tests/test-server-questions.sh:189-206` calls `dl.record_decision()` in-process, so
+           `icebox/tests/test-server-questions.sh:189-206` calls `dl.record_decision()` in-process, so
            the built suite stays green if `POST /decisions` rejects the registered type, drops the
            computed options, stamps its own `decided_by`, or writes the entry twice. Every one of
            those is invisible to a suite that never calls the verb. That gap is the reason this
@@ -3581,7 +3581,7 @@ Verdict:   PASS — 2026-10-17 · **the verb, not the module function.** With th
            criterion says:** with `server_routes/decisions.py` mutated to pass `[chosen]` and
            stamp `decided_by="server"`, the same POST returned an entry carrying
            `options ['merge']` / `decided_by server` — **A135 red** — while
-           `minion-watch/icebox/tests/test-server-questions.sh` stayed **17 passed / 0 failed**, because
+           `icebox/tests/test-server-questions.sh` stayed **17 passed / 0 failed**, because
            `:189-206` calls `dl.record_decision()` in process and never touches the route.
            Reverted; `git diff` clean.
 
@@ -3612,7 +3612,7 @@ Red-proof: **two mutations, and both are invisible to every other criterion here
            a second way to record a decision — and A132's reason-string comparison cannot see
            either.
 Ran-on:    2026-10-17 — read-back: the live dispatch table read out of the real loader
-           (`iahp_server.load_routes()` over `minion-watch/icebox/server/server_routes/`: **16 modules, 57 routes,
+           (`iahp_server.load_routes()` over `icebox/server/server_routes/`: **16 modules, 57 routes,
            15 parts** — the whole population, not the ones looked for), then the verbs sent at
            `/questions`, then the fixture log's byte length and entry count across an ask.
 Verdict:   PASS — 2026-10-17 · **GET-only, and the log does not move when it is asked.** Exactly
@@ -3633,12 +3633,12 @@ Verdict:   PASS — 2026-10-17 · **GET-only, and the log does not move when it 
            Reverted; `git diff` clean.
 
 **A measurement the record should carry, since the number is quoted elsewhere:**
-`minion-watch/icebox/tests/test-server-questions.sh` runs **17** assertions, not the 19 its build note claims
+`icebox/tests/test-server-questions.sh` runs **17** assertions, not the 19 its build note claims
 (`docs/EPICS.md` E15.29 BUILT, 2026-10-08). There are 18 `assert` call sites; one of them
 sits in a two-armed `case` at `:165-168`, so only one of that pair ever executes. Measured on
 this run, not inferred from the file.
 
-**Folded deliberately, so the next reader does not re-open them** (`skills/qa/SKILL.md § A Criterion Is
+**Folded deliberately, so the next reader does not re-open them** (`iahp:skills/qa/SKILL.md § A Criterion Is
 Not a Test`):
 
 - **E19.1's closure clause is graded by A130, not by A123.** E19.1 DONE 4 ("every finding is fixed or
@@ -3660,7 +3660,7 @@ Not a Test`):
   answers one question; enumerating the log's read surface is the boundary check, and a criterion
   per verb grades one property twice.
 
-**Gaps filled, recorded per `skills/qa/SKILL.md § Filling Gaps`** (each vetoable on review):
+**Gaps filled, recorded per `iahp:skills/qa/SKILL.md § Filling Gaps`** (each vetoable on review):
 
 1. **A127 reads "beside the Board" as beside the sessions list.** The six fields are per-session and
    the Board's pane is a *card* detail (`board.ts:158`), so a session's model cannot appear there.
@@ -3677,7 +3677,7 @@ Not a Test`):
 5. **No BLOCKED criterion is claimed in either addendum, and none was manufactured.** The `console-l0`
    rung is configured and its engine launches (probed while authoring); every criterion below names a
    path that exists on this tree. A BLOCKED here would have to name a genuinely missing input, and
-   the only two candidates — a stale `minion-watch/icebox/console/dist` (fixed by the repo's own build) and E19.4's
+   the only two candidates — a stale `icebox/console/dist` (fixed by the repo's own build) and E19.4's
    F2 decision (already recorded) — are neither one.
 
 ---
@@ -3698,12 +3698,12 @@ the wrapper rather than taken from the epic's summary:
 
 | Part | Guard | Passes, and the assertion each mutation must turn red |
 |------|-------|----------------------------------------------------------------|
-| E24.1 | `minion-watch/icebox/tests/test-console-project-picker.sh` → `minion-watch/icebox/console/tests/project-picker.mjs` | `clean`, `save-registers-directory`→`board/only-the-ticked-two`, `tick-all`→`board/only-the-ticked-two` (`:140-145`) |
-| E24.2 | `minion-watch/icebox/tests/test-console-project-marker.sh` → `minion-watch/icebox/console/tests/project-marker.mjs` | `clean`, `forget-leaves-marker`→`forget/the-marker-goes-when-the-row-does`, `skip-exclusion`→`clean/git-status-stays-clean` (`:401`) |
-| E24.3 | `minion-watch/icebox/tests/test-console-marker-asks.sh` → `_shared/marker-asks-check.py` | `clean` + four mutations → `structural/entry-point-carries-the-line`, `structural/skill-carries-the-act`, `daemon/the-server-discovers-it`, `ledger/a-second-reader-finds-the-block` (`:158`, `:367-374`) |
-| E25.1 | `minion-watch/icebox/tests/test-console-daemon-launch.sh` → `minion-watch/icebox/console/tests/daemon-launch.mjs` | `clean`, `self-still-polls`→`self/one-restart`, `pending-hidden`→`pending/server-names-the-difference`, `discovery-managed-only`→`discovery/scan-discovered-project-serves-its-daemon` (`:525`) |
-| E25.2 | `minion-watch/icebox/tests/test-console-daemon-forget.sh` → `minion-watch/icebox/console/tests/daemon-forget.mjs` | `clean`, `forget-keeps-record`→`forget/the-freed-port-goes-to-the-next-daemon`, `forget-ignores-running`→`forget/refuses-a-running-daemon`, `gone-rows-hidden`→`forget/the-row-survives-until-it-is-forgotten` (`:482`) |
-| E25.3 | `minion-watch/icebox/tests/test-console-daemon-request.sh` → `minion-watch/icebox/console/tests/daemon-request.mjs` | `clean`, `agent-forgets`→`verbs/an-agents-forget-is-refused-and-the-port-stays`, `refire-every-tick`→`re-fire/an-honoured-request-is-not-acted-on-again`, `trusts-the-file-project`→`attribution/a-request-cannot-name-another-projects-daemon` (`:475`) |
+| E24.1 | `icebox/tests/test-console-project-picker.sh` → `icebox/console/tests/project-picker.mjs` | `clean`, `save-registers-directory`→`board/only-the-ticked-two`, `tick-all`→`board/only-the-ticked-two` (`:140-145`) |
+| E24.2 | `icebox/tests/test-console-project-marker.sh` → `icebox/console/tests/project-marker.mjs` | `clean`, `forget-leaves-marker`→`forget/the-marker-goes-when-the-row-does`, `skip-exclusion`→`clean/git-status-stays-clean` (`:401`) |
+| E24.3 | `icebox/tests/test-console-marker-asks.sh` → `iahp:_shared/marker-asks-check.py` | `clean` + four mutations → `structural/entry-point-carries-the-line`, `structural/skill-carries-the-act`, `daemon/the-server-discovers-it`, `ledger/a-second-reader-finds-the-block` (`:158`, `:367-374`) |
+| E25.1 | `icebox/tests/test-console-daemon-launch.sh` → `icebox/console/tests/daemon-launch.mjs` | `clean`, `self-still-polls`→`self/one-restart`, `pending-hidden`→`pending/server-names-the-difference`, `discovery-managed-only`→`discovery/scan-discovered-project-serves-its-daemon` (`:525`) |
+| E25.2 | `icebox/tests/test-console-daemon-forget.sh` → `icebox/console/tests/daemon-forget.mjs` | `clean`, `forget-keeps-record`→`forget/the-freed-port-goes-to-the-next-daemon`, `forget-ignores-running`→`forget/refuses-a-running-daemon`, `gone-rows-hidden`→`forget/the-row-survives-until-it-is-forgotten` (`:482`) |
+| E25.3 | `icebox/tests/test-console-daemon-request.sh` → `icebox/console/tests/daemon-request.mjs` | `clean`, `agent-forgets`→`verbs/an-agents-forget-is-refused-and-the-port-stays`, `refire-every-tick`→`re-fire/an-honoured-request-is-not-acted-on-again`, `trusts-the-file-project`→`attribution/a-request-cannot-name-another-projects-daemon` (`:475`) |
 
 **Every wrapper refuses a red-proof that proves nothing**, and each of the three shapes is worth
 naming because a criterion that cites one of these suites is citing that refusal: a mutation that
@@ -3746,7 +3746,7 @@ rather than hiding.
 1. **"A real agent obeys these instructions" (E24.3 DONE MEANS 3, E24.3's own status line).**
    `.agents.json → harness` declares three rungs and **none of them starts a language model**, and
    no agent CLI is declared. `test-console-marker-asks.sh:18-29` and its closing `NOTE` say exactly
-   this. What runs is **the instruction itself** — the commands `skills/claim/SKILL.md § Act on the marker`
+   this. What runs is **the instruction itself** — the commands `iahp:skills/claim/SKILL.md § Act on the marker`
    carries, run in a project this fixture server really registered — which catches a skill that
    reads the marker and does nothing, and a tool that writes where the server cannot see it. It
    cannot catch a model that reads those commands and declines to follow them. **Closing that needs
@@ -3832,11 +3832,11 @@ Red-proof: **two mutations, both demonstrated red on this one assertion, and the
             the directory and the board shows four where the operator ticked two — E24.1 STOPS WHEN
             names this as its likely blocker, and it is E24.1's own. `tick-all` ignores the boxes and
             stages the server's whole list, so a project the operator did **not** tick appears. Both
-            are required to turn `board/only-the-ticked-two` red specifically (`minion-watch/icebox/tests/test-console-project-picker.sh:140-145`),
+            are required to turn `board/only-the-ticked-two` red specifically (`icebox/tests/test-console-project-picker.sh:140-145`),
             both are applied to the **compiled panel the driver serves**, and a mutation that would
             not apply exits 2 and fails the suite.
 Ran-on:    journey, `console-l0`, as declared — e26-ui.log and e26-ui-2.log are click runs of the picker: the page drew the server's candidate list and the runs wrote playwright frames under docs/captures/e26-ui9-picker and docs/captures/e26-ui10-picker. The picker wrapper probes `console-l0` and prints nothing when that probe succeeds. The operator's server on 4247 stayed pid 38434, started Tue 20 Oct 10:17:47 2026, before and after both runs.
-Verdict:   PASS — 2026-10-21 · /qa accept · `minion-watch/icebox/tests/test-console-project-picker.sh` clean in e26-ui.log and e26-ui-2.log, and again in e26-a139-2.log (33 passed, 0 failed on each clean section): `GET /projects` listed exactly alpha and charlie (`board/only-the-ticked-two`), bravo and delta were absent by name, both rows were `origin=declared`, and the save body carried those two paths in `managed` with `scanRoots` empty (`flow/save-carries-the-selection`). `board/screen-shows-the-two` (alpha, charlie) is the supporting screen line. `save-registers-directory` put the scanned root in `scanRoots` and turned `board/only-the-ticked-two` red — the board held alpha, bravo, charlie and delta, all `discovered`. `tick-all` staged every candidate and turned the same assertion red. Those reds are the mutation sections, not the clean pass.
+Verdict:   PASS — 2026-10-21 · /qa accept · `icebox/tests/test-console-project-picker.sh` clean in e26-ui.log and e26-ui-2.log, and again in e26-a139-2.log (33 passed, 0 failed on each clean section): `GET /projects` listed exactly alpha and charlie (`board/only-the-ticked-two`), bravo and delta were absent by name, both rows were `origin=declared`, and the save body carried those two paths in `managed` with `scanRoots` empty (`flow/save-carries-the-selection`). `board/screen-shows-the-two` (alpha, charlie) is the supporting screen line. `save-registers-directory` put the scanned root in `scanRoots` and turned `board/only-the-ticked-two` red — the board held alpha, bravo, charlie and delta, all `discovered`. `tick-all` staged every candidate and turned the same assertion red. Those reds are the mutation sections, not the clean pass.
 
 ### A139 — The picker's write is still digest-gated and still refused, and a refused write registers nothing
 Covers:    E24.1 DONE MEANS 4 ("the digest gate and the server's existing refusals still apply to the
@@ -3918,7 +3918,7 @@ Evidence:  **`git status --porcelain` empty in every project the server wrote a 
             rescan still answers and still holds the row.
 Red-proof: **`skip-exclusion` — demonstrated, and it turns this criterion's own assertion red.**
             The mutation makes the writer return success without writing the exclusion line
-            (`minion-watch/icebox/tests/test-console-project-marker.sh:235`), and `clean/git-status-stays-clean` goes
+            (`icebox/tests/test-console-project-marker.sh:235`), and `clean/git-status-stays-clean` goes
             red with `?? .iahp/` in the porcelain output of every project. Applied to a **copy** of
             `_shared/` with the server started from the copy — the guard's own design, so the working
             tree is never edited. The advisory pair shares this red: with no exclusion written, a
@@ -3950,7 +3950,7 @@ Evidence:  **the marker file gone from disk and the row gone from `GET /projects
             that sleeps does not flap a fact about whether iahp manages the project.
 Red-proof: **`forget-leaves-marker` — demonstrated red on `forget/the-marker-goes-when-the-row-does`.**
             The mutation leaves the marker in place after the row is popped
-            (`minion-watch/icebox/tests/test-console-project-marker.sh:227`), so the assertion sees the file still
+            (`icebox/tests/test-console-project-marker.sh:227`), so the assertion sees the file still
             there. It is a mutation of the **removal** decision only; **A140 and A143 share the
             instrumented module but neither rides on this red**, and each says so in its own block.
 Ran-on:    not yet run — authored before dispatch; the declared rung is `server-http`
@@ -3992,19 +3992,19 @@ Covers:    E24.3 DONE MEANS 1 ("The library's **entry point** carries **one** li
 Method:    inspection — two documents read for shape, which is the honest rung here: **the surface is
             prose and prose is this library's product**, so there is nothing to drive and no runtime
             observation could exist. The behavioural half of E24.3 is A145 and A146.
-Check:     Read `skills/AGENTS.md § What to do now` and `skills/claim/SKILL.md § Act on the marker`; require the
+Check:     Read `iahp:skills/AGENTS.md § What to do now` and `iahp:skills/claim/SKILL.md § Act on the marker`; require the
             first to carry the line and the second to carry the procedure and to name a tool that
             resolves to a file that exists.
-Evidence:  the line **inside `skills/AGENTS.md § What to do now`**, naming `.iahp/marker.json` and saying to read it
+Evidence:  the line **inside `iahp:skills/AGENTS.md § What to do now`**, naming `.iahp/marker.json` and saying to read it
             **before planning work** (`structural/entry-point-carries-the-line`), with the guard's own
-            printed count quoted as evidence and **not** asserted as one; `skills/claim/SKILL.md` carrying a
+            printed count quoted as evidence and **not** asserted as one; `iahp:skills/claim/SKILL.md` carrying a
             section whose tool path resolves to a real file that mentions both `post` and `daemon`
             (`structural/skill-carries-the-act`) — a skill that names a tool which does not exist
             passes the first half and fails this.
 Red-proof: **two mutations, each turning the assertion it names red, and they are the two halves of
             this criterion.** `entry-point-without-the-line` replaces the marker bullet in
-            `skills/AGENTS.md § What to do now` → `structural/entry-point-carries-the-line` red;
-            `skill-without-the-act` removes `## Act on the marker` from `skills/claim/SKILL.md` entirely →
+            `iahp:skills/AGENTS.md § What to do now` → `structural/entry-point-carries-the-line` red;
+            `skill-without-the-act` removes `## Act on the marker` from `iahp:skills/claim/SKILL.md` entirely →
             `structural/skill-carries-the-act` red, which also leaves the guard with no command to run.
             Both are applied to an **overlay** of the three library files, never the working tree, and
             a mutation that would not apply exits 2. **What this red does NOT settle:** whether the
@@ -4040,7 +4040,7 @@ Red-proof: **`daemon-where-the-server-cannot-see` — demonstrated red on
             `GET /daemons` is not what settles this. **A149 is the same promise seen from the other
             side** and carries its own red; neither borrows the other's.
 Ran-on:    read-back, server-http, as declared — e26-a145.log opens "rung server-http (curl plus this server) probed"; fixture GET /daemons on http://127.0.0.1:44582; operator port 4247 unchanged at 38434:1792505867
-Verdict:   PASS — 2026-10-21 · /qa accept · `minion-watch/icebox/tests/test-console-marker-asks.sh` clean in e26-a145.log (8 passed, 0 failed; the same two lines in docs/captures/e26-a145-marker-asks/clean/marker-asks.json): daemon/the-server-discovers-it exited 0, the project-root daemon.json held the recipe (the predicate requires its command equal the one given), and GET /daemons named /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.wVK0BB/declared/clean::e243-echo among 1 row; honest/a-scanned-only-projects-daemon-ask-is-kept had the tool report the daemon listed and GET /daemons carry that scanned-only row as stopped. daemon-where-the-server-cannot-see kept the command at exit 0 and turned red both daemon/the-server-discovers-it (recipe absent from the project root, GET /daemons did not name the key among 4 rows) and honest/a-scanned-only-projects-daemon-ask-is-kept (the tool did not report it listed, and GET /daemons carried no row). Clean had no FAIL.
+Verdict:   PASS — 2026-10-21 · /qa accept · `icebox/tests/test-console-marker-asks.sh` clean in e26-a145.log (8 passed, 0 failed; the same two lines in docs/captures/e26-a145-marker-asks/clean/marker-asks.json): daemon/the-server-discovers-it exited 0, the project-root daemon.json held the recipe (the predicate requires its command equal the one given), and GET /daemons named /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-marker-asks-work.wVK0BB/declared/clean::e243-echo among 1 row; honest/a-scanned-only-projects-daemon-ask-is-kept had the tool report the daemon listed and GET /daemons carry that scanned-only row as stopped. daemon-where-the-server-cannot-see kept the command at exit 0 and turned red both daemon/the-server-discovers-it (recipe absent from the project root, GET /daemons did not name the key among 4 rows) and honest/a-scanned-only-projects-daemon-ask-is-kept (the tool did not report it listed, and GET /daemons carried no row). Clean had no FAIL.
 
 ### A146 — The marker's ledger ask is a command, and a second cold reader finds the block it wrote
 Covers:    E24.3 DONE MEANS 2 ("is **told how to use the ledger**: the path, and that a block is read
@@ -4160,7 +4160,7 @@ Red-proof: **`discovery-managed-only` — demonstrated red on
             operator's own registry before the change, **5 rows and none shipping a root
             `daemon.json`**, so the Servers screen grew by zero rows.
 Ran-on:    read-back, server-http, as declared — e26-a149-http.log == clean == made the server's own PATCH /config and POST /rescan and drove no page (daemon-launch.json page=false). The wrapper's opening console-l0 line only probed that the pixel rung is installed; it is not this pass
-Verdict:   PASS — 2026-10-21 · /qa accept · `minion-watch/icebox/tests/test-console-daemon-launch.sh` clean in e26-a149-http.log (13 passed, 0 failed, 4 rendering skips): discovery/scan-discovered-project-serves-its-daemon read GET /projects origin=discovered and GET /daemons listed /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.pq2qrr/clean/scanroot/e251-scan-only::e251-scan-only-daemon as stopped; discovery/marker-ask-is-one-the-server-keeps read the cold marker asking for a daemon.json beside that row. discovery-managed-only in e26-a149.log, already --no-page, turned red three assertions: discovery/scan-discovered-project-serves-its-daemon (the registry held the project and GET /daemons listed no e251-scan-only-daemon), discovery/marker-ask-is-one-the-server-keeps (the ask was on disk and the daemon was absent), and cleanup/row-follows-the-registration (the row survived only as registered=false).
+Verdict:   PASS — 2026-10-21 · /qa accept · `icebox/tests/test-console-daemon-launch.sh` clean in e26-a149-http.log (13 passed, 0 failed, 4 rendering skips): discovery/scan-discovered-project-serves-its-daemon read GET /projects origin=discovered and GET /daemons listed /private/var/folders/5p/4nlq0rmj6fg_wp03tcjkdmj00000gn/T/console-daemon-launch-work.pq2qrr/clean/scanroot/e251-scan-only::e251-scan-only-daemon as stopped; discovery/marker-ask-is-one-the-server-keeps read the cold marker asking for a daemon.json beside that row. discovery-managed-only in e26-a149.log, already --no-page, turned red three assertions: discovery/scan-discovered-project-serves-its-daemon (the registry held the project and GET /daemons listed no e251-scan-only-daemon), discovery/marker-ask-is-one-the-server-keeps (the ask was on disk and the daemon was absent), and cleanup/row-follows-the-registration (the row survived only as registered=false).
 
 ### A150 — The page offers all four verbs and asks the operator for nothing it should already know
 Covers:    E25.2 DONE MEANS 1 ("The page offers **start, stop, restart and forget** for a registered
@@ -4235,16 +4235,16 @@ Evidence:  **the confirm, read before the press**, naming **the two refusals tha
             way, **the record is gone from the state file read cold**, with the key that used to be
             there (A153 settles what that releases).
 Red-proof: **`forget-ignores-running` — demonstrated red on `forget/refuses-a-running-daemon`.** The
-            mutation removes the liveness check (`minion-watch/icebox/tests/test-console-daemon-forget.sh:363`) so a
+            mutation removes the liveness check (`icebox/tests/test-console-daemon-forget.sh:363`) so a
             running daemon is forgettable; the assertion goes red on the 400 and the record's pid. A
             red against a live daemon, not a mock: the process is real, and the refusal is what stops a
             real orphan.
 Ran-on:    journey, `console-l0`, as declared — e26-daemon-drive-rerun.log `=== forget e26-ui11-forget ===` opens "rung console-l0 (playwright pixels) probed", and the clean pass made the page. The operator's server on 4247 was unchanged at 38434:1792505867. The mutation sections drove no page; that is the red-proof, not the clean rung. e26-ui.log and e26-ui-2.log clean forget sections are the same rung.
-Verdict:   PASS — 2026-10-21 · /qa accept · `minion-watch/icebox/tests/test-console-daemon-forget.sh` clean in e26-daemon-drive-rerun.log (15 passed, 0 failed; e26-ui.log and e26-ui-2.log clean agree): `verbs/the-confirm-names-what-forget-refuses` passed before the press. The log quotes only the first 190 characters of the confirm, which end in the recipe path; the capture that log names, docs/captures/e26-ui11-forget/clean/daemon-forget.json, records that a failure would have been "does not name port 34000", "does not say the press will be refused", or "does not say the daemon is running". A still-registered forget answered 400 and the cold state file still held port 34000. A running forget answered 400, `ps -p` showed pid 94965 alive, and the record still held that pid. With both refusals out of the way the cold state file held 0 keys and the e252-first record was absent. `forget-ignores-running`, on a copy of `_shared/`, answered 200 with the process still alive and the record gone, and turned `forget/refuses-a-running-daemon` red. That red is inside the mutation section.
+Verdict:   PASS — 2026-10-21 · /qa accept · `icebox/tests/test-console-daemon-forget.sh` clean in e26-daemon-drive-rerun.log (15 passed, 0 failed; e26-ui.log and e26-ui-2.log clean agree): `verbs/the-confirm-names-what-forget-refuses` passed before the press. The log quotes only the first 190 characters of the confirm, which end in the recipe path; the capture that log names, docs/captures/e26-ui11-forget/clean/daemon-forget.json, records that a failure would have been "does not name port 34000", "does not say the press will be refused", or "does not say the daemon is running". A still-registered forget answered 400 and the cold state file still held port 34000. A running forget answered 400, `ps -p` showed pid 94965 alive, and the record still held that pid. With both refusals out of the way the cold state file held 0 keys and the e252-first record was absent. `forget-ignores-running`, on a copy of `_shared/`, answered 200 with the process still alive and the record gone, and turned `forget/refuses-a-running-daemon` red. That red is inside the mutation section.
 
 ### A153 — The port the forgotten daemon held is the port the **next** daemon is given
 Covers:    E25.2 DONE MEANS 1 ("releases the **port**") · E25.2 STOPS WHEN ("forget confirms and frees
-            the port") · `minion-watch/icebox/console/tests/daemon-forget.mjs:684-685`, which states in the guard's own
+            the port") · `icebox/console/tests/daemon-forget.mjs:684-685`, which states in the guard's own
             words why this is its own assertion and not a line in the refusals criterion
 Method:    journey — forget, then start a second daemon from the page; the port's fate is settled by the
             **next allocator's choice**, read from the daemon's own body, the socket table and the row.
@@ -4259,7 +4259,7 @@ Evidence:  **the second daemon was allocated the same port the forgotten one hel
             nobody can be given is a port nobody can prove was released.
 Red-proof: **`forget-keeps-record` — demonstrated red on
             `forget/the-freed-port-goes-to-the-next-daemon`.** The mutation leaves the record in place
-            after the forget (`minion-watch/icebox/tests/test-console-daemon-forget.sh:352`), and `start()` still counts
+            after the forget (`icebox/tests/test-console-daemon-forget.sh:352`), and `start()` still counts
             that port as taken, so the next daemon is allocated a **different** port. The assertion is
             equality of ports, not a check that nothing listens — which is exactly why the mutation had
             to be caught here.
@@ -4339,7 +4339,7 @@ Evidence:  **four receipts, each naming the verb it refused and why**
             except the policy is out of the way, so the refusal **can only be the policy's** — and
             **the record on disk still holds the same port afterwards**, read cold.
 Red-proof: **`agent-forgets` — demonstrated red on `verbs/an-agents-forget-is-refused-and-the-port-stays`.**
-            The mutation adds `forget` to `AGENT_VERBS` (`minion-watch/icebox/tests/test-console-daemon-request.sh:341`),
+            The mutation adds `forget` to `AGENT_VERBS` (`icebox/tests/test-console-daemon-request.sh:341`),
             and the assertion goes red on the refusal and on the port the record no longer holds. The
             pass **deliberately waits a second between the stop and the forbidden forget**: asked
             together, `forget` sorts first by filename and would be decided while the daemon was still
@@ -4367,7 +4367,7 @@ Evidence:  **restart**: a **different pid on the same port**, `ps -p` alive, the
             happened.
 Red-proof: **`refire-every-tick` — demonstrated red on
             `re-fire/an-honoured-request-is-not-acted-on-again`.** The mutation stops the receipt from
-            suppressing a settled request (`minion-watch/icebox/tests/test-console-daemon-request.sh:349`), and the daemon
+            suppressing a settled request (`icebox/tests/test-console-daemon-request.sh:349`), and the daemon
             is replaced again on the next tick. **What this red does NOT settle, stated rather than
             implied:** it proves the receipt stops a second act. **Nothing in the suite mutates the
             server's ability to act at all**, so the `restart/` and `stop/` lines above have no red of
@@ -4375,7 +4375,7 @@ Red-proof: **`refire-every-tick` — demonstrated red on
             pass, which makes every honoured request act on nothing and leaves the re-fire assertion
             green. Named for `/tester`, **not claimed as demonstrated.**
 Ran-on:    read-back, server-http, as declared — e26-a157-rerun4.log line 1 is "rung server-http (no page; process table, socket table, cold files)", and e26-a158.log opens on the same rung. Two rendering lines were skipped. The operator's server on 4247 was unchanged at 38434:1792505867. The `console-l0` request sections in e26-ui.log and e26-daemon-drive-rerun.log are a different pass and are not this verdict.
-Verdict:   PASS — 2026-10-21 · /qa accept · `minion-watch/icebox/tests/test-console-daemon-request.sh` clean in e26-a157-rerun4.log (16 passed, 0 failed, 2 skipped, no page): restart moved pid 83970 to 84232 on port 34000, the cold receipt read "done", and the record's reason was "restart asked for by e253-agent" (daemon body, `ps`, socket, receipt). Across 2.2s, more than two watcher ticks, pid and `started_at` stayed 84232 and 1792626589.1650748. Stop left that pid gone, nothing LISTENing on 34000, and the cold record still holding 34000. e26-a158.log clean agrees (pid 72437 to 72696, same port, `started_at` unchanged, then the process gone with the port kept). `refire-every-tick` in e26-a157-rerun4.log turned only `re-fire/an-honoured-request-is-not-acted-on-again` red (pid 88126 to 88144 and `started_at` moved; 15 passed, 1 failed). The restart and stop lines have no mutant of their own, which the criterion already says; the red it names was watched.
+Verdict:   PASS — 2026-10-21 · /qa accept · `icebox/tests/test-console-daemon-request.sh` clean in e26-a157-rerun4.log (16 passed, 0 failed, 2 skipped, no page): restart moved pid 83970 to 84232 on port 34000, the cold receipt read "done", and the record's reason was "restart asked for by e253-agent" (daemon body, `ps`, socket, receipt). Across 2.2s, more than two watcher ticks, pid and `started_at` stayed 84232 and 1792626589.1650748. Stop left that pid gone, nothing LISTENing on 34000, and the cold record still holding 34000. e26-a158.log clean agrees (pid 72437 to 72696, same port, `started_at` unchanged, then the process gone with the port kept). `refire-every-tick` in e26-a157-rerun4.log turned only `re-fire/an-honoured-request-is-not-acted-on-again` red (pid 88126 to 88144 and `started_at` moved; 15 passed, 1 failed). The restart and stop lines have no mutant of their own, which the criterion already says; the red it names was watched.
 
 ### A158 — An agent's reach is its own project, structurally: a request naming another project's daemon cannot touch it
 Covers:    E25.3 DONE MEANS 2 ("**a file the agent writes into its own project**… the agent needs nothing
@@ -4394,7 +4394,7 @@ Evidence:  **B's receipt reads `refused` with a reason naming that no daemon wit
             cannot name a daemon in another, and the file's own claim about its project is not believed.
 Red-proof: **`trusts-the-file-project` — demonstrated red on
             `attribution/a-request-cannot-name-another-projects-daemon`.** The mutation makes the
-            server believe the file about its own project (`minion-watch/icebox/tests/test-console-daemon-request.sh:358`),
+            server believe the file about its own project (`icebox/tests/test-console-daemon-request.sh:358`),
             and B's request then acts on A's daemon. A158's own assertion goes red, and the other two
             mutations in that suite stay green on it — the reason attribution is a criterion and not a
             property of the policy table.
@@ -4431,7 +4431,7 @@ Red-proof: **none exists for this clause.** The suite's three mutations are `age
 Ran-on:    not yet run — authored before dispatch; the declared rung is `server-http`
 Verdict:   PENDING
 
-**Folded deliberately, so the next reader does not re-open them** (`skills/qa/SKILL.md § A Criterion Is Not
+**Folded deliberately, so the next reader does not re-open them** (`iahp:skills/qa/SKILL.md § A Criterion Is Not
 a Test`):
 
 - **Six parts became 23 criteria, not one per clause.** The counts are E24.1 **3**, E24.2 **4**,
@@ -4463,7 +4463,7 @@ a Test`):
   surface is two markdown documents and prose is this library's product. Its behavioural half is A145
   and A146, which are read-backs against a running fixture server.
 
-**Gaps filled, recorded per `skills/qa/SKILL.md § Filling Gaps`** (each vetoable on review):
+**Gaps filled, recorded per `iahp:skills/qa/SKILL.md § Filling Gaps`** (each vetoable on review):
 
 1. **A137 grades "the list the operator chooses from is the true one"**, including the withdrawal of a
    stale list (`picker/stale-directory-withdraws-list`), which E24.1's DONE MEANS does not name.
@@ -4497,7 +4497,7 @@ a Test`):
   E24.3's *"a real agent obeys these instructions"*, and it is a config decision, not a task.
 - **`docs/EPICS.md`** — six status lines say *"NO `A#` COVERS THIS"*; those six sentences are now
   false, and **the parts' DELIVERED lines should point at `A137`–`A159`** the way E19's do.
-- **`minion-watch/icebox/tests/test-console-project-picker.sh`** — default its output into `docs/captures/`, and
+- **`icebox/tests/test-console-project-picker.sh`** — default its output into `docs/captures/`, and
   `git check-ignore` it as `test-console-marker-asks.sh:112-114` already does, so E24.1's evidence is
   committed like the other five.
 - **Nine mutants that would turn a clause red, one named per criterion above** — A137 (glob instead of
@@ -4510,7 +4510,7 @@ a Test`):
 ## Scope addendum 2026-10-20 — the 58 routes, the live route table, the operator's own server, and the journey catalog (A160–A177)
 
 **Five substantial pieces of work landed and not one of them had a criterion.** The server now
-declares **58 routes across 17 modules** (`minion-watch/icebox/console/drivers/console-contract.py --list`); five suites landed
+declares **58 routes across 17 modules** (`icebox/console/drivers/console-contract.py --list`); five suites landed
 that exercise the sixteen routes which had no test reference at all, each over real HTTP against a
 real server process; a **live** route-table check landed that starts a server and asks it one
 question per declared route; the operator's own server could not be restarted by its own launcher
@@ -4525,12 +4525,12 @@ run.** The five new suites and the live check, measured **2026-10-20** in a clea
 
 | Instrument | Result | What it settles |
 |---|---|---|
-| `minion-watch/icebox/tests/test-server-routes-connectors.sh` | **42 passed / 0 failed** (8 s) | the four connector routes, over HTTP |
-| `minion-watch/icebox/tests/test-server-routes-schedule.sh` | **51 passed / 0 failed** (19 s) | the five schedule routes, over HTTP |
-| `minion-watch/icebox/tests/test-server-routes-laya.sh` | **48 passed / 0 failed** (14 s) | the two laya routes, over HTTP |
-| `minion-watch/icebox/tests/test-server-routes-misc.sh` | **58 passed / 0 failed** (20 s) | the five loose routes, over HTTP |
-| `minion-watch/icebox/tests/test-console-contract-live.sh` | **18 passed / 0 failed** (6 s) | all 58 declared routes, against a live server |
-| `minion-watch/icebox/tests/test-operator-server-restart.sh` | **13 passed / 0 failed** | the operator's own launcher, the flag, the per-port lock |
+| `icebox/tests/test-server-routes-connectors.sh` | **42 passed / 0 failed** (8 s) | the four connector routes, over HTTP |
+| `icebox/tests/test-server-routes-schedule.sh` | **51 passed / 0 failed** (19 s) | the five schedule routes, over HTTP |
+| `icebox/tests/test-server-routes-laya.sh` | **48 passed / 0 failed** (14 s) | the two laya routes, over HTTP |
+| `icebox/tests/test-server-routes-misc.sh` | **58 passed / 0 failed** (20 s) | the five loose routes, over HTTP |
+| `icebox/tests/test-console-contract-live.sh` | **18 passed / 0 failed** (6 s) | all 58 declared routes, against a live server |
+| `icebox/tests/test-operator-server-restart.sh` | **13 passed / 0 failed** | the operator's own launcher, the flag, the per-port lock |
 
 **217 assertions over real HTTP, plus 13 over the launcher.** None of them settled by calling a
 route module in-process; every one is settled by the response **and** by the server's own state on
@@ -4544,7 +4544,7 @@ drives a mutating flow against it, or stops it; every server-driven criterion ta
 port it bound is not 4247. **The red-proofs are disclosed for what they are, per `F36`:** five of
 the six are shown on a **byte-copy** of the route module in a fixture directory, serving a second
 server on a harness port; one — the operator branch — is shown on the **real**
-`minion-watch/icebox/server/iahp-server.sh` in place, with the suite asserting the launcher is byte-identical
+`icebox/server/iahp-server.sh` in place, with the suite asserting the launcher is byte-identical
 afterwards. Each block says which it is, and says what it leaves unproven.
 
 **The journeys are cited by id, and that is deliberate.** The catalog's own subsection form — a
@@ -4577,7 +4577,7 @@ Red-proof: **the coverage was sensitive enough to catch a real defect, and that 
             `500 write_failed` so that when the route was fixed the assertion would go **RED** and
             the fix would be made visible instead of absorbed. It did exactly that: at `6129cff` the
             suite reported **57 passed / 1 failed**, and at `96acf54` it reports **58/0**. **The red
-            was against the real subject** — the repo's own `minion-watch/icebox/server/server_sendlog.py`, reverted for
+            was against the real subject** — the repo's own `icebox/server/server_sendlog.py`, reverted for
             the demonstration — and it is the one red in this addendum that is a defect rather than
             a mutant.
             **What this red does not settle:** it covers one route. **The population has no red of
@@ -4615,13 +4615,13 @@ Evidence:  the secret string absent from **every** response body — the establi
             **new** one present, with the id, the platform and the label unchanged — a replace is
             not an establish, and the list still holds exactly one row.
 Red-proof: **`red-proof: the MUTANT route hides the connector it just established` — demonstrated
-            red on every run of `minion-watch/icebox/tests/test-server-routes-connectors.sh` (42/0, measured
+            red on every run of `icebox/tests/test-server-routes-connectors.sh` (42/0, measured
             2026-10-20).** The mutation replaces the list route's body with an empty list
-            (`minion-watch/icebox/tests/test-server-routes-connectors.sh:301`), and the suite asserts the MUTANT
+            (`icebox/tests/test-server-routes-connectors.sh:301`), and the suite asserts the MUTANT
             server hides the connector it just established — which is exactly what the suite's own
             `GET /connectors: the established connector is listed` assertion forbids.
             **Disclosed as a clone, per `F36`:** the mutation is applied to a byte-copy of
-            `minion-watch/icebox/server/server_routes/connectors.py` in a fixture directory, serving a second server on
+            `icebox/server/server_routes/connectors.py` in a fixture directory, serving a second server on
             a harness port. It shows the assertion is load-bearing on that exact source line; **it
             does not show the suite's own assertion going red**, because the suite drives a
             different server.
@@ -4630,12 +4630,12 @@ Red-proof: **`red-proof: the MUTANT route hides the connector it just establishe
             The mutant that would settle it is to make the route echo the stored secret in its
             response body. Named for `/tester`, **not claimed as demonstrated.**
             **As graded 2026-10-20:** the mutant this line names and does not claim — make the route echo the stored secret
-            in its response body — was built and run, on a copy of `minion-watch/icebox/server/server_routes/connectors.py` whose
+            in its response body — was built and run, on a copy of `icebox/server/server_routes/connectors.py` whose
             `GET /connectors` returns the stored secret. The suite went **RED**: "GET /connectors: the list does not carry
             the secret either — s3cret-one-do-not-log LEAKED into: {...}". The secret-containment claim therefore has a
             red of its own, and the two are now one proof rather than one proof and a hope.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-server-routes-connectors.sh 42/0, and a mutant that makes GET /connectors echo the stored secret turned the leak assertion RED with the secret visible on the wire — so the secret-containment claim now has a red of its own, which this block said it did not.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-server-routes-connectors.sh 42/0, and a mutant that makes GET /connectors echo the stored secret turned the leak assertion RED with the secret visible on the wire — so the secret-containment claim now has a red of its own, which this block said it did not.
 
 ### A162 — A schedule that answers "deleted" is gone from the project's own file
 
@@ -4649,13 +4649,13 @@ Evidence:  the delete's own answer names the id it deleted; **the id is gone fro
             `not_found`** rather than a silent success.
 Red-proof: **`red-proof: the MUTANT route still answers 'deleted'` and `red-proof: the MUTANT
             route's schedule SURVIVED the delete it reported` — demonstrated red on every run of
-            `minion-watch/icebox/tests/test-server-routes-schedule.sh` (51/0, measured 2026-10-20).** The mutation
+            `icebox/tests/test-server-routes-schedule.sh` (51/0, measured 2026-10-20).** The mutation
             makes the delete route answer "deleted" WITHOUT deleting
-            (`minion-watch/icebox/tests/test-server-routes-schedule.sh:387`), and the suite asserts the mutant's
+            (`icebox/tests/test-server-routes-schedule.sh:387`), and the suite asserts the mutant's
             schedule SURVIVED the delete it reported — precisely what the suite's own
             `DELETE /schedule/<repo>/<id>: the id is gone from the project's own file` assertion
             forbids. **Disclosed as a clone** (`F36`): the mutation is applied to a copy of
-            `minion-watch/icebox/server/server_routes/schedule.py` in a fixture directory, serving a second server on a
+            `icebox/server/server_routes/schedule.py` in a fixture directory, serving a second server on a
             harness port.
             **What it does not settle:** it covers the **delete** only. The create, the
             update-in-place and the fire carry **no red of their own** — the schedule suite's other
@@ -4670,7 +4670,7 @@ Red-proof: **`red-proof: the MUTANT route still answers 'deleted'` and `red-proo
             still carries no red of its own, as this line says, and the mutant that would settle it is still the one
             named.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-server-routes-schedule.sh 51/0; the delete's own mutant is red on every run, and a second mutant — an update that mints a second id — reddens the three update assertions this block listed as carrying no red.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-server-routes-schedule.sh 51/0; the delete's own mutant is red on every run, and a second mutant — an update that mints a second id — reddens the three update assertions this block listed as carrying no red.
 
 ### A163 — A fire whose named connector has expired sends nothing and starts no session
 
@@ -4704,7 +4704,7 @@ Red-proof: **none exists for this clause, and this line is where that is said ra
             assertions are what prove the ordering — but that one assertion is **not load-bearing**. Finding for
             `/tester` and for this criterion's next revision.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-server-routes-schedule.sh 51/0; the criterion's own named mutant turned three of the four evidence lines RED — the result, the absent ledger row and the absent sender. One evidence line did NOT go red, and it is named in the Red-proof note rather than left implied.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-server-routes-schedule.sh 51/0; the criterion's own named mutant turned three of the four evidence lines RED — the result, the absent ledger row and the absent sender. One evidence line did NOT go red, and it is named in the Red-proof note rather than left implied.
 
 ### A164 — The laya write is digest-gated: a stale digest is refused and the panel does not change
 
@@ -4723,13 +4723,13 @@ Evidence:  the first write lands and the digest **changes**; the stale write is 
             panel alone.
 Red-proof: **`red-proof: the MUTANT route ACCEPTED a stale digest` and `red-proof: the MUTANT
             route's panel CHANGED on a stale write` — demonstrated red on every run of
-            `minion-watch/icebox/tests/test-server-routes-laya.sh` (48/0, measured 2026-10-20).** The mutation makes
+            `icebox/tests/test-server-routes-laya.sh` (48/0, measured 2026-10-20).** The mutation makes
             the save route ignore the digest it was given and save with the current one
-            (`minion-watch/icebox/tests/test-server-routes-laya.sh:302`), and the suite asserts the mutant ACCEPTED a
+            (`icebox/tests/test-server-routes-laya.sh:302`), and the suite asserts the mutant ACCEPTED a
             stale digest and that its panel CHANGED — precisely what the suite's own
             `POST /laya with a stale digest: the panel did NOT change` assertion forbids. Disclosed
             as a clone (`F36`): the mutation is applied to a copy of
-            `minion-watch/icebox/server/server_routes/laya.py` in a fixture directory, serving a second server on a
+            `icebox/server/server_routes/laya.py` in a fixture directory, serving a second server on a
             harness port. **What it does not settle:** it covers the **digest gate** only; the
             config and behavior round-trips carry no red of their own.
             **As graded 2026-10-20:** the suite's own digest-gate mutant is red on every run, and it turns exactly the two
@@ -4737,7 +4737,7 @@ Red-proof: **`red-proof: the MUTANT route ACCEPTED a stale digest` and `red-proo
             on a stale write". The config and behavior round-trips still carry no red of their own, as this line says,
             and the mutant that would settle them is still the one named.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-server-routes-laya.sh 48/0; the suite's own digest-gate mutant is red on every run and it turns exactly the two assertions this block names — the stale digest ACCEPTED, and the panel CHANGED on a stale write.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-server-routes-laya.sh 48/0; the suite's own digest-gate mutant is red on every run and it turns exactly the two assertions this block names — the stale digest ACCEPTED, and the panel CHANGED on a stale write.
 
 ### A165 — A reload names what changed, and the server then serves the reloaded value
 
@@ -4764,14 +4764,14 @@ Red-proof: **none exists for this clause, and this line is where that is said ra
             worth stating rather than leaving as an unrun red: the config file is the source of truth and `resolve()`
             re-stats it on **every** request, so a server cannot keep serving a stale value — "make the reload answer
             `reloaded=true` while the server keeps serving the old value" has no implementation. The constructible
-            mutant **is** red-proofed: a copy of `minion-watch/icebox/server/server_routes/config.py` whose reload reports `changed=[]`
+            mutant **is** red-proofed: a copy of `icebox/server/server_routes/config.py` whose reload reports `changed=[]`
             while the file has changed turned "a changed config file is NAMED by the reload" **RED**, and the three
             assertions downstream of it with it. So the reload's load-bearing observable is the **changed list**, and
             "the reloaded value is the one the server serves" is a property of the config loader rather than of the
             reload route. The criterion's claim is true and now has a red; the assertion it names as the catcher is not
             the one that catches.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-server-routes-misc.sh 58/0; a mutant that makes the reload name nothing turns the reload's assertions RED. The mutant this block names is not constructible as written — the Red-proof note says why, and which assertion is the load-bearing one.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-server-routes-misc.sh 58/0; a mutant that makes the reload name nothing turns the reload's assertions RED. The mutant this block names is not constructible as written — the Red-proof note says why, and which assertion is the load-bearing one.
 
 ### A166 — The questions route raises exactly one question for a dead pane, and names the pane
 
@@ -4795,7 +4795,7 @@ Red-proof: **none exists for this clause.** The misc suite's one mutation is the
             the first assertion is the load-bearing one and the second is the control.** Named for
             `/tester`, **not claimed as demonstrated.**
             **As graded 2026-10-20:** the mutant this line names — answer every request with an empty list — was built
-            and run, on a copy of `minion-watch/icebox/server/server_routes/questions.py` whose `list_questions` returns `[]`. **Five
+            and run, on a copy of `icebox/server/server_routes/questions.py` whose `list_questions` returns `[]`. **Five
             assertions went RED** — "a dead pane raises exactly one question" (got 0), "the question is the
             session-attention one", "the question asks which session wants attention", "the options are the live
             sessions", "the reason names the dead pane" — and "a clean machine has NO questions" **stayed green**,
@@ -4803,14 +4803,14 @@ Red-proof: **none exists for this clause.** The misc suite's one mutation is the
             count is computed from the **machine's** tmux table, so on a box carrying other agents' live and dead panes
             both the count and the empty-list control are machine-global.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-server-routes-misc.sh 58/0; a mutant that answers every /questions with an empty list turns the five dead-pane assertions RED and leaves the clean-machine control GREEN — the discrimination this block claims, demonstrated rather than asserted.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-server-routes-misc.sh 58/0; a mutant that answers every /questions with an empty list turns the five dead-pane assertions RED and leaves the clean-machine control GREEN — the discrimination this block claims, demonstrated rather than asserted.
 
 ### A167 — The live check's verdict is about the dispatcher's table, not about whether the resource exists
 
 Covers:    the 58-route surface · E15.13 DONE MEANS (the server is attached and serving) · the
             journeys whose surfaces those routes are (J13, J14, J15)
 Method:    read-back — a real server process, asked one question per declared route over HTTP.
-Check:     Run `minion-watch/icebox/console/drivers/console-contract.py --live` against a server it started, then against a
+Check:     Run `icebox/console/drivers/console-contract.py --live` against a server it started, then against a
             routes directory with one module removed.
 Evidence:  the green run: **58 declared routes probed**, **zero** reported `MISSING`, and the verdict
             "every one of the 58 declared route(s) is served by the live server". **That the count
@@ -4821,13 +4821,13 @@ Evidence:  the green run: **58 declared routes probed**, **zero** reported `MISS
             matches GET /path"). **A check that conflated the two would report those refusals as
             missing routes, and could not report a complete table for a server that was missing
             them.**
-            The red run: a routes directory with `minion-watch/icebox/server/server_routes/candidates.py` removed makes
+            The red run: a routes directory with `icebox/server/server_routes/candidates.py` removed makes
             the check exit 1, name **MISSING GET /candidates** and its part **E24.1**, say the live
             server's parts differ from the modules on disk, and report **exactly one** route not
             served — the specificity matters, because a red that named more than one would mean the
             probe is not pointed at the thing it claims.
 Red-proof: **the red run above IS the red, and it runs on every execution of
-            `minion-watch/icebox/tests/test-console-contract-live.sh` (18/0, measured 2026-10-20).** The suite builds
+            `icebox/tests/test-console-contract-live.sh` (18/0, measured 2026-10-20).** The suite builds
             the subset from the real route modules, removes exactly one, asserts the removed module
             **was really there** first (so a renamed file cannot make the proof vacuous), and then
             asserts the red.
@@ -4841,12 +4841,12 @@ Red-proof: **the red run above IS the red, and it runs on every execution of
             miss test treat any 404 as a miss; the green run would then go red, which is the proof
             this criterion wants. Named for `/tester`, **not claimed as demonstrated.**
             **As graded 2026-10-20:** the mutant this line names and does not claim — make the dispatcher's miss test
-            treat any 404 as a miss — was built and run against a copy of `minion-watch/icebox/console/drivers/console-contract.py`. The green run
+            treat any 404 as a miss — was built and run against a copy of `icebox/console/drivers/console-contract.py`. The green run
             went **RED** and reported **14 routes not served**: the handler's own 404s are real, are seen, and are not
             counted. **The number in this line is "~40"; the measured figure is 14.** The inference is now demonstrated
             rather than inferred, and the reader can watch the green run go red for exactly the reason it exists.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-console-contract-live.sh 18/0, plus the mutant this block names and would not claim — the dispatcher's miss test treating ANY 404 as a miss — which turns the green run RED with 14 routes reported not served. The inference is now demonstrated, not inferred.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-console-contract-live.sh 18/0, plus the mutant this block names and would not claim — the dispatcher's miss test treating ANY 404 as a miss — which turns the green run RED with 14 routes reported not served. The inference is now demonstrated, not inferred.
 
 ### A168 — The live check refuses when no server answers, rather than reporting a complete route table
 
@@ -4870,7 +4870,7 @@ Red-proof: **the refusal IS the red, and it is demonstrated on every execution**
             listening on, **exit 2** for a routes directory that is not there, and the port the check bound came from
             `harness_port` and was not 4247.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-console-contract-live.sh 18/0, including exit 2 for a port nothing is listening on and exit 2 for a routes directory that is not there; the port the check bound came from harness_port and was not 4247.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-console-contract-live.sh 18/0, including exit 2 for a port nothing is listening on and exit 2 for a routes directory that is not there; the port the check bound came from harness_port and was not 4247.
 
 ### A169 — The live server's parts are the modules on disk, and every part is named by an epic
 
@@ -4886,7 +4886,7 @@ Evidence:  the green run: the live server's parts **equal** the parts the module
             live server's parts differ from the modules on disk"** and names the part it did not
             load.
 Red-proof: **the red run is the red, and it runs on every execution of
-            `minion-watch/icebox/tests/test-console-contract-live.sh` (18/0, measured 2026-10-20)** — the same removed
+            `icebox/tests/test-console-contract-live.sh` (18/0, measured 2026-10-20)** — the same removed
             module that makes the route missing also makes the parts differ.
             **What this red does NOT settle, and the hole it leaves is worth naming:** the epics
             half of the check is **SKIPPED, not passed**, when `docs/EPICS.md` names no epic
@@ -4921,12 +4921,12 @@ Evidence:  the fixture path is **refused with exit 2**, and the refusal names th
             names 4247 as **the operator's own server**, not as a policy the operator has violated —
             which is the whole difference between the two paths.
 Red-proof: **`red-proof: removing the operator branch makes the reserved port go RED again` —
-            demonstrated red on every run of `minion-watch/icebox/tests/test-operator-server-restart.sh` (13/0,
+            demonstrated red on every run of `icebox/tests/test-operator-server-restart.sh` (13/0,
             measured 2026-10-20).** The mutation replaces the operator branch in the launcher with
-            `if false; then` (`minion-watch/icebox/tests/test-operator-server-restart.sh:126`), leaving the fixture
+            `if false; then` (`icebox/tests/test-operator-server-restart.sh:126`), leaving the fixture
             refusal intact, and the suite asserts the reserved port then goes red.
             **This is the strongest red in this addendum, because the mutation is applied to the
-            REAL `minion-watch/icebox/server/iahp-server.sh` in place** — and the suite asserts the launcher is
+            REAL `icebox/server/iahp-server.sh` in place** — and the suite asserts the launcher is
             **byte-identical afterwards** ("the check reads, never writes"). It is therefore **not a
             clone**, and `F36` is satisfied for this one.
             **As graded 2026-10-20:** demonstrated on the **real** launcher in place, and the launcher was byte-identical
@@ -4937,45 +4937,45 @@ Red-proof: **`red-proof: removing the operator branch makes the reserved port go
             irrelevant and the launcher would accept it anyway. The load-bearing test is the reserved-port one, and it
             is red when the branch is removed.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-operator-server-restart.sh 20/0; the operator branch was removed from the REAL launcher in place, the reserved port went RED again, and the launcher was byte-identical afterwards. 4247 was held by the pre-existing server throughout and this run started nothing there.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-operator-server-restart.sh 20/0; the operator branch was removed from the REAL launcher in place, the reserved port went RED again, and the launcher was byte-identical afterwards. 4247 was held by the pre-existing server throughout and this run started nothing there.
 
 ### A171 — The operator flag leaks to nothing
 
 Covers:    E15.1 (the operator's own server is not a fixture's to inherit) · the 4247 containment
             that binds every server-driven criterion in this file
 Method:    inspection — a read-only read of the repository's own source and of the allocator's
-            declared range, carried by `minion-watch/icebox/tests/test-operator-server-restart.sh`.
+            declared range, carried by `icebox/tests/test-operator-server-restart.sh`.
 Check:     Search the repository for every mention of `IAHP_OPERATOR_SERVER` and read each hit;
             read `harness_port`'s range and its exclusion of `harness.reservedPorts`.
 Evidence:  **nothing exports it** and **no fixture suite sets it** — the only mentions in the tree
-            are in `minion-watch/icebox/server/iahp-server.sh` (the branch, the line that documents it and the refusal
-            message that names it), in `minion-watch/icebox/tests/test-operator-server-restart.sh` itself, and in this
+            are in `icebox/server/iahp-server.sh` (the branch, the line that documents it and the refusal
+            message that names it), in `icebox/tests/test-operator-server-restart.sh` itself, and in this
             file; `harness_port` allocates only from `harness.agentPortRange`
             `[34000, 47999]` and **never** from `harness.reservedPorts`, so it can never produce
             the flag's port; and a fixture that names the reserved port is still **refused**
             (`A170`), so the flag is not the only thing standing between a fixture and 4247.
 Red-proof: **the negative is the guard's own assertion, and it runs on every execution of
-            `minion-watch/icebox/tests/test-operator-server-restart.sh` (13/0, measured 2026-10-20)** — the suite
+            `icebox/tests/test-operator-server-restart.sh` (13/0, measured 2026-10-20)** — the suite
             greps for `export IAHP_OPERATOR_SERVER` and for the flag in any other `test-*.sh`, and
             fails if it finds one.
             **What the guard does NOT cover, and this line is where that is said rather than
             implied:** the grep for an export is scoped to **`_shared/`** and to the literal word
             `export`. An **inline** assignment (`IAHP_OPERATOR_SERVER=1 some-command`) outside
             `_shared/`, or an export in `scripts/`, `claude/` or `setup.sh`, is **not** caught by
-            either grep — the second grep looks only at `_shared/test-*.sh`. **The guard's
+            either grep — the second grep looks only at `iahp:_shared/test-*.sh`. **The guard's
             population is smaller than the claim's.** The mutant that would settle it is to set the
             flag inline in a non-`_shared` script and watch the guard stay green — which is the
             finding, not a demonstrated red. Named for `/tester`, **not claimed as demonstrated.**
             **As graded 2026-10-20:** this block's own **Method** was carried out — every mention of
-            `IAHP_OPERATOR_SERVER` in the repository was found and read. There are four in `minion-watch/icebox/server/iahp-server.sh`
+            `IAHP_OPERATOR_SERVER` in the repository was found and read. There are four in `icebox/server/iahp-server.sh`
             (the doc line, the branch, the "accepted" message and the remedy message), the rest in
-            `minion-watch/icebox/tests/test-operator-server-restart.sh` itself, and five in this file. **Nothing exports it, no other
+            `icebox/tests/test-operator-server-restart.sh` itself, and five in this file. **Nothing exports it, no other
             suite sets it, and `harness_port` reads `agentPortRange` [34000, 47999] and skips `reservedPorts`, so it
             cannot produce 4247.** The limitation this line states — the guard's greps are scoped to `_shared/` and to
             the literal word `export` — is **real and unchanged**; what changed is that the **claim** is discharged by
             the inspection, which covers the whole tree, and not by the guard, which covers a corner of it.
 Ran-on:    inspection of the tree, carried by the server-http suite — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · the tree inspected end to end: every mention of IAHP_OPERATOR_SERVER in the repository was found and read, and the only ones are in minion-watch/icebox/server/iahp-server.sh, in the operator suite itself, and in this file. Nothing exports it, no other suite sets it, and harness_port cannot produce 4247.
+Verdict:   PASS — 2026-10-20 · the tree inspected end to end: every mention of IAHP_OPERATOR_SERVER in the repository was found and read, and the only ones are in icebox/server/iahp-server.sh, in the operator suite itself, and in this file. Nothing exports it, no other suite sets it, and harness_port cannot produce 4247.
 
 ### A172 — Two servers on two ports in one repository coexist, and stopping one leaves the other running
 
@@ -4994,7 +4994,7 @@ Red-proof: **the defect itself is the red, and it is measured rather than descri
             operator's 4247 with it**; and because the launcher refused the operator's own port, the
             operator's server could not be restarted by its own launcher and ran **4 days 12 hours**
             stale. **The suite's assertion is that red's own inverse, and it runs on every
-            execution of `minion-watch/icebox/tests/test-operator-server-restart.sh` (13/0, measured 2026-10-20):**
+            execution of `icebox/tests/test-operator-server-restart.sh` (13/0, measured 2026-10-20):**
             "stopping one port's server leaves the other port's server RUNNING".
             **What the guard does not cover:** it uses two HARNESS ports, so it does not exercise
             the exact 4247 case end to end — the operator's own server is deliberately never
@@ -5006,7 +5006,7 @@ Red-proof: **the defect itself is the red, and it is measured rather than descri
             stands: the exact 4247 case is not exercised end to end, **by rule** — the operator's own server was never
             stopped, and it held pid 38434 throughout this grading.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-operator-server-restart.sh 20/0, and a mutant that puts the server's singleton lock back to one directory for the whole repository — the second server on the second port is then REFUSED and its /health does not answer — so the per-port lock is load-bearing.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-operator-server-restart.sh 20/0, and a mutant that puts the server's singleton lock back to one directory for the whole repository — the second server on the second port is then REFUSED and its /health does not answer — so the per-port lock is load-bearing.
 
 ### A173 — `stop()` refuses to kill a pid it cannot confirm is this server on this port
 
@@ -5027,7 +5027,7 @@ Evidence:  the launcher **REFUSES** in both cases — **exit 2, never 0** — na
 Red-proof: **NO INSTRUMENT IN THIS REPOSITORY DRIVES THIS, and this line is where that is said
             rather than implied.** The operator suite asserts the flag, the two-port isolation and
             the operator branch; **none of its 13 assertions stops a pid it did not start**, and a
-            repository-wide search for the guard's own sentence finds it in `minion-watch/icebox/server/iahp-server.sh`
+            repository-wide search for the guard's own sentence finds it in `icebox/server/iahp-server.sh`
             and **in no test anywhere**. **This criterion therefore cannot be graded PASS by
             anything that exists today, and must not be.** What is named here is the **gesture**
             (`/tester` builds the driver) and the **mutant** — delete the identity comparison in
@@ -5036,9 +5036,9 @@ Red-proof: **NO INSTRUMENT IN THIS REPOSITORY DRIVES THIS, and this line is wher
             worse than no criterion**, so the driver is named as work, not as an instrument. Routed
             to `/tester`.
             **As graded 2026-10-20:** **this line's first sentence is no longer true, and the change is the whole point of
-            the criterion.** The driver landed: `minion-watch/icebox/tests/test-operator-server-restart.sh` now plants a live, harmless
+            the criterion.** The driver landed: `icebox/tests/test-operator-server-restart.sh` now plants a live, harmless
             process in `<git-common-dir>/iahp-server/lock.<port>/pid`, runs `stop`, and reads the exit status and the
-            process's survival; and `_shared/mutate-stop-guard.py` disables the identity comparison and requires the
+            process's survival; and `icebox/_shared/mutate-stop-guard.py` disables the identity comparison and requires the
             refusal to go red. The suite reports **20/0**, and its mutation block shows the refusal going red (exit 0)
             with the foreign process **KILLED** — so "the foreign process is STILL ALIVE" is load-bearing.
             **Both branches were then isolated, which the suite's own mutation does not do** — it disables both at
@@ -5051,7 +5051,7 @@ Red-proof: **NO INSTRUMENT IN THIS REPOSITORY DRIVES THIS, and this line is wher
             launcher looks — and the assertion then fails **loudly** (exit 0, "did not refuse") rather than passing
             vacuously. Finding for `/tester`: the path should be derived, not written down.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · the instrument this block said did not exist now does: minion-watch/icebox/tests/test-operator-server-restart.sh 20/0 plants a live harmless process in lock.<port>/pid, runs stop, and reads the exit status and the process's survival. Both refusal branches were isolated and each holds the line on its own.
+Verdict:   PASS — 2026-10-20 · the instrument this block said did not exist now does: icebox/tests/test-operator-server-restart.sh 20/0 plants a live harmless process in lock.<port>/pid, runs stop, and reads the exit status and the process's survival. Both refusal branches were isolated and each holds the line on its own.
 
 ### A174 — A path that is not a repository is a bad request, not a 500
 
@@ -5071,28 +5071,28 @@ Red-proof: **demonstrated, and the demonstration is the interesting part.** The 
             route was fixed the assertion would go **RED** and the fix would be made visible instead
             of absorbed. It did exactly that: at `6129cff` the suite reported **57 passed / 1
             failed**, and at `96acf54` it reports **58 passed / 0 failed**. **The red was against the
-            real subject** — the repo's own `minion-watch/icebox/server/server_sendlog.py`, reverted for the
+            real subject** — the repo's own `icebox/server/server_sendlog.py`, reverted for the
             demonstration — and it is the one criterion in this addendum whose red is the defect
             itself rather than a mutant.
             **What it does not settle:** the assertion covers the sendlog resolver only; **the same
             bare-`RuntimeError` shape in any other resolver is not covered**, and the mutant that
             would settle the family is to raise a bare `RuntimeError` in a second resolver and
             watch that route answer 500.
-            **As graded 2026-10-20:** reproduced against the **real subject**. Reverting `minion-watch/icebox/server/server_sendlog.py` to
+            **As graded 2026-10-20:** reproduced against the **real subject**. Reverting `icebox/server/server_sendlog.py` to
             its pre-`6129cff` shape in a copy of the tree and re-running the misc suite turned the assertion **RED**
             with `write_failed` — "GET /sendlog/<a path that is not a repo>: 400 bad_request — a typed error, the same
             answer the sibling registry resolver gives — expected bad_request, got write_failed" — and restoring the
             fix turned it green again. The limit this line states — the same bare-`RuntimeError` shape in any other
             resolver is not covered — stands.
 Ran-on:    read-back over real HTTP (server-http) — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · minion-watch/icebox/tests/test-server-routes-misc.sh 58/0, and reverting the fix in minion-watch/icebox/server/server_sendlog.py against a copy of the tree turns the 400 assertion RED with write_failed — the defect's own red, reproduced against the real subject.
+Verdict:   PASS — 2026-10-20 · icebox/tests/test-server-routes-misc.sh 58/0, and reverting the fix in icebox/server/server_sendlog.py against a copy of the tree turns the 400 assertion RED with write_failed — the defect's own red, reproduced against the real subject.
 
 ### A175 — Every journey says who acts, what they are trying to do, how important it is, and what "the story is true" means
 
 Covers:    the journey catalog (`docs/USER-JOURNEY.md`, J1–J16) · `docs/ARCHITECTURE.md` ("What a
             person is trying to DO is `docs/USER-JOURNEY.md` — 16 journeys")
 Method:    inspection — a read-only read of the catalog. The surface is prose and prose is the
-            product here; there is nothing to drive. (`skills/journey/user-journeys.md` is the pattern the
+            product here; there is nothing to drive. (`iahp:skills/journey/user-journeys.md` is the pattern the
             file instantiates.)
 Check:     Read all sixteen entries and record, for each, the fields it carries.
 Evidence:  **sixteen** entries, each carrying an **Id** (J1–J16), a **Priority**, an **Intent** in
@@ -5154,8 +5154,8 @@ Verdict:   PASS — 2026-10-20 · by inspection and by judgement, NOT by a red a
 Covers:    `docs/REQUIREMENTS.md` F30 ("Every `§` citation must resolve to a real heading in the
             file it points at") · the journey catalog (`docs/USER-JOURNEY.md`)
 Method:    inspection — the repository's own reference checker,
-            `skills/skill-manager/scripts/check_refs.py`, read for its findings on the catalog.
-Check:     Run `python3 skills/skill-manager/scripts/check_refs.py` and read the findings it reports for
+            `iahp:skills/skill-manager/scripts/check_refs.py`, read for its findings on the catalog.
+Check:     Run `python3 iahp:skills/skill-manager/scripts/check_refs.py` and read the findings it reports for
             `docs/USER-JOURNEY.md`.
 Evidence:  **zero** findings for the catalog. **Today it reports 48**, one per cited journey
             subsection — `Genesis`, `Arrival`, `The Counts`, … — and **every one of them is a
@@ -5173,7 +5173,7 @@ Evidence:  **zero** findings for the catalog. **Today it reports 48**, one per c
             coverage-for-matcher trade the checker exists to refuse.
 Red-proof: **the checker's own calibration is the instrument's red-proof** — `check_refs.py` prints
             *"calibration passed — 21 known-good accepted, 22 known-bad caught"* and
-            `skills/skill-manager/scripts/calibrate_ref.py` holds the fixtures.
+            `iahp:skills/skill-manager/scripts/calibrate_ref.py` holds the fixtures.
             **But the criterion's own red is the 48 findings themselves, and they are present
             today:** this criterion is written against a red the product is currently in, and
             `/qa accept` should expect **DIVERGE** until the matcher or the headings are fixed.
@@ -5190,7 +5190,7 @@ Red-proof: **the checker's own calibration is the instrument's red-proof** — `
             The zero is a **seen** zero, not a blind spot. **The expectation this line states — that `/qa accept` should
             expect DIVERGE — is withdrawn: the defect it named was in the checker, and the checker is fixed.**
 Ran-on:    inspection — the repository's own check_refs.py, plus a read of the catalog — as declared; 2026-10-20
-Verdict:   PASS — 2026-10-20 · skills/skill-manager/scripts/check_refs.py reports ZERO findings for the catalog, and a deliberately broken citation in the catalog produces exactly one — so the zero is a seen zero and not a blind spot. The 48 findings this block says are present today are not; the matcher was fixed.
+Verdict:   PASS — 2026-10-20 · iahp:skills/skill-manager/scripts/check_refs.py reports ZERO findings for the catalog, and a deliberately broken citation in the catalog produces exactly one — so the zero is a seen zero and not a blind spot. The 48 findings this block says are present today are not; the matcher was fixed.
 
 ### A178 — The rule is stated where a reader of the console's design meets it
 
@@ -5222,11 +5222,11 @@ Verdict:   PENDING — authored 2026-10-21, not yet run
 Covers:    `docs/EPICS.md` E23.2 (DONE MEANS 2) · `docs/REQUIREMENTS.md` F39 (*every count
             must carry its population*)
 Method:    coded — the check is a script and it runs.
-Check:     Run `minion-watch/icebox/tests/test-console-claim-settlement.sh` and read the population line and the
+Check:     Run `icebox/tests/test-console-claim-settlement.sh` and read the population line and the
             tallies.
 Evidence:  the population is **every tracked console driver**, discovered by `git ls-files`
-            over `minion-watch/icebox/console/tests/*.mjs`, `minion-watch/icebox/console/drivers/console-*-drive.mjs` and
-            `minion-watch/icebox/console/drivers/console-ui-suite.mjs` — so an untracked file is invisible and a new one is
+            over `icebox/console/tests/*.mjs`, `icebox/console/drivers/console-*-drive.mjs` and
+            `icebox/console/drivers/console-ui-suite.mjs` — so an untracked file is invisible and a new one is
             picked up with nobody editing a list. The assertion suites carry the kind as the
             **first parameter of their own assertion helper** (`function settle(kind, id, name,
             settledBy, passed, detail, why)`), so the suite's own signature is the
@@ -5251,7 +5251,7 @@ Verdict:   PENDING — authored 2026-10-21, not yet run
 Covers:    `docs/EPICS.md` E23.2 (DONE MEANS 2) · `docs/REQUIREMENTS.md` F38 (*a gate that
             stops early has reported nothing about the steps after it*)
 Method:    coded — the check is a script and it runs.
-Check:     Run `minion-watch/icebox/tests/test-console-claim-settlement.sh` and read the named list and the exit
+Check:     Run `icebox/tests/test-console-claim-settlement.sh` and read the named list and the exit
             code.
 Evidence:  the check prints, for every assertion suite, each claim that is not settled out of
             page **by name**, and it separates the two kinds of page-only claim: `render` — the
@@ -5276,7 +5276,7 @@ Verdict:   PENDING — authored 2026-10-21, not yet run
 Covers:    `docs/EPICS.md` E23.2 (DONE MEANS 3) · `docs/REQUIREMENTS.md` F35 (*a guard must
             be demonstrable*) and F36 (*the red must be demonstrated against the real subject*)
 Method:    coded — the check is a script and it runs.
-Check:     Run `minion-watch/icebox/tests/test-console-claim-settlement.sh` and read the two 4247 fingerprints and
+Check:     Run `icebox/tests/test-console-claim-settlement.sh` and read the two 4247 fingerprints and
             the red-proof section.
 Evidence:  the check reads the repository's own source and nothing else: **no server is
             started, no port is bound, and no browser is launched.** 4247 is fingerprinted
@@ -5288,7 +5288,7 @@ Evidence:  the check reads the repository's own source and nothing else: **no se
             occasion.
 Red-proof: **this criterion's red IS the red-proof, and it is the one above.** It is
             demonstrated in the copy the wrapper builds on every run: the claim is introduced
-            into the real `minion-watch/icebox/console/tests/board-row-columns.mjs` as it stands, in a scratch
+            into the real `icebox/console/tests/board-row-columns.mjs` as it stands, in a scratch
             directory, and the check is required to name the suite and fail. What is **not**
             demonstrated, and is named rather than implied: the red is a red on the
             *classifier*, not on the product — the product is not broken by the injection, and
@@ -5302,7 +5302,7 @@ Covers:    `docs/EPICS.md` E23.3 (DONE MEANS 1) · `docs/REQUIREMENTS.md` F39 (*
             must carry its population*) · `docs/DESIGN.md` § The claim carries the witness
             with it
 Method:    coded — the check is a script and it runs.
-Check:     Run `minion-watch/icebox/console/drivers/console-claim-settlement.py .` and read the *THE WRAPPERS* section:
+Check:     Run `icebox/console/drivers/console-claim-settlement.py .` and read the *THE WRAPPERS* section:
             every wrapper listed there, and the observations beside its claims.
 Evidence:  the five domain wrappers — sessions, worktrees, board, usage and schedules —
             are in the gate's population, and each of their claims carries **the kind first
@@ -5315,7 +5315,7 @@ Evidence:  the five domain wrappers — sessions, worktrees, board, usage and sc
             resolution has somewhere to resolve to.
 Red-proof: **the population is asserted, not inferred.** A wrapper that quietly dropped out
             of the population would still leave the count at zero, so
-            `minion-watch/icebox/tests/test-console-e233.sh` asserts each of the five wrappers is named as
+            `icebox/tests/test-console-e233.sh` asserts each of the five wrappers is named as
             JUDGED and is not named in the gate's *OUTSIDE THE POPULATION* list. The other
             refusal is sharper: a wrapper that declares **some** of its claims and not
             others is a wrapper the gate cannot classify, and the gate must **exit 2**
@@ -5329,7 +5329,7 @@ Verdict:   PENDING — authored 2026-10-21, not yet run
 Covers:    `docs/EPICS.md` E23.3 (DONE MEANS 2) · `docs/REQUIREMENTS.md` F35 (*a guard
             must be demonstrable*) · `docs/DESIGN.md` § The claim carries the witness with it
 Method:    coded — the check is a script and it runs.
-Check:     Run `minion-watch/icebox/tests/test-console-e233.sh` and read the red-proof section.
+Check:     Run `icebox/tests/test-console-e233.sh` and read the red-proof section.
 Evidence:  a wrapper claim that says `world` and names **a reading the page produced** is
             `unsettled`, and the gate reaches that verdict **without being told** — the
             reading's origin comes from the driver's own `READING_KINDS`, not from the
@@ -5352,9 +5352,9 @@ Verdict:   PENDING — authored 2026-10-21, not yet run
 Covers:    `docs/EPICS.md` E23.3 (DONE MEANS 1) · `docs/REQUIREMENTS.md` F38 (*a gate that
             stops early has reported nothing about the steps after it*)
 Method:    coded — the wrappers are scripts and they run.
-Check:     Run the five wrappers — `minion-watch/icebox/tests/test-console-e1526.sh` (sessions),
-            `minion-watch/icebox/tests/test-console-e1801.sh` (worktrees), `minion-watch/icebox/tests/test-console-e1527.sh`
-            (board), `minion-watch/icebox/tests/test-console-e1524.sh` (usage) and `minion-watch/icebox/tests/test-console-e1518.sh`
+Check:     Run the five wrappers — `icebox/tests/test-console-e1526.sh` (sessions),
+            `icebox/tests/test-console-e1801.sh` (worktrees), `icebox/tests/test-console-e1527.sh`
+            (board), `icebox/tests/test-console-e1524.sh` (usage) and `icebox/tests/test-console-e1518.sh`
             (schedules) — and read the observations beside the `world` claims.
 Evidence:  the observations are the ones the epic names, and each is a thing outside the
             console: **the session's process really is the agent** (the pane's own
@@ -5381,8 +5381,8 @@ Verdict:   PENDING — authored 2026-10-21, not yet run
 Covers:    `docs/EPICS.md` E23.3 (DONE MEANS 1) · `docs/DESIGN.md` § What a claim about
             the world may rest on
 Method:    coded — the suites are scripts and they run.
-Check:     Run `minion-watch/icebox/tests/test-operator-journey.sh`, `minion-watch/icebox/tests/test-console-setup-unregister.sh`
-            and `minion-watch/icebox/tests/test-console-project-picker.sh`, and read the three claims.
+Check:     Run `icebox/tests/test-operator-journey.sh`, `icebox/tests/test-console-setup-unregister.sh`
+            and `icebox/tests/test-console-project-picker.sh`, and read the three claims.
 Evidence:  **a forget on a listed row is refused** — the claim is now `world`, settled by
             the server's own answer to the same verb (the out-of-page `POST /daemons/<key>/forget`,
             which the server refuses while the recipe still registers) rather than by the
@@ -5406,7 +5406,7 @@ Covers:    `docs/EPICS.md` E23.3 (DONE MEANS 3) · `docs/REQUIREMENTS.md` F35 (*
             subject*)
 Method:    coded — the suite is a script and it runs.
 Check:     Run `git ls-files -- '*test*.sh' | grep test-console-e233` and run
-            `minion-watch/icebox/tests/test-console-e233.sh`; read the two 4247 fingerprints.
+            `icebox/tests/test-console-e233.sh`; read the two 4247 fingerprints.
 Evidence:  the suite is discovered by `git ls-files -- '*test*.sh'`, so it runs on every
             commit and not only when somebody remembers it. **It binds no port at all** —
             it reads the repository's own sources and copies them into a scratch directory
@@ -5430,7 +5430,7 @@ implementation's**). Nine things are named here that no instrument in this repos
 belongs to rather than left for the next reader to discover.
 
 1. **`stop()` refuses to kill a pid it cannot confirm is ours** (`A173`). The guard is real
-   (`minion-watch/icebox/server/iahp-server.sh:227-241`) and **no test anywhere drives it** — a repository-wide
+   (`icebox/server/iahp-server.sh:227-241`) and **no test anywhere drives it** — a repository-wide
    search for the guard's own sentence finds it in the launcher and in no suite. The criterion
    names the **gesture** and the **mutant**, not an instrument, and says so.
 2. **`stop()`'s second refusal** — the port that does not answer `/health` at all — is the same
@@ -5452,7 +5452,7 @@ belongs to rather than left for the next reader to discover.
    headings (`A169`). A green that says "skipped" is not evidence, and the criterion says so.
 9. **The operator-flag leak guard's population is smaller than the claim's** (`A171`): the grep for
    an export is scoped to `_shared/` and to the literal word `export`, and the second grep looks
-   only at `_shared/test-*.sh`.
+   only at `iahp:_shared/test-*.sh`.
 
 **And two claims whose instrument exists but is not a test of the product.** The journey catalog's
 **shape** (`A175`) and its **tiling** (`A176`) are graded by inspection, because the surface is
@@ -5461,7 +5461,7 @@ are graded by an agent's reading and not by a red anyone else can reproduce. The
 claim that *"The map is checked before the file is committed"* names a gate that **is not in this
 repository**; that is a finding for `/pm`, and it is the same shape as finding 1.
 
-**Folded deliberately, so the next reader does not re-open them** (`skills/qa/SKILL.md § A Criterion Is
+**Folded deliberately, so the next reader does not re-open them** (`iahp:skills/qa/SKILL.md § A Criterion Is
 Not a Test`):
 
 - **Sixteen routes became six criteria, not sixteen.** `A160` grades the population ("every one
@@ -5494,15 +5494,15 @@ Not a Test`):
 
 **For `/pm` and `/tester`, from this addendum (QA writes neither file):**
 
-- **`minion-watch/icebox/console/tests/` still stub the routes the HTTP suites now cover.** `minion-watch/icebox/console/tests/project-picker.mjs:272`,
-  `minion-watch/icebox/console/tests/setup-unregister.mjs:183` and `minion-watch/icebox/console/tests/console-says-what-happened.mjs:293`
+- **`icebox/console/tests/` still stub the routes the HTTP suites now cover.** `icebox/console/tests/project-picker.mjs:272`,
+  `icebox/console/tests/setup-unregister.mjs:183` and `icebox/console/tests/console-says-what-happened.mjs:293`
   answer `/connectors` with `{connectors: []}` from inside the browser test, and
-  `minion-watch/icebox/console/tests/console-says-what-happened.mjs:300` answers `/schedule/` with a fabricated row.
+  `icebox/console/tests/console-says-what-happened.mjs:300` answers `/schedule/` with a fabricated row.
   **The browser path for those two route families still never reaches the server.** The
   route-coverage commit named this itself ("the stubs remain to be removed or to proxy the real
   server"); it is still true, and it is why `A161` and `A163` are HTTP criteria and not journey
   criteria.
-- **`skills/skill-manager/scripts/check_refs.py` cannot see the journey catalog's headings** (`A177`).
+- **`iahp:skills/skill-manager/scripts/check_refs.py` cannot see the journey catalog's headings** (`A177`).
   Fifty-two headings carry the section sign as part of their heading text; the checker strips the
   sign from a citation and not
   from a heading, so it reports **48** findings on a file whose references are sound. The fix

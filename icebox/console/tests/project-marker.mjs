@@ -30,8 +30,8 @@
 //
 // See also:
 //   _shared/server_marker.py  - the five decisions, each named where the code is.
-//   minion-watch/console/tests/picker-backend.py - the in-process answer E24.1 settles its claims with.
-//   minion-watch/tests/test-console-daemon-lifecycle.sh - the wrapper shape this mirrors.
+//   icebox/console/tests/picker-backend.py - the in-process answer E24.1 settles its claims with.
+//   icebox/tests/test-console-daemon-lifecycle.sh - the wrapper shape this mirrors.
 
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CONSOLE = dirname(dirname(fileURLToPath(import.meta.url)))
-const REPO = dirname(dirname(CONSOLE))   // CONSOLE is minion-watch/console; the repo root is two up
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is icebox/console; the repo root is two up
 const DIST = join(CONSOLE, 'dist')
 const MARKER = '.iahp'
 

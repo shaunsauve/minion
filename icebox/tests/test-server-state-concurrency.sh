@@ -7,7 +7,7 @@
 # that the singleton lock is per-PORT — and widens the window between each writer's read
 # and its write on purpose, so that the two windows certainly overlap.
 #
-# The work is in `minion-watch/tests/server-state-concurrency.test.py`, which is also runnable on its
+# The work is in `icebox/tests/server-state-concurrency.test.py`, which is also runnable on its
 # own. This wrapper is here so the guard is found by the same `test-*.sh` glob every other
 # server guard is found by, and so the exit-code contract is stated in one place:
 #

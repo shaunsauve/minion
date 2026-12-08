@@ -37,10 +37,10 @@ For MiniMax the pane offers the key field.
 
 - **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage`, called with the OAuth token as a
   bearer, the header `anthropic-beta: oauth-2025-04-20` and a `User-Agent: claude-code/<version>`
-  (`minion-watch/icebox/tray.archive/usage/fetch-usage.mjs`, the `claude` function).
+  (`icebox/tray.archive/usage/fetch-usage.mjs`, the `claude` function).
 - **Credential:** a Claude Code subscription OAuth access token. Nothing else is accepted.
 - **Where it lives today:** the macOS keychain, service `Claude Code-credentials`, account `user`,
-  JSON field `claudeAiOauth.accessToken` (`minion-watch/icebox/tray.archive/usage/sources.mjs`, `claudeLocal`).
+  JSON field `claudeAiOauth.accessToken` (`icebox/tray.archive/usage/sources.mjs`, `claudeLocal`).
 - **On this Mac:** the item is present, `subscriptionType` is `pro`, and `expiresAt` is
   **2026-12-01T23:42:45Z — four days expired**.
   `security find-generic-password -s "Claude Code-credentials" -a user -w` piped into a script that
@@ -186,13 +186,13 @@ unknown, so the pane must not read a 429 as "signed in".
 - **No server, no port 4247.** The fetchers keep running in the main process; the page asks over
   Electron's own channel. Nothing is started and no port is opened.
 - **No restyling of the archive** and no new dependency: the window is the Electron already present
-  in `minion-watch/icebox/tray.archive/node_modules`.
+  in `icebox/tray.archive/node_modules`.
 
 ---
 
 ## 6. The smallest build for E33.4
 
-1. **Double-click opens the app.** In `minion-watch/tray/main.mjs`, `tray.on("double-click")` hides
+1. **Double-click opens the app.** In `tray/main.mjs`, `tray.on("double-click")` hides
    the glance and opens one ordinary window (`app.html` + `app-preload.cjs`), one row per agent.
    Electron's `Tray` emits `double-click` on macOS and Windows, not on Linux — a known limit, not
    designed around. On macOS the first click of a double-click may open the glance first; the build

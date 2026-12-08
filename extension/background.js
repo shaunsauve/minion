@@ -7,9 +7,9 @@
    - page: on the operator's click of the toolbar button, and only then; activeTab grants that one tab.
    It never reads a page's DOM except the selection, on that click.
    See also:
-     minion-watch/extension/sites.json - the one list of AI sites (H13).
-     minion-watch/tray/hub/host.mjs - the native host this port talks to.
-     minion-watch/tray/hub/records.mjs - the app's checks on everything sent from here. */
+     extension/sites.json - the one list of AI sites (H13).
+     tray/hub/host.mjs - the native host this port talks to.
+     tray/hub/records.mjs - the app's checks on everything sent from here. */
 "use strict";
 
 var api = globalThis.browser || globalThis.chrome;

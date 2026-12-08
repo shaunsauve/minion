@@ -34,11 +34,11 @@ each state file keeps its own shape, its own default-on-corrupt behaviour and it
 on disk. What they share is the LOCK, and there is exactly one implementation of it.
 
 See also:
-  minion-watch/server/server_registry.py - the registry cache; the read-modify-write that was the
+  icebox/server/server_registry.py - the registry cache; the read-modify-write that was the
                                 first casualty of concurrent servers becoming legal.
-  minion-watch/server/server_config.py   - .agents.local.json, which already did this correctly
+  icebox/server/server_config.py   - .agents.local.json, which already did this correctly
                                 (its `_atomic_update_local` is the precedent).
-  minion-watch/server/server_daemons.py  - the daemon record file.
+  icebox/server/server_daemons.py  - the daemon record file.
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def update_json(path, mutate: Callable[[Dict], Any],
 
     `mutate` receives the dict `read` just loaded — the FRESH one, read under the lock —
     and changes it in place. Whatever it does not touch is written back unchanged, which is
-    the foreign-key-preservation property `minion-watch/server/server_config.py`'s `_atomic_update_local`
+    the foreign-key-preservation property `icebox/server/server_config.py`'s `_atomic_update_local`
     established.
 
     `mutate`'s return value is returned to the caller, so a caller that needs to know what

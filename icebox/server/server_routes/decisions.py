@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """server_routes/decisions.py — E15.13's HTTP exposure of E15.10's decision log
-(minion-watch/server/server_decisionlog.py). Thin on purpose, matching config.py/projects.py: every
+(icebox/server/server_decisionlog.py). Thin on purpose, matching config.py/projects.py: every
 real decision (the option-count ceiling, the outcome-is-a-second-call rule, the laya
 refusal) lives in server_decisionlog.py; this module only shapes HTTP bodies, maps the
 module's own exceptions onto ApiError codes, and decides where the log file on disk
@@ -25,10 +25,10 @@ the task that added this file):
    gating on it is excluded on principle, not by convention).
 3. No destructive verb. This module has no DELETE/terminate route, and reads no laya
    field to decide anything (see 2) — so it cannot become the gate § E15.10 excludes.
-   minion-watch/tests/test-server-routes-decisions.sh's absence check greps server_routes/*.py
+   icebox/tests/test-server-routes-decisions.sh's absence check greps server_routes/*.py
    (excluding this file, which is expected to mention laya) for the string "laya" and
-   asserts zero hits — the sibling check minion-watch/tests/test-server-decisionlog.sh already
-   runs over minion-watch/server/server_*.py never looks inside server_routes/, so that population
+   asserts zero hits — the sibling check icebox/tests/test-server-decisionlog.sh already
+   runs over icebox/server/server_*.py never looks inside server_routes/, so that population
    was incomplete for exactly the files this part adds; this file's suite closes that
    gap for server_routes/ rather than editing the suite it does not own.
 
@@ -44,11 +44,11 @@ adds no mkdir of its own, only the path server_decisionlog.py's explicit `log_pa
 argument requires.
 
 See also:
-  minion-watch/server/server_decisionlog.py       - record_decision()/complete_decision()/
+  icebox/server/server_decisionlog.py       - record_decision()/complete_decision()/
                                          read_entries()/compute_option_counts(); the two
                                          registered types, QUARANTINE_ADJUDICATION and
                                          SESSION_ATTENTION, this module exposes by name.
-  minion-watch/server/server_routes/projects.py   - the do_rescan()-style precedent for a route
+  icebox/server/server_routes/projects.py   - the do_rescan()-style precedent for a route
                                          computing a little orchestration glue (here:
                                          the log path) rather than being a bare passthrough.
   docs/e15-server-design.md § 8       - the route-module contract (PART/ROUTES/ERRORS).

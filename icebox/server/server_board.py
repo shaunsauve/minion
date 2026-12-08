@@ -87,7 +87,7 @@ def render(repo, view="combined"):
     raw `T001` is refused precisely BECAUSE two cards carry it, so the board already
     treats the collision as real while rendering it as unremarkable. A panel cannot mark
     a row from `id` alone, and re-deriving the rule in TypeScript would be a second
-    answer to a question the parser has already answered (see `minion-watch/server/server_board.py`'s
+    answer to a question the parser has already answered (see `icebox/server/server_board.py`'s
     own module rule about not re-deriving the core's). `collides_with` is `[]` on a card whose
     id is unique and on a line that wrote none, so a panel branches on emptiness rather
     than on parsing the id.

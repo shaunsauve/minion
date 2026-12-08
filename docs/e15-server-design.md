@@ -35,9 +35,9 @@ run. There is **no dependency manifest of any kind** in this repo — no
 oversight but the current contract, and stdlib-only is how that contract stays true.
 
 **The honest version of "stdlib-only", because it is not absolute here.** Three
-third-party packages do appear: `openpyxl` (`skills/canadian-accountant/scripts/build_workbook.py`),
-`markdown` + `weasyprint` (`skills/patent-lawyer/scripts/markdown_to_pdf.py`), and pyobjc
-(`_shared/native_ax.py`, bare module-level). Every one of them is in a **leaf domain
+third-party packages do appear: `openpyxl` (`iahp:skills/canadian-accountant/scripts/build_workbook.py`),
+`markdown` + `weasyprint` (`iahp:skills/patent-lawyer/scripts/markdown_to_pdf.py`), and pyobjc
+(`iahp:_shared/native_ax.py`, bare module-level). Every one of them is in a **leaf domain
 tool that is optional** — a skill you either invoke or never touch. **None is in shared
 coordination machinery.** And the cost is visible: `markdown_to_pdf.py:40` tells the user
 to run `./scripts/install.sh`, **a file that does not exist in the repo** — a dependency
@@ -48,7 +48,7 @@ all build on, so it takes the stricter rule, not the leaf-tool one.
 wrong. The repo **declares no floor anywhere** — no `python_requires`, nothing in
 `setup.sh` or the docs — and its effective floor is ~3.7 (f-strings throughout; the one
 file using builtin generics guards them with `from __future__ import annotations`). More
-pointedly, `claude/hooks/message-display-paths.py` hardcodes `#!/usr/bin/python3`, the
+pointedly, `iahp:claude/hooks/message-display-paths.py` hardcodes `#!/usr/bin/python3`, the
 **system** interpreter, which on macOS trails the one on `PATH`. 3.14.3 is what is
 installed here today, but a consumer reaching this library by submodule may have older.
 `http.server`, `json`, `hashlib` and `os.replace` are all ancient, so the server costs
@@ -73,7 +73,7 @@ nothing by staying at a 3.9 floor and gains portability. Shebang
   Accepted, and it keeps the error vocabulary explicit (§ 5).
 
 POSIX `sh` stays the language of the *start/stop wrapper* (§ 6), matching
-`_shared/*.sh`; Python is the language of the server itself.
+`iahp:_shared/*.sh`; Python is the language of the server itself.
 
 **What would break stdlib-only:** needing WebSockets (E15.4's live session view may
 want them), or needing TLS termination in-process. Neither is in E15.1. If E15.4
@@ -87,22 +87,22 @@ dependency is admitted.
 **Decision: flat files in `_shared/`, no new directory.**
 
 ```
-minion-watch/icebox/server/iahp_server.py          the HTTP layer: bind, pidfile, request object, dispatch
-minion-watch/icebox/server/server_config.py        resolve + reload + write the config overlay; core error codes
-minion-watch/icebox/server/server_registry.py      discovery, footprints, watermark, the registry.json cache
-minion-watch/icebox/server/server_routes/          ONE MODULE PER EPIC PART — see § 8
+icebox/server/iahp_server.py          the HTTP layer: bind, pidfile, request object, dispatch
+icebox/server/server_config.py        resolve + reload + write the config overlay; core error codes
+icebox/server/server_registry.py      discovery, footprints, watermark, the registry.json cache
+icebox/server/server_routes/          ONE MODULE PER EPIC PART — see § 8
     config.py                     E15.1: /config, /config/reload, /health
     projects.py                   E15.1: /projects, /rescan, /forget
-minion-watch/icebox/server/iahp-server.sh          start / stop / status wrapper (the only user entry point)
-minion-watch/icebox/tests/test-server.sh          the core suite (loader, config, registry)
-minion-watch/icebox/tests/test-server-routes.sh   the route-contract suite
+icebox/server/iahp-server.sh          start / stop / status wrapper (the only user entry point)
+icebox/tests/test-server.sh          the core suite (loader, config, registry)
+icebox/tests/test-server-routes.sh   the route-contract suite
 ```
 
 `server_routes/` is the one subdirectory, and § 8 is why: it is the partition that lets
 E15.4, E15.6 and E15.7 be built concurrently without any two agents editing one file. It is
 also the reason the "flat" preference below is a preference and not a rule.
 
-Chosen over a new top-level `server/` directory, and over `_shared/server/`.
+Chosen over a new top-level `server/` directory, and over `iahp:_shared/server/`.
 
 The repo's convention, read off the tree rather than asserted: a **top-level directory
 is a skill and carries a `SKILL.md`** — 73 of the 77 do, and the only four that do not
@@ -112,11 +112,11 @@ is not a skill persona: nothing loads it to adopt a voice. So a top-level `serve
 either need a `SKILL.md` it has no content for, or would be the fifth exception to a rule
 with four.
 
-**Flat rather than `_shared/server/`, though the precedent cuts both ways.** `_shared/` is *not* purely flat: it
+**Flat rather than `iahp:_shared/server/`, though the precedent cuts both ways.** `_shared/` is *not* purely flat: it
 holds `fleet/` and `git-hooks/` alongside its 22 `.sh`, 10 `.md` and 4 `.py` files. So a
 subdirectory for a cohesive subsystem **is** precedented, and `run-suites.sh` finds suites
 at any depth, so nothing breaks either way. Flat wins for the **three core modules** on the narrower ground
-that the four existing `_shared/*.py` files are themselves a cohesive subsystem —
+that the four existing `iahp:_shared/*.py` files are themselves a cohesive subsystem —
 `native_ax.py`, `app_profiles.py`, `supervisor.py` and `browser-resolve.py` are one
 native-app driving stack — and they stayed flat. Three well-named files do not need a
 directory.
@@ -133,13 +133,13 @@ Two details the layout is actually buying:
   import (`app_profiles.py`, `native_ax.py`, `supervisor.py`). The server's modules
   are imported, so they are underscored; its wrapper is executed, so it is hyphenated.
 - **The suite wires itself up — but only if it is a shell file.**
-  `_shared/run-suites.sh` discovers suites with `git ls-files -- '*test*.sh'`, so a
-  tracked `minion-watch/icebox/tests/test-server.sh` joins the canonical run with no registration step,
+  `iahp:_shared/run-suites.sh` discovers suites with `git ls-files -- '*test*.sh'`, so a
+  tracked `icebox/tests/test-server.sh` joins the canonical run with no registration step,
   and is thereby protected from the `find`-descends-into-`.claude/worktrees/` defect
   that script's header records (18 suites counted as 36 on 2026-10-03). **That glob
-  misses every Python test file in the repo** — `_shared/browser-resolve.test.py`,
-  `skills/canadian-accountant/scripts/test_build_workbook.py` and
-  `skills/park/scripts/test_render_transcript.py` are all invoked by hand and are in no
+  misses every Python test file in the repo** — `iahp:_shared/browser-resolve.test.py`,
+  `iahp:skills/canadian-accountant/scripts/test_build_workbook.py` and
+  `iahp:skills/park/scripts/test_render_transcript.py` are all invoked by hand and are in no
   canonical run. So the server's suite is a `.sh` that shells into Python, never a
   bare `test_server.py`; see T4.
 
@@ -149,17 +149,17 @@ no `__init__.py`. So the server must reach those modules by putting `<repo>/_sha
 `sys.path` and importing `kb_board` / `kb_edit` / `kb_core` by their bare names. It must
 **not** try `from _shared import kb_board`: that fails on `kb_edit.py`'s own import line,
 and making it work means converting `_shared/` into a package — which is exactly the
-rewrite E15.2 forbids ("reuse `kb/board.py` and `kb/edit.py` unchanged; do not
-reimplement either" — both since renamed to `_shared/kb_board.py` and
-`_shared/kb_edit.py`).
+rewrite E15.2 forbids ("reuse `iahp:kb/board.py` and `iahp:kb/edit.py` unchanged; do not
+reimplement either" — both since renamed to `iahp:_shared/kb_board.py` and
+`iahp:_shared/kb_edit.py`).
 `board.load(repo=None)` already accepts an arbitrary repo path, so it is already
 multi-project capable and needs nothing.
 
 **THE THREE MODULES NOW LIVE HERE, AND THEY USED TO LIVE IN `kb/`.** The constraint was
 written when they did: the board core was a terminal CLI's private directory, and the
 server had to put `<repo>/kb` on `sys.path` to import a CLI's files. The CLI was then
-retired as well, and the core outlived it, so `kb/board.py`, `kb/edit.py` and `kb/kb.py`
-moved to `_shared/kb_board.py`, `_shared/kb_edit.py` and `_shared/kb_core.py`, and `kb/`
+retired as well, and the core outlived it, so `iahp:kb/board.py`, `iahp:kb/edit.py` and `iahp:kb/kb.py`
+moved to `iahp:_shared/kb_board.py`, `iahp:_shared/kb_edit.py` and `iahp:_shared/kb_core.py`, and `kb/`
 is gone (2026-10-15). The **constraint is unchanged and still binds** — `_shared/` is not
 a package either — but the asymmetry it recorded is gone: the server no longer borrows
 another tool's directory for its own core. Nothing about the modules changed but their
@@ -206,7 +206,7 @@ rescan's read and its write is a real race, and `$EDITOR` does not take an advis
 locking discipline on the server's side can see it coming. The full reasoning, and why this
 costs no new location, is in § 7 § *Where the cache lives*.
 
-No new dotfile. No new directory. `skills/AGENTS.md § Per-Project Configuration` bans both
+No new dotfile. No new directory. `iahp:skills/AGENTS.md § Per-Project Configuration` bans both
 in terms ("Not a new dotfile. Not a new directory"), and `.agents.local.json` is the
 named precedent for exactly this content: "machine-local runtime state. Overlays
 `.agents.json` key by key." It is already in `.gitignore`.
@@ -247,7 +247,7 @@ condition's actual defences:**
    `forgotten` — a read is never a conflict — and writes only its cache.
 
 **One simplification that is deliberately *not* taken:** `apocrypha` does not need a
-new config field at all — `_shared/apocrypha.sh` already reads
+new config field at all — `iahp:_shared/apocrypha.sh` already reads
 `APOCRYPHA_DIR` with a default of `$HOME/src/apocrypha`. So the config field's job is
 to *supply that environment variable* to anything the server shells out to, not to
 start a second, competing source of truth about where apocrypha is. A server that
@@ -258,21 +258,21 @@ defect in a new place.
 and this turns out to be the most reusable thing E15.1 produces.**
 
 *Reading.* Exactly one place in the repo merges both files:
-`_shared/browser-resolve.py:157-166` `load(repo)`, which iterates
+`iahp:_shared/browser-resolve.py:157-166` `load(repo)`, which iterates
 `('.agents.json', '.agents.local.json')` and shallow-merges one level per sub-key
 (`cfg[k] = {**cfg.get(k, {}), **v}`). It is scoped to the `browser` key and is not
 importable as a general helper. Every other reader re-implements its own and most read
-only the committed file — `_shared/default-branch.sh:27-39` reads `landing.*` and
-**ignores `.agents.local.json` entirely**, `_shared/lib.sh:22-34` `get_field()` extracts
-one key, `_shared/check-requirement-coverage.sh` inlines two more `json.load` blocks. So
+only the committed file — `iahp:_shared/default-branch.sh:27-39` reads `landing.*` and
+**ignores `.agents.local.json` entirely**, `iahp:_shared/lib.sh:22-34` `get_field()` extracts
+one key, `iahp:_shared/check-requirement-coverage.sh` inlines two more `json.load` blocks. So
 § 3's loader should be `browser-resolve.py`'s merge generalised off the `browser` key, not
 a fifth implementation.
 
 *Writing.* **There is no safe writer in the repo at all.** The only script that writes
-either file is `skills/setup/check-config.sh`, a repair tool rather than a library — and the
+either file is `iahp:skills/setup/check-config.sh`, a repair tool rather than a library — and the
 "preserve every other key" rule is **declared in prose and left to the agent to perform
-by hand**: `skills/yolo/SKILL.md:35-37`, `skills/rwc/SKILL.md:33-37` ("One `.agents.json` write; never
-touch other keys") and `skills/park/SKILL.md:220` ("never rewrite that file, other skills own
+by hand**: `iahp:skills/yolo/SKILL.md:35-37`, `iahp:skills/rwc/SKILL.md:33-37` ("One `.agents.json` write; never
+touch other keys") and `iahp:skills/park/SKILL.md:220` ("never rewrite that file, other skills own
 other keys") all state the obligation and none implements it. A hand-performed invariant
 across three skills and 45 possible concurrent checkouts is the clobber waiting to happen.
 So the server's writer is the **first implemented** one, and T1 should be written for
@@ -281,29 +281,29 @@ other callers to adopt.
 Its four parts are each lifted from something that already works here:
 
 - *Re-read before write*, so a concurrent change to a key you do not own is not lost —
-  `_shared/app_profiles.py:74-87` `save_profile()`, whose comment is exactly this case
+  `iahp:_shared/app_profiles.py:74-87` `save_profile()`, whose comment is exactly this case
   ("concurrent learning about a DIFFERENT app isn't clobbered").
-- *Digest guard and refuse* — `_shared/kb_edit.py`'s `digest()` / `Stale` / `os.replace`
+- *Digest guard and refuse* — `iahp:_shared/kb_edit.py`'s `digest()` / `Stale` / `os.replace`
   contract, which exists because 45 worktrees of one repo can all edit one file. The
   refusal precedent is in the config file's own history:
-  `skills/setup/check-config.sh:156-166` computes `clash = [k for k in new if k in cur and
+  `iahp:skills/setup/check-config.sh:156-166` computes `clash = [k for k in new if k in cur and
   cur[k] != new[k]]`, prints `CONFLICT` and **leaves the file alone** rather than
   guessing. That is the behaviour `PATCH` returns 409 for.
-- *Atomic replace* — `path + '.tmp'` then `os.replace`, as in `_shared/kb_edit.py:42-51` and
-  `_shared/supervisor.py:58-62`.
+- *Atomic replace* — `path + '.tmp'` then `os.replace`, as in `iahp:_shared/kb_edit.py:42-51` and
+  `iahp:_shared/supervisor.py:58-62`.
 - *An exclusive lock around the read-modify-write* — `fcntl.flock(fh, LOCK_EX)`, already
-  used in `claude/hooks/message-display-paths.py:51,257`. The digest guard catches a
+  used in `iahp:claude/hooks/message-display-paths.py:51,257`. The digest guard catches a
   *slow* concurrent edit; the lock closes the read-then-write race between two server
   threads.
 
-**One compatibility check this design owes `skills/setup/check-config.sh`.** That script
+**One compatibility check this design owes `iahp:skills/setup/check-config.sh`.** That script
 already classifies keys as machine-local and **migrates them out of the committed file**:
 `STATE = {'state','checkpoint','tasks'}` per skill key, and
 `TOP = {'yolo','wordBudget','noFocusSteal'}` at top level. `server.forgotten` is machine
 state by the same logic, so either that name is added to
 its `STATE` set, or a `server` block that lands in `.agents.json` by mistake stays there
 and becomes committed machine paths — the leak § 3 exists to prevent. **This is a
-one-line coordination point with `skills/setup/check-config.sh`, and it is easy to miss;** it is
+one-line coordination point with `iahp:skills/setup/check-config.sh`, and it is easy to miss;** it is
 called out in T1.
 
 **This was not reached by inventing a dotfile, so there is no blocker to report
@@ -419,7 +419,7 @@ Four details that are the difference between this and the theatre the epic names
 - **An unreachable repo at forget time gets `watermark: null`,** meaning
   re-register on any footprint, because no floor could be computed. Said out loud
   rather than left to be a `None` comparison crash.
-- **`iahp-land-lock` is transient** — `_shared/land-from-worktree.sh` creates it for
+- **`iahp-land-lock` is transient** — `iahp:_shared/land-from-worktree.sh` creates it for
   the duration of a landing and removes it. So it is a poor *registration* signal
   (usually absent) and a good *watermark* signal (when present, something just ran).
   It is in the `max` for that reason and must not be in a "does this repo count"
@@ -442,7 +442,7 @@ bounds the `http.server` hardening gap (§ 1); E15.8 owns any wider exposure.
 All responses are `application/json`. Errors are
 `{"error": "<code>", "detail": "<sentence>"}` with a **closed, declared code set** —
 `bad_request`, `stale_config`, `no_such_project`, `not_a_repo`, `scan_in_progress`,
-`write_failed`. Declared once because `_shared/worktree-reap.sh` already paid for this
+`write_failed`. Declared once because `iahp:_shared/worktree-reap.sh` already paid for this
 lesson: its `REAP_CODES` list exists because consumers were routing on the *human
 sentence*, so rewording a reason silently changed a caller's behaviour. Clients route
 on `error`; `detail` is for a human and may be reworded freely.
@@ -456,7 +456,7 @@ has always carried `registry_taken_at` and that field cannot exist without it.
  "config_mtime_ns": 1759500000123456789, "registry_taken_at": 1759499000,
  "parts": ["E15.1", "E15.10", "E15.2", "E15.4", "E15.6", "E15.7"]}
 ```
-**`pid` is a contract, not a convenience.** `minion-watch/icebox/server/iahp-server.sh` reads it to verify
+**`pid` is a contract, not a convenience.** `icebox/server/iahp-server.sh` reads it to verify
 **identity** — `status()` compares it against the pidfile, and `start()` compares it against the
 pid it spawned — because polling `/health` to decide startup succeeded, without checking *whose*
 server answered, lets a foreign process on the port produce a false success; and because the real
@@ -555,7 +555,7 @@ path that is already built. Cheap; cut it if the surface must stay at five.
 
 **Decision: `setsid`-equivalent detachment —
 `subprocess.Popen(..., start_new_session=True, stdout=DEVNULL, stderr=<logfile>)` —
-driven by `minion-watch/icebox/server/iahp-server.sh start`. launchd is the documented upgrade path, not
+driven by `icebox/server/iahp-server.sh start`. launchd is the documented upgrade path, not
 the E15.1 answer.**
 
 Chosen over a launchd `LaunchAgent`, and over a bare `&` background job.
@@ -563,8 +563,8 @@ Chosen over a launchd `LaunchAgent`, and over a bare `&` background job.
 `&` alone is wrong and is the thing being fixed: the job stays in the terminal's
 process group and session, so it takes the `SIGHUP` when the terminal closes.
 `start_new_session=True` is `setsid(2)` — new session, no controlling terminal, nothing
-to hang up. This is not a new idea in this repo: `_shared/native_ax.py` already
-detaches `_shared/supervisor.py` with exactly
+to hang up. This is not a new idea in this repo: `iahp:_shared/native_ax.py` already
+detaches `iahp:_shared/supervisor.py` with exactly
 `Popen([...], stdout=DEVNULL, stderr=DEVNULL, start_new_session=True)` for a
 long-lived background watcher. Reusing a pattern that already works here costs nothing
 and is stdlib.
@@ -594,7 +594,7 @@ designed:
    was removed with the CLI on 2026-10-15 — did `mkdir -p ~/.local/bin` and symlinked its
    target → `~/.local/bin/<name>`, **refusing to touch a non-symlink already there** and
    only noting it if `~/.local/bin` is not on `PATH`. A `link_server()` of the same shape
-   points `~/.local/bin/iahp-server` at `minion-watch/icebox/server/iahp-server.sh`. Teardown uses `unlink`,
+   points `~/.local/bin/iahp-server` at `icebox/server/iahp-server.sh`. Teardown uses `unlink`,
    never `rm`, which is what `verify_skills_link()` and `verify_grok_rules_link()` already
    do and what this repo's `CLAUDE.md` requires.
 2. **Nothing else.** No plist, no autostart, and **`setup.sh` must not start the
@@ -611,7 +611,7 @@ directory. Writing into the git dir without claiming it is exactly what
 **State what detachment does not buy, because launchd would have:** no restart on
 crash (`KeepAlive`), and no start at login. So the server does **not** survive a reboot.
 The mitigation is that starting is idempotent and cheap, in the shape
-`_shared/browser-resolve.py --ensure` already established: `iahp-server.sh start`
+`iahp:_shared/browser-resolve.py --ensure` already established: `iahp-server.sh start`
 checks the pidfile, `kill -0`s the pid, curls `/health`, and no-ops if it answers. Any
 caller can call it unconditionally. If the 14-day usage gate shows the server is
 actually used, a launchd plist becomes worth its install cost — and E11.2's
@@ -619,10 +619,10 @@ installed-not-committed doctrine already says how to add one.
 
 **Pidfile and runtime dir: `<git-common-dir>/iahp-server/`, holding `pid` and `log`.**
 Chosen over `/tmp` and over a repo dotfile. The common dir is already where this library
-puts cross-worktree runtime state — `iahp-claims` (`skills/claim/claim.sh`), `iahp-land-lock`
-(`_shared/land-from-worktree.sh`), apocrypha's own fallback — it is shared by every
+puts cross-worktree runtime state — `iahp-claims` (`iahp:skills/claim/claim.sh`), `iahp-land-lock`
+(`iahp:_shared/land-from-worktree.sh`), apocrypha's own fallback — it is shared by every
 linked worktree so one checkout's server is every checkout's server, it survives a
-worktree reap (`_shared/durability-ladder.md`), and it is never committed because it is
+worktree reap (`iahp:_shared/durability-ladder.md`), and it is never committed because it is
 inside `.git/`. `/tmp` is rejected for the pid because it is cleared unpredictably and
 two iahp checkouts would collide on one path.
 
@@ -637,7 +637,7 @@ rather than trusting the lock's existence.
 curl /health                                   → 200, note pid P
 curl -X PATCH /config  -d '{"set":{...}}'      → 200
 kill -9 P                                      ← SIGKILL: no shutdown hook can run
-minion-watch/icebox/server/iahp-server.sh start                   → new pid P'
+icebox/server/iahp-server.sh start                   → new pid P'
 curl /health                                   → 200, pid P' != P
 curl /config                                   → the PATCHed value is present
 ```
@@ -661,7 +661,7 @@ union-merge on every rescan so nothing offline is ever dropped.**
 Chosen over a recursive `find`, over re-scanning on each `GET /projects`, and over a
 separate cache file.
 
-**Bounded, with the cost measured rather than assumed.** `_shared/worktree-reap.sh`
+**Bounded, with the cost measured rather than assumed.** `iahp:_shared/worktree-reap.sh`
 already establishes the shape: `targets=("$root"/*/)` — one level of globbing, then
 `git worktree list --porcelain`. No recursive filesystem walk, so the cost is a function
 of repo count, not of tree size. Measured here 2026-10-03 on `~/src`: the git half of a
@@ -671,7 +671,7 @@ epic's bound, now with a number behind it.
 
 **One instrument rule, and it is a bug already paid for in this repo.** Every git call
 in the scan sets `GIT_OPTIONAL_LOCKS=0`, and the scan **never runs `git status`**.
-`_shared/worktree-reap.sh`'s header records why: `git status` opportunistically rewrites
+`iahp:_shared/worktree-reap.sh`'s header records why: `git status` opportunistically rewrites
 the index, so *inspecting* a worktree updated its mtime, and once a recency rule read
 that mtime the act of looking made every checkout look freshly touched — "first run
 reapable, second run kept, forever." This design reads footprint mtimes as its
@@ -683,7 +683,7 @@ requirement that matters is that the server and apocrypha never disagree about w
 repo is, and that disagreement arises from a **reimplementation**, not from a second field.
 So:
 
-- `_shared/apocrypha.sh`'s `apocrypha_repo_key()` is **called, never re-derived.** It
+- `iahp:_shared/apocrypha.sh`'s `apocrypha_repo_key()` is **called, never re-derived.** It
   already solves the three-shape problem the naive rule gets wrong — ordinary
   `<repo>/.git`, bare `<repo>.git`, and submodule `<super>/.git/modules/<name>`, which a
   `basename $(dirname)` keys as `modules`, collapsing every submodule on the machine onto
@@ -708,11 +708,11 @@ working tree holds a `.git` *file*, not a directory, and its common dir lives un
 alone — including the 68 in § Verification — is a floor, not a total.
 
 **Registration is by footprint, never by agents reporting in.** No endpoint exists for an
-agent to announce itself, and that absence is the design: `skills/claim/SKILL.md` forbids making a
+agent to announce itself, and that absence is the design: `iahp:skills/claim/SKILL.md` forbids making a
 claiming path depend on an optional tool, and an agent that must call the server is a server
 that is no longer optional. The durable footprint names are verified present in code —
-`skills/claim/claim.sh:93`, `skills/pm/SKILL.md:106` — with the transient pair at `park-marker.sh` and
-`_shared/land-from-worktree.sh:421`.
+`iahp:skills/claim/claim.sh:93`, `iahp:skills/pm/SKILL.md:106` — with the transient pair at `park-marker.sh` and
+`iahp:_shared/land-from-worktree.sh:421`.
 
 **But footprints are the increment, not the mechanism — measured, 8 of 68.** Only 8 repos
 under `~/src` carry any durable footprint (`iahp-claims`: beau, core, iahp-private,
@@ -783,8 +783,8 @@ of that line because it is intent (§ 4), so it stays with the config.
 **It costs no new location, which is what decides it.** § 6 already puts the pidfile and log
 in `<git-common-dir>/iahp-server/`, so the cache lands in a directory this design had already
 specified and nothing is invented. That directory is also exactly where this library already
-keeps cross-worktree derived state: `skills/claim/claim.sh` → `<common>/iahp-claims`,
-`_shared/land-from-worktree.sh` → `<common>/iahp-land-lock`, `apocrypha.sh`'s fallback →
+keeps cross-worktree derived state: `iahp:skills/claim/claim.sh` → `<common>/iahp-claims`,
+`iahp:_shared/land-from-worktree.sh` → `<common>/iahp-land-lock`, `apocrypha.sh`'s fallback →
 `<common>/apocrypha`. `AGENTS.md`'s "no new dotfile, no new directory" governs *skill config*
 — "If a skill needs per-project **config**" — and does not reach a derived cache in the git
 dir; if it did, the claim store would violate it.
@@ -821,9 +821,9 @@ mode for a cache and the wrong one for config — a third reason the two are not
 
 ## 8. Route registration: how a part adds an endpoint without a shared file
 
-**Decision: one module per part in `minion-watch/icebox/server/server_routes/`, discovered by globbing that
-directory at startup. A part lands exactly two files — `minion-watch/icebox/server/server_routes/<part>.py`
-and `minion-watch/icebox/tests/test-server-<part>.sh` — and edits nothing that already exists. Discovery is
+**Decision: one module per part in `icebox/server/server_routes/`, discovered by globbing that
+directory at startup. A part lands exactly two files — `icebox/server/server_routes/<part>.py`
+and `icebox/tests/test-server-<part>.sh` — and edits nothing that already exists. Discovery is
 validating and fails loud: any contract violation, and the server refuses to start.**
 
 **Why this is a hard requirement and not a preference.** E15.4, E15.6 and E15.7 are
@@ -841,7 +841,7 @@ Three module-level names. Nothing else is read, and nothing is imported from the
 declare them — a module is plain data plus functions.
 
 ```python
-# minion-watch/icebox/server/server_routes/projects.py
+# icebox/server/server_routes/projects.py
 PART   = "E15.1"                      # provenance, for GET /health and the 14-day gate
 ROUTES = [
     ("GET",  r"^/projects$",                      list_projects),
@@ -866,7 +866,7 @@ ERRORS = frozenset({"no_such_project", "not_a_repo"})   # codes THIS module may 
 
 ### How discovery works
 
-At startup, once: `sorted(glob('minion-watch/icebox/server/server_routes/*.py'))`, each loaded by
+At startup, once: `sorted(glob('icebox/server/server_routes/*.py'))`, each loaded by
 `importlib.util.spec_from_file_location` (already in the repo's stdlib vocabulary), then
 validated, then composed into one dispatch table. Sorted so the table is deterministic and
 a failure is reproducible.
@@ -898,11 +898,11 @@ debugging their own code for an hour. So every one of these is a startup **refus
 6. A handler's named groups do not match its signature — caught by `inspect.signature` at
    load, not by a `TypeError` on the first live request.
 7. **Zero modules discovered is also a refusal.** Lifted verbatim from
-   `_shared/run-suites.sh`'s "EMPTY IS A REFUSAL, NOT A PASS": a server that binds a port
+   `iahp:_shared/run-suites.sh`'s "EMPTY IS A REFUSAL, NOT A PASS": a server that binds a port
    having loaded no routes is the same lie as a test runner reporting green having executed
    nothing.
 8. **Every verb in `KNOWN_METHODS` has a `Handler.do_<METHOD>`** — asserted in
-   `minion-watch/icebox/tests/test-server-routes.sh`. Rule 3 alone does not catch this: `KNOWN_METHODS` can admit a
+   `icebox/tests/test-server-routes.sh`. Rule 3 alone does not catch this: `KNOWN_METHODS` can admit a
    verb like `PUT` with no `Handler.do_PUT`, so a `PUT` route satisfies rule 3, loads clean, and
    501s on every request — this list's own failure mode, delivered by the validator rather than
    around it. The general form, worth more than the rule: **a validator that accepts from a set
@@ -923,9 +923,9 @@ debugging their own code for an hour. So every one of these is a startup **refus
 - **Convention-based discovery inside one module** (functions named `get_projects`).
   Encodes the path in a Python identifier, so `/projects/{key}/forget` is unexpressible, and
   it is still one file.
-- **A flat `_shared/server_<part>.py` glob**, with no directory. This is the live
-  alternative — as of writing, `minion-watch/icebox/server/server_sessions.py`, `minion-watch/icebox/server/server_reap.py` and
-  `minion-watch/icebox/server/server_apocrypha.py` already exist on disk in that shape — and it is rejected for
+- **A flat `iahp:_shared/server_<part>.py` glob**, with no directory. This is the live
+  alternative — as of writing, `icebox/server/server_sessions.py`, `icebox/server/server_reap.py` and
+  `icebox/server/server_apocrypha.py` already exist on disk in that shape — and it is rejected for
   a reason that is not tidiness. A flat glob cannot distinguish a route module from
   `server_config.py` or `server_registry.py`, which legitimately export no `ROUTES`. So the
   loader needs an **opt-in** marker and must **silently skip** anything without it — and a
@@ -951,8 +951,8 @@ designed, and it is worth saying out loud because it will happen to someone.
 
 ### What it buys the three concurrent parts, concretely
 
-E15.4, E15.6 and E15.7 each add `minion-watch/icebox/server/server_routes/{sessions,reap,apocrypha}.py` plus
-`minion-watch/icebox/tests/test-server-{sessions,reap,apocrypha}.sh`. **Six new files, zero shared edits, no
+E15.4, E15.6 and E15.7 each add `icebox/server/server_routes/{sessions,reap,apocrypha}.py` plus
+`icebox/tests/test-server-{sessions,reap,apocrypha}.sh`. **Six new files, zero shared edits, no
 possible merge conflict between the three** — and `run-suites.sh`'s `git ls-files --
 '*test*.sh'` picks each suite up with no registration step, so the test side is partitioned
 by the same mechanism as the code side.
@@ -968,14 +968,14 @@ Checked 2026-10-03 in this worktree.
 | 63 git repos at top level of `~/src` | **68.** Drifted +5. |
 | 182 checkouts counting worktrees | **391.** More than double. |
 | Footprints `iahp-claims/`, `iahp-pm-coord.md`, `iahp-land-lock`, `iahp-parked` | All four present in code, paths cited in § 7. |
-| `_shared/worktree-reap.sh --porcelain` is a machine interface | Confirmed: `<repo>\t<verdict>\t<branch>\t<code>\t<reason>`, with a declared `REAP_CODES` set. |
-| `kb/board.py`, `kb/edit.py` reusable unchanged | Confirmed, with the flat-import constraint in § 2. `board.load(repo)` already takes a path. **Both since moved** to `_shared/kb_board.py` / `_shared/kb_edit.py` (2026-10-15), unchanged apart from their import lines. |
+| `iahp:_shared/worktree-reap.sh --porcelain` is a machine interface | Confirmed: `<repo>\t<verdict>\t<branch>\t<code>\t<reason>`, with a declared `REAP_CODES` set. |
+| `iahp:kb/board.py`, `iahp:kb/edit.py` reusable unchanged | Confirmed, with the flat-import constraint in § 2. `board.load(repo)` already takes a path. **Both since moved** to `iahp:_shared/kb_board.py` / `iahp:_shared/kb_edit.py` (2026-10-15), unchanged apart from their import lines. |
 | E13.1 landed | Confirmed (commit log, 2026-10-02). |
 | amux uninstalled | Confirmed: not on `PATH`; `T-AMUX-VERDICT` marked DONE 2026-10-02. |
 | Python 3.14 present | `3.14.3`. |
 | `launchctl` present | Present — so launchd is declined on policy, not availability. |
 | Something here already runs an HTTP server | **No.** Zero first-party hits for `http.server`, `socketserver`, `BaseHTTPRequestHandler`, `.plist`, `pidfile`. The only `HTTPServer` is in vendored `synced/`. |
-| A shared `.agents.json` reader/writer exists | **No writer at all**, and one partial merger (`_shared/browser-resolve.py:157-166`, `browser` key only). See § 3. |
+| A shared `.agents.json` reader/writer exists | **No writer at all**, and one partial merger (`iahp:_shared/browser-resolve.py:157-166`, `browser` key only). See § 3. |
 | `_shared/` is flat | **No** — it holds `fleet/` and `git-hooks/`. |
 | A declared Python version floor | **None anywhere.** Effective floor ~3.7; one hook pins system `/usr/bin/python3`. |
 | `setup.sh` installs or registers anything | **Neither.** It symlinks (`kb` → `~/.local/bin`), writes one git-hook shim, and writes no `.agents.json`. |
@@ -991,7 +991,7 @@ hardcoded bound or a one-time measurement embedded in code would be wrong within
 week. The epic's figures should be refreshed by whoever owns `docs/EPICS.md`.
 
 **A latent defect found while reading, not fixed here:** `apocrypha_repo_key()` in
-`_shared/apocrypha.sh` keys ordinary repos by `basename`, so two repos of the same name
+`iahp:_shared/apocrypha.sh` keys ordinary repos by `basename`, so two repos of the same name
 at different paths collide onto one apocrypha directory. The file's own comment claims
 "Two clones of one remote at different paths stay separate", which the basename
 derivation does not deliver. Out of scope for E15.1 — the server routes around it by
@@ -1018,7 +1018,7 @@ keying on the common dir — but it is a real bug in a file E15.7 will build on.
    measured; if it is second-resolution in practice, § 4's same-second hole returns and
    the watermark needs a sequence counter instead.
 7. **The scan reads `~/src` only via the configured roots** — it does not go looking for
-   repos elsewhere on the machine, and `skills/baseline/SKILL.md § The Current Repo Is the
+   repos elsewhere on the machine, and `iahp:skills/baseline/SKILL.md § The Current Repo Is the
    Default Scope` is read as permitting a scan the user explicitly configured.
 
 ## Could not verify on disk
@@ -1052,12 +1052,12 @@ Five, each sized for one agent, each with the observable that proves it. **T3 gr
 nowhere to add an endpoint except a shared file, which is the collision § 8 exists to
 prevent. It is small and it blocks three parts, so it lands early and alone.
 
-**T1 — the config overlay loader/writer (`minion-watch/icebox/server/server_config.py`).** Resolve
+**T1 — the config overlay loader/writer (`icebox/server/server_config.py`).** Resolve
 `.agents.json` + `.agents.local.json` into one config with per-key provenance; reload on
 mtime change; `flock`-held, digest-guarded, re-read-before-write, atomically-replaced
-write that preserves foreign keys. Generalise `_shared/browser-resolve.py:157-166`'s merge
+write that preserves foreign keys. Generalise `iahp:_shared/browser-resolve.py:157-166`'s merge
 off the `browser` key rather than writing a fifth reader. **Carries the
-`skills/setup/check-config.sh` coordination point from § 3:** add `forgotten` to its `STATE` set,
+`iahp:skills/setup/check-config.sh` coordination point from § 3:** add `forgotten` to its `STATE` set,
 or a misplaced `server` block becomes committed machine paths.
 *Proven by:* a test that puts an unrelated key (`"pm": {...}`) in `.agents.local.json`,
 has the writer change `scanRoots`, and asserts the foreign key is **byte-identical**
@@ -1066,7 +1066,7 @@ that ends with both keys present. No server needed — and this is the task with
 beyond the server, since `yolo`, `rwc` and `park` currently perform this invariant by
 hand.
 
-**T2 — discovery, footprints and the watermark (`minion-watch/icebox/server/server_registry.py`).**
+**T2 — discovery, footprints and the watermark (`icebox/server/server_registry.py`).**
 Two-level scan, footprint detection, `newest()` in ns, union-merge, the forget
 predicate. *Proven by:* a fixture of temp repos — one with a claim store, one with only
 a park marker, one with none, one made unreachable — where a `git init` appears after
@@ -1074,8 +1074,8 @@ one rescan, the unreachable one stays listed, forget survives two rescans, and c
 a claim dir brings it back. Asserted on function returns, no HTTP. This is the part the
 epic's met-when is actually about.
 
-**T3 — the validating route loader (`minion-watch/icebox/server/server_routes/` + the loader in
-`minion-watch/icebox/server/iahp_server.py`).** § 8's contract, discovery, and all seven refusals. **Unblocks
+**T3 — the validating route loader (`icebox/server/server_routes/` + the loader in
+`icebox/server/iahp_server.py`).** § 8's contract, discovery, and all seven refusals. **Unblocks
 the three concurrent parts, so it lands before them and is worth doing standalone even
 though it is the smallest task here.** *Proven by:* a fixture directory of deliberately
 broken modules — one raising on import, one missing `ROUTES`, one with an unanchored
@@ -1085,16 +1085,16 @@ file and the reason for every one**, and the server never binds its port. A load
 merely logs and continues fails this test, which is the whole point.
 
 **T4 — the HTTP layer, pidfile and E15.1's own two route modules
-(`minion-watch/icebox/server/iahp_server.py`, `minion-watch/icebox/server/iahp-server.sh`, `server_routes/{config,projects}.py`).**
+(`icebox/server/iahp_server.py`, `icebox/server/iahp-server.sh`, `server_routes/{config,projects}.py`).**
 Request object, loopback bind, `mkdir` single-instance lock, detached start/stop/status,
 idempotent `start`, and the nine endpoints as two modules under § 8's contract. *Proven by:*
 the § 6 `kill -9` transcript — `curl /health` before and after, pid changed, `PATCH`ed value
 still in `.agents.local.json` read with `cat`; plus `/health` returning 200 while a rescan is
 mid-flight, and a second `POST /rescan` getting 409 `scan_in_progress`.
 
-**T5 — `minion-watch/icebox/tests/test-server.sh` and `minion-watch/icebox/tests/test-server-routes.sh`.** The suites, plus the
+**T5 — `icebox/tests/test-server.sh` and `icebox/tests/test-server-routes.sh`.** The suites, plus the
 request-counter-by-`PART` if you want the 14-day gate to be applicable (§ Could-not-verify 2).
-*Proven by:* `_shared/run-suites.sh` picking both up with no registration edit, and each
+*Proven by:* `iahp:_shared/run-suites.sh` picking both up with no registration edit, and each
 failing rather than reporting green when the server is not running — `run-suites.sh`'s own
 "EMPTY IS A REFUSAL, NOT A PASS" applied one level down.
 
@@ -1107,15 +1107,15 @@ parallel at all.
 
 ## 9. E15.5 — the attributed channel
 
-**Scope of this section: the LEDGER is built (`minion-watch/icebox/server/server_sendlog.py`,
-`minion-watch/icebox/tests/test-server-sendlog.sh`, 25 assertions green) and the CHANNEL is designed. No send
+**Scope of this section: the LEDGER is built (`icebox/server/server_sendlog.py`,
+`icebox/tests/test-server-sendlog.sh`, 25 assertions green) and the CHANNEL is designed. No send
 exists, deliberately.** § E15.5 orders that split — "Build the record first and the send
 second. A send that works before the ledger does is the forbidden thing with a nicer
 interface, and it will be kept" — and the ledger module carries an AST assertion that it
 contains no `send-keys`, so the prohibition is enforced by its own suite rather than by
 intent.
 
-`skills/baseline/references/isolation.md` is **not amended**. The draft replacement text is in
+`iahp:skills/baseline/references/isolation.md` is **not amended**. The draft replacement text is in
 § 9.6 below, unapplied, because the epic makes amending it part of done *if the part lands*
 and the part has not landed while no send exists. Amending now would make the doctrine false
 in the other direction — advertising a route nobody can take.
@@ -1330,7 +1330,7 @@ retention be stated. Four decisions:
 - **Why not delete immediately after delivery:** the ledger would then assert that an image was
   sent with nothing to check it against during the window when someone would actually look.
 
-### 9.6 DRAFT replacement for `skills/baseline/references/isolation.md` — NOT APPLIED
+### 9.6 DRAFT replacement for `iahp:skills/baseline/references/isolation.md` — NOT APPLIED
 
 To be applied **only when a send exists and E15.5 lands.** Two sites need it, not one (§ 9.7).
 
@@ -1344,7 +1344,7 @@ no attributed route" through "...no way to be accountable for either."):
 > stream; and it appends a row to `<git-common-dir>/iahp-sendlog.jsonl` naming the **true**
 > sender — pid, uid and start time read from the kernel over a UNIX socket, never a field the
 > caller filled in — and `fsync`s that row **before** delivery is attempted. Mechanism:
-> `minion-watch/icebox/server/server_sendlog.py`, `docs/e15-server-design.md` § 9.
+> `icebox/server/server_sendlog.py`, `docs/e15-server-design.md` § 9.
 >
 > **`tmux send-keys` run by hand stays refused, and that is not a contradiction.** The server
 > uses the same syscall underneath; what was ever forbidden is the *unattributed route*, not
@@ -1639,7 +1639,7 @@ verifying it would mean driving one of the user's real sessions.
 
 ### 9.9 The send, as built
 
-`minion-watch/icebox/server/server_send.py` + `minion-watch/icebox/tests/test-server-send.sh`. **34 assertions, 0 fail**; the
+`icebox/server/server_send.py` + `icebox/tests/test-server-send.sh`. **34 assertions, 0 fail**; the
 ledger's own suite still 25/0 and `server_sendlog.py` unmodified.
 
 **The three conditions, each a code path rather than a claim.** Durable identity via

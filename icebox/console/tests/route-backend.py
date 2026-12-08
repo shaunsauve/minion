@@ -4,8 +4,8 @@ table's captured groups.
 
 WHY THIS EXISTS, and why it is not a third way of doing what `picker-backend.py` does.
 
-`minion-watch/console/tests/picker-backend.py` is the mechanism the browser tests already use to ask the
-server a question without binding a socket: it loads `minion-watch/server/server_routes/*.py` through
+`icebox/console/tests/picker-backend.py` is the mechanism the browser tests already use to ask the
+server a question without binding a socket: it loads `icebox/server/server_routes/*.py` through
 `iahp_server.load_routes` (the real loader, which validates PART/ROUTES/ERRORS at startup),
 builds the same `Request` object `iahp_server.Handler.do_*` builds, and calls the same
 handler the dispatcher would. It answers a route with NO captured group — `/candidates`,
@@ -14,7 +14,7 @@ all, so a route whose pattern captures a group (`/schedule/<repo>`, `/projects/<
 cannot be dispatched by it at all: the handler would be called without its argument.
 
 `GET /schedule/<repo>` and `POST /schedule/<repo>` are exactly such routes, and they are
-exactly the ones that were only ever answered by a STUB inside `minion-watch/console/tests/
+exactly the ones that were only ever answered by a STUB inside `icebox/console/tests/
 console-says-what-happened.mjs` — so the browser's own fetch never reached the server's
 route. This file is `picker-backend.py` with the missing half: the route table's captured
 groups are unquoted and handed to the handler, the way `iahp_server.Handler._dispatch`
@@ -36,9 +36,9 @@ THE DISPATCH IS THE SERVER'S, NOT A COPY OF IT:
     404 — the server's own two refusals.
 
 See also:
-  minion-watch/server/iahp_server.py         - load_routes(), the Request shape, _status_for().
-  minion-watch/server/server_routes/*.py     - the handlers this dispatches to, by the route table.
-  minion-watch/console/tests/picker-backend.py - the same idea, for the routes with no captured group.
+  icebox/server/iahp_server.py         - load_routes(), the Request shape, _status_for().
+  icebox/server/server_routes/*.py     - the handlers this dispatches to, by the route table.
+  icebox/console/tests/picker-backend.py - the same idea, for the routes with no captured group.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ def main() -> int:
     ctx = _Ctx()
     ctx.server_repo_root = str(repo_root)
     # THE RUNTIME DIR IS MACHINE-LOCAL STATE, and it is where the connectors' registry
-    # lives (`minion-watch/server/server_connectors.py`: the secret and the browser profile live in the
+    # lives (`icebox/server/server_connectors.py`: the secret and the browser profile live in the
     # machine-local server config, never in a project file). A fixture that wants the
     # registry somewhere particular says so; otherwise it sits beside the server repo, the
     # same place `picker-backend.py` puts it.

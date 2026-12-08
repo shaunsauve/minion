@@ -45,10 +45,10 @@ near-misses, because a blunt "day-of-month must be <= 28" rule would pass the th
 expressions above by refusing eleven that work.
 
 See also:
-  minion-watch/server/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
+  icebox/server/server_schedule.py — stores the `time`, calls `parse()` to refuse what it cannot
                                 honour, and calls `matches()` once per minute to fire.
-  minion-watch/server/server_routes/schedule.py — the HTTP surface whose 400 carries the refusal.
-  minion-watch/tests/test-server-schedule.sh — the matcher table and the end-to-end fire.
+  icebox/server/server_routes/schedule.py — the HTTP surface whose 400 carries the refusal.
+  icebox/tests/test-server-schedule.sh — the matcher table and the end-to-end fire.
 """
 
 from __future__ import annotations

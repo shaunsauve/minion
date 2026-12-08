@@ -51,7 +51,7 @@
 // REFUSES with exit 2 rather than passing silently: "the defect is gone" and "my
 // mutation did not land" are different facts and only one is green.
 //
-// usage:  node minion-watch/console/tests/board-row-columns.mjs [--mutate=implicit-track|container-blind|split-too-early]
+// usage:  node icebox/console/tests/board-row-columns.mjs [--mutate=implicit-track|container-blind|split-too-early]
 // exit:   0 every assertion passed at every width
 //         1 an assertion failed
 //         2 the check could not run (stale bundle, mutation would not apply)
@@ -86,7 +86,7 @@ try {
 if (chromium === undefined) { console.log('board-row-columns: no chromium in the rung'); process.exit(3) }
 
 // --- console/dist IS THE PAGE UNDER TEST --------------------------------------
-// Driving minion-watch/console/src, or last build's console/dist, is how ten harnesses in this repo
+// Driving icebox/console/src, or last build's console/dist, is how ten harnesses in this repo
 // reported green on a change that was never loaded. Compare src against the newest FILE
 // inside dist — a directory's mtime does not move when a rebuild overwrites the same
 // filenames, so a `-newer dist` test refuses forever once src is touched.
@@ -105,7 +105,7 @@ const newestUnder = (dir) => {
 const newestDist = newestUnder(DIST)
 if (newestDist === 0) { console.log('board-row-columns: console/dist is empty — build first'); process.exit(2) }
 if (newestUnder(join(CONSOLE, 'src')) > newestDist) {
-  console.log('board-row-columns: minion-watch/console/src is newer than console/dist — rebuild (`npm run build`) first')
+  console.log('board-row-columns: icebox/console/src is newer than console/dist — rebuild (`npm run build`) first')
   process.exit(2)
 }
 
@@ -207,7 +207,7 @@ const readAsset = (url) => {
 // NOT A MOCK OF THE SHELL. Every field below is the shape the page reads, and every
 // card is the shape the server sends; what is stubbed is the server, which is the only
 // thing this guard has no business standing up (a real one needs a real registry, real
-// worktrees and a live tmux session — `minion-watch/tests/test-console-ui.sh` is the harness for that).
+// worktrees and a live tmux session — `icebox/tests/test-console-ui.sh` is the harness for that).
 const PROJECT = { key: '/tmp/sweep-fixture/repo', name: 'repo', path: '/tmp/sweep-fixture/repo', reachable: true }
 
 // THE FLEET, sized off the REAL board rather than invented. The widths and lengths are

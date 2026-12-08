@@ -31,7 +31,7 @@
 //     port. An agent acting on its own initiative is a different risk from an operator
 //     deciding.
 //
-// usage: node minion-watch/console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>
+// usage: node icebox/console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -40,7 +40,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CONSOLE = dirname(HERE)
-const REPO = dirname(dirname(CONSOLE))   // CONSOLE is minion-watch/console; the repo root is two up
+const REPO = dirname(dirname(CONSOLE))   // CONSOLE is icebox/console; the repo root is two up
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
 
@@ -75,7 +75,7 @@ const MUTATIONS = {
 }
 const [base, out, projectArg, daemonId, serverRepoArg] = argvAll.filter((a) => !a.startsWith('--'))
 if (!base || !out || !projectArg || !daemonId || !serverRepoArg) {
-  console.error('usage: node minion-watch/console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>')
+  console.error('usage: node icebox/console/tests/operator-journey.mjs <base-url> <out-dir> <project-dir> <daemon-id> <server-repo>')
   process.exit(64)
 }
 const projectDir = realpathSync(projectArg)

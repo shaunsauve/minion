@@ -2,7 +2,7 @@
 """server_routes/connectors.py — E15.20's registry of authenticated sessions, over HTTP.
 
 Thin, same posture as server_routes/daemons.py: every decision lives in
-minion-watch/server/server_connectors.py, including the one that shapes the whole part — a row's
+icebox/server/server_connectors.py, including the one that shapes the whole part — a row's
 `secret` and `browser_profile` never leave that module's `_public()` view, so there is
 nothing for this file to accidentally forward. `GET /connectors/<id>` IS the "resolve"
 DESIGN.md describes ("a request resolves the id it named and not the other") — it is a

@@ -759,7 +759,7 @@ body[data-width="narrow"] .ic-pick-note { grid-area: note; }
  * the next person to widen the pane reopens the band with no test going red. The card is
  * laid out in the leaf, so the leaf's width is the number the card should be answering.
  *
- * `minion-watch/console/tests/board-row-columns.mjs` is the half of that which proves it, against the
+ * `icebox/console/tests/board-row-columns.mjs` is the half of that which proves it, against the
  * shipped stylesheet in a browser, over twelve widths chosen to cross this band. */
 .ic-domain-body {
   /* The container is the DOMAIN BODY, not the window and not the card: it is the box the
@@ -879,7 +879,7 @@ body[data-width="narrow"] .ic-pick-note { grid-area: note; }
  * THE NUMBER IS IN CSS AND CANNOT BE DERIVED HERE, because what it is a function of (the
  * leaf's width) is a number the shell computes in JavaScript from the nav column,
  * `fixedPx` and the pane it was given. So it is stated once, here, with the arithmetic
- * that produced it - and `minion-watch/console/tests/board-row-columns.mjs` re-measures it across
+ * that produced it - and `icebox/console/tests/board-row-columns.mjs` re-measures it across
  * twelve widths on every commit, which is what makes the band closed rather than
  * closed-for-now. `ConsoleShell.WIDE_MIN` is the same arithmetic over the STACKED row,
  * which is the shape that has to fit whenever the pane is beside the list. */

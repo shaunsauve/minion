@@ -41,7 +41,7 @@ started.** Entry point: `/goal achieve E15.1`.
 both a met-when and a give-up bound. Three measures were rewritten in that review because they
 needed a cron fire, a second machine and a physical device *per pass* — a stop hook re-evaluates on
 every stop attempt, so those are now recorded once and **re-read** rather than re-performed
-(`skills/ag/SKILL.md § Built for a loop`).
+(`iahp:skills/ag/SKILL.md § Built for a loop`).
 
 **§ The amux gate still binds.** The usage measurement per part is not relaxed by the shelf period —
 if anything the delay is evidence about demand.
@@ -52,10 +52,10 @@ files exclusively. The record of what that cost is here rather than in a termina
 re-read:
 
 - **E15.2 is blocked, and the block is narrower than "E16 holds `kb/`" — measured, not assumed.**
-  Against `worktree-iahp-private-1`: `kb/board.py` is **untouched** and `kb/edit.py` is **+16
+  Against `worktree-iahp-private-1`: `iahp:kb/board.py` is **untouched** and `iahp:kb/edit.py` is **+16
   lines, additive**, so the parser and the editor E15.2 was told to reuse unchanged are both
-  stable. The collision is one function — **`layout()` lives in `kb/kb.py`** (moved to
-  `_shared/kb_core.py`), which E16 rewrites
+  stable. The collision is one function — **`layout()` lives in `iahp:kb/kb.py`** (moved to
+  `iahp:_shared/kb_core.py`), which E16 rewrites
   (+430 lines). That is the half E15.2 cannot proceed without, because its own met-when is that
   the HTTP view and `kb` report the same lane for every card, which means *calling* `layout()`
   rather than re-deriving it. So E15.2 waits on **`layout()`'s signature settling**, not on the
@@ -147,8 +147,8 @@ ledger row, a managed root, laya, reap, and apocrypha stay here. Registration st
 recipe. Laya stays off by default and never decides. Apply stays unavailable until E15.15.
 
 **Why now.** The pieces exist and are not reachable together. `kb/` parses and edits the board but
-needs a TTY (E13). `_shared/worktree-reap.sh --porcelain` is already a machine interface with no
-machine consumer. `_shared/apocrypha.sh` resolves private material nothing can browse. The
+needs a TTY (E13). `iahp:_shared/worktree-reap.sh --porcelain` is already a machine interface with no
+machine consumer. `iahp:_shared/apocrypha.sh` resolves private material nothing can browse. The
 scheduler gap is recorded in E11 and open. Each is a working component behind a different door.
 
 ### The amux gate — read this before starting any part
@@ -198,14 +198,14 @@ Cache the inventory, invalidate on an explicit rescan, and say when it was last 
 left evidence in its git common dir — `iahp-claims/`, `iahp-pm-coord.md`, `iahp-land-lock`, a
 `iahp-parked` marker in some worktree. Read those and register it. **Agents must not call the
 server to be counted**, because then the server stops being optional and every claiming path grows
-a dependency on it (`skills/claim/SKILL.md` — never make a claiming path depend on an optional tool).
+a dependency on it (`iahp:skills/claim/SKILL.md` — never make a claiming path depend on an optional tool).
 
 **Measured 2026-10-03, and it corrects the paragraph above in two ways.** The four footprints are
 not equals, and footprint discovery cannot be the registration mechanism.
 
 - **Two are durable, two are transient.** `iahp-claims/` and `iahp-pm-coord.md` persist.
   `iahp-land-lock` is created and `rm -rf`'d inside a single landing — `land_lock_release` runs on
-  EXIT/INT/TERM in `_shared/land-from-worktree.sh` — and `iahp-parked` is removed by
+  EXIT/INT/TERM in `iahp:_shared/land-from-worktree.sh` — and `iahp-parked` is removed by
   `park_marker_clear` on unpark. Across `~/src`, **0 repos carry either transient marker**, which
   is the expected state, not evidence of disuse. **So register on the durable pair. A transient
   marker is a bonus signal when present and never the test, because its absence proves nothing.**
@@ -225,7 +225,7 @@ not equals, and footprint discovery cannot be the registration mechanism.
 open — *"when a declared entry and an auto-registered one describe the same repo, one of them has
 to win, and which is a decision"* — and the record already answers it. If the footprint won,
 editing a declaration would appear to do nothing: the operator changes the file, the server keeps
-the inferred row, and nothing reports the override. That is the shape `skills/baseline/SKILL.md § A
+the inferred row, and nothing reports the override. That is the shape `iahp:skills/baseline/SKILL.md § A
 Mechanism That Reports Success and Does Nothing` rules out, and it is worse here than in most
 places because the declaration is the only thing in this design a person writes by hand.
 
@@ -291,7 +291,7 @@ STOPS WHEN
 Per project: epics and todos as a kanban that can be managed — priority edited, text edited, items
 removed, marked complete, reordered.
 
-**Reuse `kb/board.py` and `kb/edit.py` unchanged; do not reimplement either.** The parser already
+**Reuse `iahp:kb/board.py` and `iahp:kb/edit.py` unchanged; do not reimplement either.** The parser already
 matches `claim.sh`'s task-id shapes exactly (verified identical 25-id sets), and a second parser
 that disagrees shows work nobody can claim. The editor already refuses a stale write and already
 carries continuation lines with the item they belong to.
@@ -302,7 +302,7 @@ the lanes would be a second source of truth about which lane a card is in.
 
 **Writes land in the markdown files, and nowhere else.** `docs/EPICS.md` and `docs/TODO.md` stay
 authoritative and stay in git, which is the rule that ruled out amux's board
-(`skills/claim/SKILL.md § One task store`). A server-side copy of the backlog is the failure this part
+(`iahp:skills/claim/SKILL.md § One task store`). A server-side copy of the backlog is the failure this part
 must not reintroduce, however much faster it would render.
 
 DONE: the board renders for a named project; a priority edit, a text edit, a removal, a completion
@@ -404,7 +404,7 @@ unattended run would act as has not been chosen, which is exactly the condition 
 to build targeting on top of.
 
 **A second, independent blocker arrived from the same pass and compounds it.** `T-BROWSER-MODE`
-(`docs/TODO.md`): `_shared/browser.md` used to name `mode: profile` as the attach that "suits
+(`docs/TODO.md`): `iahp:_shared/browser.md` used to name `mode: profile` as the attach that "suits
 unattended runs" while `browser-resolve.py` implemented no `mode` handling at all. **Resolved
 2026-10-03 (`fb23a69`) by CUTTING the documented-but-absent modes rather than building them**, so
 `browser.md` now documents only `live` and states there is no `mode` key. **That removes the trap
@@ -434,7 +434,7 @@ the project, and the project already declares its identities (`T-CONNECTOR-IDENT
 - **There is one source of truth for identity, so a schedule cannot silently disagree with its
   project.** Had a schedule carried its own connector field, the two could drift, and the
   disagreement would present as *the wrong mailbox with no error* — the exact failure
-  `skills/ucc/email-scan.md` already demonstrates. Deriving removes the class rather than guarding it.
+  `iahp:skills/ucc/email-scan.md` already demonstrates. Deriving removes the class rather than guarding it.
 - **Revocation has one place.** Cut a project's identity and every schedule targeting that project
   loses access at once; nothing has to be hunted down.
 - **Blast radius is answerable by reading one file.** "What can this schedule touch" becomes "what
@@ -475,11 +475,11 @@ Two fires in one project may name two logins. Revocation is still one place: the
 entry, not a copy in the project.
 
 **Both superseding parts landed 2026-10-08. This part is closed by citation, not reopened and
-not separately proven.** E15.18 (`_shared/server_schedule.py`, 10/10 against a live server)
+not separately proven.** E15.18 (`iahp:_shared/server_schedule.py`, 10/10 against a live server)
 built exactly "the scheduler is dumb: project, tmux name, time, and a prompt or keys" above,
 including the login-id field and the `connector expired` result this part's own DONE line
 asked for ("a run whose credential has expired fails loud and records that, rather than
-proceeding half-authenticated"). E15.20 (`_shared/server_connectors.py`, same pass) is the
+proceeding half-authenticated"). E15.20 (`iahp:_shared/server_connectors.py`, same pass) is the
 registry of authenticated sessions this section names. Neither re-litigates this part's
 earlier blockers (`T-SCHED-AUTH`, the Q1/Q5 user-gated measurements) — they were superseded
 by a direction change, not resolved, and that stays true. What changed is that the *scope*
@@ -505,7 +505,7 @@ is worse than no answer, because it arrives with authority.
 **Terminate is the one destructive verb in this epic.** It kills a session that may hold
 uncommitted work, so it is gated on the same question `/reap` asks: is there a park marker, is
 anything dirty in tracked files, is work landed. A terminate that does not consult
-`_shared/park-marker.sh` and the worktree's git state is a data-loss verb with a convenient button.
+`iahp:_shared/park-marker.sh` and the worktree's git state is a data-loss verb with a convenient button.
 
 DONE: the inventory lists every live session whose cwd is in a managed project, with no false
 entries for dead panes; start, rename and terminate each work; terminate refuses, with the reason,
@@ -530,7 +530,7 @@ Direct interaction with a session: send text, and send an image by writing it so
 read and supplying the location.
 
 **`tmux send-keys` into another session's pane is currently REFUSED by the library, flatly**
-(`skills/baseline/references/isolation.md`). That ban is not about coordination being wrong; it is about
+(`iahp:skills/baseline/references/isolation.md`). That ban is not about coordination being wrong; it is about
 coordinating through a channel that cannot say who typed. A pane receiving keystrokes cannot tell
 its user's instruction from a peer's injection, and nothing records which it was.
 
@@ -598,8 +598,8 @@ of that.
 gate and raises; the gate's three refusals — no preview, wrong repo, token reused — are the
 deliverable.
 
-**Why that sentence is quoted in full.** `_shared/server_reap.py:13`, `:169` and
-`_shared/server_routes/reap.py:17` all attribute exactly that line to `docs/EPICS.md § E15.6`, and
+**Why that sentence is quoted in full.** `iahp:_shared/server_reap.py:13`, `:169` and
+`iahp:_shared/server_routes/reap.py:17` all attribute exactly that line to `docs/EPICS.md § E15.6`, and
 **it had never appeared in this file on any branch** — `git log --all -S` over the epic returns
 zero commits, found by `/qa` (finding 3, 2026-10-03). It was my dispatch wording, quoted by the
 implementers as though it were the epic. That is worse than a wrong line in a doc: it was the
@@ -613,9 +613,9 @@ which is how a part comes to claim more than anyone was building — and how a b
 impersonating a spec. **Performing a server-side apply is follow-on work: see E15.15**, which
 carries the promise this sentence used to make.
 
-**`_shared/worktree-reap.sh --porcelain` is already the machine interface and already emits one TAB
+**`iahp:_shared/worktree-reap.sh --porcelain` is already the machine interface and already emits one TAB
 row per candidate: `<repo>⇥<verdict>⇥<branch>⇥<code>⇥<reason>`.** The server relays those rows. It
-does not compute a verdict, and it does not keep a second copy of the code table — `skills/reap/SKILL.md`
+does not compute a verdict, and it does not keep a second copy of the code table — `iahp:skills/reap/SKILL.md`
 owns that vocabulary and `check_refs.py` holds the script and the skill to each other.
 
 **Re-deriving a verdict to render faster is the specific defect to avoid.** `git rev-list` counts
@@ -633,7 +633,7 @@ its reason; applying requires the preview to have been returned first; no verdic
 server-side; a `quarantine` code is surfaced as needing adjudication rather than shown as ordinary
 stranded work.
 
-PROVEN BY: diff the server's rows against `_shared/worktree-reap.sh <repo> --porcelain` run directly
+PROVEN BY: diff the server's rows against `iahp:_shared/worktree-reap.sh <repo> --porcelain` run directly
 — byte-identical relay is the measure, and any difference is a re-derivation. A text comparison, so
 no perceptual rung.
 
@@ -651,7 +651,7 @@ View and edit the private working material the server's config points at.
 
 **This is the one part whose content is private by construction, and that changes the defaults.**
 Apocrypha exists because TOT and internal notes were visible to every contributor of every project
-(`skills/baseline/references/project-files.md`). A surface that serves it must not undo that: no inclusion
+(`iahp:skills/baseline/references/project-files.md`). A surface that serves it must not undo that: no inclusion
 in any index the rest of the server exposes, and nothing from it in a response that is not
 explicitly a request for it.
 
@@ -710,7 +710,7 @@ PROVEN BY: an unauthenticated `curl` from off-machine receiving a rejection, and
 liveness endpoint showing the cache policy. Both are response bodies and headers, so no perceptual
 rung. **Never prove reachability from the machine running the server** — localhost is not the
 subject, and a proxy for the real network is the substitution
-`skills/baseline/SKILL.md § The Evidence Must Have the Same Subject as the Claim` names.
+`iahp:skills/baseline/SKILL.md § The Evidence Must Have the Same Subject as the Claim` names.
 
 STOPS WHEN
   Met when:     this part records the off-machine rejection and the authenticated success with their
@@ -753,7 +753,7 @@ STOPS WHEN
   Met when:     the repo holds the commit a device reorder produced, and this part records the
                 disconnected-state result with its date. **Re-read, not re-performed** — a condition
                 needing a human holding a phone is a milestone, not a stop condition
-                (`skills/ag/SKILL.md § Built for a loop`).
+                (`iahp:skills/ag/SKILL.md § Built for a loop`).
   Give up when: the usage gate on the parts it fronts has not passed. Stop and report — that is the
                 condition this part was deliberately ordered behind.
 
@@ -774,7 +774,7 @@ not fourteen days after E15.2 and E15.4 did — and if the usage measured by the
 *with* a reachable path, that is the amux outcome arriving honestly and the part should be dropped
 rather than defended.
 
-**Re-read, do not re-perform** (`skills/ag/SKILL.md § Built for a loop`): this record is the answer. The
+**Re-read, do not re-perform** (`iahp:skills/ag/SKILL.md § Built for a loop`): this record is the answer. The
 next pass checks the date and the reachability precondition, not the API.
 
 
@@ -820,9 +820,9 @@ this part does not overturn it. It builds the one thing that could, and keeps la
 where being wrong is expensive.
 
 **Built 2026-10-03, and the build found a sequencing problem in this part rather than in itself.**
-The recorder is done and verified (`_shared/server_decisionlog.py`, 16 assertions). Two decision
+The recorder is done and verified (`iahp:_shared/server_decisionlog.py`, 16 assertions). Two decision
 types could be registered with real grounding — `quarantine_adjudication` (3 options, from
-`skills/reap/SKILL.md`'s merge / delete / escalate vocabulary) and `session_attention` (capped at 20, from
+`iahp:skills/reap/SKILL.md`'s merge / delete / escalate vocabulary) and `session_attention` (capped at 20, from
 `server_sessions.inventory()`). Three more candidates were **excluded with reasons rather than
 padding the registry**: the declared-vs-auto-registered conflict (the design settled it as a fixed
 rule — `managed` always wins), `terminate_check`'s allow/refuse, and apocrypha's write conflict.
@@ -855,7 +855,7 @@ laya output.
 PROVEN BY: the decision log read back after exercising the server, with the per-type option counts
 computed from it rather than declared. The "no gate reads laya" property is proven by an absence
 check with a stated population — enumerate every branch point in the server and show which consult
-it, the way `skills/claim/test-claim-ledger.sh` asserts the claiming paths name no external task store.
+it, the way `iahp:skills/claim/test-claim-ledger.sh` asserts the claiming paths name no external task store.
 Both are values on disk, so no perceptual rung.
 
 STOPS WHEN
@@ -889,8 +889,8 @@ It is unaddressed today.
 
 #### Already settled — do not re-derive these
 
-**Most of the browser half is decided, measured, and implemented.** `_shared/browser.md` (184 lines)
-plus `_shared/browser-resolve.py` and its test file. Read them before exploring; three findings in
+**Most of the browser half is decided, measured, and implemented.** `iahp:_shared/browser.md` (184 lines)
+plus `iahp:_shared/browser-resolve.py` and its test file. Read them before exploring; three findings in
 particular are already paid for:
 
 - **A profile cannot be selected over CDP, and that is a browser limitation rather than a gap.**
@@ -1020,7 +1020,7 @@ be enumerated, configured or reasoned about from this machine, and any design th
 "the connectors" is iterating over something it cannot see.
 
 **Q3 — blast radius: unbounded by construction, and the docs understate it.** `auth`, `browsing`
-and `testing-auth` share one real cookie-bearing profile — `_shared/browser.md`'s own example
+and `testing-auth` share one real cookie-bearing profile — `iahp:_shared/browser.md`'s own example
 assigns them the same one. CDP exposes every tab in that profile with no site scoping, and the
 debug port is unauthenticated beyond binding to loopback. Three distinct identities exist on this
 machine (`browser-resolve.py --profiles`, read-only), each an unenumerated radius. So a scheduled
@@ -1037,10 +1037,10 @@ surface — out of this part's bounds — and losing capability the connector to
 as google-workspace's revision-guarded writes.
 
 **THE FINDING THAT OUTRANKS ALL THREE, and it is a defect rather than an answer: `mode` is
-documented in three values, set to a fourth, and read by nothing.** `_shared/browser.md` § `mode`
+documented in three values, set to a fourth, and read by nothing.** `iahp:_shared/browser.md` § `mode`
 specifies `live`, `profile` and `isolated`, and says `profile` "requires Brave to be closed, so it
 suits unattended runs rather than work alongside you" — which is precisely the mechanism this part
-and E15.3 would lean on. Verified: **`_shared/browser-resolve.py` contains no handling of `mode`
+and E15.3 would lean on. Verified: **`iahp:_shared/browser-resolve.py` contains no handling of `mode`
 at all** (its single textual match is the word "model" in a comment). And `browser.md`'s own
 config example at its lines 27–28 sets `"mode": "agent"` — a value that is **none of the three it
 documents**. So the only attach that exists in code is `live`, the most exposed one, and the two
@@ -1069,7 +1069,7 @@ are recorded.
 
 **One support for that lean is WITHDRAWN, 2026-10-03.** This section originally added "and this
 repo has no resolved `auth` profile today (the resolver was run and refused)". **The refusal was a
-bug, not a fact about the profile.** `derive_profile()` in `_shared/browser-resolve.py` reads
+bug, not a fact about the profile.** `derive_profile()` in `iahp:_shared/browser-resolve.py` reads
 `git remote get-url origin`; this repo's only remote is named `nas`, so nothing was read and the
 error blamed the org mapping instead — while the org `shaunsauve` *is* mapped, to `shaun`, and the
 regex handles the URL correctly when given it. Filed as `T-BROWSER-ORIGIN`. **The lean survives on
@@ -1082,7 +1082,7 @@ the substrate question should re-run the resolver after that task lands.
 
 **Out:** building the management surface, the Android client's view of it, any new MCP server, and
 installing anything to reach an answer — a missing tool is a finding
-(`skills/baseline/SKILL.md § Harness Defaults`). **Do not route a connector's auth through freeloadr in
+(`iahp:skills/baseline/SKILL.md § Harness Defaults`). **Do not route a connector's auth through freeloadr in
 this part**; E15.8 owns remote exposure and adding a tunnel to an unresolved auth model is how both
 get decided badly.
 
@@ -1094,11 +1094,11 @@ this"*, which is an acceptable and recorded outcome.
 
 PROVEN BY: the restart test for question 1 is proven by a fresh process reaching a connected tool
 after a real restart — **never by the connector reporting it is connected**, which is a status, not
-an effect (`skills/baseline/SKILL.md § Assert the effect, not the status`). Question 5 is proven by revoking
+an effect (`iahp:skills/baseline/SKILL.md § Assert the effect, not the status`). Question 5 is proven by revoking
 a credential and reading what happened. Both are tool responses and process state, so no perceptual
 rung is needed. **Do not prove any of this from inside the session that did the authenticating** —
 that session is not the subject, and it is the substitution
-`skills/baseline/SKILL.md § The Evidence Must Have the Same Subject as the Claim` names.
+`iahp:skills/baseline/SKILL.md § The Evidence Must Have the Same Subject as the Claim` names.
 
 STOPS WHEN
   Met when:     all five questions carry a recorded answer, and this part names either a mechanism
@@ -1127,7 +1127,7 @@ graded its own epic and missed it; `/qa`, grading the same SHA from the epic's t
 from the code, found it in one pass. That is the separation working, and it is the argument for
 not letting the driving tier issue the verdict.
 
-**Scope: one route module per part, and nothing else.** Each is `_shared/server_routes/<part>.py`
+**Scope: one route module per part, and nothing else.** Each is `iahp:_shared/server_routes/<part>.py`
 declaring `PART`, `ROUTES` and `ERRORS` per § 8, calling the existing module and adding no logic.
 **Do not modify the six modules.** If a module cannot be exposed without changing it, that is a
 finding about its interface and it is reported, not patched — the modules are verified and their
@@ -1168,7 +1168,7 @@ it is the same mistake that created E15.13 in the first place.** This part's DON
 `GET /health` to report the loaded parts rather than attributing every route to E15.1. **No
 per-part route module can satisfy that**, and the reason is structural rather than incidental:
 
-- The data already exists. `_shared/iahp_server.py:224` appends `rm.part` to every dispatch-table
+- The data already exists. `iahp:_shared/iahp_server.py:224` appends `rm.part` to every dispatch-table
   entry, so the server knows which part owns which route.
 - Nothing surfaces it. `get_health()` in `server_routes/config.py` returns `ok`, `pid`,
   `started_at`, `uptime_s`, `config_mtime_ns` and `registry_taken_at` — and **no `parts` field for
@@ -1186,8 +1186,8 @@ not "scope more carefully"; it is that **a partition needs an explicit owner for
 partition does not cover**, named at dispatch rather than discovered at integration.
 
 **E15.13.a — surface `PART` in `GET /health`.** One agent, after the five route modules land, so
-the shared edit lands on a settled directory. Owns `_shared/iahp_server.py`,
-`_shared/server_routes/config.py` and `_shared/test-server-routes.sh`. **Done when** `GET /health`
+the shared edit lands on a settled directory. Owns `iahp:_shared/iahp_server.py`,
+`iahp:_shared/server_routes/config.py` and `iahp:_shared/test-server-routes.sh`. **Done when** `GET /health`
 lists every loaded part and the five new ones appear, proven by `curl` against a server loading
 the real `server_routes/`, with the loader's collision and contract refusals still demonstrated
 intact afterwards — the loader is the thing a careless edit here would weaken.
@@ -1257,7 +1257,7 @@ reader to fix the thing that is right. The misleading message was the worse half
 
 **§ The amux gate applies, and the honest prior is favourable for once.** amux maintained a
 registry and died on usage — 0 schedules ever recorded. This has a consumer **today** that is
-**wrong rather than absent**: `skills/ucc/email-scan.md` (Phase 2 of `/ucc`) scans Gmail into *that
+**wrong rather than absent**: `iahp:skills/ucc/email-scan.md` (Phase 2 of `/ucc`) scans Gmail into *that
 repo's* knowledge base, so one global grant routes another account's mail into this one, with no
 error and no symptom. Demand is measured. Still run the gate fourteen days after it lands.
 
@@ -1267,7 +1267,7 @@ token, not because a permission grant declines.
 
 DONE: two repos on this machine resolve to two different Gmail identities and each reads only its
 own mailbox; no secret appears in any tracked file; the registry is readable by a non-Claude
-runtime; and `skills/ucc/email-scan.md` names tools that exist (it currently calls `gmail_read_message`,
+runtime; and `iahp:skills/ucc/email-scan.md` names tools that exist (it currently calls `gmail_read_message`,
 which does not).
 
 PROVEN BY: a scan run in each of the two repos returning **disjoint** results, read from the two
@@ -1313,7 +1313,7 @@ and prefer refusing and re-previewing over reconciling.
 
 **Three constraints inherited rather than chosen.** The server **computes no verdict** — it relays
 the script's rows and the script decides, so the apply must act on rows it was given rather than
-rows it recomputed (`skills/reap/SKILL.md` owns that vocabulary). A `quarantine` code is **adjudication,
+rows it recomputed (`iahp:skills/reap/SKILL.md` owns that vocabulary). A `quarantine` code is **adjudication,
 never ordinary stranded work**, and must not be deletable by this path. And the preview must be
 returned in the same logical request that applies, which the existing gate already enforces.
 
@@ -1347,7 +1347,7 @@ both sides of the comparison are the script's own output, and the tension the gi
 anticipated never materialised because the staleness question turned out to be answerable in the
 relay's own vocabulary.
 
-**Four gates in a fixed order**, in `_shared/server_reap.py`'s `apply()`: the token was issued
+**Four gates in a fixed order**, in `iahp:_shared/server_reap.py`'s `apply()`: the token was issued
 and is unused (one-time, popped under the lock) · it was issued for THIS repo · the fresh
 dry-run still matches the stored bytes · only then the deletion. A stale refusal **consumes** the
 token deliberately: a surviving token could be retried in a loop until the repo happened to
@@ -1364,11 +1364,11 @@ this call to deleting one. Re-asserting it in the server would be a second copy 
 that script owns — the exact defect § E15.6 exists to prevent — so the proof is a test, not a
 guard.
 
-**Proven against git, never against the response.** `_shared/test-server-reap-apply.sh` (14/14
+**Proven against git, never against the response.** `iahp:_shared/test-server-reap-apply.sh` (14/14
 with `--mutations`) builds throwaway repos and asks `git for-each-ref` before and after: the
 approved branches gone, **and** an enumeration showing the unlanded branch and `main` still
-there. `_shared/test-server-routes-reap.sh` (20/20) does the same over HTTP.
-`_shared/test-server-reap.sh` (12/12) keeps the relay and gate calibration.
+there. `iahp:_shared/test-server-routes-reap.sh` (20/20) does the same over HTTP.
+`iahp:_shared/test-server-reap.sh` (12/12) keeps the relay and gate calibration.
 
 **The staleness gate carries a red proof, because a guard that cannot be shown failing is not a
 guard.** `--mutations` removes only that check from a copy of the module and re-runs the drift
@@ -1489,7 +1489,7 @@ against `docs/DESIGN.md` § Capability, which puts the state on the control. Com
 which is unmistakably a button.
 
 **Both grounds are closed, and the four harness failures behind them were the page making
-claims it had not yet earned.** `_shared/test-console-e1517.sh` is **14 passed, 0 failed**.
+claims it had not yet earned.** `iahp:_shared/test-console-e1517.sh` is **14 passed, 0 failed**.
 
 - **Ground 1, the card.** Name and path are two facts again, the session and worktree groups are
   labelled (a session `e1517-96475-session` beside a branch `wip/e1517-seat` is otherwise
@@ -1575,16 +1575,16 @@ STOPS WHEN
 is kernel-derived in every field exactly like `peer_from_current_process()` — same pid, uid,
 start time, argv0, host — and differs only in `via`. `server_send.send_text()` grew an
 `origin` parameter (`"console"` default, `"scheduled_fire"` for a fire) that SELECTS one of
-the two constructors; no caller can hand it a Peer directly. `_shared/test-server-send.sh`
-(42/42) and `_shared/test-server-sendlog.sh` (25/25) still pass unchanged — nothing about
+the two constructors; no caller can hand it a Peer directly. `iahp:_shared/test-server-send.sh`
+(42/42) and `iahp:_shared/test-server-sendlog.sh` (25/25) still pass unchanged — nothing about
 resolving the session, writing the ledger row first, or the turn-boundary wait moved.
 
-Built `_shared/server_schedule.py` (`schedule.json` at the PROJECT ROOT, per DESIGN.md — the
+Built `iahp:_shared/server_schedule.py` (`schedule.json` at the PROJECT ROOT, per DESIGN.md — the
 opposite storage choice from Connectors, since the definition travels with the project) and
-`_shared/server_routes/schedule.py` over it, plus the console's own save/fire/delete
+`iahp:_shared/server_routes/schedule.py` over it, plus the console's own save/fire/delete
 controls. The login check runs BEFORE any tmux is touched, matching DESIGN.md's "nothing is
 sent, and no session is started" rather than starting a session and refusing after.
-`_shared/test-console-e1518.sh` passed 10/10: a fire into an already-running session reads `fired`
+`iahp:_shared/test-console-e1518.sh` passed 10/10: a fire into an already-running session reads `fired`
 without restarting it, a fire with no session starts one and reads `started`, and a fire naming
 an expired login reads `connector expired` with no tmux ever created — each checked against
 real `tmux has-session` output and the real sendlog ledger, not the page's own say-so.
@@ -1603,7 +1603,7 @@ inferred a race from a total. **It does not abort early.** It carries on, and th
 certify something it cannot read* — a deliberate stop with a named reason, which is what the part's
 own header says the suite is built to do.
 
-**Reproduced, not inferred.** `_shared/test-server-routes-inject.sh` run twice: **9 passed, 1
+**Reproduced, not inferred.** `iahp:_shared/test-server-routes-inject.sh` run twice: **9 passed, 1
 failed** with
 
 ```
@@ -1612,7 +1612,7 @@ group is 'claude gh', so a turn boundary cannot be told
 ```
 
 and then **38 passed, 0 failed** on the next run. The mechanism is at
-`_shared/test-server-routes-inject.sh:305-311`:
+`iahp:_shared/test-server-routes-inject.sh:305-311`:
 
 ```
 fg_comms="$(ps -t "${tty#/dev/}" -o stat=,comm= 2>/dev/null | awk '/\+/{print $2}' | xargs)"
@@ -1657,7 +1657,7 @@ launched, not of this suite. **Do not close on a green run:** green means the gr
 this time.
 
 **ACTIONABLE 2026-10-09, and the blocker is the suite rather than the feature.**
-`_shared/test-server-routes-inject.sh` reported **9 passed, 1 failed** on one invocation and
+`iahp:_shared/test-server-routes-inject.sh` reported **9 passed, 1 failed** on one invocation and
 **38 passed, 0 failed** on the three that followed. The total is the tell: ten checks of
 thirty-eight ran, so the suite **aborted early** rather than failing a check and carrying on —
 which means that run reported nothing at all about the twenty-eight checks after it, including
@@ -1715,10 +1715,10 @@ STOPS WHEN
                 operator's live browser. Stop. That copy, and that attach, are what this
                 part exists to remove.
 
-Built `_shared/server_connectors.py` (the registry — `establish`/`replace`/`list_connectors`/
+Built `iahp:_shared/server_connectors.py` (the registry — `establish`/`replace`/`list_connectors`/
 `detail`, every read passing through a `_public()` view that structurally drops `secret` and
-`browser_profile`) and `_shared/server_routes/connectors.py` over it, plus the console's own
-establish/replace forms (`console/src/panels/access.ts`). `_shared/test-console-e1520.sh` passed
+`browser_profile`) and `iahp:_shared/server_routes/connectors.py` over it, plus the console's own
+establish/replace forms (`console/src/panels/access.ts`). `iahp:_shared/test-console-e1520.sh` passed
 10/10: two logins for one platform, each resolved by its own id without the other's data
 bleeding in, the secret absent from the HTTP response and the git-tracked project tree, and
 present only in the machine-local runtime dir — the fixture scans all three directly, not
@@ -1759,7 +1759,7 @@ STOPS WHEN
   Give up when: one pass starts a search index or a copy of the corpus. Stop. The file is
                 the knowledge.
 
-`_shared/test-console-e1521.sh` passed 6/6 against a fixture of three real git repos: one with
+`iahp:_shared/test-console-e1521.sh` passed 6/6 against a fixture of three real git repos: one with
 `alpha.md`/`beta.md` written through the live write route, one with an apocrypha key but zero
 files, and one whose `.git` was removed AFTER registration so `reachable()` and
 `apocrypha_repo_key()` both fail live for the same reason — the only real-world way "a project
@@ -1802,9 +1802,9 @@ STOPS WHEN
   Give up when: a behavior the operator can set lets laya decide or lets a destructive verb
                 read a laya answer. Stop. That control does not belong on the panel.
 
-Built `_shared/server_laya.py` (config + behavior, both in the machine-local runtime dir,
+Built `iahp:_shared/server_laya.py` (config + behavior, both in the machine-local runtime dir,
 one digest-gated `save()` over both regions — DESIGN.md: "the same digest-gated write as
-the other server config") and `_shared/server_routes/laya.py` over it. `maybe_consult()` is
+the other server config") and `iahp:_shared/server_routes/laya.py` over it. `maybe_consult()` is
 an explicit stub, named as one in its own docstring: it decides WHETHER a suggestion rides
 along (propose + ticked + within the option ceiling), never what a real model would have
 said — this part does not train one. Wired into `server_routes/decisions.py`'s
@@ -1821,13 +1821,13 @@ beside the real panel, since nothing in the shipped layout has a slot for it and
 form beside a working one is the kind of debris this drive has repeatedly found and cut.
 
 **Two test suites each carry a hardcoded, by-name list of files allowed to mention "laya"**
-(`_shared/test-server-decisionlog.sh`, `_shared/test-server-routes-decisions.sh` — the
+(`iahp:_shared/test-server-decisionlog.sh`, `iahp:_shared/test-server-routes-decisions.sh` — the
 absence check docs/EPICS.md § E15.10's own PROVEN BY asks for). Both were updated to add
 `server_laya.py` and `server_routes/laya.py` as declared carriers, alongside the original
 two; both suites still pass (18/18, 30/30) and the absence check still finds zero mentions
 in the other 27 files the server loads.
 
-`_shared/test-console-e1522.sh` passed 9/9: `off` is the starting behavior with `not configured`
+`iahp:_shared/test-console-e1522.sh` passed 9/9: `off` is the starting behavior with `not configured`
 shown and all four locked controls present; saving `propose` on one ticked type changes the
 NEXT decision of that type — recorded directly against the server, not through the page —
 from carrying no suggestion to carrying one; a type left unticked still carries none; the
@@ -1858,7 +1858,7 @@ STOPS WHEN
                 reap, not here.
 
 **Closed by citation, not by a new L0 pass — the part's own text asks for that.** "This part
-adds no verdict and no second deleter" is a delegation, and `skills/baseline/SKILL.md` § Delegate to a
+adds no verdict and no second deleter" is a delegation, and `iahp:skills/baseline/SKILL.md` § Delegate to a
 superset says relay a delegate's verdict rather than re-deriving it. The body of this part's
 flow — the preview's rows on screen, a quarantine row with no delete, Apply unavailable with its
 reason — is `docs/EPICS.md` § E15.28's own PROVEN BY, already judged **MATCHED** 2026-10-07 by an
@@ -1867,7 +1867,7 @@ exists once already, which is the drift this library's own doctrine names.
 
 **What this part adds beyond E15.28 is one clause, and it is new: "the dashboard's worktree
 count opens this view already on that project."** That depends on E15.17, built the same day,
-and it is verified in `_shared/test-console-e1517.sh`: clicking the worktrees count on a project
+and it is verified in `iahp:_shared/test-console-e1517.sh`: clicking the worktrees count on a project
 carrying one real unlanded branch lands on Worktrees with the project switcher showing that
 project and exactly one row — not every worktree on every registered project. 14 of 14, the
 three added to the existing eleven being this clause alone.
@@ -1894,7 +1894,7 @@ STOPS WHEN
 
 **Verdict, 2026-10-07.** MATCHED after four NOT MATCHED passes — the most of any part in this
 epic, and every one of them on the page rather than the counting. 21 of 21 in
-`_shared/test-console-e1524.sh`, which drives a real Claude REPL because this part's PROVEN BY
+`iahp:_shared/test-console-e1524.sh`, which drives a real Claude REPL because this part's PROVEN BY
 names a reading ON THE PAGE and a number proved only against the counter satisfies the DONE's
 prose and not its proof.
 
@@ -1984,7 +1984,7 @@ MATCHED first**, on two defects, and both were real:
 
 **The give-up condition did not fire, because its premise was stale.** This part says the L0
 rung is `available: false` until `/visual-tester` records a `harness`. Measured 2026-10-06:
-`_shared/browser-resolve.py testing` resolves ready (anonymous chromium, headless) and
+`iahp:_shared/browser-resolve.py testing` resolves ready (anonymous chromium, headless) and
 playwright 1.63.0 with its browsers is already installed. Nothing was installed to produce the
 verdict. `.agents.json` still carries no `harness` block and that is still `/visual-tester`'s to
 write — what is corrected here is only the claim that no L0 verdict was reachable.
@@ -2014,10 +2014,10 @@ geometry measurement stands, but re-evidence it against Worktrees or Apocrypha o
 project exists. Laya's own contradiction is **E15.22's**, carried as `T-CONSOLE-LAYA-REGIONS`.
 
 **What landed:** `console/` (the page, on `@tswb/core` from `../tswb-pinned`),
-`_shared/server_static.py` (the dispatcher's first non-JSON response, with realpath containment
+`iahp:_shared/server_static.py` (the dispatcher's first non-JSON response, with realpath containment
 rather than prefix inspection because the mounts point through an npm symlink),
-`_shared/server_routes/console.py`, `_shared/test-server-routes-console.sh` (21 assertions),
-`_shared/console-capture.mjs` and three `just` recipes. The capture now **measures** clipping at
+`iahp:_shared/server_routes/console.py`, `iahp:_shared/test-server-routes-console.sh` (21 assertions),
+`iahp:_shared/console-capture.mjs` and three `just` recipes. The capture now **measures** clipping at
 both widths and exits non-zero — that check exists because the eye missed it once and the first
 stills were taken over a clipped page.
 
@@ -2049,7 +2049,7 @@ STOPS WHEN
                 the HTTP suite.
 
 **Verdict, 2026-10-07.** MATCHED, after **two NOT MATCHED passes**. Arrival is 19 of 19 against
-`tmux capture-pane` (`_shared/test-console-e1526.sh`), and the screen was judged separately from
+`tmux capture-pane` (`iahp:_shared/test-console-e1526.sh`), and the screen was judged separately from
 stills by an agent that did not build it. The two halves are kept apart on purpose: a page
 reading its own fetch response and reporting "delivered" is a system reporting on itself.
 
@@ -2095,10 +2095,10 @@ mid-line in meta type, and it is the right answer for the only sender that exist
 one.
 
 **What landed:** the Sessions screen (`console/src/panels/sessions.ts`), the ledger read route
-`_shared/server_routes/sendlog.py` — the ledger has been written since E15.5 and nothing could
+`iahp:_shared/server_routes/sendlog.py` — the ledger has been written since E15.5 and nothing could
 read it back, so a page built on `POST /inject`'s own response showed a line for the inject you
 just performed and nothing for a session you merely selected — and the harness pair
-`_shared/test-console-e1526.sh` + `_shared/console-sessions-drive.mjs`, which creates and kills only
+`iahp:_shared/test-console-e1526.sh` + `iahp:_shared/console-sessions-drive.mjs`, which creates and kills only
 its own sessions and fails if the operator's tmux sessions changed. That guard caught a leak from
 the harness itself.
 
@@ -2123,7 +2123,7 @@ STOPS WHEN
                 the gap to `/visual-tester`. Do not install a browser. Do not close this on
                 the board route's HTTP suite.
 
-**Verdict, 2026-10-07.** MATCHED on the first pass. 16 of 16 in `_shared/test-console-e1527.sh`,
+**Verdict, 2026-10-07.** MATCHED on the first pass. 16 of 16 in `iahp:_shared/test-console-e1527.sh`,
 which reads `docs/TODO.md` before and after and makes the delivery call — the page never
 confirms its own write.
 
@@ -2175,7 +2175,7 @@ STOPS WHEN
                 the gap to `/visual-tester`. Do not install a browser. Do not close this on
                 the three HTTP suites.
 
-**Verdict, 2026-10-07.** NOT MATCHED, then MATCHED. 19 of 19 in `_shared/test-console-e1528.sh`,
+**Verdict, 2026-10-07.** NOT MATCHED, then MATCHED. 19 of 19 in `iahp:_shared/test-console-e1528.sh`,
 which judges each claim against its own subject: the apocrypha save is read back off disk, the
 worktree rows are compared against the reaper's own `--porcelain`, and the laya refusal is
 checked by what did **not** reach the decision list.
@@ -2203,7 +2203,7 @@ the operator acts differently on each.
 not judge it because the preview produced no quarantine row, and the reason is a rule nobody had
 written down on this page: a `wip/quarantine/*` branch whose commits **already landed** gets the
 code `spent` and reaps, deliberately — *"a quarantine ref is a CLAIM TO ADJUDICATE, not a
-grave"* (`_shared/worktree-reap.sh`). The empty branch the fixture first created was a row the
+grave"* (`iahp:_shared/worktree-reap.sh`). The empty branch the fixture first created was a row the
 page was **right** not to flag. With unlanded content it flags, and the no-delete rule is
 exercised on the row it is about.
 
@@ -2247,7 +2247,7 @@ database, reporting a question that was answered an hour ago or missing one rais
 ago. The two registered types already have real grounding and both are read from a live source:
 
 - **`quarantine_adjudication`** — one question per `wip/quarantine/*` branch the reaper flags.
-  Options are `skills/reap/SKILL.md`'s own three: merge, delete, escalate. The candidate set is
+  Options are `iahp:skills/reap/SKILL.md`'s own three: merge, delete, escalate. The candidate set is
   `server_reap.preview()`'s `needing_adjudication`, which is the script's verdict relayed, not
   a second opinion computed here.
 - **`session_attention`** — raised only when a session shows a real stall signal: a session whose pane
@@ -2282,8 +2282,8 @@ STOPS WHEN
                 read. Stop and report: that is E15.10's named fatal blocker arriving early, and a
                 corpus of non-decisions is worth less than an empty one.
 
-**BUILT 2026-10-08.** `_shared/server_questions.py` computes the open set, `GET /questions`
-exposes it, and `_shared/test-server-questions.sh` passes 19/19. The give-up condition was not
+**BUILT 2026-10-08.** `iahp:_shared/server_questions.py` computes the open set, `GET /questions`
+exposes it, and `iahp:_shared/test-server-questions.sh` passes 19/19. The give-up condition was not
 approached: both types raise from a live reading that already existed — the reaper's
 `needing_adjudication` rows and tmux's own `session_activity` — so neither needed a signal
 invented to have something to show.
@@ -2352,11 +2352,11 @@ throwaway repos and scratch ports, never a real checkout and never the operator'
 (`docs/EPICS.md` E15.14's own prohibition). Where a part reaches a decision the design does not
 answer, it convenes **two readers independently** on that choice and follows their consensus
 without asking, recording the choice and the rejected alternatives on the part
-(`skills/pm/sweep.md` § 4). It surfaces only a collides verdict, an irreversible outward action, or a
+(`iahp:skills/pm/sweep.md` § 4). It surfaces only a collides verdict, an irreversible outward action, or a
 new third-party dependency.
 
 **The judge is never the agent that built the page**, and it runs at the `advanced` tier
-(`skills/tester/visual-channel.md § Model tier`). A capture judged by the builder is the visual
+(`iahp:skills/tester/visual-channel.md § Model tier`). A capture judged by the builder is the visual
 analogue of a green suite, and this epic exists because eleven such verdicts were taken one
 domain at a time.
 
@@ -2375,9 +2375,9 @@ unjudged.
 
 PROVEN BY: the **perceptual channel** — an agent drives the flow below as written, captures what
 renders, and a second agent judges the pixels against this prose. Run on the project's
-browser-driven capture rung: the pattern `_shared/test-console-fixture.sh` establishes — a real server
+browser-driven capture rung: the pattern `iahp:_shared/test-console-fixture.sh` establishes — a real server
 on a scratch port against a throwaway scan root, driven by a `console-*-drive.mjs` driver, with
-`_shared/console-dist-current.sh` refusing a stale bundle and a reused capture directory.
+`iahp:_shared/console-dist-current.sh` refusing a stale bundle and a reused capture directory.
 **The rung is not declared anywhere**, which is E18.4's subject; this part uses it as the nine
 existing harnesses do and does not fix that.
 
@@ -2439,7 +2439,7 @@ to a heading, and token and repo appear only in the detail. Tracked as
 **DECIDED by two independent readers, 2026-10-10: `/health` is re-read on a timer.** Both
 judges independently found `uptime` frozen — identical across every frame of two different
 capture sets, one spanning five seconds of wall clock. `docs/DESIGN.md` § Shell names the field
-and not its cadence, so this was a decision rather than a bug fix, and `skills/pm/sweep.md` § 4 sent it
+and not its cadence, so this was a decision rather than a bug fix, and `iahp:skills/pm/sweep.md` § 4 sent it
 to two readers.
 
 **They split on mechanism and converged on something more useful.** One recommended re-reading on
@@ -2510,11 +2510,11 @@ DONE: one harness walks all eleven domains in **one page and one server process*
 numbered frame per step named for the action that produced it, and an L0 verdict on the strip is
 recorded here by an agent that did not build the page.
 
-PROVEN BY: the **perceptual channel** — `_shared/test-console-shell-sequence.sh` drives the flow below
+PROVEN BY: the **perceptual channel** — `iahp:_shared/test-console-shell-sequence.sh` drives the flow below
 and captures it, and a second agent judges the frames as a sequence against § Shell, § Tokens,
 § Home and § Interactions. Structural channel alongside it: fifteen checks in the wrapper, with
 ground truth taken from **outside the server** — the board's expected count from the fixture TODO
-file the harness itself wrote, the worktree count from `_shared/worktree-reap.sh --porcelain`.
+file the harness itself wrote, the worktree count from `iahp:_shared/worktree-reap.sh --porcelain`.
 Comparing one reading of the server against another would agree with any bug the two shared.
 
 **The flow, as prose a human can check the strip against.** Land on Home with two projects
@@ -2577,7 +2577,7 @@ line empty, and nothing else moves.
 STOPS WHEN
   Met when:     `docs/EPICS.md` carries an L0 verdict on the STRIP — not on a frame — naming the
                 judging agent as one that did not build the page, and
-                `bash _shared/test-console-shell-sequence.sh <fresh-dir>` reports 0 failed with the
+                `bash iahp:_shared/test-console-shell-sequence.sh <fresh-dir>` reports 0 failed with the
                 pid check among its passes.
   Give up when: three consecutive passes with no new verdict recorded. The likely blocker is a
                 domain the fixture cannot populate, which is a finding: record which screen was
@@ -2595,8 +2595,8 @@ from, recommendations after, recorded here — and every actionable deviation ei
 written into `docs/TODO.md` with its section.
 
 PROVEN BY: `inspection` by an agent in the `/designer` role at the `advanced` tier, reading
-`skills/designer/SKILL.md` for `audit` and `verify`, judging the strip
-`_shared/test-console-shell-sequence.sh` captures against `docs/DESIGN.md` § Tokens, § Shell,
+`iahp:skills/designer/SKILL.md` for `audit` and `verify`, judging the strip
+`iahp:_shared/test-console-shell-sequence.sh` captures against `docs/DESIGN.md` § Tokens, § Shell,
 § Components and § Interactions. The capture set is the same fifteen frames E18.2 judges, which
 is deliberate: a design audit and a perceptual verdict on one set of pixels can be compared,
 and two sets could not.
@@ -2672,7 +2672,7 @@ STOPS WHEN
 
 ### E18.4 — Declare the capture rungs in `.agents.json` so the route stops being retyped per harness · **Part 4/4 · BUILT 2026-10-10, HALF VERIFIED**
 
-`skills/baseline/SKILL.md § Harness Defaults` says which engine to drive is project state, read from
+`iahp:skills/baseline/SKILL.md § Harness Defaults` says which engine to drive is project state, read from
 `.agents.json` → `harness`, and never hardcoded in a driver or a test command. This repo had no
 such block, so the capture route lived in **thirty-six** places: thirteen drivers each naming
 `chromium`, `headless: true`, `1440x900` and `deviceScaleFactor: 2` with their own three-line
@@ -2719,8 +2719,8 @@ list to forget. Red-proofed against a scratch fixture with a deliberately dangli
 
 STOPS WHEN
   Met when:     these two print nothing —
-                  `grep -n 'chromium\|1440, height: 900\|headless: true' _shared/console-*.mjs | grep -v harness-rung`
-                  `grep -n '^PORT=$((' _shared/*.sh`
+                  `grep -n 'chromium\|1440, height: 900\|headless: true' iahp:_shared/console-*.mjs | grep -v harness-rung`
+                  `grep -n '^PORT=$((' iahp:_shared/*.sh`
                 — and one console harness and one server suite each run green through the
                 helpers, which is what proves the block is read rather than merely present.
   Give up when: the second grep cannot be emptied because a script needs a port the declared
@@ -2776,9 +2776,9 @@ branch and last message describe a running session, and nothing on this page sho
 **So this is one goal, not two.** A review cannot judge a surface that is not there, and
 building it blind would mean reviewing an interface nobody has specified.
 
-**What already exists and is not rebuilt here.** `_shared/test-console-fixture.sh` stands up a
+**What already exists and is not rebuilt here.** `iahp:_shared/test-console-fixture.sh` stands up a
 server with real projects on its own port under a temp scan root, and refuses to capture a
-state it did not reach. `_shared/console-dist-current.sh` refuses a stale bundle — a stale one
+state it did not reach. `iahp:_shared/console-dist-current.sh` refuses a stale bundle — a stale one
 judges LAST BUILD's code and reports green on it, which ten harnesses did twice. Ten
 `console-e15*.sh` harnesses exist. **The rungs are declared in `.agents.json`** —
 `console-l0` (pixels), `console-contract` (route contract, no browser), `server-http`.
@@ -2800,7 +2800,7 @@ one L0 perceptual verdict per domain **plus one across the shell as a single flo
 4. Every finding is **fixed or recorded with a named owner and a reason**. A review that
    files findings nobody owns has moved nothing.
 
-**PROVEN BY** — `_shared/console-dist-current.sh` before anything is driven; each harness
+**PROVEN BY** — `iahp:_shared/console-dist-current.sh` before anything is driven; each harness
 imports `harness-rung.mjs`, so a rung that cannot launch exits 3 rather than failing; verdicts
 come from pixels, never `getComputedStyle`, which is pre-composite and once hid a 25%-darker
 rendered band behind a matching token.
@@ -2903,7 +2903,7 @@ stated threshold, render *"no transcript attributable to this session"* rather t
 Measured gap supports the threshold — live session 107s against a next candidate of 147,292s.
 
 **Shape.** The list is unchanged. **One new route, `GET /sessions/<name>/agent`**, behind a new
-stdlib-only `_shared/server_agentstate.py` beside `server_sessions.py`, which already owns the
+stdlib-only `iahp:_shared/server_agentstate.py` beside `server_sessions.py`, which already owns the
 pane → pid → cwd chain. Two non-negotiables: **read-only** — never rewrite a file that may be
 mid-write — and **every answer carries `read_at` AND `source_path`**, so the page shows where the
 number came from and the operator can open that file.
@@ -2935,7 +2935,7 @@ real:
 | `frame-03-board-empty` and `frame-03-board-list` were **byte-identical** | two declared states that never changed the page, and the runner said MATCHED |
 
 That is `check_backlog_ticks`' own class — a claim nothing checks — inside the instrument E19.1
-was built on. **Fixed in `_shared/console-capture.mjs`: each state now fingerprints its
+was built on. **Fixed in `iahp:_shared/console-capture.mjs`: each state now fingerprints its
 CONTENT**, and a state matching its predecessor is reported MISSING. Hashing the PNG was the
 first attempt and it did **not** work — the top bar's liveness clock ticks every 10s, so two
 shots of an unchanged page differ in a few pixels and every digest is unique. **A fingerprint of
@@ -2991,18 +2991,18 @@ through the UI rather than endpoints, and prove it against many repos and many a
 
 **GAP 1 — the product has never been run at the scale it exists to serve.** Every fixture ever
 built makes **two** projects. The richest harness makes thirteen *rows* of worktree, not thirteen
-repos. **Nothing has ever rendered a fleet.** Measured: `_shared/test-console-fixture.sh` and the nine
+repos. **Nothing has ever rendered a fleet.** Measured: `iahp:_shared/test-console-fixture.sh` and the nine
 `console-e15*.sh` harnesses all take the same shape — a temp scan root, two or three `git init`
 repos, one server. **The console's Home page is a list of per-project cards; its Usage page groups
 by source; the Board and every count are per-project.** Whether that reads at 4 projects, at 40, or
 at 90 is **unmeasured, and "it renders" is a claim with no evidence behind it.**
 
-**GAP 2 — verification stops at the route.** `_shared/console-contract.py` checks that every call
+**GAP 2 — verification stops at the route.** `iahp:_shared/console-contract.py` checks that every call
 the bundle makes names a route the server has, with the right verb and keys. That is a real gate
 and it is worth having. **It cannot see a button that does nothing, a pane that never fills, a count
 that lies, or a layout that collapses** — because all four are properties of the *rendered page*.
-The perceptual channel exists (`test-console-fixture.sh`, `console-capture.mjs`, `_shared/console-capture-manifest.mjs`)
-and **it is not wired to anything that runs it**: `grep -rln 'console-e15' _shared/run-suites.sh`
+The perceptual channel exists (`test-console-fixture.sh`, `console-capture.mjs`, `iahp:_shared/console-capture-manifest.mjs`)
+and **it is not wired to anything that runs it**: `grep -rln 'console-e15' iahp:_shared/run-suites.sh`
 → **no match**. Ten harnesses exist and none of them runs on a commit or a suite.
 
 **So the honest statement of where this product is: eleven domains are built, every one was judged
@@ -3013,7 +3013,7 @@ re-runs it.**
 
 Build the fixture the product never had: **N real git repos under a scan root**, each with real
 commits, real branches, real worktrees, and a claim store — created under `/tmp` (`mktemp -d`) and
-refused if the path is anything but a throwaway (`_shared/fixture-root.sh` already enforces this
+refused if the path is anything but a throwaway (`iahp:_shared/fixture-root.sh` already enforces this
 after a harness destroyed this repo's README).
 
 **Then measure, do not assume.** Drive the page at **4, 12 and 40 projects** and record, per
@@ -3037,9 +3037,9 @@ owner**. A scale problem that is only described is not a finding.
 
 ### E20.1 — RESULT: measured at 12 and 40 projects. The product is fast, the counts are wrong, and the list is a wall.
 
-**Measured 2026-12-12 with `_shared/console-fleet.sh` (N real repos, real commits, real branches,
+**Measured 2026-12-12 with `iahp:_shared/console-fleet.sh` (N real repos, real commits, real branches,
 real linked worktrees, real tmux sessions, real claim stores — all under `mktemp`) and
-`_shared/fleet-probe.mjs` (a NEW probe that measures the PAGE: first paint, round trips, DOM nodes,
+`iahp:_shared/fleet-probe.mjs` (a NEW probe that measures the PAGE: first paint, round trips, DOM nodes,
 and what a reader can find — not the route). Regime: 1440×900 @ dpr 2, headless Chromium, warm
 cache, Apple M5 Pro.
 
@@ -3109,7 +3109,7 @@ about what Home is FOR, which is E20.3's missing requirement).
 ### E20.2 — UI-driven verification that runs, and cannot pass on a broken page
 
 **The gate that decides the other gates.** A journey suite that drives the **rendered page** and
-asserts what a person would see, wired into `_shared/run-suites.sh` so it runs on every commit.
+asserts what a person would see, wired into `iahp:_shared/run-suites.sh` so it runs on every commit.
 
 **What it must cover, each with a red-proof against a real defect — not a fixture-shaped one:**
 
@@ -3140,7 +3140,7 @@ Nothing` wearing a green light — and this repo has three of those already.
 
 ### E20.2 — DONE 2026-12-12. A UI suite that runs on every commit, and the session count it caught on the way.
 
-`_shared/test-console-ui.sh` + `console-ui-suite.mjs` + `png-ink.mjs`. **`run-suites.sh`
+`iahp:_shared/test-console-ui.sh` + `console-ui-suite.mjs` + `png-ink.mjs`. **`run-suites.sh`
 needed no change** — its discovery is `git ls-files -- '*test*.sh'`, so a tracked file is already
 a suite, which is how ten browser harnesses came to exist and never run: they were never tracked.
 
@@ -3314,7 +3314,7 @@ defect this product can ship.
 ### E20.5 — RESULT: three of four real questions answerable, and the one that is not is a real defect.
 
 Judged at **24 projects** with its own fleet (`console-fleet.sh`, 9.4s to build, 8 live sessions),
-timed by `_shared/e205-tasks.mjs` on the four questions `DESIGN.md § What this is FOR` states.
+timed by `iahp:_shared/e205-tasks.mjs` on the four questions `DESIGN.md § What this is FOR` states.
 
 | question | time | steps | answerable? |
 |---|---|---|---|
@@ -3610,7 +3610,7 @@ six steps. `console-e1516.sh` passed, and underneath it three real defects were 
 its port reserved against every future daemon; and the "open in browser" link was never
 once followed. All three are fixed (`f147a6a`).
 
-**Corrected 2026-10-17: the assertions now exist.** `_shared/test-console-daemon-lifecycle.sh`
+**Corrected 2026-10-17: the assertions now exist.** `iahp:_shared/test-console-daemon-lifecycle.sh`
 carries 24 of them, each settled by an observation from outside the console — the process
 table, the socket table, the server's own answer, and the daemon's own response body — and
 two server-side red-proofs applied to a **copy** of `_shared/`, so the working tree is never
@@ -3730,14 +3730,14 @@ refuses a stale bundle rather than judging last build's code.
    BLOCKED with the missing input named.
 2. **Each perceptual verdict is a real screenshot judged by an agent that did not build the page.**
    A DOM assertion, a computed style, or a `getComputedStyle` read is not a verdict — that class of
-   evidence is exactly what `skills/tester/SKILL.md` forbids, and `A100`'s own lesson is that a string
+   evidence is exactly what `iahp:skills/tester/SKILL.md` forbids, and `A100`'s own lesson is that a string
    assertion proves the file was edited.
 3. The two facts `qa` already surfaced are resolved rather than inherited: **`console/dist` was
    stale** (now rebuilt) and **the grok reader does not exist** — `server_agentstate.py:52` defers it
    to "a different module" and searching for that module returns only the docstring line naming it,
    so `A129` will DIVERGE until someone builds it or the epic stops claiming it.
 
-**PROVEN BY** — `_shared/console-l0` against a fixture holding real state, one capture per domain,
+**PROVEN BY** — `iahp:_shared/console-l0` against a fixture holding real state, one capture per domain,
 each judged on decoded pixels. The rung is configured in `.agents.json → harness`; **name the tier,
 never the product**, and if a rung cannot launch, that is the finding — do not install a browser.
 
@@ -3861,7 +3861,7 @@ written, and the ledger path read back to the file that is actually there.
   differently — the marker must land in the worktree the operator sees, and the exclusion must be
   written where git reads it.
 
-#### E24.3 — The skills act on the marker — **DELIVERED 2026-10-18: 14 assertions, four red-proofs each turning its named assertion red, ~12s. The entry point carries ONE line and the other four inherit it; the asks are COMMANDS (`_shared/project_asks.py`: brief, post, daemon, status), not prose an agent may ignore. The close is HELD on `/qa accept` — and the criteria that cover it now EXIST: **A144–A146** **WHAT IS NOT PROVEN, and the evidence says so itself: no configured harness rung can run a language model, so *"a real agent obeys these instructions"* is NOT proven and is not claimed.** What runs is the instruction itself; what is missing is an agent rung in `.agents.json` → `harness`, which is a config decision this part did not take. **Two real gaps found and stated, not worked around:** daemon discovery is fed `server.managed` and not the registry, so a scan-discovered project's marker promises a daemon the server will not list; and a linked worktree has no `.iahp/` of its own, though it is the exact session the coordination ask exists for.
+#### E24.3 — The skills act on the marker — **DELIVERED 2026-10-18: 14 assertions, four red-proofs each turning its named assertion red, ~12s. The entry point carries ONE line and the other four inherit it; the asks are COMMANDS (`iahp:_shared/project_asks.py`: brief, post, daemon, status), not prose an agent may ignore. The close is HELD on `/qa accept` — and the criteria that cover it now EXIST: **A144–A146** **WHAT IS NOT PROVEN, and the evidence says so itself: no configured harness rung can run a language model, so *"a real agent obeys these instructions"* is NOT proven and is not claimed.** What runs is the instruction itself; what is missing is an agent rung in `.agents.json` → `harness`, which is a config decision this part did not take. **Two real gaps found and stated, not worked around:** daemon discovery is fed `server.managed` and not the registry, so a scan-discovered project's marker promises a daemon the server will not list; and a linked worktree has no `.iahp/` of its own, though it is the exact session the coordination ask exists for.
 
 **DONE MEANS**
 1. The library's **entry point** carries **one** line: if the project has a `.iahp/` marker, read it
@@ -3897,7 +3897,7 @@ that ledger finds.
   was the larger thing, E24.3's "the skill registers its daemon" step is where the difference shows.
 - **The marker is local-only, and says so.** It describes one machine's server on one port. A file that
   travels in a commit would be wrong on every other machine, which is the same argument
-  `skills/baseline/references/project-files.md` makes about machine-local config.
+  `iahp:skills/baseline/references/project-files.md` makes about machine-local config.
 
 **NEXT (a guess):** whether a daemon should be tied to the **session** that declared it rather than to
 the project — the operator's phrase pointed at sessions, and the store keys daemons by path today.
@@ -4086,7 +4086,7 @@ about each refusal, and the four screens were obvious enough to finish without o
   A capability no journey requires is not missing; it is a different product.
 
 **Already true, and not to be rebuilt.** Journeys J2, J4, J6, J7, J8, J13 and J14 in
-`docs/USER-JOURNEY.md`. The executed slice is `_shared/test-operator-journey.sh` (J2 → J6 →
+`docs/USER-JOURNEY.md`. The executed slice is `iahp:_shared/test-operator-journey.sh` (J2 → J6 →
 J8 → J4). E25 delivered reload modes, pending-versus-running, and the agent request file.
 `A161`–`A163` pass on the route suites. Port **4247** is the operator's own server
 (`.agents.json` → `server.port`): never bind it, never mutate it, never stop it. A fixture
@@ -4119,7 +4119,7 @@ VERDICT: sha=<commit> core-open=<N> perceptual=<MATCHED|NOT MATCHED|UNAVAILABLE>
 ```
 
 A later pass only reads that line. The part is met when `core-open=0`, `perceptual=MATCHED`,
-and `git diff <sha> HEAD -- console/ _shared/server_daemons.py _shared/server_schedule.py _shared/server_routes` is empty. A non-empty diff makes the line stale. The line is not rewritten by the check.
+and `git diff <sha> HEAD -- console/ iahp:_shared/server_daemons.py iahp:_shared/server_schedule.py iahp:_shared/server_routes` is empty. A non-empty diff makes the line stale. The line is not rewritten by the check.
 
 **Order.** E26.1 → E26.2 → E26.3 → E26.4. A later part that finds no project waiting
 registers one throwaway project as a precondition and does not count that as its own work.
@@ -4274,10 +4274,10 @@ not this epic's to write.
 - *Why this server as the broker?* It already inventories sessions, starts a session from one command token, injects text into a pane, and publishes connector label and state. The agent in the pane is whichever program the operator started. It learns the new capability by reading the pane, and it calls the server with the shell it already has. A live process cannot grow a tool list that was fixed at launch, and a per-vendor plugin config would leave every other agent out.
 - *Why not adopt the local side-panel product?* Measured 2026-10-26 against `~/src/tabzchrome`. Two mechanisms there are the ones to copy: a side panel, and a second tmux client via `tmux attach-session` (`backend/modules/pty-handler.js`, the `attach-session` spawn) that leaves the agent running, because tmux allows more than one client. The product itself is the wrong broker. Its side panel keeps only ids that start with `ctt-` (`extension/hooks/useTerminalSessions.ts` at the filters near 250, 304, and 378). Its reattach route rejects any other name (`backend/routes/api.js` near 1812). Its page tools are served by its own backend, and a model receives them only when launched as a client of its MCP server. An agent already running in tmux would never be told the tools appeared, and would never be told they disappeared. Leave that product's server alone if one is already listening. Do not call it, do not extend it, and do not make this epic depend on it.
 - *Why inject plus a lease?* Inject is how any agent hears a sentence. The lease is how the sentence stays true: the two browser routes answer only for the session the panel holds. An inject with no lease is a claim any other session could use.
-- *Why the picker is two choices?* There is no saved "agent setup" row that pairs a command with a login. The command is one token (`command_token_ok`, `start_command` in `_shared/server_sessions.py`). The login is a connector. `_public()` drops `secret` and `browser_profile`. `resolve_for_use()` has no HTTP route (`_shared/server_routes/connectors.py`). Schedule fire (`_shared/server_schedule.py` `fire`) checks that a connector is `ready` and then does not thread the secret or the profile any further. A ready connector on this panel means the same thing: start the command, and the program uses the login already on disk. A connector that is missing or not `ready` still starts, because a person is at the pane and types the login there. Schedule fire keeps refusing that case, because nobody is sitting there. This epic does not add a combined setup row, and it does not type a secret.
+- *Why the picker is two choices?* There is no saved "agent setup" row that pairs a command with a login. The command is one token (`command_token_ok`, `start_command` in `iahp:_shared/server_sessions.py`). The login is a connector. `_public()` drops `secret` and `browser_profile`. `resolve_for_use()` has no HTTP route (`iahp:_shared/server_routes/connectors.py`). Schedule fire (`iahp:_shared/server_schedule.py` `fire`) checks that a connector is `ready` and then does not thread the secret or the profile any further. A ready connector on this panel means the same thing: start the command, and the program uses the login already on disk. A connector that is missing or not `ready` still starts, because a person is at the pane and types the login there. Schedule fire keeps refusing that case, because nobody is sitting there. This epic does not add a combined setup row, and it does not type a secret.
 - *Why the dashboard already lists the session?* `inventory` lists every live tmux session with a pane whose cwd, or whose git common dir, is inside a managed root. The name does not matter. A start whose cwd is a registered project is already on `GET /sessions`. No new inventory rule.
 
-**Already true, and not to be rebuilt.** `GET /sessions`. `start()` for a bare tmux. `start_command` for one token, refused with the server's own sentence `agent must be a single command token` when the token is empty of that meaning (a space, a second word, a leading `-`, `..`, over 256 characters). `POST /inject`. The public connector list. The sessions panel on the dashboard. The project marker at `.iahp/marker.json`, which already tells an agent the server's address. Port **4247** is the operator's own server (`.agents.json` → `server.port`): never bind it, never mutate it, never stop it. A fixture takes a port from `harness.agentPortRange`. The server stays `_shared/iahp_server.py`'s `ThreadingHTTPServer` on `127.0.0.1`. There is no WebSocket library in this repo.
+**Already true, and not to be rebuilt.** `GET /sessions`. `start()` for a bare tmux. `start_command` for one token, refused with the server's own sentence `agent must be a single command token` when the token is empty of that meaning (a space, a second word, a leading `-`, `..`, over 256 characters). `POST /inject`. The public connector list. The sessions panel on the dashboard. The project marker at `.iahp/marker.json`, which already tells an agent the server's address. Port **4247** is the operator's own server (`.agents.json` → `server.port`): never bind it, never mutate it, never stop it. A fixture takes a port from `harness.agentPortRange`. The server stays `iahp:_shared/iahp_server.py`'s `ThreadingHTTPServer` on `127.0.0.1`. There is no WebSocket library in this repo.
 
 **The channel.** The server process holds the second tmux client. The extension does not spawn tmux. Output and keystrokes travel on that same process and that same port. Build the channel as HTTP the existing server can already speak: a long-poll for output, a POST for keystrokes. A minimal upgrade on that same port is allowed only when a long-poll cannot show the pane without dropping or stalling, and it still binds only `127.0.0.1` on the fixture port. No second server, no new runtime, no dependency on another product's socket.
 
@@ -4289,16 +4289,16 @@ not this epic's to write.
 
 **Proof, for every part.** Two legs, both required.
 - **World.** `server-http`: curl against the fixture. Also the tmux session table, the pane capture, the process id of the session, the pairing file's mode, and the connector state file. The page is never the only witness. `console-contract` stays green when the dashboard gains the grant mark; it does not close a part.
-- **Pixels.** `console-l0`. Name the rung, never an engine. The judge is a different agent from the one that built the panel or the page, at tier `advanced`. The flow in each part is the prose the judge uses. If the rung's own probe says it is unavailable, record that and stop the part. The configured driver captures the dashboard bundle. A claim about the side panel is the same kind of claim, so nothing lower stands in for it. If this rung cannot capture the side panel, the part's verdict is `perceptual=UNAVAILABLE` and the part stops. Do not install anything. The gap is `/tester`'s. `noFocusSteal` still holds: do not raise the operator's already-open browser. The profile this run created is the capture target. Do not attach through `_shared/browser-resolve.py`.
+- **Pixels.** `console-l0`. Name the rung, never an engine. The judge is a different agent from the one that built the panel or the page, at tier `advanced`. The flow in each part is the prose the judge uses. If the rung's own probe says it is unavailable, record that and stop the part. The configured driver captures the dashboard bundle. A claim about the side panel is the same kind of claim, so nothing lower stands in for it. If this rung cannot capture the side panel, the part's verdict is `perceptual=UNAVAILABLE` and the part stops. Do not install anything. The gap is `/tester`'s. `noFocusSteal` still holds: do not raise the operator's already-open browser. The profile this run created is the capture target. Do not attach through `iahp:_shared/browser-resolve.py`.
 - **Re-check.** Each part ends by writing one line into itself:
 
 ```
 VERDICT: sha=<commit> core-open=<N> perceptual=<MATCHED|NOT MATCHED|UNAVAILABLE>
 ```
 
-`core-open` is the number of that part's DONE MEANS items that are false. A later pass only reads the line. The part is met when `core-open=0`, `perceptual=MATCHED`, and `git diff <sha> HEAD -- extension/ console/src _shared/iahp_server.py _shared/server_routes _shared/server_browser.py _shared/server_sessions.py` is empty. A non-empty diff makes the line stale. The line is not rewritten by the check. The new module is `_shared/server_browser.py`. The thin routes are `_shared/server_routes/browser.py`. The unpacked extension is `extension/` at the repo root.
+`core-open` is the number of that part's DONE MEANS items that are false. A later pass only reads the line. The part is met when `core-open=0`, `perceptual=MATCHED`, and `git diff <sha> HEAD -- extension/ console/src iahp:_shared/iahp_server.py iahp:_shared/server_routes iahp:_shared/server_browser.py iahp:_shared/server_sessions.py` is empty. A non-empty diff makes the line stale. The line is not rewritten by the check. The new module is `iahp:_shared/server_browser.py`. The thin routes are `iahp:_shared/server_routes/browser.py`. The unpacked extension is `extension/` at the repo root.
 
-**Out.** Electron. A Node rewrite of the server. Binding, mutating, or stopping port 4247. Attaching to the operator's already-open browser. Editing `_shared/browser.md` into a side-panel design. A cookie or credential dump. Loading this extension in a browser that already holds a debugger on the tab. A per-vendor MCP entry as the bridge. Any call to the other product's backend. A combined command-and-login row. Typing a secret into a pane. A new inventory rule. Changing schedule fire. Editing `docs/ACCEPTANCE.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, `docs/VISION.md`, or the E26 section. Tools beyond list-tabs and read-page. A second grant, a grace period, or killing tmux on disconnect.
+**Out.** Electron. A Node rewrite of the server. Binding, mutating, or stopping port 4247. Attaching to the operator's already-open browser. Editing `iahp:_shared/browser.md` into a side-panel design. A cookie or credential dump. Loading this extension in a browser that already holds a debugger on the tab. A per-vendor MCP entry as the bridge. Any call to the other product's backend. A combined command-and-login row. Typing a secret into a pane. A new inventory rule. Changing schedule fire. Editing `docs/ACCEPTANCE.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, `docs/VISION.md`, or the E26 section. Tools beyond list-tabs and read-page. A second grant, a grace period, or killing tmux on disconnect.
 
 **Order.** E27.1 → E27.2 → E27.3 → E27.4 → E27.5. A later part that finds an earlier part's mechanism missing stops and names that part. It does not re-implement it under a new name.
 
@@ -4395,10 +4395,10 @@ VERDICT: sha=<commit> core-open=<N> perceptual=<MATCHED|NOT MATCHED|UNAVAILABLE>
 
 **Priority:** 1 · **Stream:** `desktop` · **Readiness:** drivable — no `A#` covers a desktop app, a menu icon, or a Node server. That absence is a finding for `/qa`. The checks in each part are the stand-in. Do not edit `docs/ACCEPTANCE.md`. · **Created** 2026-10-28
 
-**Intent.** The operator launches one shell. An icon stays in the menu bar on macOS, or the system tray on Windows and Linux, for as long as that shell is running. Its menu offers Open and Quit. Open, a global key combo, a command `iahp open`, and launching the app a second time all reveal the same window. A second launch does not start a second shell or a second server. Closing the window hides it and leaves the server running. Quit stops the shell and the server the shell started. The window loads the dashboard from that server. The server is the existing Python program, started by `_shared/iahp-server.sh` on a port that is not 4247. It is not rewritten into TypeScript and it is not run inside the Electron process.
+**Intent.** The operator launches one shell. An icon stays in the menu bar on macOS, or the system tray on Windows and Linux, for as long as that shell is running. Its menu offers Open and Quit. Open, a global key combo, a command `iahp open`, and launching the app a second time all reveal the same window. A second launch does not start a second shell or a second server. Closing the window hides it and leaves the server running. Quit stops the shell and the server the shell started. The window loads the dashboard from that server. The server is the existing Python program, started by `iahp:_shared/iahp-server.sh` on a port that is not 4247. It is not rewritten into TypeScript and it is not run inside the Electron process.
 
 **Why-chain.**
-- *Why a shell in front of the server that already runs?* The dashboard is already a page, compiled from `console/`. The server is `_shared/iahp_server.py`. Nothing puts an icon on the machine, registers a key combo, or brings one window forward when the app is launched again.
+- *Why a shell in front of the server that already runs?* The dashboard is already a page, compiled from `console/`. The server is `iahp:_shared/iahp_server.py`. Nothing puts an icon on the machine, registers a key combo, or brings one window forward when the app is launched again.
 - *Why is the server a separate process?* The window is a client. Closing it must not kill sessions. A terminal command and the Chrome side panel use the same port. Putting the server inside the Electron process makes the window and the engine the same lifetime, which is the shape this epic recorded first and the operator replaced.
 - *Why Electron for the shell only?* One codebase has to put a real system menu and a window on macOS, Windows, and Linux. The page inside the window stays the console the Python server already serves. There is one copy of that page.
 - *What stays put?* Loopback only. One server instance. **4247** is the operator's own server (`.agents.json` → `server.port`): the shell never binds it, never mutates it, and never stops it. `tmux` and `git` stay programs on the machine. `extension/` stays an HTTP client. The browser grant, schedule fire, and connector secrets stay in the Python server.
@@ -4418,7 +4418,7 @@ VERDICT: sha=<commit> core-open=<N> perceptual=<MATCHED|NOT MATCHED|UNAVAILABLE>
 
 `core-open` is the number of that part's DONE MEANS items that are false. The part is met when `core-open=0` and `perceptual=MATCHED` at a sha whose diff for this epic's paths is empty. A non-empty diff makes the line stale. The line is not rewritten by the check. E28.1 has no pixel leg. Its met line is the two doc sections, named below.
 
-**Out.** Editing `docs/ACCEPTANCE.md` or `docs/VISION.md`. Inventing an `A#`. Binding, mutating, or stopping port 4247. Deleting `_shared/iahp_server.py` or `_shared/iahp-server.sh`. Rewriting the server into TypeScript. Bundling a second Python. A second dashboard. Rebuilding the Chrome side panel. Porting the E27 browser grant, schedule fire, or connector secrets. A login item that starts the shell at boot. Calling the Tabz backend.
+**Out.** Editing `docs/ACCEPTANCE.md` or `docs/VISION.md`. Inventing an `A#`. Binding, mutating, or stopping port 4247. Deleting `iahp:_shared/iahp_server.py` or `iahp:_shared/iahp-server.sh`. Rewriting the server into TypeScript. Bundling a second Python. A second dashboard. Rebuilding the Chrome side panel. Porting the E27 browser grant, schedule fire, or connector secrets. A login item that starts the shell at boot. Calling the Tabz backend.
 
 **Order.** E28.1 → E28.2 → E28.3 → E28.4. A later part that finds the recorded shape missing stops and names E28.1. It does not invent a different app.
 
@@ -4444,7 +4444,7 @@ E28.1 recorded a TypeScript server inside the Electron process. That recording i
 **Priority:** 1 · **Stream:** `desktop` · **Readiness:** drivable · **Done-means:** no `A#`. The absence is a finding for `/qa`. The checks below are the stand-in.
 
 **DONE MEANS**
-1. `docs/ARCHITECTURE.md` § minion-watch and the desktop section of `docs/REQUIREMENTS.md` state this part's behavior: the Electron process is the shell; the server is `_shared/iahp_server.py` started by `_shared/iahp-server.sh` on a port other than 4247; the window loads that server's dashboard; closing the window hides it and leaves the server running; Quit stops the shell and that server.
+1. `docs/ARCHITECTURE.md` § minion-watch and the desktop section of `docs/REQUIREMENTS.md` state this part's behavior: the Electron process is the shell; the server is `iahp:_shared/iahp_server.py` started by `iahp:_shared/iahp-server.sh` on a port other than 4247; the window loads that server's dashboard; closing the window hides it and leaves the server running; Quit stops the shell and that server.
 2. The shell's icon stays up while the shell runs. Its menu has Open and Quit. Open, one global key combo, the command `iahp open`, and a second launch of the app each reveal the same window. A second launch does not start a second shell or a second server.
 3. After the window is closed, the server the shell started still answers `/health`, and the process that was listening on 4247 before the run is the process listening on 4247 after the run.
 
@@ -4480,19 +4480,19 @@ VERDICT: sha=29fd9f17784b1cfc2b6cb04445ad668c47034e71 core-open=0 perceptual=UNA
 **Priority:** 1 · **Stream:** `desktop` · **Readiness:** drivable · **Done-means:** no `A#` covers a live shell or the server it starts. That absence is a finding for `/qa`. The checks below are the stand-in. Do not edit `docs/ACCEPTANCE.md`.
 
 **DONE MEANS**
-1. One shell process is running. It started exactly one Python server, through `_shared/iahp-server.sh`, on a port other than 4247. `GET /health` on that port answers.
+1. One shell process is running. It started exactly one Python server, through `iahp:_shared/iahp-server.sh`, on a port other than 4247. `GET /health` on that port answers.
 2. That shell's window is loaded from `http://127.0.0.1:<that port>/`. A second launch does not start a second shell or a second server. The first shell's pid is unchanged.
 3. `GET /sessions` on that port returns a body. Whatever was listening on 4247 before the run is what is listening after it. If 4247 was quiet, it stays quiet.
 4. This part does not install a capture tool, does not rewrite the server into the shell, and does not commit the unrelated staged tree.
 5. The launch under test is one command from the repo root: `node desktop/cli.mjs`. It picks a port other than 4247, starts one shell, and returns when that shell prints `iahp shell: port`. A second `node desktop/cli.mjs` reveals that same shell. After the checks, `node desktop/cli.mjs quit` stops that shell and the server it started. The 4247 listener is the one taken before the run, or 4247 is still quiet. The run adds no file.
 
-**Out.** E29. The open findings in `REVIEW.md`. `T-E5-BASELINE-LEAVES`. A capture tool. Port 4247. `docs/ACCEPTANCE.md`. Changing `desktop/`, `_shared/iahp-server.sh`, `_shared/iahp_server.py`, or `docs/ARCHITECTURE.md` § minion-watch so the diff comes out empty.
+**Out.** E29. The open findings in `REVIEW.md`. `T-E5-BASELINE-LEAVES`. A capture tool. Port 4247. `docs/ACCEPTANCE.md`. Changing `desktop/`, `iahp:_shared/iahp-server.sh`, `iahp:_shared/iahp_server.py`, or `docs/ARCHITECTURE.md` § minion-watch so the diff comes out empty.
 
 **PROVEN BY** the process list, the shell's own `iahp shell: port` line, curl `/health`, curl `/sessions`, and the 4247 listener taken before and after. The rung for that wire is `server-http`. The launch in that proof is `node desktop/cli.mjs`. The pixel prose is: *"Run the one command. See one menu icon and the dashboard in its window, served by the server that shell started. Run it again and see the same window, with no second server. Quit and see the icon gone."* No `engineTiers` rung captures a menu icon or an Electron window. `console-l0` captures the page in its own browser and does not close this part. Record `perceptual=UNAVAILABLE`. The gap goes to `/tester`. Do not install anything, and do not treat a `console-l0` shot as a shot of the app. Cleanup is evidence: the shell pid and the server pid from this run are gone, and the quit that stopped them is `node desktop/cli.mjs quit`.
 
 **STOPS WHEN**
-- Met when: one verdict line reads `core-open=0` and `perceptual=UNAVAILABLE` at a sha that contains `1ed98640` and whose diff for `desktop/`, `_shared/iahp-server.sh`, `_shared/iahp_server.py`, and `docs/ARCHITECTURE.md` § minion-watch is empty; that same run had shown that one shell and that one server; both are stopped; port 4247 was not stopped. Re-check by reading the line and the process list. Do not launch again once the line is current. `perceptual=MATCHED` is not the met line.
-- Give up when: three consecutive passes leave `core-open` unchanged. **Likely blocker:** `node desktop/cli.mjs` cannot start `_shared/iahp-server.sh`, or the only picture on hand is a `console-l0` shot of a different browser.
+- Met when: one verdict line reads `core-open=0` and `perceptual=UNAVAILABLE` at a sha that contains `1ed98640` and whose diff for `desktop/`, `iahp:_shared/iahp-server.sh`, `iahp:_shared/iahp_server.py`, and `docs/ARCHITECTURE.md` § minion-watch is empty; that same run had shown that one shell and that one server; both are stopped; port 4247 was not stopped. Re-check by reading the line and the process list. Do not launch again once the line is current. `perceptual=MATCHED` is not the met line.
+- Give up when: three consecutive passes leave `core-open` unchanged. **Likely blocker:** `node desktop/cli.mjs` cannot start `iahp:_shared/iahp-server.sh`, or the only picture on hand is a `console-l0` shot of a different browser.
 
 **NEXT (a guess):** E29, once this app is the one in front of the operator. The menu-icon rung stays with `/tester`.
 
@@ -4511,7 +4511,7 @@ E28.4 is met, so this part may start. It does not replace E28, and it does not a
 **Why-chain.**
 - *Why now, and why not in the MVP?* The operator's question once several agents are running is who is alive and what each one has cost. The menu-bar app is how they reach the console. The list is the first thing the console should answer after that app exists.
 - *Why not the screens that already exist?* Sessions lists the sessions the server inventories, and one session's detail can show its token counts. Usage counts the server's own sends, fires, and dashboard reads, per platform and per part, and E15.24 records no money there. Neither screen is every live session with its own spend on one list.
-- *What stays put?* The server stays `_shared/iahp_server.py`. The console stays the page that server already serves. Port 4247 stays the operator's server.
+- *What stays put?* The server stays `iahp:_shared/iahp_server.py`. The console stays the page that server already serves. Port 4247 stays the operator's server.
 
 **DONE MEANS**
 1. The Sessions list shows one row for every session whose `GET /sessions/<name>/liveness` reports `pane_alive` true, and no row for a session that does not. When none are live, the list shows no session row.
@@ -4519,11 +4519,11 @@ E28.4 is met, so this part may start. It does not replace E28, and it does not a
 3. At one moment, the rows and those two reads agree: the same live set, and the same figure or the same `not reported`.
 
 **PROVEN BY** two rungs, same moment. No `A#` covers this. That absence is a finding for `/qa`. Do not edit `docs/ACCEPTANCE.md`. Do not install a capture tool.
-- **World.** `server-http`. Curl `GET /sessions`, then `/sessions/<name>/liveness` and `/sessions/<name>/agent` for each name, on a fixture port in `agentPortRange`. A readable spend is the transcript shape `_shared/test-server-agentstate.sh` already builds. Port 4247 is not bound, mutated, or stopped.
+- **World.** `server-http`. Curl `GET /sessions`, then `/sessions/<name>/liveness` and `/sessions/<name>/agent` for each name, on a fixture port in `agentPortRange`. A readable spend is the transcript shape `iahp:_shared/test-server-agentstate.sh` already builds. Port 4247 is not bound, mutated, or stopped.
 - **Pixels.** `console-l0`. *"Open Sessions. See one row for each live session and no row for a session that is not live. On each live row see that session's spend, or the words not reported where the server has no figure. See no zero standing in for a missing figure."* The judge holds that capture against the curls. `console-l0` sees the console page. It does not see a menu icon or an Electron window, and this part does not need it to.
 
 **STOPS WHEN**
-- Met when: this section has one line `VERDICT: sha=<commit> core-open=<N> perceptual=<MATCHED|NOT MATCHED|UNAVAILABLE>` reading `core-open=0` and `perceptual=MATCHED`, at a sha whose diff for `console/` and `_shared/server_routes/sessions.py` is empty. `core-open` is how many of the three items are false. Re-read the line. Do not start another server once it is current. `perceptual=UNAVAILABLE` does not meet it: `console-l0` is a configured rung.
+- Met when: this section has one line `VERDICT: sha=<commit> core-open=<N> perceptual=<MATCHED|NOT MATCHED|UNAVAILABLE>` reading `core-open=0` and `perceptual=MATCHED`, at a sha whose diff for `console/` and `iahp:_shared/server_routes/sessions.py` is empty. `core-open` is how many of the three items are false. Re-read the line. Do not start another server once it is current. `perceptual=UNAVAILABLE` does not meet it: `console-l0` is a configured rung.
 - Give up when: three consecutive passes leave `core-open` unchanged, or no live session can show a spend other than `not reported`. **Likely blocker:** the fixture has no live session whose transcript carries a tokens figure. Record that gap. Do not invent a zero or a money estimate.
 
 **Out.** A second dashboard. A spend figure on the Usage page. A money estimate. Folding the server into the Electron process. Binding, mutating, or stopping port 4247. The menu-icon rung. Editing `docs/ACCEPTANCE.md`.
@@ -4536,18 +4536,18 @@ VERDICT: sha=224ce2fb1ebd581dc9600c292b22b86a630cb2ca core-open=0 perceptual=MAT
 
 **Priority:** 1 · **Stream:** `desktop` · **Readiness:** drivable — no `A#` covers a desktop app, a menu icon, or a picture of either. That absence is a finding for `/qa`. The checks in each part are the stand-in. Do not edit `docs/ACCEPTANCE.md`. · **Created** 2026-11-09
 
-**Intent.** E28's shell is already one command. `node desktop/cli.mjs` from the repo root starts one shell, that shell starts the existing Python server through `_shared/iahp-server.sh` on a port other than 4247, a second launch reveals the same shell, and `node desktop/cli.mjs quit` stops that shell and that server. What has never been captured is the menu-bar icon or that shell's own window. E30 adds a rung that can capture both, using only an instrument already on the machine, and then judges E28's pixel prose against that rung. Where the picture disagrees with that prose, the fix is in `desktop/` only. A picture of an off-screen stand-in is not that disagreement. E30.3 aims the camera at the on-screen icon before E30.2 judges it.
+**Intent.** E28's shell is already one command. `node desktop/cli.mjs` from the repo root starts one shell, that shell starts the existing Python server through `iahp:_shared/iahp-server.sh` on a port other than 4247, a second launch reveals the same shell, and `node desktop/cli.mjs quit` stops that shell and that server. What has never been captured is the menu-bar icon or that shell's own window. E30 adds a rung that can capture both, using only an instrument already on the machine, and then judges E28's pixel prose against that rung. Where the picture disagrees with that prose, the fix is in `desktop/` only. A picture of an off-screen stand-in is not that disagreement. E30.3 aims the camera at the on-screen icon before E30.2 judges it.
 
 **Why-chain.**
 - *Why a rung before another look at the shell?* E28.2, E28.3, and E28.4 already recorded that no entry in `.agents.json` → `harness.engineTiers` sees a menu-bar icon or this shell's window. `console-l0` captures the dashboard page in the harness browser. A process list can pass while the icon is missing.
-- *Why not install a capture tool?* A missing instrument is recorded (`baseline § Harness Defaults`: `available: false` is data). `_shared/native-app.md` already says how to capture a window by id without activating it. A menu-bar status icon is not that window. If nothing already installed can capture the icon, the rung stays `available: false` and this epic stops.
-- *What stays put?* The server stays `_shared/iahp_server.py`, started by `_shared/iahp-server.sh`, not inside the shell. Port 4247 stays the operator's server. The E28 and E29 verdict lines stay as written. The Sessions list stays E29's.
+- *Why not install a capture tool?* A missing instrument is recorded (`baseline § Harness Defaults`: `available: false` is data). `iahp:_shared/native-app.md` already says how to capture a window by id without activating it. A menu-bar status icon is not that window. If nothing already installed can capture the icon, the rung stays `available: false` and this epic stops.
+- *What stays put?* The server stays `iahp:_shared/iahp_server.py`, started by `iahp:_shared/iahp-server.sh`, not inside the shell. Port 4247 stays the operator's server. The E28 and E29 verdict lines stay as written. The Sessions list stays E29's.
 
 **Already true, and not to be rebuilt.** E28.4's launch, join, and quit. E29's live Sessions list. The three rungs `console-l0`, `console-contract`, and `server-http`.
 
-**Proof, for the pictures.** The evidence is a picture of this shell's menu-bar icon and a picture of this shell's window, judged against the prose in E30.2. E30.3 is the ranking that aims that picture. It is not itself a picture. No configured rung produces that kind. `console-l0` is the wrong kind. The procedure for choosing an instrument is `_shared/evidence-routing.md`: name the evidence, read what is installed, record the rung in `harness`. `/tester` owns that block. This epic does not install, and it does not propose an install. `noFocusSteal` holds: follow `_shared/native-app.md` § Before the first action. Capture without activating. Do not use a global event tap. Leave focus with the user.
+**Proof, for the pictures.** The evidence is a picture of this shell's menu-bar icon and a picture of this shell's window, judged against the prose in E30.2. E30.3 is the ranking that aims that picture. It is not itself a picture. No configured rung produces that kind. `console-l0` is the wrong kind. The procedure for choosing an instrument is `iahp:_shared/evidence-routing.md`: name the evidence, read what is installed, record the rung in `harness`. `/tester` owns that block. This epic does not install, and it does not propose an install. `noFocusSteal` holds: follow `iahp:_shared/native-app.md` § Before the first action. Capture without activating. Do not use a global event tap. Leave focus with the user.
 
-**Out.** Editing `docs/ACCEPTANCE.md` or inventing an `A#`. Binding, mutating, or stopping port 4247. Rewriting the Python server into TypeScript or running it inside the shell. Editing `console/`, `_shared/iahp-server.sh`, `_shared/iahp_server.py`, or the E28 and E29 verdict lines. A second dashboard. `T-E5-BASELINE-LEAVES`. Committing `skills/baseline/SKILL.md`, `skills/ucc/`, `skills/ucs/`, or the untracked repo-root `node_modules/`. Pushing.
+**Out.** Editing `docs/ACCEPTANCE.md` or inventing an `A#`. Binding, mutating, or stopping port 4247. Rewriting the Python server into TypeScript or running it inside the shell. Editing `console/`, `iahp:_shared/iahp-server.sh`, `iahp:_shared/iahp_server.py`, or the E28 and E29 verdict lines. A second dashboard. `T-E5-BASELINE-LEAVES`. Committing `iahp:skills/baseline/SKILL.md`, `iahp:skills/ucc/`, `iahp:skills/ucs/`, or the untracked repo-root `node_modules/`. Pushing.
 
 **Order.** E30.1 → E30.3 → E30.2. E30.2 does not judge pixels while E30.1's rung is `available: false`, and it does not judge a picture E30.3 has not yet aimed.
 
@@ -4571,7 +4571,7 @@ VERDICT: sha=224ce2fb1ebd581dc9600c292b22b86a630cb2ca core-open=0 perceptual=MAT
 
 **NEXT (a guess):** E30.3. The rung is `available: true`, and the chooser still names an off-screen stand-in.
 
-The pictures are `_shared/shell-l0/icon.png` (this shell's menu-bar status item) and `_shared/shell-l0/window.png` (this shell's window).
+The pictures are `iahp:_shared/shell-l0/icon.png` (this shell's menu-bar status item) and `iahp:_shared/shell-l0/window.png` (this shell's window).
 
 VERDICT: sha=32223d574caa6c1b7d82341c2ce84b0f5d13302f core-open=0 perceptual=MATCHED
 
@@ -4582,15 +4582,15 @@ VERDICT: sha=32223d574caa6c1b7d82341c2ce84b0f5d13302f core-open=0 perceptual=MAT
 Measured 2026-11-11, one shell, five windows owned by its pid. The on-screen menu icon was layer 25, 38×24, at x=934, y=0. `choose_status_item` returned the other layer-25 window, 38×24 at x=0, y=0, which the window list marked off screen, because both have y=0 and the off-screen one is listed first. Copies on the other display (y=-1080) were correctly behind a y=0 icon. The shell window, 1100×760 titled `iahp console`, was on screen and was the window the chooser already returns. `screencapture -l` then printed `could not create image from window` for the chosen icon, for that shell window, and for a window that was not this shell. Nothing in this part installs a way past that.
 
 **DONE MEANS**
-1. `choose_status_item` prefers an on-screen status item over an off-screen one. The new fixture in `_shared/shell-l0.test.py` is the measured tie: an off-screen 38×24 at x=0, y=0, and an on-screen 38×24 at x=934, y=0, plus the other-display copies at y=-1080. The on-screen y=0 icon wins. A row with no on-screen flag keeps today's ranking, so the existing fixture still selects id 1. When every status item is explicitly off screen, the old ranking still returns one, so a hidden icon can still be named.
-2. `_shared/shell-l0.test.py` prints `shell-l0 test: ok` with that fixture in it. The existing assertions stay.
+1. `choose_status_item` prefers an on-screen status item over an off-screen one. The new fixture in `iahp:_shared/shell-l0.test.py` is the measured tie: an off-screen 38×24 at x=0, y=0, and an on-screen 38×24 at x=934, y=0, plus the other-display copies at y=-1080. The on-screen y=0 icon wins. A row with no on-screen flag keeps today's ranking, so the existing fixture still selects id 1. When every status item is explicitly off screen, the old ranking still returns one, so a hidden icon can still be named.
+2. `iahp:_shared/shell-l0.test.py` prints `shell-l0 test: ok` with that fixture in it. The existing assertions stay.
 3. This section has one sentence that window-id capture printed `could not create image from window` for a window that was not this shell. Nothing was installed. No new picture is taken. `shell-l0` stays `available: true`. E30.1's two pictures stay where they are.
 4. No `A#` is invented.
 
 **PROVEN BY** the test output, re-read, and the sentence in item 3. Do not launch the shell. Do not run `screencapture`. The pixels of the icon and of the dashboard are E30.2, on `shell-l0`, judged by the perceptual channel at `advanced`. `console-l0` does not close this part. A green test is not a picture of the icon.
 
 **STOPS WHEN**
-- Met when: this section has one line `VERDICT: sha=<commit> core-open=0 perceptual=UNAVAILABLE`. `core-open` is how many of the four items are false. `perceptual=UNAVAILABLE` here means no new picture was taken, because this part does not capture. That line is the met line. A later pass that reads it stops. The sha is the commit that changes the chooser. After the verdict-only commit, `git diff <that sha> -- _shared/shell_l0.py _shared/shell-l0.test.py` is empty. The shell was not launched.
+- Met when: this section has one line `VERDICT: sha=<commit> core-open=0 perceptual=UNAVAILABLE`. `core-open` is how many of the four items are false. `perceptual=UNAVAILABLE` here means no new picture was taken, because this part does not capture. That line is the met line. A later pass that reads it stops. The sha is the commit that changes the chooser. After the verdict-only commit, `git diff <that sha> -- iahp:_shared/shell_l0.py iahp:_shared/shell-l0.test.py` is empty. The shell was not launched.
 - Give up when: two consecutive passes and the new fixture still selects the off-screen origin window. Write `GIVE UP: the on-screen tie is unbroken` and do not write a `VERDICT`. **Likely blocker:** the chooser never receives an on-screen flag, so the y=0 tie cannot be broken.
 
 **Out.** `desktop/`. The menu, the shortcut, and whether the dashboard looks right. Those are E30.2. Port 4247. An install. A new picture. Pushing.
@@ -4611,12 +4611,12 @@ This part starts only when E30.1's entry is `available: true` and E30.3's verdic
 **DONE MEANS**
 1. The `shell-l0` rung captures this run. The judge is the perceptual channel (`/visual-tester`), at `advanced`, holding the pictures against the prose below. The session that launched the shell does not grade its own pictures.
 2. Every sentence of the prose is true in those pictures. `core-open` counts a sentence that is not.
-3. The world leg agrees with the pictures and does not replace them. One shell. One Python server, started by `_shared/iahp-server.sh`, on a port other than 4247. `GET /health` on that port answers. The window's page is `http://127.0.0.1:<that port>/`. A second `node desktop/cli.mjs` does not start a second shell or a second server; the first shell's pid is unchanged. After `node desktop/cli.mjs quit`, that shell and that server are gone. The 4247 listener is the one taken before the run, or 4247 is still quiet.
+3. The world leg agrees with the pictures and does not replace them. One shell. One Python server, started by `iahp:_shared/iahp-server.sh`, on a port other than 4247. `GET /health` on that port answers. The window's page is `http://127.0.0.1:<that port>/`. A second `node desktop/cli.mjs` does not start a second shell or a second server; the first shell's pid is unchanged. After `node desktop/cli.mjs quit`, that shell and that server are gone. The 4247 listener is the one taken before the run, or 4247 is still quiet.
 4. Where a sentence is false, the fix is in `desktop/` only, so the picture matches the prose. The key combo is the one the shell already registers. A page served from the right URL whose contents are wrong is named and left; `console/` stays as it is. The Python server is not rewritten.
 
 **Prose.** *"Run `node desktop/cli.mjs`. See one menu icon. Open its menu and see Open and Quit. Choose Open and see one window. See the dashboard in that window, served by the server that shell started. Press the key combo and see that window come forward. Run the command again and see the same window come forward, with no second icon and no second server. Close the window and see the icon stay. Quit and see the icon gone."*
 
-**PROVEN BY** `shell-l0` for the pictures and `server-http` for `/health` and the port. The 4247 check is the listener taken before and after. `console-l0` does not close this part. `perceptual=UNAVAILABLE` is not the met line: this part's prose is the icon and the window. Follow `_shared/native-app.md` § Before the first action on the capture. One launch sequence, then quit. Do not leave the shell running.
+**PROVEN BY** `shell-l0` for the pictures and `server-http` for `/health` and the port. The 4247 check is the listener taken before and after. `console-l0` does not close this part. `perceptual=UNAVAILABLE` is not the met line: this part's prose is the icon and the window. Follow `iahp:_shared/native-app.md` § Before the first action on the capture. One launch sequence, then quit. Do not leave the shell running.
 
 **STOPS WHEN**
 - Met when: this section has one line `VERDICT: sha=<commit> core-open=0 perceptual=MATCHED`. The sha is the commit that makes the prose true. After the verdict-only commit, `git diff <that sha> -- desktop/` is empty. The shell and its server from the proving run are stopped. Port 4247 was not stopped. Re-read the line. Do not launch again once it is current.
@@ -4637,11 +4637,11 @@ This part starts only when E30.1's entry is `available: true` and E30.3's verdic
 | Part | What it is | Claude (done) | Grok (E31) |
 |---|---|---|---|
 | **Reachability** — plumbing, always on | the session can address a MiniMax model at all, without changing the lead's model | Claude Code has one base URL per process, so `claudex` puts `ccmix-router` (127.0.0.1:4600) on it for every session: `minimax/…` ids → MiniMax, everything else → Anthropic with the OAuth bearer untouched. `claudex --direct` skips it. `claudemix` retired. | Grok has a **per-model base URL**, so no router: the `[model.minimax-m3]` / `[model."minimax-m3.1-flash"]` rows and `[auth_provider.minimax]` already in `~/.grok/config.toml` are the whole of it. `grokmix` adds nothing over `grokex` and should retire the same way `claudemix` did. |
-| **Worker types** — one per provider model | a named worker the lead can hand a brief to, pinned to the cheap model, unable to delegate onward | agent files `claude/agents/ic-minimax.md` (M3) and `ic-minimax-flash.md` (M3.1 Flash), `model: minimax/…`, no `Agent` tool | the same agent types, which Grok already loads from `~/.claude/agents`, **plus** `spawn_subagent`'s `model` argument (`minimax-m3` / `minimax-m3.1-flash`). Personas are not a selector: the spawn schema has no persona field, and Grok's own design skill says not to pass one. |
+| **Worker types** — one per provider model | a named worker the lead can hand a brief to, pinned to the cheap model, unable to delegate onward | agent files `iahp:claude/agents/ic-minimax.md` (M3) and `ic-minimax-flash.md` (M3.1 Flash), `model: minimax/…`, no `Agent` tool | the same agent types, which Grok already loads from `~/.claude/agents`, **plus** `spawn_subagent`'s `model` argument (`minimax-m3` / `minimax-m3.1-flash`). Personas are not a selector: the spawn schema has no persona field, and Grok's own design skill says not to pass one. |
 | **Policy** — the toggle, mid-session | whether delegated work actually uses those workers | `/provider minimax` / `/provider off` writes `.agents.local.json` → `provider`; pm reads it. Unchanged skill. | the same skill and the same file — the library is shared. Only the dispatch line differs. |
-| **Fallback** — no native path | the runtime cannot pin a subagent's model | `_shared/provider-dispatch.sh`: a headless child process on the provider's endpoint | the same script, but Grok would rarely need it |
+| **Fallback** — no native path | the runtime cannot pin a subagent's model | `iahp:_shared/provider-dispatch.sh`: a headless child process on the provider's endpoint | the same script, but Grok would rarely need it |
 
-**Escalation is identical everywhere and is pm's:** the provider is the cheaper, lower-quality worker; when its output falls short *at the product level*, pm re-dispatches that task to the stronger model (on Grok, the lead's own model — spawn without a model override). Rare, and said each time. The rules are `skills/baseline/references/delegation.md § Other providers`.
+**Escalation is identical everywhere and is pm's:** the provider is the cheaper, lower-quality worker; when its output falls short *at the product level*, pm re-dispatches that task to the stronger model (on Grok, the lead's own model — spawn without a model override). Rare, and said each time. The rules are `iahp:skills/baseline/references/delegation.md § Other providers`.
 
 **Why-chain.**
 - *Why not just keep the child process?* The user: running the provider *"as a shell command, separate claude instance … seems less performant"*. What it actually costs is coordination — no follow-up message, no background notification, no worktree isolation, nothing on the panel.
@@ -4663,7 +4663,7 @@ A persona file written mid-session at `~/.grok/personas/e31-probe.toml` did not 
 **Done means.**
 1. **Done.** The model argument pins MiniMax; the lead stays on `grok-4.7`. A persona file added mid-session is not picked up.
 2. **Dropped.** Persona files are not the pin. The Claude agent files stay the brief; Grok's pin is `model` on the spawn.
-3. **Done** (`90ab9100`, `ee701a73`). `skills/GROK.md` names the `model` argument. `delegation.md` § Other providers has the Grok bullet beside the Claude one, and the Per-teammate `model:` row matches it.
+3. **Done** (`90ab9100`, `ee701a73`). `iahp:skills/GROK.md` names the `model` argument. `delegation.md` § Other providers has the Grok bullet beside the Claude one, and the Per-teammate `model:` row matches it.
 4. **Done** (`ee701a73`). `/provider` names the Grok dispatch in one clause. No new skill, no new flag.
 5. **Done** (dotfiles `c82f424`). `bin/grokmix` is gone, and so are the `~/.local/bin` and `~/bin` stubs. `MANIFEST.md` and `shell.aliases` record the retirement. `command -v grokmix` finds nothing.
 
@@ -4683,13 +4683,13 @@ A persona file written mid-session at `~/.grok/personas/e31-probe.toml` did not 
 - *Why the existing shell, not a second app?* E28 already put one icon on the machine. `desktop/package.json` already has `"usage": "electron usage/main.mjs"`, and `desktop/usage/` already fetches and draws the five rows, but that process has no tray: `desktop/usage/main.mjs` opens a window and quits when the window closes. A second icon is a second product the operator did not ask for. Fold the fetch and the page into the shell that already owns the icon.
 - *Why click-the-icon, not a menu item named Usage?* The ask is the glance: click, see remaining. Open stays the dashboard. Quit stays quit. The menu still has Open and Quit.
 - *Why remaining from the plan's own API, not the console Usage numbers?* Console Usage counts this server. The question this window answers is whether Claude or MiniMax still has quota, which only that plan's API knows. `desktop/usage/fetch-usage.mjs` already calls those endpoints. Do not scrape a plan that is not registered.
-- *What stays put?* One shell. One icon. The Python server, started by `_shared/iahp-server.sh` on a port other than 4247. Port 4247. The dashboard window and E28's Open / key combo / `iahp open` / second-launch join. E29's Sessions spend. Console Usage. Secrets stay in this process and are never drawn.
+- *What stays put?* One shell. One icon. The Python server, started by `iahp:_shared/iahp-server.sh` on a port other than 4247. Port 4247. The dashboard window and E28's Open / key combo / `iahp open` / second-launch join. E29's Sessions spend. Console Usage. Secrets stay in this process and are never drawn.
 
 **Already true, and not to be rebuilt.** E28's tray, menu, shortcut, single-instance lock, and dashboard window. E29's live session spend. E15.24's console Usage page. `desktop/usage/` fetch, parse, keychain, and `index.html` row drawing. `shell-l0` for pictures of this shell's icon and of a window this shell owns.
 
 **Proof, for E32.2 and E32.3.** Two legs.
 - **World.** `snapshot()` in `desktop/usage/fetch-usage.mjs` is the source of truth for the five rows. The window's rows match that return: same names, same `line`, same registered-or-not. Curl against the shell's dashboard port is not that witness. Port 4247 is unchanged.
-- **Pixels.** A person clicks the icon and looks at the usage window. The rung is `shell-l0` (`.agents.json` → `harness.engineTiers`). Its purpose is pixels of this shell's menu-bar icon and of this shell's own window. Capture the usage window after the click, not the dashboard. `console-l0` captures the dashboard bundle in its own browser and does not close this epic. Do not install a capture tool. `noFocusSteal` still holds: `_shared/native-app.md` § Before the first action.
+- **Pixels.** A person clicks the icon and looks at the usage window. The rung is `shell-l0` (`.agents.json` → `harness.engineTiers`). Its purpose is pixels of this shell's menu-bar icon and of this shell's own window. Capture the usage window after the click, not the dashboard. `console-l0` captures the dashboard bundle in its own browser and does not close this epic. Do not install a capture tool. `noFocusSteal` still holds: `iahp:_shared/native-app.md` § Before the first action.
 
 **Out.** Editing `docs/ACCEPTANCE.md` or inventing an `A#`. Binding, mutating, or stopping port 4247. A second Electron process or a second tray icon. Replacing Open with usage. Folding the Python server into the shell. Money estimates. Console Usage numbers in this window. Session spend from E29 in this window. Scraping a plan that is not registered. Drawing a secret. Pushing.
 
@@ -4748,7 +4748,7 @@ This part starts only when E32.2's verdict line is current. If `shell-l0` is `av
 
 **Prose.** *"Run `node desktop/cli.mjs`. See one menu icon. Click the icon and see a usage window. See one row each for Claude, Grok, MiniMax, ChatGPT, and Gemini. On a registered row see remaining usage, not a secret. On a row with no credential see the words Not registered. Close that window and see the icon stay. Choose Open and see the dashboard, not the usage window. Quit and see the icon gone."*
 
-**PROVEN BY** `shell-l0` for the pictures and `snapshot()` plus `server-http` `/health` for the world leg. Follow `_shared/native-app.md` § Before the first action on the capture. `console-l0` does not close this part. `perceptual=UNAVAILABLE` is not the met line. One launch sequence, then quit. Do not leave the shell running.
+**PROVEN BY** `shell-l0` for the pictures and `snapshot()` plus `server-http` `/health` for the world leg. Follow `iahp:_shared/native-app.md` § Before the first action on the capture. `console-l0` does not close this part. `perceptual=UNAVAILABLE` is not the met line. One launch sequence, then quit. Do not leave the shell running.
 
 **STOPS WHEN**
 - Met when: this section has one line `VERDICT: sha=<commit> core-open=0 perceptual=MATCHED`. The sha is the commit that makes the prose true. After the verdict-only commit, `git diff <that sha> -- desktop/` is empty. The shell and its server from the proving run are stopped. Port 4247 was not stopped. Re-read the line. Do not launch again once it is current.
@@ -4781,7 +4781,7 @@ This part starts only when E32.2's verdict line is current. If `shell-l0` is `av
 - "Refresh intermittently" = every 5 minutes while the app runs. One number, easy to change.
 - How each agent is "logged in and authorized" (sign-in flow vs pasted key) is per provider and is `/architect`'s call in E33.4, chosen by what that provider's usage API accepts.
 
-**Out (constraints, not features).** Credentials are never drawn on screen. The library server (`_shared/iahp-server.sh`) is not started and port 4247 is not touched. Restyling the archive. Money estimates, console Usage, session spend. Editing `docs/ACCEPTANCE.md`. Pushing.
+**Out (constraints, not features).** Credentials are never drawn on screen. The library server (`iahp:_shared/iahp-server.sh`) is not started and port 4247 is not touched. Restyling the archive. Money estimates, console Usage, session spend. Editing `docs/ACCEPTANCE.md`. Pushing.
 
 **Order.** E34.1 (where minion-watch lives) → E33.1 → E33.2 → E33.3 → E33.4 → E33.5. One small feature per part. E33.1 and E33.2 wait on E34.1 so nothing moves twice; their paths (`desktop/`, `desktop.archive/`) are read as "inside minion-watch" once E34.1 names the folder.
 
@@ -4799,7 +4799,7 @@ The 2026-12-03 encoding (verdict `e9dfb587`) carried inferred features: Quit men
 
 **STOPS WHEN** a reader can point at each sentence in 1–3. Give up after three passes leave the same item false.
 
-**E33.1 met 2026-12-05** — `91b5d9c7`. The desktop-app sections of REQUIREMENTS and ARCHITECTURE state only the operator's words; the eight inferred features sit in one *Proposed, not built* line each; VISION and FEATURES agree, all paths `minion-watch/`. pm read the REQUIREMENTS section against DONE MEANS 1–3. Follow-up: `minion-watch/icebox/tests/test-e32-desktop-docs.sh` asserts the superseded E32 wording (T-E32-DOCS-TEST).
+**E33.1 met 2026-12-05** — `91b5d9c7`. The desktop-app sections of REQUIREMENTS and ARCHITECTURE state only the operator's words; the eight inferred features sit in one *Proposed, not built* line each; VISION and FEATURES agree, all paths `minion-watch/`. pm read the REQUIREMENTS section against DONE MEANS 1–3. Follow-up: `icebox/tests/test-e32-desktop-docs.sh` asserts the superseded E32 wording (T-E32-DOCS-TEST).
 
 ### E33.2 — Archive today's desktop tree
 **Track:** start=2026-12-04T20:11:25Z sha=77bf9288e63cbd9af4ee2e3f5ef05fe9b9e3d79f end=2026-12-04T23:03:47Z fc=227 lc=2255 tested=typecheck
@@ -4808,12 +4808,12 @@ The 2026-12-03 encoding (verdict `e9dfb587`) carried inferred features: Quit men
 
 **DONE MEANS**
 1. Today's `desktop/` lives at `desktop.archive/` (`git ls-files desktop.archive/` has the old `main.mjs`, `cli.mjs`, `usage/`).
-2. `desktop/` is a fresh, near-empty start: it does not start `_shared/iahp-server.sh` and does not load the console (`rg iahp-server desktop/` is empty).
+2. `desktop/` is a fresh, near-empty start: it does not start `iahp:_shared/iahp-server.sh` and does not load the console (`rg iahp-server desktop/` is empty).
 3. Port 4247 and the library server are untouched.
 
 **STOPS WHEN** 1–3 are true. **Likely blocker:** tests or scripts that import the old paths.
 
-**E33.2 met 2026-12-04** by E34.2 step 1 (`9a136919`): the old app is at `minion-watch/icebox/tray.archive/`; the new app is built in `minion-watch/tray/`.
+**E33.2 met 2026-12-04** by E34.2 step 1 (`9a136919`): the old app is at `icebox/tray.archive/`; the new app is built in `tray/`.
 
 ### E33.3 — The glance: click the icon, see usage of registered agents
 **Track:** start=2026-12-05T15:12:13Z sha=b2788841317994ff8b9d359af94e8f40f5c1ff22 end=2026-12-05T15:26:05Z fc=12 lc=276 tested=running-product
@@ -4829,7 +4829,7 @@ The 2026-12-03 encoding (verdict `e9dfb587`) carried inferred features: Quit men
 
 **Assumption (pm, 2026-12-05; veto any).** Until E33.4 adds registering from the app, "registered" = what the archived `snapshot()` does not mark `Not registered.`: a `~/.config/iahp-usage/plans.json` entry or a local CLI login on this machine. With neither, the glance says one plain line ("No agents registered.").
 
-**E33.3 met 2026-12-05** — `7cb02b90`, `3a7fcd1c`. `node minion-watch/tray/start.mjs` puts an icon in the menu bar; a real click shows one row per registered agent from `snapshot()` (screenshot and same-run dump matched; empty `HOME` shows "No agents registered."). 193 lines, imports the archive's fetchers, no server, no 4247, no timer, no menu. pm read `main.mjs` and the screenshot. On this Mac only MiniMax returns usage; Claude was rate-limited (429), Grok 401, ChatGPT and Gemini logins expired — logging in is E33.4. Quitting is Cmd-Q with the glance focused (no dock icon); a Quit item stays *Proposed, not built*.
+**E33.3 met 2026-12-05** — `7cb02b90`, `3a7fcd1c`. `node tray/start.mjs` puts an icon in the menu bar; a real click shows one row per registered agent from `snapshot()` (screenshot and same-run dump matched; empty `HOME` shows "No agents registered."). 193 lines, imports the archive's fetchers, no server, no 4247, no timer, no menu. pm read `main.mjs` and the screenshot. On this Mac only MiniMax returns usage; Claude was rate-limited (429), Grok 401, ChatGPT and Gemini logins expired — logging in is E33.4. Quitting is Cmd-Q with the glance focused (no dock icon); a Quit item stays *Proposed, not built*.
 
 ### E33.4 — The app: double-click opens it; a settings pane registers each agent
 **Track:** start=2026-12-05T16:20:03Z sha=cdb26fa4ffbb87c0ed2a18137f2b58fff345d88b end=2026-12-05T23:28:34Z fc=255 lc=2933 tested=running-product
@@ -4854,7 +4854,7 @@ The 2026-12-03 encoding (verdict `e9dfb587`) carried inferred features: Quit men
 
 **DONE MEANS** while the app runs, each registered agent's usage is re-fetched every 5 minutes, and the glance shows the latest.
 
-**Spec** `docs/specs/minion-watch-refresh.md` (`16ea1280`, `/architect`). **Assumption (pm, 2026-12-05; veto any):** a click shows the rows already held (at most ~5 minutes old) instead of asking every provider again — clicks were what spent Claude's few allowed usage requests. A just-signed-in agent or a newly saved MiniMax key is still asked on the next click. After a 429 the error line replaces the last good number, because with no "last updated" time an old number would read as current. Build puts the logic in `minion-watch/tray/refresh.mjs` (no Electron) so it can be proven under `node`.
+**Spec** `docs/specs/minion-watch-refresh.md` (`16ea1280`, `/architect`). **Assumption (pm, 2026-12-05; veto any):** a click shows the rows already held (at most ~5 minutes old) instead of asking every provider again — clicks were what spent Claude's few allowed usage requests. A just-signed-in agent or a newly saved MiniMax key is still asked on the next click. After a 429 the error line replaces the last good number, because with no "last updated" time an old number would read as current. Build puts the logic in `tray/refresh.mjs` (no Electron) so it can be proven under `node`.
 
 **E33.5 met 2026-12-05** — `fb1d0ec3`, `001197a6`. The app fetches at start and every 5 minutes; a click shows the held rows at once and queues a round; rounds never overlap; `retry-after` holds an agent back; a sign-in or saved MiniMax key is asked on the next click. Stub proof (call counts, settable clock): two clicks 1 s apart went 2 → 1 call per agent; Claude calls within a 202 s `retry-after` went 4 → 1; click after an hour asleep runs a full round; R6/R7 green. Live, checked by an agent that did not build it, screen locked so read over the page's debug port: one real `AXPress` on the icon showed all five held rows within 0.5 s (MiniMax `5h 97% left · week 76% left`; the other four expired-login lines), no credential. Not proven live: `retry-after` parsing against a real 429; the 5-minute tick's wall-clock timing. One piece of state beyond the spec: a per-agent forget counter so a round in flight cannot re-hold an answer from the old MiniMax key. ChatGPT's token-refresh error carries no `retry-after` (it comes from `sources.mjs`).
 
@@ -5006,7 +5006,7 @@ Renamed minion-watch 2026-12-05 (operator). *"for now on the dekstop product wil
 - *Why isolate?* The operator confuses the two, and so do agents: server modules sit beside library scripts in `_shared/`, and a library change can look like a desktop change and vice versa.
 - *Why inside iahp, not a new repo?* The operator said "within iahp". One repo, one clear boundary.
 
-**Assumptions (pm; veto any).** "Server/taskbar/desktop" covers `desktop/` (tray app), the Python server (`_shared/iahp_server.py`, `iahp-server.sh`, `server_*.py`, `server_routes/`), and `console/` plus its `console-*` drivers. Whether `extension/` (a client of the server) belongs is E34.1's call. Behaviour does not change in the move; port 4247 keeps working.
+**Assumptions (pm; veto any).** "Server/taskbar/desktop" covers `desktop/` (tray app), the Python server (`iahp:_shared/iahp_server.py`, `iahp-server.sh`, `server_*.py`, `server_routes/`), and `console/` plus its `console-*` drivers. Whether `extension/` (a client of the server) belongs is E34.1's call. Behaviour does not change in the move; port 4247 keeps working.
 
 ### E34.1 — Name the boundary and the layout
 **Track:** start=2026-12-04T20:13:53Z sha=41e15b0179f22645f271430e1161c1106af1246b end=2026-12-04T22:01:33Z fc=3 lc=391 tested=review
@@ -5024,7 +5024,7 @@ Renamed minion-watch 2026-12-05 (operator). *"for now on the dekstop product wil
 
 **E34.2 met 2026-12-04** — `9a136919`…`b1e5e79b`, five commits, 227 files. Moved server proven on spare port 4299 (`/health` 200, `/` 200); 4247 untouched (not running before or after). Suite files 131 → 131 discovered (`run-suites.sh` 108 → 108). Unverified, need an approved run: `test-operator-server-restart.sh`, `test-console-claim-settlement.sh`, `test-console-e233.sh` (widened to the new paths). Open: T-CONSOLE-BUILD-SELECTIONBUS (pre-existing).
 
-**E34.2 REOPENED 2026-12-04.** The "met" line above was premature: a `/reviewer recent fd256c53..b1e5e79b` found the move's consumers not repointed — 14 console drivers import a sibling that stayed in `_shared/`, ~22 suites import server modules off `$HERE` (now `minion-watch/icebox/tests`), five suites start the server from the tests dir, `.agents.json` `IAHP_CONSOLE_DIR` and the `server-http` driver glob still name old paths, and `_shared/server_marker.py` imports the desktop's `server_registry`. Reproduced by pm. Fix round T-E34-FIX dispatched to a Claude coder (provider worker reported green on broken work). E34.2 is met when the fix round's static import sweeps are clean.
+**E34.2 REOPENED 2026-12-04.** The "met" line above was premature: a `/reviewer recent fd256c53..b1e5e79b` found the move's consumers not repointed — 14 console drivers import a sibling that stayed in `_shared/`, ~22 suites import server modules off `$HERE` (now `icebox/tests`), five suites start the server from the tests dir, `.agents.json` `IAHP_CONSOLE_DIR` and the `server-http` driver glob still name old paths, and `iahp:_shared/server_marker.py` imports the desktop's `server_registry`. Reproduced by pm. Fix round T-E34-FIX dispatched to a Claude coder (provider worker reported green on broken work). E34.2 is met when the fix round's static import sweeps are clean.
 
 **E34.2 met (after fix round) 2026-12-04** — `87d6958c`, `ef814a62`, `1bc439b5`. All 11 review findings reproduced and fixed, plus one the review missed: the live server's reap, apocrypha and terminate routes could not find their library scripts. Static sweeps clean (34 `.mjs`, 23 relative imports, 0 missing — re-run by pm; every Python import root resolves; 0 server imports from the library). Moved server on 4299: `/health`, `/`, reap preview, `/rescan` answer. 4247 untouched. **Behaviour unverified until an approved suite run**: the six red-proofs (daemon ×4, project-marker, e1802), reap/reap-apply, sessions, routes-apocrypha, e1528, board, kb, lock-race, state-concurrency, mutation-anchor, e26-world.
 

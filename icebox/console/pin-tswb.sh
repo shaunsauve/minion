@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Freeze @tswb/core into minion-watch/console/.pin/tswb-core.tgz.
+# Freeze @tswb/core into icebox/console/.pin/tswb-core.tgz.
 #
 # npm extracts a file: tarball into node_modules as a copy. A file: directory is
 # a symlink, and the page is served from that path on every request — so a
@@ -33,7 +33,7 @@ find_src() {
   fi
   local parent
   # The checkout is a SIBLING OF THE REPO, so the search starts above the repo root —
-  # three levels up now that the console lives at minion-watch/console/.
+  # three levels up now that the console lives at icebox/console/.
   parent="$(cd "$HERE/../../.." && pwd)"
   if [[ -f "$parent/tswb-pinned/packages/core/package.json" ]]; then
     printf '%s\n' "$parent/tswb-pinned"

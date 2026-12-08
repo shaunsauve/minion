@@ -17,7 +17,7 @@ THE SHAPE OF THE PROOF, and why it is a real proof rather than a sleep-and-hope.
 SEPARATE PROCESSES are started at the same time, each doing one read-modify-write on the
 same file. The window between the read and the write is then WIDENED ON PURPOSE, so that
 the two windows certainly overlap: the module's own read function is patched to sleep
-after it has read, exactly as `minion-watch/tests/server-state-concurrency.test.py` does for the six
+after it has read, exactly as `icebox/tests/server-state-concurrency.test.py` does for the six
 files whose lock is a SIBLING of the data file. In the code as it was, the file was read
 before any lock, so both workers had read the same base and the second write dropped the
 first one's row. In the code as it is now, the read happens UNDER the lock, so the second
@@ -43,7 +43,7 @@ module's own functions, in throwaway temp directories, so the operator's live se
 
 EXIT CODES: 0 pass · 1 fail · 2 the guard could not run.
 
-Run: python3 minion-watch/tests/schedule-lock-race.test.py
+Run: python3 icebox/tests/schedule-lock-race.test.py
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# The server modules are in minion-watch/server/, and the library modules they reach (kb_*,
+# The server modules are in icebox/server/, and the library modules they reach (kb_*,
 # server_marker) in _shared/ — the two directories this suite's own directory held before
 # the desktop move. Library first, so the server directory ends up at sys.path[0].
 SERVER = HERE.parent / "server"

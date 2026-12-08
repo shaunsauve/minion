@@ -2,7 +2,7 @@
 # test-console-daemon-request — E25.3: an agent asks iahp to act on a daemon, with nothing but
 # its own working directory, and the server decides which asks it honours and what it did.
 #
-# THE GUARD IS `minion-watch/console/tests/daemon-request.mjs`. Every claim about the world is settled by an
+# THE GUARD IS `icebox/console/tests/daemon-request.mjs`. Every claim about the world is settled by an
 # instrument OUTSIDE the console: the REQUEST FILE read cold off disk including the receipt the
 # server wrote into it, the PROCESS TABLE (`ps -p`), the SOCKET TABLE (`lsof -sTCP:LISTEN`),
 # the daemon's OWN HTTP body, the server's OWN `GET /daemons`, its state file read cold by a
@@ -59,10 +59,10 @@
 # `git check-ignore` below is the instrument; "it sounds like a tracked path" is not. The run
 # also PROVES it, at the end, by asking git what would be added.
 #
-# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `minion-watch/console/dist`, an absent rung, an
+# EXIT 2 IS "THE GUARD COULD NOT RUN" — no driver, a stale `icebox/console/dist`, an absent rung, an
 # ignored evidence path, or a mutation that would not apply. Every other red is exit 1.
 #
-# usage: minion-watch/tests/test-console-daemon-request.sh [out-dir] [--no-page]
+# usage: icebox/tests/test-console-daemon-request.sh [out-dir] [--no-page]
 #        --no-page runs the clean pass on the server-http rung too. The mutation
 #        passes already skip the page; this flag is how the world assertions are
 #        gathered without a browser.
@@ -74,7 +74,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-DRIVER="$REPO/minion-watch/console/tests/daemon-request.mjs"
+DRIVER="$REPO/icebox/console/tests/daemon-request.mjs"
 PY="${PYTHON_UNDER_TEST:-python3}"
 cd "$REPO" || exit 2
 
@@ -430,7 +430,7 @@ run_pass() {  # run_pass <label> <shared> <mutate> -> the driver's own exit code
   # is the fixture repo — that is where the registry, the config and the runtime directory live
   # — and `IAHP_CONSOLE_DIR` is the REAL console, because the page is the shipped page and only
   # the registry and the config are the fixture's.
-  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+  if ! IAHP_SERVER_REPO="$fixroot" IAHP_SERVER_PORT="$port" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
        "$shared/iahp-server.sh" start >"$out/server-start.txt" 2>&1; then
     printf '  FAIL  %s — the server did not start on %s; see %s\n' "$label" "$port" "$out/server-start.txt"
     return 2
@@ -507,7 +507,7 @@ for entry in "${PASSES[@]}"; do
   [[ "$want" == "$label" ]] && want=""
   out="$OUT/$label"
   # A MUTATING PASS RUNS FROM A COPY OF THE SERVER, NEVER FROM THE WORKING TREE. The copy
-  # mirrors the repo's layout — `minion-watch/server/` beside the whole `_shared/` under a
+  # mirrors the repo's layout — `icebox/server/` beside the whole `_shared/` under a
   # scratch root holding an `.agents.json` — because the copied `iahp-server.sh` reads
   # `harness.reservedPorts` and sources the harness two levels up from its own directory, and
   # `iahp_server.py` puts `<root>/_shared` on its path for the library modules it imports.
@@ -515,7 +515,7 @@ for entry in "${PASSES[@]}"; do
     shared="$HERE/../server"
   else
     mutant="$ROOT/$label/mutant"
-    shared="$mutant/minion-watch/server"
+    shared="$mutant/icebox/server"
     rm -rf "$mutant"
     mkdir -p "$mutant" || exit 2
     cp "$REPO/.agents.json" "$mutant/.agents.json" || exit 2

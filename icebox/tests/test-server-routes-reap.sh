@@ -179,7 +179,7 @@ assert "POST .../apply with no token in body: error=bad_request" "bad_request" "
 #    DELETES — E15.15. Through E15.6 this ended in a deliberate 500; the part that
 #    was cut to carry the deletion has landed, so the 200 and its enumeration are
 #    the contract now. The deletion itself is proved against real git state in
-#    minion-watch/tests/test-server-reap-apply.sh; here the claim is the HTTP shape.
+#    icebox/tests/test-server-reap-apply.sh; here the claim is the HTTP shape.
 # =============================================================================
 preview1="$(curl -s -X POST "$BASE/reap/$keyA/preview")"
 token1="$(echo "$preview1" | jget '["token"]')"
@@ -192,7 +192,7 @@ assert "POST .../apply reports no unexpected deletions" \
   "" "$(echo "$body" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(",".join(sorted(r["branch"] for r in d["unexpected"])))')"
 # Deliberately NOT re-asserted here: that git agrees the branches are gone, that the drifted
 # branch survived the refusal, and that the refusal names what moved. All three are proved
-# against real git state in minion-watch/tests/test-server-reap-apply.sh, which is where the behaviour
+# against real git state in icebox/tests/test-server-reap-apply.sh, which is where the behaviour
 # lives. Re-asserting them here would grow the test population without adding coverage — this
 # file's whole job is the shape assertions above, not the behaviour itself.
 #

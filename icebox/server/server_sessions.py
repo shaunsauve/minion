@@ -75,9 +75,9 @@ See also:
   _shared/park-marker.sh            - the park-marker gate terminate_check() consults.
   _shared/classify-dirty.sh         - tracked-vs-ignored-dirt classifier terminate_check()
                                        consults rather than re-deriving.
-  minion-watch/server/server_reap.py            - the sibling pure-logic module for E15.6; same
+  icebox/server/server_reap.py            - the sibling pure-logic module for E15.6; same
                                        "relay/gate, never re-derive" discipline.
-  minion-watch/tests/test-server-sessions.sh   - this module's suite.
+  icebox/tests/test-server-sessions.sh   - this module's suite.
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple, Union
 
 # The library's scripts stay in _shared/ (docs/specs/minion-watch.md § 0); this module is
-# in minion-watch/server/, so the library is two directories up, not beside it.
+# in icebox/server/, so the library is two directories up, not beside it.
 _SHARED_DIR = Path(__file__).resolve().parents[2] / "_shared"
 _PARK_MARKER_SH = _SHARED_DIR / "park-marker.sh"
 _CLASSIFY_DIRTY_SH = _SHARED_DIR / "classify-dirty.sh"

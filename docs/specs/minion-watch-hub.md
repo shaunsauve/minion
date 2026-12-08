@@ -27,7 +27,7 @@
 - **H10. Reported usage never overwrites fetched usage.** A browser-reported window gets its own key with a `web ` prefix (`web chat`, `web 5h`). It is stored as a plan sample with `"src":"web"` and drawn as its own bar and line. History R3 still holds: different sources are never merged into one number.
 - **H11. Nothing written can change an account, a credential, a sign-in or the refresh.** No write op exists for them. The hub's only effects are appends to `hub/records-YYYY-MM.jsonl` and `plan-YYYY-MM.jsonl`, and replacing `hub/tabs.json`.
 - **H12. Retention is by whole month.** `note`, `event` and `page` records are kept 3 months. `usage` samples follow history R10 (13 months). The app's existing trim at the first round of a month removes them. `tabs` keeps no history: one snapshot per browser, replaced by the next.
-- **H13. One list of AI sites.** `minion-watch/extension/sites.json` is the only place the sites are named: `[{"host":"grok.com","usage":true},{"host":"claude.ai","usage":true},{"host":"chatgpt.com","usage":true},{"host":"gemini.google.com","usage":false}]`. The extension reads it for its usage parsers and its tabs filter. `records.mjs` imports it to refuse a `tabs` entry or a `usage` subject on any other host. `manifest.json` `host_permissions` must equal it (`https://<host>/*` each), which a test checks, because a manifest cannot import a file. Adding a site is one line here plus that manifest line.
+- **H13. One list of AI sites.** `extension/sites.json` is the only place the sites are named: `[{"host":"grok.com","usage":true},{"host":"claude.ai","usage":true},{"host":"chatgpt.com","usage":true},{"host":"gemini.google.com","usage":false}]`. The extension reads it for its usage parsers and its tabs filter. `records.mjs` imports it to refuse a `tabs` entry or a `usage` subject on any other host. `manifest.json` `host_permissions` must equal it (`https://<host>/*` each), which a test checks, because a manifest cannot import a file. Adding a site is one line here plus that manifest line.
 
 ## The two doors
 ### Agents → hub: a stdio MCP command that relays to the socket (recommended)
@@ -106,7 +106,7 @@ E35.19 adds a grok.com web sign-in inside the app to read chat limits. That mean
 - (g) `records.mjs` `tabs`: a snapshot from `ext:brave` writes `tabs.json` with a `ext:brave` entry and no `records-` line; a second one replaces it and leaves `ext:chrome`'s untouched. Refused: from `mcp:`; a host not in `sites.json`; 41 tabs; a title of 121; a record over 16 KB. `queryRecords(dir, {kind:"tabs"})` returns one wrapped record per browser with `stale` set by `t`; with no `kind` it returns none.
 - (h) `sites.test.mjs`: `manifest.json` `host_permissions` equals `sites.json` mapped to `https://<host>/*`.
 - (i) `records.mjs` `usage` (H4): from `mcp:` refused; from `ext:` with subj `web:example.com` refused.
-Today `tray/hub/host.mjs`, `minion-watch/extension/` and `KINDS.page`/`tabs`/`usage` do not exist.
+Today `tray/hub/host.mjs`, `extension/` and `KINDS.page`/`tabs`/`usage` do not exist.
 
 ## Decisions
 | Decision | Why | The alternative |
@@ -127,10 +127,10 @@ Today `tray/hub/host.mjs`, `minion-watch/extension/` and `KINDS.page`/`tabs`/`us
 | `src` browser from the wrapper, not the message | Each browser launches its own wrapper, so the label cannot be spoofed by the extension | Trust a `browser` field the extension sends |
 
 ## Reuse from the icebox
-- `minion-watch/icebox/tray.archive/instance.mjs` `claimShell`: the listen, `EADDRINUSE`, ping, unlink-stale, listen-again sequence. `git mv` it to `minion-watch/tray/hub/socket.mjs` and replace the argv hand-off with request and reply lines, in the same commit.
-- `minion-watch/icebox/extension/`: the MV3 skeleton (`manifest.json`, `background.js` service worker). `git mv` the folder to `minion-watch/extension/`. Drop `sidepanel.html` and `panel.js`, which spoke HTTP with a pairing token to the server. Replace `permissions` with `nativeMessaging`, `alarms`, `activeTab` and `scripting` (no `tabs`, no `sidePanel`), and `host_permissions` with the `sites.json` hosts. The side panel goes; the action button sends a page.
-- `minion-watch/icebox/server/server_browser.py` `remember()`: the idea only, which is to strip an extension's report to allow-listed fields. It is Python, so it is not moved.
-- `minion-watch/icebox/server/server_sendlog.py` `peer_from_unix_socket`: the kernel peer check. It is not ported (H9), and it is named here as the way to make `src` a fact later.
+- `icebox/tray.archive/instance.mjs` `claimShell`: the listen, `EADDRINUSE`, ping, unlink-stale, listen-again sequence. `git mv` it to `tray/hub/socket.mjs` and replace the argv hand-off with request and reply lines, in the same commit.
+- `icebox/extension/`: the MV3 skeleton (`manifest.json`, `background.js` service worker). `git mv` the folder to `extension/`. Drop `sidepanel.html` and `panel.js`, which spoke HTTP with a pairing token to the server. Replace `permissions` with `nativeMessaging`, `alarms`, `activeTab` and `scripting` (no `tabs`, no `sidePanel`), and `host_permissions` with the `sites.json` hosts. The side panel goes; the action button sends a page.
+- `icebox/server/server_browser.py` `remember()`: the idea only, which is to strip an extension's report to allow-listed fields. It is Python, so it is not moved.
+- `icebox/server/server_sendlog.py` `peer_from_unix_socket`: the kernel peer check. It is not ported (H9), and it is named here as the way to make `src` a fact later.
 - Nothing in the icebox speaks MCP or native messaging.
 
 ## The build split
@@ -138,7 +138,7 @@ Each slice is usable alone, in this order.
 1. **A: agents can read (no app change).** `tray/hub/ops.mjs` (the read ops over disk: `usage`, `history`, `repos`, `whoami`, `records`), `tray/hub/mcp.mjs` (stdio JSON-RPC, tool list, disk fallback), `tray/bin/minion-watch` (`mcp`, `install --agents` prints each runtime's config line), tests `tray/hub/ops.test.mjs`, `tray/hub/mcp.test.mjs`. Usable at once: every read answers `live: false`.
 2. **B: the app becomes the hub.** `tray/hub/socket.mjs` (moved from the icebox), `tray/hub/server.mjs` (NDJSON ops, live reads from the refresher), `tray/hub/records.mjs` (validate H4–H7, rate limits, append, `query`), a `trim` of `records-` in `history/store.mjs`, and `main.mjs` (listen on `whenReady`, close on `before-quit`). `mcp.mjs` relays when the socket answers. Write tools `note` and `event`. Tests `tray/hub/records.test.mjs`, `tray/hub/server.test.mjs`.
 3. **C: the browser reports.** Files:
-   - `minion-watch/extension/` (`git mv` from the icebox): `manifest.json` with `key` (fixed Chromium id), `browser_specific_settings.gecko.id: "minion-watch@iahp"`, `background: {service_worker, scripts}` (Chromium uses the first, Firefox the second; **unverified** here), the permissions above, `action`. `sites.json` (H13). `background.js`: the alarm, one usage parser per `usage: true` site, the tabs snapshot with debounce, `action.onClicked` → page, the badge, one `connectNative` port.
+   - `extension/` (`git mv` from the icebox): `manifest.json` with `key` (fixed Chromium id), `browser_specific_settings.gecko.id: "minion-watch@iahp"`, `background: {service_worker, scripts}` (Chromium uses the first, Firefox the second; **unverified** here), the permissions above, `action`. `sites.json` (H13). `background.js`: the alarm, one usage parser per `usage: true` site, the tabs snapshot with debounce, `action.onClicked` → page, the badge, one `connectNative` port.
    - `tray/hub/host.mjs`: native framing (4-byte little-endian length + JSON) ↔ socket lines, caller check (`argv[1]`/`argv[2]`), `--browser`.
    - `tray/hub/records.mjs`: `KINDS.usage`, `page`, `tabs` with `doors: ["ext"]`; the `@` and URL checks; `tabs.json` replace; `queryRecords` reads `tabs.json` for `kind:"tabs"`.
    - `tray/bin/minion-watch`: `host --browser <name>`, `install --browser <name>` writes `hub/bin/host-<name>` and `com.iahp.minion_watch.json`, Chromium with `allowed_origins: ["chrome-extension://<id>/"]`, Firefox with `allowed_extensions: ["minion-watch@iahp"]`, into:
@@ -153,7 +153,7 @@ Each slice is usable alone, in this order.
 4. **D (Proposed): notes in the app**, once the operator names a use.
 
 ## Where the code differs
-- Slices A and B are built (`tray/hub/`: `ops`, `mcp`, `socket`, `server`, `records`; `tray/bin/minion-watch`). `tray/hub/host.mjs`, `links.mjs` and `minion-watch/extension/` do not exist.
+- Slices A and B are built (`tray/hub/`: `ops`, `mcp`, `socket`, `server`, `records`; `tray/bin/minion-watch`). `tray/hub/host.mjs`, `links.mjs` and `extension/` do not exist.
 - `records.mjs` `KINDS` has only `note` and `event`; H7's `@` check, the URL checks, `tabs.json` and H13 are not there.
 - `history/store.mjs` plan lines have no `src`, `trim` knows no `records-` files, and `refresh.mjs` `glanceRows` has no `web` windows.
 - The extension is in the icebox, speaks HTTP to a server that no longer runs, and has no `key`, so its id changes on every unpacked load.

@@ -8,11 +8,11 @@
 #
 # SESSIONS. Every tmux session this script touches is one it created, named `e1526-<token>-*`,
 # and it kills only names matching that pattern. It records the operator's real sessions
-# before and after and fails if that set changed — the same guard minion-watch/tests/test-server-
+# before and after and fails if that set changed — the same guard icebox/tests/test-server-
 # routes-inject.sh keeps, for the same reason: a suite that can kill the user's work is a
 # worse defect than anything it tests.
 #
-# usage: minion-watch/tests/test-console-e1526.sh [out-dir]
+# usage: icebox/tests/test-console-e1526.sh [out-dir]
 # exit:  0 all four flows pass · 1 a flow failed · 2 the harness could not run
 #
 # THE SETTLEMENT OF EVERY CLAIM THIS WRAPPER MAKES, declared at the site that makes it:
@@ -157,7 +157,7 @@ tmux new-session -d -s "$UP_SESSION" -c "$SCANROOT/alpha" "bash -c 'while :; do 
   || { echo "test-console-e1526: could not create the session: $(cat "$ROOT/tmux.err")" >&2; exit 2; }
 
 echo "test-console-e1526: port $PORT, session $UP_SESSION"
-IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/minion-watch/console" \
+IAHP_SERVER_REPO="$FIXROOT" IAHP_SERVER_PORT="$PORT" IAHP_CONSOLE_DIR="$REPO/icebox/console" \
   "$SH" start >/dev/null 2>&1
 STARTED=1
 curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "test-console-e1526: no server on $PORT" >&2; exit 2; }

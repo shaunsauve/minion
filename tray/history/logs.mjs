@@ -1,13 +1,13 @@
 // Session-log scan (docs/specs/minion-watch-history.md R5-R9, E1-E8): reads Claude, MiniMax, Codex, Grok and
 // Gemini session logs READ-ONLY and appends token lines to history/tokens-YYYY-MM.jsonl. Only time, directory,
 // model, ids and token counters are kept (R5); prompts and replies are parsed past and dropped.
-// Ported from minion-watch/icebox/server/server_agentstate.py (Python, left in the icebox): _config_roots,
+// Ported from icebox/server/server_agentstate.py (Python, left in the icebox): _config_roots,
 // USAGE_KEYS, _dedup_key, _SYNTHETIC_MODEL; the --git-common-dir call is server_sessions.py _pane_is_engaged.
 //
 // See also:
-//   minion-watch/tray/history/store.mjs - repos(range, account) reads these lines back; trim/compact own the files' lifecycle.
-//   minion-watch/tray/usage/sources.mjs - identityFromFile / identityOf / cliLogins: how a login becomes an account (R7).
-//   minion-watch/tray/main.mjs - queues scan() after each refresh round, chained and never overlapping (R9).
+//   tray/history/store.mjs - repos(range, account) reads these lines back; trim/compact own the files' lifecycle.
+//   tray/usage/sources.mjs - identityFromFile / identityOf / cliLogins: how a login becomes an account (R7).
+//   tray/main.mjs - queues scan() after each refresh round, chained and never overlapping (R9).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

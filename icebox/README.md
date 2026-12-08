@@ -1,6 +1,6 @@
 # minion-watch icebox
 
-Reference code cut from minion-watch because no requested feature uses it (operator, 2026-12-05; E33 is the tray app in `minion-watch/tray/`). Nothing here is run or maintained. A new desktop feature searches here first and `git mv`s what it reuses back out, fixing imports in the same commit. Each folder keeps its original layout, so a file lifts back with one move.
+Reference code cut from minion-watch because no requested feature uses it (operator, 2026-12-05; E33 is the tray app in `tray/`). Nothing here is run or maintained. A new desktop feature searches here first and `git mv`s what it reuses back out, fixing imports in the same commit. Each folder keeps its original layout, so a file lifts back with one move.
 
 - `tray.archive/` — the previous desktop app: shell, `iahp open` CLI, policy and single-instance code, the old usage window and their tests.
 - `server/` — the local Python server (`iahp_server.py`, its routes, daemons, board, sessions, reap, send), including `server_routes/browser.py`.
