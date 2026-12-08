@@ -1,0 +1,87 @@
+{
+  "landing": {
+    "branch": "main",
+    "durable": [
+      "main"
+    ]
+  },
+  "pm": {
+    "brief_rules": [
+      "Desktop work (tray/, icebox/): build only the feature the operator asked for (this repo's docs/EPICS.md E33). Before writing new code, search the desktop icebox (icebox/, see its README.md) and reuse what is there; code you reuse moves out of the icebox to the feature. Anything not asked for goes on 'Proposed, not built', not into code.",
+      "Screenshots capture one window by id (`screencapture -x -l <windowid>`), never the whole screen: a full-screen capture records whatever the operator has open.",
+      "`pkill -f` patterns name the agent's own launcher path only; never a pattern that can match an operator process (e.g. `iahp-plan`).",
+      "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after."
+    ]
+  },
+  "harness": {
+    "init": {
+      "done": true,
+      "version": 1,
+      "at": "2026-10-10"
+    },
+    "projectType": "server",
+    "secondaryType": "browser-web-app",
+    "note": "The product is a local HTTP server; its dashboard is a no-framework TypeScript bundle served from console/dist. Both are driven here, which is why two rung families exist.",
+    "runner": "playwright",
+    "browser": "chromium",
+    "headless": true,
+    "viewport": {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 2
+    },
+    "portEnv": "IAHP_SERVER_PORT",
+    "baseUrl": "http://127.0.0.1:$IAHP_SERVER_PORT",
+    "agentPortRange": [
+      34000,
+      47999
+    ],
+    "agentServerCommand": "IAHP_SERVER_REPO=<fixture-repo> IAHP_SERVER_PORT=<port> IAHP_CONSOLE_DIR=<repo>/icebox/console bash icebox/server/iahp-server.sh start",
+    "reservedPorts": [
+      4247
+    ],
+    "reservedPortsNote": "4247 is the OPERATOR'S OWN server, declared in `server.port`. No harness may bind it, drive a mutating flow against it, or stop it — every fixture gets its own port out of agentPortRange.",
+    "engineTiers": [
+      {
+        "id": "console-l0",
+        "purpose": "Pixels for a perceptual verdict: a real server on a scratch port against a throwaway scan root, driven by a `icebox/console/drivers/console-*-drive.mjs` driver, captured as PNGs a second agent judges.",
+        "driver": "icebox/console/drivers/console-*-drive.mjs via node, launched by a `icebox/console/drivers/console-*.sh` wrapper",
+        "engine": "playwright chromium, headless",
+        "guard": "icebox/console/drivers/console-dist-current.sh — refuses a stale icebox/console/dist bundle and a non-empty capture directory before anything is driven",
+        "probe": "node --input-type=module -e \"const p=await import('playwright');const b=await p.chromium.launch({headless:true});await b.close()\"",
+        "available": true,
+        "availableNote": "Re-probe at point of use. The drivers do it themselves: a failed `import('playwright')` exits 3, which every wrapper reports as 'the rung is unavailable, not failed' rather than as a red check."
+      },
+      {
+        "id": "console-contract",
+        "purpose": "The page's route contract without a browser: every call the bundle makes must name a route the server has, with the right verb and keys. Six of seven contract defects found during E15 needed no browser.",
+        "driver": "icebox/console/drivers/console-contract.py, with icebox/console/drivers/console-contract-mutants.py as its red-proof",
+        "engine": "python3, no browser, no server",
+        "probe": "python3 -c 'import ast'",
+        "available": true
+      },
+      {
+        "id": "server-http",
+        "purpose": "Route behaviour and refusals, driven over HTTP by the bash suites with curl against a fixture server. No browser, so no bundle and no pixels — this is where a 409, a digest mismatch or a one-time token is proven.",
+        "driver": "icebox/tests/test-server-*.sh",
+        "engine": "curl plus the server itself",
+        "probe": "curl --version",
+        "available": true
+      }
+    ],
+    "escalationRule": "Pick the rung by the EVIDENCE the question needs, never by cost. A claim about what a person sees is console-l0 and nothing lower can stand in for it. A claim about what the server answers is server-http. A claim about whether the page and the server agree on a route is console-contract, which is the cheapest of the three and the only one that needs neither a browser nor a server.",
+    "knownTraps": [
+      "icebox/console/dist is the page under test, never icebox/console/src — a harness that only checks the directory exists drives LAST BUILD's code and reports green on it. Ten harnesses did, twice, with identical output. `icebox/console/drivers/console-dist-current.sh` refuses instead of warning.",
+      "Compare src against the newest FILE inside dist, never against dist itself: a directory's mtime does not move when a rebuild overwrites the same filenames, so a `-newer dist` test refuses forever once src is touched.",
+      "A reused capture directory makes a previous run's frames read as this run's evidence. The same guard refuses a non-empty out-dir.",
+      "The page is served FROM its `file:` dependency, not bundled into dist: `icebox/console/node_modules/@tswb/core` is a symlink into a sibling checkout. When that checkout's working tree loses the package, dist is still current, the server still starts, /health still answers — and the page serves a blank body with four 404s while every driver dies on a thirty-second wait for the health readout. `console-dist-current.sh` now refuses up front, reading the dependency names out of console/package.json.",
+      "ESM ignores NODE_PATH. A driver that needs a module outside the repo imports it by absolute path, and then needs `_pw.chromium ?? _pw.default?.chromium` because the default export shape differs.",
+      "playwright resolves here from a node_modules ABOVE the repo, not from the repo. A checkout elsewhere on another machine has no playwright at all, and the right answer is exit 3 — rung absent — never a failed check.",
+      "A scroll position inside an `overflow: auto` region does not survive between driver calls. Scroll, measure and capture in one evaluate, and assert the capture's scroll equals the measured one; `scrollIntoViewIfNeeded` moves nothing when the element is partially visible, and a fullPage shot expands the document rather than the scrolling region.",
+      "A fixed sleep reads whatever happened to arrive. Worktrees forks a reap subprocess per repo, so wait for the preview RESPONSE and then for two equal consecutive row counts — a populated project was recorded as empty about every other run before that.",
+      "`.ic-empty` matches both the list's empty state and the detail's 'no row is selected', so an unscoped read makes 'the list says nothing' unfalsifiable.",
+      "A session created by one console harness fails `icebox/tests/test-server-send.sh`'s session-table guard if the two run at the same time. Run session-creating harnesses serially with the suite.",
+      "mapfile is bash 4; macOS ships 3.2. Use a while-read loop."
+    ]
+  }
+}

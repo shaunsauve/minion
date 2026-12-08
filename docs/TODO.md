@@ -57,3 +57,5 @@
 - [x] **T-E39C-BROWSER-EXTENSION — E39 slice C in ~/src/iahp: browser extension reporting to Minion Watch over native messaging (docs/specs/minion-watch-hub.md, build split C). Operator chose Chrome, Arc, Brave, Edge and Firefox; reports web plan usage, a page on click, and open AI tabs. The spec covers usage only: amend it for page and tabs kinds first, then build extension/ and tray/hub/host.mjs.**
 **Track:** start=2026-12-08T01:55:48Z sha=bd1ab5690d1ce055ef94a1b72f196e4e503807a1 end=2026-12-08T02:42:08Z fc=33 lc=2491 tested=stub-host
 - [x] **T-E40-FOLLOWUPS — after the E39 C build lands (it holds `history/store.mjs` and `hub/ops.mjs`): (1) `store.mjs` `trim` deletes a month's `counted-` list before `compactDays` succeeds (sort puts `counted-` first); delete it only after both files compact (spec R10). (2) `hub/ops.mjs` RANGES lacks `all`, so MCP `history`/`repos` reject it (R17). (3) a day line at noon UTC lands in the next local month at UTC+13 or more (`store.mjs` ~232); nit. From review of `c878210f..03f43e09`.** reviewed 03f43e09
+
+- [ ] **T-REMOTE — create the nas remote (sc-forgejo …/minion-watch.git) and push; operator's call.**

@@ -1,2 +1,11 @@
 node_modules/
 tray/dist/
+
+# Icebox console build output. `dist/` is tsc output, `.pin/` the packed @tswb/core tarball,
+# and node_modules/@tswb/core npm's extracted copy of it, not portable.
+icebox/console/dist/
+icebox/console/.pin/
+icebox/console/node_modules/
+
+# Electron shell dependencies in the archived tray. The binary is not source.
+icebox/tray.archive/node_modules/
