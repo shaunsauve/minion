@@ -7,9 +7,10 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
-import { query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
+import { newestWeb, query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { createSignIn } from "./usage/signin.mjs";
+import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
 import { createHub } from "./hub/server.mjs";
 import { claimHub } from "./hub/socket.mjs";
@@ -36,7 +37,8 @@ export function iconSvg(provider) {
 }
 
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
-const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg);
+// E39 H10: the browser's reported windows ride beside the fetched ones as their own web bars.
+const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb());
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
 // without credentials or a network call. Inert unless the variable is set; used by the E37 live check.
@@ -439,10 +441,31 @@ ipcMain.on("glance-height", (_event, height) => {
 });
 
 // E39 (docs/specs/minion-watch-hub.md): the hub socket. A second copy finds it answering and runs without the hub.
+// Slice C: a browser's usage report is joined to an account (links.mjs); a linked one redraws the glance at once,
+// an unlinked one with several candidates asks on the dashboard.
+const links = createLinks({ accounts: () => readAccounts().map(({ id, provider, name }) => ({ id, provider, name })) });
+function onUsage(stored) {
+  const id = links.report(stored);
+  if (id) {
+    const rows = refresher.rows();
+    if (rows && glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
+  }
+  if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
+}
+ipcMain.handle("app-links-pending", () => links.pending());
+ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
+  try {
+    links.link(String(subj), acct === null ? null : String(acct), String(accountId));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e?.message ?? "Could not link." };
+  }
+});
+
 let hubClaim = null;
 async function startHub() {
   try {
-    const hub = createHub({ records: createRecords(), live: refresher });
+    const hub = createHub({ records: createRecords({ onUsage }), live: refresher });
     hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);
     if (hubClaim.role === "second") console.log("minion-watch: another copy answers the hub socket; running without the hub.");
     else console.log("minion-watch: hub listening.");

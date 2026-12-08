@@ -38,7 +38,10 @@ if (cmd === "mcp") {
   const wrapper = path.join(binDir, `host-${browser}`);
   const q = (s) => `'${s.replace(/'/g, "'\\''")}'`;
   fs.mkdirSync(binDir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(wrapper, `#!/bin/sh\nexec ${q(process.execPath)} ${q(self)} host --browser ${browser} "$@"\n`, { mode: 0o700 });
+  // The PATH's node symlink when it is this same node: Homebrew's Cellar path, which execPath gives, goes on upgrade.
+  const node = (process.env.PATH ?? "").split(":").map((d) => path.join(d, "node"))
+    .find((p) => { try { return fs.realpathSync(p) === fs.realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
+  fs.writeFileSync(wrapper, `#!/bin/sh\nexec ${q(node)} ${q(self)} host --browser ${browser} "$@"\n`, { mode: 0o700 });
   fs.chmodSync(wrapper, 0o700);
   const { origin, gecko } = callers();
   const manifest = {

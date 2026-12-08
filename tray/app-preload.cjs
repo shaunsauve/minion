@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld("app", {
   signInCancel: (id) => ipcRenderer.invoke("app-signin-cancel", id),
   signInCode: (id, text) => ipcRenderer.invoke("app-signin-code", id, text),
   signInOpen: (id) => ipcRenderer.invoke("app-signin-open", id),
+  // E39 slice C: which browser-reported site has several accounts to choose from, and the operator's choice.
+  linksPending: () => ipcRenderer.invoke("app-links-pending"),
+  link: (subj, acct, accountId) => ipcRenderer.invoke("app-link", subj, acct, accountId),
   onChanged: (fn) => ipcRenderer.on("app-changed", () => fn()),
   onShowAccount: (fn) => ipcRenderer.on("app-show-account", (_event, id) => fn(id)),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),

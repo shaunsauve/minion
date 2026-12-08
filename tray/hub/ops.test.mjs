@@ -1,5 +1,7 @@
 // E39 slice A (docs/specs/minion-watch-hub.md "The test that fails today" (a)): read ops over a fixture root.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { makeFixture, NOW } from "./fixture.mjs";
 import { call } from "./ops.mjs";
@@ -69,4 +71,15 @@ test("records is empty until slice B", async () => {
 
 test("an unknown tool is an error", async () => {
   await assert.rejects(call("nope", {}, ctx), /unknown tool/i);
+});
+
+// E39 slice C, H10: a newer browser-reported line never hides the fetched windows; it is added under its web key.
+test("offline usage: a web plan line is added beside the fetched windows, not in place of them (hub H10)", async () => {
+  const fx = makeFixture();
+  process.env.IAHP_USAGE_ROOT = fx.root;
+  fs.appendFileSync(path.join(fx.root, "history", "plan-2026-12.jsonl"), JSON.stringify({ t: "2026-12-07T11:58:00Z", a: "g1", w: { "web chat": [64, "2026-12-07T14:00:00Z"] }, src: "web" }) + "\n");
+  const r = await call("usage", { account: "g1" }, { now: NOW });
+  const keys = r.accounts[0].windows.map((w) => [w.key, w.left, w.src ?? "fetched"]);
+  assert.deepEqual(keys, [["chat", 25, "fetched"], ["web chat", 36, "web"]]);
+  assert.equal(r.accounts[0].checkedAt, "2026-12-07T11:00:00.000Z", "checkedAt stays the fetch's time");
 });

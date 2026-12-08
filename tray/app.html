@@ -203,6 +203,8 @@
   .lbar b { position: absolute; top: 0; bottom: 0; left: 20%; width: 1px; background: var(--text-2); opacity: .45; }
   .av-login { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   .av-login span { display: inline-flex; align-items: center; gap: 5px; }
+  .av-links { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 16px; }
+  .av-links .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .av-login .lvl-bad .lu { stroke-width: 2.25; }
   .av-box { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 10px 12px; min-width: 0; }
   .av-bh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
@@ -267,6 +269,7 @@
   <div id="avSignin" hidden></div>
   <div class="av-tiles" id="avTiles" hidden></div>
   <div class="av-login" id="avLogin"></div>
+  <div class="av-links" id="avLinks" hidden></div>
   <section class="av-box" aria-labelledby="avPlanTitle">
     <div class="av-bh"><h2 id="avPlanTitle">Plan left over time</h2><span class="av-seg" id="avSeg" role="group" aria-label="Range"></span></div>
     <div id="avChart"></div>
@@ -1064,6 +1067,7 @@
     $("avBack").focus({ preventScroll: true });
     loadAcct();
     loadHistory(av.hist === null);
+    paintLinks();
   }
 
   function paintHead() {
@@ -1554,7 +1558,35 @@
     say(document.getElementById("addErr"), res.error);
     render(res);
   });
-  const refreshAll = () => { refresh(); if (av.id) { loadAcct(); loadHistory(false); } };
+  // E39 slice C (docs/specs/minion-watch-hub.md "How reported usage joins an account"): a site in the browser reports
+  // usage and this provider has several accounts, so the operator picks one, once. Text only, by textContent (H8).
+  const BROWSER_NAMES = { chrome: "Chrome", arc: "Arc", brave: "Brave", edge: "Edge", firefox: "Firefox" };
+  async function paintLinks() {
+    const box = $("avLinks");
+    const id = av.id;
+    let asks = [];
+    try { asks = await window.app.linksPending(); } catch { /* nothing to ask */ }
+    if (id !== av.id) return;
+    const mine = (asks || []).filter((q) => q.candidates.some((c) => c.id === id));
+    box.textContent = "";
+    box.hidden = !mine.length;
+    for (const q of mine) {
+      const row = el("div", "ask");
+      row.append(el("span", null, `${q.site} in ${BROWSER_NAMES[q.browser] ?? q.browser} reports usage. Which account is it?`));
+      for (const c of q.candidates) {
+        const b = el("button", "btn small", c.name);
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          const r = await window.app.link(q.subj, q.acct, c.id);
+          if (!r?.ok) { row.append(el("span", "err", r?.error ?? "Could not link.")); return; }
+          paintLinks();
+        });
+        row.append(b);
+      }
+      box.append(row);
+    }
+  }
+  const refreshAll = () => { refresh(); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
   window.app.onFocus(refreshAll);
   window.app.onChanged(refreshAll);
   window.app.icons().then(async (markup) => {

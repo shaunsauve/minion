@@ -29,16 +29,41 @@ function readJson(file) {
 }
 
 // payload: windows {key: [usedPercent, resetsAt]} or {err}. Whole line, one append (a crash loses at most one).
-export function record(id, at, payload) {
+// src "web" (E39 hub H10): a window the browser reported, under its own "web " keys; fetched lines carry no src.
+export function record(id, at, payload, { src } = {}) {
   const ms = toMs(at);
   if (!id || Number.isNaN(ms)) return;
   const line = { t: new Date(ms).toISOString(), a: id };
   if (typeof payload?.err === "string") line.err = payload.err;
   else if (payload && typeof payload === "object") line.w = payload;
   else return;
+  if (src === "web") line.src = "web";
   const dir = historyDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.appendFileSync(path.join(dir, `plan-${monthKey(ms)}.jsonl`), JSON.stringify(line) + "\n", { mode: 0o600 });
+}
+
+// E39 hub H10: the newest browser-reported (src "web") windows per account, {id: {t, w}}, from the newest month that
+// has any. Kept apart from fetched lines so neither ever hides the other.
+export function newestWeb() {
+  const dir = historyDir();
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => /^plan-\d{4}-\d{2}\.jsonl$/.test(f)).sort().reverse().slice(0, 2); } catch { return {}; }
+  const out = {};
+  for (const f of files) {
+    let text = "";
+    try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; }
+    for (const raw of text.split("\n")) {
+      if (!raw.includes('"src":"web"')) continue;
+      let s;
+      try { s = JSON.parse(raw); } catch { continue; }
+      const t = Date.parse(s?.t);
+      if (s?.src !== "web" || typeof s.a !== "string" || Number.isNaN(t) || !s.w || typeof s.w !== "object") continue;
+      if (!out[s.a] || out[s.a].t < t) out[s.a] = { t, w: s.w };
+    }
+    if (Object.keys(out).length) break;
+  }
+  return out;
 }
 
 // R4: names.json is account id -> {provider, name, removed?}. An id not in the current rows is marked removed, not dropped.
@@ -90,7 +115,7 @@ function samplesSince(from, to, { days = false } = {}) {
       const t = Date.parse(s?.t);
       if (typeof s?.a !== "string" || Number.isNaN(t) || t < from || t > to) continue;
       if (typeof s.err !== "string" && (!s.w || typeof s.w !== "object")) continue;
-      out.push({ t, a: s.a, err: s.err, w: s.w });
+      out.push({ t, a: s.a, err: s.err, w: s.w, src: s.src === "web" ? "web" : "" });
     }
   }
   return out.sort((x, y) => x.t - y.t);
@@ -122,19 +147,22 @@ export function query(range, accountId, { now = Date.now() } = {}) {
   const span = RANGES[range] && Number.isFinite(RANGES[range]) ? RANGES[range] : RANGES["24h"];
   const to = now;
   const from = to - span;
-  const per = new Map(); // id -> { windows: {key: segments}, open: {key: segment}, last }
+  // H10: gaps are kept per source, so a browser's reports between two fetches never join a fetched gap, nor the reverse.
+  const per = new Map(); // id -> { windows: {key: segments}, open: {src: {key: segment}}, last: {src: t} }
   for (const s of samplesSince(from, to)) {
     if (accountId && s.a !== accountId) continue;
     let acc = per.get(s.a);
-    if (!acc) per.set(s.a, (acc = { windows: {}, open: {}, last: null }));
-    if (s.err !== undefined || (acc.last !== null && s.t - acc.last > GAP_MS)) acc.open = {};
-    if (s.err !== undefined) { acc.last = null; continue; }
-    acc.last = s.t;
+    if (!acc) per.set(s.a, (acc = { windows: {}, open: {}, last: {} }));
+    const last = acc.last[s.src] ?? null;
+    if (s.err !== undefined || (last !== null && s.t - last > GAP_MS)) acc.open[s.src] = {};
+    if (s.err !== undefined) { acc.last[s.src] = null; continue; }
+    acc.last[s.src] = s.t;
+    const open = (acc.open[s.src] ??= {});
     for (const [key, val] of Object.entries(s.w)) {
       if (!Array.isArray(val) || typeof val[0] !== "number") continue;
-      let seg = acc.open[key];
+      let seg = open[key];
       if (!seg) {
-        seg = acc.open[key] = [];
+        seg = open[key] = [];
         (acc.windows[key] ??= []).push(seg);
       }
       seg.push([s.t, val[0], val[1] ?? null]);

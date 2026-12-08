@@ -10,15 +10,21 @@ const SIGNIN_LINE = /^(not signed in|login expired)/i;
 
 // The rows a popover may see (docs/specs/minion-watch-glance.md IPC table): ids, words, numbers and times only.
 // windowsById is refresher.windows(): {id: {key: [usedPercent, resetsAt]}}, converted here to % left.
-export function glanceRows(rows, windowsById, iconOf) {
+// webById (E39 hub H10) is history/store.mjs newestWeb(): {id: {t, w}}, the browser's reports. They follow the fetched
+// windows as their own "web " bars marked web: true with reportedAt, and are never merged into a fetched one.
+const toWindows = (w) => Object.entries(w ?? {}).map(([key, [used, reset]]) => {
+  const left = Math.max(0, Math.min(100, 100 - used));
+  const ms = reset ? Date.parse(reset) : NaN;
+  return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left) };
+});
+
+export function glanceRows(rows, windowsById, iconOf, webById = {}) {
   return rows.map(({ id, provider, name, ok, line }) => {
-    const windows = Object.entries(windowsById[id] ?? {}).map(([key, [used, reset]]) => {
-      const left = Math.max(0, Math.min(100, 100 - used));
-      const ms = reset ? Date.parse(reset) : NaN;
-      return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left) };
-    });
+    const windows = toWindows(windowsById[id]);
+    const web = webById[id] ? toWindows(webById[id].w).map((w) => ({ ...w, web: true, reportedAt: webById[id].t })) : [];
     const state = ok === undefined && line === undefined ? "checking" : ok ? "ok" : SIGNIN_LINE.test(line ?? "") ? "signin" : "error";
-    return { id, provider, name, ok, line, icon: iconOf(provider), windows: ok ? windows : [], state };
+    // A web report is the browser's own answer, so it shows even when the fetch for this account fails.
+    return { id, provider, name, ok, line, icon: iconOf(provider), windows: [...(ok ? windows : []), ...web], state };
   });
 }
 

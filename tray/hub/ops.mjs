@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { historyDir, hubDir, query, repos as repoRows } from "../history/store.mjs";
+import { historyDir, hubDir, newestWeb, query, repos as repoRows } from "../history/store.mjs";
 import { levelOf } from "../refresh.mjs";
 import { queryRecords } from "./records.mjs";
 import { identityFromFile, identityOf, readAccounts, usageRoot } from "../usage/sources.mjs";
@@ -54,6 +54,7 @@ function newestPlanLines() {
       const t = Date.parse(s?.t);
       if (typeof s?.a !== "string" || Number.isNaN(t)) continue;
       if (typeof s.err !== "string" && (!s.w || typeof s.w !== "object")) continue;
+      if (s.src === "web") continue; // H10: a browser's report never stands in for the fetched answer; newestWeb() adds it
       if (!newest.has(s.a) || newest.get(s.a).t < t) newest.set(s.a, { t, err: s.err, w: s.w });
     }
     if (newest.size) break; // an older month cannot hold a newer line
@@ -73,6 +74,17 @@ function windowsOf(w) {
 // live (E39b, only inside the app): the refresher's held answers, {windows(), checkedAt(id), notBefore(id)}.
 // An account with no held answer yet (before the first round) falls back to its newest plan line.
 function usageOf(accounts, live, now = Date.now()) {
+  const out = fetchedUsageOf(accounts, live, now);
+  // H10: browser-reported windows follow the fetched ones under their own "web " keys, each with its own time.
+  const web = newestWeb();
+  for (const a of out.out) {
+    const r = web[a.id];
+    if (r) a.windows = [...a.windows, ...windowsOf(r.w).map((w) => ({ ...w, src: "web", reportedAt: iso(r.t) }))];
+  }
+  return out;
+}
+
+function fetchedUsageOf(accounts, live, now) {
   const newest = newestPlanLines();
   const held = live?.windows() ?? {};
   const out = [];
