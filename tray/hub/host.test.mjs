@@ -34,6 +34,7 @@ async function stub() {
     });
   });
   await new Promise((r) => server.listen(path.join(root, "hub.sock"), r));
+  server.unref(); // a failed assertion must fail the file, not hang it on an open listener
   return { root, got, close: () => new Promise((r) => server.close(r)) };
 }
 

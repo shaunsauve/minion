@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// minion-watch: the command agents launch (docs/specs/minion-watch-hub.md). `mcp` serves; `install --agents` prints config.
+// minion-watch: the command agents and browsers launch (docs/specs/minion-watch-hub.md). `mcp` serves agents;
+// `host --browser <name>` is the native messaging host; `install --agents` prints config; `install --browser <name>`
+// writes that browser's host wrapper and host manifest.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -10,6 +13,51 @@ const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "mcp") {
   await import(pathToFileURL(path.join(here, "..", "hub", "mcp.mjs"))).then((m) => m.serve());
+} else if (cmd === "host") {
+  const { runHost } = await import(pathToFileURL(path.join(here, "..", "hub", "host.mjs")));
+  process.exit(await runHost({ args: rest }));
+} else if (cmd === "install" && rest.includes("--browser")) {
+  const { BROWSERS, callers } = await import(pathToFileURL(path.join(here, "..", "hub", "host.mjs")));
+  const { usageRoot } = await import(pathToFileURL(path.join(here, "..", "usage", "sources.mjs")));
+  const browser = rest[rest.indexOf("--browser") + 1];
+  if (!BROWSERS.includes(browser)) {
+    process.stderr.write(`usage: minion-watch install --browser ${BROWSERS.join("|")}\n`);
+    process.exit(2);
+  }
+  const support = path.join(os.homedir(), "Library", "Application Support");
+  const hostDirs = {
+    chrome: ["Google", "Chrome"],
+    arc: ["Arc", "User Data"],
+    brave: ["BraveSoftware", "Brave-Browser"],
+    edge: ["Microsoft Edge"],
+    firefox: ["Mozilla"],
+  };
+  // The browser starts the host with a bare PATH, so the wrapper names this node and this script absolutely.
+  // Its --browser, not anything the extension says, sets src "ext:<browser>" (H9, spec Decisions).
+  const binDir = path.join(usageRoot(), "hub", "bin");
+  const wrapper = path.join(binDir, `host-${browser}`);
+  const q = (s) => `'${s.replace(/'/g, "'\\''")}'`;
+  fs.mkdirSync(binDir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(wrapper, `#!/bin/sh\nexec ${q(process.execPath)} ${q(self)} host --browser ${browser} "$@"\n`, { mode: 0o700 });
+  fs.chmodSync(wrapper, 0o700);
+  const { origin, gecko } = callers();
+  const manifest = {
+    name: "com.iahp.minion_watch",
+    description: "Minion Watch: the browser reports usage, AI tabs and clicked pages to the app on this Mac.",
+    path: wrapper,
+    type: "stdio",
+    ...(browser === "firefox" ? { allowed_extensions: [gecko] } : { allowed_origins: [origin] }),
+  };
+  const dir = path.join(support, ...hostDirs[browser], "NativeMessagingHosts");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "com.iahp.minion_watch.json");
+  fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+  process.stdout.write(`Minion Watch host installed for ${browser}.
+  host manifest: ${file}
+  wrapper:       ${wrapper}
+  extension id:  ${browser === "firefox" ? gecko : origin.slice("chrome-extension://".length, -1)}
+Load the extension from ${path.resolve(here, "..", "..", "extension")}${browser === "firefox" ? " (about:debugging, This Firefox, Load Temporary Add-on: pick manifest.json)" : " (extensions page, Developer mode, Load unpacked)"}.
+`);
 } else if (cmd === "install" && rest.includes("--agents")) {
   process.stdout.write(`Minion Watch MCP: add it to each agent you want. Nothing below has been written for you.
 
@@ -30,6 +78,6 @@ Gemini (add to the "mcpServers" object in ~/.gemini/settings.json):
   "minion-watch": { "command": "${self}", "args": ["mcp"] }
 `);
 } else {
-  process.stderr.write("usage: minion-watch mcp | minion-watch install --agents\n");
+  process.stderr.write("usage: minion-watch mcp | minion-watch host --browser <name> | minion-watch install --agents | minion-watch install --browser <name>\n");
   process.exit(cmd ? 2 : 0);
 }
