@@ -281,3 +281,77 @@ test("E40 upgrade: a pre-E40 scan.json counts nothing twice after a resume, a ne
   await scanAll(accounts, logins, opts);
   assert.deepEqual(tokens(), { accA: 40, accC: 20, accG: 60, accE: 20 }, "each copied or rewritten record once, each new one added");
 });
+
+// E40 upgrade phase (R18): while any cursor is pre-E40 a pass only marks what the old cursors counted, oldest file
+// first, within the 1 s budget (R9), and charges nothing; a resume, a replaced file or a new usage.json seen during
+// the upgrade is charged only after it, past the marked keys. Rows A-D are review 2 of E40's fix round.
+test("E40 upgrade phase: nothing is charged until every pre-E40 cursor is marked, within the budget (R9, R13, R14, R18)", async () => {
+  const proj = path.join(scratch, "e40p", "notes");
+  fs.mkdirSync(proj, { recursive: true });
+  const T = "2026-12-05T10:00:00Z";
+  const as = (s, id) => asst({ s, cwd: proj, id, t: T, i: 10, o: 1, cw: 0, cr: 0 });
+  const pad = jl(...Array.from({ length: 5 * 1024 }, () => ({ type: "user", pad: "x".repeat(1000) }))); // > one 4 MB read
+  const gu = (p, t) => ({ timestamp: Date.parse(t), params: { update: { prompt_id: p, usage: { inputTokens: 10, outputTokens: 1 } } } });
+  const accounts = [{ id: "accA", provider: "claude", name: "A" }, { id: "accG", provider: "grok", name: "G" }];
+  const ids = { accA: "ua", accG: "gk" };
+  const tokens = (id) => repos("30d", [id], { now: NOW }).repos[0]?.tokens.in ?? 0;
+  const replace = (f, text) => { fs.writeFileSync(`${f}.new`, text); fs.renameSync(`${f}.new`, f); };
+  // What the pre-E40 build left: its token lines and one inode-less cursor at the end of each file, no counted lists.
+  const setup = (row, files, lines) => {
+    const dir = fresh();
+    const roots = { claude: [path.join(scratch, `claude-e40p-${row}`)], grok: path.join(scratch, `grok-e40p-${row}`) };
+    const cursors = {};
+    for (const [rel, text, extra] of files(roots)) { write(rel, text); cursors[rel] = { off: fs.statSync(rel).size, ...extra }; }
+    write(path.join(dir, "tokens-2026-12.jsonl"), jl(...lines.map(([a, s, n]) => ({ h: "2026-12-05T10Z", a, r: `path:${proj}`, s, b: "l", l: T, in: 10 * n, out: n, cw: 0, cr: 0, n }))));
+    write(path.join(dir, "scan.json"), JSON.stringify({ files: cursors }));
+    const logins = [{ provider: "claude", label: "a", identity: "ua", dir: roots.claude[0] }, { provider: "grok", label: "grok", identity: "gk" }];
+    return { roots, logins, opts: { roots, identityOf: async (a) => ids[a.id] } };
+  };
+  const cf = (roots, n) => path.join(roots.claude[0], "projects/p", n);
+  const one = (s, o, budgetMs = -1) => scan(accounts, s.logins, { now: NOW, budgetMs, ...o });
+
+  // A: a resume written while the app was closed has no cursor and the newest mtime; it is charged after the old file is marked
+  {
+    const s = setup("A", (r) => [[cf(r, "s1.jsonl"), jl(as("s1", "a"), as("s1", "b"), as("s1", "c"))]], [["accA", "s1", 3]]);
+    write(cf(s.roots, "s2.jsonl"), jl(as("s1", "a"), as("s1", "b"), as("s1", "c"), as("s2", "d")));
+    fs.utimesSync(cf(s.roots, "s2.jsonl"), new Date(), new Date(Date.now() + 60_000));
+    await scanAll(accounts, s.logins, s.opts);
+    assert.equal(tokens("accA"), 40, "A: the resume's copies of s1 count once");
+  }
+  // B: an upgrade re-read stopped by the budget, then the file replaced (new inode): its old offset still marks
+  {
+    const body = jl(as("s1", "a")) + pad + jl(as("s1", "b"), as("s1", "c"));
+    const s = setup("B", (r) => [[cf(r, "s1.jsonl"), body]], [["accA", "s1", 3]]);
+    assert.equal((await one(s, s.opts)).done, false, "B: the 5 MB re-read does not fit one pass");
+    replace(cf(s.roots, "s1.jsonl"), body + jl(as("s1", "d")));
+    await scanAll(accounts, s.logins, s.opts);
+    assert.equal(tokens("accA"), 40, "B: only d is new");
+  }
+  // C: a Grok updates.jsonl re-read stopped by the budget, then usage.json appears: the old np prompts stay counted
+  {
+    const s = setup("C", (r) => {
+      const gs = path.join(r.grok, "sessions", encodeURIComponent(proj), "g1");
+      write(path.join(gs, "summary.json"), JSON.stringify({ info: { id: "g1", cwd: proj } }));
+      return [[path.join(gs, "updates.jsonl"), jl(gu("p1", "2026-12-05T11:01:00Z")) + pad + jl(gu("p2", "2026-12-05T11:02:00Z")), { np: 2, ids: ["p1", "p2"] }]];
+    }, [["accG", "g1", 2]]);
+    assert.equal((await one(s, s.opts)).done, false);
+    const gs = path.join(s.roots.grok, "sessions", encodeURIComponent(proj), "g1");
+    write(path.join(gs, "usage.json"), JSON.stringify({ turns: [1, 2, 3].map((n) => ({ turnNumber: n, endedAt: Date.parse(`2026-12-05T11:0${n}:00Z`), inputTokens: 10, outputTokens: 1 })) }));
+    await scanAll(accounts, s.logins, s.opts);
+    assert.equal(tokens("accG"), 30, "C: turns 1 and 2 were counted before E40, turn 3 is new");
+  }
+  // D: marking is work (R9): a pass with no budget left marks one file, says it is not done, and charges nothing
+  {
+    const s = setup("D", (r) => Array.from({ length: 4 }, (_, i) => [cf(r, `d${i}.jsonl`), jl(as(`d${i}`, `m${i}`))]), [0, 1, 2, 3].map((i) => ["accA", `d${i}`, 1]));
+    const r = await one(s, s.opts);
+    assert.deepEqual([r.done, r.files], [false, 1], "D: one file per pass");
+    assert.equal(tokens("accA"), 40, "D: nothing charged by an upgrade pass");
+    let passes = 1;
+    while (!(await one(s, s.opts)).done) assert.ok(++passes < 20);
+    assert.ok(passes >= 4);
+    assert.equal(tokens("accA"), 40, "D: nothing charged by the whole upgrade");
+    write(cf(s.roots, "d9.jsonl"), jl(as("d0", "m0"), as("d1", "m1"), as("d9", "m9")));
+    await scanAll(accounts, s.logins, s.opts);
+    assert.equal(tokens("accA"), 50, "D: every old record was marked");
+  }
+});
