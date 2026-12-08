@@ -22,7 +22,8 @@ const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = requir
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // productName ("Minion Watch") would move Electron's userData; keep it where existing installs have it.
-app.setPath("userData", path.join(app.getPath("appData"), "minion-watch"));
+// MINION_WATCH_USER_DATA is a test/isolation override so a scratch launch never writes the operator's real userData.
+app.setPath("userData", process.env.MINION_WATCH_USER_DATA || path.join(app.getPath("appData"), "minion-watch"));
 if (process.env.IAHP_SHOW_USERDATA) console.log("userData:", app.getPath("userData"));
 
 // Icons are our own monochrome SVG files; markup crosses so the page can colour it with its text colour.

@@ -42,4 +42,6 @@ These keep their old `iahp` spelling on purpose. Renaming any of them orphans th
 - the extension `key` in `extension/manifest.json` (fixes the Chromium extension id)
 - Electron userData at `~/Library/Application Support/minion-watch`
 
+Test/isolation override, not a frozen name: `MINION_WATCH_USER_DATA=<dir>` moves Electron's userData there; unset, it stays `~/Library/Application Support/minion-watch`. Pair it with a scratch `IAHP_USAGE_ROOT` for any launch that must not touch the operator's data.
+
 Never run anything against these with a swapped `HOME`; point tests at a scratch `IAHP_USAGE_ROOT` instead.
