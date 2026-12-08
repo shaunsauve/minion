@@ -7,9 +7,11 @@ import path from "node:path";
 
 const GAP_MS = 15 * 60_000; // R2: two samples further apart than this are not joined
 const MAX_POINTS = 300;
-const KEEP_MONTHS = 13;     // R10
+const KEEP_MONTHS = 13;     // R10: full detail this long, then one line per UTC day
 const DAY = 86_400_000;
-const RANGES = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "13mo": 396 * DAY };
+// R17: "all" has no fixed span; it reaches back to the oldest line read.
+const RANGES = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "13mo": 396 * DAY, all: Infinity };
+const WEEKLY_AFTER_DAYS = 300; // R17: All's plan points go from days to weeks past this many days
 
 export const historyDir = () =>
   path.join(process.env.IAHP_USAGE_ROOT || path.join(os.homedir(), ".config", "iahp-usage"), "history");
@@ -57,12 +59,16 @@ export function recordNames(rows) {
   fs.renameSync(tmp, file);
 }
 
-function samplesSince(from, to) {
+// Months a [from, to] window touches, by file name; an unbounded start reads every month.
+const monthSpan = (from, to) => [Number.isFinite(from) ? monthKey(from) : "0000-00", monthKey(to)];
+
+// days: also return R12 day lines, as {t: the UTC day's start, day: true, w: {key: [highest used, resetsAt]}}.
+// Only All asks for them (R17): the fixed ranges read full detail.
+function samplesSince(from, to, { days = false } = {}) {
   const dir = historyDir();
   let files = [];
   try { files = fs.readdirSync(dir); } catch { return []; }
-  const first = monthKey(from);
-  const last = monthKey(to);
+  const [first, last] = monthSpan(from, to);
   const out = [];
   for (const f of files.sort()) {
     const m = /^plan-(\d{4}-\d{2})\.jsonl$/.exec(f);
@@ -73,6 +79,14 @@ function samplesSince(from, to) {
       if (!raw) continue;
       let s;
       try { s = JSON.parse(raw); } catch { continue; }
+      if (typeof s?.d === "string") {
+        const t = Date.parse(`${s.d}T00:00:00Z`);
+        if (!days || typeof s.a !== "string" || Number.isNaN(t) || t + DAY <= from || t > to || !s.w || typeof s.w !== "object") continue;
+        const w = {};
+        for (const [k, v] of Object.entries(s.w)) if (Array.isArray(v) && typeof v[1] === "number") w[k] = [v[1], v[3] ?? null];
+        out.push({ t, a: s.a, day: true, w });
+        continue;
+      }
       const t = Date.parse(s?.t);
       if (typeof s?.a !== "string" || Number.isNaN(t) || t < from || t > to) continue;
       if (typeof s.err !== "string" && (!s.w || typeof s.w !== "object")) continue;
@@ -103,10 +117,11 @@ function bucket(segment, width) {
 // Returns { range, from, to, accounts: [{id, name, provider, removed, windows: {key: [segment, ...]}}] };
 // a segment is [[epochMs, usedPercent, resetsAt], ...]. Only ids, names, times and numbers (R11).
 export function query(range, accountId, { now = Date.now() } = {}) {
-  const span = RANGES[range] ?? RANGES["24h"];
+  const names = readJson(path.join(historyDir(), "names.json")) ?? {};
+  if (range === "all") return queryAll(accountId, now, names);
+  const span = RANGES[range] && Number.isFinite(RANGES[range]) ? RANGES[range] : RANGES["24h"];
   const to = now;
   const from = to - span;
-  const names = readJson(path.join(historyDir(), "names.json")) ?? {};
   const per = new Map(); // id -> { windows: {key: segments}, open: {key: segment}, last }
   for (const s of samplesSince(from, to)) {
     if (accountId && s.a !== accountId) continue;
@@ -135,13 +150,74 @@ export function query(range, accountId, { now = Date.now() } = {}) {
   return { range, from, to, accounts };
 }
 
+// R17: All is one point per UTC day at its highest used % (E37 R7), per week past ~300 days; points join only when
+// their days (or weeks) are consecutive, so a missing day is a gap (R2). Error samples add no point.
+function queryAll(accountId, now, names) {
+  const per = new Map(); // id -> key -> Map(dayIndex -> [max, lastT, reset])
+  let first = Infinity;
+  for (const s of samplesSince(-Infinity, now, { days: true })) {
+    if ((accountId && s.a !== accountId) || s.err !== undefined) continue;
+    const di = Math.floor(s.t / DAY);
+    first = Math.min(first, di);
+    let keys = per.get(s.a);
+    if (!keys) per.set(s.a, (keys = new Map()));
+    for (const [key, val] of Object.entries(s.w)) {
+      if (!Array.isArray(val) || typeof val[0] !== "number") continue;
+      let days = keys.get(key);
+      if (!days) keys.set(key, (days = new Map()));
+      const cur = days.get(di);
+      if (!cur) days.set(di, [val[0], s.t, val[1] ?? null]);
+      else { cur[0] = Math.max(cur[0], val[0]); if (s.t >= cur[1]) { cur[1] = s.t; cur[2] = val[1] ?? null; } }
+    }
+  }
+  const from = Number.isFinite(first) ? first * DAY : now - DAY;
+  // Day 0 (1970-01-01) is a Thursday; +3 starts weeks on Monday, like the token buckets.
+  const weekly = (now - from) / DAY > WEEKLY_AFTER_DAYS;
+  const unit = weekly ? 7 : 1;
+  const idxOf = (di) => (weekly ? Math.floor((di + 3) / 7) : di);
+  const startOf = (i) => (weekly ? i * 7 - 3 : i) * DAY;
+  const accounts = [...per].map(([id, keys]) => {
+    const windows = {};
+    for (const [key, days] of keys) {
+      const buckets = new Map();
+      for (const [di, [max, , reset]] of days) {
+        const i = idxOf(di);
+        const b = buckets.get(i);
+        if (!b) buckets.set(i, [max, reset]);
+        else if (max > b[0]) b[0] = max;
+      }
+      const segs = [];
+      let prev = null;
+      for (const i of [...buckets.keys()].sort((x, y) => x - y)) {
+        const [max, reset] = buckets.get(i);
+        if (prev === null || i !== prev + 1) segs.push([]);
+        segs[segs.length - 1].push([startOf(i) + (unit * DAY) / 2, max, reset]);
+        prev = i;
+      }
+      windows[key] = segs;
+    }
+    const n = names[id];
+    return { id, name: n?.name ?? id, provider: n?.provider ?? "", removed: Boolean(n?.removed), windows };
+  });
+  return { range: "all", from, to: now, accounts };
+}
+
 // ---- tokens (E36 part 2, E38) ----
 const HOUR = 3_600_000;
 const dayStart = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const addDays = (ms, n) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 
-// Hour buckets at 24h, day at 7d/30d, week (Monday) at 13mo; the last bucket holds `now`. DST-safe by stepping on dates.
-function bucketsFor(range, now) {
+const monthStart = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); };
+
+// Hour buckets at 24h, day at 7d/30d, week (Monday) at 13mo, month at All from the month of `first` (R17); the last
+// bucket holds `now`. DST-safe by stepping on dates.
+function bucketsFor(range, now, first = now) {
+  if (range === "all") {
+    const out = [];
+    const end = monthStart(now);
+    for (let d = new Date(monthStart(Math.min(first, now))); d.getTime() <= end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) out.push(d.getTime());
+    return out;
+  }
   if (range === "24h") { const end = Math.floor(now / HOUR) * HOUR; return Array.from({ length: 24 }, (_, i) => end - (23 - i) * HOUR); }
   const step = range === "13mo" ? 7 : 1;
   const count = range === "7d" ? 7 : range === "30d" ? 30 : 57;
@@ -152,12 +228,15 @@ function bucketsFor(range, now) {
 
 const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
-function tokenLines(from, to) {
+// A line's time: its hour, or for an R12 day line noon UTC, which stays on its date in any time zone within 12 h.
+const lineMs = (e) => (typeof e.h === "string" ? Date.parse(e.h.slice(0, 13) + ":00:00Z") : Date.parse(`${e.d}T12:00:00Z`));
+
+// days: also return R12 day lines; only All asks (R17).
+function tokenLines(from, to, { days = false } = {}) {
   const dir = historyDir();
   let files = [];
   try { files = fs.readdirSync(dir); } catch { return []; }
-  const first = monthKey(from);
-  const last = monthKey(to);
+  const [first, last] = monthSpan(from, to);
   const out = [];
   for (const f of files.sort()) {
     const m = /^tokens-(\d{4}-\d{2})\.jsonl$/.exec(f);
@@ -166,7 +245,10 @@ function tokenLines(from, to) {
     try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; }
     for (const raw of text.split("\n")) {
       if (!raw) continue;
-      try { const e = JSON.parse(raw); if (typeof e?.a === "string" && typeof e.r === "string" && typeof e.h === "string") out.push(e); } catch { /* corrupt line: absent */ }
+      try {
+        const e = JSON.parse(raw);
+        if (typeof e?.a === "string" && typeof e.r === "string" && (typeof e.h === "string" || (days && typeof e.d === "string"))) out.push(e);
+      } catch { /* corrupt line: absent */ }
     }
   }
   return out;
@@ -176,25 +258,32 @@ function tokenLines(from, to) {
 // Only names, times and numbers (R11, E7): no session ids, cwds, branches or models.
 export function repos(range, accountIds, { now = Date.now(), group = [], home = os.homedir() } = {}) {
   const want = new Set(Array.isArray(accountIds) ? accountIds : [accountIds]);
-  const buckets = bucketsFor(RANGES[range] ? range : "24h", now);
+  const all = range === "all";
+  const kind = RANGES[range] ? range : "24h";
+  // All reads every month, day lines included, and starts at this account's oldest line (R17).
+  const lines = all ? tokenLines(-Infinity, now, { days: true }).filter((e) => want.has(e.a)) : null;
+  const first = all ? lines.reduce((m, e) => Math.min(m, lineMs(e) || m), now) : now;
+  const buckets = bucketsFor(kind, now, first);
   const index = new Map(buckets.map((b, i) => [b, i]));
-  const bucketOf = range === "24h" || !RANGES[range] ? (ms) => Math.floor(ms / HOUR) * HOUR : range === "13mo" ? (ms) => { const d = dayStart(ms); return addDays(d, -((new Date(d).getDay() + 6) % 7)); } : dayStart;
+  const bucketOf = kind === "24h" ? (ms) => Math.floor(ms / HOUR) * HOUR : kind === "13mo" ? (ms) => { const d = dayStart(ms); return addDays(d, -((new Date(d).getDay() + 6) % 7)); } : all ? monthStart : dayStart;
   const from = buckets[0];
   const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
   const scanned = readJson(path.join(historyDir(), "scan.json"))?.from;
   const rows = new Map();
-  for (const e of tokenLines(from, now)) {
+  for (const e of lines ?? tokenLines(from, now)) {
     if (!want.has(e.a)) continue;
-    const hs = Date.parse(e.h.slice(0, 13) + ":00:00Z");
+    const hs = lineMs(e);
     const i = index.get(bucketOf(hs));
     if (i === undefined || hs > now) continue;
     let row = rows.get(e.r);
-    if (!row) rows.set(e.r, (row = { r: e.r, sessions: new Set(), t: { in: 0, out: 0, cw: 0, cr: 0 }, last: 0, w: { o: 0, l: 0, k: 0 }, series: buckets.map(() => 0) }));
-    row.sessions.add(e.s);
+    // R16: a bucket with no line is null, never 0, so a month without records draws as a gap.
+    if (!row) rows.set(e.r, (row = { r: e.r, sessions: new Set(), ns: 0, t: { in: 0, out: 0, cw: 0, cr: 0 }, last: 0, w: { o: 0, l: 0, k: 0 }, series: buckets.map(() => null) }));
+    // A day line carries its distinct sessions as a count (R12); hour lines name theirs.
+    if (typeof e.h === "string") row.sessions.add(e.s); else row.ns += Number(e.ns) || 0;
     for (const k of ["in", "out", "cw", "cr"]) row.t[k] += e[k] || 0;
     row.last = Math.max(row.last, Date.parse(e.l) || hs);
     row.w[e.b] = (row.w[e.b] ?? 0) + (e.in || 0) + (e.out || 0) + (e.cw || 0) + (e.cr || 0);
-    row.series[i] += (e.in || 0) + (e.out || 0) + (e.cw || 0);
+    row.series[i] = (row.series[i] ?? 0) + (e.in || 0) + (e.out || 0) + (e.cw || 0);
   }
   const out = [...rows.values()].map((row) => {
     const k = known[row.r];
@@ -202,7 +291,7 @@ export function repos(range, accountIds, { now = Date.now(), group = [], home = 
     // The basis is the weakest source that covers most of the tokens: owner records only when they are the majority.
     const sum = row.w.o + row.w.l + row.w.k;
     const basis = row.w.o * 2 > sum ? "o" : row.w.k > row.w.l ? "k" : row.w.o && !row.w.l && !row.w.k ? "o" : "l";
-    return { name: k?.name ?? "(unknown)", path: p ? tilde(p, home) : "", last: row.last, sessions: row.sessions.size, tokens: row.t, basis, series: row.series };
+    return { name: k?.name ?? "(unknown)", path: p ? tilde(p, home) : "", last: row.last, sessions: row.sessions.size + row.ns, tokens: row.t, basis, series: row.series };
   });
   // E4: two rows with one name get their parent folder.
   const count = new Map();
@@ -239,8 +328,68 @@ function compact(file) {
   fs.renameSync(tmp, file);
 }
 
-// R10: whole months older than 13 months, by file name, are deleted; last month's token file is compacted.
-// Nothing else is deleted.
+// R12: a month past 13 becomes one line per UTC day: plan per day x account, tokens per day x account x repo. Day
+// lines merged with day lines give the same lines, and an unchanged result is not rewritten, so a second run changes
+// no bytes. Unreadable lines are dropped (they already read as absent). Temp file, then rename.
+export function compactDays(file) {
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+  const tokens = path.basename(file).startsWith("tokens-");
+  const rank = { k: 0, l: 1, o: 2 };
+  const days = new Map();
+  const parsed = [];
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    try { const e = JSON.parse(line); if (e && typeof e === "object" && typeof e.a === "string") parsed.push(e); } catch { /* corrupt: absent */ }
+  }
+  // Plan "last" is the latest sample's; samples are appended in time order, and day lines come before them.
+  const timeOf = (e) => (typeof e.d === "string" ? Date.parse(`${e.d}T00:00:00Z`) - 1 : Date.parse(tokens ? e.l : e.t));
+  parsed.sort((x, y) => (timeOf(x) || 0) - (timeOf(y) || 0));
+  for (const e of parsed) {
+    const d = typeof e.d === "string" ? e.d : String(tokens ? e.h : e.t).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    if (tokens) {
+      if (typeof e.r !== "string") continue;
+      const key = `${d}|${e.a}|${e.r}`;
+      let m = days.get(key);
+      if (!m) days.set(key, (m = { d, a: e.a, r: e.r, b: e.b, l: e.l, ns: 0, sids: new Set(), in: 0, out: 0, cw: 0, cr: 0, n: 0 }));
+      for (const k of ["in", "out", "cw", "cr", "n"]) m[k] += Number(e[k]) || 0;
+      if ((rank[e.b] ?? 1) < (rank[m.b] ?? 1)) m.b = e.b;
+      if (typeof e.l === "string" && !(e.l <= m.l)) m.l = e.l;
+      if (typeof e.d === "string") m.ns += Number(e.ns) || 0; else m.sids.add(e.s);
+    } else {
+      const key = `${d}|${e.a}`;
+      let m = days.get(key);
+      if (!m) days.set(key, (m = { d, a: e.a, n: 0, e: 0, w: {} }));
+      if (typeof e.d === "string") { m.n += Number(e.n) || 0; m.e += Number(e.e) || 0; }
+      else if (typeof e.err === "string") { m.e += 1; continue; }
+      else m.n += 1;
+      for (const [k, v] of Object.entries(e.w ?? {})) {
+        if (!Array.isArray(v)) continue;
+        // A day line holds [min, max, last, reset]; a sample [used, reset].
+        const [lo, hi, last, reset] = typeof e.d === "string" ? v : [v[0], v[0], v[0], v[1]];
+        if (typeof lo !== "number") continue;
+        const w = m.w[k];
+        if (!w) m.w[k] = [lo, hi, last, reset ?? null];
+        else { w[0] = Math.min(w[0], lo); w[1] = Math.max(w[1], hi); w[2] = last; w[3] = reset ?? null; }
+      }
+    }
+  }
+  const out = [...days.values()].sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : x.a < y.a ? -1 : x.a > y.a ? 1 : (x.r ?? "") < (y.r ?? "") ? -1 : (x.r ?? "") > (y.r ?? "") ? 1 : 0)).map((m) => {
+    if (!tokens) return { d: m.d, a: m.a, n: m.n, e: m.e, w: Object.fromEntries(Object.keys(m.w).sort().map((k) => [k, m.w[k]])) };
+    return { d: m.d, a: m.a, r: m.r, b: m.b, l: m.l, ns: m.ns + m.sids.size, in: m.in, out: m.out, cw: m.cw, cr: m.cr, n: m.n };
+  });
+  const next = out.map((e) => JSON.stringify(e)).join("\n") + (out.length ? "\n" : "");
+  if (next === text) return;
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, next, { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+// R10 (E40): nothing in history is deleted. A leftover .tmp goes first (every writer here writes and renames in one
+// synchronous step, so one that exists now was left by a crash). Then every closed tokens month is compacted to one
+// line per key, and every plan/tokens month past 13 to day lines, oldest first; that month's counted list (R13) is
+// the only file removed. Unreadable files are left for the next trim.
 export function trim(now = Date.now()) {
   const cur = new Date(now);
   const thisMonth = monthIndex(cur.getUTCFullYear(), cur.getUTCMonth() + 1);
@@ -248,13 +397,19 @@ export function trim(now = Date.now()) {
   let files = [];
   try { files = fs.readdirSync(dir); } catch { /* no history yet; the hub's records are trimmed below */ }
   for (const f of files) {
-    const m = /^(plan|tokens)-(\d{4})-(\d{2})\.jsonl$/.exec(f);
+    if (f.endsWith(".tmp")) try { fs.rmSync(path.join(dir, f)); } catch { /* next trim */ }
+  }
+  const monthOf = (f) => /-(\d{4}-\d{2})\.\w+$/.exec(f)?.[1] ?? "";
+  for (const f of files.filter((x) => !x.endsWith(".tmp")).sort((x, y) => monthOf(x).localeCompare(monthOf(y)) || x.localeCompare(y))) {
+    const m = /^(plan|tokens|counted)-(\d{4})-(\d{2})\.(jsonl|txt)$/.exec(f);
     if (!m) continue;
     const idx = monthIndex(Number(m[2]), Number(m[3]));
+    const file = path.join(dir, f);
     if (idx < thisMonth - KEEP_MONTHS) {
-      try { fs.rmSync(path.join(dir, f)); } catch { /* next month's trim tries again */ }
-    } else if (m[1] === "tokens" && idx === thisMonth - 1) {
-      try { compact(path.join(dir, f)); } catch { /* the uncompacted file reads the same */ }
+      if (m[1] === "counted") { try { fs.rmSync(file); } catch { /* next trim */ } }
+      else try { compactDays(file); } catch { /* the full-detail file reads the same */ }
+    } else if (m[1] === "tokens" && idx < thisMonth) {
+      try { compact(file); } catch { /* the uncompacted file reads the same */ }
     }
   }
   // H12: note and event records are kept 3 months.

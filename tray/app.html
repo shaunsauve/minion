@@ -1015,7 +1015,10 @@
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const fmtAt = (ms) => { const d = new Date(ms); return sameDay(d, new Date()) ? hm(d) : `${WD[d.getDay()]} ${hm(d)}`; };
   const winLabel = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
-  const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"]];
+  const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"], ["all", "All", "all recorded history"]];
+  // History R17: All reaches back to the first record, so its phrases do not say "the last".
+  const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
+  const rangeIn = (id) => id === "all" ? "in all recorded history" : `in the last ${RANGES.find((x) => x[0] === id)[2]}`;
   const DASH = ["", "5 3", "1.5 2.5", "8 3 1.5 3"];
   const SERIES = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)"];
   const toMs = (v) => (typeof v === "string" ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : typeof v === "number" ? v : null);
@@ -1208,8 +1211,7 @@
     const H = 150, L = 38, Rr = 8, T = 8, B = 20;
     const W = Math.max(240, Math.round(host.clientWidth || avView.clientWidth - 64 || 400));
     const pw = W - L - Rr, ph = H - T - B;
-    const rangeLong = RANGES.find((x) => x[0] === av.range)[2];
-    const svg = sv("svg", { class: "av-rbar", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${$("avName").textContent}, tokens by repo over the last ${rangeLong}` });
+    const svg = sv("svg", { class: "av-rbar", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${$("avName").textContent}, tokens by repo ${rangeOver(av.range)}` });
     const Y = (v) => T + (1 - v / max) * ph;
     const bw = nb ? pw / nb : pw;
     for (const v of [0, max / 2, max]) svg.append(sv("line", { x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--sep)" }), sv("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end" }, fmtTok(Math.round(v))));
@@ -1282,7 +1284,7 @@
 
     const t = $("avRepoTable");
     t.textContent = "";
-    t.append(el("caption", "sr", `Repos using this login, last ${rangeLong}`));
+    t.append(el("caption", "sr", `Repos using this login, ${rangeOver(av.range)}`));
     const head = el("tr");
     for (const c of ["Repo", "Last used", "Sessions", "Tokens", "Cache reads"]) { const th = el("th", null, c); th.scope = "col"; head.append(th); }
     t.append(head);
@@ -1326,6 +1328,16 @@
         if (range === "7d") out.push([m.getTime(), WD[m.getDay()], true]);
         else if (m.getTime() >= from && m.getDay() === 1) out.push([m.getTime(), `${m.getDate()} ${MO[m.getMonth()]}`]);
       }
+    } else if (range === "all") {
+      // R17: a month tick every 1, 3 or 12 months by span; January is labelled with its year.
+      d.setDate(1); d.setHours(0, 0, 0, 0);
+      const months = (new Date(to).getFullYear() - d.getFullYear()) * 12 + new Date(to).getMonth() - d.getMonth() + 1;
+      const every = months <= 13 ? 1 : months <= 36 ? 3 : 12;
+      for (let i = 0; i <= months; i++) {
+        const m = new Date(d.getFullYear(), d.getMonth() + i, 1);
+        if (m.getTime() > to) break;
+        if (m.getTime() >= from && m.getMonth() % every === 0) out.push([m.getTime(), m.getMonth() === 0 ? String(m.getFullYear()) : MO[m.getMonth()]]);
+      }
     } else {
       d.setDate(1); d.setHours(0, 0, 0, 0);
       for (let i = 0; i < 16; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); if (m.getTime() > to) break; if (m.getTime() >= from) out.push([m.getTime(), MO[m.getMonth()]]); }
@@ -1350,9 +1362,8 @@
     const W = Math.max(240, Math.round(host.clientWidth || avView.clientWidth - 64 || 400));
     const pw = W - L - R, ph = H - T - B;
     const h = av.hist;
-    const rangeLong = RANGES.find((r) => r[0] === av.range)[2];
     const name = $("avName").textContent;
-    const svg = sv("svg", { class: "av-chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name}, plan left over the last ${rangeLong}` });
+    const svg = sv("svg", { class: "av-chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name}, plan left ${rangeOver(av.range)}` });
     const from = h?.from ?? Date.now() - 86_400_000, to = h?.to ?? Date.now();
     const X = (t) => L + ((t - from) / (to - from)) * pw;
     const Y = (v) => T + (1 - v / 100) * ph;
@@ -1370,10 +1381,13 @@
     if (total) {
       const iv = Object.values(series).flat().map((s) => [s[0][0], s[s.length - 1][0]]).sort((a, b) => a[0] - b[0]);
       const merged = [];
-      for (const [a, b] of iv) { const last = merged[merged.length - 1]; if (last && a - last[1] <= GAP_MS) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
+      // All (R17) has one point per day, or per week past ~300 days: consecutive points are that far apart, not 15 min.
+      const unit = av.range === "all" ? ((to - from) / 86_400_000 > 300 ? 7 : 1) * 86_400_000 : 0;
+      const joinMs = unit || GAP_MS, bandMs = unit ? unit * 1.5 : GAP_BAND_MS;
+      for (const [a, b] of iv) { const last = merged[merged.length - 1]; if (last && a - last[1] <= joinMs) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
       const gaps = [];
-      for (let i = 1; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] >= GAP_BAND_MS) gaps.push([merged[i - 1][1], merged[i][0]]);
-      if (to - merged[merged.length - 1][1] >= GAP_BAND_MS) gaps.push([merged[merged.length - 1][1], to]);
+      for (let i = 1; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] >= bandMs) gaps.push([merged[i - 1][1], merged[i][0]]);
+      if (to - merged[merged.length - 1][1] >= bandMs) gaps.push([merged[merged.length - 1][1], to]);
       for (const [a, b] of gaps) {
         const x = X(a), w = Math.max(1, X(b) - X(a));
         svg.append(sv("rect", { class: "gap", x, y: T, width: w, height: ph, fill: "var(--gap)" }));
@@ -1419,7 +1433,7 @@
 
     if (h && !total) {
       const g = sv("g", {});
-      g.append(sv("text", { x: L + pw / 2, y: T + ph / 2 - 4, "text-anchor": "middle", style: "font-size:13px;font-weight:600;fill:var(--text)" }, `No usage recorded in the last ${rangeLong}.`),
+      g.append(sv("text", { x: L + pw / 2, y: T + ph / 2 - 4, "text-anchor": "middle", style: "font-size:13px;font-weight:600;fill:var(--text)" }, `No usage recorded ${rangeIn(av.range)}.`),
         sv("text", { x: L + pw / 2, y: T + ph / 2 + 14, "text-anchor": "middle", style: "font-size:12px" }, "Minion Watch records usage every 5 minutes while it runs."));
       svg.append(g);
     } else if (!h) svg.append(sv("text", { x: L + pw / 2, y: T + ph / 2 + 4, "text-anchor": "middle", style: "font-size:12px" }, "Loading…"));
@@ -1500,7 +1514,7 @@
     sr.textContent = "";
     if (h && total) {
       const t = el("table", "sr");
-      t.append(el("caption", null, `${name}, plan left over the last ${rangeLong}`));
+      t.append(el("caption", null, `${name}, plan left ${rangeOver(av.range)}`));
       const head = el("tr");
       for (const c of ["Window", "Last % left", "Lowest % left"]) head.append(el("th", null, c));
       t.append(head);

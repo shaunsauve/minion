@@ -17,8 +17,7 @@ import { identityFromFile, identityOf as realIdentityOf } from "../usage/sources
 
 const BUDGET_MS = 1000;           // R9
 const CHUNK = 4 * 1024 * 1024;
-const KEEP_IDS = 200;
-const FRESH_MS = 2 * 86_400_000;  // only files touched this recently keep message ids; an idle file is not appended to
+const KEEP_MONTHS = 13;           // R14: a record in a month older than this is in a day-compacted month and is not added
 const SYNTHETIC_MODEL = "<synthetic>";
 const RANK = { k: 0, l: 1, o: 2 };
 // Account providers by log family: Codex logs belong to a ChatGPT account.
@@ -27,6 +26,23 @@ const KIND_PROVIDER = { claude: "claude", codex: "chatgpt", grok: "grok", gemini
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 const exists = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const hourKey = (ms) => new Date(ms).toISOString().slice(0, 13) + "Z";
+const monthIdx = (ms) => { const d = new Date(ms); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+
+// R13: counted-YYYY-MM.txt per history dir, loaded on first use and held for the life of the process. Only scan
+// writes these files, and it adds to the held set only after the keys are on disk.
+const countedHeld = new Map(); // file -> Set of keys
+function countedSet(file) {
+  let set = countedHeld.get(file);
+  if (!set) {
+    set = new Set();
+    try { for (const k of fs.readFileSync(file, "utf8").split("\n")) if (k) set.add(k); } catch { /* none yet */ }
+    countedHeld.set(file, set);
+  }
+  return set;
+}
+
+// R16: cached cwds checked again this launch (history file + cwd), so a different repo cloned into an old path is seen.
+const recheckedCwds = new Set();
 
 // Where the logs are. IAHP_LOG_ROOTS names a JSON file of the same shape, so a live check can be pointed at a copy.
 export function defaultRoots(home = os.homedir()) {
@@ -59,7 +75,21 @@ function makeResolver(file, home) {
   const doc = readJson(file) ?? {};
   const data = { repos: doc.repos ?? {}, cwds: doc.cwds ?? {} };
   const nameOf = (p) => (p === home ? "~" : path.basename(p));
-  const put = (key, entry) => { data.repos[key] = { ...data.repos[key], ...entry }; };
+  // R16: a known repo's name, path and main change only for a record newer than its lastSeen, so an old log read
+  // late never renames it.
+  const put = (key, entry) => {
+    const old = data.repos[key];
+    if (old && !(entry.lastSeen > (old.lastSeen ?? 0))) return;
+    data.repos[key] = { ...old, ...entry };
+  };
+  const checkedKey = (cwd) => `${file}\0${cwd}`;
+  // A cached cwd is trusted once rechecked this launch, or when its folder is gone (nothing to check against).
+  const trusted = (cwd) => {
+    const k = checkedKey(cwd);
+    if (recheckedCwds.has(k)) return true;
+    if (!exists(cwd)) { recheckedCwds.add(k); return true; }
+    return false;
+  };
   function resolveFresh(cwd, ms) {
     let dir = cwd;
     let tail = null;
@@ -86,10 +116,13 @@ function makeResolver(file, home) {
     return key;
   }
   return {
-    has: (cwd) => cwd in data.cwds,
+    has: (cwd) => cwd in data.cwds && trusted(cwd),
     root(cwd, ms) {
       let root = data.cwds[cwd];
-      if (!root) root = data.cwds[cwd] = resolveFresh(cwd, ms);
+      if (!root || !trusted(cwd)) {
+        root = data.cwds[cwd] = resolveFresh(cwd, ms);
+        recheckedCwds.add(checkedKey(cwd));
+      }
       const e = data.repos[root];
       if (e && ms > (e.lastSeen ?? 0)) e.lastSeen = ms;
       return root;
@@ -114,7 +147,7 @@ function listFiles(base, match) {
   for (const name of names) {
     if (!match(name.split(path.sep).join("/"))) continue;
     const file = path.join(base, name);
-    try { const s = fs.statSync(file); if (s.isFile()) out.push({ file, size: s.size, mt: s.mtimeMs }); } catch { /* gone */ }
+    try { const s = fs.statSync(file); if (s.isFile()) out.push({ file, size: s.size, mt: s.mtimeMs, ino: s.ino }); } catch { /* gone */ }
   }
   return out;
 }
@@ -177,10 +210,25 @@ export async function scan(accounts, cliLogins, opts = {}) {
   state.files ??= {};
   const resolver = makeResolver(path.join(dir, "repos.json"), home);
   const acc = new Map();
+  const pending = new Map(); // month -> keys counted by this pass, written after the token lines (R13)
+  const oldest = monthIdx(opts.now ?? Date.now()) - KEEP_MONTHS;
+  const countedFile = (month) => path.join(dir, `counted-${month}.txt`);
+  // R13/R14: false for a key already counted, or for a record in a day-compacted month (its counted list is gone).
+  const isNew = (k, ms) => {
+    if (monthIdx(ms) < oldest) return false;
+    const month = new Date(ms).toISOString().slice(0, 7);
+    return !countedSet(countedFile(month)).has(k) && !pending.get(month)?.has(k);
+  };
+  const mark = (k, ms) => {
+    const month = new Date(ms).toISOString().slice(0, 7);
+    if (!pending.has(month)) pending.set(month, new Set());
+    pending.get(month).add(k);
+  };
   let from = state.from ?? Infinity;
   let worked = false; // a pass always makes some progress, even with no budget left
 
-  function charge({ ms, a, cwd, s, b, i = 0, o = 0, cw = 0, cr = 0 }) {
+  function charge({ k, ms, a, cwd, s, b, i = 0, o = 0, cw = 0, cr = 0 }) {
+    mark(k, ms);
     const r = resolver.root(cwd, ms);
     const h = hourKey(ms);
     const key = `${h}|${a}|${r}|${s}`;
@@ -196,15 +244,23 @@ export async function scan(accounts, cliLogins, opts = {}) {
   const canResolve = (cwd) => resolver.has(cwd) || !over() || !worked;
   const msOf = (t) => (typeof t === "number" ? (t < 1e12 ? t * 1000 : t) : Date.parse(t));
   const num = (x) => (Number.isFinite(x) ? x : 0);
-  const entry = (job) => (state.files[job.file] ??= { off: 0 });
-  const keepIds = (st, job) => { st.ids = Date.now() - job.mt < FRESH_MS ? [...st.seen].slice(-KEEP_IDS) : []; delete st.seen; };
-  const seenOf = (st) => (st.seen ??= new Set(st.ids ?? []));
+  // R14: a cursor keeps its file's inode. A new inode, or a size below the offset, reads the file again from 0; the
+  // counted keys let only new records add. An entry written before E40 has no inode: it adopts the current one and
+  // keeps its offset, because its records were never put in a counted list and a re-read would count them twice.
+  const entry = (job) => {
+    const st = (state.files[job.file] ??= { off: 0, ino: job.ino });
+    if (st.ino === undefined) st.ino = job.ino;
+    else if (st.ino !== job.ino || (st.off ?? 0) > job.size) {
+      for (const k of Object.keys(st)) delete st[k];
+      Object.assign(st, { off: 0, ino: job.ino });
+    }
+    delete st.ids; // pre-E40 per-file ids (R13 replaces them)
+    return st;
+  };
 
   // Claude and MiniMax (R6: dedupe on message.id; subagent files carry the parent's sessionId, so they add tokens, not sessions).
   function claudeJob(job) {
     const st = entry(job);
-    if (st.off > job.size) { st.off = 0; st.ids = []; st.own = undefined; }
-    const seen = seenOf(st);
     const dirLogin = logins.find((l) => l.provider === "claude" && l.dir && path.resolve(l.dir) === path.resolve(job.dir));
     const dirLabel = dirLogin?.label ?? path.basename(job.dir).replace(/-[0-9a-f]{8}$/, "");
     const sidDefault = path.basename(job.file, ".jsonl");
@@ -221,24 +277,23 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const ms = Date.parse(r?.timestamp);
       if (!u || m.model === SYNTHETIC_MODEL || !r.cwd || Number.isNaN(ms)) return true;
       const mid = typeof m.id === "string" && m.id ? m.id : null; // _dedup_key: message.id and nothing else
-      if (mid && seen.has(mid)) return true;
+      const k = mid ? `c:${mid}` : `c:${r.sessionId || sidDefault}:${r.timestamp}:${num(u.output_tokens)}`;
+      if (!isNew(k, ms)) return true;
       if (!canResolve(r.cwd)) return false;
       let a, b;
       if (String(m.model || "").startsWith("MiniMax-")) { a = minimaxAccount(); b = "k"; }
       else if (st.own) { a = accountFor("claude", st.own) ?? `cli:${loginLabel("claude", st.own) ?? "unknown"}`; b = "o"; }
       else { a = accountFor("claude", dirLogin?.identity) ?? `cli:${dirLabel}`; b = "l"; }
-      charge({ ms, a, b, cwd: r.cwd, s: r.sessionId || sidDefault, i: num(u.input_tokens), o: num(u.output_tokens), cw: num(u.cache_creation_input_tokens), cr: num(u.cache_read_input_tokens) });
-      if (mid) seen.add(mid);
+      charge({ k, ms, a, b, cwd: r.cwd, s: r.sessionId || sidDefault, i: num(u.input_tokens), o: num(u.output_tokens), cw: num(u.cache_creation_input_tokens), cr: num(u.cache_read_input_tokens) });
       return true;
     }, over);
-    keepIds(st, job);
     return done;
   }
 
   // Codex: last_token_usage of each token_count event, never the cumulative total (R6).
   function codexJob(job) {
     const st = entry(job);
-    if (st.off > job.size) Object.assign(st, { off: 0, cwd: undefined, sid: undefined, lt: undefined });
+    delete st.lt; // pre-E40: the previous total (R13 keys on the total instead)
     const ident = identityFromFile("chatgpt", readJson(path.join(roots.codex, "auth.json"))) || loginIdentity("chatgpt");
     const a = accountFor("chatgpt", ident) ?? `cli:${loginLabel("chatgpt", ident) ?? "codex"}`;
     return readLines(job.file, st, job.size, (line) => {
@@ -251,11 +306,13 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const ms = Date.parse(r?.timestamp);
       if (!last || !st.cwd || Number.isNaN(ms)) return true;
       const total = info.total_token_usage?.total_tokens;
-      if (total !== undefined && total === st.lt) return true; // the same event written twice
+      const sid = st.sid || path.basename(job.file);
+      // The cumulative total names the event: the same event written twice, or copied by a resume, has the same one.
+      const k = total !== undefined ? `x:${sid}:${total}` : `x:${sid}:t:${r.timestamp}`;
+      if (!isNew(k, ms)) return true;
       if (!canResolve(st.cwd)) return false;
-      st.lt = total;
       // OpenAI counts cached input inside input_tokens; the page shows them apart.
-      charge({ ms, a, b: "l", cwd: st.cwd, s: st.sid || path.basename(job.file), i: Math.max(0, num(last.input_tokens) - num(last.cached_input_tokens)), o: num(last.output_tokens), cr: num(last.cached_input_tokens) });
+      charge({ k, ms, a, b: "l", cwd: st.cwd, s: st.sid || path.basename(job.file), i: Math.max(0, num(last.input_tokens) - num(last.cached_input_tokens)), o: num(last.output_tokens), cr: num(last.cached_input_tokens) });
       return true;
     }, over);
   }
@@ -278,20 +335,26 @@ export async function scan(accounts, cliLogins, opts = {}) {
     if (job.file.endsWith("usage.json")) {
       const usage = readJson(job.file);
       if (!usage) return true;
-      st.turn ??= state.files[path.join(sdir, "updates.jsonl")]?.np ?? 0;
       const sid = summary?.info?.id || path.basename(sdir);
-      for (const t of (usage.turns ?? []).filter((x) => x.turnNumber > st.turn).sort((x, y) => x.turnNumber - y.turnNumber)) {
+      // A pre-E40 cursor's turns up to st.turn were charged then: they are counted now without being added again.
+      const before = st.turn ?? 0;
+      for (const t of (usage.turns ?? []).slice().sort((x, y) => x.turnNumber - y.turnNumber)) {
         const ms = msOf(t.endedAt);
-        if (Number.isNaN(ms)) { st.turn = t.turnNumber; continue; }
+        const k = `g:${sid}:${t.turnNumber}`;
+        if (Number.isNaN(ms) || !isNew(k, ms)) continue;
+        if (t.turnNumber <= before) { mark(k, ms); continue; }
         if (!canResolve(cwd)) return false;
-        charge({ ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(t.inputTokens) - num(t.cachedReadTokens)), o: num(t.outputTokens), cw: num(t.cacheCreationTokens), cr: num(t.cachedReadTokens) });
-        st.turn = t.turnNumber;
+        charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(t.inputTokens) - num(t.cachedReadTokens)), o: num(t.outputTokens), cw: num(t.cacheCreationTokens), cr: num(t.cachedReadTokens) });
       }
+      delete st.turn;
       st.size = job.size; st.mt = job.mt;
       return true;
     }
-    const seen = seenOf(st);
-    st.np ??= 0;
+    // R13: the nth distinct prompt_id is turn n, so a session read here and later from usage.json has the same keys.
+    // st.pids is that order (a few per turn of one session). A pre-E40 cursor kept only a count and recent ids.
+    if (!Array.isArray(st.pids)) st.pids = [...Array(Math.max(0, (st.np ?? 0) - (st.ids?.length ?? 0))).fill(null), ...(st.ids ?? [])];
+    delete st.np;
+    const sid = summary?.info?.id || path.basename(sdir);
     const done = readLines(job.file, st, job.size, (line) => {
       if (!line.includes('"usage"')) return true;
       let r;
@@ -299,17 +362,19 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const u = r?.params?.update?.usage;
       const pid = r?.params?.update?.prompt_id;
       const ms = msOf(r?.timestamp);
-      if (!u || !pid || Number.isNaN(ms) || seen.has(pid)) return true;
+      if (!u || !pid || Number.isNaN(ms)) return true;
+      const at = st.pids.indexOf(pid);
+      const k = `g:${sid}:${at < 0 ? st.pids.length + 1 : at + 1}`;
+      if (!isNew(k, ms)) { if (at < 0) st.pids.push(pid); return true; }
       if (!canResolve(cwd)) return false;
-      charge({ ms, a, b: "l", cwd, s: summary?.info?.id || path.basename(sdir), i: Math.max(0, num(u.inputTokens) - num(u.cachedReadTokens)), o: num(u.outputTokens), cw: num(u.cacheCreationTokens), cr: num(u.cachedReadTokens) });
-      seen.add(pid); st.np += 1;
+      if (at < 0) st.pids.push(pid);
+      charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(u.inputTokens) - num(u.cachedReadTokens)), o: num(u.outputTokens), cw: num(u.cacheCreationTokens), cr: num(u.cachedReadTokens) });
       return true;
     }, over);
-    keepIds(st, job);
     return done;
   }
 
-  // Gemini: each message by position in the rewritten-whole session file.
+  // Gemini: each message by its id (R6, R13) in the rewritten-whole session file.
   function geminiJob(job) {
     const st = entry(job);
     const doc = readJson(job.file);
@@ -320,15 +385,21 @@ export async function scan(accounts, cliLogins, opts = {}) {
     const ident = identityFromFile("gemini", readJson(path.join(roots.gemini, "oauth_creds.json"))) || loginIdentity("gemini");
     const a = accountFor("gemini", ident) ?? `cli:${loginLabel("gemini", ident) ?? "gemini"}`;
     const msgs = doc.messages ?? [];
-    st.n ??= 0;
-    for (; st.n < msgs.length; st.n++) {
-      const m = msgs[st.n];
+    const sid = doc.sessionId || path.basename(job.file);
+    // A pre-E40 cursor counted the first st.n messages by position: they are counted now without being added again.
+    const before = st.n ?? 0;
+    for (let j = 0; j < msgs.length; j++) {
+      const m = msgs[j];
       const t = m?.tokens;
       const ms = Date.parse(m?.timestamp);
       if (!t || Number.isNaN(ms)) continue;
+      const k = m.id ? `m:${sid}:${m.id}` : `m:${sid}:t:${m.timestamp}`;
+      if (!isNew(k, ms)) continue;
+      if (j < before) { mark(k, ms); continue; }
       if (!canResolve(cwd)) return false;
-      charge({ ms, a, b: "l", cwd, s: doc.sessionId || path.basename(job.file), i: Math.max(0, num(t.input) - num(t.cached)) + num(t.tool), o: num(t.output) + num(t.thoughts), cr: num(t.cached) });
+      charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(t.input) - num(t.cached)) + num(t.tool), o: num(t.output) + num(t.thoughts), cr: num(t.cached) });
     }
+    delete st.n;
     st.size = job.size; st.mt = job.mt;
     return true;
   }
@@ -353,7 +424,8 @@ export async function scan(accounts, cliLogins, opts = {}) {
   let files = 0;
   for (const job of jobs) {
     const st = state.files[job.file];
-    if (st && (job.rewrite ? st.size === job.size && st.mt === job.mt : st.off === job.size)) continue;
+    if (st && st.ino === undefined) st.ino = job.ino; // a pre-E40 cursor adopts its file's inode (see entry)
+    if (st && st.ino === job.ino && (job.rewrite ? st.size === job.size && st.mt === job.mt : st.off === job.size)) continue;
     if (worked && over()) { done = false; break; }
     files++;
     if (!job.run(job)) { done = false; break; }
@@ -364,7 +436,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
     for (const f of Object.keys(state.files)) if (!live.has(f)) delete state.files[f];
   }
 
-  // Lines first, cursors second: a crash between the two double-counts one pass at worst, never loses one.
+  // Lines first, counted keys second, cursors last: a crash between them double-counts one pass at worst, never loses one.
   if (acc.size) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const byMonth = new Map();
@@ -374,6 +446,14 @@ export async function scan(accounts, cliLogins, opts = {}) {
       byMonth.set(month, (byMonth.get(month) ?? "") + line + "\n");
     }
     for (const [month, text] of byMonth) fs.appendFileSync(path.join(dir, `tokens-${month}.jsonl`), text, { mode: 0o600 });
+  }
+  // R13: keys after the lines they count, cursors last.
+  for (const [month, keys] of pending) {
+    if (!keys.size) continue;
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.appendFileSync(countedFile(month), [...keys].join("\n") + "\n", { mode: 0o600 });
+    const held = countedSet(countedFile(month));
+    for (const k of keys) held.add(k);
   }
   if (Number.isFinite(from)) state.from = from;
   resolver.save();
