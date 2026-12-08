@@ -373,6 +373,7 @@ test("E40 upgrade phase: nothing is charged until every pre-E40 cursor is marked
     s.logins.push({ provider: "gemini", label: "gemini", identity: "gm" });
     fs.writeFileSync(gf, gdoc(3).slice(0, 40));
     for (let k = 0; k < broken; k++) await scan(gaccounts, s.logins, { now: NOW, ...s.opts });
+    if (broken > 3) await scanAll(gaccounts, s.logins, s.opts); // past the bound the phase ends with the file still broken
     fs.writeFileSync(gf, gdoc(4));
     await scanAll(gaccounts, s.logins, s.opts);
     assert.equal(repos("30d", ["accE"], { now: NOW }).repos[0].tokens.in, 40, `E${broken}: m0-m2 were counted before E40, m3 is new`);

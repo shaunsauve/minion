@@ -18,6 +18,7 @@ import { identityFromFile, identityOf as realIdentityOf } from "../usage/sources
 const BUDGET_MS = 1000;           // R9
 const CHUNK = 4 * 1024 * 1024;
 const KEEP_MONTHS = 13;           // R14: a record in a month older than this is in a day-compacted month and is not added
+const UPGRADE_TRIES = 3;          // R18: upgrade passes a rewritten file may fail to read before it leaves the phase unmarked
 const SYNTHETIC_MODEL = "<synthetic>";
 const RANK = { k: 0, l: 1, o: 2 };
 // Account providers by log family: Codex logs belong to a ChatGPT account.
@@ -153,10 +154,10 @@ function listFiles(base, match) {
 }
 
 // Reads whole lines from st.off; handle(line) returns false to stop before that line (the cursor stays on it).
-// Returns true when it reached the end of the file.
+// Returns true when it reached the end of the file, null when the file could not be opened.
 function readLines(file, st, size, handle, over) {
   let fd;
-  try { fd = fs.openSync(file, "r"); } catch { return true; }
+  try { fd = fs.openSync(file, "r"); } catch { return null; }
   try {
     let want = CHUNK;
     for (;;) {
@@ -253,15 +254,21 @@ export async function scan(accounts, cliLogins, opts = {}) {
   // file when it shrank); st.seed is the upgrade marker and stays until that read is finished, through a budget stop
   // and through a new inode or a shrink (then what is there now is marked up to min(seed, size)). A rewritten file
   // marks its first old st.n messages or st.turn turns in one read.
+  // The phase always ends, and never charges what an old cursor counted; where the two conflict one file loses its
+  // dedupe instead. An appended log that cannot be opened leaves at its old offset, unmarked. A rewritten file keeps
+  // its old n/turn and no inode until a read succeeds; after UPGRADE_TRIES failed passes (st.fails) it takes its inode
+  // and keeps n/turn, so the first normal read marks those messages or turns and charges only the rest. A Grok
+  // session with no cwd can never be charged, so it leaves the phase at once.
   const upgrading = (st) => st.ino === undefined || st.seed !== undefined;
   const entry = (job) => {
     if (job.old) {
       const st = state.files[job.file];
       if (st.ino === undefined) {
         for (const k of ["ids", "lt", "np", "pids", "size", "mt"]) delete st[k]; // pre-E40 dedup state, replaced by R13
+        if (job.rewrite) return st; // converted by rewriteRead once a read succeeds
         st.ino = job.ino;
-        if (job.rewrite) { job.before = st.n ?? st.turn ?? 0; delete st.n; delete st.turn; }
-        else { st.seed = Math.min(st.off ?? 0, job.size); st.off = 0; }
+        st.seed = Math.min(st.off ?? 0, job.size);
+        st.off = 0;
       } else if (st.ino !== job.ino || st.off > job.size) {
         delete st.pids; delete st.own;
         Object.assign(st, { off: 0, ino: job.ino, seed: Math.min(st.seed, job.size) });
@@ -270,17 +277,33 @@ export async function scan(accounts, cliLogins, opts = {}) {
     }
     const st = (state.files[job.file] ??= { off: 0, ino: job.ino });
     if (st.ino !== job.ino || st.off > job.size) {
+      const { n, turn } = st; // a rewritten file that left the upgrade unread (R18): still to be marked, whatever its inode
       for (const k of Object.keys(st)) delete st[k];
       Object.assign(st, { off: 0, ino: job.ino });
+      if (n !== undefined) st.n = n;
+      if (turn !== undefined) st.turn = turn;
     }
     return st;
   };
+  // R18: a rewritten file read whole. Its old count is marked; an upgrade pass leaves size/mt unset so the next pass
+  // reads it again and charges the rest.
+  const rewriteRead = (job, st) => {
+    delete st.n; delete st.turn; delete st.fails;
+    if (job.old) st.ino = job.ino;
+    else { st.size = job.size; st.mt = job.mt; }
+  };
+  const rewriteUnread = (job, st) => {
+    if (!job.old) return; // the normal path tries again next pass, as it always has
+    st.fails = (st.fails ?? 0) + 1;
+    if (st.fails >= UPGRADE_TRIES) { delete st.fails; st.ino = job.ino; }
+  };
   // An upgrade read stops at st.seed and drops it once there; until then the cursor is still upgrading.
   const readAppend = (job, st, handle) => {
-    if (st.seed === undefined) return readLines(job.file, st, job.size, handle, over);
+    if (st.seed === undefined) return readLines(job.file, st, job.size, handle, over) !== false;
     const done = readLines(job.file, st, st.seed, handle, over);
-    if (done) delete st.seed;
-    return done;
+    if (done === null) st.off = st.seed; // R18: unopenable: leave the phase past what the old cursor counted
+    if (done !== false) delete st.seed;
+    return done !== false;
   };
 
   // Claude and MiniMax (R6: dedupe on message.id; subagent files carry the parent's sessionId, so they add tokens, not sessions).
@@ -355,22 +378,29 @@ export async function scan(accounts, cliLogins, opts = {}) {
     const sdir = path.dirname(job.file);
     const summary = readJson(path.join(sdir, "summary.json"));
     const cwd = summary?.info?.cwd || (() => { try { return decodeURIComponent(path.basename(path.dirname(sdir))); } catch { return ""; } })();
-    if (!cwd) return true;
+    if (!cwd) {
+      // R18: nothing in this session can ever be charged, so its upgrade ends here (see upgrading above).
+      if (job.old && job.rewrite) { delete st.fails; st.ino = job.ino; }
+      else if (job.old && st.seed !== undefined) { st.off = st.seed; delete st.seed; }
+      return true;
+    }
     const a = grokAccount(summary?.grok_home || roots.grok);
     if (job.file.endsWith("usage.json")) {
       const usage = readJson(job.file);
-      if (!usage) return true;
+      if (!usage) { rewriteUnread(job, st); return true; }
+      const before = st.turn ?? 0; // R18: turns a pre-E40 cursor charged are marked, never charged
       const sid = summary?.info?.id || path.basename(sdir);
       for (const t of (usage.turns ?? []).slice().sort((x, y) => x.turnNumber - y.turnNumber)) {
         const ms = msOf(t.endedAt);
         const k = `g:${sid}:${t.turnNumber}`;
         if (Number.isNaN(ms) || !isNew(k, ms)) continue;
         // R18: an upgrade pass marks the turns a pre-E40 cursor charged and leaves the rest to the next normal pass.
-        if (job.old) { if (t.turnNumber <= job.before) mark(k, ms); continue; }
+        if (t.turnNumber <= before) { mark(k, ms); continue; }
+        if (job.old) continue;
         if (!canResolve(cwd)) return false;
         charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(t.inputTokens) - num(t.cachedReadTokens)), o: num(t.outputTokens), cw: num(t.cacheCreationTokens), cr: num(t.cachedReadTokens) });
       }
-      if (!job.old) { st.size = job.size; st.mt = job.mt; } // after an upgrade the next pass reads it again
+      rewriteRead(job, st);
       return true;
     }
     // R13: the nth distinct prompt_id is turn n, so a session read here and later from usage.json has the same keys.
@@ -402,7 +432,8 @@ export async function scan(accounts, cliLogins, opts = {}) {
   function geminiJob(job) {
     const st = entry(job);
     const doc = readJson(job.file);
-    if (!doc) return true;
+    if (!doc) { rewriteUnread(job, st); return true; }
+    const before = st.n ?? 0; // R18: messages a pre-E40 cursor counted are marked, never charged
     const project = path.basename(path.dirname(path.dirname(job.file)));
     const map = readJson(path.join(roots.gemini, "projects.json"))?.projects ?? {};
     const cwd = Object.keys(map).find((p) => map[p] === project) ?? `/gemini/${project}`;
@@ -418,11 +449,12 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const k = m.id ? `m:${sid}:${m.id}` : `m:${sid}:t:${m.timestamp}`;
       if (!isNew(k, ms)) continue;
       // R18: an upgrade pass marks the first messages a pre-E40 cursor counted by position, and charges nothing.
-      if (job.old) { if (j < job.before) mark(k, ms); continue; }
+      if (j < before) { mark(k, ms); continue; }
+      if (job.old) continue;
       if (!canResolve(cwd)) return false;
       charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(t.input) - num(t.cached)) + num(t.tool), o: num(t.output) + num(t.thoughts), cr: num(t.cached) });
     }
-    if (!job.old) { st.size = job.size; st.mt = job.mt; }
+    rewriteRead(job, st);
     return true;
   }
 
