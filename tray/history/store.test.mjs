@@ -223,3 +223,19 @@ test("trim deletes hub records- months older than 3 and nothing else in hub/", (
   trim(T("2026-12-06T10:00:00Z"));
   assert.deepEqual(fs.readdirSync(hub).sort(), ["links.json", "records-2026-09.jsonl", "records-2026-12.jsonl"]);
 });
+
+// E39 slice C, H10: a browser-reported sample is a plan line with src "web" under its own key. Its lines interleave
+// with fetched ones but never join a fetched gap: each source keeps its own 15-minute gap rule (R2, R3).
+test("web samples carry src and never bridge a gap in the fetched windows (hub H10)", () => {
+  const dir = fresh();
+  const base = T("2026-12-06T10:00:00Z");
+  record("a1", base, { "5h": [10, null] });
+  for (let i = 1; i <= 5; i++) record("a1", base + i * 300_000, { "web chat": [i, null] }, { src: "web" });
+  record("a1", base + 20 * 60_000, { "5h": [12, null] });
+  const file = path.join(dir, "plan-2026-12.jsonl");
+  assert.equal(lines(file)[1].src, "web");
+  assert.equal(lines(file)[0].src, undefined, "a fetched line is unchanged");
+  const a = query("24h", "a1", { now: base + 3_600_000 }).accounts[0];
+  assert.equal(a.windows["5h"].length, 2, "the fetched 5h line has a gap the web samples did not fill");
+  assert.equal(a.windows["web chat"].length, 1);
+});

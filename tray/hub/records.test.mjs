@@ -101,3 +101,95 @@ test("rate limits per source: 60 a minute, 5,000 a day; others are unaffected (H
   clock.t = Date.parse("2026-12-08T00:01:00Z");
   rec.write("mcp:loop", note("a new day"));
 });
+
+// ---- E39 slice C: the browser's kinds (spec (f), (g), (i)); written before records.mjs knew them.
+const pageRec = (p = {}, extra = {}) => ({ kind: "page", subj: "web:developer.chrome.com", p: { url: "https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging", title: "Native messaging", text: "a selected paragraph", ...p }, ...extra });
+
+test("page: a good page from ext:chrome appends one records- line; each bad one is refused and writes nothing (spec (f), H4, H5, H7)", () => {
+  const { dir, rec } = setup();
+  const { id } = rec.write("ext:chrome", pageRec());
+  assert.match(id, /^[0-9A-Z]{26}$/);
+  const file = path.join(dir, "records-2026-12.jsonl");
+  assert.deepEqual(lines(file).map((r) => [r.src, r.kind, r.subj, r.p.title]), [["ext:chrome", "page", "web:developer.chrome.com", "Native messaging"]]);
+  rec.write("ext:arc", pageRec({ text: undefined, clipped: undefined }));
+  const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl";
+  const bad = [
+    ["mcp:claude", pageRec(), /kind/],
+    ["ext:chrome", pageRec({ url: "https://developer.chrome.com/docs?x=1" }), /url/i],
+    ["ext:chrome", pageRec({ url: "https://developer.chrome.com/docs#top" }), /url/i],
+    ["ext:chrome", pageRec({ url: "https://user@developer.chrome.com/docs" }), /url|address/i],
+    ["ext:chrome", pageRec({ url: "file:///etc/passwd" }), /url/i],
+    ["ext:chrome", pageRec({ url: "chrome://settings/" }), /url/i],
+    ["ext:chrome", pageRec({ url: "https://developer.chrome.com/" + "a".repeat(501 - "https://developer.chrome.com/".length) }), /500/],
+    ["ext:chrome", pageRec({ title: "t".repeat(301) }), /300/],
+    ["ext:chrome", pageRec({ text: "x".repeat(2001) }), /2,?000/],
+    ["ext:chrome", pageRec({ text: "write to a@b.co please" }), /address/i],
+    ["ext:chrome", pageRec({ text: `token here ${jwt}` }), /credential/i],
+    ["ext:chrome", pageRec({}, { subj: "web:example.com" }), /subject|host/i],
+  ];
+  for (const [src, r, re] of bad) refused(() => rec.write(src, r), re);
+  assert.equal(lines(file).length, 2, "refusals wrote nothing");
+});
+
+const tab = (i, over = {}) => ({ host: "claude.ai", path: `/chat/${i}`, title: `Chat ${i}`, active: i === 0, ...over });
+const tabsRec = (name, list, extra = {}) => ({ kind: "tabs", subj: `browser:${name}`, p: { tabs: list, ...extra } });
+
+test("tabs: a snapshot replaces its browser's entry in tabs.json and writes no records- line; refusals; read back with stale (spec (g), H12, H13)", () => {
+  const { dir, rec, clock } = setup();
+  const file = path.join(dir, "tabs.json");
+  rec.write("ext:chrome", tabsRec("chrome", [tab(0), tab(1, { host: "grok.com", path: "/" })]));
+  clock.t += 10 * 60_000;
+  rec.write("ext:brave", tabsRec("brave", [tab(0)]));
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  let all = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.deepEqual(Object.keys(all).sort(), ["ext:brave", "ext:chrome"]);
+  const chromeBefore = JSON.stringify(all["ext:chrome"]);
+  rec.write("ext:brave", tabsRec("brave", [], { more: 0 }));
+  all = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.deepEqual(all["ext:brave"].p.tabs, [], "an empty list is a real answer and replaces the last one");
+  assert.equal(JSON.stringify(all["ext:chrome"]), chromeBefore, "another browser's entry is untouched");
+  assert.equal(fs.readdirSync(dir).filter((f) => f.startsWith("records-")).length, 0, "tabs keep no history");
+
+  const forty = Array.from({ length: 41 }, (_, i) => tab(i));
+  const fat = Array.from({ length: 40 }, (_, i) => tab(i, { path: "/" + "p".repeat(199), title: "ü".repeat(120) }));
+  const bad = [
+    ["mcp:claude", tabsRec("chrome", [tab(0)]), /kind/],
+    ["ext:chrome", tabsRec("chrome", [tab(0, { host: "example.com" })]), /host|site/i],
+    ["ext:chrome", tabsRec("chrome", forty), /40/],
+    ["ext:chrome", tabsRec("chrome", [tab(0, { title: "t".repeat(121) })]), /120/],
+    ["ext:chrome", tabsRec("chrome", fat), /16 ?KB/],
+    ["ext:chrome", tabsRec("chrome", [tab(0, { path: "/c?q=1" })]), /path|url/i],
+    ["ext:chrome", tabsRec("chrome", [tab(0, { title: "mail me@x.io" })]), /address/i],
+    ["ext:chrome", tabsRec("brave", [tab(0)]), /subject|browser/i],
+  ];
+  for (const [src, r, re] of bad) refused(() => rec.write(src, r), re);
+  assert.equal(JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8"))["ext:chrome"]), chromeBefore, "refusals replaced nothing");
+
+  clock.t += 6 * 60_000; // chrome's snapshot is now 16 minutes old, brave's 6
+  const got = rec.query({ kind: "tabs" });
+  assert.deepEqual(got.map((r) => [r.src, r.subj, r.kind, r.untrusted, r.stale]).sort(), [["ext:brave", "browser:brave", "tabs", true, false], ["ext:chrome", "browser:chrome", "tabs", true, true]]);
+  assert.equal(got.find((r) => r.src === "ext:chrome").p.tabs.length, 2);
+  assert.equal(rec.query({}).length, 0, "with no kind, tabs are left out");
+  assert.equal(queryRecords(dir, { kind: "tabs" }, clock.t).length, 2, "the disk read the relay falls back on");
+});
+
+test("usage only from the native host, only for a sites.json usage host, only web keys (spec (i), H4, H10, H13)", () => {
+  const seen = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rec-"));
+  const rec = createRecords({ dir, now: () => T0, onUsage: (r) => seen.push(r) });
+  const usage = (subj, windows, extra = {}) => ({ kind: "usage", subj, p: { windows, ...extra } });
+  const ok = usage("web:grok.com", { "web chat": [64, "2026-12-07T14:00:00Z"] }, { acct: "0123456789ab" });
+  refused(() => rec.write("mcp:claude", ok), /kind/);
+  refused(() => rec.write("ext:chrome", usage("web:example.com", { "web chat": [1, "2026-12-08T00:00:00Z"] })), /host|site/i);
+  refused(() => rec.write("ext:chrome", usage("web:gemini.google.com", { "web chat": [1, "2026-12-08T00:00:00Z"] })), /host|site|usage/i);
+  refused(() => rec.write("ext:chrome", usage("web:grok.com", { chat: [1, "2026-12-08T00:00:00Z"] })), /web/);
+  refused(() => rec.write("ext:chrome", usage("web:grok.com", { "web chat": [101, "2026-12-08T00:00:00Z"] })), /0.100|percent/i);
+  refused(() => rec.write("ext:chrome", usage("web:grok.com", { "web chat": [1, "2028-12-08T00:00:00Z"] })), /400 days|reset/i);
+  refused(() => rec.write("ext:chrome", usage("web:grok.com", { "web chat": [1, "2026-12-08T00:00:00Z"] }, { acct: "me@x.io" })), /acct|address/i);
+  assert.equal(seen.length, 0);
+  const { id } = rec.write("ext:chrome", ok);
+  assert.equal(seen.length, 1, "an accepted usage record is handed on for linking");
+  assert.equal(seen[0].id, id);
+  assert.deepEqual(seen[0].p, ok.p);
+  assert.equal(lines(path.join(dir, "records-2026-12.jsonl"))[0].kind, "usage", "kept in records- whether or not it is linked");
+});
