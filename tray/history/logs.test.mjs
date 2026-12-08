@@ -220,3 +220,64 @@ test("E40 (b): delete-and-return keeps one row, renamed only by a newer record, 
   assert.equal(all.repos[0].tokens.in, 30);
   assert.equal(all.repos[0].sessions, 3);
 });
+
+// E40 upgrade: the first launch of the E40 build starts from a scan.json written before it (no inode, per-file ids,
+// Grok np, Gemini n, no counted lists). Records counted then must not count again when a CLI later copies or
+// rewrites them (R13, R14; the spec's "Good: a resumed Claude session").
+test("E40 upgrade: a pre-E40 scan.json counts nothing twice after a resume, a new usage.json or a replaced file (R13, R14)", async () => {
+  const dir = fresh();
+  const proj = path.join(scratch, "e40u", "notes"); // outside git: keyed path:<proj>
+  fs.mkdirSync(proj, { recursive: true });
+  const roots = { claude: [path.join(scratch, "claude-e40u")], codex: path.join(scratch, "codex-e40u"), grok: path.join(scratch, "grok-e40u"), gemini: path.join(scratch, "gemini-e40u") };
+  const T = "2026-12-05T10:00:00Z";
+  const cf = (n) => path.join(roots.claude[0], "projects/p", n);
+  const as = (s, id) => asst({ s, cwd: proj, id, t: T, i: 10, o: 1, cw: 0, cr: 0 });
+  write(cf("s1.jsonl"), jl(as("s1", "a"), as("s1", "b"), as("s1", "c")));
+  const tc = (t, total) => ({ timestamp: t, type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: 10, output_tokens: 1 }, total_token_usage: { total_tokens: total } } } });
+  const meta = { timestamp: T, type: "session_meta", payload: { id: "cx1", cwd: proj } };
+  const rollout = (n) => path.join(roots.codex, "sessions/2026/12/05", n);
+  write(rollout("rollout-1.jsonl"), jl(meta, tc(T, 11)));
+  const gsess = (id) => path.join(roots.grok, "sessions", encodeURIComponent(proj), id);
+  const gu = (p, t) => ({ timestamp: Date.parse(t), params: { update: { prompt_id: p, usage: { inputTokens: 10, outputTokens: 1 } } } });
+  const turns = (n) => JSON.stringify({ turns: Array.from({ length: n }, (_, j) => ({ turnNumber: j + 1, endedAt: Date.parse(`2026-12-05T11:0${j + 1}:00Z`), inputTokens: 10, outputTokens: 1 })) });
+  for (const id of ["g1", "g2"]) {
+    write(path.join(gsess(id), "summary.json"), JSON.stringify({ info: { id, cwd: proj } }));
+    write(path.join(gsess(id), "updates.jsonl"), jl(gu("p1", "2026-12-05T11:01:00Z"), gu("p2", "2026-12-05T11:02:00Z")));
+  }
+  write(path.join(gsess("g2"), "usage.json"), turns(3)); // appeared between the last pre-E40 run and the upgrade
+  write(path.join(roots.gemini, "projects.json"), JSON.stringify({ projects: { [proj]: "notes" } }));
+  const gfile = path.join(roots.gemini, "tmp/notes/chats/session-1.json");
+  const gm = (id, t) => ({ id, timestamp: t, tokens: { input: 10, output: 1 } });
+  write(gfile, JSON.stringify({ sessionId: "ge1", messages: [gm("m1", "2026-12-05T12:00:00Z")] }));
+
+  // What the pre-E40 build left: token lines for every record above, cursors at the end of each file, no counted lists.
+  const size = (f) => fs.statSync(f).size;
+  const line = (a, s, n) => ({ h: "2026-12-05T10Z", a, r: `path:${proj}`, s, b: "l", l: T, in: 10 * n, out: n, cw: 0, cr: 0, n });
+  write(path.join(dir, "tokens-2026-12.jsonl"), jl(line("accA", "s1", 3), line("accC", "cx1", 1), line("accG", "g1", 2), line("accG", "g2", 2), line("accE", "ge1", 1)));
+  const gst = fs.statSync(gfile);
+  write(path.join(dir, "scan.json"), JSON.stringify({ files: {
+    [cf("s1.jsonl")]: { off: size(cf("s1.jsonl")), ids: ["a", "b", "c"] },
+    [rollout("rollout-1.jsonl")]: { off: size(rollout("rollout-1.jsonl")), lt: 11, cwd: proj, sid: "cx1" },
+    [path.join(gsess("g1"), "updates.jsonl")]: { off: size(path.join(gsess("g1"), "updates.jsonl")), np: 2, ids: ["p1", "p2"] },
+    [path.join(gsess("g2"), "updates.jsonl")]: { off: size(path.join(gsess("g2"), "updates.jsonl")), np: 2, ids: ["p1", "p2"] },
+    [gfile]: { off: 0, size: gst.size, mt: gst.mtimeMs, n: 1 },
+  } }));
+
+  const accounts = [{ id: "accA", provider: "claude", name: "A" }, { id: "accC", provider: "chatgpt", name: "C" }, { id: "accG", provider: "grok", name: "G" }, { id: "accE", provider: "gemini", name: "E" }];
+  const ids = { accA: "ua", accC: "cx", accG: "gk", accE: "gm" };
+  const logins = [{ provider: "claude", label: "a", identity: "ua", dir: roots.claude[0] }, { provider: "chatgpt", label: "codex", identity: "cx" }, { provider: "grok", label: "grok", identity: "gk" }, { provider: "gemini", label: "gemini", identity: "gm" }];
+  const opts = { roots, identityOf: async (a) => ids[a.id] };
+  const tokens = () => Object.fromEntries(accounts.map((a) => [a.id, repos("30d", [a.id], { now: NOW }).repos[0]?.tokens.in ?? 0]));
+
+  await scanAll(accounts, logins, opts); // the upgrade launch: only g2's turn 3 is new
+  assert.deepEqual(tokens(), { accA: 30, accC: 10, accG: 50, accE: 10 }, "upgrade pass");
+
+  write(cf("s2.jsonl"), jl(as("s1", "a"), as("s1", "b"), as("s1", "c"), as("s2", "d"))); // claude --resume
+  write(rollout("rollout-2.jsonl"), jl(meta, tc(T, 11), tc("2026-12-05T10:05:00Z", 22))); // codex resume
+  write(path.join(gsess("g1"), "usage.json"), turns(3)); // Grok starts writing usage.json for g1
+  const tmp = `${gfile}.new`; // Gemini rewrites by temp + rename: a new inode
+  fs.writeFileSync(tmp, JSON.stringify({ sessionId: "ge1", messages: [gm("m1", "2026-12-05T12:00:00Z"), gm("m2", "2026-12-05T12:05:00Z")] }));
+  fs.renameSync(tmp, gfile);
+  await scanAll(accounts, logins, opts);
+  assert.deepEqual(tokens(), { accA: 40, accC: 20, accG: 60, accE: 20 }, "each copied or rewritten record once, each new one added");
+});
