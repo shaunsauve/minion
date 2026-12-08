@@ -9,3 +9,13 @@ icebox/console/node_modules/
 
 # Electron shell dependencies in the archived tray. The binary is not source.
 icebox/tray.archive/node_modules/
+
+# Media evidence lives in the evidence store (iahp:_shared/evidence-dir.sh), never in git
+docs/captures/**/*.png
+docs/captures/**/*.jpg
+docs/captures/**/*.jpeg
+docs/captures/**/*.gif
+docs/captures/**/*.webp
+docs/captures/**/*.webm
+docs/captures/**/*.mp4
+docs/captures/**/*.mov

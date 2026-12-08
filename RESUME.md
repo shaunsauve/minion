@@ -12,5 +12,7 @@ Extracted from iahp 2026-12-08 with history; tests 123/123 and `just build` prod
 - Frozen names (README): `~/.config/iahp-usage`, `IAHP_*`, keychain `iahp-plan`, `com.iahp.minion_watch` — never rename.
 - `icebox/` and the server-era docs (e15-server-design, console-audit, DESIGN, USER-JOURNEY, FEATURES, captures) are reference only.
 
+- Screenshots/video were stripped from history 2026-12-08 (media under docs/captures). The last copies are in `.git/iahp-evidence/legacy-docs-captures/` (local only, never pushed); iahp's history still holds every version. New media goes to the evidence store (`iahp:_shared/evidence-dir.sh`), never into git.
+
 ## Related
 docs/EPICS.md (E39, E40) · docs/specs/minion-watch-hub.md · docs/specs/minion-watch-history.md
