@@ -354,4 +354,48 @@ test("E40 upgrade phase: nothing is charged until every pre-E40 cursor is marked
     await scanAll(accounts, s.logins, s.opts);
     assert.equal(tokens("accA"), 50, "D: every old record was marked");
   }
+  // E-G (review of 9af258fa): a file that cannot be read during its upgrade pass. The phase always ends, and nothing an
+  // old cursor counted is charged again.
+  const gemini = (r, tag) => {
+    r.gemini = path.join(scratch, `gemini-e40p-${tag}`);
+    write(path.join(r.gemini, "projects.json"), JSON.stringify({ projects: { [proj]: "notes" } }));
+    return path.join(r.gemini, "tmp/notes/chats/session-1.json");
+  };
+  const gdoc = (n) => JSON.stringify({ sessionId: "ge1", messages: Array.from({ length: n }, (_, j) => ({ id: `m${j}`, timestamp: T, tokens: { input: 10, output: 1 } })) });
+  const gaccounts = [...accounts, { id: "accE", provider: "gemini", name: "E" }];
+  ids.accE = "gm";
+  // E: a Gemini file caught mid-rewrite on its upgrade pass is tried again; one still broken after the bound leaves the
+  // phase, and its old n messages are still not charged when it is readable again
+  for (const broken of [1, 5]) {
+    let gf;
+    const s = setup(`E${broken}`, (r) => { gf = gemini(r, `E${broken}`); write(gf, gdoc(3)); return [[gf, gdoc(3), { n: 3, size: fs.statSync(gf).size, mt: fs.statSync(gf).mtimeMs }]]; }, [["accE", "ge1", 3]]);
+    s.opts.roots = s.roots;
+    s.logins.push({ provider: "gemini", label: "gemini", identity: "gm" });
+    fs.writeFileSync(gf, gdoc(3).slice(0, 40));
+    for (let k = 0; k < broken; k++) await scan(gaccounts, s.logins, { now: NOW, ...s.opts });
+    fs.writeFileSync(gf, gdoc(4));
+    await scanAll(gaccounts, s.logins, s.opts);
+    assert.equal(repos("30d", ["accE"], { now: NOW }).repos[0].tokens.in, 40, `E${broken}: m0-m2 were counted before E40, m3 is new`);
+  }
+  // F: a Grok updates.jsonl whose cwd cannot be found ends its upgrade, so new work is charged again
+  {
+    const s = setup("F", (r) => {
+      const gs = path.join(r.grok, "sessions", "%E0%A4%A", "g1"); // a malformed escape and no summary.json: no cwd
+      return [[path.join(gs, "updates.jsonl"), jl(gu("p1", "2026-12-05T11:01:00Z")), { np: 1, ids: ["p1"] }]];
+    }, [["accG", "g1", 1]]);
+    write(cf(s.roots, "s2.jsonl"), jl(as("s2", "b")));
+    await scanAll(accounts, s.logins, s.opts);
+    assert.equal(tokens("accA"), 10, "F: the phase ended and s2 is charged");
+    assert.equal(tokens("accG"), 10, "F: the Grok prompt is not charged again");
+  }
+  // G: a Claude log that cannot be opened on its upgrade pass leaves the phase at its old offset
+  {
+    const s = setup("G", (r) => [[cf(r, "s1.jsonl"), jl(as("s1", "a"), as("s1", "b"))]], [["accA", "s1", 2]]);
+    fs.chmodSync(cf(s.roots, "s1.jsonl"), 0);
+    await one(s, s.opts);
+    fs.chmodSync(cf(s.roots, "s1.jsonl"), 0o600);
+    fs.appendFileSync(cf(s.roots, "s1.jsonl"), jl(as("s1", "c")));
+    await scanAll(accounts, s.logins, s.opts);
+    assert.equal(tokens("accA"), 30, "G: a and b once, c new");
+  }
 });
