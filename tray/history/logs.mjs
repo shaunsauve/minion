@@ -246,33 +246,40 @@ export async function scan(accounts, cliLogins, opts = {}) {
   const num = (x) => (Number.isFinite(x) ? x : 0);
   // R14: a cursor keeps its file's inode. A new inode, or a size below the offset, reads the file again from 0; the
   // counted keys let only new records add.
-  // An entry written before E40 has no inode, and the records it counted were never put in a counted list, so a
-  // resume copying them into another file would count them again. Its first E40 run keys them without adding them:
-  // an appended log is read again from 0 with st.seed at the old offset (lines before it are only marked), and a
-  // rewritten one marks its first st.n messages or st.turn turns. Those position counts survive a new inode, since
-  // they describe the session, not the file's bytes.
+  // R18: a cursor written before E40 has no inode, and the records it counted were never put in a counted list, so a
+  // resume copying them into another file would count them again. While any such cursor is left, a pass is an
+  // upgrade pass (job.old): it only marks what the old cursor counted and charges nothing, so no file can be charged
+  // before the file it copied is marked. An appended log is read again from 0 up to st.seed, its old offset (the whole
+  // file when it shrank); st.seed is the upgrade marker and stays until that read is finished, through a budget stop
+  // and through a new inode or a shrink (then what is there now is marked up to min(seed, size)). A rewritten file
+  // marks its first old st.n messages or st.turn turns in one read.
+  const upgrading = (st) => st.ino === undefined || st.seed !== undefined;
   const entry = (job) => {
-    const st = (state.files[job.file] ??= { off: 0, ino: job.ino });
-    if (st.ino === undefined) {
-      st.ino = job.ino;
-      if (!job.rewrite) {
-        if ((st.off ?? 0) <= job.size) st.seed = st.off ?? 0; // a shrunk file is read as new, like any other
-        st.off = 0;
+    if (job.old) {
+      const st = state.files[job.file];
+      if (st.ino === undefined) {
+        for (const k of ["ids", "lt", "np", "pids", "size", "mt"]) delete st[k]; // pre-E40 dedup state, replaced by R13
+        st.ino = job.ino;
+        if (job.rewrite) { job.before = st.n ?? st.turn ?? 0; delete st.n; delete st.turn; }
+        else { st.seed = Math.min(st.off ?? 0, job.size); st.off = 0; }
+      } else if (st.ino !== job.ino || st.off > job.size) {
+        delete st.pids; delete st.own;
+        Object.assign(st, { off: 0, ino: job.ino, seed: Math.min(st.seed, job.size) });
       }
-    } else if (st.ino !== job.ino || (st.off ?? 0) > job.size) {
-      const keep = job.rewrite ? { n: st.n, turn: st.turn } : {};
+      return st;
+    }
+    const st = (state.files[job.file] ??= { off: 0, ino: job.ino });
+    if (st.ino !== job.ino || st.off > job.size) {
       for (const k of Object.keys(st)) delete st[k];
       Object.assign(st, { off: 0, ino: job.ino });
-      for (const [k, v] of Object.entries(keep)) if (v !== undefined) st[k] = v;
     }
-    delete st.ids; // pre-E40 per-file ids (R13 replaces them)
     return st;
   };
-  // True while a pre-E40 appended log is re-read up to its old offset (see entry): the record was counted then.
-  const seeding = (st) => st.seed !== undefined && st.off < st.seed;
+  // An upgrade read stops at st.seed and drops it once there; until then the cursor is still upgrading.
   const readAppend = (job, st, handle) => {
-    const done = readLines(job.file, st, job.size, handle, over);
-    if (st.seed !== undefined && st.off >= st.seed) delete st.seed;
+    if (st.seed === undefined) return readLines(job.file, st, job.size, handle, over);
+    const done = readLines(job.file, st, st.seed, handle, over);
+    if (done) delete st.seed;
     return done;
   };
 
@@ -297,7 +304,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const mid = typeof m.id === "string" && m.id ? m.id : null; // _dedup_key: message.id and nothing else
       const k = mid ? `c:${mid}` : `c:${r.sessionId || sidDefault}:${r.timestamp}:${num(u.output_tokens)}`;
       if (!isNew(k, ms)) return true;
-      if (seeding(st)) { mark(k, ms); return true; }
+      if (st.seed !== undefined) { mark(k, ms); return true; }
       if (!canResolve(r.cwd)) return false;
       let a, b;
       if (String(m.model || "").startsWith("MiniMax-")) { a = minimaxAccount(); b = "k"; }
@@ -311,7 +318,6 @@ export async function scan(accounts, cliLogins, opts = {}) {
   // Codex: last_token_usage of each token_count event, never the cumulative total (R6).
   function codexJob(job) {
     const st = entry(job);
-    delete st.lt; // pre-E40: the previous total (R13 keys on the total instead)
     const ident = identityFromFile("chatgpt", readJson(path.join(roots.codex, "auth.json"))) || loginIdentity("chatgpt");
     const a = accountFor("chatgpt", ident) ?? `cli:${loginLabel("chatgpt", ident) ?? "codex"}`;
     return readAppend(job, st, (line) => {
@@ -328,7 +334,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
       // The cumulative total names the event: the same event written twice, or copied by a resume, has the same one.
       const k = total !== undefined ? `x:${sid}:${total}` : `x:${sid}:t:${r.timestamp}`;
       if (!isNew(k, ms)) return true;
-      if (seeding(st)) { mark(k, ms); return true; }
+      if (st.seed !== undefined) { mark(k, ms); return true; }
       if (!canResolve(st.cwd)) return false;
       // OpenAI counts cached input inside input_tokens; the page shows them apart.
       charge({ k, ms, a, b: "l", cwd: st.cwd, s: st.sid || path.basename(job.file), i: Math.max(0, num(last.input_tokens) - num(last.cached_input_tokens)), o: num(last.output_tokens), cr: num(last.cached_input_tokens) });
@@ -355,28 +361,23 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const usage = readJson(job.file);
       if (!usage) return true;
       const sid = summary?.info?.id || path.basename(sdir);
-      // A pre-E40 cursor's turns up to st.turn were charged then: they are counted now without being added again.
-      // With no usage.json cursor, a pre-E40 updates.jsonl cursor's np prompts were charged from there (turn n is the
-      // nth prompt, R13); an E40 one already put its turns' keys in the counted list.
-      const sib = state.files[path.join(sdir, "updates.jsonl")];
-      const before = st.turn ?? (sib && sib.ino === undefined ? sib.np ?? sib.ids?.length ?? 0 : 0);
       for (const t of (usage.turns ?? []).slice().sort((x, y) => x.turnNumber - y.turnNumber)) {
         const ms = msOf(t.endedAt);
         const k = `g:${sid}:${t.turnNumber}`;
         if (Number.isNaN(ms) || !isNew(k, ms)) continue;
-        if (t.turnNumber <= before) { mark(k, ms); continue; }
+        // R18: an upgrade pass marks the turns a pre-E40 cursor charged and leaves the rest to the next normal pass.
+        if (job.old) { if (t.turnNumber <= job.before) mark(k, ms); continue; }
         if (!canResolve(cwd)) return false;
         charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(t.inputTokens) - num(t.cachedReadTokens)), o: num(t.outputTokens), cw: num(t.cacheCreationTokens), cr: num(t.cachedReadTokens) });
       }
-      delete st.turn;
-      st.size = job.size; st.mt = job.mt;
+      if (!job.old) { st.size = job.size; st.mt = job.mt; } // after an upgrade the next pass reads it again
       return true;
     }
     // R13: the nth distinct prompt_id is turn n, so a session read here and later from usage.json has the same keys.
     // st.pids is that order (a few per turn of one session). A pre-E40 cursor kept only a count and recent ids, so
-    // entry() has it read the file again from 0 and the order is rebuilt.
+    // entry() has it read the file again from 0 and the order is rebuilt. A pre-E40 updates.jsonl cursor is marked
+    // from this file even when usage.json now leads the session: the keys are the same (R18).
     if (!Array.isArray(st.pids)) st.pids = [];
-    delete st.np;
     const sid = summary?.info?.id || path.basename(sdir);
     return readAppend(job, st, (line) => {
       if (!line.includes('"usage"')) return true;
@@ -389,7 +390,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
       const at = st.pids.indexOf(pid);
       const k = `g:${sid}:${at < 0 ? st.pids.length + 1 : at + 1}`;
       if (!isNew(k, ms)) { if (at < 0) st.pids.push(pid); return true; }
-      if (seeding(st)) { if (at < 0) st.pids.push(pid); mark(k, ms); return true; }
+      if (st.seed !== undefined) { if (at < 0) st.pids.push(pid); mark(k, ms); return true; }
       if (!canResolve(cwd)) return false;
       if (at < 0) st.pids.push(pid);
       charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(u.inputTokens) - num(u.cachedReadTokens)), o: num(u.outputTokens), cw: num(u.cacheCreationTokens), cr: num(u.cachedReadTokens) });
@@ -409,8 +410,6 @@ export async function scan(accounts, cliLogins, opts = {}) {
     const a = accountFor("gemini", ident) ?? `cli:${loginLabel("gemini", ident) ?? "gemini"}`;
     const msgs = doc.messages ?? [];
     const sid = doc.sessionId || path.basename(job.file);
-    // A pre-E40 cursor counted the first st.n messages by position: they are counted now without being added again.
-    const before = st.n ?? 0;
     for (let j = 0; j < msgs.length; j++) {
       const m = msgs[j];
       const t = m?.tokens;
@@ -418,42 +417,51 @@ export async function scan(accounts, cliLogins, opts = {}) {
       if (!t || Number.isNaN(ms)) continue;
       const k = m.id ? `m:${sid}:${m.id}` : `m:${sid}:t:${m.timestamp}`;
       if (!isNew(k, ms)) continue;
-      if (j < before) { mark(k, ms); continue; }
+      // R18: an upgrade pass marks the first messages a pre-E40 cursor counted by position, and charges nothing.
+      if (job.old) { if (j < job.before) mark(k, ms); continue; }
       if (!canResolve(cwd)) return false;
       charge({ k, ms, a, b: "l", cwd, s: sid, i: Math.max(0, num(t.input) - num(t.cached)) + num(t.tool), o: num(t.output) + num(t.thoughts), cr: num(t.cached) });
     }
-    delete st.n;
-    st.size = job.size; st.mt = job.mt;
+    if (!job.old) { st.size = job.size; st.mt = job.mt; }
     return true;
   }
 
-  const jobs = [];
+  const all = []; // every log file; a Grok session lists both of its files here
   for (const d of roots.claude ?? []) {
-    for (const f of listFiles(path.join(d, "projects"), (n) => /^[^/]+\/[^/]+\.jsonl$/.test(n) || /^[^/]+\/[^/]+\/subagents\/[^/]+\.jsonl$/.test(n))) jobs.push({ ...f, dir: d, run: claudeJob, rewrite: false });
+    for (const f of listFiles(path.join(d, "projects"), (n) => /^[^/]+\/[^/]+\.jsonl$/.test(n) || /^[^/]+\/[^/]+\/subagents\/[^/]+\.jsonl$/.test(n))) all.push({ ...f, dir: d, run: claudeJob, rewrite: false });
   }
-  for (const f of listFiles(roots.codex && path.join(roots.codex, "sessions"), (n) => /(^|\/)rollout-[^/]*\.jsonl$/.test(n))) jobs.push({ ...f, run: codexJob, rewrite: false });
-  {
-    const bySession = new Map();
-    for (const f of listFiles(roots.grok && path.join(roots.grok, "sessions"), (n) => /^[^/]+\/[^/]+\/(usage\.json|updates\.jsonl)$/.test(n))) {
-      const k = path.dirname(f.file);
-      if (!bySession.has(k) || f.file.endsWith("usage.json")) bySession.set(k, f);
-    }
-    for (const f of bySession.values()) jobs.push({ ...f, run: grokJob, rewrite: f.file.endsWith("usage.json") });
-  }
-  for (const f of listFiles(roots.gemini && path.join(roots.gemini, "tmp"), (n) => /^[^/]+\/chats\/session-[^/]*\.json$/.test(n))) jobs.push({ ...f, run: geminiJob, rewrite: true });
+  for (const f of listFiles(roots.codex && path.join(roots.codex, "sessions"), (n) => /(^|\/)rollout-[^/]*\.jsonl$/.test(n))) all.push({ ...f, run: codexJob, rewrite: false });
+  for (const f of listFiles(roots.grok && path.join(roots.grok, "sessions"), (n) => /^[^/]+\/[^/]+\/(usage\.json|updates\.jsonl)$/.test(n))) all.push({ ...f, run: grokJob, rewrite: f.file.endsWith("usage.json") });
+  for (const f of listFiles(roots.gemini && path.join(roots.gemini, "tmp"), (n) => /^[^/]+\/chats\/session-[^/]*\.json$/.test(n))) all.push({ ...f, run: geminiJob, rewrite: true });
 
-  jobs.sort((x, y) => y.mt - x.mt); // today's sessions first, so the backfill shows recent use soonest
+  // R18: the upgrade phase. Only cursors still upgrading run, oldest file first, and a cursor whose file is gone has
+  // nothing left to mark. A pass that ends the phase still reports not done: the normal scan is the next pass.
+  const upgrade = Object.values(state.files).some(upgrading);
+  let jobs;
+  if (upgrade) {
+    const live = new Set(all.map((j) => j.file));
+    for (const [f, st] of Object.entries(state.files)) if (upgrading(st) && !live.has(f)) delete state.files[f];
+    jobs = all.filter((j) => state.files[j.file] && upgrading(state.files[j.file])).map((j) => ({ ...j, old: true }));
+    jobs.sort((x, y) => x.mt - y.mt);
+  } else {
+    // A Grok session is read from usage.json once it has one (turns), else from updates.jsonl (prompts).
+    const withUsage = new Set(all.filter((j) => j.file.endsWith("usage.json")).map((j) => path.dirname(j.file)));
+    jobs = all.filter((j) => !(j.run === grokJob && !j.rewrite && withUsage.has(path.dirname(j.file))));
+    jobs.sort((x, y) => y.mt - x.mt); // today's sessions first, so the backfill shows recent use soonest
+  }
   let done = true;
   let files = 0;
   for (const job of jobs) {
     const st = state.files[job.file];
-    // A pre-E40 cursor (no inode) always runs once, unchanged or not, so its counted records get keys (see entry).
-    if (st && st.ino === job.ino && (job.rewrite ? st.size === job.size && st.mt === job.mt : st.off === job.size)) continue;
+    if (!job.old && st && st.ino === job.ino && (job.rewrite ? st.size === job.size && st.mt === job.mt : st.off === job.size)) continue;
     if (worked && over()) { done = false; break; }
     files++;
-    if (!job.run(job)) { done = false; break; }
+    const finished = job.run(job);
+    if (job.old) worked = true; // marking is reading too (R9): an upgrade pass stops on the budget like any other
+    if (!finished) { done = false; break; }
     await new Promise((resolve) => setImmediate(resolve)); // the main process keeps painting while the backfill runs
   }
+  if (upgrade) done = false;
   if (jobs.length && done) {
     const live = new Set(jobs.map((j) => j.file));
     for (const f of Object.keys(state.files)) if (!live.has(f)) delete state.files[f];
