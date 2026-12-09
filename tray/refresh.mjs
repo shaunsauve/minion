@@ -1,4 +1,4 @@
-// When the menu-bar app asks each provider for usage (docs/specs/minion-watch-refresh.md).
+// When the menu-bar app asks each provider for usage (docs/specs/minion-refresh.md).
 // No Electron here, so it runs under plain node with stub fetchers and a settable clock.
 // Everything is in memory; a restart starts clean.
 export const REFRESH_MS = 5 * 60_000;
@@ -8,7 +8,7 @@ export const levelOf = (left) => (left < 10 ? "bad" : left < 20 ? "warn" : "ok")
 
 const SIGNIN_LINE = /^(not signed in|login expired)/i;
 
-// The rows a popover may see (docs/specs/minion-watch-glance.md IPC table): ids, words, numbers and times only.
+// The rows a popover may see (docs/specs/minion-glance.md IPC table): ids, words, numbers and times only.
 // windowsById is refresher.windows(): {id: {key: [usedPercent, resetsAt]}}, converted here to % left.
 // webById (E39 hub H10) is history/store.mjs newestWeb(): {id: {t, w}}, the browser's reports. They follow the fetched
 // windows as their own "web " bars marked web: true with reportedAt, and are never merged into a fetched one.

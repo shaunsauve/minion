@@ -1,4 +1,4 @@
-// E35.2: renewal (docs/specs/minion-watch-accounts.md R6). Stub fetch, stub keychain, scratch usage root:
+// E35.2: renewal (docs/specs/minion-accounts.md R6). Stub fetch, stub keychain, scratch usage root:
 // no network, no real login, no real keychain write.
 import assert from "node:assert/strict";
 import fs from "node:fs";

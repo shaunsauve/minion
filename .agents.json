@@ -38,9 +38,9 @@
     "note": "An Electron menu-bar tray app (tray/) with a browser extension (extension/). No HTTP server and no web page: nothing here is driven by a browser rung.",
     "unitSuite": "just test",
     "build": "just build",
-    "isolatedLaunch": "mkdir -p /tmp/<short> && IAHP_USAGE_ROOT=/tmp/<short>/root MINION_WATCH_USER_DATA=/tmp/<short>/ud \"tray/dist/mac/Minion Watch.app/Contents/MacOS/Minion Watch\" > /tmp/<short>/app.log 2>&1 &",
-    "isolatedLaunchNote": "IAHP_USAGE_ROOT must stay under 104 bytes in total (<root>/hub.sock is a unix socket path), so use a short /tmp dir, never a scratchpad path. MINION_WATCH_USER_DATA keeps Electron's userData off the operator's real appData/minion-watch. Remove /tmp/<short> afterwards.",
-    "stop": "pkill -f \"$HOME/src/minion-watch/tray/dist\""
+    "isolatedLaunch": "mkdir -p /tmp/<short> && IAHP_USAGE_ROOT=/tmp/<short>/root MINION_USER_DATA=/tmp/<short>/ud \"tray/dist/mac/Minion.app/Contents/MacOS/Minion\" > /tmp/<short>/app.log 2>&1 &",
+    "isolatedLaunchNote": "IAHP_USAGE_ROOT must stay under 104 bytes in total (<root>/hub.sock is a unix socket path), so use a short /tmp dir, never a scratchpad path. MINION_USER_DATA keeps Electron's userData off the operator's real appData/minion. Remove /tmp/<short> afterwards.",
+    "stop": "pkill -f \"$HOME/src/minion/tray/dist\""
   },
   "icebox_harness": {
     "_why": "reference only; icebox code is not run",

@@ -1,5 +1,5 @@
 // E39c fix round: `install` never writes through a symlink (manifest, wrapper) and refuses from a linked worktree.
-// Scratch HOME and IAHP_USAGE_ROOT; the worktree case runs a copy of bin/minion-watch inside a scratch git repo.
+// Scratch HOME and IAHP_USAGE_ROOT; the worktree case runs a copy of bin/minion inside a scratch git repo.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "minion-watch");
+const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "minion");
 const scratch = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-inst-")));
 
 test("install --browser replaces a symlink at the manifest and at the wrapper instead of writing through it", () => {
@@ -17,15 +17,15 @@ test("install --browser replaces a symlink at the manifest and at the wrapper in
   const mdir = path.join(home, "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts");
   const bdir = path.join(root, "hub", "bin");
   fs.mkdirSync(mdir, { recursive: true }); fs.mkdirSync(bdir, { recursive: true });
-  fs.symlinkSync(victim, path.join(mdir, "com.iahp.minion_watch.json"));
+  fs.symlinkSync(victim, path.join(mdir, "com.iahp.minion.json"));
   fs.symlinkSync(victim, path.join(bdir, "host-chrome"));
   const r = spawnSync(process.execPath, [bin, "install", "--browser", "chrome"], { env: { ...process.env, HOME: home, IAHP_USAGE_ROOT: root }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
   assert.equal(fs.statSync(victim).mode & 0o777, 0o644, "the target was not chmodded");
-  for (const f of [path.join(mdir, "com.iahp.minion_watch.json"), path.join(bdir, "host-chrome")]) assert.equal(fs.lstatSync(f).isSymbolicLink(), false, f);
+  for (const f of [path.join(mdir, "com.iahp.minion.json"), path.join(bdir, "host-chrome")]) assert.equal(fs.lstatSync(f).isSymbolicLink(), false, f);
   assert.equal(fs.statSync(path.join(bdir, "host-chrome")).mode & 0o777, 0o700);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(mdir, "com.iahp.minion_watch.json"), "utf8")).path, path.join(bdir, "host-chrome"));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(mdir, "com.iahp.minion.json"), "utf8")).path, path.join(bdir, "host-chrome"));
 });
 
 test("install --agents and --browser refuse from a linked worktree, naming the primary checkout", () => {
@@ -33,9 +33,9 @@ test("install --agents and --browser refuse from a linked worktree, naming the p
   const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { stdio: "pipe" });
   git("init", "-q");
   fs.mkdirSync(path.join(repo, "bin"));
-  fs.copyFileSync(bin, path.join(repo, "bin", "minion-watch"));
+  fs.copyFileSync(bin, path.join(repo, "bin", "minion"));
   git("add", "."); git("commit", "-qm", "x"); git("worktree", "add", "-q", "-b", "seat", wt);
-  const run = (dir, ...a) => spawnSync(process.execPath, [path.join(dir, "bin", "minion-watch"), "install", ...a], { encoding: "utf8", env: { ...process.env, HOME: scratch() } });
+  const run = (dir, ...a) => spawnSync(process.execPath, [path.join(dir, "bin", "minion"), "install", ...a], { encoding: "utf8", env: { ...process.env, HOME: scratch() } });
   for (const a of [["--agents"], ["--browser", "chrome"]]) {
     const r = run(wt, ...a);
     assert.equal(r.status, 1, `${a} from the worktree`);

@@ -1,4 +1,4 @@
-// E39 slices B and C (docs/specs/minion-watch-hub.md H4-H8, H12, H13): the checks on a written record, the append,
+// E39 slices B and C (docs/specs/minion-hub.md H4-H8, H12, H13): the checks on a written record, the append,
 // the tabs.json replace, and the read. The app is the only writer (H2); the MCP relay's disk fallback only calls queryRecords.
 // See also:
 //   tray/hub/server.mjs - dispatches the socket's write and records ops here.
@@ -177,7 +177,7 @@ export function readJsonFile(file) {
   try { text = fs.readFileSync(file, "utf8"); } catch { return {}; }
   try { const v = JSON.parse(text); if (isObj(v)) return v; } catch { /* quarantined below */ }
   try { fs.renameSync(file, `${file}.bad`); } catch { /* nothing more to do */ }
-  console.warn(`minion-watch hub: ${path.basename(file)} did not parse; kept as ${path.basename(file)}.bad and started fresh.`);
+  console.warn(`minion hub: ${path.basename(file)} did not parse; kept as ${path.basename(file)}.bad and started fresh.`);
   return {};
 }
 
@@ -242,7 +242,7 @@ export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => 
     }
     fs.appendFileSync(path.join(dir, `records-${monthOf(t)}.jsonl`), line + "\n", { mode: 0o600 });
     if (rec.kind === "usage") {
-      try { onUsage(stored); } catch (e) { console.error("minion-watch hub: linking a usage report failed:", e?.message ?? e); } // the record is kept either way
+      try { onUsage(stored); } catch (e) { console.error("minion hub: linking a usage report failed:", e?.message ?? e); } // the record is kept either way
     }
     return { id: stored.id };
   }

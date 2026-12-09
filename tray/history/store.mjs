@@ -1,4 +1,4 @@
-// Plan-usage history (docs/specs/minion-watch-history.md). Appends one line per fresh usage answer and reads
+// Plan-usage history (docs/specs/minion-history.md). Appends one line per fresh usage answer and reads
 // them back as per-window series. No network, no Electron: plain node, so the tests stub it.
 // Unreadable or corrupt files count as absent, never fatal.
 import fs from "node:fs";
@@ -16,7 +16,7 @@ const WEEKLY_AFTER_DAYS = 300; // R17: All's plan points go from days to weeks p
 export const historyDir = () =>
   path.join(process.env.IAHP_USAGE_ROOT || path.join(os.homedir(), ".config", "iahp-usage"), "history");
 
-// E39: hub records live beside history, not in it (docs/specs/minion-watch-hub.md H12).
+// E39: hub records live beside history, not in it (docs/specs/minion-hub.md H12).
 export const hubDir = () => path.join(path.dirname(historyDir()), "hub");
 const KEEP_RECORD_MONTHS = 3;
 

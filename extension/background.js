@@ -1,7 +1,7 @@
-/* Minion Watch browser reporter (E39 slice C, docs/specs/minion-watch-hub.md).
+/* Minion browser reporter (E39 slice C, docs/specs/minion-hub.md).
    One classic script, run as Chromium's service worker and as Firefox's event page (manifest "background":
    Chrome 121+ ignores "scripts" in MV3, Firefox 121+ ignores "service_worker"; MDN manifest.json/background).
-   It reports three things, all through one native messaging port to `minion-watch host`, and nothing else:
+   It reports three things, all through one native messaging port to `minion host`, and nothing else:
    - usage: every 5 minutes (the alarm), one parser per sites.json host with usage: true. Numbers only (H7).
    - tabs: a snapshot of open AI-site tabs on change (5 s debounce) and on the alarm as a heartbeat.
    - page: on the operator's click of the toolbar button, and only then; activeTab grants that one tab.
@@ -13,8 +13,8 @@
 "use strict";
 
 var api = globalThis.browser || globalThis.chrome;
-var HOST_NAME = "com.iahp.minion_watch";
-var ALARM = "minion-watch";
+var HOST_NAME = "com.iahp.minion";
+var ALARM = "minion";
 var MAX_TABS = 40;
 
 var sitesP = fetch(api.runtime.getURL("sites.json")).then(function (r) { return r.json(); });
@@ -33,7 +33,7 @@ function openPort() {
     done(msg);
   });
   p.onDisconnect.addListener(function () {
-    var err = (api.runtime.lastError && api.runtime.lastError.message) || "Minion Watch is not installed for this browser.";
+    var err = (api.runtime.lastError && api.runtime.lastError.message) || "Minion is not installed for this browser.";
     port = null;
     // The host is gone, so nothing in flight will be answered.
     waiting.forEach(function (done) { done({ ok: false, error: err }); });
@@ -61,7 +61,7 @@ function send(rec) {
    Keys carry the "web " prefix so a reported window never shares a key with a fetched one (H10). */
 var PARSERS = {
   // UNVERIFIED: request and response shape are from public clients, as collected in
-  // docs/specs/minion-watch-accounts.md "The request" (E35.19): POST rest/rate-limits with
+  // docs/specs/minion-accounts.md "The request" (E35.19): POST rest/rate-limits with
   // {requestKind, modelName}; answer remainingTokens/totalTokens or remainingQueries/totalQueries,
   // windowSizeSeconds, waitTimeSeconds. The model spelling "auto" and whether the call needs the site's
   // x-statsig-id header are unverified; a refusal or an unexpected body sends nothing.
@@ -160,7 +160,7 @@ api.tabs.onUpdated.addListener(function (_id, change) { if (change.url || change
 function badge(tabId, ok, why) {
   api.action.setBadgeText({ tabId: tabId, text: ok ? "✓" : "!" });
   api.action.setBadgeBackgroundColor({ tabId: tabId, color: ok ? "#2e7d32" : "#c62828" });
-  api.action.setTitle({ tabId: tabId, title: ok ? "Sent to Minion Watch" : clip(why || "Not sent.", 200) });
+  api.action.setTitle({ tabId: tabId, title: ok ? "Sent to Minion" : clip(why || "Not sent.", 200) });
 }
 
 function selectionOf(tabId) {

@@ -1,4 +1,4 @@
-// E39 slice A (docs/specs/minion-watch-hub.md): the read ops, over disk, with plain node. No Electron, no network,
+// E39 slice A (docs/specs/minion-hub.md): the read ops, over disk, with plain node. No Electron, no network,
 // no keychain, no writes. Reuses history/store.mjs, usage/sources.mjs and refresh.mjs; copies none of them.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

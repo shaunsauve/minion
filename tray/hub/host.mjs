@@ -1,5 +1,5 @@
-// E39 slice C (docs/specs/minion-watch-hub.md "Browser extension -> hub"): the native messaging host.
-// The browser launches it (through the wrapper `minion-watch install --browser` writes) and speaks 4-byte
+// E39 slice C (docs/specs/minion-hub.md "Browser extension -> hub"): the native messaging host.
+// The browser launches it (through the wrapper `minion install --browser` writes) and speaks 4-byte
 // little-endian length-prefixed JSON on stdio. Each message is one record; it is relayed to the app's socket as a
 // write with src "ext:<browser>", and the app's answer goes back framed. It never writes a file (H2) and relays
 // writes only: the browser cannot read through it.
@@ -7,7 +7,7 @@
 //   tray/hub/socket.mjs - askHub, the one request-and-reply on the hub socket.
 //   tray/hub/records.mjs - what the app checks on each relayed record.
 //   extension/manifest.json - the key (Chromium id) and gecko id this host lets in.
-//   tray/bin/minion-watch - `host --browser <name>` and `install --browser <name>`.
+//   tray/bin/minion - `host --browser <name>` and `install --browser <name>`.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +17,7 @@ import { askHub } from "./socket.mjs";
 
 export const BROWSERS = ["chrome", "arc", "brave", "edge", "firefox"];
 const MAX_FRAME = 64 * 1024; // a record is at most 16 KB; anything far bigger is not ours and is not read
-const NOT_RUNNING = "Minion Watch is not running; nothing was recorded.";
+const NOT_RUNNING = "Minion is not running; nothing was recorded.";
 
 const manifestFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "manifest.json");
 
@@ -67,8 +67,8 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
   const bi = args.indexOf("--browser");
   const browser = bi >= 0 ? args[bi + 1] : undefined;
   const positional = args.filter((_, i) => bi < 0 || (i !== bi && i !== bi + 1));
-  if (!BROWSERS.includes(browser)) { log(`minion-watch host: --browser must be one of ${BROWSERS.join(", ")}`); return Promise.resolve(2); }
-  if (!callerOk(browser, positional)) { log("minion-watch host: refused, the caller is not the Minion Watch extension."); return Promise.resolve(1); }
+  if (!BROWSERS.includes(browser)) { log(`minion host: --browser must be one of ${BROWSERS.join(", ")}`); return Promise.resolve(2); }
+  if (!callerOk(browser, positional)) { log("minion host: refused, the caller is not the Minion extension."); return Promise.resolve(1); }
   const sock = path.join(usageRoot(), "hub.sock");
 
   return new Promise((resolve) => {
@@ -82,7 +82,7 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
         const n = buf.readUInt32LE(0);
         if (n > MAX_FRAME) {
           over = true;
-          log(`minion-watch host: refused a ${n}-byte message (at most ${MAX_FRAME}).`);
+          log(`minion host: refused a ${n}-byte message (at most ${MAX_FRAME}).`);
           output.write(frame({ id: null, ok: false, error: "Refused: a message is at most 64 KB." }), () => resolve(1));
           return;
         }

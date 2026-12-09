@@ -266,7 +266,7 @@ function jwtClientId(token) {
 // wait for the first and use its result rather than send the old token again.
 const renewing = new Map();
 
-// How this home is signed in again, as data (E35.8): minion-watch spawns it, never a shell string, and the only
+// How this home is signed in again, as data (E35.8): minion spawns it, never a shell string, and the only
 // environment it adds is the account's own home (R1). `text` is the same command for the "Show command" fallback.
 // Grok takes --oauth so it prints a URL instead of asking for a terminal; Gemini has no sign-in command.
 export function signInSpec(account) {
@@ -337,7 +337,7 @@ function writeJsonAtomic(file, value) {
 }
 
 // Claude Code's public OAuth client id and the token endpoint. Both UNVERIFIED against the live service
-// (community reverse-engineering, spec "How minion-watch signs in"): a failure is the "Login expired" row.
+// (community reverse-engineering, spec "How minion signs in"): a failure is the "Login expired" row.
 const CLAUDE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 const CLAUDE_TOKEN_URL = "https://platform.claude.com/v1/oauth/token";
 
@@ -529,7 +529,7 @@ function jwtClaims(token) {
 
 const keyHash = (key) => crypto.createHash("sha256").update(key).digest("hex").slice(0, 16);
 
-// Where each provider keeps its identity inside a folder (minion-watch home or CLI dir).
+// Where each provider keeps its identity inside a folder (minion home or CLI dir).
 // `file` is the identity file; the same shape serves both, so the two sides cannot disagree.
 const IDENTITY_FILE = {
   claude: ".claude.json",
@@ -559,7 +559,7 @@ export function identityFromFile(provider, bag) {
   return "";
 }
 
-// Identity of one minion-watch account. "" means unknown (not signed in yet).
+// Identity of one minion account. "" means unknown (not signed in yet).
 export async function identityOf(account, deps = {}) {
   if (account.provider === "minimax") {
     const key = await (deps.keychain ?? keychain).get(SERVICE, secretName(account));
@@ -618,7 +618,7 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
   return new Map([...detail].map(([id, d]) => [id, d.text]));
 }
 
-// Same as sameAs, but each value is { text, title }: text names the first account plus "+N more" (other minion-watch
+// Same as sameAs, but each value is { text, title }: text names the first account plus "+N more" (other minion
 // accounts first, then CLI folders); title carries the full list for the hover.
 export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {}) {
   const [logins, ids] = await Promise.all([cliLogins(roots), Promise.all(accounts.map((a) => identityOf(a, deps)))]);

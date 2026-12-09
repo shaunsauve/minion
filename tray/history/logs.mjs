@@ -1,4 +1,4 @@
-// Session-log scan (docs/specs/minion-watch-history.md R5-R9, E1-E8): reads Claude, MiniMax, Codex, Grok and
+// Session-log scan (docs/specs/minion-history.md R5-R9, E1-E8): reads Claude, MiniMax, Codex, Grok and
 // Gemini session logs READ-ONLY and appends token lines to history/tokens-YYYY-MM.jsonl. Only time, directory,
 // model, ids and token counters are kept (R5); prompts and replies are parsed past and dropped.
 // Ported from icebox/server/server_agentstate.py (Python, left in the icebox): _config_roots,
@@ -524,7 +524,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
   return { done, files, ms: Math.round(performance.now() - t0) };
 }
 
-// E1: the other minion-watch accounts that have this account's identity now.
+// E1: the other minion accounts that have this account's identity now.
 export async function sameLogin(accounts, accountId, identity = realIdentityOf) {
   const me = accounts.find((a) => a.id === accountId);
   if (!me) return [];

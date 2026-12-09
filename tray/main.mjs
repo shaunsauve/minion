@@ -1,4 +1,4 @@
-// minion-watch: a menu-bar icon. One click shows the usage left for each registered agent.
+// minion: a menu-bar icon. One click shows the usage left for each registered agent.
 // The fetchers in ./usage/ came from the previous desktop app, promoted out of the
 // icebox — nothing here copies or restyles them.
 import fs from "node:fs";
@@ -21,9 +21,9 @@ const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = requir
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// productName ("Minion Watch") would move Electron's userData; keep it where existing installs have it.
-// MINION_WATCH_USER_DATA is a test/isolation override so a scratch launch never writes the operator's real userData.
-app.setPath("userData", process.env.MINION_WATCH_USER_DATA || path.join(app.getPath("appData"), "minion-watch"));
+// productName ("Minion") would move Electron's userData; keep the folder named minion-watch, where existing installs keep the operator's app state.
+// MINION_USER_DATA is a test/isolation override so a scratch launch never writes the operator's real userData.
+app.setPath("userData", process.env.MINION_USER_DATA || path.join(app.getPath("appData"), "minion-watch"));
 if (process.env.IAHP_SHOW_USERDATA) console.log("userData:", app.getPath("userData"));
 
 // Icons are our own monochrome SVG files; markup crosses so the page can colour it with its text colour.
@@ -59,7 +59,7 @@ const fakeSnapshot = fakeUsage && (async ({ fetchers }) => {
 });
 
 // Rounds, held answers and retry-after live in refresh.mjs; this file only wires it.
-// History (docs/specs/minion-watch-history.md): a real fetch is recorded; a held answer never reaches onAnswer (R1).
+// History (docs/specs/minion-history.md): a real fetch is recorded; a held answer never reaches onAnswer (R1).
 // The first round of a calendar month trims whole months past 13 (R10). A disk error never stops a round.
 let trimmedMonth = "";
 // R9: one log scan after each round, on its own promise chain so two never overlap and a round never waits for one.
@@ -224,7 +224,7 @@ export function showApp(opts = {}) {
   wizardActive = importPending();
   appWindow = new BrowserWindow({
     ...(wizardActive
-      ? { ...WIZARD_SIZE, resizable: false, title: "Set up Minion Watch" }
+      ? { ...WIZARD_SIZE, resizable: false, title: "Set up Minion" }
       : { ...ACCOUNTS_SIZE, resizable: true, minWidth: ACCOUNTS_SIZE.width, minHeight: ACCOUNTS_SIZE.height }),
     webPreferences: {
       preload: path.join(here, "app-preload.cjs"),
@@ -260,7 +260,7 @@ async function endWizard() {
   appWindow.setResizable(true);
   appWindow.setMinimumSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
   appWindow.setSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
-  appWindow.setTitle("Minion Watch");
+  appWindow.setTitle("Minion");
 }
 
 // Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
@@ -441,7 +441,7 @@ ipcMain.on("glance-height", (_event, height) => {
   anchor(glance);
 });
 
-// E39 (docs/specs/minion-watch-hub.md): the hub socket. A second copy finds it answering and runs without the hub.
+// E39 (docs/specs/minion-hub.md): the hub socket. A second copy finds it answering and runs without the hub.
 // Slice C: a browser's usage report is joined to an account (links.mjs); a linked one redraws the glance at once,
 // an unlinked one with several candidates asks on the dashboard.
 const links = createLinks({ accounts: () => readAccounts().map(({ id, provider, name }) => ({ id, provider, name })) });
@@ -468,10 +468,10 @@ async function startHub() {
   try {
     const hub = createHub({ records: createRecords({ onUsage }), live: refresher });
     hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);
-    if (hubClaim.role === "second") console.log("minion-watch: another copy answers the hub socket; running without the hub.");
-    else console.log("minion-watch: hub listening.");
+    if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
+    else console.log("minion: hub listening.");
   } catch (e) {
-    console.error("minion-watch: hub not started:", e?.message ?? e); // the app still works without it
+    console.error("minion: hub not started:", e?.message ?? e); // the app still works without it
   }
 }
 app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
@@ -488,7 +488,7 @@ app.whenReady().then(() => {
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);
-  tray.setToolTip?.("Minion Watch");
+  tray.setToolTip?.("Minion");
   tray.on("click", () => showGlance());
   tray.on("double-click", () => showApp());
   app.dock?.hide?.();

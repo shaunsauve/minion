@@ -1,4 +1,4 @@
-// E35.1: the three failures in docs/specs/minion-watch-accounts.md "The test that fails today".
+// E35.1: the three failures in docs/specs/minion-accounts.md "The test that fails today".
 // Stub accounts, stub fetchers, stub keychain: no network and no real login is read.
 import assert from "node:assert/strict";
 import fs from "node:fs";

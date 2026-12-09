@@ -1,4 +1,4 @@
-// E36 part 2 + E38 (docs/specs/minion-watch-history.md "The test that fails today"): fixture logs in, rows out.
+// E36 part 2 + E38 (docs/specs/minion-history.md "The test that fails today"): fixture logs in, rows out.
 // Fixture git repos and logs live under the OS temp dir; nothing here touches a real log folder.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

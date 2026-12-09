@@ -50,7 +50,7 @@ test("initialize, tools/list, tools/call usage over stdio", async () => {
   const init = await s.ask("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } });
   assert.equal(init.result.protocolVersion, "2025-06-18");
   assert.deepEqual(init.result.capabilities, { tools: {} });
-  assert.equal(init.result.serverInfo.name, "minion-watch");
+  assert.equal(init.result.serverInfo.name, "minion");
   s.tell("notifications/initialized");
   assert.deepEqual((await s.ask("ping")).result, {});
 
@@ -125,7 +125,7 @@ test("note relays one socket line (src mcp:claude) and returns the app's id; wit
   await s2.ask("initialize", {});
   const bad = await s2.ask("tools/call", { name: "note", arguments: { text: "lost" } });
   assert.equal(bad.result.isError, true);
-  assert.match(bad.result.content[0].text, /Minion Watch is not running; nothing was recorded\./);
+  assert.match(bad.result.content[0].text, /Minion is not running; nothing was recorded\./);
   const ev = await s2.ask("tools/call", { name: "event", arguments: { name: "x" } });
   assert.equal(ev.result.isError, true);
   const read = await s2.ask("tools/call", { name: "usage", arguments: {} });

@@ -1,4 +1,4 @@
-// E39 slice A (docs/specs/minion-watch-hub.md "The test that fails today" (a)): read ops over a fixture root.
+// E39 slice A (docs/specs/minion-hub.md "The test that fails today" (a)): read ops over a fixture root.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

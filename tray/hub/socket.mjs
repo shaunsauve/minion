@@ -1,4 +1,4 @@
-// E39 slice B (docs/specs/minion-watch-hub.md H1): the hub's one unix socket, newline-delimited JSON.
+// E39 slice B (docs/specs/minion-hub.md H1): the hub's one unix socket, newline-delimited JSON.
 // Request {"id","op","args","src"}, reply {"id","ok","result"|"error"}. Moved from icebox/tray.archive/instance.mjs;
 // the listen -> EADDRINUSE -> ping -> unlink-stale -> listen-again sequence is kept, the argv hand-off is replaced.
 // See also:
@@ -13,7 +13,7 @@ const MAX_LINE = 64 * 1024;  // a request is at most 4 KB of record; anything bi
 
 function checkPath(sock) {
   if (Buffer.byteLength(sock) > MAX_SOCKET_PATH) {
-    throw new Error(`Minion Watch hub socket path is over ${MAX_SOCKET_PATH} bytes (${sock}); use a shorter IAHP_USAGE_ROOT.`);
+    throw new Error(`Minion hub socket path is over ${MAX_SOCKET_PATH} bytes (${sock}); use a shorter IAHP_USAGE_ROOT.`);
   }
 }
 
@@ -30,7 +30,7 @@ export function askHub(sock, { op, args = {}, src, env }, { timeoutMs = 3000 } =
       client.destroy();
       if (err) reject(err); else resolve(value);
     };
-    const unreachable = (why) => Object.assign(new Error(`Minion Watch hub: ${why}`), { unreachable: true });
+    const unreachable = (why) => Object.assign(new Error(`Minion hub: ${why}`), { unreachable: true });
     const timer = setTimeout(() => finish(unreachable("no answer")), timeoutMs);
     client.on("error", (e) => finish(unreachable(e.code ?? e.message)));
     client.on("close", () => finish(unreachable("closed before answering")));
@@ -63,7 +63,7 @@ function serveConn(conn, handler) {
       let req = null;
       try { req = JSON.parse(line); } catch { /* answered below */ }
       const run = req && typeof req === "object" ? Promise.resolve().then(() => handler(req)) : Promise.resolve({ id: null, ok: false, error: "not a JSON request line" });
-      run.catch((e) => { console.error(e); return { id: req?.id ?? null, ok: false, error: "Minion Watch could not do that." }; })
+      run.catch((e) => { console.error(e); return { id: req?.id ?? null, ok: false, error: "Minion could not do that." }; })
         .then((reply) => { if (!conn.destroyed) conn.write(JSON.stringify(reply) + "\n"); });
     }
   });

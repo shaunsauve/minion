@@ -1,8 +1,8 @@
 {
-  "name": "minion-watch",
-  "productName": "Minion Watch",
+  "name": "minion",
+  "productName": "Minion",
   "version": "0.1.0",
-  "description": "Minion Watch: menu-bar glance at agent plan usage",
+  "description": "Minion: menu-bar glance at agent plan usage",
   "author": "iahp",
   "private": true,
   "type": "module",
@@ -16,8 +16,8 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.iahp.minion_watch.app",
-    "productName": "Minion Watch",
+    "appId": "com.iahp.minion.app",
+    "productName": "Minion",
     "directories": {
       "output": "dist"
     },
@@ -40,7 +40,7 @@
       "target": "dir",
       "identity": null,
       "category": "public.app-category.utilities",
-      "icon": "brand/minion-watch.icns"
+      "icon": "brand/minion.icns"
     },
     "npmRebuild": false
   }

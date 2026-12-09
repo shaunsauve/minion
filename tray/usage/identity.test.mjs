@@ -35,7 +35,7 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
   put(path.join(sources.homeOf(three), ".claude.json"), claudeJson("u-max", "o-team")); // same person, other org
 
   const labels = await sources.sameAs(sources.readAccounts(), roots);
-  // E35.6: the other minion-watch account is named first, then "+N more"; the full list is the hover.
+  // E35.6: the other minion account is named first, then "+N more"; the full list is the hover.
   assert.equal(labels.get(one.id), "same account as Claude 2 +2 more");
   assert.equal(labels.get(two.id), "same account as Claude 1 +2 more");
   assert.equal(labels.get(three.id), "");

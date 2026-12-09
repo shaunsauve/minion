@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 const binary = path.join(here, "node_modules", ".bin", "electron");
 if (!fs.existsSync(binary)) {
-  console.error("minion-watch: no Electron found. Run `npm install` in tray/.");
+  console.error("minion: no Electron found. Run `npm install` in tray/.");
   process.exit(1);
 }
 

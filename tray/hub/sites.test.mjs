@@ -15,6 +15,6 @@ test("manifest host_permissions equal sites.json, and the manifest asks for noth
   const m = read("manifest.json");
   assert.deepEqual(m.host_permissions, sites.map((s) => `https://${s.host}/*`));
   assert.deepEqual([...m.permissions].sort(), ["activeTab", "alarms", "nativeMessaging", "scripting"], "no tabs, no sidePanel (spec Reuse)");
-  assert.equal(m.browser_specific_settings?.gecko?.id, "minion-watch@iahp");
+  assert.equal(m.browser_specific_settings?.gecko?.id, "minion@iahp");
   assert.match(m.key, /^[A-Za-z0-9+/=]{200,}$/, "a fixed key, so an unpacked load keeps one id");
 });

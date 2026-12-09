@@ -1,4 +1,4 @@
-// E39 slice C (docs/specs/minion-watch-hub.md "How reported usage joins an account", H10): which account a browser's
+// E39 slice C (docs/specs/minion-hub.md "How reported usage joins an account", H10): which account a browser's
 // usage report belongs to. One account of the site's provider: that one. Several: the operator picks once, kept in
 // hub/links.json as {"<subj>|<acct>": accountId}. A linked report becomes a plan line with src "web"; an unlinked one
 // stays only in records- and is shown nowhere.

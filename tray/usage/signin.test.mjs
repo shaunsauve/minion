@@ -1,5 +1,5 @@
 // E35.8: the pane runs an account's own sign-in. A fake CLI (a node script) stands in; no real login runs.
-// JOURNEY: minion-watch-accounts (sign-in step)
+// JOURNEY: minion-accounts (sign-in step)
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

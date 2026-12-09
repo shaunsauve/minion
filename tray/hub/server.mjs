@@ -1,4 +1,4 @@
-// E39 slice B (docs/specs/minion-watch-hub.md H2, H3): what the app does with one request line from the socket.
+// E39 slice B (docs/specs/minion-hub.md H2, H3): what the app does with one request line from the socket.
 // Reads are hub/ops.mjs with the refresher's held answers (live:true); the one write op goes through records.mjs.
 // See also:
 //   tray/hub/socket.mjs - the unix socket and NDJSON framing that calls handle().
@@ -31,8 +31,8 @@ export function createHub({ records, live, env = {}, now = Date.now }) {
       return { id, ok: true, result: await dispatch(req) };
     } catch (e) {
       if (e?.refusal || e?.badArgs) return { id, ok: false, error: e.message };
-      console.error("minion-watch hub:", e?.stack ?? e);
-      return { id, ok: false, error: "Minion Watch could not do that." };
+      console.error("minion hub:", e?.stack ?? e);
+      return { id, ok: false, error: "Minion could not do that." };
     }
   }
 

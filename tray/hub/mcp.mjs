@@ -1,4 +1,4 @@
-// E39 slice A (docs/specs/minion-watch-hub.md "Agents -> hub"): a stdio MCP server, by hand, no SDK.
+// E39 slice A (docs/specs/minion-hub.md "Agents -> hub"): a stdio MCP server, by hand, no SDK.
 // Newline-delimited JSON-RPC 2.0 on stdin and stdout; logs to stderr only.
 // E39 slice B: when the app's socket answers, each tool call is relayed to it (live:true, and the only way to write);
 // otherwise reads answer from disk (live:false, H3) and writes fail (H2).
@@ -9,7 +9,7 @@ import { usageRoot } from "../usage/sources.mjs";
 import { call, RANGES } from "./ops.mjs";
 import { askHub } from "./socket.mjs";
 
-const NOT_RUNNING = "Minion Watch is not running; nothing was recorded.";
+const NOT_RUNNING = "Minion is not running; nothing was recorded.";
 const WRITES = new Set(["note", "event"]);
 const subject = { type: "string", description: "What it is about: web:<site>, repo:<root sha>, account:<id> or topic:<word>. a-z 0-9 : . _ / - only, at most 120 characters." };
 
@@ -28,7 +28,7 @@ const account = { type: "string", description: "An account id or name. Omit for 
 const range = { type: "string", enum: RANGES, description: "How far back." };
 
 export const TOOLS = [
-  { name: "usage", description: "Plan usage per account: each window with percent left, reset time and level (bad under 10, warn under 20, ok). The newest answer Minion Watch recorded; live is false and asOf says how old it is.",
+  { name: "usage", description: "Plan usage per account: each window with percent left, reset time and level (bad under 10, warn under 20, ok). The newest answer Minion recorded; live is false and asOf says how old it is.",
     inputSchema: { type: "object", properties: { account }, additionalProperties: false } },
   { name: "history", description: "Plan-usage history as per-window series, at most about 300 points a line. Never joins samples more than 15 minutes apart.",
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
@@ -36,11 +36,11 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
   { name: "whoami", description: "Which login this agent runs as (from its inherited CLAUDE_CONFIG_DIR or CODEX_HOME), that account's usage levels, and the repo of the working directory with the accounts charged to it in the last 7 days.",
     inputSchema: { type: "object", properties: { cwd: { type: "string", description: "A directory. Defaults to this process's own." } }, additionalProperties: false } },
-  { name: "records", description: `Notes, events, usage and pages other processes and the browser reported to Minion Watch, each wrapped as {src, kind, subj, t, untrusted: true, p}. kind "tabs" returns each browser's open AI-site tabs, one record per browser, with stale: true when over 15 minutes old; tabs are left out when no kind is given. ${DATA}`,
+  { name: "records", description: `Notes, events, usage and pages other processes and the browser reported to Minion, each wrapped as {src, kind, subj, t, untrusted: true, p}. kind "tabs" returns each browser's open AI-site tabs, one record per browser, with stale: true when over 15 minutes old; tabs are left out when no kind is given. ${DATA}`,
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["note", "event", "usage", "page", "tabs"] }, subject: { type: "string" }, since: { type: "string", description: "ISO time." }, limit: { type: "integer", minimum: 1, maximum: 200 } }, additionalProperties: false } },
-  { name: "note", description: "Leave a note for other agents and the operator. Recorded only while Minion Watch is running; otherwise this fails and nothing is saved. Limits: 2,000 characters, 60 a minute. Never put a secret in it.",
+  { name: "note", description: "Leave a note for other agents and the operator. Recorded only while Minion is running; otherwise this fails and nothing is saved. Limits: 2,000 characters, 60 a minute. Never put a secret in it.",
     inputSchema: { type: "object", properties: { text: { type: "string", maxLength: 2000 }, subject }, required: ["text"], additionalProperties: false } },
-  { name: "event", description: "Record that something happened: a name and up to 20 flat string, number or boolean values. Recorded only while Minion Watch is running; otherwise this fails and nothing is saved. Never put a secret in it.",
+  { name: "event", description: "Record that something happened: a name and up to 20 flat string, number or boolean values. Recorded only while Minion is running; otherwise this fails and nothing is saved. Never put a secret in it.",
     inputSchema: { type: "object", properties: { name: { type: "string", maxLength: 120 }, data: { type: "object", additionalProperties: { type: ["string", "number", "boolean"] } }, subject }, required: ["name"], additionalProperties: false } },
 ];
 
@@ -72,7 +72,7 @@ async function handle(req, ctx) {
   const reply = (body) => { if (!isNote) send({ id, ...body }); };
   switch (method) {
     case "initialize":
-      return reply({ result: { protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: "minion-watch", version: "0.1.0" } } });
+      return reply({ result: { protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: "minion", version: "0.1.0" } } });
     case "ping":
       return reply({ result: {} });
     case "tools/list":
@@ -86,7 +86,7 @@ async function handle(req, ctx) {
         return reply({ result: { content: [{ type: "text", text: JSON.stringify(result) }] } });
       } catch (e) {
         if (!e.badArgs) log("tool error:", e?.stack ?? e);
-        return reply({ result: { isError: true, content: [{ type: "text", text: e.badArgs ? e.message : "Minion Watch could not read that." }] } });
+        return reply({ result: { isError: true, content: [{ type: "text", text: e.badArgs ? e.message : "Minion could not read that." }] } });
       }
     }
     default:
