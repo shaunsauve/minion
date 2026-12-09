@@ -1,6 +1,6 @@
 <!-- Carved from iahp ACCEPTANCE.md at 67033ef0 on 2026-12-08 -->
 
-# Acceptance Criteria — minion-watch
+# Acceptance Criteria — Minion
 
 ## Scope addendum 2026-10-03 — E15, an iahp server (A20–A56)
 
