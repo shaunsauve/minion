@@ -62,8 +62,9 @@
 **Track:** start=2026-12-08T01:55:48Z sha=iahp:bd1ab5690d1ce055ef94a1b72f196e4e503807a1 end=2026-12-08T02:42:08Z fc=33 lc=2491 tested=stub-host
 - [x] **T-E40-FOLLOWUPS — after the E39 C build lands (it holds `history/store.mjs` and `hub/ops.mjs`): (1) `store.mjs` `trim` deletes a month's `counted-` list before `compactDays` succeeds (sort puts `counted-` first); delete it only after both files compact (spec R10). (2) `hub/ops.mjs` RANGES lacks `all`, so MCP `history`/`repos` reject it (R17). (3) a day line at noon UTC lands in the next local month at UTC+13 or more (`store.mjs` ~232); nit. From review of `14b062e0..4dde3790`.** reviewed 4dde3790
 
-- [ ] **T-REMOTE — push `main` to `origin` (github.com/shaunsauve/minion); operator's call.**
+- [x] **T-REMOTE — push `main` to `origin` (github.com/shaunsauve/minion); operator's call.**
   **2026-12-09 (later):** operator chose: make the GitHub repo private, then push as is. History carries 4,483 console screenshots (docs/captures) and a personal email (docs/EPICS.md). `gh repo view` still reads PUBLIC, so the push waits on the operator flipping it. Done = repo PRIVATE and `git rev-list --count main@{u}..main` = 0.
+  **CLOSED 2026-12-09.** pm set the repo private (`gh repo view` → PRIVATE), then pushed `main` (`main@{u}..main` = 0).
   **2026-12-09:** operator named the remote `https://github.com/shaunsauve/minion.git` (PUBLIC, empty); added as `origin`. History scanned for credential patterns: only documentation examples. Push waits on the operator's yes, because it publishes the whole history.
 
 - [x] **T-SPEC-HELD-429 — `/architect`: docs/specs/minion-refresh.md and -accounts.md say a held `HTTP 429` line replaces the number; the glance spec and `tray/refresh.mjs` (held answers keep their bars, R2) say it does not. pm ruled 2026-12-09: the glance spec and the code win. Done = the two older specs say the same, and J2 gains the held beat.**
