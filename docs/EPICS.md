@@ -5160,3 +5160,5 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 - A rate-limited or erroring login keeps its last good tiles, marked held with their age (glance spec, E37; never built: `refresh.mjs` overwrote them, measured 2026-12-09). E41's build fixes that.
 
 **Proposed, not built:** absolute usage units · a per-tile click target · animation of the ring beyond R10's rules.
+
+**E41 design 2026-12-09** — `a3997cb`: `docs/specs/minion-watch-glance.md` § The glance, as tiles (E41). 400 pt glance, two tiles per row, the number once in the ring centre, reset line and mini chart beside it (5h: five hourly bars; week: 7-day line; other windows: 24 h line), flat level-colour arc, held answers keep their last good tiles (T9). Build must also restate refresh spec R4, which still describes the overwrite. Awaiting the operator's look at the mockup before the build.
