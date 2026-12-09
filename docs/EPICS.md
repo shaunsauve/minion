@@ -5182,3 +5182,20 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Proposed, not built:** prices or a total spend per renewal · reminders or notifications · reading renewal dates from a provider's web billing page · a renewal on the glance or the hover card.
 
 **E42 met 2026-12-09** — spec `63c39a6` (`docs/specs/minion-renewals.md`, R1–R8; renewal `{date, cycle}` on the account record, Monday-start six weeks, operator entry beats Grok's period end, Grok's end shown once "from Grok"), build `8f1081a`…`871c13c`, fix round `8093ac7` (a malformed stored entry is no entry, so one bad record cannot hide the section; Set… overwrites it). Independent check by an agent that built none of it: R1–R8 PASS on the module and the write gate across four time zones and both DST changes; one defect found (malformed on-disk entry threw and hid the section) and fixed, original repro re-run by pm and now returns it as unset. 18 renewals tests. Live on a scratch copy (builder only): calendar, list, editor, rename keeps, remove drops. Not proven: the page drawn by an agent that did not build it, dark mode, `app-changed` when Grok's end moves, the operator's own app (not restarted). Seen, not fixed (outside the file list): ChatGPT's icon is a blank tile on Accounts rows and chips (`tray/icons/` has no `chatgpt.svg`); with five accounts the Renewals section sits below the list and needs a scroll; chip names truncate at the minimum width.
+
+### E43 — The app window becomes a Mac-style Settings window: topics on the left, the chosen topic on the right
+
+**Asked 2026-12-09:** *"settings screen should be like mac settings. topics on left, section contents on right. Currently there should be one section called accounts"* · **Priority:** now · **Stream:** accounts.
+
+**Intent.** The app window (opened by double-click, the icon menu's Open and Settings, and the glance gear) is laid out like macOS System Settings: a sidebar listing topics, and the selected topic's contents on the right. Today there is one topic, Accounts, holding everything the Accounts page holds now (the account rows, Add, Renewals).
+
+**Why-chain.** Why: the operator knows the Mac Settings layout, and a sidebar gives later topics a place to go without redesigning the window. Why now: the icon menu just gained a Settings item (`1d3ae4e`), and it should land somewhere that looks like settings.
+
+**Done means:** no `A#` yet. The build brief's checks, judged on a scratch launch by an agent that did not build it.
+
+**pm assumptions (veto any):**
+- One window, not two: Open and Settings both open it; the first-run wizard keeps its own layout with no sidebar.
+- A login's dashboard (a glance row click) opens in the right-hand pane with a `‹ Accounts` back button, the sidebar staying, as macOS does for drill-in pages.
+- Sidebar topics carry a small coloured rounded-square icon, like macOS. The window title is the selected topic's name.
+
+**Proposed, not built:** a search field in the sidebar · more topics (General, Notifications, …) · translucent (vibrancy) sidebar.
