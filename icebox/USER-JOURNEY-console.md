@@ -1,3 +1,5 @@
+> **Iceboxed: the catalog of the iahp console, which nothing runs. Reference only; Minion Watch's journeys are `docs/USER-JOURNEY.md`.**
+
 # User journeys — what the iahp server console is FOR
 
 *`/journey`-owned; pm sets priority. `/journey run` has `/tester` act each entry out; `/journey sweep`
