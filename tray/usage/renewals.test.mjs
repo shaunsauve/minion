@@ -118,3 +118,40 @@ test("R6 R7: setRenewal and clearRenewal write the account; rename keeps, remove
   try { await sources.removeAccount("k2"); } finally { sources.keychain.del = real; }
   assert.deepEqual(read().accounts.map((a) => a.id), ["k1"]);
 });
+
+// E42-fix1: R7 R8 hold for data already on disk. A stored entry that fails checkRenewal is no entry at all.
+const BAD = [
+  ["garbage date", { date: "garbage", cycle: "monthly" }],
+  ["month 13", { date: "2026-13-45", cycle: "monthly" }],
+  ["30 Feb", { date: "2026-02-30", cycle: "monthly" }],
+  ["null date", { date: null, cycle: "monthly" }],
+  ["empty object", {}],
+  ["string", "oops"],
+  ["number", 7],
+  ["year 1999", { date: "1999-12-31", cycle: "monthly" }],
+  ["year 2100", { date: "2100-01-01", cycle: "yearly" }],
+  ["weekly cycle", { date: "2026-12-05", cycle: "weekly" }],
+  ["missing cycle", { date: "2026-12-05" }],
+];
+for (const [label, bad] of BAD) {
+  test(`E42-fix1: stored renewal ${label} is no entry`, () => {
+    const g = acct("g", "grok", "Grok", bad);
+    const r = renewals([acct("a", "claude", "x", bad), g], {}, TODAY);
+    assert.deepEqual(r.unset.map((u) => u.id), ["a", "g"]);
+    assert.deepEqual([flat(r), r.later, r.entries], [[], [], {}]);
+    assert.equal(JSON.stringify(r).includes("weekly") || JSON.stringify(r).includes("garbage"), false);
+    // A Grok login with a bad entry and a valid future period end falls back to Grok (R4 R5).
+    const end = Date.parse("2027-01-01T00:00:00Z");
+    assert.deepEqual(flat(renewals([g], { g: end }, TODAY)), ["2026-12-31 g grok"]);
+  });
+}
+
+test("E42-fix1: Set... over a malformed stored entry succeeds and the next renewals() draws it", async () => {
+  process.env.IAHP_USAGE_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rn-fix-"));
+  const sources = await import("./sources.mjs");
+  const file = path.join(process.env.IAHP_USAGE_ROOT, "accounts.json");
+  fs.writeFileSync(file, JSON.stringify({ version: 2, accounts: [{ id: "k1", provider: "claude", name: "C", renewal: { date: "garbage", cycle: "weekly" } }] }));
+  sources.setRenewal("k1", "2026-12-20", "monthly");
+  const accounts = JSON.parse(fs.readFileSync(file, "utf8")).accounts;
+  assert.deepEqual(flat(renewals(accounts, {}, TODAY)), ["2026-12-20 k1 monthly"]);
+});

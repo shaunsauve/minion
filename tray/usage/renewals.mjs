@@ -66,6 +66,11 @@ export function occurrences({ date, cycle }, from, to) {
 // First renewal on or after `day`, or null. 400 days covers the longest gap (a yearly plan).
 const nextOn = (renewal, day) => occurrences(renewal, day, addDays(day, 400))[0] ?? null;
 
+function validEntry(stored) {
+  if (!stored || typeof stored !== "object") return null;
+  try { return checkRenewal(stored.date, stored.cycle); } catch { return null; }
+}
+
 // R4 R5 R8: the answer the page draws. grokEnds is {accountId: ms}; accounts.json order is chip order.
 export function renewals(accounts, grokEnds, today) {
   const { from, to } = spanOf(today);
@@ -73,7 +78,9 @@ export function renewals(accounts, grokEnds, today) {
   const out = { from, to, today, days: {}, later: [], unset: [], grok: {}, entries: {} };
   // `entries` hands the editor each login's stored date and cycle (operator's own words, R8).
   const put = (day, entry) => (out.days[day] ||= []).push(entry);
-  for (const { id, provider, name, renewal } of accounts) {
+  for (const { id, provider, name, renewal: stored } of accounts) {
+    // R7 R8 for data already on disk: an entry that fails the write gate is no entry (never drawn, never sent to the page).
+    const renewal = validEntry(stored);
     const who = { id, provider, name };
     if (provider === "grok" && Number.isFinite(Number(grokEnds?.[id]))) out.grok[id] = Number(grokEnds[id]);
     if (renewal) {
