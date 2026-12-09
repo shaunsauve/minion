@@ -1,5 +1,7 @@
 # minion-watch — the boundary and the layout
 
+> **Historical:** the plan for moving the app out of iahp, written before the move. Paths in it are iahp's tree at the time; the repo root is now minion-watch. Current layout: `README.md` § Layout.
+
 **What this is.** The written answer to E34.1: one folder for the operator's own app, every
 file that moves into it, what stays in the skill library and why, every reference the move
 breaks, and the order to move in. It moves files. It changes no behaviour.

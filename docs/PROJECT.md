@@ -5,7 +5,7 @@
 
 This project uses the AIHP (Iterative Agent-Human Pipeline) multi-agent skill framework. Specialized skills (architect, coder, tester, reviewer, etc.) are discoverable via the skill library — see `AGENTS.md` for the entry point.
 
-**Context Depth Protocol** — defined in `skills/baseline/SKILL.md` in the skill library. Top-level docs (README.md, this file, ARCHITECTURE.md, VISION.md) are the index layer: they carry working summaries when referencing secondary files, never bare links. Agents load CD1 on startup, CD2 when a task touches that domain, CD3 on request.
+**Context Depth Protocol** — defined in `iahp:skills/baseline/SKILL.md` in the skill library. Top-level docs (README.md, this file, ARCHITECTURE.md, VISION.md) are the index layer: they carry working summaries when referencing secondary files, never bare links. Agents load CD1 on startup, CD2 when a task touches that domain, CD3 on request.
 
 **Key files for agents:**
 - `ONTOLOGY.md` — the nouns: what each thing is, and what it is not
