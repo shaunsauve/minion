@@ -40,6 +40,8 @@ The mockup used to review this design is a static HTML file with fake data, kept
 - **R10. Reduced motion means no motion.** Under `prefers-reduced-motion: reduce`, the card appears and disappears with no fade, and bars change length with no transition.
 
 ## The glance
+*Superseded by "The glance, as tiles (E41)" below: its row anatomy, width and no-number table; the gear row, order and scrolling still hold.*
+
 **Size.** It is 320 pt wide; it was 300. The width buys a 38 pt label column, a bar of at least 150 pt, and a 58 pt column for the number and its glyph. Its height follows its content, as `glance-height` does today. Past `workArea.height − 40` the account list scrolls inside the glance, and the gear row stays pinned at the bottom.
 
 **A row, top to bottom.**
@@ -60,9 +62,126 @@ A two-window row is 56 pt tall. Five accounts plus the gear row come to about 33
 | not signed in, or login expired | `log-in` | `Not signed in · open to sign in` |
 | error (`ok` false) | `circle-alert` in `--text-2`, not red, because red means "plan nearly used" | the row's `line` as today (`HTTP 429`, `Network error`), cut to one line with an ellipsis |
 
-A click on such a row opens the dashboard, which carries the sign-in (see Click). A held answer (refresh R2) still draws its bars. Its age is shown on the card.
+A click on such a row opens the dashboard, which carries the sign-in (see Click). A held answer was meant to keep drawing its bars, but that was never built: today a 429 overwrites the last good windows and the row becomes an error row (refresh R4). E41's T9 specifies the held tile and the refresh change it needs.
 
 **Order and footer.** Rows keep the `accounts.json` order. The gear row is unchanged.
+
+## The glance, as tiles (E41)
+**Asked (operator, 2026-12-09).** *"here's an example of what I'd like the usage to look like in the taskbar visual for each login. The headline number doesn't need to repeat."* The example is two dark rounded tiles side by side. Each has a caps title, a thick ring gauge with the percentage in its centre, the same percentage again beside the ring, a sub-line of absolute units, and a mini chart (a filled line over Mon–Sun, or five bars over 1h–5h). pm's assumptions (docs/EPICS.md E41) hold: % left, level colour by R1, the reset in place of units, one tile per window R3 picks, bars for the last 5 hours, a line for the last 7 days, gaps stay gaps, and the card and dashboard are unchanged.
+
+This section replaces the row anatomy, width and no-number table of "The glance". R1–R10 hold, with R4 restated for a ring (T4).
+
+### Rules
+- **T1. One tile per window R3 shows.** A row is the name line and then its tiles. Claude normally has 2 tiles and has 3 or 4 while an Opus or Sonnet week is below 20%. Which windows show is unchanged.
+- **T2. The number appears once, in the ring's centre.** It is % left, rounded, with R2's glyph before it when the level is `warn` or `bad`. Under it is the word `left`. Nothing beside the ring repeats it. The column beside the ring holds the reset line and the mini chart.
+- **T3. The ring is the only level-coloured shape that is not a newest point.** The arc takes `--lvl-*` (R1, on the unrounded value). The chart's line, fill and older bars are neutral (`--text-2` family), and only the newest point takes the level colour, as the card's last dot does. There is no gradient (see Decisions).
+- **T4. A ring is % left** (R4 for a ring). The arc starts at 12 o'clock and runs clockwise for `left`% of the circle. A full ring means plenty is left. A 1 pt tick across the track marks 20% (72° clockwise from 12), drawn above the arc, so the reader sees how near the arc is to yellow. At exactly 0 no arc is drawn, and at any value above 0 at least the round cap shows.
+- **T5. The chart is chosen by the window's key.** `5h` gets five bars, one per clock hour, the last being the current hour. A key starting with `week` gets a line over the last 7 local calendar days, today last. Any other key (Grok `included` and `chat *`, Gemini models, a web `bot`) gets a line over the last 24 h, the card's span. Every chart's y is 0–100% left.
+- **T6. A bar is its hour's lowest % left** (R7). An hour with no sample is a gap: a `--gap` slot the full height of the plot and no bar (R6). It is never a bar of 0. A measured 0 is a 2 pt stub, so it differs from a gap.
+- **T7. A line breaks at gaps** (R6: more than 15 min between samples, or an error sample). A gap of 1 h or more gets a `--gap` band. Time before the first sample in range is left empty, with no band. The line is straight segments between points; it is not smoothed.
+- **T8. The tile never grows on hover** (R5). Hover and focus only change the row's background and show the chevron. The number of tile rows changes only when a round changes R3's choice.
+- **T9. A held answer keeps its tiles.** When an account's latest answer is an error (a 429 or any other HTTP error) and an earlier answer since launch had windows, the row draws the **last good** windows: ring, number and chart. The reset line is replaced by a 10 pt Lucide `clock` and `held · 14m old`, the age of the last good answer, in `--text-2`. The chart's newest point is drawn hollow (a 1.5 pt level-coloured outline), because now was not measured. The ring and number keep full strength (see Decisions). The row's accessible label adds `held from 13:48, HTTP 429`. The card's `held until` still comes from the 429's `retry-after` (refresh R4). An error with no good answer since launch is the error line below.
+- **T10. The row stays one button** (R8). Tiles, rings and charts are drawn inside it and are not focusable, and every SVG is `aria-hidden`. The accessible label lists each shown window as today and adds its reset (`5 hours 6% left, low, resets in 1 h 12 m`). The accessible description adds one phrase per chart, from its first and last values: `week, last 7 days: from 78% to 41% left`. ↑/↓, Return and the 400 ms focus card are unchanged.
+- **T11. Reduced motion** (R10). The arc's length changes over 200 ms (`stroke-dashoffset`), like the bar's width today, and does not move at all under `prefers-reduced-motion: reduce`. Charts never animate. Nothing sweeps in on open.
+
+### Size and layout
+**Width: 400 pt** (was 320), with tiles **side by side** in a 2-column grid. 400 is the narrowest width at which each tile has a 64 pt ring and an 88 pt column beside it. The ring's 46 pt hole holds `100%` at 16 pt. The column holds `resets in 1h 12m` at 10 pt, and five 12 pt bars with 7 pt gaps (5×12 + 4×7 = 88). The glance plus the 300 pt card is 706 pt, which still fits beside each other on a 1280 pt screen. Stacking full-width tiles was rejected: five logins would need about 1,250 pt and would scroll on every laptop.
+
+| Part | Spec |
+|---|---|
+| Glance | 400 wide. Body padding 6. Height follows content. Past `workArea.height − 40` the list scrolls and the gear row stays pinned, as before. |
+| Row (`<button>`) | Padding 7 above, 8 below, 8 at the sides, radius 6, `--hover` on hover, the onboarding focus ring. Content width 372. |
+| Name line | Unchanged: 18 tall, provider icon 16, name 13 semibold with an ellipsis, chevron on hover or focus. 6 below it. |
+| Tile grid | 2 columns, 8 gap in both directions, so each tile is 182 wide. With 3 windows the third tile sits in the left column and the right cell stays empty, so every ring lines up. One window means one tile in the left column. |
+| Tile | `--tile` fill, a 0.5 pt `--sep` border, radius 10 (the dashboard tile's radius), padding 10, so 162 inner. 102 tall. |
+| Title | 12 tall: the window's name, 10/12 semibold, uppercase, +0.06em, `--text-2`, with an ellipsis. Names: `5 hours`, `week`, `week · opus`, `week · sonnet`, `included`, `chat · auto`, a Gemini model id. 6 below it. |
+| Ring | 64 × 64, track and arc 9 wide (14% of the diameter), arc radius 27.5, round caps. Track `--track`, arc `--lvl-*`, 20% tick 1 pt in `--text-2` at 45%. |
+| Ring centre | % left, 16/19 semibold, tabular figures. `--text` when `ok`; `--lvl-warn-text` or `--lvl-bad-text` plus an 11 pt glyph 2 pt before the number when `warn` or `bad` (R2). Under it `left`, 9/11 medium, `--text-2`. |
+| Beside the ring | 10 gap, then a column 88 wide by 64 tall: reset line (13), 4 gap, plot (34), 2 gap, axis labels (11). |
+| Reset line | 10/13, `--text-2`, tabular figures, with an ellipsis. Under 24 h away: `resets in 1h 12m`. Further away: `resets Tue 09:00`. Grok's rolling window: `back by 15:40`, or `rolling · full`. No reset time (MiniMax): the line is empty and keeps its height. Held: T9. A web window keeps today's tooltip `from your browser, 14:02` on its tile. |
+| Bars (`5h`) | Five slots, bars 12 wide with 7 gaps, top corners radius 2, height = value × 34 / 100. Older bars `--trend-bar`. The current hour's bar is the level colour. Labels: the start hour of each slot (`10` `11` `12` `13`), then `now`, 9/11, `--text-2`, centred. |
+| Line (`week*`) | 7 day slots, 12.6 wide each. A 1.5 pt `--text-2` line, `--trend-fill` under it down to 0, and a 2.5 pt-radius end dot at now in the level colour. Today's slot is drawn only up to now. Labels: one weekday initial per slot (`T F S S M T W`), with today's in `--text` semibold. |
+| Line (other keys) | As above, over the last 24 h. Labels `−24h` at the left and `now` at the right. |
+
+**Heights.** A tile is 10 + 12 + 6 + 64 + 10 = 102. A row with 2 windows is 7 + 18 + 6 + 102 + 8 = **141**, and each extra tile row adds 110. Five logins with 2 windows, plus the gear row and padding, come to about **745 pt**. A 13-inch MacBook Air's work area is about 860 tall, so the list limit is about 820, and they fit. One Claude login with 4 windows makes it about 855, and the list scrolls by about one tile, per the existing rule.
+
+### What each chart reads
+The glance today gets rows only (`glance` invoke and the `glance-rows` push, built by `refresh.mjs` `glanceRows` through `main.mjs`), and no history. E41 adds a `trend` per window to each row. Main builds it from **two `query` calls per build, with no account id**: `query("24h")` and `query("7d")`. Each call reads the current month's plan file (and the previous month's when the range crosses into it) once for every account. A build happens when the glance opens and when a round pushes `glance-rows`. That is twice per round in total, never per account, and it is on the main side, so the page gets only small arrays (R9: numbers and times).
+
+| Key | Source | Mapping |
+|---|---|---|
+| `5h` | `query("24h")`, the account's `5h` segments | For each of the last 5 clock hours (the current one last), the lowest `100 − used` among points whose time falls in that hour. `query` already buckets by lowest left (~5 min wide), so the lowest of those is R7. No point in the hour gives `null`. Sent as `{ kind: "hours", from, values: [5 × (n \| null)] }`. |
+| `week*` | `query("7d")`, that key's segments | Points kept from local midnight 6 days ago to now, mapped to `[t, 100 − used]`, segments as `query` split them (R6). Up to ~260 points (`query`'s 7 d buckets are ~34 min). Sent as `{ kind: "days", from, to, segs }`. |
+| any other key | `query("24h")`, that key's segments | All points, mapped to left. `{ kind: "day", from, to, segs }`. |
+
+No new recording is needed: every answer is already a `plan-` line (history R1), at most 5 min apart, so an hour has up to 12 samples and a week line has a point every ~34 min.
+
+**Less than a day of history.** The axis labels always draw. Bars before the first sample are gaps (T6), so after a first launch the 5 h tile shows one or two bars and grey slots. The week line draws only where samples exist (today's slot) and leaves the earlier days empty, with no band (T7). With **no sample in range** at all, the plot shows `no history yet`, 9 pt `--text-2`, centred. The ring and number still show, because they come from the live answer and not from history.
+
+### Tile states
+| State | What draws |
+|---|---|
+| no answer yet (`checking`) | Two tiles titled `5 hours` and `week`: the empty ring track, `–` in the centre with no `left`, an empty reset line, and the plot area empty with its axis labels. |
+| answered (`ok`) | T1–T7. |
+| held (`held`, T9) | The last good tiles, with `held · 14m old` in the reset line and hollow newest points. |
+| not signed in, or login expired | No tiles. One line, as today: `log-in` and `Not signed in · open to sign in`. |
+| error with no good answer since launch | No tiles. One line, as today: `circle-alert` in `--text-2` and the row's `line` (`HTTP 429`, `Network error`). |
+
+### Light and dark
+The app follows macOS appearance through `prefers-color-scheme` (onboarding spec, "Colour tokens"). The glance keeps that and does not use the mockup's fixed navy.
+- **Dark.** `--surface` `#2a2a2a` behind the glance, tiles `--tile` `rgba(255,255,255,.045)` with a `--sep` hairline, track `rgba(255,255,255,.12)`, arcs `#30d158` / `#ffd60a` / `#ff453a`. This reads like the mockup, but grey rather than navy.
+- **Light.** `--surface` white, tiles `rgba(0,0,0,.03)` with the hairline, track `rgba(0,0,0,.08)`, arcs `#248a3d` / `#b58100` / `#d70015`, and the number in `--text` or the `--lvl-*-text` gold and red. The light yellow arc is the same dark gold as today's bar, because a true yellow cannot reach 3:1 on white.
+- **Contrast.** The arc fills are the bar fills already measured against `--surface` (green 4.4, gold 3.4, red 5.4 light; 7.1, 10.2, 4.2 dark). The `--tile` tint changes those by less than 0.2, so all stay above 3:1. The centre number uses the measured text colours (4.5:1 or more).
+
+**New tokens** (added to the "Tokens" table's set):
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--tile` | `rgba(0,0,0,.03)` | `rgba(255,255,255,.045)` | tile fill |
+| `--trend-bar` | `rgba(110,110,115,.45)` | `rgba(161,161,166,.45)` | older `5h` bars |
+| `--trend-fill` | `rgba(110,110,115,.14)` | `rgba(161,161,166,.16)` | area under a tile line |
+
+`--gap` (gap slots and bands) and `--track` are the existing tokens.
+
+### IPC
+| Name | Kind | Change |
+|---|---|---|
+| `glance` / `glance-rows` | invoke / push | Each row's `windows[]` entry gains `trend` (the table above). `state` gains `held`. A held row also carries `heldSince` (ms of the last good answer) and keeps `line` (`HTTP 429`) for the accessible label. Numbers, times and fixed words only (R9). |
+
+No other message changes. The card, `card-show` and the dashboard IPC are untouched.
+
+### Scenarios
+- **Good: Claude Max at 6% on 5h.** The left tile's ring is a short red arc that stops well before the 20% tick. Its centre reads `circle-alert 6%` in red semibold over `left`, beside `resets in 1h 12m`. Five bars step down (`81 64 40 22`, then a red `6` at `now`). The week tile's ring is a green arc at 41%, and its line falls from Thursday to today with a green end dot. `6` appears once.
+- **Good: the Sonnet week drops to 18%.** The Claude row grows a second tile row. `week · sonnet` sits in the left column with a gold arc and `triangle-alert 18%`, and the right cell is empty. The glance grows by 110 pt on that round, not on hover (T8).
+- **Good: first launch.** MiniMax's rings show its live numbers. Its 5 h bars are four grey gap slots and one bar at `now`, and its week plot is empty up to today, with a short line in today's slot. There is no reset line, because MiniMax sends none.
+- **Bad: ChatGPT answers 429 at 14:10.** The tiles keep the 14:00 answer: rings, numbers and charts, with `held · 10m old` and hollow end points. The row is not replaced by `HTTP 429`, and the card reads `Checked 14:10 · held until 14:13 (HTTP 429)`. At the next good answer, the `held` line goes and the reset line returns.
+- **Bad: the laptop slept 02:10–06:40.** The week line breaks across that span over a `--gap` band. Nothing is drawn as 0%, and the two sides are not joined. If the 5 h tile's hours fall in that span, they are gap slots, not empty bars.
+
+### Decisions
+| Decision | Why | The alternative |
+|---|---|---|
+| Glance 400 wide, tiles side by side | The narrowest width with a 64 pt ring and an 88 pt chart column. Five logins fit a 13-inch work area. | 320 with stacked full-width tiles, which needs about 1,250 pt and scrolls on every laptop |
+| The number sits in the ring's centre | The ring and its number read as one object, which is the mockup's focal point. The column beside it is then free for the reset and a chart wide enough to read. | Beside the ring, which leaves the hole empty or holding a label, and costs the chart 60 pt of width |
+| `left` under the number | Keeps R4's meaning on screen, so 6% is not read as 6% used. It replaces the mockup's `WEEKLY` label, which the title already says. | A window label in the ring, a repeat of the title |
+| Flat level colour, no gradient | Colour means level (R1). A blue→violet or teal arc would make blue mean "fill", and `--s-1/2` blue and violet already name windows in the dashboard chart. A gradient across green and yellow would also show a level the window is not at. | The mockup's gradient arc |
+| Neutral chart, level-coloured newest point | One coloured shape per meaning: the ring is the level, the chart is the shape of use. Same rule as the card's sparkline. | Level-coloured bars or line, where every old bar would claim a level it no longer has |
+| Bars are each hour's lowest % left | R7, and one y meaning (% left) across the glance, card and dashboard. | % used per hour (the change), which reads as "how hard was I working" but is a second y meaning. Proposed below. |
+| Week line over the last 7 calendar days, today last | Day initials line up with slots, today is always present, and it needs no Monday rule. | A Mon–Sun calendar week, which is nearly empty on Mondays |
+| Other keys get a 24 h line | It is the card's span, and these windows' periods (rolling 2 h, daily) do not fit 5 h bars or a week | No chart for them, which makes Grok's and Gemini's tiles different in shape |
+| Straight segments, not a smooth curve | A curve invents values between samples and can dip below the real low | The mockup's smoothed line |
+| A held tile keeps full strength | A held red is still the last known truth, and fading it hides a warning. A faded light-mode arc would also drop below 3:1. Staleness is said in words (`held · 14m old`) and by hollow end points. | A muted, greyed ring |
+| The trend is built in main from two all-account `query` calls | The page gets only small arrays and never reads history. Two file reads per build, whatever the number of accounts. | A `query` per account per open, or sending raw segments to the page |
+| A grid with an empty cell for 3 windows | Rings line up down the glance, and the tile size never changes | Stretching the third tile to full width |
+| Theme follows macOS; tiles are grey, not navy | The app's appearance rule, and the existing tokens | A fixed dark navy glance |
+
+### What changes, by file
+- `tray/glance.html`
+- `tray/main.mjs`
+- `tray/refresh.mjs`
+- `tray/history/store.mjs`
+- `docs/specs/minion-watch-refresh.md`
+
+In order: `glance.html` gets the tile, ring, charts, states, new tokens, the 400 width budget and the T10 labels. `main.mjs` creates the glance 400 wide and adds `trend` to rows. `refresh.mjs` must keep the last good answer's windows when an answer carries an error (a 429 or any other HTTP error must not overwrite them), and expose `heldSince` and state `held`; the 429's `retry-after` still drives `notBefore` and the card's `held until`. `store.mjs` gets a helper that turns the two `query` answers into each account's `trend`, kept beside `query` so it can be tested without Electron. The refresh spec's R4 and its 429 scenario need restating to match (owner: whoever holds that spec; this spec does not edit it). Unchanged: `glance-preload.cjs` (rows already carry everything), `card.html`, `app.html`.
 
 ## Hover: the details card
 **Where.** The card is its own frameless window, 300 pt wide (288 content plus padding), shown beside the glance:
@@ -233,7 +352,7 @@ The page never computes a level from text. It uses `windows[].left` and R1.
 - **Grok is not signed in.** Its row reads `Not signed in · open to sign in`. A click opens its dashboard with the sign-in controls under the header and an empty plan chart (`No usage recorded …`).
 - **Grok with both sign-ins.** The glance row shows `included 82%` and `auto 64%`. After the operator spends Expert, a third line `expert 0%` appears in red, and the card's block reads `chat · expert` with `resets 15:40 · in 1 h 57 m` (E35.19).
 - **Bad: the laptop slept 02:10–06:40.** The sparklines break across that span and show a faint band. Nothing is drawn as 0%, and nothing joins the two sides (R6).
-- **Bad: a 429.** The bars show the held answer. The card reads `Checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never mistaken for a fresh one.
+- **Bad: a 429.** Intended: the glance keeps showing the last good numbers, as E41's T9 specifies (not built; today the row becomes an error row reading `HTTP 429`). The card reads `Checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never mistaken for a fresh one.
 
 ## Decisions
 | Decision | Why | The alternative |
@@ -256,3 +375,12 @@ Promote any of these only on the operator's say-so.
 - Prev and next account arrows on the dashboard.
 - Remembering the dashboard's range on disk.
 - Carried over from the history spec: money estimates · exporting the history · alerts on a trend.
+- From the E41 mockup, not done:
+  - absolute units on the sub-line (`390 / 500 kWh`): no provider sends them;
+  - the percentage repeated beside the ring;
+  - the blue→violet and teal gradient arcs;
+  - the fixed dark navy tile background;
+  - a smoothed trend curve;
+  - long titles (`WEEKLY TARGET`, `LAST 5 HOURS`) in place of window names;
+  - bar labels `1h…5h` in place of clock hours.
+- From E41's own choices: `5h` bars as % used in each hour (the change, "how hard was I working") in place of the lowest % left · a per-tile click target · a ring sweep on open (beyond R10).
