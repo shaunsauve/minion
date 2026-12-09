@@ -127,7 +127,7 @@ let closeTimer = null;
 // "Open Accounts", on Set up later, or when the window is closed.
 let wizardActive = false;
 const WIZARD_SIZE = { width: 440, height: 560 };
-const ACCOUNTS_SIZE = { width: 440, height: 420 };
+const ACCOUNTS_SIZE = { width: 720, height: 480 };
 
 function anchor(win) {
   const bounds = tray.getBounds();
@@ -277,7 +277,7 @@ function showAccountView(id) {
   appWindow.webContents.send("app-show-account", id);
 }
 
-// The wizard hands over to Accounts in the same window: resizable again, 440 x 420 at least.
+// The wizard hands over to Accounts in the same window: resizable again, 720 x 480 at least.
 async function endWizard() {
   if (importPending()) await skipImport(); // nothing was imported: write accounts.json as Set up later does
   wizardActive = false;
@@ -285,7 +285,6 @@ async function endWizard() {
   appWindow.setResizable(true);
   appWindow.setMinimumSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
   appWindow.setSize(ACCOUNTS_SIZE.width, ACCOUNTS_SIZE.height);
-  appWindow.setTitle("Minion");
 }
 
 // Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
