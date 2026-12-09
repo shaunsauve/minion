@@ -5162,3 +5162,21 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Proposed, not built:** absolute usage units · a per-tile click target · animation of the ring beyond R10's rules.
 
 **E41 design 2026-12-09** — `a3997cb`: `docs/specs/minion-glance.md` § The glance, as tiles (E41). 400 pt glance, two tiles per row, the number once in the ring centre, reset line and mini chart beside it (5h: five hourly bars; week: 7-day line; other windows: 24 h line), flat level-colour arc, held answers keep their last good tiles (T9). Build must also restate refresh spec R4, which still describes the overwrite. Awaiting the operator's look at the mockup before the build. Mockup re-rendered from the spec 2026-12-09; criteria A187–A209 written.
+
+### E42 — Accounts page shows a calendar of the next few weeks with each login's subscription renewal
+
+**Asked 2026-12-09:** *"I want mw in its global usage page, to show a calendar view of next few weeks and show when each account subscription is renewing, or annual renew dates is applicable"* · **Priority:** next · **Stream:** accounts.
+
+**Intent.** The operator pays for several agent plans across several logins. The Accounts page (the one page that lists every login) gains a calendar of the coming weeks. Each login whose subscription renews in that span appears on its renewal day, with its provider icon and name, and whether the plan renews monthly or yearly. A yearly plan appears only in the week it renews.
+
+**Why-chain.** Why: renewals are money leaving on dates the operator does not see anywhere in one place, and with several logins per provider they are easy to lose track of. Why here: the Accounts page already lists every login; the calendar answers "what is about to bill" for all of them at once.
+
+**Done means:** no `A#` yet; `/qa criteria` draws them from the spec this epic commissions (`docs/specs/minion-renewals.md`).
+
+**pm assumptions (veto any):**
+- "Global usage page" = the **Accounts** page in the app window; there is no other page that spans every login.
+- **Renewal dates come from the operator, once per login**: a renewal date and a cycle (monthly or yearly), set on the login's row or dashboard. None of Claude, ChatGPT, Gemini or MiniMax reports a subscription renewal date to minion today. Grok's billing answer carries a period end (`parseGrok`, `currentPeriod.end` / `billingPeriodEnd`); where it is present it is shown as the date, and the operator's entry is not required for that login. No date is guessed.
+- **Span: the next 6 weeks**, starting from this week, as a week-per-row grid. A login with no renewal date set is listed under the calendar as "No renewal date set", with the control to set one.
+- A monthly renewal on a day the month lacks (the 31st) falls on the month's last day.
+
+**Proposed, not built:** prices or a total spend per renewal · reminders or notifications · reading renewal dates from a provider's web billing page · a renewal on the glance or the hover card.
