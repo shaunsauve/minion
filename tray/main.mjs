@@ -18,7 +18,7 @@ import { claimHub } from "./hub/socket.mjs";
 import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -527,6 +527,13 @@ app.whenReady().then(() => {
   tray.setToolTip?.("Minion");
   tray.on("click", () => showGlance());
   tray.on("double-click", () => showApp());
+  const trayMenu = Menu.buildFromTemplate([
+    { label: "Open", click: () => showApp() },
+    { label: "Settings", click: () => showApp() },
+    { type: "separator" },
+    { label: "Quit Minion", click: () => app.quit() },
+  ]);
+  tray.on("right-click", () => tray.popUpContextMenu(trayMenu));
   app.dock?.hide?.();
   if (firstLaunch) showApp();
 });
