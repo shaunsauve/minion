@@ -4,14 +4,14 @@
 
 ## minion-watch
 
-These sentences cite `docs/ARCHITECTURE.md` § minion-watch. No `A#` covers them. `check: none` until `/qa` writes one. This file does not invent the number.
+These sentences are the requirements behind `docs/ARCHITECTURE.md` (rewritten 2026-12-09). No `A#` covers them. `check: none` until `/qa` writes one. This file does not invent the number.
 
 **The operator's words (2026-12-04), `docs/EPICS.md` E33.** A single click on the menu-bar icon on macOS (the system-tray icon on Windows and Linux) is a quick glance at the usage quotas of the agents that have been registered and logged in through the app. A double click on that icon brings up the app itself. The app does very little at this point: a settings pane to set up and register each agent. The agents are Claude, ChatGPT, Gemini, Grok and MiniMax — all the frontier labs, MiniMax as well. Each registered agent's usage is fetched from that provider's own API and refreshed every 5 minutes while the app runs.
 
-**Where it lives.** minion-watch is `minion-watch/`, its own initiative inside iahp and separate from the skill library (`docs/specs/minion-watch.md`). The new app is built in `tray/`. The previous desktop tree is archived at `icebox/tray.archive/`, kept for function reuse only: the five usage fetchers, keychain storage and `snapshot()`. Nothing visual is carried over from it.
+**Where it lives.** minion-watch is its own repo (extracted from iahp 2026-12-08; the pre-move plan is `docs/specs/minion-watch.md`). The app is `tray/`; the fetchers, keychain storage and `snapshot()` are in `tray/usage/`. The previous desktop tree is reference only, at `icebox/tray.archive/`. Nothing visual was carried over from it.
 
-**Constraints, not features.** Credentials are never drawn on screen. The app does not start the library server (`icebox/server/iahp-server.sh`) and never binds, mutates or stops port 4247. The glance is plan remaining; it is not console Usage and it is not session spend.
+**Constraints, not features.** Credentials are never drawn on screen. The app binds no TCP port: the hub is a unix socket (`hub.sock`, `docs/specs/minion-watch-hub.md`). The glance is plan remaining; it is not session spend.
 
-**Not decided.** How each agent is logged in and authorized — a sign-in flow or a pasted key — is per provider, and is `/architect`'s call in `docs/EPICS.md` E33.4. Nothing in this file invents one.
+**Decided (E33.4, E35).** Sign-in is per provider, as built in `tray/usage/signin.mjs` and specified in `docs/specs/desktop-agent-login.md` and `docs/specs/minion-watch-accounts.md`.
 
-**Proposed, not built.** Promote any of these only on the operator's say-so: a Quit item on the icon menu · forgetting or unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch (a second launch starting nothing) · closing the glance and leaving the icon · registering an agent from the glance surface · a manual refresh control · a "last updated" time.
+**Proposed, not built.** Promote any of these only on the operator's say-so: a Quit item on the icon menu · showing unregistered agents as `Not registered.` · one-instance-only launch (a second launch starting nothing) · registering an agent from the glance surface. Built since E33 on later asks: removing an account (E35), Rescan (E35.12), the card's `Checked` time (E37), the glance closing while the icon stays.
