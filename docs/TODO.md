@@ -70,3 +70,7 @@
 
 - [x] **T-JOURNEY-E35-BEATS — `/journey`: add beats to J1/J2 for removing an account (E35), Rescan in Accounts (E35.12), and the card's `Checked <time>` line (E37). pm ruled 2026-12-09: those later operator asks supersede E33's *Proposed, not built* list for these three. Done = each has a beat in docs/USER-JOURNEY.md.**
   **CLOSED 2026-12-09.** `c0d8517` adds the Rescan and remove beats to J1 and the `Checked` / `held until` lines to J2 (`git show --stat c0d8517` → docs/USER-JOURNEY.md only).
+
+### Parked 2026-12-09
+- [ ] **T-E41-BUILD — E41 build in ~/src/minion (main): only after the operator approves the mockup (docs/specs/minion-glance.md § The glance, as tiles (E41); mockup PNG was in the session scratchpad, re-render from the spec if gone). Glance tiles + tray/refresh.mjs keeps last good windows on an error answer (T9) + restate refresh spec R4. Done = spec rules hold in an isolated launch, judged by an agent that did not build it.**
+- [ ] **T-ACCEPTANCE-TITLE — /qa: docs/ACCEPTANCE.md title still reads "minion-watch"; project renamed Minion 2026-12-09 (50c3cd9, 90b6221). Done = title says Minion.**

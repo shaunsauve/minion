@@ -1,18 +1,18 @@
 # RESUME
 
 ## Next Up
-- Operator live check: `just setup`, then `just start` (runs the E40 history upgrade on real data), then `just install-browser <chrome|arc|brave|edge|firefox>` (re-run is required: it writes this checkout's path into the host manifest) and load `extension/` unpacked; click on a page, open a grok.com tab, ask an agent for `records {kind:"page"}` / `{kind:"tabs"}`.
-- T-REMOTE: create the nas remote and push (docs/TODO.md).
+- T-REMOTE: operator's yes to push `main` to `origin` (github.com/shaunsauve/minion, PUBLIC, empty). Not pushed.
+- T-E41-BUILD: waits on the operator's look at the E41 mockup (gauge tiles per login).
+- Operator live check: `just setup`, `just start`, `just install-browser <name>`, load `extension/` unpacked.
+- T-ACCEPTANCE-TITLE (/qa).
 
 ## WHY NOW
-Extracted from iahp 2026-12-08 with history; tests 123/123 and `just build` produce an unsigned Minion.app. Only the live app on real data and a real browser remain unseen.
+Parked holding two operator decisions: the public push and the E41 design go-ahead.
 
 ## Notes for Next Session
-- grok.com web usage parser is unverified; claude.ai/chatgpt.com usage are stubs (no endpoint known).
-- Frozen names (README): `~/.config/iahp-usage`, `IAHP_*`, keychain `iahp-plan`, `com.iahp.minion` — never rename.
-- `icebox/` and the server-era docs (e15-server-design, console-audit, DESIGN, USER-JOURNEY, FEATURES, captures) are reference only.
-
-- Screenshots/video were stripped from history 2026-12-08 (media under docs/captures). The last copies are in `.git/iahp-evidence/legacy-docs-captures/` (local only, never pushed); iahp's history still holds every version. New media goes to the evidence store (`iahp:_shared/evidence-dir.sh`), never into git.
+- Project renamed Minion and moved to ~/src/minion 2026-12-09; launch sessions from there.
+- Frozen names (README): userData folder `minion-watch`, `~/.config/iahp-usage`, `IAHP_*`, keychain `iahp-plan`.
+- Library defect: `pm/track.py` resolves ROOT to the skill library, so goals here are untracked.
 
 ## Related
-docs/EPICS.md (E39, E40) · docs/specs/minion-hub.md · docs/specs/minion-history.md
+docs/EPICS.md E41 · docs/specs/minion-glance.md · docs/TODO.md
