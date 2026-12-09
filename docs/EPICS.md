@@ -5141,3 +5141,21 @@ E35.12–13  Rescan and key icon; Enter never imports   +0 rows +0 tasks   PROBL
 ```
 E36.1+E37  plan history on disk; glance bars with thresholds, hover card with trends and login expiry, per-account dashboard   +0 rows +0 tasks   PROBLEMS (0)
 ```
+
+### E41 — Each login in the glance gets a gauge tile per window: ring, one number, a mini trend
+
+**Asked 2026-12-09:** *"here's an example of what I'd like the usage to look like in the taskbar visual for each login. The headline number doesn't need to repeat."* The example (operator's image, described): two dark rounded tiles side by side. Each has a caps title (`WEEKLY TARGET`, `LAST 5 HOURS`), a thick circular ring gauge with the percentage and a small label in its centre, and beside the ring the same percentage large, a sub-line `(390 / 500 kWh)`, and a mini chart: a smooth filled line over the days Mon–Sun on the weekly tile, five bars over 1h–5h on the 5-hour tile. · **Priority:** next · **Stream:** glance.
+
+**Intent.** Today a login's row in the glance is a thin bar per window. The operator wants each window drawn as a tile like the image, so the state of a plan reads at a glance as a shape, not a sliver. "The headline number doesn't need to repeat": the percentage appears once per tile, not in the ring and again beside it.
+
+**Why-chain.** Why: the glance is the product's main surface (E33.3), and bars at 6 pt tall carry the number but not the shape of use. Why now: the history the trend needs exists (E36/E40), so the tile can carry the trend that today only the hover card shows.
+
+**Done means:** the glance spec's E41 section (rules and scenarios), and `A#` criteria from `/qa criteria` once that section exists.
+
+**pm assumptions (veto any):**
+- The tile shows **% left**, like every surface since E37 (glance spec R4, thresholds on % left); the ring fills with what is left and takes the level colour (R1, R2 unchanged).
+- The sub-line shows absolute numbers only where a provider sends them; none of the five does today, so it shows the reset (`resets in 1 h 12 m`) instead. No invented units.
+- One tile per window the glance shows today (R3: `5h` and `week`, plus any window below 20% left). The 5-hour tile's bars are the last five hours; the weekly tile's line is the last seven days, from history; a gap stays a gap (R6).
+- The hover card and the dashboard are unchanged.
+
+**Proposed, not built:** absolute usage units · a per-tile click target · animation of the ring beyond R10's rules.
