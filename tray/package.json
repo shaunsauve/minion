@@ -2,7 +2,7 @@
   "name": "minion",
   "productName": "Minion",
   "version": "0.1.0",
-  "description": "Minion: menu-bar glance at agent plan usage",
+  "description": "Minion tracks your agentic workflow",
   "author": "iahp",
   "private": true,
   "type": "module",

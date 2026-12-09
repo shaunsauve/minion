@@ -1,5 +1,7 @@
 # Minion
 
+**Minion tracks your agentic workflow.**
+
 A macOS menu-bar app (Electron) that shows how much of each agent plan is left: Claude, ChatGPT, Gemini, Grok and MiniMax. One click on the icon is a glance at the usage quotas of the logins you registered. A double click opens a settings pane to set up and register each agent. A local hub lets agents (over MCP) and a browser extension report in, and usage history is kept per account.
 
 Extracted from the iahp skill library on 2026-12-08, history kept (`git log --follow` reaches back past the E34 move from `iahp-desktop/` to `minion-watch/`; the project was renamed Minion on 2026-12-09). Specs are in `docs/specs/`; epics, acceptance criteria, requirements and architecture carved from iahp are in `docs/` (each carries a "Carved from iahp ..." header). Citations of files that stayed in iahp are written `iahp:_shared/...` or `iahp:skills/...`.

@@ -1,6 +1,8 @@
 <!-- Carved from iahp VISION.md at 67033ef0 on 2026-12-08 -->
 
-# Vision — minion
+# Vision — Minion
+
+**Tagline (operator, 2026-12-09):** *Minion tracks your agentic workflow.*
 
   library surface (`kb`) is a standalone terminal program so every runtime gets the same tool.
   **minion is a separate operator surface**, not that library: one click on the
