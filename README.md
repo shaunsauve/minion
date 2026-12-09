@@ -19,12 +19,9 @@ Extracted from the iahp skill library on 2026-12-08, history kept (`git log --fo
 
 | Recipe | Does |
 |---|---|
-| `just setup` | `npm ci` in `tray/` |
-| `just test` | `node --test` in `tray/` |
-| `just build` | electron-builder: an unsigned `Minion.app` in `tray/dist/mac*/` |
-| `just start` / `just stop` | Run the app detached (log `/tmp/minion.log`), restart if running / stop it |
-| `just install-browser <name>` | Write the browser's native messaging host files. The operator runs this. |
-| `just check` | test, then build |
+| `just run` | Install dependencies if missing, then start the app detached (log `/tmp/minion.log`), restarting a running copy |
+
+Without just: `cd tray && npm ci` (setup), `cd tray && node --test` (tests), `cd tray && npm run build` (unsigned app), `tray/bin/minion install --browser <name>` (browser host files; the operator runs this).
 
 ## Packaging
 

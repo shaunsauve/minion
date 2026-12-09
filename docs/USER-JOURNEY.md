@@ -368,7 +368,7 @@ app runs, nothing on the Mac is listening on a network port for it.
 
 #### § The Pairing
 
-The Operator runs `just install-browser chrome` and loads the extension, unpacked, in Chrome. Its
+The Operator runs `tray/bin/minion install --browser chrome` and loads the extension, unpacked, in Chrome. Its
 button appears in the toolbar.
 
 #### § The Web Bar

@@ -3,7 +3,7 @@
 ## Next Up
 - T-REMOTE: operator's yes to push `main` to `origin` (github.com/shaunsauve/minion, PUBLIC, empty). Not pushed.
 - T-E41-BUILD: waits on the operator's look at the E41 mockup (gauge tiles per login).
-- Operator live check: `just setup`, `just start`, `just install-browser <name>`, load `extension/` unpacked.
+- Operator live check: `just run`, `tray/bin/minion install --browser <name>`, load `extension/` unpacked.
 - T-ACCEPTANCE-TITLE (/qa).
 
 ## WHY NOW

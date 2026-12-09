@@ -1,28 +1,13 @@
-# Minion: the menu-bar usage app. Bare `just` lists the recipes.
+# Minion: the menu-bar usage app. `just run` installs dependencies if missing, then starts it (restarting a running copy).
 
 app := justfile_directory() / "tray/node_modules/electron/dist/Electron.app"
 log := "/tmp/minion.log"
 
-[private]
-default:
-    @just --list
-
-# Install the tray's dependencies from the lockfile.
-setup:
-    cd tray && npm ci
-
-# The tray's node:test suite.
-test:
-    cd tray && node --test
-
-# An unsigned Minion.app under tray/dist/. No notarizing, no publishing.
-build:
-    cd tray && npm run build
-
 # Start the app, or restart it if it is already running. Detached; output goes to the log.
-start:
+run:
     #!/usr/bin/env bash
     set -euo pipefail
+    [ -d tray/node_modules ] || (cd tray && npm ci)
     if pgrep -f "{{app}}" >/dev/null; then
         echo "minion running; restarting"
         pkill -f "{{app}}" || true
@@ -32,14 +17,3 @@ start:
     nohup node tray/start.mjs >{{log}} 2>&1 &
     disown
     echo "minion started (log: {{log}})"
-
-# Stop the app, whatever launched it from this checkout.
-stop:
-    -pkill -f "{{app}}"
-
-# Writes the browser's native messaging host files. Run by the operator, never by an agent.
-install-browser name:
-    tray/bin/minion install --browser {{name}}
-
-# Tests, then the build.
-check: test build
