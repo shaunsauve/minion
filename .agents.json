@@ -11,7 +11,22 @@
       "Screenshots capture one window by id (`screencapture -x -l <windowid>`), never the whole screen: a full-screen capture records whatever the operator has open.",
       "`pkill -f` patterns name the agent's own launcher path only; never a pattern that can match an operator process (e.g. `iahp-plan`).",
       "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after."
-    ]
+    ],
+    "init": {
+      "done": true,
+      "version": 2,
+      "at": "2026-12-09",
+      "projectMode": "existing",
+      "discovered": {
+        "vision": "docs/VISION.md (carved from iahp, thin)",
+        "requirements": "docs/REQUIREMENTS.md",
+        "todos": "docs/TODO.md: 5 open, 3 of them icebox-console work",
+        "epics": "docs/EPICS.md: E15-E40 carved from iahp; live set E33-E40",
+        "journeys": "docs/USER-JOURNEY.md: 17, all console-era; desktop has none (T-DESKTOP-JOURNEY)",
+        "features": "docs/FEATURES.md exists (titled iahp, console rows)"
+      },
+      "created": []
+    }
   },
   "harness": {
     "init": {
