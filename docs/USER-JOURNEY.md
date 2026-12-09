@@ -53,9 +53,9 @@ means part of the surface is shipped and the journey names which part.
 | S1 | The menu-bar icon: one click opens the glance, a double click opens the app window | menu bar | built | E33.3, E33.4 |
 | S2 | First-launch wizard: Welcome, Choose logins, Sign in, Done; Back; Set up later | app window | built | E35.4–E35.7, onboarding spec |
 | S3 | Import screen: grouped rows (one per distinct account), ticks, `added`; as a sheet from `Import…` in Accounts | app window | built | E35.5, E35.6 |
-| S4 | Accounts: one row per account with icon, editable name, status word, Sign in, same-account label, re-auth; Add below | app window | built (a completed real sign-in is not proven live) | E35.1–E35.3, E35.8, E35.10, E35.12 |
+| S4 | Accounts: one row per account with icon, editable name, status word, Sign in, same-account label, re-auth, trash (Remove); Rescan and Import… in the header; Add below | app window | built (a completed real sign-in is not proven live) | E35.1–E35.3, E35.8, E35.10, E35.12 |
 | S5 | The glance: one row per account, bars of % left per window, red below 10, yellow below 20, a glyph with every warning colour, rows with no numbers, the gear | glance | built | E37, glance spec |
-| S6 | The hover card: every window with a 24 h sparkline, its reset, and the login's expiry | glance | built (against real Claude/MiniMax answers, not proven live) | E37, glance spec § Hover |
+| S6 | The hover card: every window with a 24 h sparkline, its reset, the login's expiry, and `Checked <time>` with `held until … (HTTP 429)` | glance | built (against real Claude/MiniMax answers, not proven live) | E37, glance spec § Hover |
 | S7 | Refresh: a round every 5 minutes, a click answers at once with held numbers, an open glance redraws | glance | built (the 5-minute timing and a real `retry-after`, not proven live) | E33.5, refresh spec |
 | S8 | Account dashboard: header, window tiles, login line, Plan left over time (24 h · 7 d · 30 d · 13 mo · All), gaps, resets, legend | app window | built (the All range drawn in the window, not proven live) | E37, E40 |
 | S9 | Repos using this login: stacked bars and a table of repo, last used, sessions, tokens, cache reads; † marks; "since" footer | app window | built (rendering real data in the window, not proven live) | E38, history spec § Repos using this login |
@@ -108,7 +108,7 @@ between a click on a glance row and the dashboard it opens is the one most likel
 - **Start:** cold slate, `§ Genesis` below: a Mac with signed-in Claude config folders (some on the
   same account), a MiniMax key, and no Minion Watch data. This is the catalog's genesis; the other
   journeys start from its end.
-- **Unique tiles:** S1, S2, S3, S4.
+- **Unique tiles:** S1, S2, S3, S4 (including Rescan and Remove).
 - **End state:** the glance shows one row per account the operator chose, each with its provider's
   icon and its own name; each Claude, Codex or Grok account is signed in with its own login and
   labelled "same account as …" where it matches a CLI login; every CLI on the Mac is still signed
@@ -164,8 +164,20 @@ rows already imported read `added` and cannot be ticked. **Cancel** closes it.
 On one account they press the key icon (re-auth) and confirm. That account keeps its name and its
 place, reads not signed in, and starts its sign-in again at once.
 
+They press **Rescan** in the header. The button reads "Checking…" and is disabled while it runs,
+then reads "Rescan" again. It has checked every account now: statuses re-read, any login near its
+expiry renewed, usage fetched, with every account held back by a 429 still held. It has also read
+this Mac's CLI logins again, so a login added since the first launch is on the next **Import…**;
+the sheet itself does not open. Pressing it twice while it runs does nothing the second time.
+
+They add a throwaway account ("Claude 4") and press the trash icon at the end of its row. The row
+asks "Remove Claude 4?" with a yes and a no. No leaves everything as it was. Yes removes the row,
+and with it only what Minion Watch made for that account: its record, its keychain items and its
+home folder (moved to the Trash). The other rows and every CLI's own login are untouched, and the
+account's past stays in the history (J3 § What Stays).
+
 *Checkpoint:* a single click on the icon shows a glance with one row per account in the order they
-were added, each with its provider's icon. No row shows a token, an email or a key.
+were added (the removed one gone), each with its provider's icon. No row shows a token, an email or a key.
 
 ---
 
@@ -207,8 +219,13 @@ The Operator rests the pointer on the low Claude row. After a short pause a card
 glance, level with the row, and the glance does not move or grow. The card has a block per window,
 every window, each with its % left, a sparkline of the last 24 hours, and "resets 15:00 · in 1 h
 12 m". The 5-hour sparkline is a sawtooth with its last point red. Where the laptop slept, the line
-breaks with a faint band; nothing there is drawn as 0%. At the bottom, the login: "Login renews
-automatically · expires 22:32". On the MiniMax row the card says "Plan key · does not expire".
+breaks with a faint band; nothing there is drawn as 0%. Under the windows, the login: "Login renews
+automatically · expires 22:32". On the MiniMax row the card says "Plan key · does not expire". The
+last line reads `Checked 13:48`, the time of the last fresh answer.
+
+On an account whose last round was answered with a 429, the bars show the held answer, and the line
+reads `Checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never taken for a fresh
+one. Before any round has answered, it reads "Not checked yet".
 
 They move to the next row; the card's contents swap at once, with no second pause. They move the
 pointer into the card, and it stays open. They press Esc, and it closes.
@@ -382,17 +399,18 @@ browser's last list marked stale.
 
 ## What is deliberately not a journey
 
-- **Everything on E33's *Proposed, not built* list**: a Quit item on the icon menu, forgetting or
+- **Everything else on E33's *Proposed, not built* list**: a Quit item on the icon menu, forgetting or
   unregistering an agent, showing unregistered agents as `Not registered.`, one-instance-only
-  launch, closing the glance and leaving the icon, registering from the glance, a manual refresh
-  control, and a "last updated" time. None appears in a beat.
-- **Three built controls that sit close to that list, held out until pm says which wins.**
-  Removing an account (the trash icon, E35 "Removing one account is built"), **Rescan** in the
-  Accounts header (E35.12, "the manual 'now'"), and the card's `Checked <time>` line (E37). Each is
-  built, and each reads as one of E33's not-built items. Until pm rules, no beat depends on them.
-- **How a held 429 shows on the glance.** The refresh and accounts specs say the `HTTP 429` line
+  launch, closing the glance and leaving the icon, registering from the glance, and a manual refresh
+  control on the glance. None appears in a beat.
+- **Three built controls that look like E33's not-built items, now in the journeys.** pm ruled
+  2026-12-09 that the operator's later asks supersede that list for these three: removing an
+  account (E35, the trash icon) and **Rescan** (E35.12) are beats in J1 § The Accounts, and the
+  card's `Checked <time>` line (E37) is a beat in J2 § The Card.
+- **How a held 429 shows on a glance row.** The refresh and accounts specs say the `HTTP 429` line
   replaces the number; the glance spec's scenario says the bars keep the held answer. J2 narrates
-  neither until the specs agree.
+  the card's `held until … (HTTP 429)` form, which the glance spec fixes, and nothing about the row
+  until the specs agree.
 - **The grok.com sign-in window inside the app** (E35.19's first design). It was replaced by the
   Grok Bot window on the CLI's own login and was never built.
 - **The rest of each spec's *Proposed, not built***: notes, pages or tabs on the dashboard; a
