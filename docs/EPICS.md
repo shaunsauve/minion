@@ -5157,5 +5157,6 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 - The sub-line shows absolute numbers only where a provider sends them; none of the five does today, so it shows the reset (`resets in 1 h 12 m`) instead. No invented units.
 - One tile per window the glance shows today (R3: `5h` and `week`, plus any window below 20% left). The 5-hour tile's bars are the last five hours; the weekly tile's line is the last seven days, from history; a gap stays a gap (R6).
 - The hover card and the dashboard are unchanged.
+- A rate-limited or erroring login keeps its last good tiles, marked held with their age (glance spec, E37; never built: `refresh.mjs` overwrote them, measured 2026-12-09). E41's build fixes that.
 
 **Proposed, not built:** absolute usage units · a per-tile click target · animation of the ring beyond R10's rules.
