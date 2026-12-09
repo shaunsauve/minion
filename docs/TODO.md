@@ -1,12 +1,12 @@
 <!-- Carved from iahp TODO.md at iahp:67033ef0 on 2026-12-08 -->
 
-# TODO — minion-watch
+# TODO — minion
 
 ## Queued Work
 
-- [x] **T-E34-LAYOUT — `/architect`: name the minion-watch folder and enumerate what moves out of the library (server, console, tray app).** E34.1. Blocks T-E33-ARCHIVE and T-E33-DOCS.
+- [x] **T-E34-LAYOUT — `/architect`: name the minion folder and enumerate what moves out of the library (server, console, tray app).** E34.1. Blocks T-E33-ARCHIVE and T-E33-DOCS.
 
-- [x] **T-E34-MOVE — Move into `minion-watch/` per `docs/specs/minion-watch.md` § 5, steps 1–5; step 1 is T-E33-ARCHIVE.** E34.2.
+- [x] **T-E34-MOVE — Move into `minion/` per `docs/specs/minion.md` § 5, steps 1–5; step 1 is T-E33-ARCHIVE.** E34.2.
 
 - [x] **T-E33-ARCHIVE — Move today's `desktop/` to `desktop.archive/` for fetch/keychain/instance reuse. New `desktop/` must not start `icebox/server/iahp-server.sh` and must not load the eleven-domain console.** E33.2. Done = `git ls-files desktop.archive/` has the old `main.mjs`, and `rg iahp-server desktop/` is empty. Port 4247 untouched.
 
@@ -23,7 +23,7 @@
 - [x] **T-E33-GLANCE — Icon click shows usage quotas of registered agents only.** E33.3. Done = E33.3 DONE MEANS. Nothing beyond it (see `docs/EPICS.md` E33, "Proposed, not built").
 **Track:** start=2026-12-05T15:12:13Z sha=iahp:b2788841317994ff8b9d359af94e8f40f5c1ff22 end=2026-12-05T15:26:05Z fc=12 lc=276 tested=running-product
 
-- [x] **T-DESKTOP-ICEBOX — Audit `minion-watch/` (≈57k lines beside a 196-line app) and move everything that serves no E33 feature and has no proven outside caller into one icebox; promote icebox code a feature imports.** E33 rule *Ruthless cut, icebox first*. Audit spec first (`/architect`), then the move.
+- [x] **T-DESKTOP-ICEBOX — Audit `minion/` (≈57k lines beside a 196-line app) and move everything that serves no E33 feature and has no proven outside caller into one icebox; promote icebox code a feature imports.** E33 rule *Ruthless cut, icebox first*. Audit spec first (`/architect`), then the move.
 
 - [x] **T-E34-HALF-REPOINTS (superseded: suite iceboxed with the server, operator decision 2026-12-05) — red-proofs in `test-console-claim-settlement.sh:130-146` and `test-console-e233.sh:141-158,185` copy to the old scratch paths (`console/tests/`, `_shared/`) while injecting into the new ones; `2>/dev/null` hides it, so the instruments go green without seeing the defect.** Move-caused (`f49868a3`). Fix or icebox per T-DESKTOP-ICEBOX.
 
@@ -56,15 +56,15 @@
 ### Parked 2026-12-07
 
 - [x] **T-LAND-EPICS-E39B — Land commit iahp:e6363be6 (docs/EPICS.md: E35.19 met, E39 slice B met, E40 asked with retention decision) onto main in ~/src/iahp; it was committed onto branch rule/navigation-cost-file-index because another session had switched the primary checkout. Done = main contains those EPICS lines, without taking iahp:b2ce5168 unless that branch lands too.**
-- [x] **T-E40-DURABLE-HISTORY — E40 in ~/src/iahp: amend docs/specs/minion-watch-history.md (architect) so Minion Watch keeps its own history forever (operator: full detail 13 months, then one entry per day per repo and account), upserts resumed or rewritten sessions without double counting, and keeps continuity when a project is deleted and returns months later; then build in tray/history/. Done = spec section plus tests proving delete-and-return continuity and no double count.**
+- [x] **T-E40-DURABLE-HISTORY — E40 in ~/src/iahp: amend docs/specs/minion-history.md (architect) so Minion keeps its own history forever (operator: full detail 13 months, then one entry per day per repo and account), upserts resumed or rewritten sessions without double counting, and keeps continuity when a project is deleted and returns months later; then build in tray/history/. Done = spec section plus tests proving delete-and-return continuity and no double count.**
 **Track:** start=2026-12-08T01:54:38Z sha=iahp:bd1ab5690d1ce055ef94a1b72f196e4e503807a1 end=2026-12-08T02:42:08Z fc=33 lc=2491 tested=realdata-copy
-- [x] **T-E39C-BROWSER-EXTENSION — E39 slice C in ~/src/iahp: browser extension reporting to Minion Watch over native messaging (docs/specs/minion-watch-hub.md, build split C). Operator chose Chrome, Arc, Brave, Edge and Firefox; reports web plan usage, a page on click, and open AI tabs. The spec covers usage only: amend it for page and tabs kinds first, then build extension/ and tray/hub/host.mjs.**
+- [x] **T-E39C-BROWSER-EXTENSION — E39 slice C in ~/src/iahp: browser extension reporting to Minion over native messaging (docs/specs/minion-hub.md, build split C). Operator chose Chrome, Arc, Brave, Edge and Firefox; reports web plan usage, a page on click, and open AI tabs. The spec covers usage only: amend it for page and tabs kinds first, then build extension/ and tray/hub/host.mjs.**
 **Track:** start=2026-12-08T01:55:48Z sha=iahp:bd1ab5690d1ce055ef94a1b72f196e4e503807a1 end=2026-12-08T02:42:08Z fc=33 lc=2491 tested=stub-host
 - [x] **T-E40-FOLLOWUPS — after the E39 C build lands (it holds `history/store.mjs` and `hub/ops.mjs`): (1) `store.mjs` `trim` deletes a month's `counted-` list before `compactDays` succeeds (sort puts `counted-` first); delete it only after both files compact (spec R10). (2) `hub/ops.mjs` RANGES lacks `all`, so MCP `history`/`repos` reject it (R17). (3) a day line at noon UTC lands in the next local month at UTC+13 or more (`store.mjs` ~232); nit. From review of `14b062e0..4dde3790`.** reviewed 4dde3790
 
-- [ ] **T-REMOTE — create the nas remote (sc-forgejo …/minion-watch.git) and push; operator's call.**
+- [ ] **T-REMOTE — create the nas remote (sc-forgejo …/minion.git) and push; operator's call.**
 
-- [x] **T-SPEC-HELD-429 — `/architect`: docs/specs/minion-watch-refresh.md and -accounts.md say a held `HTTP 429` line replaces the number; the glance spec and `tray/refresh.mjs` (held answers keep their bars, R2) say it does not. pm ruled 2026-12-09: the glance spec and the code win. Done = the two older specs say the same, and J2 gains the held beat.**
+- [x] **T-SPEC-HELD-429 — `/architect`: docs/specs/minion-refresh.md and -accounts.md say a held `HTTP 429` line replaces the number; the glance spec and `tray/refresh.mjs` (held answers keep their bars, R2) say it does not. pm ruled 2026-12-09: the glance spec and the code win. Done = the two older specs say the same, and J2 gains the held beat.**
   **CLOSED 2026-12-09, and pm's ruling above was wrong.** Measured `tray/refresh.mjs` `gate()`: `held.set(id, usage)` runs on a 429 answer too, so the last good windows are overwritten and the row becomes `HTTP 429`. The refresh and accounts specs now describe that (`068f784`, `279f901`). The glance spec's "a held answer still draws its bars" was never built; keeping the last good bars is moved into E41's build (docs/EPICS.md § E41).
 
 - [x] **T-JOURNEY-E35-BEATS — `/journey`: add beats to J1/J2 for removing an account (E35), Rescan in Accounts (E35.12), and the card's `Checked <time>` line (E37). pm ruled 2026-12-09: those later operator asks supersede E33's *Proposed, not built* list for these three. Done = each has a beat in docs/USER-JOURNEY.md.**

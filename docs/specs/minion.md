@@ -1,6 +1,6 @@
-# minion-watch — the boundary and the layout
+# minion — the boundary and the layout
 
-> **Historical:** the plan for moving the app out of iahp, written before the move. Paths in it are iahp's tree at the time; the repo root is now minion-watch. Current layout: `README.md` § Layout.
+> **Historical:** the plan for moving the app out of iahp, written before the move. Paths in it are iahp's tree at the time; the repo root is now minion. Current layout: `README.md` § Layout.
 
 **What this is.** The written answer to E34.1: one folder for the operator's own app, every
 file that moves into it, what stays in the skill library and why, every reference the move
@@ -16,7 +16,7 @@ a later reader can re-run it rather than trust it. Counts were taken on 2026-12-
 
 > **The desktop may import the library. The library may not import the desktop.**
 
-That is the whole boundary. A file belongs to minion-watch when nothing in the library needs
+That is the whole boundary. A file belongs to minion when nothing in the library needs
 it to exist; a file belongs to the library when a skill, a hook or a shared script reaches it.
 
 There is exactly **one** violation of the rule in the tree today, and it decides one of the
@@ -34,12 +34,12 @@ leave `_shared/` without breaking the claim skill in every project. **It stays.*
 
 ## 1. The folder
 
-**`minion-watch/` at the repo root.** (The one alternative worth naming is `app/`; it loses
-because "app" says nothing about *which* app, and the operator's own word is "minion-watch".
+**`minion/` at the repo root.** (The one alternative worth naming is `app/`; it loses
+because "app" says nothing about *which* app, and the operator's own word is "minion".
 `desktop/` cannot be the name — it is today's tray app, which E33.2 archives.)
 
 ```
-minion-watch/
+minion/
   README.md          one page: what this is, how to start it, what it must never do
   server/            iahp_server.py, iahp-server.sh, server_*.py, server_routes/
   console/           the web console, verbatim from today's console/
@@ -111,14 +111,14 @@ Tracked-file counts, from `git ls-files <glob> | wc -l`.
 - **`docs/` files about the console and the server stay in `docs/`.** They are the repo's
   record, the pre-commit gate resolves citations inside them, and `docs/ACCEPTANCE.md` cites
   them. Their *citations* are updated (section 4G); the files themselves do not move. (Moving them
-  under `minion-watch/docs/` is possible — the gate's corpus glob would still reach them —
+  under `minion/docs/` is possible — the gate's corpus glob would still reach them —
   but it buys nothing and costs every citation in `docs/ACCEPTANCE.md`.)
 
 ---
 
 ## 3. What stays in the library, and why
 
-**The library keeps working with `minion-watch/` absent.** Three measurements:
+**The library keeps working with `minion/` absent.** Three measurements:
 
 1. `iahp:_shared/provider-dispatch.sh` — the file `ccmix-router` and `claudex` look up at
    `~/.claude/skills/_shared/provider-dispatch.sh` — names the server, the console, the tray
@@ -355,10 +355,10 @@ green without `--no-verify`.
 - **Whether `server_marker.py` should be renamed** now that it lives in the library under a
   server name. That is a follow-up, and it is not a move.
 - **Whether `shell-l0` should move later** (§ 2), or whether the server's design docs should
-  move under `minion-watch/docs/` (§ 2).
+  move under `minion/docs/` (§ 2).
 - **E33's fresh tray app** — what it looks like, and E33.4's per-provider login, which is
   `/architect`'s separate call.
-- **Whether `minion-watch/` should ever become its own repository.** The operator said
+- **Whether `minion/` should ever become its own repository.** The operator said
   "within iahp"; one repo, one boundary.
 - **Edits to `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, `docs/EPICS.md` and
   `docs/TODO.md`** — those are pm/architect follow-ups after this spec lands.

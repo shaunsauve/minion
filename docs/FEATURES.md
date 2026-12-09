@@ -1,4 +1,4 @@
-# Features — Minion Watch
+# Features — Minion
 
 *pm-owned. One line per implemented surface a person can see. `journey:` points at
 `docs/USER-JOURNEY.md`; `concept:` points at `ONTOLOGY.md`. Nothing here is copied from either

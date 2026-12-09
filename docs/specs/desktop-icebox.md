@@ -1,11 +1,11 @@
-# minion-watch icebox — what in `minion-watch/` is not used
+# minion icebox — what in `minion/` is not used
 
 > `/architect`, 2026-12-05, for `T-DESKTOP-ICEBOX` (`docs/TODO.md:24`). Read-only audit; this
 > spec moves nothing. The move is a separate task.
 
 ## The answer
 
-Of **196 tracked files / 57,010 lines** under `minion-watch/`, **22 files / 3,139 lines have no
+Of **196 tracked files / 57,010 lines** under `minion/`, **22 files / 3,139 lines have no
 caller** and go to an icebox. **5 files / 572 lines** leave the archive and join the feature that
 imports them. The other **174 files / 53,871 lines** stay, and they are not the E33 app: they are
 the operator's own running server, the page that server serves, and the suites the library's own
@@ -26,7 +26,7 @@ if the code is available."*
 | Verdict | Means |
 |---|---|
 | **KEEP-FEATURE** | Serves a feature in `docs/EPICS.md` § E33 — the glance (E33.3), the app and its settings pane (E33.4), or the 5-minute refresh (E33.5). |
-| **KEEP-USED** | Not an E33 feature, but something outside `minion-watch/` uses it today. The caller must be one of: a skill, a hook, a script, `.agents.json`, a launcher, dotfiles, a LaunchAgent, cron, or the operator's running processes. |
+| **KEEP-USED** | Not an E33 feature, but something outside `minion/` uses it today. The caller must be one of: a skill, a hook, a script, `.agents.json`, a launcher, dotfiles, a LaunchAgent, cron, or the operator's running processes. |
 | **ICEBOX** | Neither. It moves to `icebox/`. |
 | **PROMOTE** | Archive code a current feature imports. It moves out of the archive to the feature. |
 
@@ -109,9 +109,9 @@ point left; cutting them is an edit inside a kept file and a separate task, not 
 
 ## `icebox/README.md`
 
-> # minion-watch icebox
+> # minion icebox
 >
-> Code that was cut from `minion-watch/` because nothing used it, kept for reuse. Nothing here
+> Code that was cut from `minion/` because nothing used it, kept for reuse. Nothing here
 > runs, and nothing here is tested by the suite. Before you write new desktop code, look here
 > first: the previous desktop app is in `tray-shell/` (its shell, its CLI, its old usage window),
 > the Chrome side panel and the server routes only it called are in `browser-bridge/`, and a
@@ -155,8 +155,8 @@ split.
 | 3 | `iahp:_shared/shell-l0-probe.py:18`, `iahp:_shared/shell-l0.test.py:70` | Guard string `icebox/tray.archive/cli.mjs` | Repoint both to the icebox path in step 2. The guard's job — refuse to launch the old shell — is unchanged. `iahp:skills/_shared` is a symlink to `_shared`, so these are one file, not two. |
 | 4 | `.gitignore:78` | `icebox/tray.archive/node_modules/` | Update the path, or delete the line: `.gitignore:83` (`node_modules/`) already covers it. |
 | 5 | `iahp:_shared/run-suites.sh:23-26` | Discovers `git ls-files -- '*test*.sh'`, so it would start running iceboxed suites | Add an icebox exclusion beside `^synced/` and the five forwarders. A gate that runs tests of code nothing ships is a red row nobody owns. |
-| 6 | `iahp:skills/skill-manager/scripts/check_refs.py:1390` | Its source-assertion population globs `icebox/tests/test-*.sh`; two suites leave it | Widen the glob to the icebox path in the same commit. A gate that quietly stops examining a suite is the failure that check exists to prevent (`docs/specs/minion-watch.md` § 4). |
-| 7 | The citation gate | `iahp:_shared/git-hooks/pre-commit` runs `check_refs.py` under `iahp:_shared/gate-records.sh`; a citation whose target does not exist is a new finding and refuses the commit | Update every citation to a moved path **in the same commit as the move**, then `iahp:_shared/gate-records.sh --ratchet` with `iahp:_shared/refs-baseline.txt` updated. The citations that name a moved path: `docs/ARCHITECTURE.md:567`, `docs/REQUIREMENTS.md:199`, `docs/VISION.md:112`, `docs/FEATURES.md:30`, `docs/EPICS.md:8420`, `docs/specs/minion-watch.md:47,51,71,312,314` (all `tray.archive/`); `REVIEW.md:27` (`tray.archive/main.mjs:163`); `REVIEW.md:134` and `docs/specs/minion-watch.md:70,76,329` (`extension/`); `docs/EPICS.md:7903` (`extension/`, `server_browser.py`); `docs/specs/minion-watch.md:138` (`server_browser.py` — the file stays, the row's list of importers changes); `icebox/tests/test-server-routes-inject.sh:301` (a comment naming `extension/panel.js`; its assertion at `:339` tests the server's own origin policy and keeps passing); `docs/TODO.md:19` (the row naming the stale test). **Which of these the pointer check actually flags is unmeasured** — the gate takes 15–25 minutes and was not run for this audit. Treat the list as "every citation that names a moved path" and update all of them. |
+| 6 | `iahp:skills/skill-manager/scripts/check_refs.py:1390` | Its source-assertion population globs `icebox/tests/test-*.sh`; two suites leave it | Widen the glob to the icebox path in the same commit. A gate that quietly stops examining a suite is the failure that check exists to prevent (`docs/specs/minion.md` § 4). |
+| 7 | The citation gate | `iahp:_shared/git-hooks/pre-commit` runs `check_refs.py` under `iahp:_shared/gate-records.sh`; a citation whose target does not exist is a new finding and refuses the commit | Update every citation to a moved path **in the same commit as the move**, then `iahp:_shared/gate-records.sh --ratchet` with `iahp:_shared/refs-baseline.txt` updated. The citations that name a moved path: `docs/ARCHITECTURE.md:567`, `docs/REQUIREMENTS.md:199`, `docs/VISION.md:112`, `docs/FEATURES.md:30`, `docs/EPICS.md:8420`, `docs/specs/minion.md:47,51,71,312,314` (all `tray.archive/`); `REVIEW.md:27` (`tray.archive/main.mjs:163`); `REVIEW.md:134` and `docs/specs/minion.md:70,76,329` (`extension/`); `docs/EPICS.md:7903` (`extension/`, `server_browser.py`); `docs/specs/minion.md:138` (`server_browser.py` — the file stays, the row's list of importers changes); `icebox/tests/test-server-routes-inject.sh:301` (a comment naming `extension/panel.js`; its assertion at `:339` tests the server's own origin policy and keeps passing); `docs/TODO.md:19` (the row naming the stale test). **Which of these the pointer check actually flags is unmeasured** — the gate takes 15–25 minutes and was not run for this audit. Treat the list as "every citation that names a moved path" and update all of them. |
 | 8 | `iahp:_shared/test-budget.sh:64` | Its test/product ratio counts all tracked `.py/.sh/.ts`; two suites leave | The reading changes by 658 lines on the test side. Nothing breaks. |
 | 9 | `.agents.json:85-87` | The `server-http` rung's driver is `icebox/tests/test-server-*.sh`; one suite leaves that glob | No edit needed — other suites still match. The rung loses one suite. |
 | 10 | `justfile:3,26,32,41,45,52` | Names `server/` and `console/` only | Nothing moves; no edit. |
@@ -182,7 +182,7 @@ split.
 
 Every number below was measured on 2026-12-05 in this checkout.
 
-**Population.** `git ls-files minion-watch` → 196 files; lines counted per file, so a binary such
+**Population.** `git ls-files minion` → 196 files; lines counted per file, so a binary such
 as `iconTemplate.png` contributes a few lines. Totals: `tray/` 7/198, `console/` 56/21,537,
 `server/` 40/11,726, `tests/` 70/21,230, `extension/` 4/296, `tray.archive/` 19/2,023.
 
@@ -225,7 +225,7 @@ contains the string `iahp`.
 **The stale test is red.** `bash icebox/tests/test-e32-desktop-docs.sh` → 22 passed, 29
 failed, exit 1.
 
-**No LaunchAgent or cron starts anything in `minion-watch/`.** `~/Library/LaunchAgents` holds eight
+**No LaunchAgent or cron starts anything in `minion/`.** `~/Library/LaunchAgents` holds eight
 plists, none of them iahp; `crontab -l` reports no crontab.
 
 **No skill tells an agent to use the console or the extension.** `rg` over `skills/` and `claude/`

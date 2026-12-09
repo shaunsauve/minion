@@ -1,6 +1,6 @@
 <!-- Carved from iahp EPICS.md at iahp:67033ef0 on 2026-12-08 -->
 
-# Epics — minion-watch
+# Epics — minion
 
 ## E15 — An iahp server: one managed surface over the things iahp already owns · **IN PROGRESS — /qa graded it 2026-10-03 and reopened five parts**
 
@@ -4405,7 +4405,7 @@ VERDICT: sha=<commit> core-open=<N> perceptual=<MATCHED|NOT MATCHED|UNAVAILABLE>
 
 **Already true, and not to be rebuilt.** The console's domain list and the way a missing part explains itself. `GET /sessions` on the Python server. The side panel and the E27 grant. Port 4247 and the process now listening there.
 
-**Who writes the shape.** E28.1 wrote `docs/ARCHITECTURE.md` § minion-watch and the matching section of `docs/REQUIREMENTS.md` for an earlier shape: a TypeScript server inside the Electron process. The operator replaced that shape with the intent above. E28.2 rewrites those two sections to this intent before it builds, and then builds only that. It does not reopen the language question.
+**Who writes the shape.** E28.1 wrote `docs/ARCHITECTURE.md` § minion and the matching section of `docs/REQUIREMENTS.md` for an earlier shape: a TypeScript server inside the Electron process. The operator replaced that shape with the intent above. E28.2 rewrites those two sections to this intent before it builds, and then builds only that. It does not reopen the language question.
 
 **Proof, for E28.2 and E28.3.** Two legs.
 - **World.** The app process is up, a second launch does not start a second server, and the process that was listening on 4247 before the run is the process listening on 4247 after the run. Where the window's server answers a route, curl against that route is the witness. The window is never the only witness.
@@ -4444,7 +4444,7 @@ E28.1 recorded a TypeScript server inside the Electron process. That recording i
 **Priority:** 1 · **Stream:** `desktop` · **Readiness:** drivable · **Done-means:** no `A#`. The absence is a finding for `/qa`. The checks below are the stand-in.
 
 **DONE MEANS**
-1. `docs/ARCHITECTURE.md` § minion-watch and the desktop section of `docs/REQUIREMENTS.md` state this part's behavior: the Electron process is the shell; the server is `iahp:_shared/iahp_server.py` started by `iahp:_shared/iahp-server.sh` on a port other than 4247; the window loads that server's dashboard; closing the window hides it and leaves the server running; Quit stops the shell and that server.
+1. `docs/ARCHITECTURE.md` § minion and the desktop section of `docs/REQUIREMENTS.md` state this part's behavior: the Electron process is the shell; the server is `iahp:_shared/iahp_server.py` started by `iahp:_shared/iahp-server.sh` on a port other than 4247; the window loads that server's dashboard; closing the window hides it and leaves the server running; Quit stops the shell and that server.
 2. The shell's icon stays up while the shell runs. Its menu has Open and Quit. Open, one global key combo, the command `iahp open`, and a second launch of the app each reveal the same window. A second launch does not start a second shell or a second server.
 3. After the window is closed, the server the shell started still answers `/health`, and the process that was listening on 4247 before the run is the process listening on 4247 after the run.
 
@@ -4486,12 +4486,12 @@ VERDICT: sha=578536305433ef8384c008e08b118f8926d0da85 core-open=0 perceptual=UNA
 4. This part does not install a capture tool, does not rewrite the server into the shell, and does not commit the unrelated staged tree.
 5. The launch under test is one command from the repo root: `node desktop/cli.mjs`. It picks a port other than 4247, starts one shell, and returns when that shell prints `iahp shell: port`. A second `node desktop/cli.mjs` reveals that same shell. After the checks, `node desktop/cli.mjs quit` stops that shell and the server it started. The 4247 listener is the one taken before the run, or 4247 is still quiet. The run adds no file.
 
-**Out.** E29. The open findings in `REVIEW.md`. `T-E5-BASELINE-LEAVES`. A capture tool. Port 4247. `docs/ACCEPTANCE.md`. Changing `desktop/`, `iahp:_shared/iahp-server.sh`, `iahp:_shared/iahp_server.py`, or `docs/ARCHITECTURE.md` § minion-watch so the diff comes out empty.
+**Out.** E29. The open findings in `REVIEW.md`. `T-E5-BASELINE-LEAVES`. A capture tool. Port 4247. `docs/ACCEPTANCE.md`. Changing `desktop/`, `iahp:_shared/iahp-server.sh`, `iahp:_shared/iahp_server.py`, or `docs/ARCHITECTURE.md` § minion so the diff comes out empty.
 
 **PROVEN BY** the process list, the shell's own `iahp shell: port` line, curl `/health`, curl `/sessions`, and the 4247 listener taken before and after. The rung for that wire is `server-http`. The launch in that proof is `node desktop/cli.mjs`. The pixel prose is: *"Run the one command. See one menu icon and the dashboard in its window, served by the server that shell started. Run it again and see the same window, with no second server. Quit and see the icon gone."* No `engineTiers` rung captures a menu icon or an Electron window. `console-l0` captures the page in its own browser and does not close this part. Record `perceptual=UNAVAILABLE`. The gap goes to `/tester`. Do not install anything, and do not treat a `console-l0` shot as a shot of the app. Cleanup is evidence: the shell pid and the server pid from this run are gone, and the quit that stopped them is `node desktop/cli.mjs quit`.
 
 **STOPS WHEN**
-- Met when: one verdict line reads `core-open=0` and `perceptual=UNAVAILABLE` at a sha that contains `f19a6608` and whose diff for `desktop/`, `iahp:_shared/iahp-server.sh`, `iahp:_shared/iahp_server.py`, and `docs/ARCHITECTURE.md` § minion-watch is empty; that same run had shown that one shell and that one server; both are stopped; port 4247 was not stopped. Re-check by reading the line and the process list. Do not launch again once the line is current. `perceptual=MATCHED` is not the met line.
+- Met when: one verdict line reads `core-open=0` and `perceptual=UNAVAILABLE` at a sha that contains `f19a6608` and whose diff for `desktop/`, `iahp:_shared/iahp-server.sh`, `iahp:_shared/iahp_server.py`, and `docs/ARCHITECTURE.md` § minion is empty; that same run had shown that one shell and that one server; both are stopped; port 4247 was not stopped. Re-check by reading the line and the process list. Do not launch again once the line is current. `perceptual=MATCHED` is not the met line.
 - Give up when: three consecutive passes leave `core-open` unchanged. **Likely blocker:** `node desktop/cli.mjs` cannot start `iahp:_shared/iahp-server.sh`, or the only picture on hand is a `console-l0` shot of a different browser.
 
 **NEXT (a guess):** E29, once this app is the one in front of the operator. The menu-icon rung stays with `/tester`.
@@ -4700,8 +4700,8 @@ A persona file written mid-session at `~/.grok/personas/e31-probe.toml` did not 
 **Priority:** 1 · **Stream:** `desktop` · **Readiness:** drivable · **Done-means:** no `A#`. The absence is a finding for `/qa`. The checks below are the stand-in.
 
 **DONE MEANS**
-1. `docs/ARCHITECTURE.md` § minion-watch states this behavior, in addition to the sentences E28 already put there: clicking the menu-bar / tray icon reveals a usage window owned by the same shell; that window lists one row per Claude, Grok, MiniMax, ChatGPT, and Gemini; a registered plan (credential on this machine) shows remaining usage from that plan's own API; an unregistered plan shows `Not registered.`; Open, `CommandOrControl+Alt+I`, `iahp open`, and a second launch still reveal the dashboard window; there is one shell and one icon; `desktop/usage/` is folded into that shell and is not a second process.
-2. `docs/REQUIREMENTS.md` § minion-watch states the same behavior as requirements the architecture cites. It names the five plans and says this window is plan remaining, not console Usage and not session spend.
+1. `docs/ARCHITECTURE.md` § minion states this behavior, in addition to the sentences E28 already put there: clicking the menu-bar / tray icon reveals a usage window owned by the same shell; that window lists one row per Claude, Grok, MiniMax, ChatGPT, and Gemini; a registered plan (credential on this machine) shows remaining usage from that plan's own API; an unregistered plan shows `Not registered.`; Open, `CommandOrControl+Alt+I`, `iahp open`, and a second launch still reveal the dashboard window; there is one shell and one icon; `desktop/usage/` is folded into that shell and is not a second process.
+2. `docs/REQUIREMENTS.md` § minion states the same behavior as requirements the architecture cites. It names the five plans and says this window is plan remaining, not console Usage and not session spend.
 3. Both sections record that secrets stay in the shell process and are never drawn, and that a plan with no credential is not scraped.
 
 **PROVEN BY** those two sections. A reader can point at each sentence in DONE MEANS 1–3. No server is started. No pixel rung applies. Do not edit `docs/ACCEPTANCE.md`.
@@ -4768,7 +4768,7 @@ This part starts only when E32.2's verdict line is current. If `shell-l0` is `av
 
 **The rule this epic runs under.** Build only what the operator said. The previous desktop work got mired in features pm inferred and the operator never drew out. A feature not in the intent above is **not built**: it goes on *Proposed, not built* at the bottom, and the operator promotes it or not. Framework defaults (the OS's own window close, Cmd-Q) are fine; nothing is designed on top of them.
 
-**Ruthless cut, icebox first (operator, 2026-12-05).** *"I want you be ruthless about cutting features or code out of the desktop that is not being used or directly satisfying the users feature requirements. All cut functionality can be iceboxed/archived for reference. When new features are being added, go into that icebox to see if the code is available."* Code in `minion-watch/` that serves no feature above and has no proven caller outside the desktop moves to the icebox. Every new desktop feature starts by searching the icebox and promotes what it reuses. Audit: T-DESKTOP-ICEBOX. **Operator decision 2026-12-05: icebox both the server and the console** (with their suites). *"the skills are already able to cope with the server not being present, no changes !"* — the move touches no skill or library behaviour; only mechanical references (suite runner exclusion, gate globs, citations) follow the files. **Icebox moved 2026-12-05:** `e8d6eb58`, `3c472e61`, `fca53f7b`, `76baac7f`. `minion-watch/` is `tray/` + `icebox/` (≈57k lines iceboxed); fetchers promoted to `tray/usage/`; the tray runs from its own Electron. Library suites `test-kb`/`test-mutation-anchor` skip on the server's absence; `test-e26-world` iceboxed. Left pointing into the icebox: `.agents.json` `agentServerCommand` and the `console-l0`/`console-contract` rungs.
+**Ruthless cut, icebox first (operator, 2026-12-05).** *"I want you be ruthless about cutting features or code out of the desktop that is not being used or directly satisfying the users feature requirements. All cut functionality can be iceboxed/archived for reference. When new features are being added, go into that icebox to see if the code is available."* Code in `minion/` that serves no feature above and has no proven caller outside the desktop moves to the icebox. Every new desktop feature starts by searching the icebox and promotes what it reuses. Audit: T-DESKTOP-ICEBOX. **Operator decision 2026-12-05: icebox both the server and the console** (with their suites). *"the skills are already able to cope with the server not being present, no changes !"* — the move touches no skill or library behaviour; only mechanical references (suite runner exclusion, gate globs, citations) follow the files. **Icebox moved 2026-12-05:** `e8d6eb58`, `3c472e61`, `fca53f7b`, `76baac7f`. `minion/` is `tray/` + `icebox/` (≈57k lines iceboxed); fetchers promoted to `tray/usage/`; the tray runs from its own Electron. Library suites `test-kb`/`test-mutation-anchor` skip on the server's absence; `test-e26-world` iceboxed. Left pointing into the icebox: `.agents.json` `agentServerCommand` and the `console-l0`/`console-contract` rungs.
 
 **Why-chain.**
 - *Why start from scratch?* The old shell grew inferred features until it was not what the operator wanted. Starting clean, and adding one small asked-for feature at a time, keeps every feature traceable to a request.
@@ -4783,7 +4783,7 @@ This part starts only when E32.2's verdict line is current. If `shell-l0` is `av
 
 **Out (constraints, not features).** Credentials are never drawn on screen. The library server (`iahp:_shared/iahp-server.sh`) is not started and port 4247 is not touched. Restyling the archive. Money estimates, console Usage, session spend. Editing `docs/ACCEPTANCE.md`. Pushing.
 
-**Order.** E34.1 (where minion-watch lives) → E33.1 → E33.2 → E33.3 → E33.4 → E33.5. One small feature per part. E33.1 and E33.2 wait on E34.1 so nothing moves twice; their paths (`desktop/`, `desktop.archive/`) are read as "inside minion-watch" once E34.1 names the folder.
+**Order.** E34.1 (where minion lives) → E33.1 → E33.2 → E33.3 → E33.4 → E33.5. One small feature per part. E33.1 and E33.2 wait on E34.1 so nothing moves twice; their paths (`desktop/`, `desktop.archive/`) are read as "inside minion" once E34.1 names the folder.
 
 ### E33.1 — Re-encode the desktop docs to the operator's words
 **Track:** start=2026-12-04T20:11:25Z sha=iahp:77bf9288e63cbd9af4ee2e3f5ef05fe9b9e3d79f end=2026-12-05T15:17:49Z fc=234 lc=2828 tested=review
@@ -4793,13 +4793,13 @@ This part starts only when E32.2's verdict line is current. If `shell-l0` is `av
 The 2026-12-03 encoding (verdict `iahp:e9dfb587`) carried inferred features: Quit menu, `Not registered.` rows, forget, single-instance, close-leaves-icon, register on the glance surface. Superseded.
 
 **DONE MEANS**
-1. `docs/REQUIREMENTS.md` and `docs/ARCHITECTURE.md` § minion-watch state the E33 intent above and nothing more: click = glance at usage of registered agents; double-click = the app; the app = a settings pane to register each agent; usage fetched from each provider's API and refreshed every 5 minutes; the old tree archived at `desktop.archive/` for function reuse.
+1. `docs/REQUIREMENTS.md` and `docs/ARCHITECTURE.md` § minion state the E33 intent above and nothing more: click = glance at usage of registered agents; double-click = the app; the app = a settings pane to register each agent; usage fetched from each provider's API and refreshed every 5 minutes; the old tree archived at `desktop.archive/` for function reuse.
 2. Each inferred feature listed above is gone from both sections, or listed under *Proposed, not built*.
 3. `docs/VISION.md` and `docs/FEATURES.md` desktop lines agree with 1.
 
 **STOPS WHEN** a reader can point at each sentence in 1–3. Give up after three passes leave the same item false.
 
-**E33.1 met 2026-12-05** — `a3e5388a`. The desktop-app sections of REQUIREMENTS and ARCHITECTURE state only the operator's words; the eight inferred features sit in one *Proposed, not built* line each; VISION and FEATURES agree, all paths `minion-watch/`. pm read the REQUIREMENTS section against DONE MEANS 1–3. Follow-up: `icebox/tests/test-e32-desktop-docs.sh` asserts the superseded E32 wording (T-E32-DOCS-TEST).
+**E33.1 met 2026-12-05** — `a3e5388a`. The desktop-app sections of REQUIREMENTS and ARCHITECTURE state only the operator's words; the eight inferred features sit in one *Proposed, not built* line each; VISION and FEATURES agree, all paths `minion/`. pm read the REQUIREMENTS section against DONE MEANS 1–3. Follow-up: `icebox/tests/test-e32-desktop-docs.sh` asserts the superseded E32 wording (T-E32-DOCS-TEST).
 
 ### E33.2 — Archive today's desktop tree
 **Track:** start=2026-12-04T20:11:25Z sha=iahp:77bf9288e63cbd9af4ee2e3f5ef05fe9b9e3d79f end=2026-12-04T23:03:47Z fc=227 lc=2255 tested=typecheck
@@ -4845,7 +4845,7 @@ The 2026-12-03 encoding (verdict `iahp:e9dfb587`) carried inferred features: Qui
 
 **First dispatch is `/architect`**: per provider, what login/authorization its usage API accepts. Then build.
 
-**E33.4 met 2026-12-05** — `865f0afd`, `83234678`, `b8d7b305`, `c6451f74`; spec `docs/specs/desktop-agent-login.md` § 6 built, nothing from § 8. Checked by an agent that did not build it: a real double-click on the menu-bar icon opens one "minion-watch" window, a second double-click opens no second one; the pane lists all five with a status word and sign-in line; a throwaway key saved to the keychain and recorded in plans.json, then removed. `localStatus` now names an expired login: on this Mac Claude, Grok and ChatGPT went `ready` → `expired` (Gemini already was; MiniMax stays signed in). Fix rounds: a focus refresh no longer wipes a half-typed key; commands show as code; the key goes to `security -i` on stdin, not argv; a failed save says "Could not save the key." Not proven live: a newly registered agent in the glance (code path only — no real login was made); whether the glance flashes before the window opens. ChatGPT reads `expired` in the pane while the glance may still refresh it (`credential()` lets ChatGPT through to `refreshChatgpt`, unchanged). Track's fc/lc span the same-day icebox move, not only this part.
+**E33.4 met 2026-12-05** — `865f0afd`, `83234678`, `b8d7b305`, `c6451f74`; spec `docs/specs/desktop-agent-login.md` § 6 built, nothing from § 8. Checked by an agent that did not build it: a real double-click on the menu-bar icon opens one "minion" window, a second double-click opens no second one; the pane lists all five with a status word and sign-in line; a throwaway key saved to the keychain and recorded in plans.json, then removed. `localStatus` now names an expired login: on this Mac Claude, Grok and ChatGPT went `ready` → `expired` (Gemini already was; MiniMax stays signed in). Fix rounds: a focus refresh no longer wipes a half-typed key; commands show as code; the key goes to `security -i` on stdin, not argv; a failed save says "Could not save the key." Not proven live: a newly registered agent in the glance (code path only — no real login was made); whether the glance flashes before the window opens. ChatGPT reads `expired` in the pane while the glance may still refresh it (`credential()` lets ChatGPT through to `refreshChatgpt`, unchanged). Track's fc/lc span the same-day icebox move, not only this part.
 
 ### E33.5 — Refresh
 **Track:** start=2026-12-05T23:31:34Z sha=279dd4dc7385b237f2e1018a4f162a8761a0a640 end=2026-12-05T23:49:08Z fc=8 lc=181 tested=running-product
@@ -4854,7 +4854,7 @@ The 2026-12-03 encoding (verdict `iahp:e9dfb587`) carried inferred features: Qui
 
 **DONE MEANS** while the app runs, each registered agent's usage is re-fetched every 5 minutes, and the glance shows the latest.
 
-**Spec** `docs/specs/minion-watch-refresh.md` (`70fbcd07`, `/architect`). **Assumption (pm, 2026-12-05; veto any):** a click shows the rows already held (at most ~5 minutes old) instead of asking every provider again — clicks were what spent Claude's few allowed usage requests. A just-signed-in agent or a newly saved MiniMax key is still asked on the next click. After a 429 the error line replaces the last good number, because with no "last updated" time an old number would read as current. Build puts the logic in `tray/refresh.mjs` (no Electron) so it can be proven under `node`.
+**Spec** `docs/specs/minion-refresh.md` (`70fbcd07`, `/architect`). **Assumption (pm, 2026-12-05; veto any):** a click shows the rows already held (at most ~5 minutes old) instead of asking every provider again — clicks were what spent Claude's few allowed usage requests. A just-signed-in agent or a newly saved MiniMax key is still asked on the next click. After a 429 the error line replaces the last good number, because with no "last updated" time an old number would read as current. Build puts the logic in `tray/refresh.mjs` (no Electron) so it can be proven under `node`.
 
 **E33.5 met 2026-12-05** — `99b28808`, `1de57880`. The app fetches at start and every 5 minutes; a click shows the held rows at once and queues a round; rounds never overlap; `retry-after` holds an agent back; a sign-in or saved MiniMax key is asked on the next click. Stub proof (call counts, settable clock): two clicks 1 s apart went 2 → 1 call per agent; Claude calls within a 202 s `retry-after` went 4 → 1; click after an hour asleep runs a full round; R6/R7 green. Live, checked by an agent that did not build it, screen locked so read over the page's debug port: one real `AXPress` on the icon showed all five held rows within 0.5 s (MiniMax `5h 97% left · week 76% left`; the other four expired-login lines), no credential. Not proven live: `retry-after` parsing against a real 429; the 5-minute tick's wall-clock timing. One piece of state beyond the spec: a per-agent forget counter so a round in flight cannot re-hold an answer from the old MiniMax key. ChatGPT's token-refresh error carries no `retry-after` (it comes from `sources.mjs`).
 
@@ -4868,22 +4868,22 @@ E33    E33.1–E33.5 met: icon click glances usage, double-click opens the setti
 
 Promote any of these only on the operator's say-so: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
 
-## E35 — minion-watch keeps its own logins, and shows where they match this Mac's
+## E35 — minion keeps its own logins, and shows where they match this Mac's
 
 **Priority:** 2 · **Stream:** `desktop` · **Readiness:** needs a spec (`/architect`) before any build · **Created** 2026-12-06 · **Done-means:** no `A#`.
 
 **Intent (operator's words, 2026-12-06).** *"it seems like mw needs to track its logins seperate and not share, but instead recognize where it's own logins are in sync with global ones. That would be a ui feature."*
 
-**Why now.** Measured 2026-12-06: this Mac holds 16 Claude logins, one per Claude config dir (keychain `Claude Code-credentials-<sha256(dir)[:8]>`), across Max, Pro and Team accounts; 4 valid. minion-watch reads only the default `~/.claude` one, an expired Pro login, so the glance says Claude is expired while the operator is signed in on Max. Codex (`~/.codex`) and Grok (`~/.grok`) each hold one login.
+**Why now.** Measured 2026-12-06: this Mac holds 16 Claude logins, one per Claude config dir (keychain `Claude Code-credentials-<sha256(dir)[:8]>`), across Max, Pro and Team accounts; 4 valid. minion reads only the default `~/.claude` one, an expired Pro login, so the glance says Claude is expired while the operator is signed in on Max. Codex (`~/.codex`) and Grok (`~/.grok`) each hold one login.
 
 **Assumptions (pm; veto any).**
-- "Its own logins" = minion-watch stores each agent's credential under its own keychain service, made by signing in from the settings pane, and never reads or writes a CLI's login to fetch usage.
-- "In sync with global ones" = the pane marks a minion-watch login whose account is the same as a login a CLI on this Mac holds (e.g. "same account as `iahp`, `broootab`"). It is a label only; nothing is copied either way.
-- How minion-watch signs in to each provider is `/architect`'s call in the spec, per provider, chosen by what that provider's sign-in and usage API accept.
+- "Its own logins" = minion stores each agent's credential under its own keychain service, made by signing in from the settings pane, and never reads or writes a CLI's login to fetch usage.
+- "In sync with global ones" = the pane marks a minion login whose account is the same as a login a CLI on this Mac holds (e.g. "same account as `iahp`, `broootab`"). It is a label only; nothing is copied either way.
+- How minion signs in to each provider is `/architect`'s call in the spec, per provider, chosen by what that provider's sign-in and usage API accept.
 
-**Several accounts per provider (operator, 2026-12-06).** *"several, thats the point. in theory it can have claude 1, claude 2, etc etc. Giving the use the ability to name them, but showing the correct icon for each"* — each minion-watch login is an account the operator names; the glance and the pane show one row per account, with that provider's icon.
+**Several accounts per provider (operator, 2026-12-06).** *"several, thats the point. in theory it can have claude 1, claude 2, etc etc. Giving the use the ability to name them, but showing the correct icon for each"* — each minion login is an account the operator names; the glance and the pane show one row per account, with that provider's icon.
 
-**Spec** `docs/specs/minion-watch-accounts.md` (`96895642`, `/architect`). **Operator decisions 2026-12-06:** minion-watch renews its own Claude, ChatGPT and Grok logins (overrides `desktop-agent-login.md` § 8); removing one account is built; the first launch after the upgrade offers to import the working logins it finds on this Mac, and the operator ticks which (promoted from Proposed). pm reading of "import" under "not share": an import never copies a token that rotates (a refresh token works once, so a shared copy breaks whichever side renews second); it starts that account's own sign-in, pre-named. A static key (MiniMax) is copied.
+**Spec** `docs/specs/minion-accounts.md` (`96895642`, `/architect`). **Operator decisions 2026-12-06:** minion renews its own Claude, ChatGPT and Grok logins (overrides `desktop-agent-login.md` § 8); removing one account is built; the first launch after the upgrade offers to import the working logins it finds on this Mac, and the operator ticks which (promoted from Proposed). pm reading of "import" under "not share": an import never copies a token that rotates (a refresh token works once, so a shared copy breaks whichever side renews second); it starts that account's own sign-in, pre-named. A static key (MiniMax) is copied.
 
 **Proposed, not built.** Signing a CLI in or out from the pane · a button that opens a terminal for sign-in.
 
@@ -4892,9 +4892,9 @@ Promote any of these only on the operator's say-so: a Quit item on the icon menu
 
 **Priority:** 2 · **Readiness:** drivable · **Done-means:** no `A#`; the spec's "test that fails today" (a)–(c) red before, green after.
 
-**DONE MEANS** `accounts.json` holds named accounts (add, rename, remove per R3, R4 and R7); credentials come only from each account's own home (R1); `snapshot()` returns one row per account with its provider; `refresh.mjs` holds back per account (R5); `plans.json` keychain entries migrate. Spec `docs/specs/minion-watch-accounts.md` (`e355a414`), its "What changes, by file" list: `sources.mjs`, `fetch-usage.mjs`, `refresh.mjs`, and `main.mjs`'s glance rows only.
+**DONE MEANS** `accounts.json` holds named accounts (add, rename, remove per R3, R4 and R7); credentials come only from each account's own home (R1); `snapshot()` returns one row per account with its provider; `refresh.mjs` holds back per account (R5); `plans.json` keychain entries migrate. Spec `docs/specs/minion-accounts.md` (`e355a414`), its "What changes, by file" list: `sources.mjs`, `fetch-usage.mjs`, `refresh.mjs`, and `main.mjs`'s glance rows only.
 
-### E35.2 — Renewal: minion-watch keeps its own Claude, ChatGPT and Grok logins alive
+### E35.2 — Renewal: minion keeps its own Claude, ChatGPT and Grok logins alive
 **Track:** start=2026-12-06T21:09:48Z sha=iahp:2d84cc3f2f7e3f9a8e8208a77601b0b992bd0b96 end=2026-12-06T21:12:24Z fc=3 lc=382 tested=unit-stubs
 
 **Priority:** 2 · **Readiness:** after E35.1 · **Done-means:** no `A#`.
@@ -4929,7 +4929,7 @@ Promote any of these only on the operator's say-so: a Quit item on the icon menu
 **E35 closed 2026-12-06 (`pm drive E35`).**
 
 ```
-E35    E35.1–E35.4 met: several operator-named accounts per provider, each in its own home with its provider icon, renewed by minion-watch, labelled where they match this Mac's CLI logins, imported at first launch without sharing a token   +0 rows +0 tasks   PROBLEMS (5 found and fixed in-goal: rename lost on Enter, duplicate import ids, dead CLI token readers, duplicate import names, stale error and sideways scroll)   time E35.1 0h07m · E35.2 0h02m · E35.3 0h06m · E35.4 0h10m
+E35    E35.1–E35.4 met: several operator-named accounts per provider, each in its own home with its provider icon, renewed by minion, labelled where they match this Mac's CLI logins, imported at first launch without sharing a token   +0 rows +0 tasks   PROBLEMS (5 found and fixed in-goal: rename lost on Enter, duplicate import ids, dead CLI token readers, duplicate import names, stale error and sideways scroll)   time E35.1 0h07m · E35.2 0h02m · E35.3 0h06m · E35.4 0h10m
 ```
 
 ### E35.5 — The Import list as a scrolling table
@@ -4944,7 +4944,7 @@ E35    E35.1–E35.4 met: several operator-named accounts per provider, each in 
 
 **Asked 2026-12-06:** *"leverage a modern ui deisgner for the import screen in config, as well as the first time opening wizard"* · *"I'd like the import config to be a sub-dialog screen of the general config.  I'd also like a wizard like experience that visits and re-uses that same import screen"*
 
-**Priority:** 1 · **Readiness:** design first (`docs/specs/minion-watch-onboarding.md`), then the operator approves the mockup, then build. **Decision:** import is reachable after the first launch from the config window, so "offering import again" leaves the Proposed, not built list (the operator asked for it).
+**Priority:** 1 · **Readiness:** design first (`docs/specs/minion-onboarding.md`), then the operator approves the mockup, then build. **Decision:** import is reachable after the first launch from the config window, so "offering import again" leaves the Proposed, not built list (the operator asked for it).
 
 **Design approved 2026-12-06** (`73415a03`, mockup reviewed): build it; all live duplicate rows start ticked; Accounts becomes resizable (min 440 × 420).
 
@@ -4960,47 +4960,47 @@ E35.5–6  Import is a designed sheet inside Accounts and step 2 of a first-laun
 
 **Asked 2026-12-06:** *"ovver a back button in the wizard"* · **Priority:** 1 · Back on Sign in (→ Choose logins, imported rows read `added`) and on Done (→ Sign in); Back never undoes an import.
 
-### E35.8 — minion-watch runs the sign-in itself
+### E35.8 — minion runs the sign-in itself
 
 **Asked 2026-12-06:** *"also don't have user run claude auth login in gterminal, mw can run it"* · **Priority:** 1 · **Readiness:** after E35.7 (same file).
-A "Sign in" button on each not-signed-in account (Sign in step and Accounts) runs that account's own sign-in command with its home in the environment, shows progress, and refreshes the row when it exits. Takes "signing a CLI in from the pane" off Proposed, not built for minion-watch's OWN accounts only (never a CLI's login, R1). Found while scoping: `codex` on this Mac is broken (`spawn …/codex-darwin-x64/vendor/…/codex ENOENT`), so ChatGPT sign-in fails until it is reinstalled.
+A "Sign in" button on each not-signed-in account (Sign in step and Accounts) runs that account's own sign-in command with its home in the environment, shows progress, and refreshes the row when it exits. Takes "signing a CLI in from the pane" off Proposed, not built for minion's OWN accounts only (never a CLI's login, R1). Found while scoping: `codex` on this Mac is broken (`spawn …/codex-darwin-x64/vendor/…/codex ENOENT`), so ChatGPT sign-in fails until it is reinstalled.
 
 ### E35.9 — A settings gear on the glance
 
 **Asked 2026-12-07:** *"the taskbar popup should have a settings icon bottom right that when clicked opens setting sscreens"* · **Priority:** 1 · **Readiness:** after E35.8 (both touch `main.mjs`).
 A gear at the glance's bottom right; clicking it hides the glance and opens the app window (Accounts, or the wizard while it is pending), as the double-click does. The double-click stays.
 
-**E35.7–E35.9 met 2026-12-07** — `2e3f5cf2` (Back on Sign in and Done), `0e8239cf` (minion-watch runs each account's sign-in: Sign in button, Cancel, Open sign-in page, code field, "Show command" fallback; rehearsed without a TTY for claude, grok and the broken codex), `135fcdd4` (settings gear on the glance opens the app window). 44 stub tests; each read back live on a scratch root. Not proven live: a completed real sign-in (needs the operator in the browser); the gear under account rows and in dark mode.
+**E35.7–E35.9 met 2026-12-07** — `2e3f5cf2` (Back on Sign in and Done), `0e8239cf` (minion runs each account's sign-in: Sign in button, Cancel, Open sign-in page, code field, "Show command" fallback; rehearsed without a TTY for claude, grok and the broken codex), `135fcdd4` (settings gear on the glance opens the app window). 44 stub tests; each read back live on a scratch root. Not proven live: a completed real sign-in (needs the operator in the browser); the gear under account rows and in dark mode.
 
 ```
-E35.7–9  Back on every wizard step; minion-watch signs its own accounts in; a settings gear on the glance   +0 rows +0 tasks   PROBLEMS (0)   time E35.7 ~0h10m · E35.8 0h05m · E35.9 0h01m
+E35.7–9  Back on every wizard step; minion signs its own accounts in; a settings gear on the glance   +0 rows +0 tasks   PROBLEMS (0)   time E35.7 ~0h10m · E35.8 0h05m · E35.9 0h01m
 ```
 
-## E36 — minion-watch keeps a usage history: trends per account, and which repos the usage went to
+## E36 — minion keeps a usage history: trends per account, and which repos the usage went to
 
 **Priority:** 2 · **Stream:** `desktop` · **Readiness:** needs a spec (`/architect`), after E35's accounts spec settles what an account is · **Created** 2026-12-06 · **Done-means:** no `A#`.
 
 **Intent (operator's words, 2026-12-06).** *"mw should also regularily check the usage on the accounts (if necessary) to visualize the trends of usage over time. Even tracking which repos were being used, thus being able to visualize where the usage went and when"*
 
-**Why-chain.** The glance answers "how much is left now". This answers "how did I spend it, where, and when". It needs a history kept on disk, which E33.5 deliberately did not keep (`docs/specs/minion-watch-refresh.md`).
+**Why-chain.** The glance answers "how much is left now". This answers "how did I spend it, where, and when". It needs a history kept on disk, which E33.5 deliberately did not keep (`docs/specs/minion-refresh.md`).
 
 **Assumptions (pm; veto any).**
 - "Regularly check (if necessary)" = the existing 5-minute refresh (E33.5) also records each account's answer to a local history. There is no second poller, and it never spends extra calls against rate-limited endpoints.
 - "Which repos" = attribution read from what is already on this Mac, chiefly each agent's local session logs: Claude's per-config-dir transcripts carry the working directory and token counts. It is per provider and may be partial; the spec marks which providers can attribute and which cannot.
-- "Visualize" = a view in the minion-watch app window (double-click), not the glance.
+- "Visualize" = a view in the minion app window (double-click), not the glance.
 - Search the icebox first: `server_agentstate.py` (transcript token reads) and `server_usage.py` / `server_routes/usage.py`.
 
 **Proposed, not built.** Money estimates · exporting the history · alerts or notifications on a trend.
 
-## E34 — minion-watch: the operator's app, isolated from the skill library
+## E34 — minion: the operator's app, isolated from the skill library
 
-Renamed minion-watch 2026-12-05 (operator). *"for now on the dekstop product will be known as minion-watch, change all references, code, comments, docs."*
+Named minion-watch 2026-12-05 (operator); renamed Minion 2026-12-09 (operator, repo minion). *"for now on the dekstop product will be known as minion-watch, change all references, code, comments, docs."*
 
 **Priority:** 1 · **Stream:** `desktop` · **Readiness:** drivable once E34.1 names the layout · **Created** 2026-12-04
 
 **Intent (operator's words, 2026-12-04).** *"I want all the server/taskbar/desktop to all be isolated as part a desktop initiative within iahp and we can call it iahp desktop. So it is not confused with the more general utilities of the skills and harness."*
 
-**Freshman version.** iahp is two things. **The skill library and harness**: markdown and scripts that change how agents behave, used by every project. **minion-watch**: the operator's own app — the tray icon, its window, and the server behind them. Today their files are mixed together (`_shared/` holds both the server's Python modules and the library's shared scripts), so a reader cannot tell which is which. minion-watch gets one home of its own.
+**Freshman version.** iahp is two things. **The skill library and harness**: markdown and scripts that change how agents behave, used by every project. **minion**: the operator's own app — the tray icon, its window, and the server behind them. Today their files are mixed together (`_shared/` holds both the server's Python modules and the library's shared scripts), so a reader cannot tell which is which. minion gets one home of its own.
 
 **Why-chain.**
 - *Why isolate?* The operator confuses the two, and so do agents: server modules sit beside library scripts in `_shared/`, and a library change can look like a desktop change and vice versa.
@@ -5013,11 +5013,11 @@ Renamed minion-watch 2026-12-05 (operator). *"for now on the dekstop product wil
 
 **Readiness:** drivable · **Done-means:** no `A#`. First dispatch is `/architect`.
 
-**DONE MEANS** one written layout (`docs/specs/minion-watch.md`): the top-level folder name, every file/dir that moves into it (enumerated, not "server stuff"), what stays in the library and why, every reference that would break (skills, hooks, scripts, `.agents.json`, launchers) with how each is kept working, and the move order. Freshman-legible.
+**DONE MEANS** one written layout (`docs/specs/minion.md`): the top-level folder name, every file/dir that moves into it (enumerated, not "server stuff"), what stays in the library and why, every reference that would break (skills, hooks, scripts, `.agents.json`, launchers) with how each is kept working, and the move order. Freshman-legible.
 
-**E34.1 met 2026-12-04** — `docs/specs/minion-watch.md` (`f4716c7c`): `minion-watch/{server,console,extension,tray,tray.archive,tests}`, 181 files move. pm decisions on its § 6: `shell-l0` stays in the library; `server_marker.py` keeps its name; server/console design docs stay in `docs/`. Step 1 of its move order is E33.2.
+**E34.1 met 2026-12-04** — `docs/specs/minion.md` (`f4716c7c`): `minion/{server,console,extension,tray,tray.archive,tests}`, 181 files move. pm decisions on its § 6: `shell-l0` stays in the library; `server_marker.py` keeps its name; server/console design docs stay in `docs/`. Step 1 of its move order is E33.2.
 
-### E34.2 — Move into minion-watch
+### E34.2 — Move into minion
 **Track:** start=2026-12-04T22:01:33Z sha=f4716c7cb27cb5ac99b3fbb23b0cee3f5c9e8194 end=2026-12-05T01:26:05Z fc=227 lc=2325 tested=static-resolve
 
 **Readiness:** blocked on E34.1. **DONE MEANS** the layout of E34.1 is true in the tree, the library server still answers on 4247 after a restart, and `rg` for the old paths finds none outside history docs.
@@ -5034,9 +5034,9 @@ Renamed minion-watch 2026-12-05 (operator). *"for now on the dekstop product wil
 **Track:** start=2026-12-07T13:59:48Z sha=iahp:cbd2570703202a45d159b331fb95c37962c78822 end= fc= lc= tested=
 
 **Asked 2026-12-07:** *"in settings, change remove to a trash icon.  Add a clear re-auth icon as well.  This allows re-authorizing from scratch for that profile"* · **Priority:** 1.
-Each Accounts row ends in two icon buttons: re-auth, then a trash can (Remove, still confirmed). Re-auth asks once, then clears only what minion-watch made for that account (R7 minus the record: its home goes to the Trash and is remade empty, its keychain items are deleted), keeps the id and name, and starts that account's sign-in at once (MiniMax: its key field). Never touches a CLI's own login (R1).
+Each Accounts row ends in two icon buttons: re-auth, then a trash can (Remove, still confirmed). Re-auth asks once, then clears only what minion made for that account (R7 minus the record: its home goes to the Trash and is remade empty, its keychain items are deleted), keeps the id and name, and starts that account's sign-in at once (MiniMax: its key field). Never touches a CLI's own login (R1).
 
-### E35.11 — The minion-watch logo and menu-bar icon
+### E35.11 — The minion logo and menu-bar icon
 **Track:** start=2026-12-07T14:02:55Z sha=iahp:d3d8b3f0c806743ed785e967a72c4e29a4de4e08 end= fc= lc= tested=
 
 **Asked 2026-12-07:** *"pull in these assets as logo and task bar icon, expand and cut up for use"* (one attached image: a solid upright pill with one round hole, at three sizes) · **Priority:** 1.
@@ -5091,25 +5091,25 @@ Re-auth's icon becomes Lucide `key-round`. A "Rescan" button in the Accounts hea
 
 **E35.19 met 2026-12-07** — `e0b9b443`/`1cd52fbc`: a `bot` window ("Grok Bot") from `bot.usage`, fetched in parallel with billing over one short-lived socket; either half fails alone. Live: `included` 100% left, Grok Bot 95.7% left (SuperGrok Plus). 87 stub tests.
 
-### E35.16 — "Minion Watch" on every user-facing surface
+### E35.16 — "Minion" on every user-facing surface
 
-**Asked 2026-12-07:** *"any ui/user facing can use \"Minion Watch\" as the name, minion-watch remains the repo, internal name"*. Paths, package, process, log, IPC and config names stay `minion-watch`.
+**Asked 2026-12-07:** *"any ui/user facing can use \"Minion\" as the name, minion remains the repo, internal name"*. Paths, package, process, log, IPC and config names stay `minion`.
 
-**E35.15 (logo) and E35.16 met 2026-12-07** — `a5cb37ba` (Grok mark from `@lobehub/icons-static-svg@1.107.0`, MIT; simple-icons has none), `de5df52c` (Minion Watch in window titles, tooltip, wizard and page text; `productName` set, `userData` pinned at `minion-watch`). Live on a scratch root: wizard titled "Set up Minion Watch", Grok mark in the provider row, no new Application Support folder. 67 stub tests. Grok bot usage: Grok reports `isUnifiedBillingUser: true`, so the weekly meter likely already covers chat; asked the operator to confirm.
+**E35.15 (logo) and E35.16 met 2026-12-07** — `a5cb37ba` (Grok mark from `@lobehub/icons-static-svg@1.107.0`, MIT; simple-icons has none), `de5df52c` (Minion in window titles, tooltip, wizard and page text; `productName` set, `userData` pinned at `minion`). Live on a scratch root: wizard titled "Set up Minion", Grok mark in the provider row, no new Application Support folder. 67 stub tests. Grok bot usage: Grok reports `isUnifiedBillingUser: true`, so the weekly meter likely already covers chat; asked the operator to confirm.
 
 **E35.17 met 2026-12-07** — asked: *"is there real mininax and codex and gemini logo?"* `293200cc`: MiniMax mark from `@lobehub/icons-static-svg@1.107.0` (MIT). Gemini already used its real mark (simple-icons `googlegemini`). Codex: lobe-icons has a Codex mark; the ChatGPT login (which Codex uses) shows OpenAI's mark; asked the operator which to show.
 
 **E35.18 met 2026-12-07** — operator: *"i think codex better."* `4857ad0f`: the `chatgpt` provider shows as "Codex" with the lobe-icons Codex mark; the id, header and code stay `chatgpt`. 70 stub tests.
 
-### E39 — Minion Watch as a local hub: MCP for agents, a browser extension reports in
+### E39 — Minion as a local hub: MCP for agents, a browser extension reports in
 **Track:** start=2026-12-07T17:41:28Z sha=2f157357f1ad3890daedbba9407e7ef752fabd8d end= fc= lc= tested=
 
-**Asked 2026-12-07:** *"can mw run an internal server with mcp that can be used to track information more broadly for agent use"*, then *"I want read and write, in particular I want a browser plugin to be able to report information to mw, and mw act as the intermediary"*. Behaviour-heavy: design first (`docs/specs/minion-watch-hub.md`).
+**Asked 2026-12-07:** *"can mw run an internal server with mcp that can be used to track information more broadly for agent use"*, then *"I want read and write, in particular I want a browser plugin to be able to report information to mw, and mw act as the intermediary"*. Behaviour-heavy: design first (`docs/specs/minion-hub.md`).
 
 **Design `2f157357`.** Stdio MCP relaying to a 0600 Unix socket inside the app; browser through native messaging; no TCP port. **Operator decisions 2026-12-07:**
 - browsers: Chrome, Arc, Brave, Edge and Firefox;
 - the extension reports web plan usage, a page on click, and open AI tabs;
-- asked *"the hub would be part of minion watch wouldn't it, or are you suggesting a seperate process?"* — yes, the hub is inside the app. `minion-watch mcp` is only the small command each agent tool starts to reach it.
+- asked *"the hub would be part of minion watch wouldn't it, or are you suggesting a seperate process?"* — yes, the hub is inside the app. `minion mcp` is only the small command each agent tool starts to reach it.
 
 **Slice A met 2026-12-07** — `7d72ec4d`/`99552b3f`: read ops over disk and a hand-written stdio MCP server. 80 stub tests. Live against the operator's data: `usage` answered all five accounts; `whoami` from this session named "Claude evo". Extra file `hub/fixture.mjs` (a shared test helper), accepted.
 
@@ -5117,9 +5117,9 @@ Re-auth's icon becomes Lucide `key-round`. A "Rescan" button in the Accounts hea
 
 **Slice C built 2026-12-08** — design `14b062e0` (H4 amended, H13 one sites list, `page` on click, `tabs` snapshot), build `7239a513`…`b811dcd9`, review fixes `97948be8` (durable `tabs.json`/`links.json`, install refuses symlinks and linked worktrees, H7 on decoded text; H4 narrowed to the MCP door — a process opening the socket directly can claim any `src`, as H9 already said). Host round trip against a stub socket; install into a scratch HOME for all five browsers (extension id `pjmoceilmnjnbjilklmeliaadgnimjco`). grok.com usage parser **unverified**; claude.ai and chatgpt.com usage are stubs (no endpoint in any spec). Not proven: any real browser; the running app validating a frame. Open to the operator: agents reading `page`/`tabs` send them to their own provider (kept, by design).
 
-### E40 — Minion Watch keeps its history for good
+### E40 — Minion keeps its history for good
 
-**Asked 2026-12-07:** *"I wan mw to retain its own cached copy of records so that trend histories can be analyzed and visualized even if the originating projects dissapear. So mw must be able to upsert that local cache with updates, maintain continuity or even deal with gaps (a project is deleted but then returns and is worked on months later)"*. **Operator chose:** keep forever, compacted — full detail for 13 months, then one entry per day per repo and account. Design first (amend `docs/specs/minion-watch-history.md`).
+**Asked 2026-12-07:** *"I wan mw to retain its own cached copy of records so that trend histories can be analyzed and visualized even if the originating projects dissapear. So mw must be able to upsert that local cache with updates, maintain continuity or even deal with gaps (a project is deleted but then returns and is worked on months later)"*. **Operator chose:** keep forever, compacted — full detail for 13 months, then one entry per day per repo and account. Design first (amend `docs/specs/minion-history.md`).
 
 **E40 met 2026-12-08** — design `9b12648d` (R10 changed, R12–R18), build `9b5595a3`/`4dde3790`, upgrade re-planned as its own phase `88721869`/`iahp:9af258fa` and `b71e8f4d`/`iahp:bd7e7bef` after three reviews found double counts in upgrading a pre-E40 `scan.json`, follow-ups `fa8741f5`. Nothing in history is deleted; months past 13 compact to one line per UTC day; each record is counted once by its own id; a repo that returns continues as the same row with a gap; dashboard gains All. Real-data copy: 844 old cursors upgraded in 5 passes (max 1014 ms), totals unchanged; day compaction at a 2028 clock kept every counter. 63 stub tests. Not proven: the All range drawn in the window; the first upgrade on the operator's live app (happens at next restart).
 
@@ -5128,15 +5128,15 @@ Re-auth's icon becomes Lucide `key-round`. A "Rescan" button in the Accounts hea
 
 **Asked 2026-12-07:** *"in the details accounts section, i'd like the repos and projects that are using that same agent auth to be identified"*. Lives in the account dashboard; shares its data source with E36 part 2 (tokens by repo from local session logs). Readiness: researching what local data links a session's working directory to a login, per provider.
 
-**E38 and E36 part 2 met 2026-12-07** — `51decb09` (design in `docs/specs/minion-watch-history.md`: one box "Repos using this login", identity before path, session-owner record wins, worktrees fold by root commit, † for guessed logins), `3c1baad2`/`1d6c8a8e` (`history/logs.mjs` reads Claude, MiniMax, Codex, Grok and Gemini logs within 1 s per round with cursors; `repos(range, ids)`; tokens trim and compaction; `app-repos`), `1eee38f1` (the box: stacked bars, table with last used, sessions, tokens and cache reads, shared note, "since" footer). 70 stub tests. Scratch scan of the real logs: 16–21 passes to backfill, then ~230 ms a round. Live: the operator's app wrote `tokens-2026-12.jsonl` on its first round and `repos()` returns rows for the right Claude logins; the backfill fills the rest over ~20 rounds. Found: Grok and Codex input counts include cached reads (spec R6 amended). Not proven: the box rendering real `app.repos` data in Electron (checked with a fixture only).
+**E38 and E36 part 2 met 2026-12-07** — `51decb09` (design in `docs/specs/minion-history.md`: one box "Repos using this login", identity before path, session-owner record wins, worktrees fold by root commit, † for guessed logins), `3c1baad2`/`1d6c8a8e` (`history/logs.mjs` reads Claude, MiniMax, Codex, Grok and Gemini logs within 1 s per round with cursors; `repos(range, ids)`; tokens trim and compaction; `app-repos`), `1eee38f1` (the box: stacked bars, table with last used, sessions, tokens and cache reads, shared note, "since" footer). 70 stub tests. Scratch scan of the real logs: 16–21 passes to backfill, then ~230 ms a round. Live: the operator's app wrote `tokens-2026-12.jsonl` on its first round and `repos()` returns rows for the right Claude logins; the backfill fills the rest over ~20 rounds. Found: Grok and Codex input counts include cached reads (spec R6 amended). Not proven: the box rendering real `app.repos` data in Electron (checked with a fixture only).
 
-**(Promoted to E39 on the operator's go, 2026-12-07.) An MCP server in Minion Watch.** Asked 2026-12-07: *"can mw run an internal server with mcp that can be used to track information more broadly for agent use"*. A question, answered with a recommendation; awaiting the operator's go.
+**(Promoted to E39 on the operator's go, 2026-12-07.) An MCP server in Minion.** Asked 2026-12-07: *"can mw run an internal server with mcp that can be used to track information more broadly for agent use"*. A question, answered with a recommendation; awaiting the operator's go.
 
 ```
 E35.12–13  Rescan and key icon; Enter never imports   +0 rows +0 tasks   PROBLEMS (1 found and fixed: two Enters in the wizard imported every live login, present since c6401762)
 ```
 
-**E36 part 1 and E37 met 2026-12-07** — `213c30aa`/`02ec2402` (plan history: `windows` from every parser, `onAnswer` on real fetches only, `history/store.mjs` record/query/trim, `app-history`), `1ba5de81` (design: `docs/specs/minion-watch-glance.md`, accounts R9 amended for usage numbers and login expiry times), `870c4d3b`/`863c980a`/`de83e959` (glance bars by % left, red <10 and yellow <20 with glyphs; hover card window with 24 h sparklines, gaps, login expiry and Checked; click opens the dashboard; `loginOf` returns only state and time; lowest-left bucketing), `15be418a` (account dashboard in the app window: tiles, login line, Plan left over time 24 h–13 mo with gaps, resets and legend, tokens empty state, chevron on each Accounts row). 65 stub tests; live on scratch roots with seeded history and the inert `IAHP_FAKE_USAGE` hook. The operator's real app recorded its first 5 samples at restart. Not proven live: the card and dashboard against real Claude/MiniMax answers (the checks avoided the keychain); chart keyboard navigation. Next: E36 part 2, tokens by repo from session logs, fills the dashboard's empty box.
+**E36 part 1 and E37 met 2026-12-07** — `213c30aa`/`02ec2402` (plan history: `windows` from every parser, `onAnswer` on real fetches only, `history/store.mjs` record/query/trim, `app-history`), `1ba5de81` (design: `docs/specs/minion-glance.md`, accounts R9 amended for usage numbers and login expiry times), `870c4d3b`/`863c980a`/`de83e959` (glance bars by % left, red <10 and yellow <20 with glyphs; hover card window with 24 h sparklines, gaps, login expiry and Checked; click opens the dashboard; `loginOf` returns only state and time; lowest-left bucketing), `15be418a` (account dashboard in the app window: tiles, login line, Plan left over time 24 h–13 mo with gaps, resets and legend, tokens empty state, chevron on each Accounts row). 65 stub tests; live on scratch roots with seeded history and the inert `IAHP_FAKE_USAGE` hook. The operator's real app recorded its first 5 samples at restart. Not proven live: the card and dashboard against real Claude/MiniMax answers (the checks avoided the keychain); chart keyboard navigation. Next: E36 part 2, tokens by repo from session logs, fills the dashboard's empty box.
 
 ```
 E36.1+E37  plan history on disk; glance bars with thresholds, hover card with trends and login expiry, per-account dashboard   +0 rows +0 tasks   PROBLEMS (0)
@@ -5161,4 +5161,4 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Proposed, not built:** absolute usage units · a per-tile click target · animation of the ring beyond R10's rules.
 
-**E41 design 2026-12-09** — `a3997cb`: `docs/specs/minion-watch-glance.md` § The glance, as tiles (E41). 400 pt glance, two tiles per row, the number once in the ring centre, reset line and mini chart beside it (5h: five hourly bars; week: 7-day line; other windows: 24 h line), flat level-colour arc, held answers keep their last good tiles (T9). Build must also restate refresh spec R4, which still describes the overwrite. Awaiting the operator's look at the mockup before the build.
+**E41 design 2026-12-09** — `a3997cb`: `docs/specs/minion-glance.md` § The glance, as tiles (E41). 400 pt glance, two tiles per row, the number once in the ring centre, reset line and mini chart beside it (5h: five hourly bars; week: 7-day line; other windows: 24 h line), flat level-colour arc, held answers keep their last good tiles (T9). Build must also restate refresh spec R4, which still describes the overwrite. Awaiting the operator's look at the mockup before the build.

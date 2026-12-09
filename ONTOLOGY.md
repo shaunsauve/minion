@@ -4,7 +4,7 @@ The nouns of this project. What each thing is, what it is not, and how they rela
 
 Status lives in `RESUME.md` and `docs/TODO.md`. How to run it lives in the README. How it is built lives in `docs/ARCHITECTURE.md`. The deeper domain essays in `docs/` must not contradict this file.
 
-## Minion Watch
+## Minion
 
 **Is.** The macOS menu-bar app in `tray/` (Electron), plus its browser extension in `extension/`.
 

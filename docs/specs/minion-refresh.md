@@ -1,4 +1,4 @@
-# How the minion-watch usage refresh behaves (E33.5)
+# How the minion usage refresh behaves (E33.5)
 
 **What this is.** The rules for when the menu-bar app asks each provider for usage, so the glance
 shows a number at most about five minutes old without sending extra requests to an endpoint that

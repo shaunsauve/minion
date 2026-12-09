@@ -1,14 +1,14 @@
-# minion-watch glance: usage bars, a details card on hover, a dashboard on click (E37)
+# minion glance: usage bars, a details card on hover, a dashboard on click (E37)
 
-**What this is.** The design for three things in minion-watch:
+**What this is.** The design for three things in minion:
 - the **glance**, the small window that opens when the operator clicks the menu-bar icon (`tray/glance.html`);
 - a **details card** that appears beside it when the pointer rests on a login;
 - an account **dashboard** in the app window, opened by clicking a login.
 
 It is design only. It builds on these specs:
-- `docs/specs/minion-watch-history.md` (E36): what is recorded, the window keys, `query`, its R2 (gaps) and R3 (plan percent and tokens never share a chart);
-- `docs/specs/minion-watch-accounts.md`: an account, its id, and its R9 (what may reach a page), which this spec amends;
-- `docs/specs/minion-watch-onboarding.md`: the app window's visual system, which this spec extends and does not restate.
+- `docs/specs/minion-history.md` (E36): what is recorded, the window keys, `query`, its R2 (gaps) and R3 (plan percent and tokens never share a chart);
+- `docs/specs/minion-accounts.md`: an account, its id, and its R9 (what may reach a page), which this spec amends;
+- `docs/specs/minion-onboarding.md`: the app window's visual system, which this spec extends and does not restate.
 
 The mockup used to review this design is a static HTML file with fake data, kept out of the repo.
 
@@ -179,7 +179,7 @@ No other message changes. The card, `card-show` and the dashboard IPC are untouc
 - `tray/main.mjs`
 - `tray/refresh.mjs`
 - `tray/history/store.mjs`
-- `docs/specs/minion-watch-refresh.md`
+- `docs/specs/minion-refresh.md`
 
 In order: `glance.html` gets the tile, ring, charts, states, new tokens, the 400 width budget and the T10 labels. `main.mjs` creates the glance 400 wide and adds `trend` to rows. `refresh.mjs` must keep the last good answer's windows when an answer carries an error (a 429 or any other HTTP error must not overwrite them), and expose `heldSince` and state `held`; the 429's `retry-after` still drives `notBefore` and the card's `held until`. `store.mjs` gets a helper that turns the two `query` answers into each account's `trend`, kept beside `query` so it can be tested without Electron. The refresh spec's R4 and its 429 scenario need restating to match (owner: whoever holds that spec; this spec does not edit it). Unchanged: `glance-preload.cjs` (rows already carry everything), `card.html`, `app.html`.
 
@@ -237,7 +237,7 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 **Size.** The window keeps its 440 pt minimum width (`b56f4654`) and is resizable. When it opens on the dashboard and is shorter than 600, it grows to 600 tall. Charts stretch with the width.
 
 **Layout, top to bottom** (page padding 20, gaps of 14):
-1. **Back.** A plain accent button, Lucide `chevron-left` + `Accounts`. Esc and ⌘[ do the same thing. The window title becomes the account's name, and becomes `minion-watch` again on Accounts.
+1. **Back.** A plain accent button, Lucide `chevron-left` + `Accounts`. Esc and ⌘[ do the same thing. The window title becomes the account's name, and becomes `minion` again on Accounts.
 2. **Header.** Provider icon (20 pt), the name (15/20 semibold), and the status pill from Accounts (`signed in`, `key saved`, `expired`) on the right. When the account is not signed in, the sign-in controls that Accounts shows for this row sit under the header (`signInControls`, unchanged), so `Sign in` from the card lands somewhere that can act on it.
 3. **Window tiles.** A 2-column grid of `--surface` tiles, radius 10, one per window:
    - the label (11 pt uppercase `--text-2`);
@@ -266,14 +266,14 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 
 **Empty and loading.**
 - **Loading** (the history call has not answered). The chart box shows its axes with no lines, and `Loading…` centred in `--text-2`. There is no spinner, so reduced motion needs no special case.
-- **No plan history in range** (a new account, or the app was off). The axes, then `No usage recorded in the last 7 days.` and, in 12 pt, `minion-watch records usage every 5 minutes while it runs.`
-- **Tokens by repo, before E36 part 2.** A Lucide `chart-no-axes-column` glyph, `No token history yet` (13 semibold), and `Token use by repo appears here once minion-watch reads this Mac's session logs.` After part 2 is built, with nothing in range: `No sessions on this Mac used <name> in the last 7 days.` The chart and its table then follow history spec "The view" item 2, filtered to this account.
+- **No plan history in range** (a new account, or the app was off). The axes, then `No usage recorded in the last 7 days.` and, in 12 pt, `minion records usage every 5 minutes while it runs.`
+- **Tokens by repo, before E36 part 2.** A Lucide `chart-no-axes-column` glyph, `No token history yet` (13 semibold), and `Token use by repo appears here once minion reads this Mac's session logs.` After part 2 is built, with nothing in range: `No sessions on this Mac used <name> in the last 7 days.` The chart and its table then follow history spec "The view" item 2, filtered to this account.
 - **A removed account.** The glance cannot show it, so the dashboard cannot open on it. If it is removed while open, the view returns to Accounts.
 
 **Back to Accounts.** Back, Esc or ⌘[ switches the view in place, with no window resize.
 
 ## Grok chat windows (E35.19)
-The data side is `docs/specs/minion-watch-accounts.md` "Grok chat limits (E35.19)". This section covers only how it shows.
+The data side is `docs/specs/minion-accounts.md` "Grok chat limits (E35.19)". This section covers only how it shows.
 - **One row, more windows.** A Grok account stays one glance row. Its windows, in order, are `included` (the CLI pool), then `chat auto`, `chat fast`, `chat expert` and `chat heavy`, for whichever modes answered.
 - **Glance (R3, unchanged).** Grok has no `5h` or `week`, so the glance shows its first two windows: `included` and `chat auto`. Any other `chat *` window below 20% left adds a line, as Claude's Opus week does. When the CLI is not signed in, the first two are `chat auto` and `chat fast`.
 - **Labels.** The glance's 38 pt label column drops the `chat ` prefix: `included` stays as it is, and the chat lines read `auto`, `fast`, `expert`, `heavy`. The card and the dashboard tiles use the full name with a middle dot: `chat · expert`.
@@ -344,7 +344,7 @@ The page never computes a level from text. It uses `windows[].left` and R1.
   - The view switch is driven by `app-show-account` and Back.
   - New tokens (`--track`, `--lvl-*`, `--band-*`, `--gap`, `--s-*`).
   - The preload adds `account(id)`, `history(range, id)` and `onShowAccount`.
-- **`docs/specs/minion-watch-accounts.md`.** The R9 sentence above.
+- **`docs/specs/minion-accounts.md`.** The R9 sentence above.
 
 ## Scenarios
 - **Claude Max at 6% on 5h.** The glance shows a short red bar, `6%` in red semibold behind the `circle-alert` glyph, and the week bar green at 41%. The Opus week (72%) is not shown. The operator rests on the row. 400 ms later the card shows the 5h sawtooth with three resets today, the last point red, `resets 15:00 · in 1 h 12 m`, and `Login renews automatically · expires 22:32`.

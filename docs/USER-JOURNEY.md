@@ -1,13 +1,13 @@
-# User journeys — what Minion Watch is FOR
+# User journeys — what Minion is FOR
 
 *`/journey`-owned; pm sets priority. `/journey run` has `/tester` act each entry out against the
 running app; `/journey sweep` runs the same set hostilely. This file says **what a person (or an
-agent) can do with Minion Watch and what makes it true**. It does not say how the app is built:
-the specs in `docs/specs/minion-watch-*.md` are the design, `docs/EPICS.md` § E33 onward is the
+agent) can do with Minion and what makes it true**. It does not say how the app is built:
+the specs in `docs/specs/minion-*.md` are the design, `docs/EPICS.md` § E33 onward is the
 backlog, and this is the intent both answer to. The pattern every entry follows is
 `iahp:skills/journey/user-journeys.md`.*
 
-**The product.** Minion Watch is a macOS menu-bar app with a browser extension beside it. It
+**The product.** Minion is a macOS menu-bar app with a browser extension beside it. It
 answers one question in one click: *how much of each AI plan do I have left?* Claude, Codex
 (ChatGPT), Gemini, Grok and MiniMax, for every account the operator registered in it. A double click
 opens its window, where accounts are set up and each one has a dashboard of its usage over time and
@@ -16,7 +16,7 @@ browser report what only the browser can see.
 
 **What this catalog is not.** The sixteen journeys that used to live here described the iahp
 server's web console. That console is iceboxed and nothing runs it; its catalog is kept, reference
-only, at `icebox/USER-JOURNEY-console.md`. None of its surfaces is part of Minion Watch.
+only, at `icebox/USER-JOURNEY-console.md`. None of its surfaces is part of Minion.
 
 **The rule the set keeps.** Every beat traces to a built part of E33, E35–E40 or a spec section
 those epics built. The items each epic lists as *Proposed, not built* appear in no beat (§ What is
@@ -25,7 +25,7 @@ describe it, because a journey is intent; the surface legend marks it, and nothi
 was run.
 
 **Run history.** None of these journeys has been run by `/journey run` yet. They were adopted by pm
-on 2026-12-09 as the re-tiling of this catalog for Minion Watch (T-DESKTOP-JOURNEY).
+on 2026-12-09 as the re-tiling of this catalog for Minion (T-DESKTOP-JOURNEY).
 
 ---
 
@@ -34,9 +34,9 @@ on 2026-12-09 as the re-tiling of this catalog for Minion Watch (T-DESKTOP-JOURN
 - **The Operator** — one person on one Mac, with several AI plans and often several logins per
   provider, spread over many config folders. They want to know what is left before they start
   something long, without opening anything. They never want a token on screen, and they never want
-  Minion Watch to touch the logins their CLIs use.
+  Minion to touch the logins their CLIs use.
 - **The Agent** — an AI session (Claude Code, Codex, Grok, Gemini) working in a repo on the same
-  Mac. It knows its own working directory and environment. It knows nothing about Minion Watch
+  Mac. It knows its own working directory and environment. It knows nothing about Minion
   except the one MCP command it was configured with.
 
 ---
@@ -60,7 +60,7 @@ means part of the surface is shipped and the journey names which part.
 | S8 | Account dashboard: header, window tiles, login line, Plan left over time (24 h · 7 d · 30 d · 13 mo · All), gaps, resets, legend | app window | built (the All range drawn in the window, not proven live) | E37, E40 |
 | S9 | Repos using this login: stacked bars and a table of repo, last used, sessions, tokens, cache reads; † marks; "since" footer | app window | built (rendering real data in the window, not proven live) | E38, history spec § Repos using this login |
 | S10 | History kept for good: a removed repo or account stays, a gap is a gap | app window | built | E36, E40 |
-| S11 | Hub, agent door: `minion-watch mcp` reads `usage`, `history`, `repos`, `whoami`, `records`; writes `note` and `event`; reads still answer when the app is quit | the agent's runtime | built | E39 slices A, B |
+| S11 | Hub, agent door: `minion mcp` reads `usage`, `history`, `repos`, `whoami`, `records`; writes `note` and `event`; reads still answer when the app is quit | the agent's runtime | built | E39 slices A, B |
 | S12 | Hub, browser door: the extension reports web plan usage, a page on the operator's click, and the open AI-site tabs | the browser | **partial** — built in slice C and proven only against a stub socket; the grok.com usage parser is unverified, claude.ai and chatgpt.com usage are stubs | E39 slice C |
 | S13 | Reported usage on the glance and dashboard: a separate `web` bar "from your browser"; the one-time "Which account is it?" question | glance, app window | built, not proven live (needs S12 in a real browser) | E39 slice C, hub spec H10 |
 
@@ -100,13 +100,13 @@ between a click on a glance row and the dashboard it opens is the one most likel
 ### Journey 1 — A plan of its own, signed in once
 
 - **Id:** J1 · **Priority:** P1
-- **Signature:** Minion Watch's logins are its own. A first launch finds the logins already on
+- **Signature:** Minion's logins are its own. A first launch finds the logins already on
   this Mac, folds the ones that are the same account into one row, and gives every account the
   operator ticks a sign-in of its own. The CLIs keep working, untouched, and the app says which of
   its accounts match which CLI login.
 - **Cast:** the Operator.
 - **Start:** cold slate, `§ Genesis` below: a Mac with signed-in Claude config folders (some on the
-  same account), a MiniMax key, and no Minion Watch data. This is the catalog's genesis; the other
+  same account), a MiniMax key, and no Minion data. This is the catalog's genesis; the other
   journeys start from its end.
 - **Unique tiles:** S1, S2, S3, S4 (including Rescan and Remove).
 - **End state:** the glance shows one row per account the operator chose, each with its provider's
@@ -116,9 +116,9 @@ between a click on a glance row and the dashboard it opens is the one most likel
 
 #### § Genesis
 
-The Operator starts Minion Watch for the first time. An icon appears in the menu bar, and with no
-click a window titled **Set up Minion Watch** opens on its own, on a Welcome step that says
-Minion Watch keeps its own logins, separate from the CLIs. While they read, a status line changes
+The Operator starts Minion for the first time. An icon appears in the menu bar, and with no
+click a window titled **Set up Minion** opens on its own, on a Welcome step that says
+Minion keeps its own logins, separate from the CLIs. While they read, a status line changes
 from looking for logins to how many it found.
 
 #### § Choose logins
@@ -137,7 +137,7 @@ way does not import anything: only the button does.
 The **Sign in** step shows one card per account the import just made, and nothing else, with a
 progress line ("1 of 4 signed in"). MiniMax already reads `key saved`, because its static key was
 the one thing copied. Each other card has a **Sign in** button. The Operator presses it on the
-Claude card; Minion Watch runs that account's own sign-in itself, shows its progress, and offers
+Claude card; Minion runs that account's own sign-in itself, shows its progress, and offers
 to open the provider's sign-in page. No terminal is needed. When the sign-in finishes, the card reads `signed in`, its command collapses, and a line
 appears under it: "same account as `iahp`". Back returns to Choose logins, where the rows just
 imported now read `added`.
@@ -172,7 +172,7 @@ the sheet itself does not open. Pressing it twice while it runs does nothing the
 
 They add a throwaway account ("Claude 4") and press the trash icon at the end of its row. The row
 asks "Remove Claude 4?" with a yes and a no. No leaves everything as it was. Yes removes the row,
-and with it only what Minion Watch made for that account: its record, its keychain items and its
+and with it only what Minion made for that account: its record, its keychain items and its
 home folder (moved to the Trash). The other rows and every CLI's own login are untouched, and the
 account's past stays in the history (J3 § What Stays).
 
@@ -278,7 +278,7 @@ break in every line with a band labelled `no data`. Hovering the chart shows a c
 left of each window at that time; inside the gap it reads `no data`.
 
 They switch to **24 h**, **30 d**, **13 mo** and **All**. Each redraws the same lines over its span;
-All reaches back to the first thing Minion Watch recorded.
+All reaches back to the first thing Minion recorded.
 
 #### § Repos Using This Login
 
@@ -287,7 +287,7 @@ one row per repo, its last-used time, how many sessions used it, its tokens, and
 repo worked from two worktrees is **one** row, named after its main checkout, not after either
 worktree folder. A row whose login was inferred from whoever was signed in when the log was read
 carries a †, and its hover says so. Under the table: "From this Mac's session logs since <date>".
-If another account in Minion Watch is the same login, the box says "shared with <name>".
+If another account in Minion is the same login, the box says "shared with <name>".
 
 The plan chart and the tokens box are separate charts with their own axes; nowhere is a % of the
 plan given per repo.
@@ -297,7 +297,7 @@ plan given per repo.
 A repo the Operator deleted last month is still a row in every range that covers it, under the
 last name it had. A month with no work in it draws no bar, never a bar of 0.
 
-Back (or Esc, or ⌘[) returns the window to Accounts and its title to Minion Watch. From Accounts,
+Back (or Esc, or ⌘[) returns the window to Accounts and its title to Minion. From Accounts,
 the chevron on an account's row opens the same dashboard again.
 
 #### § The Account That Was Not Signed In
@@ -311,12 +311,12 @@ the chart reads "No usage recorded in the last 7 days." rather than a line at ze
 ### Journey 4 — An agent asks before it spends
 
 - **Id:** J4 · **Priority:** P2
-- **Signature:** an agent working in a repo can ask Minion Watch, over one MCP command and no
+- **Signature:** an agent working in a repo can ask Minion, over one MCP command and no
   network port, which login it is using and how much of that plan is left, and gets an honest
   answer even when the app is quit. It can leave a note but can never write a usage level.
 - **Cast:** the Operator, who installs it; the Agent, who asks.
 - **Start:** Journey 2 § The Glance, with the app running and Claude Code working in a repo whose
-  config folder is signed in to an account Minion Watch watches.
+  config folder is signed in to an account Miniones.
 - **Unique tiles:** S11.
 - **End state:** the Agent has been told its own login and levels live, been told the same from
   disk with the app quit, had a note stored while the app ran and refused while it did not, and
@@ -324,12 +324,12 @@ the chart reads "No usage recorded in the last 7 days." rather than a line at ze
 
 #### § The Brief
 
-The Operator runs `minion-watch install --agents`, which prints the one configuration line each
-agent runtime needs, and adds it to the Agent's runtime. The Agent sees a `minion-watch` tool set.
+The Operator runs `minion install --agents`, which prints the one configuration line each
+agent runtime needs, and adds it to the Agent's runtime. The Agent sees a `minion` tool set.
 
 #### § Which Login Am I
 
-The Agent asks `whoami`. The answer names the Minion Watch account its config folder is signed in
+The Agent asks `whoami`. The answer names the Minion account its config folder is signed in
 to, that account's windows with % left, level and reset ("5h, 12% left, bad, resets 19:40"), this
 repo, and which accounts it was charged to over the last week. The answer says `live: true`. The
 Agent asks `usage` and gets every account's windows the same way; the numbers match the glance.
@@ -343,7 +343,7 @@ change.
 
 #### § The App Is Quit
 
-The Operator stops Minion Watch. The Agent asks `usage` again: it still answers, now with
+The Operator stops Minion. The Agent asks `usage` again: it still answers, now with
 `live: false` and the time of the newest numbers on disk. It writes a note: the answer is "Minion
 Watch is not running; nothing was recorded."
 
@@ -356,11 +356,11 @@ app runs, nothing on the Mac is listening on a network port for it.
 
 - **Id:** J5 · **Priority:** P2
 - **Signature:** the browser extension is the only thing that may report a web plan, a page or the
-  open AI tabs, and what it reports is kept beside what Minion Watch fetched, never mixed into it.
+  open AI tabs, and what it reports is kept beside what Minion fetched, never mixed into it.
   A page goes only on the Operator's click, and a page carrying a secret is refused.
 - **Cast:** the Operator, at their browser; the Agent, reading back.
 - **Start:** Journey 4 § Which Login Am I, with the app running. The Operator is signed in to
-  grok.com in Chrome, and Minion Watch has one Grok account.
+  grok.com in Chrome, and Minion has one Grok account.
 - **Unique tiles:** S12, S13.
 - **End state:** the Grok row carries a separate `web` bar from the browser; a page the Operator
   sent is readable by an agent with its query string gone; a page with a secret was refused with
@@ -374,7 +374,7 @@ button appears in the toolbar.
 #### § The Web Bar
 
 Within five minutes, the Grok row in the glance gains a separate bar, `web chat`, marked as from
-your browser. The windows Minion Watch fetched itself are unchanged beside it, and the dashboard
+your browser. The windows Minion fetched itself are unchanged beside it, and the dashboard
 draws it as its own line. Had there been two Grok accounts, the dashboard would ask once,
 "grok.com in Chrome reports usage. Which account is it?", and show nothing from the browser until
 answered.

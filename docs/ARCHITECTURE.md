@@ -1,11 +1,11 @@
 <!-- Carved from iahp ARCHITECTURE.md at iahp:67033ef0 on 2026-12-08 -->
 <!-- Rewritten 2026-12-09 against the tree at 7189047 -->
 
-# Architecture — Minion Watch
+# Architecture — Minion
 
 ## What it is
 
-A macOS menu-bar app (Electron) that shows how much of each agent plan is left, for any number of named logins per provider: Claude, Codex (the `chatgpt` provider id), Gemini, Grok and MiniMax (`PROVIDERS` in `tray/usage/sources.mjs`). The same process is also a local hub: agents reach it over MCP, and a browser extension reports to it through native messaging. The repo root is Minion Watch; the folder map is `README.md` § Layout.
+A macOS menu-bar app (Electron) that shows how much of each agent plan is left, for any number of named logins per provider: Claude, Codex (the `chatgpt` provider id), Gemini, Grok and MiniMax (`PROVIDERS` in `tray/usage/sources.mjs`). The same process is also a local hub: agents reach it over MCP, and a browser extension reports to it through native messaging. The repo root is Minion; the folder map is `README.md` § Layout.
 
 ## The process
 
@@ -19,9 +19,9 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 | The hover card | the pointer resting on a glance row | `tray/card.html` | its own unfocusable window beside the glance: that account's windows, a 24 h sparkline, the login, when it was last checked, and any hold-back |
 | The app window | a double click on the icon, or clicking a row | `tray/app.html` | Accounts (add, rename, remove, sign in, paste a key, Import…, Rescan), the per-account dashboard, and on first launch the wizard |
 
-- `docs/specs/minion-watch-glance.md` — the glance's bars, the hover card and the dashboard (E37), and the IPC table of what may cross into a page.
-- `docs/specs/minion-watch-accounts.md` — named logins the app makes itself, any number per provider; it never uses or renews a CLI's own login (E35).
-- `docs/specs/minion-watch-onboarding.md` — the Import screen and the first-launch wizard, which runs when `accounts.json` is absent (E35.6).
+- `docs/specs/minion-glance.md` — the glance's bars, the hover card and the dashboard (E37), and the IPC table of what may cross into a page.
+- `docs/specs/minion-accounts.md` — named logins the app makes itself, any number per provider; it never uses or renews a CLI's own login (E35).
+- `docs/specs/minion-onboarding.md` — the Import screen and the first-launch wizard, which runs when `accounts.json` is absent (E35.6).
 
 ## Usage fetching and refresh
 
@@ -29,14 +29,14 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 `tray/refresh.mjs` decides when a provider is asked: one round at a time on a promise chain, a full round every 5 minutes (`REFRESH_MS`), a click answering with the rows held now and queuing a round behind them, `retry-after` honoured per account, and a new credential forgetting the held answer. It has no Electron, so it runs under plain node.
 
-- `docs/specs/minion-watch-refresh.md` — the refresh rules: held answers, rounds, retry-after (E33.5).
+- `docs/specs/minion-refresh.md` — the refresh rules: held answers, rounds, retry-after (E33.5).
 - `docs/specs/desktop-agent-login.md` — per provider: the usage endpoint, the credential it takes, and how the app signs in (E33.4).
 
 ## History
 
 `tray/history/store.mjs` appends a line per real fetch (a held answer is never recorded) and reads them back as per-window series for ranges 24h to all; full detail is kept 13 months, then one line per UTC day. `tray/history/logs.mjs` scans Claude, MiniMax, Codex, Grok and Gemini session logs read-only after each round and keeps token counts per repo and account, never prompts or replies. Both are plain node.
 
-- `docs/specs/minion-watch-history.md` — what is kept, where, for how long, and the scan's rules (E36, E40).
+- `docs/specs/minion-history.md` — what is kept, where, for how long, and the scan's rules (E36, E40).
 
 ## The hub
 
@@ -49,7 +49,7 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 - `host.mjs` — the native messaging host. It relays the browser's records to the socket as writes with `src` `ext:<browser>`, set by the wrapper rather than the message, and never writes a file or reads for the browser.
 - `links.mjs` — joins a browser usage report to an account; with several candidates the operator picks once on the dashboard.
 
-- `docs/specs/minion-watch-hub.md` — the hub's rules H1–H13: the socket, the doors, record kinds and limits, links, retention.
+- `docs/specs/minion-hub.md` — the hub's rules H1–H13: the socket, the doors, record kinds and limits, links, retention.
 
 ## The extension
 
@@ -57,15 +57,15 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 ## The CLI
 
-`tray/bin/minion-watch` is what agents and browsers launch, with system node from a checkout: `mcp`, `host --browser <name>`, `install --agents` (prints MCP config) and `install --browser <name>` (writes the host wrapper and manifest; refused from a linked worktree, whose path dies when it is reaped). It is not packaged.
+`tray/bin/minion` is what agents and browsers launch, with system node from a checkout: `mcp`, `host --browser <name>`, `install --agents` (prints MCP config) and `install --browser <name>` (writes the host wrapper and manifest; refused from a linked worktree, whose path dies when it is reaped). It is not packaged.
 
 ## Packaging
 
-`electron-builder` from `tray/package.json`: an unsigned `Minion Watch.app` (target `dir`) in `tray/dist/`. Tests, `bin/`, `start.mjs` and the lockfile are excluded from the app; `extraResources` copies `extension/` to `Contents/Resources/extension/`, which `../../extension` from inside `app.asar` also reaches. Recipes: `justfile` (`just` lists them).
+`electron-builder` from `tray/package.json`: an unsigned `Minion.app` (target `dir`) in `tray/dist/`. Tests, `bin/`, `start.mjs` and the lockfile are excluded from the app; `extraResources` copies `extension/` to `Contents/Resources/extension/`, which `../../extension` from inside `app.asar` also reaches. Recipes: `justfile` (`just` lists them).
 
 ## Frozen names
 
-The config root `~/.config/iahp-usage`, the `IAHP_*` variables, the `iahp-plan` keychain service, the native host name, the extension ids and Electron's userData path keep their old spelling: renaming one orphans the operator's logins, history or browser pairing. The list is `README.md` § Frozen names. Tests point `IAHP_USAGE_ROOT` (and `MINION_WATCH_USER_DATA`) at a scratch folder and never swap `HOME`.
+The config root `~/.config/iahp-usage`, the `IAHP_*` variables, the `iahp-plan` keychain service, the native host name, the extension ids and Electron's userData path keep their old spelling: renaming one orphans the operator's logins, history or browser pairing. The list is `README.md` § Frozen names. Tests point `IAHP_USAGE_ROOT` (and `MINION_USER_DATA`) at a scratch folder and never swap `HOME`.
 
 ## Boundaries
 

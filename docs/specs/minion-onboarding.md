@@ -1,6 +1,6 @@
-# minion-watch onboarding: one Import screen, two hosts (E35.6)
+# minion onboarding: one Import screen, two hosts (E35.6)
 
-**What this is.** The design for the Import screen and the first-launch wizard in minion-watch's app window (`tray/app.html`, opened by double-clicking the menu-bar icon). It is design only. Read it beside `docs/specs/minion-watch-accounts.md`, whose rules R1–R11 bind it. Where this spec changes one of them, it says so under **Rules this amends**. The mockup used to review it is a static HTML file, kept out of the repo.
+**What this is.** The design for the Import screen and the first-launch wizard in minion's app window (`tray/app.html`, opened by double-clicking the menu-bar icon). It is design only. Read it beside `docs/specs/minion-accounts.md`, whose rules R1–R11 bind it. Where this spec changes one of them, it says so under **Rules this amends**. The mockup used to review it is a static HTML file, kept out of the repo.
 
 **Asked (operator, 2026-12-06).**
 - *"better import windows, with scrolling list and columns showing name of import, location/source, state"*
@@ -78,7 +78,7 @@ It is built once, as `importScreen(host)`, and takes a host object: `{ title, pr
 | Error | The banner shows; the sheet stays open | The banner shows; the step stays put |
 
 ## The wizard
-The wizard is shown on the launch that finds `accounts.json` absent, in place of today's Import list on top of Accounts. Its window is fixed at 440 × 560 pt for every step, so the window never jumps between steps; the table needs the height. A window title of "Set up minion-watch" replaces "minion-watch".
+The wizard is shown on the launch that finds `accounts.json` absent, in place of today's Import list on top of Accounts. Its window is fixed at 440 × 560 pt for every step, so the window never jumps between steps; the table needs the height. A window title of "Set up minion" replaces "minion".
 
 **Leaving the wizard.**
 - Closing the window mid-wizard counts as Set up later. The next double-click opens Accounts, and Import… is still there.
@@ -88,8 +88,8 @@ The wizard is shown on the launch that finds `accounts.json` absent, in place of
 - **Purpose.** Say what will happen, and start the offer loading while the operator reads.
 - **On screen.**
   - The app's icon at 48 pt.
-  - Title (20 pt semibold): "Set up minion-watch".
-  - Body text: "minion-watch shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."
+  - Title (20 pt semibold): "Set up minion".
+  - Body text: "minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."
   - A status line: "Looking for logins on this Mac…" with a spinner, which becomes "Found 17 logins." when the offer answers.
   - The row of five provider icons, as a visual cue.
 - **Buttons.** `Set up later` (secondary, left) · `Continue` (default). Continue is enabled at once; step 2 shows its loading state if the offer is still running.
@@ -242,7 +242,7 @@ Every text-on-background pair above is at least 4.5:1. `accent-color: var(--acce
 2. **Should Accounts be resizable?** The design makes it resizable (minimum 440 × 420), so the sheet can show more than 6 rows. Say if you would rather keep it fixed.
 
 ## Proposed, not built
-Carried over from `docs/specs/minion-watch-accounts.md`, with "offering import again after the first launch" removed, because the operator's direction of 2026-12-06 now builds it as `Import…`. Promote any of these only on the operator's say-so.
+Carried over from `docs/specs/minion-accounts.md`, with "offering import again after the first launch" removed, because the operator's direction of 2026-12-06 now builds it as `Import…`. Promote any of these only on the operator's say-so.
 - E35: signing a CLI in or out from the pane · a button that opens a terminal for sign-in.
 - E33: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
 - Accounts spec: showing an account's email or plan · reordering accounts.
