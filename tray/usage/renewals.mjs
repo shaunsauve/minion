@@ -69,11 +69,15 @@ const nextOn = (renewal, day) => occurrences(renewal, day, addDays(day, 400))[0]
 // R4 R5 R8: the answer the page draws. grokEnds is {accountId: ms}; accounts.json order is chip order.
 export function renewals(accounts, grokEnds, today) {
   const { from, to } = spanOf(today);
-  const out = { from, to, today, days: {}, later: [], unset: [] };
+  // `grok` carries every Grok period end (ms) so the editor can still name it when an entry overrides it (R4, R8).
+  const out = { from, to, today, days: {}, later: [], unset: [], grok: {}, entries: {} };
+  // `entries` hands the editor each login's stored date and cycle (operator's own words, R8).
   const put = (day, entry) => (out.days[day] ||= []).push(entry);
   for (const { id, provider, name, renewal } of accounts) {
     const who = { id, provider, name };
+    if (provider === "grok" && Number.isFinite(Number(grokEnds?.[id]))) out.grok[id] = Number(grokEnds[id]);
     if (renewal) {
+      out.entries[id] = { date: renewal.date, cycle: renewal.cycle };
       const inSpan = occurrences(renewal, from, to);
       for (const day of inSpan) put(day, { ...who, cycle: renewal.cycle });
       if (!inSpan.length) out.later.push({ ...who, next: nextOn(renewal, addDays(to, 1)), cycle: renewal.cycle });

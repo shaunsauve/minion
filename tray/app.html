@@ -11,6 +11,7 @@
     --font: -apple-system, system-ui, sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
     --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+    --tile: var(--code-bg);
     --r-ctl: 6px; --r-box: 10px;
     --bg: #ececec; --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73;
     --sep: rgba(0,0,0,.10); --hover: rgba(0,0,0,.04);
@@ -237,6 +238,40 @@
   .av-repos .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: -0.5px; }
   .av-repos .dg { color: var(--text-2); cursor: help; margin-left: 3px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* E42: Renewals. The Accounts view scrolls; its blocks keep their own height. */
+  #accountsView { overflow-y: auto; }
+  #accountsView > * { flex: none; }
+  #accountsView .grouped { min-height: 40px; }
+  .rn h2 { margin: 0 0 var(--s2); font-size: 13px; line-height: 18px; font-weight: 600; }
+  .rn-note { color: var(--text-2); font-size: 12px; margin: 0 0 var(--s2); }
+  .rn-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 0.5px solid var(--sep); border-radius: var(--r-box); background: var(--surface); overflow: hidden; }
+  .rn-dow { font-size: 10px; line-height: 14px; color: var(--text-2); padding: 3px 4px; border-bottom: 0.5px solid var(--sep); }
+  .rn-day { min-height: 36px; padding: 2px; border-right: 0.5px solid var(--sep); border-bottom: 0.5px solid var(--sep); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rn-day:nth-child(7n + 14) { border-right: 0; }
+  .rn-num { font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; align-self: flex-start; min-width: 16px; text-align: center; border-radius: 8px; padding: 0 3px; }
+  .rn-day.today .rn-num { background: var(--accent); color: #fff; }
+  .rn-day.past { color: var(--text-2); }
+  .rn-day.past > * { opacity: .6; }
+  .rn-chip { display: flex; flex-direction: column; text-align: left; width: 100%; min-width: 0; padding: 2px; border: 0; border-radius: 4px; background: var(--tile); color: var(--text); font-family: var(--font); cursor: pointer; }
+  .rn-chip .l1 { display: flex; align-items: center; gap: 2px; font-size: 10px; line-height: 13px; font-weight: 500; min-width: 0; }
+  .rn-chip .l1 .ico { width: 12px; height: 12px; flex: none; display: inline-flex; }
+  .rn-chip .l1 .ico svg { width: 12px; height: 12px; }
+  .rn-chip .l1 b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .rn-chip .l2 { font-size: 9px; line-height: 11px; color: var(--text-2); }
+  .rn-chip:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .rn-list { margin-top: var(--s2); background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); }
+  .rn-row { display: flex; align-items: center; gap: var(--s2); padding: 6px var(--s3); border-top: 0.5px solid var(--sep); }
+  .rn-row:first-child { border-top: 0; }
+  .rn-row .ico { width: 16px; height: 16px; flex: none; display: inline-flex; }
+  .rn-row .ico svg { width: 16px; height: 16px; }
+  .rn-row .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rn-row .when { color: var(--text-2); font-size: 12px; }
+  .rn-edit { margin-top: var(--s2); background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+  .rn-edit h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .rn-edit .line { display: flex; gap: var(--s3); align-items: center; }
+  .rn-edit label { display: inline-flex; gap: 4px; align-items: center; }
+  .rn-edit input[type="radio"] { accent-color: var(--accent); margin: 0; }
   #avSignin { margin: 0; }
   #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
 </style>
@@ -262,6 +297,13 @@
     <button class="btn">Add</button>
   </form>
   <div id="addErr" class="err" role="alert" hidden></div>
+  <section id="renewals" class="rn" aria-labelledby="rnTitle" hidden>
+    <h2 id="rnTitle">Renewals</h2>
+    <p id="rnLine" class="rn-note" hidden></p>
+    <div id="rnGrid" class="rn-grid" role="grid" aria-label="Next six weeks"></div>
+    <div id="rnList" class="rn-list"></div>
+    <div id="rnEdit" class="rn-edit" hidden></div>
+  </section>
 </div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
@@ -536,6 +578,7 @@
     if (wiz.active && wiz.step === 2) updateSignIn();
     for (const r of rowEls.values()) r.open.setAttribute("aria-label", `Open ${r.shown} dashboard`);
     if (av.id) { if (avRow()) paintHead(); else showAccountsView(); }
+    loadRenewals();
   }
 
   // ---- The offer: started when asked for, shared by the wizard's Welcome and Choose steps ----
@@ -1541,6 +1584,162 @@
 
   let avReady = false, avPending;
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
+
+
+  // E42 (docs/specs/minion-renewals.md): main builds the answer, this only draws it. Days are "YYYY-MM-DD" local days, parsed by parts (R1).
+  const MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const dayParts = (s) => s.split("-").map(Number);
+  const dateOf = (s) => { const [y, m, d] = dayParts(s); return new Date(y, m - 1, d); };
+  const nextDay = (s) => { const [y, m, d] = dayParts(s); const n = new Date(y, m - 1, d + 1); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
+  const longDay = (s, year) => { const d = dateOf(s); return `${DOWS[d.getDay()]} ${d.getDate()} ${MONS[d.getMonth()]}${year ? " " + d.getFullYear() : ""}`; };
+  const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const cycleWord = (c) => (c === "grok" ? "from Grok" : c);
+  let rn = null;
+  let rnEditing = null;
+
+  async function loadRenewals() {
+    try { rn = await window.app.renewals(); } catch { return; }
+    drawRenewals();
+  }
+  function chipFact(e) {
+    return e.cycle === "grok"
+      ? `Grok reports the period ends ${longDay(dayOfMs(e.at))}, ${hhmm(e.at)}`
+      : `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;
+  }
+  const dayOfMs = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+  function drawRenewals() {
+    const sec = document.getElementById("renewals");
+    sec.hidden = !(rn && lastRows.length);
+    if (sec.hidden) return;
+    const line = document.getElementById("rnLine");
+    const anyDate = Object.keys(rn.days).length + rn.later.length > 0;
+    say(line, !anyDate ? "No renewal dates yet. Set them below." : !Object.keys(rn.days).length ? "No renewals in the next 6 weeks." : "");
+    const grid = document.getElementById("rnGrid");
+    grid.textContent = "";
+    for (const n of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) grid.append(el("div", "rn-dow", n));
+    let day = rn.from;
+    for (let i = 0; i < 42; i++, day = nextDay(day)) {
+      const d = dateOf(day);
+      const cell = el("div", "rn-day" + (day === rn.today ? " today" : "") + (day < rn.today ? " past" : ""));
+      cell.setAttribute("role", "gridcell");
+      cell.setAttribute("aria-label", `${longDay(day, true)}${day === rn.today ? " today" : ""}`);
+      cell.append(el("span", "rn-num", i === 0 || d.getDate() === 1 ? `${d.getDate()} ${MONS[d.getMonth()]}` : String(d.getDate())));
+      for (const e of rn.days[day] || []) {
+        const chip = el("button", "rn-chip");
+        chip.type = "button";
+        const l1 = el("span", "l1");
+        l1.append(iconEl(e.provider), el("b", null, e.name));
+        chip.append(l1, el("span", "l2", cycleWord(e.cycle)));
+        const fact = chipFact({ ...e, day });
+        chip.title = fact;
+        chip.setAttribute("aria-label", fact);
+        chip.addEventListener("click", () => openEditor(e.id));
+        cell.append(chip);
+      }
+      grid.append(cell);
+    }
+    const list = document.getElementById("rnList");
+    list.textContent = "";
+    const rows = [
+      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${cycleWord(l.cycle)}`, has: true })),
+      ...rn.unset.map((u) => ({ ...u, text: "No renewal date set", has: false })),
+    ];
+    // accounts.json order, not the answer's two lists
+    const order = new Map(lastRows.map((r, i) => [r.id, i]));
+    rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    for (const r of rows) {
+      const row = el("div", "rn-row");
+      const who = el("span", "who", r.name);
+      const when = el("span", "when", r.text);
+      const b = el("button", "btn small", r.has ? "Edit…" : "Set…");
+      b.type = "button";
+      b.setAttribute("aria-label", `${r.has ? "Edit" : "Set"} renewal for ${r.name}`);
+      b.addEventListener("click", () => openEditor(r.id));
+      row.append(iconEl(r.provider), who, when, b);
+      list.append(row);
+    }
+    list.hidden = !rows.length || rnEditing !== null;
+    if (rnEditing !== null && !lastRows.some((r) => r.id === rnEditing)) closeEditor();
+  }
+
+  function closeEditor() {
+    rnEditing = null;
+    document.getElementById("rnEdit").hidden = true;
+    document.getElementById("rnList").hidden = false;
+    drawRenewals();
+  }
+
+  function openEditor(id) {
+    const row = lastRows.find((r) => r.id === id);
+    if (!row || !rn) return;
+    rnEditing = id;
+    const entry = rn.entries?.[id] || null;
+    const box = document.getElementById("rnEdit");
+    box.textContent = "";
+    document.getElementById("rnList").hidden = true;
+    box.hidden = false;
+    box.append(el("h3", null, `Renewal for ${row.name}`));
+    const date = el("input", "field");
+    date.type = "date";
+    date.min = "2000-01-01";
+    date.max = "2099-12-31";
+    date.setAttribute("aria-label", "Renewal date");
+    date.value = entry?.date || "";
+    const mk = (value, label) => {
+      const l = el("label");
+      const r = el("input");
+      r.type = "radio";
+      r.name = "rnCycle";
+      r.value = value;
+      r.checked = entry?.cycle === value;
+      l.append(r, label);
+      return [l, r];
+    };
+    const [lm, rm] = mk("monthly", "Monthly");
+    const [ly, ry] = mk("yearly", "Yearly");
+    const line = el("div", "line");
+    line.append(date, lm, ly);
+    box.append(line);
+    if (row.provider === "grok") {
+      const ms = rn.grok?.[id];
+      box.append(el("div", "rn-note", ms ? `Grok reports this period ends ${longDay(dayOfMs(ms))}. A date set here is shown instead.` : "Grok's period end appears after its next check."));
+    }
+    const err = el("div", "err");
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+    const save = btn("Save", true);
+    const cancel = btn("Cancel");
+    const buttons = el("div", "line");
+    buttons.append(save, cancel);
+    const ready = () => { save.disabled = !(date.value && (rm.checked || ry.checked)); };
+    for (const x of [date, rm, ry]) { x.addEventListener("input", ready); x.addEventListener("change", ready); }
+    ready();
+    const apply = (res) => {
+      if (res.error) { say(err, res.error); return; }
+      rn = res;
+      closeEditor();
+    };
+    save.addEventListener("click", async () => apply(await window.app.setRenewal(id, date.value, rm.checked ? "monthly" : "yearly")));
+    cancel.addEventListener("click", closeEditor);
+    if (entry) {
+      const clear = btn("Clear date");
+      clear.addEventListener("click", async () => apply(await window.app.clearRenewal(id)));
+      buttons.append(clear);
+    }
+    box.append(buttons, err);
+    box.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeEditor(); } };
+    date.focus();
+  }
+
+  // R1: one timer for the next local midnight, so "today" and the span move without a reload.
+  function armMidnight() {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+    setTimeout(() => { loadRenewals(); armMidnight(); }, next - now);
+  }
+  armMidnight();
 
   const refresh = () => window.app.accounts().then(render);
 
