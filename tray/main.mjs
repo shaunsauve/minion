@@ -9,12 +9,13 @@ import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { newestWeb, query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
+import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { createSignIn } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
 import { createHub } from "./hub/server.mjs";
 import { claimHub } from "./hub/socket.mjs";
-import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, skipImport, usageRoot } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell } = require("electron");
@@ -74,6 +75,24 @@ function queueScan() {
     try { await scanLogs(readAccounts(), await cliLogins()); } catch { /* history is best effort */ }
   });
 }
+// E42 R5: Grok's period end (the reset of its "included" window) as epoch ms per Grok account; main reads it, the page never sees the answer.
+const grokEnds = () => {
+  const windows = refresher.windows();
+  const out = {};
+  for (const { id, provider } of readAccounts()) {
+    if (provider !== "grok") continue;
+    const end = windows[id]?.included?.[1];
+    const ms = typeof end === "number" ? end : Date.parse(end);
+    if (Number.isFinite(ms)) out[id] = ms;
+  }
+  return out;
+};
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+let lastGrokEnds = "";
+
 const refresher = createRefresher({
   snapshot: fakeSnapshot ?? snapshot,
   fetchers: fakeFetchers ?? FETCHERS,
@@ -87,6 +106,12 @@ const refresher = createRefresher({
       recordNames(rows);
     } catch { /* history is best effort */ }
     queueScan();
+    // A Grok end that moved (or first arrived) changes a chip on the Accounts page.
+    const ends = JSON.stringify(grokEnds());
+    if (ends !== lastGrokEnds) {
+      lastGrokEnds = ends;
+      if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
+    }
     if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
   },
 });
@@ -291,6 +316,17 @@ const mutate = (fn, fallback) => async (_event, ...args) => {
 };
 // A changed set of accounts changes the glance too, so ask for a round rather than wait for the timer.
 const roundSoon = () => refresher.refresh(true).catch(() => {});
+
+// E42: main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
+const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), grokEnds(), localToday()), error });
+const renewalMutate = (fn) => async (_event, ...args) => {
+  let error = "";
+  try { fn(...args.map(String)); } catch (e) { error = e?.refusal ? e.message : "Could not save the renewal date."; }
+  return renewalState(error);
+};
+ipcMain.handle("app-renewals", () => renewalState());
+ipcMain.handle("app-set-renewal", renewalMutate((id, date, cycle) => setRenewal(id, date, cycle)));
+ipcMain.handle("app-clear-renewal", renewalMutate((id) => clearRenewal(id)));
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
 ipcMain.handle("app-accounts", () => paneState());
