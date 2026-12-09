@@ -6,7 +6,7 @@ breaks, and the order to move in. It moves files. It changes no behaviour.
 
 **How to read the numbers.** Every count below has the command that produced it beside it, so
 a later reader can re-run it rather than trust it. Counts were taken on 2026-12-04 at commit
-`59a6c4fa`.
+`51b34fb2`.
 
 ---
 

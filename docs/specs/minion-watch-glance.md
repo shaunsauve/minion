@@ -115,7 +115,7 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 - A second window type would mean two windows showing the same account's sign-in state, which can disagree.
 - If the wizard is open, the click only focuses the window. The wizard is not interrupted.
 
-**Size.** The window keeps its 440 pt minimum width (`ac54c13a`) and is resizable. When it opens on the dashboard and is shorter than 600, it grows to 600 tall. Charts stretch with the width.
+**Size.** The window keeps its 440 pt minimum width (`b56f4654`) and is resizable. When it opens on the dashboard and is shorter than 600, it grows to 600 tall. Charts stretch with the width.
 
 **Layout, top to bottom** (page padding 20, gaps of 14):
 1. **Back.** A plain accent button, Lucide `chevron-left` + `Accounts`. Esc and ⌘[ do the same thing. The window title becomes the account's name, and becomes `minion-watch` again on Accounts.

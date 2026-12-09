@@ -1,4 +1,4 @@
-<!-- Carved from iahp ARCHITECTURE.md at 67033ef0 on 2026-12-08 -->
+<!-- Carved from iahp ARCHITECTURE.md at iahp:67033ef0 on 2026-12-08 -->
 
 # Architecture — minion-watch
 

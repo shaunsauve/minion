@@ -19,7 +19,7 @@ One window. It has two pages and one sheet:
   - **step 2 of the wizard**.
 - **The wizard**, shown on the launch that finds `accounts.json` absent. It has four steps: Welcome → Choose logins (the Import screen) → Sign in → Done. Done hands over to Accounts in the same window.
 
-No step opens a second OS window. The window stays 440 pt wide (commit `ac54c13a`).
+No step opens a second OS window. The window stays 440 pt wide (commit `b56f4654`).
 
 ## The Import screen (one component)
 It is built once, as `importScreen(host)`, and takes a host object: `{ title, primary, secondary, onDone }`. Neither host copies its markup.
@@ -229,7 +229,7 @@ Every text-on-background pair above is at least 4.5:1. `accent-color: var(--acce
 |---|---|---|
 | One window; the wizard, the sheet and Accounts are views in it | The operator asked for a sub-dialog, not a window. A Mac setup assistant is one window. | A separate wizard window, which leaves two windows for one task |
 | The Import sheet slides down from the title bar | A sheet is the macOS idiom for a modal sub-task in a settings window. It keeps Accounts visible behind it, so the operator sees where the rows will land. | A pushed panel with a back chevron: it reads like iOS and hides the destination |
-| The wizard is fixed at 440 × 560 | Width stays 440 (operator, `ac54c13a`). Ten rows show without the window jumping between steps. | A height per step, which makes the window jump |
+| The wizard is fixed at 440 × 560 | Width stays 440 (operator, `b56f4654`). Ten rows show without the window jumping between steps. | A height per step, which makes the window jump |
 | Four wizard steps; Sign in is its own step | Signing in is the part the operator has to do by hand, 5 to 15 times. A step for it, with a progress count, is the "walk them through it". | Three steps, with commands on Done: a long list that never says when it is finished |
 | Source is truncated at the start | The folder name at the end is what tells two Claude dirs apart; `~/.claude-domains/` is the same for all 16 | Truncate at the end, which shows 16 identical prefixes |
 | Duplicates get a letter badge and a rail, never a merge or an auto-untick | The accounts spec keeps duplicates as separate logins. A letter does not rely on colour. Changing default ticks is beyond the ask. | Group rows under a header, which reorders the list and hides that they are separate imports |
