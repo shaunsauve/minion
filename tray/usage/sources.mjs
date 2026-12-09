@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { checkRenewal } from "./renewals.mjs";
 
 const exec = promisify(execFile);
 const SERVICE = "iahp-plan";
@@ -112,6 +113,26 @@ export function addAccount(provider, name, importedFrom) {
   if (importedFrom) account.importedFrom = importedFrom; // E35.6: the offer row id; no secret, never sent to the page
   prepareHome(account);
   writeAccounts([...accounts, account]);
+  return account;
+}
+
+// E42 R6 R7: the renewal entry is a field of the account record, checked here again whatever the page sent.
+export function setRenewal(id, date, cycle) {
+  const entry = checkRenewal(date, cycle);
+  const accounts = readAccounts();
+  const account = accounts.find((a) => a.id === id);
+  if (!account) throw new Error("No such account.");
+  account.renewal = entry;
+  writeAccounts(accounts);
+  return account;
+}
+
+export function clearRenewal(id) {
+  const accounts = readAccounts();
+  const account = accounts.find((a) => a.id === id);
+  if (!account) throw new Error("No such account.");
+  delete account.renewal;
+  writeAccounts(accounts);
   return account;
 }
 
