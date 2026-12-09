@@ -5150,7 +5150,7 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Why-chain.** Why: the glance is the product's main surface (E33.3), and bars at 6 pt tall carry the number but not the shape of use. Why now: the history the trend needs exists (E36/E40), so the tile can carry the trend that today only the hover card shows.
 
-**Done means:** the glance spec's E41 section (rules and scenarios), and `A#` criteria from `/qa criteria` once that section exists.
+**Done means:** A187–A209 (docs/ACCEPTANCE.md, `b6367e2`), drawn from the glance spec's E41 section.
 
 **pm assumptions (veto any):**
 - The tile shows **% left**, like every surface since E37 (glance spec R4, thresholds on % left); the ring fills with what is left and takes the level colour (R1, R2 unchanged).
@@ -5161,4 +5161,4 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Proposed, not built:** absolute usage units · a per-tile click target · animation of the ring beyond R10's rules.
 
-**E41 design 2026-12-09** — `a3997cb`: `docs/specs/minion-glance.md` § The glance, as tiles (E41). 400 pt glance, two tiles per row, the number once in the ring centre, reset line and mini chart beside it (5h: five hourly bars; week: 7-day line; other windows: 24 h line), flat level-colour arc, held answers keep their last good tiles (T9). Build must also restate refresh spec R4, which still describes the overwrite. Awaiting the operator's look at the mockup before the build.
+**E41 design 2026-12-09** — `a3997cb`: `docs/specs/minion-glance.md` § The glance, as tiles (E41). 400 pt glance, two tiles per row, the number once in the ring centre, reset line and mini chart beside it (5h: five hourly bars; week: 7-day line; other windows: 24 h line), flat level-colour arc, held answers keep their last good tiles (T9). Build must also restate refresh spec R4, which still describes the overwrite. Awaiting the operator's look at the mockup before the build. Mockup re-rendered from the spec 2026-12-09; criteria A187–A209 written.
