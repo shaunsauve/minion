@@ -152,6 +152,8 @@
   .nrow .alink[hidden] { display: none; }
   .nrow .tag { color: var(--text-2); font-size: 12px; }
   .nhint { color: var(--text-2); font-size: 12px; margin: 0; padding: 0 2px; }
+  .qhelp { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--text-2); color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; vertical-align: 2px; }
+  .qhelp:hover, .qhelp:focus-visible { color: var(--accent); border-color: var(--accent); }
   .nhead { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
   .nnote { color: var(--text-2); font-size: 12px; margin: 0; }
   .grouped.flat { flex: none; overflow: visible; }
@@ -395,7 +397,7 @@
   <h2 class="nhead">Accounts</h2>
   <div class="grouped flat" id="nAccounts"></div>
   <div class="nrow-foot" id="nFoot"></div>
-  <p class="nnote">macOS asks the first time Minion sends a notification. If none appears, allow Minion in System Settings, Notifications.</p>
+  <p class="nnote" data-help>macOS asks the first time Minion sends a notification. If none appears, allow Minion in System Settings, Notifications.</p>
 </div>
 <div id="appearView" class="content" hidden>
   <div class="pagehead"><h1>Appearance</h1></div>
@@ -404,11 +406,11 @@
   <p class="nhint" id="apLinesHint"></p>
   <h2 class="nhead">Bar colours</h2>
   <div class="grouped flat" id="apLevels"></div>
-  <p class="nhint">These set when a bar turns yellow or red and where the chart bands sit. Notifications keeps its own thresholds.</p>
+  <p class="nhint" data-help>These set when a bar turns yellow or red and where the chart bands sit. Notifications keeps its own thresholds.</p>
   <h2 class="nhead">Repo colours</h2>
   <div class="grouped flat" id="apRepos"></div>
   <div class="nrow-foot" id="apFoot"></div>
-  <p class="nhint">A pinned repo always has its colour in every chart and table, even when it is not in the range shown, and is never folded into Other. Other repos take palette colours that skip the pinned ones.</p>
+  <p class="nhint" data-help>A pinned repo always has its colour in every chart and table, even when it is not in the range shown, and is never folded into Other. Other repos take palette colours that skip the pinned ones.</p>
 </div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
@@ -554,6 +556,29 @@
     ctl.addEventListener("blur", closeUsers);
     ctl.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
   }
+  // Explanations live behind a small "?" on the heading, shown on hover, focus or click (operator, 2026-12-10:
+  // "this kind of thing should go into a help tip, and just a hover over a little ? icon produces it").
+  // A <p data-help> is removed and its text becomes the tip of the nearest heading above it.
+  function helpTips() {
+    for (const p of [...document.querySelectorAll("p[data-help]")]) {
+      const text = p.textContent.trim();
+      let h = p.previousElementSibling;
+      while (h && !/^H[12]$/.test(h.tagName) && !h.querySelector("h1")) h = h.previousElementSibling;
+      const target = h && (/^H[12]$/.test(h.tagName) ? h : h.querySelector("h1"));
+      if (!target) continue;
+      const q = document.createElement("button");
+      q.type = "button";
+      q.className = "qhelp";
+      q.textContent = "?";
+      q.setAttribute("aria-label", "Help: " + text);
+      attachPop(q, text);
+      q.classList.remove("more");
+      q.addEventListener("click", () => openUsers(q, text));
+      target.append(q);
+      p.remove();
+    }
+  }
+  helpTips();
   // users: [{ name, paths }]. Every `name` chip in "Used by" shows its path(s); "+N more" lists everyone.
   function fillLabel(el, text, users) {
     el.textContent = "";
