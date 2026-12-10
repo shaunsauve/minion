@@ -161,7 +161,7 @@
     document.addEventListener("mouseleave", () => window.card.pointer(false));
     document.documentElement.addEventListener("mouseenter", () => window.card.pointer(true));
     document.documentElement.addEventListener("mouseleave", () => window.card.pointer(false));
-    window.card.onShow(show);
+    window.card.onShow((c) => { show(c); window.card.size(c.id, document.body.scrollHeight); });
   </script>
 </body>
 </html>

@@ -10,6 +10,7 @@ import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.
 import { newestWeb, query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
+import { createHoverCard } from "./hovercard.mjs";
 import { createSignIn } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
@@ -120,9 +121,6 @@ let tray = null;
 let glance = null;
 let appWindow = null;
 let card = null;
-let cardId = null;      // account the card shows now
-let cardInside = false; // the pointer is on the card, so it stays open
-let closeTimer = null;
 // The wizard (E35.6) runs in the app window on the launch that finds accounts.json absent. It ends on
 // "Open Accounts", on Set up later, or when the window is closed.
 let wizardActive = false;
@@ -186,12 +184,7 @@ function ensureCard() {
   return card;
 }
 
-function hideCard() {
-  clearTimeout(closeTimer);
-  cardId = null;
-  cardInside = false;
-  if (card && !card.isDestroyed() && card.isVisible()) card.hide();
-}
+function hideCard() { hoverCard.hide(); }
 
 // On the glance's left when there is room, else its right; 6 pt away, level with the hovered row, inside the work area.
 function placeCard(rowTop) {
@@ -439,30 +432,27 @@ ipcMain.on("glance-open-account", (_event, id) => {
   showApp({ view: "account", id: String(id) });
 });
 // id null: the pointer left. The card closes 200 ms later unless the pointer reached it first (spec "Timing").
-ipcMain.on("glance-hover", async (_event, id, rowTop) => {
-  if (!glance || glance.isDestroyed() || !glance.isVisible()) return;
-  clearTimeout(closeTimer);
-  if (id === null || id === undefined) {
-    closeTimer = setTimeout(() => { if (!cardInside) hideCard(); }, 200);
-    return;
-  }
-  const payload = await cardPayload(String(id));
-  if (!payload || !glance.isVisible()) return;
-  const win = ensureCard();
-  cardId = payload.id;
-  win.webContents.send("card-show", payload);
-  // Size to content once the page has drawn it, then place and show without taking focus.
-  const height = await win.webContents.executeJavaScript("new Promise((r) => requestAnimationFrame(() => r(document.body.scrollHeight)))").catch(() => 160);
-  if (cardId !== payload.id) return;
-  win.setSize(300, Math.max(60, Math.ceil(Number(height) || 160)));
-  placeCard(Number(rowTop) || 0);
-  win.showInactive();
+// Measuring once waited on requestAnimationFrame in the card page. A hidden page never fires it, so after the
+// first hide the wait never ended and the card never showed again. The card page now reports its height itself.
+const sizeWaiters = new Map();
+ipcMain.on("card-size", (_event, id, height) => { sizeWaiters.get(id)?.(Number(height)); });
+const hoverCard = createHoverCard({
+  glanceVisible: () => Boolean(glance && !glance.isDestroyed() && glance.isVisible()),
+  payload: (id) => cardPayload(id),
+  measure: (payload) => new Promise((resolve) => {
+    sizeWaiters.set(payload.id, (h) => { sizeWaiters.delete(payload.id); resolve(h); });
+    ensureCard().webContents.send("card-show", payload);
+  }),
+  show: (payload, height, rowTop) => {
+    const win = ensureCard();
+    win.setSize(300, Math.max(60, Math.ceil(Number(height) || 160)));
+    placeCard(rowTop);
+    win.showInactive();
+  },
+  hide: () => { if (card && !card.isDestroyed() && card.isVisible()) card.hide(); },
 });
-ipcMain.on("card-pointer", (_event, inside) => {
-  cardInside = Boolean(inside);
-  if (cardInside) clearTimeout(closeTimer);
-  else if (cardId) closeTimer = setTimeout(() => { if (!cardInside) hideCard(); }, 200);
-});
+ipcMain.on("glance-hover", (_event, id, rowTop) => { hoverCard.hover(id, rowTop); });
+ipcMain.on("card-pointer", (_event, inside) => hoverCard.pointer(inside));
 ipcMain.on("card-signin", (_event, id) => {
   hideCard();
   showApp({ view: "account", id: String(id) });

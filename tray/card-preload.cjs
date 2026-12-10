@@ -4,5 +4,6 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("card", {
   onShow: (fn) => ipcRenderer.on("card-show", (_event, payload) => fn(payload)),
   pointer: (inside) => ipcRenderer.send("card-pointer", Boolean(inside)),
+  size: (id, height) => ipcRenderer.send("card-size", id, height),
   signIn: (id) => ipcRenderer.send("card-signin", id),
 });

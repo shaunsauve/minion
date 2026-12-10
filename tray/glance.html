@@ -221,7 +221,17 @@
       else if (e.key === "Escape") leave();
     });
 
+    // mouseleave never fires when the window hides under the pointer, so a hide leaves cardOpen and the timers
+    // set. Clear them on every hide and every open.
+    function resetHover() {
+      clearTimeout(timer); clearTimeout(openTimer);
+      timer = null; openTimer = null; cardOpen = false;
+    }
+    document.addEventListener("visibilitychange", resetHover);
+    window.addEventListener("blur", resetHover);
+
     function open() {
+      resetHover();
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
       window.glance.rows().then((rows) => (rows ? draw(rows) : plain("Checking usage…")));
