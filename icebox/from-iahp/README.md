@@ -17,4 +17,4 @@ Not copied, because icebox/tests already has a (diverged) copy: `_shared/harness
 
 Deliberately not copied (media stays out of git; in iahp history at c7a44389): the 7 `_shared/shell-l0/*.png` evidence images.
 
-Not present at c7a44389, so skipped: `docs/internal/VERIFICATION-ALLOCATION-PROPOSAL.md`.
+- `docs/VERIFICATION-ALLOCATION-PROPOSAL.md` — an unadopted proposal from the E15 console drive; it was untracked (gitignored `docs/internal/`) in iahp, copied from disk 2026-12-10.
