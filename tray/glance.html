@@ -222,6 +222,8 @@
     });
 
     function open() {
+      // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
+      document.activeElement?.blur?.();
       window.glance.rows().then((rows) => (rows ? draw(rows) : plain("Checking usage…")));
     }
 
