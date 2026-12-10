@@ -51,6 +51,7 @@
     .pct .lu { width: 12px; height: 12px; stroke-width: 2.25; }
     .r2.wrap { flex-wrap: wrap; gap: 0 10px; }
     .pct.grp { gap: 6px; white-space: nowrap; }
+    .pct .pn { color: var(--text-2); font-weight: 400; }
     .r2 { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--text-2); margin-top: 1px; }
     .spark { display: block; width: 100%; height: 30px; margin-top: 4px; overflow: visible; }
     .axis { position: relative; height: 12px; font-size: 10px; line-height: 12px; color: var(--text-2); margin-top: 2px; }
@@ -250,7 +251,7 @@
         } else {
           // "Grok 96% · Bot 80%": each meter's own level colour and glyph.
           const p = el("span", "pct grp");
-          ws.forEach((x, k) => { if (k) p.append("\u00b7"); const q = pct(x); q.style.marginLeft = "0"; q.prepend(GROUP[x.key][1] + " "); p.append(q); });
+          ws.forEach((x, k) => { if (k) p.append("\u00b7"); const q = pct(x); q.style.marginLeft = "0"; q.prepend(el("span", "pn", GROUP[x.key][1])); p.append(q); });
           r1.append(el("span", "k", blk.group), p);
         }
         b.append(r1);
