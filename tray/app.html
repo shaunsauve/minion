@@ -141,6 +141,7 @@
   .nrow .pct { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
   .nrow input.field[type="number"] { width: 56px; text-align: right; }
   .nrow select.field { height: 24px; }
+  .nrow.nsub { min-height: 30px; padding-top: 10px; color: var(--text-2); font-size: 12px; font-weight: 600; }
   .nhead { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
   .nnote { color: var(--text-2); font-size: 12px; margin: 0; }
   .grouped.flat { flex: none; overflow: visible; }
@@ -1430,21 +1431,28 @@
     apply(first, "first", false); apply(second, "second", true);
     const row = (...kids) => { const r = el("div", "nrow" + (dim ? " dim" : "")); r.append(...kids); return r; };
     const line = (head, input, tail) => { const l = el("div", "nl"); l.append(head, input, el("span", "pct", tail)); return l; };
-    const mode = el("select", "field");
-    mode.setAttribute("aria-label", "Alert when a window resets");
-    for (const [v, t] of [["low", "only after a low alert"], ["always", "always"], ["off", "off"]]) {
-      const o = el("option", null, t); o.value = v; o.selected = s.reset === v; mode.append(o);
-    }
-    mode.addEventListener("change", () => saveAlerts({ reset: mode.value }));
-    const modeLine = el("div", "nl"); modeLine.append("Alert when a window resets");
+    const resetSel = (label, key) => {
+      const sel = el("select", "field");
+      sel.setAttribute("aria-label", `Alert when usage resets: ${label}`);
+      for (const [v, t] of [["low", "only after a low alert"], ["always", "always"], ["off", "off"]]) {
+        const o = el("option", null, t); o.value = v; o.selected = s[key] === v; sel.append(o);
+      }
+      sel.addEventListener("change", () => saveAlerts({ [key]: sel.value }));
+      const l = el("div", "nl"); l.append(label);
+      return { sel, line: row(l, sel) };
+    };
+    const week = resetSel("Week", "resetWeek"), short = resetSel("5h and other short windows", "resetShort");
+    const resetHead = el("div", "nrow nsub" + (dim ? " dim" : ""), "Alert when usage resets");
     const err = el("div", "nrow err", nv.err); err.hidden = !nv.err; err.setAttribute("role", "alert");
     levels.replaceChildren(
       row(line("First alert at", first, "% left")),
       row(line("Second alert at", second, "% left")),
-      row(modeLine, mode),
       err,
+      resetHead,
+      week.line,
+      short.line,
     );
-    for (const f of [first, second, mode]) f.disabled = dim;
+    for (const f of [first, second, week.sel, short.sel]) f.disabled = dim;
 
     const list = $("nAccounts");
     list.replaceChildren();

@@ -2,8 +2,9 @@
 // decide({state, settings, rows, now}) -> {notes, state}. main.mjs shows the notes and keeps the state on disk.
 import fs from "node:fs";
 import path from "node:path";
+import { windowClass } from "./sparkspan.mjs";
 
-export const DEFAULTS = { enabled: true, first: 20, second: 10, reset: "low", muted: [] };
+export const DEFAULTS = { enabled: true, first: 20, second: 10, resetWeek: "always", resetShort: "low", muted: [] };
 export const RESET_MODES = ["low", "always", "off"];
 // A reading's period end may wobble by seconds between fetches; a move larger than this is a new period.
 const SAME_PERIOD_MS = 10 * 60_000;
@@ -14,14 +15,21 @@ const pct = (v, fallback) => {
   return Number.isInteger(n) && n >= 1 && n <= 99 ? n : fallback;
 };
 
+// resetWeek: week-class windows; resetShort: sub-week windows such as 5h (windowClass decides). The first version had one `reset`
+// for both: a saved "always" or "off" seeds both new settings, a saved "low" was the old default so the new defaults apply.
+const resetOf = (r, key, legacy) => (RESET_MODES.includes(r[key]) ? r[key] : legacy ?? DEFAULTS[key]);
+
 // Whatever arrives (a page, a file on disk) becomes a settings object with only known fields. second may be null (off).
 export function cleanSettings(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
+  const old = r.resetMode ?? r.reset;
+  const legacy = old === "always" || old === "off" ? old : undefined;
   return {
     enabled: r.enabled === undefined ? DEFAULTS.enabled : Boolean(r.enabled),
     first: pct(r.first, DEFAULTS.first),
     second: r.second === null || r.second === "" || r.second === "off" ? null : r.second === undefined ? DEFAULTS.second : pct(r.second, null),
-    reset: RESET_MODES.includes(r.reset) ? r.reset : DEFAULTS.reset,
+    resetWeek: resetOf(r, "resetWeek", legacy),
+    resetShort: resetOf(r, "resetShort", legacy),
     muted: Array.isArray(r.muted) ? [...new Set(r.muted.map(String))] : [],
   };
 }
@@ -40,7 +48,6 @@ export function inSpan(ms) {
 }
 export const labelOf = (key) => (key === "bot" ? "Grok Bot" : key === "included" ? "Grok" : key.replace(/^week /, "week · "));
 
-const isShort = (key) => key === "5h";
 const eligible = (row) => row.ok === true && row.state === "ok" && !row.held;
 const keyOf = (id, key) => `${id}|${key}`;
 
@@ -67,7 +74,9 @@ export function decide({ state, settings, rows, now }) {
         const wasReset = now >= e.R && ((R !== null && R > e.R + SAME_PERIOD_MS) || (R === null && w.left > e.left));
         if (wasReset) {
           fresh = true;
-          if (s.reset === "always" || (s.reset === "low" && e.low)) resets.push({ row, w, R });
+          const cls = windowClass(w.key, R, now);
+          const mode = cls === "week" ? s.resetWeek : s.resetShort;
+          if (mode === "always" || (mode === "low" && e.low)) resets.push({ row, w, R, cls });
         } else if (moved) {
           fresh = true; // the end moved without the old one passing: a new period, no reset to announce
         }
@@ -105,9 +114,9 @@ export function decide({ state, settings, rows, now }) {
     });
   }
   // A week reset resets the short window with it: one note per account, the long one.
-  const longReset = new Set(resets.filter((r) => !isShort(r.w.key)).map((r) => r.row.id));
-  for (const { row, w, R } of resets) {
-    if (isShort(w.key) && longReset.has(row.id)) continue;
+  const longReset = new Set(resets.filter((r) => r.cls === "week").map((r) => r.row.id));
+  for (const { row, w, R, cls } of resets) {
+    if (cls === "short" && longReset.has(row.id)) continue;
     notes.push({
       kind: "reset", id: row.id, key: w.key,
       title: `${row.name}: ${labelOf(w.key)} reset — ${Math.round(w.left)}% left`,

@@ -57,12 +57,12 @@ test("no repeat in the same period, even when the period end wobbles by seconds"
 });
 
 test("re-arm after reset: the next period alerts again", () => {
-  let r = run(null, [row("a", "A", [win("5h", 8, R5)])], T0, { reset: "off" });
+  let r = run(null, [row("a", "A", [win("5h", 8, R5)])], T0, { resetShort: "off" });
   assert.equal(r.notes.length, 1);
   const R5b = R5 + 5 * H;
-  r = run(r.state, [row("a", "A", [win("5h", 100, R5b)])], R5 + 60_000, { reset: "off" });
+  r = run(r.state, [row("a", "A", [win("5h", 100, R5b)])], R5 + 60_000, { resetShort: "off" });
   assert.equal(r.notes.length, 0);
-  r = run(r.state, [row("a", "A", [win("5h", 7, R5b)])], R5b - H, { reset: "off" });
+  r = run(r.state, [row("a", "A", [win("5h", 7, R5b)])], R5b - H, { resetShort: "off" });
   assert.equal(r.notes.length, 1);
   assert.equal(r.notes[0].threshold, 10); // 7% in a fresh period crosses both lines at once: the deeper one speaks
 });
@@ -157,11 +157,26 @@ test("reset: after a low alert it fires once, when the passed period is confirme
 test("reset: a window never alerted low stays quiet in the default mode, speaks in always, never in off", () => {
   const rows = (left, R) => [row("a", "A", [win("5h", left, R)])];
   const R5b = R5 + 5 * H;
-  for (const [reset, count] of [["low", 0], ["always", 1], ["off", 0]]) {
-    const first = run(null, rows(60, R5), T0, { reset });
+  for (const [resetShort, count] of [["low", 0], ["always", 1], ["off", 0]]) {
+    const first = run(null, rows(60, R5), T0, { resetShort });
     assert.deepEqual(first.notes, []);
-    assert.equal(run(first.state, rows(100, R5b), R5 + 60_000, { reset }).notes.length, count, reset);
+    assert.equal(run(first.state, rows(100, R5b), R5 + 60_000, { resetShort }).notes.length, count, resetShort);
   }
+});
+
+test("reset: the week setting governs week-class windows, the short one the rest (defaults: week always, short low)", () => {
+  assert.deepEqual([DEFAULTS.resetWeek, DEFAULTS.resetShort], ["always", "low"]);
+  const Rw = T0 + 3 * 24 * H, Rw2 = Rw + 7 * 24 * H;
+  const rows = (left, R) => [row("a", "A", [win("week", left, R)])];
+  for (const [resetWeek, count] of [["always", 1], ["low", 0], ["off", 0]]) {
+    const first = run(null, rows(60, Rw), T0, { resetWeek });
+    assert.equal(run(first.state, rows(100, Rw2), Rw + 60_000, { resetWeek }).notes.length, count, resetWeek);
+  }
+  // The short setting does not touch a week window, nor the week setting a 5h.
+  const first = run(null, rows(60, Rw), T0, { resetShort: "off" });
+  assert.equal(run(first.state, rows(100, Rw2), Rw + 60_000, { resetShort: "off" }).notes.length, 1);
+  const f5 = run(null, [row("a", "A", [win("5h", 60, R5)])], T0, { resetWeek: "off", resetShort: "always" });
+  assert.equal(run(f5.state, [row("a", "A", [win("5h", 100, R5 + 5 * H)])], R5 + 60_000, { resetWeek: "off", resetShort: "always" }).notes.length, 1);
 });
 
 test("reset: a day-away next reset carries its weekday", () => {
@@ -187,9 +202,30 @@ test("reset: a week reset supersedes a 5h reset at the same time, for that accou
 
 test("reset: a 5h that was low still speaks when the week reset was never low", () => {
   const R5b = R5 + 5 * H, Rw = R5 + 7 * 24 * H;
-  const first = run(null, [row("a", "A", [win("5h", 5, R5), win("week", 70, R5)])], T0);
-  const r = run(first.state, [row("a", "A", [win("5h", 100, R5b), win("week", 100, Rw)])], R5 + 60_000);
+  const st = { resetWeek: "low" };
+  const first = run(null, [row("a", "A", [win("5h", 5, R5), win("week", 70, R5)])], T0, st);
+  const r = run(first.state, [row("a", "A", [win("5h", 100, R5b), win("week", 100, Rw)])], R5 + 60_000, st);
   assert.deepEqual(r.notes.map((n) => n.key), ["5h"]);
+});
+
+test("reset: week off, short on: the 5h reset speaks even in the round the week window reset", () => {
+  const R5b = R5 + 5 * H, Rw = R5 + 7 * 24 * H;
+  const settings = { resetWeek: "off", resetShort: "always" };
+  const first = run(null, [row("a", "A", [win("5h", 5, R5), win("week", 6, R5)])], T0, settings);
+  const r = run(first.state, [row("a", "A", [win("5h", 100, R5b), win("week", 100, Rw)])], R5 + 60_000, settings);
+  assert.deepEqual(r.notes.map((n) => n.key), ["5h"]);
+  // Week on, short off: only the week one, as ever.
+  const s2 = { resetWeek: "always", resetShort: "off" };
+  const f2 = run(null, [row("a", "A", [win("5h", 5, R5), win("week", 6, R5)])], T0, s2);
+  assert.deepEqual(run(f2.state, [row("a", "A", [win("5h", 100, R5b), win("week", 100, Rw)])], R5 + 60_000, s2).notes.map((n) => n.key), ["week"]);
+});
+
+test("reset: Grok's meters follow the week setting", () => {
+  const Rn = R5 * 2, Rb = Rn + 30 * 24 * H;
+  for (const [resetWeek, count] of [["always", 1], ["off", 0]]) {
+    const first = run(null, [row("g", "G", [win("bot", 60, Rn)])], T0, { resetWeek });
+    assert.equal(run(first.state, [row("g", "G", [win("bot", 100, Rb)])], Rn + 1000, { resetWeek }).notes.length, count, resetWeek);
+  }
 });
 
 test("reset: Grok's meters reset independently", () => {
@@ -235,12 +271,26 @@ test("no period end: a low alert re-arms only after recovery above the line", ()
 
 test("cleanSettings: only known fields, numbers 1-99, second may be off", () => {
   assert.deepEqual(cleanSettings(undefined), DEFAULTS);
-  const s = cleanSettings({ enabled: false, first: "30", second: "", reset: "always", muted: ["x", "x", 5], junk: 1 });
-  assert.deepEqual(s, { enabled: false, first: 30, second: null, reset: "always", muted: ["x", "5"] });
-  assert.equal(cleanSettings({ first: 0, second: 100, reset: "loud" }).first, 20);
+  const s = cleanSettings({ enabled: false, first: "30", second: "", resetWeek: "low", resetShort: "off", muted: ["x", "x", 5], junk: 1 });
+  assert.deepEqual(s, { enabled: false, first: 30, second: null, resetWeek: "low", resetShort: "off", muted: ["x", "5"] });
+  assert.equal(cleanSettings({ first: 0, second: 100, resetWeek: "loud" }).resetWeek, "always");
   assert.equal(cleanSettings({ second: 100 }).second, null);
   assert.equal(cleanSettings({ second: 7.5 }).second, null);
   assert.equal(cleanSettings({ second: "off" }).second, null);
+});
+
+test("cleanSettings: a saved single reset mode seeds both new settings, except the old default", () => {
+  for (const mode of ["always", "off"]) {
+    const s = cleanSettings({ reset: mode });
+    assert.deepEqual([s.resetWeek, s.resetShort], [mode, mode], mode);
+  }
+  const d = cleanSettings({ reset: "low" });
+  assert.deepEqual([d.resetWeek, d.resetShort], ["always", "low"]);
+  assert.equal("reset" in d, false);
+  // An explicit new setting wins over the old one; a stray old value is ignored.
+  const m = cleanSettings({ reset: "off", resetWeek: "always" });
+  assert.deepEqual([m.resetWeek, m.resetShort], ["always", "off"]);
+  assert.deepEqual([cleanSettings({ reset: "loud" }).resetWeek, cleanSettings({ resetMode: "off" }).resetShort], ["always", "off"]);
 });
 
 test("old state is forgotten after a month", () => {
