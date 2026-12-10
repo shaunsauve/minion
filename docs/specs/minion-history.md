@@ -86,7 +86,7 @@ Identity comes before path. A record is charged by the strongest source it has, 
 | Grok | `summary.json` `grok_home`, then `<grok_home>/auth.json` as read now | `l` |
 | Gemini | `~/.gemini/oauth_creds.json` as read now (**unverified**) | `l` |
 
-A row whose tokens are mostly `l` or `k` carries a mark ("†"). Its hover reads "Charged to whoever was signed in when Minion read the log" or "MiniMax key not recorded in the log". `o` rows have no mark. Recommended: the mark is honest without hiding the rows. Dropping `l` rows would empty Codex and every Claude transcript older than 2026-12-04.
+A row whose tokens are mostly `l` or `k` carries a mark ("†"). Its hover reads "Charged to whoever was signed in when Minion read the log" or "MiniMax key not recorded in the log". `o` rows have no mark. Recommended: the mark is honest without hiding the rows. The † is a button: hover, focus or click opens the same popover as "Used by" with that sentence (a native `title` never showed; operator, 2026-12-10: *"the little † footnote that turns the cursor into ? doesn't do anything when clicked"*); Esc, blur or a click elsewhere closes it. Dropping `l` rows would empty Codex and every Claude transcript older than 2026-12-04.
 
 ### Cost and state
 - **No new scan.** The rows come from the E36 scan (R9: after each round, chained, 1 s budget, cursors), which now also writes `s`, `b` and `l`. Opening the dashboard runs one `repos(range, ids)` over the month files. That is at most 13 compacted files of about 50 KB plus the current month's ~1 MB, and nothing is cached.
