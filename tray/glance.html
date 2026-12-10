@@ -50,6 +50,7 @@
     #gear { all: unset; cursor: pointer; display: flex; padding: 2px; color: var(--text-2); }
     #gear:hover, #gear:focus-visible { color: var(--text); }
     #gear svg { width: 15px; height: 15px; }
+    .link { all: unset; cursor: pointer; color: var(--accent, #0a84ff); } .link:hover, .link:focus-visible { text-decoration: underline; }
     @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
   </style>
 </head>
@@ -158,7 +159,15 @@
     }
 
     function draw(rows) {
-      if (!rows.length) { plain("No accounts yet. Double-click the icon to add one."); return; }
+      if (!rows.length) {
+        const open = el("button", "link", "Open Settings");
+        open.type = "button";
+        open.addEventListener("click", () => window.glance.settings());
+        root.replaceChildren(el("p", "plain", "No accounts yet. "));
+        root.firstChild.append(open, " to configure.");
+        height();
+        return;
+      }
       const focused = document.activeElement?.dataset?.id;
       root.replaceChildren();
       for (const row of rows) {
