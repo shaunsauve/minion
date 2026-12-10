@@ -197,13 +197,13 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 1. **Header.** Provider icon and name (13 semibold). Each block states its own span, on its time axis (below).
 2. **One block per window**, every window, in `parse.mjs` order, separated by hairlines.
    - **Line 1.** The window's name (`5h`, `week`, `week · opus`), then % left right-aligned with R2's colour and glyph.
-   - **Sparkline.** 30 pt tall, full width, y from 0 to 100% left, x over that window's own span: the last 5 h for `5h`, the last 24 h for `week*` and for any other key.
+   - **Sparkline.** 30 pt tall, full width, y from 0 to 100% left, x over that window's own span, with "now" two thirds across: the left two thirds is the past (the last 5 h for `5h`, the last 24 h for `week*` and any other key), the right third is the future, half the past (2.5 h for `5h`, 12 h for the rest). A thin `--text-2` vertical line marks now, and the level-coloured present-value dot sits on it. If the window's `resetsAt` falls inside (now, end], a dashed `--accent` vertical line marks it, with a faint flat line at 100% left after it. Nothing else is drawn in the future.
      - The line is 1.5 pt in `--text-2`, so the level stays the meaning of colour.
      - Faint bands sit under it at 10–20% (`--band-warn`) and 0–10% (`--band-bad`).
      - The last point is a 2.2 pt dot in the level colour.
      - Gaps are drawn as R6 says.
    - **Line 2.** 11 pt `--text-2`: `resets 15:00` on the left and `in 1 h 12 m` on the right. When the provider sends no reset time (MiniMax today), line 2 is left out.
-3. **Time axis.** Under each sparkline, five labels across that sparkline's span, the last `now` (`5h`: `06:29 … now`, hourly-ish; `week`: `11:29 … now`). The sparkline's aria-label says `over the last 5 hours` or `over the last 24 hours` to match. Gaps follow R6 inside each span.
+3. **Time axis.** Under each sparkline, five labels across its whole span at 0, 1/3, 2/3 (exactly `now`), 5/6 and 1 of the width: start, mid-past, `now`, mid-future, end. A small `reset` label sits under the reset line when it clears every tick. The sparkline's aria-label says `over the last 5 hours and the next 2.5 hours; resets at 15:10` (or 24 and 12 hours), with the reset clause only when the reset is in range. Gaps follow R6 inside each span.
 4. **Login and freshness**, separated by a hairline, 12 pt `--text-2`, each with a 13 pt Lucide glyph:
 
 | Login state | Glyph | Text |
@@ -222,6 +222,7 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 - Any other key (Grok `included` and `chat *`, Gemini models, a web `bot`) keeps 24 h.
 - 24 h of history exists after the app's first day; the 5 h span needs only five hours.
 - Each block carries its own time axis, so two spans never share one set of labels.
+- **The future third.** The operator, 2026-12-10: "I'd like the time graphs to not use the right edge as 'now', but instead about two thirds of the way with a vertical line showing now, so that the reset time, if coming within the upcoming window can be also shown as a vertical line." The past span is unchanged; the right third (half the past) shows what is coming, so a reset inside it is a line, not just text. `spark.windows[key]` carries `{ from, to, now, segs }` with `to = now + past / 2`.
 
 **Timing.**
 - **Open.** The card opens after the pointer has rested on a row for **400 ms**. That is long enough that sweeping across the glance to the gear does not flash cards. Once a card is open, moving to another row swaps its contents **at once**, with no second delay.
@@ -312,7 +313,7 @@ Everything below carries ids, fixed words, numbers and epoch-millisecond times o
 |---|---|---|
 | `glance` / `glance-rows` (changed) | invoke / push | each row gains `windows: [{ key, left, resetsAt }]` (`left` 0–100, unrounded; `resetsAt` ms or null), `state: "ok" \| "signin" \| "error" \| "checking"`. `line` stays, for the error text. |
 | `glance-hover` | send, glance → main | `(id, rowTop, rowHeight)` in glance coordinates. Main fetches the detail, positions the card and shows it inactive. `id` null means "pointer left": main starts the 200 ms close unless the card reports the pointer inside it. |
-| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { windows: { key: { from, to, segs: [[t, left], …][] } } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark.windows[key]` is `query("24h", id)` mapped to % left and clipped to that window's own span: `to − 5 h` for `5h`, `to − 24 h` for every other key (`sparkspan.mjs`). `heldWhy` is a status word like `HTTP 429`. |
+| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { windows: { key: { from, to, segs: [[t, left], …][] } } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark.windows[key]` is `query("24h", id)` mapped to % left and clipped to that window's own past span: `now − 5 h` for `5h`, `now − 24 h` for every other key, with `to = now + past / 2` (`sparkspan.mjs`). `heldWhy` is a status word like `HTTP 429`. |
 | `card-pointer` | send, card → main | `(inside: boolean)`, which keeps the card open while the pointer is on it |
 | `card-signin` | send, card → main | `(id)`: the same as a click on the row |
 | `glance-open-account` | send, glance → main | `(id)`: hide the glance and the card, then `showApp({ view: "account", id })` |
