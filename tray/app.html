@@ -393,6 +393,8 @@
 <div id="notifView" class="content" hidden>
   <div class="pagehead"><h1>Notifications</h1></div>
   <div class="grouped flat" id="nMaster"></div>
+  <h2 class="nhead">Low usage</h2>
+  <p class="nhint" data-help>Alerts use the yellow and red levels set in Appearance, so a bar, a chart band and an alert always agree. Change the levels there; these two switches only choose which crossings send a notification.</p>
   <div class="grouped flat" id="nLevels"></div>
   <h2 class="nhead">Accounts</h2>
   <div class="grouped flat" id="nAccounts"></div>
@@ -406,7 +408,7 @@
   <p class="nhint" id="apLinesHint"></p>
   <h2 class="nhead">Bar colours</h2>
   <div class="grouped flat" id="apLevels"></div>
-  <p class="nhint" data-help>These set when a bar turns yellow or red and where the chart bands sit. Notifications keeps its own thresholds.</p>
+  <p class="nhint" data-help>These set when a bar turns yellow or red and where the chart bands sit. Low-usage alerts fire at these same levels.</p>
   <h2 class="nhead">Repo colours</h2>
   <div class="grouped flat" id="apRepos"></div>
   <div class="nrow-foot" id="apFoot"></div>
@@ -1381,15 +1383,17 @@
   // ---- E37 build B: the account dashboard (a view in this window) ----
   // Numbers, times and fixed words only (R9). The level comes from `left` by R1 and never from text.
   // E45: the yellow and red lines are the operator's (Settings, Appearance). The same R1 function main uses; levelOf is copied from appearance.mjs.
-  let LV = { warn: 20, bad: 10 };
+  let LV = { warn: 20, bad: 10 }; // appearance-default: until main's first payload
   const level = (left) => levelOf(left, LV);
   const SVGNS = "http://www.w3.org/2000/svg";
   // <appearance-theme>
   // level from % left: strict on the unrounded number, so exactly `bad` is warn and exactly `warn` is ok (refresh spec R1).
+  // <appearance-level>
   function levelOf(left, t) {
     const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
     return left < bad ? "bad" : left < warn ? "warn" : "ok";
   }
+  // </appearance-level>
   // The window colours as CSS appended after the page's own tokens: light colours, then dark ones under the media query.
   // payload.week / payload.short are {l, d} or null (null keeps the page's own default). Hex only; anything else is ignored.
   function themeCss(p) {
@@ -1458,7 +1462,7 @@
   syncSeg();
 
   // ---- E44: the Notifications pane. Settings go to main on every change; main cleans them and answers with what it kept. ----
-  const nv = { settings: null, accounts: [], err: "" };
+  const nv = { settings: null, accounts: [] };
   async function showNotifications() {
     av.id = null;
     av.tokA++; av.tokH++; av.repoH++;
@@ -1470,21 +1474,13 @@
     markTopic("notifications");
     document.title = "Notifications";
     const res = await window.app.alerts();
-    nv.settings = res.settings; nv.accounts = res.accounts; nv.err = "";
+    nv.settings = res.settings; nv.accounts = res.accounts;
     paintNotifications();
   }
   async function saveAlerts(patch) {
     const res = await window.app.setAlerts({ ...nv.settings, ...patch });
     nv.settings = res.settings; nv.accounts = res.accounts;
     paintNotifications();
-  }
-  function pctField(value, label, { optional }) {
-    const input = el("input", "field");
-    input.type = "number"; input.min = "1"; input.max = "99"; input.step = "1";
-    input.value = value ?? "";
-    input.setAttribute("aria-label", label);
-    if (optional) input.placeholder = "off";
-    return input;
   }
   function paintNotifications() {
     const s = nv.settings;
@@ -1498,18 +1494,16 @@
     $("nMaster").replaceChildren(master);
 
     const levels = $("nLevels");
-    const first = pctField(s.first, "First alert, percent left", { optional: false });
-    const second = pctField(s.second, "Second alert, percent left; empty for off", { optional: true });
-    const apply = (input, key, optional) => input.addEventListener("change", () => {
-      const raw = input.value.trim();
-      if (raw === "" && optional) { nv.err = ""; saveAlerts({ [key]: null }); return; }
-      const n = Number(raw);
-      if (!Number.isInteger(n) || n < 1 || n > 99) { nv.err = "Use a whole number from 1 to 99."; paintNotifications(); return; }
-      nv.err = ""; saveAlerts({ [key]: n });
-    });
-    apply(first, "first", false); apply(second, "second", true);
+    // The lines themselves are Appearance's (AP.warn, AP.bad); these only choose whether a crossing sends a notification.
+    const toggle = (text, key, id) => {
+      const label = el("label");
+      const box = el("input"); box.type = "checkbox"; box.checked = s[key]; box.disabled = dim; box.id = id;
+      box.addEventListener("change", () => saveAlerts({ [key]: box.checked }));
+      label.append(box, text);
+      const r = el("div", "nrow" + (dim ? " dim" : "")); r.append(label);
+      return r;
+    };
     const row = (...kids) => { const r = el("div", "nrow" + (dim ? " dim" : "")); r.append(...kids); return r; };
-    const line = (head, input, tail) => { const l = el("div", "nl"); l.append(head, input, el("span", "pct", tail)); return l; };
     const resetSel = (label, key) => {
       const sel = el("select", "field");
       sel.setAttribute("aria-label", `Alert when usage resets: ${label}`);
@@ -1522,16 +1516,14 @@
     };
     const week = resetSel("Week", "resetWeek"), short = resetSel("5h and other short windows", "resetShort");
     const resetHead = el("div", "nrow nsub" + (dim ? " dim" : ""), "Alert when usage resets");
-    const err = el("div", "nrow err", nv.err); err.hidden = !nv.err; err.setAttribute("role", "alert");
     levels.replaceChildren(
-      row(line("First alert at", first, "% left")),
-      row(line("Second alert at", second, "% left")),
-      err,
+      toggle("Alert when a bar turns yellow", "yellow", "nYellow"),
+      toggle("Alert when a bar turns red", "red", "nRed"),
       resetHead,
       week.line,
       short.line,
     );
-    for (const f of [first, second, week.sel, short.sel]) f.disabled = dim;
+    for (const f of [week.sel, short.sel]) f.disabled = dim;
 
     const list = $("nAccounts");
     list.replaceChildren();
@@ -1553,7 +1545,7 @@
 
   // ---- E45: the Appearance pane. Colours, the yellow and red lines and pinned repos go to main on every change; main cleans them, saves
   // appearance.json and tells every window (this one included, through onAppearance). ----
-  let AP = { week: null, short: null, warn: 20, bad: 10, repos: [], seen: [] };
+  let AP = { week: null, short: null, warn: 20, bad: 10, repos: [], seen: [] }; // appearance-default: until main's first payload
   const ap = { rows: [], err: "", rerr: "" };
   const themeStyle = document.head.appendChild(document.createElement("style"));
   function applyAppearance(a) {
@@ -2117,7 +2109,7 @@
   // has an unknown period, so only its next resetsAt is drawn.
   const futureOf = (from, now) => (now - from) / 2;
 // <win-class>
-// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class, orange).
+// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class).
 //   5h = 5 h (short); week* = 7 d (long); Grok's included = the billing period (long) and bot = the Grok Bot meter (long), both days away
 //   with no period we can repeat. Any other key has no known period: it is long when its next reset is more than a day away and short
 //   otherwise. That last rule is a heuristic, not a fact about the provider.

@@ -73,10 +73,12 @@
     const root = document.getElementById("card");
     // <appearance-theme>
     // level from % left: strict on the unrounded number, so exactly `bad` is warn and exactly `warn` is ok (refresh spec R1).
+    // <appearance-level>
     function levelOf(left, t) {
       const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
       return left < bad ? "bad" : left < warn ? "warn" : "ok";
     }
+    // </appearance-level>
     // The window colours as CSS appended after the page's own tokens: light colours, then dark ones under the media query.
     // payload.week / payload.short are {l, d} or null (null keeps the page's own default). Hex only; anything else is ignored.
     function themeCss(p) {
@@ -90,11 +92,20 @@
     }
     // </appearance-theme>
     // E45: the operator's window colours, appended after the page's own tokens; the yellow and red lines arrive with each payload.
+    // An Appearance broadcast while a card is open re-levels the windows it shows (levelOf above) and redraws it, bands included.
+    let LV = { warn: 20, bad: 10 }; // appearance-default: until main's first payload
+    let LAST = null;
     const themeStyle = document.head.appendChild(document.createElement("style"));
-    const applyAppearance = (a) => { themeStyle.textContent = themeCss(a); };
+    const applyAppearance = (a) => {
+      themeStyle.textContent = themeCss(a);
+      if (!LAST || !a || !Number.isFinite(a.warn) || !Number.isFinite(a.bad)) return;
+      LAST.levels = { warn: a.warn, bad: a.bad };
+      for (const w of LAST.windows || []) w.level = levelOf(w.left, LAST.levels);
+      show(LAST);
+      window.card.size(LAST.id, document.body.scrollHeight);
+    };
     window.card.appearance().then(applyAppearance).catch(() => {});
     window.card.onAppearance(applyAppearance);
-    let LV = { warn: 20, bad: 10 };
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const svgEl = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
     // Lucide glyphs (ISC licence), https://lucide.dev.
@@ -258,6 +269,7 @@
     }
 
     function show(c) {
+      LAST = c;
       const now = c.now;
       if (c.levels) LV = c.levels;
       root.replaceChildren();

@@ -103,8 +103,9 @@
     }
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
-    // R3: 5h and week; a provider without them shows its first two windows; any other window only below 20% left.
-    // Levels come from main (refresh.mjs levelOf, R1): the page never computes one.
+    // R3: 5h and week; a provider without them shows its first two windows; any other window only once it is yellow or red.
+    // Levels come from main (refresh.mjs levelOf, R1). The one time the page computes them is an Appearance broadcast (below): the rows it
+    // holds are re-levelled with the same function so the bars change at once, before the next round brings main's own.
     function shown(windows) {
       const base = windows.filter((w) => w.key === "5h" || w.key === "week");
       const core = base.length ? base : windows.slice(0, 2);
@@ -310,10 +311,25 @@
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
       document.body.classList.remove("kbd");
-      window.glance.rows().then((rows) => (rows ? draw(rows) : plain("Checking usage…")));
+      window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
     }
 
-    window.glance.onRows(draw);
+    // E45: the yellow and red lines are the operator's. Main sends the new ones after a change; the rows on screen are re-levelled
+    // (and their tick moved) with the copy of appearance.mjs levelOf and redrawn.
+    // <appearance-level>
+    function levelOf(left, t) {
+      const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
+      return left < bad ? "bad" : left < warn ? "warn" : "ok";
+    }
+    // </appearance-level>
+    let LAST = null;
+    const drawRows = (rows) => { LAST = rows; draw(rows); };
+    window.glance.onAppearance((a) => {
+      if (!LAST || !a || !Number.isFinite(a.warn) || !Number.isFinite(a.bad)) return;
+      for (const row of LAST) for (const w of row.windows || []) { w.level = levelOf(w.left, a); w.warnAt = a.warn; }
+      draw(LAST);
+    });
+    window.glance.onRows(drawRows);
     document.addEventListener("keydown", () => document.body.classList.add("kbd"), true);
     window.glance.onOpen(open);
     open();

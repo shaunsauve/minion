@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { historyDir, hubDir, newestWeb, query, repos as repoRows } from "../history/store.mjs";
-import { levelOf } from "../refresh.mjs";
+import { cleanAppearance, levelOf, levelsOf } from "../appearance.mjs";
 import { queryRecords } from "./records.mjs";
 import { identityFromFile, identityOf, readAccounts, usageRoot } from "../usage/sources.mjs";
 
@@ -15,6 +15,13 @@ const bad = (message) => Object.assign(new Error(message), { badArgs: true });
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
+}
+
+// The yellow and red lines in force (Settings, Appearance). Inside the app the hub is handed them; a relay answering from disk reads the copy
+// the app keeps beside the usage files (levels.json), and a missing or broken one means the defaults, 20 and 10.
+function levelsNow(levels) {
+  if (levels) return levels;
+  return levelsOf(cleanAppearance(readJson(path.join(usageRoot(), "levels.json"))));
 }
 
 // Accounts without writing: readAccounts() migrates plans.json into accounts.json when the latter is absent,
@@ -125,8 +132,9 @@ function gitRoot(cwd) {
 
 const OPS = {
   async usage({ account } = {}, { now, live, levels }) {
-    const { out, asOf } = usageOf(pickAccounts(accountList(), account), live, now, levels);
-    return { live: Boolean(live), asOf: iso(asOf ?? now), accounts: out };
+    const lines = levelsNow(levels);
+    const { out, asOf } = usageOf(pickAccounts(accountList(), account), live, now, lines);
+    return { live: Boolean(live), asOf: iso(asOf ?? now), levels: lines, accounts: out };
   },
 
   async history({ range, account } = {}, { now }) {
@@ -161,7 +169,8 @@ const OPS = {
       if (!login || mine) { login = { provider, source: tilde(path.dirname(file), home) }; account = mine ?? null; }
       if (mine) break;
     }
-    const withLevels = account ? usageOf([account], live, now, levels).out[0] : null;
+    const lines = levelsNow(levels);
+    const withLevels = account ? usageOf([account], live, now, lines).out[0] : null;
     let repo = null;
     const root = dir ? gitRoot(dir) : "";
     if (root) {
@@ -177,7 +186,7 @@ const OPS = {
         repo = { name: k.name, path: where, chargedLast7d: charged.map((c) => ({ ...c, last: iso(c.last) })) };
       }
     }
-    return { live: Boolean(live), asOf: iso(now), login, account: withLevels, repo };
+    return { live: Boolean(live), asOf: iso(now), levels: lines, login, account: withLevels, repo };
   },
 
   // Records are written only by the app (H2); here they are read from the same files, live when the app answers.

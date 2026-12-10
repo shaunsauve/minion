@@ -85,3 +85,25 @@ test("offline usage: a web plan line is added beside the fetched windows, not in
   assert.deepEqual(keys, [["chat", 25, "fetched"], ["web chat", 36, "web"]]);
   assert.equal(r.accounts[0].checkedAt, "2026-12-07T11:00:00.000Z", "checkedAt stays the fetch's time");
 });
+
+test("usage and whoami carry the lines in force; offline they come from levels.json, which main keeps in step with Appearance", async () => {
+  const file = path.join(process.env.IAHP_USAGE_ROOT, "levels.json");
+  try {
+    let r = await call("usage", {}, ctx);
+    assert.deepEqual(r.levels, { warn: 20, bad: 10 });
+    fs.writeFileSync(file, JSON.stringify({ warn: 40, bad: 15 }));
+    r = await call("usage", {}, ctx);
+    assert.deepEqual(r.levels, { warn: 40, bad: 15 });
+    const lvl = async (key) => (await call("usage", {}, ctx)).accounts.find((a) => a.id === "a1").windows.find((w) => w.key === key).level;
+    assert.equal(await lvl("5h"), "bad", "12% left is under the red line at 15");
+    fs.writeFileSync(file, JSON.stringify({ warn: 40, bad: 10 }));
+    assert.deepEqual([await lvl("5h"), await lvl("7d")], ["warn", "ok"]);
+    fs.writeFileSync(file, JSON.stringify({ warn: 80, bad: 10 }));
+    assert.deepEqual([await lvl("5h"), await lvl("7d")], ["warn", "warn"], "70% left is under a yellow line at 80");
+    assert.deepEqual((await call("whoami", {}, ctx)).levels, { warn: 80, bad: 10 });
+    // The app hands its own lines in; they win over the file.
+    assert.deepEqual((await call("usage", {}, { ...ctx, levels: { warn: 30, bad: 5 } })).levels, { warn: 30, bad: 5 });
+    fs.writeFileSync(file, "{broken");
+    assert.deepEqual((await call("usage", {}, ctx)).levels, { warn: 20, bad: 10 });
+  } finally { fs.rmSync(file, { force: true }); }
+});

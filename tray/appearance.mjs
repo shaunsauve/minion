@@ -6,10 +6,12 @@ export const MAX_PINS = 50;
 
 // <appearance-theme>
 // level from % left: strict on the unrounded number, so exactly `bad` is warn and exactly `warn` is ok (refresh spec R1).
+// <appearance-level>
 function levelOf(left, t) {
   const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
   return left < bad ? "bad" : left < warn ? "warn" : "ok";
 }
+// </appearance-level>
 // The window colours as CSS appended after the page's own tokens: light colours, then dark ones under the media query.
 // payload.week / payload.short are {l, d} or null (null keeps the page's own default). Hex only; anything else is ignored.
 function themeCss(p) {

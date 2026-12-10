@@ -117,7 +117,7 @@ function runAlerts(rows) {
   try {
     alertState ??= readJson(alertFile("alert-state.json"), { windows: {} });
     const held = new Set(rows.filter((r) => (refresher.notBefore(r.id) ?? 0) > Date.now()).map((r) => r.id));
-    const res = decideAlerts({ state: alertState, settings: settingsNow(), rows: rows.map((r) => ({ ...r, held: held.has(r.id) })), now: Date.now() });
+    const res = decideAlerts({ state: alertState, settings: settingsNow(), rows: rows.map((r) => ({ ...r, held: held.has(r.id) })), now: Date.now(), levels: levelsOf(appearanceNow()) });
     alertState = res.state;
     writeJson(alertFile("alert-state.json"), alertState);
     for (const note of res.notes) showNote(note, () => showApp({ view: "account", id: note.id }));
@@ -128,6 +128,8 @@ function runAlerts(rows) {
 // this keeps appearance.json in userData and tells every window. Only hex colours, whole numbers and repo names cross.
 let appearance = null;
 const appearanceNow = () => (appearance ??= cleanAppearance(readJson(alertFile("appearance.json"), {})));
+// The hub relay answers from disk when this app is not running; it reads the yellow and red lines from here so its levels still follow Appearance.
+const shareLevels = () => { try { writeJson(path.join(usageRoot(), "levels.json"), levelsOf(appearanceNow())); } catch { /* the relay falls back to 20 and 10 */ } };
 const appearancePayload = () => payloadOf(appearanceNow());
 let cardShownId = null;
 
@@ -375,8 +377,9 @@ ipcMain.handle("appearance", () => appearancePayload());
 ipcMain.handle("app-appearance-set", (_event, next) => {
   appearance = cleanAppearance(next);
   try { writeJson(alertFile("appearance.json"), appearance); } catch { /* the choice still holds until quit */ }
+  shareLevels();
   const payload = appearancePayload();
-  for (const w of [card, appWindow]) if (w && !w.isDestroyed()) w.webContents.send("appearance", payload);
+  for (const w of [glance, card, appWindow]) if (w && !w.isDestroyed()) w.webContents.send("appearance", payload);
   // Levels ride on the rows, so rebuild what is on screen now rather than at the next round.
   const rows = refresher.rows();
   if (rows && glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
@@ -558,6 +561,7 @@ ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
 
 let hubClaim = null;
 async function startHub() {
+  shareLevels();
   try {
     const hub = createHub({ records: createRecords({ onUsage }), live: refresher, levels: () => levelsOf(appearanceNow()) });
     hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);

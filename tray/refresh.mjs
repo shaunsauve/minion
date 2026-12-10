@@ -5,7 +5,7 @@ export const REFRESH_MS = 5 * 60_000;
 
 // R1: the one level function (appearance.mjs). Strict, on the unrounded number: exactly the red line is warn, exactly the yellow line is ok.
 // The lines are the operator's (Settings, Appearance; 20 and 10 by default) and arrive as `levels` {warn, bad}.
-import { levelOf } from "./appearance.mjs";
+import { DEFAULTS as APPEARANCE, levelOf } from "./appearance.mjs";
 export { levelOf };
 
 const SIGNIN_LINE = /^(not signed in|login expired)/i;
@@ -20,7 +20,7 @@ const toWindows = (w, levels) => Object.entries(w ?? {}).map(([key, [used, reset
   // A third element may carry {parts: {chat, build, other}}: the used percent split by product (Grok), numbers only.
   const p = extra?.parts;
   const parts = p && ["chat", "build", "other"].every((k) => Number.isFinite(p[k])) ? { chat: p.chat, build: p.build, other: p.other } : null;
-  return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left, levels), ...(levels && levels.warn !== 20 ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
+  return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left, levels), ...(levels && levels.warn !== APPEARANCE.warn ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
 });
 
 export function glanceRows(rows, windowsById, iconOf, webById = {}, levels) {

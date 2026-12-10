@@ -11,13 +11,13 @@ const T0 = new Date(2026, 11, 10, 13, 50).getTime(); // local, so the expected c
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const win = (key, left, resetsAt, extra = {}) => ({ key, left, resetsAt, level: left < 10 ? "bad" : left < 20 ? "warn" : "ok", ...extra });
 const row = (id, name, windows, extra = {}) => ({ id, name, provider: "claude", ok: true, state: "ok", windows, ...extra });
-const run = (state, rows, now, settings = {}) => decide({ state, settings: { ...DEFAULTS, ...settings }, rows, now });
+const run = (state, rows, now, settings = {}, levels) => decide({ state, settings: { ...DEFAULTS, ...settings }, rows, now, levels });
 const R5 = T0 + 80 * 60_000; // 15:10, in 1 h 20 m
 
 test("first crossing: one note with the card's wording", () => {
-  const { notes, state } = run(null, [row("a", "Claude evo", [win("5h", 9, R5)])], T0, { second: null });
+  const { notes, state } = run(null, [row("a", "Claude evo", [win("5h", 9, R5)])], T0, { red: false });
   assert.equal(notes.length, 1);
-  assert.deepEqual([notes[0].kind, notes[0].id, notes[0].key, notes[0].threshold], ["low", "a", "5h", 20]);
+  assert.deepEqual([notes[0].kind, notes[0].id, notes[0].key, notes[0].level, notes[0].threshold], ["low", "a", "5h", "warn", 20]);
   assert.equal(notes[0].title, "Claude evo: 5h at 9% left");
   assert.equal(notes[0].body, `Resets ${hhmm(R5)} (in 1 h 20 m)`);
   assert.ok(state.windows["a|5h"]);
@@ -27,26 +27,69 @@ test("above the first line: nothing; exactly at it: nothing (strict, like the le
   assert.equal(run(null, [row("a", "A", [win("5h", 20, R5), win("week", 55, R5)])], T0).notes.length, 0);
 });
 
-test("second threshold fires once more, and a reading past both fires one note", () => {
+test("red fires once more after yellow, and a reading past both fires one note", () => {
   const rows = (left) => [row("a", "A", [win("5h", left, R5)])];
   let r = run(null, rows(19), T0);
-  assert.equal(r.notes[0].threshold, 20);
+  assert.deepEqual([r.notes[0].level, r.notes[0].threshold], ["warn", 20]);
   r = run(r.state, rows(15), T0 + 60_000);
   assert.equal(r.notes.length, 0);
   r = run(r.state, rows(9.6), T0 + 120_000);
   assert.equal(r.notes.length, 1);
-  assert.deepEqual([r.notes[0].threshold, r.notes[0].title], [10, "A: 5h at 9% left"]); // 9.6 is below 10, so it never reads 10
+  assert.deepEqual([r.notes[0].level, r.notes[0].threshold, r.notes[0].title], ["bad", 10, "A: 5h at 9% left"]); // 9.6 is below 10, so it never reads 10
   const jump = run(null, rows(4), T0); // never alerted, already past both: one note, the deeper line
   assert.equal(jump.notes.length, 1);
-  assert.equal(jump.notes[0].threshold, 10);
+  assert.deepEqual([jump.notes[0].level, jump.notes[0].threshold], ["bad", 10]);
   assert.equal(run(jump.state, rows(3), T0 + 60_000).notes.length, 0);
 });
 
-test("second threshold may be off, and a lone first still works", () => {
-  let r = run(null, [row("a", "A", [win("5h", 5, R5)])], T0, { second: null });
-  assert.equal(r.notes.length, 1);
-  r = run(r.state, [row("a", "A", [win("5h", 2, R5)])], T0 + 1, { second: null });
+test("red may be off, and a lone yellow still works", () => {
+  let r = run(null, [row("a", "A", [win("5h", 5, R5)])], T0, { red: false });
+  assert.deepEqual(r.notes.map((n) => n.level), ["warn"]);
+  r = run(r.state, [row("a", "A", [win("5h", 2, R5)])], T0 + 1, { red: false });
   assert.equal(r.notes.length, 0);
+});
+
+test("yellow may be off: a bar that turns red still alerts, a bar that is only yellow does not", () => {
+  const rows = (left) => [row("a", "A", [win("5h", left, R5)])];
+  let r = run(null, rows(15), T0, { yellow: false });
+  assert.deepEqual(r.notes, []);
+  r = run(r.state, rows(8), T0 + 1, { yellow: false });
+  assert.deepEqual(r.notes.map((n) => n.level), ["bad"]);
+  assert.deepEqual(run(null, rows(8), T0, { yellow: false, red: false }).notes, []);
+});
+
+test("the lines are Appearance's: yellow and red cross where the bar changes colour, whatever the settings once said", () => {
+  const levels = { warn: 40, bad: 15 };
+  const rows = (left) => [row("a", "A", [win("5h", left, R5)])];
+  assert.deepEqual(run(null, rows(40), T0, {}, levels).notes, [], "exactly yellow is still ok (strict)");
+  let r = run(null, rows(39), T0, {}, levels);
+  assert.deepEqual([r.notes[0].level, r.notes[0].threshold, r.notes[0].title], ["warn", 40, "A: 5h at 39% left"]);
+  r = run(r.state, rows(14.6), T0 + 1, {}, levels);
+  assert.deepEqual([r.notes[0].level, r.notes[0].threshold, r.notes[0].title], ["bad", 15, "A: 5h at 14% left"]);
+  assert.deepEqual(run(null, rows(25), T0).notes, [], "25 is ok on the default 20");
+});
+
+test("moving a line mid-period repeats nothing already said; state is keyed by level name", () => {
+  const rows = (left) => [row("a", "A", [win("5h", left, R5)])];
+  let r = run(null, rows(18), T0); // yellow at the default 20
+  assert.deepEqual(r.notes.map((n) => n.level), ["warn"]);
+  assert.deepEqual(r.state.windows["a|5h"].sent, ["warn"]);
+  // The operator moves yellow to 35 and red to 5: the bar is still yellow, and yellow was already said.
+  r = run(r.state, rows(18), T0 + 1, {}, { warn: 35, bad: 5 });
+  assert.deepEqual(r.notes, []);
+  // Red moved to 25: this bar turns red now, which is new.
+  r = run(r.state, rows(18), T0 + 2, {}, { warn: 35, bad: 25 });
+  assert.deepEqual(r.notes.map((n) => [n.level, n.threshold]), [["bad", 25]]);
+  r = run(r.state, rows(18), T0 + 3, {}, { warn: 20, bad: 10 });
+  assert.deepEqual(r.notes, []);
+});
+
+test("alert state from the numbered version is read as level names, so an upgrade repeats nothing", () => {
+  const old = { windows: { "a|5h": { R: R5, left: 8, sent: [20, 10], low: true, seen: T0 } } };
+  assert.deepEqual(run(old, [row("a", "A", [win("5h", 8, R5)])], T0 + 1).notes, []);
+  const half = { windows: { "a|5h": { R: R5, left: 15, sent: [20], low: true, seen: T0 } } };
+  const r = run(half, [row("a", "A", [win("5h", 8, R5)])], T0 + 1);
+  assert.deepEqual(r.notes.map((n) => n.level), ["bad"]);
 });
 
 test("no repeat in the same period, even when the period end wobbles by seconds", () => {
@@ -259,24 +302,30 @@ test("reset: a new period that is already low alerts low again, and announces th
 });
 
 test("no period end: a low alert re-arms only after recovery above the line", () => {
-  let r = run(null, [row("a", "A", [win("5h", 10, null)])], T0, { second: null });
+  let r = run(null, [row("a", "A", [win("5h", 10, null)])], T0, { red: false });
   assert.equal(r.notes.length, 1);
   assert.equal(r.notes[0].body, "No reset time known");
-  r = run(r.state, [row("a", "A", [win("5h", 15, null)])], T0 + 1, { second: null });
+  r = run(r.state, [row("a", "A", [win("5h", 15, null)])], T0 + 1, { red: false });
   assert.equal(r.notes.length, 0);
-  r = run(r.state, [row("a", "A", [win("5h", 50, null)])], T0 + 2, { second: null });
-  r = run(r.state, [row("a", "A", [win("5h", 15, null)])], T0 + 3, { second: null });
+  r = run(r.state, [row("a", "A", [win("5h", 50, null)])], T0 + 2, { red: false });
+  r = run(r.state, [row("a", "A", [win("5h", 15, null)])], T0 + 3, { red: false });
   assert.equal(r.notes.length, 1);
 });
 
-test("cleanSettings: only known fields, numbers 1-99, second may be off", () => {
+test("cleanSettings: only known fields; the two alert switches default on", () => {
   assert.deepEqual(cleanSettings(undefined), DEFAULTS);
-  const s = cleanSettings({ enabled: false, first: "30", second: "", resetWeek: "low", resetShort: "off", muted: ["x", "x", 5], junk: 1 });
-  assert.deepEqual(s, { enabled: false, first: 30, second: null, resetWeek: "low", resetShort: "off", muted: ["x", "5"] });
-  assert.equal(cleanSettings({ first: 0, second: 100, resetWeek: "loud" }).resetWeek, "always");
-  assert.equal(cleanSettings({ second: 100 }).second, null);
-  assert.equal(cleanSettings({ second: 7.5 }).second, null);
-  assert.equal(cleanSettings({ second: "off" }).second, null);
+  assert.deepEqual([DEFAULTS.yellow, DEFAULTS.red], [true, true]);
+  const s = cleanSettings({ enabled: false, yellow: false, red: "yes", resetWeek: "low", resetShort: "off", muted: ["x", "x", 5], junk: 1 });
+  assert.deepEqual(s, { enabled: false, yellow: false, red: true, resetWeek: "low", resetShort: "off", muted: ["x", "5"] });
+  assert.equal(cleanSettings({ resetWeek: "loud" }).resetWeek, "always");
+});
+
+test("cleanSettings migration: the old numbers are dropped; a first alert that was off becomes yellow off", () => {
+  const kept = cleanSettings({ first: 30, second: null, enabled: true });
+  assert.deepEqual([kept.yellow, kept.red, "first" in kept, "second" in kept], [true, true, false, false]);
+  for (const off of [null, "", "off"]) assert.equal(cleanSettings({ first: off, second: 10 }).yellow, false, JSON.stringify(off));
+  assert.equal(cleanSettings({ first: 20, second: 5 }).red, true);
+  assert.equal(cleanSettings({ first: null, yellow: true }).yellow, true, "an explicit new switch wins");
 });
 
 test("cleanSettings: a saved single reset mode seeds both new settings, except the old default", () => {

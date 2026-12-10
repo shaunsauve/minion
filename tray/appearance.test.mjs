@@ -192,10 +192,18 @@ test("assignColors is deterministic and does not touch the palette", () => {
 // ---- the page copies match the module ----
 test("app.html carries the same theme and repo-colour code as appearance.mjs", () => {
   const mod = here("./appearance.mjs"), app = here("./app.html");
-  for (const tag of ["appearance-theme", "appearance-repos"]) assert.equal(dedent(blockOf(app, tag)), dedent(blockOf(mod, tag)), tag);
+  for (const tag of ["appearance-theme", "appearance-repos", "appearance-level"]) assert.equal(dedent(blockOf(app, tag)), dedent(blockOf(mod, tag)), tag);
+});
+test("glance.html carries the same levelOf as appearance.mjs", () => {
+  assert.equal(dedent(blockOf(here("./glance.html"), "appearance-level")), dedent(blockOf(here("./appearance.mjs"), "appearance-level")));
+});
+test("every window that draws a level has Appearance's broadcast wired: glance, card and the app all subscribe", () => {
+  for (const f of ["./glance.html", "./card.html", "./app.html"]) assert.match(here(f), /onAppearance\(/, f);
+  for (const f of ["./glance-preload.cjs", "./card-preload.cjs", "./app-preload.cjs"]) assert.match(here(f), /onAppearance:/, f);
+  assert.match(here("./main.mjs"), /\[glance, card, appWindow\]\) if \(w && !w\.isDestroyed\(\)\) w\.webContents\.send\("appearance"/, "main sends it to all three windows");
 });
 test("card.html carries the same theme code as appearance.mjs", () => {
-  assert.equal(dedent(blockOf(here("./card.html"), "appearance-theme")), dedent(blockOf(here("./appearance.mjs"), "appearance-theme")));
+  for (const tag of ["appearance-theme", "appearance-level"]) assert.equal(dedent(blockOf(here("./card.html"), tag)), dedent(blockOf(here("./appearance.mjs"), tag)), tag);
 });
 test("the page copy of assignColors behaves like the module's", () => {
   const block = blockOf(here("./app.html"), "appearance-repos");

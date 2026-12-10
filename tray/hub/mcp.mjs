@@ -6,6 +6,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { usageRoot } from "../usage/sources.mjs";
+import { DEFAULTS as APPEARANCE } from "../appearance.mjs";
 import { call, RANGES } from "./ops.mjs";
 import { askHub } from "./socket.mjs";
 
@@ -28,13 +29,13 @@ const account = { type: "string", description: "An account id or name. Omit for 
 const range = { type: "string", enum: RANGES, description: "How far back." };
 
 export const TOOLS = [
-  { name: "usage", description: "Plan usage per account: each window with percent left, reset time and level (bad under 10, warn under 20, ok). The newest answer Minion recorded; live is false and asOf says how old it is.",
+  { name: "usage", description: `Plan usage per account: each window with percent left, reset time and level (bad below the red line, warn below the yellow line, else ok). The lines are the user's Appearance settings (default: red under ${APPEARANCE.bad}, yellow under ${APPEARANCE.warn}); the answer's \`levels\` field gives the ones in force. The newest answer Minion recorded; live is false and asOf says how old it is.`,
     inputSchema: { type: "object", properties: { account }, additionalProperties: false } },
   { name: "history", description: "Plan-usage history as per-window series, at most about 300 points a line. Never joins samples more than 15 minutes apart.",
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
   { name: "repos", description: "Repos by token use over a range: name, ~-path, last used, sessions, tokens (in, out, cache write, cache read) and the basis mark of the count.",
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
-  { name: "whoami", description: "Which login this agent runs as (from its inherited CLAUDE_CONFIG_DIR or CODEX_HOME), that account's usage levels, and the repo of the working directory with the accounts charged to it in the last 7 days.",
+  { name: "whoami", description: "Which login this agent runs as (from its inherited CLAUDE_CONFIG_DIR or CODEX_HOME), that account's usage levels (by the same `levels` lines), and the repo of the working directory with the accounts charged to it in the last 7 days.",
     inputSchema: { type: "object", properties: { cwd: { type: "string", description: "A directory. Defaults to this process's own." } }, additionalProperties: false } },
   { name: "records", description: `Notes, events, usage and pages other processes and the browser reported to Minion, each wrapped as {src, kind, subj, t, untrusted: true, p}. kind "tabs" returns each browser's open AI-site tabs, one record per browser, with stale: true when over 15 minutes old; tabs are left out when no kind is given. ${DATA}`,
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["note", "event", "usage", "page", "tabs"] }, subject: { type: "string" }, since: { type: "string", description: "ISO time." }, limit: { type: "integer", minimum: 1, maximum: 200 } }, additionalProperties: false } },

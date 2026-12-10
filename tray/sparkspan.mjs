@@ -22,7 +22,7 @@ export function sparkFutureMs(key, resetsAt, now) {
 // sub-week window reset, so only the week reset needs to be shown. Also however expiry can be shown with a different style".
 // The block between the markers is also pasted, byte for byte, into app.html (its one inline script cannot import); a test keeps the two equal.
 // <win-class>
-// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class, orange).
+// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class).
 //   5h = 5 h (short); week* = 7 d (long); Grok's included = the billing period (long) and bot = the Grok Bot meter (long), both days away
 //   with no period we can repeat. Any other key has no known period: it is long when its next reset is more than a day away and short
 //   otherwise. That last rule is a heuristic, not a fact about the provider.
