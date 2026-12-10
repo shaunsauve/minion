@@ -299,6 +299,13 @@
   .av-repos tr:last-child td { border-bottom: 0; }
   .av-repos th:first-child, .av-repos td:first-child { text-align: left; padding-left: 0; width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .av-repos .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: -0.5px; }
+  .av-focus { font-size: 11px; color: var(--text-2); }
+  .av-focus button { all: unset; color: var(--accent); cursor: pointer; border-radius: 3px; padding: 0 2px; }
+  .av-focus button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .av-repos tr.rw { cursor: pointer; transition: opacity .12s; }
+  .av-repos tr.rw:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -2px; }
+  .av-repos tr.rw.dim { opacity: .4; }
+  .av-repos tr.rw.dim:hover { opacity: .7; }
   .av-repos .dg { all: unset; color: var(--text-2); cursor: pointer; margin-left: 3px; padding: 0 2px; border-radius: 3px; }
   .av-repos .dg:hover, .av-repos .dg:focus-visible { color: var(--accent); }
   .av-repos .dg:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
@@ -393,7 +400,7 @@
     <div id="avSr"></div>
   </section>
   <section class="av-box" aria-labelledby="avTokTitle">
-    <div class="av-bh"><h2 id="avTokTitle">Repos using this login</h2></div>
+    <div class="av-bh"><h2 id="avTokTitle">Repos using this login</h2><span class="av-focus" id="avRepoFocus" hidden></span></div>
     <div class="av-note" id="avRepoNote" hidden></div>
     <div id="avRepoChart" hidden></div>
     <table class="av-repos" id="avRepoTable" hidden></table>
@@ -1691,6 +1698,32 @@
   };
   const REPO_COLORS = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)", "var(--s-5)", "var(--s-6)"];
 
+  // <repo-focus>
+  // Which series the repo chart stacks. With no focus: the top 6 by rank, the rest grouped as Other. With focus: only the focused repos,
+  // each its own series (a repo past rank 6 in Other's grey, never the whole Other group), and the y-axis rescales to their stacked max.
+  function repoGroups(repos, focus, colors, otherColor, nb) {
+    const pick = (p) => Array.from({ length: nb }, (_, i) => p.series?.[i] || 0);
+    let groups;
+    if (focus && focus.size) groups = repos.map((p, i) => ({ name: p.name, color: i < colors.length ? colors[i] : otherColor, vals: pick(p) })).filter((g) => focus.has(g.name));
+    else {
+      groups = repos.slice(0, colors.length).map((p, i) => ({ name: p.name, color: colors[i], vals: pick(p) }));
+      const rest = repos.slice(colors.length);
+      if (rest.length) groups.push({ name: "Other", color: otherColor, vals: Array.from({ length: nb }, (_, i) => rest.reduce((n, p) => n + (p.series?.[i] || 0), 0)) });
+    }
+    const totals = Array.from({ length: nb }, (_, i) => groups.reduce((n, g) => n + (g.vals[i] || 0), 0));
+    return { groups, max: Math.max(1, ...totals) };
+  }
+  // A focused repo missing from the new range's answer is dropped silently.
+  const pruneFocus = (focus, repos) => new Set([...focus].filter((n) => repos.some((p) => p.name === n)));
+  // Plain click focuses just that repo (or clears it when it is already the only one); Cmd/Shift/Ctrl-click adds or removes it.
+  function toggleFocus(focus, name, multi) {
+    const out = new Set(multi ? focus : []);
+    if (multi) { if (!out.delete(name)) out.add(name); }
+    else if (!(focus.size === 1 && focus.has(name))) out.add(name);
+    return out;
+  }
+  // </repo-focus>
+
   function drawRepos() {
     const r = av.repos;
     const has = !!(r && r.repos.length);
@@ -1702,14 +1735,13 @@
     if (!has) { $("avRepoChart").textContent = ""; return; }
 
     const repos = r.repos;
-    const top = repos.slice(0, 6), rest = repos.slice(6);
     const buckets = r.buckets || [];
     const nb = buckets.length;
-    // Groups drawn bottom-up: top repos by rank, then Other.
-    const groups = top.map((p, i) => ({ name: p.name, color: REPO_COLORS[i], vals: p.series || [] }));
-    if (rest.length) groups.push({ name: "Other", color: "var(--s-o)", vals: Array.from({ length: nb }, (_, i) => rest.reduce((n, p) => n + (p.series?.[i] || 0), 0)) });
-    const totals = Array.from({ length: nb }, (_, i) => groups.reduce((n, g) => n + (g.vals[i] || 0), 0));
-    const max = Math.max(1, ...totals);
+    if (av.focusId !== av.id) { av.focusId = av.id; av.focus = new Set(); }
+    av.focus = pruneFocus(av.focus, repos);
+    const focus = av.focus;
+    // Groups drawn bottom-up: top repos by rank, then Other (or only the focused repos).
+    const { groups, max } = repoGroups(repos, focus, REPO_COLORS, "var(--s-o)", nb);
 
     const host = $("avRepoChart");
     host.textContent = "";
@@ -1785,8 +1817,21 @@
     const head = el("tr");
     for (const c of ["Repo", "Last used", "Sessions", "Tokens", "Cache reads"]) { const th = el("th", null, c); th.scope = "col"; head.append(th); }
     t.append(head);
+    const hint = $("avRepoFocus");
+    hint.hidden = !focus.size;
+    hint.textContent = "";
+    if (focus.size) {
+      const b = el("button", null, "Show all"); b.type = "button";
+      b.addEventListener("click", () => { av.focus = new Set(); drawRepos(); });
+      hint.append(`Showing ${[...focus].join(", ")} · `, b);
+    }
+    const flip = (name, multi, idx) => { av.focus = toggleFocus(av.focus, name, multi); drawRepos(); $("avRepoTable").querySelectorAll("tr.rw")[idx]?.focus(); };
     repos.forEach((p, i) => {
-      const tr = el("tr");
+      const tr = el("tr", "rw" + (focus.size && !focus.has(p.name) ? " dim" : ""));
+      tr.tabIndex = 0;
+      tr.setAttribute("aria-pressed", String(focus.has(p.name)));
+      tr.addEventListener("click", (ev) => flip(p.name, ev.metaKey || ev.shiftKey || ev.ctrlKey, i));
+      tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); flip(p.name, ev.metaKey || ev.shiftKey || ev.ctrlKey, i); } });
       const nm = el("td");
       nm.title = p.path || p.name;
       { const sw = el("span", "sw"); sw.style.background = i < 6 ? REPO_COLORS[i] : "var(--s-o)"; nm.append(sw); }
@@ -1799,6 +1844,8 @@
     const sd = new Date(r.seenSince ?? r.from);
     $("avRepoFoot").textContent = `From this Mac’s session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}` + (repos.some((p) => p.basis === "k") ? " · some MiniMax sessions did not record which key they used" : "");
   }
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && av.focus?.size && av.id && !avView.hidden && !usersFor) { av.focus = new Set(); drawRepos(); } });
 
   const visibleKey = (key) => {
     const long = av.range !== "24h";
