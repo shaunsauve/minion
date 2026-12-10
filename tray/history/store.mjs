@@ -282,6 +282,27 @@ function tokenLines(from, to, { days = false } = {}) {
   return out;
 }
 
+// Which repos each account's tokens were charged to over the last `days` days: Map account id -> [{ name, path, last }],
+// names as repos.json has them (a repo never seen by name is left out), paths `~`-shortened. One read of the token
+// lines for every account; the "Used by" label in the accounts pane is built from it.
+export function usedRepos({ now = Date.now(), days = 30, home = os.homedir() } = {}) {
+  const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
+  const from = now - days * DAY;
+  const per = new Map();
+  for (const e of tokenLines(from, now)) {
+    const hs = lineMs(e);
+    const k = known[e.r];
+    if (!k?.name || hs < from || hs > now) continue;
+    if (!(e.in || e.out || e.cw || e.cr)) continue;
+    let m = per.get(e.a);
+    if (!m) per.set(e.a, (m = new Map()));
+    const last = Date.parse(e.l) || hs;
+    const cur = m.get(k.name.toLowerCase());
+    if (!cur || last > cur.last) m.set(k.name.toLowerCase(), { name: k.name, path: k.path ? tilde(k.path, home) : "", last });
+  }
+  return new Map([...per].map(([a, m]) => [a, [...m.values()]]));
+}
+
 // Rows for the account ids given (E1: the caller adds every account with the same login; `group` names the others).
 // Only names, times and numbers (R11, E7): no session ids, cwds, branches or models.
 export function repos(range, accountIds, { now = Date.now(), group = [], home = os.homedir() } = {}) {

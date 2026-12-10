@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createRefresher } from "../refresh.mjs";
-import { query, record, recordNames, repos, trim } from "./store.mjs";
+import { query, record, recordNames, repos, trim, usedRepos } from "./store.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-history-"));
 let n = 0;
@@ -252,4 +252,24 @@ test("web samples carry src and never bridge a gap in the fetched windows (hub H
   const a = query("24h", "a1", { now: base + 3_600_000 }).accounts[0];
   assert.equal(a.windows["5h"].length, 2, "the fetched 5h line has a gap the web samples did not fill");
   assert.equal(a.windows["web chat"].length, 1);
+});
+
+// Which repos each account used: a repo under two accounts appears under both; the window is 30 days; names only.
+test("usedRepos: one read, every account's repos by name, last 30 days, a repo under two accounts", () => {
+  const dir = fresh();
+  fs.mkdirSync(dir, { recursive: true });
+  const now = T("2026-12-10T12:00:00Z");
+  const ln = (h, a, r, l) => JSON.stringify({ h, a, r, s: "s1", b: "l", l, in: 10, out: 1, cw: 0, cr: 0, n: 1 });
+  fs.writeFileSync(path.join(dir, "tokens-2026-12.jsonl"), [
+    ln("2026-12-09T10Z", "mm", "w", "2026-12-09T10:30:00Z"),
+    ln("2026-12-08T10Z", "cl", "w", "2026-12-08T10:30:00Z"),
+    ln("2026-12-01T10Z", "cl", "o", "2026-12-01T10:30:00Z"),
+    ln("2026-12-05T10Z", "cl", "gone", "2026-12-05T10:30:00Z"),
+  ].join("\n") + "\n");
+  fs.writeFileSync(path.join(dir, "tokens-2026-10.jsonl"), ln("2026-10-01T10Z", "mm", "old", "2026-10-01T10:30:00Z") + "\n");
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { w: { name: "wikinaut", path: "/h/src/wikinaut" }, o: { name: "other", path: "/h/src/other" }, old: { name: "ancient", path: "/h/ancient" } } }));
+  const got = usedRepos({ now, home: "/h" });
+  assert.deepEqual(got.get("mm"), [{ name: "wikinaut", path: "~/src/wikinaut", last: T("2026-12-09T10:30:00Z") }]);
+  assert.deepEqual(got.get("cl").map((r) => r.name).sort(), ["other", "wikinaut"], "wikinaut is under both accounts; an unnamed repo and a 70-day-old one are not listed");
+  assert.deepEqual(usedRepos({ now: T("2027-06-01T00:00:00Z"), home: "/h" }).size, 0);
 });

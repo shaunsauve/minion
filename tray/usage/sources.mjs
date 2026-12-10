@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { checkRenewal } from "./renewals.mjs";
+import { usedRepos } from "../history/store.mjs";
 
 const exec = promisify(execFile);
 const SERVICE = "iahp-plan";
@@ -644,37 +645,57 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
 // E35.6 clause. users: every session, in the same order, for the "+N more" popover (empty when nothing is hidden).
 // minimax-key is a script that hands out a key, not a session, so it never feeds the label.
 const SHOWN = 3;
-const sessionOrder = (names, accountName) => {
+// One entry per display name (case-insensitive): a domain folder `wikinaut` and the repo `wikinaut` are one.
+// Order: global, the name matching the account's last word, then the most recently used, then alphabetical.
+const sessionOrder = (entries, accountName) => {
   const last = String(accountName).trim().split(/\s+/).pop().toLowerCase();
-  const rank = (n) => (n === "default" ? 0 : n.toLowerCase() === last ? 1 : 2);
-  return [...names].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const rank = (e) => (e.global ? 0 : e.name.toLowerCase() === last ? 1 : 2);
+  return [...entries].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.last - a.last : 0) || a.name.localeCompare(b.name));
+};
+// The repos each account's tokens were charged to in the last 30 days: one history read for the whole pane.
+// A failed read is the identity-only label, never an error.
+const readUsed = (deps) => {
+  try { return (deps.used ?? usedRepos)(); } catch { return new Map(); }
 };
 export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {}) {
   const [logins, ids] = await Promise.all([cliLogins(roots), Promise.all(accounts.map((a) => identityOf(a, deps)))]);
+  const used = readUsed(deps);
   const labels = new Map();
   accounts.forEach((account, i) => {
     const identity = ids[i];
-    if (!identity) return labels.set(account.id, { text: "", users: [] });
-    const sessions = [...new Set(logins.filter((l) => l.provider === account.provider && l.provider !== "minimax" && l.identity === identity).map((l) => l.label))];
-    const others = accounts.filter((b, j) => j !== i && b.provider === account.provider && ids[j] === identity).map((b) => b.name);
+    const others = identity ? accounts.filter((b, j) => j !== i && b.provider === account.provider && ids[j] === identity).map((b) => b.name) : [];
+    const byName = new Map();
+    const put = (name, patch) => {
+      const key = name.toLowerCase();
+      byName.set(key, { name, last: 0, path: "", global: false, ...byName.get(key), ...patch, last: Math.max(byName.get(key)?.last ?? 0, patch.last ?? 0) });
+    };
+    // Login identity: the CLI config folders signed in as this account. minimax-key is a script, never a session.
+    if (identity && account.provider !== "minimax") {
+      const mine = logins.filter((l) => l.provider === account.provider && l.identity === identity);
+      if (account.provider === "claude") {
+        for (const l of mine) l.label === "default" ? put("global", { global: true, path: "~/.claude" }) : put(l.label, {});
+      } else if (mine.length) {
+        // codex, grok and gemini each have one login: their global session. The popover says where it lives.
+        put("global", { global: true, path: mine[0].source });
+      }
+    }
+    // Real use: the repos whose sessions were charged to this account.
+    for (const r of used.get(account.id) ?? []) {
+      if (r.name.toLowerCase() === "global") continue;
+      put(r.name, { last: r.last, ...(r.path ? { path: r.path } : {}) });
+    }
+    const ordered = sessionOrder([...byName.values()], account.name);
     const parts = [];
     let users = [];
-    if (sessions.length) {
-      if (account.provider === "claude") {
-        const ordered = sessionOrder(sessions, account.name);
-        const shown = ordered.slice(0, SHOWN).map((n) => `\`${n === "default" ? "global" : n}\``);
-        const more = ordered.length - SHOWN;
-        parts.push(`Used by ${shown.join(", ")}${more > 0 ? ` +${more} more` : ""}`);
-        if (more > 0) users = ordered.map((n) => (n === "default" ? "global (~/.claude)" : n));
-      } else {
-        // codex, grok and gemini each have one login: their global session. The popover says where it lives.
-        parts.push("Used by `global`");
-        users = [`global (${logins.find((l) => l.provider === account.provider && l.identity === identity && l.provider !== "minimax").source})`];
-      }
+    if (ordered.length) {
+      const shown = ordered.slice(0, SHOWN).map((e) => `\`${e.name}\``);
+      const more = ordered.length - SHOWN;
+      parts.push(`Used by ${shown.join(", ")}${more > 0 ? ` +${more} more` : ""}`);
+      if (more > 0 || account.provider !== "claude") users = ordered.map((e) => (e.path ? `${e.name} (${e.path})` : e.name));
     }
     if (others.length) parts.push(`Same login as ${others.join(", ")}`);
     // E35.6 (accounts spec, Import at first launch): signed in, but as someone other than the login it was imported from.
-    const origin = account.importedFrom && groupLogins(logins).find((g) => g.id === account.importedFrom);
+    const origin = identity && account.importedFrom && groupLogins(logins).find((g) => g.id === account.importedFrom);
     if (origin && origin.members[0].identity !== identity) parts.push(`signed in as a different account than \`${origin.members[0].label}\``);
     labels.set(account.id, { text: parts.join("; "), users });
   });
