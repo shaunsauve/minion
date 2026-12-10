@@ -639,23 +639,44 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
   return new Map([...detail].map(([id, d]) => [id, d.text]));
 }
 
-// Same as sameAs, but each value is { text, title }: text names the first account plus "+N more" (other minion
-// accounts first, then CLI folders); title carries the full list for the hover.
+// Same as sameAs, but each value is { text, users }. text: "Used by `global`, `evo`, `x` +N more" (the sessions
+// that use the account), then "Same login as Claude X" (another minion account: a real duplicate), then the
+// E35.6 clause. users: every session, in the same order, for the "+N more" popover (empty when nothing is hidden).
+// minimax-key is a script that hands out a key, not a session, so it never feeds the label.
+const SHOWN = 3;
+const sessionOrder = (names, accountName) => {
+  const last = String(accountName).trim().split(/\s+/).pop().toLowerCase();
+  const rank = (n) => (n === "default" ? 0 : n.toLowerCase() === last ? 1 : 2);
+  return [...names].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+};
 export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {}) {
   const [logins, ids] = await Promise.all([cliLogins(roots), Promise.all(accounts.map((a) => identityOf(a, deps)))]);
   const labels = new Map();
   accounts.forEach((account, i) => {
     const identity = ids[i];
-    if (!identity) return labels.set(account.id, { text: "", title: "" });
-    const cli = [...new Set(logins.filter((l) => l.provider === account.provider && l.identity === identity).map((l) => l.label))];
+    if (!identity) return labels.set(account.id, { text: "", users: [] });
+    const sessions = [...new Set(logins.filter((l) => l.provider === account.provider && l.provider !== "minimax" && l.identity === identity).map((l) => l.label))];
     const others = accounts.filter((b, j) => j !== i && b.provider === account.provider && ids[j] === identity).map((b) => b.name);
-    const names = [...others, ...cli.map((n) => `\`${n}\``)];
-    const parts = names.length ? [`same account as ${names[0]}${names.length > 1 ? ` +${names.length - 1} more` : ""}`] : [];
-    const full = names.length ? `same account as ${names.join(", ").replaceAll("`", "")}` : "";
+    const parts = [];
+    let users = [];
+    if (sessions.length) {
+      if (account.provider === "claude") {
+        const ordered = sessionOrder(sessions, account.name);
+        const shown = ordered.slice(0, SHOWN).map((n) => `\`${n === "default" ? "global" : n}\``);
+        const more = ordered.length - SHOWN;
+        parts.push(`Used by ${shown.join(", ")}${more > 0 ? ` +${more} more` : ""}`);
+        if (more > 0) users = ordered.map((n) => (n === "default" ? "global (~/.claude)" : n));
+      } else {
+        // codex, grok and gemini each have one login: their global session. The popover says where it lives.
+        parts.push("Used by `global`");
+        users = [`global (${logins.find((l) => l.provider === account.provider && l.identity === identity && l.provider !== "minimax").source})`];
+      }
+    }
+    if (others.length) parts.push(`Same login as ${others.join(", ")}`);
     // E35.6 (accounts spec, Import at first launch): signed in, but as someone other than the login it was imported from.
     const origin = account.importedFrom && groupLogins(logins).find((g) => g.id === account.importedFrom);
     if (origin && origin.members[0].identity !== identity) parts.push(`signed in as a different account than \`${origin.members[0].label}\``);
-    labels.set(account.id, { text: parts.join("; "), title: names.length > 1 ? [full, ...parts.slice(1)].join("; ") : "" });
+    labels.set(account.id, { text: parts.join("; "), users });
   });
   return labels;
 }
@@ -683,7 +704,7 @@ export async function paneRows(roots, deps) {
         signIn: live || isKey ? "" : `Run \`${command}\` in a terminal.`,
         canSignIn: !live && !isKey && Boolean(signInSpec(account)),
         label: labels.get(account.id)?.text || "",
-        labelTitle: labels.get(account.id)?.title || "",
+        labelUsers: labels.get(account.id)?.users || [],
       };
     }),
   );

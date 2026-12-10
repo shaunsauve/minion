@@ -138,6 +138,12 @@
   .ibtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   .ibtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .head .name:hover { background: var(--hover); }
+  .label button.more { all: unset; color: var(--accent); cursor: default; border-radius: 3px; }
+  .label code.more { cursor: default; border-radius: 3px; }
+  .label .more:hover { text-decoration: underline; }
+  .label code.more:hover { text-decoration: none; background: var(--accent-tint); }
+  .label .more:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
+  .users-pop { position: fixed; z-index: 1000; max-width: 280px; max-height: 60vh; overflow-y: auto; padding: 6px 10px; background: var(--surface); color: var(--text); border: 0.5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 6px 20px rgba(0,0,0,.18); font: 12px/18px var(--mono); pointer-events: none; }
   .hint, .label { margin: 4px 0 0 24px; color: var(--text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
   .confirm { margin: 6px 0 0 24px; }
   .signin { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
@@ -389,6 +395,60 @@
     });
   }
 
+  // E35.3 "Used by ... +N more": the "+N more" is its own focusable control; hover or focus opens one shared
+  // popover listing every session. Esc or blur closes it. It sits below the control, or above when there is no room.
+  let usersPop = null, usersFor = null;
+  function closeUsers() { if (usersPop) usersPop.hidden = true; usersFor = null; }
+  function openUsers(btn, users) {
+    if (!usersPop) {
+      usersPop = document.createElement("div");
+      usersPop.className = "users-pop";
+      usersPop.setAttribute("role", "tooltip");
+      usersPop.id = "users-pop";
+      document.body.append(usersPop);
+    }
+    usersPop.replaceChildren(...users.map((u) => { const d = document.createElement("div"); d.textContent = u; return d; }));
+    usersPop.hidden = false;
+    usersFor = btn;
+    const b = btn.getBoundingClientRect(), p = usersPop.getBoundingClientRect(), m = 8;
+    const below = b.bottom + 4 + p.height <= window.innerHeight - m;
+    const top = below ? b.bottom + 4 : Math.max(m, b.top - 4 - p.height);
+    const left = Math.min(Math.max(m, b.left), Math.max(m, window.innerWidth - p.width - m));
+    usersPop.style.top = top + "px";
+    usersPop.style.left = left + "px";
+    usersPop.dataset.side = below ? "below" : "above";
+    btn.setAttribute("aria-describedby", "users-pop");
+  }
+  function fillLabel(el, text, users) {
+    el.textContent = "";
+    const m = users.length && /\+\d+ more/.exec(text);
+    const chunks = m ? [text.slice(0, m.index), text.slice(m.index + m[0].length)] : [text];
+    fillHint(el, chunks[0]);
+    if (!users.length) return;
+    let btn;
+    if (m) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = m[0];
+    } else {
+      btn = el.querySelector("code"); // a single-login CLI: the word `global` itself carries the popover
+      if (!btn) return;
+      btn.tabIndex = 0;
+    }
+    btn.classList.add("more");
+    btn.addEventListener("mouseenter", () => openUsers(btn, users));
+    btn.addEventListener("focus", () => openUsers(btn, users));
+    btn.addEventListener("mouseleave", () => { if (document.activeElement !== btn) closeUsers(); });
+    btn.addEventListener("blur", closeUsers);
+    btn.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
+    if (!m) return;
+    el.append(btn);
+    const rest = document.createElement("span");
+    el.append(rest);
+    fillHint(rest, chunks[1]);
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && usersFor) closeUsers(); }, true);
+
   // Sign in (E35.8). The page holds ids and words; the command, its env and the URL stay in main. A typed
   // code survives the rebuilds that output from the CLI causes.
   const typedCode = new Map();
@@ -577,8 +637,7 @@
         fillHint(r.hint, row.signIn || "");
       }
       r.label.hidden = !row.label;
-      fillHint(r.label, row.label || "");
-      r.label.title = row.labelTitle || "";
+      fillLabel(r.label, row.label || "", row.labelUsers || []);
     }
     for (const [id, r] of rowEls) if (!seen.has(id)) { r.el.remove(); rowEls.delete(id); }
     document.getElementById("empty").hidden = rows.length > 0;
@@ -1121,8 +1180,7 @@
       else if (!ok && r.needsKey) card.append(el("div", "note", "Paste the plan key in Accounts."));
       if (ok && r.label) {
         const l = el("div", "note");
-        fillHint(l, r.label);
-        l.title = r.labelTitle || "";
+        fillLabel(l, r.label, r.labelUsers || []);
         card.append(l);
       }
       wiz.cards.append(card);

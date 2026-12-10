@@ -1,4 +1,4 @@
-// E35.3: the "same account as" label, proven on stub folders. CLI roots are passed in; HOME is never swapped.
+// E35.3: the "Used by" and "Same login as" labels, proven on stub folders. CLI roots are passed in; HOME is never swapped.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -35,35 +35,45 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
   put(path.join(sources.homeOf(three), ".claude.json"), claudeJson("u-max", "o-team")); // same person, other org
 
   const labels = await sources.sameAs(sources.readAccounts(), roots);
-  // E35.6: the other minion account is named first, then "+N more"; the full list is the hover.
-  assert.equal(labels.get(one.id), "same account as Claude 2 +2 more");
-  assert.equal(labels.get(two.id), "same account as Claude 1 +2 more");
+  // The CLI sessions are "Used by" (alphabetical); another minion account is the duplicate, "Same login as".
+  assert.equal(labels.get(one.id), "Used by `broootab`, `iahp`; Same login as Claude 2");
+  assert.equal(labels.get(two.id), "Used by `broootab`, `iahp`; Same login as Claude 1");
   assert.equal(labels.get(three.id), "");
 
   // R9: the pane rows carry words only.
   const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
-  for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["canSignIn", "id", "label", "labelTitle", "name", "needsKey", "provider", "signIn", "status"]);
+  for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["canSignIn", "id", "label", "labelUsers", "name", "needsKey", "provider", "signIn", "status"]);
   assert.doesNotMatch(JSON.stringify(rows), /example\.test|u-max/);
-  assert.equal(rows.find((r) => r.id === one.id).labelTitle, "same account as Claude 2, broootab, iahp");
+  assert.deepEqual(rows.find((r) => r.id === one.id).labelUsers, []); // nothing hidden, no popover
 });
 
-test("E35.6 label: a 10-folder account reads first name +9 more, the whole list is the hover", async () => {
+test("label: global first, the folder matching the account's last word second, then alphabetical; 3 shown, popover lists all", async () => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
   process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
   const roots = { claudeDefault: path.join(scratch, "default.claude.json"), claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
   put(roots.claudeDefault, claudeJson("u-many", "o-many"));
-  for (let i = 0; i < 9; i++) put(path.join(roots.claudeDomains, `f${i}-0000000${i}`, ".claude.json"), claudeJson("u-many", "o-many"));
-  const acct = sources.addAccount("claude");
+  for (const d of ["broootab", "evo", "iahp", "minion", "user", "zed"]) put(path.join(roots.claudeDomains, `${d}-0000000a`, ".claude.json"), claudeJson("u-many", "o-many"));
+  const acct = sources.addAccount("claude", "Claude evo");
   put(path.join(sources.homeOf(acct), ".claude.json"), claudeJson("u-many", "o-many"));
-  const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
-  const row = rows.find((r) => r.id === acct.id);
-  assert.equal(row.label, "same account as `default` +9 more"); // 10 CLI folders: first + 9 more
-  assert.ok(row.label.length < 40);
-  assert.equal(row.labelTitle.split(", ").length, 10);
-  assert.match(row.labelTitle, /^same account as default, f0, /);
+  const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
+  assert.equal(row.label, "Used by `global`, `evo`, `broootab` +4 more");
+  assert.deepEqual(row.labelUsers, ["global (~/.claude)", "evo", "broootab", "iahp", "minion", "user", "zed"]);
+  assert.doesNotMatch(JSON.stringify(row), /u-many|example\.test/);
 });
 
-test("label: MiniMax keys match by hash, and an unsigned account has no label", async () => {
+test("label: a non-Claude CLI is just `global`, popover names its folder", async () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
+  const roots = { claudeDefault: "/nonexistent", claudeDomains: "/nonexistent", codex: "/nonexistent", grok: path.join(scratch, "grok"), gemini: "/nonexistent", minimaxKey: async () => "" };
+  put(path.join(roots.grok, "auth.json"), { k: { key: "x", user_id: "g-1", team_id: "t" } });
+  const acct = sources.addAccount("grok");
+  put(path.join(sources.homeOf(acct), "auth.json"), { k: { key: "x", user_id: "g-1", team_id: "t" } });
+  const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
+  assert.equal(row.label, "Used by `global`");
+  assert.deepEqual(row.labelUsers, [`global (${path.join(scratch, "grok").replace(os.homedir(), "~")})`]);
+});
+
+test("label: MiniMax keys match by hash; minimax-key is a script, never a Used-by session; an unsigned account has no label", async () => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
   process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
   const mm = sources.addAccount("minimax");
@@ -71,6 +81,8 @@ test("label: MiniMax keys match by hash, and an unsigned account has no label", 
   const roots = { claudeDefault: "/nonexistent", claudeDomains: "/nonexistent", codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "k-123" };
   const deps = { keychain: { get: async () => "k-123" } };
   const labels = await sources.sameAs(sources.readAccounts(), roots, deps);
-  assert.equal(labels.get(mm.id), "same account as `minimax-key`");
+  assert.equal(labels.get(mm.id), "");
+  const mm2 = sources.addAccount("minimax");
+  assert.equal((await sources.sameAs(sources.readAccounts(), roots, deps)).get(mm.id), `Same login as ${mm2.name}`);
   assert.equal(labels.get(none.id), "");
 });
