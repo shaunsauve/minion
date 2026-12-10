@@ -12,10 +12,13 @@ const SIGNIN_LINE = /^(not signed in|login expired)/i;
 // windowsById is refresher.windows(): {id: {key: [usedPercent, resetsAt]}}, converted here to % left.
 // webById (E39 hub H10) is history/store.mjs newestWeb(): {id: {t, w}}, the browser's reports. They follow the fetched
 // windows as their own "web " bars marked web: true with reportedAt, and are never merged into a fetched one.
-const toWindows = (w) => Object.entries(w ?? {}).map(([key, [used, reset]]) => {
+const toWindows = (w) => Object.entries(w ?? {}).map(([key, [used, reset, extra]]) => {
   const left = Math.max(0, Math.min(100, 100 - used));
   const ms = reset ? Date.parse(reset) : NaN;
-  return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left) };
+  // A third element may carry {parts: {chat, build, other}}: the used percent split by product (Grok), numbers only.
+  const p = extra?.parts;
+  const parts = p && ["chat", "build", "other"].every((k) => Number.isFinite(p[k])) ? { chat: p.chat, build: p.build, other: p.other } : null;
+  return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left), ...(parts ? { parts } : {}) };
 });
 
 export function glanceRows(rows, windowsById, iconOf, webById = {}) {

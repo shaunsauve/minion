@@ -98,7 +98,7 @@ test("on a 24 h range (12 h ahead) the 5h repeats stop at the week reset", () =>
   assert.deepEqual(resetPlan("short", [], Infinity), { ts: [], fullAt: null });
 });
 
-test("a Grok-like card: included (Credits) and bot are long windows, both in the week colour", () => {
+test("a Grok-like card: included (Grok usage) and bot are long windows, both in the week colour", () => {
   const to = 100 * H;
   const w = sparkWindows({}, to, [{ key: "included", resetsAt: to + 3 * H }, { key: "bot", resetsAt: to + 20 * H }]);
   assert.equal(w.included.cls, "week");

@@ -164,3 +164,34 @@ test("combineGrok: either half can fail without hiding the other", () => {
   const neither = combineGrok({ error: "HTTP 500" }, { error: "timeout" });
   assert.equal(neither.error, "HTTP 500");
 });
+
+// 2026-12-10: the shared pool's per-product split. Field names from CodexBar (config.productUsage[] {product, usagePercent}),
+// github.com/steipete/CodexBar Tests/CodexBarTests/GrokProductUsageTests.swift. Fixture only, no live call.
+const POOL = { config: { creditUsagePercent: 6, currentPeriod: { end: "2026-12-14T15:12:15Z" }, productUsage: [{ product: "GrokBuild", usagePercent: 2 }, { product: "GrokChat", usagePercent: 4 }] } };
+
+test("grok parts: Chat and Build ride as the third element of included, the total unchanged", () => {
+  const out = parseGrok(POOL);
+  assert.deepEqual(out.windows.included, [6, "2026-12-14T15:12:15Z", { parts: { chat: 4, build: 2, other: 0 } }]);
+  assert.match(out.line, /included 94% left/);
+});
+
+test("grok parts: any other product is lumped into other", () => {
+  const body = { config: { creditUsagePercent: 10, productUsage: [{ product: "GrokChat", usagePercent: 4 }, { product: "GrokBuild", usagePercent: 2 }, { product: "GrokImagine", usagePercent: 3 }, { product: "GrokVoice", usagePercent: 1 }] } };
+  assert.deepEqual(parseGrok(body).windows.included[2], { parts: { chat: 4, build: 2, other: 4 } });
+});
+
+test("grok parts: no breakdown, an unreconciled one, a malformed entry or zero usage leave the plain two-element window", () => {
+  assert.deepEqual(parseGrok({ config: { creditUsagePercent: 6, currentPeriod: { end: "e" } } }).windows, { included: [6, "e"] });
+  const off = { config: { creditUsagePercent: 20, currentPeriod: { end: "e" }, productUsage: POOL.config.productUsage } };
+  assert.deepEqual(parseGrok(off).windows, { included: [20, "e"] });
+  const bad = { config: { creditUsagePercent: 6, currentPeriod: { end: "e" }, productUsage: [{ product: "GrokChat" }, { product: "GrokBuild", usagePercent: 6 }] } };
+  assert.deepEqual(parseGrok(bad).windows, { included: [6, "e"] });
+  const zero = { config: { currentPeriod: { end: "e" }, productUsage: [{ product: "GrokChat", usagePercent: 0 }] } };
+  assert.deepEqual(parseGrok(zero).windows, { included: [0, "e"] });
+});
+
+test("grok parts survive combineGrok with the bot window", () => {
+  const both = combineGrok(parseGrok(POOL), parseGrokBot(BOT));
+  assert.deepEqual(both.windows.included[2], { parts: { chat: 4, build: 2, other: 0 } });
+  assert.deepEqual(Object.keys(both.windows), ["included", "bot"]);
+});

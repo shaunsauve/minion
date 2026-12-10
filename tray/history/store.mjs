@@ -35,7 +35,8 @@ export function record(id, at, payload, { src } = {}) {
   if (!id || Number.isNaN(ms)) return;
   const line = { t: new Date(ms).toISOString(), a: id };
   if (typeof payload?.err === "string") line.err = payload.err;
-  else if (payload && typeof payload === "object") line.w = payload;
+  // History keeps the total only: a window's third element (the per-product split) is never written.
+  else if (payload && typeof payload === "object") line.w = Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 2) : v]));
   else return;
   if (src === "web") line.src = "web";
   const dir = historyDir();

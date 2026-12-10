@@ -121,6 +121,24 @@ export function parseMinimax(body) {
   return { ok: true, line: found.slice(0, 8).join(" · ") };
 }
 
+// The per-product split of the shared credit pool (CodexBar: config.productUsage = [{product: "GrokChat"|"GrokBuild", usagePercent}]).
+// Chat and Build are named, anything else is "other". Numbers only. Like CodexBar, a split that does not add up to
+// creditUsagePercent (within 1 point) or has any malformed entry is dropped, so a bad payload never draws a wrong bar.
+function grokParts(list, used) {
+  if (!Array.isArray(list) || !list.length || used === null || !(used > 0)) return null;
+  const parts = { chat: 0, build: 0, other: 0 };
+  let sum = 0;
+  for (const e of list) {
+    const pct = num(e?.usagePercent);
+    const name = typeof e?.product === "string" ? e.product.trim().toLowerCase() : "";
+    if (!name || pct === null || pct < 0) return null;
+    parts[name.includes("build") ? "build" : name.includes("chat") ? "chat" : "other"] += pct;
+    sum += pct;
+  }
+  if (Math.abs(sum - used) > 1) return null;
+  return parts;
+}
+
 export function parseGrok(body) {
   const cfg = body?.config && typeof body.config === "object" ? body.config : body;
   const end = cfg?.currentPeriod?.end || cfg?.billingPeriodEnd;
@@ -133,7 +151,8 @@ export function parseGrok(body) {
     parts.push(reset ? `included ${pctLeft(used)}% left, resets ${reset}` : `included ${pctLeft(used)}% left`);
   }
   if (prepaid) parts.push(`prepaid ${prepaid}`);
-  const windows = used !== null ? { included: [used, end || null] } : {};
+  const split = grokParts(cfg?.productUsage, num(cfg?.creditUsagePercent));
+  const windows = used !== null ? { included: split ? [used, end || null, { parts: split }] : [used, end || null] } : {};
   if (!parts.length) return { ok: false, line: "Grok answered, but no allowance fields were in the body." };
   return { ok: true, line: parts.join(" · "), windows };
 }

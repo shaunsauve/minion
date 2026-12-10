@@ -55,3 +55,13 @@ test("loginOf returns only a state word and a time, never a secret (R9)", async 
   const mm = sources.addAccount("minimax");
   assert.deepEqual(await sources.loginOf(mm, { keychain: { get: async () => "SECRET-K" } }), { state: "key", at: null });
 });
+
+test("glanceRows carries a window's product split as numbers, and a plain window has none", () => {
+  const rows = [{ id: "g", provider: "grok", name: "Grok", ok: true, line: "x" }];
+  const out = glanceRows(rows, { g: { included: [6, "2026-12-14T15:12:15Z", { parts: { chat: 4, build: 2, other: 0 } }], bot: [4, null] } }, () => "");
+  assert.deepEqual(out[0].windows[0].parts, { chat: 4, build: 2, other: 0 });
+  assert.equal(out[0].windows[0].left, 94);
+  assert.equal("parts" in out[0].windows[1], false);
+  const junk = glanceRows(rows, { g: { included: [6, null, { parts: { chat: "4", build: 2 } }] } }, () => "");
+  assert.equal("parts" in junk[0].windows[0], false);
+});

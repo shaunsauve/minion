@@ -233,6 +233,13 @@
   .lbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--lvl-ok); }
   .lbar.warn i { background: var(--lvl-warn); } .lbar.bad i { background: var(--lvl-bad); }
   .lbar b { position: absolute; top: 0; bottom: 0; left: 20%; width: 1px; background: var(--text-2); opacity: .45; }
+.lbar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
+  .lbar.warn { --lv: var(--lvl-warn); } .lbar.bad { --lv: var(--lvl-bad); }
+  .lbar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
+  .lbar u.b { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 32%, var(--track)); }
+  .lbar u.o { background: var(--text-2); opacity: .45; }
+  .av-tile .parts { font-size: 11px; line-height: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .lbar { overflow: hidden; }
   .av-login { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   .av-login span { display: inline-flex; align-items: center; gap: 5px; }
   .av-links { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 16px; }
@@ -1281,7 +1288,7 @@
   const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const fmtAt = (ms) => { const d = new Date(ms); return sameDay(d, new Date()) ? hm(d) : `${WD[d.getDay()]} ${hm(d)}`; };
-  const winLabel = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Credits" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
+  const winLabel = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
   const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"], ["all", "All", "all recorded history"]];
   // History R17: All reaches back to the first record, so its phrases do not say "the last".
   const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
@@ -1381,6 +1388,28 @@
     return box;
   }
 
+  // The used part of a window, split by product (Grok: the shared pool's Chat and Build, anything else as Other). Numbers from main only.
+  const pctWords = (v) => (v > 0 && v < 1 ? "<1" : String(Math.round(v))) + "%";
+  function partList(w) {
+    if (!w.parts) return [];
+    const o = [["c", "Chat", w.parts.chat], ["b", "Build", w.parts.build]];
+    if (w.parts.other >= 0.5) o.push(["o", "Other", w.parts.other]);
+    return o;
+  }
+  function partSegs(bar, w) {
+    let at = Math.max(0, Math.min(100, w.left));
+    for (const [k, , v] of partList(w)) {
+      const u = document.createElement("u");
+      u.className = k;
+      const wd = Math.max(0, Math.min(v, 100 - at));
+      u.style.left = at + "%"; u.style.width = wd + "%";
+      bar.append(u);
+      at += wd;
+    }
+  }
+  const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
+  const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
+
   function paintAcct() {
     const a = av.acct;
     const wins = a?.windows || [];
@@ -1397,7 +1426,10 @@
       const fill = document.createElement("i");
       fill.style.width = Math.max(0, Math.min(100, w.left)) + "%";
       bar.append(fill, document.createElement("b"));
+      partSegs(bar, w);
+      if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", `${winLabel(w.key)} ${Math.round(w.left)}% left; ${partAria(w)}`); }
       t.append(el("div", "k", winLabel(w.key)), big, bar);
+      if (w.parts) t.append(el("div", "parts", partCaption(w)));
       if (w.resetsAt) t.append(el("div", "rs", `resets ${fmtAt(w.resetsAt)}`));
       tiles.append(t);
     }

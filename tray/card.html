@@ -7,7 +7,7 @@
   <style>
     :root {
       color-scheme: light dark; font-family: -apple-system, system-ui, sans-serif;
-      --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73; --sep: rgba(0,0,0,.10); --accent: #007aff;
+      --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73; --sep: rgba(0,0,0,.10); --accent: #007aff; --track: rgba(0,0,0,.08);
       --lvl-ok: #248a3d; --lvl-warn: #b58100; --lvl-bad: #d70015; --lvl-warn-text: #9a5b00; --lvl-bad-text: #c62828;
       --band-warn: rgba(181,129,0,.10); --band-bad: rgba(215,0,21,.08); --gap: rgba(0,0,0,.035);
       /* Operator, 2026-12-10: two window colours, the week and the sub-week window. Both are at least 3:1 on --surface. */
@@ -15,7 +15,7 @@
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --surface: #2a2a2a; --text: #f2f2f2; --text-2: #a1a1a6; --sep: rgba(255,255,255,.10); --accent: #0a84ff;
+        --surface: #2a2a2a; --text: #f2f2f2; --text-2: #a1a1a6; --sep: rgba(255,255,255,.10); --accent: #0a84ff; --track: rgba(255,255,255,.12);
         --lvl-ok: #30d158; --lvl-warn: #ffd60a; --lvl-bad: #ff453a; --lvl-warn-text: #ffd60a; --lvl-bad-text: #ff7b72;
         --band-warn: rgba(255,214,10,.10); --band-bad: rgba(255,69,58,.12); --gap: rgba(255,255,255,.04);
         --win-short: #0a84ff; --win-week: #ff922b;
@@ -35,6 +35,16 @@
     .cw.first { border-top: 0; padding-top: 0; }
     .r1 { display: flex; align-items: baseline; gap: 6px; }
     .r1 .k { font-weight: 500; }
+.sbar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
+    .sbar.warn { --lv: var(--lvl-warn); } .sbar.bad { --lv: var(--lvl-bad); }
+    .sbar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
+    .sbar u.b { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 32%, var(--track)); }
+    .sbar u.o { background: var(--text-2); opacity: .45; }
+    .parts { font-size: 11px; line-height: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .sbar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-top: 4px; }
+    .sbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lvl-ok); }
+    .sbar.warn i { background: var(--lvl-warn); } .sbar.bad i { background: var(--lvl-bad); }
+    .parts { margin-top: 3px; }
     .pct { margin-left: auto; display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
     .pct.warn { color: var(--lvl-warn-text); font-weight: 600; } .pct.bad { color: var(--lvl-bad-text); font-weight: 600; }
     .lu { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -84,7 +94,7 @@
       const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
       return d ? d + " d" + (h ? " " + h + " h" : "") : h ? h + " h" + (mi ? " " + mi + " m" : "") : mi + " m";
     }
-    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Credits" : key.replace(/^week /, "week · ");
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week /, "week · ");
     const GAP_MS = 3_600_000; // R6: an hour or more of nothing gets a band
 
     // y: 0..100 % left; x: from..to, "now" two thirds across (the past on the left, the future on the right). Gaps are never joined (R6).
@@ -154,6 +164,38 @@
       return axis;
     }
 
+    // The used part of a window, split by product (Grok: the shared pool's Chat and Build, anything else as Other). Numbers from main only.
+    const pctWords = (v) => (v > 0 && v < 1 ? "<1" : String(Math.round(v))) + "%";
+    function partList(w) {
+      if (!w.parts) return [];
+      const o = [["c", "Chat", w.parts.chat], ["b", "Build", w.parts.build]];
+      if (w.parts.other >= 0.5) o.push(["o", "Other", w.parts.other]);
+      return o;
+    }
+    function partSegs(bar, w) {
+      let at = Math.max(0, Math.min(100, w.left));
+      for (const [k, , v] of partList(w)) {
+        const u = document.createElement("u");
+        u.className = k;
+        const wd = Math.max(0, Math.min(v, 100 - at));
+        u.style.left = at + "%"; u.style.width = wd + "%";
+        bar.append(u);
+        at += wd;
+      }
+    }
+    const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
+    const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
+    function segBar(w) {
+      const bar = el("div", "sbar " + w.level);
+      const fill = document.createElement("i");
+      fill.style.width = w.left + "%";
+      bar.append(fill);
+      partSegs(bar, w);
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", LABEL(w.key) + " " + Math.round(w.left) + "% left; " + partAria(w));
+      return bar;
+    }
+
     function pct(w) {
       const p = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (w.level !== "ok") p.append(glyph(w.level));
@@ -174,7 +216,9 @@
         const b = el("div", "cw" + (i ? "" : " first"));
         const r1 = el("div", "r1");
         r1.append(el("span", "k", LABEL(w.key)), pct(w));
-        b.append(r1, spark(w, c.spark), axisOf(c.spark.windows[w.key]));
+        b.append(r1);
+        if (w.parts) b.append(segBar(w), el("div", "parts", partCaption(w)));
+        b.append(spark(w, c.spark), axisOf(c.spark.windows[w.key]));
         if (w.resetsAt) {
           const r2 = el("div", "r2");
           r2.append(el("span", "", "resets " + when(w.resetsAt, now)), el("span", "", w.resetsAt > now ? "in " + inSpan(w.resetsAt - now) : "now"));

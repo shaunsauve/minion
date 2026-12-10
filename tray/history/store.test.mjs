@@ -273,3 +273,10 @@ test("usedRepos: one read, every account's repos by name, last 30 days, a repo u
   assert.deepEqual(got.get("cl").map((r) => r.name).sort(), ["other", "wikinaut"], "wikinaut is under both accounts; an unnamed repo and a 70-day-old one are not listed");
   assert.deepEqual(usedRepos({ now: T("2027-06-01T00:00:00Z"), home: "/h" }).size, 0);
 });
+
+test("history stores the window total only: a product split is never written", () => {
+  const dir = fresh();
+  record("k3f9a2c1", T("2026-12-10T10:00:00Z"), { included: [6, "2026-12-14T15:12:15Z", { parts: { chat: 4, build: 2, other: 0 } }] });
+  const [line] = lines(path.join(dir, "plan-2026-12.jsonl"));
+  assert.deepEqual(line.w, { included: [6, "2026-12-14T15:12:15Z"] });
+});
