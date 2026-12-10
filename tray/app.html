@@ -2392,8 +2392,6 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
   const dateOf = (s) => { const [y, m, d] = dayParts(s); return new Date(y, m - 1, d); };
   const nextDay = (s) => { const [y, m, d] = dayParts(s); const n = new Date(y, m - 1, d + 1); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
   const longDay = (s, year) => { const d = dateOf(s); return `${DOWS[d.getDay()]} ${d.getDate()} ${MONS[d.getMonth()]}${year ? " " + d.getFullYear() : ""}`; };
-  const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-  const cycleWord = (c) => (c === "grok" ? "from Grok" : c);
   let rn = null;
   let rnEditing = null;
 
@@ -2401,12 +2399,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
     try { rn = await window.app.renewals(); } catch { return; }
     drawRenewals();
   }
-  function chipFact(e) {
-    return e.cycle === "grok"
-      ? `Grok reports the period ends ${longDay(dayOfMs(e.at))}, ${hhmm(e.at)}`
-      : `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;
-  }
-  const dayOfMs = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const chipFact = (e) => `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;
 
   function drawRenewals() {
     const sec = document.getElementById("renewals");
@@ -2430,7 +2423,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
         chip.type = "button";
         const l1 = el("span", "l1");
         l1.append(iconEl(e.provider), el("b", null, e.name));
-        chip.append(l1, el("span", "l2", cycleWord(e.cycle)));
+        chip.append(l1, el("span", "l2", e.cycle));
         const fact = chipFact({ ...e, day });
         chip.title = fact;
         chip.setAttribute("aria-label", fact);
@@ -2442,7 +2435,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
     const list = document.getElementById("rnList");
     list.textContent = "";
     const rows = [
-      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${cycleWord(l.cycle)}`, has: true })),
+      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${l.cycle}`, has: true })),
       ...rn.unset.map((u) => ({ ...u, text: "No renewal date set", has: false })),
     ];
     // accounts.json order, not the answer's two lists
@@ -2501,10 +2494,6 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
     const line = el("div", "line");
     line.append(date, lm, ly);
     box.append(line);
-    if (row.provider === "grok") {
-      const ms = rn.grok?.[id];
-      box.append(el("div", "rn-note", ms ? `Grok reports this period ends ${longDay(dayOfMs(ms))}. A date set here is shown instead.` : "Grok's period end appears after its next check."));
-    }
     const err = el("div", "err");
     err.setAttribute("role", "alert");
     err.hidden = true;

@@ -2,7 +2,7 @@
 // Pure: no Electron, no clock, no zone read except through Date's local fields. Days travel as "YYYY-MM-DD" strings.
 // See also:
 //   tray/usage/sources.mjs - setRenewal / clearRenewal write the entry this module projects.
-//   tray/main.mjs - builds the answer for the page (app-renewals) from accounts and Grok's period ends.
+//   tray/main.mjs - builds the answer for the page (app-renewals) from accounts.
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -24,7 +24,6 @@ export function addDays(day, n) {
 }
 
 // Local calendar day of an instant in ms.
-export const dayOfMs = (ms) => fmt(new Date(ms));
 
 const refusal = (message) => Object.assign(new Error(message), { refusal: true });
 
@@ -71,18 +70,16 @@ function validEntry(stored) {
   try { return checkRenewal(stored.date, stored.cycle); } catch { return null; }
 }
 
-// R4 R5 R8: the answer the page draws. grokEnds is {accountId: ms}; accounts.json order is chip order.
-export function renewals(accounts, grokEnds, today) {
+// R8: the answer the page draws, from the operator's own entries only (no provider supplies a date). accounts.json order is chip order.
+export function renewals(accounts, today) {
   const { from, to } = spanOf(today);
-  // `grok` carries every Grok period end (ms) so the editor can still name it when an entry overrides it (R4, R8).
-  const out = { from, to, today, days: {}, later: [], unset: [], grok: {}, entries: {} };
+  const out = { from, to, today, days: {}, later: [], unset: [], entries: {} };
   // `entries` hands the editor each login's stored date and cycle (operator's own words, R8).
   const put = (day, entry) => (out.days[day] ||= []).push(entry);
   for (const { id, provider, name, renewal: stored } of accounts) {
     // R7 R8 for data already on disk: an entry that fails the write gate is no entry (never drawn, never sent to the page).
     const renewal = validEntry(stored);
     const who = { id, provider, name };
-    if (provider === "grok" && Number.isFinite(Number(grokEnds?.[id]))) out.grok[id] = Number(grokEnds[id]);
     if (renewal) {
       out.entries[id] = { date: renewal.date, cycle: renewal.cycle };
       const inSpan = occurrences(renewal, from, to);
@@ -90,14 +87,7 @@ export function renewals(accounts, grokEnds, today) {
       if (!inSpan.length) out.later.push({ ...who, next: nextOn(renewal, addDays(to, 1)), cycle: renewal.cycle });
       continue;
     }
-    const ms = provider === "grok" ? Number(grokEnds?.[id]) : NaN;
-    const day = Number.isFinite(ms) ? dayOfMs(ms) : null;
-    if (day && day >= today) {
-      if (day <= to) put(day, { ...who, cycle: "grok", at: ms });
-      else out.later.push({ ...who, next: day, cycle: "grok", at: ms });
-    } else {
-      out.unset.push(provider === "grok" ? { ...who, grokPending: !day } : who);
-    }
+    out.unset.push(who);
   }
   return out;
 }

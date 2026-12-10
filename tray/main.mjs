@@ -80,23 +80,10 @@ function queueScan() {
     try { await scanLogs(readAccounts(), await cliLogins()); } catch { /* history is best effort */ }
   });
 }
-// E42 R5: Grok's period end (the reset of its "included" window) as epoch ms per Grok account; main reads it, the page never sees the answer.
-const grokEnds = () => {
-  const windows = refresher.windows();
-  const out = {};
-  for (const { id, provider } of readAccounts()) {
-    if (provider !== "grok") continue;
-    const end = windows[id]?.included?.[1];
-    const ms = typeof end === "number" ? end : Date.parse(end);
-    if (Number.isFinite(ms)) out[id] = ms;
-  }
-  return out;
-};
 const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-let lastGrokEnds = "";
 
 // E44 (docs/specs/minion-alerts.md): low-usage and reset alerts. alerts.mjs decides; this only shows and keeps.
 // Both files sit in userData: the settings the operator chose, and what has already been said (so a restart is quiet).
@@ -147,12 +134,6 @@ const refresher = createRefresher({
     } catch { /* history is best effort */ }
     queueScan();
     runAlerts(glanceRows(rows));
-    // A Grok end that moved (or first arrived) changes a chip on the Accounts page.
-    const ends = JSON.stringify(grokEnds());
-    if (ends !== lastGrokEnds) {
-      lastGrokEnds = ends;
-      if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
-    }
     if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
   },
 });
@@ -351,7 +332,7 @@ const mutate = (fn, fallback) => async (_event, ...args) => {
 const roundSoon = () => refresher.refresh(true).catch(() => {});
 
 // E42: main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
-const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), grokEnds(), localToday()), error });
+const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday()), error });
 const renewalMutate = (fn) => async (_event, ...args) => {
   let error = "";
   try { fn(...args.map(String)); } catch (e) { error = e?.refusal ? e.message : "Could not save the renewal date."; }

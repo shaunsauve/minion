@@ -43,40 +43,32 @@ test("R3: monthly clamps to month end without drifting; yearly 29 Feb falls on 2
 });
 
 test("spec scenarios (a)(b)(c) in Toronto", () => {
-  const a = renewals([acct("a", "claude", "Claude Max", { date: "2026-10-31", cycle: "monthly" })], {}, TODAY);
+  const a = renewals([acct("a", "claude", "Claude Max", { date: "2026-10-31", cycle: "monthly" })], TODAY);
   assert.deepEqual([a.from, a.to, a.today], ["2026-12-07", "2027-01-17", TODAY]);
   assert.deepEqual(flat(a), ["2026-12-31 a monthly"]);
-  const b = renewals([acct("a", "claude", "C", { date: "2026-01-31", cycle: "monthly" })], {}, "2027-02-10");
+  const b = renewals([acct("a", "claude", "C", { date: "2026-01-31", cycle: "monthly" })], "2027-02-10");
   assert.deepEqual(flat(b), ["2027-02-28 a monthly"]);
-  assert.deepEqual(flat(renewals([acct("a", "claude", "C", { date: "2026-01-31", cycle: "monthly" })], {}, "2027-03-15")), ["2027-03-31 a monthly"]);
-  const c = renewals([acct("a", "claude", "C", { date: "2026-12-16", cycle: "yearly" })], {}, TODAY);
+  assert.deepEqual(flat(renewals([acct("a", "claude", "C", { date: "2026-01-31", cycle: "monthly" })], "2027-03-15")), ["2027-03-31 a monthly"]);
+  const c = renewals([acct("a", "claude", "C", { date: "2026-12-16", cycle: "yearly" })], TODAY);
   assert.deepEqual(flat(c), ["2026-12-16 a yearly"]);
   // Yearly outside the span is listed with its next date; a stored future date lists as later; no entry is unset.
   const d = renewals([
     acct("y", "chatgpt", "GPT 2", { date: "2026-03-04", cycle: "yearly" }),
     acct("f", "claude", "Future", { date: "2027-06-01", cycle: "monthly" }),
     acct("n", "minimax", "MiniMax"),
-  ], {}, TODAY);
+  ], TODAY);
   assert.deepEqual(d.later.map((l) => [l.id, l.next, l.cycle]), [["y", "2027-03-04", "yearly"], ["f", "2027-06-01", "monthly"]]);
   assert.deepEqual(d.unset.map((u) => u.id), ["n"]);
 });
 
-test("R4 R5: operator beats Grok; Grok is drawn once, never projected", () => {
+test("E42 amended 2026-12-10: Grok supplies no renewal date; its login is unset until the operator enters one", () => {
   const grok = acct("g", "grok", "Grok");
-  const end = Date.parse("2027-01-01T00:00:00Z"); // 19:00 on 31 Dec in Toronto
-  const r = renewals([grok], { g: end }, TODAY);
-  assert.deepEqual(flat(r), ["2026-12-31 g grok"]);
-  assert.equal(r.days["2026-12-31"][0].at, end);
-  const own = renewals([{ ...grok, renewal: { date: "2026-12-05", cycle: "monthly" } }], { g: end }, TODAY);
+  const r = renewals([grok], TODAY);
+  assert.deepEqual([flat(r), r.unset.map((u) => u.id), "grok" in r, "grokPending" in r.unset[0]], [[], ["g"], false, false]);
+  const own = renewals([{ ...grok, renewal: { date: "2026-12-05", cycle: "monthly" } }], TODAY);
   assert.deepEqual(flat(own), ["2027-01-05 g monthly"]);
-  // Past, unparseable, or absent Grok ends are no date; one beyond the span is listed once, not projected.
-  assert.deepEqual(renewals([grok], { g: Date.parse("2026-12-01T12:00:00Z") }, TODAY).unset.map((u) => u.id), ["g"]);
-  assert.deepEqual(renewals([grok], { g: NaN }, TODAY).unset.map((u) => [u.id, u.grokPending]), [["g", true]]);
-  assert.deepEqual(renewals([grok], {}, TODAY).unset.map((u) => [u.id, u.grokPending]), [["g", true]]);
-  const far = renewals([grok], { g: Date.parse("2027-06-15T16:00:00Z") }, TODAY);
-  assert.deepEqual([flat(far).length, far.later.map((l) => [l.next, l.cycle])], [0, [["2027-06-15", "grok"]]]);
   // Chips keep accounts.json order within a day.
-  const two = renewals([acct("b", "claude", "B", { date: "2026-12-20", cycle: "monthly" }), acct("a", "claude", "A", { date: "2026-12-20", cycle: "monthly" })], {}, TODAY);
+  const two = renewals([acct("b", "claude", "B", { date: "2026-12-20", cycle: "monthly" }), acct("a", "claude", "A", { date: "2026-12-20", cycle: "monthly" })], TODAY);
   assert.deepEqual(two.days["2026-12-20"].map((e) => e.id), ["b", "a"]);
 });
 
@@ -136,13 +128,10 @@ const BAD = [
 for (const [label, bad] of BAD) {
   test(`E42-fix1: stored renewal ${label} is no entry`, () => {
     const g = acct("g", "grok", "Grok", bad);
-    const r = renewals([acct("a", "claude", "x", bad), g], {}, TODAY);
+    const r = renewals([acct("a", "claude", "x", bad), g], TODAY);
     assert.deepEqual(r.unset.map((u) => u.id), ["a", "g"]);
     assert.deepEqual([flat(r), r.later, r.entries], [[], [], {}]);
     assert.equal(JSON.stringify(r).includes("weekly") || JSON.stringify(r).includes("garbage"), false);
-    // A Grok login with a bad entry and a valid future period end falls back to Grok (R4 R5).
-    const end = Date.parse("2027-01-01T00:00:00Z");
-    assert.deepEqual(flat(renewals([g], { g: end }, TODAY)), ["2026-12-31 g grok"]);
   });
 }
 
@@ -153,5 +142,5 @@ test("E42-fix1: Set... over a malformed stored entry succeeds and the next renew
   fs.writeFileSync(file, JSON.stringify({ version: 2, accounts: [{ id: "k1", provider: "claude", name: "C", renewal: { date: "garbage", cycle: "weekly" } }] }));
   sources.setRenewal("k1", "2026-12-20", "monthly");
   const accounts = JSON.parse(fs.readFileSync(file, "utf8")).accounts;
-  assert.deepEqual(flat(renewals(accounts, {}, TODAY)), ["2026-12-20 k1 monthly"]);
+  assert.deepEqual(flat(renewals(accounts, TODAY)), ["2026-12-20 k1 monthly"]);
 });
