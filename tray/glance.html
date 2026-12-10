@@ -46,8 +46,14 @@
     .bar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
     .bar u.b { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 32%, var(--track)); }
     .bar u.o { background: var(--text-2); opacity: .45; }
-    .parts { font-size: 11px; line-height: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-    .parts { grid-column: 2 / 4; margin-top: -3px; }
+    /* Operator, 2026-12-10: Grok's two weekly meters share one "week" row as two thin stacked bars, each with a tiny name. */
+    .stack { grid-column: 2 / 4; display: grid; grid-template-columns: 1fr 58px; column-gap: 8px; row-gap: 2px; align-items: center; }
+    .sub { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .sub .sn { font-size: 9px; line-height: 10px; color: var(--text-2); width: 22px; flex: none; white-space: nowrap; }
+    .sub .bar { flex: 1; height: 3px; border-radius: 2px; } .sub .bar i { border-radius: 2px; }
+    .sub .bar b { display: none; }
+    .stack .pct { font-size: 10px; line-height: 10px; }
+    .stack .pct .lu { width: 10px; height: 10px; }
     .pct { display: flex; align-items: center; justify-content: flex-end; gap: 3px; font-size: 12px; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pct.warn { color: var(--lvl-warn-text); font-weight: 600; } .pct.bad { color: var(--lvl-bad-text); font-weight: 600; }
     .pct .lu { width: 12px; height: 12px; stroke-width: 2.25; }
@@ -104,6 +110,9 @@
       return windows.filter((w) => core.includes(w) || w.level !== "ok");
     }
     const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week /, "");
+    // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
+    // compact I think". A window with a short name here joins the period's row (both Grok meters are long, as sparkspan.mjs windowClass says).
+    const GROUP = { included: ["week", "Grok"], bot: ["week", "Bot"] };
 
     // H10: a web bar is the browser's own report, so it says so and when (hh:mm, as the card writes a clock).
     const pad = (n) => String(n).padStart(2, "0");
@@ -131,7 +140,7 @@
     const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
     const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
 
-    function winCells(grid, w) {
+    function winBar(w, label) {
       const left = Math.round(w.left);
       const bar = el("span", "bar " + w.level);
       const fill = document.createElement("i");
@@ -142,13 +151,39 @@
       const pct = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (w.level !== "ok") pct.append(glyph(w.level));
       pct.append(left + "%");
-      const wl = el("span", "wl", LABEL(w.key));
       if (w.web && w.reportedAt) {
         const why = "from your browser, " + hm(w.reportedAt);
-        wl.title = why; bar.title = why; pct.title = why;
+        bar.title = why; pct.title = why;
       }
+      return [bar, pct];
+    }
+    function winCells(grid, w) {
+      const [bar, pct] = winBar(w);
+      const wl = el("span", "wl", LABEL(w.key));
+      if (bar.title) wl.title = bar.title;
       grid.append(wl, bar, pct);
-      if (w.parts) grid.append(el("span", "parts", partCaption(w)));
+    }
+    // Windows of one period (Grok's two weekly meters) share a row: the period is the label, each meter a thin bar with a tiny name.
+    function groupCells(grid, name, ws) {
+      const stack = el("span", "stack");
+      for (const w of ws) {
+        const [bar, pct] = winBar(w);
+        const sub = el("span", "sub");
+        sub.append(el("span", "sn", GROUP[w.key][1]), bar);
+        stack.append(sub, pct);
+      }
+      grid.append(el("span", "wl", name), stack);
+    }
+    // Rows in order; a period with more than one grouped window becomes one row, anything else draws as before.
+    function winRows(grid, windows) {
+      const done = new Set();
+      for (const w of windows) {
+        if (done.has(w)) continue;
+        const g = GROUP[w.key];
+        const mates = g ? windows.filter((x) => GROUP[x.key]?.[0] === g[0]) : [];
+        if (mates.length > 1) { mates.forEach((x) => done.add(x)); groupCells(grid, g[0], mates); }
+        else winCells(grid, w);
+      }
     }
 
     function describe(row) {
@@ -219,7 +254,7 @@
         item.append(name);
         if (row.state === "ok" && row.windows.length) {
           const grid = el("span", "wins");
-          for (const w of shown(row.windows)) winCells(grid, w);
+          winRows(grid, shown(row.windows));
           item.append(grid);
         } else if (row.state === "checking") {
           const grid = el("span", "wins");

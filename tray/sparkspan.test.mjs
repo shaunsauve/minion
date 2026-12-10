@@ -121,3 +121,19 @@ test("login expiry is drawn only for expires/expired inside the future range", (
   assert.equal(expiryAt(null, to, end), null);
   assert.equal(sparkWindows({}, to, [{ key: "5h" }], { state: "expires", at: to + 1 * H })["5h"].expiresAt, to + 1 * H);
 });
+
+// Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just
+// more compact I think". The glance, card and dashboard each carry a GROUP table; every grouped key must be a long window, and the three agree.
+test("the period-group table is the same on the glance, card and dashboard, and holds only week-class windows", async () => {
+  const fs = await import("node:fs");
+  const tables = ["glance.html", "card.html", "app.html"].map((f) => fs.readFileSync(new URL(f, import.meta.url), "utf8").match(/const GROUP = (\{[^\n]*\});/)?.[1]);
+  assert.ok(tables[0], "glance has a GROUP table");
+  assert.equal(tables[1], tables[0]);
+  assert.equal(tables[2], tables[0]);
+  const group = JSON.parse(tables[0].replace(/(\w+):/g, '"$1":'));
+  assert.deepEqual(Object.keys(group), ["included", "bot"]);
+  for (const [key, [period]] of Object.entries(group)) {
+    assert.equal(windowClass(key, Date.now() + 3 * 86_400_000, Date.now()), "week");
+    assert.equal(period, "week");
+  }
+});

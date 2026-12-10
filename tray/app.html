@@ -240,6 +240,11 @@
   .lbar u.o { background: var(--text-2); opacity: .45; }
   .av-tile .parts { font-size: 11px; line-height: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .lbar { overflow: hidden; }
+  .av-meter { margin-top: 4px; } .av-meter + .av-meter { margin-top: 8px; }
+  .av-meter .mh { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .av-meter .mp { display: inline-flex; align-items: center; gap: 3px; } .av-meter .mp small { font-size: 11px; font-weight: 500; color: var(--text-2); }
+  .av-meter .mn { font-weight: 500; }
+  .av-meter .lbar { margin: 2px 0 3px; }
   .av-login { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   .av-login span { display: inline-flex; align-items: center; gap: 5px; }
   .av-links { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 16px; }
@@ -1289,6 +1294,10 @@
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const fmtAt = (ms) => { const d = new Date(ms); return sameDay(d, new Date()) ? hm(d) : `${WD[d.getDay()]} ${hm(d)}`; };
   const winLabel = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
+  // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
+  // compact I think". Grok's two meters (both long, see windowClass) share one "week" tile; in the chart and legend they are "Grok" and "Bot".
+  const GROUP = { included: ["week", "Grok"], bot: ["week", "Bot"] };
+  const chartLabel = (key) => GROUP[key]?.[1] || winLabel(key);
   const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"], ["all", "All", "all recorded history"]];
   // History R17: All reaches back to the first record, so its phrases do not say "the last".
   const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
@@ -1416,19 +1425,47 @@
     const tiles = $("avTiles");
     tiles.hidden = !wins.length;
     tiles.textContent = "";
-    for (const w of wins) {
-      const l = level(w.left);
-      const t = el("div", "av-tile");
-      const big = el("div", "big" + (l === "ok" ? "" : " lvl-" + l));
-      if (l !== "ok") big.append(lu(l === "bad" ? "bad" : "warn"));
-      big.append(`${Math.round(w.left)}%`, el("small", null, "left"));
+    const tileBars = (w, l) => {
       const bar = el("span", "lbar " + l);
       const fill = document.createElement("i");
       fill.style.width = Math.max(0, Math.min(100, w.left)) + "%";
       bar.append(fill, document.createElement("b"));
       partSegs(bar, w);
       if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", `${winLabel(w.key)} ${Math.round(w.left)}% left; ${partAria(w)}`); }
-      t.append(el("div", "k", winLabel(w.key)), big, bar);
+      return bar;
+    };
+    const done = new Set();
+    for (const w of wins) {
+      if (done.has(w)) continue;
+      const g = GROUP[w.key];
+      const mates = g ? wins.filter((x) => GROUP[x.key]?.[0] === g[0]) : [];
+      const l = level(w.left);
+      const t = el("div", "av-tile");
+      if (mates.length > 1) {
+        // One tile per period: each meter a compact line (name, % left, bar, reset).
+        mates.forEach((x) => done.add(x));
+        t.append(el("div", "k", g[0]));
+        for (const x of mates) {
+          const lx = level(x.left);
+          const row = el("div", "av-meter");
+          const head = el("div", "mh");
+          const nm = el("span", "mn", GROUP[x.key][1]);
+          const pc = el("span", "mp" + (lx === "ok" ? "" : " lvl-" + lx));
+          if (lx !== "ok") pc.append(lu(lx === "bad" ? "bad" : "warn"));
+          pc.append(`${Math.round(x.left)}%`, el("small", null, " left"));
+          head.append(nm, pc);
+          row.append(head, tileBars(x, lx));
+          if (x.parts) row.append(el("div", "parts", partCaption(x)));
+          if (x.resetsAt) row.append(el("div", "rs", `resets ${fmtAt(x.resetsAt)}`));
+          t.append(row);
+        }
+        tiles.append(t);
+        continue;
+      }
+      const big = el("div", "big" + (l === "ok" ? "" : " lvl-" + l));
+      if (l !== "ok") big.append(lu(l === "bad" ? "bad" : "warn"));
+      big.append(`${Math.round(w.left)}%`, el("small", null, "left"));
+      t.append(el("div", "k", winLabel(w.key)), big, tileBars(w, l));
       if (w.parts) t.append(el("div", "parts", partCaption(w)));
       if (w.resetsAt) t.append(el("div", "rs", `resets ${fmtAt(w.resetsAt)}`));
       tiles.append(t);
@@ -1790,7 +1827,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
       svg.append(sv("line", { x1: X(expAt), x2: X(expAt), y1: T, y2: T + ph, stroke: "var(--lvl-bad)", "stroke-width": 1.6, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }));
       if (labelXs.every((lx) => Math.abs(lx - X(expAt)) > 40)) svg.append(sv("text", { x: X(expAt), y: H - 6, "text-anchor": "middle", style: "fill:var(--lvl-bad-text)" }, "expires"));
     }
-    const rs = futures.map((f) => `${winLabel(f.key)} ${f.ts.length > 1 ? f.ts.length + " times, next " : ""}at ${fmtAt(f.ts[0])}`).join(", ");
+    const rs = futures.map((f) => `${chartLabel(f.key)} ${f.ts.length > 1 ? f.ts.length + " times, next " : ""}at ${fmtAt(f.ts[0])}`).join(", ");
     svg.setAttribute("aria-label", `${name}, plan left ${rangeOver(av.range)} and the next ${spanText(end - to)}${rs ? `; resets ${rs}` : ""}${expAt ? `; login expires at ${fmtAt(expAt)}` : ""}`);
 
     if (h && !total) {
@@ -1827,7 +1864,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
       const g = sv("g", { class: "tt", transform: `translate(${tx},${T + 4})` });
       g.append(sv("rect", { width: tw, height: th, rx: 6, fill: "var(--surface)", stroke: "var(--sep)" }), sv("text", { x: 8, y: 14, style: "font-weight:600" }, fmtPoint(at, av.range, from, to)));
       if (inGap) g.append(sv("text", { x: 8, y: 27, class: "dim" }, "no data"));
-      else rows.forEach(([ln, v], j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: ln.color }), sv("text", { x: 18, y: 27 + j * 12 }, winLabel(ln.key)), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, v == null ? "–" : `${v}% left`)));
+      else rows.forEach(([ln, v], j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: ln.color }), sv("text", { x: 18, y: 27 + j * 12 }, chartLabel(ln.key)), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, v == null ? "–" : `${v}% left`)));
       live.append(g);
     };
     const hide = () => { live.textContent = ""; };
@@ -1862,7 +1899,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
       const s = sv("svg", { width: 18, height: 6, "aria-hidden": "true" });
       const st = styleOf(key, keys);
       s.append(sv("line", { x1: 0, x2: 18, y1: 3, y2: 3, stroke: st.color, "stroke-width": 2, "stroke-dasharray": st.dash }));
-      b.append(s, winLabel(key));
+      b.append(s, chartLabel(key));
       b.addEventListener("click", () => { av.over.set(`${key}|${av.range === "24h" ? "s" : "l"}`, !visibleKey(key)); drawChart(); $("avLegend").children[i]?.focus(); });
       lg.append(b);
     });
@@ -1893,7 +1930,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
         const pts = (series[key] || []).flat();
         if (!pts.length) continue;
         const tr = el("tr");
-        tr.append(el("td", null, winLabel(key)), el("td", null, `${Math.round(pts[pts.length - 1][1])}%`), el("td", null, `${Math.round(Math.min(...pts.map((p) => p[1])))}%`));
+        tr.append(el("td", null, chartLabel(key)), el("td", null, `${Math.round(pts[pts.length - 1][1])}%`), el("td", null, `${Math.round(Math.min(...pts.map((p) => p[1])))}%`));
         t.append(tr);
       }
       sr.append(t);
