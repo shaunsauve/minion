@@ -5199,3 +5199,5 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 - Sidebar topics carry a small coloured rounded-square icon, like macOS. The window title is the selected topic's name.
 
 **Proposed, not built:** a search field in the sidebar · more topics (General, Notifications, …) · translucent (vibrancy) sidebar.
+
+**E43 built 2026-12-09** — `542690a` (sidebar + pane, 720x480, title follows topic), fix `79524d2` (panes open at the top; wizard's last line and the tray tooltip reworded). Seen: a stubbed headless render of the Accounts pane from its top and of a login's dashboard in the pane (scratchpad captures). Not proven: the scrolled-to-Renewals open seen once in the builder's live capture was never reproduced, so its fix is a blanket reset; the wizard-to-Settings handover in the live app; dark mode.
