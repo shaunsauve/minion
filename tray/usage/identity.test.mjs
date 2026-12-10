@@ -44,7 +44,7 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
   const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
   for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["canSignIn", "id", "label", "labelUsers", "name", "needsKey", "provider", "signIn", "status"]);
   assert.doesNotMatch(JSON.stringify(rows), /example\.test|u-max/);
-  assert.deepEqual(rows.find((r) => r.id === one.id).labelUsers, []); // nothing hidden, no popover
+  assert.deepEqual(rows.find((r) => r.id === one.id).labelUsers.map((u) => u.name), ["broootab", "iahp"]); // names and paths only
 });
 
 test("label: global first, the folder matching the account's last word second, then alphabetical; 3 shown, popover lists all", async () => {
@@ -57,7 +57,8 @@ test("label: global first, the folder matching the account's last word second, t
   put(path.join(sources.homeOf(acct), ".claude.json"), claudeJson("u-many", "o-many"));
   const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
   assert.equal(row.label, "Used by `global`, `evo`, `broootab` +4 more");
-  assert.deepEqual(row.labelUsers, ["global (~/.claude)", "evo", "broootab", "iahp", "minion", "user", "zed"]);
+  const dom = (d) => ({ name: d, paths: [`${scratch}/domains/${d}-0000000a`.replace(os.homedir(), "~")] });
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, ...["evo", "broootab", "iahp", "minion", "user", "zed"].map(dom)]);
   assert.doesNotMatch(JSON.stringify(row), /u-many|example\.test/);
 });
 
@@ -70,7 +71,7 @@ test("label: a non-Claude CLI is just `global`, popover names its folder", async
   put(path.join(sources.homeOf(acct), "auth.json"), { k: { key: "x", user_id: "g-1", team_id: "t" } });
   const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
   assert.equal(row.label, "Used by `global`");
-  assert.deepEqual(row.labelUsers, [`global (${path.join(scratch, "grok").replace(os.homedir(), "~")})`]);
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: [path.join(scratch, "grok").replace(os.homedir(), "~")] }]);
 });
 
 test("label: MiniMax keys match by hash; minimax-key is a script, never a Used-by session; an unsigned account has no label", async () => {
@@ -113,10 +114,12 @@ test("label: a repo used through MiniMax is named, and one repo can sit under tw
   const mmRow = rows.find((r) => r.id === mm.id);
   assert.equal(mmRow.label, "Used by `zed`, `wikinaut`", "most recent use first; never minimax-key");
   assert.doesNotMatch(mmRow.label, /minimax-key/);
-  assert.deepEqual(mmRow.labelUsers, ["zed (/elsewhere/zed)", "wikinaut (~/src/wikinaut)"]);
+  assert.deepEqual(mmRow.labelUsers, [{ name: "zed", paths: ["/elsewhere/zed"] }, { name: "wikinaut", paths: ["~/src/wikinaut"] }]);
   // The domain folder `wikinaut` (login) and the repo `wikinaut` (use) are one entry; `evo` has no folder, so no match for rank 1.
   const clRow = rows.find((r) => r.id === cl.id);
   assert.equal(clRow.label, "Used by `wikinaut`, `minion`");
+  // Operator, 2026-12-10: an entry that is both a domain folder and a repo carries both paths.
+  assert.deepEqual(clRow.labelUsers[0], { name: "wikinaut", paths: [path.join(roots.claudeDomains, "wikinaut-0000000a").replace(os.homedir(), "~"), "~/src/wikinaut"] });
 });
 
 test("label: global first, then the account's last word, then most recent, then alphabetical; failed history read falls back to identity", async () => {
@@ -131,7 +134,7 @@ test("label: global first, then the account's last word, then most recent, then 
   const deps = { keychain: { get: async () => "" } };
   const row = (await sources.paneRows(roots, deps)).find((r) => r.id === acct.id);
   assert.equal(row.label, "Used by `global`, `wikinaut`, `zed` +1 more");
-  assert.deepEqual(row.labelUsers, ["global (~/.claude)", "wikinaut (~/src/wikinaut)", "zed (/elsewhere/zed)", "minion"]);
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, { name: "wikinaut", paths: ["~/src/wikinaut"] }, { name: "zed", paths: ["/elsewhere/zed"] }, { name: "minion", paths: [path.join(roots.claudeDomains, "minion-0000000a").replace(os.homedir(), "~")] }]);
   const broken = (await sources.paneRows(roots, { ...deps, used: () => { throw new Error("unreadable"); } })).find((r) => r.id === acct.id);
   assert.equal(broken.label, "Used by `global`, `minion`");
 });

@@ -642,7 +642,7 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
 
 // Same as sameAs, but each value is { text, users }. text: "Used by `global`, `evo`, `x` +N more" (the sessions
 // that use the account), then "Same login as Claude X" (another minion account: a real duplicate), then the
-// E35.6 clause. users: every session, in the same order, for the "+N more" popover (empty when nothing is hidden).
+// E35.6 clause. users: every session as { name, paths: [~-shortened] }, in the same order, for the name hovers and the "+N more" popover.
 // minimax-key is a script that hands out a key, not a session, so it never feeds the label.
 const SHOWN = 3;
 // One entry per display name (case-insensitive): a domain folder `wikinaut` and the repo `wikinaut` are one.
@@ -667,13 +667,16 @@ export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {
     const byName = new Map();
     const put = (name, patch) => {
       const key = name.toLowerCase();
-      byName.set(key, { name, last: 0, path: "", global: false, ...byName.get(key), ...patch, last: Math.max(byName.get(key)?.last ?? 0, patch.last ?? 0) });
+      const cur = byName.get(key);
+      const { path: p, ...rest } = patch;
+      // paths: every place this name lives (a login folder and a repo can share a name), `~`-shortened, no duplicates.
+      byName.set(key, { name, last: 0, global: false, ...cur, ...rest, paths: [...new Set([...(cur?.paths ?? []), ...(p ? [p] : [])])], last: Math.max(cur?.last ?? 0, patch.last ?? 0) });
     };
     // Login identity: the CLI config folders signed in as this account. minimax-key is a script, never a session.
     if (identity && account.provider !== "minimax") {
       const mine = logins.filter((l) => l.provider === account.provider && l.identity === identity);
       if (account.provider === "claude") {
-        for (const l of mine) l.label === "default" ? put("global", { global: true, path: "~/.claude" }) : put(l.label, {});
+        for (const l of mine) l.label === "default" ? put("global", { global: true, path: "~/.claude" }) : put(l.label, { path: l.source });
       } else if (mine.length) {
         // codex, grok and gemini each have one login: their global session. The popover says where it lives.
         put("global", { global: true, path: mine[0].source });
@@ -691,7 +694,8 @@ export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {
       const shown = ordered.slice(0, SHOWN).map((e) => `\`${e.name}\``);
       const more = ordered.length - SHOWN;
       parts.push(`Used by ${shown.join(", ")}${more > 0 ? ` +${more} more` : ""}`);
-      if (more > 0 || account.provider !== "claude") users = ordered.map((e) => (e.path ? `${e.name} (${e.path})` : e.name));
+      // Every entry with its paths: the page puts them on each name's hover and in the "+N more" list. Words only (R9).
+      users = ordered.map((e) => ({ name: e.name, paths: e.paths }));
     }
     if (others.length) parts.push(`Same login as ${others.join(", ")}`);
     // E35.6 (accounts spec, Import at first launch): signed in, but as someone other than the login it was imported from.

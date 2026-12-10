@@ -143,7 +143,16 @@
   .label .more:hover { text-decoration: underline; }
   .label code.more:hover { text-decoration: none; background: var(--accent-tint); }
   .label .more:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
-  .users-pop { position: fixed; z-index: 1000; max-width: 280px; max-height: 60vh; overflow-y: auto; padding: 6px 10px; background: var(--surface); color: var(--text); border: 0.5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 6px 20px rgba(0,0,0,.18); font: 12px/18px var(--mono); pointer-events: none; }
+  .users-pop { position: fixed; top: 0; left: 0; z-index: 1000; max-width: min(420px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto; padding: 2px 10px; background: var(--surface); color: var(--text); border: 0.5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 6px 20px rgba(0,0,0,.18); font: 12px/18px var(--mono); pointer-events: none; }
+  .users-pop .utable { display: table; border-collapse: collapse; }
+  .users-pop .urow { display: table-row; }
+  .users-pop .urow > * { display: table-cell; padding: 5px 0; vertical-align: top; }
+  .users-pop .urow + .urow > * { border-top: 0.5px solid var(--sep); }
+  .users-pop .uname { font-family: var(--font); font-weight: 600; color: var(--text); white-space: nowrap; padding-right: 14px !important; }
+  .users-pop .upaths { color: var(--text-2); overflow-wrap: anywhere; }
+  .users-pop .upath .ud { opacity: .7; }
+  .users-pop .upath .ut { color: var(--text); }
+  .users-pop .utag { margin-left: 8px; font: 10px/14px var(--font); color: var(--text-2); opacity: .75; text-transform: uppercase; letter-spacing: .04em; }
   .hint, .label { margin: 4px 0 0 24px; color: var(--text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
   .confirm { margin: 6px 0 0 24px; }
   .signin { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
@@ -399,6 +408,37 @@
   // popover listing every session. Esc or blur closes it. It sits below the control, or above when there is no room.
   let usersPop = null, usersFor = null;
   function closeUsers() { if (usersPop) usersPop.hidden = true; usersFor = null; }
+  // One table row: the name (semibold) and its path(s), `~/` and the folders dimmed, the last segment in full text.
+  // An entry with two places (login folder and repo) tags each, "sessions" or "repo".
+  function userRow(u) {
+    const row = document.createElement("div");
+    row.className = "urow";
+    const name = document.createElement("span");
+    name.className = "uname";
+    name.textContent = u.name;
+    const box = document.createElement("span");
+    box.className = "upaths";
+    for (const p of u.paths) {
+      const line = document.createElement("div");
+      line.className = "upath";
+      const cut = p.lastIndexOf("/") + 1;
+      const head = p.startsWith("~/") ? 2 : 0;
+      const dim = (t) => { const d = document.createElement("span"); d.className = "ud"; d.textContent = t; return d; };
+      const tail = document.createElement("span");
+      tail.className = "ut";
+      tail.textContent = p.slice(cut);
+      line.append(dim(p.slice(0, Math.max(head, cut))), tail);
+      if (u.paths.length > 1) {
+        const tag = document.createElement("span");
+        tag.className = "utag";
+        tag.textContent = /(^|\/)\.[^/]+/.test(p) ? "sessions" : "repo";
+        line.append(tag);
+      }
+      box.append(line);
+    }
+    row.append(name, box);
+    return row;
+  }
   function openUsers(btn, users) {
     if (!usersPop) {
       usersPop = document.createElement("div");
@@ -407,7 +447,10 @@
       usersPop.id = "users-pop";
       document.body.append(usersPop);
     }
-    usersPop.replaceChildren(...users.map((u) => { const d = document.createElement("div"); d.textContent = u; return d; }));
+    const table = document.createElement("div");
+    table.className = "utable";
+    table.append(...users.map(userRow));
+    usersPop.replaceChildren(table);
     usersPop.hidden = false;
     usersFor = btn;
     const b = btn.getBoundingClientRect(), p = usersPop.getBoundingClientRect(), m = 8;
@@ -419,29 +462,35 @@
     usersPop.dataset.side = below ? "below" : "above";
     btn.setAttribute("aria-describedby", "users-pop");
   }
+  // Hover or focus on `ctl` shows the rows `entries` ({ name, paths }); Esc or blur closes it.
+  function attachPop(ctl, entries) {
+    ctl.classList.add("more");
+    ctl.addEventListener("mouseenter", () => openUsers(ctl, entries));
+    ctl.addEventListener("focus", () => openUsers(ctl, entries));
+    ctl.addEventListener("mouseleave", () => { if (document.activeElement !== ctl) closeUsers(); });
+    ctl.addEventListener("blur", closeUsers);
+    ctl.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
+  }
+  // users: [{ name, paths }]. Every `name` chip in "Used by" shows its path(s); "+N more" lists everyone.
   function fillLabel(el, text, users) {
     el.textContent = "";
     const m = users.length && /\+\d+ more/.exec(text);
     const chunks = m ? [text.slice(0, m.index), text.slice(m.index + m[0].length)] : [text];
     fillHint(el, chunks[0]);
     if (!users.length) return;
-    let btn;
-    if (m) {
-      btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = m[0];
-    } else {
-      btn = el.querySelector("code"); // a single-login CLI: the word `global` itself carries the popover
-      if (!btn) return;
-      btn.tabIndex = 0;
-    }
-    btn.classList.add("more");
-    btn.addEventListener("mouseenter", () => openUsers(btn, users));
-    btn.addEventListener("focus", () => openUsers(btn, users));
-    btn.addEventListener("mouseleave", () => { if (document.activeElement !== btn) closeUsers(); });
-    btn.addEventListener("blur", closeUsers);
-    btn.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
+    const usedPart = chunks[0].split("; ")[0];
+    const chips = usedPart.startsWith("Used by") ? (usedPart.match(/`[^`]*`/g) || []).length : 0;
+    [...el.querySelectorAll("code")].slice(0, chips).forEach((code) => {
+      const u = users.find((x) => x.name.toLowerCase() === code.textContent.toLowerCase());
+      if (!u || !u.paths.length) return;
+      code.tabIndex = 0;
+      attachPop(code, [u]);
+    });
     if (!m) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = m[0];
+    attachPop(btn, users);
     el.append(btn);
     const rest = document.createElement("span");
     el.append(rest);
