@@ -458,7 +458,7 @@
     row.append(name, box);
     return row;
   }
-  function openUsers(btn, users) {
+  function openUsers(btn, users, place) {
     if (!usersPop) {
       usersPop = document.createElement("div");
       usersPop.className = "users-pop";
@@ -473,19 +473,23 @@
     usersPop.hidden = false;
     usersFor = btn;
     const b = btn.getBoundingClientRect(), p = usersPop.getBoundingClientRect(), m = 8;
-    const below = b.bottom + 4 + p.height <= window.innerHeight - m;
-    const top = below ? b.bottom + 4 : Math.max(m, b.top - 4 - p.height);
-    const left = Math.min(Math.max(m, b.left), Math.max(m, window.innerWidth - p.width - m));
+    // place "above": over the control (a chart triangle), below only with no room above. "inset": a tall chart line; the note sits inside
+    // the plot near its top, right of the line, or left of it when there is no room.
+    let below = b.bottom + 4 + p.height <= window.innerHeight - m, top, left;
+    if (place === "above" && b.top - 4 - p.height >= m) { below = false; top = b.top - 4 - p.height; }
+    else if (place === "inset") { below = true; top = Math.max(m, b.top + 4); left = b.right + 6 + p.width <= window.innerWidth - m ? b.right + 6 : Math.max(m, b.left - 6 - p.width); }
+    else top = below ? b.bottom + 4 : Math.max(m, b.top - 4 - p.height);
+    if (left === undefined) left = Math.min(Math.max(m, b.left), Math.max(m, window.innerWidth - p.width - m));
     usersPop.style.top = top + "px";
     usersPop.style.left = left + "px";
     usersPop.dataset.side = below ? "below" : "above";
     btn.setAttribute("aria-describedby", "users-pop");
   }
   // Hover or focus on `ctl` shows the rows `entries` ({ name, paths }); Esc or blur closes it.
-  function attachPop(ctl, entries) {
+  function attachPop(ctl, entries, place) {
     ctl.classList.add("more");
-    ctl.addEventListener("mouseenter", () => openUsers(ctl, entries));
-    ctl.addEventListener("focus", () => openUsers(ctl, entries));
+    ctl.addEventListener("mouseenter", () => openUsers(ctl, entries, place));
+    ctl.addEventListener("focus", () => openUsers(ctl, entries, place));
     ctl.addEventListener("mouseleave", () => { if (document.activeElement !== ctl) closeUsers(); });
     ctl.addEventListener("blur", closeUsers);
     ctl.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
@@ -1761,10 +1765,11 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
     // wide) that opens the shared popover on hover, focus or click; it is a tab stop so the keyboard reaches it too.
     const hitOf = (text, x, y, w, hgt) => {
       const r = sv("rect", { class: "rk-hit", x: x - w / 2, y, width: w, height: hgt, tabindex: 0, role: "img", "aria-label": text });
-      attachPop(r, text);
+      const place = hgt > 20 ? "inset" : "above";
+      attachPop(r, text, place);
       r.addEventListener("pointerenter", () => hide());
       r.addEventListener("pointermove", (ev) => ev.stopPropagation());
-      r.addEventListener("click", () => openUsers(r, text));
+      r.addEventListener("click", () => openUsers(r, text, place));
       return r;
     };
     const Y = (v) => T + (1 - v / 100) * ph;
@@ -1846,7 +1851,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
     const weekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets(nextOf(ln.key), null, to, end)));
     for (const ln of lines) {
       const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), periodOf(ln.key), to, end), weekAt);
-      if (fullAt) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
+      if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });
       for (const t of ts) svg.append(sv("line", { x1: X(t), x2: X(t), y1: T, y2: T + ph, stroke: ln.color, "stroke-width": 1, "stroke-dasharray": "3 2" }), hitOf(`${chartLabel(ln.key)} resets ${fmtAt(t)}`, X(t), T, 8, ph));
