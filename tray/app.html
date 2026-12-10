@@ -221,6 +221,9 @@
   .av-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .av-head .ico { width: 20px; height: 20px; }
   .av-head h1 { margin: 0; flex: 1; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .av-name { width: 100%; font: inherit; color: var(--text); background: none; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: 4px; text-overflow: ellipsis; }
+  .av-name:hover { background: var(--hover); cursor: text; }
+  .av-name:focus { background: var(--surface); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
   .av-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .av-tiles > :only-child { grid-column: 1 / -1; }
   .av-tile { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 8px 10px; min-width: 0; }
@@ -355,7 +358,7 @@
 </div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
-  <div class="av-head"><span id="avIcon"></span><h1 id="avName"></h1><span id="avStatus"></span></div>
+  <div class="av-head"><span id="avIcon"></span><h1><input id="avName" class="av-name" aria-label="Account name" spellcheck="false"></h1><button type="button" class="ibtn" id="avRename" title="Rename account" aria-label="Rename account"></button><span id="avStatus"></span></div>
   <div id="avSignin" hidden></div>
   <div class="av-tiles" id="avTiles" hidden></div>
   <div class="av-login" id="avLogin"></div>
@@ -1372,11 +1375,37 @@
     paintLinks();
   }
 
+  // The dashboard heading renames the account too (operator, 2026-12-10: "this is not editable"). Enter or blur saves; Esc reverts.
+  {
+    const inp = $("avName"), btn = $("avRename");
+    const svg = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${ICONS.pencil}</svg>`, "image/svg+xml").documentElement;
+    btn.append(document.importNode(svg, true));
+    btn.addEventListener("click", () => { inp.focus(); inp.select(); });
+    let asking = false;
+    const shown = () => avRow()?.name ?? av.acct?.name ?? "";
+    const commit = async () => {
+      const value = inp.value.trim();
+      if (asking || !av.id || value === shown()) return;
+      if (!value) { inp.value = shown(); return; }
+      asking = true;
+      const res = await window.app.rename(av.id, value);
+      asking = false;
+      if (res?.error) inp.value = shown();
+      if (res?.rows) render(res);
+      paintHead();
+    };
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+      else if (e.key === "Escape") { inp.value = shown(); e.stopPropagation(); inp.blur(); }
+    });
+    inp.addEventListener("blur", commit);
+  }
+
   function paintHead() {
     const row = avRow();
     const a = av.acct;
     const name = row?.name ?? a?.name ?? "";
-    $("avName").textContent = name;
+    if (document.activeElement !== $("avName")) $("avName").value = name;
     document.title = TOPICS[0].label;
     $("avIcon").replaceChildren(iconEl(row?.provider ?? a?.provider ?? ""));
     const status = row?.status ?? a?.status;
@@ -1568,7 +1597,7 @@
     const H = 150, L = 38, Rr = 8, T = 8, B = 20;
     const W = Math.max(240, Math.round(host.clientWidth || avView.clientWidth - 64 || 400));
     const pw = W - L - Rr, ph = H - T - B;
-    const svg = sv("svg", { class: "av-rbar", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${$("avName").textContent}, tokens by repo ${rangeOver(av.range)}` });
+    const svg = sv("svg", { class: "av-rbar", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${$("avName").value}, tokens by repo ${rangeOver(av.range)}` });
     const Y = (v) => T + (1 - v / max) * ph;
     const bw = nb ? pw / nb : pw;
     for (const v of [0, max / 2, max]) svg.append(sv("line", { x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--sep)" }), sv("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end" }, fmtTok(Math.round(v))));
@@ -1748,7 +1777,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
     const W = Math.max(240, Math.round(host.clientWidth || avView.clientWidth - 64 || 400));
     const pw = W - L - R, ph = H - T - B;
     const h = av.hist;
-    const name = $("avName").textContent;
+    const name = $("avName").value;
     const svg = sv("svg", { class: "av-chart", viewBox: `0 0 ${W} ${H}`, role: "img" });
     const from = h?.from ?? Date.now() - 86_400_000, to = h?.to ?? Date.now(); // `to` is now
     const end = to + futureOf(from, to);
