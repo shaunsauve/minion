@@ -1302,11 +1302,12 @@
   // History R17: All reaches back to the first record, so its phrases do not say "the last".
   const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
   const rangeIn = (id) => id === "all" ? "in all recorded history" : `in the last ${RANGES.find((x) => x[0] === id)[2]}`;
-  const DASH = ["", "5 3", "1.5 2.5", "8 3 1.5 3"];
+  // Same-class series are told apart by opacity, never by dash: dashed means a reset (operator, 2026-12-10).
+  const SHADE = [1, 0.45, 0.7, 0.3];
   // A window is drawn solid in its class colour; a second window of the same class takes the next dash so the two can be told apart.
   const WIN_COLOR = { short: "var(--win-short)", week: "var(--win-week)" };
   const classOfKey = (key) => windowClass(key, (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt, Date.now());
-  const styleOf = (key, keys) => { const cls = classOfKey(key); return { cls, color: WIN_COLOR[cls], dash: DASH[keys.filter((k) => classOfKey(k) === cls).indexOf(key) % 4] }; };
+  const styleOf = (key, keys) => { const cls = classOfKey(key); return { cls, color: WIN_COLOR[cls], op: SHADE[keys.filter((k) => classOfKey(k) === cls).indexOf(key) % 4] }; };
   const toMs = (v) => (typeof v === "string" ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : typeof v === "number" ? v : null);
   const GAP_MS = 15 * 60_000, GAP_BAND_MS = 3_600_000;
 
@@ -1791,7 +1792,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
         if (seg.length === 1) { svg.append(sv("circle", { cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 1.6, fill: ln.color })); continue; }
         seg.forEach(([t, v], j) => { d += `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`; });
       }
-      if (d) svg.append(sv("path", { d, fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-dasharray": ln.dash, "stroke-linejoin": "round" }));
+      if (d) svg.append(sv("path", { d, fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, "stroke-linejoin": "round" }));
     }
     // Reset markers: where a window's resetsAt passed (week* at every range, 5h at 24 h only).
     const now = Date.now();
@@ -1898,7 +1899,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
       b.setAttribute("aria-pressed", String(visibleKey(key)));
       const s = sv("svg", { width: 18, height: 6, "aria-hidden": "true" });
       const st = styleOf(key, keys);
-      s.append(sv("line", { x1: 0, x2: 18, y1: 3, y2: 3, stroke: st.color, "stroke-width": 2, "stroke-dasharray": st.dash }));
+      s.append(sv("line", { x1: 0, x2: 18, y1: 3, y2: 3, stroke: st.color, "stroke-width": 2, "stroke-opacity": st.op ?? 1 }));
       b.append(s, chartLabel(key));
       b.addEventListener("click", () => { av.over.set(`${key}|${av.range === "24h" ? "s" : "l"}`, !visibleKey(key)); drawChart(); $("avLegend").children[i]?.focus(); });
       lg.append(b);
