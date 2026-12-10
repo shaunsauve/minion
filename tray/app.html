@@ -1081,7 +1081,7 @@
       summary = `${mine.length} account${mine.length === 1 ? "" : "s"} added. `;
       summary += allIn ? "All signed in." : `${signed} signed in; ${mine.length - signed} still need signing in, which stays in Accounts.`;
     }
-    hero.append(check, el("h2", null, allIn ? "You're set" : "Almost set"), el("p", null, summary), el("p", null, "Click the menu-bar icon for usage. Double-click it to come back here."));
+    hero.append(check, el("h2", null, allIn ? "You're set" : "Almost set"), el("p", null, summary), el("p", null, "Click the menu-bar icon for usage. Right-click it and choose Settings to configure."));
     const open = btn("Open Accounts", true);
     open.addEventListener("click", () => leaveWizard());
     const back = btn("Back");
@@ -1145,6 +1145,8 @@
     av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true;
     accountsView.hidden = false;
+    // A pane opens at its top, whatever scrolled it last (no single cause reproduces in a stubbed render).
+    accountsView.scrollTop = 0;
     document.title = TOPICS[0].label;
   }
 
@@ -1155,6 +1157,7 @@
     if (switching) { av.repos = null; av.repoCur = null; av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
     accountsView.hidden = true;
     avView.hidden = false;
+    if (switching) avView.scrollTop = 0;
     paintHead();
     paintAcct();
     $("avBack").focus({ preventScroll: true });

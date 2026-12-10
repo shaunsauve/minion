@@ -523,7 +523,7 @@ app.whenReady().then(() => {
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);
-  tray.setToolTip?.("Minion");
+  tray.setToolTip?.("Minion tracks your agentic workflow");
   tray.on("click", () => showGlance());
   tray.on("double-click", () => showApp());
   const trayMenu = Menu.buildFromTemplate([
