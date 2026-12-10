@@ -352,7 +352,6 @@
     <div class="av-bh"><h2 id="avTokTitle">Repos using this login</h2></div>
     <div class="av-note" id="avRepoNote" hidden></div>
     <div id="avRepoChart" hidden></div>
-    <div class="av-legend" id="avRepoLegend"></div>
     <table class="av-repos" id="avRepoTable" hidden></table>
     <div class="av-foot" id="avRepoFoot" hidden></div>
     <div class="av-empty" id="avTok"></div>
@@ -1464,11 +1463,10 @@
     const has = !!(r && r.repos.length);
     for (const id of ["avRepoChart", "avRepoTable", "avRepoFoot"]) $(id).hidden = !has;
     $("avTok").hidden = has;
-    $("avRepoLegend").hidden = !has;
     const note = $("avRepoNote");
     note.hidden = !(r && r.shared?.length);
     note.textContent = r?.shared?.length ? `Shared with ${r.shared.join(", ")}` : "";
-    if (!has) { $("avRepoChart").textContent = ""; $("avRepoLegend").textContent = ""; return; }
+    if (!has) { $("avRepoChart").textContent = ""; return; }
 
     const repos = r.repos;
     const top = repos.slice(0, 6), rest = repos.slice(6);
@@ -1546,15 +1544,7 @@
     }
     host.append(svg);
 
-    const lg = $("avRepoLegend");
-    lg.textContent = "";
-    for (const g of groups) {
-      const s = sv("svg", { width: 9, height: 9, "aria-hidden": "true" });
-      s.append(sv("rect", { width: 9, height: 9, rx: 2, fill: g.color }));
-      const sp = el("span");
-      sp.append(s, g.name);
-      lg.append(sp);
-    }
+    // No separate legend: the table below carries each repo's swatch (operator, 2026-12-10: "the list doubles as a legend").
 
     const t = $("avRepoTable");
     t.textContent = "";
@@ -1566,7 +1556,7 @@
       const tr = el("tr");
       const nm = el("td");
       nm.title = p.path || p.name;
-      if (i < 6) { const sw = el("span", "sw"); sw.style.background = REPO_COLORS[i]; nm.append(sw); }
+      { const sw = el("span", "sw"); sw.style.background = i < 6 ? REPO_COLORS[i] : "var(--s-o)"; nm.append(sw); }
       nm.append(p.name);
       if (BASIS_TIP[p.basis]) { const d = el("span", "dg", "†"); d.title = BASIS_TIP[p.basis]; nm.append(d); }
       const tk = p.tokens || {};
