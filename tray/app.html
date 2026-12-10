@@ -1920,6 +1920,13 @@
   // A focused repo missing from the new range's answer is dropped silently.
   const pruneFocus = (focus, repos) => new Set([...focus].filter((n) => repos.some((p) => p.name === n)));
   // Plain click focuses just that repo (or clears it when it is already the only one); Cmd/Shift/Ctrl-click adds or removes it.
+  // Focusing a repo redraws the chart and table in place; the page must not jump (operator, 2026-12-10).
+  function keepScroll(fn) {
+    const top = avView.scrollTop;
+    fn();
+    avView.scrollTop = top;
+    requestAnimationFrame(() => { avView.scrollTop = top; });
+  }
   function toggleFocus(focus, name, multi) {
     const out = new Set(multi ? focus : []);
     if (multi) { if (!out.delete(name)) out.add(name); }
@@ -2027,10 +2034,10 @@
     hint.textContent = "";
     if (focus.size) {
       const b = el("button", null, "Show all"); b.type = "button";
-      b.addEventListener("click", () => { av.focus = new Set(); drawRepos(); });
+      b.addEventListener("click", () => { av.focus = new Set(); keepScroll(drawRepos); });
       hint.append(`Showing ${[...focus].join(", ")} · `, b);
     }
-    const flip = (name, multi, idx) => { av.focus = toggleFocus(av.focus, name, multi); drawRepos(); $("avRepoTable").querySelectorAll("tr.rw")[idx]?.focus(); };
+    const flip = (name, multi, idx) => { av.focus = toggleFocus(av.focus, name, multi); keepScroll(() => { drawRepos(); $("avRepoTable").querySelectorAll("tr.rw")[idx]?.focus({ preventScroll: true }); }); };
     repos.forEach((p, i) => {
       const tr = el("tr", "rw" + (focus.size && !focus.has(p.name) ? " dim" : ""));
       tr.tabIndex = 0;
@@ -2050,7 +2057,7 @@
     $("avRepoFoot").textContent = `From this Mac’s session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}` + (repos.some((p) => p.basis === "k") ? " · some MiniMax sessions did not record which key they used" : "");
   }
 
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && av.focus?.size && av.id && !avView.hidden && !usersFor) { av.focus = new Set(); drawRepos(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && av.focus?.size && av.id && !avView.hidden && !usersFor) { av.focus = new Set(); keepScroll(drawRepos); } });
 
   const visibleKey = (key) => {
     const long = av.range !== "24h";
