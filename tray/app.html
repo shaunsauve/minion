@@ -151,9 +151,11 @@
   .keyform label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; white-space: nowrap; color: var(--text-2); }
   .keyform input { flex: 1; min-width: 0; height: 24px; border-radius: var(--r-ctl); border: 0.5px solid var(--btn-border); background: var(--surface); color: var(--text); padding: 0 8px; font: 13px var(--font); }
   #empty { color: var(--text-2); padding: var(--s4); text-align: center; }
-  .addform { display: flex; gap: 8px; align-items: center; }
-  .addform .field { flex: 1; }
-  .addform select.field { flex: none; }
+  .addsheet h2 { margin: 0 0 var(--s3); font-size: 15px; line-height: 20px; font-weight: 600; }
+  .addsheet label { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--s3); color: var(--text-2); font-size: 12px; }
+  .addsheet .field { height: 28px; }
+  .addsheet .btns { justify-content: flex-end; margin-top: var(--s2); }
+  .sheet.addsheet { bottom: auto; }
 
   /* the Import sheet */
   .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.18); z-index: 5; animation: fadein 180ms ease-out; }
@@ -298,20 +300,15 @@
   <div class="pagehead">
     <h1>Accounts</h1>
     <span class="headbtns">
+      <button type="button" class="btn" id="addOpen">Add…</button>
       <button type="button" class="btn" id="rescan" title="Check every account now"><svg class="rcw" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="rescanLabel">Rescan</span></button>
       <button type="button" class="btn" id="importOpen">Import…</button>
     </span>
   </div>
   <div class="grouped">
     <div id="accounts"></div>
-    <div id="empty" hidden>No accounts yet. Pick a provider below and press Add.</div>
+    <div id="empty" hidden>No accounts yet. No accounts yet. Press Add… or Import… to begin.</div>
   </div>
-  <form id="add" class="addform">
-    <select id="provider" class="field" aria-label="Provider"></select>
-    <input id="newName" class="field" aria-label="Account name">
-    <button class="btn">Add</button>
-  </form>
-  <div id="addErr" class="err" role="alert" hidden></div>
   <section id="renewals" class="rn" aria-labelledby="rnTitle" hidden>
     <h2 id="rnTitle">Renewals</h2>
     <p id="rnLine" class="rn-note" hidden></p>
@@ -585,13 +582,6 @@
     }
     for (const [id, r] of rowEls) if (!seen.has(id)) { r.el.remove(); rowEls.delete(id); }
     document.getElementById("empty").hidden = rows.length > 0;
-    const pick = document.getElementById("provider");
-    const chosen = pick.value;
-    pick.textContent = "";
-    for (const p of providers) pick.append(new Option(p.name, p.id));
-    if (chosen) pick.value = chosen;
-    const nameField = document.getElementById("newName");
-    if (!nameField.dataset.edited) nameField.value = providers.find((p) => p.id === pick.value)?.next || "";
     if (wiz.active && wiz.step === 2) updateSignIn();
     for (const r of rowEls.values()) r.open.setAttribute("aria-label", `Open ${r.shown} dashboard`);
     if (av.id) { if (avRow()) paintHead(); else showAccountsView(); }
@@ -881,6 +871,77 @@
     (sh.querySelector(".tr:not(.th):not(.off)") || sh.querySelector("button"))?.focus();
   }
   importOpen.addEventListener("click", openSheet);
+
+  // ---- The Add sheet over Accounts: provider picker + name, same sheet/backdrop pattern as Import ----
+  const addOpen = document.getElementById("addOpen");
+  function openAddSheet() {
+    if (document.querySelector(".sheet")) return;
+    const bd = el("div", "backdrop");
+    const sh = el("form", "sheet addsheet");
+    sh.setAttribute("role", "dialog");
+    sh.setAttribute("aria-modal", "true");
+    sh.setAttribute("aria-label", "Add account");
+    const title = el("h2", "", "Add account");
+    const pickL = el("label", "", "Provider");
+    const pick = el("select", "field");
+    pick.setAttribute("aria-label", "Provider");
+    for (const p of providers) pick.append(new Option(p.name, p.id));
+    pickL.append(pick);
+    const nameL = el("label", "", "Account name");
+    const nameF = el("input", "field");
+    nameF.setAttribute("aria-label", "Account name");
+    nameL.append(nameF);
+    const nextName = () => providers.find((p) => p.id === pick.value)?.next || "";
+    nameF.value = nextName();
+    pick.addEventListener("change", () => { nameF.value = nextName(); });
+    const err = el("div", "err");
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+    const cancel = el("button", "btn", "Cancel");
+    cancel.type = "button";
+    const go = el("button", "btn primary", "Add");
+    go.type = "submit";
+    const btns = el("div", "btns");
+    btns.append(cancel, go);
+    sh.append(title, pickL, nameL, err, btns);
+    let closed = false;
+    const close = (after) => {
+      if (closed) return;
+      closed = true;
+      accountsView.inert = false;
+      bd.classList.add("leaving");
+      sh.classList.add("leaving");
+      setTimeout(() => { bd.remove(); sh.remove(); }, 140);
+      (after || (() => addOpen.focus()))();
+    };
+    cancel.addEventListener("click", () => close());
+    sh.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (closed) return;
+      const before = new Set(rowEls.keys());
+      const res = await window.app.add(pick.value, nameF.value);
+      if (res.error) { say(err, res.error); return; }
+      clearErrors();
+      close(() => {});
+      render(res);
+      const made = res.rows?.find((r) => !before.has(r.id));
+      rowEls.get(made?.id)?.name.focus();
+    });
+    sh.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(); return; }
+      if (e.key === "Tab") {
+        const items = [...sh.querySelectorAll("button:not(:disabled), select, input")];
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+    accountsView.inert = true;
+    $("pane").append(bd, sh);
+    pick.focus();
+  }
+  addOpen.addEventListener("click", openAddSheet);
 
   // Rescan: a usage round now (renews expiring logins, keeps every hold-back), then this Mac's CLI logins again.
   const rescan = document.getElementById("rescan");
@@ -1796,20 +1857,6 @@
 
   const refresh = () => window.app.accounts().then(render);
 
-  document.getElementById("provider").addEventListener("change", () => {
-    const f = document.getElementById("newName");
-    delete f.dataset.edited;
-    f.value = providers.find((p) => p.id === document.getElementById("provider").value)?.next || "";
-  });
-  document.getElementById("newName").addEventListener("input", (e) => { e.target.dataset.edited = "1"; });
-  document.getElementById("add").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const f = document.getElementById("newName");
-    const res = await window.app.add(document.getElementById("provider").value, f.value);
-    if (!res.error) { clearErrors(); delete f.dataset.edited; }
-    say(document.getElementById("addErr"), res.error);
-    render(res);
-  });
   // E39 slice C (docs/specs/minion-hub.md "How reported usage joins an account"): a site in the browser reports
   // usage and this provider has several accounts, so the operator picks one, once. Text only, by textContent (H8).
   const BROWSER_NAMES = { chrome: "Chrome", arc: "Arc", brave: "Brave", edge: "Edge", firefox: "Firefox" };
