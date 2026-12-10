@@ -207,6 +207,8 @@
         item.addEventListener("mouseleave", leave);
         item.addEventListener("focus", () => arm(item, row.id));
         item.addEventListener("blur", leave);
+        // A mouse press (or press-and-drag) never moves focus onto a row; only the keyboard does.
+        item.addEventListener("mousedown", (e) => e.preventDefault());
         item.addEventListener("click", () => { leave(); window.glance.openAccount(row.id); });
         root.append(item);
       }
