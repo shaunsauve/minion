@@ -195,3 +195,38 @@ test("grok parts survive combineGrok with the bot window", () => {
   assert.deepEqual(both.windows.included[2], { parts: { chat: 4, build: 2, other: 0 } });
   assert.deepEqual(Object.keys(both.windows), ["included", "bot"]);
 });
+
+test("minimax reset from end_time and weekly_end_time (epoch ms)", () => {
+  const out = parseMinimax({
+    model_remains: [{
+      model_name: "general",
+      current_interval_used_percent: "8%", end_time: 1796731215319, remains_time: 1553506,
+      current_weekly_used_percent: "19%", weekly_end_time: 1797274352477, weekly_remains_time: 544690664,
+    }],
+    base_resp: { status_code: 0 },
+  }, 1796729661813);
+  assert.equal(out.line, "5h 92% left · week 81% left");
+  assert.deepEqual(out.windows, {
+    "5h": [8, new Date(1796731215319).toISOString()],
+    week: [19, new Date(1797274352477).toISOString()],
+  });
+});
+
+test("minimax reset falls back to remains_time from now, and seconds are scaled", () => {
+  const now = 1796729661813;
+  const out = parseMinimax({
+    model_remains: [{
+      current_interval_remaining_percent: 95, remains_time: 1553506,
+      current_weekly_remaining_percent: 73, weekly_end_time: 1797274352,
+    }],
+  }, now);
+  assert.deepEqual(out.windows, {
+    "5h": [5, new Date(now + 1553506).toISOString()],
+    week: [27, new Date(1797274352000).toISOString()],
+  });
+});
+
+test("minimax reset stays null when no time fields are sent", () => {
+  const out = parseMinimax({ model_remains: [{ current_interval_used_percent: "8%", current_weekly_used_percent: "19%" }] });
+  assert.deepEqual(out.windows, { "5h": [8, null], week: [19, null] });
+});

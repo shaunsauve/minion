@@ -83,19 +83,46 @@ function num(v) {
   return null;
 }
 
-export function parseMinimax(body) {
+// MiniMax reset fields (platform.minimax.io/docs/m-plan/usage-rules): end_time and
+// weekly_end_time are epoch ms; remains_time and weekly_remains_time are ms until reset.
+function minimaxReset(row, endKey, remainsKey, now) {
+  const end = num(row[endKey]);
+  if (end !== null && end > 0) return new Date(end < 1e11 ? end * 1000 : end).toISOString();
+  if (typeof row[endKey] === "string" && Number.isNaN(Number(row[endKey]))) {
+    const t = Date.parse(row[endKey]);
+    if (!Number.isNaN(t)) return new Date(t).toISOString();
+  }
+  const remains = num(row[remainsKey]);
+  if (remains !== null && remains > 0) return new Date(now + remains).toISOString();
+  return null;
+}
+
+// "8%" or 8 -> 8
+function minimaxPercent(v) {
+  return num(typeof v === "string" ? v.replace(/%\s*$/, "") : v);
+}
+
+export function parseMinimax(body, now = Date.now()) {
   const rows = body?.model_remains || body?.data?.model_remains;
   if (Array.isArray(rows) && rows[0]) {
     const row = rows[0];
     const parts = [];
     const windows = {};
-    if (typeof row.current_interval_remaining_percent === "number") {
-      parts.push(`5h ${row.current_interval_remaining_percent}% left`);
-      windows["5h"] = [Math.round((100 - row.current_interval_remaining_percent) * 10) / 10, null];
+    const usedOf = (remainingKey, usedKey) => {
+      const rem = minimaxPercent(row[remainingKey]);
+      if (rem !== null) return Math.round((100 - rem) * 10) / 10;
+      const used = minimaxPercent(row[usedKey]);
+      return used === null ? null : Math.round(used * 10) / 10;
+    };
+    const five = usedOf("current_interval_remaining_percent", "current_interval_used_percent");
+    if (five !== null) {
+      parts.push(`5h ${Math.round((100 - five) * 10) / 10}% left`);
+      windows["5h"] = [five, minimaxReset(row, "end_time", "remains_time", now)];
     }
-    if (typeof row.current_weekly_remaining_percent === "number") {
-      parts.push(`week ${row.current_weekly_remaining_percent}% left`);
-      windows.week = [Math.round((100 - row.current_weekly_remaining_percent) * 10) / 10, null];
+    const wk = usedOf("current_weekly_remaining_percent", "current_weekly_used_percent");
+    if (wk !== null) {
+      parts.push(`week ${Math.round((100 - wk) * 10) / 10}% left`);
+      windows.week = [wk, minimaxReset(row, "weekly_end_time", "weekly_remains_time", now)];
     }
     if (parts.length) return { ok: true, line: parts.join(" · "), windows };
   }
