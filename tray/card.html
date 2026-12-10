@@ -71,6 +71,30 @@
   <script>
     const SVGNS = "http://www.w3.org/2000/svg";
     const root = document.getElementById("card");
+    // <appearance-theme>
+    // level from % left: strict on the unrounded number, so exactly `bad` is warn and exactly `warn` is ok (refresh spec R1).
+    function levelOf(left, t) {
+      const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
+      return left < bad ? "bad" : left < warn ? "warn" : "ok";
+    }
+    // The window colours as CSS appended after the page's own tokens: light colours, then dark ones under the media query.
+    // payload.week / payload.short are {l, d} or null (null keeps the page's own default). Hex only; anything else is ignored.
+    function themeCss(p) {
+      const ok = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/.test(v);
+      let l = "", d = "";
+      for (const k of ["week", "short"]) {
+        const v = p && p[k];
+        if (v && ok(v.l) && ok(v.d)) { l += "--win-" + k + ":" + v.l + ";"; d += "--win-" + k + ":" + v.d + ";"; }
+      }
+      return ":root{" + l + "}@media (prefers-color-scheme:dark){:root{" + d + "}}";
+    }
+    // </appearance-theme>
+    // E45: the operator's window colours, appended after the page's own tokens; the yellow and red lines arrive with each payload.
+    const themeStyle = document.head.appendChild(document.createElement("style"));
+    const applyAppearance = (a) => { themeStyle.textContent = themeCss(a); };
+    window.card.appearance().then(applyAppearance).catch(() => {});
+    window.card.onAppearance(applyAppearance);
+    let LV = { warn: 20, bad: 10 };
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const svgEl = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
     // Lucide glyphs (ISC licence), https://lucide.dev.
@@ -137,8 +161,8 @@
       const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label });
       const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
       const y = (v) => H - (v / 100) * H;
-      svg.append(svgEl("rect", { x: 0, y: y(20), width: W, height: y(10) - y(20), fill: "var(--band-warn)" }));
-      svg.append(svgEl("rect", { x: 0, y: y(10), width: W, height: H - y(10), fill: "var(--band-bad)" }));
+      svg.append(svgEl("rect", { x: 0, y: y(LV.warn), width: W, height: y(LV.bad) - y(LV.warn), fill: "var(--band-warn)" }));
+      svg.append(svgEl("rect", { x: 0, y: y(LV.bad), width: W, height: H - y(LV.bad), fill: "var(--band-bad)" }));
       const segs = sp.segs.filter((s) => s.length);
       for (let i = 1; i < segs.length; i++) {
         const a = segs[i - 1][segs[i - 1].length - 1][0], b = segs[i][0][0];
@@ -235,6 +259,7 @@
 
     function show(c) {
       const now = c.now;
+      if (c.levels) LV = c.levels;
       root.replaceChildren();
       const hd = el("div", "hd");
       const ico = el("span", "ico");

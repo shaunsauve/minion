@@ -5209,3 +5209,11 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Intent.** A macOS notification when a window's % left drops below two thresholds (default 20 and 10), once each per period, and optionally when a window resets after a low alert. A Notifications topic in Settings holds the master switch, thresholds, reset mode, per-account mute and a test button. Spec: `docs/specs/minion-alerts.md`.
 
 **Done means:** `cd tray && node --test alerts.test.mjs` passes: first crossing, second threshold, no repeat, re-arm after reset, restart persistence, muted account, master off, held/error rows, Grok's two meters, reset alerts (modes, week over 5h supersede). Not proven: the real notification and its click in Electron, the macOS permission prompt, dark mode of the pane.
+
+### E45 — Appearance settings
+
+**Asked 2026-12-10:** *"have an appearance config section. Allows selection of colors for week or subweek usage lines. Allows what levels switch to red or yellow bar indicators. Customize project colors, i.e preset certain repo names to be a specific color in graphs, like static ips (if its found it uses it, but otherwise reserves the color)"* · **Status:** built · **Stream:** accounts.
+
+**Intent.** An Appearance topic in Settings: colours for the Week and short-window usage lines, the yellow and red levels (default 20 and 10, separate from alert thresholds), and pinned repo colours that are reserved from the palette and never folded into Other. Spec: `docs/specs/minion-appearance.md`.
+
+**Done means:** `cd tray && node --test` passes, including `appearance.test.mjs` (levels, cleaning, dark variant, colour assignment, page copies in sync). Not proven: the native colour picker and live redraw in real Electron.

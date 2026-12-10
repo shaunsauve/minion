@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createRefresher } from "../refresh.mjs";
-import { query, record, recordNames, repos, trim, usedRepos } from "./store.mjs";
+import { knownRepoNames, query, record, recordNames, repos, trim, usedRepos } from "./store.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-history-"));
 let n = 0;
@@ -272,6 +272,13 @@ test("usedRepos: one read, every account's repos by name, last 30 days, a repo u
   assert.deepEqual(got.get("mm"), [{ name: "wikinaut", path: "~/src/wikinaut", last: T("2026-12-09T10:30:00Z") }]);
   assert.deepEqual(got.get("cl").map((r) => r.name).sort(), ["other", "wikinaut"], "wikinaut is under both accounts; an unnamed repo and a 70-day-old one are not listed");
   assert.deepEqual(usedRepos({ now: T("2027-06-01T00:00:00Z"), home: "/h" }).size, 0);
+});
+
+test("knownRepoNames: every name repos.json holds, sorted, once, and nothing else", () => {
+  const dir = fresh();
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { a: { name: "zed", path: "/x/zed" }, b: { name: "alpha", path: "/x/alpha" }, c: { name: "zed", path: "/y/zed" }, d: { path: "/nameless" } } }));
+  assert.deepEqual(knownRepoNames(), ["alpha", "zed"]);
 });
 
 test("history stores the window total only: a product split is never written", () => {

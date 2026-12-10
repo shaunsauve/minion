@@ -8,10 +8,11 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
-import { newestWeb, query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
+import { newestWeb, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { cleanSettings, decide as decideAlerts, readJson, writeJson } from "./alerts.mjs";
+import { cleanAppearance, levelsOf, payloadOf } from "./appearance.mjs";
 import { createHoverCard } from "./hovercard.mjs";
 import { createSignIn } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
@@ -43,7 +44,8 @@ export function iconSvg(provider) {
 
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
 // E39 H10: the browser's reported windows ride beside the fetched ones as their own web bars.
-const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb());
+// E45: the yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
+const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()));
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
 // without credentials or a network call. Inert unless the variable is set; used by the E37 live check.
@@ -121,6 +123,13 @@ function runAlerts(rows) {
     for (const note of res.notes) showNote(note, () => showApp({ view: "account", id: note.id }));
   } catch { /* an alert must never stop a round */ }
 }
+
+// E45 (docs/specs/minion-appearance.md): window colours, the yellow and red lines, pinned repo colours. appearance.mjs cleans and derives;
+// this keeps appearance.json in userData and tells every window. Only hex colours, whole numbers and repo names cross.
+let appearance = null;
+const appearanceNow = () => (appearance ??= cleanAppearance(readJson(alertFile("appearance.json"), {})));
+const appearancePayload = () => payloadOf(appearanceNow());
+let cardShownId = null;
 
 const refresher = createRefresher({
   snapshot: fakeSnapshot ?? snapshot,
@@ -245,6 +254,7 @@ async function cardPayload(id) {
     checkedAt: refresher.checkedAt(id),
     heldUntil: notBefore && notBefore > to ? notBefore : null,
     heldWhy: notBefore && notBefore > to ? refresher.heldLine(id) : null,
+    levels: levelsOf(appearanceNow()), // the yellow and red lines the card draws its bands at
   };
 }
 
@@ -359,6 +369,19 @@ ipcMain.handle("app-alerts-set", (_event, next) => {
   alertSettings = cleanSettings(next);
   try { writeJson(alertFile("alert-settings.json"), alertSettings); } catch { /* the choice still holds until quit */ }
   return alertsPayload();
+});
+ipcMain.handle("app-appearance", () => ({ ...appearancePayload(), seen: knownRepoNames() }));
+ipcMain.handle("appearance", () => appearancePayload());
+ipcMain.handle("app-appearance-set", (_event, next) => {
+  appearance = cleanAppearance(next);
+  try { writeJson(alertFile("appearance.json"), appearance); } catch { /* the choice still holds until quit */ }
+  const payload = appearancePayload();
+  for (const w of [card, appWindow]) if (w && !w.isDestroyed()) w.webContents.send("appearance", payload);
+  // Levels ride on the rows, so rebuild what is on screen now rather than at the next round.
+  const rows = refresher.rows();
+  if (rows && glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
+  if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
+  return { ...payload, seen: knownRepoNames() };
 });
 ipcMain.handle("app-alerts-test", () => {
   showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion." }, () => showApp());
@@ -485,6 +508,7 @@ const hoverCard = createHoverCard({
   payload: (id) => cardPayload(id),
   measure: (payload) => new Promise((resolve) => {
     sizeWaiters.set(payload.id, (h) => { sizeWaiters.delete(payload.id); resolve(h); });
+    cardShownId = payload.id;
     ensureCard().webContents.send("card-show", payload);
   }),
   show: (payload, height, rowTop) => {
@@ -535,7 +559,7 @@ ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
 let hubClaim = null;
 async function startHub() {
   try {
-    const hub = createHub({ records: createRecords({ onUsage }), live: refresher });
+    const hub = createHub({ records: createRecords({ onUsage }), live: refresher, levels: () => levelsOf(appearanceNow()) });
     hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");

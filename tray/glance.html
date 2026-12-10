@@ -146,7 +146,9 @@
       const bar = el("span", "bar " + w.level);
       const fill = document.createElement("i");
       fill.style.width = w.left + "%";
-      bar.append(fill, document.createElement("b"));
+      const tick = document.createElement("b");
+      if (w.warnAt) tick.style.left = w.warnAt + "%"; // the yellow line when the operator moved it from 20
+      bar.append(fill, tick);
       partSegs(bar, w);
       if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + left + "% left; " + partAria(w)); }
       const pct = el("span", "pct " + (w.level === "ok" ? "" : w.level));

@@ -283,6 +283,12 @@ function tokenLines(from, to, { days = false } = {}) {
   return out;
 }
 
+// Every repo name repos.json has ever recorded, sorted: the Appearance pane's suggestions for a pinned repo. Names only (R9).
+export function knownRepoNames() {
+  const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
+  return [...new Set(Object.values(known).map((k) => k?.name).filter((n) => typeof n === "string" && n))].sort((a, b) => a.localeCompare(b));
+}
+
 // Which repos each account's tokens were charged to over the last `days` days: Map account id -> [{ name, path, last }],
 // names as repos.json has them (a repo never seen by name is left out), paths `~`-shortened. One read of the token
 // lines for every account; the "Used by" label in the accounts pane is built from it.

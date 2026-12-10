@@ -62,29 +62,29 @@ function newestPlanLines() {
   return newest;
 }
 
-function windowsOf(w) {
+function windowsOf(w, levels) {
   return Object.entries(w ?? {}).flatMap(([key, v]) => {
     if (!Array.isArray(v) || typeof v[0] !== "number") return [];
     const left = Math.max(0, Math.min(100, 100 - v[0]));
     const ms = v[1] ? Date.parse(v[1]) : NaN;
-    return [{ key, left, resetsAt: Number.isNaN(ms) ? null : iso(ms), level: levelOf(left) }];
+    return [{ key, left, resetsAt: Number.isNaN(ms) ? null : iso(ms), level: levelOf(left, levels) }];
   });
 }
 
 // live (E39b, only inside the app): the refresher's held answers, {windows(), checkedAt(id), notBefore(id)}.
 // An account with no held answer yet (before the first round) falls back to its newest plan line.
-function usageOf(accounts, live, now = Date.now()) {
-  const out = fetchedUsageOf(accounts, live, now);
+function usageOf(accounts, live, now = Date.now(), levels) {
+  const out = fetchedUsageOf(accounts, live, now, levels);
   // H10: browser-reported windows follow the fetched ones under their own "web " keys, each with its own time.
   const web = newestWeb();
   for (const a of out.out) {
     const r = web[a.id];
-    if (r) a.windows = [...a.windows, ...windowsOf(r.w).map((w) => ({ ...w, src: "web", reportedAt: iso(r.t) }))];
+    if (r) a.windows = [...a.windows, ...windowsOf(r.w, levels).map((w) => ({ ...w, src: "web", reportedAt: iso(r.t) }))];
   }
   return out;
 }
 
-function fetchedUsageOf(accounts, live, now) {
+function fetchedUsageOf(accounts, live, now, levels) {
   const newest = newestPlanLines();
   const held = live?.windows() ?? {};
   const out = [];
@@ -94,13 +94,13 @@ function fetchedUsageOf(accounts, live, now) {
       const at = live.checkedAt(a.id);
       const until = live.notBefore(a.id);
       if (at) asOf = Math.max(asOf ?? 0, at);
-      out.push({ ...a, windows: windowsOf(held[a.id]), checkedAt: at ? iso(at) : null, ...(until && until > now ? { heldUntil: iso(until) } : {}) });
+      out.push({ ...a, windows: windowsOf(held[a.id], levels), checkedAt: at ? iso(at) : null, ...(until && until > now ? { heldUntil: iso(until) } : {}) });
       continue;
     }
     const s = newest.get(a.id);
     if (!s) { out.push({ ...a, windows: [], checkedAt: null }); continue; }
     asOf = Math.max(asOf ?? 0, s.t);
-    out.push(s.err !== undefined ? { ...a, windows: [], checkedAt: iso(s.t), err: s.err } : { ...a, windows: windowsOf(s.w), checkedAt: iso(s.t) });
+    out.push(s.err !== undefined ? { ...a, windows: [], checkedAt: iso(s.t), err: s.err } : { ...a, windows: windowsOf(s.w, levels), checkedAt: iso(s.t) });
   }
   return { out, asOf };
 }
@@ -124,8 +124,8 @@ function gitRoot(cwd) {
 }
 
 const OPS = {
-  async usage({ account } = {}, { now, live }) {
-    const { out, asOf } = usageOf(pickAccounts(accountList(), account), live, now);
+  async usage({ account } = {}, { now, live, levels }) {
+    const { out, asOf } = usageOf(pickAccounts(accountList(), account), live, now, levels);
     return { live: Boolean(live), asOf: iso(asOf ?? now), accounts: out };
   },
 
@@ -146,7 +146,7 @@ const OPS = {
     };
   },
 
-  async whoami({ cwd } = {}, { now, home, env, cwd: ownCwd, live }) {
+  async whoami({ cwd } = {}, { now, home, env, cwd: ownCwd, live, levels }) {
     if (cwd !== undefined && typeof cwd !== "string") throw bad("cwd must be a string");
     const dir = cwd ?? ownCwd;
     const accounts = accountList();
@@ -161,7 +161,7 @@ const OPS = {
       if (!login || mine) { login = { provider, source: tilde(path.dirname(file), home) }; account = mine ?? null; }
       if (mine) break;
     }
-    const withLevels = account ? usageOf([account], live, now).out[0] : null;
+    const withLevels = account ? usageOf([account], live, now, levels).out[0] : null;
     let repo = null;
     const root = dir ? gitRoot(dir) : "";
     if (root) {

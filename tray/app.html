@@ -142,6 +142,16 @@
   .nrow input.field[type="number"] { width: 56px; text-align: right; }
   .nrow select.field { height: 24px; }
   .nrow.nsub { min-height: 30px; padding-top: 10px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+  /* E45: Appearance pane */
+  #appearView { overflow-y: auto; }
+  #appearView > * { flex: none; }
+  .nrow input[type="color"] { width: 38px; height: 24px; padding: 1px 2px; border: 0.5px solid var(--btn-border); border-radius: var(--r-ctl); background: var(--surface); cursor: pointer; }
+  .nrow input.field[type="text"] { flex: 1; }
+  .nrow .alink { all: unset; color: var(--accent); cursor: pointer; font-size: 12px; border-radius: 3px; padding: 0 2px; }
+  .nrow .alink:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .nrow .alink[hidden] { display: none; }
+  .nrow .tag { color: var(--text-2); font-size: 12px; }
+  .nhint { color: var(--text-2); font-size: 12px; margin: 0; padding: 0 2px; }
   .nhead { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
   .nnote { color: var(--text-2); font-size: 12px; margin: 0; }
   .grouped.flat { flex: none; overflow: visible; }
@@ -387,6 +397,19 @@
   <div class="nrow-foot" id="nFoot"></div>
   <p class="nnote">macOS asks the first time Minion sends a notification. If none appears, allow Minion in System Settings, Notifications.</p>
 </div>
+<div id="appearView" class="content" hidden>
+  <div class="pagehead"><h1>Appearance</h1></div>
+  <h2 class="nhead">Usage lines</h2>
+  <div class="grouped flat" id="apLines"></div>
+  <p class="nhint" id="apLinesHint"></p>
+  <h2 class="nhead">Bar colours</h2>
+  <div class="grouped flat" id="apLevels"></div>
+  <p class="nhint">These set when a bar turns yellow or red and where the chart bands sit. Notifications keeps its own thresholds.</p>
+  <h2 class="nhead">Repo colours</h2>
+  <div class="grouped flat" id="apRepos"></div>
+  <div class="nrow-foot" id="apFoot"></div>
+  <p class="nhint">A pinned repo always has its colour in every chart and table, even when it is not in the range shown, and is never folded into Other. Other repos take palette colours that skip the pinned ones.</p>
+</div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
   <div class="av-head"><span id="avIcon"></span><h1><input id="avName" class="av-name" aria-label="Account name" spellcheck="false"></h1><button type="button" class="ibtn" id="avRename" title="Rename account" aria-label="Rename account"></button><span id="avStatus"></span></div>
@@ -428,6 +451,7 @@
   const markEl = () => document.getElementById("markTpl").content.firstElementChild.cloneNode(true);
   document.querySelector(".pagehead h1").prepend(markEl());
   document.querySelector("#notifView .pagehead h1").prepend(markEl());
+  document.querySelector("#appearView .pagehead h1").prepend(markEl());
   const btn = (text, primary) => {
     const b = el("button", "btn" + (primary ? " primary" : ""), text);
     b.type = "button";
@@ -1142,6 +1166,8 @@
     { id: "accounts", label: "Accounts", color: "#007aff", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
     // Lucide bell (ISC, lucide.dev), static literal.
     { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
+    // Lucide palette (ISC, lucide.dev), static literal.
+    { id: "appearance", label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
   ];
   const $ = (id) => document.getElementById(id);
   const sidebar = $("sidebar");
@@ -1171,7 +1197,7 @@
   function selectTopic(id) {
     const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
     markTopic(t.id);
-    if (t.id === "accounts") showAccountsView(); else showNotifications();
+    if (t.id === "accounts") showAccountsView(); else if (t.id === "appearance") showAppearance(); else showNotifications();
     document.title = t.label;
   }
 
@@ -1329,8 +1355,28 @@
 
   // ---- E37 build B: the account dashboard (a view in this window) ----
   // Numbers, times and fixed words only (R9). The level comes from `left` by R1 and never from text.
-  const level = (left) => (left < 10 ? "bad" : left < 20 ? "warn" : "ok");
+  // E45: the yellow and red lines are the operator's (Settings, Appearance). The same R1 function main uses; levelOf is copied from appearance.mjs.
+  let LV = { warn: 20, bad: 10 };
+  const level = (left) => levelOf(left, LV);
   const SVGNS = "http://www.w3.org/2000/svg";
+  // <appearance-theme>
+  // level from % left: strict on the unrounded number, so exactly `bad` is warn and exactly `warn` is ok (refresh spec R1).
+  function levelOf(left, t) {
+    const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
+    return left < bad ? "bad" : left < warn ? "warn" : "ok";
+  }
+  // The window colours as CSS appended after the page's own tokens: light colours, then dark ones under the media query.
+  // payload.week / payload.short are {l, d} or null (null keeps the page's own default). Hex only; anything else is ignored.
+  function themeCss(p) {
+    const ok = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/.test(v);
+    let l = "", d = "";
+    for (const k of ["week", "short"]) {
+      const v = p && p[k];
+      if (v && ok(v.l) && ok(v.d)) { l += "--win-" + k + ":" + v.l + ";"; d += "--win-" + k + ":" + v.d + ";"; }
+    }
+    return ":root{" + l + "}@media (prefers-color-scheme:dark){:root{" + d + "}}";
+  }
+  // </appearance-theme>
   const sv = (tag, attrs, text) => {
     const n = document.createElementNS(SVGNS, tag);
     for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
@@ -1393,6 +1439,7 @@
     av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true;
     accountsView.hidden = true;
+    $("appearView").hidden = true;
     $("notifView").hidden = false;
     $("notifView").scrollTop = 0;
     markTopic("notifications");
@@ -1479,11 +1526,112 @@
     $("nFoot").replaceChildren(test);
   }
 
+  // ---- E45: the Appearance pane. Colours, the yellow and red lines and pinned repos go to main on every change; main cleans them, saves
+  // appearance.json and tells every window (this one included, through onAppearance). ----
+  let AP = { week: null, short: null, warn: 20, bad: 10, repos: [], seen: [] };
+  const ap = { rows: [], err: "", rerr: "" };
+  const themeStyle = document.head.appendChild(document.createElement("style"));
+  function applyAppearance(a) {
+    if (!a || !Array.isArray(a.repos)) return;
+    AP = { week: a.week || null, short: a.short || null, warn: a.warn, bad: a.bad, repos: a.repos, seen: a.seen || AP.seen };
+    LV = { warn: a.warn, bad: a.bad };
+    themeStyle.textContent = themeCss(a);
+    if (!$("appearView").hidden) paintAppearance();
+    if (av.id && !avView.hidden) { try { paintAcct(); drawChart(); drawRepos(); } catch { /* a half-loaded page redraws when its data arrives */ } }
+  }
+  async function showAppearance() {
+    av.id = null;
+    av.tokA++; av.tokH++; av.repoH++;
+    avView.hidden = true;
+    accountsView.hidden = true;
+    $("notifView").hidden = true;
+    $("appearView").hidden = false;
+    $("appearView").scrollTop = 0;
+    markTopic("appearance");
+    document.title = "Appearance";
+    try { applyAppearance(await window.app.appearance()); } catch { /* keep what is shown */ }
+    ap.rows = AP.repos.map((r) => ({ ...r })); ap.err = ""; ap.rerr = "";
+    paintAppearance();
+  }
+  async function saveAppearance(patch) {
+    const next = {
+      week: AP.week ? AP.week.l : null, short: AP.short ? AP.short.l : null, warn: AP.warn, bad: AP.bad,
+      repos: ap.rows.filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), color: r.color })),
+      ...patch,
+    };
+    applyAppearance(await window.app.setAppearance(next));
+  }
+  const cssHex = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  function paintAppearance() {
+    const row = (...kids) => { const r = el("div", "nrow"); r.append(...kids); return r; };
+    const label = (t) => { const l = el("div", "nl"); l.append(t); return l; };
+    // Usage lines: one picked colour serves light and dark; dark gets a lighter shade when the pick would be under 3:1 on its surface.
+    const lines = [];
+    const hints = [];
+    for (const [key, name, token] of [["week", "Week", "--win-week"], ["short", "5h and other short windows", "--win-short"]]) {
+      const cur = AP[key];
+      const pick = el("input"); pick.type = "color"; pick.value = cur ? cur.l : cssHex(token);
+      pick.setAttribute("aria-label", `${name} line colour`);
+      pick.addEventListener("change", () => saveAppearance({ [key]: pick.value }));
+      const reset = el("button", "alink", "Reset"); reset.type = "button"; reset.style.visibility = cur ? "visible" : "hidden"; reset.tabIndex = cur ? 0 : -1;
+      reset.setAttribute("aria-label", `Reset ${name} line colour`);
+      reset.addEventListener("click", () => saveAppearance({ [key]: null }));
+      lines.push(row(label(name), pick, reset));
+      if (cur && cur.d !== cur.l) hints.push(`In dark mode ${name === "Week" ? "Week uses" : "the short windows use"} a lighter shade, ${cur.d}, so the line stays readable.`);
+    }
+    $("apLines").replaceChildren(...lines);
+    $("apLinesHint").textContent = hints.length ? hints.join(" ") : "One colour is used in light and dark mode.";
+
+    // Bar colours: validation lives here for the message; main cleans again.
+    const num = (value, aria) => { const i = el("input", "field"); i.type = "number"; i.min = "1"; i.max = "99"; i.step = "1"; i.value = value; i.setAttribute("aria-label", aria); return i; };
+    const warn = num(AP.warn, "Yellow below, percent left"), bad = num(AP.bad, "Red below, percent left");
+    const line = (head, input) => { const l = el("div", "nl"); l.append(head, input, el("span", "pct", "% left")); return l; };
+    const commit = () => {
+      const w = Number(warn.value), b = Number(bad.value);
+      const whole = (n) => Number.isInteger(n) && n >= 1 && n <= 99;
+      if (!whole(w) || !whole(b)) ap.err = "Use whole numbers from 1 to 99.";
+      else if (b >= w) ap.err = "Red must be lower than yellow.";
+      else { ap.err = ""; saveAppearance({ warn: w, bad: b }); return; }
+      paintAppearance();
+    };
+    warn.addEventListener("change", commit); bad.addEventListener("change", commit);
+    const err = el("div", "nrow err", ap.err); err.hidden = !ap.err; err.setAttribute("role", "alert");
+    $("apLevels").replaceChildren(row(line("Yellow below", warn)), row(line("Red below", bad)), err);
+
+    // Repo colours: one row per pinned repo (rows with no name yet are drafts and are not saved).
+    const list = el("datalist"); list.id = "apSeen";
+    for (const n of AP.seen) { const o = el("option"); o.value = n; list.append(o); }
+    const rows = ap.rows.map((r, i) => {
+      const name = el("input", "field"); name.type = "text"; name.value = r.name; name.placeholder = "repo name"; name.setAttribute("aria-label", "Repo name"); name.setAttribute("list", "apSeen"); name.spellcheck = false;
+      const pick = el("input"); pick.type = "color"; pick.value = r.color; pick.setAttribute("aria-label", `Colour for ${r.name || "new repo"}`);
+      const rm = iconButton("trash", "Remove pinned repo");
+      name.addEventListener("change", () => {
+        const v = name.value.trim();
+        if (v && ap.rows.some((o, j) => j !== i && o.name.toLowerCase() === v.toLowerCase())) { ap.rerr = `${v} is already pinned.`; name.value = r.name; paintAppearance(); return; }
+        ap.rerr = ""; r.name = v; saveAppearance({});
+      });
+      pick.addEventListener("change", () => { r.color = pick.value; saveAppearance({}); });
+      rm.addEventListener("click", () => { ap.rows.splice(i, 1); saveAppearance({}); });
+      return row(name, pick, rm);
+    });
+    if (!rows.length) rows.push(row(el("span", "tag", "No pinned repos. Repos take palette colours in rank order.")));
+    const rerr = el("div", "nrow err", ap.rerr); rerr.hidden = !ap.rerr; rerr.setAttribute("role", "alert");
+    $("apRepos").replaceChildren(...rows, rerr, list);
+    const add = btn("Add repo");
+    add.addEventListener("click", () => {
+      const used = ap.rows.map((r) => r.color);
+      const pickable = PALETTE.map((c) => c.light).find((c) => !used.includes(c)) || "#007aff";
+      ap.rows.push({ name: "", color: pickable }); paintAppearance(); { const f = $("apRepos").querySelectorAll("input[type=text]"); f[f.length - 1]?.focus(); }
+    });
+    $("apFoot").replaceChildren(add);
+  }
+
   function showAccountsView() {
     av.id = null;
     av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true;
     $("notifView").hidden = true;
+    $("appearView").hidden = true;
     markTopic("accounts");
     accountsView.hidden = false;
     // A pane opens at its top, whatever scrolled it last (no single cause reproduces in a stubbed render).
@@ -1498,6 +1646,7 @@
     if (switching) { av.repos = null; av.repoCur = null; av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
     accountsView.hidden = true;
     $("notifView").hidden = true;
+    $("appearView").hidden = true;
     markTopic("accounts");
     avView.hidden = false;
     if (switching) avView.scrollTop = 0;
@@ -1609,7 +1758,9 @@
       const bar = el("span", "lbar " + l);
       const fill = document.createElement("i");
       fill.style.width = Math.max(0, Math.min(100, w.left)) + "%";
-      bar.append(fill, document.createElement("b"));
+      const tick = document.createElement("b");
+      tick.style.left = LV.warn + "%";
+      bar.append(fill, tick);
       partSegs(bar, w);
       if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", `${winLabel(w.key)} ${Math.round(w.left)}% left; ${partAria(w)}`); }
       return bar;
@@ -1704,18 +1855,46 @@
     if (w >= 12 * 3_600_000) return `${WD[a.getDay()]} ${a.getDate()} ${MO[a.getMonth()]}` + (w > 36 * 3_600_000 ? ` – ${WD[new Date(t + w - 1).getDay()]} ${new Date(t + w - 1).getDate()} ${MO[new Date(t + w - 1).getMonth()]}` : "");
     return `${WD[a.getDay()]} ${hm(a)}–${hm(b)}`;
   };
-  const REPO_COLORS = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)", "var(--s-5)", "var(--s-6)"];
+  // <appearance-repos>
+  // The repo palette as the page's --s-1..--s-6 tokens, light and dark. A pinned colour near either of a pair reserves the pair.
+  const PALETTE = [
+    { css: "var(--s-1)", light: "#007aff", dark: "#0a84ff" }, { css: "var(--s-2)", light: "#7a5af5", dark: "#9d87ff" },
+    { css: "var(--s-3)", light: "#0b7285", dark: "#3bc9db" }, { css: "var(--s-4)", light: "#c2255c", dark: "#f06595" },
+    { css: "var(--s-5)", light: "#e8590c", dark: "#ff922b" }, { css: "var(--s-6)", light: "#2f9e44", dark: "#51cf66" },
+  ];
+  const NEAR = 48; // RGB distance (of 441) under which two colours count as the same one
+  const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const rgbDist = (a, b) => { const x = rgbOf(a), y = rgbOf(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  // names: repo names in rank order. pins: [{name, color}]. Returns {colorOf: Map name -> colour, shown: Set of names that are their own series}.
+  // A pinned repo always has its pinned colour and is always its own series (never folded into Other), whatever its rank.
+  // An unpinned repo in the top `top` ranks takes the next palette colour that is not near a pinned colour; when those run out it goes to Other.
+  // Every pinned colour is reserved, even for a pinned repo that is not in `names` (not seen in this range).
+  function assignColors(names, pins, top, palette) {
+    const pal = palette || PALETTE, n = top == null ? 6 : top;
+    const pinOf = new Map((pins || []).map((p) => [p.name.toLowerCase(), p.color]));
+    const free = pal.filter((c) => ![...pinOf.values()].some((h) => rgbDist(h, c.light) < NEAR || rgbDist(h, c.dark) < NEAR));
+    const colorOf = new Map(), shown = new Set();
+    names.forEach((name, i) => {
+      const pin = pinOf.get(name.toLowerCase());
+      if (pin) { colorOf.set(name, pin); shown.add(name); }
+      else if (i < n && free.length) { colorOf.set(name, free.shift().css); shown.add(name); }
+    });
+    return { colorOf, shown };
+  }
+  // </appearance-repos>
 
   // <repo-focus>
-  // Which series the repo chart stacks. With no focus: the top 6 by rank, the rest grouped as Other. With focus: only the focused repos,
-  // each its own series (a repo past rank 6 in Other's grey, never the whole Other group), and the y-axis rescales to their stacked max.
-  function repoGroups(repos, focus, colors, otherColor, nb) {
+  // Which series the repo chart stacks. assign is assignColors' answer: colorOf (name -> colour) and shown (names that are their own series).
+  // With no focus: every shown repo (the top 6 by rank that got a palette colour, plus every pinned repo at any rank), the rest grouped as Other.
+  // With focus: only the focused repos, each its own series (an unpinned repo in Other keeps Other's grey, never the whole Other group), and the y-axis rescales to their stacked max.
+  function repoGroups(repos, focus, assign, otherColor, nb) {
     const pick = (p) => Array.from({ length: nb }, (_, i) => p.series?.[i] || 0);
+    const colorOf = (name) => assign.colorOf.get(name) || otherColor;
     let groups;
-    if (focus && focus.size) groups = repos.map((p, i) => ({ name: p.name, color: i < colors.length ? colors[i] : otherColor, vals: pick(p) })).filter((g) => focus.has(g.name));
+    if (focus && focus.size) groups = repos.filter((p) => focus.has(p.name)).map((p) => ({ name: p.name, color: colorOf(p.name), vals: pick(p) }));
     else {
-      groups = repos.slice(0, colors.length).map((p, i) => ({ name: p.name, color: colors[i], vals: pick(p) }));
-      const rest = repos.slice(colors.length);
+      groups = repos.filter((p) => assign.shown.has(p.name)).map((p) => ({ name: p.name, color: colorOf(p.name), vals: pick(p) }));
+      const rest = repos.filter((p) => !assign.shown.has(p.name));
       if (rest.length) groups.push({ name: "Other", color: otherColor, vals: Array.from({ length: nb }, (_, i) => rest.reduce((n, p) => n + (p.series?.[i] || 0), 0)) });
     }
     const totals = Array.from({ length: nb }, (_, i) => groups.reduce((n, g) => n + (g.vals[i] || 0), 0));
@@ -1749,7 +1928,8 @@
     av.focus = pruneFocus(av.focus, repos);
     const focus = av.focus;
     // Groups drawn bottom-up: top repos by rank, then Other (or only the focused repos).
-    const { groups, max } = repoGroups(repos, focus, REPO_COLORS, "var(--s-o)", nb);
+    const assign = assignColors(repos.map((p) => p.name), AP.repos, 6);
+    const { groups, max } = repoGroups(repos, focus, assign, "var(--s-o)", nb);
 
     const host = $("avRepoChart");
     host.textContent = "";
@@ -1842,7 +2022,7 @@
       tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); flip(p.name, ev.metaKey || ev.shiftKey || ev.ctrlKey, i); } });
       const nm = el("td");
       nm.title = p.path || p.name;
-      { const sw = el("span", "sw"); sw.style.background = i < 6 ? REPO_COLORS[i] : "var(--s-o)"; nm.append(sw); }
+      { const sw = el("span", "sw"); sw.style.background = assign.colorOf.get(p.name) || "var(--s-o)"; nm.append(sw); }
       nm.append(p.name);
       // No per-row footnote (operator, 2026-12-10: "I don't think we need the repeated note"); the footer says it once when it applies.
       const tk = p.tokens || {};
@@ -1972,11 +2152,11 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
     };
     const Y = (v) => T + (1 - v / 100) * ph;
     svg.append(
-      sv("rect", { x: L, y: Y(20), width: pw, height: Y(10) - Y(20), fill: "var(--band-warn)" }),
-      sv("rect", { x: L, y: Y(10), width: pw, height: Y(0) - Y(10), fill: "var(--band-bad)" }),
+      sv("rect", { x: L, y: Y(LV.warn), width: pw, height: Y(LV.bad) - Y(LV.warn), fill: "var(--band-warn)" }),
+      sv("rect", { x: L, y: Y(LV.bad), width: pw, height: Y(0) - Y(LV.bad), fill: "var(--band-bad)" }),
     );
     for (const v of [0, 50, 100]) svg.append(sv("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--sep)" }), sv("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end" }, `${v}%`));
-    svg.append(sv("text", { x: L - 5, y: Y(20) + 3, "text-anchor": "end" }, "20"), sv("text", { x: L - 5, y: Y(10) + 3, "text-anchor": "end" }, "10"));
+    svg.append(sv("text", { x: L - 5, y: Y(LV.warn) + 3, "text-anchor": "end" }, String(LV.warn)), sv("text", { x: L - 5, y: Y(LV.bad) + 3, "text-anchor": "end" }, String(LV.bad)));
 
     const series = h?.series || {};
     const keys = keysOf();
@@ -2366,13 +2546,15 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
       box.append(row);
     }
   }
-  const refreshAll = () => { refresh(); if (!$("notifView").hidden) window.app.alerts().then((r) => { nv.accounts = r.accounts; nv.settings = r.settings; paintNotifications(); }).catch(() => {}); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
+  const refreshAll = () => { refresh(); if (!$("appearView").hidden) window.app.appearance().then(applyAppearance).catch(() => {}); if (!$("notifView").hidden) window.app.alerts().then((r) => { nv.accounts = r.accounts; nv.settings = r.settings; paintNotifications(); }).catch(() => {}); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
+  window.app.onAppearance((a) => applyAppearance(a));
   window.app.onFocus(refreshAll);
   window.app.onChanged(refreshAll);
   window.app.icons().then(async (markup) => {
     for (const [provider, svg] of Object.entries(markup)) {
       icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
     }
+    await window.app.appearance().then(applyAppearance).catch(() => {});
     const mode = await window.app.mode();
     if (mode.wizard) {
       wiz.active = true;

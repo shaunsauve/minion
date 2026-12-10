@@ -10,13 +10,13 @@ const READS = new Set(["usage", "history", "repos", "whoami", "records"]);
 // The relay may lend its own login hints for whoami and nothing else from its environment.
 const ENV_HINTS = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"];
 
-export function createHub({ records, live, env = {}, now = Date.now }) {
+export function createHub({ records, live, env = {}, now = Date.now, levels }) {
   async function dispatch({ op, args, src, env: relayEnv }) {
     if (op === "ping") return { pong: true };
     if (typeof src !== "string" || !SRC.test(src)) throw Object.assign(new Error("Refused: unknown source."), { refusal: true });
     if (op === "write") return records.write(src, args);
     if (!READS.has(op)) throw Object.assign(new Error(`unknown op: ${String(op).slice(0, 40)}`), { refusal: true });
-    const ctx = { live, now: now() };
+    const ctx = { live, now: now(), levels: levels?.() };
     if (op === "whoami") {
       const hints = Object.fromEntries(ENV_HINTS.filter((k) => typeof relayEnv?.[k] === "string").map((k) => [k, relayEnv[k]]));
       ctx.env = { ...env, ...hints };
