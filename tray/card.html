@@ -100,7 +100,7 @@
     const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week /, "week · ");
     // One block per period. Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week
     // windows for each, just more compact I think". Grok's two meters (both long, see sparkspan.mjs windowClass) share the "week" block.
-    const GROUP = { included: ["week", "Grok"], bot: ["week", "Bot"] };
+    const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
     function blocksOf(windows) {
       const out = [];
       for (const w of windows) {

@@ -1296,7 +1296,7 @@
   const winLabel = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
   // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
   // compact I think". Grok's two meters (both long, see windowClass) share one "week" tile; in the chart and legend they are "Grok" and "Bot".
-  const GROUP = { included: ["week", "Grok"], bot: ["week", "Bot"] };
+  const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
   const chartLabel = (key) => GROUP[key]?.[1] || winLabel(key);
   const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"], ["all", "All", "all recorded history"]];
   // History R17: All reaches back to the first record, so its phrases do not say "the last".
