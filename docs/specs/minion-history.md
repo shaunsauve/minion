@@ -75,6 +75,15 @@ Asked 2026-12-07: *"in the details accounts section, i'd like the repos and proj
 - **E7. The page sees names, times and numbers only (R11).** It gets the folder name, the `~`-shortened path as hover text, last used, sessions, tokens and the basis marks. Session ids, cwds outside the row's path, branches, models and message text never reach the page. Recommended: show the name and put the path on hover. The name alone is ambiguous across clones, and the path alone is too wide for the table.
 - **E8. It says how far back it sees.** Under the table it shows "From this Mac's session logs since <date>". The date is the later of the range start and `scan.json` `from`, the oldest record time any scan has read. Claude Code deletes transcripts after 30 days, so on the first day `from` is about 30 days back. After that the history keeps what it read for good (R10), past the logs' own cleanup.
 
+### Focusing a repo
+The operator, 2026-12-10: *"in the repos using this login, can the glossary items be focused if toggled (i.e. toggle foobar project, and the rest go dim and only foobar usage appears optimized on the graph)"*. The table's rows are the toggles.
+- **F1. A row is a toggle.** Click, or Enter/Space on the focused row (each row is focusable and carries `aria-pressed`). The other rows dim to about 40%. The chart redraws with only that repo's bars, in its colour, and the y-axis rescales to that repo's max. Clicking the focused row again, or Esc, clears the focus.
+- **F2. Several at once.** Cmd/Ctrl/Shift-click adds or removes a repo. The chart stacks only the focused repos and rescales to their stacked max.
+- **F3. A repo in "Other" stands alone.** Focusing a repo past the sixth draws it as its own series in Other's grey. It never draws the whole Other group.
+- **F4. Focus survives a range change** when the repo is still in the new answer. One that is absent is dropped silently. Opening another account clears it.
+- **F5. Hover shows only the focused repos** while a focus is on.
+- **F6. The header says so.** While focused, the section title carries "Showing <names> · Show all"; "Show all" clears the focus.
+
 ### Which login a session used
 Identity comes before path. A record is charged by the strongest source it has, and the source is stored as `b`:
 
