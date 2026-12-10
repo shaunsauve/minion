@@ -1587,10 +1587,10 @@
     const d = new Date(from);
     if (range === "24h") {
       d.setMinutes(0, 0, 0);
-      for (let i = 0; i < 30; i++) { const h = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + i); if (h.getTime() > to) break; if (h.getTime() >= from && h.getHours() % 4 === 0) out.push([h.getTime(), `${p2(h.getHours())}:00`]); }
+      for (let i = 0; i < 40; i++) { const h = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + i); if (h.getTime() > to) break; if (h.getTime() >= from && h.getHours() % 4 === 0) out.push([h.getTime(), `${p2(h.getHours())}:00`]); }
     } else if (range === "7d" || range === "30d") {
       d.setHours(0, 0, 0, 0);
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 70; i++) {
         const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
         if (m.getTime() > to) break;
         if (range === "7d") out.push([m.getTime(), WD[m.getDay()], true]);
@@ -1608,7 +1608,7 @@
       }
     } else {
       d.setDate(1); d.setHours(0, 0, 0, 0);
-      for (let i = 0; i < 16; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); if (m.getTime() > to) break; if (m.getTime() >= from) out.push([m.getTime(), MO[m.getMonth()]]); }
+      for (let i = 0; i < 24; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); if (m.getTime() > to) break; if (m.getTime() >= from) out.push([m.getTime(), MO[m.getMonth()]]); }
     }
     return out;
   }
@@ -1622,6 +1622,21 @@
     return `${WD[a.getDay()]} ${hm(a)}–${sameDay(a, b) ? hm(b) : `${WD[b.getDay()]} ${hm(b)}`}`;
   };
 
+  // <chart-future>
+  // Operator, 2026-12-10: "can you apply the same 'now' layout for the time graph in the accounts page as well". The past range fills
+  // the left two thirds, now sits at 2/3, the future third is half the range. Periods are known for 5h and week*; any other window
+  // has an unknown period, so only its next resetsAt is drawn.
+  const periodOf = (key) => key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * 86_400_000 : null;
+  const futureOf = (from, now) => (now - from) / 2;
+  function futureResets(next, period, now, end) {
+    if (!(next > now && next <= end)) return [];
+    const out = [next];
+    if (period) for (let t = next + period; t <= end; t += period) out.push(t);
+    return out;
+  }
+  // </chart-future>
+  const spanText = (ms) => ms < 48 * 3_600_000 ? `${+(ms / 3_600_000).toFixed(1)} hours` : `${+(ms / 86_400_000).toFixed(1)} days`;
+
   function drawChart() {
     const host = $("avChart");
     if (!av.id) return;
@@ -1631,9 +1646,11 @@
     const pw = W - L - R, ph = H - T - B;
     const h = av.hist;
     const name = $("avName").textContent;
-    const svg = sv("svg", { class: "av-chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name}, plan left ${rangeOver(av.range)}` });
-    const from = h?.from ?? Date.now() - 86_400_000, to = h?.to ?? Date.now();
-    const X = (t) => L + ((t - from) / (to - from)) * pw;
+    const svg = sv("svg", { class: "av-chart", viewBox: `0 0 ${W} ${H}`, role: "img" });
+    const from = h?.from ?? Date.now() - 86_400_000, to = h?.to ?? Date.now(); // `to` is now
+    const end = to + futureOf(from, to);
+    const X = (t) => L + ((t - from) / (end - from)) * pw;
+    const futures = []; // { key, ts }: each visible window's resets inside (now, end]
     const Y = (v) => T + (1 - v / 100) * ph;
     svg.append(
       sv("rect", { x: L, y: Y(20), width: pw, height: Y(10) - Y(20), fill: "var(--band-warn)" }),
@@ -1662,13 +1679,17 @@
         if (w >= 12) svg.append(sv("text", { transform: `translate(${x + w / 2 + 3},${T + ph / 2}) rotate(-90)`, "text-anchor": "middle" }, "no data"));
       }
     }
-    for (const [t, label, mid] of ticksFor(av.range, from, to)) {
+    // "now" is itself a tick, exactly two thirds across; a label that would touch it is left out.
+    const nowX = X(to);
+    for (const [t, label, mid] of ticksFor(av.range, from, end)) {
       const x = X(t);
       svg.append(sv("line", { x1: x, x2: x, y1: T + ph, y2: T + ph + 3, stroke: "var(--text-2)" }));
       let lx = x;
       if (mid) { const nx = Math.min(X(t + 86_400_000), L + pw); lx = (Math.max(x, L) + nx) / 2; if (nx - Math.max(x, L) < 22) continue; }
+      if (Math.abs(lx - nowX) < 26) continue;
       svg.append(sv("text", { x: lx, y: H - 6, "text-anchor": "middle" }, label));
     }
+    svg.append(sv("line", { x1: nowX, x2: nowX, y1: T + ph, y2: T + ph + 3, stroke: "var(--text-2)" }), sv("text", { x: nowX, y: H - 6, "text-anchor": "middle", style: "fill:var(--text)" }, "now"));
 
     const lines = []; // { key, color, segs }
     keys.forEach((key, i) => {
@@ -1698,6 +1719,20 @@
         svg.append(sv("path", { d: `M${X(r)} ${T + ph + 1} l-3.5 5h7z`, fill: ln.color }));
       });
     }
+
+    // The future third: the now line, then each visible window's next resets as dashed lines, with a faint flat line at 100% after the
+    // first (the plan is full again). Nothing else is drawn past now.
+    svg.append(sv("line", { x1: nowX, x2: nowX, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-width": 1, opacity: 0.7 }));
+    for (const ln of lines) {
+      const next = (av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt;
+      const ts = futureResets(next, periodOf(ln.key), to, end);
+      if (!ts.length) continue;
+      futures.push({ key: ln.key, ts });
+      svg.append(sv("line", { x1: X(ts[0]), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
+      for (const t of ts) svg.append(sv("line", { x1: X(t), x2: X(t), y1: T, y2: T + ph, stroke: ln.color, "stroke-width": 1, "stroke-dasharray": "3 2" }));
+    }
+    const rs = futures.map((f) => `${winLabel(f.key)} ${f.ts.length > 1 ? f.ts.length + " times, next " : ""}at ${fmtAt(f.ts[0])}`).join(", ");
+    svg.setAttribute("aria-label", `${name}, plan left ${rangeOver(av.range)} and the next ${spanText(end - to)}${rs ? `; resets ${rs}` : ""}`);
 
     if (h && !total) {
       const g = sv("g", {});
@@ -1737,7 +1772,7 @@
       live.append(g);
     };
     const hide = () => { live.textContent = ""; };
-    const tAt = (ev) => { const r = svg.getBoundingClientRect(); const x = ((ev.clientX - r.left) / r.width) * W; return from + ((Math.min(Math.max(x, L), L + pw) - L) / pw) * (to - from); };
+    const tAt = (ev) => { const r = svg.getBoundingClientRect(); const x = ((ev.clientX - r.left) / r.width) * W; return Math.min(to, from + ((Math.min(Math.max(x, L), L + pw) - L) / pw) * (end - from)); };
     if (h && times.length) {
       svg.tabIndex = 0;
       svg.addEventListener("pointermove", (ev) => { av.kb = false; av.cursor = tAt(ev); showAt(av.cursor); });

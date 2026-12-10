@@ -253,10 +253,13 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 
 **The plan chart.** Inline SVG, 190 pt tall, full width of the box.
 
+The operator, 2026-12-10: "can you apply the same 'now' layout for the time graph in the accounts page as well". The layout is the glance card's (see the future third under the card's time axis).
+
 | Element | Spec |
 |---|---|
 | y axis | 0–100% left. Gridlines and labels at 0, 50 and 100, plus labels at 10 and 20. Bands at 10–20 (`--band-warn`) and 0–10 (`--band-bad`). |
-| x axis | Ticks: hours every 4 (24 h), days (7 d), weeks (30 d), months (13 mo). Labels in local time, 10 pt `--text-2`. |
+| x axis | Ticks: hours every 4 (24 h), days (7 d), weeks (30 d), months (13 mo), continuing across the future third. Labels in local time, 10 pt `--text-2`. "now" is a tick of its own, exactly two thirds across, labelled `now`; a tick label that would touch it is left out. |
+| Now and the future | The same layout as the glance card sparklines. The selected range is the past and fills the left two thirds; the right third is the future, half the range (24 h shows 12 h ahead, 7 d shows 3.5 d, 30 d shows 15 d). A thin `--text-2` vertical line marks now. Lines and data stop at now, and hovering never reads past it. Each visible window whose next `resetsAt` falls in (now, end] gets a dashed vertical line in its series colour, and so does every later reset computed from the window's period (`5h` = 5 h, `week*` = 7 d), so a 5 h window can show two or three inside 12 h. A window with no known period shows only its next reset. After the first, a faint flat line at 100% left (`--lvl-ok`, 35% opacity, as on the card) runs to the right edge. The aria-label adds the future span and the resets. |
 | Lines | One per window, 1.6 pt, in the series colours `--s-1…--s-4` (blue, violet, teal, pink). These are never the level colours. Each also has its own dash pattern (solid, dashed, dotted, dash-dot), so lines differ without colour. |
 | `5h` at 7 d and longer | Hidden by default, because at those spans it is a smear (R7 keeps its lows). Its legend key is shown struck through, and clicking it shows the line. At 24 h it shows. |
 | Reset markers | A 7 pt triangle under the x axis, in the series colour, where a window's `resetsAt` passed. Shown for `week*` windows at every range, and for `5h` at 24 h only. |
