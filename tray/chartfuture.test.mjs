@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("./app.html", import.meta.url), "utf8");
 const block = html.match(/\/\/ <chart-future>([\s\S]*?)\/\/ <\/chart-future>/)[1];
-const { periodOf, futureOf, futureResets } = new Function(`${block}; return { periodOf, futureOf, futureResets };`)();
+const { periodOf, futureOf, futureResets, windowClass, resetPlan, expiryAt } = new Function(`${block}; return { periodOf, futureOf, futureResets, windowClass, resetPlan, expiryAt };`)();
+const spark = readFileSync(new URL("./sparkspan.mjs", import.meta.url), "utf8");
+const shared = (src) => src.match(/\/\/ <win-class>([\s\S]*?)\/\/ <\/win-class>/)[1];
 
 const H = 3_600_000, D = 24 * H;
 
@@ -40,4 +42,22 @@ test("an unknown period draws only the next reset; a reset outside (now, end] dr
   assert.deepEqual(futureResets(now - 1, 5 * H, now, end), []);
   assert.deepEqual(futureResets(null, 5 * H, now, end), []);
   assert.deepEqual(futureResets(now + 3.5 * D, 7 * D, now, now + 3.5 * D), [now + 3.5 * D]);
+});
+
+test("the window-class block in app.html is byte for byte the one in sparkspan.mjs, which the card payload uses", () => {
+  assert.equal(shared(html), shared(spark));
+});
+
+test("the dashboard classifies as the card does, and supersedes week over short", () => {
+  assert.equal(windowClass("week opus"), "week");
+  assert.equal(windowClass("5h"), "short");
+  assert.equal(windowClass("included"), "short");
+  const now = 100 * D, end = now + 12 * H;
+  const fiveH = futureResets(now + 1 * H, periodOf("5h"), now, end); // +1, +6, +11
+  const weekAt = Math.min(Infinity, ...futureResets(now + 7 * H, periodOf("week"), now, end));
+  assert.deepEqual(resetPlan("short", fiveH, weekAt), { ts: [now + 1 * H, now + 6 * H], fullAt: now + 1 * H });
+  assert.deepEqual(resetPlan("week", futureResets(now + 7 * H, periodOf("week"), now, end), weekAt), { ts: [now + 7 * H], fullAt: now + 7 * H });
+  assert.deepEqual(resetPlan("short", fiveH, Infinity).ts, fiveH);
+  assert.equal(expiryAt({ state: "expires", at: now + 2 * H }, now, end), now + 2 * H);
+  assert.equal(expiryAt({ state: "renews", at: now + 2 * H }, now, end), null);
 });

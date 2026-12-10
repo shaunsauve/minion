@@ -28,6 +28,8 @@
     --band-warn: rgba(181,129,0,.10); --band-bad: rgba(215,0,21,.08); --gap: rgba(0,0,0,.035);
     --s-1: #007aff; --s-2: #7a5af5; --s-3: #0b7285; --s-4: #c2255c;
     --s-5: #e8590c; --s-6: #2f9e44; --s-o: #8e8e93; /* E38: five more for the repo bars; s-o is "Other" */
+    /* Operator, 2026-12-10: two window colours for the time graphs, the sub-week window and the week. Each is at least 3:1 on --surface. */
+    --win-short: #007aff; --win-week: #e8590c;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -43,6 +45,7 @@
       --band-warn: rgba(255,214,10,.10); --band-bad: rgba(255,69,58,.12); --gap: rgba(255,255,255,.04);
       --s-1: #0a84ff; --s-2: #9d87ff; --s-3: #3bc9db; --s-4: #f06595;
       --s-5: #ff922b; --s-6: #51cf66; --s-o: #707076;
+      --win-short: #0a84ff; --win-week: #ff922b;
     }
   }
   * { box-sizing: border-box; }
@@ -1285,7 +1288,9 @@
   const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
   const rangeIn = (id) => id === "all" ? "in all recorded history" : `in the last ${RANGES.find((x) => x[0] === id)[2]}`;
   const DASH = ["", "5 3", "1.5 2.5", "8 3 1.5 3"];
-  const SERIES = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)"];
+  // A window is drawn solid in its class colour; a second window of the same class takes the next dash so the two can be told apart.
+  const WIN_COLOR = { short: "var(--win-short)", week: "var(--win-week)" };
+  const styleOf = (key, keys) => { const cls = windowClass(key); return { cls, color: WIN_COLOR[cls], dash: DASH[keys.filter((k) => windowClass(k) === cls).indexOf(key) % 4] }; };
   const toMs = (v) => (typeof v === "string" ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : typeof v === "number" ? v : null);
   const GAP_MS = 15 * 60_000, GAP_BAND_MS = 3_600_000;
 
@@ -1406,7 +1411,7 @@
     else if (lg.state === "expired") item("bad", "Login expired", "lvl-bad");
     else if (lg.state === "key") item("reauth", "Plan key · does not expire");
     else item("clock", "Login expiry unknown");
-    let checked = a.checkedAt ? `Checked ${fmtAt(a.checkedAt)}` : "Not checked yet";
+    let checked = a.checkedAt ? `Last checked ${fmtAt(a.checkedAt)}` : "Not checked yet";
     if (a.checkedAt && a.heldUntil && a.heldUntil > Date.now()) checked += ` · held until ${fmtAt(a.heldUntil)}${a.heldWhy ? ` (${a.heldWhy})` : ""}`;
     item("clock", checked);
   }
@@ -1626,14 +1631,25 @@
   // Operator, 2026-12-10: "can you apply the same 'now' layout for the time graph in the accounts page as well". The past range fills
   // the left two thirds, now sits at 2/3, the future third is half the range. Periods are known for 5h and week*; any other window
   // has an unknown period, so only its next resetsAt is drawn.
-  const periodOf = (key) => key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * 86_400_000 : null;
   const futureOf = (from, now) => (now - from) / 2;
-  function futureResets(next, period, now, end) {
-    if (!(next > now && next <= end)) return [];
-    const out = [next];
-    if (period) for (let t = next + period; t <= end; t += period) out.push(t);
-    return out;
-  }
+// <win-class>
+const windowClass = (key) => (/^week/.test(key) ? "week" : "short");
+const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * 86_400_000 : null);
+function futureResets(next, period, now, end) {
+  if (!(next > now && next <= end)) return [];
+  const out = [next];
+  if (period) for (let t = next + period; t <= end; t += period) out.push(t);
+  return out;
+}
+// What one window draws. weekAt is the earliest week reset in range (Infinity for none): a short window's resets stop before it,
+// because the week reset resets everything. fullAt is when the window is first full again, or null.
+function resetPlan(cls, own, weekAt) {
+  const ts = cls === "week" ? own : own.filter((t) => t < weekAt);
+  const first = Math.min(ts[0] ?? Infinity, cls === "week" ? Infinity : weekAt);
+  return { ts, fullAt: first === Infinity ? null : first };
+}
+const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.state === "expired") && login.at > now && login.at <= end ? login.at : null);
+// </win-class>
   // </chart-future>
   const spanText = (ms) => ms < 48 * 3_600_000 ? `${+(ms / 3_600_000).toFixed(1)} hours` : `${+(ms / 86_400_000).toFixed(1)} days`;
 
@@ -1681,12 +1697,14 @@
     }
     // "now" is itself a tick, exactly two thirds across; a label that would touch it is left out.
     const nowX = X(to);
+    const labelXs = [nowX]; // where a tick label sits, so the "expires" label can keep clear
     for (const [t, label, mid] of ticksFor(av.range, from, end)) {
       const x = X(t);
       svg.append(sv("line", { x1: x, x2: x, y1: T + ph, y2: T + ph + 3, stroke: "var(--text-2)" }));
       let lx = x;
       if (mid) { const nx = Math.min(X(t + 86_400_000), L + pw); lx = (Math.max(x, L) + nx) / 2; if (nx - Math.max(x, L) < 22) continue; }
       if (Math.abs(lx - nowX) < 26) continue;
+      labelXs.push(lx);
       svg.append(sv("text", { x: lx, y: H - 6, "text-anchor": "middle" }, label));
     }
     svg.append(sv("line", { x1: nowX, x2: nowX, y1: T + ph, y2: T + ph + 3, stroke: "var(--text-2)" }), sv("text", { x: nowX, y: H - 6, "text-anchor": "middle", style: "fill:var(--text)" }, "now"));
@@ -1694,7 +1712,7 @@
     const lines = []; // { key, color, segs }
     keys.forEach((key, i) => {
       if (!series[key] || !visibleKey(key)) return;
-      lines.push({ key, color: SERIES[i % 4], dash: DASH[i % 4], segs: series[key] });
+      lines.push({ key, ...styleOf(key, keys), segs: series[key] });
     });
     for (const ln of lines) {
       let d = "";
@@ -1720,19 +1738,26 @@
       });
     }
 
-    // The future third: the now line, then each visible window's next resets as dashed lines, with a faint flat line at 100% after the
-    // first (the plan is full again). Nothing else is drawn past now.
+    // The future third: the now line, then each visible window's next resets as dashed lines in its class colour, with a faint flat line
+    // at 100% from the first (the plan is full again). A week reset supersedes the short windows' resets at or after it, and resets
+    // everything. A login that expires in range gets a dotted red line and an "expires" label. Nothing else is drawn past now.
     svg.append(sv("line", { x1: nowX, x2: nowX, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-width": 1, opacity: 0.7 }));
+    const nextOf = (key) => (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt;
+    const weekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets(nextOf(ln.key), null, to, end)));
     for (const ln of lines) {
-      const next = (av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt;
-      const ts = futureResets(next, periodOf(ln.key), to, end);
+      const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), periodOf(ln.key), to, end), weekAt);
+      if (fullAt) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length) continue;
       futures.push({ key: ln.key, ts });
-      svg.append(sv("line", { x1: X(ts[0]), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       for (const t of ts) svg.append(sv("line", { x1: X(t), x2: X(t), y1: T, y2: T + ph, stroke: ln.color, "stroke-width": 1, "stroke-dasharray": "3 2" }));
     }
+    const expAt = expiryAt(av.acct?.login, to, end);
+    if (expAt) {
+      svg.append(sv("line", { x1: X(expAt), x2: X(expAt), y1: T, y2: T + ph, stroke: "var(--lvl-bad)", "stroke-width": 1.6, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }));
+      if (labelXs.every((lx) => Math.abs(lx - X(expAt)) > 40)) svg.append(sv("text", { x: X(expAt), y: H - 6, "text-anchor": "middle", style: "fill:var(--lvl-bad-text)" }, "expires"));
+    }
     const rs = futures.map((f) => `${winLabel(f.key)} ${f.ts.length > 1 ? f.ts.length + " times, next " : ""}at ${fmtAt(f.ts[0])}`).join(", ");
-    svg.setAttribute("aria-label", `${name}, plan left ${rangeOver(av.range)} and the next ${spanText(end - to)}${rs ? `; resets ${rs}` : ""}`);
+    svg.setAttribute("aria-label", `${name}, plan left ${rangeOver(av.range)} and the next ${spanText(end - to)}${rs ? `; resets ${rs}` : ""}${expAt ? `; login expires at ${fmtAt(expAt)}` : ""}`);
 
     if (h && !total) {
       const g = sv("g", {});
@@ -1801,16 +1826,25 @@
       b.type = "button";
       b.setAttribute("aria-pressed", String(visibleKey(key)));
       const s = sv("svg", { width: 18, height: 6, "aria-hidden": "true" });
-      s.append(sv("line", { x1: 0, x2: 18, y1: 3, y2: 3, stroke: SERIES[i % 4], "stroke-width": 2, "stroke-dasharray": DASH[i % 4] }));
+      const st = styleOf(key, keys);
+      s.append(sv("line", { x1: 0, x2: 18, y1: 3, y2: 3, stroke: st.color, "stroke-width": 2, "stroke-dasharray": st.dash }));
       b.append(s, winLabel(key));
       b.addEventListener("click", () => { av.over.set(`${key}|${av.range === "24h" ? "s" : "l"}`, !visibleKey(key)); drawChart(); $("avLegend").children[i]?.focus(); });
       lg.append(b);
     });
+    // Solid is a window's level over time, dashed is its reset (the triangle marks one that has passed), dotted is the login expiring.
     const rk = el("span");
-    const ts = sv("svg", { width: 9, height: 7, "aria-hidden": "true" });
-    ts.append(sv("path", { d: "M4.5 0l-4.5 7h9z", fill: "var(--text-2)" }));
+    const ts = sv("svg", { width: 28, height: 8, "aria-hidden": "true" });
+    ts.append(sv("path", { d: "M4.5 1l-4.5 7h9z", fill: "var(--text-2)" }), sv("line", { x1: 12, x2: 28, y1: 4, y2: 4, stroke: "var(--text-2)", "stroke-width": 1.2, "stroke-dasharray": "3 2" }));
     rk.append(ts, "reset");
     lg.append(rk);
+    if (expAt) {
+      const ek = el("span");
+      const es = sv("svg", { width: 18, height: 8, "aria-hidden": "true" });
+      es.append(sv("line", { x1: 0, x2: 18, y1: 4, y2: 4, stroke: "var(--lvl-bad)", "stroke-width": 1.6, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }));
+      ek.append(es, "login expires");
+      lg.append(ek);
+    }
 
     // The same numbers as text, for a reader with no chart: last and lowest % left per window in range.
     const sr = $("avSr");

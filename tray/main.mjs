@@ -206,13 +206,14 @@ async function cardPayload(id) {
   const row = rows.find((r) => r.id === id);
   const to = Date.now();
   const hist = queryHistory("24h", id).accounts.find((a) => a.id === id);
-  const windows = sparkWindows(hist?.windows, to);
+  const login = await loginOf(account);
+  const windows = sparkWindows(hist?.windows, to, row?.windows ?? [], login);
   const notBefore = refresher.notBefore(id);
   return {
     id, provider: account.provider, name: account.name, icon: iconSvg(account.provider), now: to,
     windows: row?.windows ?? [],
     spark: { windows },
-    login: await loginOf(account),
+    login,
     checkedAt: refresher.checkedAt(id),
     heldUntil: notBefore && notBefore > to ? notBefore : null,
     heldWhy: notBefore && notBefore > to ? refresher.heldLine(id) : null,

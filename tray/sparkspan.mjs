@@ -14,17 +14,50 @@ export function sparkFutureMs(key) {
   return sparkSpanMs(key) / 2;
 }
 
-// hist: { key: [[t, usedPct][]] } from a 24h query. Returns { key: { from, to, now, segs: [[t, left][]] } },
-// numbers only (R9), each series clipped to its own past span (nothing is drawn in the future), empty segments dropped.
-export function sparkWindows(hist, to) {
+// Operator, 2026-12-10: "for graphs, choose two colors 1 for week 1 for 5hr (or whatever the sub-week window is, that could vary by
+// provider), so that the solid line represents current value, the dashed lines can represent resets. a week reset will supersede a
+// sub-week window reset, so only the week reset needs to be shown. Also however expiry can be shown with a different style".
+// The block between the markers is also pasted, byte for byte, into app.html (its one inline script cannot import); a test keeps the two equal.
+// <win-class>
+const windowClass = (key) => (/^week/.test(key) ? "week" : "short");
+const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * 86_400_000 : null);
+function futureResets(next, period, now, end) {
+  if (!(next > now && next <= end)) return [];
+  const out = [next];
+  if (period) for (let t = next + period; t <= end; t += period) out.push(t);
+  return out;
+}
+// What one window draws. weekAt is the earliest week reset in range (Infinity for none): a short window's resets stop before it,
+// because the week reset resets everything. fullAt is when the window is first full again, or null.
+function resetPlan(cls, own, weekAt) {
+  const ts = cls === "week" ? own : own.filter((t) => t < weekAt);
+  const first = Math.min(ts[0] ?? Infinity, cls === "week" ? Infinity : weekAt);
+  return { ts, fullAt: first === Infinity ? null : first };
+}
+const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.state === "expired") && login.at > now && login.at <= end ? login.at : null);
+// </win-class>
+
+// hist: { key: [[t, usedPct][]] } from a 24h query; wins: the card's windows ({ key, resetsAt }); login: { state, at }.
+// Returns { key: { from, to, now, segs: [[t, left][]], cls, resets, weekAt, fullAt, expiresAt } }, numbers only (R9), each series
+// clipped to its own past span (nothing is drawn in the future), empty segments dropped. resets are the times this window draws
+// (own class); weekAt is the week reset a short window also draws (null otherwise); fullAt starts the faint 100% line.
+export function sparkWindows(hist, to, wins = [], login = null) {
   const out = {};
-  for (const [key, segs] of Object.entries(hist ?? {})) {
+  const keys = [...new Set([...Object.keys(hist ?? {}), ...wins.map((w) => w.key)])];
+  const weeks = wins.filter((w) => windowClass(w.key) === "week");
+  for (const key of keys) {
     const from = to - sparkSpanMs(key);
     const end = to + sparkFutureMs(key);
-    const kept = segs
+    const kept = (hist?.[key] ?? [])
       .map((seg) => seg.filter(([t]) => t >= from && t <= to).map(([t, used]) => [t, Math.max(0, 100 - used)]))
       .filter((seg) => seg.length);
-    out[key] = { from, to: end, now: to, segs: kept };
+    const cls = windowClass(key);
+    const own = futureResets(wins.find((w) => w.key === key)?.resetsAt, periodOf(key), to, end);
+    const weekAt = Math.min(Infinity, ...weeks.flatMap((w) => futureResets(w.resetsAt, null, to, end)));
+    const { ts, fullAt } = resetPlan(cls, own, weekAt);
+    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end) };
   }
   return out;
 }
+
+export { windowClass, periodOf, futureResets, resetPlan, expiryAt };

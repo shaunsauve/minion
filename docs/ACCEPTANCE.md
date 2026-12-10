@@ -4245,7 +4245,7 @@ Verdict:   PENDING — authored 2026-12-09, not yet run
 Covers:    `minion-glance.md` T9 · scenario "ChatGPT answers 429 at 14:10" · `docs/EPICS.md` E41
 Method:    journey — a fake provider endpoint on a harness port (34000–47999) answers good, then HTTP 429 with `retry-after: 180`
 Check:     Run one round with a good answer, then a round that gets the 429. Open the glance, and open the card.
-Evidence:  the row still has its ring, number and charts from the good answer at full strength (not faded); the reset line is a 10 pt `clock` and `held · <age>`, the age of the good answer; the newest chart point is a 1.5 pt level-coloured outline with no fill; the row's accessible label ends `held from <time>, HTTP 429`; the card reads `Checked <time> · held until <time> (HTTP 429)` with the time from `retry-after`; the row is not an `HTTP 429` line.
+Evidence:  the row still has its ring, number and charts from the good answer at full strength (not faded); the reset line is a 10 pt `clock` and `held · <age>`, the age of the good answer; the newest chart point is a 1.5 pt level-coloured outline with no fill; the row's accessible label ends `held from <time>, HTTP 429`; the card reads `Last checked <time> · held until <time> (HTTP 429)` with the time from `retry-after`; the row is not an `HTTP 429` line.
 Red-proof: let the 429 overwrite `windows()` (today's refresh behaviour); the row becomes the error line and this reports DIVERGE. This is also the red for A196 and A208. Not yet run.
 Ran-on:    not yet run — authored before dispatch
 Verdict:   PENDING — authored 2026-12-09, not yet run
@@ -4371,7 +4371,7 @@ Verdict:   DIVERGE — 2026-12-09, `minion-refresh.md` R4 still describes the ov
 Covers:    `minion-glance.md` E41 intro ("the card and the dashboard are unchanged"), "Order and footer", "What changes, by file"
 Method:    journey — before/after captures of the card and dashboard windows, plus a diff read
 Check:     With the same seed, capture the card (`card.html` window) and the dashboard by window id on the pre-E41 build and the E41 build; read `git diff --stat` of the build.
-Evidence:  card and dashboard captures judged the same against the directive "same rows, sparklines, reset lines and `Checked … held until` line"; the rows keep `accounts.json` order; the gear row is the same; the diff touches only `tray/glance.html`, `tray/main.mjs`, `tray/refresh.mjs`, `tray/history/store.mjs` and `docs/specs/minion-refresh.md` (plus tests), not `card.html`, `app.html`, `glance-preload.cjs`.
+Evidence:  card and dashboard captures judged the same against the directive "same rows, sparklines, reset lines and `Last checked … held until` line"; the rows keep `accounts.json` order; the gear row is the same; the diff touches only `tray/glance.html`, `tray/main.mjs`, `tray/refresh.mjs`, `tray/history/store.mjs` and `docs/specs/minion-refresh.md` (plus tests), not `card.html`, `app.html`, `glance-preload.cjs`.
 Red-proof: edit `card.html` in a copy; the diff check names it and this reports DIVERGE. Not yet run.
 Ran-on:    not yet run — authored before dispatch
 Verdict:   PENDING — authored 2026-12-09, not yet run

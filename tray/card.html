@@ -10,12 +10,15 @@
       --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73; --sep: rgba(0,0,0,.10); --accent: #007aff;
       --lvl-ok: #248a3d; --lvl-warn: #b58100; --lvl-bad: #d70015; --lvl-warn-text: #9a5b00; --lvl-bad-text: #c62828;
       --band-warn: rgba(181,129,0,.10); --band-bad: rgba(215,0,21,.08); --gap: rgba(0,0,0,.035);
+      /* Operator, 2026-12-10: two window colours, the week and the sub-week window. Both are at least 3:1 on --surface. */
+      --win-short: #007aff; --win-week: #e8590c;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --surface: #2a2a2a; --text: #f2f2f2; --text-2: #a1a1a6; --sep: rgba(255,255,255,.10); --accent: #0a84ff;
         --lvl-ok: #30d158; --lvl-warn: #ffd60a; --lvl-bad: #ff453a; --lvl-warn-text: #ffd60a; --lvl-bad-text: #ff7b72;
         --band-warn: rgba(255,214,10,.10); --band-bad: rgba(255,69,58,.12); --gap: rgba(255,255,255,.04);
+        --win-short: #0a84ff; --win-week: #ff922b;
       }
     }
     * { box-sizing: border-box; }
@@ -41,7 +44,7 @@
     .axis { position: relative; height: 12px; font-size: 10px; line-height: 12px; color: var(--text-2); margin-top: 2px; }
     .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .axis span.l { transform: none; } .axis span.r { transform: translateX(-100%); }
-    .axis span.rs { color: var(--accent); }
+    .axis span.rs.short { color: var(--win-short); } .axis span.rs.week { color: var(--win-week); } .axis span.ex { color: var(--lvl-bad-text); }
     .meta { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); display: grid; gap: 4px; font-size: 12px; line-height: 16px; color: var(--text-2); }
     .meta div { display: flex; align-items: center; gap: 6px; }
     .meta .bad { color: var(--lvl-bad-text); }
@@ -86,12 +89,21 @@
 
     // y: 0..100 % left; x: from..to, "now" two thirds across (the past on the left, the future on the right). Gaps are never joined (R6).
     const hoursOf = (ms) => String(Math.round(ms / 360000) / 10).replace(/\.0$/, "");
-    function inFuture(w, sp) { return w.resetsAt && w.resetsAt > sp.now && w.resetsAt <= sp.to; }
+    // The window's colour: week or the sub-week window (sparkspan.mjs windowClass puts the class in the payload).
+    const WIN = (cls) => "var(--win-" + (cls === "week" ? "week" : "short") + ")";
+    // Every vertical line of the future third: this window's resets, the week reset a short window also stops at, and the login's expiry.
+    function futureOf(sp) {
+      const lines = (sp.resets || []).map((t) => ({ t, kind: "reset", cls: sp.cls }));
+      if (sp.weekAt) lines.push({ t: sp.weekAt, kind: "reset", cls: "week" });
+      if (sp.expiresAt) lines.push({ t: sp.expiresAt, kind: "expires" });
+      return lines.sort((a, b) => a.t - b.t);
+    }
     function spark(w, data) {
       const sp = data.windows[w.key] || { from: 0, to: 3, now: 2, segs: [] };
       const W = 264, H = 30;
-      const reset = inFuture(w, sp);
-      const label = LABEL(w.key) + " over the last " + hoursOf(sp.now - sp.from) + " hours and the next " + hoursOf(sp.to - sp.now) + " hours" + (reset ? "; resets at " + hm(w.resetsAt) : "");
+      const fut = futureOf(sp);
+      const resets = fut.filter((l) => l.kind === "reset"), exp = fut.find((l) => l.kind === "expires");
+      const label = LABEL(w.key) + " over the last " + hoursOf(sp.now - sp.from) + " hours and the next " + hoursOf(sp.to - sp.now) + " hours" + (resets.length ? "; " + (resets.some((l) => l.cls === "week" && sp.cls !== "week") ? "the week resets at " + hm(sp.weekAt) : "resets at " + hm(resets[0].t)) : "") + (exp ? "; login expires at " + hm(exp.t) : "");
       const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label });
       const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
       const y = (v) => H - (v / 100) * H;
@@ -103,33 +115,42 @@
         if (b - a >= GAP_MS) svg.append(svgEl("rect", { x: x(a), y: 0, width: Math.max(1, x(b) - x(a)), height: H, fill: "var(--gap)" }));
       }
       for (const s of segs) {
-        if (s.length === 1) { svg.append(svgEl("circle", { cx: x(s[0][0]), cy: y(s[0][1]), r: 0.9, fill: "var(--text-2)" })); continue; }
+        if (s.length === 1) { svg.append(svgEl("circle", { cx: x(s[0][0]), cy: y(s[0][1]), r: 0.9, fill: WIN(sp.cls) })); continue; }
         const d = s.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join("");
-        svg.append(svgEl("path", { d, fill: "none", stroke: "var(--text-2)", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
+        svg.append(svgEl("path", { d, fill: "none", stroke: WIN(sp.cls), "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
       }
       const nx = x(sp.now);
       svg.append(svgEl("line", { x1: nx, x2: nx, y1: 0, y2: H, stroke: "var(--text-2)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.7 }));
-      if (reset) {
-        const rx = x(w.resetsAt);
-        // After the reset the window is full again: a faint flat line at 100% left.
-        svg.append(svgEl("line", { x1: rx, x2: W, y1: y(100) + 0.75, y2: y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.35 }));
-        svg.append(svgEl("line", { x1: rx, x2: rx, y1: 0, y2: H, stroke: "var(--accent)", "stroke-width": 1, "stroke-dasharray": "3 2", "vector-effect": "non-scaling-stroke" }));
+      if (sp.fullAt) {
+        // After the first reset the window is full again: a faint flat line at 100% left.
+        svg.append(svgEl("line", { x1: x(sp.fullAt), x2: W, y1: y(100) + 0.75, y2: y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.35 }));
+      }
+      for (const l of fut) {
+        const lx = x(l.t);
+        if (l.kind === "reset") svg.append(svgEl("line", { x1: lx, x2: lx, y1: 0, y2: H, stroke: WIN(l.cls), "stroke-width": 1, "stroke-dasharray": "3 2", "vector-effect": "non-scaling-stroke" }));
+        else svg.append(svgEl("line", { x1: lx, x2: lx, y1: 0, y2: H, stroke: "var(--lvl-bad)", "stroke-width": 1.5, "stroke-dasharray": "0.1 3", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
       }
       // The present value, in its level colour, on the now line.
       svg.append(svgEl("ellipse", { cx: nx, cy: y(w.left), rx: 1.1 * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" }));
       return svg;
     }
 
-    // Five ticks across from..to: start, mid-past, now (exactly two thirds), mid-future, end. A "reset" label sits under its line
-    // when it clears every tick.
-    function axisOf(sp, w) {
+    // Five ticks across from..to: start, mid-past, now (exactly two thirds), mid-future, end. A "reset" label sits under each reset line
+    // (and "expires" under the login's) when it clears every tick and the labels already placed.
+    function axisOf(sp) {
       const axis = el("div", "axis");
       if (!sp) return axis;
       const f = (t) => (t - sp.from) / (sp.to - sp.from);
       const put = (t, text, cls) => { const s = el("span", cls || "", text); s.style.left = (f(t) * 100) + "%"; axis.append(s); return s; };
       const ticks = [sp.from, (sp.from + sp.now) / 2, sp.now, (sp.now + sp.to) / 2, sp.to];
       ticks.forEach((t, i) => put(t, i === 2 ? "now" : hm(t), i === 0 ? "l" : i === 4 ? "r" : ""));
-      if (w && inFuture(w, sp) && ticks.every((t) => Math.abs(f(w.resetsAt) - f(t)) > 0.12)) put(w.resetsAt, "reset", "rs");
+      const placed = ticks.slice();
+      for (const l of futureOf(sp)) {
+        if (l.kind === "reset" && l.cls === sp.cls && (sp.resets || []).indexOf(l.t) > 0) continue; // a repeat: the first is labelled
+        if (!placed.every((t) => Math.abs(f(l.t) - f(t)) > 0.12)) continue;
+        placed.push(l.t);
+        put(l.t, l.kind === "expires" ? "expires" : "reset", l.kind === "expires" ? "ex" : "rs " + (l.cls === "week" ? "week" : "short"));
+      }
       return axis;
     }
 
@@ -153,7 +174,7 @@
         const b = el("div", "cw" + (i ? "" : " first"));
         const r1 = el("div", "r1");
         r1.append(el("span", "k", LABEL(w.key)), pct(w));
-        b.append(r1, spark(w, c.spark), axisOf(c.spark.windows[w.key], w));
+        b.append(r1, spark(w, c.spark), axisOf(c.spark.windows[w.key]));
         if (w.resetsAt) {
           const r2 = el("div", "r2");
           r2.append(el("span", "", "resets " + when(w.resetsAt, now)), el("span", "", w.resetsAt > now ? "in " + inSpan(w.resetsAt - now) : "now"));
@@ -174,7 +195,7 @@
         meta.append(line("bad", el("span", "", "Login expired — "), link));
       } else if (l.state === "key") meta.append(line("key", el("span", "", "Plan key · does not expire")));
       else meta.append(line("clock", el("span", "", "Login expiry unknown")));
-      let checked = c.checkedAt ? "Checked " + hm(c.checkedAt) : "Not checked yet";
+      let checked = c.checkedAt ? "Last checked " + hm(c.checkedAt) : "Not checked yet";
       if (c.heldUntil && c.heldUntil > now) checked += " · held until " + hm(c.heldUntil) + (c.heldWhy ? " (" + c.heldWhy + ")" : "");
       meta.append(line("clock", el("span", "", checked)));
       root.append(meta);

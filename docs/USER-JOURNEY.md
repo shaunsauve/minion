@@ -55,7 +55,7 @@ means part of the surface is shipped and the journey names which part.
 | S3 | Import screen: grouped rows (one per distinct account), ticks, `added`; as a sheet from `Import…` in Accounts | app window | built | E35.5, E35.6 |
 | S4 | Accounts: one row per account with icon, editable name, status word, Sign in, same-account label, re-auth, trash (Remove); Rescan and Import… in the header; Add below | app window | built (a completed real sign-in is not proven live) | E35.1–E35.3, E35.8, E35.10, E35.12 |
 | S5 | The glance: one row per account, bars of % left per window, red below 10, yellow below 20, a glyph with every warning colour, rows with no numbers, the gear | glance | built | E37, glance spec |
-| S6 | The hover card: every window with a 24 h sparkline, its reset, the login's expiry, and `Checked <time>` with `held until … (HTTP 429)` | glance | built (against real Claude/MiniMax answers, not proven live) | E37, glance spec § Hover |
+| S6 | The hover card: every window with a 24 h sparkline, its reset, the login's expiry, and `Last checked <time>` with `held until … (HTTP 429)` | glance | built (against real Claude/MiniMax answers, not proven live) | E37, glance spec § Hover |
 | S7 | Refresh: a round every 5 minutes, a click answers at once with held numbers, an open glance redraws | glance | built (the 5-minute timing and a real `retry-after`, not proven live) | E33.5, refresh spec |
 | S8 | Account dashboard: header, window tiles, login line, Plan left over time (24 h · 7 d · 30 d · 13 mo · All), gaps, resets, legend | app window | built (the All range drawn in the window, not proven live) | E37, E40 |
 | S9 | Repos using this login: stacked bars and a table of repo, last used, sessions, tokens, cache reads; † marks; "since" footer | app window | built (rendering real data in the window, not proven live) | E38, history spec § Repos using this login |
@@ -221,10 +221,10 @@ every window, each with its % left, a sparkline of the last 24 hours, and "reset
 12 m". The 5-hour sparkline is a sawtooth with its last point red. Where the laptop slept, the line
 breaks with a faint band; nothing there is drawn as 0%. Under the windows, the login: "Login renews
 automatically · expires 22:32". On the MiniMax row the card says "Plan key · does not expire". The
-last line reads `Checked 13:48`, the time of the last fresh answer.
+last line reads `Last checked 13:48`, the time of the last fresh answer.
 
 On an account whose last round was answered with a 429, the bars show the held answer, and the line
-reads `Checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never taken for a fresh
+reads `Last checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never taken for a fresh
 one. Before any round has answered, it reads "Not checked yet".
 
 They move to the next row; the card's contents swap at once, with no second pause. They move the
@@ -406,7 +406,7 @@ browser's last list marked stale.
 - **Three built controls that look like E33's not-built items, now in the journeys.** pm ruled
   2026-12-09 that the operator's later asks supersede that list for these three: removing an
   account (E35, the trash icon) and **Rescan** (E35.12) are beats in J1 § The Accounts, and the
-  card's `Checked <time>` line (E37) is a beat in J2 § The Card.
+  card's `Last checked <time>` line (E37) is a beat in J2 § The Card.
 - **How a held 429 shows on a glance row.** The refresh and accounts specs say the `HTTP 429` line
   replaces the number; the glance spec's scenario says the bars keep the held answer. J2 narrates
   the card's `held until … (HTTP 429)` form, which the glance spec fixes, and nothing about the row
