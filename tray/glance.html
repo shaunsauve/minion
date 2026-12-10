@@ -25,6 +25,8 @@
     #glance { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
     .acct { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 7px 8px 8px; border-radius: 6px; cursor: pointer; }
     .acct:hover { background: var(--hover); }
+    /* Ring only after a key press this open: a mouse-opened popup never shows one. */
+    body:not(.kbd) .acct:focus-visible { outline: none; }
     .acct:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
     .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; height: 18px; }
     .nm .ico { width: 16px; height: 16px; flex: none; display: inline-flex; }
@@ -33,7 +35,7 @@
     .nm .chev { width: 12px; height: 12px; color: var(--text-2); opacity: 0; }
     .acct:hover .chev, .acct:focus-visible .chev { opacity: 1; }
     .lu { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .wins { margin: 5px 0 0 22px; display: grid; grid-template-columns: 38px 1fr 58px; row-gap: 5px; column-gap: 8px; align-items: center; }
+    .wins { margin: 5px 0 0 22px; display: grid; grid-template-columns: minmax(38px, max-content) 1fr 58px; row-gap: 5px; column-gap: 8px; align-items: center; }
     .wl { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
     .bar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
     .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--lvl-ok); transition: width .2s; }
@@ -234,10 +236,12 @@
       resetHover();
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
+      document.body.classList.remove("kbd");
       window.glance.rows().then((rows) => (rows ? draw(rows) : plain("Checking usage…")));
     }
 
     window.glance.onRows(draw);
+    document.addEventListener("keydown", () => document.body.classList.add("kbd"), true);
     window.glance.onOpen(open);
     open();
   </script>
