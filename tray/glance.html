@@ -96,7 +96,7 @@
       const core = base.length ? base : windows.slice(0, 2);
       return windows.filter((w) => core.includes(w) || w.level !== "ok");
     }
-    const LABEL = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week /, "");
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Credits" : key.replace(/^week /, "");
 
     // H10: a web bar is the browser's own report, so it says so and when (hh:mm, as the card writes a clock).
     const pad = (n) => String(n).padStart(2, "0");

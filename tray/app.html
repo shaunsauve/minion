@@ -1282,7 +1282,7 @@
   const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const fmtAt = (ms) => { const d = new Date(ms); return sameDay(d, new Date()) ? hm(d) : `${WD[d.getDay()]} ${hm(d)}`; };
-  const winLabel = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
+  const winLabel = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Credits" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
   const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"], ["all", "All", "all recorded history"]];
   // History R17: All reaches back to the first record, so its phrases do not say "the last".
   const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
@@ -1290,7 +1290,8 @@
   const DASH = ["", "5 3", "1.5 2.5", "8 3 1.5 3"];
   // A window is drawn solid in its class colour; a second window of the same class takes the next dash so the two can be told apart.
   const WIN_COLOR = { short: "var(--win-short)", week: "var(--win-week)" };
-  const styleOf = (key, keys) => { const cls = windowClass(key); return { cls, color: WIN_COLOR[cls], dash: DASH[keys.filter((k) => windowClass(k) === cls).indexOf(key) % 4] }; };
+  const classOfKey = (key) => windowClass(key, (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt, Date.now());
+  const styleOf = (key, keys) => { const cls = classOfKey(key); return { cls, color: WIN_COLOR[cls], dash: DASH[keys.filter((k) => classOfKey(k) === cls).indexOf(key) % 4] }; };
   const toMs = (v) => (typeof v === "string" ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : typeof v === "number" ? v : null);
   const GAP_MS = 15 * 60_000, GAP_BAND_MS = 3_600_000;
 
@@ -1633,8 +1634,19 @@
   // has an unknown period, so only its next resetsAt is drawn.
   const futureOf = (from, now) => (now - from) / 2;
 // <win-class>
-const windowClass = (key) => (/^week/.test(key) ? "week" : "short");
-const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * 86_400_000 : null);
+// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class, orange).
+//   5h = 5 h (short); week* = 7 d (long); Grok's included = the billing period (long) and bot = the Grok Bot meter (long), both days away
+//   with no period we can repeat. Any other key has no known period: it is long when its next reset is more than a day away and short
+//   otherwise. That last rule is a heuristic, not a fact about the provider.
+const DAY_MS = 86_400_000;
+const LONG_KEYS = ["included", "bot"];
+const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * DAY_MS : null);
+const windowClass = (key, resetsAt, now) => {
+  const period = periodOf(key);
+  if (period) return period <= DAY_MS ? "short" : "week";
+  if (LONG_KEYS.includes(key)) return "week";
+  return resetsAt - now > DAY_MS ? "week" : "short";
+};
 function futureResets(next, period, now, end) {
   if (!(next > now && next <= end)) return [];
   const out = [next];

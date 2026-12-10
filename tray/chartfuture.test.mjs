@@ -51,7 +51,10 @@ test("the window-class block in app.html is byte for byte the one in sparkspan.m
 test("the dashboard classifies as the card does, and supersedes week over short", () => {
   assert.equal(windowClass("week opus"), "week");
   assert.equal(windowClass("5h"), "short");
-  assert.equal(windowClass("included"), "short");
+  assert.equal(windowClass("included"), "week");
+  assert.equal(windowClass("bot"), "week");
+  assert.equal(windowClass("chat auto", 3 * H, 0), "short");
+  assert.equal(windowClass("chat auto", 2 * D, 0), "week");
   const now = 100 * D, end = now + 12 * H;
   const fiveH = futureResets(now + 1 * H, periodOf("5h"), now, end); // +1, +6, +11
   const weekAt = Math.min(Infinity, ...futureResets(now + 7 * H, periodOf("week"), now, end));

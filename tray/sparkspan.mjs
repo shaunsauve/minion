@@ -6,12 +6,15 @@
 // So that span is the PAST and fills the left two thirds; the right third is the future, half the past.
 const HOUR = 3_600_000;
 
-export function sparkSpanMs(key) {
-  return key === "5h" ? 5 * HOUR : 24 * HOUR;
+// Operator, 2026-12-10: "grok bot, doesn't seem to use the same template, and the labels and colors off". The past follows the class, not
+// the name: a short window (period <= 1 day) spans its own period (5 h at most), a long window spans 24 h. See <win-class> for the table.
+export function sparkSpanMs(key, resetsAt, now) {
+  if (windowClass(key, resetsAt, now) === "week") return 24 * HOUR;
+  return Math.min(5 * HOUR, periodOf(key) ?? 5 * HOUR);
 }
 
-export function sparkFutureMs(key) {
-  return sparkSpanMs(key) / 2;
+export function sparkFutureMs(key, resetsAt, now) {
+  return sparkSpanMs(key, resetsAt, now) / 2;
 }
 
 // Operator, 2026-12-10: "for graphs, choose two colors 1 for week 1 for 5hr (or whatever the sub-week window is, that could vary by
@@ -19,8 +22,19 @@ export function sparkFutureMs(key) {
 // sub-week window reset, so only the week reset needs to be shown. Also however expiry can be shown with a different style".
 // The block between the markers is also pasted, byte for byte, into app.html (its one inline script cannot import); a test keeps the two equal.
 // <win-class>
-const windowClass = (key) => (/^week/.test(key) ? "week" : "short");
-const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * 86_400_000 : null);
+// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class, orange).
+//   5h = 5 h (short); week* = 7 d (long); Grok's included = the billing period (long) and bot = the Grok Bot meter (long), both days away
+//   with no period we can repeat. Any other key has no known period: it is long when its next reset is more than a day away and short
+//   otherwise. That last rule is a heuristic, not a fact about the provider.
+const DAY_MS = 86_400_000;
+const LONG_KEYS = ["included", "bot"];
+const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * DAY_MS : null);
+const windowClass = (key, resetsAt, now) => {
+  const period = periodOf(key);
+  if (period) return period <= DAY_MS ? "short" : "week";
+  if (LONG_KEYS.includes(key)) return "week";
+  return resetsAt - now > DAY_MS ? "week" : "short";
+};
 function futureResets(next, period, now, end) {
   if (!(next > now && next <= end)) return [];
   const out = [next];
@@ -44,15 +58,16 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
 export function sparkWindows(hist, to, wins = [], login = null) {
   const out = {};
   const keys = [...new Set([...Object.keys(hist ?? {}), ...wins.map((w) => w.key)])];
-  const weeks = wins.filter((w) => windowClass(w.key) === "week");
+  const weeks = wins.filter((w) => windowClass(w.key, w.resetsAt, to) === "week");
   for (const key of keys) {
-    const from = to - sparkSpanMs(key);
-    const end = to + sparkFutureMs(key);
+    const next = wins.find((w) => w.key === key)?.resetsAt;
+    const from = to - sparkSpanMs(key, next, to);
+    const end = to + sparkFutureMs(key, next, to);
     const kept = (hist?.[key] ?? [])
       .map((seg) => seg.filter(([t]) => t >= from && t <= to).map(([t, used]) => [t, Math.max(0, 100 - used)]))
       .filter((seg) => seg.length);
-    const cls = windowClass(key);
-    const own = futureResets(wins.find((w) => w.key === key)?.resetsAt, periodOf(key), to, end);
+    const cls = windowClass(key, next, to);
+    const own = futureResets(next, periodOf(key), to, end);
     const weekAt = Math.min(Infinity, ...weeks.flatMap((w) => futureResets(w.resetsAt, null, to, end)));
     const { ts, fullAt } = resetPlan(cls, own, weekAt);
     out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end) };

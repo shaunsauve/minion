@@ -40,7 +40,30 @@ test("the future is half the past: now sits two thirds across", () => {
 // Operator, 2026-12-10: "choose two colors 1 for week 1 for 5hr (or whatever the sub-week window is, that could vary by provider)".
 test("a window is week when its key starts with week, short otherwise (5h, Grok's included and bot, chat modes)", () => {
   for (const k of ["week", "week opus", "week sonnet", "week · opus"]) assert.equal(windowClass(k), "week", k);
-  for (const k of ["5h", "included", "bot", "chat auto", "chat heavy", "x week"]) assert.equal(windowClass(k), "short", k);
+  for (const k of ["5h"]) assert.equal(windowClass(k), "short", k);
+});
+
+// Operator, 2026-12-10: "grok bot, doesn't seem to use the same template, and the labels and colors off". Class follows the period, not the name.
+test("class follows the period: Grok's included and bot are long (week colour); an unknown key is long only when its reset is over a day away", () => {
+  const now = 100 * H;
+  for (const k of ["included", "bot"]) assert.equal(windowClass(k, now + 1 * H, now), "week", k);
+  assert.equal(windowClass("chat auto", now + 2 * H, now), "short");
+  assert.equal(windowClass("chat auto", now + 30 * H, now), "week");
+  assert.equal(windowClass("chat auto"), "short"); // no reset known
+  assert.equal(windowClass("5h", now + 30 * H, now), "short"); // a known period wins over the heuristic
+  assert.equal(windowClass("week", now + 1 * H, now), "week");
+});
+
+test("the past follows the class: short is 5 h, long is 24 h; Grok's windows are long", () => {
+  const now = 100 * H;
+  assert.equal(sparkSpanMs("bot", now + 5 * H, now), 24 * H);
+  assert.equal(sparkSpanMs("included", now + 3 * H, now), 24 * H);
+  assert.equal(sparkSpanMs("chat auto", now + 2 * H, now), 5 * H);
+  assert.equal(sparkSpanMs("chat auto", now + 90 * H, now), 24 * H);
+  const w = sparkWindows({}, now, [{ key: "included", resetsAt: now + 93 * H }, { key: "bot", resetsAt: now + 131 * H }]);
+  assert.equal(w.included.cls, "week");
+  assert.equal(w.bot.cls, "week");
+  assert.equal(w.bot.now - w.bot.from, 24 * H);
 });
 
 // "a week reset will supersede a sub-week window reset, so only the week reset needs to be shown"
@@ -75,11 +98,11 @@ test("on a 24 h range (12 h ahead) the 5h repeats stop at the week reset", () =>
   assert.deepEqual(resetPlan("short", [], Infinity), { ts: [], fullAt: null });
 });
 
-test("a Grok-like card: included and bot are short windows with their own colour class and resets", () => {
+test("a Grok-like card: included (Credits) and bot are long windows, both in the week colour", () => {
   const to = 100 * H;
   const w = sparkWindows({}, to, [{ key: "included", resetsAt: to + 3 * H }, { key: "bot", resetsAt: to + 20 * H }]);
-  assert.equal(w.included.cls, "short");
-  assert.equal(w.bot.cls, "short");
+  assert.equal(w.included.cls, "week");
+  assert.equal(w.bot.cls, "week");
   assert.deepEqual(w.included.resets, [to + 3 * H]);
   assert.deepEqual(w.bot.resets, []);
   assert.equal(w.bot.fullAt, null);
