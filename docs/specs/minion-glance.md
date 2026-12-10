@@ -194,16 +194,16 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 **Why a separate window, not a card inside the glance.** A card inside the glance has to grow the glance window. Growing it moves the rows below the pointer, so the next row slides away mid-hover. The glance would also have to widen to fit sparklines. A window beside it leaves every row where it was (R5), keeps the glance at 320, and matches the macOS hover-preview idiom (the Dock's previews, Finder's Quick Look). It costs one extra window and two IPC messages.
 
 **Contents, top to bottom.**
-1. **Header.** Provider icon, name (13 semibold), and `last 24 h` right-aligned in 11 pt `--text-2`.
+1. **Header.** Provider icon and name (13 semibold). Each block states its own span, on its time axis (below).
 2. **One block per window**, every window, in `parse.mjs` order, separated by hairlines.
    - **Line 1.** The window's name (`5h`, `week`, `week · opus`), then % left right-aligned with R2's colour and glyph.
-   - **Sparkline.** 30 pt tall, full width, y from 0 to 100% left, x over the last 24 h.
+   - **Sparkline.** 30 pt tall, full width, y from 0 to 100% left, x over that window's own span: the last 5 h for `5h`, the last 24 h for `week*` and for any other key.
      - The line is 1.5 pt in `--text-2`, so the level stays the meaning of colour.
      - Faint bands sit under it at 10–20% (`--band-warn`) and 0–10% (`--band-bad`).
      - The last point is a 2.2 pt dot in the level colour.
      - Gaps are drawn as R6 says.
    - **Line 2.** 11 pt `--text-2`: `resets 15:00` on the left and `in 1 h 12 m` on the right. When the provider sends no reset time (MiniMax today), line 2 is left out.
-3. **Time axis.** Once, under the last block: five labels across 24 h (`14:00 … now`).
+3. **Time axis.** Under each sparkline, five labels across that sparkline's span, the last `now` (`5h`: `06:29 … now`, hourly-ish; `week`: `11:29 … now`). The sparkline's aria-label says `over the last 5 hours` or `over the last 24 hours` to match. Gaps follow R6 inside each span.
 4. **Login and freshness**, separated by a hairline, 12 pt `--text-2`, each with a 13 pt Lucide glyph:
 
 | Login state | Glyph | Text |
@@ -216,11 +216,12 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 
    Then `Checked 13:48`, the time of the last fresh answer. When the answer shown is held, the line reads `Checked 13:48 · held until 14:12 (HTTP 429)`.
 
-**Why 24 h for the sparklines, not 7 d.**
-- It is the span on which the window that actually runs out moves. The 5-hour window cycles about five times in 24 h, and the sawtooth shows both its pace and when it last ran low. Over 7 d it is a solid smear.
-- One span for every block lets the operator compare lines at a glance.
-- 24 h of history exists after the app's first day; 7 d needs a week.
-- The weekly windows' long trend is one click away, on the dashboard.
+**Why 5 h for the `5h` sparkline and 24 h for the rest.** The operator, 2026-12-10: "in the hover, I think for the 5hr graph, showing the last 5 hr window would be best. For week the last 24hrs."
+- The `5h` window resets every five hours, so its current cycle is the last 5 h: the line shows this window's pace and how far it has fallen, not four earlier cycles.
+- The week window moves slowly; 24 h is where its movement shows. Over 7 d the line is long and flat, and the dashboard carries that trend.
+- Any other key (Grok `included` and `chat *`, Gemini models, a web `bot`) keeps 24 h.
+- 24 h of history exists after the app's first day; the 5 h span needs only five hours.
+- Each block carries its own time axis, so two spans never share one set of labels.
 
 **Timing.**
 - **Open.** The card opens after the pointer has rested on a row for **400 ms**. That is long enough that sweeping across the glance to the gear does not flash cards. Once a card is open, moving to another row swaps its contents **at once**, with no second delay.
@@ -311,7 +312,7 @@ Everything below carries ids, fixed words, numbers and epoch-millisecond times o
 |---|---|---|
 | `glance` / `glance-rows` (changed) | invoke / push | each row gains `windows: [{ key, left, resetsAt }]` (`left` 0–100, unrounded; `resetsAt` ms or null), `state: "ok" \| "signin" \| "error" \| "checking"`. `line` stays, for the error text. |
 | `glance-hover` | send, glance → main | `(id, rowTop, rowHeight)` in glance coordinates. Main fetches the detail, positions the card and shows it inactive. `id` null means "pointer left": main starts the 200 ms close unless the card reports the pointer inside it. |
-| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { from, to, windows: { key: [[t, left], …][] } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark` is `query("24h", id)` mapped to % left. `heldWhy` is a status word like `HTTP 429`. |
+| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { windows: { key: { from, to, segs: [[t, left], …][] } } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark.windows[key]` is `query("24h", id)` mapped to % left and clipped to that window's own span: `to − 5 h` for `5h`, `to − 24 h` for every other key (`sparkspan.mjs`). `heldWhy` is a status word like `HTTP 429`. |
 | `card-pointer` | send, card → main | `(inside: boolean)`, which keeps the card open while the pointer is on it |
 | `card-signin` | send, card → main | `(id)`: the same as a click on the row |
 | `glance-open-account` | send, glance → main | `(id)`: hide the glance and the card, then `showApp({ view: "account", id })` |
@@ -358,7 +359,7 @@ The page never computes a level from text. It uses `windows[].left` and R1.
 | Decision | Why | The alternative |
 |---|---|---|
 | The card is a separate window beside the glance | Rows never move under the pointer, and the glance stays 320 wide | A card inside the glance, which grows the window and shifts the rows |
-| Sparklines span 24 h | The 5h window's sawtooth is readable, the span is one for every block, and the data exists after one day | 7 d, which smears the 5h window and is empty for a week |
+| `5h` sparkline spans 5 h; `week` and other keys span 24 h | Operator, 2026-12-10: "in the hover, I think for the 5hr graph, showing the last 5 hr window would be best. For week the last 24hrs." The 5h line shows the current cycle; the week line moves visibly in 24 h | One 24 h span for every block (the earlier rule), which showed four old 5h cycles; 7 d, which is a flat smear for the week |
 | The glance shows `5h` + `week`, plus any window under 20% | Two bars keep five accounts near 330 pt tall, and a warning is never hidden | Every window, which doubles Claude's height for numbers that are rarely low |
 | y is % left everywhere | The glance, the card and the dashboard read the same way, and the threshold bands sit at the bottom | % used, as the history spec says, which flips meaning between the glance and its own chart |
 | A bucket keeps its lowest % left | Colours warn about running out, and a mean hides the lows | A mean, which is smoother and hides near-misses |

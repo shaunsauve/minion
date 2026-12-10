@@ -83,13 +83,15 @@
 
     // y: 0..100 % left; x: from..to. Gaps are never joined (R6).
     function spark(w, data) {
+      const sp = data.windows[w.key] || { from: 0, to: 1, segs: [] };
+      const hrs = Math.round((sp.to - sp.from) / 3_600_000) || 24;
       const W = 264, H = 30;
-      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": LABEL(w.key) + " over the last 24 hours" });
-      const x = (t) => ((t - data.from) / (data.to - data.from)) * W;
+      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": LABEL(w.key) + " over the last " + hrs + " hours" });
+      const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
       const y = (v) => H - (v / 100) * H;
       svg.append(svgEl("rect", { x: 0, y: y(20), width: W, height: y(10) - y(20), fill: "var(--band-warn)" }));
       svg.append(svgEl("rect", { x: 0, y: y(10), width: W, height: H - y(10), fill: "var(--band-bad)" }));
-      const segs = (data.windows[w.key] || []).filter((s) => s.length);
+      const segs = sp.segs.filter((s) => s.length);
       for (let i = 1; i < segs.length; i++) {
         const a = segs[i - 1][segs[i - 1].length - 1][0], b = segs[i][0][0];
         if (b - a >= GAP_MS) svg.append(svgEl("rect", { x: x(a), y: 0, width: Math.max(1, x(b) - x(a)), height: H, fill: "var(--gap)" }));
@@ -102,6 +104,14 @@
       // The last point is the window's present value, in its level colour.
       svg.append(svgEl("ellipse", { cx: W - 1.5, cy: y(w.left), rx: 1.1 * (W / 264) * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" }));
       return svg;
+    }
+
+    // Five ticks across the window's own span, the last "now".
+    function axisOf(sp) {
+      const axis = el("div", "axis");
+      if (!sp) return axis;
+      for (let i = 0; i < 5; i++) axis.append(el("span", "", i === 4 ? "now" : hm(sp.from + ((sp.to - sp.from) * i) / 4)));
+      return axis;
     }
 
     function pct(w) {
@@ -118,13 +128,13 @@
       const ico = el("span", "ico");
       const doc = new DOMParser().parseFromString(c.icon || "", "image/svg+xml").documentElement;
       if (doc && doc.nodeName === "svg") ico.append(document.importNode(doc, true));
-      hd.append(ico, el("span", "t", c.name), el("span", "sub", "last 24 h"));
+      hd.append(ico, el("span", "t", c.name));
       root.append(hd);
       c.windows.forEach((w, i) => {
         const b = el("div", "cw" + (i ? "" : " first"));
         const r1 = el("div", "r1");
         r1.append(el("span", "k", LABEL(w.key)), pct(w));
-        b.append(r1, spark(w, c.spark));
+        b.append(r1, spark(w, c.spark), axisOf(c.spark.windows[w.key]));
         if (w.resetsAt) {
           const r2 = el("div", "r2");
           r2.append(el("span", "", "resets " + when(w.resetsAt, now)), el("span", "", w.resetsAt > now ? "in " + inSpan(w.resetsAt - now) : "now"));
@@ -133,11 +143,6 @@
         if (w.web && w.reportedAt) b.append(el("div", "r2", "from your browser, " + when(w.reportedAt, now)));
         root.append(b);
       });
-      if (c.windows.length) {
-        const axis = el("div", "axis");
-        for (let i = 0; i < 5; i++) axis.append(el("span", "", i === 4 ? "now" : hm(c.spark.from + ((c.spark.to - c.spark.from) * i) / 4)));
-        root.append(axis);
-      }
       const meta = el("div", "meta");
       const line = (g, ...kids) => { const d = el("div", g === "bad" ? "bad" : ""); d.append(glyph(g), ...kids); return d; };
       const l = c.login || { state: "unknown" };

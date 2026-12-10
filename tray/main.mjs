@@ -1,6 +1,7 @@
 // minion: a menu-bar icon. One click shows the usage left for each registered agent.
 // The fetchers in ./usage/ came from the previous desktop app, promoted out of the
 // icebox — nothing here copies or restyles them.
+import { sparkWindows } from "./sparkspan.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -205,13 +206,12 @@ async function cardPayload(id) {
   const row = rows.find((r) => r.id === id);
   const to = Date.now();
   const hist = queryHistory("24h", id).accounts.find((a) => a.id === id);
-  const windows = {};
-  for (const [key, segs] of Object.entries(hist?.windows ?? {})) windows[key] = segs.map((seg) => seg.map(([t, used]) => [t, Math.max(0, 100 - used)]));
+  const windows = sparkWindows(hist?.windows, to);
   const notBefore = refresher.notBefore(id);
   return {
     id, provider: account.provider, name: account.name, icon: iconSvg(account.provider), now: to,
     windows: row?.windows ?? [],
-    spark: { from: to - 86_400_000, to, windows },
+    spark: { windows },
     login: await loginOf(account),
     checkedAt: refresher.checkedAt(id),
     heldUntil: notBefore && notBefore > to ? notBefore : null,
