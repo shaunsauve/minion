@@ -1,0 +1,13 @@
+<!-- Extracted from iahp:docs/NOTABLE_BUG_RESOLUTIONS.md at c7a44389, 2026-12-10 -->
+## 2026-10-20 — A poll took the name the operator was typing, and a TimeoutError hid it
+
+**The pattern, not the bug.** The operator types a tmux name into the Sessions panel, a poll lands, and the name is gone. Pressing Start then submits an **empty** name, and the server answers *"a session named '' already exists"*. The Sessions panel **polls**, and every poll re-renders it: `DomainPanel.render()` does `this.element.innerHTML = ''` and rebuilds, so the start form is rebuilt too — and a form rebuilt without a draft comes back empty.
+
+**What the house already knew, and where it had not been applied.** Three forms in this console keep a **draft** for exactly this reason — the connector's establish and replace forms, the apocrypha's, the schedule's — and `ConsoleState` holds each one with the same comment: *a poll must not take the text a person is in the middle of typing*. The Sessions start form, **the one panel that polls**, was the one without a draft. The pattern was not missing; it was missing in one place, and the way it was missing is the shape a pattern takes when nobody is looking for it.
+
+**The defect was found by a test doing something else, and hid behind a worse symptom.** The sessions suite was failing one run in four on a `TimeoutError` — a session that had not started yet, and a blind click on a row that was not there. The first fix was to wait for the session to be *created* rather than to guess 2500 ms. **The better wait turned the timeout into a message**: `start : a session named '' already exists`. The timeout had been the symptom of a race; the message was the actual defect, and it had been there the whole time. **A test that fails for the wrong reason is hiding the defect that would have explained it right.**
+
+**The structural lesson.** A panel that re-renders on a timer must treat **the operator's in-progress input as state that outlives the render**, and the state is where the house keeps it. The tell is a form whose value is read at the moment of a click: `button('start', () => void state.startSession(name.value))` reads `name.value` from a DOM node the poll is free to replace. The moment the value is read, it must be **the state's copy**, not the node's — because the node is a rendering of the state, and a rendering can be replaced.
+
+**What it cost, and why it is worth an entry.** It cost one suite a flaky failure and one operator a name they had to type twice — on a machine with 25 live sessions where polls land constantly. **Every poll is a chance to take the text**, and the console polls every domain that shows anything live.
+

@@ -7,3 +7,4 @@ Reference code cut from minion-watch because no requested feature uses it (opera
 - `console/` — the browser console the server served at `/`: TypeScript source, drivers and its tests.
 - `tests/` — the server and console suites, plus the forwarders to `_shared/` helpers they used.
 - Why each item was cut: `docs/specs/desktop-icebox.md`.
+- `from-iahp/` — scripts and docs that served the desktop/server, moved out of the iahp skill library on 2026-12-10.
