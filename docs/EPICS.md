@@ -5201,3 +5201,11 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Proposed, not built:** a search field in the sidebar · more topics (General, Notifications, …) · translucent (vibrancy) sidebar.
 
 **E43 built 2026-12-09** — `542690a` (sidebar + pane, 720x480, title follows topic), fix `79524d2` (panes open at the top; wizard's last line and the tray tooltip reworded). Seen: a stubbed headless render of the Accounts pane from its top and of a login's dashboard in the pane (scratchpad captures). Not proven: the scrolled-to-Renewals open seen once in the builder's live capture was never reproduced, so its fix is a blanket reset; the wizard-to-Settings handover in the live app; dark mode.
+
+### E44 — Low-usage alerts
+
+**Asked 2026-12-10:** *"can minion add system alert functionality. Alert when under x%"* and *"Alert when reset"* · **Status:** built · **Stream:** accounts.
+
+**Intent.** A macOS notification when a window's % left drops below two thresholds (default 20 and 10), once each per period, and optionally when a window resets after a low alert. A Notifications topic in Settings holds the master switch, thresholds, reset mode, per-account mute and a test button. Spec: `docs/specs/minion-alerts.md`.
+
+**Done means:** `cd tray && node --test alerts.test.mjs` passes: first crossing, second threshold, no repeat, re-arm after reset, restart persistence, muted account, master off, held/error rows, Grok's two meters, reset alerts (modes, week over 5h supersede). Not proven: the real notification and its click in Electron, the macOS permission prompt, dark mode of the pane.

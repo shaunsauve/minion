@@ -131,6 +131,20 @@
   #rescan svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #rescan.busy svg { animation: rot .8s linear infinite; }
   .pagehead h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; }
+  /* E44: Notifications pane */
+  #notifView { overflow-y: auto; }
+  #notifView > * { flex: none; }
+  .nrow { display: flex; align-items: center; gap: var(--s3); min-height: 36px; padding: 6px 12px; border-top: 0.5px solid var(--sep); }
+  .nrow:first-child { border-top: 0; }
+  .nrow > label, .nrow > .nl { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .nrow .nl small { color: var(--text-2); font-size: 12px; }
+  .nrow .pct { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+  .nrow input.field[type="number"] { width: 56px; text-align: right; }
+  .nrow select.field { height: 24px; }
+  .nhead { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .nnote { color: var(--text-2); font-size: 12px; margin: 0; }
+  .grouped.flat { flex: none; overflow: visible; }
+  .nrow.dim { opacity: .5; }
   .grouped { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
   .agent { padding: 8px 12px; border-top: 0.5px solid var(--sep); min-width: 0; }
   .agent:first-child { border-top: 0; }
@@ -356,6 +370,15 @@
     <div id="rnEdit" class="rn-edit" hidden></div>
   </section>
 </div>
+<div id="notifView" class="content" hidden>
+  <div class="pagehead"><h1>Notifications</h1></div>
+  <div class="grouped flat" id="nMaster"></div>
+  <div class="grouped flat" id="nLevels"></div>
+  <h2 class="nhead">Accounts</h2>
+  <div class="grouped flat" id="nAccounts"></div>
+  <div class="nrow-foot" id="nFoot"></div>
+  <p class="nnote">macOS asks the first time Minion sends a notification. If none appears, allow Minion in System Settings, Notifications.</p>
+</div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
   <div class="av-head"><span id="avIcon"></span><h1><input id="avName" class="av-name" aria-label="Account name" spellcheck="false"></h1><button type="button" class="ibtn" id="avRename" title="Rename account" aria-label="Rename account"></button><span id="avStatus"></span></div>
@@ -396,6 +419,7 @@
   };
   const markEl = () => document.getElementById("markTpl").content.firstElementChild.cloneNode(true);
   document.querySelector(".pagehead h1").prepend(markEl());
+  document.querySelector("#notifView .pagehead h1").prepend(markEl());
   const btn = (text, primary) => {
     const b = el("button", "btn" + (primary ? " primary" : ""), text);
     b.type = "button";
@@ -1108,6 +1132,8 @@
   // Icon: Lucide users (ISC, lucide.dev), static literal.
   const TOPICS = [
     { id: "accounts", label: "Accounts", color: "#007aff", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
+    // Lucide bell (ISC, lucide.dev), static literal.
+    { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
   ];
   const $ = (id) => document.getElementById(id);
   const sidebar = $("sidebar");
@@ -1131,10 +1157,13 @@
     items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))].focus();
   });
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
+  function markTopic(id) {
+    for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
+  }
   function selectTopic(id) {
     const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
-    for (const b of sidebar.children) { if (b.dataset.topic === t.id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
-    if (t.id === "accounts") showAccountsView();
+    markTopic(t.id);
+    if (t.id === "accounts") showAccountsView(); else showNotifications();
     document.title = t.label;
   }
 
@@ -1349,10 +1378,98 @@
   const syncSeg = () => { for (const b of $("avSeg").children) b.setAttribute("aria-pressed", String(b.dataset.range === av.range)); };
   syncSeg();
 
+  // ---- E44: the Notifications pane. Settings go to main on every change; main cleans them and answers with what it kept. ----
+  const nv = { settings: null, accounts: [], err: "" };
+  async function showNotifications() {
+    av.id = null;
+    av.tokA++; av.tokH++; av.repoH++;
+    avView.hidden = true;
+    accountsView.hidden = true;
+    $("notifView").hidden = false;
+    $("notifView").scrollTop = 0;
+    markTopic("notifications");
+    document.title = "Notifications";
+    const res = await window.app.alerts();
+    nv.settings = res.settings; nv.accounts = res.accounts; nv.err = "";
+    paintNotifications();
+  }
+  async function saveAlerts(patch) {
+    const res = await window.app.setAlerts({ ...nv.settings, ...patch });
+    nv.settings = res.settings; nv.accounts = res.accounts;
+    paintNotifications();
+  }
+  function pctField(value, label, { optional }) {
+    const input = el("input", "field");
+    input.type = "number"; input.min = "1"; input.max = "99"; input.step = "1";
+    input.value = value ?? "";
+    input.setAttribute("aria-label", label);
+    if (optional) input.placeholder = "off";
+    return input;
+  }
+  function paintNotifications() {
+    const s = nv.settings;
+    const dim = !s.enabled;
+    const master = el("div", "nrow");
+    const mLabel = el("label");
+    const mBox = el("input"); mBox.type = "checkbox"; mBox.checked = s.enabled; mBox.id = "nEnabled";
+    mLabel.append(mBox, "Alert when usage runs low");
+    mBox.addEventListener("change", () => saveAlerts({ enabled: mBox.checked }));
+    master.append(mLabel);
+    $("nMaster").replaceChildren(master);
+
+    const levels = $("nLevels");
+    const first = pctField(s.first, "First alert, percent left", { optional: false });
+    const second = pctField(s.second, "Second alert, percent left; empty for off", { optional: true });
+    const apply = (input, key, optional) => input.addEventListener("change", () => {
+      const raw = input.value.trim();
+      if (raw === "" && optional) { nv.err = ""; saveAlerts({ [key]: null }); return; }
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > 99) { nv.err = "Use a whole number from 1 to 99."; paintNotifications(); return; }
+      nv.err = ""; saveAlerts({ [key]: n });
+    });
+    apply(first, "first", false); apply(second, "second", true);
+    const row = (...kids) => { const r = el("div", "nrow" + (dim ? " dim" : "")); r.append(...kids); return r; };
+    const line = (head, input, tail) => { const l = el("div", "nl"); l.append(head, input, el("span", "pct", tail)); return l; };
+    const mode = el("select", "field");
+    mode.setAttribute("aria-label", "Alert when a window resets");
+    for (const [v, t] of [["low", "only after a low alert"], ["always", "always"], ["off", "off"]]) {
+      const o = el("option", null, t); o.value = v; o.selected = s.reset === v; mode.append(o);
+    }
+    mode.addEventListener("change", () => saveAlerts({ reset: mode.value }));
+    const modeLine = el("div", "nl"); modeLine.append("Alert when a window resets");
+    const err = el("div", "nrow err", nv.err); err.hidden = !nv.err; err.setAttribute("role", "alert");
+    levels.replaceChildren(
+      row(line("First alert at", first, "% left")),
+      row(line("Second alert at", second, "% left")),
+      row(modeLine, mode),
+      err,
+    );
+    for (const f of [first, second, mode]) f.disabled = dim;
+
+    const list = $("nAccounts");
+    list.replaceChildren();
+    if (!nv.accounts.length) list.append(el("div", "nrow dim", "No accounts yet."));
+    for (const a of nv.accounts) {
+      const label = el("label");
+      const box = el("input"); box.type = "checkbox"; box.checked = !s.muted.includes(a.id); box.disabled = dim;
+      box.setAttribute("aria-label", `Alert for ${a.name}`);
+      box.addEventListener("change", () => saveAlerts({ muted: box.checked ? s.muted.filter((x) => x !== a.id) : [...s.muted, a.id] }));
+      label.append(box, iconEl(a.provider), el("span", "t", a.name));
+      const r = el("div", "nrow" + (dim ? " dim" : "")); r.append(label);
+      list.append(r);
+    }
+    const test = btn("Send test alert");
+    test.id = "nTest";
+    test.addEventListener("click", () => window.app.testAlert());
+    $("nFoot").replaceChildren(test);
+  }
+
   function showAccountsView() {
     av.id = null;
     av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true;
+    $("notifView").hidden = true;
+    markTopic("accounts");
     accountsView.hidden = false;
     // A pane opens at its top, whatever scrolled it last (no single cause reproduces in a stubbed render).
     accountsView.scrollTop = 0;
@@ -1365,6 +1482,8 @@
     av.id = id;
     if (switching) { av.repos = null; av.repoCur = null; av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
     accountsView.hidden = true;
+    $("notifView").hidden = true;
+    markTopic("accounts");
     avView.hidden = false;
     if (switching) avView.scrollTop = 0;
     paintHead();
@@ -2192,7 +2311,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
       box.append(row);
     }
   }
-  const refreshAll = () => { refresh(); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
+  const refreshAll = () => { refresh(); if (!$("notifView").hidden) window.app.alerts().then((r) => { nv.accounts = r.accounts; nv.settings = r.settings; paintNotifications(); }).catch(() => {}); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
   window.app.onFocus(refreshAll);
   window.app.onChanged(refreshAll);
   window.app.icons().then(async (markup) => {

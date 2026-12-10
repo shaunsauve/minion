@@ -1,0 +1,250 @@
+// E44: low-usage and reset alerts. Pure module, a settable clock, no Electron.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { DEFAULTS, cleanSettings, decide, inSpan, readJson, writeJson, when } from "./alerts.mjs";
+
+const H = 3_600_000;
+const T0 = new Date(2026, 11, 10, 13, 50).getTime(); // local, so the expected clock text holds in any zone
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const win = (key, left, resetsAt, extra = {}) => ({ key, left, resetsAt, level: left < 10 ? "bad" : left < 20 ? "warn" : "ok", ...extra });
+const row = (id, name, windows, extra = {}) => ({ id, name, provider: "claude", ok: true, state: "ok", windows, ...extra });
+const run = (state, rows, now, settings = {}) => decide({ state, settings: { ...DEFAULTS, ...settings }, rows, now });
+const R5 = T0 + 80 * 60_000; // 15:10, in 1 h 20 m
+
+test("first crossing: one note with the card's wording", () => {
+  const { notes, state } = run(null, [row("a", "Claude evo", [win("5h", 9, R5)])], T0, { second: null });
+  assert.equal(notes.length, 1);
+  assert.deepEqual([notes[0].kind, notes[0].id, notes[0].key, notes[0].threshold], ["low", "a", "5h", 20]);
+  assert.equal(notes[0].title, "Claude evo: 5h at 9% left");
+  assert.equal(notes[0].body, `Resets ${hhmm(R5)} (in 1 h 20 m)`);
+  assert.ok(state.windows["a|5h"]);
+});
+
+test("above the first line: nothing; exactly at it: nothing (strict, like the level)", () => {
+  assert.equal(run(null, [row("a", "A", [win("5h", 20, R5), win("week", 55, R5)])], T0).notes.length, 0);
+});
+
+test("second threshold fires once more, and a reading past both fires one note", () => {
+  const rows = (left) => [row("a", "A", [win("5h", left, R5)])];
+  let r = run(null, rows(19), T0);
+  assert.equal(r.notes[0].threshold, 20);
+  r = run(r.state, rows(15), T0 + 60_000);
+  assert.equal(r.notes.length, 0);
+  r = run(r.state, rows(9.6), T0 + 120_000);
+  assert.equal(r.notes.length, 1);
+  assert.deepEqual([r.notes[0].threshold, r.notes[0].title], [10, "A: 5h at 9% left"]); // 9.6 is below 10, so it never reads 10
+  const jump = run(null, rows(4), T0); // never alerted, already past both: one note, the deeper line
+  assert.equal(jump.notes.length, 1);
+  assert.equal(jump.notes[0].threshold, 10);
+  assert.equal(run(jump.state, rows(3), T0 + 60_000).notes.length, 0);
+});
+
+test("second threshold may be off, and a lone first still works", () => {
+  let r = run(null, [row("a", "A", [win("5h", 5, R5)])], T0, { second: null });
+  assert.equal(r.notes.length, 1);
+  r = run(r.state, [row("a", "A", [win("5h", 2, R5)])], T0 + 1, { second: null });
+  assert.equal(r.notes.length, 0);
+});
+
+test("no repeat in the same period, even when the period end wobbles by seconds", () => {
+  let r = run(null, [row("a", "A", [win("5h", 8, R5)])], T0);
+  assert.equal(r.notes.length, 1);
+  for (let i = 1; i < 5; i++) r = run(r.state, [row("a", "A", [win("5h", 8, R5 + i * 4000)])], T0 + i * 300_000);
+  assert.equal(r.notes.length, 0);
+});
+
+test("re-arm after reset: the next period alerts again", () => {
+  let r = run(null, [row("a", "A", [win("5h", 8, R5)])], T0, { reset: "off" });
+  assert.equal(r.notes.length, 1);
+  const R5b = R5 + 5 * H;
+  r = run(r.state, [row("a", "A", [win("5h", 100, R5b)])], R5 + 60_000, { reset: "off" });
+  assert.equal(r.notes.length, 0);
+  r = run(r.state, [row("a", "A", [win("5h", 7, R5b)])], R5b - H, { reset: "off" });
+  assert.equal(r.notes.length, 1);
+  assert.equal(r.notes[0].threshold, 10); // 7% in a fresh period crosses both lines at once: the deeper one speaks
+});
+
+test("restart persistence: state through JSON on disk does not re-alert; a never-alerted low window alerts once", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-alerts-"));
+  const file = path.join(dir, "alert-state.json");
+  const rows = [row("a", "A", [win("5h", 8, R5)]), row("b", "B", [win("5h", 90, R5)])];
+  const first = run(null, rows, T0);
+  assert.equal(first.notes.length, 1);
+  writeJson(file, first.state);
+  const loaded = readJson(file, null); // a new launch
+  assert.equal(run(loaded, rows, T0 + 600_000).notes.length, 0);
+  // B was fine at the last launch and is low now: it alerts, A does not.
+  const later = [rows[0], row("b", "B", [win("5h", 12, R5)])];
+  const r = run(loaded, later, T0 + 600_000);
+  assert.deepEqual(r.notes.map((n) => n.id), ["b"]);
+  // No state file at all: a low window alerts once, and a second launch with that state is quiet.
+  const none = run(readJson(path.join(dir, "missing.json"), null), rows, T0);
+  assert.equal(none.notes.length, 1);
+  assert.equal(readJson(path.join(dir, "missing.json"), "x"), "x");
+  fs.writeFileSync(file, "{broken");
+  assert.equal(readJson(file, null), null);
+});
+
+test("muted account: no low and no reset notes; unmuting alerts for what is low", () => {
+  const rows = [row("a", "A", [win("5h", 5, R5)]), row("b", "B", [win("5h", 5, R5)])];
+  let r = run(null, rows, T0, { muted: ["a"] });
+  assert.deepEqual(r.notes.map((n) => n.id), ["b"]);
+  r = run(r.state, rows, T0 + 1, { muted: [] });
+  assert.deepEqual(r.notes.map((n) => n.id), ["a"]);
+});
+
+test("master off: nothing, and the state is left alone", () => {
+  const rows = [row("a", "A", [win("5h", 5, R5)])];
+  const r = run({ windows: {} }, rows, T0, { enabled: false });
+  assert.deepEqual(r, { notes: [], state: { windows: {} } });
+});
+
+test("held, erroring, checking and signed-out rows never alert; web windows never alert", () => {
+  const w = [win("5h", 3, R5)];
+  const rows = [
+    row("held", "H", w, { held: true }),
+    row("err", "E", w, { ok: false, state: "error" }),
+    row("sign", "S", w, { ok: false, state: "signin" }),
+    row("chk", "C", w, { ok: undefined, state: "checking" }),
+    row("web", "W", [win("web chat", 3, R5, { web: true })]),
+  ];
+  const r = run(null, rows, T0);
+  assert.deepEqual(r.notes, []);
+  assert.deepEqual(r.state.windows, {});
+});
+
+test("Grok's two meters are independent, each with its own name", () => {
+  const meters = (inc, bot) => [row("g", "Grok 1", [win("included", inc, R5 * 2), win("bot", bot, R5 * 2)])];
+  let r = run(null, meters(50, 18), T0);
+  assert.deepEqual(r.notes.map((n) => n.title), ["Grok 1: Grok Bot at 18% left"]);
+  r = run(r.state, meters(17, 18), T0 + 1);
+  assert.deepEqual(r.notes.map((n) => n.title), ["Grok 1: Grok at 17% left"]);
+  r = run(r.state, meters(17, 9), T0 + 2);
+  assert.deepEqual(r.notes.map((n) => n.title), ["Grok 1: Grok Bot at 9% left"]);
+});
+
+test("week windows are named like the card, and a day away shows its weekday", () => {
+  const R = new Date(2026, 11, 12, 9, 5).getTime();
+  const { notes } = run(null, [row("a", "A", [win("week sonnet", 12, R)])], T0);
+  assert.equal(notes[0].title, "A: week · sonnet at 12% left");
+  assert.match(notes[0].body, /^Resets Sat 09:05 \(in 1 d 19 h\)$/);
+  assert.equal(when(R, T0), "Sat 09:05");
+  assert.equal(inSpan(45 * 60_000), "45 m");
+});
+
+// ---- reset alerts ----
+const lowThenReset = (settings, key = "5h", left = 8) => {
+  const first = run(null, [row("a", "A", [win(key, left, R5)])], T0, settings);
+  const R5b = R5 + 5 * H;
+  return { first, R5b, after: (windows, now = R5 + 60_000) => run(first.state, [row("a", "A", windows)], now, settings) };
+};
+
+test("reset: after a low alert it fires once, when the passed period is confirmed by a later end", () => {
+  const { first, R5b, after } = lowThenReset({});
+  assert.equal(first.notes[0].kind, "low");
+  // Past the end but the reading still carries the old end: not confirmed.
+  assert.deepEqual(after([win("5h", 8, R5)], R5 + 1000).notes, []);
+  const r = after([win("5h", 100, R5b)]);
+  assert.equal(r.notes.length, 1);
+  assert.deepEqual([r.notes[0].kind, r.notes[0].title, r.notes[0].body], ["reset", "A: 5h reset — 100% left", `Next reset ${when(R5b, R5 + 60_000)}`]);
+  const again = run(r.state, [row("a", "A", [win("5h", 99, R5b)])], R5 + 120_000);
+  assert.deepEqual(again.notes, []);
+});
+
+test("reset: a window never alerted low stays quiet in the default mode, speaks in always, never in off", () => {
+  const rows = (left, R) => [row("a", "A", [win("5h", left, R)])];
+  const R5b = R5 + 5 * H;
+  for (const [reset, count] of [["low", 0], ["always", 1], ["off", 0]]) {
+    const first = run(null, rows(60, R5), T0, { reset });
+    assert.deepEqual(first.notes, []);
+    assert.equal(run(first.state, rows(100, R5b), R5 + 60_000, { reset }).notes.length, count, reset);
+  }
+});
+
+test("reset: a day-away next reset carries its weekday", () => {
+  const Rw = new Date(2026, 11, 17, 9, 5).getTime();
+  const first = run(null, [row("a", "A", [win("week", 6, T0 + H)])], T0);
+  const r = run(first.state, [row("a", "A", [win("week", 100, Rw)])], T0 + 2 * H);
+  assert.equal(r.notes[0].body, "Next reset Thu 09:05");
+});
+
+test("reset: a week reset supersedes a 5h reset at the same time, for that account only", () => {
+  const R5b = R5 + 5 * H, Rw = R5 + 7 * 24 * H;
+  const first = run(null, [
+    row("a", "A", [win("5h", 5, R5), win("week", 6, R5)]),
+    row("b", "B", [win("5h", 5, R5)]),
+  ], T0);
+  assert.equal(first.notes.length, 3);
+  const r = run(first.state, [
+    row("a", "A", [win("5h", 100, R5b), win("week", 100, Rw)]),
+    row("b", "B", [win("5h", 100, R5b)]),
+  ], R5 + 60_000);
+  assert.deepEqual(r.notes.map((n) => [n.id, n.key]), [["a", "week"], ["b", "5h"]]);
+});
+
+test("reset: a 5h that was low still speaks when the week reset was never low", () => {
+  const R5b = R5 + 5 * H, Rw = R5 + 7 * 24 * H;
+  const first = run(null, [row("a", "A", [win("5h", 5, R5), win("week", 70, R5)])], T0);
+  const r = run(first.state, [row("a", "A", [win("5h", 100, R5b), win("week", 100, Rw)])], R5 + 60_000);
+  assert.deepEqual(r.notes.map((n) => n.key), ["5h"]);
+});
+
+test("reset: Grok's meters reset independently", () => {
+  const Rn = R5 * 2, Rb = Rn + 30 * 24 * H;
+  const first = run(null, [row("g", "G", [win("included", 8, Rn), win("bot", 9, Rn)])], T0);
+  assert.equal(first.notes.length, 2);
+  const r = run(first.state, [row("g", "G", [win("included", 8, Rn), win("bot", 100, Rb)])], Rn + 1000);
+  assert.deepEqual(r.notes.map((n) => [n.key, n.kind]), [["bot", "reset"]]);
+  assert.equal(r.notes[0].title, "G: Grok Bot reset — 100% left");
+});
+
+test("reset: the window gone while it was away, back with a later end, still announces once", () => {
+  const { after, R5b } = lowThenReset({});
+  const gone = after([]); // 5h vanishes from the row between the end and the next use
+  assert.deepEqual(gone.notes, []);
+  const back = run(gone.state, [row("a", "A", [win("5h", 100, R5b)])], R5 + 3 * H);
+  assert.deepEqual(back.notes.map((n) => n.kind), ["reset"]);
+});
+
+test("reset: a muted account or master off never announces a reset", () => {
+  const { first, R5b } = lowThenReset({});
+  const rows = [row("a", "A", [win("5h", 100, R5b)])];
+  assert.deepEqual(run(first.state, rows, R5 + 60_000, { muted: ["a"] }).notes, []);
+  assert.deepEqual(run(first.state, rows, R5 + 60_000, { enabled: false }).notes, []);
+});
+
+test("reset: a new period that is already low alerts low again, and announces the reset first", () => {
+  const { first, R5b } = lowThenReset({});
+  const r = run(first.state, [row("a", "A", [win("5h", 4, R5b)])], R5 + 60_000);
+  assert.deepEqual(r.notes.map((n) => n.kind).sort(), ["low", "reset"]);
+});
+
+test("no period end: a low alert re-arms only after recovery above the line", () => {
+  let r = run(null, [row("a", "A", [win("5h", 10, null)])], T0, { second: null });
+  assert.equal(r.notes.length, 1);
+  assert.equal(r.notes[0].body, "No reset time known");
+  r = run(r.state, [row("a", "A", [win("5h", 15, null)])], T0 + 1, { second: null });
+  assert.equal(r.notes.length, 0);
+  r = run(r.state, [row("a", "A", [win("5h", 50, null)])], T0 + 2, { second: null });
+  r = run(r.state, [row("a", "A", [win("5h", 15, null)])], T0 + 3, { second: null });
+  assert.equal(r.notes.length, 1);
+});
+
+test("cleanSettings: only known fields, numbers 1-99, second may be off", () => {
+  assert.deepEqual(cleanSettings(undefined), DEFAULTS);
+  const s = cleanSettings({ enabled: false, first: "30", second: "", reset: "always", muted: ["x", "x", 5], junk: 1 });
+  assert.deepEqual(s, { enabled: false, first: 30, second: null, reset: "always", muted: ["x", "5"] });
+  assert.equal(cleanSettings({ first: 0, second: 100, reset: "loud" }).first, 20);
+  assert.equal(cleanSettings({ second: 100 }).second, null);
+  assert.equal(cleanSettings({ second: 7.5 }).second, null);
+  assert.equal(cleanSettings({ second: "off" }).second, null);
+});
+
+test("old state is forgotten after a month", () => {
+  const first = run(null, [row("a", "A", [win("5h", 5, R5)])], T0);
+  const r = run(first.state, [], T0 + 31 * 24 * H);
+  assert.deepEqual(r.state.windows, {});
+});

@@ -11,6 +11,7 @@ import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.
 import { newestWeb, query as queryHistory, record as recordHistory, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
+import { cleanSettings, decide as decideAlerts, readJson, writeJson } from "./alerts.mjs";
 import { createHoverCard } from "./hovercard.mjs";
 import { createSignIn } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
@@ -20,7 +21,7 @@ import { claimHub } from "./hub/socket.mjs";
 import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -95,6 +96,32 @@ const localToday = () => {
 };
 let lastGrokEnds = "";
 
+// E44 (docs/specs/minion-alerts.md): low-usage and reset alerts. alerts.mjs decides; this only shows and keeps.
+// Both files sit in userData: the settings the operator chose, and what has already been said (so a restart is quiet).
+const alertFile = (name) => path.join(app.getPath("userData"), name);
+let alertSettings = null;
+let alertState = null;
+const liveNotes = new Set(); // a Notification collected before the click would lose its handler
+const settingsNow = () => (alertSettings ??= cleanSettings(readJson(alertFile("alert-settings.json"), {})));
+function showNote(note, onClick) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: note.title, body: note.body }); // no sound option: the macOS default applies
+  liveNotes.add(n);
+  n.on("click", onClick);
+  n.on("close", () => liveNotes.delete(n));
+  n.show();
+}
+function runAlerts(rows) {
+  try {
+    alertState ??= readJson(alertFile("alert-state.json"), { windows: {} });
+    const held = new Set(rows.filter((r) => (refresher.notBefore(r.id) ?? 0) > Date.now()).map((r) => r.id));
+    const res = decideAlerts({ state: alertState, settings: settingsNow(), rows: rows.map((r) => ({ ...r, held: held.has(r.id) })), now: Date.now() });
+    alertState = res.state;
+    writeJson(alertFile("alert-state.json"), alertState);
+    for (const note of res.notes) showNote(note, () => showApp({ view: "account", id: note.id }));
+  } catch { /* an alert must never stop a round */ }
+}
+
 const refresher = createRefresher({
   snapshot: fakeSnapshot ?? snapshot,
   fetchers: fakeFetchers ?? FETCHERS,
@@ -108,6 +135,7 @@ const refresher = createRefresher({
       recordNames(rows);
     } catch { /* history is best effort */ }
     queueScan();
+    runAlerts(glanceRows(rows));
     // A Grok end that moved (or first arrived) changes a chip on the Accounts page.
     const ends = JSON.stringify(grokEnds());
     if (ends !== lastGrokEnds) {
@@ -320,6 +348,21 @@ const renewalMutate = (fn) => async (_event, ...args) => {
 ipcMain.handle("app-renewals", () => renewalState());
 ipcMain.handle("app-set-renewal", renewalMutate((id, date, cycle) => setRenewal(id, date, cycle)));
 ipcMain.handle("app-clear-renewal", renewalMutate((id) => clearRenewal(id)));
+
+// E44: ids, booleans and numbers only cross (R9). A page's answer is cleaned before it is kept.
+const alertsPayload = async () => ({
+  settings: settingsNow(),
+  accounts: readAccounts().map(({ id, name, provider }) => ({ id, name, provider })),
+});
+ipcMain.handle("app-alerts", () => alertsPayload());
+ipcMain.handle("app-alerts-set", (_event, next) => {
+  alertSettings = cleanSettings(next);
+  try { writeJson(alertFile("alert-settings.json"), alertSettings); } catch { /* the choice still holds until quit */ }
+  return alertsPayload();
+});
+ipcMain.handle("app-alerts-test", () => {
+  showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion." }, () => showApp());
+});
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
 ipcMain.handle("app-accounts", () => paneState());
