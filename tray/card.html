@@ -38,7 +38,10 @@
     .pct .lu { width: 12px; height: 12px; stroke-width: 2.25; }
     .r2 { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--text-2); margin-top: 1px; }
     .spark { display: block; width: 100%; height: 30px; margin-top: 4px; overflow: visible; }
-    .axis { display: flex; justify-content: space-between; font-size: 10px; line-height: 12px; color: var(--text-2); margin-top: 2px; }
+    .axis { position: relative; height: 12px; font-size: 10px; line-height: 12px; color: var(--text-2); margin-top: 2px; }
+    .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+    .axis span.l { transform: none; } .axis span.r { transform: translateX(-100%); }
+    .axis span.rs { color: var(--accent); }
     .meta { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); display: grid; gap: 4px; font-size: 12px; line-height: 16px; color: var(--text-2); }
     .meta div { display: flex; align-items: center; gap: 6px; }
     .meta .bad { color: var(--lvl-bad-text); }
@@ -81,12 +84,15 @@
     const LABEL = (key) => key === "bot" ? "Grok Bot" : key.replace(/^week /, "week · ");
     const GAP_MS = 3_600_000; // R6: an hour or more of nothing gets a band
 
-    // y: 0..100 % left; x: from..to. Gaps are never joined (R6).
+    // y: 0..100 % left; x: from..to, "now" two thirds across (the past on the left, the future on the right). Gaps are never joined (R6).
+    const hoursOf = (ms) => String(Math.round(ms / 360000) / 10).replace(/\.0$/, "");
+    function inFuture(w, sp) { return w.resetsAt && w.resetsAt > sp.now && w.resetsAt <= sp.to; }
     function spark(w, data) {
-      const sp = data.windows[w.key] || { from: 0, to: 1, segs: [] };
-      const hrs = Math.round((sp.to - sp.from) / 3_600_000) || 24;
+      const sp = data.windows[w.key] || { from: 0, to: 3, now: 2, segs: [] };
       const W = 264, H = 30;
-      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": LABEL(w.key) + " over the last " + hrs + " hours" });
+      const reset = inFuture(w, sp);
+      const label = LABEL(w.key) + " over the last " + hoursOf(sp.now - sp.from) + " hours and the next " + hoursOf(sp.to - sp.now) + " hours" + (reset ? "; resets at " + hm(w.resetsAt) : "");
+      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label });
       const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
       const y = (v) => H - (v / 100) * H;
       svg.append(svgEl("rect", { x: 0, y: y(20), width: W, height: y(10) - y(20), fill: "var(--band-warn)" }));
@@ -101,16 +107,29 @@
         const d = s.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join("");
         svg.append(svgEl("path", { d, fill: "none", stroke: "var(--text-2)", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
       }
-      // The last point is the window's present value, in its level colour.
-      svg.append(svgEl("ellipse", { cx: W - 1.5, cy: y(w.left), rx: 1.1 * (W / 264) * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" }));
+      const nx = x(sp.now);
+      svg.append(svgEl("line", { x1: nx, x2: nx, y1: 0, y2: H, stroke: "var(--text-2)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.7 }));
+      if (reset) {
+        const rx = x(w.resetsAt);
+        // After the reset the window is full again: a faint flat line at 100% left.
+        svg.append(svgEl("line", { x1: rx, x2: W, y1: y(100) + 0.75, y2: y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.35 }));
+        svg.append(svgEl("line", { x1: rx, x2: rx, y1: 0, y2: H, stroke: "var(--accent)", "stroke-width": 1, "stroke-dasharray": "3 2", "vector-effect": "non-scaling-stroke" }));
+      }
+      // The present value, in its level colour, on the now line.
+      svg.append(svgEl("ellipse", { cx: nx, cy: y(w.left), rx: 1.1 * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" }));
       return svg;
     }
 
-    // Five ticks across the window's own span, the last "now".
-    function axisOf(sp) {
+    // Five ticks across from..to: start, mid-past, now (exactly two thirds), mid-future, end. A "reset" label sits under its line
+    // when it clears every tick.
+    function axisOf(sp, w) {
       const axis = el("div", "axis");
       if (!sp) return axis;
-      for (let i = 0; i < 5; i++) axis.append(el("span", "", i === 4 ? "now" : hm(sp.from + ((sp.to - sp.from) * i) / 4)));
+      const f = (t) => (t - sp.from) / (sp.to - sp.from);
+      const put = (t, text, cls) => { const s = el("span", cls || "", text); s.style.left = (f(t) * 100) + "%"; axis.append(s); return s; };
+      const ticks = [sp.from, (sp.from + sp.now) / 2, sp.now, (sp.now + sp.to) / 2, sp.to];
+      ticks.forEach((t, i) => put(t, i === 2 ? "now" : hm(t), i === 0 ? "l" : i === 4 ? "r" : ""));
+      if (w && inFuture(w, sp) && ticks.every((t) => Math.abs(f(w.resetsAt) - f(t)) > 0.12)) put(w.resetsAt, "reset", "rs");
       return axis;
     }
 
@@ -134,7 +153,7 @@
         const b = el("div", "cw" + (i ? "" : " first"));
         const r1 = el("div", "r1");
         r1.append(el("span", "k", LABEL(w.key)), pct(w));
-        b.append(r1, spark(w, c.spark), axisOf(c.spark.windows[w.key]));
+        b.append(r1, spark(w, c.spark), axisOf(c.spark.windows[w.key], w));
         if (w.resetsAt) {
           const r2 = el("div", "r2");
           r2.append(el("span", "", "resets " + when(w.resetsAt, now)), el("span", "", w.resetsAt > now ? "in " + inSpan(w.resetsAt - now) : "now"));
