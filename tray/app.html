@@ -1536,7 +1536,6 @@
     if (w >= 12 * 3_600_000) return `${WD[a.getDay()]} ${a.getDate()} ${MO[a.getMonth()]}` + (w > 36 * 3_600_000 ? ` – ${WD[new Date(t + w - 1).getDay()]} ${new Date(t + w - 1).getDate()} ${MO[new Date(t + w - 1).getMonth()]}` : "");
     return `${WD[a.getDay()]} ${hm(a)}–${hm(b)}`;
   };
-  const BASIS_TIP = { l: "Charged to whoever was signed in when Minion read the log", k: "MiniMax key not recorded in the log" };
   const REPO_COLORS = ["var(--s-1)", "var(--s-2)", "var(--s-3)", "var(--s-4)", "var(--s-5)", "var(--s-6)"];
 
   function drawRepos() {
@@ -1639,22 +1638,13 @@
       nm.title = p.path || p.name;
       { const sw = el("span", "sw"); sw.style.background = i < 6 ? REPO_COLORS[i] : "var(--s-o)"; nm.append(sw); }
       nm.append(p.name);
-      // The footnote opens the same popover as "Used by" on hover, focus or click (a native title never showed).
-      if (BASIS_TIP[p.basis]) {
-        const d = el("button", "dg", "†");
-        d.type = "button";
-        d.setAttribute("aria-label", "Note: " + BASIS_TIP[p.basis]);
-        attachPop(d, BASIS_TIP[p.basis]);
-        d.classList.remove("more");
-        d.addEventListener("click", () => openUsers(d, BASIS_TIP[p.basis]));
-        nm.append(d);
-      }
+      // No per-row footnote (operator, 2026-12-10: "I don't think we need the repeated note"); the footer says it once when it applies.
       const tk = p.tokens || {};
       tr.append(nm, el("td", null, p.last ? fmtAt(p.last) : "–"), el("td", null, String(p.sessions ?? 0)), el("td", null, fmtTok((tk.in || 0) + (tk.out || 0) + (tk.cw || 0))), el("td", null, fmtTok(tk.cr || 0)));
       t.append(tr);
     });
     const sd = new Date(r.seenSince ?? r.from);
-    $("avRepoFoot").textContent = `From this Mac’s session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}`;
+    $("avRepoFoot").textContent = `From this Mac’s session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}` + (repos.some((p) => p.basis === "k") ? " · some MiniMax sessions did not record which key they used" : "");
   }
 
   const visibleKey = (key) => {
