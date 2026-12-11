@@ -216,5 +216,7 @@ T1–T3 need no Electron and no network. T4 needs Electron but no account. Only 
 ## Proposed, not built
 Carried over verbatim from `docs/EPICS.md`. Promote any of these only on the operator's say-so.
 - E35: Signing a CLI in or out from the pane · a button that opens a terminal for sign-in.
+
+- **Real targets, once (DEDUP-1).** "Used by" lists a folder once however many names reach it (a link and its target are one repo; the real path's name wins), and a Claude config folder that is a link to one already listed is not a second login folder in the Import list. Logins sharing an identity were already one row ("+N more").
 - E33: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
 - Added by this spec: showing an account's email or plan · reordering accounts.

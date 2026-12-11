@@ -47,5 +47,7 @@
 - **R26 Remove and ignore.** *(Icons amended 2026-12-11: ignore is an eye-off icon, not a red trash, and a searched folder's remove is folder-minus; trash stays only for removing an account, so nothing in Projects reads as deleting files.)* The project page ignore button ignores every copy path of the group; the confirm line reads "Ignore <name> and its N copies?" (one copy: "Ignore <name>?"). "Ignored (N)" and **Stop ignoring** stay. There is no registration to remove; folders are removed in the Folders window (a removed folder takes its found projects with it).
 - **R27 What crosses (extends R14).** Copy paths and folder paths are the project's or folder's own and cross `~`-shortened; ids are hashes of them. The why-grouped reason crosses as one word. Remote URLs, root commits and common dirs never cross.
 
+- **R30 One row per real folder (DEDUP-1).** A folder reached under two names (a symlinked parent, a link to an approved folder, an ignored path spelled two ways) is one: one project, one approved-folder row, one Ignored row. The row shows the path that is its own real path; the other names are in its hover ("also reached as …: N links"). Remove and Restore act on every spelling in the registry. Adding a link to an approved folder adds nothing. A repo with no git history is keyed by its real path in the history.
+
 ## Not verified here
 Electron was not launched: the native folder picker, Reveal in Finder, the worker thread inside the packaged app and live redraws were checked only in headless Chrome with a stubbed preload and with node.
