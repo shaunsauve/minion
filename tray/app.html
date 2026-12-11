@@ -2469,6 +2469,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     drawRenewals();
   }
   const chipFact = (e) => e.cycle === "ends" ? `Grok subscription ends (cancelled) · ${e.name}, ${longDay(e.day)}`
+    : e.source === "grok" && e.projected ? `Projected from Grok's billing date ${longDay(e.from)}, ${e.interval} · ${e.name}, ${longDay(e.day)}`
     : e.source === "grok" ? `Grok's billing says the next cycle starts ${longDay(e.day)} · ${e.name}`
     : e.source === "estimate" ? `Estimated from when the Claude subscription started (${rn.estimates?.[e.id]?.date || ""}); a plan change moves the billing day — set the real date to replace it. ${e.name}, ${longDay(e.day)}`
     : `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;

@@ -42,9 +42,17 @@ const periodEnd = (s) => {
   }
   return null;
 };
+// billingInterval (an enum like BILLING_INTERVAL_MONTHLY, or month/year) -> "monthly" | "yearly" | null. Unrecognised means no projection.
+const intervalOf = (s) => {
+  const v = s.billingInterval ?? s.stripe?.billingInterval ?? s.interval ?? s.stripe?.interval;
+  if (typeof v !== "string") return null;
+  if (/month/i.test(v)) return "monthly";
+  if (/year|annual/i.test(v)) return "yearly";
+  return null;
+};
 export function parseSubscriptions(body) {
   const list = Array.isArray(body) ? body : isObj(body) ? (Array.isArray(body.subscriptions) ? body.subscriptions : [body]) : [];
-  let renews = null;
+  let renews = null, interval = null;
   for (const s of list) {
     if (!isObj(s)) continue;
     const cancel = s.cancelAtPeriodEnd ?? s.stripe?.cancelAtPeriodEnd;
@@ -54,14 +62,14 @@ export function parseSubscriptions(body) {
     if (cancel !== undefined && cancel !== null && cancel !== false) continue; // not a boolean: unclear, so no signal
     const status = s.status ?? s.stripe?.status;
     if (typeof status === "string" && DEAD.test(status)) continue;
-    renews ||= end;
+    if (!renews) { renews = end; interval = intervalOf(s); }
   }
-  return renews ? { renews } : null;
+  return renews ? (interval ? { renews, interval } : { renews }) : null;
 }
 
 // Verification aid: one redacted line describing the shape of the body. Key names everywhere (arrays as []), values only for keys that
 // look like dates/status/plan and only when the value is a boolean, a number, an ISO date or a short plain-word status. Never ids, emails, customers, cards, prices.
-const WANT = /(end|until|start|renew|recurr|period|cancel|status|tier|plan)/i;
+const WANT = /(end|until|start|renew|recurr|period|cancel|status|tier|plan|interval)/i;
 const NEVER = /(email|customer|card|price|amount|token|secret|name|url)|(^|_)id$|[a-z]Id$/i;
 const ISO = /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 export function shapeLine(body) {

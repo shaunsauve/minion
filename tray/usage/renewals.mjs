@@ -98,13 +98,22 @@ export function renewals(accounts, today, signals = {}) {
       if (!inSpan.length) out.later.push({ ...who, next: nextOn(guess, addDays(to, 1)), cycle: "monthly", source: "estimate" });
       continue;
     }
-    // Grok's own period end of an active, uncancelled plan is the next renewal; only where there is no operator entry. Nothing is projected.
+    // Grok's own period end of an active, uncancelled plan is the next renewal; only where there is no operator entry.
+    // With a recognised billing interval (monthly/yearly) later renewals are projected from it by the R3 rule; otherwise just the one date.
     const rn = signals[id]?.renews ? parseDay(signals[id].renews) : null;
     if (rn && fmt(rn) >= today) {
-      const day = fmt(rn);
-      const entry = { ...who, cycle: "renews", source: "grok" };
-      if (day <= to) (out.days[day] ||= []).push(entry);
-      else out.later.push({ ...who, next: day, cycle: "renews", source: "grok" });
+      const first = fmt(rn);
+      const iv = signals[id].interval === "monthly" || signals[id].interval === "yearly" ? signals[id].interval : null;
+      const base = { ...who, cycle: "renews", source: "grok" };
+      if (!iv) {
+        if (first <= to) put(first, base);
+        else out.later.push({ ...base, next: first });
+        continue;
+      }
+      const proj = { date: first, cycle: iv };
+      const inSpan = occurrences(proj, from, to);
+      for (const day of inSpan) put(day, day === first ? { ...base, interval: iv } : { ...base, interval: iv, projected: true, from: first });
+      if (!inSpan.length) { const next = nextOn(proj, addDays(to, 1)); out.later.push({ ...base, next, interval: iv, ...(next === first ? {} : { projected: true, from: first }) }); }
       continue;
     }
     out.unset.push(who);

@@ -132,3 +132,40 @@ test("shape log: key names, redacted values, one line; http status on failure", 
   assert.ok(lines[1].startsWith("grok-subscription-shape: {"));
   assert.deepEqual(good.view(), { g: { renews: "2026-12-17" } });
 });
+
+test("grok interval: monthly/yearly projected from the billing date, unknown is one date, cancelled ends, entry wins, 31st clamps", () => {
+  const sub = (iv, extra = {}) => ({ subscriptions: [{ status: "SUBSCRIPTION_STATUS_ACTIVE", cancelAtPeriodEnd: false, billingPeriodEnd: "2026-12-17T15:12:09Z", ...(iv ? { billingInterval: iv } : {}), ...extra }] });
+  assert.deepEqual(parseSubscriptions(sub("BILLING_INTERVAL_MONTHLY")), { renews: "2026-12-17", interval: "monthly" });
+  assert.deepEqual(parseSubscriptions(sub("month")), { renews: "2026-12-17", interval: "monthly" });
+  assert.deepEqual(parseSubscriptions(sub("BILLING_INTERVAL_YEARLY")), { renews: "2026-12-17", interval: "yearly" });
+  assert.deepEqual(parseSubscriptions(sub("Annual")), { renews: "2026-12-17", interval: "yearly" });
+  assert.deepEqual(parseSubscriptions(sub("BILLING_INTERVAL_WEEKLY")), { renews: "2026-12-17" });
+  assert.deepEqual(parseSubscriptions(sub(null)), { renews: "2026-12-17" });
+  assert.deepEqual(parseSubscriptions(sub("BILLING_INTERVAL_MONTHLY", { cancelAtPeriodEnd: true })), { ends: "2026-12-17" });
+
+  // 2026-12-09 is a Wednesday: the span is 2026-12-07 .. 2027-01-17.
+  const m = renewals([acct("g", "grok", "Grok")], TODAY, { g: { renews: "2026-12-17", interval: "monthly" } });
+  assert.deepEqual(Object.keys(m.days), ["2026-12-17", "2027-01-17"]);
+  assert.equal(m.days["2026-12-17"][0].projected, undefined);
+  assert.deepEqual([m.days["2027-01-17"][0].projected, m.days["2027-01-17"][0].from, m.days["2027-01-17"][0].interval], [true, "2026-12-17", "monthly"]);
+  const y = renewals([acct("g", "grok", "Grok")], TODAY, { g: { renews: "2026-12-17", interval: "yearly" } });
+  assert.deepEqual(Object.keys(y.days), ["2026-12-17"]);
+  assert.deepEqual(y.later, []);
+  const yl = renewals([acct("g", "grok", "Grok")], TODAY, { g: { renews: "2027-02-10", interval: "yearly" } });
+  assert.deepEqual(yl.later.map((l) => [l.next, l.projected]), [["2027-02-10", undefined]]);
+  const ml = renewals([acct("g", "grok", "Grok")], TODAY, { g: { renews: "2026-12-17", interval: "yearly" } }); // yearly: nothing more in span
+  assert.deepEqual(ml.unset, []);
+  const u = renewals([acct("g", "grok", "Grok")], TODAY, { g: { renews: "2026-12-17" } });
+  assert.deepEqual(Object.keys(u.days), ["2026-12-17"]);
+  const c = renewals([acct("g", "grok", "Grok")], TODAY, { g: { ends: "2026-12-17" } });
+  assert.deepEqual(Object.keys(c.days), ["2026-12-17"]);
+  const w = renewals([acct("g", "grok", "Grok", { date: "2026-12-20", cycle: "yearly" })], TODAY, { g: { renews: "2026-12-17", interval: "monthly" } });
+  assert.equal(w.days["2026-12-17"], undefined);
+  const c31 = renewals([acct("g", "grok", "Grok")], "2027-01-20", { g: { renews: "2027-01-31", interval: "monthly" } });
+  assert.ok(c31.days["2027-02-28"] && c31.days["2027-01-31"]); // span 2027-01-18..2027-02-28
+  const far = renewals([acct("g", "grok", "Grok")], "2027-03-01", { g: { renews: "2027-03-31", interval: "monthly" } });
+  assert.ok(far.days["2027-03-31"]);
+  const wrap = renewals([acct("g", "grok", "Grok")], "2027-01-20", { g: { renews: "2027-01-31", interval: "monthly" } });
+  assert.equal(wrap.days["2027-02-28"][0].projected, true);
+  assert.match(shapeLine({ subscriptions: [{ billingInterval: "BILLING_INTERVAL_MONTHLY" }] }), /BILLING_INTERVAL_MONTHLY/);
+});
