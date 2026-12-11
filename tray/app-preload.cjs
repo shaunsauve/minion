@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("app", {
   account: (id) => ipcRenderer.invoke("app-account", id),
   history: (range, accountId) => ipcRenderer.invoke("app-history", range, accountId),
   repos: (range, accountId) => ipcRenderer.invoke("app-repos", range, accountId),
+  usage: (range) => ipcRenderer.invoke("app-usage", range),
   projects: () => ipcRenderer.invoke("app-projects"),
   project: (id, range) => ipcRenderer.invoke("app-project", id, range),
   projectStats: (id, force) => ipcRenderer.invoke("app-project-stats", id, force),

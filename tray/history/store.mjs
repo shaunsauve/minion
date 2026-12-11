@@ -418,6 +418,70 @@ export function projectUsage(projectPath, range, { now = Date.now(), real = real
   return { range: kind, from, to: now, buckets, totals, accounts: list, cacheReads, last, sessions: sessions.size, hasTokens: totals["13mo"] > 0 };
 }
 
+// ---- Usage overview (docs/specs/minion-usage.md U3-U10) ----
+// One pass over the token lines for the whole page: totals for the range and for the equal period before it, a stacked series per
+// account and per recorded repo folder, and a total and top account per day. The caller (main) folds repo folders into projects (U7).
+// Tokens are in + out + cw (U3); cache reads are summed apart. Names, ids, paths, times and numbers only (U10).
+export function usageOverview(range, { now = Date.now(), home = os.homedir() } = {}) {
+  const kind = RANGES[range] && range !== "all" ? range : "30d";
+  const buckets = bucketsFor(kind, now);
+  const index = new Map(buckets.map((b, i) => [b, i]));
+  const bucketOf = kind === "24h" ? (ms) => Math.floor(ms / HOUR) * HOUR : kind === "13mo" ? (ms) => { const d = dayStart(ms); return addDays(d, -((new Date(d).getDay() + 6) % 7)); } : dayStart;
+  const from = buckets[0];
+  // The previous period is as long as the buckets cover, ending where they start.
+  const stepDays = kind === "13mo" ? 7 : 1;
+  const prevFrom = kind === "24h" ? from - DAY : addDays(from, -buckets.length * stepDays);
+  const names = readJson(path.join(historyDir(), "names.json")) ?? {};
+  const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
+  const accounts = new Map(), repoRows = new Map(), perDay = new Map();
+  let total = 0, prevTotal = 0, cacheReads = 0;
+  const hourly = new Map();
+  for (const e of tokenLines(prevFrom, now, { days: true })) {
+    const hs = lineMs(e);
+    if (!(hs <= now) || hs < prevFrom) continue;
+    const n = spent(e);
+    const cur = hs >= from;
+    const acc = accounts.get(e.a) ?? { id: e.a, tokens: 0, prev: 0, series: buckets.map(() => 0) };
+    accounts.set(e.a, acc);
+    const k = known[e.r];
+    const rp = repoPath(k);
+    const repo = repoRows.get(e.r) ?? { name: k?.name ?? "(unknown)", path: rp ? tilde(rp, home) : "", abs: rp, tokens: 0, prev: 0, series: buckets.map(() => 0) };
+    repoRows.set(e.r, repo);
+    if (!cur) { acc.prev += n; repo.prev += n; prevTotal += n; continue; }
+    const i = index.get(bucketOf(hs));
+    if (i === undefined) continue;
+    acc.tokens += n; acc.series[i] += n; repo.tokens += n; repo.series[i] += n;
+    total += n; cacheReads += e.cr || 0;
+    if (kind === "24h") hourly.set(i, (hourly.get(i) ?? 0) + n);
+    else {
+      const d = dayStart(hs);
+      const day = perDay.get(d) ?? { t: d, n: 0, by: new Map() };
+      perDay.set(d, day);
+      day.n += n; day.by.set(e.a, (day.by.get(e.a) ?? 0) + n);
+    }
+  }
+  // Days, oldest first, from the first bucket to today; a day with no line is { n: 0 } (a gap, history R2).
+  const days = [];
+  if (kind !== "24h") {
+    for (let d = from; d <= dayStart(now); d = addDays(d, 1)) {
+      const day = perDay.get(d);
+      const top = day ? [...day.by].sort((x, y) => y[1] - x[1])[0] : null;
+      days.push({ t: d, n: day?.n ?? 0, top: top ? { a: top[0], n: top[1] } : null });
+    }
+  }
+  const busiest = kind === "24h"
+    ? [...hourly].sort((x, y) => y[1] - x[1])[0]
+    : days.reduce((m, d) => (d.n > (m?.n ?? 0) ? d : m), null);
+  const pick = (r) => r.tokens > 0 || r.prev > 0;
+  return {
+    range: kind, from, to: now, buckets, total, prevTotal, cacheReads,
+    busiest: busiest ? (kind === "24h" ? { t: buckets[busiest[0]], n: busiest[1], unit: "hour" } : { t: busiest.t, n: busiest.n, unit: "day" }) : null,
+    accounts: [...accounts.values()].filter(pick).map((a) => ({ ...a, name: names[a.id]?.name ?? "", provider: names[a.id]?.provider ?? "" })).sort((x, y) => y.tokens - x.tokens),
+    repos: [...repoRows.values()].filter(pick).sort((x, y) => y.tokens - x.tokens),
+    days,
+  };
+}
+
 // Rewrites one closed month with one line per h+a+r+s (temp file, then rename). The reader sums same-key lines, so
 // a compacted and an uncompacted month read the same.
 function compact(file) {

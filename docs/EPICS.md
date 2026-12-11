@@ -5231,3 +5231,15 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Amended 2026-12-11 (E46b):** *"don't scan everywhere, allow for scan folders to be added and managed in a seperate window... entire recursive tree of a registered folder will be searched... Projects that look like a clone of one another should be combined and not reported twice."* Projects are now only what is under approved folders (suggestions come from the session logs; a Project folders window; recursive search in a worker), clones are one entry with a Copies screen, and tokens count once. Spec R17-R27.
 
 **pm decisions:** `global` and the home folder itself are not projects. Code stats never read more than line counts. Model split is not offered (the token lines carry no model, history R5).
+
+### E48 — Usage: one page for overall usage
+
+**Asked 2026-12-11:** *"a usage top level page should be made for viewing overall usage, allows an alternative way to navigate down to accounts or projects, but focuses on global trends."* · **Priority:** now · **Status:** in progress · **Stream:** accounts.
+
+**Intent.** A Usage topic, first in Settings and the window's opening topic: headline tiles for the range (total tokens, change against the previous equal period, active accounts and projects, busiest day), a stacked trend chart by provider, account or project, top accounts and top projects side by side, a plan-headroom strip across every subscription, and a day heatmap. Every series, row and strip entry opens the account or project it names. Spec: `docs/specs/minion-usage.md`.
+
+**Why-chain.** Why: today usage is seen one account or one project at a time; the operator needs one place to see whether AI use is rising or falling and where it goes, then to click down to what drives it. Why no new data: the numbers are the token and plan history already recorded (E36, E40); the page only adds up what is there.
+
+**Done means:** rules U1 to U13 of `docs/specs/minion-usage.md`: `cd tray && node --test` passes (including the aggregate's tests in `history/store.test.mjs`); the aggregate run against the real history agrees with the account pages; stubbed-page captures of Usage by provider, by project, 13 mo with the heatmap, and at 700 px. Not proven: Electron itself (the window, IPC, live redraw).
+
+**Proposed, not built:** per-model split (the token lines carry no model, history R5) · comparing two custom ranges · export.

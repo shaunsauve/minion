@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createRefresher } from "../refresh.mjs";
-import { knownRepoNames, query, record, recordNames, repos, trim, usedRepos } from "./store.mjs";
+import { knownRepoNames, query, record, recordNames, repos, trim, usageOverview, usedRepos } from "./store.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-history-"));
 let n = 0;
@@ -286,4 +286,33 @@ test("history stores the window total only: a product split is never written", (
   record("k3f9a2c1", T("2026-12-10T10:00:00Z"), { included: [6, "2026-12-14T15:12:15Z", { parts: { chat: 4, build: 2, other: 0 } }] });
   const [line] = lines(path.join(dir, "plan-2026-12.jsonl"));
   assert.deepEqual(line.w, { included: [6, "2026-12-14T15:12:15Z"] });
+});
+
+// E48 U3-U9: one pass answers totals, the previous equal period, per-account and per-repo series and the per-day top account.
+test("usageOverview: totals, previous period, series, busiest day, day top account (U3-U9)", () => {
+  const dir = fresh();
+  fs.mkdirSync(dir, { recursive: true });
+  const now = T("2026-12-10T12:00:00Z");
+  const ln = (h, a, r, n, cr = 0) => JSON.stringify({ h, a, r, s: "s1", b: "l", l: h.replace("Z", ":30:00Z"), in: n, out: 0, cw: 0, cr, n: 1 });
+  fs.writeFileSync(path.join(dir, "tokens-2026-12.jsonl"), [
+    ln("2026-12-09T12Z", "cl", "w", 100, 5000), ln("2026-12-09T13Z", "mm", "w", 50),
+    ln("2026-12-03T12Z", "cl", "o", 30),
+  ].join("\n") + "\n");
+  fs.writeFileSync(path.join(dir, "tokens-2026-11.jsonl"), [ln("2026-11-05T12Z", "cl", "w", 60), ln("2026-10-01T12Z", "cl", "w", 999)].join("\n") + "\n");
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { w: { name: "wiki", path: "/h/wiki" }, o: { name: "other", path: "/h/other" } } }));
+  fs.writeFileSync(path.join(dir, "names.json"), JSON.stringify({ cl: { provider: "claude", name: "Max" } }));
+  const u = usageOverview("30d", { now, home: "/h" });
+  assert.equal(u.total, 180);
+  assert.equal(u.prevTotal, 60, "the 30 days before: Nov 5 counts, Oct 1 is older than two periods");
+  assert.equal(u.cacheReads, 5000, "cache reads are apart from tokens");
+  assert.equal(u.busiest.n, 150);
+  assert.equal(u.busiest.unit, "day");
+  assert.deepEqual(u.accounts.map((a) => [a.id, a.tokens, a.prev, a.provider]), [["cl", 130, 60, "claude"], ["mm", 50, 0, ""]]);
+  assert.deepEqual(u.repos.map((r) => [r.name, r.path, r.tokens]), [["wiki", "~/wiki", 150], ["other", "~/other", 30]]);
+  assert.equal(u.accounts[0].series.reduce((n, v) => n + v, 0), 130);
+  assert.equal(u.days.length, 30);
+  assert.deepEqual(u.days.find((d) => d.n === 150).top, { a: "cl", n: 100 });
+  assert.equal(usageOverview("24h", { now: T("2026-12-12T12:00:00Z") }).total, 0);
+  assert.equal(usageOverview("24h", { now: T("2026-12-09T14:00:00Z") }).busiest.n, 100);
+  assert.equal(usageOverview("13mo", { now }).total, 1239, "13 mo adds the November and October lines");
 });
