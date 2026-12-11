@@ -5243,3 +5243,17 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Done means:** rules U1 to U13 of `docs/specs/minion-usage.md`: `cd tray && node --test` passes (including the aggregate's tests in `history/store.test.mjs`); the aggregate run against the real history agrees with the account pages; stubbed-page captures of Usage by provider, by project, 13 mo with the heatmap, and at 700 px. Not proven: Electron itself (the window, IPC, live redraw).
 
 **Proposed, not built:** per-model split (the token lines carry no model, history R5) · comparing two custom ranges · export.
+
+### E49 — Skills: which skills each model can use, shared or its own
+
+**Asked 2026-12-11:** *"Add a new section to Minion called Skills. It should locate the skills for each model (Claude, ChatGPT, Gemini, Grok, MiniMax): find where each one's skills are stored on this machine and surface them in the Skills section, similar in spirit to how the Projects and Usage pages work."* Surface *"shared skills (show which models use each) and model-specific skills - without double-counting"*. Added the same day: shared-versus-unique at a glance, automatic discovery plus manual add and ignore of skills folders, skill use from the iahp tally (per skill and per project), and "Inject the tally skill" (one portable line per instructions file). · **Priority:** now · **Status:** built, awaiting the operator's look in the real app · **Stream:** accounts.
+
+**Intent.** A Skills topic after Projects: tiles, a shared-versus-only overview with model overlaps, a model filter and a list with five fixed model slots per skill; a skill page with Also on, Locations, Details and Used in; a Skills folders sheet; the project page's Skills used; an inject sheet that writes one line to the instructions files and installs Minion's own sh and PowerShell counters. Spec: `docs/specs/minion-skills.md` (S1-S31, with the table of where each model keeps skills on this Mac).
+
+**Why-chain.** Why: the operator runs several AI CLIs on one Mac and cannot see which skills each can use, which are shared, which are unique. Why the identity is the realpath: one folder reached by symlink or shared config must count once. Why own scripts: the existing tally is bash and lives in one repo; the injected line must work on Mac, Windows and Linux and never fail an agent.
+
+**Done means:** S1-S31: `cd tray && node --test` passes (318 at build); a node run of the scanner on this Mac (144 skills, 107 shared, 0.4 s); stubbed-page captures of the list, one model, a shared skill's page, a variant, both sheets and the project page. Not proven: Electron itself, the PowerShell script (not run), any write to a real instructions file (pm does the first with the operator's go-ahead).
+
+**pm decisions:** MiniMax shares Claude's config folders (claudex), so it is listed as sharing Claude's skills; marketplace catalogues are not libraries; Gemini is not credited with `~/.agents/skills` until verified; models are ticked per added folder (several = shared) instead of a select.
+
+**Proposed, not built:** skill use read from session logs · editing, installing or deleting skills · a glance or card · a Windows run of the PowerShell script.

@@ -391,6 +391,63 @@
   #avSignin { margin: 0; }
   #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
   /* E46: Projects (docs/specs/minion-projects.md) */
+  /* E49 Skills */
+  #skillsView, #skillView { overflow-y: auto; overflow-x: hidden; }
+  #skillsView > *, #skillView > * { flex: none; }
+  #skillView { gap: 14px; }
+  #skillsView { gap: 10px; }
+  .sk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sk-bar .pj-search { flex: 1 1 160px; width: auto; }
+  .sk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sk-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; border: 0.5px solid var(--sep); background: var(--surface); color: var(--text); font: 12px var(--font); cursor: pointer; }
+  .sk-chip small { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .sk-chip[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: transparent; }
+  .sk-chip[aria-pressed="true"] small { color: rgba(255,255,255,.85); }
+  .sk-chip .ico, .sk-oname .ico, .sk-gh .ico, .sk-mk .ico { width: 14px; height: 14px; }
+  .sk-chip:focus-visible, .sk-seg:focus-visible, .sk-pair:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .sk-letter { display: inline-flex; align-items: center; justify-content: center; font: 600 9px/1 var(--font); border-radius: 50%; border: 1px solid currentColor; box-sizing: border-box; }
+  .sk-orow { display: grid; grid-template-columns: 96px minmax(60px, 1fr) minmax(0, 190px); align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+  .sk-oname { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+  .sk-otrack { display: flex; height: 12px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .sk-seg { all: unset; display: block; height: 100%; cursor: pointer; box-sizing: border-box; }
+  .sk-seg.shared { background: var(--accent); } .sk-seg.only { background: var(--text-2); }
+  .sk-seg[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); }
+  .sk-onote { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sk-pairs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
+  .sk-pair { height: 20px; padding: 0 8px; border-radius: 10px; border: 0.5px solid var(--sep); background: var(--hover); color: var(--text); font: 11px var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .sk-pair[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .pj-row.sk-row { grid-template-columns: minmax(0, 1fr) auto 44px 74px; align-items: start; }
+  .pj-row.sk-row.th { align-items: center; }
+  .sk-gh { display: flex; align-items: center; gap: 6px; padding: 6px 12px 4px; background: var(--hover); border-top: 0.5px solid var(--sep); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+  .sk-line { font-size: 12px; line-height: 16px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sk-src { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 15px; color: var(--text-2); flex-wrap: wrap; }
+  .sk-src .ico { width: 12px; height: 12px; }
+  .sk-slots { display: inline-grid; grid-template-columns: repeat(5, 18px); gap: 3px; align-items: center; }
+  .sk-slot { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+  .sk-slot .ico { width: 13px; height: 13px; }
+  .sk-slot.has { background: var(--hover); color: var(--text); }
+  .sk-slot.variant { border: 1.5px dashed var(--text-2); color: var(--text-2); }
+  .sk-slot.variant .ico { opacity: .55; }
+  .sk-slot.none::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--sep); }
+  .sk-slot.hd { color: var(--text-2); }
+  .sk-desc { margin: -4px 0 0; font-size: 13px; line-height: 19px; color: var(--text); }
+  .sk-also, .sk-loc, .sk-kv { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 0.5px solid var(--sep); font-size: 12px; min-width: 0; }
+  .sk-also:first-child, .sk-loc:first-child, .sk-kv:first-child { border-top: 0; }
+  .sk-kv { align-items: flex-start; justify-content: flex-start; gap: 16px; } .sk-kv > :first-child { min-width: 130px; }
+  .sk-loc .pj-main { flex: 1; }
+  .sk-st.has { color: var(--lvl-ok-text, #1a7f37); font-weight: 500; } .sk-st.none { color: var(--text-2); }
+  .sk-also .lk, .sk-kv .lk { all: unset; color: var(--accent); cursor: pointer; font-size: 12px; border-radius: 3px; display: block; } .sk-also .lk:focus-visible, .sk-kv .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .pj-row.sk-urow { grid-template-columns: minmax(0, 1fr) 56px 78px; }
+  .sk-mh { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 2px; }
+  .sk-sheet { display: flex; flex-direction: column; gap: 8px; }
+  .sk-sh { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .sk-sh h2 { margin: 0; font-size: 15px; }
+  .sk-sbody { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .pj-row.sk-frow { grid-template-columns: minmax(0, 1fr) auto; }
+  .pj-row.sk-irow { grid-template-columns: 18px minmax(0, 1fr) auto; cursor: pointer; } .sk-irow.off { opacity: .6; cursor: default; }
+  .sk-line-pre { margin: 0; padding: 6px 8px; font: 11px/16px var(--mono); background: var(--hover); border-radius: var(--r-ctl); white-space: pre-wrap; word-break: break-word; }
+  .sk-ign .k { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); margin: 6px 0 4px; }
+  .sk-models { display: flex; flex-wrap: wrap; gap: 10px; } .sk-mk { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+  .sk-res { font-size: 12px; line-height: 17px; } .sk-res .err { color: var(--lvl-bad-text); }
   #projectsView, #projectView { overflow-y: auto; overflow-x: hidden; }
   #projectsView > *, #projectView > * { flex: none; }
   #projectView { gap: 14px; }
@@ -626,6 +683,10 @@
     <div class="av-bh"><h2 id="pvAccTitle">Accounts used</h2></div>
     <div id="pvAcc"></div>
   </section>
+  <section class="av-box" aria-labelledby="pvSkillsTitle">
+    <div class="av-bh"><h2 id="pvSkillsTitle">Skills used</h2></div>
+    <div id="pvSkills"></div>
+  </section>
   <section class="av-box" aria-labelledby="pvTokTitle">
     <div class="av-bh"><h2 id="pvTokTitle">Token usage</h2><span class="av-seg" id="pvSeg" role="group" aria-label="Range"></span></div>
     <div class="pj-tiles" id="pvTiles"></div>
@@ -644,6 +705,52 @@
   <div class="av-head"><span class="pj-sw" id="cvSw"></span><h1 id="cvName"></h1></div>
   <p class="nhint" id="cvSub"></p>
   <div class="pj-cps" id="cvList"></div>
+</div>
+<div id="skillsView" class="content" hidden>
+  <div class="pagehead">
+    <h1>Skills</h1>
+    <span class="headbtns">
+      <button type="button" class="btn" id="skInject" aria-label="Inject the tally skill: add one line to the instructions files so each model records which skill it uses">Inject the tally skill…</button>
+      <button type="button" class="btn" id="skFolders" aria-label="Open Skills folders: see where skills are found, add a folder, or ignore one">Skills folders…</button>
+      <button type="button" class="btn" id="skRescan" aria-label="Look for skills again and read the usage tally again">Rescan</button>
+    </span>
+  </div>
+  <div id="skMsg" class="nhint" hidden></div>
+  <div class="pj-tiles" id="skTiles"></div>
+  <section class="av-box" id="skOverBox" aria-labelledby="skOverTitle">
+    <div class="av-bh"><h2 id="skOverTitle">Shared and only one model</h2></div>
+    <div id="skOver"></div>
+    <div class="av-foot" id="skOverFoot">Each bar is the skills a model can use: the blue part is shared with another model, the grey part is only that model's. A skill folder reached through several folders or models counts once. Click a part, or an overlap below, to filter the list.</div>
+  </section>
+  <div class="sk-chips" id="skModels" role="group" aria-label="Show the skills one model can use"></div>
+  <div class="sk-bar">
+    <input class="field pj-search" id="skSearch" type="search" placeholder="Filter skills" aria-label="Filter skills by name or description" hidden>
+    <span class="av-seg" id="skUse" role="group" aria-label="Show by use"></span>
+    <span class="av-seg" id="skSort" role="group" aria-label="Sort"></span>
+  </div>
+  <div class="pj-list" id="skList"></div>
+  <div id="skEmpty" class="empty" hidden></div>
+</div>
+<div id="skillView" class="content" hidden>
+  <button type="button" class="av-back" id="svBack"></button>
+  <div class="av-head"><h1 id="svName"></h1><span id="svBadge"></span></div>
+  <p class="sk-desc" id="svDesc"></p>
+  <section class="av-box" aria-labelledby="svAlsoT">
+    <div class="av-bh"><h2 id="svAlsoT">Also on</h2></div>
+    <div id="svAlso"></div>
+  </section>
+  <section class="av-box" aria-labelledby="svLocT">
+    <div class="av-bh"><h2 id="svLocT">Locations</h2></div>
+    <div id="svLoc"></div>
+  </section>
+  <section class="av-box" aria-labelledby="svDetT">
+    <div class="av-bh"><h2 id="svDetT">Details</h2></div>
+    <div id="svDet"></div>
+  </section>
+  <section class="av-box" aria-labelledby="svUseT">
+    <div class="av-bh"><h2 id="svUseT">Used in</h2></div>
+    <div id="svUse"></div>
+  </section>
 </div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
@@ -1388,6 +1495,8 @@
     { id: "accounts", label: "Accounts", color: "#007aff", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
     // Lucide folder (ISC, lucide.dev), static literal.
     { id: "projects", label: "Projects", color: "#ff9500", icon: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' },
+    // Lucide sparkles (ISC, lucide.dev), static literal.
+    { id: "skills", label: "Skills", color: "#00b8a9", icon: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>' },
     // Lucide bell (ISC, lucide.dev), static literal.
     { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
     // Lucide palette (ISC, lucide.dev), static literal.
@@ -1404,7 +1513,7 @@
     return ico;
   };
   // Each topic pane's top-level heading carries its icon (decorative); a login's or project's own page has none.
-  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", notifications: "notifView", appearance: "appearView" };
+  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", notifications: "notifView", appearance: "appearView" };
   for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
     const b = el("button", "sb-item");
@@ -1425,12 +1534,13 @@
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
   function markTopic(id) {
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
+    if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; }
     for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
   function selectTopic(id) {
     const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
     markTopic(t.id);
-    if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "appearance") showAppearance(); else showNotifications();
+    if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
     document.title = t.label;
   }
 
@@ -1898,6 +2008,7 @@
     }
     paintUsage();
     paintCode();
+    paintProjectSkills();
   }
   $("pvRemove").addEventListener("click", () => {
     const p = pvEntry();
@@ -3776,6 +3887,476 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       box.append(row);
     }
   }
+  // ---- E49: Skills (docs/specs/minion-skills.md). Ids, `~` paths and words only (S18); writes only on a click in a sheet (S23). ----
+  const skillsView = $("skillsView"), skillView = $("skillView");
+  const sk = { data: null, model: null, kind: null, pair: null, use: "all", sort: "name", q: "", id: null, detail: null, v: 0, say: "", inj: new Set(), injRes: null, busy: false };
+  const MODEL_ICON = { claude: "claude", chatgpt: "codex", gemini: "gemini", grok: "grok", minimax: "minimax" };
+  const MODEL_NAME = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", grok: "Grok", minimax: "MiniMax" };
+  const MODEL_ORDER = ["claude", "chatgpt", "gemini", "grok", "minimax"];
+  const modelName = (m) => MODEL_NAME[m] || m;
+  // A model's mark: its provider icon, or its first letter when the icon set has none.
+  function mIcon(m) {
+    const s = iconEl(MODEL_ICON[m] || m);
+    if (!s.firstChild) { s.classList.add("sk-letter"); s.textContent = modelName(m)[0]; }
+    s.title = modelName(m);
+    return s;
+  }
+  const fmtBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+  const dayAgo = (d) => (d ? relAgo(Date.parse(d + "T12:00:00")) : "never");
+  const hideSkills = () => { skillsView.hidden = true; skillView.hidden = true; sk.v++; };
+  function leaveOthers() {
+    av.id = null; av.tokA++; av.tokH++; av.repoH++;
+    avView.hidden = true; accountsView.hidden = true; $("notifView").hidden = true; $("appearView").hidden = true;
+    hideProjects();
+  }
+  function showSkills() {
+    leaveOthers();
+    skillView.hidden = true; sk.id = null;
+    markTopic("skills");
+    skillsView.hidden = false;
+    skillsView.scrollTop = 0;
+    document.title = "Skills";
+    if (sk.data) drawSkills();
+    loadSkills(false);
+  }
+  async function loadSkills(rescan) {
+    const tok = ++sk.v;
+    let res = null;
+    try { res = await window.app.skills(!!rescan); } catch { /* the page keeps what it has */ }
+    if (tok !== sk.v || !res) return;
+    sk.data = res;
+    if (!skillsView.hidden) drawSkills();
+    if (!skillView.hidden && sk.id) loadSkill(sk.id, true);
+  }
+  window.app.onSkillsChanged(() => { if (!skillsView.hidden || !skillView.hidden) loadSkills(false); });
+
+  // the five slots of S12: filled = has this skill, hollow = a same-named variant, empty = not there
+  function slots(s) {
+    const box = el("span", "sk-slots");
+    for (const m of MODEL_ORDER) {
+      const st = s.cov?.[m] || "none";
+      const c = el("span", "sk-slot " + st);
+      if (st !== "none") c.append(mIcon(m));
+      c.title = st === "has" ? `${modelName(m)} has this skill` : st === "variant" ? `${modelName(m)} has a variant (same name, different SKILL.md)` : `${modelName(m)} does not have it`;
+      box.append(c);
+    }
+    box.setAttribute("role", "img");
+    box.setAttribute("aria-label", MODEL_ORDER.map((m) => `${modelName(m)}: ${s.cov?.[m] === "has" ? "has it" : s.cov?.[m] === "variant" ? "variant" : "no"}`).join(", "));
+    return box;
+  }
+  function setFilter(model, kind, pair) {
+    sk.model = model; sk.kind = kind; sk.pair = pair;
+    drawSkills();
+  }
+  const filterNote = () => {
+    const bits = [];
+    if (sk.model) bits.push(`${modelName(sk.model)}${sk.kind === "shared" ? " · shared with another model" : sk.kind === "only" ? " · only this model" : ""}`);
+    if (sk.pair) bits.push(`${modelName(sk.pair[0])} and ${modelName(sk.pair[1])} both`);
+    return bits.join(" · ");
+  };
+
+  function drawSkills() {
+    const d = sk.data;
+    if (!d) return;
+    const sum = d.summary;
+    const busy = d.scanning || sk.busy;
+    // tiles
+    const tiles = $("skTiles");
+    tiles.textContent = "";
+    for (const [k, v, sub] of [["Skills", sum.total, "distinct, counted once"], ["Shared", sum.shared, "used by more than one model"], ["One model only", sum.modelOnly, "used by a single model"], ["Uses", sum.uses, sum.tallyFiles ? "from the tally" : "no tally recorded"]]) {
+      const t = el("div", "av-tile"); t.append(el("div", "k", k), el("div", "big", fmtN(v)), el("div", "rs", sub));
+      tiles.append(t);
+    }
+    $("skMsg").hidden = !(busy || sk.say);
+    $("skMsg").textContent = busy ? "Looking for skills…" : sk.say;
+    // overview: a bar per model, shared vs only (S13)
+    const over = $("skOver");
+    over.textContent = "";
+    const max = Math.max(1, ...MODEL_ORDER.map((m) => sum.per[m].uses));
+    for (const m of MODEL_ORDER) {
+      const p = sum.per[m];
+      const row = el("div", "sk-orow");
+      const nm = el("span", "sk-oname"); nm.append(mIcon(m), el("span", null, modelName(m)));
+      const track = el("span", "sk-otrack");
+      for (const [kind, n, word] of [["shared", p.shared, "shared with another model"], ["only", p.only, "only this model"]]) {
+        if (!n) continue;
+        const b = el("button", "sk-seg " + kind);
+        b.type = "button"; b.style.width = `${(n / max) * 100}%`;
+        b.setAttribute("aria-label", `${n} ${modelName(m)} skills ${word}: show them`);
+        b.setAttribute("aria-pressed", String(sk.model === m && sk.kind === kind && !sk.pair));
+        b.addEventListener("click", () => (sk.model === m && sk.kind === kind && !sk.pair ? setFilter(null, null, null) : setFilter(m, kind, null)));
+        track.append(b);
+      }
+      const roots = d.roots.filter((r) => r.models.includes(m) && r.folders > 0);
+      const note = p.uses ? `${p.uses} · ${p.shared} shared · ${p.only} only` : roots.length ? "No skills in its folders" : `No skills folder found for ${modelName(m)}`;
+      row.append(nm, track, el("span", "sk-onote" + (p.uses ? "" : " pj-dim"), note));
+      over.append(row);
+    }
+    const pairs = Object.entries(sum.pairs).filter(([k, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    if (pairs.length) {
+      const pr = el("div", "sk-pairs"); pr.append(el("span", "pj-dim", "Shared by both:"));
+      for (const [k, n] of pairs) {
+        const [a, b2] = k.split("+");
+        const c = el("button", "sk-pair", `${modelName(a)} ∩ ${modelName(b2)} ${n}`);
+        c.type = "button"; c.setAttribute("aria-label", `${n} skills both ${modelName(a)} and ${modelName(b2)} can use: show them`);
+        c.setAttribute("aria-pressed", String(!!sk.pair && sk.pair[0] === a && sk.pair[1] === b2));
+        c.addEventListener("click", () => (sk.pair && sk.pair[0] === a && sk.pair[1] === b2 ? setFilter(null, null, null) : setFilter(null, null, [a, b2])));
+        pr.append(c);
+      }
+      over.append(pr);
+    }
+    // model chips
+    const chips = $("skModels");
+    chips.textContent = "";
+    const mk = (label, n, active, onClick, icon) => {
+      const b = el("button", "sk-chip"); b.type = "button";
+      if (icon) b.append(mIcon(icon));
+      b.append(el("span", null, label), el("small", null, String(n)));
+      b.setAttribute("aria-pressed", String(active));
+      b.setAttribute("aria-label", icon ? `Show the ${n} skills ${label} can use` : "Show every skill");
+      b.addEventListener("click", onClick);
+      chips.append(b);
+    };
+    mk("All", sum.total + d.missing.length, !sk.model && !sk.pair, () => setFilter(null, null, null));
+    for (const m of MODEL_ORDER) mk(modelName(m), sum.per[m].uses, sk.model === m && !sk.kind && !sk.pair, () => setFilter(m, null, null), m);
+    // controls
+    $("skSearch").hidden = d.skills.length + d.missing.length <= 15;
+    for (const b of $("skUse").children) b.setAttribute("aria-pressed", String(b.dataset.k === sk.use));
+    for (const b of $("skSort").children) b.setAttribute("aria-pressed", String(b.dataset.k === sk.sort));
+    // the list
+    const q = sk.q.trim().toLowerCase();
+    let all = [...d.skills, ...d.missing];
+    all = all.filter((s) => {
+      if (sk.model && !s.models.includes(sk.model)) return false;
+      if (sk.kind === "shared" && !s.shared) return false;
+      if (sk.kind === "only" && s.shared) return false;
+      if (sk.pair && !(s.models.includes(sk.pair[0]) && s.models.includes(sk.pair[1]))) return false;
+      if (sk.use === "used" && !s.uses) return false;
+      if (sk.use === "unused" && (s.uses || s.notFound)) return false;
+      if (q && !s.name.toLowerCase().includes(q) && !s.description.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const cmp = sk.sort === "uses" ? (a, b) => b.uses - a.uses || a.name.localeCompare(b.name) : (a, b) => a.name.localeCompare(b.name);
+    all.sort(cmp);
+    const groups = [];
+    const shared = all.filter((s) => !s.notFound && s.shared);
+    if (shared.length) groups.push([`Shared (${shared.length})`, "Skills more than one model can use", shared]);
+    for (const m of MODEL_ORDER) {
+      const g = all.filter((s) => !s.notFound && !s.shared && s.models[0] === m);
+      if (g.length) groups.push([`Only ${modelName(m)} (${g.length})`, `Skills only ${modelName(m)} can use`, g, m]);
+    }
+    const miss = all.filter((s) => s.notFound);
+    if (miss.length) groups.push([`In the tally, not found on this Mac (${miss.length})`, "Skill names the usage tally holds that match no skill folder here", miss]);
+    const list = $("skList");
+    list.textContent = "";
+    const empty = $("skEmpty");
+    empty.hidden = all.length > 0; list.hidden = all.length === 0;
+    if (!all.length) {
+      empty.textContent = "";
+      if (d.skills.length + d.missing.length) empty.append(el("b", null, "No skill matches."), filterNote() ? `Nothing for ${filterNote()} with these filters.` : "Nothing matches these filters.");
+      else if (busy) empty.append(el("b", null, "Looking for skills…"), "They appear here when the search finishes.");
+      else empty.append(el("b", null, "No skills found."), "None of the known skills folders holds a skill. Skills folders… shows where Minion looks and lets you add a folder.");
+    } else {
+      const th = el("div", "pj-row sk-row th");
+      const hs = el("span", "sk-slots");
+      for (const m of MODEL_ORDER) { const c = el("span", "sk-slot hd"); c.append(mIcon(m)); hs.append(c); }
+      th.append(el("span", null, "Skill"), hs, el("span", "pj-num", "Uses"), el("span", "pj-num", "Changed"));
+      list.append(th);
+    }
+    for (const [title, hint, items, gm] of groups) {
+      const gh = el("div", "sk-gh"); gh.append(...(gm ? [mIcon(gm)] : []), el("span", null, title)); gh.title = hint;
+      list.append(gh);
+      for (const s of items) list.append(skillRowEl(s));
+    }
+    paintInjectBtn();
+    const note = filterNote();
+    if (note && all.length) { $("skMsg").hidden = false; $("skMsg").textContent = `Showing ${note}. Choose All to see every skill.`; }
+  }
+
+  function skillRowEl(s) {
+    const row = el("div", "pj-row sk-row" + (s.notFound ? "" : " go"));
+    const main = el("div", "pj-main");
+    const nm = el("div", "pj-name", s.name);
+    if (s.variant) nm.append(el("span", "pj-tag", "variant"));
+    if (s.notFound) nm.append(el("span", "pj-tag miss", "not found on this Mac"));
+    main.append(nm);
+    if (s.description) main.append(el("div", "sk-line", s.description));
+    if (s.sources.length) main.append(el("div", "sk-src", s.sources.join(" · ")));
+    row.append(main, s.notFound ? el("span", "sk-slots") : slots(s), el("span", "pj-num" + (s.uses ? "" : " pj-dim"), s.uses ? fmtN(s.uses) : "–"), el("span", "pj-num pj-dim", s.mtime ? relAgo(s.mtime) : "–"));
+    if (!s.notFound) {
+      row.tabIndex = 0; row.setAttribute("role", "link"); row.setAttribute("aria-label", `Open ${s.name}`);
+      row.addEventListener("click", () => showSkill(s.id));
+      row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showSkill(s.id); } });
+    }
+    return row;
+  }
+  $("skSearch").addEventListener("input", (e) => { sk.q = e.target.value; drawSkills(); });
+  for (const [k, label, hint] of [["all", "All", "Show every skill"], ["used", "Used", "Show only skills the tally has recorded"], ["unused", "Unused", "Show only skills with no recorded use"]]) {
+    const b = el("button", null, label); b.type = "button"; b.dataset.k = k; b.setAttribute("aria-label", hint);
+    b.addEventListener("click", () => { sk.use = k; drawSkills(); });
+    $("skUse").append(b);
+  }
+  for (const [k, label, hint] of [["name", "Name", "Sort by name"], ["uses", "Uses", "Sort by how often each skill is used"]]) {
+    const b = el("button", null, label); b.type = "button"; b.dataset.k = k; b.setAttribute("aria-label", hint);
+    b.addEventListener("click", () => { sk.sort = k; drawSkills(); });
+    $("skSort").append(b);
+  }
+  $("skRescan").addEventListener("click", async () => {
+    const b = $("skRescan");
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = "Scanning…"; sk.busy = true; sk.say = "";
+    try { await loadSkills(true); } catch { sk.say = "Could not scan."; }
+    sk.busy = false; b.disabled = false; b.textContent = "Rescan";
+    if (!skillsView.hidden) drawSkills();
+  });
+
+  // ---- one skill's page ----
+  $("svBack").append(lu("back"), "Skills");
+  $("svBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
+  $("svBack").addEventListener("click", () => showSkills());
+  function showSkill(id) {
+    leaveOthers();
+    skillsView.hidden = true;
+    const switching = sk.id !== id;
+    sk.id = id;
+    if (switching) sk.detail = null;
+    markTopic("skills");
+    skillView.hidden = false;
+    if (switching) skillView.scrollTop = 0;
+    document.title = "Skills";
+    paintSkill();
+    $("svBack").focus({ preventScroll: true });
+    loadSkill(id, false);
+  }
+  async function loadSkill(id, quiet) {
+    let res = null;
+    try { res = await window.app.skill(id); } catch { /* treated as gone */ }
+    if (id !== sk.id || skillView.hidden) return;
+    if (!res) { if (!quiet || sk.detail) showSkills(); return; }
+    sk.detail = res;
+    paintSkill();
+  }
+  function paintSkill() {
+    const s = sk.detail;
+    if (!s) { $("svName").textContent = "…"; return; }
+    $("svName").textContent = s.name;
+    const bd = $("svBadge"); bd.textContent = "";
+    bd.append(el("span", "pj-tag", s.shared ? "Shared" : `Only ${modelName(s.only)}`));
+    if (s.variant) bd.append(el("span", "pj-tag", "variant"));
+    $("svDesc").textContent = s.description || "No description in its SKILL.md.";
+    const also = $("svAlso"); also.textContent = "";
+    for (const a of s.alsoOn) {
+      const row = el("div", "sk-also");
+      const nm = el("span", "sk-oname"); nm.append(mIcon(a.model), el("span", null, modelName(a.model)));
+      let st;
+      if (a.state === "has") st = el("span", "sk-st has", "Has this skill");
+      else if (a.state === "variant") {
+        st = el("button", "lk", "Has a variant, open it"); st.type = "button";
+        st.setAttribute("aria-label", `Open the variant of ${s.name} that ${modelName(a.model)} has`);
+        st.addEventListener("click", () => showSkill(a.variantId));
+      } else st = el("span", "sk-st none", "Not present");
+      row.append(nm, st);
+      also.append(row);
+    }
+    const loc = $("svLoc"); loc.textContent = "";
+    for (const l of s.locations) {
+      const row = el("div", "sk-loc");
+      const main = el("div", "pj-main");
+      const pl = el("div", "pj-path"); pl.append(pathEl(l.path)); main.append(pl);
+      const meta = el("div", "sk-src");
+      meta.append(...l.models.flatMap((m) => [mIcon(m)]));
+      meta.append(el("span", null, [l.source === "plugin" ? `plugin ${l.sourceName}` : l.source === "project" ? `project ${l.sourceName}` : l.source, l.link ? `symlink → ${l.link}` : "", l.also ? `+${l.also} more config folders reach it the same way` : ""].filter(Boolean).join(" · ")));
+      main.append(meta);
+      const rv = btn("Reveal in Finder"); rv.classList.add("small");
+      rv.setAttribute("aria-label", "Show this skill folder in Finder");
+      rv.addEventListener("click", () => window.app.revealSkill(s.id, l.i));
+      row.append(main, rv);
+      loc.append(row);
+    }
+    const det = $("svDet"); det.textContent = "";
+    const kv = (k, v) => { const r = el("div", "sk-kv"); r.append(el("span", "pj-dim", k)); r.append(typeof v === "string" ? el("span", null, v) : v); det.append(r); };
+    kv("Files", `${fmtN(s.files)}${s.truncated ? "+" : ""}`);
+    kv("Size", fmtBytes(s.bytes));
+    kv("Last changed", s.mtime ? relAgo(s.mtime) : "–");
+    if (s.copies.length) { const w = el("div"); for (const c of s.copies) { const p = el("div", "pj-path"); p.append(pathEl(c)); w.append(p); } kv(`Copies (${s.copies.length}, identical SKILL.md)`, w); }
+    if (s.variants.length) {
+      const w = el("div");
+      for (const v of s.variants) { const b = el("button", "lk", `${v.name}, used by ${v.models.map(modelName).join(", ") || "no model"}`); b.type = "button"; b.setAttribute("aria-label", `Open the variant used by ${v.models.map(modelName).join(", ")}`); b.addEventListener("click", () => showSkill(v.id)); w.append(b); }
+      kv("Variants (same name, different SKILL.md)", w);
+    }
+    const use = $("svUse"); use.textContent = "";
+    const u = s.usage;
+    if (!u.uses) use.append(el("div", "pj-dim", "No skill use recorded."));
+    else {
+      use.append(el("div", "sk-kv", `${fmtN(u.uses)} uses, last ${dayAgo(u.last)}`));
+      for (const p of u.usedIn) {
+        const row = el("div", "pj-row sk-urow" + (p.projectId ? " go" : ""));
+        row.append(el("span", "pj-name", p.name), el("span", "pj-num", fmtN(p.uses)), el("span", "pj-num pj-dim", dayAgo(p.last)));
+        if (p.projectId) { row.tabIndex = 0; row.setAttribute("role", "link"); row.setAttribute("aria-label", `Open project ${p.name}`); row.addEventListener("click", () => showProject(p.projectId)); row.addEventListener("keydown", (e) => { if (e.target === row && e.key === "Enter") showProject(p.projectId); }); }
+        use.append(row);
+      }
+      if (u.older.uses) { const row = el("div", "pj-row sk-urow"); row.append(el("span", "pj-name pj-dim", "older (no project)"), el("span", "pj-num", fmtN(u.older.uses)), el("span", "pj-num pj-dim", dayAgo(u.older.last))); use.append(row); }
+      if (u.machines.length) { use.append(el("div", "pj-dim sk-mh", "By machine")); for (const m of u.machines) { const row = el("div", "pj-row sk-urow"); row.append(el("span", "pj-dim", `${m.project} on ${m.machine}`), el("span", "pj-num", fmtN(m.uses)), el("span", "pj-num pj-dim", dayAgo(m.last))); use.append(row); } }
+    }
+  }
+
+  // The project page's "Skills used" (S20).
+  function paintProjectSkills() {
+    const box = $("pvSkills");
+    box.textContent = "";
+    const rows = pj.data?.skills || [];
+    if (!rows.length) { box.append(el("div", "pj-dim", "No skill use recorded.")); return; }
+    for (const r of rows) {
+      const row = el("div", "pj-row sk-urow" + (r.skillId ? " go" : ""));
+      row.append(el("span", "pj-name", r.name), el("span", "pj-num", fmtN(r.uses)), el("span", "pj-num pj-dim", dayAgo(r.last)));
+      if (r.skillId) { row.tabIndex = 0; row.setAttribute("role", "link"); row.setAttribute("aria-label", `Open skill ${r.name}`); row.addEventListener("click", () => showSkill(r.skillId)); row.addEventListener("keydown", (e) => { if (e.target === row && e.key === "Enter") showSkill(r.skillId); }); }
+      box.append(row);
+    }
+  }
+
+  // ---- sheets over the Skills topic: Skills folders (S6, S7) and Inject the tally skill (S23-S27) ----
+  function skSheet(title, build) {
+    if (document.querySelector(".sheet")) return;
+    const bd = el("div", "backdrop"), sh = el("div", "sheet sk-sheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", title);
+    const head = el("div", "sk-sh"); head.append(el("h2", null, title));
+    const x = btn("Close"); x.setAttribute("aria-label", "Close this sheet"); head.append(x);
+    const body = el("div", "sk-sbody");
+    sh.append(head, body);
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; skillsView.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); };
+    x.addEventListener("click", close);
+    bd.addEventListener("click", close);
+    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+    skillsView.inert = true;
+    $("pane").append(bd, sh);
+    build(body, close);
+    x.focus();
+    return { body, close };
+  }
+  const kindWord = (r) => (r.kind === "plugin" ? "plugin" : r.kind === "built-in" ? "built in" : r.kind === "project" ? "project" : "user");
+  function foldersSheet() {
+    skSheet("Skills folders", (body, close) => {
+      const paint = () => {
+        const d = sk.data;
+        body.textContent = "";
+        body.append(el("p", "nhint", "Each folder is a place some model keeps skills. Minion finds the usual ones; add one it does not know, or ignore one it found. A skill reached through several folders counts once."));
+        const tbl = el("div", "pj-list");
+        for (const r of d.roots) {
+          const row = el("div", "pj-row sk-frow");
+          const main = el("div", "pj-main");
+          const p = el("div", "pj-path"); p.append(pathEl(r.path)); main.append(p);
+          const meta = el("div", "sk-src");
+          meta.append(...r.models.map((m) => mIcon(m)));
+          meta.append(el("span", null, [r.source === "added" ? (r.alsoFound ? "added (also found)" : "added") : r.folders === 0 ? "known location" : "found", kindWord(r), r.folders === 0 ? "not on this Mac" : r.folders > 1 ? `${r.folders} folders` : "", `${r.count} skill${r.count === 1 ? "" : "s"}`, r.tally === "n/a" ? "" : r.tally === "tallying" ? "tallying" : r.tally === "injected" ? "tally injected" : r.tally === "no file" ? "no instructions file" : "not injected"].filter(Boolean).join(" · ")));
+          main.append(meta);
+          const act = btn(r.source === "added" ? "Remove" : "Ignore"); act.classList.add("small");
+          act.setAttribute("aria-label", r.source === "added" ? `Remove the added folder ${r.path}` : `Ignore ${r.path}: its skills drop out unless another folder reaches them`);
+          act.addEventListener("click", async () => { act.disabled = true; const res = await (r.source === "added" ? window.app.removeSkillRoot(r.id) : window.app.ignoreSkillRoot(r.id)); sk.data = res; drawSkills(); paint(); });
+          row.append(main, act);
+          tbl.append(row);
+        }
+        if (!d.roots.length) tbl.append(el("div", "pj-row", "No skills folders."));
+        body.append(tbl);
+        const foot = el("div", "pj-foot");
+        const add = btn("Add folder…"); add.setAttribute("aria-label", "Choose a folder that holds skills and say which models use it");
+        add.addEventListener("click", () => addFlow(body, paint));
+        const inj = btn("Inject the tally skill…"); inj.setAttribute("aria-label", "Inject the tally skill into the instructions files of these libraries");
+        inj.addEventListener("click", () => { close(); setTimeout(injectSheet, 200); });
+        foot.append(add, inj);
+        body.append(foot);
+        const ig = el("div", "sk-ign");
+        ig.append(el("div", "k", `Ignored (${d.ignored.length})`));
+        for (const i of d.ignored) {
+          const row = el("div", "pj-row sk-frow");
+          const m = el("div", "pj-main"); const pl = el("div", "pj-path"); pl.append(pathEl(i.path)); m.append(pl);
+          const b = btn("Restore"); b.classList.add("small"); b.setAttribute("aria-label", `Stop ignoring ${i.path}`);
+          b.addEventListener("click", async () => { b.disabled = true; sk.data = await window.app.restoreSkillRoot(i.id); drawSkills(); paint(); });
+          row.append(m, b); ig.append(row);
+        }
+        body.append(ig);
+      };
+      paint();
+    });
+  }
+  // Add folder…: the native picker, then the models that use it (several ticked = shared).
+  async function addFlow(body, repaint) {
+    const picked = await window.app.pickSkillRoots();
+    if (!picked.length) return;
+    body.textContent = "";
+    body.append(el("p", "nhint", "Which models use these folders? Tick more than one when the folder is shared."));
+    const l = el("div", "pj-list");
+    for (const p of picked) { const r = el("div", "pj-row sk-frow"); const pl = el("div", "pj-path"); pl.append(pathEl(p.label)); r.append(pl); l.append(r); }
+    body.append(l);
+    const boxes = el("div", "sk-models");
+    const ticked = new Set();
+    for (const m of MODEL_ORDER) {
+      const lab = el("label", "sk-mk"); const c = document.createElement("input"); c.type = "checkbox";
+      c.addEventListener("change", () => { c.checked ? ticked.add(m) : ticked.delete(m); ok.disabled = !ticked.size; });
+      lab.append(c, mIcon(m), el("span", null, modelName(m))); boxes.append(lab);
+    }
+    body.append(boxes);
+    const foot = el("div", "pj-foot");
+    const ok = btn("Add", true); ok.disabled = true; ok.setAttribute("aria-label", "Add these folders for the ticked models");
+    const no = btn("Cancel"); no.setAttribute("aria-label", "Go back without adding");
+    no.addEventListener("click", repaint);
+    ok.addEventListener("click", async () => { ok.disabled = true; sk.data = await window.app.addSkillRoots(picked.map((p) => p.path), [...ticked]); drawSkills(); repaint(); });
+    foot.append(ok, no); body.append(foot);
+  }
+  $("skFolders").addEventListener("click", foldersSheet);
+
+  const injectable = (d) => (d?.inject || []).filter((t) => t.state === "not-injected" || t.state === "no-file");
+  const injState = { "not-injected": "not injected", "no-file": "no instructions file (will be created)", tallying: "tallying", injected: "tally injected" };
+  function injectSheet() {
+    skSheet("Inject the tally skill", (body) => {
+      const paint = () => {
+        const d = sk.data;
+        body.textContent = "";
+        body.append(el("p", "nhint", "Minion adds one line to each instructions file you tick, so the model records which skill it uses. It installs two small scripts in ~/.minion that write only to ~/.minion/skill-tally.log. Nothing is written until you click Inject."));
+        const pre = el("pre", "sk-line-pre", d.injectLine || "");
+        body.append(pre);
+        const list = el("div", "pj-list");
+        const items = d.inject || [];
+        for (const t of items) {
+          const can = t.state === "not-injected" || t.state === "no-file";
+          const row = el("label", "pj-row sk-irow" + (can ? "" : " off"));
+          const c = document.createElement("input"); c.type = "checkbox"; c.disabled = !can; c.checked = can && sk.inj.has(t.id);
+          c.setAttribute("aria-label", `Inject into ${t.path}`);
+          c.addEventListener("change", () => { c.checked ? sk.inj.add(t.id) : sk.inj.delete(t.id); go.disabled = !sk.inj.size; });
+          const main = el("div", "pj-main"); const pl = el("div", "pj-path"); pl.append(pathEl(t.path)); main.append(pl);
+          const meta = el("div", "sk-src");
+          meta.append(...t.models.map((m) => mIcon(m)));
+          meta.append(el("span", null, [injState[t.state] + (t.via === "library" ? " (the library's own skills do it)" : ""), t.link ? `symlink → ${t.link} (the line is written there)` : "", `${t.libraries} librar${t.libraries === 1 ? "y" : "ies"}`].filter(Boolean).join(" · ")));
+          main.append(meta);
+          row.append(c, main);
+          if (t.state === "injected") {
+            const rm = btn("Remove injected tally"); rm.classList.add("small"); rm.setAttribute("aria-label", `Remove the injected tally line from ${t.path}`);
+            rm.addEventListener("click", async (e) => { e.preventDefault(); rm.disabled = true; const r = await window.app.removeInjectedTally(t.id); sk.data = r.payload; sk.injRes = r.results; drawSkills(); paint(); });
+            row.append(rm);
+          }
+          list.append(row);
+        }
+        if (!items.length) list.append(el("div", "pj-row", "No libraries with instructions files to inject into."));
+        body.append(list);
+        if (sk.injRes) {
+          const r = el("div", "sk-res");
+          for (const x of sk.injRes) r.append(el("div", x.result === "failed" ? "err" : null, `${x.path}: ${x.result === "written" ? "written" : x.result === "present" ? "already there" : x.result === "removed" ? "removed" : x.result === "absent" ? "nothing to remove" : "failed"}${x.reason ? ` (${x.reason})` : ""}${x.created ? " (file created)" : ""}`));
+          body.append(r);
+        }
+        const foot = el("div", "pj-foot");
+        const go = btn("Inject", true); go.disabled = !sk.inj.size; go.setAttribute("aria-label", "Inject the tally skill into the ticked files");
+        go.addEventListener("click", async () => { go.disabled = true; const r = await window.app.injectTally([...sk.inj]); sk.inj = new Set(); sk.data = r.payload; sk.injRes = r.results; drawSkills(); paint(); });
+        foot.append(go);
+        body.append(foot);
+      };
+      sk.injRes = null;
+      sk.inj = new Set(injectable(sk.data).map((t) => t.id));
+      paint();
+    });
+  }
+  $("skInject").addEventListener("click", injectSheet);
+  const paintInjectBtn = () => { const n = sk.data?.injectLibs || 0; $("skInject").textContent = n ? `Inject the tally skill into ${n} librar${n === 1 ? "y" : "ies"}…` : "Inject the tally skill…"; };
+
   const refreshAll = () => { refresh(); if (!$("appearView").hidden) window.app.appearance().then(applyAppearance).catch(() => {}); if (!$("notifView").hidden) window.app.alerts().then((r) => { nv.accounts = r.accounts; nv.settings = r.settings; paintNotifications(); }).catch(() => {}); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
   window.app.onAppearance((a) => applyAppearance(a));
   window.app.onFocus(refreshAll);

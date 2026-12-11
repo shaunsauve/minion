@@ -13,6 +13,11 @@ import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
+import { addRoot as addSkillRoot, cleanSkillsRegistry, ignoreRoot as ignoreSkillRoot, removeRoot as removeSkillRoot, restoreRoot as restoreSkillRoot } from "./skills/registry.mjs";
+import { MODELS } from "./skills/roots.mjs";
+import { detailShape, listShape } from "./skills/shape.mjs";
+import { aggregate as tallyAggregate, joinNames, projectKeys, readTallyFiles, skillsUsedBy } from "./skills/tally.mjs";
+import { LINE as INJECT_LINE, fileState as instrFileState, injectFile, removeFile as removeInjected, targetsFor as injectTargets } from "./skills/inject.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { signals } from "./usage/signals.mjs";
@@ -525,12 +530,20 @@ async function projectStats(id, force) {
   return job;
 }
 ipcMain.handle("app-projects", () => projectList());
-ipcMain.handle("app-project", (_event, id, range) => {
+ipcMain.handle("app-project", async (_event, id, range) => {
   const p = projectOf(id);
   if (!p) return null;
   const mine = new Set(p.copies.map((c) => c.path));
   const owns = (repo) => { const o = ownerOf(realCached(repo), listedCopies); return !!o && mine.has(o); };
-  return { project: shapeProject(p), copies: p.copies.map(shapeCopy), usage: projectUsage(p.path, String(range), { owns }) };
+  // E49 S20: the skills this project used, from the tally logs, read afresh each time the page opens.
+  let skills = [];
+  try {
+    const res = await skillsEnsure();
+    const t = await skillsTally(res.skills);
+    const idByName = new Map(res.skills.map((s) => [s.name, s.id]));
+    skills = skillsUsedBy(p, t.byName, t.unmatched).map((r) => ({ ...r, skillId: idByName.get(r.name) ?? "" }));
+  } catch { /* the page still draws without skills */ }
+  return { project: shapeProject(p), copies: p.copies.map(shapeCopy), usage: projectUsage(p.path, String(range), { owns }), skills };
 });
 ipcMain.handle("app-project-stats", (_event, id, force) => projectStats(id, force));
 ipcMain.handle("app-project-reveal", (_event, id) => { const c = copyIndex.get(String(id)); if (c) shell.showItemInFolder(c.path); });
@@ -562,6 +575,121 @@ ipcMain.handle("app-project-ignore-copy", (_event, id) => {
   const c = copyIndex.get(String(id));
   if (c) saveRegistry(ignorePaths(registryNow(), [c.path]));
   return projectList();
+});
+
+
+// E49 (docs/specs/minion-skills.md): the Skills topic. The scan runs in a worker (S16) and is cached in memory; the page gets `~` paths,
+// ids and words only. skills.json holds the operator's added and ignored roots. Writes to instruction files happen only in the inject
+// handlers below, only for files of the last listed state, only on a click (S23, S25).
+const skillsRegFile = () => alertFile("skills.json");
+const skillsRegNow = () => cleanSkillsRegistry(readJson(skillsRegFile(), {}));
+const saveSkillsReg = (reg) => { try { writeJson(skillsRegFile(), reg); } catch { /* held until quit only if saved */ } };
+let skillsCache = null; // {at, res}
+let skillsJob = null;
+const skillIndex = new Map(); // skill id -> raw skill
+const rootIndex = new Map(); // root id -> path
+const allProjectPaths = () => [...new Set(Object.values(registryNow().found).flatMap((f) => f.projects))];
+function runSkillsWorker() {
+  return new Promise((resolve) => {
+    const w = new Worker(new URL("./skills/worker.mjs", import.meta.url), { workerData: { home, reg: skillsRegNow(), projectPaths: allProjectPaths() } });
+    const timer = setTimeout(() => { w.terminate(); resolve(null); }, 120_000);
+    w.once("message", (m) => { clearTimeout(timer); resolve(m && !m.error ? m : null); });
+    w.once("error", () => { clearTimeout(timer); resolve(null); });
+  });
+}
+function skillsScanNow() {
+  if (!skillsJob) {
+    skillsJob = (async () => {
+      const res = await runSkillsWorker();
+      if (res) { skillsCache = { at: Date.now(), res }; skillIndex.clear(); for (const s of res.skills) skillIndex.set(s.id, s); }
+    })().finally(() => { skillsJob = null; if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-skills-changed"); });
+  }
+  return skillsJob;
+}
+const skillsEnsure = async () => { if (!skillsCache) await skillsScanNow(); return skillsCache?.res ?? { skills: [], roots: [], ignoredRoots: [] }; };
+
+// S15: tally sources: Minion's own log, iahp's (by path and by the env override), and each found project's _shared copy; deduped by realpath.
+async function skillsTally(skills) {
+  const files = [path.join(home, ".minion", "skill-tally.log"), path.join(home, "src", "iahp", "_shared", "skill-tally.log"), path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
+  if (process.env.IAHP_SKILL_TALLY) files.push(process.env.IAHP_SKILL_TALLY);
+  const { merged, files: n } = await readTallyFiles(files);
+  const counts = new Map();
+  for (const s of skills) counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
+  return { ...joinNames(tallyAggregate(merged), counts), files: n };
+}
+const pageRoots = (res) => res.roots.map((r) => { rootIndex.set(idOf(r.path), r.path); return { id: idOf(r.path), path: tildePath(r.path, home), models: r.models, source: r.added ? "added" : "found", alsoFound: r.added && r.found, kind: r.source, folders: r.folders, count: r.count, tally: rootTallyStatus(r) }; });
+let rootTargets = new Map(); // root path -> [target state]
+const rootTallyStatus = (r) => { const t = rootTargets.get(r.path); if (!t?.length) return "n/a"; return t.every((x) => x.state === "tallying" || x.state === "injected") ? (t.some((x) => x.state === "injected") ? "injected" : "tallying") : t.some((x) => x.state === "no-file") && t.every((x) => x.state !== "not-injected") ? "no file" : "not injected"; };
+
+async function injectState(res) {
+  const roots = res.roots.map((r) => ({ ...r, dirs: r.dirs ?? [r.path] }));
+  const byReal = new Map();
+  for (const t of injectTargets(roots, home)) {
+    const st = await instrFileState(t.file);
+    const e = byReal.get(st.real) ?? { file: t.file, real: st.real, link: st.link, models: new Set(), libraries: new Set(), libraryTallies: false, st };
+    t.models.forEach((m) => e.models.add(m)); t.libraries.forEach((l) => e.libraries.add(l)); if (t.libraryTallies) e.libraryTallies = true;
+    byReal.set(st.real, e);
+  }
+  const out = [...byReal.values()].map((e) => ({
+    id: idOf(e.real), file: e.file, real: e.real, link: e.link, models: MODELS.map((m) => m.id).filter((m) => e.models.has(m)), libraries: [...e.libraries],
+    state: e.st.injected ? "injected" : e.st.tallying ? "tallying" : e.libraryTallies ? "tallying" : e.st.exists ? "not-injected" : "no-file",
+    via: e.st.injected ? "file" : e.st.tallying ? "file" : e.libraryTallies ? "library" : "",
+  }));
+  rootTargets = new Map();
+  for (const t of out) for (const l of t.libraries) rootTargets.set(l, [...(rootTargets.get(l) ?? []), t]);
+  return out;
+}
+let injectIndex = new Map();
+const shapeInject = (list) => { injectIndex = new Map(list.map((t) => [t.id, t])); return list.map((t) => ({ id: t.id, path: tildePath(t.file, home), link: t.link ? tildePath(t.link, home) : null, models: t.models, libraries: t.libraries.length, state: t.state, via: t.via })); };
+
+async function skillsPayload() {
+  const res = await skillsEnsure();
+  const t = await skillsTally(res.skills);
+  const targets = await injectState(res);
+  const list = listShape(res.skills, t);
+  return {
+    scanning: !!skillsJob, at: skillsCache?.at ?? 0, models: MODELS, ...list,
+    roots: pageRoots(res), ignored: res.ignoredRoots.map((i) => { rootIndex.set(idOf(i.path), i.path); return { id: idOf(i.path), path: tildePath(i.path, home) }; }),
+    inject: shapeInject(targets), injectLine: INJECT_LINE,
+    injectLibs: new Set(targets.filter((t) => t.state === "not-injected" || t.state === "no-file").flatMap((t) => t.libraries)).size,
+  };
+}
+ipcMain.handle("app-skills", async (_event, rescan) => { if (rescan) await skillsScanNow(); return skillsPayload(); });
+ipcMain.handle("app-skill", async (_event, id) => {
+  const res = await skillsEnsure();
+  const s = skillIndex.get(String(id));
+  if (!s) return null;
+  const t = await skillsTally(res.skills);
+  projectList();
+  const groups = [...projectIndex.values()];
+  return detailShape(s, res.skills, t, { tilde: (p) => tildePath(p, home), projectsFor: (proj) => groups.find((x) => projectKeys(x).has(proj.toLowerCase())) });
+});
+ipcMain.handle("app-skill-reveal", (_event, id, i) => { const l = skillIndex.get(String(id))?.locations[Number(i)]; if (l) shell.showItemInFolder(l.path); });
+ipcMain.handle("app-skills-pick", async () => {
+  const r = await dialog.showOpenDialog(appWindow && !appWindow.isDestroyed() ? appWindow : undefined, { properties: ["openDirectory", "multiSelections"], title: "Choose skills folders" });
+  return r.canceled ? [] : r.filePaths.map((p) => ({ path: p, label: tildePath(p, home) }));
+});
+const afterRootChange = async () => { await skillsScanNow(); return skillsPayload(); };
+ipcMain.handle("app-skills-add-root", async (_event, paths, models) => { let reg = skillsRegNow(); for (const p of Array.isArray(paths) ? paths : []) reg = addSkillRoot(reg, String(p), Array.isArray(models) ? models : [models]); saveSkillsReg(reg); return afterRootChange(); });
+ipcMain.handle("app-skills-remove-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(removeSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
+ipcMain.handle("app-skills-ignore-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(ignoreSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
+ipcMain.handle("app-skills-restore-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(restoreSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
+// S23-S25: the only writers of instruction files. An id the last state did not list writes nothing.
+const scriptsDir = path.join(here, "skills", "tally");
+ipcMain.handle("app-skills-inject", async (_event, ids) => {
+  const results = [];
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const t = injectIndex.get(String(id));
+    if (!t || t.state === "tallying" || t.state === "injected") { results.push({ id, path: t ? tildePath(t.file, home) : "", result: t ? "present" : "failed", reason: t ? "" : "Not in the list." }); continue; }
+    const r = await injectFile(t.file, { home, scriptsDir });
+    results.push({ id, path: tildePath(t.file, home), result: r.result, reason: r.reason ?? "", created: !!r.created });
+  }
+  return { results, payload: await skillsPayload() };
+});
+ipcMain.handle("app-skills-inject-remove", async (_event, id) => {
+  const t = injectIndex.get(String(id));
+  const r = t && t.state === "injected" ? await removeInjected(t.file) : { result: "failed", reason: "Not injected by Minion." };
+  return { results: [{ id, path: t ? tildePath(t.file, home) : "", result: r.result, reason: r.reason ?? "" }], payload: await skillsPayload() };
 });
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));

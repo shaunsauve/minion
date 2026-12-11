@@ -9,7 +9,7 @@ import path from "node:path";
 
 export const MODELS = [
   { id: "claude", name: "Claude", icon: "claude" },
-  { id: "chatgpt", name: "ChatGPT", icon: "chatgpt" },
+  { id: "chatgpt", name: "ChatGPT", icon: "codex" },
   { id: "gemini", name: "Gemini", icon: "gemini" },
   { id: "grok", name: "Grok", icon: "grok" },
   { id: "minimax", name: "MiniMax", icon: "minimax" },

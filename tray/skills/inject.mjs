@@ -1,4 +1,4 @@
-// E49 (docs/specs/minion-skills.md S20-S31): "Inject the tally skill". One line in the instructions file each model reads at a library,
+// E49 (docs/specs/minion-skills.md S22-S31): "Inject the tally skill". One line in the instructions file each model reads at a library,
 // telling the agent to record a skill use with Minion's own portable scripts (tray/skills/tally/*), which Minion installs to ~/.minion.
 // Writes happen only here, only for files main lists, only on an explicit click (main.mjs). Nothing is ever read from a file but to find
 // the marker or a `skill-tally` mention.

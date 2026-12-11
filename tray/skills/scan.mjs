@@ -160,7 +160,7 @@ export async function scanSkills(roots) {
     skills.push(...group);
   }
   skills.sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0));
-  const rootInfo = roots.map((r) => ({ path: r.path, models: r.models, source: r.source, basis: r.basis, found: !!r.found, added: !!r.added, folders: r.dirs.length, count: new Set([...rootSets.get(r.path)].map((rp) => idOfReal.get(rp))).size, tallies: [...rootSets.get(r.path)].some((rp) => byReal.get(rp)?.mentions), projectPath: r.projectPath }));
+  const rootInfo = roots.map((r) => ({ path: r.path, models: r.models, source: r.source, basis: r.basis, found: !!r.found, added: !!r.added, folders: r.dirs.length, count: new Set([...rootSets.get(r.path)].map((rp) => idOfReal.get(rp))).size, tallies: [...rootSets.get(r.path)].some((rp) => byReal.get(rp)?.mentions), projectPath: r.projectPath, dirs: r.dirs, sourceName: r.sourceName }));
   return { skills, roots: rootInfo, ms: Date.now() - t0 };
 }
 
