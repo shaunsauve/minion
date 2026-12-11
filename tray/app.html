@@ -4089,11 +4089,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       t.addEventListener("click", go);
       tiles.append(t);
     };
-    for (const [kind, k, n, sub] of [["shared", "Shared", sum.shared, "skills more than one model shares"], ["only", "Unique", sum.modelOnly, "skills unique to a single model"]]) {
-      const on = !sk.model && sk.kind === kind && !sk.pair;
-      tile(k, n, sub, on, () => setFilter(null, on ? null : kind, null), `Show the ${sub}`);
-    }
-    tile("Total skills", sum.total, `${fmtN(sum.shared)} shared + ${fmtN(sum.modelOnly)} unique`, !sk.model && !sk.kind && !sk.pair, () => setFilter(null, null, null), "Show every skill");
+    tile("Total skills", sum.total, `${fmtN(sum.shared)} shared + ${fmtN(sum.modelOnly)} unique`, false, () => setFilter(null, null, null), `Shared: ${fmtN(sum.shared)} skills more than one model shares.\nUnique: ${fmtN(sum.modelOnly)} skills unique to a single model.\nTotal: ${fmtN(sum.shared)} + ${fmtN(sum.modelOnly)} = ${fmtN(sum.total)}.`);
     const ut = el("div", "av-tile");
     ut.append(el("div", "k", "Uses"), el("div", "big", fmtN(sum.uses)), el("div", "rs", top ? `top: ${top.name} ${fmtN(top.uses)}` : sum.tallyFiles ? "none yet" : "no tally yet"));
     tiles.append(ut);
