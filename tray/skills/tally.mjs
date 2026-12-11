@@ -116,3 +116,23 @@ export function skillsUsedBy(group, byName, unmatched = new Map()) {
   for (const [n, a] of unmatched) add(n, a);
   return rows.sort((a, b) => b.uses - a.uses || (a.name < b.name ? -1 : 1));
 }
+
+// E49 S36: use since an injection, from rows of Minion's own log (the one the injected line writes). The log keeps one count per
+// skill+project+machine and the day of its latest use, so a key counts when that day is on or after `since`; it carries earlier use of the
+// same key too only if the script was run by hand before the injection, which is why this reads Minion's log and no one else's.
+// The tally has no model field: the answer is by project and machine, never by model.
+// -> {uses, last, top: [{name, uses}] (3), projects: n, machines: n}
+export function sinceUsage(rows, since) {
+  const per = new Map(), projects = new Set(), machines = new Set();
+  let uses = 0, last = "";
+  for (const e of rows) {
+    if (since && e.date < since) continue;
+    uses += e.count;
+    if (e.date > last) last = e.date;
+    per.set(e.skill, (per.get(e.skill) ?? 0) + e.count);
+    if (e.project !== "*" && e.project !== "-") projects.add(e.project);
+    machines.add(e.machine);
+  }
+  const top = [...per].map(([name, n]) => ({ name, uses: n })).sort((a, b) => b.uses - a.uses || (a.name < b.name ? -1 : 1)).slice(0, 3);
+  return { uses, last, top, projects: projects.size, machines: machines.size };
+}

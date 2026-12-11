@@ -1,7 +1,7 @@
 # Minion's portable skill tally for Windows PowerShell 5.1 and pwsh 7 (docs/specs/minion-skills.md S28-S31).
 #   powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File skill-tally.ps1 <skill-name> [project]
 # Same line format and key rule as skill-tally.sh:  <skill> <project> <machine> <count> <YYYY-MM-DD>, one per key, sorted.
-# Safety: exits 0 and prints nothing whatever happens; writes only %USERPROFILE%\.minion\skill-tally.log, one temp sibling and one lock
+# Safety: exits 0 and prints nothing whatever happens; writes only %USERPROFILE%\.minion\skill-tally\skill-tally.log, one temp sibling and one lock
 # directory beside it; no network, no dynamic code; if the lock is not free within ~0.5 s the count is skipped.
 $ErrorActionPreference = 'SilentlyContinue'
 try {
@@ -27,7 +27,7 @@ try {
 
         $base = [Environment]::GetFolderPath('UserProfile')
         if (-not $base) { $base = $env:USERPROFILE }
-        $dir = Join-Path $base '.minion'
+        $dir = Join-Path (Join-Path $base '.minion') 'skill-tally'
         $log = Join-Path $dir 'skill-tally.log'
         $lock = Join-Path $dir '.skill-tally.lock'
         $tmp = Join-Path $dir ('.skill-tally.tmp.' + $PID)

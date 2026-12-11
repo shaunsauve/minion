@@ -391,6 +391,28 @@
   #avSignin { margin: 0; }
   #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
   /* E46: Projects (docs/specs/minion-projects.md) */
+  /* E49 Injections */
+  #injectView { overflow-y: auto; overflow-x: hidden; gap: 12px; }
+  #injectView > * { flex: none; }
+  .pj-row.ij-card { grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; }
+  .ij-name { font-weight: 600; font-size: 13px; } .ij-desc { color: var(--text-2); font-size: 12px; margin: 1px 0 4px; }
+  .ij-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--text-2); margin-top: 3px; }
+  .ij-meta .pj-path { font-size: 12px; }
+  .ij-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .ij-sp { flex: 1 1 8px; } .ij-count { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .ij-gh { gap: 8px; margin-top: 10px; } .ij-gh small { color: var(--text-2); font-weight: 400; } .ij-gh .ij-count { margin-left: auto; margin-right: 0; }
+  .pj-row.ij-row { grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; }
+  .ij-row input, .ij-card input, .ij-gh input { margin: 2px 0 0; accent-color: var(--accent); }
+  .ij-link { color: var(--text-2); font-size: 12px; }
+  .ij-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .ij-track { font-size: 11.5px; color: var(--text-2); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .ij-gtrack { margin: 2px 2px 4px; }
+  .ij-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 220px; }
+  .ij-none { color: var(--text-2); font-size: 12px; }
+  .ij-oh { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); margin: 10px 0 4px; }
+  .ij-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 3px 0; font-size: 12px; } .ij-ol { flex: 0 0 130px; }
+  .ij-desc, .ij-track, .ij-meta, .ij-chips, .ij-oh, .ij-opt { white-space: normal; }
+  .ij-note { font-size: 11px; color: var(--text-2); } .pj-row.ij-crow { grid-template-columns: minmax(0, 1fr); }
   /* E49 Skills */
   #skillsView, #skillView { overflow-y: auto; overflow-x: hidden; }
   #skillsView > *, #skillView > * { flex: none; }
@@ -706,11 +728,37 @@
   <p class="nhint" id="cvSub"></p>
   <div class="pj-cps" id="cvList"></div>
 </div>
+<div id="injectView" class="content" hidden>
+  <button type="button" class="av-back" id="ijBack"></button>
+  <div class="pagehead"><h1 id="ijTitle">Injections</h1></div>
+  <div id="ijMsg" class="nhint" hidden></div>
+  <section class="av-box" aria-labelledby="ijCatT">
+    <div class="av-bh"><h2 id="ijCatT">Built-in skills</h2><button type="button" class="btn small" id="ijOptBtn" aria-pressed="false" aria-label="Show or hide the options: where the line goes, backups, which files to install">Options…</button></div>
+    <div class="pj-list" id="ijCat"></div>
+  </section>
+  <div id="ijOpts" hidden></div>
+  <section class="av-box" aria-labelledby="ijTgT">
+    <div class="av-bh"><h2 id="ijTgT">Instruction files</h2><span class="av-seg" id="ijBy"></span></div>
+    <div class="ij-bar" id="ijBar">
+      <span class="ij-count" id="ijCount"></span>
+      <button type="button" class="btn small" id="ijAll" aria-label="Tick every instruction file">Select all</button>
+      <button type="button" class="btn small" id="ijNone" aria-label="Untick every instruction file">Select none</button>
+      <span class="ij-sp"></span>
+      <button type="button" class="btn small primary" id="ijInject" aria-label="Inject the selected built-in skills into the ticked files that do not have them yet">Inject (0)</button>
+      <button type="button" class="btn small" id="ijRemove" aria-label="Remove the lines Minion injected for the selected built-in skills from the ticked files">Remove injected (0)</button>
+      <button type="button" class="btn small" id="ijRestore" aria-label="Put the original back from the backup beside each ticked file that is not injected">Restore backup (0)</button>
+    </div>
+    <p class="nhint" id="ijTrackNote" hidden>Counts are for the injected files as a set. The tally records the project and the machine, not the model, so it cannot tell models apart.</p>
+    <div class="sk-res" id="ijRes" hidden></div>
+    <div id="ijList"></div>
+    <div id="ijEmpty" class="empty" hidden></div>
+  </section>
+</div>
 <div id="skillsView" class="content" hidden>
   <div class="pagehead">
     <h1>Skills</h1>
     <span class="headbtns">
-      <button type="button" class="btn" id="skInject" aria-label="Inject the tally skill: add one line to the instructions files so each model records which skill it uses">Inject the tally skill…</button>
+      <button type="button" class="btn" id="skInject" aria-label="Open Injections: add built-in skills, such as the skill tally, to the instructions files each model reads, and manage, track or remove them">Injections…</button>
       <button type="button" class="btn" id="skFolders" aria-label="Open Skills folders: see where skills are found, add a folder, or ignore one">Skills folders…</button>
       <button type="button" class="btn" id="skRescan" aria-label="Look for skills again and read the usage tally again">Rescan</button>
     </span>
@@ -1536,7 +1584,7 @@
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
   function markTopic(id) {
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
-    if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; }
+    if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; $("injectView").hidden = true; }
     for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
   function selectTopic(id) {
@@ -3891,7 +3939,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
   // ---- E49: Skills (docs/specs/minion-skills.md). Ids, `~` paths and words only (S18); writes only on a click in a sheet (S23). ----
   const skillsView = $("skillsView"), skillView = $("skillView");
-  const sk = { data: null, model: null, kind: null, pair: null, use: "all", sort: "name", q: "", id: null, detail: null, v: 0, say: "", inj: new Set(), injRes: null, busy: false };
+  const sk = { data: null, model: null, kind: null, pair: null, use: "all", sort: "name", q: "", id: null, detail: null, v: 0, say: "", busy: false };
   const MODEL_ICON = { claude: "claude", chatgpt: "codex", gemini: "gemini", grok: "grok", minimax: "minimax" };
   const MODEL_NAME = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", grok: "Grok", minimax: "MiniMax" };
   const MODEL_ORDER = ["claude", "chatgpt", "gemini", "grok", "minimax"];
@@ -3905,7 +3953,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
   const fmtBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   const dayAgo = (d) => (d ? relAgo(Date.parse(d + "T12:00:00")) : "never");
-  const hideSkills = () => { skillsView.hidden = true; skillView.hidden = true; sk.v++; };
+  const hideSkills = () => { skillsView.hidden = true; skillView.hidden = true; $("injectView").hidden = true; sk.v++; };
   function leaveOthers() {
     av.id = null; av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true; accountsView.hidden = true; $("notifView").hidden = true; $("appearView").hidden = true;
@@ -3913,7 +3961,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
   function showSkills() {
     leaveOthers();
-    skillView.hidden = true; sk.id = null;
+    skillView.hidden = true; sk.id = null; $("injectView").hidden = true;
     markTopic("skills");
     skillsView.hidden = false;
     skillsView.scrollTop = 0;
@@ -4070,7 +4118,6 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       list.append(gh);
       for (const s of items) list.append(skillRowEl(s));
     }
-    paintInjectBtn();
     const note = filterNote();
     if (note && all.length) { $("skMsg").hidden = false; $("skMsg").textContent = `Showing ${note}. Choose All to see every skill.`; }
   }
@@ -4118,7 +4165,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   $("svBack").addEventListener("click", () => showSkills());
   function showSkill(id) {
     leaveOthers();
-    skillsView.hidden = true;
+    skillsView.hidden = true; $("injectView").hidden = true;
     const switching = sk.id !== id;
     sk.id = id;
     if (switching) sk.detail = null;
@@ -4217,7 +4264,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
 
   // ---- sheets over the Skills topic: Skills folders (S6, S7) and Inject the tally skill (S23-S27) ----
-  function skSheet(title, build) {
+  function skSheet(title, build, base = skillsView) {
     if (document.querySelector(".sheet")) return;
     const bd = el("div", "backdrop"), sh = el("div", "sheet sk-sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", title);
@@ -4226,11 +4273,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const body = el("div", "sk-sbody");
     sh.append(head, body);
     let closed = false;
-    const close = () => { if (closed) return; closed = true; skillsView.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); };
+    const close = () => { if (closed) return; closed = true; base.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); };
     x.addEventListener("click", close);
     bd.addEventListener("click", close);
     sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
-    skillsView.inert = true;
+    base.inert = true;
     $("pane").append(bd, sh);
     build(body, close);
     x.focus();
@@ -4263,8 +4310,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         const foot = el("div", "pj-foot");
         const add = btn("Add folder…"); add.setAttribute("aria-label", "Choose a folder that holds skills and say which models use it");
         add.addEventListener("click", () => addFlow(body, paint));
-        const inj = btn("Inject the tally skill…"); inj.setAttribute("aria-label", "Inject the tally skill into the instructions files of these libraries");
-        inj.addEventListener("click", () => { close(); setTimeout(injectSheet, 200); });
+        const inj = btn("Injections…"); inj.setAttribute("aria-label", "Open Injections: add built-in skills to the instructions files these libraries use");
+        inj.addEventListener("click", () => { close(); setTimeout(showInjections, 200); });
         foot.append(add, inj);
         body.append(foot);
         const ig = el("div", "sk-ign");
@@ -4307,59 +4354,313 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
   $("skFolders").addEventListener("click", foldersSheet);
 
-  const injectable = (d) => (d?.inject || []).filter((t) => t.state === "not-injected" || t.state === "no-file");
-  const injState = { "not-injected": "not injected", "no-file": "no instructions file (will be created)", tallying: "tallying", injected: "tally injected" };
-  function injectSheet() {
-    skSheet("Inject the tally skill", (body) => {
-      const paint = () => {
-        const d = sk.data;
-        body.textContent = "";
-        body.append(el("p", "nhint", "Minion adds one line to each instructions file you tick, so the model records which skill it uses. It installs two small scripts in ~/.minion that write only to ~/.minion/skill-tally.log. Nothing is written until you click Inject."));
-        const pre = el("pre", "sk-line-pre", d.injectLine || "");
-        body.append(pre);
-        const list = el("div", "pj-list");
-        const items = d.inject || [];
-        for (const t of items) {
-          const can = t.state === "not-injected" || t.state === "no-file";
-          const row = el("label", "pj-row sk-irow" + (can ? "" : " off"));
-          const c = document.createElement("input"); c.type = "checkbox"; c.disabled = !can; c.checked = can && sk.inj.has(t.id);
-          c.setAttribute("aria-label", `Inject into ${t.path}`);
-          c.addEventListener("change", () => { c.checked ? sk.inj.add(t.id) : sk.inj.delete(t.id); go.disabled = !sk.inj.size; });
-          const main = el("div", "pj-main"); const pl = el("div", "pj-path"); pl.append(pathEl(t.path)); main.append(pl);
-          const meta = el("div", "sk-src");
-          meta.append(...t.models.map((m) => mIcon(m)));
-          meta.append(el("span", null, [injState[t.state] + (t.via === "library" ? " (the library's own skills do it)" : ""), t.link ? `symlink → ${t.link} (the line is written there)` : "", `${t.libraries} librar${t.libraries === 1 ? "y" : "ies"}`].filter(Boolean).join(" · ")));
-          main.append(meta);
-          row.append(c, main);
-          if (t.state === "injected") {
-            const rm = btn("Remove injected tally"); rm.classList.add("small"); rm.setAttribute("aria-label", `Remove the injected tally line from ${t.path}`);
-            rm.addEventListener("click", async (e) => { e.preventDefault(); rm.disabled = true; const r = await window.app.removeInjectedTally(t.id); sk.data = r.payload; sk.injRes = r.results; drawSkills(); paint(); });
-            row.append(rm);
-          }
-          list.append(row);
-        }
-        if (!items.length) list.append(el("div", "pj-row", "No libraries with instructions files to inject into."));
-        body.append(list);
-        if (sk.injRes) {
-          const r = el("div", "sk-res");
-          for (const x of sk.injRes) r.append(el("div", x.result === "failed" ? "err" : null, `${x.path}: ${x.result === "written" ? "written" : x.result === "present" ? "already there" : x.result === "removed" ? "removed" : x.result === "absent" ? "nothing to remove" : "failed"}${x.reason ? ` (${x.reason})` : ""}${x.created ? " (file created)" : ""}`));
-          body.append(r);
-        }
-        const foot = el("div", "pj-foot");
-        const go = btn("Inject", true); go.disabled = !sk.inj.size; go.setAttribute("aria-label", "Inject the tally skill into the ticked files");
-        go.addEventListener("click", async () => { go.disabled = true; const r = await window.app.injectTally([...sk.inj]); sk.inj = new Set(); sk.data = r.payload; sk.injRes = r.results; drawSkills(); paint(); });
-        foot.append(go);
-        body.append(foot);
-      };
-      sk.injRes = null;
-      sk.inj = new Set(injectable(sk.data).map((t) => t.id));
-      paint();
-    });
+  // ---- E49 S32-S42: Injections, its own screen. Ids, `~` paths and words only; every write goes through the confirm sheet. ----
+  const injectView = $("injectView");
+  const ij = { data: null, by: "model", sel: null, pick: new Set(), res: null, v: 0, opt: false, say: "", groups: new Map() };
+  // Lucide syringe (ISC, lucide.dev), static literal.
+  const SYRINGE = '<path d="m18 2 4 4"/><path d="m17 7 3-3"/><path d="M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5"/><path d="m9 11 4 4"/><path d="m5 19-3 3"/><path d="m14 4 6 6"/>';
+  $("ijTitle").prepend(makeTopicIcon({ color: "#00b8a9", icon: SYRINGE }));
+  { const q = el("button", "qbtn", "?"); q.type = "button"; q.setAttribute("aria-label", "An injection is one line Minion adds to the instructions file a model reads (CLAUDE.md, AGENTS.md, GEMINI.md). Each built-in skill has its own line and marker, so one comes out without touching another. The Skill tally line asks the model to record, once, which skill it loads, as a count in ~/.minion/skill-tally/skill-tally.log. Nothing leaves this Mac. The tally has no model field, so its counts are for the injected files as a set, by project and machine, never per model. Nothing is written until you confirm."); $("ijTitle").append(q); }
+  $("ijBack").append(lu("back"), "Skills");
+  $("ijBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
+  $("ijBack").addEventListener("click", () => showSkills());
+  function showInjections() {
+    leaveOthers();
+    skillsView.hidden = true; skillView.hidden = true;
+    markTopic("skills");
+    injectView.hidden = false; injectView.scrollTop = 0;
+    document.title = "Skills";
+    if (ij.data) drawInjections();
+    loadInjections();
+    $("ijBack").focus({ preventScroll: true });
   }
-  $("skInject").addEventListener("click", injectSheet);
-  const paintInjectBtn = () => { const n = sk.data?.injectLibs || 0; $("skInject").textContent = n ? `Inject the tally skill into ${n} librar${n === 1 ? "y" : "ies"}…` : "Inject the tally skill…"; };
+  async function loadInjections() {
+    const tok = ++ij.v;
+    let r = null;
+    try { r = await window.app.injections(); } catch { /* the screen keeps what it has */ }
+    if (tok !== ij.v || !r) return;
+    setIj(r);
+    if (!injectView.hidden) drawInjections();
+  }
+  function setIj(d) {
+    ij.data = d;
+    const cats = new Set(d.catalog.map((c) => c.id));
+    ij.sel = ij.sel ? new Set([...ij.sel].filter((i) => cats.has(i))) : new Set(cats);
+    const ids = new Set(d.targets.map((t) => t.id));
+    for (const id of [...ij.pick]) if (!ids.has(id)) ij.pick.delete(id);
+  }
+  window.app.onSkillsChanged(() => { if (!injectView.hidden) loadInjections(); });
 
-  const refreshAll = () => { refresh(); if (!$("appearView").hidden) window.app.appearance().then(applyAppearance).catch(() => {}); if (!$("notifView").hidden) window.app.alerts().then((r) => { nv.accounts = r.accounts; nv.settings = r.settings; paintNotifications(); }).catch(() => {}); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
+  const STATE_WORD = { injected: "Injected", "not-injected": "Not injected", "no-file": "No instructions file", unknown: "Unknown" };
+  const STATE_HINT = { injected: "Minion's line is in this file", "not-injected": "Nothing injected here yet", "no-file": "The file does not exist; Inject would create it", unknown: "Minion cannot read this path as a file" };
+  const dShort = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const ymdShort = (s) => (s ? dShort(Date.parse(s + "T12:00:00")) : "");
+  const cat = (id) => ij.data.catalog.find((c) => c.id === id);
+  const selCats = () => ij.data.catalog.filter((c) => ij.sel.has(c.id));
+  const stOf = (t, id) => t.marks[id]?.state;
+  const canInject = (t, id) => stOf(t, id) === "not-injected" || stOf(t, id) === "no-file";
+  const canRemove = (t, id) => stOf(t, id) === "injected";
+  const canRestore = (t) => t.backup && !Object.values(t.marks).some((m) => m.state === "injected");
+  const tById = () => new Map(ij.data.targets.map((t) => [t.id, t]));
+  function pairsFor(op, tids) {
+    const m = tById(), out = [];
+    for (const tid of tids) {
+      const t = m.get(tid); if (!t) continue;
+      if (op === "restore") { if (canRestore(t)) out.push({ target: tid, id: "" }); continue; }
+      for (const c of selCats()) if (op === "inject" ? canInject(t, c.id) : canRemove(t, c.id)) out.push({ target: tid, id: c.id });
+    }
+    return out;
+  }
+  const wordFor = (r) => (r.result === "written" ? "injected" + (r.created ? " (file created)" : "") : r.result === "present" ? "already there" : r.result === "removed" ? "removed" + (r.deleted ? " (the file Minion created is gone)" : "") : r.result === "restored" ? "backup restored" : r.result === "absent" ? "nothing to remove" : "failed");
+
+  function drawInjections() {
+    const d = ij.data;
+    $("ijMsg").hidden = !ij.say; $("ijMsg").textContent = ij.say;
+    drawCatalog(d);
+    drawOptions(d);
+    drawTargets(d);
+  }
+
+  // ---- the built-in skills ----
+  const ASSET_WORD = { current: "files installed and current", stale: "installed files are out of date", missing: "files not installed yet (Inject installs them)", none: "no files to install" };
+  function drawCatalog(d) {
+    const box = $("ijCat");
+    box.textContent = "";
+    for (const c of d.catalog) {
+      const row = el("div", "pj-row ij-card");
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = ij.sel.has(c.id);
+      cb.setAttribute("aria-label", `Show and act on ${c.name}`); cb.title = `Show ${c.name} in the list below and include it in the actions`;
+      cb.addEventListener("change", () => { cb.checked ? ij.sel.add(c.id) : ij.sel.delete(c.id); drawTargets(ij.data); });
+      const main = el("div", "pj-main");
+      main.append(el("div", "ij-name", c.name), el("div", "ij-desc", c.description));
+      const meta = el("div", "ij-meta");
+      meta.append(el("span", null, `Injected into ${c.counts.injected} of ${c.counts.total} file${c.counts.total === 1 ? "" : "s"}${c.counts.foreign ? ` · ${c.counts.foreign} already done another way` : ""}`));
+      if (c.hasFiles) {
+        meta.append(el("span", null, ASSET_WORD[c.assets.state] + (c.scriptsDir ? ` in ${c.scriptsDir}` : "")));
+        const re = btn("Reinstall"); re.classList.add("small");
+        re.setAttribute("aria-label", `Copy ${c.name}'s files into ${c.scriptsDir} again, replacing any that differ`);
+        re.addEventListener("click", async () => { re.disabled = true; const r = await window.app.reinstallInjectable(c.id); setIj(r.payload); ij.say = r.error || `${c.name}: files reinstalled.`; drawInjections(); });
+        meta.append(re);
+      }
+      const os = Object.entries(c.requires || {}).map(([k, v]) => `${k === "macos" ? "macOS" : k === "linux" ? "Linux" : "Windows"}: ${v}`).join(" · ");
+      if (os) meta.append(el("span", null, `Needs ${os}`));
+      main.append(meta);
+      if (c.log) {
+        const st = el("div", "ij-meta ij-strip");
+        st.append(el("span", null, "Log"), pathEl(c.log));
+        const rv = btn("Reveal in Finder"); rv.classList.add("small"); rv.setAttribute("aria-label", `Show ${c.log} in Finder`);
+        rv.addEventListener("click", () => window.app.revealInjection("log", c.id));
+        st.append(rv, el("span", null, `${c.usesTotal ?? 0} use${c.usesTotal === 1 ? "" : "s"} recorded`));
+        if (c.foreign) st.append(el("span", null, c.foreign.found ? `${c.foreign.name} tally found (${c.foreign.uses} use${c.foreign.uses === 1 ? "" : "s"})` : `${c.foreign.name} tally not found`));
+        main.append(st);
+      }
+      const op = btn("Options…"); op.classList.add("small"); op.setAttribute("aria-label", `Open the options for ${c.name}`);
+      op.addEventListener("click", () => { ij.opt = true; drawOptions(ij.data); $("ijOpts").scrollIntoView({ block: "nearest" }); });
+      row.append(cb, main, op);
+      box.append(row);
+    }
+    if (!d.catalog.length) box.append(el("div", "pj-row", "No built-in skills to inject."));
+  }
+
+  // ---- options (S41): apply to future injections only ----
+  function segCtl(label, opts, cur, pick) {
+    const row = el("div", "ij-opt");
+    row.append(el("span", "ij-ol", label));
+    const seg = el("span", "av-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", label);
+    for (const [v, text, hint] of opts) { const b = el("button", null, text); b.type = "button"; b.setAttribute("aria-label", hint); b.setAttribute("aria-pressed", String(v === cur)); b.addEventListener("click", () => pick(v)); seg.append(b); }
+    row.append(seg);
+    return row;
+  }
+  const setOpt = async (id, key, v) => { setIj(await window.app.setInjectOption(id, key, v)); drawInjections(); };
+  function drawOptions(d) {
+    const box = $("ijOpts");
+    box.hidden = !ij.opt;
+    box.textContent = "";
+    $("ijOptBtn").setAttribute("aria-pressed", String(ij.opt));
+    if (!ij.opt) return;
+    const sec = el("section", "av-box");
+    const bh = el("div", "av-bh"); bh.append(el("h2", null, "Options"));
+    const x = btn("Close"); x.classList.add("small"); x.setAttribute("aria-label", "Close the options"); x.addEventListener("click", () => { ij.opt = false; drawOptions(ij.data); });
+    bh.append(x);
+    sec.append(bh, el("p", "nhint", "An option applies to future injections only. Lines already injected stay as they are."));
+    const def = d.options["*"];
+    sec.append(el("div", "ij-oh", "For every built-in skill"));
+    sec.append(segCtl("Line placement", [["end", "End of the file", "Add the line at the end of the instructions file"], ["top", "Top, after any front matter", "Add the line at the top, after a leading --- front matter block if there is one"]], def.placement, (v) => setOpt("*", "placement", v)));
+    sec.append(segCtl("Keep a backup", [[true, "On", "Copy the original to a .minion-bak file before Minion's first change to it"], [false, "Off", "Do not keep a backup copy (Restore backup is then not offered)"]], def.backup, (v) => setOpt("*", "backup", v)));
+    for (const c of d.catalog) {
+      sec.append(el("div", "ij-oh", c.name));
+      sec.append(segCtl("Line placement", [[null, "Default", "Use the placement chosen for every built-in skill"], ["end", "End", "End of the file, for this one"], ["top", "Top", "Top, after any front matter, for this one"]], c.own.placement ?? null, (v) => setOpt(c.id, "placement", v)));
+      sec.append(segCtl("Keep a backup", [[null, "Default", "Use the backup choice made for every built-in skill"], [true, "On", "Keep a backup, for this one"], [false, "Off", "No backup, for this one"]], c.own.backup ?? null, (v) => setOpt(c.id, "backup", v)));
+      if (c.hasFiles && (c.assets.files.some((f) => /\.(sh|ps1)$/.test(f.name)))) sec.append(segCtl("Files to install", [[null, "Both", "Install the sh and the PowerShell script (the default)"], ["sh", "sh only", "Install only the sh script (macOS and Linux)"], ["ps1", "PowerShell only", "Install only the PowerShell script (Windows)"]], (c.own.scripts === "both" ? null : c.own.scripts) ?? null, (v) => setOpt(c.id, "scripts", v ?? "both")));
+      if (c.log) { const r = el("div", "ij-opt"); r.append(el("span", "ij-ol", "Log location"), pathEl(c.log), el("span", "ij-note", "read only")); sec.append(r); }
+    }
+    box.append(sec);
+  }
+  $("ijOptBtn").addEventListener("click", () => { ij.opt = !ij.opt; drawOptions(ij.data || { options: { "*": {} }, catalog: [] }); });
+
+  // ---- the instruction files ----
+  $("ijBy").setAttribute("role", "group"); $("ijBy").setAttribute("aria-label", "Group the files");
+  for (const [k, label, hint] of [["model", "By model", "Group the files by the model that reads them"], ["account", "By account", "Group the files by the Minion account whose CLI reads them"]]) {
+    const b = el("button", null, label); b.type = "button"; b.dataset.k = k; b.setAttribute("aria-label", hint);
+    b.addEventListener("click", () => { ij.by = k; drawTargets(ij.data); });
+    $("ijBy").append(b);
+  }
+  function trackText(c, s) {
+    if (!s) return "";
+    if (s.quiet) return `${c.name}: no tallies yet`;
+    const top = s.top.length ? ` · top ${s.top.map((x) => `${x.name} ${x.uses}`).join(", ")}` : "";
+    return `${c.name}: ${s.uses} use${s.uses === 1 ? "" : "s"} since ${ymdShort(s.since)} · last ${s.last ? ymdShort(s.last) : "none yet"}${top}`;
+  }
+  function groupDefs(d) {
+    const m = tById();
+    if (ij.by === "model") return MODEL_ORDER.map((id) => ({ key: `model:${id}`, title: modelName(id), icon: mIcon(id), targets: d.targets.filter((t) => t.models.includes(id)), empty: `No instructions file is known for ${modelName(id)} on this Mac.` }));
+    const out = d.accounts.map((a) => ({ key: `account:${a.id}`, title: a.name, sub: modelName(a.provider), icon: mIcon(a.provider), targets: a.targets.map((id) => m.get(id)).filter(Boolean), empty: `Not linked to an instructions file. ${a.why}` }));
+    const other = d.targets.filter((t) => !t.accounts.length);
+    if (other.length) out.push({ key: "other", title: "Other instruction files", sub: "no account reads them", targets: other, empty: "" });
+    return out;
+  }
+  function targetRow(d, t) {
+    const row = el("div", "pj-row ij-row");
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.dataset.t = t.id; cb.checked = ij.pick.has(t.id);
+    cb.setAttribute("aria-label", `Tick ${t.path}`); cb.title = "Tick this file for Inject or Remove";
+    cb.addEventListener("change", () => { cb.checked ? ij.pick.add(t.id) : ij.pick.delete(t.id); syncPicks(); });
+    const main = el("div", "pj-main");
+    const p = el("div", "pj-path"); p.append(pathEl(t.path)); if (t.link) p.append(el("span", "ij-link", ` → ${t.link}`));
+    p.title = t.link ? `A symlink; the line is written at ${t.link}` : "";
+    main.append(p);
+    const meta = el("div", "sk-src");
+    meta.append(...t.models.map((m) => mIcon(m)));
+    const names = t.accounts.map((id) => d.accounts.find((a) => a.id === id)?.name).filter(Boolean);
+    meta.append(el("span", null, [`read by ${t.models.map(modelName).join(", ")}`, names.length ? `accounts ${names.join(", ")}` : ""].filter(Boolean).join(" · ")));
+    main.append(meta);
+    const chips = el("div", "ij-chips");
+    const many = selCats().length > 1;
+    for (const c of selCats()) {
+      const m = t.marks[c.id];
+      const word = m.state === "foreign" ? (c.foreignWord || "Done another way") : STATE_WORD[m.state];
+      const tone = m.state === "injected" ? "ok" : m.state === "unknown" ? "warn" : "neutral";
+      const when = m.state === "injected" ? ` · ${m.atKnown ? "" : "file changed "}${dShort(m.at)}` : "";
+      const pl = pill(tone, `${many ? c.name + ": " : ""}${word}${when}${m.stale ? " (older line)" : ""}`);
+      pl.title = m.state === "foreign" ? `${c.foreignWord || "Already done"} by something Minion does not own, so Minion leaves it alone and offers no Remove` : (STATE_HINT[m.state] || "") + (m.stale ? ". The line differs from the current one; Remove and Inject again to update it" : "") + (m.state === "injected" && !m.atKnown ? ". No record of when; this is the file's last change" : "");
+      chips.append(pl);
+    }
+    if (t.backup) { const b = pill("neutral", "backup"); b.title = "A .minion-bak copy of the original sits beside this file"; chips.append(b); }
+    main.append(chips);
+    for (const c of selCats()) { const s = d.track[c.id]?.perTarget[t.id]; if (s) main.append(el("div", "ij-track", trackText(c, s))); }
+    const acts = el("div", "ij-acts");
+    const one = (label, hint, op) => { const b = btn(label); b.classList.add("small"); b.setAttribute("aria-label", hint); b.addEventListener("click", () => confirmRun(op, pairsFor(op, [t.id]))); acts.append(b); };
+    if (pairsFor("inject", [t.id]).length) one("Inject", `Inject the selected built-in skills into ${t.path}`, "inject");
+    if (pairsFor("remove", [t.id]).length) one("Remove", `Remove the selected injected lines from ${t.path}`, "remove");
+    if (canRestore(t)) one("Restore backup", `Put the original back from the backup beside ${t.path}`, "restore");
+    const rv = btn("Reveal in Finder"); rv.classList.add("small"); rv.setAttribute("aria-label", `Show ${t.path} in Finder`); rv.addEventListener("click", () => window.app.revealInjection("target", t.id));
+    acts.append(rv);
+    row.append(cb, main, acts);
+    return row;
+  }
+  function drawTargets(d) {
+    for (const b of $("ijBy").children) b.setAttribute("aria-pressed", String(b.dataset.k === ij.by));
+    const list = $("ijList"), empty = $("ijEmpty");
+    list.textContent = ""; ij.groups = new Map();
+    empty.hidden = d.targets.length > 0; list.hidden = !d.targets.length;
+    $("ijBar").hidden = !d.targets.length;
+    if (!d.targets.length) { empty.textContent = ""; empty.append(el("b", null, "No instruction files found."), "Minion lists the files each model reads once it finds a skills folder or a signed-in account. Skills folders… on the Skills page shows where it looks."); }
+    for (const g of groupDefs(d)) {
+      ij.groups.set(g.key, g.targets.map((t) => t.id));
+      const gh = el("div", "sk-gh ij-gh");
+      const gc = document.createElement("input"); gc.type = "checkbox"; gc.dataset.g = g.key; gc.disabled = !g.targets.length;
+      gc.setAttribute("aria-label", `Tick every file under ${g.title}`); gc.title = `Tick or untick every file under ${g.title}`;
+      gc.addEventListener("change", () => { for (const id of ij.groups.get(g.key)) gc.checked ? ij.pick.add(id) : ij.pick.delete(id); syncPicks(); });
+      const inj = g.targets.filter((t) => selCats().some((c) => stOf(t, c.id) === "injected")).length;
+      gh.append(gc, ...(g.icon ? [g.icon] : []), el("span", null, g.title), ...(g.sub ? [el("small", null, g.sub)] : []), el("small", "ij-count", `${g.targets.length} file${g.targets.length === 1 ? "" : "s"}${g.targets.length ? ` · ${inj} injected` : ""}`));
+      list.append(gh);
+      for (const c of selCats()) { const s = d.track[c.id]?.groups[g.key]; if (s) list.append(el("div", "ij-track ij-gtrack", trackText(c, s))); }
+      if (!g.targets.length) list.append(el("div", "pj-row ij-none", g.empty));
+      const rows = el("div", "pj-list");
+      for (const t of g.targets) rows.append(targetRow(d, t));
+      if (g.targets.length) list.append(rows);
+    }
+    const tracking = selCats().some((c) => c.tracks && d.track[c.id] && Object.keys(d.track[c.id].perTarget).length);
+    $("ijTrackNote").hidden = !tracking;
+    drawRes();
+    syncPicks();
+  }
+  function drawRes() {
+    const r = $("ijRes");
+    r.textContent = "";
+    r.hidden = !ij.res;
+    if (!ij.res) return;
+    const nm = (id) => (id ? `${cat(id)?.name ?? id}: ` : "");
+    for (const x of ij.res) r.append(el("div", x.result === "failed" ? "err" : null, `${x.path} · ${nm(x.id)}${wordFor(x)}${x.reason ? ` (${x.reason})` : ""}`));
+    const dm = btn("Dismiss"); dm.classList.add("small"); dm.setAttribute("aria-label", "Hide these results"); dm.addEventListener("click", () => { ij.res = null; drawRes(); });
+    r.append(dm);
+  }
+  // Boxes, group boxes and the action bar follow ij.pick without redrawing the list (focus stays where it is).
+  function syncPicks() {
+    for (const c of $("ijList").querySelectorAll("input[data-t]")) c.checked = ij.pick.has(c.dataset.t);
+    for (const c of $("ijList").querySelectorAll("input[data-g]")) {
+      const ids = ij.groups.get(c.dataset.g) || [], n = ids.filter((i) => ij.pick.has(i)).length;
+      c.checked = ids.length > 0 && n === ids.length; c.indeterminate = n > 0 && n < ids.length;
+    }
+    const all = ij.data?.targets.length ?? 0;
+    $("ijCount").textContent = `${ij.pick.size} of ${all} file${all === 1 ? "" : "s"} ticked`;
+    const ids = [...ij.pick], ni = pairsFor("inject", ids).length, nr = pairsFor("remove", ids).length, ns = pairsFor("restore", ids).length;
+    for (const [id, n, text] of [["ijInject", ni, "Inject"], ["ijRemove", nr, "Remove injected"], ["ijRestore", ns, "Restore backup"]]) { const b = $(id); b.textContent = `${text} (${n})`; b.disabled = n === 0; }
+    $("ijNone").disabled = ij.pick.size === 0;
+    $("ijAll").disabled = ij.pick.size === all;
+  }
+  $("ijAll").addEventListener("click", () => { for (const t of ij.data.targets) ij.pick.add(t.id); syncPicks(); });
+  $("ijNone").addEventListener("click", () => { ij.pick.clear(); syncPicks(); });
+  $("ijInject").addEventListener("click", () => confirmRun("inject", pairsFor("inject", [...ij.pick])));
+  $("ijRemove").addEventListener("click", () => confirmRun("remove", pairsFor("remove", [...ij.pick])));
+  $("ijRestore").addEventListener("click", () => confirmRun("restore", pairsFor("restore", [...ij.pick])));
+
+  // ---- the confirm panel: exactly which files change and the exact line (S40) ----
+  function confirmRun(op, pairs) {
+    if (!pairs.length) return;
+    const m = tById(), files = [...new Set(pairs.map((p) => p.target))];
+    const title = op === "inject" ? `Inject ${pairs.length} line${pairs.length === 1 ? "" : "s"} into ${files.length} file${files.length === 1 ? "" : "s"}` : op === "remove" ? `Remove ${pairs.length} injected line${pairs.length === 1 ? "" : "s"} from ${files.length} file${files.length === 1 ? "" : "s"}` : `Restore ${files.length} file${files.length === 1 ? "" : "s"} from backup`;
+    skSheet(title, (body, close) => {
+      body.append(el("p", "nhint", op === "inject" ? "Nothing is written until you confirm. Each file is changed atomically; a symlink is written at its target. The built-in skill's own files are copied to ~/.minion/<name>/ first."
+        : op === "remove" ? "Only each named line, and the one blank line beside it, is removed. Every other line, including other injected ones, stays. The backup is kept."
+        : "Each file is replaced by its backup, the copy of the file as it was before Minion's first change of any kind, with every injected line. Anything you edited since is lost. The backup is used up."));
+      const list = el("div", "pj-list");
+      for (const tid of files) {
+        const t = m.get(tid), mine = pairs.filter((p) => p.target === tid);
+        const row = el("div", "pj-row ij-crow");
+        const main = el("div", "pj-main"); const p = el("div", "pj-path"); p.append(pathEl(t.path)); if (t.link) p.append(el("span", "ij-link", ` → ${t.link}`)); main.append(p);
+        const what = el("div", "ij-chips");
+        if (op === "restore") what.append(pill("neutral", "replaced by its backup"));
+        for (const x of mine.filter((q) => q.id)) {
+          const c = cat(x.id), o = { ...(ij.data.options["*"] || {}), ...(c.options || {}) };
+          const notes = op === "inject" ? [!t.exists ? "creates the file" : "", t.exists && !t.backup && o.backup && !Object.values(t.marks).some((mk) => mk.state === "injected") ? "backup saved first" : "", `at the ${o.placement === "top" ? "top, after any front matter" : "end"}`].filter(Boolean).join(", ") : "";
+          what.append(pill(op === "inject" ? "ok" : "neutral", c.name + (notes ? ` (${notes})` : "")));
+        }
+        main.append(what); row.append(main); list.append(row);
+      }
+      body.append(list);
+      if (op !== "restore") {
+        const used = [...new Set(pairs.map((p) => p.id))];
+        body.append(el("div", "ij-oh", used.length === 1 ? "The line" : "The lines"));
+        for (const id of used) { const c = cat(id); if (used.length > 1) body.append(el("div", "ij-note", c.name)); body.append(el("pre", "sk-line-pre", c.line)); }
+        if (op === "inject") body.append(el("p", "nhint", "One backup per file: the file as it was before Minion's first change of any kind, kept beside it as .minion-bak. Restore backup puts it back."));
+      }
+      const foot = el("div", "pj-foot");
+      const go = btn(op === "inject" ? "Inject" : op === "remove" ? "Remove" : "Restore", true); go.setAttribute("aria-label", `${title}: confirm and write now`);
+      const no = btn("Cancel"); no.setAttribute("aria-label", "Close this panel; nothing is written");
+      no.addEventListener("click", close);
+      go.addEventListener("click", async () => {
+        go.disabled = true;
+        const r = await window.app.runInjections(op, op === "restore" ? files.map((target) => ({ target })) : pairs);
+        ij.res = r.results; ij.pick = new Set(); ij.say = ""; setIj(r.payload);
+        close(); drawInjections();
+      });
+      foot.append(go, no); body.append(foot);
+      go.focus();
+    }, injectView);
+  }
+  $("skInject").addEventListener("click", showInjections);
+
+  const refreshAll = () => { refresh(); if (!$("injectView").hidden) loadInjections(); if (!$("appearView").hidden) window.app.appearance().then(applyAppearance).catch(() => {}); if (!$("notifView").hidden) window.app.alerts().then((r) => { nv.accounts = r.accounts; nv.settings = r.settings; paintNotifications(); }).catch(() => {}); if (av.id) { loadAcct(); loadHistory(false); paintLinks(); } };
   window.app.onAppearance((a) => applyAppearance(a));
   window.app.onFocus(refreshAll);
   window.app.onChanged(refreshAll);

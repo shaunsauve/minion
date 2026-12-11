@@ -4,15 +4,56 @@
 // See also:
 //   tray/skills/roots.mjs - the automatic roots these edit; tray/skills/scan.mjs - applies `mergeRoots` before scanning.
 import path from "node:path";
+import { ID_RE } from "./injectables.mjs";
 import { MODEL_IDS } from "./roots.mjs";
 
-export const LIMITS = { roots: 100, ignoredRoots: 200 };
+export const LIMITS = { roots: 100, ignoredRoots: 200, injections: 500 };
 const abs = (p) => typeof p === "string" && path.isAbsolute(p);
-export const EMPTY = () => ({ version: 1, roots: [], ignoredRoots: [] });
+export const EMPTY = () => ({ version: 1, roots: [], ignoredRoots: [], injections: [], injectOptions: {} });
 const num = (n) => (Number.isFinite(n) ? n : 0);
 
 // `model` is one id or several (the operator picked "Shared / several"); anything else is dropped, a root with no known model too.
 const modelsOf = (e) => [...new Set((Array.isArray(e?.models) ? e.models : [e?.model]).filter((m) => MODEL_IDS.includes(m)))];
+
+const OPTION_KEYS = { placement: ["end", "top"], scripts: ["both", "sh", "ps1"] };
+// injectOptions: {"*": defaults, <id>: that injectable's own}. The first shape was flat ({scripts, placement, backup}); those keys move to
+// "*" (placement, backup) and to the tally (scripts), the only injectable that then existed.
+export function cleanInjectOptions(raw) {
+  const out = {};
+  const one = (o) => {
+    const c = {};
+    if (OPTION_KEYS.placement.includes(o?.placement)) c.placement = o.placement;
+    if (OPTION_KEYS.scripts.includes(o?.scripts)) c.scripts = o.scripts;
+    if (typeof o?.backup === "boolean") c.backup = o.backup;
+    return c;
+  };
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const flat = one(src);
+  if (flat.placement !== undefined || flat.backup !== undefined) out["*"] = { ...(flat.placement !== undefined ? { placement: flat.placement } : {}), ...(flat.backup !== undefined ? { backup: flat.backup } : {}) };
+  if (flat.scripts !== undefined) out["skill-tally"] = { scripts: flat.scripts };
+  for (const [k, v] of Object.entries(src)) {
+    if (k !== "*" && !ID_RE.test(k)) continue;
+    if (!v || typeof v !== "object") continue;
+    const c = one(v);
+    if (Object.keys(c).length) out[k] = { ...(out[k] ?? {}), ...c };
+  }
+  return out;
+}
+export const setInjectOption = (reg, id, key, value) => cleanInjectOptions({ ...reg.injectOptions, [id]: { ...(reg.injectOptions[id] ?? {}), [key]: value } });
+
+// injections: [{id, path (the real file), at (ms)}]. The first shape had no id ({path, at}): those were all the tally.
+export function cleanInjections(raw) {
+  const out = [], seen = new Set();
+  for (const e of Array.isArray(raw) ? raw : []) {
+    const id = e?.id === undefined ? "skill-tally" : e.id;
+    if (!ID_RE.test(id) || !abs(e?.path) || seen.has(`${id} ${e.path}`) || out.length >= LIMITS.injections) continue;
+    seen.add(`${id} ${e.path}`);
+    out.push({ id, path: e.path, at: num(e.at) });
+  }
+  return out;
+}
+export const recordInjection = (reg, id, p, at = Date.now()) => ({ ...reg, injections: cleanInjections([...reg.injections.filter((x) => !(x.id === id && x.path === p)), { id, path: p, at }]) });
+export const dropInjection = (reg, id, p) => ({ ...reg, injections: reg.injections.filter((x) => !(x.id === id && x.path === p)) });
 
 export function cleanSkillsRegistry(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
@@ -32,6 +73,8 @@ export function cleanSkillsRegistry(raw) {
     seenI.add(p);
     out.ignoredRoots.push({ path: p, at: num(e?.at) });
   }
+  out.injections = cleanInjections(r.injections);
+  out.injectOptions = cleanInjectOptions(r.injectOptions);
   return out;
 }
 

@@ -3,13 +3,13 @@
 #   sh skill-tally.sh <skill-name> [project]   count one use of a skill
 #   sh skill-tally.sh --report                 print the log
 # Line format, one per key, sorted:  <skill> <project> <machine> <count> <YYYY-MM-DD>
-# Safety: exits 0 and prints nothing whatever happens; writes only ~/.minion/skill-tally.log, one temp sibling and one lock
+# Safety: exits 0 and prints nothing whatever happens; writes only ~/.minion/skill-tally/skill-tally.log, one temp sibling and one lock
 # directory beside it; no network, no eval, no sourcing; if the lock is not free within ~0.5 s the count is skipped.
 LC_ALL=C
 export LC_ALL
 
 tally_main() {
-  dir="$HOME/.minion"
+  dir="$HOME/.minion/skill-tally"
   [ -n "$HOME" ] || return 0
   if [ "$1" = "--report" ]; then
     [ -f "$dir/skill-tally.log" ] && cat "$dir/skill-tally.log"

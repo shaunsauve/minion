@@ -13,11 +13,13 @@ import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
-import { addRoot as addSkillRoot, cleanSkillsRegistry, ignoreRoot as ignoreSkillRoot, removeRoot as removeSkillRoot, restoreRoot as restoreSkillRoot } from "./skills/registry.mjs";
+import { addRoot as addSkillRoot, cleanSkillsRegistry, dropInjection, ignoreRoot as ignoreSkillRoot, recordInjection, removeRoot as removeSkillRoot, restoreRoot as restoreSkillRoot, setInjectOption } from "./skills/registry.mjs";
 import { MODELS } from "./skills/roots.mjs";
 import { detailShape, listShape } from "./skills/shape.mjs";
 import { aggregate as tallyAggregate, joinNames, projectKeys, readTallyFiles, skillsUsedBy } from "./skills/tally.mjs";
-import { LINE as INJECT_LINE, fileState as instrFileState, injectFile, removeFile as removeInjected, targetsFor as injectTargets } from "./skills/inject.mjs";
+import { injectFile, installAssets, removeFile as removeInjected, restoreBackup } from "./skills/inject.mjs";
+import { byId as injectableById, optionsFor as injectOptionsFor } from "./skills/injectables.mjs";
+import { injectionsState } from "./skills/injections.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { signals } from "./usage/signals.mjs";
@@ -29,7 +31,7 @@ import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
 import { createHub } from "./hub/server.mjs";
 import { claimHub } from "./hub/socket.mjs";
-import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, cliLogins, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog } = require("electron");
@@ -610,7 +612,7 @@ const skillsEnsure = async () => { if (!skillsCache) await skillsScanNow(); retu
 
 // S15: tally sources: Minion's own log, iahp's (by path and by the env override), and each found project's _shared copy; deduped by realpath.
 async function skillsTally(skills) {
-  const files = [path.join(home, ".minion", "skill-tally.log"), path.join(home, "src", "iahp", "_shared", "skill-tally.log"), path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
+  const files = [path.join(home, ".minion", "skill-tally", "skill-tally.log"), path.join(home, ".minion", "skill-tally.log") /* S36: the path before the move into its own folder */, path.join(home, "src", "iahp", "_shared", "skill-tally.log"), path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
   if (process.env.IAHP_SKILL_TALLY) files.push(process.env.IAHP_SKILL_TALLY);
   const { merged, files: n } = await readTallyFiles(files);
   const counts = new Map();
@@ -618,40 +620,42 @@ async function skillsTally(skills) {
   return { ...joinNames(tallyAggregate(merged), counts), files: n };
 }
 const pageRoots = (res) => res.roots.map((r) => { rootIndex.set(idOf(r.path), r.path); return { id: idOf(r.path), path: tildePath(r.path, home), models: r.models, source: r.added ? "added" : "found", alsoFound: r.added && r.found, kind: r.source, folders: r.folders, count: r.count, tally: rootTallyStatus(r) }; });
-let rootTargets = new Map(); // root path -> [target state]
+let rootTargets = new Map(); // root path -> [{state}] in the tally's words (tallying, injected, no-file, not-injected)
 const rootTallyStatus = (r) => { const t = rootTargets.get(r.path); if (!t?.length) return "n/a"; return t.every((x) => x.state === "tallying" || x.state === "injected") ? (t.some((x) => x.state === "injected") ? "injected" : "tallying") : t.some((x) => x.state === "no-file") && t.every((x) => x.state !== "not-injected") ? "no file" : "not injected"; };
 
-async function injectState(res) {
-  const roots = res.roots.map((r) => ({ ...r, dirs: r.dirs ?? [r.path] }));
-  const byReal = new Map();
-  for (const t of injectTargets(roots, home)) {
-    const st = await instrFileState(t.file);
-    const e = byReal.get(st.real) ?? { file: t.file, real: st.real, link: st.link, models: new Set(), libraries: new Set(), libraryTallies: false, st };
-    t.models.forEach((m) => e.models.add(m)); t.libraries.forEach((l) => e.libraries.add(l)); if (t.libraryTallies) e.libraryTallies = true;
-    byReal.set(st.real, e);
-  }
-  const out = [...byReal.values()].map((e) => ({
-    id: idOf(e.real), file: e.file, real: e.real, link: e.link, models: MODELS.map((m) => m.id).filter((m) => e.models.has(m)), libraries: [...e.libraries],
-    state: e.st.injected ? "injected" : e.st.tallying ? "tallying" : e.libraryTallies ? "tallying" : e.st.exists ? "not-injected" : "no-file",
-    via: e.st.injected ? "file" : e.st.tallying ? "file" : e.libraryTallies ? "library" : "",
-  }));
+// S32-S42: the Injections screen. Targets are the libraries' instruction files plus the files the Minion accounts' own CLIs read (S39).
+let injectIndex = new Map(); // target id -> {file, real, marks, backup, exists}: the last listed state, the only thing a write may act on
+const assetsDir = path.join(here, "skills", "injectables");
+async function injectionsNow(withAccounts = true) {
+  const res = await skillsEnsure();
+  const reg = skillsRegNow();
+  let accounts = [], ids = [], logins = [];
+  if (withAccounts) try {
+    accounts = readAccounts().map((a) => ({ id: a.id, provider: a.provider, name: a.name }));
+    ids = await Promise.all(accounts.map((a) => (a.provider === "minimax" ? "" : identityOf(a).catch(() => ""))));
+    logins = await cliLogins();
+  } catch { /* the screen still lists the libraries' files */ }
+  const s = await injectionsState({
+    home, roots: res.roots, accounts, ids, logins, reg, assetsDir, now: Date.now(),
+    logFiles: (e) => (e.logs ?? []).map((l) => path.join(home, ".minion", l)),
+    foreignFiles: (e) => [...(e.foreignLogs ?? []).map((l) => path.join(home, l)), ...(e.id === "skill-tally" && process.env.IAHP_SKILL_TALLY ? [process.env.IAHP_SKILL_TALLY] : [])],
+  });
+  if (withAccounts) injectIndex = s.index;
+  // the Skills folders sheet's tally column speaks the tally's words, per library
   rootTargets = new Map();
-  for (const t of out) for (const l of t.libraries) rootTargets.set(l, [...(rootTargets.get(l) ?? []), t]);
-  return out;
+  const word = { injected: "injected", foreign: "tallying", "no-file": "no-file", "not-injected": "not-injected", unknown: "not-injected" };
+  for (const t of s.index.values()) for (const l of t.libraries) rootTargets.set(l, [...(rootTargets.get(l) ?? []), { state: word[t.marks["skill-tally"]] ?? "not-injected" }]);
+  return s.payload;
 }
-let injectIndex = new Map();
-const shapeInject = (list) => { injectIndex = new Map(list.map((t) => [t.id, t])); return list.map((t) => ({ id: t.id, path: tildePath(t.file, home), link: t.link ? tildePath(t.link, home) : null, models: t.models, libraries: t.libraries.length, state: t.state, via: t.via })); };
 
 async function skillsPayload() {
   const res = await skillsEnsure();
   const t = await skillsTally(res.skills);
-  const targets = await injectState(res);
+  await injectionsNow(false); // fills the Skills folders sheet's tally column; the Injections screen asks for its own
   const list = listShape(res.skills, t);
   return {
     scanning: !!skillsJob, at: skillsCache?.at ?? 0, models: MODELS, ...list,
     roots: pageRoots(res), ignored: res.ignoredRoots.map((i) => { rootIndex.set(idOf(i.path), i.path); return { id: idOf(i.path), path: tildePath(i.path, home) }; }),
-    inject: shapeInject(targets), injectLine: INJECT_LINE,
-    injectLibs: new Set(targets.filter((t) => t.state === "not-injected" || t.state === "no-file").flatMap((t) => t.libraries)).size,
   };
 }
 ipcMain.handle("app-skills", async (_event, rescan) => { if (rescan) await skillsScanNow(); return skillsPayload(); });
@@ -674,22 +678,58 @@ ipcMain.handle("app-skills-add-root", async (_event, paths, models) => { let reg
 ipcMain.handle("app-skills-remove-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(removeSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
 ipcMain.handle("app-skills-ignore-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(ignoreSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
 ipcMain.handle("app-skills-restore-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(restoreSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
-// S23-S25: the only writers of instruction files. An id the last state did not list writes nothing.
-const scriptsDir = path.join(here, "skills", "tally");
-ipcMain.handle("app-skills-inject", async (_event, ids) => {
+// S32-S42. The only writers of instruction files, and of ~/.minion/<id>/. Each acts only on target ids and injectable ids the last listing
+// named, only for the state that allows it, only on a click; anything else writes nothing and says why.
+ipcMain.handle("app-skill-injections", () => injectionsNow());
+const reasonFor = { unknown: "Unknown injectable.", gone: "Not in the list." };
+ipcMain.handle("app-skills-injections-run", async (_event, op, pairs) => {
+  await injectionsNow(); // the state a click acts on is the state as it is now, not as it was drawn
   const results = [];
-  for (const id of Array.isArray(ids) ? ids : []) {
-    const t = injectIndex.get(String(id));
-    if (!t || t.state === "tallying" || t.state === "injected") { results.push({ id, path: t ? tildePath(t.file, home) : "", result: t ? "present" : "failed", reason: t ? "" : "Not in the list." }); continue; }
-    const r = await injectFile(t.file, { home, scriptsDir });
-    results.push({ id, path: tildePath(t.file, home), result: r.result, reason: r.reason ?? "", created: !!r.created });
+  let reg = skillsRegNow();
+  for (const p of Array.isArray(pairs) ? pairs.slice(0, 500) : []) {
+    const t = injectIndex.get(String(p?.target)), id = String(p?.id ?? "");
+    const shown = t ? tildePath(t.file, home) : "";
+    const base = { target: String(p?.target), id, path: shown };
+    if (!t) { results.push({ ...base, result: "failed", reason: reasonFor.gone }); continue; }
+    if (op === "restore") {
+      const r = t.backup && !Object.values(t.marks).includes("injected") ? await restoreBackup(t.file) : { result: "failed", reason: t.backup ? "Still injected; remove the injected lines first." : "There is no backup." };
+      results.push({ ...base, id: "", result: r.result, reason: r.reason ?? "" });
+      continue;
+    }
+    const entry = injectableById(id);
+    if (!entry) { results.push({ ...base, result: "failed", reason: reasonFor.unknown }); continue; }
+    const state = t.marks[id];
+    if (op === "inject") {
+      if (state !== "not-injected" && state !== "no-file") { results.push({ ...base, result: "present", reason: state === "foreign" ? "Already done by something else." : "" }); continue; }
+      const r = await injectFile(t.file, id, { home, assetsDir, options: reg.injectOptions });
+      if (r.result === "written") reg = recordInjection(reg, id, r.target ?? t.real);
+      results.push({ ...base, result: r.result, reason: r.reason ?? "", created: !!r.created });
+    } else if (op === "remove") {
+      if (state !== "injected") { results.push({ ...base, result: "failed", reason: "Not injected by Minion." }); continue; }
+      const r = await removeInjected(t.file, id);
+      if (r.result === "removed" || r.result === "absent") reg = dropInjection(reg, id, r.target ?? t.real);
+      results.push({ ...base, result: r.result, reason: r.reason ?? "", deleted: !!r.deleted });
+    }
   }
-  return { results, payload: await skillsPayload() };
+  saveSkillsReg(reg);
+  return { results, payload: await injectionsNow() };
 });
-ipcMain.handle("app-skills-inject-remove", async (_event, id) => {
-  const t = injectIndex.get(String(id));
-  const r = t && t.state === "injected" ? await removeInjected(t.file) : { result: "failed", reason: "Not injected by Minion." };
-  return { results: [{ id, path: t ? tildePath(t.file, home) : "", result: r.result, reason: r.reason ?? "" }], payload: await skillsPayload() };
+ipcMain.handle("app-skills-injection-reinstall", async (_event, id) => {
+  const entry = injectableById(String(id));
+  let error = "";
+  if (entry) { try { await installAssets(home, entry, assetsDir, injectOptionsFor(skillsRegNow().injectOptions, entry.id)); } catch (e) { error = `Could not install the files: ${e.code ?? e.message}`; } }
+  else error = "Unknown injectable.";
+  return { error, payload: await injectionsNow() };
+});
+ipcMain.handle("app-skills-injection-option", async (_event, id, key, value) => {
+  const ok = (String(id) === "*" || injectableById(String(id))) && ["placement", "backup", "scripts"].includes(key);
+  if (ok) { const reg = skillsRegNow(); saveSkillsReg({ ...reg, injectOptions: setInjectOption(reg, String(id), key, value) }); }
+  return injectionsNow();
+});
+ipcMain.handle("app-skills-injection-reveal", (_event, kind, id) => {
+  if (kind === "target") { const t = injectIndex.get(String(id)); if (t) shell.showItemInFolder(t.exists ? t.real : path.dirname(t.file)); return; }
+  const e = injectableById(String(id));
+  if (kind === "log" && e?.logs?.length) { const f = path.join(home, ".minion", e.logs[0]); shell.showItemInFolder(fs.existsSync(f) ? f : path.join(home, ".minion")); }
 });
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
