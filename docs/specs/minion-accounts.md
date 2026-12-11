@@ -212,11 +212,10 @@ T1–T3 need no Electron and no network. T4 needs Electron but no account. Only 
 | Grok chat limits come from a grok.com session signed in inside minion (**operator, 2026-12-07**) | `rest/rate-limits` refuses the CLI bearer (403 `{code:7}`, pm), and importing browser cookies breaks promise 1 | Read cookies out of Chrome or Safari, as CodexBar does |
 | Chat calls go through the partition's `ses.fetch`, not Node `fetch` (E35.19) | The cookies, the TLS fingerprint and the user agent match the sign-in, which is what Cloudflare checks | Node `fetch` with copied cookies, which Cloudflare rejects and which puts cookie values in our code |
 | The chat windows ship only after a live probe shows they move (E35.19) | A public client reports the endpoint frozen at full since 2026-11-21 | Ship on the strength of older public clients |
+- **Real targets, once (DEDUP-1).** "Used by" lists a folder once however many names reach it (a link and its target are one repo; the real path's name wins), and a Claude config folder that is a link to one already listed is not a second login folder in the Import list. Logins sharing an identity were already one row ("+N more").
 
 ## Proposed, not built
 Carried over verbatim from `docs/EPICS.md`. Promote any of these only on the operator's say-so.
 - E35: Signing a CLI in or out from the pane · a button that opens a terminal for sign-in.
-
-- **Real targets, once (DEDUP-1).** "Used by" lists a folder once however many names reach it (a link and its target are one repo; the real path's name wins), and a Claude config folder that is a link to one already listed is not a second login folder in the Import list. Logins sharing an identity were already one row ("+N more").
 - E33: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
 - Added by this spec: showing an account's email or plan · reordering accounts.
