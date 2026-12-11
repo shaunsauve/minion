@@ -178,13 +178,15 @@
   .label .more:hover { text-decoration: underline; }
   .label code.more:hover { text-decoration: none; background: var(--accent-tint); }
   .label .more:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
-  .users-pop { position: fixed; top: 0; left: 0; z-index: 1000; max-width: min(420px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto; padding: 2px 10px; background: var(--surface); color: var(--text); border: 0.5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 6px 20px rgba(0,0,0,.18); font: 12px/18px var(--mono); pointer-events: none; }
+  .users-pop { position: fixed; top: 0; left: 0; z-index: 1000; max-width: min(640px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; padding: 2px 10px; background: var(--surface); color: var(--text); border: 0.5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 6px 20px rgba(0,0,0,.18); font: 12px/18px var(--mono); pointer-events: none; }
   .users-pop .utable { display: table; border-collapse: collapse; }
   .users-pop .urow { display: table-row; }
   .users-pop .urow > * { display: table-cell; padding: 5px 0; vertical-align: top; }
   .users-pop .urow + .urow > * { border-top: 0.5px solid var(--sep); }
   .users-pop .uname { font-family: var(--font); font-weight: 600; color: var(--text); white-space: nowrap; padding-right: 14px !important; }
-  .users-pop .upaths { color: var(--text-2); overflow-wrap: anywhere; }
+  .users-pop .upaths { color: var(--text-2); }
+  .users-pop .upath { white-space: nowrap; }
+  .users-pop.scroll { pointer-events: auto; }
   .users-pop .upath .ud { opacity: .7; }
   .users-pop .upath .ut { color: var(--text); }
   .users-pop .utag { margin-left: 8px; font: 10px/14px var(--font); color: var(--text-2); opacity: .75; text-transform: uppercase; letter-spacing: .04em; }
@@ -553,6 +555,9 @@
       usersPop.className = "users-pop";
       usersPop.setAttribute("role", "tooltip");
       usersPop.id = "users-pop";
+      usersPop.addEventListener("mouseleave", () => setTimeout(() => {
+        if (usersPop.classList.contains("scroll") && !usersPop.classList.contains("live") && !usersFor?.matches(":hover") && document.activeElement !== usersFor) closeUsers();
+      }, 150));
       document.body.append(usersPop);
     }
     let body;
@@ -565,10 +570,21 @@
     usersPop.replaceChildren(body);
     usersPop.hidden = false;
     usersFor = btn;
-    const b = btn.getBoundingClientRect(), p = usersPop.getBoundingClientRect(), m = 8;
+    // Operator, 2026-12-11: "hover over +x others gets clipped sometimes". The popover takes the side with more room, is capped to it,
+    // and scrolls (pointer-events on) when it still does not fit; it stays open while the pointer is over it.
+    usersPop.style.maxHeight = "";
+    usersPop.classList.remove("scroll");
+    const b = btn.getBoundingClientRect(), m = 8;
+    const roomBelow = window.innerHeight - m - (b.bottom + 4), roomAbove = b.top - 4 - m;
+    let p = usersPop.getBoundingClientRect();
+    if (place !== "inset" && p.height > Math.max(roomBelow, roomAbove) + 0.5) {
+      usersPop.style.maxHeight = Math.max(80, Math.max(roomBelow, roomAbove)) + "px";
+      usersPop.classList.add("scroll");
+      p = usersPop.getBoundingClientRect();
+    }
     // place "above": over the control (a chart triangle), below only with no room above. "inset": a tall chart line; the note sits inside
     // the plot near its top, right of the line, or left of it when there is no room.
-    let below = b.bottom + 4 + p.height <= window.innerHeight - m, top, left;
+    let below = b.bottom + 4 + p.height <= window.innerHeight - m || (p.height > roomAbove && roomBelow >= roomAbove), top, left;
     if (place === "above" && b.top - 4 - p.height >= m) { below = false; top = b.top - 4 - p.height; }
     else if (place === "inset") { below = true; top = Math.max(m, b.top + 4); left = b.right + 6 + p.width <= window.innerWidth - m ? b.right + 6 : Math.max(m, b.left - 6 - p.width); }
     else top = below ? b.bottom + 4 : Math.max(m, b.top - 4 - p.height);
@@ -583,7 +599,9 @@
     ctl.classList.add("more");
     ctl.addEventListener("mouseenter", () => openUsers(ctl, entries, place));
     ctl.addEventListener("focus", () => openUsers(ctl, entries, place));
-    ctl.addEventListener("mouseleave", () => { if (document.activeElement !== ctl) closeUsers(); });
+    ctl.addEventListener("mouseleave", () => setTimeout(() => {
+      if (document.activeElement !== ctl && usersFor === ctl && !(usersPop?.classList.contains("scroll") && usersPop.matches(":hover"))) closeUsers();
+    }, 150));
     ctl.addEventListener("blur", closeUsers);
     ctl.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
   }
