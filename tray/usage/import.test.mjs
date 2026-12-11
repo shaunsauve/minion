@@ -293,3 +293,10 @@ test("E35.6: a failed import reports which accounts it had made", async () => {
     delete process.env.IAHP_USAGE_TRASH;
   }
 });
+
+test("DEDUP-1: a config folder that is a link to one already listed is not a second login folder", async () => {
+  const { roots } = stub();
+  fs.symlinkSync(path.join(roots.claudeDomains, "iahp-ce57e1ed"), path.join(roots.claudeDomains, "zz-alias"));
+  const logins = await sources.cliLogins(roots);
+  assert.equal(logins.filter((l) => l.provider === "claude").length, 3, "default, iahp and old; the alias is iahp");
+});

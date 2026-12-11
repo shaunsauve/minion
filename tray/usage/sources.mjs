@@ -619,7 +619,13 @@ export async function cliLogins(roots = defaultCliRoots()) {
   add2("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)), path.join(path.dirname(roots.claudeDefault), ".claude"));
   let dirs = [];
   try { dirs = fs.readdirSync(roots.claudeDomains).sort(); } catch { /* none */ }
+  const realDir = (d) => { try { return fs.realpathSync(d); } catch { return d; } };
+  const seenDirs = new Set([realDir(path.join(path.dirname(roots.claudeDefault), ".claude"))]);
   for (const dir of dirs) {
+    // DEDUP-1: a config folder that is a link to one already listed is that folder, not a second login folder
+    const rd = realDir(path.join(roots.claudeDomains, dir));
+    if (seenDirs.has(rd)) continue;
+    seenDirs.add(rd);
     add2("claude", dirLabel(dir), identityFromFile("claude", readJsonFile(path.join(roots.claudeDomains, dir, ".claude.json"))), path.join(roots.claudeDomains, dir));
   }
   add("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))), roots.codex);
