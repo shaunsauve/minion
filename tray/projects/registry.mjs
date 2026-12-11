@@ -1,157 +1,156 @@
-// Which folders are projects (docs/specs/minion-projects.md R1-R7): the registry the operator edits, the merge with what the
-// session logs discovered, and the scan for candidates under a folder. Plain node, no Electron; fs access is injectable where a
-// test needs it. Paths are real paths; the page only ever sees ids and `~` paths (R14).
+// Which folders are searched for projects (docs/specs/minion-projects.md R17-R20): the registry the operator edits (approved folders,
+// ignored paths and suggestions, primaries, splits, the cached search results) and the suggestions derived from the session logs.
+// Plain node, no Electron. Paths are real paths; the page only ever sees ids and `~` paths (R14, R27).
 //
 // See also:
-//   tray/projects/codestats.mjs - what a project's code is (shares the skip-folder rule).
-//   tray/history/store.mjs - projectsUsed(): the discovered side of the merge.
+//   tray/projects/finder.mjs - the recursive search that fills `found`; tray/projects/group.mjs - copies, groups, counting.
+//   tray/history/store.mjs - projectsUsed(): the session-log side that feeds suggestions.
 //   tray/alerts.mjs - readJson/writeJson (atomic) that main.mjs uses for projects.json.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { skipDir } from "./codestats.mjs";
 
-export const LIMITS = { projects: 500, roots: 20, ignored: 500, candidates: 300, depth: 3 };
-const MANIFESTS = new Set(["package.json", "pyproject.toml", "setup.py", "requirements.txt", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "build.gradle.kts", "Package.swift", "pubspec.yaml", "composer.json", "mix.exs"]);
+export const LIMITS = { folders: 50, ignored: 500, ignoredSuggestions: 500, splits: 500, primary: 500, foundProjects: 3000 };
 
 const abs = (p) => typeof p === "string" && path.isAbsolute(p);
 export const idOf = (p) => crypto.createHash("sha1").update(p).digest("hex").slice(0, 12);
 export const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 export const realOrSame = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+const isDirSync = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+export const inside = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
-export const EMPTY = () => ({ version: 1, projects: [], scanRoots: [], ignored: [] });
+export const EMPTY = () => ({ version: 2, folders: [], ignored: [], ignoredSuggestions: [], primary: {}, splits: [], found: {} });
 
-// Whatever is on disk becomes a registry with only known fields (R3); anything else reads as empty.
-export function cleanRegistry(raw) {
-  const r = raw && typeof raw === "object" ? raw : {};
-  const out = EMPTY();
-  const seen = new Set();
-  for (const p of Array.isArray(r.projects) ? r.projects : []) {
-    if (!abs(p?.path) || seen.has(p.path) || out.projects.length >= LIMITS.projects) continue;
-    seen.add(p.path);
-    out.projects.push({ path: p.path, added: Number.isFinite(p.added) ? p.added : 0, source: p.source === "scan" ? "scan" : "manual" });
-  }
-  const roots = new Set();
-  for (const p of Array.isArray(r.scanRoots) ? r.scanRoots : []) if (abs(p) && !roots.has(p) && roots.size < LIMITS.roots) roots.add(p);
-  out.scanRoots = [...roots];
-  const ign = new Set();
-  for (const e of Array.isArray(r.ignored) ? r.ignored : []) {
-    if (!abs(e?.path) || ign.has(e.path) || ign.size >= LIMITS.ignored) continue;
-    ign.add(e.path);
-    out.ignored.push({ path: e.path, at: Number.isFinite(e.at) ? e.at : 0 });
+const num = (n) => (Number.isFinite(n) ? n : 0);
+function pathList(list, key, cap, extra) {
+  const out = [], seen = new Set();
+  for (const e of Array.isArray(list) ? list : []) {
+    const p = typeof e === "string" ? e : e?.path;
+    if (!abs(p) || seen.has(p) || out.length >= cap) continue;
+    seen.add(p);
+    out.push(extra(p, e));
   }
   return out;
 }
 
-// Add folders (R5). Registering an ignored path stops ignoring it (R4). Returns {reg, refused:[{path, why}]}.
-export function addPaths(reg, paths, source, { now = Date.now(), home, isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } }, real = realOrSame } = {}) {
+// Whatever is on disk becomes a v2 registry with only known fields (R20); v1 migrates; anything else reads as empty.
+export function cleanRegistry(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const out = EMPTY();
+  const folderSrc = r.version === 2 ? r.folders : [...(Array.isArray(r.scanRoots) ? r.scanRoots : []), ...(Array.isArray(r.projects) ? r.projects : [])];
+  out.folders = pathList(folderSrc, "path", LIMITS.folders, (p, e) => ({ path: p, added: num(e?.added) }));
+  out.ignored = pathList(r.ignored, "path", LIMITS.ignored, (p, e) => ({ path: p, at: num(e?.at) }));
+  if (r.version === 2) {
+    out.ignoredSuggestions = pathList(r.ignoredSuggestions, "path", LIMITS.ignoredSuggestions, (p, e) => ({ path: p, at: num(e?.at) }));
+    out.splits = pathList(r.splits, "path", LIMITS.splits, (p) => p);
+    if (r.primary && typeof r.primary === "object") for (const [k, v] of Object.entries(r.primary)) if (abs(v) && Object.keys(out.primary).length < LIMITS.primary) out.primary[k] = v;
+    if (r.found && typeof r.found === "object") {
+      for (const f of out.folders) {
+        const e = r.found[f.path];
+        if (!e || typeof e !== "object") continue;
+        out.found[f.path] = { at: num(e.at), partial: !!e.partial, projects: pathList(e.projects, "path", LIMITS.foundProjects, (p) => p) };
+      }
+    }
+  }
+  return out;
+}
+
+// R19: approve folders. A refused one comes back with a sentence. Approving a suggestion that was ignored restores it.
+// Returns {reg, added:[path], refused:[{path, why}]}.
+export function addFolders(reg, paths, { now = Date.now(), home, isDir = isDirSync, real = realOrSame } = {}) {
   const next = cleanRegistry(reg);
-  const refused = [];
+  const refused = [], added = [];
   for (const raw of paths) {
     if (!abs(raw)) { refused.push({ path: String(raw), why: "not a folder path" }); continue; }
     const p = real(raw);
     if (!isDir(p)) { refused.push({ path: p, why: "not a folder" }); continue; }
-    if (home && p === real(home)) { refused.push({ path: p, why: "the home folder is not a project" }); continue; }
-    next.ignored = next.ignored.filter((e) => e.path !== p);
-    if (!next.projects.some((e) => e.path === p) && next.projects.length < LIMITS.projects) next.projects.push({ path: p, added: now, source: source === "scan" ? "scan" : "manual" });
+    if (home && p === real(home)) { refused.push({ path: p, why: "the home folder is too big to search; pick a folder inside it" }); continue; }
+    if (next.folders.some((f) => f.path === p)) continue;
+    const cover = next.folders.find((f) => inside(p, f.path));
+    if (cover) { refused.push({ path: p, why: `already searched as part of ${path.basename(cover.path)}` }); continue; }
+    if (next.folders.length >= LIMITS.folders) { refused.push({ path: p, why: `at most ${LIMITS.folders} folders` }); continue; }
+    next.folders.push({ path: p, added: now });
+    added.push(p);
+    next.ignoredSuggestions = next.ignoredSuggestions.filter((e) => e.path !== p);
   }
-  return { reg: next, refused };
+  return { reg: next, added, refused };
 }
-
-export function rememberRoot(reg, root) {
+export function removeFolder(reg, p) {
   const next = cleanRegistry(reg);
-  if (abs(root) && !next.scanRoots.includes(root) && next.scanRoots.length < LIMITS.roots) next.scanRoots.push(root);
+  next.folders = next.folders.filter((f) => f.path !== p);
+  delete next.found[p];
   return next;
 }
-export function forgetRoot(reg, root) {
+export function ignoreSuggestion(reg, p, now = Date.now()) {
   const next = cleanRegistry(reg);
-  next.scanRoots = next.scanRoots.filter((r) => r !== root);
+  if (abs(p) && !next.ignoredSuggestions.some((e) => e.path === p) && next.ignoredSuggestions.length < LIMITS.ignoredSuggestions) next.ignoredSuggestions.push({ path: p, at: now });
   return next;
 }
-
-// R4: what removing does depends on where the project comes from. discovered: it has token lines in the logs.
-// Returns {reg, did: "ignored" | "removed" | "removed-still-discovered"}.
-export function removeProject(reg, p, { discovered, now = Date.now() }) {
+export function restoreSuggestion(reg, p) {
   const next = cleanRegistry(reg);
-  const registered = next.projects.some((e) => e.path === p);
-  next.projects = next.projects.filter((e) => e.path !== p);
-  if (registered && discovered) return { reg: next, did: "removed-still-discovered" };
-  if (registered) return { reg: next, did: "removed" };
-  if (!next.ignored.some((e) => e.path === p)) next.ignored.push({ path: p, at: now });
-  return { reg: next, did: "ignored" };
-}
-export function ignoreProject(reg, p, now = Date.now()) {
-  const next = cleanRegistry(reg);
-  next.projects = next.projects.filter((e) => e.path !== p);
-  if (!next.ignored.some((e) => e.path === p)) next.ignored.push({ path: p, at: now });
+  next.ignoredSuggestions = next.ignoredSuggestions.filter((e) => e.path !== p);
   return next;
 }
-export function unignoreProject(reg, p) {
+// R26: ignore paths (every copy of a group at once). A path already ignored stays once.
+export function ignorePaths(reg, paths, now = Date.now()) {
+  const next = cleanRegistry(reg);
+  for (const p of paths) if (abs(p) && !next.ignored.some((e) => e.path === p) && next.ignored.length < LIMITS.ignored) next.ignored.push({ path: p, at: now });
+  return next;
+}
+export function unignorePath(reg, p) {
   const next = cleanRegistry(reg);
   next.ignored = next.ignored.filter((e) => e.path !== p);
   return next;
 }
+export function setPrimary(reg, key, p) {
+  const next = cleanRegistry(reg);
+  if (abs(p) && typeof key === "string") next.primary[key] = p;
+  return next;
+}
+export function addSplit(reg, p) {
+  const next = cleanRegistry(reg);
+  if (abs(p) && !next.splits.includes(p) && next.splits.length < LIMITS.splits) next.splits.push(p);
+  return next;
+}
+// A search finished: its results replace the cache for the folders it covered. Folders removed meanwhile are dropped.
+export function storeFound(reg, results) {
+  const next = cleanRegistry(reg);
+  for (const f of next.folders) {
+    const r = results[f.path];
+    if (r) next.found[f.path] = { at: num(r.at), partial: !!r.partial, projects: r.projects.slice(0, LIMITS.foundProjects) };
+  }
+  return next;
+}
 
-// R1/R2: discovered (from store.projectsUsed: [{path, name, tokens30, accounts, last, ...}]) merged with the registry, by real path.
-// Returns {projects, ignored}: ignored ones are listed apart and never in projects.
-export function mergeProjects(used, reg, { home, real = realOrSame, exists = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } } = {}) {
+const hiddenParts = (rel) => rel.split(path.sep).some((s) => s.startsWith("."));
+
+// R18: suggestions from the session logs. `used` is projectsUsed(): [{path, tokens13, ...}] (only repos with token lines in 13 months).
+// Returns {suggestions:[{path, projects, tokens13}], ignored:[{path, at}]}, biggest first.
+export function suggestFolders(used, reg, { home, real = realOrSame } = {}) {
   const r = cleanRegistry(reg);
-  const ignoredSet = new Set(r.ignored.map((e) => real(e.path)));
-  const byPath = new Map();
   const homeReal = home ? real(home) : null;
+  const approved = r.folders.map((f) => f.path);
+  const ignoredPaths = r.ignored.map((e) => e.path);
+  const hidSug = new Set(r.ignoredSuggestions.map((e) => e.path));
+  const byFolder = new Map();
+  const seenRepo = new Set();
   for (const u of used) {
+    if (!(u.tokens13 > 0) && !(u.tokens30 > 0)) continue;
     const p = real(u.path);
-    if (!p || p === homeReal || !abs(p) || (homeReal && p.startsWith(homeReal + path.sep) && path.relative(homeReal, p).startsWith("."))) continue; // R1: home and login folders (~/.claude...) are not projects
-    const cur = byPath.get(p) ?? { path: p, name: u.name, discovered: true, registered: null, accounts: {}, tokens30: 0, last: 0 };
-    cur.discovered = true;
-    cur.tokens30 += u.tokens30 || 0;
-    cur.last = Math.max(cur.last, u.last || 0);
-    for (const [a, n] of Object.entries(u.accounts || {})) cur.accounts[a] = (cur.accounts[a] || 0) + n;
-    byPath.set(p, cur);
+    if (!abs(p) || p === homeReal || p === path.sep) continue;
+    const rel = homeReal && inside(p, homeReal) ? path.relative(homeReal, p) : p.slice(1);
+    if (hiddenParts(rel)) continue; // under a hidden folder (~/.claude..., or a worktree under <repo>/.claude/worktrees)
+    if (approved.some((f) => inside(p, f)) || ignoredPaths.some((i) => inside(p, i))) continue;
+    const parent = path.dirname(p);
+    const folder = parent === homeReal || parent === path.sep ? p : parent;
+    let e = byFolder.get(folder);
+    if (!e) byFolder.set(folder, (e = { path: folder, projects: 0, tokens13: 0, repos: new Set() }));
+    if (!e.repos.has(p)) { e.repos.add(p); e.projects++; }
+    if (!seenRepo.has(u.path)) { seenRepo.add(u.path); e.tokens13 += u.tokens13 || u.tokens30 || 0; }
   }
-  for (const e of r.projects) {
-    const p = real(e.path);
-    const cur = byPath.get(p) ?? { path: p, name: path.basename(p), discovered: false, registered: null, accounts: {}, tokens30: 0, last: 0 };
-    cur.registered = e.source;
-    byPath.set(p, cur);
-  }
-  const all = [...byPath.values()].map((p) => ({ ...p, exists: exists(p.path), source: p.registered === "scan" ? "scanned" : p.registered === "manual" ? "added" : "discovered", id: idOf(p.path) }));
-  // R2: two projects with one name get their parent folder in front.
-  const count = new Map();
-  for (const p of all) count.set(p.name.toLowerCase(), (count.get(p.name.toLowerCase()) ?? 0) + 1);
-  for (const p of all) if (count.get(p.name.toLowerCase()) > 1) p.name = `${path.basename(path.dirname(p.path))}/${p.name}`;
-  const projects = all.filter((p) => !ignoredSet.has(p.path)).sort((a, b) => b.tokens30 - a.tokens30 || a.name.localeCompare(b.name));
-  const ignored = r.ignored.map((e) => ({ id: idOf(real(e.path)), path: real(e.path), name: path.basename(e.path), at: e.at })).filter((e, i, a) => a.findIndex((x) => x.path === e.path) === i);
-  return { projects, ignored };
-}
-
-// R6: candidates under root. Stops descending at a found project. Returns {candidates:[{path, markers}], partial}.
-export function findCandidates(root, { depth = LIMITS.depth, limit = LIMITS.candidates } = {}) {
-  const found = [];
-  let partial = false;
-  const walk = (dir, d) => {
-    if (found.length >= limit) { partial = true; return; }
-    let ents = [];
-    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    const markers = [];
-    for (const e of ents) {
-      if (e.name === ".git") markers.push(".git");
-      else if (e.isFile() && (MANIFESTS.has(e.name) || /\.(sln|csproj)$/.test(e.name))) markers.push(e.name);
-    }
-    if (markers.length && dir !== root) { found.push({ path: dir, markers }); return; }
-    if (d >= depth) return;
-    for (const e of ents.sort((a, b) => a.name.localeCompare(b.name))) if (e.isDirectory() && !skipDir(e.name)) walk(path.join(dir, e.name), d + 1);
+  const all = [...byFolder.values()].map(({ path: p, projects, tokens13 }) => ({ path: p, projects, tokens13 })).sort((a, b) => b.tokens13 - a.tokens13 || a.path.localeCompare(b.path));
+  return {
+    suggestions: all.filter((s) => !hidSug.has(s.path)),
+    ignored: r.ignoredSuggestions.slice().sort((a, b) => b.at - a.at),
   };
-  walk(root, 0);
-  return { candidates: found, partial };
-}
-
-// Candidates tagged for the sheet (R6): new, known (already in Projects) or ignored.
-export function tagCandidates(cands, reg, knownPaths, real = realOrSame) {
-  const ign = new Set(cleanRegistry(reg).ignored.map((e) => real(e.path)));
-  const known = new Set(knownPaths);
-  return cands.map((c) => {
-    const p = real(c.path);
-    return { path: p, markers: c.markers, state: ign.has(p) ? "ignored" : known.has(p) ? "known" : "new" };
-  });
 }

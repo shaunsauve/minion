@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
-import { addPaths, cleanRegistry, findCandidates, forgetRoot, ignoreProject, mergeProjects, rememberRoot, removeProject, tagCandidates, tilde as tildePath, unignoreProject, idOf } from "./projects/registry.mjs";
+import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
+import { buildProjects, ownerOf } from "./projects/group.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { signals } from "./usage/signals.mjs";
@@ -375,33 +376,126 @@ ipcMain.handle("app-alerts-test", () => {
   showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion." }, () => showApp());
 });
 
-// E46 (docs/specs/minion-projects.md): the Projects topic. The registry (projects.json) and the code-stats cache live in userData;
-// the page only ever gets ids and `~` paths (R14), and main maps an id back to the real path from the last listing.
+// E46 (docs/specs/minion-projects.md): the Projects topic and the Project folders window. The registry (projects.json) holds approved
+// folders, ignores, primaries, splits and the cached search results; identities (project-identity.json) hold the git facts that say
+// which folders are copies of one project. The page only ever gets ids and `~` paths (R14, R27); main maps an id back to the real path.
 const registryNow = () => cleanRegistry(readJson(alertFile("projects.json"), {}));
 const saveRegistry = (reg) => { try { writeJson(alertFile("projects.json"), reg); } catch { /* the change holds until quit only if saved; a failed write is silent like the other settings files */ } };
-const projectIndex = new Map(); // id -> list entry (with its real path), from the last listing
+const identityFile = () => alertFile("project-identity.json");
+let identityCache = null;
+const identitiesNow = () => (identityCache ??= readJson(identityFile(), {}));
 const home = os.homedir();
-const shapeProject = (p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home), exists: p.exists, source: p.source, discovered: p.discovered, accounts: Object.entries(p.accounts).sort((a, b) => b[1] - a[1]).map(([a]) => a), tokens30: p.tokens30, last: p.last });
+const projectIndex = new Map(); // group id -> listing entry (real paths)
+const copyIndex = new Map(); // copy id -> {path, group}
+const ignoredIndex = new Map(); // ignored id -> path
+let listedCopies = new Set(); // every listed copy path: the owners of R23
+const realMemo = new Map();
+const realCached = (p) => { let r = realMemo.get(p); if (r === undefined) { r = realOrSame(p); realMemo.set(p, r); } return r; };
+const shapeCopy = (c) => ({ id: c.id, path: tildePath(c.path, home), why: c.why, primary: c.primary, tokens30: c.tokens30, tokens13: c.tokens13, last: c.last, lastCommit: c.lastCommit });
+const shapeProject = (p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home), primaryId: p.primaryId, exists: p.exists, hasSessions: p.hasSessions, copies: p.copies.length, accounts: Object.entries(p.accounts).sort((a, b) => b[1] - a[1]).map(([a]) => a), tokens30: p.tokens30, last: p.last });
 const projectList = () => {
   const reg = registryNow();
-  const { projects, ignored } = mergeProjects(projectsUsed(), reg, { home });
-  projectIndex.clear();
-  for (const p of projects) projectIndex.set(p.id, p);
-  for (const p of ignored) projectIndex.set(p.id, { ...p, ignoredEntry: true });
-  return { projects: projects.map(shapeProject), ignored: ignored.map((p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home) })), roots: reg.scanRoots.map((r) => tildePath(r, home)) };
+  const { projects, ignored } = buildProjects(reg, projectsUsed(), identitiesNow(), { home, real: realCached });
+  projectIndex.clear(); copyIndex.clear(); ignoredIndex.clear();
+  listedCopies = new Set();
+  for (const p of projects) { projectIndex.set(p.id, p); for (const c of p.copies) { copyIndex.set(c.id, { path: c.path, group: p }); listedCopies.add(c.path); } }
+  for (const i of ignored) ignoredIndex.set(i.id, i.path);
+  return { projects: projects.map(shapeProject), ignored: ignored.map((p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home) })), folders: reg.folders.length, searching: !!searchJob };
 };
 const projectOf = (id) => { if (!projectIndex.has(String(id))) projectList(); return projectIndex.get(String(id)) ?? null; };
-let pendingCandidates = new Map(); // id -> real path, from the last scan sheet
-const candidatePayload = (tagged) => { pendingCandidates = new Map(tagged.map((c) => [idOf(c.path), c.path])); return tagged.map((c) => ({ id: idOf(c.path), name: path.basename(c.path), path: tildePath(c.path, home), markers: c.markers, state: c.state })); };
-const scanRoot = (root) => {
-  const { candidates, partial } = findCandidates(root);
-  return { tagged: tagCandidates(candidates, registryNow(), [...projectIndex.values()].filter((p) => !p.ignoredEntry).map((p) => p.path)), partial };
+
+// The search (R21): a worker thread over every approved folder (or the named ones); one at a time, a request made meanwhile runs after.
+let searchJob = null;
+let searchQueued = null; // null, or a Set of folder paths, or "all"
+const notifyProjects = () => {
+  if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-projects-changed");
+  if (foldersWindow && !foldersWindow.isDestroyed()) foldersWindow.webContents.send("folders-changed");
 };
-const pickFolders = async (multi) => {
-  const res = await dialog.showOpenDialog(appWindow && !appWindow.isDestroyed() ? appWindow : undefined, { properties: ["openDirectory", ...(multi ? ["multiSelections", "createDirectory"] : [])], title: multi ? "Add projects" : "Scan this folder for projects" });
-  return res.canceled ? [] : res.filePaths;
+const SEARCH_LIMIT_MS = 10 * 60_000;
+function runSearch(folders) {
+  return new Promise((resolve) => {
+    const w = new Worker(new URL("./projects/search-worker.mjs", import.meta.url), { workerData: { folders, identities: identitiesNow() } });
+    const timer = setTimeout(() => { w.terminate(); resolve(null); }, SEARCH_LIMIT_MS);
+    w.once("message", (m) => { clearTimeout(timer); resolve(m && !m.error ? m : null); });
+    w.once("error", () => { clearTimeout(timer); resolve(null); });
+  });
+}
+function searchFolders(only = null) {
+  if (searchJob) { searchQueued = only === null || searchQueued === "all" ? "all" : new Set([...(searchQueued ?? []), ...only]); return searchJob; }
+  const reg = registryNow();
+  const folders = reg.folders.map((f) => f.path).filter((p) => !only || only.has(p));
+  if (!folders.length) return Promise.resolve();
+  searchJob = (async () => {
+    notifyProjects();
+    const res = await runSearch(folders);
+    if (res) {
+      const reg2 = storeFound(registryNow(), res.found);
+      saveRegistry(reg2);
+      const keep = new Set(Object.values(reg2.found).flatMap((f) => f.projects));
+      identityCache = Object.fromEntries(Object.entries({ ...identitiesNow(), ...res.identities }).filter(([p]) => keep.has(p)));
+      try { writeJson(identityFile(), identityCache); } catch { /* only a speed-up */ }
+    }
+  })().finally(() => {
+    searchJob = null;
+    const q = searchQueued; searchQueued = null;
+    notifyProjects();
+    if (q) searchFolders(q === "all" ? null : q);
+  });
+  return searchJob;
+}
+// On app start (R21): search when a folder has no result or its result is over 24 h old.
+const DAY_MS = 24 * 3600 * 1000;
+const searchIfStale = () => {
+  const reg = registryNow();
+  const stale = reg.folders.filter((f) => !reg.found[f.path] || Date.now() - reg.found[f.path].at > DAY_MS).map((f) => f.path);
+  if (stale.length) searchFolders(new Set(stale));
 };
-// Stats (R10, R13): a worker thread per scan, one at a time per project (a second request joins it), 60 s at most.
+
+// ---- the Project folders window (R19) ----
+let foldersWindow = null;
+function showFolders() {
+  if (foldersWindow && !foldersWindow.isDestroyed()) { foldersWindow.show(); foldersWindow.focus(); return; }
+  foldersWindow = new BrowserWindow({
+    width: 680, height: 640, minWidth: 520, minHeight: 420, title: "Project folders",
+    webPreferences: { preload: path.join(here, "folders-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+  });
+  foldersWindow.loadFile(path.join(here, "folders.html"));
+  foldersWindow.on("closed", () => { foldersWindow = null; });
+}
+const folderIndex = new Map(); // id -> path, from the last state
+const foldersState = () => {
+  const reg = registryNow();
+  const { suggestions, ignored } = suggestFolders(projectsUsed(), reg, { home, real: realCached });
+  folderIndex.clear();
+  const idFor = (p) => { const id = idOf(p); folderIndex.set(id, p); return id; };
+  return {
+    searching: !!searchJob,
+    suggestions: suggestions.map((s) => ({ id: idFor(s.path), path: tildePath(s.path, home), projects: s.projects, tokens13: s.tokens13 })),
+    folders: reg.folders.map((f) => ({ id: idFor(f.path), path: tildePath(f.path, home), projects: reg.found[f.path]?.projects.length ?? null, at: reg.found[f.path]?.at ?? 0, partial: !!reg.found[f.path]?.partial })),
+    ignored: ignored.map((i) => ({ id: idFor(i.path), path: tildePath(i.path, home) })),
+  };
+};
+const folderPath = (id) => { if (!folderIndex.has(String(id))) foldersState(); return folderIndex.get(String(id)) ?? null; };
+const approveFolders = (paths) => {
+  const r = addFolders(registryNow(), paths, { home });
+  saveRegistry(r.reg);
+  if (r.added.length) searchFolders(new Set(r.added));
+  notifyProjects();
+  return { ...foldersState(), refused: r.refused.map((x) => `${path.basename(x.path)}: ${x.why}`) };
+};
+ipcMain.handle("folders-state", () => foldersState());
+ipcMain.handle("folders-approve", (_event, id) => { const p = folderPath(id); return p ? approveFolders([p]) : foldersState(); });
+ipcMain.handle("folders-ignore", (_event, id) => { const p = folderPath(id); if (p) saveRegistry(ignoreSuggestion(registryNow(), p)); notifyProjects(); return foldersState(); });
+ipcMain.handle("folders-restore", (_event, id) => { const p = folderPath(id); if (p) saveRegistry(restoreSuggestion(registryNow(), p)); notifyProjects(); return foldersState(); });
+ipcMain.handle("folders-add", async () => {
+  const res = await dialog.showOpenDialog(foldersWindow && !foldersWindow.isDestroyed() ? foldersWindow : undefined, { properties: ["openDirectory", "multiSelections", "createDirectory"], title: "Add folders to search for projects" });
+  return res.canceled || !res.filePaths.length ? { ...foldersState(), refused: [] } : approveFolders(res.filePaths);
+});
+ipcMain.handle("folders-remove", (_event, id) => { const p = folderPath(id); if (p) saveRegistry(removeFolder(registryNow(), p)); notifyProjects(); return foldersState(); });
+ipcMain.handle("folders-search", () => { searchFolders(null); return foldersState(); });
+ipcMain.handle("app-project-folders", () => showFolders());
+
+// Stats (R10, R13, R23): the primary copy only; a worker thread per scan, one at a time per folder (a second request joins it), 60 s at most.
 const statsFile = () => alertFile("project-stats.json");
 let statsCache = null;
 const statsInflight = new Map();
@@ -413,75 +507,60 @@ const runStats = (root, knownKey, force) => new Promise((resolve) => {
 });
 async function projectStats(id, force) {
   const p = projectOf(id);
-  if (!p || p.ignoredEntry) return { error: "Unknown project." };
-  if (!p.exists) return { missing: true };
+  if (!p) return { error: "Unknown project." };
+  const from = tildePath(p.path, home);
   statsCache ??= readJson(statsFile(), {});
-  if (statsInflight.has(p.id)) return statsInflight.get(p.id);
+  const key = p.primaryId;
+  if (statsInflight.has(key)) return statsInflight.get(key);
   const job = (async () => {
-    const hit = statsCache[p.id];
+    const hit = statsCache[key];
     const res = await runStats(p.path, hit?.key ?? null, !!force);
-    if (res.unchanged && hit) return hit.stats;
+    if (res.unchanged && hit) return { ...hit.stats, from };
     if (res.error || res.unchanged) return { error: res.error ?? "No answer." };
-    statsCache[p.id] = { key: res.key, stats: res };
+    statsCache[key] = { key: res.key, stats: res };
     try { writeJson(statsFile(), statsCache); } catch { /* the cache is only a speed-up */ }
-    return res;
-  })().finally(() => statsInflight.delete(p.id));
-  statsInflight.set(p.id, job);
+    return { ...res, from };
+  })().finally(() => statsInflight.delete(key));
+  statsInflight.set(key, job);
   return job;
 }
 ipcMain.handle("app-projects", () => projectList());
 ipcMain.handle("app-project", (_event, id, range) => {
   const p = projectOf(id);
-  if (!p || p.ignoredEntry) return null;
-  return { project: shapeProject(p), usage: projectUsage(p.path, String(range)) };
+  if (!p) return null;
+  const mine = new Set(p.copies.map((c) => c.path));
+  const owns = (repo) => { const o = ownerOf(realCached(repo), listedCopies); return !!o && mine.has(o); };
+  return { project: shapeProject(p), copies: p.copies.map(shapeCopy), usage: projectUsage(p.path, String(range), { owns }) };
 });
 ipcMain.handle("app-project-stats", (_event, id, force) => projectStats(id, force));
-ipcMain.handle("app-project-reveal", (_event, id) => { const p = projectOf(id); if (p && !p.ignoredEntry && p.exists) shell.showItemInFolder(p.path); });
-ipcMain.handle("app-project-add", async () => {
-  const picked = await pickFolders(true);
-  let refused = [];
-  if (picked.length) { const r = addPaths(registryNow(), picked, "manual", { home }); saveRegistry(r.reg); refused = r.refused.map((x) => `${path.basename(x.path)}: ${x.why}`); }
-  return { ...projectList(), refused };
-});
-ipcMain.handle("app-project-scan-pick", async () => {
-  const [root] = await pickFolders(false);
-  if (!root) return null;
-  saveRegistry(rememberRoot(registryNow(), root));
-  projectList();
-  const { tagged, partial } = scanRoot(root);
-  return { root: tildePath(root, home), candidates: candidatePayload(tagged), partial };
-});
-// R7: Rescan re-reads the logs and every remembered root; what it finds is offered, never added.
-ipcMain.handle("app-project-rescan", () => {
-  const list = projectList();
-  const seen = new Map();
-  let partial = false;
-  for (const root of registryNow().scanRoots) { const r = scanRoot(root); partial ||= r.partial; for (const c of r.tagged) seen.set(c.path, c); }
-  const fresh = [...seen.values()].filter((c) => c.state !== "known");
-  return { ...list, found: candidatePayload(fresh), partial };
-});
-ipcMain.handle("app-project-scan-add", (_event, ids) => {
-  const paths = (Array.isArray(ids) ? ids : []).map((i) => pendingCandidates.get(String(i))).filter(Boolean);
-  const r = addPaths(registryNow(), paths, "scan", { home });
-  saveRegistry(r.reg);
-  return projectList();
-});
-ipcMain.handle("app-project-remove", (_event, id, mode) => {
+ipcMain.handle("app-project-reveal", (_event, id) => { const c = copyIndex.get(String(id)); if (c) shell.showItemInFolder(c.path); });
+// R17: Rescan re-searches every approved folder; the logs are read afresh with each listing.
+ipcMain.handle("app-project-rescan", async () => { await searchFolders(null); return projectList(); });
+// R26: the trash ignores every copy of the group.
+ipcMain.handle("app-project-remove", (_event, id) => {
   const p = projectOf(id);
-  if (!p || p.ignoredEntry) return projectList();
-  const reg = mode === "ignore" ? ignoreProject(registryNow(), p.path) : removeProject(registryNow(), p.path, { discovered: p.discovered }).reg;
-  saveRegistry(reg);
+  if (p) saveRegistry(ignorePaths(registryNow(), p.copies.map((c) => c.path)));
   return projectList();
 });
 ipcMain.handle("app-project-unignore", (_event, id) => {
-  const p = projectOf(id);
-  if (p) saveRegistry(unignoreProject(registryNow(), p.path));
+  const p = ignoredIndex.get(String(id));
+  if (p) saveRegistry(unignorePath(registryNow(), p));
   return projectList();
 });
-ipcMain.handle("app-project-forget-root", (_event, root) => {
-  const reg = registryNow();
-  const match = reg.scanRoots.find((r) => tildePath(r, home) === String(root));
-  if (match) saveRegistry(forgetRoot(reg, match));
+// R25: per-copy actions.
+ipcMain.handle("app-project-make-primary", (_event, id) => {
+  const c = copyIndex.get(String(id));
+  if (c) saveRegistry(setPrimary(registryNow(), c.group.id, c.path));
+  return projectList();
+});
+ipcMain.handle("app-project-split", (_event, id) => {
+  const c = copyIndex.get(String(id));
+  if (c) saveRegistry(addSplit(registryNow(), c.path));
+  return projectList();
+});
+ipcMain.handle("app-project-ignore-copy", (_event, id) => {
+  const c = copyIndex.get(String(id));
+  if (c) saveRegistry(ignorePaths(registryNow(), [c.path]));
   return projectList();
 });
 
@@ -692,4 +771,5 @@ app.whenReady().then(() => {
   tray.on("right-click", () => tray.popUpContextMenu(trayMenu));
   app.dock?.hide?.();
   if (firstLaunch) showApp();
+  setTimeout(searchIfStale, 4000);
 });

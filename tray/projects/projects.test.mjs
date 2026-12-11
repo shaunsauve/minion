@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { cacheKey, countLines, detectFrameworks, languageBar, languageOf, statsFor, isLock } from "./codestats.mjs";
-import { addPaths, cleanRegistry, findCandidates, idOf, mergeProjects, removeProject, tagCandidates, unignoreProject } from "./registry.mjs";
 import { projectUsage, projectsUsed } from "../history/store.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-projects-"));
@@ -127,63 +126,6 @@ test("statsFor on a plain folder walks it, skipping node_modules, hidden and ven
   assert.deepEqual([capped.files, capped.partial], [1, true]);
 });
 
-test("registry: cleaning, add (refusals, dedupe, unignore), remove by source, unignore", () => {
-  const dirA = path.join(scratch, "ra"), dirB = path.join(scratch, "rb");
-  fs.mkdirSync(dirA); fs.mkdirSync(dirB);
-  assert.deepEqual(cleanRegistry("junk"), { version: 1, projects: [], scanRoots: [], ignored: [] });
-  const dirty = cleanRegistry({ projects: [{ path: "rel" }, { path: "/a", source: "scan", added: 5 }, { path: "/a" }, 7], scanRoots: ["/r", "/r", "x"], ignored: [{ path: "/i", at: 1 }, { path: 3 }] });
-  assert.deepEqual(dirty, { version: 1, projects: [{ path: "/a", added: 5, source: "scan" }], scanRoots: ["/r"], ignored: [{ path: "/i", at: 1 }] });
-  const home = path.join(scratch, "home"); fs.mkdirSync(home);
-  let { reg, refused } = addPaths(cleanRegistry({ ignored: [{ path: fs.realpathSync(dirA), at: 1 }] }), [dirA, dirA, path.join(scratch, "nope"), home, "rel"], "manual", { home, now: 9 });
-  assert.deepEqual(reg.projects, [{ path: fs.realpathSync(dirA), added: 9, source: "manual" }]);
-  assert.deepEqual(reg.ignored, [], "adding an ignored path stops ignoring it");
-  assert.equal(refused.length, 3);
-  // remove: registered only -> removed; discovered only -> ignored; both -> registration removed, still discovered
-  const p = fs.realpathSync(dirA);
-  assert.equal(removeProject(reg, p, { discovered: false }).did, "removed");
-  const both = removeProject(reg, p, { discovered: true });
-  assert.deepEqual([both.did, both.reg.projects.length, both.reg.ignored.length], ["removed-still-discovered", 0, 0]);
-  const ign = removeProject(cleanRegistry({}), "/x/y", { discovered: true, now: 4 });
-  assert.deepEqual([ign.did, ign.reg.ignored], ["ignored", [{ path: "/x/y", at: 4 }]]);
-  assert.deepEqual(unignoreProject(ign.reg, "/x/y").ignored, []);
-});
-
-test("merge: discovered and registered are one project by real path (a symlink too); home, login folders and ignored paths are not listed; sorted by 30 d tokens", () => {
-  const home = path.join(scratch, "mh"); fs.mkdirSync(path.join(home, "src/alpha"), { recursive: true }); fs.mkdirSync(path.join(home, "src/beta"), { recursive: true }); fs.mkdirSync(path.join(home, "src/zero"), { recursive: true });
-  fs.mkdirSync(path.join(home, ".claude-domains/x"), { recursive: true });
-  fs.symlinkSync(path.join(home, "src/alpha"), path.join(home, "alias"));
-  const used = [
-    { path: path.join(home, "src/alpha"), name: "alpha", tokens30: 100, accounts: { a1: 100 }, last: 5 },
-    { path: path.join(home, "src/beta"), name: "beta", tokens30: 500, accounts: { a1: 200, a2: 300 }, last: 9 },
-    { path: home, name: "~", tokens30: 9e9, accounts: {}, last: 1 },
-    { path: path.join(home, ".claude-domains/x"), name: "x", tokens30: 9e9, accounts: {}, last: 1 },
-    { path: path.join(home, "gone"), name: "gone", tokens30: 7, accounts: {}, last: 1 },
-  ];
-  const reg = cleanRegistry({ projects: [{ path: path.join(home, "alias"), source: "manual" }, { path: path.join(home, "src/zero"), source: "scan" }], ignored: [{ path: path.join(home, "gone"), at: 1 }] });
-  const { projects, ignored } = mergeProjects(used, reg, { home });
-  assert.deepEqual(projects.map((p) => [p.name, p.source, p.tokens30]), [["beta", "discovered", 500], ["alpha", "added", 100], ["zero", "scanned", 0]]);
-  assert.equal(projects[1].discovered, true);
-  assert.deepEqual(ignored.map((i) => i.name), ["gone"]);
-  assert.equal(projects[0].id, idOf(fs.realpathSync(path.join(home, "src/beta"))));
-  assert.equal(projects.find((p) => p.name === "gone"), undefined);
-  // two folders, one name: the parent is added
-  const dup = mergeProjects([{ path: "/p/one/app", name: "app", tokens30: 1, accounts: {}, last: 1 }, { path: "/p/two/app", name: "app", tokens30: 2, accounts: {}, last: 1 }], cleanRegistry({}), { home: "/h", real: (x) => x, exists: () => true });
-  assert.deepEqual(dup.projects.map((p) => p.name), ["two/app", "one/app"]);
-});
-
-test("scan: finds repos and manifests to depth 3, stops at a found project, skips node_modules and hidden, tags new / known / ignored", () => {
-  const root = path.join(scratch, "sr");
-  for (const rel of ["a/.git/HEAD", "b/package.json", "c/inner/Cargo.toml", "d/e/f/g/go.mod", "node_modules/x/package.json", ".hid/y/package.json", "a/deep/package.json", "n/readme.txt", "h/x.csproj", "k/l/m/pyproject.toml"]) mk(path.join("sr", rel), "x");
-  const { candidates, partial } = findCandidates(root);
-  const rel = candidates.map((c) => path.relative(root, c.path)).sort();
-  assert.deepEqual(rel, ["a", "b", "c/inner", "h", "k/l/m"]);
-  assert.equal(partial, false);
-  assert.equal(findCandidates(root, { limit: 2 }).partial, true);
-  const reg = cleanRegistry({ ignored: [{ path: path.join(root, "b"), at: 1 }] });
-  const tagged = tagCandidates(candidates, reg, [path.join(root, "a")], (x) => x);
-  assert.deepEqual(Object.fromEntries(tagged.map((t) => [path.relative(root, t.path), t.state])), { a: "known", b: "ignored", "c/inner": "new", h: "new", "k/l/m": "new" });
-});
-
 // ---- token side (store.mjs) ----
 test("projectsUsed and projectUsage: two repo keys on one folder add up; accounts split; totals by window; cache reads apart; no tokens is empty", () => {
   const dir = path.join(scratch, "usage", "history");
@@ -198,7 +140,7 @@ test("projectsUsed and projectUsage: two repo keys on one folder add up; account
   fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { k1: { name: "app", path: "/p/app", main: "/p/app" }, k2: { name: "app", path: "/p/app" }, other: { name: "o", path: "/p/o" } } }));
   const used = projectsUsed({ now });
   const app = used.find((u) => u.path === "/p/app");
-  assert.deepEqual([app.tokens30, app.accounts], [160, { a1: 110, a2: 50 }]);
+  assert.deepEqual([app.tokens30, app.accounts, app.tokens13], [160, { a1: 110, a2: 50 }, 1160], "tokens13 sums the 13 months of the repo's keys");
   assert.equal(used.length, 2);
   const u = projectUsage("/p/app", "7d", { now, real: (x) => x });
   assert.deepEqual(u.totals, { "24h": 100, "7d": 150, "30d": 160, "13mo": 1160 });

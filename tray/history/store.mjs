@@ -374,9 +374,10 @@ export function projectsUsed({ now = Date.now(), days = 30 } = {}) {
     const p = repoPath(k);
     if (!p || !k.name || hs < from13 || hs > now || !spent(e) && !e.cr) continue;
     let cur = per.get(p);
-    if (!cur) per.set(p, (cur = { path: p, name: k.name, tokens30: 0, accounts: {}, last: 0 }));
+    if (!cur) per.set(p, (cur = { path: p, name: k.name, tokens30: 0, tokens13: 0, accounts: {}, last: 0 }));
     const last = Date.parse(e.l) || hs;
     if (last > cur.last) cur.last = last;
+    cur.tokens13 += spent(e);
     if (hs >= from30) { cur.tokens30 += spent(e); cur.accounts[e.a] = (cur.accounts[e.a] || 0) + spent(e); }
   }
   return [...per.values()];
@@ -384,9 +385,11 @@ export function projectsUsed({ now = Date.now(), days = 30 } = {}) {
 
 // One project's token use (R9): totals for 24 h, 7 d, 30 d and 13 mo, and per-account series over `range`. The project is the folder
 // `projectPath`; every repo key whose recorded folder resolves to it counts. cache reads are summed apart (R9).
-export function projectUsage(projectPath, range, { now = Date.now(), real = realPath } = {}) {
+// `owns(repoPath)` (R23) replaces the equal-to-projectPath test when the project is a group of copies: the caller decides which recorded
+// folders belong to it, so a line is charged to exactly one copy.
+export function projectUsage(projectPath, range, { now = Date.now(), real = realPath, owns = null } = {}) {
   const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
-  const keys = new Set(Object.entries(known).filter(([, k]) => repoPath(k) && real(repoPath(k)) === projectPath).map(([r]) => r));
+  const keys = new Set(Object.entries(known).filter(([, k]) => repoPath(k) && (owns ? owns(repoPath(k)) : real(repoPath(k)) === projectPath)).map(([r]) => r));
   const kind = RANGES[range] && range !== "all" ? range : "7d";
   const buckets = bucketsFor(kind, now);
   const index = new Map(buckets.map((b, i) => [b, i]));
