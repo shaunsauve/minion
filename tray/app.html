@@ -1414,7 +1414,7 @@
   // compact I think". Grok's two meters (both long, see windowClass) share one "week" tile; in the chart and legend they are "Grok" and "Bot".
   const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
   const chartLabel = (key) => GROUP[key]?.[1] || winLabel(key);
-  const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"], ["all", "All", "all recorded history"]];
+  const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"]]; // "All" withdrawn (operator, 2026-12-11: "Just stick to 13 months as largest")
   // History R17: All reaches back to the first record, so its phrases do not say "the last".
   const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
   const rangeIn = (id) => id === "all" ? "in all recorded history" : `in the last ${RANGES.find((x) => x[0] === id)[2]}`;
@@ -2838,7 +2838,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     "Add repo": "Pin a colour to a repo name", "Back": "Go to the previous step", "Finish later": "Close the wizard; pick up where you left off",
     "Set up later": "Skip for now", "Import": "Import the selected logins",
     "24 h": "Show the last 24 hours", "7 d": "Show the last 7 days", "30 d": "Show the last 30 days", "13 mo": "Show the last 13 months",
-    "All": "Show everything recorded", "Show all": "Clear the repo focus",
+    "Show all": "Clear the repo focus",
   };
   const clean = (t) => (t || "").replace(/\s+/g, " ").trim();
   const textOf = (b) => {
