@@ -162,13 +162,16 @@
   .agent { padding: 8px 12px; border-top: 0.5px solid var(--sep); min-width: 0; }
   .agent:first-child { border-top: 0; }
   .head { display: flex; gap: 8px; align-items: center; min-width: 0; }
-  .head .name { flex: 1; min-width: 0; font: 500 13px var(--font); color: var(--text); background: none; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: 4px; }
+  .head .name { flex: 1; min-width: 0; font: 500 13px var(--font); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent { cursor: pointer; }
+  .agent:hover { background: var(--hover); }
+  .agent:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -3px; }
+  .head .chev { display: inline-flex; color: var(--text-2); }
+  .head .chev svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .ibtn { width: 22px; height: 22px; flex: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text); background: none; border: 0; border-radius: 4px; cursor: pointer; }
   .ibtn:hover { background: var(--hover); }
   .ibtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   .ibtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .head .name:hover { background: var(--hover); cursor: text; }
-  .head .name:focus { background: var(--surface); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
   .label button.more { all: unset; color: var(--accent); cursor: default; border-radius: 3px; }
   .label code.more { cursor: default; border-radius: 3px; }
   .label .more:hover { text-decoration: underline; }
@@ -368,6 +371,14 @@
   .rn-edit .line { display: flex; gap: var(--s3); align-items: center; }
   .rn-edit label { display: inline-flex; gap: 4px; align-items: center; }
   .rn-edit input[type="radio"] { accent-color: var(--accent); margin: 0; }
+  .ac { display: flex; flex-direction: column; }
+  .ac-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 0; border-top: 0.5px solid var(--sep); min-width: 0; }
+  .ac-row:first-child { border-top: 0; }
+  .ac-row .k { flex: 0 0 96px; color: var(--text-2); font-size: 12px; }
+  .ac-row .v { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .ac-row .keyform { margin: 0; flex: 1 1 100%; }
+  .ac-row .confirm, .ac-row .err { flex: 1 1 100%; margin: 0; font-size: 12px; }
+  .ac-row .danger { color: var(--bad); }
   #avSignin { margin: 0; }
   #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
 </style>
@@ -430,6 +441,10 @@
   <div class="av-tiles" id="avTiles" hidden></div>
   <div class="av-login" id="avLogin"></div>
   <div class="av-links" id="avLinks" hidden></div>
+  <section class="av-box" id="avCard" aria-labelledby="avCardTitle">
+    <div class="av-bh"><h2 id="avCardTitle">Account</h2></div>
+    <div id="avCardBody" class="ac"></div>
+  </section>
   <section class="av-box" aria-labelledby="avPlanTitle">
     <div class="av-bh"><h2 id="avPlanTitle">Plan left over time</h2><span class="av-seg" id="avSeg" role="group" aria-label="Range"></span></div>
     <div id="avChart"></div>
@@ -704,85 +719,28 @@
     return b;
   }
 
+  // The list is read-only: a row summarises an account and opens its page, where every edit lives
+  // (operator, 2026-12-10: "updating or changing keys should be something done in the individual account page along with any other account specific edits").
   function build(row) {
     const node = el("div", "agent");
+    node.tabIndex = 0;
+    node.setAttribute("role", "link");
     const head = el("div", "head");
     const icon = el("span", "ico");
     icon.setAttribute("aria-hidden", "true");
-    const name = el("input", "name");
-    name.setAttribute("aria-label", "Account name");
+    const name = el("span", "name");
     const status = el("span");
-    const reauth = iconButton("reauth", "Sign in again from scratch");
-    // Renaming was always possible (the name is a field) but nothing said so (operator, 2026-12-10: "should also be able to name them").
-    const renameBtn = iconButton("pencil", "Rename account");
-    const remove = iconButton("trash", "Remove account");
-    const open = iconButton("chev", "Open dashboard");
-    head.append(icon, name, status, renameBtn, reauth, remove, open);
-    renameBtn.addEventListener("click", () => { name.focus(); name.select(); });
-    open.addEventListener("click", () => showAccount(row.id));
-    const err = el("div", "err");
-    err.setAttribute("role", "alert");
-    err.hidden = true;
+    const open = el("span", "chev");
+    open.setAttribute("aria-hidden", "true");
+    open.append(document.importNode(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${ICONS.chev}</svg>`, "image/svg+xml").documentElement, true));
+    head.append(icon, name, status, open);
     const hint = el("div", "hint");
     const label = el("div", "label");
-    const confirm = el("div", "confirm");
-    confirm.hidden = true;
-    node.append(head, err, hint, label, confirm);
-    const r = { el: node, icon, open, name, status, hint, label, confirm, err, id: row.id, shown: row.name, key: null };
-
-    // Enter and blur both land here; the guard stops the blur that follows Enter from asking twice.
-    let asking = false;
-    const commit = async () => {
-      const value = name.value;
-      if (asking || value === r.shown) return;
-      asking = true;
-      const res = await window.app.rename(r.id, value);
-      asking = false;
-      if (res.error) { name.value = r.shown; say(err, res.error); }
-      else clearErrors();
-      render(res);
-    };
-    name.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
-    name.addEventListener("blur", commit);
-
-    const ask = (question, act) => {
-      confirm.hidden = false;
-      confirm.textContent = "";
-      const yes = el("button", "btn small", "Yes");
-      yes.type = "button";
-      const no = el("button", "btn small", "No");
-      no.type = "button";
-      confirm.append(question + " ", yes, " ", no);
-      yes.addEventListener("click", async () => { confirm.hidden = true; const res = await act(); clearErrors(); render(res); say(err, res.error); });
-      no.addEventListener("click", () => { confirm.hidden = true; });
-    };
-    remove.addEventListener("click", () => ask(`Remove ${r.shown}?`, () => window.app.remove(r.id)));
-    reauth.addEventListener("click", () => ask(`Sign ${r.shown} in again from scratch? Its current sign-in is removed.`, () => window.app.reauth(r.id)));
+    node.append(head, hint, label);
+    const r = { el: node, icon, open, name, status, hint, label, id: row.id, shown: row.name };
+    node.addEventListener("click", (e) => { if (!e.target.closest(".more, .uname, a, button")) showAccount(r.id); });
+    node.addEventListener("keydown", (e) => { if (e.target === node && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showAccount(r.id); } });
     return r;
-  }
-
-  function keyForm(r) {
-    const form = el("form", "keyform");
-    const label = document.createElement("label");
-    label.textContent = "MiniMax plan key";
-    const input = document.createElement("input");
-    input.type = "password";
-    input.autocomplete = "off";
-    input.setAttribute("aria-label", "MiniMax plan key");
-    label.append(input);
-    const save = el("button", "btn small", "Save");
-    form.append(label, save);
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const value = input.value;
-      input.value = "";
-      if (!value.trim()) return;
-      const res = await window.app.saveKey(r.id, value);
-      if (!res.error) clearErrors();
-      render(res);
-      say(r.err, res.error);
-    });
-    return form;
   }
 
   // Rows are created once and updated in place, so a half-typed name or key survives a refresh.
@@ -795,32 +753,25 @@
       let r = rowEls.get(row.id);
       if (!r) {
         r = build(row);
-        if (row.needsKey) { r.key = keyForm(r); r.el.append(r.key); }
         rowEls.set(row.id, r);
       }
       root.append(r.el); // keeps account order
       r.shown = row.name;
-      if (document.activeElement !== r.name) r.name.value = row.name;
+      r.name.textContent = row.name;
       r.icon.textContent = "";
       const svg = icons[row.provider];
       if (svg) r.icon.append(document.importNode(svg, true));
       r.status.replaceChildren(pill(toneOf(row.status), row.status));
-      r.hint.hidden = !row.signIn;
-      if (row.canSignIn) {
-        const sig = signature(row);
-        // Rebuilt only when something changed, so an open "Show command" or a half-typed code stays put.
-        if (r.sig !== sig) { r.sig = sig; r.hint.replaceChildren(signInControls(row, commandOf(row))); }
-      } else {
-        r.sig = "";
-        fillHint(r.hint, row.signIn || "");
-      }
+      // The sign-in controls live on the account page; the list only says what to do.
+      r.hint.hidden = !row.signIn && !row.canSignIn;
+      fillHint(r.hint, row.canSignIn ? "Open to sign in." : row.signIn || "");
       r.label.hidden = !row.label;
       fillLabel(r.label, row.label || "", row.labelUsers || []);
     }
     for (const [id, r] of rowEls) if (!seen.has(id)) { r.el.remove(); rowEls.delete(id); }
     document.getElementById("empty").hidden = rows.length > 0;
     if (wiz.active && wiz.step === 2) updateSignIn();
-    for (const r of rowEls.values()) r.open.setAttribute("aria-label", `Open ${r.shown} dashboard`);
+    for (const r of rowEls.values()) r.el.setAttribute("aria-label", `Open ${r.shown}`);
     if (av.id) { if (avRow()) paintHead(); else showAccountsView(); }
     loadRenewals();
   }
@@ -1089,7 +1040,7 @@
       primaryLabel: (n) => (n ? `Import ${n}` : "Import"),
       emptyLabel: "Close",
       onEmpty: () => close(),
-      onImported: (made) => close(() => rowEls.get(made[0])?.name.focus()),
+      onImported: (made) => close(() => rowEls.get(made[0])?.el.focus()),
     });
     sh.append(screen);
     sh.addEventListener("keydown", (e) => {
@@ -1162,7 +1113,7 @@
       close(() => {});
       render(res);
       const made = res.rows?.find((r) => !before.has(r.id));
-      rowEls.get(made?.id)?.name.focus();
+      rowEls.get(made?.id)?.el.focus();
     });
     sh.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); close(); return; }
@@ -1455,7 +1406,7 @@
   const toMs = (v) => (typeof v === "string" ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : typeof v === "number" ? v : null);
   const GAP_MS = 15 * 60_000, GAP_BAND_MS = 3_600_000;
 
-  const av = { id: null, range: "7d", acct: null, hist: null, over: new Map(), sig: null, tokA: 0, tokH: 0, chartKey: null, cursor: null, kb: false, repos: null, repoH: 0, repoCur: null };
+  const av = { id: null, range: "7d", acct: null, hist: null, over: new Map(), sig: null, tokA: 0, tokH: 0, chartKey: null, cursor: null, kb: false, keyOpen: false, cardSig: null, repos: null, repoH: 0, repoCur: null };
   const avView = $("accountView");
   const avRow = () => lastRows.find((r) => r.id === av.id);
 
@@ -1673,7 +1624,7 @@
     if (wiz.active || !id) { if (!id && !wiz.active) showAccountsView(); return; }
     const switching = av.id !== id;
     av.id = id;
-    if (switching) { av.repos = null; av.repoCur = null; av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
+    if (switching) { av.keyOpen = false; av.cardSig = null; av.repos = null; av.repoCur = null; av.acct = null; av.hist = null; av.sig = null; av.cursor = null; av.chartKey = null; }
     accountsView.hidden = true;
     $("notifView").hidden = true;
     $("appearView").hidden = true;
@@ -1723,6 +1674,7 @@
     $("avIcon").replaceChildren(iconEl(row?.provider ?? a?.provider ?? ""));
     const status = row?.status ?? a?.status;
     $("avStatus").replaceChildren(status ? pill(toneOf(status), status) : "");
+    paintCard(row, a);
     // Sign-in controls when the account is not signed in; rebuilt only when something changed.
     const box = $("avSignin");
     const r = row ? { ...row } : a ? { id: a.id, status: a.status, signin: a.signin, signIn: a.signIn, canSignIn: a.canSignIn } : null;
@@ -1734,8 +1686,116 @@
     av.sig = sig;
     box.textContent = "";
     if (r.canSignIn) box.append(signInControls(r, commandOf(r)));
-    else if (r.needsKey) box.append(el("div", "note", "Paste the plan key in Accounts."));
+    else if (r.needsKey) box.append(el("div", "note", "Add the plan key under Account below."));
     else { const h = el("div", "note"); fillHint(h, r.signIn || ""); box.append(h); }
+  }
+
+  // The Account card: every account-specific edit (operator, 2026-12-10). Rebuilt only when its inputs change, so a half-typed key survives a refresh.
+  function paintCard(row, a) {
+    const body = $("avCardBody");
+    const id = av.id;
+    const provider = row?.provider ?? a?.provider ?? "";
+    const isKey = row ? row.needsKey : provider === "minimax";
+    const status = row?.status ?? a?.status ?? "";
+    const entry = rn?.entries?.[id] || null;
+    const guess = !entry ? rn?.estimates?.[id] || null : null;
+    const sig = JSON.stringify([id, isKey, status, provider, entry, guess, av.keyOpen, row?.name]);
+    if (av.cardSig === sig) return;
+    av.cardSig = sig;
+    body.textContent = "";
+    if (!row) return;
+    const line = (k) => { const d = el("div", "ac-row"); d.append(el("span", "k", k)); body.append(d); return d; };
+    const msg = (d) => { const e = el("div", "err"); e.setAttribute("role", "alert"); e.hidden = true; return e; };
+    const ask = (d, question, act) => {
+      const c = el("div", "confirm");
+      const yes = btn("Yes"), no = btn("No");
+      yes.classList.add("small"); no.classList.add("small");
+      c.append(question + " ", yes, " ", no);
+      d.append(c);
+      no.addEventListener("click", () => { c.remove(); });
+      yes.addEventListener("click", async () => { c.remove(); await act(); });
+      yes.focus();
+    };
+    if (isKey) {
+      const d = line("Plan key");
+      const saved = status === "key saved";
+      const open = !saved || av.keyOpen;
+      const err = msg(d);
+      if (saved) d.append(el("span", "v", "Key saved"));
+      if (!open) {
+        const b = btn("Replace key…");
+        b.addEventListener("click", () => { av.keyOpen = true; av.cardSig = null; paintCard(avRow(), av.acct); $("avCardBody").querySelector("input")?.focus(); });
+        d.append(b);
+      } else {
+        const form = el("form", "keyform");
+        const label = document.createElement("label");
+        label.textContent = "MiniMax plan key";
+        const input = document.createElement("input");
+        input.type = "password";
+        input.autocomplete = "off";
+        input.setAttribute("aria-label", "MiniMax plan key");
+        label.append(input);
+        const save = el("button", "btn small primary", "Save");
+        form.append(label, save);
+        if (saved) {
+          const cancel = btn("Cancel");
+          cancel.classList.add("small");
+          cancel.addEventListener("click", () => { av.keyOpen = false; av.cardSig = null; paintCard(avRow(), av.acct); });
+          form.append(cancel);
+          form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); cancel.click(); } });
+        }
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const value = input.value;
+          input.value = "";
+          if (!value.trim()) return;
+          const res = await window.app.saveKey(id, value);
+          if (res.error) { say(err, res.error); return; }
+          av.keyOpen = false;
+          clearErrors();
+          render(res);
+          av.cardSig = null;
+          paintHead();
+        });
+        d.append(form);
+      }
+      d.append(err);
+    } else {
+      const d = line("Sign-in");
+      const err = msg(d);
+      d.append(el("span", "v", row.status));
+      const b = btn("Sign in again…");
+      b.addEventListener("click", () => ask(d, `Sign ${row.name} in again from scratch? Its current sign-in is removed.`, async () => {
+        const res = await window.app.reauth(id);
+        clearErrors();
+        render(res);
+        say(err, res.error);
+      }));
+      d.append(b, err);
+    }
+    {
+      const d = line("Renewal");
+      const text = entry ? `${entry.date} · ${entry.cycle}` : guess ? `About ${guess.date} (estimated)` : "Not set";
+      d.append(el("span", "v", text));
+      const b = btn(entry ? "Edit…" : "Set…");
+      b.setAttribute("aria-label", `${entry ? "Edit" : "Set"} renewal for ${row.name}`);
+      b.addEventListener("click", () => { showAccountsView(); openEditor(id); });
+      d.append(b);
+    }
+    {
+      const d = line("");
+      const err = msg(d);
+      const b = btn("Remove account…");
+      b.classList.add("danger");
+      b.addEventListener("click", () => ask(d, `Remove ${row.name}?`, async () => {
+        const res = await window.app.remove(id);
+        if (res.error) { say(err, res.error); return; }
+        clearErrors();
+        render(res);
+        showAccountsView();
+      }));
+      d.append(b, err);
+    }
   }
 
   async function loadAcct() {
@@ -2479,6 +2539,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
 
   async function loadRenewals() {
     try { rn = await window.app.renewals(); } catch { return; }
+    if (av.id) paintHead();
     drawRenewals();
   }
   // Source vocabulary (spec "Source vocabulary"): set, from API, inferred, estimated, ends. e.kind comes from main.
