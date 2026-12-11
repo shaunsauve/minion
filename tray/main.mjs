@@ -599,7 +599,19 @@ ipcMain.handle("app-usage", (_event, range) => {
     // E46b groups: a repo folds into the group owning the deepest copy that holds it (exactly once, as R23).
     let bestLen = -1;
     for (const p of listed) for (const c of (p.copies?.length ? p.copies : [p])) if (real && (real === c.path || real.startsWith(c.path + path.sep)) && c.path.length > bestLen) { best = p; bestLen = c.path.length; }
-    const into = best ? (folded.get(best.id) ?? folded.set(best.id, { id: best.id, name: best.name, tokens: 0, prev: 0, series: zero() }).get(best.id)) : other;
+    // Not in Projects (no approved folder holds it yet): still a project for Usage, by its session folder. A worktree or other path
+    // with a hidden folder in it folds into the folder above that; same-named session folders combine (as E46b's same-name rule).
+    let into = other;
+    if (best) into = folded.get(best.id) ?? folded.set(best.id, { id: best.id, name: best.name, tokens: 0, prev: 0, series: zero() }).get(best.id);
+    else if (real && real !== os.homedir()) {
+      const parts = real.split(path.sep), cut = parts.findIndex((seg, i) => i > 0 && seg.startsWith("."));
+      const base = (cut > 1 ? parts.slice(0, cut) : parts).join(path.sep);
+      const home = os.homedir();
+      if (base && base !== home && base !== path.sep && !(base.startsWith(home + path.sep) && path.relative(home, base).startsWith("."))) {
+        const key = "u:" + path.basename(base).toLowerCase();
+        into = folded.get(key) ?? folded.set(key, { id: null, unlisted: true, name: path.basename(base), tokens: 0, prev: 0, series: zero() }).get(key);
+      }
+    }
     into.tokens += r.tokens; into.prev += r.prev;
     r.series.forEach((v, i) => { into.series[i] += v; });
   }

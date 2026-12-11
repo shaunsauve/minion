@@ -309,7 +309,11 @@
   .av-empty b { display: block; color: var(--text); font-weight: 600; font-size: 13px; margin-bottom: 3px; }
   .av-empty .lu { width: 22px; height: 22px; margin-bottom: 6px; }
   .av-note { font-size: 12px; line-height: 16px; color: var(--text-2); margin: -2px 0 6px; }
-  .av-foot { font-size: 11px; line-height: 14px; color: var(--text-2); margin-top: 6px; }
+  /* Explanatory footnotes live behind a "?" by the section's heading (operator 2026-12-11); the text is the button's hover hint. */
+  .av-foot { display: none; }
+  .qbtn { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: help; }
+  .qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); }
+  .qbtn[hidden] { display: none; }
   .av-rbar { display: block; width: 100%; height: 150px; touch-action: none; }
   .av-rbar text { font: 10px var(--font); fill: var(--text-2); }
   .av-rbar .tt text { fill: var(--text); }
@@ -479,6 +483,8 @@
   .us-key:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .us-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(40px, 90px) 52px 62px; align-items: center; gap: 8px; padding: 4px; border-radius: 5px; font-size: 12px; }
   .us-row.go { cursor: pointer; }
+  .us-row.unlisted .nm { color: var(--text-2); font-style: italic; }
+  #usProj .linkbtn { display: block; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
   .us-row.go:hover { background: var(--hover); }
   .us-row.go:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .us-row .ico { width: 14px; height: 14px; }
@@ -2234,7 +2240,7 @@
       items = u.accounts.map((a) => ({ key: a.id, name: usAccName(a), tokens: a.tokens, vals: a.series, go: rowOf(a.id) ? () => showAccount(a.id) : null }));
       colorOf = us.accColor.colorOf;
     } else {
-      items = u.projects.map((p) => ({ key: p.name, name: p.name, tokens: p.tokens, vals: p.series, go: () => showProject(p.id) }));
+      items = u.projects.map((p) => ({ key: p.name, name: p.name, tokens: p.tokens, vals: p.series, go: p.id ? () => showProject(p.id) : null }));
       colorOf = us.projColor.colorOf;
       extra = u.otherProjects;
     }
@@ -2305,7 +2311,16 @@
     for (const p of projs.slice(0, 8)) {
       const c = us.projColor.colorOf.get(p.name) || "var(--s-o)";
       const chip = el("span", "pj-sw"); chip.style.background = c;
-      P.append(row({ lead: chip, name: p.name, tokens: p.tokens, prev: p.prev, total: u.total, color: c, go: () => showProject(p.id) }));
+      const r = row({ lead: chip, name: p.name, tokens: p.tokens, prev: p.prev, total: u.total, color: c, go: p.id ? () => showProject(p.id) : null });
+      if (!p.id) r.classList.add("unlisted");
+      P.append(r);
+    }
+    // Session folders no approved folder holds yet show (greyed, no page); one line offers the Folders window to add them.
+    if (projs.slice(0, 8).some((p) => !p.id)) {
+      const b = el("button", "linkbtn", "Not in Projects yet: approve their folders…");
+      b.type = "button"; b.setAttribute("aria-label", "Open the Project folders window to approve the folders these sessions ran in");
+      b.addEventListener("click", () => window.app.openFolders());
+      P.append(b);
     }
   }
 
@@ -3780,6 +3795,17 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
 // should"). Electron shows no native title tooltip here, so a button's title (moved to data-hint so the two never double up), else its
 // aria-label, else its own text, appears in a small dark hint after a short hover or on keyboard focus. Controls that open the richer
 // popover (.more) are left to it.
+// Footnotes (.av-foot) become a "?" beside their section's heading (or the page heading); the note is its hover hint and follows the text.
+for (const f of document.querySelectorAll(".av-foot")) {
+  const h = f.closest("section")?.querySelector(".av-bh h2") || f.closest(".content")?.querySelector(".pagehead h1");
+  if (!h) continue;
+  const q = document.createElement("button");
+  q.type = "button"; q.className = "qbtn"; q.textContent = "?";
+  h.append(q);
+  const sync = () => { const t = (f.textContent || "").replace(/\s+/g, " ").trim(); q.setAttribute("aria-label", t); q.hidden = !t || f.hidden; };
+  new MutationObserver(sync).observe(f, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  sync();
+}
 (() => {
   const tip = document.createElement("div");
   tip.className = "hint";
