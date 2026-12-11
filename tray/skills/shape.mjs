@@ -36,7 +36,8 @@ export function detailShape(s, skills, tally, { tilde, projectsFor }) {
     copies: s.folders.length > 1 ? s.folders.map(tilde) : [],
     variants: s.variants.map((v) => ({ id: v, name: byId.get(v)?.name, models: byId.get(v)?.models ?? [] })),
     usage: {
-      uses: use?.uses ?? 0, last: use?.last ?? "", usedIn, older: use?.older ?? { uses: 0, last: "" },
+      uses: use?.uses ?? 0, last: use?.last ?? "", usedIn, split: use?.split ?? { ledger: 0, tally: 0 },
+      byModel: [...(use?.models ?? [])].map(([model, uses]) => ({ model, uses })).sort((a, b) => b.uses - a.uses), older: use?.older ?? { uses: 0, last: "" },
       machines: use && use.machines.size > 1 ? use.rows.filter((r) => r.project !== "*").map((r) => ({ project: r.project, machine: r.machine, uses: r.count, last: r.date })) : [],
     },
   };

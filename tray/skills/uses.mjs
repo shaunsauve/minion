@@ -209,3 +209,14 @@ export function dailyByModel(rows, { now = Date.now(), days = 91, skill = null }
   for (let i = days - 1; i >= 0; i--) { const d = dayOf(now - i * DAY); out.push([d, per.get(d) ?? {}]); }
   return out;
 }
+
+// ---- active models (S51) ----
+const ACTIVE_DAYS = 30;
+export function readActivity(dir = usesDir()) { return readJson(path.join(dir, "state.json"))?.activity ?? {}; }
+// A model is active when Minion has an account for it, or its logs changed in the last 30 days, or the cache holds a use of it that recent.
+// models: [{id}]; providers: Set of account providers; activity: {model: ms}; rows: cache rows. -> Map(id -> bool)
+export function activeModels({ models, providers = new Set(), activity = {}, rows = [], now = Date.now() }) {
+  const since = dayOf(now - ACTIVE_DAYS * DAY);
+  const recent = new Set(rows.filter((r) => r.d >= since).map((r) => r.m));
+  return new Map(models.map((m) => [m.id, providers.has(m.id) || recent.has(m.id) || (activity[m.id] ?? 0) >= now - ACTIVE_DAYS * DAY]));
+}

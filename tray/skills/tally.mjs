@@ -96,7 +96,10 @@ export function joinNames(agg, skillCounts) {
 function mergeAgg(x, y) {
   const projects = new Map(x.projects);
   for (const [k, v] of y.projects) { const p = projects.get(k); projects.set(k, p ? { uses: p.uses + v.uses, last: p.last > v.last ? p.last : v.last } : v); }
-  return { uses: x.uses + y.uses, last: x.last > y.last ? x.last : y.last, projects, machines: new Set([...x.machines, ...y.machines]), rows: [...x.rows, ...y.rows], older: { uses: x.older.uses + y.older.uses, last: x.older.last > y.older.last ? x.older.last : y.older.last } };
+  const models = new Map(x.models ?? []);
+  for (const [k, n] of y.models ?? []) models.set(k, (models.get(k) ?? 0) + n);
+  const split = { ledger: (x.split?.ledger ?? 0) + (y.split?.ledger ?? 0), tally: (x.split?.tally ?? 0) + (y.split?.tally ?? 0) };
+  return { models, split, uses: x.uses + y.uses, last: x.last > y.last ? x.last : y.last, projects, machines: new Set([...x.machines, ...y.machines]), rows: [...x.rows, ...y.rows], older: { uses: x.older.uses + y.older.uses, last: x.older.last > y.older.last ? x.older.last : y.older.last } };
 }
 
 // The tally's project field is the basename of a git toplevel. A Projects group matches it by the group's name or any copy's folder name.

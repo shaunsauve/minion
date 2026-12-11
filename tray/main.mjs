@@ -16,7 +16,8 @@ import { buildProjects, ownerOf } from "./projects/group.mjs";
 import { addRoot as addSkillRoot, cleanSkillsRegistry, dropInjection, ignoreRoot as ignoreSkillRoot, recordInjection, removeRoot as removeSkillRoot, restoreRoot as restoreSkillRoot, setInjectOption } from "./skills/registry.mjs";
 import { MODELS } from "./skills/roots.mjs";
 import { detailShape, listShape } from "./skills/shape.mjs";
-import { aggregate as tallyAggregate, joinNames, projectKeys, readTallyFiles, skillsUsedBy } from "./skills/tally.mjs";
+import { joinNames, projectKeys, skillsUsedBy } from "./skills/tally.mjs";
+import { activeModels, aggregateRows, dailyByModel, loadRows, readActivity } from "./skills/uses.mjs";
 import { injectFile, installAssets, removeFile as removeInjected, restoreBackup } from "./skills/inject.mjs";
 import { byId as injectableById, optionsFor as injectOptionsFor } from "./skills/injectables.mjs";
 import { injectionsState } from "./skills/injections.mjs";
@@ -603,7 +604,7 @@ function skillsScanNow() {
   if (!skillsJob) {
     skillsJob = (async () => {
       const res = await runSkillsWorker();
-      if (res) { skillsCache = { at: Date.now(), res }; skillIndex.clear(); for (const s of res.skills) skillIndex.set(s.id, s); }
+      if (res) { skillsCache = { at: Date.now(), res }; skillIndex.clear(); for (const s of res.skills) skillIndex.set(s.id, s); usesIngest(res.skills, true); }
     })().finally(() => { skillsJob = null; if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-skills-changed"); });
   }
   return skillsJob;
@@ -611,13 +612,28 @@ function skillsScanNow() {
 const skillsEnsure = async () => { if (!skillsCache) await skillsScanNow(); return skillsCache?.res ?? { skills: [], roots: [], ignoredRoots: [] }; };
 
 // S15: tally sources: Minion's own log, iahp's (by path and by the env override), and each found project's _shared copy; deduped by realpath.
-async function skillsTally(skills) {
+// They are only inputs to the ingest below (S47); every number the page shows is read from the durable cache (S48).
+const tallyFileList = () => {
   const files = [path.join(home, ".minion", "skill-tally", "skill-tally.log"), path.join(home, ".minion", "skill-tally.log") /* S36: the path before the move into its own folder */, path.join(home, "src", "iahp", "_shared", "skill-tally.log"), path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
   if (process.env.IAHP_SKILL_TALLY) files.push(process.env.IAHP_SKILL_TALLY);
-  const { merged, files: n } = await readTallyFiles(files);
-  const counts = new Map();
-  for (const s of skills) counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
-  return { ...joinNames(tallyAggregate(merged), counts), files: n };
+  return files;
+};
+const skillCounts = (skills) => { const counts = new Map(); for (const s of skills) counts.set(s.name, (counts.get(s.name) ?? 0) + 1); return counts; };
+let usesJob = null, usesAt = 0;
+// S49: ingest in a worker, at most one at a time and at most once a minute unless `force`; the page redraws when it ends.
+function usesIngest(skills, force) {
+  if (usesJob || (!force && Date.now() - usesAt < 60_000)) return usesJob;
+  usesJob = new Promise((resolve) => {
+    const w = new Worker(new URL("./skills/uses-worker.mjs", import.meta.url), { workerData: { home, tallyFiles: tallyFileList(), known: [...skillCounts(skills)], machine: os.hostname().split(".")[0].toLowerCase() } });
+    const timer = setTimeout(() => { w.terminate(); resolve(null); }, 300_000);
+    w.once("message", (m) => { clearTimeout(timer); resolve(m && !m.error ? m : null); });
+    w.once("error", () => { clearTimeout(timer); resolve(null); });
+  }).then((r) => { usesAt = Date.now(); usesJob = null; if (r && (r.ledger || r.tally) && appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-skills-changed"); return r; });
+  return usesJob;
+}
+async function skillsTally(skills) {
+  const rows = loadRows();
+  return { ...joinNames(aggregateRows(rows), skillCounts(skills)), files: rows.length ? 1 : 0, rows };
 }
 const pageRoots = (res) => res.roots.map((r) => { rootIndex.set(idOf(r.path), r.path); return { id: idOf(r.path), path: tildePath(r.path, home), models: r.models, source: r.added ? "added" : "found", alsoFound: r.added && r.found, kind: r.source, folders: r.folders, count: r.count, tally: rootTallyStatus(r) }; });
 let rootTargets = new Map(); // root path -> [{state}] in the tally's words (tallying, injected, no-file, not-injected)
@@ -652,9 +668,11 @@ async function skillsPayload() {
   const res = await skillsEnsure();
   const t = await skillsTally(res.skills);
   await injectionsNow(false); // fills the Skills folders sheet's tally column; the Injections screen asks for its own
+  usesIngest(res.skills, false);
   const list = listShape(res.skills, t);
+  const active = activeModels({ models: MODELS, providers: new Set(readAccounts().map((a) => a.provider)), activity: readActivity(), rows: t.rows });
   return {
-    scanning: !!skillsJob, at: skillsCache?.at ?? 0, models: MODELS, ...list,
+    scanning: !!skillsJob || !!usesJob, at: skillsCache?.at ?? 0, models: MODELS.map((m) => ({ ...m, active: active.get(m.id) !== false })), usesDaily: dailyByModel(t.rows), ...list,
     roots: pageRoots(res), ignored: res.ignoredRoots.map((i) => { rootIndex.set(idOf(i.path), i.path); return { id: idOf(i.path), path: tildePath(i.path, home) }; }),
   };
 }
@@ -666,7 +684,8 @@ ipcMain.handle("app-skill", async (_event, id) => {
   const t = await skillsTally(res.skills);
   projectList();
   const groups = [...projectIndex.values()];
-  return detailShape(s, res.skills, t, { tilde: (p) => tildePath(p, home), projectsFor: (proj) => groups.find((x) => projectKeys(x).has(proj.toLowerCase())) });
+  const d = detailShape(s, res.skills, t, { tilde: (p) => tildePath(p, home), projectsFor: (proj) => groups.find((x) => projectKeys(x).has(proj.toLowerCase())) });
+  return { ...d, usesDaily: dailyByModel(t.rows, { skill: s.name }) };
 });
 ipcMain.handle("app-skill-reveal", (_event, id, i) => { const l = skillIndex.get(String(id))?.locations[Number(i)]; if (l) shell.showItemInFolder(l.path); });
 ipcMain.handle("app-skills-pick", async () => {

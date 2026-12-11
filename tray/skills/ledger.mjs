@@ -132,10 +132,14 @@ export function scanLedger({ roots, known, state, now = Date.now() }) {
   const events = [];
   let files = 0;
   const st = (f) => (state.files[f] ??= { off: 0 });
+  // S51: when a model's logs last changed, kept so "active in the last 30 days" survives a pruned log
+  state.activity ??= {};
+  const note = (model, mt) => { if (mt > (state.activity[model] ?? 0)) state.activity[model] = mt; };
 
   for (const dir of roots.claude ?? []) for (const file of walk(path.join(dir, "projects"), (n) => n.endsWith(".jsonl"))) {
     let s; try { s = fs.statSync(file); } catch { continue; }
     const e = st(file);
+    note("claude", s.mtimeMs);
     if (e.off > s.size) e.off = 0; // truncated or replaced
     if (e.off === s.size) continue;
     files++;
@@ -164,6 +168,7 @@ export function scanLedger({ roots, known, state, now = Date.now() }) {
   for (const file of walk(path.join(roots.codex ?? "", "sessions"), (n) => /^rollout-.*\.jsonl$/.test(n))) {
     let s; try { s = fs.statSync(file); } catch { continue; }
     const e = st(file);
+    note("chatgpt", s.mtimeMs);
     if (e.off > s.size) { e.off = 0; delete e.meta; }
     if (e.off === s.size) continue;
     files++;
@@ -178,6 +183,7 @@ export function scanLedger({ roots, known, state, now = Date.now() }) {
   for (const file of walk(path.join(roots.grok ?? "", "sessions"), (n) => n === "updates.jsonl")) {
     let s; try { s = fs.statSync(file); } catch { continue; }
     const e = st(file);
+    note("grok", s.mtimeMs);
     if (e.off > s.size) e.off = 0;
     if (e.off === s.size) continue;
     files++;
@@ -199,6 +205,7 @@ export function scanLedger({ roots, known, state, now = Date.now() }) {
   for (const file of walk(gem, (n) => /^session-.*\.json$/.test(n))) {
     let s; try { s = fs.statSync(file); } catch { continue; }
     const e = st(file);
+    note("gemini", s.mtimeMs);
     if (e.off === s.size && e.mt === s.mtimeMs) continue; // the file is rewritten whole: size and mtime say it changed
     files++;
     let doc; try { doc = JSON.parse(fs.readFileSync(file, "utf8")); } catch { continue; }
