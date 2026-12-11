@@ -384,6 +384,8 @@
   .ac-row .danger { color: var(--bad); }
   #avSignin { margin: 0; }
   #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
+  /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
+  .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 </style>
 
 <!-- The mark, inlined once (the CSP blocks a file <img>). Source: brand/logo.svg; keep the path in step. -->
@@ -2813,4 +2815,66 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
     refresh();
   });
+
+// Hover hints for every button (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons
+// should"). Electron shows no native title tooltip here, so a button's title (moved to data-hint so the two never double up), else its
+// aria-label, else its own text, appears in a small dark hint after a short hover or on keyboard focus. Controls that open the richer
+// popover (.more) are left to it.
+(() => {
+  const tip = document.createElement("div");
+  tip.className = "hint";
+  tip.setAttribute("role", "tooltip");
+  tip.hidden = true;
+  document.body.append(tip);
+  let cur = null, timer = null;
+  const SEL = "button, [role=button], select, input[type=checkbox], input[type=radio], input[type=color]";
+  // A text button whose label already says it all still gets a line saying what it does.
+  const HINTS = {
+    "Add…": "Add a subscription account", "Rescan": "Check usage now and look again for CLI logins on this Mac",
+    "Import…": "Import the CLI logins found on this Mac", "Replace key…": "Enter a new plan key for this account",
+    "Sign in again…": "Sign this account in again", "Set…": "Set when this subscription renews", "Edit…": "Change the renewal date",
+    "Clear date": "Forget the renewal date for this login", "Save": "Save this change", "Cancel": "Close without saving",
+    "Yes": "Confirm", "No": "Keep things as they are", "Send test alert": "Send a sample notification now",
+    "Add repo": "Pin a colour to a repo name", "Back": "Go to the previous step", "Finish later": "Close the wizard; pick up where you left off",
+    "Set up later": "Skip for now", "Import": "Import the selected logins",
+    "24 h": "Show the last 24 hours", "7 d": "Show the last 7 days", "30 d": "Show the last 30 days", "13 mo": "Show the last 13 months",
+    "All": "Show everything recorded", "Show all": "Clear the repo focus",
+  };
+  const clean = (t) => (t || "").replace(/\s+/g, " ").trim();
+  const textOf = (b) => {
+    if (b.title) { b.dataset.hint = b.title; b.removeAttribute("title"); }
+    const visible = clean(b.textContent);
+    let hint = clean(b.dataset.hint || b.getAttribute("aria-label"));
+    if (!hint || hint === visible) hint = HINTS[visible] || (b.classList.contains("av-key") ? `Show or hide ${visible} on the chart` : visible ? "" : hint);
+    return hint;
+  };
+  const hide = () => { clearTimeout(timer); timer = null; tip.hidden = true; cur = null; };
+  const show = (b) => {
+    const text = textOf(b);
+    if (!text || !b.isConnected) return;
+    tip.textContent = text;
+    tip.hidden = false;
+    const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(), m = 6;
+    let top = r.bottom + 6;
+    if (top + t.height > window.innerHeight - m) top = r.top - 6 - t.height;
+    const left = Math.min(Math.max(m, r.left + r.width / 2 - t.width / 2), window.innerWidth - t.width - m);
+    tip.style.top = Math.max(m, top) + "px";
+    tip.style.left = left + "px";
+  };
+  const arm = (b, delay) => {
+    if (b === cur) return;
+    hide();
+    if (!b || b.classList.contains("more") || b.closest(".users-pop") || b.disabled && !b.title && !b.dataset.hint) return;
+    cur = b;
+    textOf(b);
+    timer = setTimeout(() => { if (cur === b) show(b); }, delay);
+  };
+  document.addEventListener("mouseover", (e) => arm(e.target.closest?.(SEL) || null, 450));
+  document.addEventListener("focusin", (e) => { if (document.body.classList.contains("kbd") || e.target.matches?.(":focus-visible")) arm(e.target.closest?.(SEL) || null, 0); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("blur", hide);
+})();
 </script>
