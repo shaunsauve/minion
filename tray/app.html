@@ -384,6 +384,69 @@
   .ac-row .danger { color: var(--bad); }
   #avSignin { margin: 0; }
   #avSignin .note { margin: 4px 0 0; color: var(--text-2); font-size: 12px; }
+  /* E46: Projects (docs/specs/minion-projects.md) */
+  #projectsView, #projectView { overflow-y: auto; overflow-x: hidden; }
+  #projectsView > *, #projectView > * { flex: none; }
+  #projectView { gap: 14px; }
+  .pj-search { width: 100%; height: 26px; }
+  .pj-list { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); overflow: hidden; }
+  .pj-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 56px 78px; white-space: nowrap; align-items: center; gap: 10px; padding: 7px 12px; border-top: 0.5px solid var(--sep); min-width: 0; }
+  .pj-row:first-child { border-top: 0; }
+  .pj-row.th { padding-top: 4px; padding-bottom: 4px; font-size: 11px; line-height: 14px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+  .pj-row.go { cursor: pointer; }
+  .pj-row.go:hover { background: var(--hover); }
+  .pj-row.go:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -3px; }
+  .pj-sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+  .pj-main { min-width: 0; }
+  .pj-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pj-path { font: 11px/15px var(--mono); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pj-path .ut { color: var(--text); opacity: .85; }
+  .pj-path .ud { opacity: .7; }
+  .pj-tag { font: 10px/14px var(--font); text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); margin-left: 6px; }
+  .pj-tag.miss { color: var(--lvl-bad-text); }
+  .pj-acc { display: inline-flex; gap: 3px; min-width: 0; justify-content: flex-end; }
+  .pj-acc .ico { width: 14px; height: 14px; color: var(--text-2); }
+  .pj-num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pj-dim { color: var(--text-2); }
+  .pj-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12px; color: var(--text-2); }
+  .pj-foot .lk { all: unset; color: var(--accent); cursor: pointer; border-radius: 3px; padding: 0 2px; }
+  .pj-foot .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .pj-root { display: inline-flex; align-items: center; gap: 2px; font: 11px/16px var(--mono); }
+  .pj-root .ibtn { width: 16px; height: 16px; } .pj-root .ibtn svg { width: 11px; height: 11px; }
+  .pj-ign { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); overflow: hidden; }
+  .pj-ign .pj-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pj-loc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: -8px; font: 12px/18px var(--mono); color: var(--text-2); }
+  .pj-loc .ut { color: var(--text); } .pj-loc .ud { opacity: .7; }
+  .pj-miss { color: var(--lvl-bad-text); font: 12px/18px var(--font); display: inline-flex; align-items: center; gap: 4px; }
+  .pj-conf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; background: var(--bad-bg); border-radius: var(--r-ctl); padding: 6px 10px; }
+  .pj-accrow { display: grid; grid-template-columns: 16px minmax(0, 150px) minmax(60px, 1fr) 40px 56px; align-items: center; gap: 8px; padding: 4px 4px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+  .pj-accrow:hover { background: var(--hover); }
+  .pj-accrow:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .pj-accrow .ico { width: 14px; height: 14px; }
+  .pj-accrow .nm { display: block !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .pj-barwrap { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .pj-barwrap i { display: block; height: 100%; border-radius: 3px; }
+  .pj-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+  .pj-tiles.three { grid-template-columns: repeat(3, 1fr); }
+  .pj-tiles .av-tile .big { font-size: 18px; }
+  .pj-langbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); margin: 8px 0 6px; }
+  .pj-langbar i { display: block; height: 100%; }
+  .pj-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pj-chip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--hover); border: 0.5px solid var(--sep); font-size: 12px; }
+  .pj-chip small { color: var(--text-2); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+  .pj-sub { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; }
+  .pj-sub .ibtn { width: 20px; height: 20px; }
+  .sheet.pj-sheet { bottom: auto; max-height: calc(100% - 24px); }
+  .pj-sheet .tbl { flex: 0 1 auto; }
+  .pj-sheet .tr { grid-template-columns: 28px minmax(0, 1fr) 130px; }
+  .pj-sheet .tr .state { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); text-align: right; }
+  .pj-sheet .tr .state.new { color: var(--ok); }
+  .pj-sheet .tr .pth { font: 11px/15px var(--mono); color: var(--text-2); }
+  .pj-sheet .tr .pth b { font: 500 13px var(--font); color: var(--text); margin-right: 6px; }
+  .plink { all: unset; cursor: pointer; border-radius: 3px; }
+  .plink:hover { color: var(--accent); text-decoration: underline; }
+  .plink:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .label code.pl { cursor: pointer; }
   /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
   .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 </style>
@@ -439,6 +502,44 @@
   <div class="nrow-foot" id="apFoot"></div>
   <p class="nhint" data-help>A pinned repo always has its colour in every chart and table, even when it is not in the range shown, and is never folded into Other. Other repos take palette colours that skip the pinned ones.</p>
 </div>
+<div id="projectsView" class="content" hidden>
+  <div class="pagehead">
+    <h1>Projects</h1>
+    <span class="headbtns">
+      <button type="button" class="btn" id="pjAdd" aria-label="Add project folders from this Mac">Add…</button>
+      <button type="button" class="btn" id="pjScan" aria-label="Scan a folder for projects to add">Scan folder…</button>
+      <button type="button" class="btn" id="pjRescan" aria-label="Read the session logs again and scan the remembered folders for new projects">Rescan</button>
+    </span>
+  </div>
+  <input class="field pj-search" id="pjSearch" type="search" placeholder="Filter projects" aria-label="Filter projects" hidden>
+  <div id="pjMsg" class="nhint" hidden></div>
+  <div class="pj-list" id="pjList"></div>
+  <div id="pjEmpty" class="empty" hidden></div>
+  <div class="pj-foot" id="pjFoot"></div>
+  <div class="pj-ign" id="pjIgn" hidden></div>
+</div>
+<div id="projectView" class="content" hidden>
+  <button type="button" class="av-back" id="pvBack"></button>
+  <div class="av-head"><span class="pj-sw" id="pvSw"></span><h1 id="pvName"></h1><button type="button" class="ibtn danger-ico" id="pvRemove" title="Remove this project from the list" aria-label="Remove this project from the list"></button></div>
+  <div class="pj-loc" id="pvLoc"></div>
+  <div id="pvConfirm" class="pj-conf" hidden></div>
+  <section class="av-box" aria-labelledby="pvAccTitle">
+    <div class="av-bh"><h2 id="pvAccTitle">Accounts used</h2></div>
+    <div id="pvAcc"></div>
+  </section>
+  <section class="av-box" aria-labelledby="pvTokTitle">
+    <div class="av-bh"><h2 id="pvTokTitle">Token usage</h2><span class="av-seg" id="pvSeg" role="group" aria-label="Range"></span></div>
+    <div class="pj-tiles" id="pvTiles"></div>
+    <div id="pvChart"></div>
+    <div class="av-legend" id="pvLegend"></div>
+    <div class="av-foot" id="pvTokFoot"></div>
+    <div class="av-empty" id="pvTokEmpty" hidden></div>
+  </section>
+  <section class="av-box" aria-labelledby="pvCodeTitle">
+    <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
+    <div id="pvCode"></div>
+  </section>
+</div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
   <div class="av-head"><span id="avIcon"></span><h1><input id="avName" class="av-name" aria-label="Account name" spellcheck="false"></h1><button type="button" class="ibtn" id="avRename" title="Rename account" aria-label="Rename account"></button><button type="button" class="ibtn danger-ico" id="avRemove" title="Remove account" aria-label="Remove account"></button><span id="avStatus"></span></div>
@@ -474,6 +575,7 @@
   let providers = [];
   let lastRows = [];
   const icons = {};
+  const pj = { list: null, ignored: [], roots: [], filter: "", id: null, range: "30d", data: null, stats: null, tokV: 0, statsV: 0, colorOf: new Map(), showIgn: false, cur: null, kb: false, w: 0 };
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -644,6 +746,9 @@
       if (!u || !u.paths.length) return;
       code.tabIndex = 0;
       attachPop(code, [u]);
+      // R15: a chip opens its project's page when the Projects list has one by that name.
+      if (projectByName(u.name)) code.classList.add("pl");
+      code.addEventListener("click", () => { const t = projectByName(u.name); if (t) { closeUsers(); showProject(t.id); } });
     });
     if (!m) return;
     const btn = document.createElement("button");
@@ -1176,6 +1281,8 @@
   // Icon: Lucide users (ISC, lucide.dev), static literal.
   const TOPICS = [
     { id: "accounts", label: "Accounts", color: "#007aff", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
+    // Lucide folder (ISC, lucide.dev), static literal.
+    { id: "projects", label: "Projects", color: "#ff9500", icon: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' },
     // Lucide bell (ISC, lucide.dev), static literal.
     { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
     // Lucide palette (ISC, lucide.dev), static literal.
@@ -1209,7 +1316,7 @@
   function selectTopic(id) {
     const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
     markTopic(t.id);
-    if (t.id === "accounts") showAccountsView(); else if (t.id === "appearance") showAppearance(); else showNotifications();
+    if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "appearance") showAppearance(); else showNotifications();
     document.title = t.label;
   }
 
@@ -1446,6 +1553,479 @@
   const syncSeg = () => { for (const b of $("avSeg").children) b.setAttribute("aria-pressed", String(b.dataset.range === av.range)); };
   syncSeg();
 
+  // ---- E46: Projects (docs/specs/minion-projects.md). The list, one project's page, the scan sheet. Ids and `~` paths only (R14). ----
+  ICONS.x = '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>';
+  const projectsView = $("projectsView"), projectView = $("projectView");
+  const hideProjects = () => { projectsView.hidden = true; projectView.hidden = true; pj.id = null; pj.tokV++; pj.statsV++; };
+  // folders dimmed, last segment in full (same look as the "Used by" popover)
+  function pathEl(p, cls) {
+    const out = el("span", cls);
+    const cut = p.lastIndexOf("/") + 1, head = p.startsWith("~/") ? 2 : 0;
+    const d = el("span", "ud", p.slice(0, Math.max(head, cut))), t = el("span", "ut", p.slice(cut));
+    out.append(d, t);
+    return out;
+  }
+  const relAgo = (ms) => {
+    if (!ms) return "never";
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 90) return "just now";
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    const d = Math.floor(s / 86400);
+    return d === 1 ? "yesterday" : d < 60 ? `${d} d ago` : d < 700 ? `${Math.round(d / 30)} mo ago` : `${Math.round(d / 365)} y ago`;
+  };
+  const fmtN = (n) => Number(n).toLocaleString("en-US");
+  const rowOf = (id) => lastRows.find((r) => r.id === id);
+  const accName = (id) => rowOf(id)?.name ?? "(removed account)";
+  const SOURCE_WORD = { discovered: "discovered", added: "added", scanned: "scanned" };
+  function paintColors() {
+    const ranked = (pj.list || []).filter((p) => p.tokens30 > 0).map((p) => p.name);
+    pj.colorOf = assignColors(ranked, AP.repos, 6).colorOf;
+  }
+  const projColor = (p) => pj.colorOf.get(p.name) || "var(--s-o)";
+  const projectByName = (name) => (pj.list || []).find((p) => p.name.toLowerCase() === String(name).toLowerCase());
+  const projectByPath = (path) => (pj.list || []).find((p) => p.path === path);
+
+  function applyList(res) {
+    if (!res || !Array.isArray(res.projects)) return false;
+    pj.list = res.projects; pj.ignored = res.ignored || []; pj.roots = res.roots || [];
+    paintColors();
+    return true;
+  }
+  async function ensureProjects() {
+    try { if (applyList(await window.app.projects()) && !projectsView.hidden) drawProjects(); } catch { /* the page keeps what it has */ }
+    if (av.id && av.repos && !avView.hidden) { try { drawRepos(); } catch { /* redrawn when its data arrives */ } }
+  }
+
+  function showProjects() {
+    av.id = null; av.tokA++; av.tokH++; av.repoH++;
+    avView.hidden = true; accountsView.hidden = true; $("notifView").hidden = true; $("appearView").hidden = true;
+    hideProjects();
+    markTopic("projects");
+    projectsView.hidden = false;
+    projectsView.scrollTop = 0;
+    document.title = "Projects";
+    if (pj.list) drawProjects();
+    ensureProjects();
+  }
+
+  function drawProjects() {
+    const all = pj.list || [];
+    const q = pj.filter.trim().toLowerCase();
+    const shown = q ? all.filter((p) => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q)) : all;
+    $("pjSearch").hidden = all.length <= 15;
+    const list = $("pjList");
+    list.textContent = "";
+    $("pjEmpty").hidden = shown.length > 0;
+    list.hidden = shown.length === 0;
+    if (!shown.length) {
+      const e = $("pjEmpty");
+      e.textContent = "";
+      if (all.length) e.append(el("b", null, "No project matches."), `Nothing matches “${pj.filter}”.`);
+      else e.append(el("b", null, "No projects yet."), "Add… a folder, or Scan folder… to find them. Projects your AI sessions use appear here by themselves.");
+    } else {
+      const th = el("div", "pj-row th");
+      th.append(el("span"), el("span", null, "Project"), el("span", null, "Accounts"), el("span", "pj-num", "30 d"), el("span", "pj-num", "Last used"));
+      list.append(th);
+    }
+    for (const p of shown) {
+      const row = el("div", "pj-row go");
+      row.tabIndex = 0;
+      row.setAttribute("role", "link");
+      row.setAttribute("aria-label", `Open ${p.name}`);
+      const dot = el("span", "pj-sw"); dot.style.background = projColor(p);
+      const main = el("div", "pj-main");
+      main.append(el("div", "pj-name", p.name));
+      const pl = el("div", "pj-path");
+      pl.append(pathEl(p.path));
+      const tag = el("span", "pj-tag" + (p.exists ? "" : " miss"), p.exists ? SOURCE_WORD[p.source] + (p.source !== "discovered" && p.discovered ? " · AI sessions" : "") : "folder not found");
+      pl.append(tag);
+      main.append(pl);
+      main.title = p.path;
+      const acc = el("span", "pj-acc");
+      for (const id of p.accounts.slice(0, 5)) {
+        const r = rowOf(id);
+        const i = iconEl(r?.provider ?? "");
+        i.title = accName(id);
+        acc.append(i);
+      }
+      if (p.accounts.length > 5) acc.append(el("span", "pj-dim", `+${p.accounts.length - 5}`));
+      row.append(dot, main, acc, el("span", "pj-num" + (p.tokens30 ? "" : " pj-dim"), p.tokens30 ? fmtTok(p.tokens30) : "–"), el("span", "pj-num pj-dim", p.last ? relAgo(p.last) : "–"));
+      row.addEventListener("click", () => showProject(p.id));
+      row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showProject(p.id); } });
+      list.append(row);
+    }
+    const foot = $("pjFoot");
+    foot.textContent = "";
+    if (pj.roots.length) {
+      foot.append("Scan folders:");
+      for (const r of pj.roots) {
+        const c = el("span", "pj-root", r);
+        const x = el("button", "ibtn"); x.type = "button"; x.setAttribute("aria-label", `Forget scan folder ${r}`); x.title = `Forget scan folder ${r}`;
+        x.append(lu("x"));
+        x.addEventListener("click", async () => { if (applyList(await window.app.forgetRoot(r))) drawProjects(); });
+        c.append(x);
+        foot.append(c);
+      }
+    }
+    const ig = el("button", "lk", `Ignored (${pj.ignored.length})`);
+    ig.type = "button"; ig.setAttribute("aria-expanded", String(pj.showIgn)); ig.setAttribute("aria-label", `Ignored projects, ${pj.ignored.length}: show or hide the list`);
+    ig.addEventListener("click", () => { pj.showIgn = !pj.showIgn; drawProjects(); });
+    foot.append(ig);
+    const box = $("pjIgn");
+    box.hidden = !(pj.showIgn);
+    box.textContent = "";
+    if (!pj.ignored.length) box.append(el("div", "pj-row", "Nothing is ignored."));
+    for (const p of pj.ignored) {
+      const row = el("div", "pj-row");
+      const m = el("div", "pj-main"); m.append(el("div", "pj-name", p.name)); const pl = el("div", "pj-path"); pl.append(pathEl(p.path)); m.append(pl);
+      const b = btn("Stop ignoring"); b.classList.add("small"); b.setAttribute("aria-label", `Stop ignoring ${p.name}`);
+      b.addEventListener("click", async () => { if (applyList(await window.app.unignoreProject(p.id))) drawProjects(); });
+      row.append(m, b);
+      box.append(row);
+    }
+  }
+  $("pjSearch").addEventListener("input", (e) => { pj.filter = e.target.value; drawProjects(); });
+  const pjSay = (text) => { const m = $("pjMsg"); m.hidden = !text; m.textContent = text || ""; };
+  $("pjAdd").addEventListener("click", async () => {
+    pjSay("");
+    const res = await window.app.addProjects();
+    if (applyList(res)) drawProjects();
+    if (res?.refused?.length) pjSay(`Not added: ${res.refused.join("; ")}.`);
+  });
+  $("pjScan").addEventListener("click", async () => {
+    pjSay("");
+    const res = await window.app.scanPick();
+    if (res) openScanSheet(res, true);
+  });
+  $("pjRescan").addEventListener("click", async () => {
+    const b = $("pjRescan");
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = "Checking…"; pjSay("");
+    try {
+      const res = await window.app.rescanProjects();
+      if (applyList(res)) drawProjects();
+      if (res?.found?.length) openScanSheet({ root: "your scan folders", candidates: res.found, partial: res.partial }, false);
+      else pjSay(pj.roots.length ? "No new projects found." : "Projects list refreshed. Scan folder… remembers a folder so Rescan can look in it again.");
+    } catch { pjSay("Could not rescan."); }
+    b.disabled = false; b.textContent = "Rescan";
+  });
+  $("pjRescan").setAttribute("aria-label", "Read the session logs again and scan the remembered folders for new projects");
+
+  // The scan sheet (R6): candidates with their state in words; nothing is added until Add selected.
+  function openScanSheet(res, tickNew) {
+    if (document.querySelector(".sheet")) return;
+    const bd = el("div", "backdrop");
+    const sh = el("div", "sheet pj-sheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "Projects found");
+    const head = el("div", "imp-head");
+    head.append(el("h2", null, "Projects found"), el("p", "sub", `In ${res.root}${res.partial ? " · first 300 only" : ""}. Tick the ones to add.`));
+    const tbl = el("div", "tbl");
+    const ticked = new Set(res.candidates.filter((c) => c.state === "new" && tickNew).map((c) => c.id));
+    const th = el("div", "tr th"); th.append(el("span"), el("span", null, "Folder"), el("span", "state", "State"));
+    tbl.append(th);
+    const go = btn("Add selected", true);
+    const count = el("div", "count");
+    const sync = () => {
+      go.disabled = ticked.size === 0;
+      count.textContent = res.candidates.length ? `${ticked.size} of ${res.candidates.filter((c) => c.state !== "known").length} ticked` : "";
+      for (const r of tbl.querySelectorAll(".tr[data-id]")) r.classList.toggle("ticked", ticked.has(r.dataset.id));
+    };
+    if (!res.candidates.length) tbl.append(el("div", "empty", "No projects found in this folder."));
+    for (const c of res.candidates) {
+      const row = el("div", "tr" + (c.state === "known" ? " off" : ""));
+      row.dataset.id = c.id;
+      const cb = el("input"); cb.type = "checkbox"; cb.checked = ticked.has(c.id); cb.disabled = c.state === "known";
+      cb.setAttribute("aria-label", `Add ${c.name}`);
+      cb.addEventListener("change", () => { if (cb.checked) ticked.add(c.id); else ticked.delete(c.id); sync(); });
+      const pth = el("span", "pth"); pth.append(el("b", null, c.name), pathEl(c.path));
+      pth.title = c.markers.join(", ");
+      row.append(cb, pth, el("span", "state " + c.state, c.state === "known" ? "in Projects" : c.state === "ignored" ? "ignored" : "new"));
+      tbl.append(row);
+    }
+    const cancel = btn("Cancel");
+    const foot = el("div", "imp-foot");
+    const btns = el("div", "btns"); btns.append(cancel, go);
+    foot.append(count, btns);
+    sh.append(head, tbl, foot);
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; projectsView.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); $("pjScan").focus(); };
+    cancel.addEventListener("click", close);
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      const out = await window.app.scanAdd([...ticked]);
+      if (applyList(out)) drawProjects();
+      close();
+    });
+    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+    sync();
+    projectsView.inert = true;
+    $("pane").append(bd, sh);
+    (go.disabled ? cancel : go).focus();
+  }
+
+  // ---- one project's page ----
+  $("pvBack").append(lu("back"), "Projects");
+  $("pvBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
+  $("pvBack").addEventListener("click", () => showProjects());
+  $("pvRemove").append(lu("trash"));
+  for (const [id, short, long] of RANGES) {
+    const b = el("button", null, short);
+    b.type = "button"; b.dataset.range = id; b.setAttribute("aria-label", long);
+    b.addEventListener("click", () => { if (pj.range !== id) { pj.range = id; syncPjSeg(); loadProject(); } });
+    $("pvSeg").append(b);
+  }
+  const syncPjSeg = () => { for (const b of $("pvSeg").children) b.setAttribute("aria-pressed", String(b.dataset.range === pj.range)); };
+  syncPjSeg();
+
+  function showProject(id) {
+    av.id = null; av.tokA++; av.tokH++; av.repoH++;
+    avView.hidden = true; accountsView.hidden = true; $("notifView").hidden = true; $("appearView").hidden = true;
+    projectsView.hidden = true;
+    const switching = pj.id !== id;
+    pj.id = id;
+    if (switching) { pj.data = null; pj.stats = null; pj.cur = null; $("pvConfirm").hidden = true; }
+    markTopic("projects");
+    projectView.hidden = false;
+    if (switching) projectView.scrollTop = 0;
+    document.title = "Projects";
+    paintProject();
+    $("pvBack").focus({ preventScroll: true });
+    loadProject();
+    loadStats(false);
+  }
+  const pvEntry = () => pj.data?.project || (pj.list || []).find((p) => p.id === pj.id) || null;
+
+  async function loadProject() {
+    const id = pj.id, range = pj.range, tok = ++pj.tokV;
+    let res = null;
+    try { res = await window.app.project(id, range); } catch { /* treated as gone */ }
+    if (tok !== pj.tokV || id !== pj.id) return;
+    if (!res || !res.project) { showProjects(); return; }
+    pj.data = res;
+    if (!pj.list) pj.list = [res.project];
+    paintProject();
+  }
+  async function loadStats(force) {
+    const id = pj.id, tok = ++pj.statsV;
+    if (force) { pj.stats = null; paintCode(); }
+    let res = null;
+    try { res = await window.app.projectStats(id, force); } catch { res = { error: "Could not read this folder." }; }
+    if (tok !== pj.statsV || id !== pj.id) return;
+    pj.stats = res;
+    paintCode();
+  }
+
+  function paintProject() {
+    const p = pvEntry();
+    if (!p) return;
+    $("pvSw").style.background = projColor(p);
+    $("pvName").textContent = p.name;
+    $("pvName").title = p.name;
+    const rm = $("pvRemove");
+    const label = p.source === "discovered" ? "Ignore this project (hide it from Projects)" : p.discovered ? "Remove this project's registration" : "Remove this project from Projects";
+    rm.setAttribute("aria-label", label); rm.dataset.hint = label;
+    const loc = $("pvLoc");
+    loc.textContent = "";
+    loc.append(pathEl(p.path));
+    if (p.exists) {
+      const reveal = btn("Reveal in Finder");
+      reveal.classList.add("small");
+      reveal.setAttribute("aria-label", "Show this folder in Finder");
+      reveal.addEventListener("click", () => window.app.revealProject(p.id));
+      loc.append(reveal);
+    } else {
+      const m = el("span", "pj-miss"); m.append(lu("warn"), "Folder not found (moved or deleted)");
+      loc.append(m);
+    }
+    loc.append(el("span", "pj-tag", SOURCE_WORD[p.source] + (p.source !== "discovered" && p.discovered ? " · AI sessions" : "")));
+    paintUsage();
+    paintCode();
+  }
+  $("pvRemove").addEventListener("click", () => {
+    const p = pvEntry();
+    if (!p) return;
+    const c = $("pvConfirm");
+    c.hidden = false; c.textContent = "";
+    const yes = (label, mode) => { const b = btn(label); b.classList.add("small"); b.addEventListener("click", async () => { const res = await window.app.removeProject(p.id, mode); applyList(res); showProjects(); }); return b; };
+    const no = btn("Cancel"); no.classList.add("small"); no.addEventListener("click", () => { c.hidden = true; $("pvRemove").focus(); });
+    if (p.source === "discovered") c.append(`Ignore ${p.name}? It won't appear in Projects. You can undo this under Ignored.`, yes("Ignore", "auto"), no);
+    else if (p.discovered) c.append(`Remove ${p.name}'s registration? It will still appear because AI sessions use it.`, yes("Remove registration", "auto"), yes("Ignore instead", "ignore"), no);
+    else c.append(`Remove ${p.name} from Projects?`, yes("Remove", "auto"), no);
+    c.querySelector("button").focus();
+  });
+
+  // Account colours for this project: top 6 by tokens take the palette (R9), the rest are Other.
+  function accountGroups(u) {
+    const ids = u.accounts.map((a) => a.id);
+    const assign = assignColors(ids, [], 6);
+    const nb = u.buckets.length;
+    const groups = u.accounts.filter((a) => assign.shown.has(a.id)).map((a) => ({ id: a.id, name: accName(a.id), color: assign.colorOf.get(a.id), vals: a.series }));
+    const rest = u.accounts.filter((a) => !assign.shown.has(a.id));
+    if (rest.length) groups.push({ id: "other", name: "Other", color: "var(--s-o)", vals: Array.from({ length: nb }, (_, i) => rest.reduce((n, a) => n + a.series[i], 0)) });
+    return { groups, colorOf: (id) => assign.colorOf.get(id) || "var(--s-o)" };
+  }
+
+  function paintUsage() {
+    const u = pj.data?.usage;
+    const box = $("pvAcc");
+    box.textContent = "";
+    if (!u) { box.append(el("div", "av-empty", "Loading…")); return; }
+    const has = u.hasTokens;
+    $("pvTiles").hidden = !has; $("pvChart").hidden = !has; $("pvLegend").hidden = !has; $("pvTokFoot").hidden = !has;
+    $("pvTokEmpty").hidden = has;
+    if (!has) {
+      for (const id of ["pvTokEmpty"]) { const e = $(id); e.textContent = ""; e.append(lu("bars"), el("b", null, "No AI sessions recorded for this project."), "Token use appears here once a session runs in this folder."); }
+      box.append(el("div", "av-empty", "No account has used this project yet."));
+      return;
+    }
+    const total = u.accounts.reduce((n, a) => n + a.tokens, 0);
+    const { groups, colorOf } = accountGroups(u);
+    if (!u.accounts.length) box.append(el("div", "av-empty", `No tokens ${rangeIn(pj.range)}.`));
+    for (const a of u.accounts) {
+      const r = el("div", "pj-accrow");
+      const known = !!rowOf(a.id);
+      if (known) { r.tabIndex = 0; r.setAttribute("role", "link"); r.setAttribute("aria-label", `Open ${accName(a.id)}`); }
+      const bar = el("div", "pj-barwrap"); const fill = el("i"); fill.style.width = `${Math.max(1, (100 * a.tokens) / total)}%`; fill.style.background = colorOf(a.id); bar.append(fill);
+      r.append(iconEl(rowOf(a.id)?.provider ?? ""), el("span", "nm", accName(a.id)), bar, el("span", "pj-num pj-dim", `${Math.round((100 * a.tokens) / total)}%`), el("span", "pj-num", fmtTok(a.tokens)));
+      if (known) { r.addEventListener("click", () => showAccount(a.id)); r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showAccount(a.id); } }); }
+      box.append(r);
+    }
+    const tiles = $("pvTiles");
+    tiles.textContent = "";
+    for (const [k, lab] of [["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["13mo", "Last 13 months"]]) {
+      const t = el("div", "av-tile"); t.append(el("div", "k", lab), el("div", "big", fmtTok(u.totals[k] || 0)));
+      tiles.append(t);
+    }
+    drawStack($("pvChart"), { buckets: u.buckets, groups, from: u.from, to: u.to, range: u.range, label: `${pvEntry()?.name}, tokens by account ${rangeOver(u.range)}` });
+    const lg = $("pvLegend");
+    lg.textContent = "";
+    for (const g of groups) { const s = el("span"); const dot = el("span", "pj-sw"); dot.style.background = g.color; s.append(dot, g.name); lg.append(s); }
+    $("pvTokFoot").textContent = `Tokens are input + output + cache writes; ${fmtTok(u.cacheReads)} cache reads ${rangeIn(u.range)} are not counted. From this Mac’s session logs${u.last ? `; last used ${relAgo(u.last)}` : ""}.`;
+  }
+
+  // Stacked columns with a crosshair readout: the account chart's pattern (drawRepos), drawn for any set of groups.
+  function drawStack(host, o) {
+    host.textContent = "";
+    const { buckets, groups, from, to, range } = o;
+    const nb = buckets.length;
+    const totals = Array.from({ length: nb }, (_, i) => groups.reduce((n, g) => n + (g.vals[i] || 0), 0));
+    const max = Math.max(1, ...totals);
+    const H = 150, L = 38, Rr = 8, T = 8, B = 20;
+    const W = Math.max(240, Math.round(host.clientWidth || projectView.clientWidth - 64 || 400));
+    const pw = W - L - Rr, ph = H - T - B;
+    const svg = sv("svg", { class: "av-rbar", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label });
+    const Y = (v) => T + (1 - v / max) * ph;
+    const bw = nb ? pw / nb : pw;
+    for (const v of [0, max / 2, max]) svg.append(sv("line", { x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--sep)" }), sv("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end" }, fmtTok(Math.round(v))));
+    const step = nb > 1 ? buckets[1] - buckets[0] : to - from;
+    for (const [t, label, mid] of ticksFor(range, from, to)) {
+      const x = L + ((t - from) / (to - from)) * pw;
+      if (x < L || x > L + pw) continue;
+      svg.append(sv("line", { x1: x, x2: x, y1: T + ph, y2: T + ph + 3, stroke: "var(--text-2)" }));
+      let lx = x;
+      if (mid) { const nx = Math.min(L + ((t + 86_400_000 - from) / (to - from)) * pw, L + pw); lx = (Math.max(x, L) + nx) / 2; if (nx - Math.max(x, L) < 22) continue; }
+      svg.append(sv("text", { x: lx, y: H - 6, "text-anchor": "middle" }, label));
+    }
+    const gap = bw > 4 ? 1 : 0;
+    for (let i = 0; i < nb; i++) {
+      let acc = 0;
+      for (const g of groups) {
+        const v = g.vals[i] || 0;
+        if (!v) continue;
+        svg.append(sv("rect", { x: L + i * bw + gap / 2, y: Y(acc + v), width: Math.max(1, bw - gap), height: Math.max(0.5, Y(acc) - Y(acc + v)), fill: g.color }));
+        acc += v;
+      }
+    }
+    const live = sv("g", { class: "live" });
+    svg.append(live);
+    const showAt = (i) => {
+      live.textContent = "";
+      if (i == null || i < 0 || i >= nb) return;
+      const x = L + i * bw + bw / 2;
+      live.append(sv("line", { x1: x, x2: x, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-dasharray": "2 2" }));
+      const rows = groups.filter((g) => g.vals[i]).reverse();
+      const tw = 170, th = 22 + Math.max(1, rows.length) * 12 + 4;
+      const tx = x + 8 + tw > W - Rr ? x - 8 - tw : x + 8;
+      const g = sv("g", { class: "tt", transform: `translate(${tx},${T + 2})` });
+      g.append(sv("rect", { width: tw, height: th, rx: 6, fill: "var(--surface)", stroke: "var(--sep)" }), sv("text", { x: 8, y: 14, style: "font-weight:600" }, fmtBucket(buckets[i], step)));
+      if (!rows.length) g.append(sv("text", { x: 8, y: 27, style: "fill:var(--text-2)" }, "no tokens"));
+      rows.forEach((gr, j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: gr.color }), sv("text", { x: 18, y: 27 + j * 12 }, gr.name.length > 18 ? `${gr.name.slice(0, 17)}…` : gr.name), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, fmtTok(gr.vals[i]))));
+      live.append(g);
+    };
+    const idxAt = (ev) => { const b = svg.getBoundingClientRect(); const x = ((ev.clientX - b.left) / b.width) * W; return Math.min(nb - 1, Math.max(0, Math.floor((x - L) / bw))); };
+    if (nb) {
+      svg.tabIndex = 0;
+      svg.addEventListener("pointermove", (ev) => { pj.kb = false; pj.cur = idxAt(ev); showAt(pj.cur); });
+      svg.addEventListener("pointerleave", () => { if (!pj.kb) live.textContent = ""; });
+      svg.addEventListener("blur", () => { pj.kb = false; live.textContent = ""; });
+      svg.addEventListener("keydown", (ev) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+        ev.preventDefault();
+        pj.kb = true;
+        let i = pj.cur ?? nb - 1;
+        i = ev.key === "ArrowLeft" ? Math.max(0, i - 1) : ev.key === "ArrowRight" ? Math.min(nb - 1, i + 1) : ev.key === "Home" ? 0 : nb - 1;
+        pj.cur = i;
+        showAt(i);
+      });
+      if (pj.kb && pj.cur != null) showAt(pj.cur);
+    }
+    host.append(svg);
+  }
+
+  function paintCode() {
+    const box = $("pvCode");
+    box.textContent = "";
+    $("pvCodeAct").textContent = "";
+    const p = pvEntry();
+    if (!p) return;
+    const s = pj.stats;
+    const rescan = () => {
+      const b = el("button", "ibtn"); b.type = "button"; b.setAttribute("aria-label", "Scan this folder again"); b.title = "Scan this folder again";
+      b.append(lu("rescan"));
+      b.addEventListener("click", () => loadStats(true));
+      return b;
+    };
+    if (!p.exists || s?.missing) { box.append(el("div", "av-empty", "The folder is not there, so there is nothing to count.")); return; }
+    if (!s) { const l = el("div", "status-line"); l.append(el("span", "spin"), "Reading the folder…"); box.append(l); return; }
+    if (s.error) { box.append(el("div", "pj-sub err", s.error)); $("pvCodeAct").append(rescan()); return; }
+    const tiles = el("div", "pj-tiles three");
+    for (const [k, v, small] of [["Files", fmtN(s.files)], ["Lines", fmtN(s.lines), "non-blank"], ["Major language", s.major || "No recognised code"]]) {
+      const t = el("div", "av-tile"); const big = el("div", "big", v); if (small) big.append(el("small", null, small)); t.append(el("div", "k", k), big); tiles.append(t);
+    }
+    box.append(tiles);
+    if (s.langs.length) {
+      const bar = el("div", "pj-langbar");
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", `Languages by lines: ${s.langs.map((l) => `${l.name} ${Math.round(l.share * 100)}%`).join(", ")}`);
+      for (const l of s.langs) { const i = el("i"); i.style.width = `${l.share * 100}%`; i.style.background = l.color; i.title = `${l.name}: ${fmtN(l.lines)} lines in ${fmtN(l.files)} files`; bar.append(i); }
+      const lg = el("div", "av-legend");
+      for (const l of s.langs) { const sp = el("span"); const dot = el("span", "pj-sw"); dot.style.background = l.color; sp.append(dot, `${l.name} ${l.share < 0.01 ? "<1" : Math.round(l.share * 100)}%`); lg.append(sp); }
+      box.append(bar, lg);
+    }
+    if (s.frameworks.length) {
+      const chips = el("div", "pj-chips");
+      chips.setAttribute("aria-label", "Frameworks and tools");
+      for (const f of s.frameworks) { const c = el("span", "pj-chip", f.name); if (f.kind === "tool") c.append(el("small", null, "tool")); c.title = `from ${f.via}`; chips.append(c); }
+      box.append(chips);
+    }
+    const sub = el("div", "pj-sub");
+    sub.append(s.git?.isRepo ? el("span", null, `git repo · ${fmtN(s.git.commits)} commit${s.git.commits === 1 ? "" : "s"}${s.git.lastCommit ? ` · last commit ${relAgo(s.git.lastCommit)}` : ""}`) : el("span", null, "not a git repo"));
+    const notes = [];
+    if (s.partial) notes.push("first 50,000 files only");
+    if (s.skipped.binary || s.skipped.large) notes.push(`${fmtN(s.skipped.binary + s.skipped.large)} binary or large files not counted`);
+    if (notes.length) sub.append(el("span", null, notes.join(" · ")));
+    sub.append(el("span", null, `scanned ${relAgo(s.at)}`));
+    box.append(sub);
+    $("pvCodeAct").append(rescan());
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !projectView.hidden && !document.querySelector(".sheet") && !usersFor && !$("pvConfirm").hidden) { $("pvConfirm").hidden = true; e.stopPropagation(); }
+    else if (e.key === "Escape" && !projectView.hidden && !document.querySelector(".sheet") && !usersFor) { e.preventDefault(); showProjects(); }
+  });
+  new ResizeObserver(() => { if (!projectView.hidden && pj.data) { const w = $("pvChart").clientWidth; if (w && w !== pj.w) { pj.w = w; paintUsage(); } } }).observe(projectView);
+  ensureProjects();
+
   // ---- E44: the Notifications pane. Settings go to main on every change; main cleans them and answers with what it kept. ----
   const nv = { settings: null, accounts: [] };
   async function showNotifications() {
@@ -1454,6 +2034,7 @@
     avView.hidden = true;
     accountsView.hidden = true;
     $("appearView").hidden = true;
+    hideProjects();
     $("notifView").hidden = false;
     $("notifView").scrollTop = 0;
     markTopic("notifications");
@@ -1540,6 +2121,7 @@
     themeStyle.textContent = themeCss(a);
     if (!$("appearView").hidden) paintAppearance();
     if (av.id && !avView.hidden) { try { paintAcct(); drawChart(); drawRepos(); } catch { /* a half-loaded page redraws when its data arrives */ } }
+    try { if (pj.list) paintColors(); if (!projectsView.hidden) drawProjects(); if (!projectView.hidden) paintProject(); } catch { /* redrawn when its data arrives */ }
   }
   async function showAppearance() {
     av.id = null;
@@ -1547,6 +2129,7 @@
     avView.hidden = true;
     accountsView.hidden = true;
     $("notifView").hidden = true;
+    hideProjects();
     $("appearView").hidden = false;
     $("appearView").scrollTop = 0;
     markTopic("appearance");
@@ -1634,6 +2217,7 @@
     avView.hidden = true;
     $("notifView").hidden = true;
     $("appearView").hidden = true;
+    hideProjects();
     markTopic("accounts");
     accountsView.hidden = false;
     // A pane opens at its top, whatever scrolled it last (no single cause reproduces in a stubbed render).
@@ -1649,8 +2233,10 @@
     accountsView.hidden = true;
     $("notifView").hidden = true;
     $("appearView").hidden = true;
+    hideProjects();
     markTopic("accounts");
     avView.hidden = false;
+    ensureProjects();
     if (switching) avView.scrollTop = 0;
     paintHead();
     paintAcct();
@@ -2145,11 +2731,18 @@
       tr.tabIndex = 0;
       tr.setAttribute("aria-pressed", String(focus.has(p.name)));
       tr.addEventListener("click", (ev) => flip(p.name, ev.metaKey || ev.shiftKey || ev.ctrlKey, i));
-      tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); flip(p.name, ev.metaKey || ev.shiftKey || ev.ctrlKey, i); } });
+      tr.addEventListener("keydown", (ev) => { if (ev.target === tr && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); flip(p.name, ev.metaKey || ev.shiftKey || ev.ctrlKey, i); } });
       const nm = el("td");
       nm.title = p.path || p.name;
       { const sw = el("span", "sw"); sw.style.background = assign.colorOf.get(p.name) || "var(--s-o)"; nm.append(sw); }
-      nm.append(p.name);
+      { // R15: the name opens the project's page; the rest of the row still focuses the repo.
+        const target = projectByPath(p.path) || projectByName(p.name);
+        if (target) {
+          const a = el("button", "plink", p.name); a.type = "button"; a.setAttribute("aria-label", `Open project ${p.name}`); a.dataset.hint = `Open the ${p.name} project page`;
+          a.addEventListener("click", (ev) => { ev.stopPropagation(); showProject(target.id); });
+          nm.append(a);
+        } else nm.append(p.name);
+      }
       // No per-row footnote (operator, 2026-12-10: "I don't think we need the repeated note"); the footer says it once when it applies.
       const tk = p.tokens || {};
       tr.append(nm, el("td", null, p.last ? fmtAt(p.last) : "–"), el("td", null, String(p.sessions ?? 0)), el("td", null, fmtTok((tk.in || 0) + (tk.out || 0) + (tk.cw || 0))), el("td", null, fmtTok(tk.cr || 0)));
