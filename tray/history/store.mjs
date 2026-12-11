@@ -304,10 +304,18 @@ export function usedRepos({ now = Date.now(), days = 30, home = os.homedir() } =
     let m = per.get(e.a);
     if (!m) per.set(e.a, (m = new Map()));
     const last = Date.parse(e.l) || hs;
-    const cur = m.get(k.name.toLowerCase());
-    if (!cur || last > cur.last) m.set(k.name.toLowerCase(), { name: k.name, path: k.path ? tilde(k.path, home) : "", last });
+    // DEDUP-1: two names for one real folder (a link and its target) are one repo; the name of the spelling that is the real path wins.
+    const rp = k.path && path.isAbsolute(k.path) ? realPath(k.path) : "";
+    const key = rp ? "p:" + rp : k.name.toLowerCase();
+    const cur = m.get(key);
+    const canonical = !!rp && rp === k.path;
+    if (!cur) m.set(key, { name: k.name, path: k.path ? tilde(rp || k.path, home) : "", last, canonical });
+    else {
+      const win = canonical && !cur.canonical;
+      m.set(key, { name: win ? k.name : cur.name, path: cur.path, last: Math.max(last, cur.last), canonical: cur.canonical || canonical });
+    }
   }
-  return new Map([...per].map(([a, m]) => [a, [...m.values()]]));
+  return new Map([...per].map(([a, m]) => [a, [...m.values()].map(({ canonical, ...r }) => r)]));
 }
 
 // Rows for the account ids given (E1: the caller adds every account with the same login; `group` names the others).

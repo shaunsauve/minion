@@ -274,6 +274,19 @@ test("usedRepos: one read, every account's repos by name, last 30 days, a repo u
   assert.deepEqual(usedRepos({ now: T("2027-06-01T00:00:00Z"), home: "/h" }).size, 0);
 });
 
+test("DEDUP-1: Used by lists one real folder once, though two repo records name it under a link and its target", () => {
+  const dir = fresh();
+  fs.mkdirSync(dir, { recursive: true });
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-used-")));
+  fs.mkdirSync(path.join(home, "src", "webapp"), { recursive: true });
+  fs.symlinkSync(path.join(home, "src", "webapp"), path.join(home, "webapp-link"));
+  const ln = (h, r, l) => JSON.stringify({ h, a: "cl", r, s: "s1", b: "l", l, in: 10, out: 1, cw: 0, cr: 0, n: 1 });
+  fs.writeFileSync(path.join(dir, "tokens-2026-12.jsonl"), [ln("2026-12-09T10Z", "w", "2026-12-09T10:30:00Z"), ln("2026-12-08T10Z", "k", "2026-12-08T10:30:00Z")].join("\n") + "\n");
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { w: { name: "webapp", path: path.join(home, "src", "webapp") }, k: { name: "webapp-link", path: path.join(home, "webapp-link") } } }));
+  const got = usedRepos({ now: T("2026-12-10T12:00:00Z"), home });
+  assert.deepEqual(got.get("cl").map((r) => [r.name, r.path]), [["webapp", "~/src/webapp"]]);
+});
+
 test("knownRepoNames: every name repos.json holds, sorted, once, and nothing else", () => {
   const dir = fresh();
   fs.mkdirSync(dir, { recursive: true });

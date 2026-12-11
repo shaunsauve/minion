@@ -111,7 +111,10 @@ function makeResolver(file, home) {
         return root;
       }
     }
-    const shown = tail?.path ?? dir ?? cwd;
+    // DEDUP-1: a folder with no git history is keyed by its real path, so a link and its target are one repo from now on
+    const shown0 = tail?.path ?? dir ?? cwd;
+    let shown = shown0;
+    if (shown0 !== home) try { shown = fs.realpathSync(shown0); } catch { /* gone: keep the spelling */ }
     const key = `path:${shown}`;
     put(key, { name: tail?.name ?? nameOf(shown), path: shown, lastSeen: ms });
     return key;
