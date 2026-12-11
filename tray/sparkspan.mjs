@@ -35,10 +35,12 @@ const windowClass = (key, resetsAt, now) => {
   if (LONG_KEYS.includes(key)) return "week";
   return resetsAt - now > DAY_MS ? "week" : "short";
 };
-function futureResets(next, period, now, end) {
+// project: repeat the period past the known next reset. Only a week window projects (Anthropic's weekly reset is fixed); a short window's
+// cycle starts on first use after a reset, so cycles beyond the known next reset are speculation and draw nothing (operator, 2026-12-10).
+function futureResets(next, period, now, end, project = true) {
   if (!(next > now && next <= end)) return [];
   const out = [next];
-  if (period) for (let t = next + period; t <= end; t += period) out.push(t);
+  if (period && project) for (let t = next + period; t <= end; t += period) out.push(t);
   return out;
 }
 // What one window draws. weekAt is the earliest week reset in range (Infinity for none): a short window's resets stop before it,
@@ -65,10 +67,10 @@ function paceSegments(period, ends, from, end, stop = Infinity) {
   return out;
 }
 // The reset times that close the current cycle and every one that starts before end (the last may close past it; paceSegments clips).
-function paceEnds(next, period, now, end) {
+function paceEnds(next, period, now, end, project = true) {
   if (!period || !(next > now)) return [];
   const out = [next];
-  while (out[out.length - 1] < end) out.push(out[out.length - 1] + period);
+  while (project && out[out.length - 1] < end) out.push(out[out.length - 1] + period);
   return out;
 }
 // Operator, 2026-12-10: "the resets should coincide with the optimal usage reaching 0 and be adjoining". ONE list of past reset instants feeds both the
@@ -111,11 +113,11 @@ export function sparkWindows(hist, to, wins = [], login = null) {
       .map((seg) => seg.filter(([t]) => t >= from && t <= to).map(([t, used]) => [t, Math.max(0, 100 - used)]))
       .filter((seg) => seg.length);
     const cls = windowClass(key, next, to);
-    const own = futureResets(next, paceMs(key), to, end);
+    const own = futureResets(next, paceMs(key), to, end, cls === "week");
     const weekAt = Math.min(Infinity, ...weeks.flatMap((w) => futureResets(w.resetsAt, null, to, end)));
     const { ts, fullAt } = resetPlan(cls, own, weekAt);
     const period = paceMs(key);
-    const ends = paceEnds(next, period, to, end);
+    const ends = paceEnds(next, period, to, end, cls === "week");
     const pace = paceSegments(period, ends, from, end, cls === "short" ? weekAt : Infinity);
     out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace };
   }

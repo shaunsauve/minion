@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pastResets, paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
+import { pastResets, futureResets, paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
 
 const H = 3_600_000;
 
@@ -142,8 +142,8 @@ test("the period-group table is the same on the glance, card and dashboard, and 
 test("pace: one even line per cycle, 100% left at its start to 0% at its reset, clipped to the span", () => {
   const to = 100 * H, next = to + 2 * H; // a 5h window 3 h in
   const w = sparkWindows({}, to, [{ key: "5h", resetsAt: next }]);
-  // the span is 5 h past and 2.5 h future: the cycle began 3 h ago (100 at to-3h), hits 0 at next, then the next cycle starts at 100 and falls to 50 at the span's end
-  assert.deepEqual(w["5h"].pace, [[to - 3 * H, 100, next, 0], [next, 100, to + 2.5 * H, 90]]);
+  // the span is 5 h past and 2.5 h future: the cycle began 3 h ago (100 at to-3h) and hits 0 at next; a short window projects no further cycle (operator, 2026-12-10)
+  assert.deepEqual(w["5h"].pace, [[to - 3 * H, 100, next, 0]]);
   assert.equal(paceLeft(5 * H, next, to), 40);
 });
 
@@ -199,4 +199,28 @@ test("pastResets: bounds, order and separate clusters", () => {
   assert.deepEqual(pastResets([seg], 0, 20 * H), [5 * H + 3 * 60_000, 12 * H]);
   assert.deepEqual(pastResets([seg], 6 * H, 20 * H), [12 * H]);
   assert.deepEqual(pastResets([[[0, 1, null]]], 0, 20 * H), []);
+});
+
+// Operator, 2026-12-10 22:56: the 5h pace and markers looked out of sync. A short window's cycle starts on first use, so nothing past the known next reset is drawn.
+test("short windows draw only the known next reset and its cycle; week windows still project", () => {
+  const to = 100 * H, end = to + 12 * H;
+  assert.deepEqual(futureResets(to + 4 * H, 5 * H, to, end, false), [to + 4 * H]);
+  assert.deepEqual(futureResets(to + 4 * H, 5 * H, to, end), [to + 4 * H, to + 9 * H]);
+  assert.deepEqual(paceEnds(to + 4 * H, 5 * H, to, end, false), [to + 4 * H]);
+  const w = sparkWindows({ "5h": [[[to - H, 2]]] }, to, [{ key: "5h", resetsAt: to + 2 * H }]);
+  assert.deepEqual(w["5h"].resets, [to + 2 * H]);
+  assert.equal(w["5h"].pace.length, 1);
+  assert.equal(w["5h"].pace[0][2], to + 2 * H);
+  const D = 24 * H, wk = sparkWindows({ week: [[[to - H, 2]]] }, to, [{ key: "week", resetsAt: to + 2 * D }]);
+  assert.ok(wk.week.pace.length >= 1);
+  assert.ok(futureResets(to + 2 * D, 7 * D, to, to + 20 * D).length >= 2);
+});
+
+test("pastResets: an idle window's rolling resetsAt (sample time + 5 h) is never a reset", () => {
+  const M = 60_000, seg = [];
+  for (let t = 10 * H; t <= 16 * H; t += 5 * M) seg.push([t, 0, t + 5 * H]);
+  assert.deepEqual(pastResets([seg], 0, 16 * H), []);
+  // a window that really reset: its value is stable, then moves on
+  const real = [[10 * H, 5, 12 * H], [11 * H, 8, 12 * H], [12 * H + 5 * M, 0, 17 * H]];
+  assert.deepEqual(pastResets([real], 0, 14 * H), [12 * H]);
 });

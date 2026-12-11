@@ -2132,10 +2132,12 @@ const windowClass = (key, resetsAt, now) => {
   if (LONG_KEYS.includes(key)) return "week";
   return resetsAt - now > DAY_MS ? "week" : "short";
 };
-function futureResets(next, period, now, end) {
+// project: repeat the period past the known next reset. Only a week window projects (Anthropic's weekly reset is fixed); a short window's
+// cycle starts on first use after a reset, so cycles beyond the known next reset are speculation and draw nothing (operator, 2026-12-10).
+function futureResets(next, period, now, end, project = true) {
   if (!(next > now && next <= end)) return [];
   const out = [next];
-  if (period) for (let t = next + period; t <= end; t += period) out.push(t);
+  if (period && project) for (let t = next + period; t <= end; t += period) out.push(t);
   return out;
 }
 // What one window draws. weekAt is the earliest week reset in range (Infinity for none): a short window's resets stop before it,
@@ -2162,10 +2164,10 @@ function paceSegments(period, ends, from, end, stop = Infinity) {
   return out;
 }
 // The reset times that close the current cycle and every one that starts before end (the last may close past it; paceSegments clips).
-function paceEnds(next, period, now, end) {
+function paceEnds(next, period, now, end, project = true) {
   if (!period || !(next > now)) return [];
   const out = [next];
-  while (out[out.length - 1] < end) out.push(out[out.length - 1] + period);
+  while (project && out[out.length - 1] < end) out.push(out[out.length - 1] + period);
   return out;
 }
 // Operator, 2026-12-10: "the resets should coincide with the optimal usage reaching 0 and be adjoining". ONE list of past reset instants feeds both the
@@ -2281,7 +2283,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         const period = paceMs(ln.key);
         if (!period || (ln.key === "5h" && av.range !== "24h")) continue;
         const next = (av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt;
-        const ends = [...resetsOf(ln), ...paceEnds(next, period, to, end)];
+        const ends = [...resetsOf(ln), ...paceEnds(next, period, to, end, ln.cls === "week")];
         for (const [t0, v0, t1, v1] of paceSegments(period, ends, from, end, ln.cls === "short" ? paceWeekAt : Infinity)) {
           svg.append(sv("polygon", { points: `${X(t0)},${Y(0)} ${X(t0)},${Y(v0)} ${X(t1)},${Y(v1)} ${X(t1)},${Y(0)}`, fill: ln.color, stroke: "none", opacity: 0.1 }));
           if (t1 > to) {
@@ -2319,7 +2321,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const nextOf = (key) => (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt;
     const weekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets(nextOf(ln.key), null, to, end)));
     for (const ln of lines) {
-      const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), paceMs(ln.key), to, end), weekAt);
+      const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), paceMs(ln.key), to, end, ln.cls === "week"), weekAt);
       if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });
