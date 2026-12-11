@@ -138,6 +138,7 @@ export function suggestFolders(used, reg, { home, real = realOrSame } = {}) {
     if (!(u.tokens13 > 0) && !(u.tokens30 > 0)) continue;
     const p = real(u.path);
     if (!abs(p) || p === homeReal || p === path.sep) continue;
+    if (homeReal && !inside(p, homeReal)) continue; // only suggest inside home: /private/tmp, /gemini etc. are session scratch, not projects (Add folder… still takes any folder)
     const rel = homeReal && inside(p, homeReal) ? path.relative(homeReal, p) : p.slice(1);
     if (hiddenParts(rel)) continue; // under a hidden folder (~/.claude..., or a worktree under <repo>/.claude/worktrees)
     if (approved.some((f) => inside(p, f)) || ignoredPaths.some((i) => inside(p, i))) continue;

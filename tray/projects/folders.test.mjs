@@ -59,11 +59,11 @@ test("suggestions: parent folder of each session repo, grouped with count and 13
     { path: "/h/play/d", tokens13: 8, tokens30: 1 },           // ignored below
     { path: "/h/src/a/.claude/worktrees/w1", tokens13: 33, tokens30: 3 }, // worktree under a hidden folder: skipped, its repo suggests
     { path: "/h/ign/e", tokens13: 4, tokens30: 0 },            // its folder is an ignored suggestion
-    { path: "/o/p", tokens13: 3, tokens30: 0 },                // outside home
+    { path: "/o/p", tokens13: 3, tokens30: 0 },                // outside home: never suggested (temp/scratch session dirs)
   ];
   const reg = cleanRegistry({ version: 2, folders: [{ path: "/h/work" }], ignored: [{ path: "/h/play/d", at: 1 }], ignoredSuggestions: [{ path: "/h/ign", at: 2 }] });
   const { suggestions, ignored } = suggestFolders(used, reg, { home, real: same });
-  assert.deepEqual(suggestions, [{ path: "/h/src", projects: 2, tokens13: 150 }, { path: "/h/solo", projects: 1, tokens13: 5 }, { path: "/o", projects: 1, tokens13: 3 }]);
+  assert.deepEqual(suggestions, [{ path: "/h/src", projects: 2, tokens13: 150 }, { path: "/h/solo", projects: 1, tokens13: 5 }]);
   assert.deepEqual(ignored.map((i) => i.path), ["/h/ign"]);
   assert.ok(!suggestions.some((s) => s.path === "/h" || s.path.includes("/.")));
   assert.deepEqual(suggestFolders(used, ignorePaths(reg, ["/h/src/a"]), { home, real: same }).suggestions[0], { path: "/h/src", projects: 1, tokens13: 50 });
