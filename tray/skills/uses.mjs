@@ -210,6 +210,19 @@ export function dailyByModel(rows, { now = Date.now(), days = 91, skill = null }
   return out;
 }
 
+// S60: the most used skills in a window (not over time): [{ s, n, by: { model: n } }], most used first. days 2 = today and yesterday ("24 h").
+export function topSkills(rows, { now = Date.now(), days = 30 } = {}) {
+  const from = dayOf(now - (days - 1) * DAY);
+  const per = new Map();
+  for (const r of rows) {
+    if (r.d < from) continue;
+    const o = per.get(r.s) ?? per.set(r.s, { s: r.s, n: 0, by: {} }).get(r.s);
+    o.n += r.n; o.by[r.m] = (o.by[r.m] ?? 0) + r.n;
+  }
+  return [...per.values()].sort((a, b) => b.n - a.n || a.s.localeCompare(b.s));
+}
+export const TOP_DAYS = { "24h": 2, "7d": 7, "30d": 30, "3mo": 91 };
+
 // ---- active models (S51) ----
 const ACTIVE_DAYS = 30;
 export function readActivity(dir = usesDir()) { return readJson(path.join(dir, "state.json"))?.activity ?? {}; }

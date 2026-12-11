@@ -17,7 +17,7 @@ import { addRoot as addSkillRoot, cleanSkillsRegistry, dropInjection, ignoreRoot
 import { MODELS } from "./skills/roots.mjs";
 import { detailShape, listShape } from "./skills/shape.mjs";
 import { joinNames, projectKeys, skillsUsedBy } from "./skills/tally.mjs";
-import { activeModels, aggregateRows, dailyByModel, loadRows, readActivity } from "./skills/uses.mjs";
+import { activeModels, aggregateRows, dailyByModel, loadRows, readActivity, topSkills, TOP_DAYS } from "./skills/uses.mjs";
 import { injectFile, installAssets, removeFile as removeInjected, restoreBackup } from "./skills/inject.mjs";
 import { byId as injectableById, optionsFor as injectOptionsFor } from "./skills/injectables.mjs";
 import { injectionsState } from "./skills/injections.mjs";
@@ -672,7 +672,7 @@ async function skillsPayload() {
   const list = listShape(res.skills, t);
   const active = activeModels({ models: MODELS, providers: new Set(readAccounts().map((a) => a.provider)), activity: readActivity(), rows: t.rows });
   return {
-    scanning: !!skillsJob || !!usesJob, at: skillsCache?.at ?? 0, models: MODELS.map((m) => ({ ...m, active: active.get(m.id) !== false })), usesDaily: dailyByModel(t.rows), ...list,
+    scanning: !!skillsJob || !!usesJob, at: skillsCache?.at ?? 0, models: MODELS.map((m) => ({ ...m, active: active.get(m.id) !== false })), usesDaily: dailyByModel(t.rows), usesTop: Object.fromEntries(Object.entries(TOP_DAYS).map(([k, days]) => [k, topSkills(t.rows, { days })])), ...list,
     roots: pageRoots(res), ignored: res.ignoredRoots.map((i) => { rootIndex.set(idOf(i.path), i.path); return { id: idOf(i.path), path: tildePath(i.path, home) }; }),
   };
 }

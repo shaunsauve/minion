@@ -109,3 +109,14 @@ test("active models: an account, a recent log, or a recent cached use makes a mo
   assert.deepEqual([...a].filter(([, v]) => v).map(([k]) => k), ["claude", "grok", "minimax"]);
 });
 const DAYS = (n) => n * 86_400_000;
+
+test("S60: topSkills ranks skills by uses inside the window only, split by model", async () => {
+  const { topSkills } = await import("./uses.mjs");
+  const now = Date.parse("2026-12-11T12:00:00Z");
+  const rows = [
+    { d: "2026-12-11", s: "pm", p: "a", m: "claude", n: 3 }, { d: "2026-12-10", s: "pm", p: "a", m: "grok", n: 2 },
+    { d: "2026-12-11", s: "qa", p: "a", m: "claude", n: 4 }, { d: "2026-11-01", s: "old", p: "a", m: "claude", n: 99 },
+  ];
+  assert.deepEqual(topSkills(rows, { now, days: 2 }), [{ s: "pm", n: 5, by: { claude: 3, grok: 2 } }, { s: "qa", n: 4, by: { claude: 4 } }]);
+  assert.equal(topSkills(rows, { now, days: 91 })[0].s, "old");
+});

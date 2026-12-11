@@ -462,6 +462,13 @@
   .sk-gh.fold:hover { background: var(--hover); }
   .sk-gh { display: flex; align-items: center; gap: 6px; padding: 6px 12px 4px; background: var(--hover); border-top: 0.5px solid var(--sep); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
   .sk-line { font-size: 12px; line-height: 16px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sk-top { display: grid; grid-template-columns: minmax(90px, max-content) minmax(60px, 1fr) 48px; gap: 5px 10px; align-items: center; font-size: 12px; }
+  .sk-tname { font: inherit; text-align: left; background: none; border: 0; padding: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  .sk-tname.go { cursor: pointer; } .sk-tname.go:hover { color: var(--accent); text-decoration: underline; }
+  .sk-tbar { display: flex; height: 12px; border-radius: 3px; overflow: hidden; }
+  .sk-tseg { height: 100%; min-width: 2px; }
+  .sk-tn { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+  .sk-tmore { margin-top: 6px; font-size: 11px; color: var(--text-2); }
   .sk-hit { background: var(--accent-tint); color: inherit; border-radius: 2px; padding: 0 1px; }
   .sk-src { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 15px; color: var(--text-2); flex-wrap: wrap; }
   .sk-src .ico { width: 12px; height: 12px; }
@@ -805,7 +812,7 @@
   <div id="skMsg" class="nhint" hidden></div>
   <div class="pj-tiles" id="skTiles"></div>
   <section class="av-box" aria-labelledby="skTrendT">
-    <div class="av-bh"><h2 id="skTrendT">Skill uses over time<button type="button" class="qbtn" id="skTrendQ" aria-label="Where the counts come from">?</button></h2><span class="av-seg" id="skSeg" role="group" aria-label="Range"></span></div>
+    <div class="av-bh"><h2 id="skTrendT">Top skills<button type="button" class="qbtn" id="skTrendQ" aria-label="Where the counts come from">?</button></h2><span class="av-seg" id="skSeg" role="group" aria-label="Range"></span></div>
     <div id="skChart"></div>
     <div class="av-legend" id="skLegend"></div>
   </section>
@@ -4124,7 +4131,6 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const visOf = (s) => skVisible(s, shown);
     const tot = skSplit(d.skills, shown);
     const nShared = tot.shared.length, nUniq = [...tot.uniq.values()].reduce((n, g) => n + g.length, 0), nHidden = tot.idle.length;
-    const top = [...d.skills, ...d.missing].filter((s) => s.uses).sort((a, b) => b.uses - a.uses)[0];
     const tile = (k, n, sub, on, go, hint) => {
       const t = el("button", "av-tile sk-tile"); t.type = "button";
       t.append(el("div", "k", k), el("div", "big", fmtN(n)), el("div", "rs", sub));
@@ -4133,10 +4139,6 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       tiles.append(t);
     };
     tile("Total skills", nShared + nUniq, `${fmtN(nShared)} shared + ${fmtN(nUniq)} unique`, false, () => setFilter(null, null, null), `Shared: ${fmtN(nShared)} skills more than one model shares.\nUnique: ${fmtN(nUniq)} skills unique to a single model.\nTotal: ${fmtN(nShared)} + ${fmtN(nUniq)} = ${fmtN(nShared + nUniq)}.${nHidden ? `\n${fmtN(nHidden)} more are hidden: only inactive models have them. Show inactive models brings them back.` : ""}`);
-    const ut = el("div", "av-tile");
-    ut.append(el("div", "k", "Skill uses"), el("div", "big", fmtN(sum.uses)), el("div", "rs", top ? `most: ${top.name} (${fmtN(top.uses)} of ${fmtN(sum.uses)})` : "none recorded yet"));
-    ut.title = "How many times agents have used a skill: the models' own session logs on this Mac, plus the tally for what they never saw. Each skill's count is in the Uses column below.";
-    tiles.append(ut);
     $("skMsg").hidden = !(busy || sk.say);
     $("skMsg").textContent = busy ? "Looking for skills…" : sk.say;
     // model chips
@@ -4313,7 +4315,46 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       lg.append(k);
     }
   }
-  const skTrendDraw = () => { if (sk.data) skChart($("skChart"), $("skLegend"), sk.data.usesDaily, sk, "solo"); };
+  // S60: the Skills page shows the most used skills in the chosen window, one bar each split by model; a legend item shows that model alone.
+  const TOP_N = 12;
+  function skTop(host, lg, st) {
+    host.textContent = ""; lg.textContent = "";
+    const d = st.data, all = d.usesTop?.[st.range] ?? [];
+    const colors = new Map(skSeries(d.usesDaily, st.range).groups.map((g) => [g.id, g.color]));
+    const ms = shownModels().filter((m) => all.some((t) => t.by[m]));
+    if (st.solo && !ms.includes(st.solo)) st.solo = null;
+    const val = (t) => (st.solo ? t.by[st.solo] ?? 0 : ms.reduce((n, m) => n + (t.by[m] ?? 0), 0));
+    const list = all.map((t) => ({ ...t, v: val(t) })).filter((t) => t.v > 0).sort((a, b) => b.v - a.v || a.s.localeCompare(b.s));
+    if (!list.length) { host.append(el("div", "av-empty", `No skill uses in the last ${US_SPAN[st.range]}.`)); return; }
+    const top = list.slice(0, TOP_N), rest = list.slice(TOP_N), max = top[0].v;
+    const box = el("div", "sk-top");
+    for (const t of top) {
+      const s = d.skills.find((x) => x.name === t.s);
+      const nm = el(s ? "button" : "span", "sk-tname" + (s ? " go" : ""), t.s);
+      if (s) { nm.type = "button"; nm.title = `Open ${t.s}`; nm.addEventListener("click", () => showSkill(s.id)); }
+      const bar = el("span", "sk-tbar");
+      for (const m of st.solo ? [st.solo] : ms) {
+        const n = t.by[m] ?? 0; if (!n) continue;
+        const seg = el("span", "sk-tseg"); seg.style.width = `${(n / max) * 100}%`; seg.style.background = colors.get(m) ?? "var(--s-o)";
+        seg.title = `${modelName(m)}: ${fmtN(n)}`; bar.append(seg);
+      }
+      box.append(nm, bar, el("span", "sk-tn", fmtN(t.v)));
+    }
+    host.append(box);
+    const total = list.reduce((n, t) => n + t.v, 0);
+    host.append(el("div", "sk-tmore", `${fmtN(total)} uses of ${fmtN(list.length)} skills in the last ${US_SPAN[st.range]}${rest.length ? `; ${rest.length} more skills not shown, ${fmtN(rest.reduce((n, t) => n + t.v, 0))} uses` : ""}`));
+    for (const m of ms) {
+      const n = all.reduce((k, t) => k + (t.by[m] ?? 0), 0);
+      const k = el("button", "us-key go" + (st.solo && st.solo !== m ? " off" : "")); k.type = "button";
+      k.setAttribute("aria-pressed", String(st.solo === m));
+      k.dataset.hint = `${modelName(m)}: ${fmtN(n)} uses. ${st.solo === m ? "Click to show all again." : "Click to show only this."}`;
+      k.setAttribute("aria-label", k.dataset.hint);
+      k.addEventListener("click", () => { st.solo = st.solo === m ? null : m; skTop(host, lg, st); });
+      const dot = el("span", "pj-sw"); dot.style.background = colors.get(m) ?? "var(--s-o)";
+      k.append(dot, modelName(m)); lg.append(k);
+    }
+  }
+  const skTrendDraw = () => { if (sk.data) skTop($("skChart"), $("skLegend"), sk); };
   const skSegSync = () => { for (const id of ["skSeg", "svSeg"]) for (const b of $(id).children) b.setAttribute("aria-pressed", String(b.dataset.range === sk.range)); };
   for (const id of ["skSeg", "svSeg"]) for (const [rid, short, long] of RANGES) {
     const b = el("button", null, short); b.type = "button"; b.dataset.range = rid; b.setAttribute("aria-label", long);
