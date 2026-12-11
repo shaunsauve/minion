@@ -175,8 +175,9 @@ export function targetsFor(roots, home) {
   const byFile = new Map();
   for (const r of roots) {
     if (r.source !== "user" && r.source !== "project") continue;
-    for (const dir of r.dirs) {
-      for (const m of r.models) {
+    // DEDUP-1: a merged row keeps one entry per link path with the models of the row that named it (the file beside a link differs per link)
+    for (const { dir, models } of r.linkSet ?? r.dirs.map((d) => ({ dir: d, models: r.models }))) {
+      for (const m of models) {
         const f = r.source === "project" && r.projectPath ? INSTRUCTIONS[m].project(r.projectPath) : libraryFile(m, dir, home);
         const e = byFile.get(f) ?? { file: f, models: new Set(), libraries: new Set(), libraryTallies: false };
         e.models.add(m); e.libraries.add(r.path); if (r.tallies) e.libraryTallies = true;

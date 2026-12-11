@@ -113,7 +113,10 @@ export function dedupeRoots(roots, real, home) {
     for (const [rd, links] of byReal) {
       const key = `${r.projectPath ?? ""}|${rd}`;
       const o = owner.get(key);
+      // each link keeps the models of the row it came from: an instruction file is per link (libraryFile), and unioning would invent targets
+      r.linkSet = [...(r.linkSet ?? []), ...links.map((dir) => ({ dir, models: r.models }))];
       if (!o) { owner.set(key, r); r.ownDirs.push({ real: rd, links }); continue; }
+      o.linkSet = [...(o.linkSet ?? []), ...links.map((dir) => ({ dir, models: r.models }))];
       o.models = [...new Set([...o.models, ...r.models])];
       // a pattern is not a path of the folder (ignoring the folder must not hide the pattern's other folders); its link paths are in `links`
       if (!r.path.includes("*")) o.paths.push(...r.paths.filter((p) => !o.paths.includes(p)));
