@@ -11,7 +11,7 @@ export function skillRow(s, byId, byName) {
   const use = byName.get(s.name);
   return {
     id: s.id, name: s.name, description: s.description, models: s.models, cov: coverage(s, byId), ...classify(s),
-    sources: [...new Set(s.locations.map(sourceWord))], mtime: s.mtime, uses: use?.uses ?? 0, last: use?.last ?? "", variant: s.variants.length > 0,
+    sources: [...new Set(s.locations.flatMap((l) => (l.srcs ?? [l]).map(sourceWord)))], mtime: s.mtime, uses: use?.uses ?? 0, last: use?.last ?? "", variant: s.variants.length > 0,
   };
 }
 
@@ -32,7 +32,7 @@ export function detailShape(s, skills, tally, { tilde, projectsFor }) {
   return {
     ...skillRow(s, byId, tally.byName), files: s.files, bytes: s.bytes, truncated: s.truncated,
     alsoOn: MODELS.map((m) => ({ model: m.id, state: cov[m.id], variantId: cov[m.id] === "variant" ? s.variants.find((v) => byId.get(v)?.models.includes(m.id)) : null })),
-    locations: s.locations.map((l, i) => ({ i, path: tilde(l.path), models: l.models, source: l.source, sourceName: l.sourceName, link: l.link ? tilde(l.link) : null, also: l.also })),
+    locations: s.locations.map((l, i) => ({ i, path: tilde(l.path), models: l.models, source: l.source, sourceName: l.sourceName, link: l.link ? tilde(l.link) : null, also: l.also, alsoPaths: (l.alsoPaths ?? []).map(tilde), srcs: l.srcs ?? [{ source: l.source, sourceName: l.sourceName }] })),
     copies: s.folders.length > 1 ? s.folders.map(tilde) : [],
     variants: s.variants.map((v) => ({ id: v, name: byId.get(v)?.name, models: byId.get(v)?.models ?? [] })),
     usage: {

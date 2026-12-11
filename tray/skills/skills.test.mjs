@@ -47,13 +47,45 @@ test("one folder reached through a symlinked root is one skill used by two model
   assert.equal(r.skills.length, 1);
   const s = r.skills[0];
   assert.deepEqual(s.models, ["claude", "chatgpt"]);
-  assert.equal(s.locations.length, 2);
-  assert.ok(s.locations.some((l) => l.link === path.join(lib, "alpha")), "the symlinked root's path shows its target");
+  assert.equal(s.locations.length, 1, "DEDUP-1: one row per real folder, models unioned");
+  assert.equal(s.locations[0].also, 1);
+  assert.deepEqual(s.locations[0].alsoPaths, [path.join(d, "claude-skills", "alpha")], "the other path that reaches it is listed, not a second row");
   assert.equal(s.files, 2, "SKILL.md and a.txt; node_modules is skipped");
   assert.deepEqual(classify(s), { shared: true, only: null });
   assert.equal(summarize(r.skills).total, 1);
   assert.deepEqual(r.roots.map((x) => x.count), [1, 1]);
 });
+
+test("DEDUP-1: roots and glob links that reach one real folder are one row; ignore acts on the real folder", () => {
+  const d = fresh(), home = d;
+  const lib = path.join(d, "src", "lib"); fs.mkdirSync(lib, { recursive: true });
+  const own = path.join(d, "dom", "b", "skills"); fs.mkdirSync(own, { recursive: true });
+  fs.mkdirSync(path.join(d, "dom", "a"), { recursive: true }); fs.symlinkSync(lib, path.join(d, "dom", "a", "skills"));
+  fs.mkdirSync(path.join(d, "dom", "c"), { recursive: true }); fs.symlinkSync(lib, path.join(d, "dom", "c", "skills"));
+  fs.mkdirSync(path.join(d, ".claude")); fs.symlinkSync(lib, path.join(d, ".claude", "skills"));
+  fs.mkdirSync(path.join(d, ".agents")); fs.symlinkSync(lib, path.join(d, ".agents", "skills"));
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+  const dirs = (...n) => n.map((x) => path.join(d, x));
+  const found = [
+    root(path.join(d, ".claude", "skills"), ["claude", "grok"]),
+    root(path.join(d, "dom", "*", "skills"), ["claude"], { dirs: dirs("dom/a/skills", "dom/b/skills", "dom/c/skills") }),
+    root(path.join(d, ".agents", "skills"), ["chatgpt", "grok"]),
+  ];
+  const { roots } = mergeRoots(found, { roots: [{ path: lib, models: ["gemini"], added: 1 }], ignoredRoots: [] }, real, real(home));
+  assert.equal(roots.length, 2, "the two concrete roots, the added one and two of the glob's three links are one row; the glob keeps its own folder");
+  const [one, glob] = roots;
+  assert.equal(one.path, real(lib));
+  assert.deepEqual(one.models.sort(), ["chatgpt", "claude", "gemini", "grok"]);
+  assert.ok(one.added && one.alsoPaths.length >= 4, "the links are listed");
+  assert.equal(glob.dirs.length, 1, "distinct real folders, not 3");
+  assert.equal(glob.dirs[0], real(own));
+  // ignoring the row (every path it carries) hides the folder under every name
+  const ig = ignoreRoot(emptyReg(), one.paths[0]);
+  const r2 = mergeRoots(found, ig, real, real(home));
+  assert.equal(r2.roots.length, 1);
+  assert.equal(r2.ignored.length, 1);
+});
+const emptyReg = () => ({ roots: [], ignoredRoots: [], injections: [], injectOptions: {} });
 
 test("same name: identical SKILL.md is one skill with copies, different bytes is a variant; coverage shows has / variant / none", async () => {
   const d = fresh();

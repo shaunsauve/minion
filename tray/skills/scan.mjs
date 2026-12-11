@@ -103,7 +103,7 @@ async function candidates(rootDir, out = [], depth = 1, rel = "") {
 }
 
 // roots: from mergeRoots(): {path, models, source, sourceName?, dirs[]}. Returns {skills, roots} (see the spec for the shapes).
-export async function scanSkills(roots) {
+export async function scanSkills(roots, { home = "" } = {}) {
   const t0 = Date.now();
   const byReal = new Map(); // realpath -> info
   const rootSets = new Map(); // root path -> Set(realpath)
@@ -122,16 +122,27 @@ export async function scanSkills(roots) {
           byReal.set(rp, info);
         }
         set.add(rp);
-        const lk = root.path + "|" + rp;
-        const prev = info.locs.get(lk);
-        if (prev) { prev.also++; continue; }
+        // DEDUP-1: one location per real skill folder, whichever roots and links reach it; models and sources union.
         const source = c.rel.split(path.sep).includes(".system") ? "built-in" : root.source;
-        info.locs.set(lk, {
-          path: c.full, models: root.models, source,
-          sourceName: source === "plugin" ? pluginName(dir) : root.sourceName || "",
-          link: rp !== c.full ? rp : null, also: 0, root: root.path,
-        });
+        const sourceName = source === "plugin" ? pluginName(dir) : root.sourceName || "";
+        const prev = info.locs.get(rp);
+        if (prev) {
+          if (!prev.paths.includes(c.full)) prev.paths.push(c.full);
+          prev.models = [...new Set([...prev.models, ...root.models])];
+          if (!prev.srcs.some((x) => x.source === source && x.sourceName === sourceName)) prev.srcs.push({ source, sourceName });
+          continue;
+        }
+        info.locs.set(rp, { paths: [c.full], models: [...root.models], source, sourceName, srcs: [{ source, sourceName }], root: root.path });
       }
+    }
+  }
+  for (const info of byReal.values()) {
+    for (const [rp, l] of info.locs) {
+      const underHome = home && rp.startsWith(home + path.sep);
+      const canon = underHome ? rp : [...l.paths].sort((a, b) => a.length - b.length || (a < b ? -1 : 1))[0];
+      const others = [...new Set([...l.paths, rp])].filter((x) => x !== canon).sort();
+      Object.assign(l, { path: canon, link: rp !== canon ? rp : null, alsoPaths: others.filter((x) => x !== rp), also: others.filter((x) => x !== rp).length });
+      delete l.paths;
     }
   }
   // group: name -> hash -> folders
@@ -160,7 +171,7 @@ export async function scanSkills(roots) {
     skills.push(...group);
   }
   skills.sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0));
-  const rootInfo = roots.map((r) => ({ path: r.path, models: r.models, source: r.source, basis: r.basis, found: !!r.found, added: !!r.added, folders: r.dirs.length, count: new Set([...rootSets.get(r.path)].map((rp) => idOfReal.get(rp))).size, tallies: [...rootSets.get(r.path)].some((rp) => byReal.get(rp)?.mentions), projectPath: r.projectPath, dirs: r.dirs, sourceName: r.sourceName }));
+  const rootInfo = roots.map((r) => ({ path: r.path, models: r.models, source: r.source, basis: r.basis, found: !!r.found, added: !!r.added, folders: r.dirs.length, paths: r.paths ?? [r.path], alsoPaths: r.alsoPaths ?? [], count: new Set([...rootSets.get(r.path)].map((rp) => idOfReal.get(rp))).size, tallies: [...rootSets.get(r.path)].some((rp) => byReal.get(rp)?.mentions), projectPath: r.projectPath, dirs: r.dirs, sourceName: r.sourceName }));
   return { skills, roots: rootInfo, ms: Date.now() - t0 };
 }
 

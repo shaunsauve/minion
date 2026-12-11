@@ -1889,8 +1889,11 @@
   const copiesView = $("copiesView");
   const hideProjects = () => { projectsView.hidden = true; projectView.hidden = true; copiesView.hidden = true; pj.id = null; pj.tokV++; pj.statsV++; };
   // folders dimmed, last segment in full (same look as the "Used by" popover)
-  function pathEl(p, cls) {
+  // hint: DEDUP-1, the other paths that lead to the same real folder, shown on hover ("also reached as ...: N links")
+  const alsoHint = (also) => (also && also.length ? `also reached as ${also.slice(0, 6).join(", ")}${also.length > 6 ? ", ..." : ""}: ${also.length} link${also.length === 1 ? "" : "s"}` : "");
+  function pathEl(p, cls, also) {
     const out = el("span", cls);
+    if (also && also.length) out.title = alsoHint(also);
     const cut = p.lastIndexOf("/") + 1, head = p.startsWith("~/") ? 2 : 0;
     const d = el("span", "ud", p.slice(0, Math.max(head, cut))), t = el("span", "ut", p.slice(cut));
     out.append(d, t);
@@ -4418,10 +4421,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     for (const l of s.locations) {
       const row = el("div", "sk-loc");
       const main = el("div", "pj-main");
-      const pl = el("div", "pj-path"); pl.append(pathEl(l.path)); main.append(pl);
+      const pl = el("div", "pj-path"); pl.append(pathEl(l.path, null, l.alsoPaths)); main.append(pl);
       const meta = el("div", "sk-src");
       meta.append(...l.models.flatMap((m) => [mIcon(m)]));
-      meta.append(el("span", null, [l.source === "plugin" ? `plugin ${l.sourceName}` : l.source === "project" ? `project ${l.sourceName}` : l.source, l.link ? `symlink → ${l.link}` : "", l.also ? `+${l.also} more config folders reach it the same way` : ""].filter(Boolean).join(" · ")));
+      meta.append(el("span", null, [[...new Set((l.srcs || [l]).map((x) => (x.source === "plugin" ? `plugin ${x.sourceName}` : x.source === "project" ? `project ${x.sourceName}` : x.source)))].join(", "), l.link ? `symlink → ${l.link}` : "", l.also ? `also reached as ${l.also} other path${l.also === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")));
       main.append(meta);
       const rv = btn("Reveal in Finder"); rv.classList.add("small");
       rv.setAttribute("aria-label", "Show this skill folder in Finder");
@@ -4511,10 +4514,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         for (const r of d.roots) {
           const row = el("div", "pj-row sk-frow");
           const main = el("div", "pj-main");
-          const p = el("div", "pj-path"); p.append(pathEl(r.path)); main.append(p);
+          const p = el("div", "pj-path"); p.append(pathEl(r.path, null, r.alsoPaths)); main.append(p);
           const meta = el("div", "sk-src");
           meta.append(...r.models.map((m) => mIcon(m)));
-          meta.append(el("span", null, [r.source === "added" ? (r.alsoFound ? "added (also found)" : "added") : r.folders === 0 ? "known location" : "found", kindWord(r), r.folders === 0 ? "not on this Mac" : r.folders > 1 ? `${r.folders} folders` : "", `${r.count} skill${r.count === 1 ? "" : "s"}`, r.tally === "n/a" ? "" : r.tally === "tallying" ? "tallying" : r.tally === "injected" ? "tally injected" : r.tally === "no file" ? "no instructions file" : "not injected"].filter(Boolean).join(" · ")));
+          meta.append(el("span", null, [r.source === "added" ? (r.alsoFound ? "added (also found)" : "added") : r.folders === 0 ? "known location" : "found", kindWord(r), r.folders === 0 ? "not on this Mac" : r.folders > 1 ? `${r.folders} folders` : "", r.alsoPaths?.length ? `${r.alsoPaths.length} link${r.alsoPaths.length === 1 ? "" : "s"}` : "", `${r.count} skill${r.count === 1 ? "" : "s"}`, r.tally === "n/a" ? "" : r.tally === "tallying" ? "tallying" : r.tally === "injected" ? "tally injected" : r.tally === "no file" ? "no instructions file" : "not injected"].filter(Boolean).join(" · ")));
           main.append(meta);
           const act = btn(r.source === "added" ? "Remove" : "Ignore"); act.classList.add("small");
           act.setAttribute("aria-label", r.source === "added" ? `Remove the added folder ${r.path}` : `Ignore ${r.path}: its skills drop out unless another folder reaches them`);
@@ -4535,7 +4538,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         ig.append(el("div", "k", `Ignored (${d.ignored.length})`));
         for (const i of d.ignored) {
           const row = el("div", "pj-row sk-frow");
-          const m = el("div", "pj-main"); const pl = el("div", "pj-path"); pl.append(pathEl(i.path)); m.append(pl);
+          const m = el("div", "pj-main"); const pl = el("div", "pj-path"); pl.append(pathEl(i.path, null, i.alsoPaths)); m.append(pl);
           const b = btn("Restore"); b.classList.add("small"); b.setAttribute("aria-label", `Stop ignoring ${i.path}`);
           b.addEventListener("click", async () => { b.disabled = true; sk.data = await window.app.restoreSkillRoot(i.id); drawSkills(); paint(); });
           row.append(m, b); ig.append(row);

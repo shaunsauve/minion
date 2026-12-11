@@ -12,8 +12,8 @@ try {
   const { home, reg, projectPaths } = workerData;
   const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
   const found = await foundRoots({ home, projectPaths });
-  const { roots, ignored } = mergeRoots(found, reg, real);
-  const res = await scanSkills(roots);
+  const { roots, ignored } = mergeRoots(found, reg, real, home);
+  const res = await scanSkills(roots, { home });
   parentPort.postMessage({ ...res, ignoredRoots: ignored });
 } catch (e) {
   parentPort.postMessage({ error: String(e?.message ?? e) });

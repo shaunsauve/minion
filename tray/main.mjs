@@ -590,7 +590,7 @@ const saveSkillsReg = (reg) => { try { writeJson(skillsRegFile(), reg); } catch 
 let skillsCache = null; // {at, res}
 let skillsJob = null;
 const skillIndex = new Map(); // skill id -> raw skill
-const rootIndex = new Map(); // root id -> path
+const rootIndex = new Map(); // root id -> every path that leads to that row's real folder (DEDUP-1: Ignore/Remove/Restore act on all of them)
 const allProjectPaths = () => [...new Set(Object.values(registryNow().found).flatMap((f) => f.projects))];
 function runSkillsWorker() {
   return new Promise((resolve) => {
@@ -635,7 +635,7 @@ async function skillsTally(skills) {
   const rows = loadRows();
   return { ...joinNames(aggregateRows(rows), skillCounts(skills)), files: rows.length ? 1 : 0, rows };
 }
-const pageRoots = (res) => res.roots.map((r) => { rootIndex.set(idOf(r.path), r.path); return { id: idOf(r.path), path: tildePath(r.path, home), models: r.models, source: r.added ? "added" : "found", alsoFound: r.added && r.found, kind: r.source, folders: r.folders, count: r.count, tally: rootTallyStatus(r) }; });
+const pageRoots = (res) => res.roots.map((r) => { rootIndex.set(idOf(r.path), r.paths ?? [r.path]); return { id: idOf(r.path), path: tildePath(r.path, home), alsoPaths: (r.alsoPaths ?? []).map((x) => tildePath(x, home)), models: r.models, source: r.added ? "added" : "found", alsoFound: r.added && r.found, kind: r.source, folders: r.folders, count: r.count, tally: rootTallyStatus(r) }; });
 let rootTargets = new Map(); // root path -> [{state}] in the tally's words (tallying, injected, no-file, not-injected)
 const rootTallyStatus = (r) => { const t = rootTargets.get(r.path); if (!t?.length) return "n/a"; return t.every((x) => x.state === "tallying" || x.state === "injected") ? (t.some((x) => x.state === "injected") ? "injected" : "tallying") : t.some((x) => x.state === "no-file") && t.every((x) => x.state !== "not-injected") ? "no file" : "not injected"; };
 
@@ -673,7 +673,7 @@ async function skillsPayload() {
   const active = activeModels({ models: MODELS, providers: new Set(readAccounts().map((a) => a.provider)), activity: readActivity(), rows: t.rows });
   return {
     scanning: !!skillsJob || !!usesJob, at: skillsCache?.at ?? 0, models: MODELS.map((m) => ({ ...m, active: active.get(m.id) !== false })), usesDaily: dailyByModel(t.rows), usesTop: Object.fromEntries(Object.entries(TOP_DAYS).map(([k, days]) => [k, topSkills(t.rows, { days })])), ...list,
-    roots: pageRoots(res), ignored: res.ignoredRoots.map((i) => { rootIndex.set(idOf(i.path), i.path); return { id: idOf(i.path), path: tildePath(i.path, home) }; }),
+    roots: pageRoots(res), ignored: res.ignoredRoots.map((i) => { rootIndex.set(idOf(i.path), i.paths ?? [i.path]); return { id: idOf(i.path), path: tildePath(i.path, home), alsoPaths: (i.alsoPaths ?? []).map((x) => tildePath(x, home)) }; }),
   };
 }
 ipcMain.handle("app-skills", async (_event, rescan) => { if (rescan) await skillsScanNow(); return skillsPayload(); });
@@ -694,9 +694,9 @@ ipcMain.handle("app-skills-pick", async () => {
 });
 const afterRootChange = async () => { await skillsScanNow(); return skillsPayload(); };
 ipcMain.handle("app-skills-add-root", async (_event, paths, models) => { let reg = skillsRegNow(); for (const p of Array.isArray(paths) ? paths : []) reg = addSkillRoot(reg, String(p), Array.isArray(models) ? models : [models]); saveSkillsReg(reg); return afterRootChange(); });
-ipcMain.handle("app-skills-remove-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(removeSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
-ipcMain.handle("app-skills-ignore-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(ignoreSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
-ipcMain.handle("app-skills-restore-root", async (_event, id) => { const p = rootIndex.get(String(id)); if (p) saveSkillsReg(restoreSkillRoot(skillsRegNow(), p)); return afterRootChange(); });
+ipcMain.handle("app-skills-remove-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = removeSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
+ipcMain.handle("app-skills-ignore-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = ignoreSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
+ipcMain.handle("app-skills-restore-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = restoreSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
 // S32-S42. The only writers of instruction files, and of ~/.minion/<id>/. Each acts only on target ids and injectable ids the last listing
 // named, only for the state that allows it, only on a click; anything else writes nothing and says why.
 ipcMain.handle("app-skill-injections", () => injectionsNow());
