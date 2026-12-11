@@ -225,7 +225,7 @@ test("DEDUP-1: a repo reached through a symlinked parent is one project; a link 
   const { buildProjects } = await import("./group.mjs");
   const { addFolders, cleanRegistry } = await import("./registry.mjs");
   const d = fs.realpathSync(fs.mkdtempSync(pth.join(os.tmpdir(), "dedup-")));
-  fs.mkdirSync(pth.join(d, "work", "app"), { recursive: true });
+  fs.mkdirSync(pth.join(d, "work", "app"), { recursive: true }); fs.mkdirSync(pth.join(d, "work", "gone"));
   fs.symlinkSync(pth.join(d, "work"), pth.join(d, "link"));
   const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
   const reg = cleanRegistry({ version: 2, folders: [{ path: pth.join(d, "work") }, { path: pth.join(d, "link") }], found: { [pth.join(d, "work")]: { projects: [pth.join(d, "work", "app")] }, [pth.join(d, "link")]: { projects: [pth.join(d, "link", "app")] } }, ignored: [{ path: pth.join(d, "link", "gone") }, { path: pth.join(d, "work", "gone") }] });
