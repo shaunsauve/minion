@@ -218,3 +218,23 @@ test("buildProjects: found folders only, ignored paths dropped, copies grouped, 
   assert.equal(two({})[0].path, "/s/a/x", "else shortest path");
   assert.equal(idOf("/x").length, 12);
 });
+
+// DEDUP-1 (minion-projects.md R30): one real folder, one project, whatever it is called.
+test("DEDUP-1: a repo reached through a symlinked parent is one project; a link to a registered folder is not a second folder", async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), pth = await import("node:path");
+  const { buildProjects } = await import("./group.mjs");
+  const { addFolders, cleanRegistry } = await import("./registry.mjs");
+  const d = fs.realpathSync(fs.mkdtempSync(pth.join(os.tmpdir(), "dedup-")));
+  fs.mkdirSync(pth.join(d, "work", "app"), { recursive: true });
+  fs.symlinkSync(pth.join(d, "work"), pth.join(d, "link"));
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+  const reg = cleanRegistry({ version: 2, folders: [{ path: pth.join(d, "work") }, { path: pth.join(d, "link") }], found: { [pth.join(d, "work")]: { projects: [pth.join(d, "work", "app")] }, [pth.join(d, "link")]: { projects: [pth.join(d, "link", "app")] } }, ignored: [{ path: pth.join(d, "link", "gone") }, { path: pth.join(d, "work", "gone") }] });
+  const out = buildProjects(reg, [], {}, { home: "/nope", real });
+  assert.equal(out.projects.length, 1);
+  assert.equal(out.projects[0].copies.length, 1);
+  assert.equal(out.projects[0].path, pth.join(d, "work", "app"));
+  assert.equal(out.ignored.length, 1, "the same ignored folder under two names is one row");
+  assert.equal(out.ignored[0].paths.length, 2, "Restore reaches both spellings");
+  const r = addFolders(reg, [pth.join(d, "link")], { real });
+  assert.deepEqual(r.added, [], "a link to an approved folder adds nothing");
+});

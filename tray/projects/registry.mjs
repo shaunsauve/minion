@@ -65,8 +65,8 @@ export function addFolders(reg, paths, { now = Date.now(), home, isDir = isDirSy
     const p = real(raw);
     if (!isDir(p)) { refused.push({ path: p, why: "not a folder" }); continue; }
     if (home && p === real(home)) { refused.push({ path: p, why: "the home folder is too big to search; pick a folder inside it" }); continue; }
-    if (next.folders.some((f) => f.path === p)) continue;
-    const cover = next.folders.find((f) => inside(p, f.path));
+    if (next.folders.some((f) => f.path === p || real(f.path) === p)) continue; // DEDUP-1: an old entry stored as a link is the same folder
+    const cover = next.folders.find((f) => inside(p, real(f.path)));
     if (cover) { refused.push({ path: p, why: `already searched as part of ${path.basename(cover.path)}` }); continue; }
     if (next.folders.length >= LIMITS.folders) { refused.push({ path: p, why: `at most ${LIMITS.folders} folders` }); continue; }
     next.folders.push({ path: p, added: now });
@@ -129,8 +129,8 @@ const hiddenParts = (rel) => rel.split(path.sep).some((s) => s.startsWith("."));
 export function suggestFolders(used, reg, { home, real = realOrSame } = {}) {
   const r = cleanRegistry(reg);
   const homeReal = home ? real(home) : null;
-  const approved = r.folders.map((f) => f.path);
-  const ignoredPaths = r.ignored.map((e) => e.path);
+  const approved = r.folders.map((f) => real(f.path));
+  const ignoredPaths = r.ignored.map((e) => real(e.path));
   const hidSug = new Set(r.ignoredSuggestions.map((e) => e.path));
   const byFolder = new Map();
   const seenRepo = new Set();

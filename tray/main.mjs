@@ -395,7 +395,7 @@ const identitiesNow = () => (identityCache ??= readJson(identityFile(), {}));
 const home = os.homedir();
 const projectIndex = new Map(); // group id -> listing entry (real paths)
 const copyIndex = new Map(); // copy id -> {path, group}
-const ignoredIndex = new Map(); // ignored id -> path
+const ignoredIndex = new Map(); // ignored id -> every registry spelling of that folder
 let listedCopies = new Set(); // every listed copy path: the owners of R23
 const realMemo = new Map();
 const realCached = (p) => { let r = realMemo.get(p); if (r === undefined) { r = realOrSame(p); realMemo.set(p, r); } return r; };
@@ -407,8 +407,8 @@ const projectList = () => {
   projectIndex.clear(); copyIndex.clear(); ignoredIndex.clear();
   listedCopies = new Set();
   for (const p of projects) { projectIndex.set(p.id, p); for (const c of p.copies) { copyIndex.set(c.id, { path: c.path, group: p }); listedCopies.add(c.path); } }
-  for (const i of ignored) ignoredIndex.set(i.id, i.path);
-  return { projects: projects.map(shapeProject), ignored: ignored.map((p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home) })), folders: reg.folders.length, searching: !!searchJob };
+  for (const i of ignored) ignoredIndex.set(i.id, i.paths ?? [i.path]);
+  return { projects: projects.map(shapeProject), ignored: ignored.map((p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home) })), folders: new Set(reg.folders.map((f) => realCached(f.path))).size, searching: !!searchJob };
 };
 const projectOf = (id) => { if (!projectIndex.has(String(id))) projectList(); return projectIndex.get(String(id)) ?? null; };
 
@@ -471,6 +471,7 @@ function showFolders() {
   foldersWindow.on("closed", () => { foldersWindow = null; });
 }
 const folderIndex = new Map(); // id -> path, from the last state
+const folderPaths = new Map(); // approved-folder id -> every registry spelling of it
 const foldersState = () => {
   const reg = registryNow();
   const { suggestions, ignored } = suggestFolders(projectsUsed(), reg, { home, real: realCached });
@@ -479,7 +480,12 @@ const foldersState = () => {
   return {
     searching: !!searchJob,
     suggestions: suggestions.map((s) => ({ id: idFor(s.path), path: tildePath(s.path, home), projects: s.projects, tokens13: s.tokens13 })),
-    folders: reg.folders.map((f) => ({ id: idFor(f.path), path: tildePath(f.path, home), projects: reg.found[f.path]?.projects.length ?? null, at: reg.found[f.path]?.at ?? 0, partial: !!reg.found[f.path]?.partial })),
+    // DEDUP-1: one row per real folder; Remove acts on every spelling in the registry
+    folders: [...reg.folders.reduce((m, f) => { const k = realCached(f.path); m.set(k, [...(m.get(k) ?? []), f]); return m; }, new Map()).entries()].map(([k, fs_]) => {
+      const f = fs_.find((x) => x.path === k) ?? fs_[0], fnd = reg.found[f.path] ?? fs_.map((x) => reg.found[x.path]).find(Boolean);
+      const id = idFor(f.path); folderPaths.set(id, fs_.map((x) => x.path));
+      return { id, path: tildePath(f.path, home), alsoPaths: fs_.map((x) => tildePath(x.path, home)).filter((x) => x !== tildePath(f.path, home)), projects: fnd?.projects.length ?? null, at: fnd?.at ?? 0, partial: !!fnd?.partial };
+    }),
     ignored: ignored.map((i) => ({ id: idFor(i.path), path: tildePath(i.path, home) })),
   };
 };
@@ -499,7 +505,7 @@ ipcMain.handle("folders-add", async () => {
   const res = await dialog.showOpenDialog(foldersWindow && !foldersWindow.isDestroyed() ? foldersWindow : undefined, { properties: ["openDirectory", "multiSelections", "createDirectory"], title: "Add folders to search for projects" });
   return res.canceled || !res.filePaths.length ? { ...foldersState(), refused: [] } : approveFolders(res.filePaths);
 });
-ipcMain.handle("folders-remove", (_event, id) => { const p = folderPath(id); if (p) saveRegistry(removeFolder(registryNow(), p)); notifyProjects(); return foldersState(); });
+ipcMain.handle("folders-remove", (_event, id) => { const p = folderPath(id); if (p) saveRegistry((folderPaths.get(String(id)) ?? [p]).reduce((r, x) => removeFolder(r, x), registryNow())); notifyProjects(); return foldersState(); });
 ipcMain.handle("folders-search", () => { searchFolders(null); return foldersState(); });
 ipcMain.handle("app-project-folders", () => showFolders());
 
@@ -559,8 +565,8 @@ ipcMain.handle("app-project-remove", (_event, id) => {
   return projectList();
 });
 ipcMain.handle("app-project-unignore", (_event, id) => {
-  const p = ignoredIndex.get(String(id));
-  if (p) saveRegistry(unignorePath(registryNow(), p));
+  const ps = ignoredIndex.get(String(id));
+  if (ps) saveRegistry(ps.reduce((r, p) => unignorePath(r, p), registryNow()));
   return projectList();
 });
 // R25: per-copy actions.

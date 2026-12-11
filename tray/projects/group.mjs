@@ -93,11 +93,16 @@ export function assignUsage(used, copySet, real = realOrSame) {
 
 // R17, R22-R24: the list. reg is a clean v2 registry, used = projectsUsed(), identities = {path: git facts}. Returns {projects, ignored}.
 export function buildProjects(reg, used, identities, { home, real = realOrSame, exists = dirExists } = {}) {
-  const ignored = new Set(reg.ignored.map((e) => e.path));
+  const rl = memo(real);
+  // DEDUP-1 (minion-projects.md R30): a folder reached under two names (a symlinked parent, a link to a registered folder) is one folder;
+  // the path that is its own real path is the one kept, so it matches the identities and the usage owner.
+  const ignored = new Set(reg.ignored.flatMap((e) => [e.path, rl(e.path)]));
   const homeReal = home ? real(home) : null;
   const paths = new Set();
   for (const f of Object.values(reg.found)) for (const p of f.projects) paths.add(p);
-  const list = [...paths].filter((p) => p !== homeReal && !ignored.has(p) && exists(p)).sort();
+  const byReal = new Map();
+  for (const p of [...paths].sort((a, b) => Number(rl(a) !== a) - Number(rl(b) !== b) || (a < b ? -1 : 1))) if (!byReal.has(rl(p))) byReal.set(rl(p), p);
+  const list = [...byReal.values()].filter((p) => p !== homeReal && !ignored.has(p) && !ignored.has(rl(p)) && exists(p)).sort();
   const copySet = new Set(list);
   const usage = assignUsage(used, copySet, memo(real));
   const copies = list.map((p) => ({ path: p, name: path.basename(p), git: identities[p] || {} }));
@@ -123,7 +128,13 @@ export function buildProjects(reg, used, identities, { home, real = realOrSame, 
   for (const p of projects) count.set(p.name.toLowerCase(), (count.get(p.name.toLowerCase()) ?? 0) + 1);
   for (const p of projects) if (count.get(p.name.toLowerCase()) > 1) p.name = `${path.basename(path.dirname(p.path))}/${p.name}`;
   projects.sort((a, b) => b.tokens30 - a.tokens30 || a.name.localeCompare(b.name));
-  return { projects, ignored: reg.ignored.map((e) => ({ id: idOf(e.path), path: e.path, name: path.basename(e.path), at: e.at })) };
+  return { projects, ignored: dedupeIgnored(reg.ignored, rl) };
+}
+// One ignored row per real folder; `paths` are every spelling in the registry (Restore removes them all).
+function dedupeIgnored(entries, rl) {
+  const by = new Map();
+  for (const e of entries) { const k = rl(e.path); const g = by.get(k); if (g) g.paths.push(e.path); else by.set(k, { paths: [e.path], at: e.at, shown: e.path }); }
+  return [...by.entries()].map(([k, g]) => { const shown = g.paths.includes(k) ? k : g.shown; return { id: idOf(shown), path: shown, paths: g.paths, name: path.basename(shown), at: g.at }; });
 }
 // The project's name is its main checkout's folder name (a worktree called "wt1" is still the project "app"), else the commonest folder name, else the primary's.
 function nameOf(rows, pri) {

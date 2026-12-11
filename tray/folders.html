@@ -109,11 +109,11 @@
     const d = Math.floor(s / 86400);
     return d === 1 ? "yesterday" : d < 60 ? `${d} d ago` : d < 700 ? `${Math.round(d / 30)} mo ago` : `${Math.round(d / 365)} y ago`;
   };
-  const pathEl = (p) => {
+  const pathEl = (p, also) => {
     const out = el("div", "path");
     const cut = p.lastIndexOf("/") + 1, head = p.startsWith("~/") ? 2 : 0;
     out.append(el("span", "ud", p.slice(0, Math.max(head, cut))), el("span", "ut", p.slice(cut)));
-    out.title = p;
+    out.title = also && also.length ? `${p}\nalso reached as ${also.join(", ")}: ${also.length} link${also.length === 1 ? "" : "s"}` : p;
     return out;
   };
   let st = null, showIgn = false, say = "";
@@ -153,7 +153,7 @@
     if (!st.folders.length) fl.append(el("div", "empty", "No folders yet. Approve a suggestion or use Add folder…; projects show up once a folder is searched."));
     for (const f of st.folders) {
       const row = el("div", "row");
-      const main = el("div"); main.append(pathEl(f.path));
+      const main = el("div"); main.append(pathEl(f.path, f.alsoPaths));
       const meta = el("div", "meta");
       if (f.projects == null) meta.append(st.searching ? "searching…" : "not searched yet");
       else {
