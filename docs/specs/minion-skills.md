@@ -92,3 +92,5 @@ Electron was not launched: the native pickers, Reveal in Finder, the worker insi
 
 ## Proposed, not built
 Skill uses read from the session logs (so unrecorded use shows) · editing, installing or deleting skills · a glance or card · a Windows run of the PowerShell script · marketplace catalogues as an opt-in library.
+
+**S44.** Each Skills summary tile is a filter (pressed while its filter is on; pressing again shows all) and its sub-line says what makes up the number: Skills → how many models; Shared → the largest pair; One model only → each model's count, largest first; Uses → the most used skill. A tile never carries a sub-line that only restates its label.

@@ -548,6 +548,12 @@
   .pj-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
   .pj-tiles.three { grid-template-columns: repeat(3, 1fr); }
   .pj-tiles .av-tile .big { font-size: 18px; }
+  .sk-tile { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .sk-tile:hover { background: var(--hover); }
+  .sk-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .sk-tsplit { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  .sk-tm { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+  .sk-tm svg, .sk-tm img { width: 12px; height: 12px; }
   .pj-langbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); margin: 8px 0 6px; }
   .pj-langbar i { display: block; height: 100%; }
   .pj-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -4064,6 +4070,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   const filterNote = () => {
     const bits = [];
     if (sk.model) bits.push(`${modelName(sk.model)}${sk.kind === "shared" ? " · shared with another model" : sk.kind === "only" ? " · only this model" : ""}`);
+    if (!sk.model && sk.kind) bits.push(sk.kind === "shared" ? "Shared by more than one model" : "Only one model");
     if (sk.pair) bits.push(`${modelName(sk.pair[0])} and ${modelName(sk.pair[1])} both`);
     return bits.join(" · ");
   };
@@ -4076,9 +4083,29 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // tiles
     const tiles = $("skTiles");
     tiles.textContent = "";
-    for (const [k, v, sub] of [["Skills", sum.total, "distinct, counted once"], ["Shared", sum.shared, "used by more than one model"], ["One model only", sum.modelOnly, "used by a single model"], ["Uses", sum.uses, sum.tallyFiles ? "from the tally" : "no tally recorded"]]) {
-      const t = el("div", "av-tile"); t.append(el("div", "k", k), el("div", "big", fmtN(v)), el("div", "rs", sub));
-      tiles.append(t);
+    // Each tile is a filter, and says which models make up its number (S44): a bare "37 used by a single model" told nothing.
+    const byModel = (key) => MODEL_ORDER.filter((m) => sum.per[m][key] > 0).sort((a, b) => sum.per[b][key] - sum.per[a][key]);
+    const split = (key) => {
+      const w = el("div", "rs sk-tsplit");
+      const ms = byModel(key);
+      if (!ms.length) { w.textContent = "none"; return w; }
+      for (const m of ms) { const c = el("span", "sk-tm"); c.title = modelName(m); c.append(el("span", null, `${modelName(m)} ${sum.per[m][key]}`)); w.append(c); }
+      return w;
+    };
+    const topPair = Object.entries(sum.pairs).sort((a, b) => b[1] - a[1])[0];
+    const top = [...d.skills, ...d.missing].filter((s) => s.uses).sort((a, b) => b.uses - a.uses)[0];
+    const defs = [
+      { k: "Skills", v: sum.total, sub: el("div", "rs", `${byModel("uses").length} models`), on: !sk.model && !sk.kind && !sk.pair && sk.use === "all", go: () => { sk.use = "all"; setFilter(null, null, null); }, hint: "Show every skill, each counted once however many models use it" },
+      { k: "Shared", v: sum.shared, sub: el("div", "rs", topPair ? `most: ${topPair[0].split("+").map(modelName).join(" + ")} ${topPair[1]}` : "none"), on: !sk.model && sk.kind === "shared" && !sk.pair, go: () => setFilter(null, "shared", null), hint: "Show the skills more than one model can use" },
+      { k: "One model only", v: sum.modelOnly, sub: split("only"), on: !sk.model && sk.kind === "only" && !sk.pair, go: () => setFilter(null, "only", null), hint: "Show the skills only one model has; the icons say which model has how many" },
+      { k: "Uses", v: sum.uses, sub: el("div", "rs", top ? `top: ${top.name} ${fmtN(top.uses)}` : sum.tallyFiles ? "none yet" : "no tally yet"), on: !sk.model && !sk.kind && !sk.pair && sk.use === "used", go: () => { sk.use = "used"; sk.sort = "uses"; setFilter(null, null, null); }, hint: "Show the skills that have been used, most used first" },
+    ];
+    for (const t of defs) {
+      const b = el("button", "av-tile sk-tile"); b.type = "button";
+      b.append(el("div", "k", t.k), el("div", "big", fmtN(t.v)), t.sub);
+      b.setAttribute("aria-pressed", String(t.on)); b.title = t.hint;
+      b.addEventListener("click", () => (t.on && t.k !== "Skills" ? (sk.use = "all", setFilter(null, null, null)) : t.go()));
+      tiles.append(b);
     }
     $("skMsg").hidden = !(busy || sk.say);
     $("skMsg").textContent = busy ? "Looking for skills…" : sk.say;
