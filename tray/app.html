@@ -1633,7 +1633,7 @@
   // compact I think". Grok's two meters (both long, see windowClass) share one "week" tile; in the chart and legend they are "Grok" and "Bot".
   const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
   const chartLabel = (key) => GROUP[key]?.[1] || winLabel(key);
-  const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["13mo", "13 mo", "13 months"]]; // "All" withdrawn (operator, 2026-12-11: "Just stick to 13 months as largest")
+  const RANGES = [["24h", "24 h", "24 hours"], ["7d", "7 d", "7 days"], ["30d", "30 d", "30 days"], ["3mo", "3 mo", "3 months"]]; // "All" withdrawn (operator, 2026-12-11: "Just stick to 13 months as largest"); then 13 mo cut to 3 mo (operator, 2026-12-11: "3 months the max, 13 month not needed")
   // History R17: All reaches back to the first record, so its phrases do not say "the last".
   const rangeOver = (id) => id === "all" ? "over all recorded history" : `over the last ${RANGES.find((x) => x[0] === id)[2]}`;
   const rangeIn = (id) => id === "all" ? "in all recorded history" : `in the last ${RANGES.find((x) => x[0] === id)[2]}`;
@@ -1946,7 +1946,7 @@
     }
     const tiles = $("pvTiles");
     tiles.textContent = "";
-    for (const [k, lab] of [["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["13mo", "Last 13 months"]]) {
+    for (const [k, lab] of [["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["3mo", "Last 3 months"]]) {
       const t = el("div", "av-tile"); t.append(el("div", "k", lab), el("div", "big", fmtTok(u.totals[k] || 0)));
       tiles.append(t);
     }
@@ -2110,7 +2110,7 @@
       const meta = el("div", "cp-meta");
       const why = el("span", null, WHY[c.why] || "grouped"); why.title = WHY_HINT[c.why] || "";
       const kv = (k, v) => { const s = el("span", null, `${k} `); s.append(el("b", null, v)); return s; };
-      meta.append(why, kv("30 d", c.tokens30 ? fmtTok(c.tokens30) : "–"), kv("13 mo", c.tokens13 ? fmtTok(c.tokens13) : "–"), kv("used", c.last ? relAgo(c.last) : "never"), kv("last commit", c.lastCommit ? relAgo(c.lastCommit) : "–"));
+      meta.append(why, kv("30 d", c.tokens30 ? fmtTok(c.tokens30) : "–"), kv("3 mo", c.tokens3m ? fmtTok(c.tokens3m) : "–"), kv("used", c.last ? relAgo(c.last) : "never"), kv("last commit", c.lastCommit ? relAgo(c.lastCommit) : "–"));
       const ac = el("div", "cp-act");
       const small = (label, hint, fn, disabled) => { const b = btn(label); b.classList.add("small"); b.setAttribute("aria-label", hint); b.dataset.hint = hint; b.disabled = !!disabled; b.addEventListener("click", fn); return b; };
       ac.append(
@@ -2139,7 +2139,7 @@
   const us = { range: "30d", by: "provider", data: null, tok: 0, w: 0, heatCur: null, groups: [] };
   const usageView = $("usageView");
   const US_BY = [["provider", "By provider", "Stack the chart by provider"], ["account", "By account", "Stack the chart by account, top 6 and Other"], ["project", "By project", "Stack the chart by project, top 6 and Other"]];
-  const US_SPAN = { "24h": "24 hours", "7d": "7 days", "30d": "30 days", "13mo": "13 months" };
+  const US_SPAN = { "24h": "24 hours", "7d": "7 days", "30d": "30 days", "3mo": "3 months" };
   for (const [id, short, long] of RANGES) {
     const b = el("button", null, short);
     b.type = "button"; b.dataset.range = id; b.setAttribute("aria-label", long);
@@ -2203,7 +2203,7 @@
 
   function usPaint() {
     const u = us.data;
-    const none = u.range === "13mo" && !u.total && !u.prevTotal;
+    const none = u.range === "3mo" && !u.total && !u.prevTotal;
     $("usEmpty").hidden = !none; $("usBody").hidden = none;
     if (none) { const e = $("usEmpty"); e.textContent = ""; e.append(lu("bars"), el("b", null, "No usage recorded yet."), "Token use appears here once a session runs on this Mac."); return; }
     // Colours: one assignment per kind, so a row and its chart series share a colour (U4, U6).
@@ -2361,7 +2361,7 @@
     const u = us.data;
     const box = $("usHeat"), read = $("usRead");
     box.textContent = "";
-    const on = u && (u.range === "30d" || u.range === "13mo") && u.days.length > 0;
+    const on = u && (u.range === "30d" || u.range === "3mo") && u.days.length > 0;
     $("usHeatBox").hidden = !on;
     if (!on || usageView.hidden) return;
     const days = u.days, max = Math.max(1, ...days.map((d) => d.n));
@@ -3145,7 +3145,7 @@
     const out = (av.acct?.windows || []).map((w) => w.key);
     for (const k of Object.keys(av.hist?.series || {})) if (!out.includes(k)) out.push(k);
     // Operator, 2026-12-10: "don't even bother showing the sub-week for 30d or longer. remove it even from legend and graph".
-    if (!["30d", "13mo", "all"].includes(av.range)) return out;
+    if (!["30d", "3mo", "all"].includes(av.range)) return out;
     const now = Date.now();
     return out.filter((k) => windowClass(k, (av.acct?.windows || []).find((w) => w.key === k)?.resetsAt, now) !== "short");
   };
@@ -3287,8 +3287,9 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const end = to + futureOf(from, to);
     const X = (t) => L + ((t - from) / (end - from)) * pw;
     const futures = []; // { key, ts }: each visible window's resets inside (now, end]
-    // Operator, 2026-12-10: "the 13 month need not show the resets": 13 mo and All draw no reset markers (past or future).
-    const noResets = av.range === "13mo" || av.range === "all";
+    // Operator, 2026-12-10: "the 13 month need not show the resets"; the longest range is now 3 mo, whose week resets stay legible (as at 30 d),
+    // so only All (no longer offered) draws none.
+    const noResets = av.range === "all";
     // Operator, 2026-12-10: "hovering over a reset should also show hint of what it is". Each marker gets an invisible hit area (about 8 px
     // wide) that opens the shared popover on hover, focus or click; it is a tab stop so the keyboard reaches it too.
     const hitOf = (text, x, y, w, hgt) => {
@@ -3350,7 +3351,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // Even pace (operator, 2026-12-10: "plot on the graph very lightly an optimally efficient use curve"): per window, a thin faint line from
     // 100% left at each cycle's start (the reset before it) to 0% at its reset, under the usage line, in the window's class colour. Past cycles
     // come from the resets the series recorded (the same ones the markers use), so a sawtooth; the current and coming ones from the next reset.
-    // 5h paces only at 24 h (as its markers do); 13 mo and All draw none. The y-axis is plan % left whatever repo is focused (focus only
+    // 5h paces only at 24 h (as its markers do); All draws none. The y-axis is plan % left whatever repo is focused (focus only
     // rescales the repo bars below), so the line stays.
     // The one list of past reset instants per window: the pace cycle ends below and the reset markers after the lines both draw from it.
     const resetsOf = (ln) => pastResets(ln.segs, from, Math.min(to, Date.now()));
@@ -3823,7 +3824,7 @@ for (const f of document.querySelectorAll(".av-foot")) {
     "Yes": "Confirm", "No": "Keep things as they are", "Send test alert": "Send a sample notification now",
     "Add repo": "Pin a colour to a repo name", "Back": "Go to the previous step", "Finish later": "Close the wizard; pick up where you left off",
     "Set up later": "Skip for now", "Import": "Import the selected logins",
-    "24 h": "Show the last 24 hours", "7 d": "Show the last 7 days", "30 d": "Show the last 30 days", "13 mo": "Show the last 13 months",
+    "24 h": "Show the last 24 hours", "7 d": "Show the last 7 days", "30 d": "Show the last 30 days", "3 mo": "Show the last 3 months",
     "Show all": "Clear the repo focus",
     "Ignore": "Hide this project and its copies from Projects", "Folders…": "Open the window where the searched folders are managed",
   };

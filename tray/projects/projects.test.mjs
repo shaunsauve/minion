@@ -140,10 +140,13 @@ test("projectsUsed and projectUsage: two repo keys on one folder add up; account
   fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { k1: { name: "app", path: "/p/app", main: "/p/app" }, k2: { name: "app", path: "/p/app" }, other: { name: "o", path: "/p/o" } } }));
   const used = projectsUsed({ now });
   const app = used.find((u) => u.path === "/p/app");
-  assert.deepEqual([app.tokens30, app.accounts, app.tokens13], [160, { a1: 110, a2: 50 }, 1160], "tokens13 sums the 13 months of the repo's keys");
+  assert.deepEqual([app.tokens30, app.accounts, app.tokens13, app.tokens3m], [160, { a1: 110, a2: 50 }, 1160, 160], "tokens13 sums the 13 months of the repo's keys, tokens3m the last 3");
   assert.equal(used.length, 2);
   const u = projectUsage("/p/app", "7d", { now, real: (x) => x });
-  assert.deepEqual(u.totals, { "24h": 100, "7d": 150, "30d": 160, "13mo": 1160 });
+  assert.deepEqual(u.totals, { "24h": 100, "7d": 150, "30d": 160, "3mo": 160, "13mo": 1160 });
+  const u3 = projectUsage("/p/app", "3mo", { now, real: (x) => x });
+  assert.equal(u3.buckets.length, 90, "3 mo is 90 daily buckets");
+  assert.equal(u3.accounts.reduce((n, a) => n + a.series.length, 0), 180);
   assert.deepEqual(u.accounts.map((a) => [a.id, a.tokens]), [["a1", 100], ["a2", 50]]);
   assert.equal(u.buckets.length, 7);
   assert.equal(u.accounts[0].series.reduce((n, v) => n + v, 0), 100);

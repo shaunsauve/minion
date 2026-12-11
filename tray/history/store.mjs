@@ -10,7 +10,7 @@ const MAX_POINTS = 300;
 const KEEP_MONTHS = 13;     // R10: full detail this long, then one line per UTC day
 const DAY = 86_400_000;
 // R17: "all" has no fixed span; it reaches back to the oldest line read.
-const RANGES = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "13mo": 396 * DAY, all: Infinity };
+const RANGES = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "3mo": 90 * DAY, "13mo": 396 * DAY, all: Infinity };
 const WEEKLY_AFTER_DAYS = 300; // R17: All's plan points go from days to weeks past this many days
 
 export const historyDir = () =>
@@ -238,7 +238,7 @@ const addDays = (ms, n) => { const d = new Date(ms); return new Date(d.getFullYe
 
 const monthStart = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); };
 
-// Hour buckets at 24h, day at 7d/30d, week (Monday) at 13mo, month at All from the month of `first` (R17); the last
+// Hour buckets at 24h, day at 7d/30d/3mo, week (Monday) at 13mo, month at All from the month of `first` (R17); the last
 // bucket holds `now`. DST-safe by stepping on dates.
 function bucketsFor(range, now, first = now) {
   if (range === "all") {
@@ -249,7 +249,7 @@ function bucketsFor(range, now, first = now) {
   }
   if (range === "24h") { const end = Math.floor(now / HOUR) * HOUR; return Array.from({ length: 24 }, (_, i) => end - (23 - i) * HOUR); }
   const step = range === "13mo" ? 7 : 1;
-  const count = range === "7d" ? 7 : range === "30d" ? 30 : 57;
+  const count = range === "7d" ? 7 : range === "30d" ? 30 : range === "3mo" ? 90 : 57;
   let end = dayStart(now);
   if (range === "13mo") end = addDays(end, -((new Date(end).getDay() + 6) % 7));
   return Array.from({ length: count }, (_, i) => addDays(end, -(count - 1 - i) * step));
@@ -367,23 +367,24 @@ const spent = (e) => (e.in || 0) + (e.out || 0) + (e.cw || 0);
 // accounts {id: tokens30}, last}]. Names and paths only (R14); the caller merges by real path.
 export function projectsUsed({ now = Date.now(), days = 30 } = {}) {
   const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
-  const from13 = now - RANGES["13mo"], from30 = now - days * DAY;
+  const from13 = now - RANGES["13mo"], from30 = now - days * DAY, from3m = now - RANGES["3mo"];
   const per = new Map();
   for (const e of tokenLines(from13, now)) {
     const hs = lineMs(e), k = known[e.r];
     const p = repoPath(k);
     if (!p || !k.name || hs < from13 || hs > now || !spent(e) && !e.cr) continue;
     let cur = per.get(p);
-    if (!cur) per.set(p, (cur = { path: p, name: k.name, tokens30: 0, tokens13: 0, accounts: {}, last: 0 }));
+    if (!cur) per.set(p, (cur = { path: p, name: k.name, tokens30: 0, tokens3m: 0, tokens13: 0, accounts: {}, last: 0 }));
     const last = Date.parse(e.l) || hs;
     if (last > cur.last) cur.last = last;
     cur.tokens13 += spent(e);
+    if (hs >= from3m) cur.tokens3m += spent(e);
     if (hs >= from30) { cur.tokens30 += spent(e); cur.accounts[e.a] = (cur.accounts[e.a] || 0) + spent(e); }
   }
   return [...per.values()];
 }
 
-// One project's token use (R9): totals for 24 h, 7 d, 30 d and 13 mo, and per-account series over `range`. The project is the folder
+// One project's token use (R9): totals for 24 h, 7 d, 30 d, 3 mo and 13 mo, and per-account series over `range`. The project is the folder
 // `projectPath`; every repo key whose recorded folder resolves to it counts. cache reads are summed apart (R9).
 // `owns(repoPath)` (R23) replaces the equal-to-projectPath test when the project is a group of copies: the caller decides which recorded
 // folders belong to it, so a line is charged to exactly one copy.
@@ -394,7 +395,7 @@ export function projectUsage(projectPath, range, { now = Date.now(), real = real
   const buckets = bucketsFor(kind, now);
   const index = new Map(buckets.map((b, i) => [b, i]));
   const bucketOf = kind === "24h" ? (ms) => Math.floor(ms / HOUR) * HOUR : kind === "13mo" ? (ms) => { const d = dayStart(ms); return addDays(d, -((new Date(d).getDay() + 6) % 7)); } : dayStart;
-  const totals = { "24h": 0, "7d": 0, "30d": 0, "13mo": 0 };
+  const totals = { "24h": 0, "7d": 0, "30d": 0, "3mo": 0, "13mo": 0 };
   const accounts = new Map();
   let cacheReads = 0, last = 0;
   const sessions = new Set();
@@ -404,7 +405,7 @@ export function projectUsage(projectPath, range, { now = Date.now(), real = real
     const hs = lineMs(e);
     if (hs > now || hs < now - RANGES["13mo"]) continue;
     const n = spent(e);
-    for (const w of ["24h", "7d", "30d", "13mo"]) if (hs >= now - RANGES[w]) totals[w] += n;
+    for (const w of ["24h", "7d", "30d", "3mo", "13mo"]) if (hs >= now - RANGES[w]) totals[w] += n;
     last = Math.max(last, Date.parse(e.l) || hs);
     const i = index.get(bucketOf(hs));
     if (i === undefined) continue;

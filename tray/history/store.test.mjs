@@ -315,4 +315,9 @@ test("usageOverview: totals, previous period, series, busiest day, day top accou
   assert.equal(usageOverview("24h", { now: T("2026-12-12T12:00:00Z") }).total, 0);
   assert.equal(usageOverview("24h", { now: T("2026-12-09T14:00:00Z") }).busiest.n, 100);
   assert.equal(usageOverview("13mo", { now }).total, 1239, "13 mo adds the November and October lines");
+  const m3 = usageOverview("3mo", { now, home: "/h" });
+  assert.equal(m3.days.length, 90, "3 mo is 90 daily buckets, not weeks");
+  assert.equal(m3.accounts[0].series.length, 90);
+  assert.equal(m3.total, 1239, "3 mo reaches back to Sep 11, so the October line counts");
+  assert.equal(m3.prevTotal, 0, "the 90 days before hold no lines");
 });

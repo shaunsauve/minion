@@ -391,7 +391,7 @@ const ignoredIndex = new Map(); // ignored id -> path
 let listedCopies = new Set(); // every listed copy path: the owners of R23
 const realMemo = new Map();
 const realCached = (p) => { let r = realMemo.get(p); if (r === undefined) { r = realOrSame(p); realMemo.set(p, r); } return r; };
-const shapeCopy = (c) => ({ id: c.id, path: tildePath(c.path, home), why: c.why, primary: c.primary, tokens30: c.tokens30, tokens13: c.tokens13, last: c.last, lastCommit: c.lastCommit });
+const shapeCopy = (c) => ({ id: c.id, path: tildePath(c.path, home), why: c.why, primary: c.primary, tokens30: c.tokens30, tokens3m: c.tokens3m, tokens13: c.tokens13, last: c.last, lastCommit: c.lastCommit });
 const shapeProject = (p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home), primaryId: p.primaryId, exists: p.exists, hasSessions: p.hasSessions, copies: p.copies.length, accounts: Object.entries(p.accounts).sort((a, b) => b[1] - a[1]).map(([a]) => a), tokens30: p.tokens30, last: p.last });
 const projectList = () => {
   const reg = registryNow();

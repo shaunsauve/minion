@@ -80,8 +80,9 @@ export function assignUsage(used, copySet, real = realOrSame) {
   for (const u of used) {
     const owner = ownerOf(real(u.path), copySet);
     if (!owner) continue;
-    const cur = per.get(owner) ?? { tokens30: 0, tokens13: 0, accounts: {}, last: 0 };
+    const cur = per.get(owner) ?? { tokens30: 0, tokens3m: 0, tokens13: 0, accounts: {}, last: 0 };
     cur.tokens30 += u.tokens30 || 0;
+    cur.tokens3m += u.tokens3m || 0;
     cur.tokens13 += u.tokens13 || 0;
     cur.last = Math.max(cur.last, u.last || 0);
     for (const [a, t] of Object.entries(u.accounts || {})) cur.accounts[a] = (cur.accounts[a] || 0) + t;
@@ -103,8 +104,8 @@ export function buildProjects(reg, used, identities, { home, real = realOrSame, 
   const groups = groupCopies(copies, reg.splits);
   const projects = groups.map(({ key, members }) => {
     const rows = members.map((m) => {
-      const u = usage.get(m.path) ?? { tokens30: 0, tokens13: 0, accounts: {}, last: 0 };
-      return { path: m.path, id: idOf(m.path), why: m.why, tokens30: u.tokens30, tokens13: u.tokens13, accounts: u.accounts, last: u.last, lastCommit: m.git.lastCommit || 0, primary: false, main: !!m.git.commonDir && path.join(m.git.commonDir, "..") === m.path };
+      const u = usage.get(m.path) ?? { tokens30: 0, tokens3m: 0, tokens13: 0, accounts: {}, last: 0 };
+      return { path: m.path, id: idOf(m.path), why: m.why, tokens30: u.tokens30, tokens3m: u.tokens3m, tokens13: u.tokens13, accounts: u.accounts, last: u.last, lastCommit: m.git.lastCommit || 0, primary: false, main: !!m.git.commonDir && path.join(m.git.commonDir, "..") === m.path };
     });
     const want = reg.primary[key];
     const pri = rows.find((r) => r.path === want) ?? rows.slice().sort((a, b) => b.last - a.last || b.lastCommit - a.lastCommit || a.path.length - b.path.length || a.path.localeCompare(b.path))[0];
@@ -114,7 +115,7 @@ export function buildProjects(reg, used, identities, { home, real = realOrSame, 
     for (const r of rows) for (const [a, t] of Object.entries(r.accounts)) accounts[a] = (accounts[a] || 0) + t;
     return {
       id: key, name: nameOf(rows, pri), path: pri.path, primaryId: pri.id, exists: true, copies: rows, accounts,
-      tokens30: rows.reduce((s, r) => s + r.tokens30, 0), tokens13: rows.reduce((s, r) => s + r.tokens13, 0),
+      tokens30: rows.reduce((s, r) => s + r.tokens30, 0), tokens3m: rows.reduce((s, r) => s + r.tokens3m, 0), tokens13: rows.reduce((s, r) => s + r.tokens13, 0),
       last: Math.max(0, ...rows.map((r) => r.last)), lastCommit: Math.max(0, ...rows.map((r) => r.lastCommit)), hasSessions: rows.some((r) => r.tokens13 > 0),
     };
   });
