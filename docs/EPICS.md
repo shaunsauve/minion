@@ -5228,4 +5228,6 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Done means:** `cd tray && node --test projects/*.test.mjs history/store.test.mjs` passes (framework detector, language table, line counting and binary skip, cache key, registry merge/hide, scan candidates, list and usage aggregation); the real code-stats worker run against this repo prints plausible numbers; stubbed-page captures of the list, a project page and the scan sheet. Not proven: the native folder picker, Reveal in Finder and the worker thread inside real Electron, dark mode on a live window.
 
+**Amended 2026-12-11 (E46b):** *"don't scan everywhere, allow for scan folders to be added and managed in a seperate window... entire recursive tree of a registered folder will be searched... Projects that look like a clone of one another should be combined and not reported twice."* Projects are now only what is under approved folders (suggestions come from the session logs; a Project folders window; recursive search in a worker), clones are one entry with a Copies screen, and tokens count once. Spec R17-R27.
+
 **pm decisions:** `global` and the home folder itself are not projects. Code stats never read more than line counts. Model split is not offered (the token lines carry no model, history R5).
