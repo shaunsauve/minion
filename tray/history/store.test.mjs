@@ -267,10 +267,10 @@ test("usedRepos: one read, every account's repos by name, last 30 days, a repo u
     ln("2026-12-05T10Z", "cl", "gone", "2026-12-05T10:30:00Z"),
   ].join("\n") + "\n");
   fs.writeFileSync(path.join(dir, "tokens-2026-10.jsonl"), ln("2026-10-01T10Z", "mm", "old", "2026-10-01T10:30:00Z") + "\n");
-  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { w: { name: "wikinaut", path: "/h/src/wikinaut" }, o: { name: "other", path: "/h/src/other" }, old: { name: "ancient", path: "/h/ancient" } } }));
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { w: { name: "webapp", path: "/h/src/webapp" }, o: { name: "other", path: "/h/src/other" }, old: { name: "ancient", path: "/h/ancient" } } }));
   const got = usedRepos({ now, home: "/h" });
-  assert.deepEqual(got.get("mm"), [{ name: "wikinaut", path: "~/src/wikinaut", last: T("2026-12-09T10:30:00Z") }]);
-  assert.deepEqual(got.get("cl").map((r) => r.name).sort(), ["other", "wikinaut"], "wikinaut is under both accounts; an unnamed repo and a 70-day-old one are not listed");
+  assert.deepEqual(got.get("mm"), [{ name: "webapp", path: "~/src/webapp", last: T("2026-12-09T10:30:00Z") }]);
+  assert.deepEqual(got.get("cl").map((r) => r.name).sort(), ["other", "webapp"], "webapp is under both accounts; an unnamed repo and a 70-day-old one are not listed");
   assert.deepEqual(usedRepos({ now: T("2027-06-01T00:00:00Z"), home: "/h" }).size, 0);
 });
 
