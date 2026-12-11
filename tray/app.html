@@ -457,11 +457,13 @@
   .sk-pair[aria-pressed="true"] { background: var(--accent); color: #fff; }
   .pj-row.sk-row { grid-template-columns: minmax(0, 1fr) auto 44px 74px; align-items: start; }
   .pj-row.sk-row.th { align-items: center; }
+  .sk-gh.fold { cursor: pointer; }
+  .sk-gh.fold:hover { background: var(--hover); }
   .sk-gh { display: flex; align-items: center; gap: 6px; padding: 6px 12px 4px; background: var(--hover); border-top: 0.5px solid var(--sep); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
   .sk-line { font-size: 12px; line-height: 16px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sk-src { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 15px; color: var(--text-2); flex-wrap: wrap; }
   .sk-src .ico { width: 12px; height: 12px; }
-  .sk-slots { display: inline-grid; grid-template-columns: repeat(5, 18px); gap: 3px; align-items: center; }
+  .sk-slots { display: inline-grid; grid-template-columns: repeat(var(--n, 5), 18px); gap: 3px; align-items: center; }
   .sk-slot { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
   .sk-slot .ico { width: 13px; height: 13px; }
   .sk-slot.has { background: var(--hover); color: var(--text); }
@@ -800,11 +802,17 @@
   </div>
   <div id="skMsg" class="nhint" hidden></div>
   <div class="pj-tiles" id="skTiles"></div>
+  <section class="av-box" aria-labelledby="skTrendT">
+    <div class="av-bh"><h2 id="skTrendT">Skill uses over time<button type="button" class="qbtn" id="skTrendQ" aria-label="Where the counts come from">?</button></h2><span class="av-seg" id="skSeg" role="group" aria-label="Range"></span></div>
+    <div id="skChart"></div>
+    <div class="av-legend" id="skLegend"></div>
+  </section>
   <div class="sk-chips" id="skModels" role="group" aria-label="Show the skills one model can use"></div>
   <div class="sk-bar">
     <input class="field pj-search" id="skSearch" type="search" placeholder="Filter skills" aria-label="Filter skills by name or description" hidden>
     <span class="av-seg" id="skUse" role="group" aria-label="Show by use"></span>
     <span class="av-seg" id="skSort" role="group" aria-label="Sort"></span>
+    <button type="button" class="btn small" id="skInactive" aria-pressed="false" hidden>Show inactive models</button>
   </div>
   <div class="pj-list" id="skList"></div>
   <div id="skEmpty" class="empty" hidden></div>
@@ -824,6 +832,15 @@
   <section class="av-box" aria-labelledby="svDetT">
     <div class="av-bh"><h2 id="svDetT">Details</h2></div>
     <div id="svDet"></div>
+  </section>
+  <section class="av-box" aria-labelledby="svTrendT">
+    <div class="av-bh"><h2 id="svTrendT">Uses over time</h2><span class="av-seg" id="svSeg" role="group" aria-label="Range"></span></div>
+    <div id="svChart"></div>
+    <div class="av-legend" id="svLegend"></div>
+  </section>
+  <section class="av-box" aria-labelledby="svModT">
+    <div class="av-bh"><h2 id="svModT">By model</h2></div>
+    <div id="svModels"></div>
   </section>
   <section class="av-box" aria-labelledby="svUseT">
     <div class="av-bh"><h2 id="svUseT">Used in</h2></div>
@@ -2195,7 +2212,7 @@
       const tx = x + 8 + tw > W - Rr ? x - 8 - tw : x + 8;
       const g = sv("g", { class: "tt", transform: `translate(${tx},${T + 2})` });
       g.append(sv("rect", { width: tw, height: th, rx: 6, fill: "var(--surface)", stroke: "var(--sep)" }), sv("text", { x: 8, y: 14, style: "font-weight:600" }, fmtBucket(buckets[i], step)));
-      if (!rows.length) g.append(sv("text", { x: 8, y: 27, style: "fill:var(--text-2)" }, "no tokens"));
+      if (!rows.length) g.append(sv("text", { x: 8, y: 27, style: "fill:var(--text-2)" }, o.none || "no tokens"));
       rows.forEach((gr, j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: gr.color }), sv("text", { x: 18, y: 27 + j * 12 }, gr.name.length > 18 ? `${gr.name.slice(0, 17)}…` : gr.name), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, fmtTok(gr.vals[i]))));
       live.append(g);
     };
@@ -3998,11 +4015,35 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
   // ---- E49: Skills (docs/specs/minion-skills.md). Ids, `~` paths and words only (S18); writes only on a click in a sheet (S23). ----
   const skillsView = $("skillsView"), skillView = $("skillView");
-  const sk = { data: null, model: null, kind: null, pair: null, use: "all", sort: "name", q: "", id: null, detail: null, v: 0, say: "", busy: false };
-  const MODEL_ICON = { claude: "claude", chatgpt: "codex", gemini: "gemini", grok: "grok", minimax: "minimax" };
-  const MODEL_NAME = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", grok: "Grok", minimax: "MiniMax" };
-  const MODEL_ORDER = ["claude", "chatgpt", "gemini", "grok", "minimax"];
+  // <sk-groups>
+  // S52: which models are drawn, and how skills fall into groups when some are hidden. Pure: no page state, so the test lifts this block.
+  const shownOf = (order, active, showAll) => order.filter((m) => showAll || active.has(m));
+  const skVisible = (s, shown) => s.models.filter((m) => shown.has(m));
+  function skSplit(skills, shown) {
+    const out = { shared: [], uniq: new Map(), idle: [] };
+    for (const s of skills) {
+      if (s.notFound) continue;
+      const v = skVisible(s, shown);
+      if (v.length >= 2) out.shared.push(s);
+      else if (v.length === 1) (out.uniq.get(v[0]) ?? out.uniq.set(v[0], []).get(v[0])).push(s);
+      else if (s.models.length) out.idle.push(s);
+    }
+    return out;
+  }
+  // </sk-groups>
+  const sk = { data: null, model: null, kind: null, pair: null, use: "all", sort: "name", q: "", id: null, detail: null, v: 0, say: "", busy: false, showInactive: false, act: new Set(), foldOpen: false, range: "30d", solo: null, svSolo: null };
+  // S51: the models come from the payload (tray/skills/roots.mjs MODELS), never from this file; a model added there appears here with no change.
+  const MODEL_ICON = {}, MODEL_NAME = {};
+  let MODEL_ORDER = [];
   const modelName = (m) => MODEL_NAME[m] || m;
+  function setSkModels(list) {
+    MODEL_ORDER = list.map((m) => m.id);
+    for (const m of list) { MODEL_ICON[m.id] = m.icon; MODEL_NAME[m.id] = m.name; }
+    sk.act = new Set(list.filter((m) => m.active !== false).map((m) => m.id));
+  }
+  // The models drawn as columns, chips, series and names: the active ones, or all of them when "Show inactive models" is on.
+  const shownModels = () => shownOf(MODEL_ORDER, sk.act, sk.showInactive);
+  const skColor = (m) => { const i = MODEL_ORDER.indexOf(m); return i >= 0 && i < 6 ? `var(--s-${i + 1})` : "var(--s-o)"; };
   // A model's mark: its provider icon, or its first letter when the icon set has none.
   function mIcon(m) {
     const s = iconEl(MODEL_ICON[m] || m);
@@ -4034,15 +4075,17 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     try { res = await window.app.skills(!!rescan); } catch { /* the page keeps what it has */ }
     if (tok !== sk.v || !res) return;
     sk.data = res;
+    setSkModels(res.models);
     if (!skillsView.hidden) drawSkills();
     if (!skillView.hidden && sk.id) loadSkill(sk.id, true);
   }
   window.app.onSkillsChanged(() => { if (!skillsView.hidden || !skillView.hidden) loadSkills(false); });
 
   // the five slots of S12: filled = has this skill, hollow = a same-named variant, empty = not there
-  function slots(s) {
+  function slots(s, ms = shownModels()) {
     const box = el("span", "sk-slots");
-    for (const m of MODEL_ORDER) {
+    box.style.setProperty("--n", ms.length);
+    for (const m of ms) {
       const st = s.cov?.[m] || "none";
       const c = el("span", "sk-slot " + st);
       if (st !== "none") c.append(mIcon(m));
@@ -4050,7 +4093,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       box.append(c);
     }
     box.setAttribute("role", "img");
-    box.setAttribute("aria-label", MODEL_ORDER.map((m) => `${modelName(m)}: ${s.cov?.[m] === "has" ? "has it" : s.cov?.[m] === "variant" ? "variant" : "no"}`).join(", "));
+    box.setAttribute("aria-label", ms.map((m) => `${modelName(m)}: ${s.cov?.[m] === "has" ? "has it" : s.cov?.[m] === "variant" ? "variant" : "no"}`).join(", "));
     return box;
   }
   function setFilter(model, kind, pair) {
@@ -4073,7 +4116,12 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // tiles
     const tiles = $("skTiles");
     tiles.textContent = "";
-    // Shared + Unique = Total skills, then Uses (S44). Each skill tile is a filter.
+    // Shared + Unique = Total skills, then Uses (S44). Each skill tile is a filter. Only what is visible counts (S52): a model that is
+    // not shown does not make a skill shared, and a skill only inactive models have is not in the total.
+    const shown = new Set(shownModels());
+    const visOf = (s) => skVisible(s, shown);
+    const tot = skSplit(d.skills, shown);
+    const nShared = tot.shared.length, nUniq = [...tot.uniq.values()].reduce((n, g) => n + g.length, 0), nHidden = tot.idle.length;
     const top = [...d.skills, ...d.missing].filter((s) => s.uses).sort((a, b) => b.uses - a.uses)[0];
     const tile = (k, n, sub, on, go, hint) => {
       const t = el("button", "av-tile sk-tile"); t.type = "button";
@@ -4082,10 +4130,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       t.addEventListener("click", go);
       tiles.append(t);
     };
-    tile("Total skills", sum.total, `${fmtN(sum.shared)} shared + ${fmtN(sum.modelOnly)} unique`, false, () => setFilter(null, null, null), `Shared: ${fmtN(sum.shared)} skills more than one model shares.\nUnique: ${fmtN(sum.modelOnly)} skills unique to a single model.\nTotal: ${fmtN(sum.shared)} + ${fmtN(sum.modelOnly)} = ${fmtN(sum.total)}.`);
+    tile("Total skills", nShared + nUniq, `${fmtN(nShared)} shared + ${fmtN(nUniq)} unique`, false, () => setFilter(null, null, null), `Shared: ${fmtN(nShared)} skills more than one model shares.\nUnique: ${fmtN(nUniq)} skills unique to a single model.\nTotal: ${fmtN(nShared)} + ${fmtN(nUniq)} = ${fmtN(nShared + nUniq)}.${nHidden ? `\n${fmtN(nHidden)} more are hidden: only inactive models have them. Show inactive models brings them back.` : ""}`);
     const ut = el("div", "av-tile");
-    ut.append(el("div", "k", "Skill uses"), el("div", "big", fmtN(sum.uses)), el("div", "rs", top ? `most: ${top.name} (${fmtN(top.uses)} of ${fmtN(sum.uses)})` : sum.tallyFiles ? "none recorded yet" : "no tally yet"));
-    ut.title = "How many times agents have used a skill, as recorded by the skill tally. Each skill's count is in the Uses column below.";
+    ut.append(el("div", "k", "Skill uses"), el("div", "big", fmtN(sum.uses)), el("div", "rs", top ? `most: ${top.name} (${fmtN(top.uses)} of ${fmtN(sum.uses)})` : "none recorded yet"));
+    ut.title = "How many times agents have used a skill: the models' own session logs on this Mac, plus the tally for what they never saw. Each skill's count is in the Uses column below.";
     tiles.append(ut);
     $("skMsg").hidden = !(busy || sk.say);
     $("skMsg").textContent = busy ? "Looking for skills…" : sk.say;
@@ -4102,18 +4150,22 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       chips.append(b);
     };
     mk("All", sum.total + d.missing.length, !sk.model && !sk.pair, () => setFilter(null, null, null));
-    for (const m of MODEL_ORDER) mk(modelName(m), sum.per[m].uses, sk.model === m && !sk.kind && !sk.pair, () => setFilter(m, null, null), m);
+    for (const m of shownModels()) mk(modelName(m), sum.per[m]?.uses ?? 0, sk.model === m && !sk.kind && !sk.pair, () => setFilter(m, null, null), m);
     // controls
     $("skSearch").hidden = d.skills.length + d.missing.length <= 15;
     for (const b of $("skUse").children) b.setAttribute("aria-pressed", String(b.dataset.k === sk.use));
     for (const b of $("skSort").children) b.setAttribute("aria-pressed", String(b.dataset.k === sk.sort));
+    const anyInactive = MODEL_ORDER.some((m) => !sk.act.has(m));
+    $("skInactive").hidden = !anyInactive; $("skInactive").setAttribute("aria-pressed", String(sk.showInactive));
+    $("skInactive").title = anyInactive ? `${MODEL_ORDER.filter((m) => !sk.act.has(m)).map(modelName).join(", ")}: no account in Minion and no session in the last 30 days` : "";
+    skTrendDraw();
     // the list
     const q = sk.q.trim().toLowerCase();
     let all = [...d.skills, ...d.missing];
     all = all.filter((s) => {
       if (sk.model && !s.models.includes(sk.model)) return false;
-      if (sk.kind === "shared" && !s.shared) return false;
-      if (sk.kind === "only" && s.shared) return false;
+      if (sk.kind === "shared" && visOf(s).length < 2) return false;
+      if (sk.kind === "only" && visOf(s).length >= 2) return false;
       if (sk.pair && !(s.models.includes(sk.pair[0]) && s.models.includes(sk.pair[1]))) return false;
       if (sk.use === "used" && !s.uses) return false;
       if (sk.use === "unused" && (s.uses || s.notFound)) return false;
@@ -4123,13 +4175,17 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const cmp = sk.sort === "uses" ? (a, b) => b.uses - a.uses || a.name.localeCompare(b.name) : (a, b) => a.name.localeCompare(b.name);
     all.sort(cmp);
     const groups = [];
-    const shared = all.filter((s) => !s.notFound && s.shared);
-    if (shared.length) groups.push([`Shared · ${shared.length}`, "Skills more than one model shares. The line under each says which models.", shared]);
-    for (const m of MODEL_ORDER) {
-      const g = all.filter((s) => !s.notFound && !s.shared && s.models[0] === m);
+    const split = skSplit(all, shown);
+    const shared = split.shared;
+    if (shared.length) groups.push([`Shared · ${shared.length}`, "", shared]);
+    for (const m of shownModels()) {
+      const g = split.uniq.get(m) ?? [];
       if (g.length) groups.push([`Unique to ${modelName(m)} · ${g.length}`, `Skills unique to ${modelName(m)}: no other model has them`, g, m]);
     }
+    // S52: skills only inactive models have wait in one collapsed group at the end
+    const idle = split.idle;
     const miss = all.filter((s) => s.notFound);
+    if (idle.length) groups.push([`Inactive models · ${idle.length}`, "Skills only models with no account here and no recent sessions have", idle, null, true]);
     if (miss.length) groups.push([`In the tally, not found on this Mac (${miss.length})`, "Skill names the usage tally holds that match no skill folder here", miss]);
     const list = $("skList");
     list.textContent = "";
@@ -4143,20 +4199,27 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     } else {
       const th = el("div", "pj-row sk-row th");
       const hs = el("span", "sk-slots");
-      for (const m of MODEL_ORDER) { const c = el("span", "sk-slot hd"); c.append(mIcon(m)); c.title = modelName(m); hs.append(c); }
+      hs.style.setProperty("--n", shownModels().length);
+      for (const m of shownModels()) { const c = el("span", "sk-slot hd"); c.append(mIcon(m)); c.title = modelName(m); hs.append(c); }
       th.append(el("span", null, "Skill"), hs, el("span", "pj-num", "Uses"), el("span", "pj-num", "Changed"));
       list.append(th);
     }
-    for (const [title, hint, items, gm] of groups) {
-      const gh = el("div", "sk-gh"); gh.append(...(gm ? [mIcon(gm)] : []), el("span", null, title)); gh.title = hint;
+    for (const [title, hint, items, gm, fold] of groups) {
+      const gh = el("div", "sk-gh" + (fold ? " fold" : "")); gh.append(...(gm ? [mIcon(gm)] : []), el("span", null, title)); if (hint) gh.title = hint;
+      if (fold) {
+        gh.tabIndex = 0; gh.setAttribute("role", "button"); gh.setAttribute("aria-expanded", String(sk.foldOpen));
+        gh.append(el("span", "pj-dim", sk.foldOpen ? "  hide" : "  show"));
+        const tog = () => { sk.foldOpen = !sk.foldOpen; drawSkills(); };
+        gh.addEventListener("click", tog); gh.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tog(); } });
+      }
       list.append(gh);
-      for (const s of items) list.append(skillRowEl(s));
+      if (!fold || sk.foldOpen) for (const s of items) list.append(skillRowEl(s, fold ? MODEL_ORDER : shownModels(), visOf(s).length >= 2));
     }
     const note = filterNote();
     if (note && all.length) { $("skMsg").hidden = false; $("skMsg").textContent = `Showing ${note}. Choose All to see every skill.`; }
   }
 
-  function skillRowEl(s) {
+  function skillRowEl(s, ms = shownModels(), shared = s.shared) {
     const row = el("div", "pj-row sk-row" + (s.notFound ? "" : " go"));
     const main = el("div", "pj-main");
     const nm = el("div", "pj-name", s.name);
@@ -4165,14 +4228,14 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     main.append(nm);
     if (s.description) main.append(el("div", "sk-line", s.description));
     if (!s.notFound) {
-      const has = MODEL_ORDER.filter((m) => s.cov?.[m] === "has"), vr = MODEL_ORDER.filter((m) => s.cov?.[m] === "variant");
+      const has = ms.filter((m) => s.cov?.[m] === "has"), vr = ms.filter((m) => s.cov?.[m] === "variant");
       const bits = [];
-      if (s.shared) bits.push(`Shared by ${has.map(modelName).join(", ")}`);
+      if (shared) bits.push(`Shared by ${has.map(modelName).join(", ")}`);
       if (vr.length) bits.push(`different version in ${vr.map(modelName).join(", ")}`);
       bits.push(...s.sources.filter((w) => w !== "user"));
       main.append(el("div", "sk-src", bits.join(" · ")));
     } else if (s.sources.length) main.append(el("div", "sk-src", s.sources.join(" · ")));
-    row.append(main, s.notFound ? el("span", "sk-slots") : slots(s), el("span", "pj-num" + (s.uses ? "" : " pj-dim"), s.uses ? fmtN(s.uses) : "–"), el("span", "pj-num pj-dim", s.mtime ? relAgo(s.mtime) : "–"));
+    row.append(main, s.notFound ? el("span", "sk-slots") : slots(s, ms), el("span", "pj-num" + (s.uses ? "" : " pj-dim"), s.uses ? fmtN(s.uses) : "–"), el("span", "pj-num pj-dim", s.mtime ? relAgo(s.mtime) : "–"));
     if (!s.notFound) {
       row.tabIndex = 0; row.setAttribute("role", "link"); row.setAttribute("aria-label", `Open ${s.name}`);
       row.addEventListener("click", () => showSkill(s.id));
@@ -4180,8 +4243,9 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     }
     return row;
   }
+  $("skInactive").addEventListener("click", () => { sk.showInactive = !sk.showInactive; sk.solo = null; sk.svSolo = null; drawSkills(); if (!skillView.hidden) paintSkill(); });
   $("skSearch").addEventListener("input", (e) => { sk.q = e.target.value; drawSkills(); });
-  for (const [k, label, hint] of [["all", "All", "Show every skill"], ["used", "Used", "Show only skills the tally has recorded"], ["unused", "Unused", "Show only skills with no recorded use"]]) {
+  for (const [k, label, hint] of [["all", "All", "Show every skill"], ["used", "Used", "Show only skills with a recorded use"], ["unused", "Unused", "Show only skills with no recorded use"]]) {
     const b = el("button", null, label); b.type = "button"; b.dataset.k = k; b.setAttribute("aria-label", hint);
     b.addEventListener("click", () => { sk.use = k; drawSkills(); });
     $("skUse").append(b);
@@ -4199,6 +4263,49 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     sk.busy = false; b.disabled = false; b.textContent = "Rescan";
     if (!skillsView.hidden) drawSkills();
   });
+
+  // ---- uses over time (S50): the Usage page's drawStack, daily counts stacked by model, a legend click shows one model alone ----
+  const SK_DAYS = { "24h": 2, "7d": 7, "30d": 30, "3mo": 91 };
+  $("skTrendQ").dataset.hint = "The models' own session logs on this Mac are the record of every use. The tally fills what the logs never saw or no longer hold, and uses on other machines. Counts are per day, so 24 h shows yesterday and today. Codex and Grok count the first read of a skill's SKILL.md per session.";
+  $("skTrendQ").setAttribute("aria-label", $("skTrendQ").dataset.hint);
+  function skSeries(daily, range) {
+    const rows = (daily || []).slice(-SK_DAYS[range]);
+    const buckets = rows.map(([d]) => { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).getTime(); });
+    const ids = shownModels();
+    const groups = ids.map((id) => ({ id, name: modelName(id), color: skColor(id), vals: rows.map(([, o]) => o[id] || 0) }));
+    for (const g of groups) g.uses = g.vals.reduce((n, v) => n + v, 0);
+    return { buckets, groups, from: buckets[0], to: buckets.length ? buckets[buckets.length - 1] + 86_400_000 : 0, total: groups.reduce((n, g) => n + g.uses, 0) };
+  }
+  function skChart(host, lg, daily, st, soloKey) {
+    host.textContent = ""; lg.textContent = "";
+    const r = skSeries(daily, st.range);
+    if (st[soloKey] && !r.groups.some((g) => g.id === st[soloKey] && g.uses)) st[soloKey] = null;
+    const solo = st[soloKey];
+    if (!r.total) { host.append(el("div", "av-empty", `No skill uses in the last ${US_SPAN[st.range]}.`)); return; }
+    pj.kb = false;
+    drawStack(host, { buckets: r.buckets, groups: solo ? r.groups.filter((g) => g.id === solo) : r.groups, from: r.from, to: r.to, range: st.range === "24h" ? "7d" : st.range, none: "no uses", label: `Skill uses by model ${rangeOver(st.range)}` });
+    for (const g of r.groups.filter((x) => x.uses)) {
+      const k = el("button", "us-key go" + (solo && solo !== g.id ? " off" : "")); k.type = "button";
+      k.setAttribute("aria-pressed", String(solo === g.id));
+      const lead = `${g.name}: ${fmtN(g.uses)} uses, ${Math.round((100 * g.uses) / r.total)}% of the total.`;
+      k.setAttribute("aria-label", `${lead} ${solo === g.id ? "Show all again" : `Show only ${g.name}`}`);
+      k.dataset.hint = `${lead} ${solo === g.id ? "Click to show all again." : "Click to show only this."}`;
+      k.addEventListener("click", () => { st[soloKey] = solo === g.id ? null : g.id; skChart(host, lg, daily, st, soloKey); });
+      const dot = el("span", "pj-sw"); dot.style.background = g.color;
+      k.append(dot, g.name);
+      lg.append(k);
+    }
+  }
+  const skTrendDraw = () => { if (sk.data) skChart($("skChart"), $("skLegend"), sk.data.usesDaily, sk, "solo"); };
+  const skSegSync = () => { for (const id of ["skSeg", "svSeg"]) for (const b of $(id).children) b.setAttribute("aria-pressed", String(b.dataset.range === sk.range)); };
+  for (const id of ["skSeg", "svSeg"]) for (const [rid, short, long] of RANGES) {
+    const b = el("button", null, short); b.type = "button"; b.dataset.range = rid; b.setAttribute("aria-label", long);
+    b.addEventListener("click", () => { if (sk.range === rid) return; sk.range = rid; skSegSync(); skTrendDraw(); if (!skillView.hidden) paintSkillTrend(); });
+    $(id).append(b);
+  }
+  skSegSync();
+  new ResizeObserver(() => { if (!skillsView.hidden) skTrendDraw(); if (!skillView.hidden) paintSkillTrend(); }).observe($("skillsView"));
+  const paintSkillTrend = () => { if (sk.detail) skChart($("svChart"), $("svLegend"), sk.detail.usesDaily, sk, "svSolo"); };
 
   // ---- one skill's page ----
   $("svBack").append(lu("back"), "Skills");
@@ -4235,7 +4342,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     if (s.variant) bd.append(el("span", "pj-tag", "variant"));
     $("svDesc").textContent = s.description || "No description in its SKILL.md.";
     const also = $("svAlso"); also.textContent = "";
-    for (const a of s.alsoOn) {
+    const shownSet = new Set(shownModels());
+    for (const a of s.alsoOn.filter((x) => shownSet.has(x.model))) {
       const row = el("div", "sk-also");
       const nm = el("span", "sk-oname"); nm.append(mIcon(a.model), el("span", null, modelName(a.model)));
       let st;
@@ -4274,14 +4382,24 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       for (const v of s.variants) { const b = el("button", "lk", `${v.name}, used by ${v.models.map(modelName).join(", ") || "no model"}`); b.type = "button"; b.setAttribute("aria-label", `Open the variant used by ${v.models.map(modelName).join(", ")}`); b.addEventListener("click", () => showSkill(v.id)); w.append(b); }
       kv("Variants (same name, different SKILL.md)", w);
     }
+    paintSkillTrend();
+    const bm = $("svModels"); bm.textContent = "";
+    if (!s.usage.byModel.length) bm.append(el("div", "pj-dim", "No skill use recorded."));
+    for (const m of s.usage.byModel) {
+      const row = el("div", "pj-row sk-urow");
+      const nm = el("span", "sk-oname"); nm.append(mIcon(m.model), el("span", null, modelName(m.model)));
+      row.append(nm, el("span", "pj-num", fmtN(m.uses)));
+      bm.append(row);
+    }
+    if (s.usage.split.ledger + s.usage.split.tally) bm.append(el("div", "pj-dim sk-mh", `${fmtN(s.usage.split.ledger)} from the models' session logs, ${fmtN(s.usage.split.tally)} from the tally`));
     const use = $("svUse"); use.textContent = "";
     const u = s.usage;
     if (!u.uses) use.append(el("div", "pj-dim", "No skill use recorded."));
     else {
       use.append(el("div", "sk-kv", `${fmtN(u.uses)} uses, last ${dayAgo(u.last)}`));
       for (const p of u.usedIn) {
-        const row = el("div", "pj-row sk-urow" + (p.projectId ? " go" : ""));
-        row.append(el("span", "pj-name", p.name), el("span", "pj-num", fmtN(p.uses)), el("span", "pj-num pj-dim", dayAgo(p.last)));
+        const row = el("div", "pj-row sk-urow" + (p.projectId ? " go" : " unlisted"));
+        row.append(el("span", "pj-name" + (p.projectId ? "" : " pj-dim"), p.name === "-" ? "no project (home folder)" : p.name), el("span", "pj-num", fmtN(p.uses)), el("span", "pj-num pj-dim", dayAgo(p.last)));
         if (p.projectId) { row.tabIndex = 0; row.setAttribute("role", "link"); row.setAttribute("aria-label", `Open project ${p.name}`); row.addEventListener("click", () => showProject(p.projectId)); row.addEventListener("keydown", (e) => { if (e.target === row && e.key === "Enter") showProject(p.projectId); }); }
         use.append(row);
       }
