@@ -455,7 +455,7 @@
   .us-tiles .av-tile .big { font-size: 18px; }
   .us-tiles .av-tile .rs { white-space: normal; }
   .us-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  @media (max-width: 900px) { .us-cols { grid-template-columns: 1fr; } }
+  @media (max-width: 960px) { .us-cols { grid-template-columns: 1fr; } }
   .us-key { all: unset; display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; padding: 0 3px; }
   .us-key.go { cursor: pointer; color: var(--text); }
   .us-key.go:hover { background: var(--hover); }
@@ -479,7 +479,7 @@
   .us-head .lbar i { background: var(--accent); }
   .us-head .lbar b { width: 2px; opacity: 1; background: var(--text); top: -3px; bottom: -3px; }
   .us-head .why { color: var(--text-2); font-variant-numeric: tabular-nums; }
-  .us-heat { display: block; width: 100%; touch-action: none; }
+  .us-heat { display: block; margin: 0; touch-action: none; }
   .us-heat text { font: 10px var(--font); fill: var(--text-2); }
   .us-heat rect.cell { cursor: default; }
   .us-heat:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
@@ -2186,7 +2186,7 @@
     tiles.textContent = "";
     const tile = (k, big, sub) => { const t = el("div", "av-tile"); t.append(el("div", "k", k), el("div", "big", big), el("div", "rs", sub)); tiles.append(t); };
     tile("Tokens", fmtTok(u.total), usChange(u.total, u.prevTotal, u.range) || `none in the last ${US_SPAN[u.range]}`);
-    tile("Active accounts", String(accs.length), `of ${lastRows.length} account${lastRows.length === 1 ? "" : "s"}`);
+    tile("Active accounts", String(accs.length), "with tokens in this range");
     tile("Active projects", String(projs.length), "with tokens in this range");
     const bz = u.busiest;
     tile(u.range === "24h" ? "Busiest hour" : "Busiest day", bz ? fmtTok(bz.n) : "–", bz ? (bz.unit === "hour" ? `${WD[new Date(bz.t).getDay()]} ${hm(new Date(bz.t))}` : `${WD[new Date(bz.t).getDay()]} ${new Date(bz.t).getDate()} ${MO[new Date(bz.t).getMonth()]}`) : "no tokens");
