@@ -180,7 +180,7 @@
         if (b - a >= GAP_MS) svg.append(svgEl("rect", { x: x(a), y: 0, width: Math.max(1, x(b) - x(a)), height: H, fill: "var(--gap)" }));
       }
       // Even pace: a very faint straight line from 100% left to 0% at the reset, under the usage line, in the window's colour.
-      sps.forEach((p) => (p.pace || []).forEach(([t0, v0, t1, v1]) => svg.append(svgEl("line", { x1: x(t0), y1: y(v0), x2: x(t1), y2: y(v1), stroke: WIN(p.cls), "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.3 }))));
+      sps.forEach((p) => (p.pace || []).forEach(([t0, v0, t1, v1]) => svg.append(svgEl("polygon", { points: `${x(t0)},${y(0)} ${x(t0)},${y(v0)} ${x(t1)},${y(v1)} ${x(t1)},${y(0)}`, fill: WIN(p.cls), stroke: "none", opacity: 0.1 }))));
       sps.forEach((p, k) => {
         const op = OPA[Math.min(k, OPA.length - 1)];
         for (const s of p.segs.filter((q) => q.length)) {

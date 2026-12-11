@@ -2260,7 +2260,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         for (const seg of ln.segs) for (const [, , r] of seg) if (r != null && r <= to) past.add(Math.round(r / 60_000) * 60_000);
         const ends = [...past, ...paceEnds(next, period, to, end)].sort((p, q) => p - q);
         for (const [t0, v0, t1, v1] of paceSegments(period, ends, from, end, ln.cls === "short" ? paceWeekAt : Infinity)) {
-          svg.append(sv("line", { x1: X(t0), y1: Y(v0), x2: X(t1), y2: Y(v1), stroke: ln.color, "stroke-width": 1, opacity: 0.3 }));
+          svg.append(sv("polygon", { points: `${X(t0)},${Y(0)} ${X(t0)},${Y(v0)} ${X(t1)},${Y(v1)} ${X(t1)},${Y(0)}`, fill: ln.color, stroke: "none", opacity: 0.1 }));
           if (t1 > to) {
             const a = Math.max(t0, to), va = v0 + ((v1 - v0) * (a - t0)) / (t1 - t0);
             const hit = sv("line", { class: "rk-hit", x1: X(a), y1: Y(va), x2: X(t1), y2: Y(v1), stroke: "transparent", "stroke-width": 8, tabindex: 0, role: "img", "aria-label": `Even pace: 100% used by reset ${fmtAt(t1)}` });
