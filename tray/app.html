@@ -2067,7 +2067,10 @@
   const keysOf = () => {
     const out = (av.acct?.windows || []).map((w) => w.key);
     for (const k of Object.keys(av.hist?.series || {})) if (!out.includes(k)) out.push(k);
-    return out;
+    // Operator, 2026-12-10: "don't even bother showing the sub-week for 30d or longer. remove it even from legend and graph".
+    if (!["30d", "13mo", "all"].includes(av.range)) return out;
+    const now = Date.now();
+    return out.filter((k) => windowClass(k, (av.acct?.windows || []).find((w) => w.key === k)?.resetsAt, now) !== "short");
   };
 
   function ticksFor(range, from, to) {
