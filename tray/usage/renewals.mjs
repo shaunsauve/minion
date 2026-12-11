@@ -23,7 +23,8 @@ export function addDays(day, n) {
   return fmt(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
 }
 
-// Local calendar day of an instant in ms.
+// Local calendar day of a Date.
+export const localDay = fmt;
 
 const refusal = (message) => Object.assign(new Error(message), { refusal: true });
 
@@ -71,9 +72,9 @@ function validEntry(stored) {
 }
 
 // R8: the answer the page draws, from the operator's own entries only (no provider supplies a date). accounts.json order is chip order.
-export function renewals(accounts, today) {
+export function renewals(accounts, today, signals = {}) {
   const { from, to } = spanOf(today);
-  const out = { from, to, today, days: {}, later: [], unset: [], entries: {} };
+  const out = { from, to, today, days: {}, later: [], unset: [], entries: {}, estimates: {} };
   // `entries` hands the editor each login's stored date and cycle (operator's own words, R8).
   const put = (day, entry) => (out.days[day] ||= []).push(entry);
   for (const { id, provider, name, renewal: stored } of accounts) {
@@ -87,7 +88,22 @@ export function renewals(accounts, today) {
       if (!inSpan.length) out.later.push({ ...who, next: nextOn(renewal, addDays(to, 1)), cycle: renewal.cycle });
       continue;
     }
+    // Operator 2026-12-10: an estimate stands in only where there is no entry; it is marked and never stored.
+    const est = signals[id]?.source === "estimate" ? parseDay(signals[id].date) : null;
+    if (est) {
+      const guess = { date: fmt(est), cycle: "monthly" };
+      out.estimates[id] = { date: guess.date, source: "estimate" };
+      const inSpan = occurrences(guess, from, to);
+      for (const day of inSpan) put(day, { ...who, cycle: "monthly", source: "estimate" });
+      if (!inSpan.length) out.later.push({ ...who, next: nextOn(guess, addDays(to, 1)), cycle: "monthly", source: "estimate" });
+      continue;
+    }
     out.unset.push(who);
+  }
+  // Grok says the plan ends (cancelAtPeriodEnd): one "ends" chip on that day, whatever the operator entered.
+  for (const { id, provider, name } of accounts) {
+    const ends = signals[id]?.ends;
+    if (ends && parseDay(ends) && ends >= from && ends <= to) put(ends, { id, provider, name, cycle: "ends", source: "grok" });
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import { combineGrok, parseChatgpt, parseClaude, parseGemini, parseGrok, parseGrokBot, parseMinimax } from "./parse.mjs";
+import { signals } from "./signals.mjs";
 import { credential, needsRenewal, readAccounts, refreshChatgpt, renewClaude, renewGrok } from "./sources.mjs";
 
 // retry-after is seconds or an HTTP date; answer in milliseconds, or undefined.
@@ -41,6 +42,7 @@ async function claude(cred, account) {
     "User-Agent": "claude-code/2.0.32",
   });
   if (got.error) return got;
+  await signals.claude(account.id, live.token).catch(() => {}); // E42: at most once a day, never fails the round
   return parseClaude(got.body);
 }
 
@@ -123,6 +125,7 @@ async function grok(cred, account) {
     }),
     fetchGrokBot(live.token),
   ]);
+  await signals.grok(account.id, live.token).catch(() => {});
   const billing = got.error ? got : parseGrok(got.body);
   return combineGrok(billing, bot.error ? bot : parseGrokBot(bot.result));
 }

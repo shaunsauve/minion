@@ -11,6 +11,7 @@ import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.
 import { newestWeb, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
+import { signals } from "./usage/signals.mjs";
 import { cleanSettings, decide as decideAlerts, readJson, writeJson } from "./alerts.mjs";
 import { cleanAppearance, levelsOf, payloadOf } from "./appearance.mjs";
 import { createHoverCard } from "./hovercard.mjs";
@@ -332,7 +333,7 @@ const mutate = (fn, fallback) => async (_event, ...args) => {
 const roundSoon = () => refresher.refresh(true).catch(() => {});
 
 // E42: main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
-const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday()), error });
+const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday(), signals.view()), error });
 const renewalMutate = (fn) => async (_event, ...args) => {
   let error = "";
   try { fn(...args.map(String)); } catch (e) { error = e?.refusal ? e.message : "Could not save the renewal date."; }
@@ -396,7 +397,7 @@ ipcMain.handle("app-rescan", async () => {
 });
 ipcMain.handle("app-add", mutate((provider, name) => { addAccount(provider, name); roundSoon(); }, "Could not add the account."));
 ipcMain.handle("app-rename", mutate((id, name) => renameAccount(id, name), "Could not rename the account."));
-ipcMain.handle("app-remove", mutate(async (id) => { await removeAccount(id); refresher.forget(id); roundSoon(); }, "Could not remove the account."));
+ipcMain.handle("app-remove", mutate(async (id) => { await removeAccount(id); refresher.forget(id); signals.forget(id); roundSoon(); }, "Could not remove the account."));
 // E35.10: sign-in from scratch. Ignored while a sign-in runs for the account; otherwise clear, then sign in at once.
 ipcMain.handle("app-reauth", async (_event, id) => {
   let error = "";

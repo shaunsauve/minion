@@ -2463,7 +2463,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     try { rn = await window.app.renewals(); } catch { return; }
     drawRenewals();
   }
-  const chipFact = (e) => `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;
+  const chipFact = (e) => e.cycle === "ends" ? `Grok subscription ends (cancelled) · ${e.name}, ${longDay(e.day)}`
+    : e.source === "estimate" ? `Estimated from when the Claude subscription started (${rn.estimates?.[e.id]?.date || ""}); a plan change moves the billing day — set the real date to replace it. ${e.name}, ${longDay(e.day)}`
+    : `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;
+  const cycleWord = (e) => e.cycle === "ends" ? "ends" : e.source === "estimate" ? "~ estimate" : e.cycle;
 
   function drawRenewals() {
     const sec = document.getElementById("renewals");
@@ -2487,7 +2490,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         chip.type = "button";
         const l1 = el("span", "l1");
         l1.append(iconEl(e.provider), el("b", null, e.name));
-        chip.append(l1, el("span", "l2", e.cycle));
+        chip.append(l1, el("span", "l2", cycleWord(e)));
         const fact = chipFact({ ...e, day });
         chip.title = fact;
         chip.setAttribute("aria-label", fact);
@@ -2499,7 +2502,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const list = document.getElementById("rnList");
     list.textContent = "";
     const rows = [
-      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${l.cycle}`, has: true })),
+      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${l.source === "estimate" ? "~ estimate" : l.cycle}`, has: true })),
       ...rn.unset.map((u) => ({ ...u, text: "No renewal date set", has: false })),
     ];
     // accounts.json order, not the answer's two lists
@@ -2532,6 +2535,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     if (!row || !rn) return;
     rnEditing = id;
     const entry = rn.entries?.[id] || null;
+    const guess = !entry ? rn.estimates?.[id] || null : null; // the estimate prefills; only Save makes it the operator's own
     const box = document.getElementById("rnEdit");
     box.textContent = "";
     document.getElementById("rnList").hidden = true;
@@ -2542,14 +2546,14 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     date.min = "2000-01-01";
     date.max = "2099-12-31";
     date.setAttribute("aria-label", "Renewal date");
-    date.value = entry?.date || "";
+    date.value = entry?.date || guess?.date || "";
     const mk = (value, label) => {
       const l = el("label");
       const r = el("input");
       r.type = "radio";
       r.name = "rnCycle";
       r.value = value;
-      r.checked = entry?.cycle === value;
+      r.checked = (entry?.cycle || (guess ? "monthly" : "")) === value;
       l.append(r, label);
       return [l, r];
     };
@@ -2558,6 +2562,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const line = el("div", "line");
     line.append(date, lm, ly);
     box.append(line);
+    if (guess) box.append(el("p", "rn-note", `Estimated from when the Claude subscription started (${guess.date}); a plan change moves the billing day. Set the real date to replace it.`));
     const err = el("div", "err");
     err.setAttribute("role", "alert");
     err.hidden = true;
