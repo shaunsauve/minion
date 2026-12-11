@@ -5217,3 +5217,15 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Intent.** An Appearance topic in Settings: colours for the Week and short-window usage lines, the yellow and red levels (default 20 and 10, separate from alert thresholds), and pinned repo colours that are reserved from the palette and never folded into Other. Spec: `docs/specs/minion-appearance.md`.
 
 **Done means:** `cd tray && node --test` passes, including `appearance.test.mjs` (levels, cleaning, dark variant, colour assignment, page copies in sync). Not proven: the native colour picker and live redraw in real Electron.
+
+### E46 — Projects: inspect one project at a time
+
+**Asked 2026-12-11:** *"can you add a 'projects' page that allows inspection on a project by project basis, showing location, accounts that is uses, total token usage and graphs and visualization, file count, line count, major language and framwork used."* Then: *"(for projects that have been discovered)... Also allow the manual registration of projects, or scanning of directories."* · **Priority:** now · **Stream:** accounts.
+
+**Intent.** A Projects topic in Settings lists every project minion knows: the ones seen in AI session logs (discovered) and the ones the operator adds by hand or by scanning a folder. A project's page shows where it lives, which accounts it spent tokens on, its token use over time, and what the code is (files, lines, major language, frameworks, git state). Spec: `docs/specs/minion-projects.md`.
+
+**Why-chain.** Why: the Accounts page answers "which repos used this login"; the operator also needs the other direction, "for this project, which logins, how much, and what is it". Why registration: a project with no AI sessions yet, or whose sessions are not in the logs, still deserves a page.
+
+**Done means:** `cd tray && node --test projects/*.test.mjs history/store.test.mjs` passes (framework detector, language table, line counting and binary skip, cache key, registry merge/hide, scan candidates, list and usage aggregation); the real code-stats worker run against this repo prints plausible numbers; stubbed-page captures of the list, a project page and the scan sheet. Not proven: the native folder picker, Reveal in Finder and the worker thread inside real Electron, dark mode on a live window.
+
+**pm decisions:** `global` and the home folder itself are not projects. Code stats never read more than line counts. Model split is not offered (the token lines carry no model, history R5).

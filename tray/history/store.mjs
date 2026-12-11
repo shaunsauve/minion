@@ -358,6 +358,63 @@ export function repos(range, accountIds, { now = Date.now(), group = [], home = 
   return { from, to: now, seenSince, shared: group.map((g) => g.name), buckets, repos: out };
 }
 
+// ---- Projects (docs/specs/minion-projects.md R1, R8, R9) ----
+const realPath = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+const repoPath = (k) => k?.main || k?.path || "";
+const spent = (e) => (e.in || 0) + (e.out || 0) + (e.cw || 0);
+
+// Every repo the logs charged tokens to in the last 13 months, one entry per recorded folder: [{path (absolute), name, tokens30,
+// accounts {id: tokens30}, last}]. Names and paths only (R14); the caller merges by real path.
+export function projectsUsed({ now = Date.now(), days = 30 } = {}) {
+  const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
+  const from13 = now - RANGES["13mo"], from30 = now - days * DAY;
+  const per = new Map();
+  for (const e of tokenLines(from13, now)) {
+    const hs = lineMs(e), k = known[e.r];
+    const p = repoPath(k);
+    if (!p || !k.name || hs < from13 || hs > now || !spent(e) && !e.cr) continue;
+    let cur = per.get(p);
+    if (!cur) per.set(p, (cur = { path: p, name: k.name, tokens30: 0, accounts: {}, last: 0 }));
+    const last = Date.parse(e.l) || hs;
+    if (last > cur.last) cur.last = last;
+    if (hs >= from30) { cur.tokens30 += spent(e); cur.accounts[e.a] = (cur.accounts[e.a] || 0) + spent(e); }
+  }
+  return [...per.values()];
+}
+
+// One project's token use (R9): totals for 24 h, 7 d, 30 d and 13 mo, and per-account series over `range`. The project is the folder
+// `projectPath`; every repo key whose recorded folder resolves to it counts. cache reads are summed apart (R9).
+export function projectUsage(projectPath, range, { now = Date.now(), real = realPath } = {}) {
+  const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
+  const keys = new Set(Object.entries(known).filter(([, k]) => repoPath(k) && real(repoPath(k)) === projectPath).map(([r]) => r));
+  const kind = RANGES[range] && range !== "all" ? range : "7d";
+  const buckets = bucketsFor(kind, now);
+  const index = new Map(buckets.map((b, i) => [b, i]));
+  const bucketOf = kind === "24h" ? (ms) => Math.floor(ms / HOUR) * HOUR : kind === "13mo" ? (ms) => { const d = dayStart(ms); return addDays(d, -((new Date(d).getDay() + 6) % 7)); } : dayStart;
+  const totals = { "24h": 0, "7d": 0, "30d": 0, "13mo": 0 };
+  const accounts = new Map();
+  let cacheReads = 0, last = 0;
+  const sessions = new Set();
+  const from = buckets[0];
+  for (const e of keys.size ? tokenLines(now - RANGES["13mo"], now) : []) {
+    if (!keys.has(e.r)) continue;
+    const hs = lineMs(e);
+    if (hs > now || hs < now - RANGES["13mo"]) continue;
+    const n = spent(e);
+    for (const w of ["24h", "7d", "30d", "13mo"]) if (hs >= now - RANGES[w]) totals[w] += n;
+    last = Math.max(last, Date.parse(e.l) || hs);
+    const i = index.get(bucketOf(hs));
+    if (i === undefined) continue;
+    let a = accounts.get(e.a);
+    if (!a) accounts.set(e.a, (a = { id: e.a, tokens: 0, series: buckets.map(() => 0) }));
+    a.tokens += n; a.series[i] += n;
+    cacheReads += e.cr || 0;
+    if (typeof e.h === "string") sessions.add(e.s);
+  }
+  const list = [...accounts.values()].filter((a) => a.tokens > 0).sort((x, y) => y.tokens - x.tokens);
+  return { range: kind, from, to: now, buckets, totals, accounts: list, cacheReads, last, sessions: sessions.size, hasTokens: totals["13mo"] > 0 };
+}
+
 // Rewrites one closed month with one line per h+a+r+s (temp file, then rename). The reader sums same-key lines, so
 // a compacted and an uncompacted month read the same.
 function compact(file) {
