@@ -2,45 +2,110 @@
 
 **Minion tracks your agentic workflow.**
 
-A macOS menu-bar app (Electron) that shows how much of each agent plan is left: Claude, ChatGPT, Gemini, Grok and MiniMax. One click on the icon is a glance at the usage quotas of the logins you registered. A double click opens a settings pane to set up and register each agent. A local hub lets agents (over MCP) and a browser extension report in, and usage history is kept per account.
+A macOS menu-bar app that shows how much of each AI plan you have left: Claude, ChatGPT,
+Gemini, Grok and MiniMax. One click on the icon is a glance at the usage limits of the logins
+you have signed in. Open the window for per-account and per-project history, the skills each
+agent has available, and alerts when a plan runs low.
 
-Extracted from the iahp skill library on 2026-12-08, history kept (`git log --follow` reaches back past the E34 move from `iahp-desktop/` to `minion-watch/`; the project was renamed Minion on 2026-12-09). Specs are in `docs/specs/`; epics, acceptance criteria, requirements and architecture carved from iahp are in `docs/` (each carries a "Carved from iahp ..." header). Citations of files that stayed in iahp are written `iahp:_shared/...` or `iahp:skills/...`.
+> **Status: early.** Minion is under active development. Expect rough edges, changing file
+> formats, and unsigned builds.
+
+<p align="center">
+  <img src="website/pages/assets/minion-usage.png" alt="Usage overview: tokens over time, top accounts and projects, plan headroom" width="720">
+</p>
+
+| | |
+|---|---|
+| <img src="website/pages/assets/minion-account.png" alt="One account: plan left over time and the repos using it" width="360"> | <img src="website/pages/assets/minion-project.png" alt="One project: which accounts it used, tokens and code stats" width="360"> |
+| <img src="website/pages/assets/minion-skills.png" alt="Skills across models: which are shared and which belong to one" width="360"> | <img src="website/pages/assets/minion-glance.png" alt="The menu-bar glance" width="360"> |
+
+The screenshots use sample data.
+
+## What it does
+
+- **Glance.** Remaining 5-hour and weekly quota per signed-in agent login, from the menu bar.
+- **Accounts.** Plan-left-over-time charts, pace against reset time, and which repos spent the tokens.
+- **Projects.** Token use and a code summary for each folder you approve.
+- **Skills.** The skills each agent has installed, which are shared across models, and how often each is used.
+- **Local hub.** Agents (over MCP) and a browser extension can report in; the hub is a Unix socket on your Mac, not a network service.
+
+## Requirements
+
+- macOS
+- Node.js, current LTS, to build or run from source
+- At least one of these agent CLIs, signed in. Minion reads the login each one already keeps:
+  - Claude Code
+  - Codex (ChatGPT)
+  - Gemini CLI
+  - Grok CLI
+  - MiniMax (an API key you register in Minion)
+
+## Install
+
+**From a release:** download the latest build from
+[Releases](https://github.com/shaunsauve/minion/releases) (placeholder: no release is
+published yet), unzip, and move Minion.app to Applications. Builds are not yet signed or
+notarized, so on first launch right-click the app and choose Open.
+
+**From source:**
+
+```
+git clone https://github.com/shaunsauve/minion.git
+cd minion/tray
+npm ci
+npm start          # run the app
+npm run build      # or build an unsigned app into tray/dist/
+node --test        # run the tests
+```
+
+With [just](https://github.com/casey/just) installed, `just run` from the repository root does
+`npm ci` if needed and starts the app.
+
+## Privacy
+
+Minion is built so that your data stays on your Mac. There is no Minion server, no account, no
+analytics and no telemetry.
+
+**What it reads, on your Mac only:**
+
+- The sign-in files and keychain items your agent CLIs already keep (for example `~/.claude`,
+  `~/.claude-domains/*`, `~/.codex/auth.json`, `~/.grok/auth.json`, `~/.gemini/oauth_creds.json`),
+  to learn which account each login is and to ask the provider how much quota is left.
+- The agents' local usage records and skill folders (`~/.claude/skills`, `~/.codex/skills`,
+  `~/.gemini/skills`, `~/.grok/skills`) to count tokens per project and list skills.
+- Folders you approve as projects, to count files and lines.
+
+**The only network traffic** is each provider's own usage and sign-in-refresh endpoints
+(Anthropic, OpenAI, Google, xAI, MiniMax), called with your own credentials, from your Mac.
+Tokens are refreshed and used exactly as the CLI would; they are never sent anywhere else.
+
+**What it writes:**
+
+- `~/.config/iahp-usage/`: accounts, plans, per-account usage history and the local hub socket.
+  (The `iahp` name is historical and kept so existing installs keep their data.)
+- `~/Library/Application Support/minion-watch/`: the app's own settings.
+- macOS Keychain, service `iahp-plan`: API keys you register in Minion (for example MiniMax).
+- `~/.minion/`, only when you click to inject the optional skill-use tally into an agent's skill
+  library, and a `.minion-bak` backup beside anything it changes.
+- Browser native-messaging manifests, only when you run `tray/bin/minion install --browser <name>`.
+
+Nothing is written to your agents' own login files except the token refreshes the agent itself
+would perform.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `tray/` | The app: `main.mjs`, `hub/` (socket, MCP, native messaging host), `history/`, `usage/`, `bin/minion`, its `node:test` suite. |
-| `extension/` | The browser extension. Must stay beside `tray/`: the app reads `extension/sites.json` and `manifest.json` through `../extension`. |
-| `icebox/` | Reference code cut from the old desktop (console, server, archived tray, their tests). **Nobody runs it.** Read it to reuse a function; code you reuse moves out to the feature. See `icebox/README.md`. |
-| `docs/` | Specs, epics, acceptance, requirements, architecture, TODO. |
+| `tray/` | The app: main process, local hub (socket, MCP, native-messaging host), history store, usage readers, skills scanner, and the `node:test` suite. |
+| `extension/` | The browser extension that reports AI-site usage to the app. |
+| `website/pages/` | The project page and screenshots. |
+| `docs/` | Specs, epics, requirements and design notes. |
+| `icebox/` | Archived reference code from an earlier desktop. Nobody runs it. |
 
-## Recipes
+## Contributing and security
 
-`just` lists them.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
-| Recipe | Does |
-|---|---|
-| `just run` | Install dependencies if missing, then start the app detached (log `/tmp/minion.log`), restarting a running copy |
+## License
 
-Without just: `cd tray && npm ci` (setup), `cd tray && node --test` (tests), `cd tray && npm run build` (unsigned app), `tray/bin/minion install --browser <name>` (browser host files; the operator runs this).
-
-## Packaging
-
-`extraResources` copies `extension/` to `Contents/Resources/extension/`. The app code sits in `app.asar`, so `hub/records.mjs` and `hub/host.mjs` reach `../../extension` and land on the same folder in both layouts. No code change was needed. `bin/minion` (install, MCP, host) runs from a checkout with system node and is not packaged.
-
-## Frozen names
-
-These keep their old `iahp` spelling on purpose. Renaming any of them orphans the operator's logins, history and browser pairing.
-
-- `~/.config/iahp-usage` (accounts, plans, history, `hub.sock`)
-- every `IAHP_*` environment variable (`IAHP_USAGE_ROOT`, `IAHP_FAKE_USAGE`, ...)
-- the `iahp-plan` keychain service
-- the extension `key` in `extension/manifest.json` (fixes the Chromium extension id)
-- Electron userData at `~/Library/Application Support/minion-watch`
-
-The native messaging host name (`com.iahp.minion`) and the Firefox extension id (`minion@iahp`) were renamed 2026-12-09, before any install, so they are not frozen.
-
-Test/isolation override, not a frozen name: `MINION_USER_DATA=<dir>` moves Electron's userData there; unset, it stays `~/Library/Application Support/minion-watch`. Pair it with a scratch `IAHP_USAGE_ROOT` for any launch that must not touch the operator's data.
-
-Never run anything against these with a swapped `HOME`; point tests at a scratch `IAHP_USAGE_ROOT` instead.
+[MIT](LICENSE), copyright Snow Creek Software. Minion is a [Snow Creek Software](https://snowcreeksoftware.com) project.

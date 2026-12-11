@@ -24,7 +24,7 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
   };
   put(roots.claudeDefault, claudeJson("u-other", "o-1"));
   put(path.join(roots.claudeDomains, "iahp-ce57e1ed", ".claude.json"), claudeJson("u-max", "o-max"));
-  put(path.join(roots.claudeDomains, "broootab-88275187", ".claude.json"), claudeJson("u-max", "o-max"));
+  put(path.join(roots.claudeDomains, "aside-88275187", ".claude.json"), claudeJson("u-max", "o-max"));
 
   process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
   const one = sources.addAccount("claude");
@@ -36,15 +36,15 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
 
   const labels = await sources.sameAs(sources.readAccounts(), roots);
   // The CLI sessions are "Used by" (alphabetical); another minion account is the duplicate, "Same login as".
-  assert.equal(labels.get(one.id), "Used by `broootab`, `iahp`; Same login as Claude 2");
-  assert.equal(labels.get(two.id), "Used by `broootab`, `iahp`; Same login as Claude 1");
+  assert.equal(labels.get(one.id), "Used by `aside`, `iahp`; Same login as Claude 2");
+  assert.equal(labels.get(two.id), "Used by `aside`, `iahp`; Same login as Claude 1");
   assert.equal(labels.get(three.id), "");
 
   // R9: the pane rows carry words only.
   const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
   for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["canSignIn", "id", "label", "labelUsers", "name", "needsKey", "provider", "signIn", "status"]);
   assert.doesNotMatch(JSON.stringify(rows), /example\.test|u-max/);
-  assert.deepEqual(rows.find((r) => r.id === one.id).labelUsers.map((u) => u.name), ["broootab", "iahp"]); // names and paths only
+  assert.deepEqual(rows.find((r) => r.id === one.id).labelUsers.map((u) => u.name), ["aside", "iahp"]); // names and paths only
 });
 
 test("label: global first, the folder matching the account's last word second, then alphabetical; 3 shown, popover lists all", async () => {
@@ -52,13 +52,13 @@ test("label: global first, the folder matching the account's last word second, t
   process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
   const roots = { claudeDefault: path.join(scratch, "default.claude.json"), claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
   put(roots.claudeDefault, claudeJson("u-many", "o-many"));
-  for (const d of ["broootab", "evo", "iahp", "minion", "user", "zed"]) put(path.join(roots.claudeDomains, `${d}-0000000a`, ".claude.json"), claudeJson("u-many", "o-many"));
-  const acct = sources.addAccount("claude", "Claude evo");
+  for (const d of ["aside", "work", "iahp", "minion", "user", "zed"]) put(path.join(roots.claudeDomains, `${d}-0000000a`, ".claude.json"), claudeJson("u-many", "o-many"));
+  const acct = sources.addAccount("claude", "Claude work");
   put(path.join(sources.homeOf(acct), ".claude.json"), claudeJson("u-many", "o-many"));
   const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
-  assert.equal(row.label, "Used by `global`, `evo`, `broootab` +4 more");
+  assert.equal(row.label, "Used by `global`, `work`, `aside` +4 more");
   const dom = (d) => ({ name: d, paths: [`${scratch}/domains/${d}-0000000a`.replace(os.homedir(), "~")] });
-  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, ...["evo", "broootab", "iahp", "minion", "user", "zed"].map(dom)]);
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, ...["work", "aside", "iahp", "minion", "user", "zed"].map(dom)]);
   assert.doesNotMatch(JSON.stringify(row), /u-many|example\.test/);
 });
 
@@ -97,7 +97,7 @@ function writeUse(rows) {
   const out = rows.map(([a, r, ago]) => JSON.stringify({ h: h(ago), a, r, s: "s1", b: "l", l: new Date(now - ago * 3_600_000).toISOString(), in: 5, out: 1, cw: 0, cr: 0, n: 1 }));
   fs.writeFileSync(path.join(dir, `tokens-${new Date(now).toISOString().slice(0, 7)}.jsonl`), out.join("\n") + "\n");
   fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: {
-    w: { name: "wikinaut", path: path.join(os.homedir(), "src", "wikinaut") }, m: { name: "minion", path: "/elsewhere/minion" }, z: { name: "zed", path: "/elsewhere/zed" },
+    w: { name: "webapp", path: path.join(os.homedir(), "src", "webapp") }, m: { name: "minion", path: "/elsewhere/minion" }, z: { name: "zed", path: "/elsewhere/zed" },
   } }));
 }
 
@@ -105,21 +105,21 @@ test("label: a repo used through MiniMax is named, and one repo can sit under tw
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
   process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
   const mm = sources.addAccount("minimax");
-  const cl = sources.addAccount("claude", "Claude evo");
+  const cl = sources.addAccount("claude", "Claude work");
   const roots = { claudeDefault: "/nonexistent", claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "k-9" };
-  put(path.join(roots.claudeDomains, "wikinaut-0000000a", ".claude.json"), claudeJson("u-evo", "o-evo"));
-  put(path.join(sources.homeOf(cl), ".claude.json"), claudeJson("u-evo", "o-evo"));
+  put(path.join(roots.claudeDomains, "webapp-0000000a", ".claude.json"), claudeJson("u-work", "o-work"));
+  put(path.join(sources.homeOf(cl), ".claude.json"), claudeJson("u-work", "o-work"));
   writeUse([[mm.id, "w", 5], [mm.id, "z", 1], [cl.id, "w", 2], [cl.id, "m", 3]]);
   const rows = await sources.paneRows(roots, { keychain: { get: async () => "k-9" } });
   const mmRow = rows.find((r) => r.id === mm.id);
-  assert.equal(mmRow.label, "Used by `zed`, `wikinaut`", "most recent use first; never minimax-key");
+  assert.equal(mmRow.label, "Used by `zed`, `webapp`", "most recent use first; never minimax-key");
   assert.doesNotMatch(mmRow.label, /minimax-key/);
-  assert.deepEqual(mmRow.labelUsers, [{ name: "zed", paths: ["/elsewhere/zed"] }, { name: "wikinaut", paths: ["~/src/wikinaut"] }]);
-  // The domain folder `wikinaut` (login) and the repo `wikinaut` (use) are one entry; `evo` has no folder, so no match for rank 1.
+  assert.deepEqual(mmRow.labelUsers, [{ name: "zed", paths: ["/elsewhere/zed"] }, { name: "webapp", paths: ["~/src/webapp"] }]);
+  // The domain folder `webapp` (login) and the repo `webapp` (use) are one entry; `work` has no folder, so no match for rank 1.
   const clRow = rows.find((r) => r.id === cl.id);
-  assert.equal(clRow.label, "Used by `wikinaut`, `minion`");
+  assert.equal(clRow.label, "Used by `webapp`, `minion`");
   // Operator, 2026-12-10: an entry that is both a domain folder and a repo carries both paths.
-  assert.deepEqual(clRow.labelUsers[0], { name: "wikinaut", paths: [path.join(roots.claudeDomains, "wikinaut-0000000a").replace(os.homedir(), "~"), "~/src/wikinaut"] });
+  assert.deepEqual(clRow.labelUsers[0], { name: "webapp", paths: [path.join(roots.claudeDomains, "webapp-0000000a").replace(os.homedir(), "~"), "~/src/webapp"] });
 });
 
 test("label: global first, then the account's last word, then most recent, then alphabetical; failed history read falls back to identity", async () => {
@@ -128,13 +128,13 @@ test("label: global first, then the account's last word, then most recent, then 
   const roots = { claudeDefault: path.join(scratch, "default.claude.json"), claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
   put(roots.claudeDefault, claudeJson("u-g", "o-g"));
   put(path.join(roots.claudeDomains, "minion-0000000a", ".claude.json"), claudeJson("u-g", "o-g"));
-  const acct = sources.addAccount("claude", "Claude wikinaut");
+  const acct = sources.addAccount("claude", "Claude webapp");
   put(path.join(sources.homeOf(acct), ".claude.json"), claudeJson("u-g", "o-g"));
   writeUse([[acct.id, "z", 1], [acct.id, "w", 9]]);
   const deps = { keychain: { get: async () => "" } };
   const row = (await sources.paneRows(roots, deps)).find((r) => r.id === acct.id);
-  assert.equal(row.label, "Used by `global`, `wikinaut`, `zed` +1 more");
-  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, { name: "wikinaut", paths: ["~/src/wikinaut"] }, { name: "zed", paths: ["/elsewhere/zed"] }, { name: "minion", paths: [path.join(roots.claudeDomains, "minion-0000000a").replace(os.homedir(), "~")] }]);
+  assert.equal(row.label, "Used by `global`, `webapp`, `zed` +1 more");
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, { name: "webapp", paths: ["~/src/webapp"] }, { name: "zed", paths: ["/elsewhere/zed"] }, { name: "minion", paths: [path.join(roots.claudeDomains, "minion-0000000a").replace(os.homedir(), "~")] }]);
   const broken = (await sources.paneRows(roots, { ...deps, used: () => { throw new Error("unreadable"); } })).find((r) => r.id === acct.id);
   assert.equal(broken.label, "Used by `global`, `minion`");
 });

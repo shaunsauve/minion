@@ -15,10 +15,10 @@ const run = (state, rows, now, settings = {}, levels) => decide({ state, setting
 const R5 = T0 + 80 * 60_000; // 15:10, in 1 h 20 m
 
 test("first crossing: one note with the card's wording", () => {
-  const { notes, state } = run(null, [row("a", "Claude evo", [win("5h", 9, R5)])], T0, { red: false });
+  const { notes, state } = run(null, [row("a", "Claude work", [win("5h", 9, R5)])], T0, { red: false });
   assert.equal(notes.length, 1);
   assert.deepEqual([notes[0].kind, notes[0].id, notes[0].key, notes[0].level, notes[0].threshold], ["low", "a", "5h", "warn", 20]);
-  assert.equal(notes[0].title, "Claude evo: 5h at 9% left");
+  assert.equal(notes[0].title, "Claude work: 5h at 9% left");
   assert.equal(notes[0].body, `Resets ${hhmm(R5)} (in 1 h 20 m)`);
   assert.ok(state.windows["a|5h"]);
 });
