@@ -2469,9 +2469,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     drawRenewals();
   }
   const chipFact = (e) => e.cycle === "ends" ? `Grok subscription ends (cancelled) · ${e.name}, ${longDay(e.day)}`
+    : e.source === "grok" ? `Grok's billing says the next cycle starts ${longDay(e.day)} · ${e.name}`
     : e.source === "estimate" ? `Estimated from when the Claude subscription started (${rn.estimates?.[e.id]?.date || ""}); a plan change moves the billing day — set the real date to replace it. ${e.name}, ${longDay(e.day)}`
     : `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;
-  const cycleWord = (e) => e.cycle === "ends" ? "ends" : e.source === "estimate" ? "~ estimate" : e.cycle;
+  const cycleWord = (e) => e.cycle === "ends" ? "ends" : e.source === "estimate" ? "~ estimate" : e.source === "grok" ? "renews · from Grok" : e.cycle;
 
   function drawRenewals() {
     const sec = document.getElementById("renewals");
@@ -2507,7 +2508,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const list = document.getElementById("rnList");
     list.textContent = "";
     const rows = [
-      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${l.source === "estimate" ? "~ estimate" : l.cycle}`, has: true })),
+      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${cycleWord(l)}`, has: true })),
       ...rn.unset.map((u) => ({ ...u, text: "No renewal date set", has: false })),
     ];
     // accounts.json order, not the answer's two lists
