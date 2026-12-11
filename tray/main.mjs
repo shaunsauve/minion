@@ -596,7 +596,9 @@ ipcMain.handle("app-usage", (_event, range) => {
   for (const r of u.repos) {
     const real = r.abs ? realOr(r.abs) : "";
     let best = null;
-    for (const p of listed) if (real && (real === p.path || real.startsWith(p.path + path.sep)) && (!best || p.path.length > best.path.length)) best = p;
+    // E46b groups: a repo folds into the group owning the deepest copy that holds it (exactly once, as R23).
+    let bestLen = -1;
+    for (const p of listed) for (const c of (p.copies?.length ? p.copies : [p])) if (real && (real === c.path || real.startsWith(c.path + path.sep)) && c.path.length > bestLen) { best = p; bestLen = c.path.length; }
     const into = best ? (folded.get(best.id) ?? folded.set(best.id, { id: best.id, name: best.name, tokens: 0, prev: 0, series: zero() }).get(best.id)) : other;
     into.tokens += r.tokens; into.prev += r.prev;
     r.series.forEach((v, i) => { into.series[i] += v; });
