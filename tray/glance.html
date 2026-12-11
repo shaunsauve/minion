@@ -40,8 +40,6 @@
     .bar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
     .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--lvl-ok); transition: width .2s; }
     .bar.warn i { background: var(--lvl-warn); } .bar.bad i { background: var(--lvl-bad); }
-    /* Operator, 2026-12-10: where an even pace would have the bar by now (a window's % left falls from 100 to 0 across its period). */
-    .bar s { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: .5; }
     .bar b { position: absolute; top: 0; bottom: 0; left: 20%; width: 1px; background: var(--text-2); opacity: .45; }
 .bar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
     .bar.warn { --lv: var(--lvl-warn); } .bar.bad { --lv: var(--lvl-bad); }
@@ -152,7 +150,6 @@
       const tick = document.createElement("b");
       if (w.warnAt) tick.style.left = w.warnAt + "%"; // the yellow line when the operator moved it from 20
       bar.append(fill, tick);
-      if (w.pace != null) { const pc = document.createElement("s"); pc.style.left = w.pace + "%"; bar.append(pc); }
       partSegs(bar, w);
       if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + left + "% left; " + partAria(w)); }
       const pct = el("span", "pct " + (w.level === "ok" ? "" : w.level));
@@ -162,12 +159,6 @@
       if (w.web && w.reportedAt) {
         const why = "from your browser, " + hm(w.reportedAt);
         bar.title = why; pct.title = why;
-      }
-      if (w.pace != null) {
-        const ev = "Even pace: " + Math.round(100 - w.pace) + "% used by now";
-        bar.title = bar.title ? bar.title + ". " + ev : ev;
-        if (!w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + left + "% left; " + ev); }
-        else bar.setAttribute("aria-label", bar.getAttribute("aria-label") + "; " + ev);
       }
       return [bar, pct];
     }
