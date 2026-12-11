@@ -171,6 +171,7 @@
   .ibtn { width: 22px; height: 22px; flex: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text); background: none; border: 0; border-radius: 4px; cursor: pointer; }
   .ibtn:hover { background: var(--hover); }
   .ibtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .ibtn.danger-ico { color: var(--lvl-bad, #d70015); }
   .ibtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .label button.more { all: unset; color: var(--accent); cursor: default; border-radius: 3px; }
   .label code.more { cursor: default; border-radius: 3px; }
@@ -436,7 +437,7 @@
 </div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
-  <div class="av-head"><span id="avIcon"></span><h1><input id="avName" class="av-name" aria-label="Account name" spellcheck="false"></h1><button type="button" class="ibtn" id="avRename" title="Rename account" aria-label="Rename account"></button><span id="avStatus"></span></div>
+  <div class="av-head"><span id="avIcon"></span><h1><input id="avName" class="av-name" aria-label="Account name" spellcheck="false"></h1><button type="button" class="ibtn" id="avRename" title="Rename account" aria-label="Rename account"></button><button type="button" class="ibtn danger-ico" id="avRemove" title="Remove account" aria-label="Remove account"></button><span id="avStatus"></span></div>
   <div id="avSignin" hidden></div>
   <div class="av-tiles" id="avTiles" hidden></div>
   <div class="av-login" id="avLogin"></div>
@@ -1645,6 +1646,9 @@
     const svg = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${ICONS.pencil}</svg>`, "image/svg+xml").documentElement;
     btn.append(document.importNode(svg, true));
     btn.addEventListener("click", () => { inp.focus(); inp.select(); });
+    const rmBtn = $("avRemove");
+    rmBtn.append(document.importNode(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${ICONS.trash}</svg>`, "image/svg+xml").documentElement, true));
+    rmBtn.addEventListener("click", () => av.askRemove?.());
     let asking = false;
     const shown = () => avRow()?.name ?? av.acct?.name ?? "";
     const commit = async () => {
@@ -1783,18 +1787,23 @@
       d.append(b);
     }
     {
+      // Operator, 2026-12-11: "replace this with a red trash icon somewhere suitable": the heading's red trash opens this confirm.
       const d = line("");
+      d.hidden = true;
       const err = msg(d);
-      const b = btn("Remove account…");
-      b.classList.add("danger");
-      b.addEventListener("click", () => ask(d, `Remove ${row.name}?`, async () => {
-        const res = await window.app.remove(id);
-        if (res.error) { say(err, res.error); return; }
-        clearErrors();
-        render(res);
-        showAccountsView();
-      }));
-      d.append(b, err);
+      av.askRemove = () => {
+        if (d.querySelector(".confirm")) return;
+        d.hidden = false;
+        ask(d, `Remove ${row.name}?`, async () => {
+          const res = await window.app.remove(id);
+          if (res.error) { say(err, res.error); return; }
+          clearErrors();
+          render(res);
+          showAccountsView();
+        });
+        d.querySelector(".confirm button:last-child")?.addEventListener("click", () => { d.hidden = true; });
+        d.scrollIntoView({ block: "nearest" });
+      };
     }
   }
 
