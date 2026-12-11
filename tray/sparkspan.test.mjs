@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
+import { paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
 
 const H = 3_600_000;
 
@@ -16,7 +16,7 @@ test("each window gets its own from/to and is clipped to it, as % left", () => {
   const to = 100 * H;
   const pts = [[to - 10 * H, 10], [to - 4 * H, 20], [to - 1 * H, 30]];
   const w = sparkWindows({ "5h": [pts], week: [pts] }, to);
-  assert.deepEqual(w["5h"], { from: to - 5 * H, to: to + 2.5 * H, now: to, segs: [[[to - 4 * H, 80], [to - 1 * H, 70]]], cls: "short", resets: [], weekAt: null, fullAt: null, expiresAt: null });
+  assert.deepEqual(w["5h"], { from: to - 5 * H, to: to + 2.5 * H, now: to, segs: [[[to - 4 * H, 80], [to - 1 * H, 70]]], cls: "short", resets: [], weekAt: null, fullAt: null, expiresAt: null, pace: [] });
   assert.equal(w.week.from, to - 24 * H);
   assert.equal(w.week.segs[0].length, 3);
 });
@@ -136,4 +136,44 @@ test("the period-group table is the same on the glance, card and dashboard, and 
     assert.equal(windowClass(key, Date.now() + 3 * 86_400_000, Date.now()), "week");
     assert.equal(period, "week");
   }
+});
+
+// Operator, 2026-12-10: "plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week".
+test("pace: one even line per cycle, 100% left at its start to 0% at its reset, clipped to the span", () => {
+  const to = 100 * H, next = to + 2 * H; // a 5h window 3 h in
+  const w = sparkWindows({}, to, [{ key: "5h", resetsAt: next }]);
+  // the span is 5 h past and 2.5 h future: the cycle began 3 h ago (100 at to-3h), hits 0 at next, then the next cycle starts at 100 and falls to 50 at the span's end
+  assert.deepEqual(w["5h"].pace, [[to - 3 * H, 100, next, 0], [next, 100, to + 2.5 * H, 90]]);
+  assert.equal(paceLeft(5 * H, next, to), 40);
+});
+
+test("pace: a week window shows the part of its cycle inside the 24 h span; unknown period or reset draws nothing", () => {
+  const to = 1000 * H;
+  const w = sparkWindows({}, to, [{ key: "week", resetsAt: to + 84 * H }, { key: "mystery", resetsAt: to + 3 * H }]);
+  assert.equal(w.week.pace.length, 1);
+  const [t0, v0, t1, v1] = w.week.pace[0];
+  assert.equal(t0, to - 24 * H); assert.equal(v0, 100 * (84 + 24) / 168);
+  assert.equal(t1, to + 12 * H); assert.equal(v1, 100 * (84 - 12) / 168);
+  assert.deepEqual(w.mystery.pace, []);
+  assert.deepEqual(sparkWindows({}, to, [{ key: "week" }]).week.pace, []);
+  assert.equal(paceLeft(null, to + H, to), null);
+  assert.equal(paceLeft(7 * 24 * H, null, to), null);
+});
+
+test("pace: Grok's pools pace over a week; a past reset closes its own cycle (the sawtooth); a stop cuts a short window at the week reset", () => {
+  assert.equal(paceMs("included"), 7 * 24 * H);
+  assert.equal(paceMs("bot"), 7 * 24 * H);
+  assert.equal(paceMs("5h"), 5 * H);
+  assert.equal(paceMs("other"), null);
+  const D = 24 * H;
+  assert.deepEqual(paceSegments(7 * D, [10 * D, 17 * D], 8 * D, 20 * D), [[8 * D, (100 * 2) / 7, 10 * D, 0], [10 * D, 100, 17 * D, 0]]);
+  assert.deepEqual(paceSegments(5 * H, [10 * H], 0, 20 * H, 8 * H), [[5 * H, 100, 8 * H, 40]]);
+  assert.deepEqual(paceSegments(null, [10], 0, 20), []);
+});
+
+test("pace: ends close the current cycle and every one that starts before the span ends", () => {
+  assert.deepEqual(paceEnds(10, 5, 0, 12), [10, 15]);
+  assert.deepEqual(paceEnds(10, 5, 0, 8), [10]);
+  assert.deepEqual(paceEnds(10, 5, 11, 20), []);
+  assert.deepEqual(paceEnds(10, null, 0, 20), []);
 });

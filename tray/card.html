@@ -168,7 +168,7 @@
       const futs = sps.map(futureOf);
       const fut = futs[0];
       const resets = fut.filter((l) => l.kind === "reset"), exp = fut.find((l) => l.kind === "expires");
-      const label = ws.map((w) => LABEL(w.key)).join(" and ") + " over the last " + hoursOf(sp.now - sp.from) + " hours and the next " + hoursOf(sp.to - sp.now) + " hours" + futs.map((f, i) => { const r = f.filter((l) => l.kind === "reset"); return r.length ? "; " + (ws.length > 1 ? LABEL(ws[i].key) + " " : "") + (r.some((l) => l.cls === "week" && sps[i].cls !== "week") ? "the week resets at " + hm(sps[i].weekAt) : "resets at " + hm(r[0].t)) : ""; }).join("") + (exp ? "; login expires at " + hm(exp.t) : "");
+      const label = ws.map((w) => LABEL(w.key)).join(" and ") + " over the last " + hoursOf(sp.now - sp.from) + " hours and the next " + hoursOf(sp.to - sp.now) + " hours" + futs.map((f, i) => { const r = f.filter((l) => l.kind === "reset"); return r.length ? "; " + (ws.length > 1 ? LABEL(ws[i].key) + " " : "") + (r.some((l) => l.cls === "week" && sps[i].cls !== "week") ? "the week resets at " + hm(sps[i].weekAt) : "resets at " + hm(r[0].t)) : ""; }).join("") + (exp ? "; login expires at " + hm(exp.t) : "") + sps.map((q, i) => { const e = (q.pace || []).find((s) => s[2] > q.now && s[3] <= 0.01); return e ? "; " + (ws.length > 1 ? LABEL(ws[i].key) + " " : "") + "even pace uses 100% by " + hm(e[2]) : ""; }).join("");
       const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label });
       const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
       const y = (v) => H - (v / 100) * H;
@@ -179,6 +179,8 @@
         const a = segs[i - 1][segs[i - 1].length - 1][0], b = segs[i][0][0];
         if (b - a >= GAP_MS) svg.append(svgEl("rect", { x: x(a), y: 0, width: Math.max(1, x(b) - x(a)), height: H, fill: "var(--gap)" }));
       }
+      // Even pace: a very faint straight line from 100% left to 0% at the reset, under the usage line, in the window's colour.
+      sps.forEach((p) => (p.pace || []).forEach(([t0, v0, t1, v1]) => svg.append(svgEl("line", { x1: x(t0), y1: y(v0), x2: x(t1), y2: y(v1), stroke: WIN(p.cls), "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.3 }))));
       sps.forEach((p, k) => {
         const op = OPA[Math.min(k, OPA.length - 1)];
         for (const s of p.segs.filter((q) => q.length)) {

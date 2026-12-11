@@ -6,6 +6,7 @@ export const REFRESH_MS = 5 * 60_000;
 // R1: the one level function (appearance.mjs). Strict, on the unrounded number: exactly the red line is warn, exactly the yellow line is ok.
 // The lines are the operator's (Settings, Appearance; 20 and 10 by default) and arrive as `levels` {warn, bad}.
 import { DEFAULTS as APPEARANCE, levelOf } from "./appearance.mjs";
+import { paceMs, paceLeft } from "./sparkspan.mjs";
 export { levelOf };
 
 const SIGNIN_LINE = /^(not signed in|login expired)/i;
@@ -14,19 +15,21 @@ const SIGNIN_LINE = /^(not signed in|login expired)/i;
 // windowsById is refresher.windows(): {id: {key: [usedPercent, resetsAt]}}, converted here to % left.
 // webById (E39 hub H10) is history/store.mjs newestWeb(): {id: {t, w}}, the browser's reports. They follow the fetched
 // windows as their own "web " bars marked web: true with reportedAt, and are never merged into a fetched one.
-const toWindows = (w, levels) => Object.entries(w ?? {}).map(([key, [used, reset, extra]]) => {
+const toWindows = (w, levels, now) => Object.entries(w ?? {}).map(([key, [used, reset, extra]]) => {
   const left = Math.max(0, Math.min(100, 100 - used));
   const ms = reset ? Date.parse(reset) : NaN;
   // A third element may carry {parts: {chat, build, other}}: the used percent split by product (Grok), numbers only.
   const p = extra?.parts;
   const parts = p && ["chat", "build", "other"].every((k) => Number.isFinite(p[k])) ? { chat: p.chat, build: p.build, other: p.other } : null;
-  return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left, levels), ...(levels && levels.warn !== APPEARANCE.warn ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
+  // pace: the % left an even pace would have now (operator, 2026-12-10), only when the reset and the period are known.
+  const pace = paceLeft(paceMs(key), Number.isNaN(ms) ? null : ms, now);
+  return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, ...(pace === null ? {} : { pace }), level: levelOf(left, levels), ...(levels && levels.warn !== APPEARANCE.warn ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
 });
 
-export function glanceRows(rows, windowsById, iconOf, webById = {}, levels) {
+export function glanceRows(rows, windowsById, iconOf, webById = {}, levels, now = Date.now()) {
   return rows.map(({ id, provider, name, ok, line }) => {
-    const windows = toWindows(windowsById[id], levels);
-    const web = webById[id] ? toWindows(webById[id].w, levels).map((w) => ({ ...w, web: true, reportedAt: webById[id].t })) : [];
+    const windows = toWindows(windowsById[id], levels, now);
+    const web = webById[id] ? toWindows(webById[id].w, levels, now).map((w) => ({ ...w, web: true, reportedAt: webById[id].t })) : [];
     const state = ok === undefined && line === undefined ? "checking" : ok ? "ok" : SIGNIN_LINE.test(line ?? "") ? "signin" : "error";
     // A web report is the browser's own answer, so it shows even when the fetch for this account fails.
     return { id, provider, name, ok, line, icon: iconOf(provider), windows: [...(ok ? windows : []), ...web], state };

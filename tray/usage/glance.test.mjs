@@ -20,9 +20,9 @@ test("glanceRows adds windows (as % left, with level) and state, and no secret",
     { id: "c", provider: "chatgpt", name: "C", ok: false, line: "HTTP 429" },
   ];
   const windows = { a: { "5h": [94, "2026-12-07T15:00:00Z"], week: [59.5, null] } };
-  const out = glanceRows(rows, windows, () => "<svg/>");
+  const out = glanceRows(rows, windows, () => "<svg/>", {}, undefined, Date.parse("2026-12-07T12:30:00Z"));
   assert.deepEqual(out[0].windows, [
-    { key: "5h", left: 6, resetsAt: Date.parse("2026-12-07T15:00:00Z"), level: "bad" },
+    { key: "5h", left: 6, resetsAt: Date.parse("2026-12-07T15:00:00Z"), pace: 50, level: "bad" },
     { key: "week", left: 40.5, resetsAt: null, level: "ok" },
   ]);
   assert.deepEqual(out.map((r) => r.state), ["ok", "signin", "error"]);

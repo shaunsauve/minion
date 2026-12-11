@@ -38,6 +38,9 @@ The mockup used to review this design is a static HTML file with fake data, kept
 - **R8. Hover is never the only way in.** Every row is a button. Keyboard focus on a row shows the card after the same delay as hover, and Return opens the dashboard. The card's facts are also the row's accessible description.
 - **R9. A page gets numbers, times and fixed words only** (accounts R9, as amended below). It never gets a token, a refresh token, an email or a raw error body.
 - **R10. Reduced motion means no motion.** Under `prefers-reduced-motion: reduce`, the card appears and disappears with no fade, and bars change length with no transition.
+- **R11. An even-pace guide on every window (operator, 2026-12-10).** *"plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week"*, so at a glance you can see whether you are ahead or behind. The pace is the straight line that would use exactly 100% of a window by its reset: 100% left at reset − period, 0% at the reset (periods: `5h` 5 h, `week*` 7 d; Grok's `included` and `bot` pace over a week). It needs the window's reset time; with none, or no known period, nothing is drawn.
+  - **Card sparkline:** a 1 px solid line at about 30% opacity in the window's class colour (week or sub-week), under the usage line, in the same % left axis, running on into the future third up to the reset (and the next cycle's start, when it fits). A short window's guide stops at the week reset. The label adds "even pace uses 100% by <time>".
+  - **Glance bar:** a thin tick on the bar at the % left an even pace would have now (`100 × time left ÷ period`). A bar longer than the tick is ahead of pace, shorter is behind. Row tooltip and label: "Even pace: N% used by now". It is a number in the row payload (`pace`), so R9 holds.
 
 ## The glance
 *Superseded by "The glance, as tiles (E41)" below: its row anatomy, width and no-number table; the gear row, order and scrolling still hold.*
