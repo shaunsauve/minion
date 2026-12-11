@@ -80,6 +80,18 @@ export function normaliseRemote(url) {
   return slash < 0 ? host : host + u.slice(slash);
 }
 
+// The origin URL from the common dir's own config file (one process fewer per folder); `git config` answers when the file has no plain origin section.
+function originOf(commonDir, dir, run) {
+  let text = null;
+  try { text = fs.readFileSync(path.join(commonDir, "config"), "utf8"); } catch { /* unreadable: ask git */ }
+  if (text !== null) {
+    const m = /\[remote "origin"\][^\[]*?^\s*url\s*=\s*(.+)$/m.exec(text);
+    if (m) return normaliseRemote(m[1]);
+    if (!/^\s*\[include/m.test(text)) return null;
+  }
+  return normaliseRemote(run(dir, ["config", "--get", "remote.origin.url"]));
+}
+
 // R22: the git facts of one folder: {commonDir, origin, root, head, lastCommit}. `cached` (from a previous run) saves the two slower
 // calls when HEAD has not moved. A folder that is not a git repo has {}.
 export function identityOf(dir, cached = null, run = git) {
@@ -92,7 +104,7 @@ export function identityOf(dir, cached = null, run = git) {
     common = c.split("\n")[0];
     head = null;
   }
-  const out = { commonDir: realOrSame(common), origin: normaliseRemote(run(dir, ["config", "--get", "remote.origin.url"])), head };
+  const out = { commonDir: realOrSame(common), origin: originOf(realOrSame(common), dir, run), head };
   if (head && cached && cached.head === head && cached.root !== undefined) { out.root = cached.root; out.lastCommit = cached.lastCommit ?? 0; return out; }
   out.root = head ? (run(dir, ["rev-list", "--max-parents=0", "HEAD"]) || "").split("\n").filter(Boolean).sort()[0] || null : null;
   const ct = head ? Number(run(dir, ["log", "-1", "--format=%ct"])) : 0;

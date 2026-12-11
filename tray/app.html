@@ -417,6 +417,21 @@
   .pj-ign .pj-row { grid-template-columns: minmax(0, 1fr) auto; }
   .pj-loc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: -8px; font: 12px/18px var(--mono); color: var(--text-2); }
   .pj-loc .ut { color: var(--text); } .pj-loc .ud { opacity: .7; }
+  .pj-cplink { margin-top: -10px; }
+  .pj-cplink span { font: 12px/18px var(--font); }
+  .pj-cplink .lk { all: unset; color: var(--accent); cursor: pointer; border-radius: 3px; padding: 0 2px; font: 12px/18px var(--font); }
+  .pj-cplink .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  #copiesView { overflow-y: auto; overflow-x: hidden; gap: 14px; }
+  #copiesView > * { flex: none; }
+  .pj-cps { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); overflow: hidden; }
+  .cp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 9px 12px; border-top: 0.5px solid var(--sep); }
+  .cp-row:first-child { border-top: 0; }
+  .cp-path { font: 12px/16px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cp-path .ut { color: var(--text); } .cp-path .ud { color: var(--text-2); opacity: .8; }
+  .cp-meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .cp-meta b { font-weight: 500; color: var(--text); }
+  .cp-act { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+  .cp-prim { font: 10px/14px var(--font); text-transform: uppercase; letter-spacing: .04em; color: var(--accent); margin-left: 8px; }
   .pj-miss { color: var(--lvl-bad-text); font: 12px/18px var(--font); display: inline-flex; align-items: center; gap: 4px; }
   .pj-conf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; background: var(--bad-bg); border-radius: var(--r-ctl); padding: 6px 10px; }
   .pj-accrow { display: grid; grid-template-columns: 16px minmax(0, 150px) minmax(60px, 1fr) 40px 56px; align-items: center; gap: 8px; padding: 4px 4px; border-radius: 5px; cursor: pointer; font-size: 12px; }
@@ -506,9 +521,8 @@
   <div class="pagehead">
     <h1>Projects</h1>
     <span class="headbtns">
-      <button type="button" class="btn" id="pjAdd" aria-label="Add project folders from this Mac">Add…</button>
-      <button type="button" class="btn" id="pjScan" aria-label="Scan a folder for projects to add">Scan folder…</button>
-      <button type="button" class="btn" id="pjRescan" aria-label="Read the session logs again and scan the remembered folders for new projects">Rescan</button>
+      <button type="button" class="btn" id="pjFolders" aria-label="Open the Project folders window: approve or remove the folders searched for projects">Folders…</button>
+      <button type="button" class="btn" id="pjRescan" aria-label="Search every approved folder again for projects">Rescan</button>
     </span>
   </div>
   <input class="field pj-search" id="pjSearch" type="search" placeholder="Filter projects" aria-label="Filter projects" hidden>
@@ -520,8 +534,9 @@
 </div>
 <div id="projectView" class="content" hidden>
   <button type="button" class="av-back" id="pvBack"></button>
-  <div class="av-head"><span class="pj-sw" id="pvSw"></span><h1 id="pvName"></h1><button type="button" class="ibtn danger-ico" id="pvRemove" title="Remove this project from the list" aria-label="Remove this project from the list"></button></div>
+  <div class="av-head"><span class="pj-sw" id="pvSw"></span><h1 id="pvName"></h1><button type="button" class="ibtn danger-ico" id="pvRemove" aria-label="Ignore this project (hide it from Projects)"></button></div>
   <div class="pj-loc" id="pvLoc"></div>
+  <div class="pj-loc pj-cplink" id="pvCopies" hidden></div>
   <div id="pvConfirm" class="pj-conf" hidden></div>
   <section class="av-box" aria-labelledby="pvAccTitle">
     <div class="av-bh"><h2 id="pvAccTitle">Accounts used</h2></div>
@@ -539,6 +554,12 @@
     <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
     <div id="pvCode"></div>
   </section>
+</div>
+<div id="copiesView" class="content" hidden>
+  <button type="button" class="av-back" id="cvBack"></button>
+  <div class="av-head"><span class="pj-sw" id="cvSw"></span><h1 id="cvName"></h1></div>
+  <p class="nhint" id="cvSub"></p>
+  <div class="pj-cps" id="cvList"></div>
 </div>
 <div id="accountView" class="content" hidden>
   <button type="button" class="av-back" id="avBack"></button>
@@ -575,7 +596,7 @@
   let providers = [];
   let lastRows = [];
   const icons = {};
-  const pj = { list: null, ignored: [], roots: [], filter: "", id: null, range: "30d", data: null, stats: null, tokV: 0, statsV: 0, colorOf: new Map(), showIgn: false, cur: null, kb: false, w: 0 };
+  const pj = { list: null, ignored: [], folders: 0, searching: false, say: "", filter: "", id: null, range: "30d", data: null, stats: null, tokV: 0, statsV: 0, colorOf: new Map(), showIgn: false, cur: null, kb: false, w: 0 };
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -1556,7 +1577,8 @@
   // ---- E46: Projects (docs/specs/minion-projects.md). The list, one project's page, the scan sheet. Ids and `~` paths only (R14). ----
   ICONS.x = '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>';
   const projectsView = $("projectsView"), projectView = $("projectView");
-  const hideProjects = () => { projectsView.hidden = true; projectView.hidden = true; pj.id = null; pj.tokV++; pj.statsV++; };
+  const copiesView = $("copiesView");
+  const hideProjects = () => { projectsView.hidden = true; projectView.hidden = true; copiesView.hidden = true; pj.id = null; pj.tokV++; pj.statsV++; };
   // folders dimmed, last segment in full (same look as the "Used by" popover)
   function pathEl(p, cls) {
     const out = el("span", cls);
@@ -1577,7 +1599,6 @@
   const fmtN = (n) => Number(n).toLocaleString("en-US");
   const rowOf = (id) => lastRows.find((r) => r.id === id);
   const accName = (id) => rowOf(id)?.name ?? "(removed account)";
-  const SOURCE_WORD = { discovered: "discovered", added: "added", scanned: "scanned" };
   function paintColors() {
     const ranked = (pj.list || []).filter((p) => p.tokens30 > 0).map((p) => p.name);
     pj.colorOf = assignColors(ranked, AP.repos, 6).colorOf;
@@ -1588,7 +1609,7 @@
 
   function applyList(res) {
     if (!res || !Array.isArray(res.projects)) return false;
-    pj.list = res.projects; pj.ignored = res.ignored || []; pj.roots = res.roots || [];
+    pj.list = res.projects; pj.ignored = res.ignored || []; pj.folders = res.folders || 0; pj.searching = !!res.searching;
     paintColors();
     return true;
   }
@@ -1610,6 +1631,7 @@
   }
 
   function drawProjects() {
+    paintMsg();
     const all = pj.list || [];
     const q = pj.filter.trim().toLowerCase();
     const shown = q ? all.filter((p) => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q)) : all;
@@ -1622,7 +1644,8 @@
       const e = $("pjEmpty");
       e.textContent = "";
       if (all.length) e.append(el("b", null, "No project matches."), `Nothing matches “${pj.filter}”.`);
-      else e.append(el("b", null, "No projects yet."), "Add… a folder, or Scan folder… to find them. Projects your AI sessions use appear here by themselves.");
+      else if (!pj.folders) e.append(el("b", null, "No projects yet."), "Open Folders… and approve a folder; projects are found in its whole tree.");
+      else e.append(el("b", null, pj.searching ? "Searching your folders…" : "No projects found."), pj.searching ? "Projects appear here as soon as the search finishes." : "None of your approved folders holds a project yet. Folders… shows what is searched.");
     } else {
       const th = el("div", "pj-row th");
       th.append(el("span"), el("span", null, "Project"), el("span", null, "Accounts"), el("span", "pj-num", "30 d"), el("span", "pj-num", "Last used"));
@@ -1638,8 +1661,9 @@
       main.append(el("div", "pj-name", p.name));
       const pl = el("div", "pj-path");
       pl.append(pathEl(p.path));
-      const tag = el("span", "pj-tag" + (p.exists ? "" : " miss"), p.exists ? SOURCE_WORD[p.source] + (p.source !== "discovered" && p.discovered ? " · AI sessions" : "") : "folder not found");
-      pl.append(tag);
+      const words = [p.hasSessions ? "AI sessions" : "", p.copies > 1 ? `${p.copies} copies` : ""].filter(Boolean);
+      if (!p.exists) pl.append(el("span", "pj-tag miss", "folder not found"));
+      else if (words.length) pl.append(el("span", "pj-tag", words.join(" · ")));
       main.append(pl);
       main.title = p.path;
       const acc = el("span", "pj-acc");
@@ -1657,17 +1681,6 @@
     }
     const foot = $("pjFoot");
     foot.textContent = "";
-    if (pj.roots.length) {
-      foot.append("Scan folders:");
-      for (const r of pj.roots) {
-        const c = el("span", "pj-root", r);
-        const x = el("button", "ibtn"); x.type = "button"; x.setAttribute("aria-label", `Forget scan folder ${r}`); x.title = `Forget scan folder ${r}`;
-        x.append(lu("x"));
-        x.addEventListener("click", async () => { if (applyList(await window.app.forgetRoot(r))) drawProjects(); });
-        c.append(x);
-        foot.append(c);
-      }
-    }
     const ig = el("button", "lk", `Ignored (${pj.ignored.length})`);
     ig.type = "button"; ig.setAttribute("aria-expanded", String(pj.showIgn)); ig.setAttribute("aria-label", `Ignored projects, ${pj.ignored.length}: show or hide the list`);
     ig.addEventListener("click", () => { pj.showIgn = !pj.showIgn; drawProjects(); });
@@ -1686,83 +1699,23 @@
     }
   }
   $("pjSearch").addEventListener("input", (e) => { pj.filter = e.target.value; drawProjects(); });
-  const pjSay = (text) => { const m = $("pjMsg"); m.hidden = !text; m.textContent = text || ""; };
-  $("pjAdd").addEventListener("click", async () => {
-    pjSay("");
-    const res = await window.app.addProjects();
-    if (applyList(res)) drawProjects();
-    if (res?.refused?.length) pjSay(`Not added: ${res.refused.join("; ")}.`);
-  });
-  $("pjScan").addEventListener("click", async () => {
-    pjSay("");
-    const res = await window.app.scanPick();
-    if (res) openScanSheet(res, true);
-  });
+  // One line under the toolbar: the last thing said, else that a search is running.
+  const paintMsg = () => { const t = pj.say || (pj.searching ? "Searching your folders for projects…" : ""); const m = $("pjMsg"); m.hidden = !t; m.textContent = t; };
+  const pjSay = (text) => { pj.say = text || ""; paintMsg(); };
+  $("pjFolders").addEventListener("click", () => window.app.openFolders());
   $("pjRescan").addEventListener("click", async () => {
     const b = $("pjRescan");
     if (b.disabled) return;
-    b.disabled = true; b.textContent = "Checking…"; pjSay("");
+    b.disabled = true; b.textContent = "Searching…"; pjSay("");
     try {
       const res = await window.app.rescanProjects();
       if (applyList(res)) drawProjects();
-      if (res?.found?.length) openScanSheet({ root: "your scan folders", candidates: res.found, partial: res.partial }, false);
-      else pjSay(pj.roots.length ? "No new projects found." : "Projects list refreshed. Scan folder… remembers a folder so Rescan can look in it again.");
-    } catch { pjSay("Could not rescan."); }
+      if (!pj.folders) pjSay("No folders are approved yet. Folders… is where they are added.");
+    } catch { pjSay("Could not search."); }
     b.disabled = false; b.textContent = "Rescan";
   });
-  $("pjRescan").setAttribute("aria-label", "Read the session logs again and scan the remembered folders for new projects");
-
-  // The scan sheet (R6): candidates with their state in words; nothing is added until Add selected.
-  function openScanSheet(res, tickNew) {
-    if (document.querySelector(".sheet")) return;
-    const bd = el("div", "backdrop");
-    const sh = el("div", "sheet pj-sheet");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "Projects found");
-    const head = el("div", "imp-head");
-    head.append(el("h2", null, "Projects found"), el("p", "sub", `In ${res.root}${res.partial ? " · first 300 only" : ""}. Tick the ones to add.`));
-    const tbl = el("div", "tbl");
-    const ticked = new Set(res.candidates.filter((c) => c.state === "new" && tickNew).map((c) => c.id));
-    const th = el("div", "tr th"); th.append(el("span"), el("span", null, "Folder"), el("span", "state", "State"));
-    tbl.append(th);
-    const go = btn("Add selected", true);
-    const count = el("div", "count");
-    const sync = () => {
-      go.disabled = ticked.size === 0;
-      count.textContent = res.candidates.length ? `${ticked.size} of ${res.candidates.filter((c) => c.state !== "known").length} ticked` : "";
-      for (const r of tbl.querySelectorAll(".tr[data-id]")) r.classList.toggle("ticked", ticked.has(r.dataset.id));
-    };
-    if (!res.candidates.length) tbl.append(el("div", "empty", "No projects found in this folder."));
-    for (const c of res.candidates) {
-      const row = el("div", "tr" + (c.state === "known" ? " off" : ""));
-      row.dataset.id = c.id;
-      const cb = el("input"); cb.type = "checkbox"; cb.checked = ticked.has(c.id); cb.disabled = c.state === "known";
-      cb.setAttribute("aria-label", `Add ${c.name}`);
-      cb.addEventListener("change", () => { if (cb.checked) ticked.add(c.id); else ticked.delete(c.id); sync(); });
-      const pth = el("span", "pth"); pth.append(el("b", null, c.name), pathEl(c.path));
-      pth.title = c.markers.join(", ");
-      row.append(cb, pth, el("span", "state " + c.state, c.state === "known" ? "in Projects" : c.state === "ignored" ? "ignored" : "new"));
-      tbl.append(row);
-    }
-    const cancel = btn("Cancel");
-    const foot = el("div", "imp-foot");
-    const btns = el("div", "btns"); btns.append(cancel, go);
-    foot.append(count, btns);
-    sh.append(head, tbl, foot);
-    let closed = false;
-    const close = () => { if (closed) return; closed = true; projectsView.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); $("pjScan").focus(); };
-    cancel.addEventListener("click", close);
-    go.addEventListener("click", async () => {
-      go.disabled = true;
-      const out = await window.app.scanAdd([...ticked]);
-      if (applyList(out)) drawProjects();
-      close();
-    });
-    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
-    sync();
-    projectsView.inert = true;
-    $("pane").append(bd, sh);
-    (go.disabled ? cancel : go).focus();
-  }
+  // The Folders window changed something, or a search started or finished (R19): the list follows.
+  window.app.onProjectsChanged(() => { ensureProjects(); if (!projectView.hidden || !copiesView.hidden) loadProject(); });
 
   // ---- one project's page ----
   $("pvBack").append(lu("back"), "Projects");
@@ -1781,7 +1734,7 @@
   function showProject(id) {
     av.id = null; av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true; accountsView.hidden = true; $("notifView").hidden = true; $("appearView").hidden = true;
-    projectsView.hidden = true;
+    projectsView.hidden = true; copiesView.hidden = true;
     const switching = pj.id !== id;
     pj.id = id;
     if (switching) { pj.data = null; pj.stats = null; pj.cur = null; $("pvConfirm").hidden = true; }
@@ -1804,7 +1757,9 @@
     if (!res || !res.project) { showProjects(); return; }
     pj.data = res;
     if (!pj.list) pj.list = [res.project];
+    if (!copiesView.hidden && res.copies.length < 2) { showProject(id); return; } // nothing left to compare
     paintProject();
+    if (!copiesView.hidden) paintCopies();
   }
   async function loadStats(force) {
     const id = pj.id, tok = ++pj.statsV;
@@ -1823,7 +1778,7 @@
     $("pvName").textContent = p.name;
     $("pvName").title = p.name;
     const rm = $("pvRemove");
-    const label = p.source === "discovered" ? "Ignore this project (hide it from Projects)" : p.discovered ? "Remove this project's registration" : "Remove this project from Projects";
+    const label = p.copies > 1 ? "Ignore this project and all its copies (hide it from Projects)" : "Ignore this project (hide it from Projects)";
     rm.setAttribute("aria-label", label); rm.dataset.hint = label;
     const loc = $("pvLoc");
     loc.textContent = "";
@@ -1832,13 +1787,22 @@
       const reveal = btn("Reveal in Finder");
       reveal.classList.add("small");
       reveal.setAttribute("aria-label", "Show this folder in Finder");
-      reveal.addEventListener("click", () => window.app.revealProject(p.id));
+      reveal.addEventListener("click", () => window.app.revealProject(p.primaryId));
       loc.append(reveal);
     } else {
       const m = el("span", "pj-miss"); m.append(lu("warn"), "Folder not found (moved or deleted)");
       loc.append(m);
     }
-    loc.append(el("span", "pj-tag", SOURCE_WORD[p.source] + (p.source !== "discovered" && p.discovered ? " · AI sessions" : "")));
+    if (p.hasSessions) loc.append(el("span", "pj-tag", "AI sessions"));
+    const cl = $("pvCopies");
+    cl.textContent = "";
+    cl.hidden = !(p.copies > 1);
+    if (p.copies > 1) {
+      const a = el("button", "lk", `Copies (${p.copies})`);
+      a.type = "button"; a.setAttribute("aria-label", `Show the ${p.copies} copies of ${p.name}`); a.dataset.hint = "See every folder that is a copy of this project";
+      a.addEventListener("click", () => showCopies());
+      cl.append(a, el("span", null, "tokens are counted once across them"));
+    }
     paintUsage();
     paintCode();
   }
@@ -1847,11 +1811,9 @@
     if (!p) return;
     const c = $("pvConfirm");
     c.hidden = false; c.textContent = "";
-    const yes = (label, mode) => { const b = btn(label); b.classList.add("small"); b.addEventListener("click", async () => { const res = await window.app.removeProject(p.id, mode); applyList(res); showProjects(); }); return b; };
+    const yes = (label) => { const b = btn(label); b.classList.add("small"); b.addEventListener("click", async () => { const res = await window.app.removeProject(p.id); applyList(res); showProjects(); }); return b; };
     const no = btn("Cancel"); no.classList.add("small"); no.addEventListener("click", () => { c.hidden = true; $("pvRemove").focus(); });
-    if (p.source === "discovered") c.append(`Ignore ${p.name}? It won't appear in Projects. You can undo this under Ignored.`, yes("Ignore", "auto"), no);
-    else if (p.discovered) c.append(`Remove ${p.name}'s registration? It will still appear because AI sessions use it.`, yes("Remove registration", "auto"), yes("Ignore instead", "ignore"), no);
-    else c.append(`Remove ${p.name} from Projects?`, yes("Remove", "auto"), no);
+    c.append(p.copies > 1 ? `Ignore ${p.name} and its ${p.copies} copies?` : `Ignore ${p.name}?`, " It won't appear in Projects. You can undo this under Ignored.", yes("Ignore"), no);
     c.querySelector("button").focus();
   });
 
@@ -2010,6 +1972,7 @@
       box.append(chips);
     }
     const sub = el("div", "pj-sub");
+    if (s.from) sub.append(el("span", null, `from ${s.from}`));
     sub.append(s.git?.isRepo ? el("span", null, `git repo · ${fmtN(s.git.commits)} commit${s.git.commits === 1 ? "" : "s"}${s.git.lastCommit ? ` · last commit ${relAgo(s.git.lastCommit)}` : ""}`) : el("span", null, "not a git repo"));
     const notes = [];
     if (s.partial) notes.push("first 50,000 files only");
@@ -2019,7 +1982,61 @@
     box.append(sub);
     $("pvCodeAct").append(rescan());
   }
+  // ---- the copies screen (R25): every folder that is a copy of this project ----
+  $("cvBack").append(lu("back"));
+  $("cvBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
+  $("cvBack").addEventListener("click", () => showProject(pj.id));
+  function showCopies() {
+    if (!pj.data) return;
+    projectView.hidden = true; copiesView.hidden = false;
+    copiesView.scrollTop = 0;
+    document.title = "Projects";
+    paintCopies();
+    $("cvBack").focus({ preventScroll: true });
+  }
+  const WHY = { worktree: "worktree", "same remote": "same remote", "same history": "same history", "same name": "same name" };
+  const WHY_HINT = { worktree: "Linked worktrees of one git repository", "same remote": "Same origin remote", "same history": "Same first commit", "same name": "Same folder name" };
+  function paintCopies() {
+    const p = pvEntry();
+    if (!p || !pj.data) return;
+    const copies = pj.data.copies || [];
+    const back = $("cvBack");
+    back.textContent = ""; back.append(lu("back"), p.name);
+    back.querySelector(".lu").style.cssText = "width:16px;height:16px";
+    back.setAttribute("aria-label", `Back to ${p.name}`);
+    $("cvSw").style.background = projColor(p);
+    $("cvName").textContent = `Copies of ${p.name}`;
+    $("cvSub").textContent = `${copies.length} folders are copies of one project. Tokens are counted once; the Code card reads the primary copy.`;
+    const list = $("cvList");
+    list.textContent = "";
+    const act = async (fn) => { const res = await fn(); if (applyList(res)) drawProjects(); await loadProject(); };
+    for (const c of copies) {
+      const row = el("div", "cp-row");
+      const pth = el("div", "cp-path");
+      pth.append(pathEl(c.path));
+      if (c.primary) pth.append(el("span", "cp-prim", "primary"));
+      pth.title = c.path;
+      const meta = el("div", "cp-meta");
+      const why = el("span", null, WHY[c.why] || "grouped"); why.title = WHY_HINT[c.why] || "";
+      const kv = (k, v) => { const s = el("span", null, `${k} `); s.append(el("b", null, v)); return s; };
+      meta.append(why, kv("30 d", c.tokens30 ? fmtTok(c.tokens30) : "–"), kv("13 mo", c.tokens13 ? fmtTok(c.tokens13) : "–"), kv("used", c.last ? relAgo(c.last) : "never"), kv("last commit", c.lastCommit ? relAgo(c.lastCommit) : "–"));
+      const ac = el("div", "cp-act");
+      const small = (label, hint, fn, disabled) => { const b = btn(label); b.classList.add("small"); b.setAttribute("aria-label", hint); b.dataset.hint = hint; b.disabled = !!disabled; b.addEventListener("click", fn); return b; };
+      ac.append(
+        small("Reveal in Finder", `Show ${c.path} in Finder`, () => window.app.revealProject(c.id)),
+        small("Make primary", c.primary ? "This is already the primary copy" : "Use this copy for the Code card and the project's location", () => act(() => window.app.makePrimary(c.id)), c.primary),
+        small("Not a copy", "Stop treating this folder as a copy; it becomes its own project", () => act(() => window.app.splitCopy(c.id))),
+      );
+      const t = el("button", "ibtn danger-ico"); t.type = "button"; t.append(lu("trash"));
+      t.setAttribute("aria-label", `Ignore the copy at ${c.path}`); t.dataset.hint = "Ignore this copy (hide just this folder from Projects)";
+      t.addEventListener("click", () => act(() => window.app.ignoreCopy(c.id)));
+      ac.append(t);
+      row.append(pth, ac, meta);
+      list.append(row);
+    }
+  }
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !copiesView.hidden && !usersFor) { e.preventDefault(); showProject(pj.id); return; }
     if (e.key === "Escape" && !projectView.hidden && !document.querySelector(".sheet") && !usersFor && !$("pvConfirm").hidden) { $("pvConfirm").hidden = true; e.stopPropagation(); }
     else if (e.key === "Escape" && !projectView.hidden && !document.querySelector(".sheet") && !usersFor) { e.preventDefault(); showProjects(); }
   });
@@ -3432,6 +3449,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     "Set up later": "Skip for now", "Import": "Import the selected logins",
     "24 h": "Show the last 24 hours", "7 d": "Show the last 7 days", "30 d": "Show the last 30 days", "13 mo": "Show the last 13 months",
     "Show all": "Clear the repo focus",
+    "Ignore": "Hide this project and its copies from Projects", "Folders…": "Open the window where the searched folders are managed",
   };
   const clean = (t) => (t || "").replace(/\s+/g, " ").trim();
   const textOf = (b) => {

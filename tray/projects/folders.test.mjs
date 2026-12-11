@@ -100,8 +100,11 @@ test("search finds git worktrees of a found repo even in hidden folders, via git
   assert.deepEqual(worktreesOf(path.join(scratch, "s2/p0")), [], "no process for a folder without linked worktrees");
   const r = searchFolder(root);
   assert.deepEqual(r.projects.map((p) => path.relative(root, p)), ["main", "main/.claude/worktrees/wt1"]);
+  git(repo, "remote", "add", "origin", "git@GitHub.com:Org/Repo.git");
   const a = identityOf(repo), b = identityOf(path.join(repo, ".claude/worktrees/wt1"));
   assert.equal(a.commonDir, b.commonDir);
+  assert.equal(a.origin, "github.com/Org/Repo", "origin read from the shared git config, normalised (host lowercased)");
+  assert.equal(b.origin, a.origin);
   assert.ok(a.root && a.root === b.root && a.lastCommit > 0);
   assert.equal(identityOf(path.join(scratch, "s2/p0")).commonDir, undefined);
   assert.deepEqual(identityOf(repo, { head: a.head, root: "cached", lastCommit: 5 }).root, "cached", "cached by HEAD");
