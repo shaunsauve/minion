@@ -2,6 +2,19 @@
 
 **Amended (operator, 2026-12-10).** Grok's `included` window is the weekly shared usage pool, so the instant `parseGrok` reads from `currentPeriod.end` / `billingPeriodEnd` is the weekly usage reset, not the subscription's billing renewal. No provider supplies a renewal date: every login's renewal comes only from the operator's own entry. Everything below that mentions Grok's period end as a renewal (decided list, promises 3 and 5, R4, R5, R8, the chip, the editor note, the answer shape, the restart scenario) is superseded by this note; the weekly reset stays a reset on the hover and glance, and `parseGrok` is unchanged.
 
+**Amended (operator, 2026-12-10, calendar cell and day popover).** *"don't try to write too much into the little calendar days. Just logo, so that multiple icons (maybe this a icon counter in the case of multiple say, claude on same day). Then hovering on the day has popup with breakdown of what is estimated, inferred, set (by user), or from Api"* This supersedes "A day cell" chips, "Height", and the chip wording above (the `renews · from Grok` / `~ estimate` words, `cycleWord`, `chipFact`).
+- **Cell.** Day number, then provider logos only (15 pt): one per provider renewing that day, in `accounts.json` order, wrapping. Several logins of one provider show the logo once with a small count badge at its corner (`2`). No names and no cycle words in the cell. Rows are a uniform compact height; no stacking. A day with renewals is one `<button>` (one tab stop) named `17 Dec: Claude Max (set, monthly), Grok (from Grok API)`.
+- **Popover.** Hover, focus or click on that button opens the shared popover (`attachPop` / `openUsers`, `.users-pop`, the `.utable` two-column look), header the long day (`Thu 17 Dec`), one row per login renewing that day: provider icon and account name, then the source in a subdued tabular second column. It stays while the pointer is on it or focus is inside it; Esc closes. Clicking a row (Enter or Space on it) opens the existing editor for that login; clicking the day itself does so directly when it holds one login, and moves focus to the first row when it holds several.
+- **Source vocabulary** (fixed words, carried as `kind` on every day and Later entry in the answer; R8 holds, no provider data):
+  | `kind` | Popover text | When |
+  |---|---|---|
+  | `set` | `set · monthly` / `set · yearly` | the operator's own entry |
+  | `api` | `from Grok API` | the provider reported this date (Grok's billing date, the first, non-projected one) |
+  | `inferred` | `inferred · monthly from Grok API` | projected from an API date by its interval (Grok's later repeats) |
+  | `estimated` | `estimated · from subscription start` | Claude's guess from `subscription_created_at` (R9) |
+  | `ends` | `ends · from Grok API` | a cancelled subscription's end (R10) |
+- **List under the calendar** uses the same words: `Next renewal Thu 4 Mar 2027 · set · yearly`; `No renewal date set` is unchanged.
+
 **What this is.** The design for a **Renewals** section on the Accounts page of the app window (`tray/app.html`). It shows a calendar of the next six weeks, and draws each login on the day its subscription renews. It is design only. Read it beside `docs/specs/minion-accounts.md` (an account, its id, `accounts.json`, R7 and R9) and `docs/specs/minion-glance.md` (the app window's tokens, the dashboard, its R9). **seen** means code in `tray/` read on 2026-12-09. **unverified** means nobody has tried it.
 
 **Asked (operator, 2026-12-09).** *"I want mw in its global usage page, to show a calendar view of next few weeks and show when each account subscription is renewing, or annual renew dates is applicable"*

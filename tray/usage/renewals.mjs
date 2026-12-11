@@ -71,6 +71,8 @@ function validEntry(stored) {
   try { return checkRenewal(stored.date, stored.cycle); } catch { return null; }
 }
 
+// Every entry carries `kind` (spec "Source vocabulary"): set (operator entry), api (provider date as reported), inferred (projected from an API date by its interval),
+// estimated (Claude guess from subscription start), ends (cancelled subscription end). Fixed words only, so R8 holds.
 // R8: the answer the page draws, from the operator's own entries only (no provider supplies a date). accounts.json order is chip order.
 export function renewals(accounts, today, signals = {}) {
   const { from, to } = spanOf(today);
@@ -84,8 +86,8 @@ export function renewals(accounts, today, signals = {}) {
     if (renewal) {
       out.entries[id] = { date: renewal.date, cycle: renewal.cycle };
       const inSpan = occurrences(renewal, from, to);
-      for (const day of inSpan) put(day, { ...who, cycle: renewal.cycle });
-      if (!inSpan.length) out.later.push({ ...who, next: nextOn(renewal, addDays(to, 1)), cycle: renewal.cycle });
+      for (const day of inSpan) put(day, { ...who, cycle: renewal.cycle, kind: "set" });
+      if (!inSpan.length) out.later.push({ ...who, next: nextOn(renewal, addDays(to, 1)), cycle: renewal.cycle, kind: "set" });
       continue;
     }
     // Operator 2026-12-10: an estimate stands in only where there is no entry; it is marked and never stored.
@@ -94,8 +96,8 @@ export function renewals(accounts, today, signals = {}) {
       const guess = { date: fmt(est), cycle: "monthly" };
       out.estimates[id] = { date: guess.date, source: "estimate" };
       const inSpan = occurrences(guess, from, to);
-      for (const day of inSpan) put(day, { ...who, cycle: "monthly", source: "estimate" });
-      if (!inSpan.length) out.later.push({ ...who, next: nextOn(guess, addDays(to, 1)), cycle: "monthly", source: "estimate" });
+      for (const day of inSpan) put(day, { ...who, cycle: "monthly", source: "estimate", kind: "estimated" });
+      if (!inSpan.length) out.later.push({ ...who, next: nextOn(guess, addDays(to, 1)), cycle: "monthly", source: "estimate", kind: "estimated" });
       continue;
     }
     // Grok's own period end of an active, uncancelled plan is the next renewal; only where there is no operator entry.
@@ -104,7 +106,7 @@ export function renewals(accounts, today, signals = {}) {
     if (rn && fmt(rn) >= today) {
       const first = fmt(rn);
       const iv = signals[id].interval === "monthly" || signals[id].interval === "yearly" ? signals[id].interval : null;
-      const base = { ...who, cycle: "renews", source: "grok" };
+      const base = { ...who, cycle: "renews", source: "grok", kind: "api" };
       if (!iv) {
         if (first <= to) put(first, base);
         else out.later.push({ ...base, next: first });
@@ -112,8 +114,8 @@ export function renewals(accounts, today, signals = {}) {
       }
       const proj = { date: first, cycle: iv };
       const inSpan = occurrences(proj, from, to);
-      for (const day of inSpan) put(day, day === first ? { ...base, interval: iv } : { ...base, interval: iv, projected: true, from: first });
-      if (!inSpan.length) { const next = nextOn(proj, addDays(to, 1)); out.later.push({ ...base, next, interval: iv, ...(next === first ? {} : { projected: true, from: first }) }); }
+      for (const day of inSpan) put(day, day === first ? { ...base, interval: iv } : { ...base, interval: iv, projected: true, from: first, kind: "inferred" });
+      if (!inSpan.length) { const next = nextOn(proj, addDays(to, 1)); out.later.push({ ...base, next, interval: iv, ...(next === first ? {} : { projected: true, from: first, kind: "inferred" }) }); }
       continue;
     }
     out.unset.push(who);
@@ -121,7 +123,7 @@ export function renewals(accounts, today, signals = {}) {
   // Grok says the plan ends (cancelAtPeriodEnd): one "ends" chip on that day, whatever the operator entered.
   for (const { id, provider, name } of accounts) {
     const ends = signals[id]?.ends;
-    if (ends && parseDay(ends) && ends >= from && ends <= to) put(ends, { id, provider, name, cycle: "ends", source: "grok" });
+    if (ends && parseDay(ends) && ends >= from && ends <= to) put(ends, { id, provider, name, cycle: "ends", source: "grok", kind: "ends" });
   }
   return out;
 }

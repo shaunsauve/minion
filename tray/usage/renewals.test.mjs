@@ -144,3 +144,32 @@ test("E42-fix1: Set... over a malformed stored entry succeeds and the next renew
   const accounts = JSON.parse(fs.readFileSync(file, "utf8")).accounts;
   assert.deepEqual(flat(renewals(accounts, TODAY)), ["2026-12-20 k1 monthly"]);
 });
+
+// Operator 2026-12-10 (day popover): every entry says where its date came from, in one fixed vocabulary.
+test("source labelling: set, api, inferred, estimated, ends", () => {
+  const accts = [
+    acct("s", "claude", "Set", { date: "2026-10-17", cycle: "monthly" }),
+    acct("e", "claude", "Est"),
+    acct("g", "grok", "Grok"),
+    acct("y", "grok", "Yearly", { date: "2027-06-01", cycle: "yearly" }),
+    acct("c", "grok", "Cancelled"),
+  ];
+  const r = renewals(accts, TODAY, {
+    e: { date: "2025-10-17", source: "estimate" },
+    g: { renews: "2026-12-17", interval: "monthly" },
+    c: { ends: "2026-12-30" },
+  });
+  assert.deepEqual(r.days["2026-12-17"].map((e) => e.kind), ["set", "estimated", "api"]);
+  assert.equal(r.days["2027-01-17"].find((e) => e.id === "g").kind, "inferred");
+  assert.equal(r.days["2026-12-30"][0].kind, "ends");
+  assert.equal(r.later.find((l) => l.id === "y").kind, "set");
+  // Later list: a Grok date past the span is api; its projected next is inferred.
+  const l1 = renewals([acct("g", "grok", "G")], TODAY, { g: { renews: "2027-03-02" } });
+  assert.equal(l1.later[0].kind, "api");
+  const l3 = renewals([acct("g", "grok", "G")], "2026-12-18", { g: { renews: "2026-12-18", interval: "yearly" } });
+  assert.equal(l3.days["2026-12-18"][0].kind, "api");
+  // A yearly Grok date drawn on its day is api; the span after it holds no repeat, so nothing is inferred there.
+  // Fixed words only (R8).
+  const words = new Set(["set", "api", "inferred", "estimated", "ends"]);
+  for (const e of Object.values(r.days).flat()) assert.ok(words.has(e.kind));
+});

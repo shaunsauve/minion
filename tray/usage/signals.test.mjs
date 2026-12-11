@@ -29,7 +29,7 @@ test("malformed bodies never throw and give nothing", () => {
 test("estimate projects monthly from the stored day and shows only without an operator entry", () => {
   const sig = { c1: { date: "2025-10-31", source: "estimate" } };
   const r = renewals([acct("c1", "claude", "Claude Max")], TODAY, sig);
-  assert.deepEqual(r.days["2026-12-31"], [{ id: "c1", provider: "claude", name: "Claude Max", cycle: "monthly", source: "estimate" }]);
+  assert.deepEqual(r.days["2026-12-31"], [{ id: "c1", provider: "claude", name: "Claude Max", cycle: "monthly", source: "estimate", kind: "estimated" }]);
   assert.deepEqual(r.estimates.c1, { date: "2025-10-31", source: "estimate" });
   assert.deepEqual(r.unset, []);
   assert.deepEqual(r.days["2027-01-31"], undefined); // past the span
@@ -55,7 +55,7 @@ test("Grok ends: only cancelAtPeriodEnd === true, either shape", () => {
   assert.deepEqual(parseSubscriptions({ cancelAtPeriodEnd: false, billingPeriodEnd: end }), { renews: "2026-12-24" }); // active: next renewal, not ends
   assert.equal(parseSubscriptions({ cancelAtPeriodEnd: "true", billingPeriodEnd: end }), null); // not boolean true
   const r = renewals([acct("g1", "grok", "Grok")], TODAY, { g1: { ends: "2026-12-24" } });
-  assert.deepEqual(r.days["2026-12-24"], [{ id: "g1", provider: "grok", name: "Grok", cycle: "ends", source: "grok" }]);
+  assert.deepEqual(r.days["2026-12-24"], [{ id: "g1", provider: "grok", name: "Grok", cycle: "ends", source: "grok", kind: "ends" }]);
   assert.deepEqual(r.unset.map((u) => u.id), ["g1"]); // no renewal chip: only ends
   assert.deepEqual(renewals([acct("g1", "grok", "Grok")], TODAY, { g1: { ends: "2027-06-01" } }).days, {});
 });
@@ -94,7 +94,7 @@ test("grok active and not cancelling: period end is the next renewal, cancelled 
   assert.equal(parseSubscriptions({ status: "canceled", billingPeriodEnd: "2026-12-17T15:00:00Z" }), null);
   const sig = { g: { renews: "2026-12-17" } };
   const r = renewals([acct("g", "grok", "Grok")], TODAY, sig);
-  assert.deepEqual(r.days["2026-12-17"], [{ id: "g", provider: "grok", name: "Grok", cycle: "renews", source: "grok" }]);
+  assert.deepEqual(r.days["2026-12-17"], [{ id: "g", provider: "grok", name: "Grok", cycle: "renews", source: "grok", kind: "api" }]);
   assert.deepEqual(r.unset, []);
   const far = renewals([acct("g", "grok", "Grok")], TODAY, { g: { renews: "2027-03-01" } });
   assert.deepEqual([far.days, far.later.map((l) => l.next)], [{}, ["2027-03-01"]]); // nothing projected, nothing in the span

@@ -334,19 +334,28 @@
   .rn-note { color: var(--text-2); font-size: 12px; margin: 0 0 var(--s2); }
   .rn-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 0.5px solid var(--sep); border-radius: var(--r-box); background: var(--surface); overflow: hidden; }
   .rn-dow { font-size: 10px; line-height: 14px; color: var(--text-2); padding: 3px 4px; border-bottom: 0.5px solid var(--sep); }
-  .rn-day { min-height: 36px; padding: 2px; border-right: 0.5px solid var(--sep); border-bottom: 0.5px solid var(--sep); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rn-day { padding: 2px; border-right: 0.5px solid var(--sep); border-bottom: 0.5px solid var(--sep); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .rn-day:nth-child(7n + 14) { border-right: 0; }
   .rn-num { font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; align-self: flex-start; min-width: 16px; text-align: center; border-radius: 8px; padding: 0 3px; }
   .rn-day.today .rn-num { background: var(--accent); color: #fff; }
   .rn-day.past { color: var(--text-2); }
   .rn-day.past > * { opacity: .6; }
-  .rn-chip { display: flex; flex-direction: column; text-align: left; width: 100%; min-width: 0; padding: 2px; border: 0; border-radius: 4px; background: var(--tile); color: var(--text); font-family: var(--font); cursor: pointer; }
-  .rn-chip .l1 { display: flex; align-items: center; gap: 2px; font-size: 10px; line-height: 13px; font-weight: 500; min-width: 0; }
-  .rn-chip .l1 .ico { width: 12px; height: 12px; flex: none; display: inline-flex; }
-  .rn-chip .l1 .ico svg { width: 12px; height: 12px; }
-  .rn-chip .l1 b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .rn-chip .l2 { font-size: 9px; line-height: 11px; color: var(--text-2); }
-  .rn-chip:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .rn-day { min-height: 40px; }
+  .rn-logos { flex: 1; width: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 4px 5px; padding: 1px 2px 2px; border: 0; border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-family: var(--font); }
+  .rn-logos:hover { background: var(--tile); }
+  .rn-logos:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .rn-logo { position: relative; display: inline-flex; width: 15px; height: 15px; }
+  .rn-logo .ico, .rn-logo .ico svg { width: 15px; height: 15px; }
+  .rn-logo .ico { display: inline-flex; }
+  .rn-logo .cnt { position: absolute; right: -5px; bottom: -4px; min-width: 11px; height: 11px; padding: 0 2px; box-sizing: border-box; border-radius: 6px; background: var(--accent); color: #fff; font: 600 8px/11px var(--font); text-align: center; font-variant-numeric: tabular-nums; }
+  .users-pop.live { pointer-events: auto; }
+  .users-pop .uhead { font: 600 12px/18px var(--font); color: var(--text); padding: 4px 0 2px; }
+  .users-pop .urow.act { cursor: pointer; }
+  .users-pop .urow.act:hover > *, .users-pop .urow.act:focus-visible > * { background: var(--tile); }
+  .users-pop .urow.act:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -2px; }
+  .users-pop .uwho { display: flex; align-items: center; gap: 6px; }
+  .users-pop .uwho .ico, .users-pop .uwho .ico svg { width: 14px; height: 14px; display: inline-flex; flex: none; }
+  .users-pop .usrc { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 4px; }
   .rn-list { margin-top: var(--s2); background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); }
   .rn-row { display: flex; align-items: center; gap: var(--s2); padding: 6px var(--s3); border-top: 0.5px solid var(--sep); }
   .rn-row:first-child { border-top: 0; }
@@ -532,7 +541,11 @@
     }
     let body;
     if (typeof users === "string") { body = document.createElement("div"); body.className = "unote"; body.textContent = users; }
+    else if (users.rn) body = users.rn();
     else { body = document.createElement("div"); body.className = "utable"; body.append(...users.map(userRow)); }
+    usersPop.classList.toggle("live", !!(users && users.rn));
+    usersPop.setAttribute("role", users && users.rn ? "dialog" : "tooltip");
+    if (users && users.rn) usersPop.setAttribute("aria-label", users.head);
     usersPop.replaceChildren(body);
     usersPop.hidden = false;
     usersFor = btn;
@@ -608,7 +621,7 @@
   }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && usersFor) closeUsers(); }, true);
   // A click anywhere else closes it, so a note opened by click without focus (touch, a control that takes no focus) never sticks.
-  document.addEventListener("pointerdown", (e) => { if (usersFor && !usersFor.contains(e.target)) closeUsers(); }, true);
+  document.addEventListener("pointerdown", (e) => { if (usersFor && !usersFor.contains(e.target) && !(usersPop && usersPop.contains(e.target))) closeUsers(); }, true);
 
   // Sign in (E35.8). The page holds ids and words; the command, its env and the URL stay in main. A typed
   // code survives the rebuilds that output from the CLI causes.
@@ -2468,12 +2481,62 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     try { rn = await window.app.renewals(); } catch { return; }
     drawRenewals();
   }
-  const chipFact = (e) => e.cycle === "ends" ? `Grok subscription ends (cancelled) · ${e.name}, ${longDay(e.day)}`
-    : e.source === "grok" && e.projected ? `Projected from Grok's billing date ${longDay(e.from)}, ${e.interval} · ${e.name}, ${longDay(e.day)}`
-    : e.source === "grok" ? `Grok's billing says the next cycle starts ${longDay(e.day)} · ${e.name}`
-    : e.source === "estimate" ? `Estimated from when the Claude subscription started (${rn.estimates?.[e.id]?.date || ""}); a plan change moves the billing day — set the real date to replace it. ${e.name}, ${longDay(e.day)}`
-    : `${e.name} renews ${e.cycle} on ${longDay(e.day)}`;
-  const cycleWord = (e) => e.cycle === "ends" ? "ends" : e.source === "estimate" ? "~ estimate" : e.source === "grok" ? "renews · from Grok" : e.cycle;
+  // Source vocabulary (spec "Source vocabulary"): set, from API, inferred, estimated, ends. e.kind comes from main.
+  const srcWord = (e) => e.kind === "ends" ? "ends · from Grok API"
+    : e.kind === "api" ? "from Grok API"
+    : e.kind === "inferred" ? `inferred · ${e.interval} from Grok API`
+    : e.kind === "estimated" ? "estimated · from subscription start"
+    : `set · ${e.cycle}`;
+  const srcPlain = (e) => e.kind === "ends" ? "ends, from Grok API"
+    : e.kind === "inferred" ? `inferred, ${e.interval} from Grok API`
+    : e.kind === "estimated" ? "estimated from subscription start"
+    : e.kind === "api" ? "from Grok API"
+    : `set, ${e.cycle}`;
+  const shortDay = (s) => { const d = dateOf(s); return `${d.getDate()} ${MONS[d.getMonth()]}`; };
+  const dayName = (day, list) => `${shortDay(day)}: ` + list.map((e) => `${e.name} (${srcPlain(e)})`).join(", ");
+  let rnHold = 0;
+  // Hover or focus on a day opens the shared popover; its rows are live (click or Enter opens the editor). The popover stays while the pointer is on it or focus is inside it.
+  function attachDay(btn, day, list) {
+    const spec = {
+      head: longDay(day),
+      rn: () => {
+        const box = el("div");
+        box.append(el("div", "uhead", longDay(day)));
+        const t = el("div", "utable");
+        for (const e of list) {
+          const row = el("div", "urow act");
+          row.tabIndex = 0;
+          row.setAttribute("role", "button");
+          row.setAttribute("aria-label", `${e.name}, ${srcPlain(e)}. Edit renewal`);
+          const who = el("span", "uname");
+          const w = el("span", "uwho");
+          w.append(iconEl(e.provider), el("span", null, e.name));
+          who.append(w);
+          row.append(who, el("span", "usrc", srcWord(e)));
+          const go = () => { closeUsers(); openEditor(e.id); };
+          row.addEventListener("click", go);
+          row.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } else if (ev.key === "Escape") { closeUsers(); btn.focus(); ev.stopPropagation(); } });
+          row.addEventListener("blur", settle);
+          t.append(row);
+        }
+        box.append(t);
+        return box;
+      },
+    };
+    const hold = () => clearTimeout(rnHold);
+    function settle() { clearTimeout(rnHold); rnHold = setTimeout(() => { const a = document.activeElement; if (a !== btn && !(usersPop && usersPop.contains(a)) && !btn.matches(":hover") && !(usersPop && usersPop.matches(":hover"))) closeUsers(); }, 160); }
+    const open = () => { hold(); openUsers(btn, spec); usersPop.onmouseenter = hold; usersPop.onmouseleave = settle; };
+    btn.addEventListener("mouseenter", open);
+    btn.addEventListener("focus", open);
+    btn.addEventListener("mouseleave", settle);
+    btn.addEventListener("blur", settle);
+    btn.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
+    btn.addEventListener("click", () => {
+      if (list.length === 1) { closeUsers(); openEditor(list[0].id); return; }
+      open();
+      usersPop.querySelector(".urow")?.focus();
+    });
+  }
 
   function drawRenewals() {
     const sec = document.getElementById("renewals");
@@ -2492,24 +2555,28 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       cell.setAttribute("role", "gridcell");
       cell.setAttribute("aria-label", `${longDay(day, true)}${day === rn.today ? " today" : ""}`);
       cell.append(el("span", "rn-num", i === 0 || d.getDate() === 1 ? `${d.getDate()} ${MONS[d.getMonth()]}` : String(d.getDate())));
-      for (const e of rn.days[day] || []) {
-        const chip = el("button", "rn-chip");
-        chip.type = "button";
-        const l1 = el("span", "l1");
-        l1.append(iconEl(e.provider), el("b", null, e.name));
-        chip.append(l1, el("span", "l2", cycleWord(e)));
-        const fact = chipFact({ ...e, day });
-        chip.title = fact;
-        chip.setAttribute("aria-label", fact);
-        chip.addEventListener("click", () => openEditor(e.id));
-        cell.append(chip);
+      const list = rn.days[day] || [];
+      if (list.length) {
+        const hit = el("button", "rn-logos");
+        hit.type = "button";
+        hit.setAttribute("aria-label", dayName(day, list));
+        const by = new Map();
+        for (const e of list) by.set(e.provider, (by.get(e.provider) || 0) + 1);
+        for (const [prov, n] of by) {
+          const lg = el("span", "rn-logo");
+          lg.append(iconEl(prov));
+          if (n > 1) lg.append(el("span", "cnt", String(n)));
+          hit.append(lg);
+        }
+        attachDay(hit, day, list);
+        cell.append(hit);
       }
       grid.append(cell);
     }
     const list = document.getElementById("rnList");
     list.textContent = "";
     const rows = [
-      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${cycleWord(l)}`, has: true })),
+      ...rn.later.map((l) => ({ ...l, text: `Next renewal ${longDay(l.next, true)} · ${srcWord(l)}`, has: true })),
       ...rn.unset.map((u) => ({ ...u, text: "No renewal date set", has: false })),
     ];
     // accounts.json order, not the answer's two lists
