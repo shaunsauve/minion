@@ -442,7 +442,7 @@ export function usageOverview(range, { now = Date.now(), home = os.homedir() } =
     accounts.set(e.a, acc);
     const k = known[e.r];
     const rp = repoPath(k);
-    const repo = repoRows.get(e.r) ?? { name: k?.name ?? "(unknown)", path: rp ? tilde(rp, home) : "", tokens: 0, prev: 0, series: buckets.map(() => 0) };
+    const repo = repoRows.get(e.r) ?? { name: k?.name ?? "(unknown)", path: rp ? tilde(rp, home) : "", abs: rp, tokens: 0, prev: 0, series: buckets.map(() => 0) };
     repoRows.set(e.r, repo);
     if (!cur) { acc.prev += n; repo.prev += n; prevTotal += n; continue; }
     const i = index.get(bucketOf(hs));

@@ -503,6 +503,29 @@ ipcMain.handle("app-repos", async (_event, range, accountId) => {
   const group = id ? await sameLogin(readAccounts(), id).catch(() => []) : [];
   return repoRows(String(range), [id, ...group.map((g) => g.id)], { group });
 });
+// E48 (docs/specs/minion-usage.md): the Usage topic. One aggregate over the recorded token lines, with each recorded repo folder folded into
+// the project the Projects topic lists for it (U7: the folder itself or the nearest listed folder above it), plus the plan windows now.
+// The page gets project ids, never paths of folders (U10).
+import { usageOverview } from "./history/store.mjs";
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+ipcMain.handle("app-usage", (_event, range) => {
+  const u = usageOverview(String(range));
+  const listed = projectList().projects.map((p) => projectIndex.get(p.id)).filter((p) => p && !p.ignoredEntry);
+  const zero = () => u.buckets.map(() => 0);
+  const other = { tokens: 0, prev: 0, series: zero() };
+  const folded = new Map();
+  for (const r of u.repos) {
+    const real = r.abs ? realOr(r.abs) : "";
+    let best = null;
+    for (const p of listed) if (real && (real === p.path || real.startsWith(p.path + path.sep)) && (!best || p.path.length > best.path.length)) best = p;
+    const into = best ? (folded.get(best.id) ?? folded.set(best.id, { id: best.id, name: best.name, tokens: 0, prev: 0, series: zero() }).get(best.id)) : other;
+    into.tokens += r.tokens; into.prev += r.prev;
+    r.series.forEach((v, i) => { into.series[i] += v; });
+  }
+  const { repos, ...rest } = u;
+  const headroom = glanceRows(refresher.rows() ?? []).filter((r) => r.ok).map((r) => ({ id: r.id, windows: r.windows.filter((w) => !w.web).map(({ key, left, resetsAt }) => ({ key, left, resetsAt })) })).filter((r) => r.windows.length);
+  return { ...rest, projects: [...folded.values()].sort((a, b) => b.tokens - a.tokens), otherProjects: other, headroom };
+});
 // Rescan: a full round through the refresher (one at a time, hold-backs kept), then the rows as they stand.
 ipcMain.handle("app-rescan", async () => {
   await refresher.refresh(true).catch(() => {});

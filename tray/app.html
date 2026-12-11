@@ -447,6 +447,45 @@
   .plink:hover { color: var(--accent); text-decoration: underline; }
   .plink:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .label code.pl { cursor: pointer; }
+  /* E48: Usage (docs/specs/minion-usage.md) */
+  #usageView { overflow-y: auto; overflow-x: hidden; gap: 14px; }
+  #usageView > * { flex: none; }
+  #usBody { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .us-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .us-tiles .av-tile .big { font-size: 18px; }
+  .us-tiles .av-tile .rs { white-space: normal; }
+  .us-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .us-cols { grid-template-columns: 1fr; } }
+  .us-key { all: unset; display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; padding: 0 3px; }
+  .us-key.go { cursor: pointer; color: var(--text); }
+  .us-key.go:hover { background: var(--hover); }
+  .us-key:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .us-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(40px, 90px) 52px 62px; align-items: center; gap: 8px; padding: 4px; border-radius: 5px; font-size: 12px; }
+  .us-row.go { cursor: pointer; }
+  .us-row.go:hover { background: var(--hover); }
+  .us-row.go:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .us-row .ico { width: 14px; height: 14px; }
+  .us-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .us-row .chg { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .us-more { margin-top: 4px; font-size: 12px; }
+  .us-more .lk { all: unset; color: var(--accent); cursor: pointer; border-radius: 3px; padding: 0 2px; }
+  .us-more .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .us-head { display: grid; grid-template-columns: 16px minmax(0, 150px) minmax(80px, 1fr) minmax(0, 250px); align-items: center; gap: 10px; padding: 4px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+  .us-head:hover { background: var(--hover); }
+  .us-head:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .us-head .ico { width: 14px; height: 14px; }
+  .us-head .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .us-head .lbar { margin: 0; overflow: visible; }
+  .us-head .lbar i { background: var(--accent); }
+  .us-head .lbar b { width: 2px; opacity: 1; background: var(--text); top: -3px; bottom: -3px; }
+  .us-head .why { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .us-heat { display: block; width: 100%; touch-action: none; }
+  .us-heat text { font: 10px var(--font); fill: var(--text-2); }
+  .us-heat rect.cell { cursor: default; }
+  .us-heat:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .us-read { min-height: 16px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .us-scale { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-2); margin-top: 4px; }
+  .us-scale i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
   .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 </style>
@@ -457,6 +496,41 @@
 <div id="shell" hidden>
 <nav id="sidebar" aria-label="Settings"></nav>
 <main id="pane">
+<div id="usageView" class="content" hidden>
+  <div class="pagehead"><h1>Usage</h1><span class="av-seg" id="usSeg" role="group" aria-label="Range"></span></div>
+  <div id="usEmpty" class="empty" hidden></div>
+  <div id="usBody">
+    <div class="us-tiles" id="usTiles"></div>
+    <section class="av-box" aria-labelledby="usTrendTitle">
+      <div class="av-bh"><h2 id="usTrendTitle">Tokens over time</h2><span class="av-seg" id="usBy" role="group" aria-label="Stack the chart by"></span></div>
+      <div id="usChart"></div>
+      <div class="av-legend" id="usLegend"></div>
+    </section>
+    <div class="us-cols">
+      <section class="av-box" aria-labelledby="usAccTitle">
+        <div class="av-bh"><h2 id="usAccTitle">Top accounts</h2></div>
+        <div id="usAcc"></div>
+        <div class="us-more"><button type="button" class="lk" id="usAllAcc" aria-label="Open the Accounts topic">All accounts ›</button></div>
+      </section>
+      <section class="av-box" aria-labelledby="usProjTitle">
+        <div class="av-bh"><h2 id="usProjTitle">Top projects</h2></div>
+        <div id="usProj"></div>
+        <div class="us-more"><button type="button" class="lk" id="usAllProj" aria-label="Open the Projects topic">All projects ›</button></div>
+      </section>
+    </div>
+    <section class="av-box" id="usHeadBox" aria-labelledby="usHeadTitle">
+      <div class="av-bh"><h2 id="usHeadTitle">Plan headroom</h2></div>
+      <div id="usHead"></div>
+      <div class="av-foot">Bar: used so far in the weekly window. Tick: where an even pace would be by now.</div>
+    </section>
+    <section class="av-box" id="usHeatBox" aria-labelledby="usHeatTitle">
+      <div class="av-bh"><h2 id="usHeatTitle">Activity by day</h2></div>
+      <div id="usHeat"></div>
+      <div class="us-read" id="usRead" aria-live="polite">Hover or focus a day, then use the arrow keys.</div>
+    </section>
+    <div class="av-foot" id="usFoot"></div>
+  </div>
+</div>
 <div id="accountsView" class="content" hidden>
   <div class="pagehead">
     <h1>Accounts</h1>
@@ -873,6 +947,7 @@
   function render({ rows, providers: list }) {
     providers = list;
     lastRows = rows;
+    usageRowsChanged();
     const seen = new Set();
     for (const row of rows) {
       seen.add(row.id);
@@ -1280,6 +1355,8 @@
   // ---- E43: the Settings sidebar. One entry per topic; adding a topic is one line here plus its pane. ----
   // Icon: Lucide users (ISC, lucide.dev), static literal.
   const TOPICS = [
+    // Lucide chart-line (ISC, lucide.dev), static literal.
+    { id: "usage", label: "Usage", color: "#34c759", icon: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>' },
     { id: "accounts", label: "Accounts", color: "#007aff", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
     // Lucide folder (ISC, lucide.dev), static literal.
     { id: "projects", label: "Projects", color: "#ff9500", icon: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' },
@@ -1311,12 +1388,13 @@
   });
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
   function markTopic(id) {
+    usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
     for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
   function selectTopic(id) {
     const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
     markTopic(t.id);
-    if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "appearance") showAppearance(); else showNotifications();
+    if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "appearance") showAppearance(); else showNotifications();
     document.title = t.label;
   }
 
@@ -2026,6 +2104,271 @@
   new ResizeObserver(() => { if (!projectView.hidden && pj.data) { const w = $("pvChart").clientWidth; if (w && w !== pj.w) { pj.w = w; paintUsage(); } } }).observe(projectView);
   ensureProjects();
 
+  // ---- E48: Usage (docs/specs/minion-usage.md). Totals and trends over every login and project; each series and row opens its page. ----
+  // The chart is the project page's drawStack, the range control the account page's RANGES, colours assignColors, pace the card's paceMs/paceLeft.
+  const us = { range: "30d", by: "provider", data: null, tok: 0, w: 0, heatCur: null, groups: [] };
+  const usageView = $("usageView");
+  const US_BY = [["provider", "By provider", "Stack the chart by provider"], ["account", "By account", "Stack the chart by account, top 6 and Other"], ["project", "By project", "Stack the chart by project, top 6 and Other"]];
+  const US_SPAN = { "24h": "24 hours", "7d": "7 days", "30d": "30 days", "13mo": "13 months" };
+  for (const [id, short, long] of RANGES) {
+    const b = el("button", null, short);
+    b.type = "button"; b.dataset.range = id; b.setAttribute("aria-label", long);
+    b.addEventListener("click", () => { if (us.range !== id) { us.range = id; us.heatCur = null; usSync(); usLoad(); } });
+    $("usSeg").append(b);
+  }
+  for (const [id, text, hint] of US_BY) {
+    const b = el("button", null, text);
+    b.type = "button"; b.dataset.by = id; b.setAttribute("aria-label", hint);
+    b.addEventListener("click", () => { if (us.by !== id) { us.by = id; usSync(); usChart(); } });
+    $("usBy").append(b);
+  }
+  const usSync = () => {
+    for (const b of $("usSeg").children) b.setAttribute("aria-pressed", String(b.dataset.range === us.range));
+    for (const b of $("usBy").children) b.setAttribute("aria-pressed", String(b.dataset.by === us.by));
+  };
+  usSync();
+  $("usAllAcc").addEventListener("click", () => selectTopic("accounts"));
+  $("usAllProj").addEventListener("click", () => selectTopic("projects"));
+
+  function showUsage() {
+    av.id = null; av.tokA++; av.tokH++; av.repoH++;
+    avView.hidden = true; accountsView.hidden = true; $("notifView").hidden = true; $("appearView").hidden = true;
+    hideProjects();
+    markTopic("usage");
+    usageView.hidden = false;
+    usageView.scrollTop = 0;
+    document.title = "Usage";
+    if (us.data) usPaint();
+    usLoad();
+  }
+  async function usLoad() {
+    const tok = ++us.tok, range = us.range;
+    let res = null;
+    try { res = await window.app.usage(range); } catch { /* the page keeps what it shows */ }
+    if (tok !== us.tok || !res || range !== us.range) return;
+    us.data = res;
+    usPaint();
+  }
+  // The accounts pane's rows arrive after the first paint; a row not in them is a removed account or a CLI login (history R4, R7).
+  function usageRowsChanged() { if (!usageView.hidden && us.data) usPaint(); }
+  window.app.onFocus(() => { if (!usageView.hidden) usLoad(); });
+  window.app.onChanged(() => { if (!usageView.hidden) usLoad(); });
+  new ResizeObserver(() => { if (!usageView.hidden && us.data) { const w = usageView.clientWidth; if (w && w !== us.w) { us.w = w; usChart(); usHeat(); } } }).observe(usageView);
+
+  const usAccName = (a) => rowOf(a.id)?.name ?? (a.id.startsWith("cli:") ? `${a.id.slice(4) || "CLI login"} (not a minion account)` : a.name ? `${a.name} (removed)` : "(removed account)");
+  const usProvOf = (a) => rowOf(a.id)?.provider || a.provider || (a.id.startsWith("cli:") ? "cli" : "");
+  const usProvName = (id) => id === "cli" ? "Not a minion account" : id === "" ? "Unknown" : (providers.find((p) => p.id === id)?.name ?? id);
+  // The words for a change; never colour alone (U3).
+  function usChange(cur, prev, range) {
+    const span = US_SPAN[range];
+    if (!prev) return cur ? `no usage in the previous ${span}` : "";
+    const pct = Math.round((100 * (cur - prev)) / prev);
+    return pct === 0 ? `no change on the previous ${span}` : `${pct > 0 ? "↑ up" : "↓ down"} ${Math.abs(pct)}% on the previous ${span}`;
+  }
+  const usChangeShort = (cur, prev) => {
+    if (!prev) return cur ? { text: "new", words: "no usage in the previous period" } : { text: "–", words: "no usage in either period" };
+    const pct = Math.round((100 * (cur - prev)) / prev);
+    return pct === 0 ? { text: "→ 0%", words: "no change" } : { text: `${pct > 0 ? "↑" : "↓"} ${Math.abs(pct)}%`, words: `${pct > 0 ? "up" : "down"} ${Math.abs(pct)}%` };
+  };
+
+  function usPaint() {
+    const u = us.data;
+    const none = u.range === "13mo" && !u.total && !u.prevTotal;
+    $("usEmpty").hidden = !none; $("usBody").hidden = none;
+    if (none) { const e = $("usEmpty"); e.textContent = ""; e.append(lu("bars"), el("b", null, "No usage recorded yet."), "Token use appears here once a session runs on this Mac."); return; }
+    // Colours: one assignment per kind, so a row and its chart series share a colour (U4, U6).
+    const accs = u.accounts.filter((a) => a.tokens > 0);
+    const projs = u.projects.filter((p) => p.tokens > 0);
+    us.accColor = assignColors(accs.map((a) => a.id), [], 6);
+    us.projColor = assignColors(projs.map((p) => p.name), AP.repos, 6);
+    // Tiles
+    const tiles = $("usTiles");
+    tiles.textContent = "";
+    const tile = (k, big, sub) => { const t = el("div", "av-tile"); t.append(el("div", "k", k), el("div", "big", big), el("div", "rs", sub)); tiles.append(t); };
+    tile("Tokens", fmtTok(u.total), usChange(u.total, u.prevTotal, u.range) || `none in the last ${US_SPAN[u.range]}`);
+    tile("Active accounts", String(accs.length), `of ${lastRows.length} account${lastRows.length === 1 ? "" : "s"}`);
+    tile("Active projects", String(projs.length), "with tokens in this range");
+    const bz = u.busiest;
+    tile(u.range === "24h" ? "Busiest hour" : "Busiest day", bz ? fmtTok(bz.n) : "–", bz ? (bz.unit === "hour" ? `${WD[new Date(bz.t).getDay()]} ${hm(new Date(bz.t))}` : `${WD[new Date(bz.t).getDay()]} ${new Date(bz.t).getDate()} ${MO[new Date(bz.t).getMonth()]}`) : "no tokens");
+    usChart();
+    usLists(accs, projs);
+    usHeadroom(u);
+    usHeat();
+    $("usFoot").textContent = `Tokens are input + output + cache writes; ${fmtTok(u.cacheReads)} cache reads in the last ${US_SPAN[u.range]} are not counted. From this Mac’s session logs and the plan windows each login reports; changes compare with the previous ${US_SPAN[u.range]}.`;
+  }
+
+  // Series for the chosen grouping: top 6 take the palette, the rest are Other (U4). Only accounts and projects open a page (U5).
+  function usGroups(u) {
+    const nb = u.buckets.length, zero = () => Array(nb).fill(0), add = (into, s) => s.forEach((v, i) => { into[i] += v; });
+    let items = [], colorOf, extra = null;
+    if (us.by === "provider") {
+      const m = new Map();
+      for (const a of u.accounts) { const k = usProvOf(a); const cur = m.get(k) ?? { key: k, name: usProvName(k), tokens: 0, vals: zero() }; cur.tokens += a.tokens; add(cur.vals, a.series); m.set(k, cur); }
+      items = [...m.values()];
+      colorOf = assignColors(items.filter((i) => i.tokens > 0).sort((x, y) => y.tokens - x.tokens).map((i) => i.key), [], 12).colorOf;
+    } else if (us.by === "account") {
+      items = u.accounts.map((a) => ({ key: a.id, name: usAccName(a), tokens: a.tokens, vals: a.series, go: rowOf(a.id) ? () => showAccount(a.id) : null }));
+      colorOf = us.accColor.colorOf;
+    } else {
+      items = u.projects.map((p) => ({ key: p.name, name: p.name, tokens: p.tokens, vals: p.series, go: () => showProject(p.id) }));
+      colorOf = us.projColor.colorOf;
+      extra = u.otherProjects;
+    }
+    items = items.filter((i) => i.tokens > 0).sort((x, y) => y.tokens - x.tokens);
+    const groups = [], rest = { id: "other", name: "Other", color: "var(--s-o)", vals: zero(), tokens: 0 };
+    if (extra?.tokens) { add(rest.vals, extra.series); rest.tokens += extra.tokens; }
+    for (const i of items) {
+      const c = colorOf.get(i.key);
+      if (c) groups.push({ id: i.key, name: i.name, color: c, vals: i.vals, tokens: i.tokens, go: i.go });
+      else { add(rest.vals, i.vals); rest.tokens += i.tokens; }
+    }
+    if (rest.tokens) groups.push(rest);
+    return groups;
+  }
+
+  function usChart() {
+    const u = us.data;
+    if (!u || usageView.hidden) return;
+    usSync();
+    const host = $("usChart"), lg = $("usLegend");
+    lg.textContent = "";
+    host.textContent = "";
+    const groups = usGroups(u);
+    us.groups = groups;
+    if (!u.total) { host.append(el("div", "av-empty", `No tokens in the last ${US_SPAN[u.range]}.`)); return; }
+    pj.kb = false; // drawStack keeps its crosshair state on pj; another page's keyboard cursor must not show here
+    drawStack(host, { buckets: u.buckets, groups, from: u.from, to: u.to, range: u.range, label: `Tokens ${US_BY.find((b) => b[0] === us.by)[1].toLowerCase()} ${rangeOver(u.range)}` });
+    const svg = host.querySelector("svg");
+    if (svg && groups.some((g) => g.go)) svg.style.cursor = "pointer";
+    // A click on a segment opens its page. The geometry is drawStack's own constants (H 150, L 38, R 8, T 8, B 20).
+    svg?.addEventListener("click", (ev) => {
+      const vb = svg.viewBox.baseVal, b = svg.getBoundingClientRect();
+      const x = ((ev.clientX - b.left) / b.width) * vb.width, y = ((ev.clientY - b.top) / b.height) * vb.height;
+      const L = 38, Rr = 8, T = 8, B = 20, nb = u.buckets.length, bw = (vb.width - L - Rr) / nb, ph = vb.height - T - B;
+      const i = Math.floor((x - L) / bw);
+      if (i < 0 || i >= nb) return;
+      const max = Math.max(1, ...u.buckets.map((_, j) => groups.reduce((n, g) => n + (g.vals[j] || 0), 0)));
+      const v = (1 - (y - T) / ph) * max;
+      let acc = 0;
+      for (const g of groups) { acc += g.vals[i] || 0; if (v > 0 && v <= acc) { g.go?.(); return; } }
+    });
+    for (const g of groups) {
+      const label = `${g.name}, ${fmtTok(g.tokens)}`;
+      const k = g.go ? el("button", "us-key go") : el("span", "us-key");
+      if (g.go) { k.type = "button"; k.setAttribute("aria-label", `Open ${g.name}’s page`); k.addEventListener("click", g.go); }
+      const dot = el("span", "pj-sw"); dot.style.background = g.color;
+      k.append(dot, label);
+      lg.append(k);
+    }
+  }
+
+  function usLists(accs, projs) {
+    const u = us.data;
+    const row = (o) => {
+      const r = el("div", "us-row" + (o.go ? " go" : ""));
+      if (o.go) { r.tabIndex = 0; r.setAttribute("role", "link"); r.setAttribute("aria-label", `Open ${o.name}`); r.addEventListener("click", o.go); r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); o.go(); } }); }
+      const bar = el("div", "pj-barwrap"); const fill = el("i"); fill.style.width = `${Math.max(1, Math.round((100 * o.tokens) / o.total))}%`; fill.style.background = o.color; bar.append(fill);
+      const ch = usChangeShort(o.tokens, o.prev);
+      const chg = el("span", "chg", ch.text); chg.title = `${ch.words} on the previous ${US_SPAN[u.range]}`;
+      r.append(o.lead, el("span", "nm", o.name), bar, el("span", "pj-num", fmtTok(o.tokens)), chg);
+      return r;
+    };
+    const A = $("usAcc"), P = $("usProj");
+    A.textContent = ""; P.textContent = "";
+    if (!accs.length) A.append(el("div", "av-empty", `No tokens in the last ${US_SPAN[u.range]}.`));
+    for (const a of accs.slice(0, 8)) A.append(row({ lead: iconEl(usProvOf(a)), name: usAccName(a), tokens: a.tokens, prev: a.prev, total: u.total, color: us.accColor.colorOf.get(a.id) || "var(--s-o)", go: rowOf(a.id) ? () => showAccount(a.id) : null }));
+    if (!projs.length) P.append(el("div", "av-empty", `No project tokens in the last ${US_SPAN[u.range]}.`));
+    for (const p of projs.slice(0, 8)) {
+      const c = us.projColor.colorOf.get(p.name) || "var(--s-o)";
+      const sw = el("span", "pj-sw"); sw.style.background = c;
+      P.append(row({ lead: sw, name: p.name, tokens: p.tokens, prev: p.prev, total: u.total, color: c, go: () => showProject(p.id) }));
+    }
+  }
+
+  // U8: one line per login with a long-class window (the weekly one; Grok's pool), its % used against where an even pace would be by now.
+  function usHeadroom(u) {
+    const box = $("usHead"), now = Date.now();
+    box.textContent = "";
+    const lines = [];
+    for (const h of u.headroom || []) {
+      const r = rowOf(h.id);
+      const w = r && h.windows.find((x) => windowClass(x.key, x.resetsAt, now) === "week");
+      if (!w) continue;
+      const used = Math.max(0, Math.min(100, 100 - w.left));
+      const pl = paceLeft(paceMs(w.key), w.resetsAt, now);
+      lines.push({ r, w, used, pace: pl == null ? null : 100 - pl });
+    }
+    $("usHeadBox").hidden = !lines.length;
+    lines.sort((x, y) => y.used - x.used);
+    for (const l of lines) {
+      const diff = l.pace == null ? null : l.used - l.pace;
+      const word = diff == null ? "" : diff > 5 ? "ahead of pace" : diff < -5 ? "behind pace" : "on pace";
+      const line = el("div", "us-head");
+      line.tabIndex = 0; line.setAttribute("role", "link"); line.setAttribute("aria-label", `Open ${l.r.name}`);
+      const go = () => showAccount(l.r.id);
+      line.addEventListener("click", go); line.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+      const bar = el("span", "lbar"); const fill = document.createElement("i"); fill.style.width = `${l.used}%`; bar.append(fill);
+      if (l.pace != null) { const tick = document.createElement("b"); tick.style.left = `${l.pace}%`; bar.append(tick); }
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", `${Math.round(l.used)}% used${l.pace != null ? `, even pace ${Math.round(l.pace)}%` : ""}`);
+      const why = [`${Math.round(l.used)}% used`, l.pace != null ? `pace ${Math.round(l.pace)}%` : "", word, l.w.resetsAt ? `resets ${fmtAt(l.w.resetsAt)}` : ""].filter(Boolean).join(" · ");
+      line.append(iconEl(l.r.provider), el("span", "nm", l.r.name), bar, el("span", "why", why));
+      box.append(line);
+    }
+  }
+
+  // U9: a calendar of days, weeks as columns, Monday first. A day with no tokens is empty, never the lowest step.
+  function usHeat() {
+    const u = us.data;
+    const box = $("usHeat"), read = $("usRead");
+    box.textContent = "";
+    const on = u && (u.range === "30d" || u.range === "13mo") && u.days.length > 0;
+    $("usHeatBox").hidden = !on;
+    if (!on || usageView.hidden) return;
+    const days = u.days, max = Math.max(1, ...days.map((d) => d.n));
+    const lead = (new Date(days[0].t).getDay() + 6) % 7, cols = Math.ceil((lead + days.length) / 7);
+    const Lm = 28, T = 14, W = Math.max(240, box.clientWidth || 560);
+    const cell = Math.max(6, Math.min(18, Math.floor((W - Lm) / cols) - 2)), step = cell + 2;
+    const w = Lm + cols * step, h = T + 7 * step;
+    const svg = sv("svg", { class: "us-heat", width: w, height: h, viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": `Tokens per day over the last ${US_SPAN[u.range]}; use the arrow keys to read each day` });
+    svg.style.maxWidth = "100%";
+    [["Mon", 0], ["Wed", 2], ["Fri", 4]].forEach(([t, r]) => svg.append(sv("text", { x: 0, y: T + r * step + cell - 1 }, t)));
+    let lastMonth = -1;
+    const nameOf = (id) => { const a = u.accounts.find((x) => x.id === id); return a ? usAccName(a) : id; };
+    const say = (i) => {
+      const d = days[i], dt = new Date(d.t);
+      read.textContent = `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
+    };
+    const sel = sv("rect", { width: step, height: step, rx: 3, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden", "pointer-events": "none" });
+    const mark = (i) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", "visible"); say(i); };
+    days.forEach((d, i) => {
+      const dt = new Date(d.t), c = Math.floor((lead + i) / 7), r = (lead + i) % 7;
+      if (dt.getDate() <= 7 && r === 0 || i === 0) { if (dt.getMonth() !== lastMonth) { svg.append(sv("text", { x: Lm + c * step, y: 9 }, MO[dt.getMonth()])); lastMonth = dt.getMonth(); } }
+      const level = d.n ? Math.max(1, Math.ceil((5 * d.n) / max)) : 0;
+      const rect = sv("rect", { class: "cell", x: Lm + c * step, y: T + r * step, width: cell, height: cell, rx: 2, "data-i": i });
+      rect.style.fill = level ? `color-mix(in srgb, var(--accent) ${level * 20}%, var(--track))` : "var(--track)";
+      rect.append(sv("title", {}, `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? fmtTok(d.n) + " tokens" : "no tokens"}`));
+      svg.append(rect);
+    });
+    svg.append(sel);
+    svg.tabIndex = 0;
+    svg.addEventListener("pointermove", (ev) => { const i = ev.target?.dataset?.i; if (i != null) mark(Number(i)); });
+    svg.addEventListener("keydown", (ev) => {
+      const k = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[ev.key];
+      if (k === undefined && ev.key !== "Home" && ev.key !== "End") return;
+      ev.preventDefault();
+      const cur = us.heatCur ?? days.length - 1;
+      mark(ev.key === "Home" ? 0 : ev.key === "End" ? days.length - 1 : Math.max(0, Math.min(days.length - 1, cur + k)));
+    });
+    box.append(svg);
+    const scale = el("div", "us-scale", "Less");
+    for (let k = 0; k <= 5; k++) { const s = el("i"); s.style.background = k ? `color-mix(in srgb, var(--accent) ${k * 20}%, var(--track))` : "var(--track)"; scale.append(s); }
+    scale.append("More");
+    box.append(scale);
+    read.textContent = "Hover or focus a day, then use the arrow keys.";
+    if (us.heatCur != null && us.heatCur < days.length) mark(us.heatCur);
+  }
+
   // ---- E44: the Notifications pane. Settings go to main on every change; main cleans them and answers with what it kept. ----
   const nv = { settings: null, accounts: [] };
   async function showNotifications() {
@@ -2222,7 +2565,7 @@
     accountsView.hidden = false;
     // A pane opens at its top, whatever scrolled it last (no single cause reproduces in a stubbed render).
     accountsView.scrollTop = 0;
-    document.title = TOPICS[0].label;
+    document.title = "Accounts";
   }
 
   function showAccount(id) {
@@ -2280,7 +2623,7 @@
     const a = av.acct;
     const name = row?.name ?? a?.name ?? "";
     if (document.activeElement !== $("avName")) $("avName").value = name;
-    document.title = TOPICS[0].label;
+    document.title = "Accounts";
     $("avIcon").replaceChildren(iconEl(row?.provider ?? a?.provider ?? ""));
     const status = row?.status ?? a?.status;
     $("avStatus").replaceChildren(status ? pill(toneOf(status), status) : "");
@@ -3402,7 +3745,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       showStep(0);
     } else {
       $("shell").hidden = false;
-      selectTopic("accounts");
+      selectTopic("usage");
     }
     avReady = true;
     if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
