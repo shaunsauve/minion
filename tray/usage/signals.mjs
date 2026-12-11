@@ -29,42 +29,85 @@ export function parseProfile(body) {
   return date ? { date, source: "estimate" } : null;
 }
 
-// Grok subscriptions body (an object, an array, or {subscriptions:[...]}) -> {ends:"YYYY-MM-DD"} or null. Only cancelAtPeriodEnd === true counts.
+// Grok subscriptions body (an object, an array, or {subscriptions:[...]}) ->
+//   {ends:"YYYY-MM-DD"}   when cancelAtPeriodEnd === true (the plan ends that day, R10), or
+//   {renews:"YYYY-MM-DD"} when active and not cancelling: the period end is the next renewal (operator's screenshot 2026-12-10, R10), or null.
+// Period end is stripe.currentPeriodEnd, then billingPeriodEnd, then nextBillingDate / nextRecurring* style leads. The usage call's config.currentPeriod.end is a weekly reset and never comes through here.
+const DEAD = /cancel|expire|inactive|past_?due|unpaid|ended|terminat/i;
+const NEXT_KEYS = ["nextBillingDate", "nextBillingTime", "nextRecurringTime", "nextRecurringTimeTs", "next_recurring_time_ts", "nextRecurringDate", "nextBillingCycleStart"];
+const periodEnd = (s) => {
+  for (const v of [s.stripe?.currentPeriodEnd, s.billingPeriodEnd, ...NEXT_KEYS.map((k) => s[k]), ...NEXT_KEYS.map((k) => s.stripe?.[k])]) {
+    const d = dayOfInstant(v);
+    if (d) return d;
+  }
+  return null;
+};
 export function parseSubscriptions(body) {
   const list = Array.isArray(body) ? body : isObj(body) ? (Array.isArray(body.subscriptions) ? body.subscriptions : [body]) : [];
+  let renews = null;
   for (const s of list) {
     if (!isObj(s)) continue;
     const cancel = s.cancelAtPeriodEnd ?? s.stripe?.cancelAtPeriodEnd;
-    if (cancel !== true) continue;
-    const ends = dayOfInstant(s.billingPeriodEnd) ?? dayOfInstant(s.stripe?.currentPeriodEnd);
-    if (ends) return { ends };
+    const end = periodEnd(s);
+    if (!end) continue;
+    if (cancel === true) return { ends: end };
+    if (cancel !== undefined && cancel !== null && cancel !== false) continue; // not a boolean: unclear, so no signal
+    const status = s.status ?? s.stripe?.status;
+    if (typeof status === "string" && DEAD.test(status)) continue;
+    renews ||= end;
   }
-  return null;
+  return renews ? { renews } : null;
+}
+
+// Verification aid: one redacted line describing the shape of the body. Key names everywhere (arrays as []), values only for keys that
+// look like dates/status/plan and only when the value is a boolean, a number, an ISO date or a short plain-word status. Never ids, emails, customers, cards, prices.
+const WANT = /(end|until|start|renew|recurr|period|cancel|status|tier|plan)/i;
+const NEVER = /(email|customer|card|price|amount|token|secret|name|url)|(^|_)id$|[a-z]Id$/i;
+const ISO = /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
+export function shapeLine(body) {
+  const keys = new Set(), values = {};
+  const walk = (v, path, depth) => {
+    if (depth > 5) return;
+    if (Array.isArray(v)) { v.slice(0, 5).forEach((x) => walk(x, `${path}[]`, depth + 1)); return; }
+    if (!isObj(v)) return;
+    for (const [k, x] of Object.entries(v).slice(0, 60)) {
+      const p = path ? `${path}.${k}` : k;
+      keys.add(p.slice(0, 80));
+      if (isObj(x) || Array.isArray(x)) { walk(x, p, depth + 1); continue; }
+      if (!WANT.test(k) || NEVER.test(k)) continue;
+      const ok = typeof x === "boolean" || (typeof x === "number" && Number.isFinite(x)) || (typeof x === "string" && (ISO.test(x) || (x.length <= 40 && /^[A-Za-z_ .-]+$/.test(x))));
+      if (ok) values[p.slice(0, 80)] = x;
+    }
+  };
+  walk(body, "", 0);
+  return `grok-subscription-shape: ${JSON.stringify({ keys: [...keys].slice(0, 80), values })}`;
 }
 
 async function ask(url, headers, fetchImpl) {
   try {
     const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return { failed: true };
+    if (!res.ok) return { failed: true, status: res.status };
     return { body: JSON.parse(await res.text()) };
   } catch { return { failed: true }; }
 }
 
 // In-memory cache per account id: {at, value}. A restart asks again; that is one request a day at most otherwise.
-export function createSignals({ fetch: fetchImpl = (...a) => globalThis.fetch(...a), now = Date.now } = {}) {
+export function createSignals({ fetch: fetchImpl = (...a) => globalThis.fetch(...a), now = Date.now, log = (line) => console.log(line) } = {}) {
   const held = new Map();
   const fresh = (id) => { const h = held.get(id); return h && now() - h.at < h.ttl; };
-  async function note(id, url, headers, parse) {
+  async function note(id, url, headers, parse, shape) {
     if (fresh(id)) return;
     const got = await ask(url, headers, fetchImpl);
-    if (got.failed) { held.set(id, { at: now(), ttl: RETRY_MS, value: held.get(id)?.value ?? null }); return; }
+    if (got.failed) { if (shape) try { log(`grok-subscription-shape: http ${got.status ?? "error"}`); } catch {}
+      held.set(id, { at: now(), ttl: RETRY_MS, value: held.get(id)?.value ?? null }); return; }
+    if (shape) try { log(shape(got.body)); } catch {}
     let value = null;
     try { value = parse(got.body); } catch { value = null; }
     held.set(id, { at: now(), ttl: SIGNAL_TTL_MS, value });
   }
   return {
     claude: (id, token) => note(id, "https://api.anthropic.com/api/oauth/profile", { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", Accept: "application/json" }, parseProfile),
-    grok: (id, token) => note(id, "https://grok.com/rest/subscriptions", { Authorization: `Bearer ${token}`, Accept: "application/json" }, parseSubscriptions),
+    grok: (id, token) => note(id, "https://grok.com/rest/subscriptions", { Authorization: `Bearer ${token}`, Accept: "application/json" }, parseSubscriptions, shapeLine),
     // {id: {date, source:"estimate"} | {ends}} for renewals(); nothing else about a profile is kept.
     view: () => Object.fromEntries([...held].filter(([, h]) => h.value).map(([id, h]) => [id, h.value])),
     forget: (id) => held.delete(id),

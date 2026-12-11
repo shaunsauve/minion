@@ -98,6 +98,15 @@ export function renewals(accounts, today, signals = {}) {
       if (!inSpan.length) out.later.push({ ...who, next: nextOn(guess, addDays(to, 1)), cycle: "monthly", source: "estimate" });
       continue;
     }
+    // Grok's own period end of an active, uncancelled plan is the next renewal; only where there is no operator entry. Nothing is projected.
+    const rn = signals[id]?.renews ? parseDay(signals[id].renews) : null;
+    if (rn && fmt(rn) >= today) {
+      const day = fmt(rn);
+      const entry = { ...who, cycle: "renews", source: "grok" };
+      if (day <= to) (out.days[day] ||= []).push(entry);
+      else out.later.push({ ...who, next: day, cycle: "renews", source: "grok" });
+      continue;
+    }
     out.unset.push(who);
   }
   // Grok says the plan ends (cancelAtPeriodEnd): one "ends" chip on that day, whatever the operator entered.

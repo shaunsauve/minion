@@ -2,7 +2,7 @@
 process.env.TZ = "America/Toronto";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSignals, parseProfile, parseSubscriptions } from "./signals.mjs";
+import { createSignals, dayOfInstant, parseProfile, parseSubscriptions, shapeLine } from "./signals.mjs";
 import { renewals } from "./renewals.mjs";
 
 const prof = (org) => ({ organization: org });
@@ -52,12 +52,11 @@ test("Grok ends: only cancelAtPeriodEnd === true, either shape", () => {
   assert.deepEqual(parseSubscriptions({ cancelAtPeriodEnd: true, billingPeriodEnd: end }), { ends: "2026-12-24" });
   assert.deepEqual(parseSubscriptions([{ cancelAtPeriodEnd: false }, { cancelAtPeriodEnd: true, stripe: { currentPeriodEnd: 1798124400 } }]), { ends: "2026-12-24" });
   assert.deepEqual(parseSubscriptions({ subscriptions: [{ stripe: { cancelAtPeriodEnd: true, currentPeriodEnd: end } }] }), { ends: "2026-12-24" });
-  assert.equal(parseSubscriptions({ cancelAtPeriodEnd: false, billingPeriodEnd: end }), null);
-  assert.equal(parseSubscriptions({ billingPeriodEnd: end }), null); // missing
+  assert.deepEqual(parseSubscriptions({ cancelAtPeriodEnd: false, billingPeriodEnd: end }), { renews: "2026-12-24" }); // active: next renewal, not ends
   assert.equal(parseSubscriptions({ cancelAtPeriodEnd: "true", billingPeriodEnd: end }), null); // not boolean true
   const r = renewals([acct("g1", "grok", "Grok")], TODAY, { g1: { ends: "2026-12-24" } });
   assert.deepEqual(r.days["2026-12-24"], [{ id: "g1", provider: "grok", name: "Grok", cycle: "ends", source: "grok" }]);
-  assert.deepEqual(r.unset.map((u) => u.id), ["g1"]); // still no renewal date set
+  assert.deepEqual(r.unset.map((u) => u.id), ["g1"]); // no renewal chip: only ends
   assert.deepEqual(renewals([acct("g1", "grok", "Grok")], TODAY, { g1: { ends: "2027-06-01" } }).days, {});
 });
 
@@ -84,4 +83,52 @@ test("cache: one request per account per 24 h, failures retried after an hour, n
   t += 61 * 60e3; mode = "throw"; await s.claude("c1", "tok"); assert.equal(calls, 3);
   t += 61 * 60e3; mode = "junk"; await s.claude("c1", "tok"); assert.equal(calls, 4);
   s.forget("c1"); assert.deepEqual(s.view(), {});
+});
+
+// Operator ground truth 2026-12-10: active Grok plan, "Next billing cycle starts on Dec 17, 2026" (R10).
+test("grok active and not cancelling: period end is the next renewal, cancelled is ends", () => {
+  assert.deepEqual(parseSubscriptions({ billingPeriodEnd: "2026-12-17T15:00:00Z", cancelAtPeriodEnd: false }), { renews: "2026-12-17" });
+  assert.deepEqual(parseSubscriptions({ subscriptions: [{ status: "SUBSCRIPTION_STATUS_ACTIVE", stripe: { currentPeriodEnd: "2026-12-17T15:00:00Z" }, billingPeriodEnd: "2026-12-18T15:00:00Z" }] }), { renews: "2026-12-17" });
+  assert.deepEqual(parseSubscriptions({ next_recurring_time_ts: 1797523200 }), { renews: dayOfInstant(1797523200) });
+  assert.deepEqual(parseSubscriptions({ billingPeriodEnd: "2026-12-17T15:00:00Z", cancelAtPeriodEnd: true }), { ends: "2026-12-17" });
+  assert.equal(parseSubscriptions({ status: "canceled", billingPeriodEnd: "2026-12-17T15:00:00Z" }), null);
+  const sig = { g: { renews: "2026-12-17" } };
+  const r = renewals([acct("g", "grok", "Grok")], TODAY, sig);
+  assert.deepEqual(r.days["2026-12-17"], [{ id: "g", provider: "grok", name: "Grok", cycle: "renews", source: "grok" }]);
+  assert.deepEqual(r.unset, []);
+  const far = renewals([acct("g", "grok", "Grok")], TODAY, { g: { renews: "2027-03-01" } });
+  assert.deepEqual([far.days, far.later.map((l) => l.next)], [{}, ["2027-03-01"]]); // nothing projected, nothing in the span
+  const e = renewals([acct("g", "grok", "Grok")], TODAY, { g: { ends: "2026-12-17" } });
+  assert.equal(e.days["2026-12-17"][0].cycle, "ends");
+});
+
+test("grok renewal: the operator's entry wins", () => {
+  const r = renewals([acct("g", "grok", "Grok", { date: "2026-12-20", cycle: "monthly" })], TODAY, { g: { renews: "2026-12-17" } });
+  assert.deepEqual(Object.keys(r.days), ["2026-12-20", "2027-01-20"].filter((d) => r.days[d]));
+  assert.equal(r.days["2026-12-17"], undefined);
+});
+
+test("the usage config's weekly period end never becomes a renewal", () => {
+  const usage = { config: { currentPeriod: { start: "2026-12-10T00:00:00Z", end: "2026-12-17T00:00:00Z" } } };
+  assert.equal(parseSubscriptions(usage), null);
+  assert.equal(parseSubscriptions({ currentPeriod: { end: "2026-12-17T00:00:00Z" }, config: { currentPeriod: { end: "2026-12-17T00:00:00Z" } } }), null);
+});
+
+test("shape log: key names, redacted values, one line; http status on failure", async () => {
+  const body = { id: "sub_123", email: "a@b.co", customerId: "cus_9", stripe: { customerId: "cus_9", cardLast4: "4242", price: { amount: 3000 }, currentPeriodEnd: "2026-12-17T15:00:00Z", status: "active", planId: "plan_x1" }, billingPeriodEnd: 1797523200, cancelAtPeriodEnd: false, tier: "SuperGrokPlus", planName: "Secret Name" };
+  const line = shapeLine(body);
+  assert.ok(line.startsWith("grok-subscription-shape: {"));
+  assert.ok(!line.includes("\n"));
+  for (const bad of ["sub_123", "a@b.co", "cus_9", "4242", "3000", "plan_x1", "Secret Name"]) assert.ok(!line.includes(bad), bad);
+  const shape = JSON.parse(line.slice("grok-subscription-shape: ".length));
+  assert.deepEqual(shape.values, { "stripe.currentPeriodEnd": "2026-12-17T15:00:00Z", "stripe.status": "active", billingPeriodEnd: 1797523200, cancelAtPeriodEnd: false, tier: "SuperGrokPlus" });
+  assert.ok(shape.keys.includes("stripe.customerId"));
+  const lines = [];
+  const bad = createSignals({ fetch: async () => ({ ok: false, status: 403 }), log: (l) => lines.push(l) });
+  await bad.grok("g", "t");
+  const good = createSignals({ fetch: async () => ({ ok: true, text: async () => JSON.stringify(body) }), log: (l) => lines.push(l) });
+  await good.grok("g", "t");
+  assert.equal(lines[0], "grok-subscription-shape: http 403");
+  assert.ok(lines[1].startsWith("grok-subscription-shape: {"));
+  assert.deepEqual(good.view(), { g: { renews: "2026-12-17" } });
 });
