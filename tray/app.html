@@ -574,15 +574,29 @@
   .us-more { margin-top: 4px; font-size: 12px; }
   .us-more .lk { all: unset; color: var(--accent); cursor: pointer; border-radius: 3px; padding: 0 2px; }
   .us-more .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
-  .us-head { display: grid; grid-template-columns: 16px minmax(0, 150px) minmax(80px, 1fr) minmax(0, 250px); align-items: center; gap: 10px; padding: 4px; border-radius: 5px; font-size: 12px; cursor: pointer; }
-  .us-head:hover { background: var(--hover); }
-  .us-head:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
-  .us-head .ico { width: 14px; height: 14px; }
-  .us-head .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-  .us-head .lbar { margin: 0; overflow: visible; }
-  .us-head .lbar i { background: var(--accent); }
-  .us-head .lbar b { width: 2px; opacity: 1; background: var(--text); top: -3px; bottom: -3px; }
-  .us-head .why { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  /* U8 Plan headroom: name, bar with the even-pace tick, a state pill, the reset as a relative time; the numbers live in the row's hover hint */
+  .hr-row { display: grid; align-items: center; gap: 10px; padding: 5px 4px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+  .hr-row:hover { background: var(--hover); }
+  .hr-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .hr-row .ico { width: 14px; height: 14px; }
+  .hr-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; min-width: 0; }
+  .hr-row .lbar { margin: 0; overflow: visible; }
+  .hr-row .lbar i { background: var(--accent); }
+  .hr-row .lbar b { width: 2px; opacity: 1; background: var(--text); top: -3px; bottom: -3px; }
+  .hr-row .rs, .hr-row .pct { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hr-row .pct { text-align: right; }
+  .hr-st { display: inline-flex; align-items: center; gap: 4px; justify-self: start; padding: 1px 8px 1px 5px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 600; white-space: nowrap; color: var(--text-2); background: color-mix(in srgb, currentColor 13%, transparent); }
+  .hr-st svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .st-fast { color: var(--warn); } .st-out { color: var(--bad); } .st-spare { color: var(--ok); } .st-on { color: var(--text-2); }
+  .hr-cols { display: grid; align-items: end; gap: 10px; padding: 0 4px 2px; font-size: 11px; color: var(--text-2); }
+  .hr-a { grid-template-columns: 16px minmax(0, 1fr) minmax(90px, 200px) 116px 62px; }
+  .hr-a .rs { text-align: right; }
+  .hr-cols.hr-a > :nth-child(5) { text-align: right; }
+  @media (max-width: 860px) {
+    .hr-a { grid-template-columns: 16px minmax(0, 1fr) auto 52px; row-gap: 5px; }
+    .hr-a > .ico { grid-area: 1 / 1; } .hr-a > .nm { grid-area: 1 / 2; } .hr-a > .hr-st { grid-area: 1 / 3; } .hr-a > .rs { grid-area: 1 / 4; } .hr-a > .lbar { grid-area: 2 / 2 / 3 / 5; }
+    .hr-cols { display: none; }
+  }
   .us-heat { display: block; margin: 0; touch-action: none; }
   .us-heat text { font: 10px var(--font); fill: var(--text-2); }
   .us-heat rect.cell { cursor: default; }
@@ -625,7 +639,7 @@
     <section class="av-box" id="usHeadBox" aria-labelledby="usHeadTitle">
       <div class="av-bh"><h2 id="usHeadTitle">Plan headroom</h2></div>
       <div id="usHead"></div>
-      <div class="av-foot">Bar: used so far in the weekly window. Tick: where an even pace would be by now.</div>
+      <div class="av-foot">Bar: used so far in the weekly window; the tick is where an even pace would be by now. Using fast: more than 5 points past the tick, so it could run out before it resets. On track: within 5 points. Room to spare: more than 5 points short of it. Used up: nothing left until the reset. Hover a row for its numbers and exact reset time; click it to open the account.</div>
     </section>
     <section class="av-box" id="usHeatBox" aria-labelledby="usHeatTitle">
       <div class="av-bh"><h2 id="usHeatTitle">Activity by day</h2></div>
@@ -2493,7 +2507,33 @@
     }
   }
 
-  // U8: one line per login with a long-class window (the weekly one; Grok's pool), its % used against where an even pace would be by now.
+  // U8: one row per login with a long-class window (the weekly one; Grok's pool): % used against where an even pace would be by now,
+  // as a state word (not a comparison word: "ahead of pace" read as good news) and the reset as a relative time. Detail lives in the row's hint.
+  const HR_WORD = { out: "Used up", fast: "Using fast", on: "On track", spare: "Room to spare", none: "" };
+  const HR_PATH = { fast: "M5 11l6-6M6 5h5v5", on: "M3.5 8.5l3 3 6-7", spare: "M5 5l6 6M11 6v5H6", out: "M8 3.5v5.5M8 12v.6", none: "" };
+  const HR_LONG = {
+    out: "All of it is used until the reset.", fast: "Using it faster than an even pace, so it could run out before it resets.",
+    on: "Right on an even pace.", spare: "Using it slower than an even pace, so there is room to spare.", none: "",
+  };
+  const hrRel = (ms, now) => { const m = (ms - now) / 60000; return m < 1 ? "now" : m < 90 ? `in ${Math.round(m)} min` : m < 2880 ? `in ${Math.round(m / 60)} h` : `in ${Math.round(m / 1440)} d`; };
+  const hrIcon = (st) => { const s = sv("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }); if (HR_PATH[st]) s.append(sv("path", { d: HR_PATH[st] })); return s; };
+  const hrPill = (st) => { const p = el("span", `hr-st st-${st}`); p.append(hrIcon(st), HR_WORD[st]); return p; };
+  function hrRow(l, cls, now) {
+    const used = Math.round(l.used), pace = l.pace == null ? null : Math.round(l.pace);
+    const rel = l.w.resetsAt ? hrRel(l.w.resetsAt, now) : "";
+    const hint = [`${l.r.name}: ${used}% used${pace != null ? `; an even pace would be ${pace}% by now` : ""}.`, HR_LONG[l.st], l.w.resetsAt ? `Resets ${fmtAt(l.w.resetsAt)} (${rel}).` : "", "Click to open."].filter(Boolean).join(" ");
+    const line = el("div", `hr-row ${cls}`);
+    line.tabIndex = 0; line.setAttribute("role", "button"); line.setAttribute("aria-label", hint); line.dataset.hint = hint;
+    const go = () => showAccount(l.r.id);
+    line.addEventListener("click", go); line.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    return line;
+  }
+  const hrBar = (l) => {
+    const bar = el("span", "lbar"); const fill = document.createElement("i"); fill.style.width = `${l.used}%`; bar.append(fill);
+    if (l.pace != null) { const tick = document.createElement("b"); tick.style.left = `${l.pace}%`; bar.append(tick); }
+    bar.setAttribute("aria-hidden", "true");
+    return bar;
+  };
   function usHeadroom(u) {
     const box = $("usHead"), now = Date.now();
     box.textContent = "";
@@ -2504,24 +2544,20 @@
       if (!w) continue;
       const used = Math.max(0, Math.min(100, 100 - w.left));
       const pl = paceLeft(paceMs(w.key), w.resetsAt, now);
-      lines.push({ r, w, used, pace: pl == null ? null : 100 - pl });
+      const pace = pl == null ? null : 100 - pl, diff = pace == null ? null : used - pace;
+      const st = used >= 100 ? "out" : diff == null ? "none" : diff > 5 ? "fast" : diff < -5 ? "spare" : "on";
+      lines.push({ r, w, used, pace, diff, st });
     }
     $("usHeadBox").hidden = !lines.length;
-    lines.sort((x, y) => y.used - x.used);
+    // Most urgent first (used up, then fast by how far over), so the pills read as one column of groups.
+    const rank = { out: 0, fast: 1, on: 2, spare: 3, none: 4 };
+    lines.sort((x, y) => rank[x.st] - rank[y.st] || (y.diff ?? 0) - (x.diff ?? 0) || y.used - x.used);
+    const hd = el("div", "hr-cols hr-a"); hd.append(el("span"), el("span", "", "Plan"), el("span", "", "Used (tick = even pace)"), el("span", "", "Pace"), el("span", "", "Resets"));
+    box.append(hd);
     for (const l of lines) {
-      const diff = l.pace == null ? null : l.used - l.pace;
-      const word = diff == null ? "" : diff > 5 ? "ahead of pace" : diff < -5 ? "behind pace" : "on pace";
-      const line = el("div", "us-head");
-      line.tabIndex = 0; line.setAttribute("role", "link"); line.setAttribute("aria-label", `Open ${l.r.name}`);
-      const go = () => showAccount(l.r.id);
-      line.addEventListener("click", go); line.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
-      const bar = el("span", "lbar"); const fill = document.createElement("i"); fill.style.width = `${l.used}%`; bar.append(fill);
-      if (l.pace != null) { const tick = document.createElement("b"); tick.style.left = `${l.pace}%`; bar.append(tick); }
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", `${Math.round(l.used)}% used${l.pace != null ? `, even pace ${Math.round(l.pace)}%` : ""}`);
-      const why = [`${Math.round(l.used)}% used`, l.pace != null ? `pace ${Math.round(l.pace)}%` : "", word, l.w.resetsAt ? `resets ${fmtAt(l.w.resetsAt)}` : ""].filter(Boolean).join(" · ");
-      line.append(iconEl(l.r.provider), el("span", "nm", l.r.name), bar, el("span", "why", why));
-      box.append(line);
+      const row = hrRow(l, "hr-a", now);
+      row.append(iconEl(l.r.provider), el("span", "nm", l.r.name), hrBar(l), hrPill(l.st), el("span", "rs", l.w.resetsAt ? hrRel(l.w.resetsAt, now) : ""));
+      box.append(row);
     }
   }
 
