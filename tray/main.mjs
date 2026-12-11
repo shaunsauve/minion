@@ -3,12 +3,15 @@
 // icebox — nothing here copies or restyles them.
 import { sparkWindows } from "./sparkspan.mjs";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
-import { newestWeb, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
+import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
+import { addPaths, cleanRegistry, findCandidates, forgetRoot, ignoreProject, mergeProjects, rememberRoot, removeProject, tagCandidates, tilde as tildePath, unignoreProject, idOf } from "./projects/registry.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
 import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { signals } from "./usage/signals.mjs";
@@ -23,7 +26,7 @@ import { claimHub } from "./hub/socket.mjs";
 import { PROVIDERS, accountStatus, cliLogins, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -370,6 +373,116 @@ ipcMain.handle("app-appearance-set", (_event, next) => {
 });
 ipcMain.handle("app-alerts-test", () => {
   showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion." }, () => showApp());
+});
+
+// E46 (docs/specs/minion-projects.md): the Projects topic. The registry (projects.json) and the code-stats cache live in userData;
+// the page only ever gets ids and `~` paths (R14), and main maps an id back to the real path from the last listing.
+const registryNow = () => cleanRegistry(readJson(alertFile("projects.json"), {}));
+const saveRegistry = (reg) => { try { writeJson(alertFile("projects.json"), reg); } catch { /* the change holds until quit only if saved; a failed write is silent like the other settings files */ } };
+const projectIndex = new Map(); // id -> list entry (with its real path), from the last listing
+const home = os.homedir();
+const shapeProject = (p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home), exists: p.exists, source: p.source, discovered: p.discovered, accounts: Object.entries(p.accounts).sort((a, b) => b[1] - a[1]).map(([a]) => a), tokens30: p.tokens30, last: p.last });
+const projectList = () => {
+  const reg = registryNow();
+  const { projects, ignored } = mergeProjects(projectsUsed(), reg, { home });
+  projectIndex.clear();
+  for (const p of projects) projectIndex.set(p.id, p);
+  for (const p of ignored) projectIndex.set(p.id, { ...p, ignoredEntry: true });
+  return { projects: projects.map(shapeProject), ignored: ignored.map((p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home) })), roots: reg.scanRoots.map((r) => tildePath(r, home)) };
+};
+const projectOf = (id) => { if (!projectIndex.has(String(id))) projectList(); return projectIndex.get(String(id)) ?? null; };
+let pendingCandidates = new Map(); // id -> real path, from the last scan sheet
+const candidatePayload = (tagged) => { pendingCandidates = new Map(tagged.map((c) => [idOf(c.path), c.path])); return tagged.map((c) => ({ id: idOf(c.path), name: path.basename(c.path), path: tildePath(c.path, home), markers: c.markers, state: c.state })); };
+const scanRoot = (root) => {
+  const { candidates, partial } = findCandidates(root);
+  return { tagged: tagCandidates(candidates, registryNow(), [...projectIndex.values()].filter((p) => !p.ignoredEntry).map((p) => p.path)), partial };
+};
+const pickFolders = async (multi) => {
+  const res = await dialog.showOpenDialog(appWindow && !appWindow.isDestroyed() ? appWindow : undefined, { properties: ["openDirectory", ...(multi ? ["multiSelections", "createDirectory"] : [])], title: multi ? "Add projects" : "Scan this folder for projects" });
+  return res.canceled ? [] : res.filePaths;
+};
+// Stats (R10, R13): a worker thread per scan, one at a time per project (a second request joins it), 60 s at most.
+const statsFile = () => alertFile("project-stats.json");
+let statsCache = null;
+const statsInflight = new Map();
+const runStats = (root, knownKey, force) => new Promise((resolve) => {
+  const w = new Worker(new URL("./projects/worker.mjs", import.meta.url), { workerData: { root, knownKey, force } });
+  const timer = setTimeout(() => { w.terminate(); resolve({ error: "Took too long (over 60 s). Try again." }); }, 60_000);
+  w.once("message", (m) => { clearTimeout(timer); resolve(m); });
+  w.once("error", () => { clearTimeout(timer); resolve({ error: "Could not read this folder." }); });
+});
+async function projectStats(id, force) {
+  const p = projectOf(id);
+  if (!p || p.ignoredEntry) return { error: "Unknown project." };
+  if (!p.exists) return { missing: true };
+  statsCache ??= readJson(statsFile(), {});
+  if (statsInflight.has(p.id)) return statsInflight.get(p.id);
+  const job = (async () => {
+    const hit = statsCache[p.id];
+    const res = await runStats(p.path, hit?.key ?? null, !!force);
+    if (res.unchanged && hit) return hit.stats;
+    if (res.error || res.unchanged) return { error: res.error ?? "No answer." };
+    statsCache[p.id] = { key: res.key, stats: res };
+    try { writeJson(statsFile(), statsCache); } catch { /* the cache is only a speed-up */ }
+    return res;
+  })().finally(() => statsInflight.delete(p.id));
+  statsInflight.set(p.id, job);
+  return job;
+}
+ipcMain.handle("app-projects", () => projectList());
+ipcMain.handle("app-project", (_event, id, range) => {
+  const p = projectOf(id);
+  if (!p || p.ignoredEntry) return null;
+  return { project: shapeProject(p), usage: projectUsage(p.path, String(range)) };
+});
+ipcMain.handle("app-project-stats", (_event, id, force) => projectStats(id, force));
+ipcMain.handle("app-project-reveal", (_event, id) => { const p = projectOf(id); if (p && !p.ignoredEntry && p.exists) shell.showItemInFolder(p.path); });
+ipcMain.handle("app-project-add", async () => {
+  const picked = await pickFolders(true);
+  let refused = [];
+  if (picked.length) { const r = addPaths(registryNow(), picked, "manual", { home }); saveRegistry(r.reg); refused = r.refused.map((x) => `${path.basename(x.path)}: ${x.why}`); }
+  return { ...projectList(), refused };
+});
+ipcMain.handle("app-project-scan-pick", async () => {
+  const [root] = await pickFolders(false);
+  if (!root) return null;
+  saveRegistry(rememberRoot(registryNow(), root));
+  projectList();
+  const { tagged, partial } = scanRoot(root);
+  return { root: tildePath(root, home), candidates: candidatePayload(tagged), partial };
+});
+// R7: Rescan re-reads the logs and every remembered root; what it finds is offered, never added.
+ipcMain.handle("app-project-rescan", () => {
+  const list = projectList();
+  const seen = new Map();
+  let partial = false;
+  for (const root of registryNow().scanRoots) { const r = scanRoot(root); partial ||= r.partial; for (const c of r.tagged) seen.set(c.path, c); }
+  const fresh = [...seen.values()].filter((c) => c.state !== "known");
+  return { ...list, found: candidatePayload(fresh), partial };
+});
+ipcMain.handle("app-project-scan-add", (_event, ids) => {
+  const paths = (Array.isArray(ids) ? ids : []).map((i) => pendingCandidates.get(String(i))).filter(Boolean);
+  const r = addPaths(registryNow(), paths, "scan", { home });
+  saveRegistry(r.reg);
+  return projectList();
+});
+ipcMain.handle("app-project-remove", (_event, id, mode) => {
+  const p = projectOf(id);
+  if (!p || p.ignoredEntry) return projectList();
+  const reg = mode === "ignore" ? ignoreProject(registryNow(), p.path) : removeProject(registryNow(), p.path, { discovered: p.discovered }).reg;
+  saveRegistry(reg);
+  return projectList();
+});
+ipcMain.handle("app-project-unignore", (_event, id) => {
+  const p = projectOf(id);
+  if (p) saveRegistry(unignoreProject(registryNow(), p.path));
+  return projectList();
+});
+ipcMain.handle("app-project-forget-root", (_event, root) => {
+  const reg = registryNow();
+  const match = reg.scanRoots.find((r) => tildePath(r, home) === String(root));
+  if (match) saveRegistry(forgetRoot(reg, match));
+  return projectList();
 });
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
