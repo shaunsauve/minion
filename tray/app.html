@@ -548,10 +548,9 @@
   .pj-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
   .pj-tiles.three { grid-template-columns: repeat(3, 1fr); }
   .pj-tiles .av-tile .big { font-size: 18px; }
-  .sk-tsplit { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-  .sk-tlink { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; font-variant-numeric: tabular-nums; }
-  .sk-tlink:hover { text-decoration: underline; }
-  .sk-tlink[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+  .sk-tile { font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-start; }
+  .sk-tile:hover { background: var(--hover); }
+  .sk-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .pj-langbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); margin: 8px 0 6px; }
   .pj-langbar i { display: block; height: 100%; }
   .pj-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -4081,22 +4080,23 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // tiles
     const tiles = $("skTiles");
     tiles.textContent = "";
-    // Two tiles: the skills (shared / unique, each a filter) and the uses (S44). Unique = only one model can use it.
+    // Shared + Unique = Total skills, then Uses (S44). Each skill tile is a filter.
     const top = [...d.skills, ...d.missing].filter((s) => s.uses).sort((a, b) => b.uses - a.uses)[0];
-    const st = el("div", "av-tile");
-    const parts = el("div", "rs sk-tsplit");
-    for (const [kind, n, word] of [["shared", sum.shared, "shared"], ["only", sum.modelOnly, "unique"]]) {
+    const tile = (k, n, sub, on, go, hint) => {
+      const t = el("button", "av-tile sk-tile"); t.type = "button";
+      t.append(el("div", "k", k), el("div", "big", fmtN(n)), el("div", "rs", sub));
+      t.setAttribute("aria-pressed", String(on)); t.title = hint;
+      t.addEventListener("click", go);
+      tiles.append(t);
+    };
+    for (const [kind, k, n, sub] of [["shared", "Shared", sum.shared, "skills more than one model shares"], ["only", "Unique", sum.modelOnly, "skills unique to a single model"]]) {
       const on = !sk.model && sk.kind === kind && !sk.pair;
-      const b = el("button", "sk-tlink", `${fmtN(n)} ${word}`); b.type = "button";
-      b.setAttribute("aria-pressed", String(on));
-      b.title = kind === "shared" ? "Show the skills more than one model can use" : "Show the skills only one model can use";
-      b.addEventListener("click", () => setFilter(null, on ? null : kind, null));
-      parts.append(b);
+      tile(k, n, sub, on, () => setFilter(null, on ? null : kind, null), `Show the ${sub}`);
     }
-    st.append(el("div", "k", "Skills"), el("div", "big", fmtN(sum.total)), parts);
+    tile("Total skills", sum.total, `${fmtN(sum.shared)} shared + ${fmtN(sum.modelOnly)} unique`, !sk.model && !sk.kind && !sk.pair, () => setFilter(null, null, null), "Show every skill");
     const ut = el("div", "av-tile");
     ut.append(el("div", "k", "Uses"), el("div", "big", fmtN(sum.uses)), el("div", "rs", top ? `top: ${top.name} ${fmtN(top.uses)}` : sum.tallyFiles ? "none yet" : "no tally yet"));
-    tiles.append(st, ut);
+    tiles.append(ut);
     $("skMsg").hidden = !(busy || sk.say);
     $("skMsg").textContent = busy ? "Looking for skills…" : sk.say;
     // overview: a bar per model, shared vs only (S13)
