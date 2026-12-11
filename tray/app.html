@@ -130,7 +130,9 @@
   #rescan { display: inline-flex; align-items: center; gap: 6px; }
   #rescan svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #rescan.busy svg { animation: rot .8s linear infinite; }
-  .pagehead h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; }
+  .pagehead h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .pagehead h1 .sb-ico { width: 28px; height: 28px; border-radius: 7px; }
+  .pagehead h1 .sb-ico svg { width: 18px; height: 18px; }
   /* E44: Notifications pane */
   #notifView { overflow-y: auto; }
   #notifView > * { flex: none; }
@@ -658,9 +660,6 @@
     return e;
   };
   const markEl = () => document.getElementById("markTpl").content.firstElementChild.cloneNode(true);
-  document.querySelector(".pagehead h1").prepend(markEl());
-  document.querySelector("#notifView .pagehead h1").prepend(markEl());
-  document.querySelector("#appearView .pagehead h1").prepend(markEl());
   const btn = (text, primary) => {
     const b = el("button", "btn" + (primary ? " primary" : ""), text);
     b.type = "button";
@@ -1367,14 +1366,22 @@
   ];
   const $ = (id) => document.getElementById(id);
   const sidebar = $("sidebar");
+  // The coloured rounded square of a topic: the sidebar entry and the heading of its pane draw the same one.
+  const makeTopicIcon = (t) => {
+    const ico = el("span", "sb-ico");
+    ico.setAttribute("aria-hidden", "true");
+    ico.style.background = t.color;
+    ico.append(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>`, "image/svg+xml").documentElement);
+    return ico;
+  };
+  // Each topic pane's top-level heading carries its icon (decorative); a login's or project's own page has none.
+  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", notifications: "notifView", appearance: "appearView" };
+  for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
     const b = el("button", "sb-item");
     b.type = "button";
     b.dataset.topic = t.id;
-    const ico = el("span", "sb-ico");
-    ico.style.background = t.color;
-    ico.append(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>`, "image/svg+xml").documentElement);
-    b.append(ico, el("span", null, t.label));
+    b.append(makeTopicIcon(t), el("span", null, t.label));
     b.addEventListener("click", () => selectTopic(t.id));
     sidebar.append(b);
   }
@@ -2280,8 +2287,8 @@
     if (!projs.length) P.append(el("div", "av-empty", `No project tokens in the last ${US_SPAN[u.range]}.`));
     for (const p of projs.slice(0, 8)) {
       const c = us.projColor.colorOf.get(p.name) || "var(--s-o)";
-      const sw = el("span", "pj-sw"); sw.style.background = c;
-      P.append(row({ lead: sw, name: p.name, tokens: p.tokens, prev: p.prev, total: u.total, color: c, go: () => showProject(p.id) }));
+      const chip = el("span", "pj-sw"); chip.style.background = c;
+      P.append(row({ lead: chip, name: p.name, tokens: p.tokens, prev: p.prev, total: u.total, color: c, go: () => showProject(p.id) }));
     }
   }
 
@@ -2343,7 +2350,7 @@
     const mark = (i) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", "visible"); say(i); };
     days.forEach((d, i) => {
       const dt = new Date(d.t), c = Math.floor((lead + i) / 7), r = (lead + i) % 7;
-      if (dt.getDate() <= 7 && r === 0 || i === 0) { if (dt.getMonth() !== lastMonth) { svg.append(sv("text", { x: Lm + c * step, y: 9 }, MO[dt.getMonth()])); lastMonth = dt.getMonth(); } }
+      if (dt.getDate() <= 7 && r === 0 || i === 0) { if (dt.getMonth() !== lastMonth && Lm + c * step < w - 20) { svg.append(sv("text", { x: Lm + c * step, y: 9 }, MO[dt.getMonth()])); lastMonth = dt.getMonth(); } }
       const level = d.n ? Math.max(1, Math.ceil((5 * d.n) / max)) : 0;
       const rect = sv("rect", { class: "cell", x: Lm + c * step, y: T + r * step, width: cell, height: cell, rx: 2, "data-i": i });
       rect.style.fill = level ? `color-mix(in srgb, var(--accent) ${level * 20}%, var(--track))` : "var(--track)";
