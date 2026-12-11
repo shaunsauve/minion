@@ -480,6 +480,8 @@
   .us-key { all: unset; display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; padding: 0 3px; }
   .us-key.go { cursor: pointer; color: var(--text); }
   .us-key.go:hover { background: var(--hover); }
+  .us-key.off { opacity: .4; }
+  .us-key[aria-pressed="true"] { background: var(--hover); font-weight: 600; }
   .us-key:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .us-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(40px, 90px) 52px 62px; align-items: center; gap: 8px; padding: 4px; border-radius: 5px; font-size: 12px; }
   .us-row.go { cursor: pointer; }
@@ -2136,7 +2138,7 @@
 
   // ---- E48: Usage (docs/specs/minion-usage.md). Totals and trends over every login and project; each series and row opens its page. ----
   // The chart is the project page's drawStack, the range control the account page's RANGES, colours assignColors, pace the card's paceMs/paceLeft.
-  const us = { range: "30d", by: "provider", data: null, tok: 0, w: 0, heatCur: null, groups: [] };
+  const us = { range: "30d", by: "provider", solo: null, data: null, tok: 0, w: 0, heatCur: null, groups: [] };
   const usageView = $("usageView");
   const US_BY = [["provider", "By provider", "Stack the chart by provider"], ["account", "By account", "Stack the chart by account, top 6 and Other"], ["project", "By project", "Stack the chart by project, top 6 and Other"]];
   const US_SPAN = { "24h": "24 hours", "7d": "7 days", "30d": "30 days", "3mo": "3 months" };
@@ -2149,7 +2151,7 @@
   for (const [id, text, hint] of US_BY) {
     const b = el("button", null, text);
     b.type = "button"; b.dataset.by = id; b.setAttribute("aria-label", hint);
-    b.addEventListener("click", () => { if (us.by !== id) { us.by = id; usSync(); usChart(); } });
+    b.addEventListener("click", () => { if (us.by !== id) { us.by = id; us.solo = null; usSync(); usChart(); } });
     $("usBy").append(b);
   }
   const usSync = () => {
@@ -2263,7 +2265,10 @@
     const host = $("usChart"), lg = $("usLegend");
     lg.textContent = "";
     host.textContent = "";
-    const groups = usGroups(u);
+    const all = usGroups(u);
+    // Operator 2026-12-11: a legend item toggles the chart to that series alone; toggling it again (or another grouping) shows all.
+    if (us.solo && !all.some((g) => g.id === us.solo)) us.solo = null;
+    const groups = us.solo ? all.filter((g) => g.id === us.solo) : all;
     us.groups = groups;
     if (!u.total) { host.append(el("div", "av-empty", `No tokens in the last ${US_SPAN[u.range]}.`)); return; }
     pj.kb = false; // drawStack keeps its crosshair state on pj; another page's keyboard cursor must not show here
@@ -2282,10 +2287,13 @@
       let acc = 0;
       for (const g of groups) { acc += g.vals[i] || 0; if (v > 0 && v <= acc) { g.go?.(); return; } }
     });
-    for (const g of groups) {
+    for (const g of all) {
       const label = `${g.name}, ${fmtTok(g.tokens)}`;
-      const k = g.go ? el("button", "us-key go") : el("span", "us-key");
-      if (g.go) { k.type = "button"; k.setAttribute("aria-label", `Open ${g.name}’s page`); k.addEventListener("click", g.go); }
+      const k = el("button", "us-key go" + (us.solo && us.solo !== g.id ? " off" : ""));
+      k.type = "button";
+      k.setAttribute("aria-pressed", String(us.solo === g.id));
+      k.setAttribute("aria-label", us.solo === g.id ? `Show all again` : `Show only ${g.name}${g.go ? " (click its bars to open its page)" : ""}`);
+      k.addEventListener("click", () => { us.solo = us.solo === g.id ? null : g.id; usChart(); });
       const dot = el("span", "pj-sw"); dot.style.background = g.color;
       k.append(dot, label);
       lg.append(k);

@@ -25,3 +25,4 @@
 
 ## Not verified here
 Electron was not launched: the IPC, window and live redraw were checked only in headless Chrome with a stubbed preload, and the aggregate with node against this Mac's real history.
+- **U14 Solo a series (2026-12-11).** A legend item toggles the trend chart to that series alone (the axis rescales; the others dim in the legend); toggling it again, or changing By provider / account / project, shows all. Opening an account or project page is a click on its bars or its row in the Top lists.
