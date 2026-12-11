@@ -1,3 +1,4 @@
 # Product media outside an asset folder (checked by the shared pre-commit hook, channel 4)
 tray/iconTemplate*.png
 icebox/tray.archive/iconTemplate.png
+website/marketing/screenshots/*.png
