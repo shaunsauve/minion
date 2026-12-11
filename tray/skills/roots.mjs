@@ -4,6 +4,7 @@
 // See also:
 //   tray/skills/scan.mjs - reads the skill folders under the roots this table yields; tray/skills/registry.mjs - skills.json (added / ignored roots).
 //   tray/projects/registry.mjs - the approved-folder registry whose found projects feed `projectRoots`.
+import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
@@ -87,14 +88,46 @@ export async function foundRoots({ home, projectPaths = [], table = ROOTS }) {
   return out;
 }
 
-// E49 S22: the instructions file each model reads, by scope. user = a fixed file; project = a file at the project root. Claude and MiniMax
-// read CLAUDE.md of the config folder the library sits in (`configDir`: the skills folder's parent). Grok's own docs list ~/.grok/AGENTS.md
-// (global) and a project AGENTS.md; Codex's ~/.codex/AGENTS.md; Gemini's ~/.gemini/GEMINI.md. Those three are the tools' documented files
-// (Grok's from its local docs); only Gemini's exists on this machine, which is why a missing one reads "no instructions file".
-export const INSTRUCTIONS = {
-  claude: { user: (dir, home) => path.join(path.dirname(dir), "CLAUDE.md"), project: (proj) => path.join(proj, "CLAUDE.md") },
-  minimax: { user: (dir, home) => path.join(path.dirname(dir), "CLAUDE.md"), project: (proj) => path.join(proj, "CLAUDE.md") },
-  chatgpt: { user: (dir, home) => path.join(home, ".codex", "AGENTS.md"), project: (proj) => path.join(proj, "AGENTS.md") },
-  gemini: { user: (dir, home) => path.join(home, ".gemini", "GEMINI.md"), project: (proj) => path.join(proj, "GEMINI.md") },
-  grok: { user: (dir, home) => path.join(home, ".grok", "AGENTS.md"), project: (proj) => path.join(proj, "AGENTS.md") },
+// E49 S22 (amended S55): the instructions file each model reads. Global files come from AGENTS, one row per agent CLI, so adding an agent is
+// adding a row; `project` is the file a project folder holds. Each row's doc source, checked on this Mac:
+//   Claude Code (claude, minimax): ~/.claude/CLAUDE.md and each config folder's CLAUDE.md (`~/.claude-domains/<x>`, `claudex`); MiniMax runs as the
+//     model behind Claude Code (skills/accounts.mjs), so it reads exactly these files.
+//   Codex (chatgpt): ~/.codex/AGENTS.md, Codex's documented global instructions file (missing here).
+//   Gemini CLI (gemini): ~/.gemini/GEMINI.md (present here).
+//   Grok (grok): ~/.grok/AGENTS.md, ~/.grok/docs/user-guide/01-getting-started.md "Global rules (apply to all projects)" (missing here).
+// `dirs(home)` are the agent's config folders, the first is the primary one (listed, and created on inject, once it exists); a later folder is
+// listed only when it already holds the file. An agent whose primary folder is absent is not installed and has no row.
+const claudeDirs = (home) => {
+  const out = [path.join(home, ".claude")];
+  try { for (const d of fs.readdirSync(path.join(home, ".claude-domains")).sort()) out.push(path.join(home, ".claude-domains", d)); } catch { /* none */ }
+  return out;
 };
+export const AGENTS = [
+  { id: "claude", name: "Claude Code", models: ["claude", "minimax"], file: "CLAUDE.md", dirs: claudeDirs },
+  { id: "codex", name: "Codex", models: ["chatgpt"], file: "AGENTS.md", dirs: (home) => [path.join(home, ".codex")] },
+  { id: "gemini", name: "Gemini CLI", models: ["gemini"], file: "GEMINI.md", dirs: (home) => [path.join(home, ".gemini")] },
+  { id: "grok", name: "Grok", models: ["grok"], file: "AGENTS.md", dirs: (home) => [path.join(home, ".grok")] },
+];
+export const INSTRUCTIONS = Object.fromEntries(MODEL_IDS.map((m) => { const a = AGENTS.find((x) => x.models.includes(m)); return [m, { project: (proj) => path.join(proj, a?.file ?? "AGENTS.md") }]; }));
+const agentOf = (model) => AGENTS.find((a) => a.models.includes(model));
+// The file of a skills library for a model: Claude's family reads the CLAUDE.md of the config folder the library sits in, the others their one global file.
+export function libraryFile(model, dir, home) {
+  const a = agentOf(model);
+  if (!a) return null;
+  return a.id === "claude" ? path.join(path.dirname(dir), a.file) : path.join(a.dirs(home)[0], a.file);
+}
+// The agent's global file for a provider (its primary folder), whether or not the folder exists.
+export const globalFile = (provider, home) => { const a = agentOf(provider); return a ? path.join(a.dirs(home)[0], a.file) : null; };
+// -> [{file, models, agent, name}] one per installed agent folder (see above).
+export function globalTargets(home) {
+  const out = [];
+  for (const a of AGENTS) {
+    a.dirs(home).forEach((d, i) => {
+      let isDir = false; try { isDir = fs.statSync(d).isDirectory(); } catch { /* absent */ }
+      const f = path.join(d, a.file);
+      let has = false; try { fs.lstatSync(f); has = true; } catch { /* absent */ }
+      if (i === 0 ? isDir : isDir && has) out.push({ file: f, models: a.models, agent: a.id, name: a.name });
+    });
+  }
+  return out;
+}

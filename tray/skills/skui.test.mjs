@@ -23,3 +23,14 @@ test("the model list drives the columns; an inactive model is hidden; a skill of
   assert.equal(all.idle.length, 0); // Show inactive models brings it back as shared
   assert.equal(all.shared.length, 1);
 });
+
+test("By model: models that read the same files are one group; partial overlap and a model with no file stay apart", () => {
+  const { modelGroups } = new Function(`${block("ij-groups")}; return { modelGroups };`)();
+  const t = (id, models) => ({ id, models });
+  const targets = [t("c", ["claude", "minimax"]), t("g", ["gemini"]), t("x", ["grok", "claude"])];
+  const g = modelGroups(["claude", "chatgpt", "gemini", "grok", "minimax"], targets);
+  assert.deepEqual(g.map((x) => x.models), [["claude"], ["chatgpt"], ["gemini"], ["grok"], ["minimax"]], "claude has two files, minimax one: partial overlap, separate");
+  const same = modelGroups(["claude", "chatgpt", "minimax", "other"], [t("c", ["claude", "minimax"])]);
+  assert.deepEqual(same.map((x) => x.models), [["claude", "minimax"], ["chatgpt"], ["other"]], "identical sets merge; two models with no file do not");
+  assert.equal(same[0].targets.length, 1);
+});

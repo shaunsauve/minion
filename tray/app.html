@@ -457,6 +457,7 @@
   .sk-pair[aria-pressed="true"] { background: var(--accent); color: #fff; }
   .pj-row.sk-row { grid-template-columns: minmax(0, 1fr) auto 44px 74px; align-items: start; }
   .pj-row.sk-row.th { align-items: center; }
+  .ij-note { padding: 2px 12px 6px; font-size: 11px; }
   .sk-gh.fold { cursor: pointer; }
   .sk-gh.fold:hover { background: var(--hover); }
   .sk-gh { display: flex; align-items: center; gap: 6px; padding: 6px 12px 4px; background: var(--hover); border-top: 0.5px solid var(--sep); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
@@ -4515,7 +4516,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
 
   // ---- E49 S32-S42: Injections, its own screen. Ids, `~` paths and words only; every write goes through the confirm sheet. ----
   const injectView = $("injectView");
-  const ij = { data: null, by: "model", sel: null, pick: new Set(), res: null, v: 0, opt: false, say: "", groups: new Map() };
+  const ij = { projOpen: false, data: null, by: "model", sel: null, pick: new Set(), res: null, v: 0, opt: false, say: "", groups: new Map() };
   // Lucide syringe (ISC, lucide.dev), static literal.
   const SYRINGE = '<path d="m18 2 4 4"/><path d="m17 7 3-3"/><path d="M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5"/><path d="m9 11 4 4"/><path d="m5 19-3 3"/><path d="m14 4 6 6"/>';
   $("ijTitle").prepend(makeTopicIcon({ color: "#00b8a9", icon: SYRINGE }));
@@ -4550,7 +4551,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
   window.app.onSkillsChanged(() => { if (!injectView.hidden) loadInjections(); });
 
-  const STATE_WORD = { injected: "Injected", "not-injected": "Not injected", "no-file": "No file", unknown: "Unknown" };
+  const STATE_WORD = { injected: "Injected", "not-injected": "Not injected", "no-file": "No file yet", unknown: "Unknown" };
   const STATE_HINT = { injected: "Minion's line is in this file", "not-injected": "Nothing injected here yet", "no-file": "The file does not exist; Inject would create it", unknown: "Minion cannot read this path as a file" };
   const dShort = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const ymdShort = (s) => (s ? dShort(Date.parse(s + "T12:00:00")) : "");
@@ -4688,23 +4689,48 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const top = s.top.length ? ` · top ${s.top.map((x) => `${x.name} ${x.uses}`).join(", ")}` : "";
     return `${c.name}: ${s.uses} use${s.uses === 1 ? "" : "s"} since ${ymdShort(s.since)} · last ${s.last ? ymdShort(s.last) : "none yet"}${top}`;
   }
+  // <ij-groups>
+  // S57: By model, models that read exactly the same files are one group (MiniMax runs inside Claude Code and reads Claude's files); partial
+  // overlap stays separate; a model with no file keeps its own row. Pure: the test lifts this block.
+  function modelGroups(order, targets) {
+    const groups = [], byKey = new Map();
+    for (const id of order) {
+      const mine = targets.filter((t) => t.models.includes(id));
+      const key = mine.map((t) => t.id).sort().join("|");
+      if (mine.length && byKey.has(key)) { byKey.get(key).models.push(id); continue; }
+      const g = { models: [id], targets: mine };
+      groups.push(g);
+      if (mine.length) byKey.set(key, g);
+    }
+    return groups;
+  }
+  // </ij-groups>
   function groupDefs(d) {
     const m = tById();
-    if (ij.by === "model") return MODEL_ORDER.map((id) => ({ key: `model:${id}`, title: modelName(id), icon: mIcon(id), targets: d.targets.filter((t) => t.models.includes(id)), empty: `No instructions file is known for ${modelName(id)} on this Mac.` }));
+    const own = d.targets.filter((t) => t.listed);
+    if (!MODEL_ORDER.length) setSkModels(d.models);
+    if (ij.by === "model") return modelGroups(shownModels(), own).map((g) => {
+      const [a, ...rest] = g.models;
+      return { key: `model:${a}`, title: g.models.map(modelName).join(" · "), icons: g.models.map(mIcon), targets: g.targets, empty: `No instructions file is known for ${modelName(a)} on this Mac.`,
+        note: rest.length ? `${rest.map(modelName).join(", ")} ${rest.length === 1 ? "reads" : "read"} the same files as ${modelName(a)}` : "" };
+    }).concat(d.targets.some((t) => !t.listed) ? [{ key: "project", title: "Project files", targets: d.targets.filter((t) => !t.listed), empty: "", fold: true }] : []);
     const out = d.accounts.map((a) => ({ key: `account:${a.id}`, title: a.name, sub: modelName(a.provider), icon: mIcon(a.provider), targets: a.targets.map((id) => m.get(id)).filter(Boolean), empty: `Not linked to an instructions file. ${a.why}` }));
-    const other = d.targets.filter((t) => !t.accounts.length);
+    const other = own.filter((t) => !t.accounts.length);
     if (other.length) out.push({ key: "other", title: "Other instruction files", sub: "no account reads them", targets: other, empty: "" });
+    // S58: project files are not listed unless already injected; the ones Minion found wait here, collapsed
+    const proj = d.targets.filter((t) => !t.listed);
+    if (proj.length) out.push({ key: "project", title: "Project files", targets: proj, empty: "", fold: true });
     return out;
   }
   const BAK = '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>';
   function targetRow(d, t) {
     const row = el("div", "pj-row ij-row");
     const names = t.accounts.map((id) => d.accounts.find((a) => a.id === id)?.name).filter(Boolean);
-    const detail = [`Read by ${t.models.map(modelName).join(", ")}`, names.length ? `accounts ${names.join(", ")}` : "", t.link ? `a symlink: the line is written at ${t.link}` : ""].filter(Boolean).join(" · ");
+    const detail = [`Read by ${t.models.map(modelName).join(", ")}`, names.length ? `accounts ${names.join(", ")}` : "", t.also?.length ? `also read by ${t.also.length} account folder${t.also.length === 1 ? "" : "s"} that link to it (${t.also.slice(0, 3).join(", ")}${t.also.length > 3 ? ", …" : ""})` : "", t.link ? `a symlink: the line is written at ${t.link}` : ""].filter(Boolean).join(" · ");
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.dataset.t = t.id; cb.checked = ij.pick.has(t.id);
     cb.setAttribute("aria-label", `Tick ${t.path}`); cb.title = `${t.path}. ${detail}. Tick it to act on it.`;
     cb.addEventListener("change", () => { cb.checked ? ij.pick.add(t.id) : ij.pick.delete(t.id); syncPicks(); });
-    const ic = el("span", "ij-ic"); ic.append(...t.models.map((m) => mIcon(m)));
+    const ic = el("span", "ij-ic"); ic.append(...t.models.filter((m) => MODEL_ORDER.includes(m)).map((m) => mIcon(m)));
     const p = el("div", "pj-path ij-path"); p.append(pathEl(t.path));
     row.append(cb, ic, p);
     tip(row, `${t.path}. ${detail}.`, false);
@@ -4738,6 +4764,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const list = $("ijList"), empty = $("ijEmpty");
     list.textContent = ""; ij.groups = new Map();
     empty.hidden = d.targets.length > 0; list.hidden = !d.targets.length;
+    if (!MODEL_ORDER.length) setSkModels(d.models);
     $("ijAllCb").hidden = !d.targets.length;
     if (!d.targets.length) { empty.textContent = ""; empty.append(el("b", null, "No instruction files found."), "Minion lists the files each model reads once it finds a skills folder or a signed-in account. Skills folders… on the Skills page shows where it looks."); }
     for (const g of groupDefs(d)) {
@@ -4747,10 +4774,14 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       gc.setAttribute("aria-label", `Tick every file under ${g.title}`); gc.title = `Tick or untick every file under ${g.title}`;
       gc.addEventListener("change", () => { for (const id of ij.groups.get(g.key)) gc.checked ? ij.pick.add(id) : ij.pick.delete(id); syncPicks(); });
       const inj = g.targets.filter((t) => selCats().some((c) => stOf(t, c.id) === "injected")).length;
-      gh.append(gc, ...(g.icon ? [g.icon] : []), el("span", null, g.title), ...(g.sub ? [el("small", null, g.sub)] : []), el("small", "ij-count", `${g.targets.length} file${g.targets.length === 1 ? "" : "s"}${g.targets.length ? ` · ${inj} injected` : ""}`));
+      if (g.fold) { gh.classList.add("fold"); gh.tabIndex = 0; gh.setAttribute("role", "button"); gh.setAttribute("aria-expanded", String(ij.projOpen)); const tog = () => { ij.projOpen = !ij.projOpen; drawTargets(ij.data); }; gh.addEventListener("click", (e) => { if (e.target !== gc) tog(); }); gh.addEventListener("keydown", (e) => { if (e.target === gh && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); tog(); } }); }
+      gh.append(gc, ...(g.icons ?? (g.icon ? [g.icon] : [])), el("span", null, g.title), ...(g.sub ? [el("small", null, g.sub)] : []), el("small", "ij-count", `${g.targets.length} file${g.targets.length === 1 ? "" : "s"}${g.targets.length ? ` · ${inj} injected` : ""}`));
+      if (g.fold) gh.append(el("small", "pj-dim", ij.projOpen ? "hide" : "show"));
       const gs = selCats().map((c) => [c, d.track[c.id]?.groups[g.key]]).filter(([, s]) => s && !s.quiet);
       if (gs.length) { const n = gs.reduce((a, [, s]) => a + s.uses, 0); gh.append(tip(el("small", "ij-uses", `${n} use${n === 1 ? "" : "s"}`), gs.map(([c, s]) => trackText(c, s)).join("; "), false)); }
       list.append(gh);
+      if (g.fold && !ij.projOpen) continue;
+      if (g.note) list.append(el("div", "pj-dim ij-note", g.note));
       if (!g.targets.length) list.append(el("div", "pj-row ij-none", g.empty));
       const rows = el("div", "pj-list");
       for (const t of g.targets) rows.append(targetRow(d, t));

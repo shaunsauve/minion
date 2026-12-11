@@ -9,7 +9,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { ANY_MARKER, byId, CATALOG, filesFor, lineOf, markerOf, optionsFor } from "./injectables.mjs";
-import { INSTRUCTIONS } from "./roots.mjs";
+import { INSTRUCTIONS, libraryFile } from "./roots.mjs";
 
 const MAX_READ = 2_000_000;
 export const BAK = ".minion-bak";
@@ -177,7 +177,7 @@ export function targetsFor(roots, home) {
     if (r.source !== "user" && r.source !== "project") continue;
     for (const dir of r.dirs) {
       for (const m of r.models) {
-        const f = r.source === "project" && r.projectPath ? INSTRUCTIONS[m].project(r.projectPath) : INSTRUCTIONS[m].user(dir, home);
+        const f = r.source === "project" && r.projectPath ? INSTRUCTIONS[m].project(r.projectPath) : libraryFile(m, dir, home);
         const e = byFile.get(f) ?? { file: f, models: new Set(), libraries: new Set(), libraryTallies: false };
         e.models.add(m); e.libraries.add(r.path); if (r.tallies) e.libraryTallies = true;
         byFile.set(f, e);

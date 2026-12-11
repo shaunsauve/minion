@@ -11,7 +11,7 @@ import { idOf, tilde } from "../projects/registry.mjs";
 import { accountTargets, linkAccounts } from "./accounts.mjs";
 import { assetStatus, fileState, targetsFor } from "./inject.mjs";
 import { CATALOG, lineOf, optionsFor } from "./injectables.mjs";
-import { INSTRUCTIONS, MODELS } from "./roots.mjs";
+import { AGENTS, globalTargets, MODELS } from "./roots.mjs";
 import { readTallyFiles } from "./tally.mjs";
 
 const DAY = 86_400_000;
@@ -24,18 +24,20 @@ export async function injectionsState(ctx) {
   const { home, roots, accounts = [], ids = [], logins = [], reg, assetsDir, now = Date.now() } = ctx;
   const catalog = ctx.catalog ?? CATALOG;
   const links = linkAccounts(accounts, ids, logins, home);
-  // A model whose own folder is on this Mac (~/.codex, ~/.gemini, ~/.grok) has its instructions file listed even with no skills folder or
-  // account to lead to it; Claude's files come from its config folders (libraries and accounts), MiniMax rides on those.
-  const homeTargets = ["chatgpt", "gemini", "grok"].map((m) => ({ file: INSTRUCTIONS[m].user(null, home), models: [m], libraries: [], libraryTallies: false }))
-    .filter((t) => { try { return fs.statSync(path.dirname(t.file)).isDirectory(); } catch { return false; } });
-  const raw = [...targetsFor(roots.map((r) => ({ ...r, dirs: r.dirs ?? [r.path] })), home), ...accountTargets(links), ...homeTargets];
+  // S55: the targets are the agents' native GLOBAL instructions files (the AGENTS table in roots.mjs, only for an agent installed here), the files
+  // the Minion accounts' CLIs read, and, only as project files, what a skills library or a project folder points at. A global file of an
+  // installed agent is listed even when it does not exist yet ("No file yet"); a project file is listed only once it carries an injection.
+  const globals = globalTargets(home).map((t) => ({ file: t.file, models: t.models, libraries: [], libraryTallies: false, global: true }));
+  const raw = [...globals, ...accountTargets(links).map((t) => ({ ...t, global: true })), ...targetsFor(roots.map((r) => ({ ...r, dirs: r.dirs ?? [r.path] })), home)];
 
   const byReal = new Map();
   for (const t of raw) {
     const st = await fileState(t.file, catalog);
-    const e = byReal.get(st.real) ?? { file: t.file, real: st.real, st, models: new Set(), libraries: new Set(), libraryTallies: false, accounts: new Set() };
+    const e = byReal.get(st.real) ?? { file: t.file, real: st.real, st, models: new Set(), libraries: new Set(), libraryTallies: false, accounts: new Set(), paths: new Set(), global: false };
     t.models.forEach((m) => e.models.add(m)); t.libraries.forEach((l) => e.libraries.add(l)); (t.accounts ?? []).forEach((a) => e.accounts.add(a));
     if (t.libraryTallies) e.libraryTallies = true;
+    if (t.global) e.global = true;
+    e.paths.add(t.file);
     byReal.set(st.real, e);
   }
   const at = new Map(reg.injections.map((x) => [`${x.id} ${x.path}`, x.at]));
@@ -50,8 +52,14 @@ export async function injectionsState(ctx) {
       states[c.id] = state;
       marks[c.id] = { state, stale: !!m.stale, at: state === "injected" ? (rec ?? Math.round(st.mtimeMs ?? 0)) : 0, atKnown: state === "injected" && rec !== undefined, via: state === "foreign" ? (m.foreign ? "file" : "library") : "" };
     }
+    const listed = e.global || Object.values(states).includes("injected");
+    // a library that points at the global file of an agent that is not installed here makes no row: that is no project file either
+    if (!listed && AGENTS.some((a) => a.dirs(home).some((d) => path.dirname(e.file) === d))) continue;
     index.set(id, { id, file: e.file, real: e.real, marks: states, backup: !!st.backup, exists: !!st.exists, libraries: [...e.libraries] });
+    // S55: the other paths that are this same file (a config folder's CLAUDE.md that is a symlink to it), told once, not as rows
+    const also = [...e.paths].filter((x) => x !== e.file).map((x) => tilde(x, home)).sort();
     targets.push({
+      scope: e.global ? "global" : "project", listed, also,
       id, path: tilde(e.file, home), link: st.link ? tilde(st.link, home) : null, models: MODELS.map((m) => m.id).filter((m) => e.models.has(m)),
       accounts: [...e.accounts], libraries: e.libraries.size, exists: !!st.exists, backup: !!st.backup, marks,
     });

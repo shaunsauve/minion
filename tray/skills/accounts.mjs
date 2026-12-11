@@ -3,9 +3,9 @@
 // (`dir`: ~/.claude or ~/.claude-domains/<x>). This turns that link into a file, never guessing: an account with no matching login, and MiniMax
 // (a saved key, no folder of its own), have no file and say why.
 //
-// See also: tray/skills/roots.mjs (INSTRUCTIONS, the file per model), tray/skills/inject.mjs (targetsFor, the library side of the same targets).
+// See also: tray/skills/roots.mjs (AGENTS, the global file per agent), tray/skills/inject.mjs (targetsFor, the library side of the same targets).
 import path from "node:path";
-import { INSTRUCTIONS, MODEL_IDS } from "./roots.mjs";
+import { globalFile, MODEL_IDS } from "./roots.mjs";
 
 // accounts: [{id, provider, name}], ids: the identity of each (parallel, "" = unknown), logins: cliLogins() output.
 // -> [{id, provider, name, files: [{file, models}], why}] (why only when there are no files)
@@ -23,7 +23,7 @@ export function linkAccounts(accounts, ids, logins, home) {
       if (!dirs.length) return { ...base, why: "No config folder found for this login." };
       return { ...base, files: dirs.map((d) => ({ file: path.join(d, "CLAUDE.md"), models: ["claude", "minimax"] })) };
     }
-    return { ...base, files: [{ file: INSTRUCTIONS[a.provider].user(null, home), models: [a.provider] }] };
+    return { ...base, files: [{ file: globalFile(a.provider, home), models: [a.provider] }] };
   });
 }
 
