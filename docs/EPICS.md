@@ -5238,6 +5238,6 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Why-chain.** Why: today usage is seen one account or one project at a time; the operator needs one place to see whether AI use is rising or falling and where it goes, then to click down to what drives it. Why no new data: the numbers are the token and plan history already recorded (E36, E40); the page only adds up what is there.
 
-**Done means:** rules U1 to U12 of `docs/specs/minion-usage.md`: `cd tray && node --test` passes (including the aggregate's tests in `history/store.test.mjs`); the aggregate run against the real history agrees with the account pages; stubbed-page captures of Usage by provider, by project, 13 mo with the heatmap, and at 700 px. Not proven: Electron itself (the window, IPC, live redraw).
+**Done means:** rules U1 to U13 of `docs/specs/minion-usage.md`: `cd tray && node --test` passes (including the aggregate's tests in `history/store.test.mjs`); the aggregate run against the real history agrees with the account pages; stubbed-page captures of Usage by provider, by project, 13 mo with the heatmap, and at 700 px. Not proven: Electron itself (the window, IPC, live redraw).
 
 **Proposed, not built:** per-model split (the token lines carry no model, history R5) · comparing two custom ranges · export.
