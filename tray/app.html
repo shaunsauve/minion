@@ -1775,7 +1775,7 @@
     }
     {
       const d = line("Renewal");
-      const text = entry ? `${entry.date} · ${entry.cycle}` : guess ? `About ${guess.date} (estimated)` : "Not set";
+      const text = entry ? `${entry.cycle === "yearly" ? "Yearly" : "Monthly"}, from ${longDay(entry.date, true)}` : guess ? `About ${longDay(guess.date, true)} (estimated)` : "Not set";
       d.append(el("span", "v", text));
       const b = btn(entry ? "Edit…" : "Set…");
       b.setAttribute("aria-label", `${entry ? "Edit" : "Set"} renewal for ${row.name}`);
