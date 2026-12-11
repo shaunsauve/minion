@@ -676,7 +676,9 @@ export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {
     if (identity && account.provider !== "minimax") {
       const mine = logins.filter((l) => l.provider === account.provider && l.identity === identity);
       if (account.provider === "claude") {
-        for (const l of mine) l.label === "default" ? put("global", { global: true, path: "~/.claude" }) : put(l.label, { path: l.source });
+        // Operator, 2026-12-11: "Don't count individual sessions, just repos, and global". A login folder in ~/.claude-domains is not a
+        // user of its own: the repos it ran in are listed below. Only the default folder (~/.claude) stands for global.
+        if (mine.some((l) => l.label === "default")) put("global", { global: true, path: "~/.claude" });
       } else if (mine.length) {
         // codex, grok and gemini each have one login: their global session. The popover says where it lives.
         put("global", { global: true, path: mine[0].source });
@@ -685,6 +687,7 @@ export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {
     // Real use: the repos whose sessions were charged to this account.
     for (const r of used.get(account.id) ?? []) {
       if (r.name.toLowerCase() === "global") continue;
+      if (r.name === "~" || r.path === "~") { put("global", { global: true, last: r.last }); continue; } // sessions run in the home folder are global use, not a repo
       put(r.name, { last: r.last, ...(r.path ? { path: r.path } : {}) });
     }
     const ordered = sessionOrder([...byName.values()], account.name);

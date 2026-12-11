@@ -273,7 +273,7 @@ test("E35.6: an imported account that signs in as someone else is labelled so; o
   assert.equal((await sources.sameAs(sources.readAccounts(), roots)).get(account.id), "signed in as a different account than `atlas`");
   put(path.join(sources.homeOf(account), ".claude.json"), acct("u-one"));
   const same = (await sources.sameAs(sources.readAccounts(), roots)).get(account.id);
-  assert.match(same, /^Used by `atlas`, `atlas-team`, `lab`$/);
+  assert.equal(same, ""); // same account: no "different account" clause, and login folders are not users
 });
 
 test("E35.6: a failed import reports which accounts it had made", async () => {

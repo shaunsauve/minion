@@ -36,15 +36,15 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
 
   const labels = await sources.sameAs(sources.readAccounts(), roots);
   // The CLI sessions are "Used by" (alphabetical); another minion account is the duplicate, "Same login as".
-  assert.equal(labels.get(one.id), "Used by `aside`, `iahp`; Same login as Claude 2");
-  assert.equal(labels.get(two.id), "Used by `aside`, `iahp`; Same login as Claude 1");
+  assert.equal(labels.get(one.id), "Same login as Claude 2"); // login folders are not users (operator, 2026-12-11: "just repos, and global")
+  assert.equal(labels.get(two.id), "Same login as Claude 1");
   assert.equal(labels.get(three.id), "");
 
   // R9: the pane rows carry words only.
   const rows = await sources.paneRows(roots, { keychain: { get: async () => "" } });
   for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ["canSignIn", "id", "label", "labelUsers", "name", "needsKey", "provider", "signIn", "status"]);
   assert.doesNotMatch(JSON.stringify(rows), /example\.test|u-max/);
-  assert.deepEqual(rows.find((r) => r.id === one.id).labelUsers.map((u) => u.name), ["aside", "iahp"]); // names and paths only
+  assert.deepEqual(rows.find((r) => r.id === one.id).labelUsers, []); // no repo use recorded, no global login: nobody listed
 });
 
 test("label: global first, the folder matching the account's last word second, then alphabetical; 3 shown, popover lists all", async () => {
@@ -56,9 +56,8 @@ test("label: global first, the folder matching the account's last word second, t
   const acct = sources.addAccount("claude", "Claude work");
   put(path.join(sources.homeOf(acct), ".claude.json"), claudeJson("u-many", "o-many"));
   const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
-  assert.equal(row.label, "Used by `global`, `work`, `aside` +4 more");
-  const dom = (d) => ({ name: d, paths: [`${scratch}/domains/${d}-0000000a`.replace(os.homedir(), "~")] });
-  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, ...["work", "aside", "iahp", "minion", "user", "zed"].map(dom)]);
+  assert.equal(row.label, "Used by `global`"); // six login folders, no repo use: only global
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }]);
   assert.doesNotMatch(JSON.stringify(row), /u-many|example\.test/);
 });
 
@@ -97,7 +96,7 @@ function writeUse(rows) {
   const out = rows.map(([a, r, ago]) => JSON.stringify({ h: h(ago), a, r, s: "s1", b: "l", l: new Date(now - ago * 3_600_000).toISOString(), in: 5, out: 1, cw: 0, cr: 0, n: 1 }));
   fs.writeFileSync(path.join(dir, `tokens-${new Date(now).toISOString().slice(0, 7)}.jsonl`), out.join("\n") + "\n");
   fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: {
-    w: { name: "webapp", path: path.join(os.homedir(), "src", "webapp") }, m: { name: "minion", path: "/elsewhere/minion" }, z: { name: "zed", path: "/elsewhere/zed" },
+    w: { name: "webapp", path: path.join(os.homedir(), "src", "webapp") }, m: { name: "minion", path: "/elsewhere/minion" }, z: { name: "zed", path: "/elsewhere/zed" }, h: { name: path.basename(os.homedir()), path: os.homedir() },
   } }));
 }
 
@@ -118,8 +117,8 @@ test("label: a repo used through MiniMax is named, and one repo can sit under tw
   // The domain folder `webapp` (login) and the repo `webapp` (use) are one entry; `work` has no folder, so no match for rank 1.
   const clRow = rows.find((r) => r.id === cl.id);
   assert.equal(clRow.label, "Used by `webapp`, `minion`");
-  // Operator, 2026-12-10: an entry that is both a domain folder and a repo carries both paths.
-  assert.deepEqual(clRow.labelUsers[0], { name: "webapp", paths: [path.join(roots.claudeDomains, "webapp-0000000a").replace(os.homedir(), "~"), "~/src/webapp"] });
+  // Operator, 2026-12-11: a repo is listed by its repo path only; its login folder is not a second place.
+  assert.deepEqual(clRow.labelUsers[0], { name: "webapp", paths: ["~/src/webapp"] });
 });
 
 test("label: global first, then the account's last word, then most recent, then alphabetical; failed history read falls back to identity", async () => {
@@ -133,8 +132,18 @@ test("label: global first, then the account's last word, then most recent, then 
   writeUse([[acct.id, "z", 1], [acct.id, "w", 9]]);
   const deps = { keychain: { get: async () => "" } };
   const row = (await sources.paneRows(roots, deps)).find((r) => r.id === acct.id);
-  assert.equal(row.label, "Used by `global`, `webapp`, `zed` +1 more");
-  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, { name: "webapp", paths: ["~/src/webapp"] }, { name: "zed", paths: ["/elsewhere/zed"] }, { name: "minion", paths: [path.join(roots.claudeDomains, "minion-0000000a").replace(os.homedir(), "~")] }]);
+  assert.equal(row.label, "Used by `global`, `webapp`, `zed`");
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: ["~/.claude"] }, { name: "webapp", paths: ["~/src/webapp"] }, { name: "zed", paths: ["/elsewhere/zed"] }]);
   const broken = (await sources.paneRows(roots, { ...deps, used: () => { throw new Error("unreadable"); } })).find((r) => r.id === acct.id);
-  assert.equal(broken.label, "Used by `global`, `minion`");
+  assert.equal(broken.label, "Used by `global`");
+});
+
+test("label: sessions run in the home folder count as global, never as a repo named after it", async () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
+  const roots = { claudeDefault: "/nonexistent", claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
+  const acct = sources.addAccount("claude", "Claude home");
+  writeUse([[acct.id, "h", 1], [acct.id, "w", 2]]);
+  const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
+  assert.equal(row.label, "Used by `global`, `webapp`");
 });
