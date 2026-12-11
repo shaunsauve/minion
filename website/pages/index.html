@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minion - tracks your agentic workflow</title>
+  <meta name="description" content="Minion is a macOS menu-bar app that shows how much of each AI plan you have left across Claude, ChatGPT, Gemini, Grok and MiniMax, and where the tokens go.">
+  <link rel="icon" type="image/svg+xml" href="assets/minion_logo.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="topbar" aria-label="Site">
+    <div class="wrap"><a class="backlink" href="https://snowcreeksoftware.com"><span aria-hidden="true">&larr;</span> Snow Creek Software</a></div>
+  </nav>
+  <main>
+    <header class="hero">
+      <div class="wrap">
+        <img class="hero-logo" src="assets/minion_logo.svg" alt="Minion logo: a tall rounded capsule with a single round eye">
+        <h1>Minion tracks your agentic workflow.</h1>
+        <p class="lede">A macOS menu-bar app that shows how much of each AI plan you have left, and where your tokens go, across Claude, ChatGPT, Gemini, Grok and MiniMax.</p>
+        <div class="badges"><span class="badge">macOS</span><span class="badge">Menu bar</span><span class="badge">Local-first</span></div>
+        <span class="soon">Coming soon &middot; in private beta</span>
+      </div>
+    </header>
+
+    <section class="feature">
+      <div class="wrap">
+        <div class="copy">
+          <h2>One click, every plan</h2>
+          <p>Click the menu-bar icon for a glance at what is left on every subscription you have registered: the 5-hour window, the weekly window, each as a bar and a percentage.</p>
+          <ul><li>Yellow and red lines are yours to set</li><li>Hover for resets and detail, click to open the account</li></ul>
+        </div>
+        <img class="shot" src="assets/minion-glance.png" alt="The Minion menu-bar popup with bars for Claude Max, ChatGPT Plus, Grok and MiniMax; two are flagged yellow and red" width="760" height="516" loading="lazy">
+      </div>
+    </section>
+
+    <section class="feature flip">
+      <div class="wrap">
+        <div class="copy">
+          <h2>See where the tokens go</h2>
+          <p>The Usage overview charts tokens over time and splits them by provider, by account or by project, with trends against the previous period and the busiest day.</p>
+          <ul><li>Plan headroom: used versus an even pace</li><li>A heat map of activity by day</li></ul>
+        </div>
+        <img class="shot" src="assets/minion-usage.png" alt="Minion's Usage page: a stacked token chart by provider, top accounts and projects, and plan headroom bars" width="1388" height="1400" loading="lazy">
+      </div>
+    </section>
+
+    <section class="feature">
+      <div class="wrap">
+        <div class="copy">
+          <h2>Know if you are on pace</h2>
+          <p>Each account has its own page: how much is left in every window, when it resets, when the login expires, and a chart of plan left over time with an even-pace guide and reset markers.</p>
+          <p>Set a renewal date and Minion keeps a calendar of renewals so none sneaks up on you.</p>
+        </div>
+        <img class="shot" src="assets/minion-account.png" alt="An account page with 72 percent and 41 percent left, a plan-left chart with a pace guide and reset marker, and the repos using the login" width="1400" height="1285" loading="lazy">
+      </div>
+    </section>
+
+    <section class="feature flip">
+      <div class="wrap">
+        <div class="copy">
+          <h2>Project by project</h2>
+          <p>Point Minion at your code folders. Each project gets its own page: which accounts it used, tokens over time, and what the code is, with files, lines, major language and frameworks.</p>
+          <p>Copies of the same project on disk are combined into one.</p>
+        </div>
+        <img class="shot" src="assets/minion-project.png" alt="A project page showing accounts used, token usage over 30 days, and code stats: 812 files, 64,230 lines, TypeScript" width="1400" height="1114" loading="lazy">
+      </div>
+    </section>
+
+    <section class="feature">
+      <div class="wrap">
+        <div class="copy">
+          <h2>Skills, shared or not</h2>
+          <p>Minion finds the skills each model can use on your Mac and shows which are shared across Claude, ChatGPT, Gemini, Grok and MiniMax and which belong to one, with how often each is used.</p>
+        </div>
+        <img class="shot" src="assets/minion-skills.png" alt="The Skills page: bars of shared versus single-model skills per provider and a list of skills with per-model coverage and uses" width="1400" height="1171" loading="lazy">
+      </div>
+    </section>
+
+    <section class="works" aria-labelledby="works-title">
+      <div class="wrap">
+        <h2 id="works-title">Works with</h2>
+        <div class="chips"><span class="chip">Claude</span><span class="chip">ChatGPT</span><span class="chip">Gemini</span><span class="chip">Grok</span><span class="chip">MiniMax</span></div>
+      </div>
+    </section>
+
+    <section class="privacy" aria-labelledby="priv-title">
+      <div class="wrap">
+        <h2 id="priv-title" style="text-align:center">Local-first</h2>
+        <p>Minion reads session logs on your own Mac and keeps its history and project statistics there. To report plan percentages it asks each provider&rsquo;s own usage service, only for the logins you registered.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <p class="ethos">No ads. No logins. No cost. No traps.</p>
+      <a class="home" href="https://snowcreeksoftware.com">&larr; Back to Snow Creek Software</a>
+      <p>A Snow Creek Software project &middot; snowcreeksoftware.com/minion</p>
+    </div>
+  </footer>
+</body>
+</html>

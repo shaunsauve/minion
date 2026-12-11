@@ -49,3 +49,6 @@ id_ed25519
 .htpasswd
 credentials.json
 service-account*.json
+
+# Freeloadr secrets and engine state (snowcreeksoftware.com publishing)
+.freeloadr/
