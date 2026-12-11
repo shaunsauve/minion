@@ -56,7 +56,7 @@ test("one folder reached through a symlinked root is one skill used by two model
   assert.deepEqual(r.roots.map((x) => x.count), [1, 1]);
 });
 
-test("DEDUP-1: roots and glob links that reach one real folder are one row; ignore acts on the real folder", () => {
+test("DEDUP-1: roots and glob links that reach one real folder are one row; ignore acts on the real folder", async () => {
   const d = fresh(), home = d;
   const lib = path.join(d, "src", "lib"); fs.mkdirSync(lib, { recursive: true });
   const own = path.join(d, "dom", "b", "skills"); fs.mkdirSync(own, { recursive: true });
@@ -81,6 +81,8 @@ test("DEDUP-1: roots and glob links that reach one real folder are one row; igno
   assert.equal(glob.dirs[0], real(own));
   // ignoring the row (every path it carries) hides the folder under every name
   const ig = ignoreRoot(emptyReg(), one.paths[0]);
+  const files = targetsFor((await scanSkills(roots, { home })).roots, d).map((t) => t.file);
+  assert.ok(files.includes(path.join(d, ".claude", "CLAUDE.md")) && files.includes(path.join(d, "dom", "a", "CLAUDE.md")), "instruction files still follow each link path");
   const r2 = mergeRoots(found, ig, real, real(home));
   assert.equal(r2.roots.length, 1);
   assert.equal(r2.ignored.length, 1);
