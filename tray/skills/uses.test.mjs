@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { parseGrokLine, skillFromReadCmd } from "./ledger.mjs";
-import { aggregateRows, ingest, loadRows, tallyGaps } from "./uses.mjs";
+import { activeModels, aggregateRows, ingest, loadRows, tallyGaps } from "./uses.mjs";
 
 const NOW = Date.parse("2026-12-11T12:00:00Z");
 const known = new Map([["gacp", 1], ["pm", 1], ["deep-research", 1], ["baseline", 1]]);
@@ -101,3 +101,11 @@ test("reading ledgers: only a pure read of one SKILL.md is a use", () => {
   assert.deepEqual(read("grep", "/h/.claude/skills/baseline/SKILL.md"), []);
   assert.deepEqual(read("read_file", "/h/skills/AGENTS.md"), []);
 });
+
+test("active models: an account, a recent log, or a recent cached use makes a model active; nothing else does", () => {
+  const models = ["claude", "chatgpt", "gemini", "grok", "minimax"].map((id) => ({ id }));
+  const rows = [{ d: "2026-12-10", m: "minimax" }, { d: "2026-01-01", m: "gemini" }];
+  const a = activeModels({ models, providers: new Set(["claude"]), activity: { grok: NOW - DAYS(3), chatgpt: NOW - DAYS(90) }, rows, now: NOW });
+  assert.deepEqual([...a].filter(([, v]) => v).map(([k]) => k), ["claude", "grok", "minimax"]);
+});
+const DAYS = (n) => n * 86_400_000;
