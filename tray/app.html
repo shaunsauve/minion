@@ -462,6 +462,7 @@
   .sk-gh.fold:hover { background: var(--hover); }
   .sk-gh { display: flex; align-items: center; gap: 6px; padding: 6px 12px 4px; background: var(--hover); border-top: 0.5px solid var(--sep); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
   .sk-line { font-size: 12px; line-height: 16px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sk-hit { background: var(--accent-tint); color: inherit; border-radius: 2px; padding: 0 1px; }
   .sk-src { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 15px; color: var(--text-2); flex-wrap: wrap; }
   .sk-src .ico { width: 12px; height: 12px; }
   .sk-slots { display: inline-grid; grid-template-columns: repeat(var(--n, 5), 18px); gap: 3px; align-items: center; }
@@ -4176,6 +4177,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const cmp = sk.sort === "uses" ? (a, b) => b.uses - a.uses || a.name.localeCompare(b.name) : (a, b) => a.name.localeCompare(b.name);
     all.sort(cmp);
     const groups = [];
+    // S59: while searching, name matches come first; skills that only mention the words in their description follow in their own group
+    const nameHit = (s) => s.name.toLowerCase().includes(q);
+    const descOnly = q ? all.filter((s) => !nameHit(s)) : [];
+    if (q) all = all.filter(nameHit);
     const split = skSplit(all, shown);
     const shared = split.shared;
     if (shared.length) groups.push([`Shared · ${shared.length}`, "", shared]);
@@ -4188,6 +4193,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const miss = all.filter((s) => s.notFound);
     if (idle.length) groups.push([`Inactive models · ${idle.length}`, "Skills only models with no account here and no recent sessions have", idle, null, true]);
     if (miss.length) groups.push([`In the tally, not found on this Mac (${miss.length})`, "Skill names the usage tally holds that match no skill folder here", miss]);
+    if (descOnly.length) groups.push([`Mentioned in the description · ${descOnly.length}`, `Skills whose name does not contain "${q}" but whose description does`, descOnly]);
+    all = all.concat(descOnly);
     const list = $("skList");
     list.textContent = "";
     const empty = $("skEmpty");
@@ -4227,7 +4234,16 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     if (s.variant) nm.append(el("span", "pj-tag", "variant"));
     if (s.notFound) nm.append(el("span", "pj-tag miss", "not found on this Mac"));
     main.append(nm);
-    if (s.description) main.append(el("div", "sk-line", s.description));
+    if (s.description) {
+      const q = sk.q.trim().toLowerCase(), at = q ? s.description.toLowerCase().indexOf(q) : -1;
+      const line = el("div", "sk-line");
+      if (at < 0) line.textContent = s.description;
+      else {
+        const from = Math.max(0, at - 30); // show the match even when it sits late in a long description
+        line.append((from ? "…" : "") + s.description.slice(from, at), el("mark", "sk-hit", s.description.slice(at, at + q.length)), s.description.slice(at + q.length));
+      }
+      main.append(line);
+    }
     if (!s.notFound) {
       const has = ms.filter((m) => s.cov?.[m] === "has"), vr = ms.filter((m) => s.cov?.[m] === "variant");
       const bits = [];
