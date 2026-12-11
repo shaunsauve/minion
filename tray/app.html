@@ -2165,6 +2165,26 @@ function paceEnds(next, period, now, end) {
   while (out[out.length - 1] < end) out.push(out[out.length - 1] + period);
   return out;
 }
+// Operator, 2026-12-10: "the resets should coincide with the optimal usage reaching 0 and be adjoining". ONE list of past reset instants feeds both the
+// reset markers and the pace cycle ends. A series records the reset in effect on every sample, and Claude reports it with jitter (a minute or two,
+// sometimes more), so the same reset shows as several near-equal values: those within RESET_CLUSTER_MS are one reset, kept at the latest sample's value.
+// A value is a reset only on the last sample that carried it (a later sample before it means the window had not reset yet), inside [from, to].
+const RESET_CLUSTER_MS = 10 * 60_000;
+function pastResets(segs, from, to) {
+  const rs = [];
+  for (const seg of segs) seg.forEach(([, , r], j) => {
+    if (r == null || r < from || r > to) return;
+    const nx = seg[j + 1];
+    if (nx && nx[0] < r) return;
+    rs.push(r);
+  });
+  const out = [];
+  for (const r of rs.sort((a, b) => a - b)) {
+    if (out.length && r - out[out.length - 1] < RESET_CLUSTER_MS) out[out.length - 1] = r;
+    else out.push(r);
+  }
+  return out;
+}
 // The % left an even pace would have right now, or null when the reset or the period is unknown.
 const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Math.min(100, (100 * (resetsAt - now)) / period)) : null);
 // </win-class>
@@ -2250,15 +2270,15 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // come from the resets the series recorded (the same ones the markers use), so a sawtooth; the current and coming ones from the next reset.
     // 5h paces only at 24 h (as its markers do); 13 mo and All draw none. The y-axis is plan % left whatever repo is focused (focus only
     // rescales the repo bars below), so the line stays.
+    // The one list of past reset instants per window: the pace cycle ends below and the reset markers after the lines both draw from it.
+    const resetsOf = (ln) => pastResets(ln.segs, from, Math.min(to, Date.now()));
     if (!noResets) {
       const paceWeekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets((av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt, null, to, end)));
       for (const ln of lines) {
         const period = paceMs(ln.key);
         if (!period || (ln.key === "5h" && av.range !== "24h")) continue;
         const next = (av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt;
-        const past = new Set();
-        for (const seg of ln.segs) for (const [, , r] of seg) if (r != null && r <= to) past.add(Math.round(r / 60_000) * 60_000);
-        const ends = [...past, ...paceEnds(next, period, to, end)].sort((p, q) => p - q);
+        const ends = [...resetsOf(ln), ...paceEnds(next, period, to, end)];
         for (const [t0, v0, t1, v1] of paceSegments(period, ends, from, end, ln.cls === "short" ? paceWeekAt : Infinity)) {
           svg.append(sv("polygon", { points: `${X(t0)},${Y(0)} ${X(t0)},${Y(v0)} ${X(t1)},${Y(v1)} ${X(t1)},${Y(0)}`, fill: ln.color, stroke: "none", opacity: 0.1 }));
           if (t1 > to) {
@@ -2284,16 +2304,9 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const now = Date.now();
     for (const ln of lines) {
       if (noResets || (ln.key === "5h" && av.range !== "24h")) continue;
-      const seen = new Set();
-      for (const seg of ln.segs) seg.forEach(([, , r], j) => {
-        if (r == null || r < from || r > to || r > now) return;
-        const next = seg[j + 1];
-        if (next && next[0] < r) return;
-        const k = Math.round(r / 60_000);
-        if (seen.has(k)) return;
-        seen.add(k);
+      for (const r of resetsOf(ln)) {
         svg.append(sv("path", { d: `M${X(r)} ${T + ph + 1} l-3.5 5h7z`, fill: ln.color }), hitOf(`${chartLabel(ln.key)} resets ${fmtAt(r)}`, X(r), T + ph, 10, 9));
-      });
+      }
     }
 
     // The future third: the now line, then each visible window's next resets as dashed lines in its class colour, with a faint flat line
@@ -2303,7 +2316,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const nextOf = (key) => (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt;
     const weekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets(nextOf(ln.key), null, to, end)));
     for (const ln of lines) {
-      const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), periodOf(ln.key), to, end), weekAt);
+      const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), paceMs(ln.key), to, end), weekAt);
       if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });

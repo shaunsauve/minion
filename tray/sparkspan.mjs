@@ -71,6 +71,26 @@ function paceEnds(next, period, now, end) {
   while (out[out.length - 1] < end) out.push(out[out.length - 1] + period);
   return out;
 }
+// Operator, 2026-12-10: "the resets should coincide with the optimal usage reaching 0 and be adjoining". ONE list of past reset instants feeds both the
+// reset markers and the pace cycle ends. A series records the reset in effect on every sample, and Claude reports it with jitter (a minute or two,
+// sometimes more), so the same reset shows as several near-equal values: those within RESET_CLUSTER_MS are one reset, kept at the latest sample's value.
+// A value is a reset only on the last sample that carried it (a later sample before it means the window had not reset yet), inside [from, to].
+const RESET_CLUSTER_MS = 10 * 60_000;
+function pastResets(segs, from, to) {
+  const rs = [];
+  for (const seg of segs) seg.forEach(([, , r], j) => {
+    if (r == null || r < from || r > to) return;
+    const nx = seg[j + 1];
+    if (nx && nx[0] < r) return;
+    rs.push(r);
+  });
+  const out = [];
+  for (const r of rs.sort((a, b) => a - b)) {
+    if (out.length && r - out[out.length - 1] < RESET_CLUSTER_MS) out[out.length - 1] = r;
+    else out.push(r);
+  }
+  return out;
+}
 // The % left an even pace would have right now, or null when the reset or the period is unknown.
 const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Math.min(100, (100 * (resetsAt - now)) / period)) : null);
 // </win-class>
@@ -91,7 +111,7 @@ export function sparkWindows(hist, to, wins = [], login = null) {
       .map((seg) => seg.filter(([t]) => t >= from && t <= to).map(([t, used]) => [t, Math.max(0, 100 - used)]))
       .filter((seg) => seg.length);
     const cls = windowClass(key, next, to);
-    const own = futureResets(next, periodOf(key), to, end);
+    const own = futureResets(next, paceMs(key), to, end);
     const weekAt = Math.min(Infinity, ...weeks.flatMap((w) => futureResets(w.resetsAt, null, to, end)));
     const { ts, fullAt } = resetPlan(cls, own, weekAt);
     const period = paceMs(key);
@@ -102,4 +122,4 @@ export function sparkWindows(hist, to, wins = [], login = null) {
   return out;
 }
 
-export { paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, futureResets, resetPlan, expiryAt };
+export { pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, futureResets, resetPlan, expiryAt };

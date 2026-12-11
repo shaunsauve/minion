@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
+import { pastResets, paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
 
 const H = 3_600_000;
 
@@ -176,4 +176,27 @@ test("pace: ends close the current cycle and every one that starts before the sp
   assert.deepEqual(paceEnds(10, 5, 0, 8), [10]);
   assert.deepEqual(paceEnds(10, 5, 11, 20), []);
   assert.deepEqual(paceEnds(10, null, 0, 20), []);
+});
+
+// Operator, 2026-12-10: the pace must reach 0 exactly where a reset marker is drawn. Both come from pastResets.
+test("pastResets: jittery near-duplicate resetsAt samples are one reset, and the pace ends equal the marker resets", () => {
+  const M = 60_000, r = 10 * H;
+  // 5h window: the same reset reported as r-1min, r, r+20s on successive samples, then the next cycle's value (a stale r is dropped).
+  const seg = [[r - 3 * H, 50, r - M], [r - 2 * H, 40, r], [r - H, 30, r + 20_000], [r - 1000, 20, r + 20_000], [r + 2 * H, 90, r + 5 * H + M], [r + 3 * H, 80, r + 5 * H]];
+  const marks = pastResets([seg], r - 5 * H, r + 3 * H);
+  assert.deepEqual(marks, [r + 20_000]);
+  const ends = [...marks, ...paceEnds(r + 5 * H, 5 * H, r + 3 * H, r + 6 * H)];
+  const pace = paceSegments(5 * H, ends, r - 5 * H, r + 6 * H);
+  // every cycle that closes inside the view closes at a drawn marker (or the coming reset), at 0% left, same ms
+  assert.equal(pace.length, 3);
+  assert.equal(pace[0][2], r + 20_000);
+  assert.equal(pace[0][3], 0);
+  assert.equal(pace[1][2], r + 5 * H);
+});
+
+test("pastResets: bounds, order and separate clusters", () => {
+  const seg = [[5 * H - 2, 1, 5 * H], [5 * H - 1, 1, 5 * H + 3 * 60_000], [12 * H - 1, 1, 12 * H], [13 * H, 1, 40 * H]];
+  assert.deepEqual(pastResets([seg], 0, 20 * H), [5 * H + 3 * 60_000, 12 * H]);
+  assert.deepEqual(pastResets([seg], 6 * H, 20 * H), [12 * H]);
+  assert.deepEqual(pastResets([[[0, 1, null]]], 0, 20 * H), []);
 });
