@@ -76,7 +76,7 @@ function validEntry(stored) {
 // R8: the answer the page draws, from the operator's own entries only (no provider supplies a date). accounts.json order is chip order.
 export function renewals(accounts, today, signals = {}) {
   const { from, to } = spanOf(today);
-  const out = { from, to, today, days: {}, later: [], unset: [], entries: {}, estimates: {} };
+  const out = { from, to, today, days: {}, later: [], unset: [], entries: {}, estimates: {}, fromApi: {} };
   // `entries` hands the editor each login's stored date and cycle (operator's own words, R8).
   const put = (day, entry) => (out.days[day] ||= []).push(entry);
   for (const { id, provider, name, renewal: stored } of accounts) {
@@ -107,6 +107,7 @@ export function renewals(accounts, today, signals = {}) {
       const first = fmt(rn);
       const iv = signals[id].interval === "monthly" || signals[id].interval === "yearly" ? signals[id].interval : null;
       const base = { ...who, cycle: "renews", source: "grok", kind: "api" };
+      out.fromApi[id] = { date: first, interval: iv, source: "grok" };
       if (!iv) {
         if (first <= to) put(first, base);
         else out.later.push({ ...base, next: first });

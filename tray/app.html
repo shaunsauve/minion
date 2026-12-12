@@ -2948,7 +2948,8 @@
     const status = row?.status ?? a?.status ?? "";
     const entry = rn?.entries?.[id] || null;
     const guess = !entry ? rn?.estimates?.[id] || null : null;
-    const sig = JSON.stringify([id, isKey, status, provider, entry, guess, av.keyOpen, row?.name]);
+    const api = !entry ? rn?.fromApi?.[id] || null : null;
+    const sig = JSON.stringify([id, isKey, status, provider, entry, guess, api, av.keyOpen, row?.name]);
     if (av.cardSig === sig) return;
     av.cardSig = sig;
     body.textContent = "";
@@ -3024,7 +3025,7 @@
     }
     {
       const d = line("Renewal");
-      const text = entry ? `${entry.cycle === "yearly" ? "Yearly" : "Monthly"}, from ${longDay(entry.date, true)}` : guess ? `About ${longDay(guess.date, true)} (estimated)` : "Not set";
+      const text = entry ? `${entry.cycle === "yearly" ? "Yearly" : "Monthly"}, from ${longDay(entry.date, true)}` : api ? `${api.interval === "yearly" ? "Yearly" : api.interval === "monthly" ? "Monthly" : "Renews"}, next ${longDay(api.date, true)} (from ${api.source === "grok" ? "Grok" : api.source})` : guess ? `About ${longDay(guess.date, true)} (estimated)` : "Not set";
       d.append(el("span", "v", text));
       const b = btn(entry ? "Edit…" : "Set…");
       b.setAttribute("aria-label", `${entry ? "Edit" : "Set"} renewal for ${row.name}`);

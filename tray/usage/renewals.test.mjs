@@ -162,6 +162,9 @@ test("source labelling: set, api, inferred, estimated, ends", () => {
   assert.deepEqual(r.days["2026-12-17"].map((e) => e.kind), ["set", "estimated", "api"]);
   assert.equal(r.days["2027-01-17"].find((e) => e.id === "g").kind, "inferred");
   assert.equal(r.days["2026-12-30"][0].kind, "ends");
+  // The account page reads Grok's own date from fromApi, so it never says "Not set" while the calendar shows it.
+  assert.deepEqual(r.fromApi.g, { date: "2026-12-17", interval: "monthly", source: "grok" });
+  assert.equal(r.fromApi.s, undefined);
   assert.equal(r.later.find((l) => l.id === "y").kind, "set");
   // Later list: a Grok date past the span is api; its projected next is inferred.
   const l1 = renewals([acct("g", "grok", "G")], TODAY, { g: { renews: "2027-03-02" } });
