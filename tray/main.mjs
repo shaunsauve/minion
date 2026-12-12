@@ -35,7 +35,7 @@ import { claimHub } from "./hub/socket.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor, net } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1056,6 +1056,39 @@ ipcMain.handle("app-plugin-set", async (_event, id, patch = {}) => {
   } catch (e) {
     return { ok: false, error: e?.message ?? "Could not do that.", needsConsent: !!e?.needsConsent, permissions: e?.permissions };
   }
+});
+// PLUG-5 (docs/specs/minion-plugins.md Catalog): the Browse tab's calls. The logic is plugins/catalog.mjs and fetchinstall.mjs.
+import { createCatalog, cardState, unlisted } from "./plugins/catalog.mjs";
+import { httpsFetcher, installFromCatalog } from "./plugins/fetchinstall.mjs";
+import { parseReadme } from "./plugins/readme.mjs";
+const bundledIdsNow = () => plugins.list().filter((p) => p.bundled).map((p) => p.id);
+const catalogFetcher = httpsFetcher((url, init) => net.fetch(url, init), { userAgent: `Minion/${app.getVersion()}` });
+const catalog = createCatalog({
+  fetcher: catalogFetcher, cacheFile: path.join(app.getPath("userData"), "catalog-cache.json"), readmeDir: path.join(app.getPath("userData"), "catalog-readmes"),
+  bundledIds: bundledIdsNow, log: (...a) => console.log("minion:", ...a),
+});
+setInterval(() => { catalog.tick().catch(() => {}); }, 3_600_000).unref();
+ipcMain.handle("app-catalog", async (_event, force) => {
+  const v = force === "cached" ? catalog.view() : await catalog.refresh({ force: force === true }); // "cached": Installed's Update badges, no network
+  const ctx = { installed: plugins.list(), bundledIds: bundledIdsNow(), appVersion: app.getVersion() };
+  return {
+    cards: v.entries.map((e) => cardState(e, ctx)), fetchedAt: v.fetchedAt, error: v.error, offline: v.offline, empty: v.empty,
+    unlisted: ctx.installed.filter((p) => unlisted(p, v.entries)).map((p) => p.id),
+  };
+});
+ipcMain.handle("app-open-https", (_event, url) => { if (/^https:\/\//i.test(String(url))) shell.openExternal(String(url)).catch(() => {}); });
+ipcMain.handle("app-catalog-detail", async (_event, id) => ({ readme: parseReadme(await catalog.readme(String(id))), icon: await catalog.icon(String(id)) }));
+ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
+  try {
+    const entry = catalog.entryOf(String(id));
+    if (!entry) throw new Error("That plugin is not in the catalog");
+    hidePluginPage();
+    await installFromCatalog({
+      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(app.getPath("userData"), "plugin-downloads"),
+      host: plugins, bundledIds: bundledIdsNow(), appVersion: app.getVersion(),
+    });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e?.message ?? "Could not install that." }; }
 });
 ipcMain.handle("app-plugin-page-show", (_event, id, rect) => showPluginPage(String(id), rect));
 ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());

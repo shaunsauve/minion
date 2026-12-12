@@ -886,7 +886,14 @@
 </div>
 <div id="pluginsView" class="content" hidden>
   <div class="pagehead"><h1>Plugins</h1><span class="headbtns"><button type="button" class="btn" id="plAdd">Developer: install from folder…</button><button type="button" class="btn" id="plReload">Reload</button></span></div>
+  <div class="pagehead"><span class="av-seg" id="plTabs" role="group" aria-label="Plugins"></span></div>
   <div class="grouped flat" id="plList"></div>
+  <div id="plBrowse" hidden>
+    <input class="field pj-search" id="plSearch" type="search" placeholder="Search plugins" aria-label="Search plugins by name, author or description">
+    <div class="grouped flat" id="plCards"></div>
+    <div id="plDetail" hidden></div>
+    <p class="nhint" id="plFoot"></p>
+  </div>
   <p class="nhint" data-help>A plugin is a folder of code that runs on this Mac as you. The list of permissions is what it says it needs, shown so you can say yes; it is not a fence around it. Add only plugins you have read or trust.</p>
 </div>
 <div id="pluginView" class="content" hidden>
@@ -1670,7 +1677,7 @@
 
   // ---- PLUG-1 (docs/specs/minion-plugins.md): the Plugins topic, plugin topics in the sidebar, and the generated preferences form.
   // Everything a plugin supplies is drawn with textContent (P11); its own page lives in a separate view that main lays over #plpSlot (P10).
-  const pl = { list: [], consent: null, error: "", obs: null };
+  const pl = { list: [], consent: null, error: "", obs: null, tab: "installed", cat: null, q: "", detail: null, busy: "" };
   const showOnly = (view) => { for (const c of document.querySelectorAll("#pane > .content")) if (c !== view && c.id !== "wizard") c.hidden = true; };
   const STATE = { running: "Running", idle: "Enabled, idle", starting: "Starting…", restarting: "Restarting", disabled: "Disabled", stopped: "Stopped", invalid: "Invalid", shadowed: "Shadowed" };
   const stateWords = (p) => (STATE[p.status] || p.status) + (p.reason ? ": " + p.reason : "");
@@ -1705,8 +1712,9 @@
   function showPlugins() {
     showOnly($("pluginsView"));
     $("pluginsView").hidden = false;
-    pl.consent = null; pl.error = "";
+    pl.consent = null; pl.error = ""; pl.tab = "installed"; pl.detail = null;
     loadPlugins();
+    window.app.catalog("cached").then((c) => { pl.cat = c; if (curTopic === "plugins") paintPlugins(); }).catch(() => {});
   }
   async function setPlugin(id, patch) {
     const res = await window.app.pluginSet(id, patch);
@@ -1717,7 +1725,9 @@
   }
   function paintPlugins() {
     const box = $("plList");
+    paintPluginTabs();
     box.replaceChildren();
+    if (pl.tab === "browse") { paintBrowse(); return; }
     if (pl.error) box.append(el("div", "nrow", pl.error));
     if (!pl.list.length) box.append(el("div", "nrow", "No plugins installed."));
     for (const p of pl.list) {
@@ -1725,7 +1735,7 @@
       row.style.flexWrap = "wrap";
       const nl = el("div", "nl");
       nl.style.flexDirection = "column"; nl.style.alignItems = "flex-start"; nl.style.gap = "2px";
-      nl.append(el("span", null, p.title + (p.version ? " " + p.version : "") + (p.source?.kind === "folder" ? " · Unreviewed" : "")));
+      nl.append(el("span", null, p.title + (p.version ? " " + p.version : "") + (p.source?.kind === "folder" ? " · Unreviewed" : "") + (pl.cat?.unlisted?.includes(p.id) ? " · No longer in the catalog" : "")));
       if (p.description) nl.append(el("small", null, p.description));
       nl.append(el("small", null, stateWords(p)));
       row.append(nl);
@@ -1736,6 +1746,7 @@
         on.addEventListener("click", () => (p.enabled ? setPlugin(p.id, { enabled: false }) : setPlugin(p.id, { enabled: true })));
         row.append(on);
         if (p.status === "stopped") { const r = el("button", "btn", "Restart"); r.type = "button"; r.addEventListener("click", () => setPlugin(p.id, { restart: true })); row.append(r); }
+        if (catCard(p.id)?.badge === "update") { const u = el("button", "btn", "Update to " + catCard(p.id).version); u.type = "button"; u.addEventListener("click", () => catInstall(p.id, "update")); row.append(u); }
         if (!p.enabled) { const d = el("button", "btn", "Remove data"); d.type = "button"; d.addEventListener("click", () => setPlugin(p.id, { removeData: true })); row.append(d); }
       }
       if (pl.consent?.id === p.id) {
@@ -1745,6 +1756,7 @@
         const words = pl.consent.permissions.length ? pl.consent.permissions : ["Nothing beyond showing its own page"];
         for (const w of words) sheet.append(el("small", null, "• " + w));
         if (p.source?.kind === "folder") sheet.append(el("small", null, "This plugin did not come from the catalog. Nobody but you has looked at it."));
+        if (p.source?.kind === "catalog") sheet.append(el("small", null, TRUST));
         sheet.append(el("small", null, "This is consent, not a fence: a plugin is code that runs as you."));
         const yes = el("button", "btn primary", "Allow and turn on"); yes.type = "button";
         const no = el("button", "btn", "Cancel"); no.type = "button";
@@ -1757,6 +1769,124 @@
       box.append(row);
     }
   }
+  // ---- PLUG-5 (docs/specs/minion-plugins.md Catalog): the Browse tab. Everything remote is drawn with textContent / createElement (CT11).
+  const TRUST = "Plugins in the catalog were reviewed by Snow Creek Software when listed, and Minion checks that what you download is exactly what was reviewed. A plugin is still a program running as you.";
+  const catCard = (id) => pl.cat?.cards?.find((c) => c.id === id);
+  const BADGE = { builtin: ["neutral", "Built-in"], installed: ["ok", "Installed"], update: ["warn", "Update"], needs: ["neutral", null], "comes-with": ["neutral", null] };
+  function paintPluginTabs() {
+    const seg = $("plTabs");
+    seg.replaceChildren();
+    for (const [v, text] of [["installed", "Installed"], ["browse", "Browse"]]) {
+      const b = el("button", null, text); b.type = "button"; b.setAttribute("aria-pressed", String(pl.tab === v));
+      b.addEventListener("click", () => { pl.tab = v; pl.detail = null; if (v === "browse") loadCatalog(false); paintPlugins(); });
+      seg.append(b);
+    }
+    $("plList").hidden = pl.tab !== "installed";
+    $("plBrowse").hidden = pl.tab !== "browse";
+  }
+  async function loadCatalog(force) {
+    try { pl.cat = await window.app.catalog(force); } catch { pl.cat = { cards: [], empty: true, error: "The catalog could not be reached", fetchedAt: 0 }; }
+    if (curTopic === "plugins") paintPlugins();
+  }
+  async function catInstall(id, mode) {
+    pl.busy = id; pl.error = ""; paintPlugins();
+    const r = await window.app.catalogInstall(id, mode);
+    pl.busy = "";
+    if (r.ok) { pl.tab = "installed"; pl.detail = null; pl.error = ""; } else pl.error = r.error;
+    await loadPlugins();
+    window.app.catalog("cached").then((c) => { pl.cat = c; paintPlugins(); }).catch(() => {});
+  }
+  function badgeEl(c) {
+    const b = BADGE[c.badge];
+    return b ? pill(b[0], b[1] ?? c.note) : null;
+  }
+  function chips(c) {
+    const w = el("span"); w.style.cssText = "display:flex;flex-wrap:wrap;gap:4px";
+    for (const t of c.permissions.length ? c.permissions : ["No special permissions"]) w.append(pill("neutral", t));
+    return w;
+  }
+  function actionBtn(c) {
+    if (!c.action) return null;
+    const b = el("button", "btn primary", pl.busy === c.id ? "Installing…" : c.action === "update" ? "Update to " + c.version : "Install");
+    b.type = "button"; b.disabled = !!pl.busy;
+    b.addEventListener("click", () => catInstall(c.id, c.action));
+    return b;
+  }
+  // The README tree comes from plugins/readme.mjs as plain data; tags outside this list are dropped, not drawn.
+  const README_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "pre", "code", "em", "strong", "a"]);
+  function drawReadme(nodes, into) {
+    for (const n of nodes) {
+      if (typeof n === "string") { into.append(document.createTextNode(n)); continue; }
+      if (!README_TAGS.has(n.tag)) continue;
+      const e = document.createElement(n.tag);
+      if (n.tag === "a" && /^https:\/\//i.test(n.href || "")) {
+        e.style.cssText = "color:var(--accent);cursor:pointer;text-decoration:underline"; e.tabIndex = 0; e.setAttribute("role", "link");
+        const go = () => window.app.openHttps(n.href);
+        e.addEventListener("click", go); e.addEventListener("keydown", (ev) => { if (ev.key === "Enter") go(); });
+      }
+      if (n.tag === "pre") e.style.cssText = "white-space:pre-wrap;overflow:auto;max-height:240px";
+      drawReadme(n.children || [], e);
+      into.append(e);
+    }
+  }
+  function tile(c, icon) {
+    if (icon) { const i = document.createElement("img"); i.src = icon; i.width = 32; i.height = 32; i.alt = ""; return i; }
+    const t = el("span", null, (c.name || "?").slice(0, 1).toUpperCase());
+    t.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:var(--neutral-bg);font-weight:600;flex:none";
+    return t;
+  }
+  async function openDetail(c) {
+    pl.detail = { id: c.id, readme: null, icon: "" };
+    paintPlugins();
+    let d = { readme: [], icon: "" };
+    try { d = await window.app.catalogDetail(c.id); } catch { /* the card still shows */ }
+    if (pl.detail?.id === c.id) { pl.detail.readme = d.readme; pl.detail.icon = d.icon; paintPlugins(); }
+  }
+  function paintBrowse() {
+    const cat = pl.cat, cards = $("plCards"), det = $("plDetail");
+    cards.replaceChildren(); det.replaceChildren();
+    $("plSearch").hidden = !!pl.detail;
+    cards.hidden = !!pl.detail; det.hidden = !pl.detail;
+    const foot = $("plFoot");
+    const when = cat?.fetchedAt ? new Date(cat.fetchedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+    foot.textContent = TRUST + (when ? ` Catalog as of ${when}${cat.error ? ` (${cat.error})` : ""}.` : "");
+    if (pl.error) cards.append(el("div", "nrow", pl.error));
+    if (!cat) { cards.append(el("div", "nrow", "Loading the catalog…")); return; }
+    if (cat.empty) { cards.append(el("div", "nrow", cat.error || "The catalog could not be reached")); return; }
+    if (pl.detail) {
+      const c = catCard(pl.detail.id);
+      if (!c) { pl.detail = null; paintBrowse(); return; }
+      const back = el("button", "btn", "Back"); back.type = "button"; back.addEventListener("click", () => { pl.detail = null; paintPlugins(); });
+      const head = el("div", "nrow"); head.style.cssText = "gap:10px;flex-wrap:wrap";
+      const nl = el("div", "nl"); nl.style.cssText = "flex-direction:column;align-items:flex-start;gap:2px";
+      nl.append(el("span", null, `${c.name} ${c.version} · ${c.author}`), el("small", null, c.description));
+      const bd = badgeEl(c); if (bd) nl.append(bd);
+      head.append(tile(c, pl.detail.icon), nl, chips(c));
+      const ab = actionBtn(c); if (ab) head.append(ab);
+      const hp = el("button", "btn", "Open " + c.homepage.replace(/^https:\/\//, "")); hp.type = "button"; hp.addEventListener("click", () => window.app.openHttps(c.homepage));
+      head.append(hp);
+      const body = el("div", "nrow"); body.style.cssText = "display:block;white-space:normal";
+      if (pl.detail.readme === null) body.append("Loading…"); else if (!pl.detail.readme.length) body.append("No README."); else drawReadme(pl.detail.readme, body);
+      det.append(back, head, body);
+      return;
+    }
+    const q = pl.q.trim().toLowerCase();
+    const shown = cat.cards.filter((c) => !q || [c.name, c.author, c.description, c.id].some((s) => s.toLowerCase().includes(q)));
+    if (!shown.length) cards.append(el("div", "nrow", q ? "No plugin matches that." : "The catalog lists no plugins yet."));
+    for (const c of shown) {
+      const row = el("div", "nrow"); row.style.cssText = "gap:10px;flex-wrap:wrap";
+      const nl = el("div", "nl"); nl.style.cssText = "flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer;flex:1";
+      nl.append(el("span", null, `${c.name} · ${c.author}`), el("small", null, c.description));
+      nl.tabIndex = 0; nl.setAttribute("role", "button");
+      nl.addEventListener("click", () => openDetail(c)); nl.addEventListener("keydown", (ev) => { if (ev.key === "Enter") openDetail(c); });
+      row.append(tile(c, ""), nl, chips(c));
+      const bd = badgeEl(c); if (bd) row.append(bd);
+      const ab = actionBtn(c); if (ab) row.append(ab);
+      cards.append(row);
+    }
+  }
+  $("plSearch").addEventListener("input", (ev) => { pl.q = ev.target.value; if (pl.tab === "browse") paintBrowse(); });
+
   $("plAdd").addEventListener("click", () => setPlugin(null, { add: true }));
   $("plReload").addEventListener("click", () => setPlugin(null, { reload: true }));
 
