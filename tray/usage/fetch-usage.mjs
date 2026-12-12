@@ -103,15 +103,28 @@ export function fetchGrokBot(token, { WebSocket: WS = globalThis.WebSocket, time
       let msg = null;
       try { msg = JSON.parse(String(ev.data)); } catch { return; }
       if (msg?.id === 1) {
-        finish(msg.error ? { error: "Grok Bot unavailable" } : { result: msg.result ?? {} });
+        finish(msg.error ? { error: "Grok Bot unavailable", why: `rpc ${msg.error.code ?? ""} ${String(msg.error.message ?? "").slice(0, 80)}`.trim() } : { result: msg.result ?? {} });
       } else if (!asked) {
         asked = true;
         try { ws.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "bot.usage", params: {} })); } catch { finish({ error: "Grok Bot unavailable" }); }
       }
     });
     ws.addEventListener("error", () => finish({ error: "Grok Bot unavailable" }));
-    ws.addEventListener("close", () => finish({ error: "Grok Bot unavailable" }));
+    ws.addEventListener("close", (ev) => finish({ error: "Grok Bot unavailable", why: `closed ${ev?.code ?? ""} ${String(ev?.reason ?? "").slice(0, 80)}`.trim() }));
   });
+}
+
+// What bot.usage answered, logged only when it changes: keys, numbers, booleans and short labels. Never the token.
+let botShapeSeen = "";
+export function botShapeLine(bot) {
+  if (bot?.error) return `grok-bot-shape: ${bot.error}${bot.why ? ` (${bot.why})` : ""}`;
+  const out = {};
+  for (const [k, v] of Object.entries(bot?.result ?? {}).slice(0, 40)) {
+    if (/token|secret|key|email|id$/i.test(k)) { out[k] = "…"; continue; }
+    const ok = typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 40 && /^[\w .:+-]+$/.test(v));
+    out[k] = ok ? v : typeof v;
+  }
+  return `grok-bot-shape: ${JSON.stringify(out)}`;
 }
 
 async function grok(cred, account) {
@@ -126,6 +139,7 @@ async function grok(cred, account) {
     fetchGrokBot(live.token),
   ]);
   await signals.grok(account.id, live.token).catch(() => {});
+  try { const line = botShapeLine(bot); if (line !== botShapeSeen) { botShapeSeen = line; console.log(line); } } catch { /* logging only */ }
   const billing = got.error ? got : parseGrok(got.body);
   return combineGrok(billing, bot.error ? bot : parseGrokBot(bot.result));
 }

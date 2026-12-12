@@ -230,3 +230,11 @@ test("minimax reset stays null when no time fields are sent", () => {
   const out = parseMinimax({ model_remains: [{ current_interval_used_percent: "8%", current_weekly_used_percent: "19%" }] });
   assert.deepEqual(out.windows, { "5h": [8, null], week: [19, null] });
 });
+
+test("a unified Grok Bot shares the plan allowance: no second meter", () => {
+  const bot = parseGrokBot({ isUnified: true, planUsagePercent: 1.04, nextResetAtMs: 1797630422172, includedLimitZero: false, planLabel: "Grok Bot Plan" });
+  assert.deepEqual(bot.windows, {});
+  assert.match(bot.line, /shares this allowance/);
+  const both = combineGrok({ ok: true, line: "included 99% left", windows: { included: [1, null] } }, bot);
+  assert.deepEqual(Object.keys(both.windows), ["included"]);
+});

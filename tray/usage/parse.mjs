@@ -201,7 +201,9 @@ export function parseGemini(body) {
 }
 
 // Grok Bot meter (bot.usage on the computer hub). Absent usagePercent or a zero included limit: no window, no error.
+// isUnified (seen 2026-12-11 on SuperGrok Plus): Bot draws on the plan's own allowance, so there is no second meter.
 export function parseGrokBot(result) {
+  if (result?.isUnified === true) return { windows: {}, line: "Grok Bot shares this allowance" };
   const used = num(result?.usagePercent);
   if (used === null || result?.includedLimitZero === true) return { windows: {}, line: "" };
   const clamped = Math.max(0, Math.min(100, used));
