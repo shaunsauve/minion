@@ -1,0 +1,110 @@
+// PLUG-2 (AG1, AG2, AG6, P7): the plugin's rounds against a fake `minion`, and its manifest against the real host's permission checks. Plain node.
+import assert from "node:assert/strict";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createPluginHost } from "../host.mjs";
+import { readPlugin } from "../manifest.mjs";
+import { makeClock, makeTree, makeWorld } from "../testkit.mjs";
+import { createAgents } from "./index.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PS_OK = "  7  1 Sat 12 Dec 10:00:00 2026  0.0 claude --x y\n  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n";
+
+function fake({ ps = PS_OK, lsof = "p7\nfcwd\nn/Users/u/p\n" } = {}) {
+  const calls = [], posts = [], glances = [], on = {}, handlers = {};
+  const f = { ps, lsof, calls, posts, glances, on, handlers, fail: false };
+  const minion = {
+    on: (e, fn) => { on[e] = fn; },
+    handle: (m, fn) => { handlers[m] = fn; },
+    ui: { post: async (t, d) => { posts.push([t, d]); }, setGlance: async (v) => { glances.push(v); } },
+    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5, showNested: true }) },
+    projects: { list: async () => [] },
+    accounts: { list: async () => [] },
+  };
+  const run = async (cmd, args) => { calls.push([cmd, ...args]); if (f.fail) throw new Error("ps did not finish in 5 s"); return { code: 0, out: cmd === "ps" ? f.ps : f.lsof }; };
+  return { f, minion, run };
+}
+
+test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a summary and a row per agent", async () => {
+  const { f, minion, run } = fake();
+  const a = createAgents(minion, { run, now: () => Date.parse("12 Dec 2026 12:00:00"), rootsOf: () => [], uid: 501, home: "/Users/u" });
+  await a.round();
+  assert.deepEqual(f.calls.map((c) => c[0]), ["ps", "lsof"]);
+  assert.deepEqual(f.calls[0], ["ps", "-U", "501", "-o", "pid=,ppid=,lstart=,pcpu=,args="]);
+  assert.deepEqual(f.calls[1], ["lsof", "-a", "-d", "cwd", "-Fn", "-p", "7"]);
+  assert.equal(f.glances.at(-1).rows[0].label, "0 working · 1 idle");
+  assert.equal(f.glances.at(-1).rows[1].label, "claude · ~/p");
+  assert.equal(f.posts.at(-1)[1].rows[0].pid, 7);
+});
+
+test("AG2: a failed round keeps the last list, marked stale with the time it is as of", async () => {
+  const { f, minion, run } = fake();
+  const a = createAgents(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });
+  await a.round();
+  const before = a.state();
+  f.fail = true;
+  await a.round();
+  assert.equal(a.state().stale, true);
+  assert.equal(a.state().at, before.at);
+  assert.deepEqual(a.state().rows, before.rows);
+  assert.match(a.state().error, /did not finish/);
+  assert.equal(f.glances.at(-1).rows[0].value, "stale");
+});
+
+test("AG6: rounds never overlap; 10 s while the page or glance is open, 60 s otherwise; sleep pauses; wake runs one at once", async () => {
+  const clock = makeClock();
+  const { f, minion } = fake();
+  let running = 0, peak = 0, rounds = 0;
+  const run = async (cmd) => { if (cmd === "ps") { rounds++; running++; peak = Math.max(peak, running); await new Promise((r) => setImmediate(r)); running--; return { code: 0, out: PS_OK }; } return { code: 0, out: f.lsof }; };
+  createAgents(minion, { run, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now, rootsOf: () => [] });
+  await Promise.all([f.on.start(), f.on.start(), f.handlers.refresh()]);
+  assert.equal(peak, 1, "three triggers at once share one round");
+  assert.equal(rounds, 1);
+  await clock.advance(59_000);
+  assert.equal(rounds, 1, "closed: not yet at 60 s");
+  await clock.advance(2_000);
+  assert.equal(rounds, 2);
+  f.on.pageOpen();
+  await clock.advance(1);
+  const afterOpen = rounds;
+  await clock.advance(10_000);
+  assert.equal(rounds, afterOpen + 1, "open: every 10 s");
+  await f.on.pageClose();
+  f.on.sleep();
+  const asleep = rounds;
+  await clock.advance(300_000);
+  assert.equal(rounds, asleep, "paused while asleep");
+  await f.on.wake();
+  assert.equal(rounds, asleep + 1, "one round at once on wake");
+  await f.on.stop();
+  await clock.advance(300_000);
+  assert.equal(rounds, asleep + 1, "nothing after stop");
+});
+
+test("the manifest is valid and asks for read-only grants (AG1)", () => {
+  const r = readPlugin(here, "agents");
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.manifest.defaultEnabled, true);
+  assert.deepEqual(r.manifest.permissions.exec, undefined, "no exec list: only ps and lsof through `processes`");
+  assert.equal(r.manifest.permissions.processes, "read");
+  assert.ok(r.manifest.contributes.preferences.length >= 1 && r.manifest.contributes.topic.page);
+});
+
+test("AG1: through the real host, the plugin may run ps and lsof and nothing else", async () => {
+  const world = makeWorld();
+  const tree = makeTree();
+  const spawned = [];
+  const spawn = (cmd, args) => { spawned.push([cmd, ...args]); return { pid: 1, onOutput() {}, onExit() {}, kill() {} }; };
+  const host = createPluginHost({ ...tree, bundledDir: path.dirname(here), shimPath: path.join(path.dirname(here), "shim.mjs"), fork: world.fork, services: { spawn, log() {} } });
+  await host.start();
+  try {
+    assert.notEqual(host.list().find((p) => p.id === "agents").status, "disabled", "ships on (defaultEnabled)");
+    const proc = world.procs.find((p) => p.id === "agents");
+    await proc.plugin.call("exec", { cmd: "ps", args: ["-U", "1"] });
+    await proc.plugin.call("exec", { cmd: "lsof", args: ["-a", "-p", "1"] });
+    for (const cmd of ["kill", "rm", "sh", "claude", "git"]) await assert.rejects(proc.plugin.call("exec", { cmd, args: ["1"] }), /permission denied: exec/);
+    assert.deepEqual(spawned.map((s) => s[0]), ["ps", "lsof"]);
+    await assert.rejects(proc.plugin.call("notify", { title: "t", body: "b" }), /permission denied: notify/);
+  } finally { await host.stop(); }
+});

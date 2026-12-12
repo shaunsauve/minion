@@ -1,0 +1,102 @@
+// PLUG-2 (docs/specs/minion-plugins.md AG3-AG5, AG7): from the process table and each agent's cwd to the rows the page and the glance show. The process
+// list, the cwds and the log lookup are all arguments, so a test gives it fixed text and a fixture log folder and no process is looked at.
+// See also:
+//   tray/plugins/agents/parse.mjs - the ps and lsof readers. logs.mjs - the log lookup. index.mjs - the rounds that feed this.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { agentOf, redactArgs } from "./parse.mjs";
+import { candidates } from "./logs.mjs";
+
+const SLACK = 10_000; // AG4: a log's first entry may be up to 10 s before the process start
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
+
+// AG3: the agent processes among `procs`, each with its nearest agent ancestor (walking through any process between, such as a wrapper).
+export function findAgents(procs) {
+  const byPid = new Map(procs.map((p) => [p.pid, p]));
+  const agents = new Map();
+  for (const p of procs) { const tool = agentOf(p.args); if (tool) agents.set(p.pid, { ...p, family: tool }); }
+  for (const a of agents.values()) {
+    let up = byPid.get(a.ppid);
+    for (let n = 0; up && up.pid !== a.pid && n < 30; n++, up = byPid.get(up.ppid)) if (agents.has(up.pid)) { a.parent = up.pid; break; }
+  }
+  return agents;
+}
+
+// The project holding `cwd`: the longest project path that is a parent of it (a worktree of a project is under it).
+export function projectOf(cwd, projects) {
+  const real = realOr(cwd);
+  let best = null;
+  for (const p of projects) {
+    const pp = realOr(p.path);
+    if ((real === pp || real.startsWith(pp + path.sep)) && (!best || pp.length > best.len)) best = { p, len: pp.length };
+  }
+  return best?.p ?? null;
+}
+
+// AG4: the newest log (any root of the process's family) with the process's cwd and a first entry no earlier than start - 10 s. `claimed` is not
+// consulted here: two processes may pick one log, and the older one then keeps it (see buildRows).
+export function bestLog(proc, cwd, roots) {
+  const since = proc.started - SLACK;
+  const cwds = [...new Set([cwd, realOr(cwd)])];
+  let best = null;
+  for (const root of roots) {
+    if (root.family !== proc.family) continue;
+    for (const c of candidates(root, cwds, since)) {
+      if (c.startMs < since) continue;
+      if (!best || c.mtime > best.mtime) best = c;
+    }
+  }
+  return best;
+}
+
+// -> [{pid, tool, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
+// opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
+export function buildRows(procs, cwds, opts) {
+  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog } = opts;
+  const agents = findAgents(procs);
+  const sorted = [...agents.values()].sort((a, b) => a.started - b.started || a.pid - b.pid); // older first, so the older process keeps a shared log
+  const taken = new Set();
+  const rows = new Map();
+  for (const a of sorted) {
+    const cwd = cwds.get(a.pid) ?? "";
+    let log = !a.parent && cwd ? find(a, cwd, roots) : null;
+    if (log && taken.has(log.file)) log = null;
+    if (log) taken.add(log.file);
+    const proj = cwd ? projectOf(cwd, projects) : null;
+    const working = (log && now - log.mtime <= workingMs) || a.cpu > cpuPercent;
+    const minimax = a.family === "claude" && /^minimax-/i.test(log?.model ?? "");
+    rows.set(a.pid, {
+      pid: a.pid,
+      tool: minimax ? "minimax" : a.family,
+      cwd: cwd ? tilde(cwd, home) : "unknown",
+      project: proj?.name ?? (cwd ? tilde(cwd, home) : "unknown"),
+      projectId: proj?.id ?? null,
+      login: log?.login ?? "unknown",
+      model: log?.model || "unknown",
+      matched: !!log,
+      state: working ? "working" : "idle",
+      idleMs: working ? 0 : log ? Math.max(0, now - log.mtime) : null,
+      started: a.started,
+      cpu: a.cpu,
+      cmd: redactArgs(a.args),
+      children: [],
+      parent: a.parent ?? null,
+    });
+  }
+  const top = [];
+  for (const r of rows.values()) {
+    const parent = r.parent && rows.get(r.parent);
+    if (!parent) top.push(r);
+    else if (showNested) parent.children.push(r); // off: a sub-agent is hidden, never promoted to a row of its own (AG3)
+  }
+  const newest = (x, y) => y.started - x.started || y.pid - x.pid;
+  for (const r of rows.values()) r.children.sort(newest);
+  return top.sort(newest);
+}
+
+export const summary = (rows) => {
+  const all = rows.flatMap((r) => [r, ...r.children]);
+  return { working: all.filter((r) => r.state === "working").length, idle: all.filter((r) => r.state === "idle").length };
+};

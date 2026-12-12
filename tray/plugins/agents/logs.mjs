@@ -1,0 +1,169 @@
+// PLUG-2 (docs/specs/minion-plugins.md AG4): find the session logs a running agent could be writing, and read only their metadata: the cwd, when the
+// first entry was written, the session id and the model. A log's text (prompts, replies, tool output) is parsed past and dropped, never kept (AG7).
+// Roots follow tray/history/logs.mjs defaultRoots, plus every <usageRoot>/homes/<id>; that file is not imported because it pulls in the usage module.
+// See also:
+//   tray/history/logs.mjs - where each family keeps its logs and what a record looks like (read, not shared).
+//   tray/plugins/agents/match.mjs - picks one candidate per process.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const HEAD = 256 * 1024;
+const TAIL = 256 * 1024;
+const DAY = 86_400_000;
+const hexSuffix = /-[0-9a-f]{8}$/;
+
+const dirs = (p) => { try { return fs.readdirSync(p); } catch { return []; } };
+const stat = (p) => { try { return fs.statSync(p); } catch { return null; } };
+const json = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+
+function readHead(file, max = HEAD) {
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+    const buf = Buffer.allocUnsafe(max);
+    const n = fs.readSync(fd, buf, 0, max, 0);
+    return buf.toString("utf8", 0, n);
+  } catch { return ""; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
+}
+function readTail(file, size, max = TAIL) {
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+    const from = Math.max(0, size - max);
+    const buf = Buffer.allocUnsafe(size - from);
+    const n = fs.readSync(fd, buf, 0, buf.length, from);
+    const s = buf.toString("utf8", 0, n);
+    return from > 0 ? s.slice(s.indexOf("\n") + 1) : s; // the first line of a tail is cut
+  } catch { return ""; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
+}
+const parseLine = (l) => { try { return JSON.parse(l); } catch { return null; } };
+
+// Every place a family's logs can be: [{family, dir, login}]. `accounts` is minion.accounts.list() ({id, name, provider, launchEnv}); a root belonging to
+// one of them is shown under its name, the way the Usage page names it. A home that is not an account's is shown by its folder name.
+export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = process.env } = {}) {
+  const out = [];
+  const seen = new Set();
+  const nameOfConfigDir = (d) => accounts.find((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && realOr(a.launchEnv.CLAUDE_CONFIG_DIR) === realOr(d))?.name;
+  const add = (family, dir, login) => {
+    const key = `${family}:${realOr(dir)}`;
+    if (seen.has(key) || !stat(dir)?.isDirectory()) return;
+    seen.add(key);
+    out.push({ family, dir, login });
+  };
+  if (env.CLAUDE_CONFIG_DIR) add("claude", env.CLAUDE_CONFIG_DIR, nameOfConfigDir(env.CLAUDE_CONFIG_DIR) ?? path.basename(env.CLAUDE_CONFIG_DIR).replace(hexSuffix, ""));
+  add("claude", path.join(home, ".claude"), nameOfConfigDir(path.join(home, ".claude")) ?? "default");
+  for (const d of dirs(path.join(home, ".claude-domains")).sort()) {
+    const dir = path.join(home, ".claude-domains", d);
+    add("claude", dir, nameOfConfigDir(dir) ?? d.replace(hexSuffix, ""));
+  }
+  add("codex", env.CODEX_HOME || path.join(home, ".codex"), "codex");
+  add("grok", path.join(home, ".grok"), "grok");
+  add("gemini", path.join(home, ".gemini"), "gemini");
+  for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
+    const h = path.join(usageRoot, "homes", id);
+    const name = accounts.find((a) => a.id === id)?.name ?? id;
+    add("claude", path.join(h, ".claude"), name);
+    add("codex", path.join(h, ".codex"), name);
+    add("grok", path.join(h, ".grok"), name);
+    add("gemini", path.join(h, ".gemini"), name);
+  }
+  return out;
+}
+
+// Claude names a project folder after its cwd with every character outside [A-Za-z0-9] turned into "-".
+export const claudeDirName = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, "-");
+
+const lastModel = (tail, pick) => {
+  let model = "";
+  for (const l of tail.split("\n")) {
+    if (!pick.test(l)) continue;
+    const r = parseLine(l);
+    const m = r && pick.get(r);
+    if (typeof m === "string" && m && m !== "<synthetic>") model = m;
+  }
+  return model;
+};
+const claudePick = Object.assign(/"type":"assistant"/, { get: (r) => r?.message?.model });
+const codexPick = Object.assign(/"turn_context"/, { get: (r) => r?.payload?.model });
+
+// Candidates for one process: logs of `family` under `root` whose recorded cwd is `cwds` (the lsof path and its realpath) and that were written at or
+// after `sinceMs`. -> [{file, root, family, login, mtime, startMs, model}] ; the first entry's time is `startMs`.
+export function candidates(root, cwds, sinceMs) {
+  const cwdSet = new Set(cwds);
+  const out = [];
+  const keep = (c) => { if (c.mtime >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, ...c }); };
+  if (root.family === "claude") {
+    for (const cwd of cwdSet) {
+      const d = path.join(root.dir, "projects", claudeDirName(cwd));
+      for (const n of dirs(d)) {
+        if (!n.endsWith(".jsonl")) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs) continue;
+        let logCwd = "", startMs = NaN;
+        for (const l of readHead(file).split("\n")) {
+          const r = parseLine(l);
+          if (!r) continue;
+          if (Number.isNaN(startMs) && typeof r.timestamp === "string") startMs = Date.parse(r.timestamp);
+          if (!logCwd && typeof r.cwd === "string") logCwd = r.cwd;
+          if (logCwd && !Number.isNaN(startMs)) break;
+        }
+        if (!cwdSet.has(logCwd) || Number.isNaN(startMs)) continue;
+        keep({ file, mtime: st.mtimeMs, startMs, model: lastModel(readTail(file, st.size), claudePick) });
+      }
+    }
+  } else if (root.family === "codex") {
+    for (let t = sinceMs - DAY; t <= Date.now() + DAY; t += DAY) {
+      const day = new Date(t);
+      const d = path.join(root.dir, "sessions", String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0"));
+      for (const n of dirs(d)) {
+        if (!/^rollout-.*\.jsonl$/.test(n)) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs) continue;
+        const r = parseLine(readHead(file).split("\n")[0]);
+        if (r?.type !== "session_meta" || !cwdSet.has(r.payload?.cwd)) continue;
+        const startMs = Date.parse(r.payload.timestamp ?? r.timestamp);
+        if (Number.isNaN(startMs)) continue;
+        keep({ file, mtime: st.mtimeMs, startMs, model: lastModel(readTail(file, st.size), codexPick) });
+      }
+    }
+  } else if (root.family === "grok") {
+    for (const cwd of cwdSet) {
+      const d = path.join(root.dir, "sessions", encodeURIComponent(cwd));
+      for (const id of dirs(d)) {
+        const sum = path.join(d, id, "summary.json");
+        const st = stat(sum);
+        if (!st) continue;
+        const live = stat(path.join(d, id, "updates.jsonl"));
+        const mtime = Math.max(st.mtimeMs, live?.mtimeMs ?? 0);
+        if (mtime < sinceMs) continue;
+        const s = json(sum);
+        const startMs = Date.parse(s?.created_at);
+        if (!s || s.info?.cwd !== cwd || Number.isNaN(startMs)) continue;
+        keep({ file: sum, mtime, startMs, model: typeof s.current_model_id === "string" ? s.current_model_id : "" });
+      }
+    }
+  } else if (root.family === "gemini") {
+    const projects = json(path.join(root.dir, "projects.json"))?.projects ?? {};
+    for (const cwd of cwdSet) {
+      const proj = projects[cwd];
+      if (!proj) continue;
+      const d = path.join(root.dir, "tmp", proj, "chats");
+      for (const n of dirs(d)) {
+        if (!/^session-.*\.json$/.test(n)) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs || st.size > 8 * 1024 * 1024) continue;
+        const doc = json(file);
+        const startMs = Date.parse(doc?.startTime);
+        if (!doc || Number.isNaN(startMs)) continue;
+        const model = [...(doc.messages ?? [])].reverse().find((m) => typeof m?.model === "string")?.model ?? "";
+        keep({ file, mtime: st.mtimeMs, startMs, model });
+      }
+    }
+  }
+  return out;
+}
