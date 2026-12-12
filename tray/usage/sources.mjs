@@ -248,8 +248,14 @@ function isPast(value) {
   return ms > 0 && ms < Date.now();
 }
 
+// The MiniMax key comes from an optional executable the user supplies that prints the key on stdout:
+// $MINION_MINIMAX_KEY_CMD if set, else ~/.minion/minimax-key. Absent means no local MiniMax key, not an error.
+export function minimaxKeyScript() {
+  return process.env.MINION_MINIMAX_KEY_CMD || path.join(os.homedir(), ".minion", "minimax-key");
+}
+
 export async function minimaxLocal() {
-  const script = "/Users/user/src/dotfiles/bin/minimax-key";
+  const script = minimaxKeyScript();
   if (!fs.existsSync(script)) return null;
   try {
     const { stdout } = await exec(script, [], { timeout: 10000 });
@@ -633,8 +639,7 @@ export async function cliLogins(roots = defaultCliRoots()) {
   add("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))), roots.gemini);
   try {
     const key = await roots.minimaxKey?.();
-    // Same script minimaxLocal() runs; its path is not exported, so it is repeated here for display only.
-    if (key) add("minimax", "minimax-key", keyHash(key), "/Users/user/src/dotfiles/bin/minimax-key");
+    if (key) add("minimax", "minimax-key", keyHash(key), minimaxKeyScript());
   } catch { /* no script, no comparison */ }
   return out;
 }
@@ -651,7 +656,7 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
 // E35.6 clause. users: every session as { name, paths: [~-shortened] }, in the same order, for the name hovers and the "+N more" popover.
 // minimax-key is a script that hands out a key, not a session, so it never feeds the label.
 const SHOWN = 3;
-// One entry per display name (case-insensitive): a domain folder `wikinaut` and the repo `wikinaut` are one.
+// One entry per display name (case-insensitive): a domain folder `webapp` and the repo `webapp` are one.
 // Order: global, the name matching the account's last word, then the most recently used, then alphabetical.
 const sessionOrder = (entries, accountName) => {
   const last = String(accountName).trim().split(/\s+/).pop().toLowerCase();

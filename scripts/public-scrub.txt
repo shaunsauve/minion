@@ -1,0 +1,17 @@
+# Scrub rules for text files the export carries, applied with perl in order to docs/**/*.md, README.md,
+# CONTRIBUTING.md, ONTOLOGY.md and SECURITY.md in the exported copy.
+# Format: <flags><TAB><perl regex><TAB><replacement>   (flags: m = multiline, s = dot matches newline; may be empty)
+# A rule that matches nothing is fine. The export script's final scan fails the export on any private name left.
+	/Users/user/src/dotfiles/bin/minimax-key	~/.minion/minimax-key
+	/Users/user/src/	~/src/
+	/Users/user/	~/
+	~/src/dotfiles/bin/	~/bin/
+	wikinaut-8e4ea600	work-8e4ea600
+	\bwikinaut\b	webapp
+m	^<!-- Carved from iahp .*? -->\n	
+m	^Status lives in `RESUME.md` and `docs/TODO.md`\. How to run	How to run
+	\(those survive only as reference code in `icebox/`\)	(that reference code is not part of this repository)
+s	\n## Icebox\n.*?(?=\n## |\z)	
+
+s	\n## The icebox\n.*?(?=\n## |\z)	
+

@@ -5,20 +5,21 @@
   "description": "Minion tracks your agentic workflow",
   "author": "Snow Creek Software",
   "license": "MIT",
-  "homepage": "https://github.com/shaunsauve/minion",
+  "homepage": "https://github.com/snowcreeksoftware/minion",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/shaunsauve/minion.git"
+    "url": "git+https://github.com/snowcreeksoftware/minion.git"
   },
   "bugs": {
-    "url": "https://github.com/shaunsauve/minion/issues"
+    "url": "https://github.com/snowcreeksoftware/minion/issues"
   },
   "private": true,
   "type": "module",
   "main": "main.mjs",
   "scripts": {
     "start": "node start.mjs",
-    "build": "electron-builder --mac dir --publish never"
+    "build": "electron-builder --mac dir --publish never",
+    "dist": "electron-builder --mac dmg --arm64 --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^45.2.1",
@@ -46,7 +47,7 @@
       }
     ],
     "mac": {
-      "target": "dir",
+      "target": "dmg",
       "identity": null,
       "category": "public.app-category.utilities",
       "icon": "brand/minion.icns"

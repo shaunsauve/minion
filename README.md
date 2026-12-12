@@ -42,24 +42,35 @@ The screenshots use sample data.
 
 ## Install
 
-**From a release:** download the latest build from
-[Releases](https://github.com/shaunsauve/minion/releases) (placeholder: no release is
-published yet), unzip, and move Minion.app to Applications. Builds are not yet signed or
-notarized, so on first launch right-click the app and choose Open.
+**From a release:** download the DMG for your Mac from
+[Releases](https://github.com/snowcreeksoftware/minion/releases): `Minion-<version>-arm64.dmg`
+for Apple silicon, `Minion-<version>-x64.dmg` for Intel. Open it and drag Minion to Applications.
+
+Builds are not yet signed or notarized, so macOS blocks the first launch. Either right-click
+Minion in Applications and choose **Open**, then **Open** again in the dialog; or try to open
+it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**. You
+only need to do this once per downloaded version.
 
 **From source:**
 
 ```
-git clone https://github.com/shaunsauve/minion.git
+git clone https://github.com/snowcreeksoftware/minion.git
 cd minion/tray
 npm ci
 npm start          # run the app
-npm run build      # or build an unsigned app into tray/dist/
+npm run build      # or build an unsigned .app into tray/dist/
+npm run dist       # or build DMGs (arm64 and x64) into tray/dist/
 node --test        # run the tests
 ```
 
 With [just](https://github.com/casey/just) installed, `just run` from the repository root does
 `npm ci` if needed and starts the app.
+
+## MiniMax key from a script
+
+Besides a key you register in Minion, a MiniMax key can come from an executable of your own
+that prints the key on stdout: the path in `MINION_MINIMAX_KEY_CMD`, else `~/.minion/minimax-key`.
+If neither exists, Minion simply has no local MiniMax key.
 
 ## Privacy
 
@@ -99,8 +110,7 @@ would perform.
 | `tray/` | The app: main process, local hub (socket, MCP, native-messaging host), history store, usage readers, skills scanner, and the `node:test` suite. |
 | `extension/` | The browser extension that reports AI-site usage to the app. |
 | `website/pages/` | The project page and screenshots. |
-| `docs/` | Specs, epics, requirements and design notes. |
-| `icebox/` | Archived reference code from an earlier desktop. Nobody runs it. |
+| `docs/` | Specs, requirements, architecture and design notes. |
 
 ## Contributing and security
 

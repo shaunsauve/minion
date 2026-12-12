@@ -6,7 +6,7 @@ issue first so we can agree on the shape before you spend the time.
 ## Set up
 
 ```
-git clone https://github.com/shaunsauve/minion.git
+git clone https://github.com/snowcreeksoftware/minion.git
 cd minion/tray
 npm ci
 node --test        # the test suite
@@ -25,7 +25,6 @@ Requires macOS and a current Node.js LTS.
 
 ## Layout
 
-See the table in the README. `icebox/` is archived reference code that nobody runs; do not
-build on it.
+See the table in the README. Developer notes: `docs/release/DEVELOPER-NOTES.md`.
 
 By contributing you agree your work is released under the MIT license in `LICENSE`.

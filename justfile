@@ -17,3 +17,10 @@ run:
     nohup node tray/start.mjs >{{log}} 2>&1 &
     disown
     echo "minion started (log: {{log}})"
+
+# Build the unsigned DMGs (arm64 and x64) into tray/dist/.
+dist:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -d tray/node_modules ] || (cd tray && npm ci)
+    cd tray && npm run dist

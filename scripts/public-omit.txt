@@ -1,0 +1,29 @@
+# Paths left out of the public repository. One per line; a trailing / means the whole directory.
+# Matched against `git ls-files` of HEAD. Edit this list, not the script.
+AGENTS.md
+CLAUDE.md
+CODEX.md
+GEMINI.md
+.agents.json
+.media-assets
+RESUME.md
+.claude/
+scripts/
+icebox/
+docs/captures/
+docs/EPICS.md
+docs/ACCEPTANCE.md
+docs/TODO.md
+docs/USER-JOURNEY.md
+docs/FEATURES.md
+docs/console-audit.md
+docs/e15-server-design.md
+docs/release/OPEN-SOURCE-AUDIT.md
+website/PUBLISHING.md
+# Mostly internal: the iahp-era server console design, the extraction plans, the planning index and the
+# vision page, all written against files and tools that are not in the public repository.
+docs/DESIGN.md
+docs/PROJECT.md
+docs/VISION.md
+docs/specs/minion.md
+docs/specs/desktop-icebox.md
