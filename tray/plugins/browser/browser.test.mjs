@@ -21,9 +21,12 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
   const tree = makeTree();
   const hubDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-hub-"));
   let host;
+  // Only this plugin: a bundled dir holding a copy of it, so agents/scheduler do not start here.
+  const onlyBrowser = fs.mkdtempSync(path.join(os.tmpdir(), "minion-bundled-"));
+  fs.cpSync(here, path.join(onlyBrowser, "browser"), { recursive: true }); // a copy: discovery refuses symlinked plugin folders
   const records = createRecords({ dir: hubDir, onPluginRecord: (id, k, s) => host.onRecord(id, k, s), pluginAnswer: (id, k, a) => host.answer(id, k, a) });
   host = createPluginHost({
-    bundledDir: path.join(here, ".."), userDir: tree.userDir, dataRoot: tree.dataRoot, stateFile: tree.stateFile, shimPath: path.join(here, "..", "shim.mjs"),
+    bundledDir: onlyBrowser, userDir: tree.userDir, dataRoot: tree.dataRoot, stateFile: tree.stateFile, shimPath: path.join(here, "..", "shim.mjs"),
     fork: nodeFork(child_process), timing: { pingMs: 5000, callMs: 3000, startMs: 8000, stopMs: 1000 },
     services: { registerKind: (k, id) => records.registerKind(k, id), unregisterKind: (k, id) => records.unregisterKind(k, id) },
   });
@@ -34,8 +37,10 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
     assert.equal(me().enabled, true, "on by default, consent recorded as part of Minion");
     assert.deepEqual(me().permissions, [], "asks for nothing");
     await until(() => me().status === "running", "the plugin to start");
-    await until(() => host.sections().length === 1, "the glance section");
-    assert.deepEqual(host.sections()[0].rows, [{ label: "No browser reporting", value: "install the extension" }]);
+    // Other bundled plugins (agents, scheduler) share bundledDir; look only at this one's section.
+    const mine = () => host.sections().filter((x) => x.plugin === "browser");
+    await until(() => mine().length === 1, "the glance section");
+    assert.deepEqual(mine()[0].rows, [{ label: "No browser reporting", value: "install the extension" }]);
 
     const sub = (id) => `profile:${id}`;
     records.write("ext:chrome", { kind: "browser.tabs", subj: sub(A), p: { tabs: [tab(0), tab(1)] } });
@@ -56,7 +61,7 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
     // The page's calls: rename sticks and shows in the next read and the glance.
     const v = await host.callPlugin("browser", "rename", [{ browser: "chrome", id: A, label: "Work" }]);
     assert.equal(v.browsers[0].profiles[0].label, "Work");
-    await until(() => host.sections()[0]?.rows.some((r) => r.label === "Chrome · Work"), "the glance to follow the label");
+    await until(() => mine()[0]?.rows.some((r) => r.label === "Chrome · Work"), "the glance to follow the label");
     assert.equal((await records.answer({ kind: "tabs" })).find((r) => r.subj === sub(A)).p.label, "Work");
 
     // Refusals: the hub's checks run first, and nothing reaches the plugin.
@@ -78,7 +83,7 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
     assert.equal(await records.answer({ kind: "tabs" }), null, "the plugin is off: the hub has nothing to ask");
     assert.deepEqual(records.query({ kind: "tabs" }), [], "and its own files hold no tabs");
     refused(() => records.write("ext:chrome", { kind: "browser.tabs", subj: sub(A), p: { tabs: [] } }), /no plugin takes browser\.tabs/);
-    assert.deepEqual(host.sections(), []);
+    assert.deepEqual(mine(), []);
 
     await host.enable("browser", { consent: true });
     await until(() => me().status === "running", "the restart");
