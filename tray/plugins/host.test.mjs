@@ -250,3 +250,17 @@ test("the plugin scheme serves only the plugin's own folder (P10)", () => {
   assert.equal(get("minion-plugin://_host/tokens.css").status, 200);
   assert.equal(get("minion-plugin://_host/secret").status, 404);
 });
+
+test("Add plugin from a folder: validated before copying, copied beside the others, recorded as a folder source, off until consent (Install)", async () => {
+  const tree = makeTree({ builtin: pkg("builtin") });
+  const src = makeTree({ mine: pkg("mine", { permissions: { notify: true } }), bad: pkg("bad", { apiVersion: 9 }), builtin: pkg("builtin") });
+  const host = mk(tree, { fork: () => assert.fail("installing never starts it") });
+  await host.start();
+  await assert.rejects(host.install(path.join(src.bundledDir, "bad")), /not a plugin: apiVersion 9/);
+  await assert.rejects(host.install(path.join(src.bundledDir, "builtin")), /built-in plugin already has the id "builtin"/);
+  assert.equal(fs.existsSync(path.join(tree.userDir, "bad")), false, "a refusal copies nothing");
+  assert.equal(await host.install(path.join(src.bundledDir, "mine")), "mine");
+  assert.equal(byId(host, "mine").status, "disabled");
+  assert.equal(JSON.parse(fs.readFileSync(tree.stateFile, "utf8")).mine.source.kind, "folder");
+  await assert.rejects(host.enable("mine"), (e) => e.needsConsent);
+});

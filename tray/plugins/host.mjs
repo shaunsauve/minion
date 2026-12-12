@@ -12,6 +12,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createRpc } from "./rpc.mjs";
+import { installFromDir } from "./install.mjs";
 import { describePermissions, permsHash, readPlugin, safeIconShapes } from "./manifest.mjs";
 
 export const TIMING = {
@@ -77,9 +78,9 @@ export function createPluginHost({
     const m = p.manifest;
     const h = permsHash(m.permissions);
     const st = state[p.id];
-    if (!st) {
+    if (!st || st.permsHash == null) { // no entry, or one that only records where the plugin came from
       // A bundled plugin that is on by default is part of Minion, so its first run records the consent for it.
-      if (p.bundled && m.defaultEnabled) { state[p.id] = { version: m.version, permsHash: h, perms: m.permissions, enabled: true }; p.enabled = true; }
+      if (p.bundled && m.defaultEnabled) { state[p.id] = { ...st, version: m.version, permsHash: h, perms: m.permissions, enabled: true, source: st?.source ?? { kind: "bundled" } }; p.enabled = true; }
       return;
     }
     if (st.permsHash !== h) {
@@ -322,7 +323,7 @@ export function createPluginHost({
     if (state[id]?.permsHash !== h && consent !== true) {
       throw Object.assign(new Error("consent required"), { needsConsent: true, permissions: describePermissions(p.manifest.permissions) });
     }
-    state[id] = { version: p.manifest.version, permsHash: h, perms: p.manifest.permissions, enabled: true };
+    state[id] = { ...state[id], version: p.manifest.version, permsHash: h, perms: p.manifest.permissions, enabled: true };
     saveState();
     p.enabled = true; p.needsConsent = false; p.reason = ""; p.exits = [];
     enabledStart(p);
@@ -451,23 +452,16 @@ export function createPluginHost({
   }
   const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topic: null, preferences: [], prefs: {} }))];
 
-  // "Add plugin…" (v1: a local folder only). Validates before copying, so a bad folder leaves nothing behind.
-  async function install(srcDir) {
-    const real = fs.realpathSync(srcDir);
-    let pkg;
-    try { pkg = JSON.parse(fs.readFileSync(path.join(real, "package.json"), "utf8")); } catch { throw new Error("that folder has no readable package.json"); }
-    const id = pkg?.minion?.id;
-    const v = readPlugin(real, typeof id === "string" ? id : "");
-    if (!v.ok) throw new Error(`not a plugin: ${v.reason}`);
-    if (plugins.get(id)?.bundled) throw new Error(`a built-in plugin already has the id "${id}"`);
-    const dest = path.join(userDir, id);
-    if (path.resolve(real) === path.resolve(dest)) throw new Error("that folder is already installed");
+  // "Add plugin…" (v1: a local folder only). The copy is install.mjs; the source is recorded beside the consent state so a catalog
+  // install ({kind: "catalog", version, sha256}) fits the same entry later.
+  async function install(srcDir, source = { kind: "folder" }) {
     await stopAll();
-    fs.mkdirSync(userDir, { recursive: true });
-    fs.rmSync(dest, { recursive: true, force: true });
-    fs.cpSync(real, dest, { recursive: true, filter: (s) => path.basename(s) !== ".git" });
+    const r = installFromDir(srcDir, { dir: userDir, bundledIds: [...plugins.values()].filter((p) => p.bundled).map((p) => p.id) });
+    if (r.error) { await start(); throw new Error(r.error); }
+    state[r.id] = { ...(state[r.id] ?? { permsHash: null, enabled: false }), version: r.version, source };
+    saveState();
     await start();
-    return id;
+    return r.id;
   }
 
   return {
