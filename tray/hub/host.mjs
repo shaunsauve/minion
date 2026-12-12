@@ -54,7 +54,6 @@ async function relay(msg, { browser, sock }) {
   const rec = { kind: msg.kind, p: msg.p };
   if (msg.subj !== undefined) rec.subj = msg.subj;
   if (msg.at !== undefined) rec.at = msg.at;
-  if (msg.kind === "tabs") rec.subj = `browser:${browser}`; // Arc and Brave present as Chrome; the wrapper knows which it is
   try {
     return { id, ok: true, result: await askHub(sock, { op: "write", args: rec, src: `ext:${browser}` }) };
   } catch (e) {
