@@ -78,6 +78,7 @@
 | `projects.list()` | `[{id, name, path}]` from `projects.json` | `projects` |
 | `accounts.list()` | `[{id, provider, name, launchEnv}]`; `launchEnv` is `{CLAUDE_CONFIG_DIR: home}` etc., or `{}` for a default login. Never a token or key | `accounts` |
 | `hub.onRecord(kind, fn)` → dispose | Receive accepted records of its own kinds (P12) | `hubKinds` |
+| `hub.answer(kind, fn)` → dispose | Answer the hub's read of its own kind (`queryRecords`, MCP `records`); 2 s budget (BR7) | `hubKinds` |
 | `log(...args)` | One line to the main-process log, prefixed `[plugin <id>]` | — |
 
 **Events (9).** `start` (after the factory returns; start timers here, not in the factory), `stop` (5 s to clean up), `sleep` and `wake` (from `powerMonitor` `suspend` / `resume`), `prefs` (values changed), `pageOpen` / `pageClose` (its page shown or hidden), `glanceOpen` / `glanceClose`.
@@ -85,7 +86,7 @@
 ## Lifecycle
 1. **Discover** (P2) at start and on Reload. 2. **Validate** (P3). 3. **Enable**: bundled `defaultEnabled: true` plugins are enabled on first run with their consent recorded (they are part of Minion); every other enable goes through the consent sheet (P7). 4. **Activate** on its first activation event: start the process, send `init` over the port, call the factory, wait for it (P8), emit `start`. 5. **Run**, supervised (P8, P9). 6. **Deactivate** on disable, quit or Reload: `stop`, 5 s, kill, dispose all (P5). 7. **Crash or hang**: dispose all, back off, restart, or stop after five (P8). The Settings **Plugins** topic (built in, not a plugin) lists each plugin with its state: Running, Enabled idle, Disabled, Stopped (reason), Invalid (reason), Shadowed.
 
-**Install.** "Add plugin…" takes a folder (copied into `<userData>/plugins/<id>/`) or a git URL with a tag (`https://…/x.git#v1.2.0`; `git clone --depth 1 --branch <tag>`, then `.git` removed). A URL with no tag is refused: an untagged branch would change what runs without asking. No `npm install` is run; a plugin ships its dependencies inside its folder. A newly installed plugin is Disabled until consented.
+**Install.** "Add plugin…" takes a local folder (copied into `<userData>/plugins/<id>/`). There is no install from a URL in v1 (pm, 2026-12-12): with no sandbox, a URL install runs someone else's code with one click; the operator who clones a repo themselves has at least looked at where it came from. No `npm install` is run; a plugin ships its dependencies inside its folder. A newly installed plugin is Disabled until consented.
 
 ## Plugin: agents (on by default)
 **What it shows.** A **Agents** topic listing every agent CLI running on this Mac, newest first: provider icon, project (repo name, or the cwd as `~/…`), login, model, state (**working** / **idle**), running for, pid. A glance section "Agents: 2 working · 1 idle" with up to 8 rows. Manifest permissions: `processes: "read"`, `accounts: "read"`, `projects: "read"`, `files.read: ["~/.claude", "~/.claude-domains", "~/.codex", "~/.grok", "~/.gemini", "<usageRoot>/homes"]`.
@@ -107,7 +108,7 @@
 - **BR4. Signed-in is a boolean, and at most a display name.** For each `sites.json` host, when a tab of it finishes loading, the extension runs that site's check in the page (`scripting.executeScript` under the existing host permissions) and sends `browser.signin` `{host, signedIn: true|false, name?}`. `name` is the site's on-screen display name, only when the operator turned on "Show names" for that profile, at most 60 characters, and dropped by the extension if it contains `@`. No cookie, token, account id, email, avatar URL or response body is ever read into the record. The hub refuses one that slips through (P12, H7); note that a payload key containing `session`, `token` or `key` is refused by H7's key check, so the fields are named `signedIn` and `name`.
 - **BR5. Signed-in is "as last seen".** With no open tab of a site, its state is the last one seen with its time, never re-checked in the background. There is no fetch to a site's account endpoint for this check.
 - **BR6. Per-site checks are data in the extension.** Each check is a small function keyed by host in `extension/signin.js`, reading only visible page state (for example, whether the site's own sign-in button is present). Which element each site exposes is **unverified** for all four sites and is the first thing the build checks in a real browser.
-- **BR7. Agents still read tabs.** The MCP `records {kind:"tabs"}` read (hub spec) keeps working: `queryRecords` reads `plugin-data/browser/tabs.json` when the plugin's data folder exists, one record per profile with `subj: "profile:<id>"`, label included, and returns nothing (not an error) when the plugin is disabled.
+- **BR7. Agents still read tabs.** The MCP `records {kind:"tabs"}` read (hub spec) keeps working: the hub does not know the browser plugin's files: the plugin answers it. A plugin may contribute a hub read for a kind it registered (`minion.hub.answer(kind, fn)`), and `queryRecords {kind:"tabs"}` asks the browser plugin over RPC, one record per profile with `subj: "profile:<id>"`, label included. Plugin disabled, crashed or slow (> 2 s): nothing, not an error.
 
 ## Plugin: scheduler (off by default)
 **What it shows.** A **Scheduler** topic: the list of schedules (name, project, agent and login, next run, last result), an editor, and each schedule's runs (start, duration, result, its log). A glance section "Next: nightly-review in 3 h". Enabling shows: "Run these programs: claude, grok · Read your projects list · Read your logins (names and folders, never keys) · Show notifications".
@@ -174,7 +175,7 @@ Today none of `tray/plugins/` exists.
 - **main.mjs.** New `tray/plugins/host.mjs` (discover, validate, consent, supervise, the dispose list), `shim.mjs` (runs in the `utilityProcess`, builds the `minion` proxy), `rpc.mjs` (port messages with ids and deadlines), `page-preload.cjs`, the `minion-plugin://` protocol. main.mjs starts the host on `whenReady` and stops it on `before-quit`, forwards `powerMonitor` `suspend`/`resume`, routes `plugin:<id>:*` IPC to the host, and builds the tray menu from the four fixed items plus each plugin's items (between Settings and the separator), rebuilt on change.
 - **app.html.** `TOPICS` gains the built-in **Plugins** topic and then one entry per running-or-idle plugin topic from the host. `TOPIC_PANE`, `markTopic` and `selectTopic` gain one generic branch: a plugin topic hides every built-in pane and asks main to show that plugin's `WebContentsView` in the content rectangle (resized with the window, hidden on any other topic). The preferences form is drawn by app.html from the manifest.
 - **Glance and card.** The `onRows` payload gains `sections: [{plugin, title, rows}]`, drawn below the account rows with the same row component, words only.
-- **Hub.** `records.mjs` `KINDS` becomes the built-in table plus `registerKind(kind, plugin)` / `unregisterKind`, with `noAddresses` forced on; `server.mjs` hands accepted plugin records to the host. The built-in `tabs` kind and `hub/tabs.json` are removed; `queryRecords {kind:"tabs"}` reads the browser plugin's file (BR7).
+- **Hub.** `records.mjs` `KINDS` becomes the built-in table plus `registerKind(kind, plugin)` / `unregisterKind`, with `noAddresses` forced on; `server.mjs` hands accepted plugin records to the host. The built-in `tabs` kind and `hub/tabs.json` are removed; `queryRecords` for a plugin-registered kind asks that plugin's `hub.answer` handler (BR7).
 - **Extension 0.3.** `installId`, `profile:<installId>` subjects, kinds `browser.tabs` and `browser.signin`, `signin.js`, the "Show names" switch per profile (in the extension's options page).
 - **app-preload.cjs, once.** The framework adds four calls, never one per plugin: `plugins()` (list and state), `pluginSet(id, {enabled, consent, prefs})`, `showPluginPage(id, rect)` / `hidePluginPage()`, and `onPluginsChanged`.
 - **Not changed.** The existing IPC handlers, usage, accounts, projects, skills, history and alerts.
@@ -187,11 +188,13 @@ Today none of `tray/plugins/` exists.
 | Declarative contributions | Menu, sidebar and settings appear without starting the process; lazy activation is possible | Register everything from code at start |
 | Pages in a sandboxed `WebContentsView` with one bridge | No edit to `app-preload.cjs` per plugin; a page cannot reach Node | Plugin HTML injected into app.html: shares its privileges |
 | Permissions shown as consent, said to be consent | `utilityProcess` is Node with full access; claiming a sandbox would be false | A real sandbox (seatbelt, a VM): far more work, Proposed |
-| Tagged git URLs only | What runs changes only when the operator installs a new tag | Track a branch: silent code changes |
+| Local folder install only (v1) | No one-click install of unseen code while there is no sandbox | Tagged git URLs: convenient, Proposed once a sandbox exists |
+| The hub asks a plugin for its kind's reads | The hub never learns a plugin's file paths; the plugin stays self-contained | Hub reads the plugin's data file: couples two components to one path |
 | Schedules in plugin data | One writer, names a local login, never committed | In the repo (icebox): travels, but leaks login ids and needs an outside lock |
 | Unsupported CLIs fail closed | A guessed headless flag could start an interactive session that never exits | Ship the documented-elsewhere flags unverified |
 
 ## Proposed, not built
+- Install from a tagged git URL, once user plugins run in a real sandbox.
 Promote any of these only on the operator's say-so.
 - Port existing features (usage, accounts, projects, skills, notifications) to bundled plugins; the API above is meant to be able to host them, given a `refresh` event and a usage-row contribution.
 - A plugin registry or catalog, update checks, and signature checking.
