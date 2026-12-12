@@ -49,7 +49,8 @@
     "mac": {
       "target": "dmg",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": false,
       "category": "public.app-category.utilities",
       "icon": "brand/minion.icns"
     },

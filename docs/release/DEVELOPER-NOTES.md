@@ -27,7 +27,7 @@ Without just: `cd tray && npm ci` (setup), `cd tray && node --test` (tests), `cd
 
 ## Packaging
 
-`npm run dist` builds `Minion-<version>-arm64.dmg` and `Minion-<version>-x64.dmg` (ad-hoc signed, not notarized: no Developer ID yet). appId `com.iahp.minion.app` is frozen with the other names below.
+`npm run dist` builds `Minion-<version>-arm64.dmg` and `Minion-<version>-x64.dmg` (ad-hoc signed with `identity: "-"` and no hardened runtime, which needs a Developer ID entitlement setup; not notarized). appId `com.iahp.minion.app` is frozen with the other names below.
 
 `extraResources` copies `extension/` to `Contents/Resources/extension/`. The app code sits in `app.asar`, so `hub/records.mjs` and `hub/host.mjs` reach `../../extension` and land on the same folder in both layouts. No code change was needed. `bin/minion` (install, MCP, host) runs from a checkout with system node and is not packaged.
 
