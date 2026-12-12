@@ -19,6 +19,7 @@ fi
 rm -rf "$OUT"; mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
+mkdir -p "$OUT/.git"; touch "$OUT/.git/minion-public-export"
 git -C "$SRC" archive HEAD | tar -x -C "$OUT"
 
 # Omit list
@@ -56,7 +57,6 @@ fi
 
 cd "$OUT"
 git init -q -b main
-touch .git/minion-public-export
 git add -A
 GIT_AUTHOR_NAME="$IDENT_NAME" GIT_AUTHOR_EMAIL="$IDENT_EMAIL" GIT_COMMITTER_NAME="$IDENT_NAME" GIT_COMMITTER_EMAIL="$IDENT_EMAIL" \
   git -c user.name="$IDENT_NAME" -c user.email="$IDENT_EMAIL" -c commit.gpgsign=false commit -q --no-verify -m "Minion 0.1.0"

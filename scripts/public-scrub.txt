@@ -15,3 +15,5 @@ s	\n## Icebox\n.*?(?=\n## |\z)
 
 s	\n## The icebox\n.*?(?=\n## |\z)	
 
+	the dotfiles `minimax-key` script	the optional `minimax-key` script
+	the dotfiles script	the optional key script
