@@ -100,7 +100,7 @@ No `npm install` is ever run and nothing executes during install; a plugin ships
 **Names and places** (decided by pm; the folder name chosen here).
 | What | Where |
 |---|---|
-| Source of truth | `catalog/` at the root of the public repo `shaunsauve/minion`: `catalog/catalog.json`, `catalog/<id>/README.md`, `catalog/<id>/icon.png` |
+| Source of truth | Its own public repo `shaunsauve/minion-plugins` (like Obsidian's `obsidian-releases`): `catalog.json`, `<id>/README.md`, `<id>/icon.png`. Listing = a merged PR there. Kept out of `shaunsauve/minion` because that repo is rebuilt from the private one at each export, which would drop a merged PR (pm, 2026-12-12). |
 | Published copy (the only URL the app knows) | `https://snowcreeksoftware.com/minion/plugins/catalog.json`, `…/minion/plugins/<id>/README.md`, `…/minion/plugins/<id>/icon.png` |
 | Packages | hosted by each author, normally a GitHub release asset; never copied to our site |
 | How to list one, how to publish | `docs/release/PLUGIN-CATALOG.md` |
@@ -283,3 +283,6 @@ Promote any of these only on the operator's say-so.
 - Browser: Safari; a signed-in check that does not need an open tab; per-profile usage.
 - Scheduler: codex, gemini and MiniMax once verified (SC2); a schedule that runs only when a login has quota left; chaining one run into another; exporting a schedule into a repo for sharing.
 - Project-local plugins (pi's `.pi/extensions/`), which would run code from any cloned repo.
+
+
+**Amended by pm, 2026-12-12.** Catalog source moves to the separate public repo `shaunsauve/minion-plugins` (the export rebuilds `shaunsauve/minion`, so PRs there cannot be merged durably). Release assets are `.tgz` only: one unpacker to write and harden, not two. Where this section says `catalog/` read the root of `shaunsauve/minion-plugins`, and where it says `.zip` read nothing.

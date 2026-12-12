@@ -1,3 +1,5 @@
+> **Amended 2026-12-12:** the catalog lives in its own public repo, `shaunsauve/minion-plugins`; `catalog/` below means that repo's root. Archives are `.tgz` only.
+
 # The Minion plugin catalog: listing a plugin, and publishing the list
 
 The rules this follows are in `docs/specs/minion-plugins.md`, **Catalog** (CT1–CT13). In short: the list of plugins Minion can browse is `catalog/catalog.json` in this repository; it is published to `https://snowcreeksoftware.com/minion/plugins/catalog.json`, which is the only address the app reads; each plugin's package lives in its author's own GitHub release; an entry pins one version and the sha256 of its package, so every new version is a new reviewed pull request.
@@ -25,7 +27,7 @@ From the folder's parent:
 tar -czf standup-1.2.0.tgz --exclude .git --exclude '.DS_Store' standup
 shasum -a 256 standup-1.2.0.tgz
 ```
-A `.zip` works too (`zip -r -X standup-1.2.0.zip standup -x '*.git*'`). The archive may hold the folder itself or just its contents. Limits: 50 MB packed, 200 MB unpacked, 5,000 entries.
+Only `.tgz` is accepted. The archive may hold the folder itself or just its contents. Limits: 50 MB packed, 200 MB unpacked, 5,000 entries.
 
 ### 3. Release it
 Attach the archive to a GitHub release in your plugin's own repository, tagged with the version:
@@ -35,7 +37,7 @@ gh release create v1.2.0 standup-1.2.0.tgz --title "standup 1.2.0"
 **Never replace an asset once its hash is in the catalog.** Minion checks the sha256 on every install, so a replaced asset stops installing for everyone. New bytes mean a new version and a new pull request.
 
 ### 4. Open the pull request
-Against `shaunsauve/minion`, changing only `catalog/catalog.json` (your one entry) and `catalog/<id>/`:
+Against `shaunsauve/minion-plugins`, changing only `catalog.json` (your one entry) and `<id>/`:
 ```json
 { "id": "standup", "name": "Standup", "author": "Jane Doe",
   "description": "Each morning, lists what your agents changed yesterday, per project.",
@@ -53,7 +55,7 @@ Against `shaunsauve/minion`, changing only `catalog/catalog.json` (your one entr
 ## For the reviewer
 For each new or changed entry, before approving:
 1. Download `url` and check `shasum -a 256` equals `sha256`.
-2. List the archive (`tar -tzvf` or `unzip -l`): only regular files and directories, no `..`, no absolute paths, no links.
+2. List the archive (`tar -tzvf`): only regular files and directories, no `..`, no absolute paths, no links.
 3. Unpack it into an empty scratch folder and compare its `package.json` `minion.id`, `version` and `minion.permissions` with the entry.
 4. Read the code: `main` and everything it imports that is not a widely used library. For vendored libraries, check they match a published version. Look for network calls, writes outside `minion.dataDir`, `child_process` used around `minion.exec`, and anything the description does not mention.
 5. Install it in developer mode from the unpacked folder, consent, and use it once.
@@ -66,7 +68,7 @@ Approval means "we read this exact package and it does what it says". It does no
 ### Landing a merged entry
 The public repository is regenerated from the private one on every export (a fresh one-commit tree), so a PR merged on the public side would be lost at the next export. Land it in the private repository instead:
 1. Review on the public PR as above and approve there.
-2. In the private repository: `gh pr diff <n> --repo shaunsauve/minion | git apply`, check that the diff touches only `catalog/`, and commit as `CATALOG: list standup 1.2.0 (shaunsauve/minion#<n>)`.
+2. Review and merge the PR on `shaunsauve/minion-plugins` (it must touch only `catalog.json` and `<id>/`).
 3. Export and push the public repository as usual; then close the PR with a comment naming the commit.
 
 ### Publishing the list to the website
