@@ -4,7 +4,7 @@
 
 **Asked (operator).** *"I'd like to create a plugin framework for minion such that the functionality is completely self contained. I'd like it to be inspired by the pi project or other very popular similar projects. The two use cases I would offer is 1. a plugin that tracks active agents on the local computer 2. a plugin that works in conjunction with browser extensions to track tabs, profiles. and authenticated sessions"*, then *"a third use case is a scheduler that can invoke agents on configured projects with predefined prompts at scheduled intervals or dates"*.
 
-**Decided by pm before design** (not re-opened here): plugins run out of process, one Electron `utilityProcess` each, behind an RPC proxy; plugin pages render in their own sandboxed view with one generic bridge; bundled plugins in `tray/plugins/<id>/`, user plugins in `<userData>/plugins/<id>/`, installed from a local path or a tag-pinned git URL, no registry; the v1 contributions are the six listed under Contributions; `agents` and `browser` ship on, `scheduler` ships off; schedules live in the plugin's data dir; existing features are not ported in this work.
+**Decided by pm before design** (not re-opened here): plugins run out of process, one Electron `utilityProcess` each, behind an RPC proxy; plugin pages render in their own sandboxed view with one generic bridge; bundled plugins in `tray/plugins/<id>/`, user plugins in `<userData>/plugins/<id>/`, installed from a local path or a tag-pinned git URL, no registry (superseded 2026-12-12 by PLUG-0b: a reviewed catalog is the v1 install path, see **Catalog**); the v1 contributions are the six listed under Contributions; `agents` and `browser` ship on, `scheduler` ships off; schedules live in the plugin's data dir; existing features are not ported in this work.
 
 **Where the idea comes from.** pi (`badlogic/pi-mono`, the coding agent's extensions): an extension is a folder with `index.ts` or a `package.json` naming it; it is found by location (`~/.pi/agent/extensions/`, a project's `.pi/extensions/`); it exports one factory `export default function (pi) {}`; everything it registers returns an unsubscribe; it starts timers on `session_start` and cleans up on `session_shutdown`; `/reload` re-reads them. We take that shape. We do **not** take pi's trust model (extensions run inside the agent with full access) or its 40-plus events. From VS Code and Raycast we take **declarative contributions** (the host can draw a menu item or a settings form from the manifest without running plugin code) and **activation events** (a plugin's code starts only when something it declared happens).
 
@@ -17,6 +17,7 @@
 4. Turning a plugin off removes everything it added (sidebar entry, glance rows, menu items, hub routes, child processes) at once, and nothing it wrote outside its own data folder.
 5. The three first plugins work as described below with no setup beyond enabling them (and installing extension v0.3 for **browser**).
 6. Minion says honestly what a plugin can do: permissions are **consent, not a sandbox**. A plugin is Node code running as the operator.
+7. A plugin from the catalog is byte-for-byte the package that was reviewed when it was listed, or it is not installed. Minion says plainly that review is all the catalog offers.
 
 ## Framework rules that must always hold
 - **P1. One folder, one manifest.** A plugin is a folder whose `package.json` has a `minion` key. The folder name is the plugin id, `[a-z][a-z0-9-]{1,31}`, and must equal `minion.id`. A bundled id wins over a user plugin with the same id, which is listed as "shadowed" and never runs.
@@ -86,7 +87,78 @@
 ## Lifecycle
 1. **Discover** (P2) at start and on Reload. 2. **Validate** (P3). 3. **Enable**: bundled `defaultEnabled: true` plugins are enabled on first run with their consent recorded (they are part of Minion); every other enable goes through the consent sheet (P7). 4. **Activate** on its first activation event: start the process, send `init` over the port, call the factory, wait for it (P8), emit `start`. 5. **Run**, supervised (P8, P9). 6. **Deactivate** on disable, quit or Reload: `stop`, 5 s, kill, dispose all (P5). 7. **Crash or hang**: dispose all, back off, restart, or stop after five (P8). The Settings **Plugins** topic (built in, not a plugin) lists each plugin with its state: Running, Enabled idle, Disabled, Stopped (reason), Invalid (reason), Shadowed.
 
-**Install.** "Add plugin…" takes a local folder (copied into `<userData>/plugins/<id>/`). There is no install from a URL in v1 (pm, 2026-12-12): with no sandbox, a URL install runs someone else's code with one click; the operator who clones a repo themselves has at least looked at where it came from. No `npm install` is run; a plugin ships its dependencies inside its folder. A newly installed plugin is Disabled until consented.
+**Install.** Two ways, both ending in the same copy (`tray/plugins/install.mjs` `installFromDir`) into `<userData>/plugins/<id>/`, and both leaving the plugin Disabled until consented (P7):
+- **From the catalog** (the normal way, v1, PLUG-0b): Plugins → Browse → Install. The steps and their rules are CT5–CT7 below.
+- **From a folder** (developer mode): Plugins → Installed → "Developer: install from folder…". The plugin is labelled **Unreviewed** for as long as it is installed (CT12).
+No `npm install` is ever run and nothing executes during install; a plugin ships its dependencies inside its package. (Before PLUG-0b this said "local folder only, no URL install": pm, 2026-12-12. The catalog changes that because each listed package is reviewed and pinned by its sha256; an arbitrary URL is still not accepted.)
+
+## Catalog (PLUG-0b)
+**Asked (operator).** *"The plugins I'd like to be browseable via a remote repository, sort of like the obsidian model. I'd like to host those plugins on snowcreeksoftware/minion/extensions or whatever endpoint and naming convention seems best."*
+
+**The model, from Obsidian.** Obsidian keeps one list, `community-plugins.json` in `obsidianmd/obsidian-releases` (id, name, author, description, repo), changed only by a reviewed pull request; each plugin is its own GitHub repo; the app downloads `manifest.json` and `main.js` from that repo's latest release; an in-app browser searches, shows the readme, installs, enables and updates. We keep the list, the review-by-PR, the author-hosted releases and the in-app browser. We change one thing: Obsidian trusts whatever the repo's **latest** release is at download time, so a plugin reviewed once can ship anything later. Our entry pins **one version and the sha256 of its package**, so every new version is a new PR (CT13).
+
+**Names and places** (decided by pm; the folder name chosen here).
+| What | Where |
+|---|---|
+| Source of truth | `catalog/` at the root of the public repo `shaunsauve/minion`: `catalog/catalog.json`, `catalog/<id>/README.md`, `catalog/<id>/icon.png` |
+| Published copy (the only URL the app knows) | `https://snowcreeksoftware.com/minion/plugins/catalog.json`, `…/minion/plugins/<id>/README.md`, `…/minion/plugins/<id>/icon.png` |
+| Packages | hosted by each author, normally a GitHub release asset; never copied to our site |
+| How to list one, how to publish | `docs/release/PLUGIN-CATALOG.md` |
+
+Why `catalog/` and not `plugins/`: this spec already uses `plugins/<id>` for **code** (`tray/plugins/<id>/` bundled, `<userData>/plugins/<id>/` installed, P2, P6). A root `plugins/` holding only READMEs and a JSON list, beside a `tray/plugins/` holding code, is where a contributor would put a plugin's code by mistake. The user-facing word stays **plugins** (the URL, the UI); "extension" stays the browser extension's.
+
+Why "plugins" in the URL and not "extensions" (pm): Minion already ships a browser **extension**; two things called extensions would be confused in every support conversation. The stable domain survives the repo moving or being renamed.
+
+**`catalog.json`** (schema 1):
+```json
+{
+  "schema": 1,
+  "updated": "2026-12-12T18:00:00Z",
+  "plugins": [
+    { "id": "scheduler", "name": "Scheduler", "author": "Snow Creek Software",
+      "description": "Runs an agent on a project with a fixed prompt, on a timetable.",
+      "homepage": "https://github.com/shaunsauve/minion", "version": "1.0.0", "firstParty": true,
+      "minAppVersion": "0.2.0", "apiVersion": 1,
+      "permissions": { "exec": ["claude", "grok"], "projects": "read", "accounts": "read", "notify": true },
+      "url": null, "sha256": null },
+    { "id": "standup", "name": "Standup", "author": "Jane Doe",
+      "description": "Each morning, lists what your agents changed yesterday, per project.",
+      "homepage": "https://github.com/janedoe/minion-standup", "version": "1.2.0", "firstParty": false,
+      "minAppVersion": "0.2.0", "apiVersion": 1,
+      "permissions": { "projects": "read", "notify": true },
+      "url": "https://github.com/janedoe/minion-standup/releases/download/v1.2.0/standup-1.2.0.tgz",
+      "sha256": "9f2c4e1a7b3d5f60812a4c9e0d7b6a5f3e2d1c0b9a8f7e6d5c4b3a2918070605" }
+  ]
+}
+```
+Fields: `id` (P1 pattern, unique in the file), `name` (≤ 40), `author` (≤ 60), `description` (≤ 200, one sentence), `homepage` (https), `version` (semver, equals the package's `package.json` version), `firstParty`, `minAppVersion` (semver), `apiVersion` (integer), `permissions` (the P7 vocabulary, equal to the package manifest's), `url` (https, ends `.tgz` or `.zip`; `null` for first-party) and `sha256` (64 lowercase hex of the package bytes; `null` for first-party). README and icon are found by id; they are not fields.
+
+**The Plugins topic gets two tabs.** **Installed**: today's list (state, enable, consent, Restart, Remove, Remove data), plus Update and Unreviewed badges and the developer install. **Browse**: a search box (matches name, author, description, id), a list of cards (icon, name, author, description, one chip per permission in words, badge **Built-in**, **Installed**, **Update** or **Needs Minion X**), and a detail view (the card, the README, the homepage as text with an Open button, Install / Update). Footer: the trust line (CT13) and "Catalog as of <date>".
+
+### Catalog rules that must always hold
+- **CT1. One catalog, fetched one way.** The host fetches `CATALOG_URL` (a constant, `https://snowcreeksoftware.com/minion/plugins/catalog.json`) over HTTPS with Electron `net` from the main process: 10 s timeout, 1 MB cap, redirects followed only to `https:` on `snowcreeksoftware.com`. The request carries no cookie, no id of this Mac or its plugins, and the user agent `Minion/<version>`. This fetch, README/icon fetches (CT11) and package downloads (CT5) are the only network the plugin framework makes.
+- **CT2. Entries are checked one by one.** A catalog whose `schema` is not 1 is not used ("This catalog needs a newer Minion"); the cached one stays. Within schema 1, each entry is checked against the field list above; a bad entry is dropped with one log line naming its id and reason, and the rest show. A non-first-party entry whose id is a bundled id is dropped (it would be Shadowed, P1).
+- **CT3. Incompatible is shown, not hidden.** An entry whose `minAppVersion` is above this Minion's version, or whose `apiVersion` this Minion does not speak (manifest.mjs `API_VERSIONS`), shows "Needs Minion <minAppVersion>" with Install disabled.
+- **CT4. Refreshed rarely, cached always.** Fetched when Browse opens (unless fetched in the last 5 min) and otherwise at most once per 24 h while Minion runs. The last good catalog is kept in `<userData>/catalog-cache.json` with `fetchedAt`. A failed fetch keeps the cache, and Browse says "Catalog as of 9 Dec (snowcreeksoftware.com did not answer)". No cache and no network: "The catalog could not be reached". Installed plugins never read the catalog to start or run; offline changes nothing about them.
+- **CT5. Install is one pipeline; any failed step leaves nothing behind.** (1) Download `url` into `<userData>/plugin-downloads/` (HTTPS only, redirects to any `https:` host allowed because GitHub release assets redirect to a CDN, 60 s, 50 MB cap). (2) The sha256 of the downloaded bytes must equal the entry's, else "The download does not match the catalog" and the file is deleted. (3) Unpack into a fresh temp dir **in process** (`.tgz`: zlib plus a ustar reader; `.zip`: central directory plus `zlib.inflateRawSync`). Only regular files and directories are written; an absolute path, a `..` segment, a symlink, a hard link or a device entry fails the whole unpack; caps 200 MB unpacked and 5,000 entries. If every entry sits under one top-level directory, that directory is the plugin folder. (4) P3 validation of that folder, then id, version and `permsHash(permissions)` must equal the entry's, else refused naming the field ("The package asks for exec: curl, which the catalog does not list"). (5) `installFromDir`. (6) `plugins.json` records `source: {kind: "catalog", url, sha256, version}`. The download and temp dir are removed on every path.
+- **CT6. Nothing runs during install.** No `npm install`, no lifecycle scripts, no `tar` or `unzip` binary, no plugin code. Validation reads JSON only (P3). After install the plugin is Disabled, has no process, and waits for the consent sheet (P7).
+- **CT7. Permissions are shown before the download and must not change after it.** The card shows the entry's permissions as chips; the package's manifest must declare the same set (CT5 step 4); the consent sheet then shows the same words. A reviewer checks entry and manifest agree when the PR is opened; the app checks it again on every install.
+- **CT8. Built-in is the app's word, not the catalog's.** The **Built-in** badge is shown for an id bundled in this copy of Minion (`tray/plugins/<id>/`), whatever `firstParty` says, and such an entry has no Install or Update button (catalog versions of first-party plugins are not downloaded in v1). A `firstParty: true` entry that this Minion does not bundle shows "Comes with Minion <minAppVersion>" and no Install. `firstParty` is otherwise only a label for the website list.
+- **CT9. Updates are offered, never applied by themselves.** An installed plugin with `source.kind: "catalog"` whose catalog version is newer (semver) shows **Update** in both tabs. Update runs CT5 steps 1–4 into temp; then the host deactivates the plugin (Lifecycle 6), replaces its code folder (its `plugin-data/<id>` is untouched, P6), and re-runs P7: same `permsHash`, it comes back in its previous state; a different one, it is disabled "asks for new permissions: …". A failed update leaves the old version installed and running. Older catalog versions are never offered (no downgrade). A plugin installed from a folder never shows Update.
+- **CT10. Leaving the catalog does not uninstall.** An installed catalog plugin whose id is no longer listed keeps running and shows "No longer in the catalog" on Installed. Minion never removes or disables a plugin because of the catalog in v1 (a revocation list is Proposed).
+- **CT11. Remote content is drawn as text.** The README (`…/plugins/<id>/README.md`, ≤ 256 KB, fetched when the detail opens, cached beside the catalog) is drawn by Minion's own small markdown reader into DOM nodes with `textContent`: headings, paragraphs, lists, code blocks, inline code, emphasis. Raw HTML is shown as text; images are not loaded (shown as "[image: alt]"); a link shows its URL and opens only `https:` in the default browser on click. The icon is `icon.png` only (no SVG: it can carry script), ≤ 64 KB, checked for the PNG signature and drawn from a `data:` URL; anything else draws a letter tile.
+- **CT12. Unreviewed stays labelled.** A plugin installed from a folder carries **Unreviewed** on Installed and in its consent sheet ("This plugin did not come from the catalog. Nobody but you has looked at it.") for as long as it is installed, including after its id later appears in the catalog.
+- **CT13. The trust line says exactly what review buys.** Shown in Browse and on every catalog consent sheet: "Plugins in the catalog were reviewed by Snow Creek Software when listed, and Minion checks that what you download is exactly what was reviewed. A plugin is still a program running as you." What the sha256 and review protect against: an author (or someone holding their GitHub account) replacing the release asset after review; a download corrupted or swapped in transit. What they do not: a plugin that was malicious when reviewed and was not caught; a compromised snowcreeksoftware.com, which can serve any entry with any hash (a signed catalog is Proposed). Because the entry pins a version, every new version of a plugin is a new reviewed PR.
+
+### Catalog scenarios
+- **Good: install from Browse.** The operator opens Plugins → Browse, searches "standup", reads its README, sees chips "Read your projects list · Show notifications", presses Install. Seconds later it is on Installed as Disabled; the consent sheet shows the same two lines; Enable starts it.
+- **Good: an update with the same permissions.** standup 1.3.0 is merged and published. Next day Installed shows Update; one press replaces the code, keeps its data, and it is running again on 1.3.0 without a new consent sheet.
+- **Bad: the asset was swapped after review.** The author re-uploads `standup-1.2.0.tgz` with different bytes. Install fails at step 2, "The download does not match the catalog"; nothing is written under `plugins/`.
+- **Bad: the package asks for more than the card said.** The package manifest adds `exec: ["curl"]`. Install fails at step 4 naming `exec: curl`; nothing installed.
+- **Bad: a path-escaping archive.** The tgz has `../../.zshrc`. Unpack fails; the temp dir is removed; nothing outside it was written.
+- **Bad: an update asks for more.** standup 1.4.0 adds `accounts: "read"`. Update installs the code and leaves it Disabled "asks for new permissions: Read your logins" until the operator agrees.
+- **Bad: offline on a plane.** Browse shows the cached list "Catalog as of 9 Dec (snowcreeksoftware.com did not answer)"; Install fails at download with "Could not download standup"; every installed plugin runs as before.
+- **Bad: an old Minion.** An entry needs `minAppVersion` 0.4.0 on Minion 0.2.0: the card shows "Needs Minion 0.4.0", Install disabled.
 
 ## Plugin: agents (on by default)
 **What it shows.** A **Agents** topic listing every agent CLI running on this Mac, newest first: provider icon, project (repo name, or the cwd as `~/…`), login, model, state (**working** / **idle**), running for, pid. A glance section "Agents: 2 working · 1 idle" with up to 8 rows. Manifest permissions: `processes: "read"`, `accounts: "read"`, `projects: "read"`, `files.read: ["~/.claude", "~/.claude-domains", "~/.codex", "~/.grok", "~/.gemini", "<usageRoot>/homes"]`.
@@ -168,8 +240,11 @@
 - (d) `records.test.mjs`: a `browser.tabs` record with no owning plugin is refused; with one it reaches its handler and writes no hub file; an `@` in `browser.signin` `name` is refused.
 - (e) `tray/plugins/agents/match.test.mjs`: a fixed `ps` text, `lsof -Fn` text and fixture log roots give the expected rows, nesting, login, model and working/idle (AG3–AG5).
 - (f) `tray/plugins/scheduler/when.test.mjs`: next-run across DST, a spring-forward gap, `interval` from scheduled time, and missed/grace collapse (SC5, SC7) with a fake clock and `TZ=America/Los_Angeles`; `command.test.mjs`: the exact argv for claude and grok and refusal for codex, gemini, minimax (SC2).
+- (h) `tray/plugins/catalog.test.mjs` (fixture catalogs, no network): a bad entry is dropped and the rest kept; `schema: 2` keeps the cache; `minAppVersion` above the app gives "Needs Minion"; a non-first-party bundled id is dropped (CT2, CT3, CT8).
+- (i) `tray/plugins/fetchinstall.test.mjs` (a fake fetcher injected into the pipeline, no network): wrong sha256, a permissions or version mismatch, an archive with `..`, an absolute path, a symlink, and one over the size cap each fail and leave `plugins/` and the temp dirs empty; a good `.tgz` and a good `.zip` (with and without a top-level dir) install Disabled with `source.kind: "catalog"` (CT5–CT7); an update with a new `permsHash` lands Disabled, one with the same hash keeps its enabled state, a failed one keeps the old folder (CT9).
+- (j) `tray/plugins/readme.test.mjs`: `<script>`, `<img onerror>` and `![x](https://…)` in a README produce text nodes only and no element but the allowed set (CT11).
 - (g) Bundled data boundary (P6): each bundled plugin runs against `HOME` and `<userData>` in a temp dir with fixtures, and afterwards no file outside `plugin-data/<id>` has changed.
-Today none of `tray/plugins/` exists.
+PLUG-1 built (a)–(c) and the folder install; (h)–(j) fail today because `catalog.mjs`, `fetchinstall.mjs` and `readme.mjs` do not exist.
 
 ## Where the code differs
 - **main.mjs.** New `tray/plugins/host.mjs` (discover, validate, consent, supervise, the dispose list), `shim.mjs` (runs in the `utilityProcess`, builds the `minion` proxy), `rpc.mjs` (port messages with ids and deadlines), `page-preload.cjs`, the `minion-plugin://` protocol. main.mjs starts the host on `whenReady` and stops it on `before-quit`, forwards `powerMonitor` `suspend`/`resume`, routes `plugin:<id>:*` IPC to the host, and builds the tray menu from the four fixed items plus each plugin's items (between Settings and the separator), rebuilt on change.
@@ -178,6 +253,7 @@ Today none of `tray/plugins/` exists.
 - **Hub.** `records.mjs` `KINDS` becomes the built-in table plus `registerKind(kind, plugin)` / `unregisterKind`, with `noAddresses` forced on; `server.mjs` hands accepted plugin records to the host. The built-in `tabs` kind and `hub/tabs.json` are removed; `queryRecords` for a plugin-registered kind asks that plugin's `hub.answer` handler (BR7).
 - **Extension 0.3.** `installId`, `profile:<installId>` subjects, kinds `browser.tabs` and `browser.signin`, `signin.js`, the "Show names" switch per profile (in the extension's options page).
 - **app-preload.cjs, once.** The framework adds four calls, never one per plugin: `plugins()` (list and state), `pluginSet(id, {enabled, consent, prefs})`, `showPluginPage(id, rect)` / `hidePluginPage()`, and `onPluginsChanged`.
+- **Catalog (PLUG-0b).** New `tray/plugins/catalog.mjs` (fetch, cache, entry checks, CT1–CT4, CT8), `fetchinstall.mjs` (download, sha256, in-process unpack, match, then `installFromDir`; the fetcher is injected so it tests without a network, CT5–CT7, CT9), `readme.mjs` (the text-only markdown reader, CT11). `host.mjs` `install(srcDir, source)` already takes a `source`; it gains `update(id)`. `app-preload.cjs` gains `catalog()`, `catalogInstall(id)`, `pluginUpdate(id)`, still not one call per plugin. `app.html` Plugins topic gains the Installed / Browse tabs. New `catalog/` at the repo root and a publish step for the website (`docs/release/PLUGIN-CATALOG.md`).
 - **Not changed.** The existing IPC handlers, usage, accounts, projects, skills, history and alerts.
 
 ## Decisions
@@ -188,16 +264,20 @@ Today none of `tray/plugins/` exists.
 | Declarative contributions | Menu, sidebar and settings appear without starting the process; lazy activation is possible | Register everything from code at start |
 | Pages in a sandboxed `WebContentsView` with one bridge | No edit to `app-preload.cjs` per plugin; a page cannot reach Node | Plugin HTML injected into app.html: shares its privileges |
 | Permissions shown as consent, said to be consent | `utilityProcess` is Node with full access; claiming a sandbox would be false | A real sandbox (seatbelt, a VM): far more work, Proposed |
-| Local folder install only (v1) | No one-click install of unseen code while there is no sandbox | Tagged git URLs: convenient, Proposed once a sandbox exists |
+| A reviewed catalog is the v1 install path (PLUG-0b, supersedes "local folder only") | Browsing and one-click install is what the operator asked for; review plus a pinned sha256 means one click installs exactly what someone looked at | Local folder only: safe, but nobody finds plugins; arbitrary URLs: one click runs unseen code |
+| Catalog entry pins version + sha256 (not "latest release" as Obsidian does) | A GitHub release asset can be replaced after review; the hash makes that fail | Obsidian's latest-release: no PR per version, but review covers only the first one |
+| Catalog source in `catalog/`, published to `snowcreeksoftware.com/minion/plugins/` | `plugins/<id>` already means code in this spec; the domain outlives the repo | Root `plugins/` (pm's first choice): reads as where code goes; raw GitHub URLs: break when the repo moves |
+| Built-in decided by what the app bundles, not the catalog flag | A catalog entry cannot make itself look first-party in the app | Trust `firstParty`: any reviewed PR mistake becomes a trust badge |
+| Unpack in process, files and dirs only | No external binary runs during install, and path, link and size rules are ours to enforce | `/usr/bin/tar`: less code, but its link and path handling is not ours to test |
+| Local folder install kept as developer mode, labelled Unreviewed | Authors need it to build a plugin; the label keeps it honest | Remove it: no way to develop a plugin |
 | The hub asks a plugin for its kind's reads | The hub never learns a plugin's file paths; the plugin stays self-contained | Hub reads the plugin's data file: couples two components to one path |
 | Schedules in plugin data | One writer, names a local login, never committed | In the repo (icebox): travels, but leaks login ids and needs an outside lock |
 | Unsupported CLIs fail closed | A guessed headless flag could start an interactive session that never exits | Ship the documented-elsewhere flags unverified |
 
 ## Proposed, not built
-- Install from a tagged git URL, once user plugins run in a real sandbox.
 Promote any of these only on the operator's say-so.
 - Port existing features (usage, accounts, projects, skills, notifications) to bundled plugins; the API above is meant to be able to host them, given a `refresh` event and a usage-row contribution.
-- A plugin registry or catalog, update checks, and signature checking.
+- Catalog: a signed catalog (ed25519 over `catalog.json`, the public key built into the app), so a compromised website cannot list or re-hash a package; a `revoked: [{id, versions, reason}]` list that disables an installed version (wanted with signing, since an unsigned one lets the website switch plugins off); downloading catalog versions of first-party plugins between app releases; images in READMEs; install from an arbitrary git URL.
 - A real sandbox for user plugins (macOS seatbelt profile per `utilityProcess`, or `sandbox` once Electron supports it there).
 - Agents: stop or focus a session, show its current tool call, tmux panes (the icebox `server_sessions.py`).
 - Browser: Safari; a signed-in check that does not need an open tab; per-profile usage.
