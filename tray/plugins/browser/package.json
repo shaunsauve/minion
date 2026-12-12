@@ -1,0 +1,15 @@
+{
+  "name": "minion-browser", "version": "1.0.0", "type": "module", "main": "index.mjs",
+  "minion": {
+    "id": "browser", "apiVersion": 1, "title": "Browsers",
+    "description": "Which browser profiles are open on which AI sites, and where you are signed in. Works with the Minion browser extension (v0.3).",
+    "defaultEnabled": true,
+    "activation": ["onStartup"],
+    "permissions": {},
+    "contributes": {
+      "topic": { "label": "Browsers", "icon": "icon.svg", "color": "#0a84ff", "page": "page.html" },
+      "glance": { "title": "Browsers" },
+      "hubKinds": ["browser.tabs", "browser.signin"]
+    }
+  }
+}

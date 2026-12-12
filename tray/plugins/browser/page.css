@@ -1,0 +1,11 @@
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:14px;margin:20px 0 6px}
+.note,.muted{color:var(--text-2)}
+.profile{border:1px solid var(--sep);border-radius:8px;padding:10px 12px;margin:8px 0}
+.head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.label{font-weight:600}
+ul{margin:6px 0 0;padding-left:18px}
+li.active{font-weight:600}
+input{font:inherit;color:var(--text);background:transparent;border:1px solid var(--sep);border-radius:6px;padding:2px 6px}
+button{font:inherit;color:var(--accent);background:transparent;border:1px solid var(--sep);border-radius:6px;padding:2px 8px;cursor:pointer}
+.stale{color:#b26a00}
