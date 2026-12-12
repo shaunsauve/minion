@@ -43,7 +43,7 @@ The screenshots use sample data.
 ## Install
 
 **From a release:** download the DMG for your Mac from
-[Releases](https://github.com/snowcreeksoftware/minion/releases): `Minion-<version>-arm64.dmg`
+[Releases](https://github.com/shaunsauve/minion/releases): `Minion-<version>-arm64.dmg`
 for Apple silicon, `Minion-<version>-x64.dmg` for Intel. Open it and drag Minion to Applications.
 
 Builds are not yet signed or notarized, so macOS blocks the first launch. Either right-click
@@ -54,7 +54,7 @@ only need to do this once per downloaded version.
 **From source:**
 
 ```
-git clone https://github.com/snowcreeksoftware/minion.git
+git clone https://github.com/shaunsauve/minion.git
 cd minion/tray
 npm ci
 npm start          # run the app

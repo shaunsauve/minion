@@ -5,13 +5,13 @@
   "description": "Minion tracks your agentic workflow",
   "author": "Snow Creek Software",
   "license": "MIT",
-  "homepage": "https://github.com/snowcreeksoftware/minion",
+  "homepage": "https://github.com/shaunsauve/minion",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/snowcreeksoftware/minion.git"
+    "url": "git+https://github.com/shaunsauve/minion.git"
   },
   "bugs": {
-    "url": "https://github.com/snowcreeksoftware/minion/issues"
+    "url": "https://github.com/shaunsauve/minion/issues"
   },
   "private": true,
   "type": "module",
