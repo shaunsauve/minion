@@ -1,0 +1,336 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>Details</title>
+  <style>
+    :root {
+      color-scheme: light dark; font-family: -apple-system, system-ui, sans-serif;
+      --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73; --sep: rgba(0,0,0,.10); --accent: #007aff; --track: rgba(0,0,0,.08);
+      --lvl-ok: #248a3d; --lvl-warn: #b58100; --lvl-bad: #d70015; --lvl-warn-text: #9a5b00; --lvl-bad-text: #c62828;
+      --band-warn: rgba(255,204,0,.20); --band-bad: rgba(255,59,48,.14); --gap: rgba(0,0,0,.035);
+      /* Operator, 2026-12-10: two window colours, the week and the sub-week window. Both are at least 3:1 on --surface. */
+      --win-short: #007aff; --win-week: #8944ab;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface: #2a2a2a; --text: #f2f2f2; --text-2: #a1a1a6; --sep: rgba(255,255,255,.10); --accent: #0a84ff; --track: rgba(255,255,255,.12);
+        --lvl-ok: #30d158; --lvl-warn: #ffd60a; --lvl-bad: #ff453a; --lvl-warn-text: #ffd60a; --lvl-bad-text: #ff7b72;
+        --band-warn: rgba(255,214,10,.14); --band-bad: rgba(255,69,58,.20); --gap: rgba(255,255,255,.04);
+        --win-short: #0a84ff; --win-week: #bf5af2;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: var(--surface); color: var(--text); font-size: 13px; line-height: 18px; padding: 12px 12px 10px; width: 300px; animation: fade .12s ease-out; }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { body { animation: none; } }
+    .hd { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+    .hd .ico { width: 16px; height: 16px; display: inline-flex; flex: none; }
+    .hd .ico svg { width: 100%; height: 100%; fill: currentColor; }
+    .hd .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hd .sub { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--text-2); white-space: nowrap; }
+    .cw { margin-top: 10px; padding-top: 9px; border-top: .5px solid var(--sep); }
+    .cw.first { border-top: 0; padding-top: 0; }
+    .r1 { display: flex; align-items: baseline; gap: 6px; }
+    .r1 .k { font-weight: 500; }
+.sbar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
+    .sbar.warn { --lv: var(--lvl-warn); } .sbar.bad { --lv: var(--lvl-bad); }
+    .sbar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
+    .sbar u.b { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 32%, var(--track)); }
+    .sbar u.o { background: var(--text-2); opacity: .45; }
+    .parts { font-size: 11px; line-height: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .sbar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-top: 4px; }
+    .sbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lvl-ok); }
+    .sbar.warn i { background: var(--lvl-warn); } .sbar.bad i { background: var(--lvl-bad); }
+    .parts { margin-top: 3px; }
+    .pct { margin-left: auto; display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+    .pct.warn { color: var(--lvl-warn-text); font-weight: 600; } .pct.bad { color: var(--lvl-bad-text); font-weight: 600; }
+    .lu { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .pct .lu { width: 12px; height: 12px; stroke-width: 2.25; }
+    .r2.wrap { flex-wrap: wrap; gap: 0 10px; }
+    .pct.grp { gap: 6px; white-space: nowrap; }
+    .pct .pn { color: var(--text-2); font-weight: 400; }
+    .r2 { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--text-2); margin-top: 1px; }
+    .spark { display: block; width: 100%; height: 30px; margin-top: 4px; overflow: visible; }
+    .axis { position: relative; height: 12px; font-size: 10px; line-height: 12px; color: var(--text-2); margin-top: 2px; }
+    .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+    .axis span.l { transform: none; } .axis span.r { transform: translateX(-100%); }
+    .axis span.rs.short { color: var(--win-short); } .axis span.rs.week { color: var(--win-week); } .axis span.ex { color: var(--lvl-bad-text); }
+    .meta { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); display: grid; gap: 4px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+    .meta div { display: flex; align-items: center; gap: 6px; }
+    .meta .bad { color: var(--lvl-bad-text); }
+    .meta .bad .lu { color: var(--lvl-bad-text); }
+    .meta button { all: unset; cursor: pointer; color: var(--accent); font-weight: 500; }
+    .meta button:focus-visible { outline: 2px solid var(--accent); }
+  </style>
+</head>
+<body>
+  <div id="card"></div>
+  <script>
+    const SVGNS = "http://www.w3.org/2000/svg";
+    const root = document.getElementById("card");
+    // <appearance-theme>
+    // level from % left: strict on the unrounded number, so exactly `bad` is warn and exactly `warn` is ok (refresh spec R1).
+    // <appearance-level>
+    function levelOf(left, t) {
+      const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
+      return left < bad ? "bad" : left < warn ? "warn" : "ok";
+    }
+    // </appearance-level>
+    // The window colours as CSS appended after the page's own tokens: light colours, then dark ones under the media query.
+    // payload.week / payload.short are {l, d} or null (null keeps the page's own default). Hex only; anything else is ignored.
+    function themeCss(p) {
+      const ok = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/.test(v);
+      let l = "", d = "";
+      for (const k of ["week", "short"]) {
+        const v = p && p[k];
+        if (v && ok(v.l) && ok(v.d)) { l += "--win-" + k + ":" + v.l + ";"; d += "--win-" + k + ":" + v.d + ";"; }
+      }
+      return ":root{" + l + "}@media (prefers-color-scheme:dark){:root{" + d + "}}";
+    }
+    // </appearance-theme>
+    // E45: the operator's window colours, appended after the page's own tokens; the yellow and red lines arrive with each payload.
+    // An Appearance broadcast while a card is open re-levels the windows it shows (levelOf above) and redraws it, bands included.
+    let LV = { warn: 20, bad: 10 }; // appearance-default: until main's first payload
+    let LAST = null;
+    const themeStyle = document.head.appendChild(document.createElement("style"));
+    const applyAppearance = (a) => {
+      themeStyle.textContent = themeCss(a);
+      if (!LAST || !a || !Number.isFinite(a.warn) || !Number.isFinite(a.bad)) return;
+      LAST.levels = { warn: a.warn, bad: a.bad };
+      for (const w of LAST.windows || []) w.level = levelOf(w.left, LAST.levels);
+      show(LAST);
+      window.card.size(LAST.id, document.body.scrollHeight);
+    };
+    window.card.appearance().then(applyAppearance).catch(() => {});
+    window.card.onAppearance(applyAppearance);
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const svgEl = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+    // Lucide glyphs (ISC licence), https://lucide.dev.
+    const GLYPH = {
+      bad: [["circle", { cx: 12, cy: 12, r: 10 }], ["line", { x1: 12, x2: 12, y1: 8, y2: 12 }], ["line", { x1: 12, x2: 12.01, y1: 16, y2: 16 }]],
+      warn: [["path", { d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" }], ["path", { d: "M12 9v4" }], ["path", { d: "M12 17h.01" }]],
+      renew: [["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }], ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }], ["path", { d: "M8 16H3v5" }]],
+      clock: [["circle", { cx: 12, cy: 12, r: 10 }], ["polyline", { points: "12 6 12 12 16 14" }]],
+      key: [["path", { d: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" }], ["circle", { cx: 16.5, cy: 7.5, r: 0.5, fill: "currentColor" }]],
+    };
+    function glyph(name) {
+      const svg = svgEl("svg", { viewBox: "0 0 24 24", class: "lu", "aria-hidden": "true" });
+      for (const [tag, attrs] of GLYPH[name]) svg.append(svgEl(tag, attrs));
+      return svg;
+    }
+
+    const pad = (n) => String(n).padStart(2, "0");
+    const hm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+    const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    // Today: the clock alone. Another day: its weekday first.
+    const when = (ms, now) => (new Date(ms).toDateString() === new Date(now).toDateString() ? "" : DAYS[new Date(ms).getDay()] + " ") + hm(ms);
+    function inSpan(ms) {
+      const m = Math.max(0, Math.round(ms / 60000));
+      const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
+      return d ? d + " d" + (h ? " " + h + " h" : "") : h ? h + " h" + (mi ? " " + mi + " m" : "") : mi + " m";
+    }
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week /, "week · ");
+    // One block per period. Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week
+    // windows for each, just more compact I think". Grok's two meters (both long, see sparkspan.mjs windowClass) share the "week" block.
+    const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
+    function blocksOf(windows) {
+      const out = [];
+      for (const w of windows) {
+        const g = GROUP[w.key];
+        const at = g ? out.find((b) => b.group === g[0]) : null;
+        if (at) at.ws.push(w); else out.push({ group: g ? g[0] : null, ws: [w] });
+      }
+      return out;
+    }
+    const GAP_MS = 3_600_000; // R6: an hour or more of nothing gets a band
+
+    // y: 0..100 % left; x: from..to, "now" two thirds across (the past on the left, the future on the right). Gaps are never joined (R6).
+    const hoursOf = (ms) => String(Math.round(ms / 360000) / 10).replace(/\.0$/, "");
+    // The window's colour: week or the sub-week window (sparkspan.mjs windowClass puts the class in the payload).
+    const WIN = (cls) => "var(--win-" + (cls === "week" ? "week" : "short") + ")";
+    // Every vertical line of the future third: this window's resets, the week reset a short window also stops at, and the login's expiry.
+    function futureOf(sp) {
+      const lines = (sp.resets || []).map((t) => ({ t, kind: "reset", cls: sp.cls }));
+      if (sp.weekAt) lines.push({ t: sp.weekAt, kind: "reset", cls: "week" });
+      if (sp.expiresAt) lines.push({ t: sp.expiresAt, kind: "expires" });
+      return lines.sort((a, b) => a.t - b.t);
+    }
+    // ws: the meters of one period block (one for most windows; Grok's two weekly meters share one sparkline). The first is solid in the
+    // class colour, a second is the same colour at reduced opacity (never dashed: dashed means a reset).
+    const OPA = [1, 0.45];
+    function spark(ws, data) {
+      const sps = ws.map((w) => data.windows[w.key] || { from: 0, to: 3, now: 2, segs: [], cls: "short" });
+      const sp = sps[0];
+      const W = 264, H = 30;
+      const futs = sps.map(futureOf);
+      const fut = futs[0];
+      const resets = fut.filter((l) => l.kind === "reset"), exp = fut.find((l) => l.kind === "expires");
+      const label = ws.map((w) => LABEL(w.key)).join(" and ") + " over the last " + hoursOf(sp.now - sp.from) + " hours and the next " + hoursOf(sp.to - sp.now) + " hours" + futs.map((f, i) => { const r = f.filter((l) => l.kind === "reset"); return r.length ? "; " + (ws.length > 1 ? LABEL(ws[i].key) + " " : "") + (r.some((l) => l.cls === "week" && sps[i].cls !== "week") ? "the week resets at " + hm(sps[i].weekAt) : "resets at " + hm(r[0].t)) : ""; }).join("") + (exp ? "; login expires at " + hm(exp.t) : "");
+      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label });
+      const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
+      const y = (v) => H - (v / 100) * H;
+      svg.append(svgEl("rect", { x: 0, y: y(LV.warn), width: W, height: y(LV.bad) - y(LV.warn), fill: "var(--band-warn)" }));
+      svg.append(svgEl("rect", { x: 0, y: y(LV.bad), width: W, height: H - y(LV.bad), fill: "var(--band-bad)" }));
+      const segs = sp.segs.filter((s) => s.length);
+      for (let i = 1; i < segs.length; i++) {
+        const a = segs[i - 1][segs[i - 1].length - 1][0], b = segs[i][0][0];
+        if (b - a >= GAP_MS) svg.append(svgEl("rect", { x: x(a), y: 0, width: Math.max(1, x(b) - x(a)), height: H, fill: "var(--gap)" }));
+      }
+      sps.forEach((p, k) => {
+        const op = OPA[Math.min(k, OPA.length - 1)];
+        for (const s of p.segs.filter((q) => q.length)) {
+          if (s.length === 1) { svg.append(svgEl("circle", { cx: x(s[0][0]), cy: y(s[0][1]), r: 0.9, fill: WIN(p.cls), opacity: op })); continue; }
+          const d = s.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join("");
+          svg.append(svgEl("path", { d, fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
+        }
+      });
+      const nx = x(sp.now);
+      svg.append(svgEl("line", { x1: nx, x2: nx, y1: 0, y2: H, stroke: "var(--text-2)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.7 }));
+      if (sp.fullAt) {
+        // After the first reset the window is full again: a faint flat line at 100% left.
+        svg.append(svgEl("line", { x1: x(sp.fullAt), x2: W, y1: y(100) + 0.75, y2: y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.35 }));
+      }
+      futs.forEach((f, k) => {
+        const op = OPA[Math.min(k, OPA.length - 1)];
+        for (const l of f) {
+          const lx = x(l.t);
+          if (l.kind === "reset") svg.append(svgEl("line", { x1: lx, x2: lx, y1: 0, y2: H, stroke: WIN(l.cls), opacity: op, "stroke-width": 1, "stroke-dasharray": "3 2", "vector-effect": "non-scaling-stroke" }));
+          else if (k === 0) svg.append(svgEl("line", { x1: lx, x2: lx, y1: 0, y2: H, stroke: "var(--lvl-bad)", "stroke-width": 1.5, "stroke-dasharray": "0.1 3", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+        }
+      });
+      // The present value, in its level colour, on the now line.
+      ws.forEach((w) => svg.append(svgEl("ellipse", { cx: nx, cy: y(w.left), rx: 1.1 * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" })));
+      return svg;
+    }
+
+    // Five ticks across from..to: start, mid-past, now (exactly two thirds), mid-future, end. A "reset" label sits under each reset line
+    // (and "expires" under the login's) when it clears every tick and the labels already placed.
+    function axisOf(sps) {
+      const axis = el("div", "axis");
+      const sp = sps[0];
+      if (!sp) return axis;
+      const f = (t) => (t - sp.from) / (sp.to - sp.from);
+      const put = (t, text, cls) => { const s = el("span", cls || "", text); s.style.left = (f(t) * 100) + "%"; axis.append(s); return s; };
+      const ticks = [sp.from, (sp.from + sp.now) / 2, sp.now, (sp.now + sp.to) / 2, sp.to];
+      ticks.forEach((t, i) => put(t, i === 2 ? "now" : hm(t), i === 0 ? "l" : i === 4 ? "r" : ""));
+      const placed = ticks.slice();
+      sps.forEach((q, k) => {
+        for (const l of futureOf(q)) {
+          if (l.kind === "expires" && k) continue;
+          if (l.kind === "reset" && l.cls === q.cls && (q.resets || []).indexOf(l.t) > 0) continue; // a repeat: the first is labelled
+          if (!placed.every((t) => Math.abs(f(l.t) - f(t)) > 0.12)) continue;
+          placed.push(l.t);
+          put(l.t, l.kind === "expires" ? "expires" : "reset", l.kind === "expires" ? "ex" : "rs " + (l.cls === "week" ? "week" : "short"));
+        }
+      });
+      return axis;
+    }
+
+    // The used part of a window, split by product (Grok: the shared pool's Chat and Build, anything else as Other). Numbers from main only.
+    const pctWords = (v) => (v > 0 && v < 1 ? "<1" : String(Math.round(v))) + "%";
+    function partList(w) {
+      if (!w.parts) return [];
+      const o = [["c", "Chat", w.parts.chat], ["b", "Build", w.parts.build]];
+      if (w.parts.other >= 0.5) o.push(["o", "Other", w.parts.other]);
+      return o;
+    }
+    function partSegs(bar, w) {
+      let at = Math.max(0, Math.min(100, w.left));
+      for (const [k, , v] of partList(w)) {
+        const u = document.createElement("u");
+        u.className = k;
+        const wd = Math.max(0, Math.min(v, 100 - at));
+        u.style.left = at + "%"; u.style.width = wd + "%";
+        bar.append(u);
+        at += wd;
+      }
+    }
+    const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
+    const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
+    function segBar(w) {
+      const bar = el("div", "sbar " + w.level);
+      const fill = document.createElement("i");
+      fill.style.width = w.left + "%";
+      bar.append(fill);
+      partSegs(bar, w);
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", LABEL(w.key) + " " + Math.round(w.left) + "% left; " + partAria(w));
+      return bar;
+    }
+
+    function pct(w) {
+      const p = el("span", "pct " + (w.level === "ok" ? "" : w.level));
+      if (w.level !== "ok") p.append(glyph(w.level));
+      p.append(Math.round(w.left) + "%");
+      return p;
+    }
+
+    function show(c) {
+      LAST = c;
+      const now = c.now;
+      if (c.levels) LV = c.levels;
+      root.replaceChildren();
+      const hd = el("div", "hd");
+      const ico = el("span", "ico");
+      const doc = new DOMParser().parseFromString(c.icon || "", "image/svg+xml").documentElement;
+      if (doc && doc.nodeName === "svg") ico.append(document.importNode(doc, true));
+      hd.append(ico, el("span", "t", c.name));
+      root.append(hd);
+      blocksOf(c.windows).forEach((blk, i) => {
+        const b = el("div", "cw" + (i ? "" : " first"));
+        const ws = blk.ws, w = ws[0];
+        const r1 = el("div", "r1");
+        if (ws.length === 1) {
+          r1.append(el("span", "k", LABEL(w.key)), pct(w));
+        } else {
+          // "Grok 96% · Bot 80%": each meter's own level colour and glyph.
+          const p = el("span", "pct grp");
+          ws.forEach((x, k) => { if (k) p.append("\u00b7"); const q = pct(x); q.style.marginLeft = "0"; q.prepend(el("span", "pn", GROUP[x.key][1])); p.append(q); });
+          r1.append(el("span", "k", blk.group), p);
+        }
+        b.append(r1);
+        for (const x of ws) if (x.parts) b.append(segBar(x), el("div", "parts", partCaption(x)));
+        b.append(spark(ws, c.spark), axisOf(ws.map((x) => c.spark.windows[x.key])));
+        const rs = ws.filter((x) => x.resetsAt);
+        if (ws.length === 1 && w.resetsAt) {
+          const r2 = el("div", "r2");
+          r2.append(el("span", "", "resets " + when(w.resetsAt, now)), el("span", "", w.resetsAt > now ? "in " + inSpan(w.resetsAt - now) : "now"));
+          b.append(r2);
+        } else if (rs.length) {
+          const r2 = el("div", "r2 wrap");
+          for (const x of rs) r2.append(el("span", "", GROUP[x.key][1] + " resets " + when(x.resetsAt, now)));
+          b.append(r2);
+        }
+        for (const x of ws) if (x.web && x.reportedAt) b.append(el("div", "r2", "from your browser, " + when(x.reportedAt, now)));
+        root.append(b);
+      });
+      const meta = el("div", "meta");
+      const line = (g, ...kids) => { const d = el("div", g === "bad" ? "bad" : ""); d.append(glyph(g), ...kids); return d; };
+      const l = c.login || { state: "unknown" };
+      if (l.state === "renews") meta.append(line("renew", el("span", "", "Login renews automatically · expires " + hm(l.at))));
+      else if (l.state === "expires") meta.append(line("clock", el("span", "", "Login expires " + when(l.at, now))));
+      else if (l.state === "expired") {
+        const link = el("button", "", "Sign in");
+        link.type = "button";
+        link.addEventListener("click", () => window.card.signIn(c.id));
+        meta.append(line("bad", el("span", "", "Login expired — "), link));
+      } else if (l.state === "key") meta.append(line("key", el("span", "", "Plan key · does not expire")));
+      else meta.append(line("clock", el("span", "", "Login expiry unknown")));
+      let checked = c.checkedAt ? "Last checked " + hm(c.checkedAt) : "Not checked yet";
+      if (c.heldUntil && c.heldUntil > now) checked += " · held until " + hm(c.heldUntil) + (c.heldWhy ? " (" + c.heldWhy + ")" : "");
+      meta.append(line("clock", el("span", "", checked)));
+      root.append(meta);
+    }
+
+    // The card stays open while the pointer is on it, so the Sign in link can be reached.
+    document.addEventListener("mouseenter", () => window.card.pointer(true));
+    document.addEventListener("mouseleave", () => window.card.pointer(false));
+    document.documentElement.addEventListener("mouseenter", () => window.card.pointer(true));
+    document.documentElement.addEventListener("mouseleave", () => window.card.pointer(false));
+    window.card.onShow((c) => { show(c); window.card.size(c.id, document.body.scrollHeight); });
+  </script>
+</body>
+</html>

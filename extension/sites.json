@@ -1,0 +1,6 @@
+[
+  {"host": "grok.com", "usage": true},
+  {"host": "claude.ai", "usage": true},
+  {"host": "chatgpt.com", "usage": true},
+  {"host": "gemini.google.com", "usage": false}
+]

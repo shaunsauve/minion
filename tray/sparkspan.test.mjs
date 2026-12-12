@@ -1,0 +1,226 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pastResets, futureResets, paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
+
+const H = 3_600_000;
+
+test("5h spans 5 hours, week and every other key 24 hours", () => {
+  assert.equal(sparkSpanMs("5h"), 5 * H);
+  assert.equal(sparkSpanMs("week"), 24 * H);
+  assert.equal(sparkSpanMs("week opus"), 24 * H);
+  assert.equal(sparkSpanMs("included"), 24 * H);
+  assert.equal(sparkSpanMs("bot"), 24 * H);
+});
+
+test("each window gets its own from/to and is clipped to it, as % left", () => {
+  const to = 100 * H;
+  const pts = [[to - 10 * H, 10], [to - 4 * H, 20], [to - 1 * H, 30]];
+  const w = sparkWindows({ "5h": [pts], week: [pts] }, to);
+  assert.deepEqual(w["5h"], { from: to - 5 * H, to: to + 2.5 * H, now: to, segs: [[[to - 4 * H, 80], [to - 1 * H, 70]]], cls: "short", resets: [], weekAt: null, fullAt: null, expiresAt: null, pace: [] });
+  assert.equal(w.week.from, to - 24 * H);
+  assert.equal(w.week.segs[0].length, 3);
+});
+
+test("a segment wholly outside the span is dropped", () => {
+  const to = 100 * H;
+  const w = sparkWindows({ "5h": [[[to - 9 * H, 5]], [[to - 1 * H, 5]]] }, to);
+  assert.equal(w["5h"].segs.length, 1);
+});
+
+test("the future is half the past: now sits two thirds across", () => {
+  assert.equal(sparkFutureMs("5h"), 2.5 * H);
+  assert.equal(sparkFutureMs("week"), 12 * H);
+  const to = 100 * H;
+  for (const key of ["5h", "week", "bot"]) {
+    const w = sparkWindows({ [key]: [[[to - H, 5]]] }, to)[key];
+    assert.equal((w.now - w.from) / (w.to - w.from), 2 / 3);
+  }
+});
+
+// Operator, 2026-12-10: "choose two colors 1 for week 1 for 5hr (or whatever the sub-week window is, that could vary by provider)".
+test("a window is week when its key starts with week, short otherwise (5h, Grok's included and bot, chat modes)", () => {
+  for (const k of ["week", "week opus", "week sonnet", "week · opus"]) assert.equal(windowClass(k), "week", k);
+  for (const k of ["5h"]) assert.equal(windowClass(k), "short", k);
+});
+
+// Operator, 2026-12-10: "grok bot, doesn't seem to use the same template, and the labels and colors off". Class follows the period, not the name.
+test("class follows the period: Grok's included and bot are long (week colour); an unknown key is long only when its reset is over a day away", () => {
+  const now = 100 * H;
+  for (const k of ["included", "bot"]) assert.equal(windowClass(k, now + 1 * H, now), "week", k);
+  assert.equal(windowClass("chat auto", now + 2 * H, now), "short");
+  assert.equal(windowClass("chat auto", now + 30 * H, now), "week");
+  assert.equal(windowClass("chat auto"), "short"); // no reset known
+  assert.equal(windowClass("5h", now + 30 * H, now), "short"); // a known period wins over the heuristic
+  assert.equal(windowClass("week", now + 1 * H, now), "week");
+});
+
+test("the past follows the class: short is 5 h, long is 24 h; Grok's windows are long", () => {
+  const now = 100 * H;
+  assert.equal(sparkSpanMs("bot", now + 5 * H, now), 24 * H);
+  assert.equal(sparkSpanMs("included", now + 3 * H, now), 24 * H);
+  assert.equal(sparkSpanMs("chat auto", now + 2 * H, now), 5 * H);
+  assert.equal(sparkSpanMs("chat auto", now + 90 * H, now), 24 * H);
+  const w = sparkWindows({}, now, [{ key: "included", resetsAt: now + 93 * H }, { key: "bot", resetsAt: now + 131 * H }]);
+  assert.equal(w.included.cls, "week");
+  assert.equal(w.bot.cls, "week");
+  assert.equal(w.bot.now - w.bot.from, 24 * H);
+});
+
+// "a week reset will supersede a sub-week window reset, so only the week reset needs to be shown"
+test("a week reset in range replaces the 5h resets at or after it; earlier ones stay; the week reset is the 5h card's extra line", () => {
+  const to = 100 * H;
+  const wins = [{ key: "5h", resetsAt: to + 1 * H }, { key: "week", resetsAt: to + 8 * H }];
+  const w = sparkWindows({}, to, wins);
+  // the week sparkline (12 h future) is not superseded
+  assert.deepEqual(w.week.resets, [to + 8 * H]);
+  assert.equal(w.week.weekAt, null);
+  assert.equal(w.week.fullAt, to + 8 * H);
+  // the 5h sparkline only reaches 2.5 h ahead, so the week reset is out of its range
+  assert.deepEqual(w["5h"].resets, [to + 1 * H]);
+  assert.equal(w["5h"].weekAt, null);
+  // a week reset inside the 5h range: the 5h reset after it is dropped, the week line is drawn, and full starts at the first drawn
+  const w2 = sparkWindows({}, to, [{ key: "5h", resetsAt: to + 2 * H }, { key: "week", resetsAt: to + 1 * H }]);
+  assert.deepEqual(w2["5h"].resets, []);
+  assert.equal(w2["5h"].weekAt, to + 1 * H);
+  assert.equal(w2["5h"].fullAt, to + 1 * H);
+  const w3 = sparkWindows({}, to, [{ key: "5h", resetsAt: to + 0.5 * H }, { key: "week", resetsAt: to + 2 * H }]);
+  assert.deepEqual(w3["5h"].resets, [to + 0.5 * H]);
+  assert.equal(w3["5h"].weekAt, to + 2 * H);
+  assert.equal(w3["5h"].fullAt, to + 0.5 * H);
+});
+
+test("on a 24 h range (12 h ahead) the 5h repeats stop at the week reset", () => {
+  const to = 100 * H;
+  const p = resetPlan("short", [to + 1 * H, to + 6 * H, to + 11 * H], to + 7 * H);
+  assert.deepEqual(p, { ts: [to + 1 * H, to + 6 * H], fullAt: to + 1 * H });
+  assert.deepEqual(resetPlan("short", [to + 8 * H], to + 7 * H), { ts: [], fullAt: to + 7 * H });
+  assert.deepEqual(resetPlan("week", [to + 8 * H], to + 7 * H), { ts: [to + 8 * H], fullAt: to + 8 * H });
+  assert.deepEqual(resetPlan("short", [], Infinity), { ts: [], fullAt: null });
+});
+
+test("a Grok-like card: included (Grok usage) and bot are long windows, both in the week colour", () => {
+  const to = 100 * H;
+  const w = sparkWindows({}, to, [{ key: "included", resetsAt: to + 3 * H }, { key: "bot", resetsAt: to + 20 * H }]);
+  assert.equal(w.included.cls, "week");
+  assert.equal(w.bot.cls, "week");
+  assert.deepEqual(w.included.resets, [to + 3 * H]);
+  assert.deepEqual(w.bot.resets, []);
+  assert.equal(w.bot.fullAt, null);
+  assert.equal(w.included.weekAt, null);
+});
+
+// "Login expiry gets a different style": states expires/expired draw; renews auto-renews so it does not.
+test("login expiry is drawn only for expires/expired inside the future range", () => {
+  const to = 100 * H, end = to + 12 * H;
+  assert.equal(expiryAt({ state: "expires", at: to + 3 * H }, to, end), to + 3 * H);
+  assert.equal(expiryAt({ state: "expired", at: to + 3 * H }, to, end), to + 3 * H);
+  assert.equal(expiryAt({ state: "renews", at: to + 3 * H }, to, end), null);
+  assert.equal(expiryAt({ state: "expires", at: to + 13 * H }, to, end), null);
+  assert.equal(expiryAt({ state: "expired", at: to - H }, to, end), null);
+  assert.equal(expiryAt({ state: "key", at: null }, to, end), null);
+  assert.equal(expiryAt(null, to, end), null);
+  assert.equal(sparkWindows({}, to, [{ key: "5h" }], { state: "expires", at: to + 1 * H })["5h"].expiresAt, to + 1 * H);
+});
+
+// Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just
+// more compact I think". The glance, card and dashboard each carry a GROUP table; every grouped key must be a long window, and the three agree.
+test("the period-group table is the same on the glance, card and dashboard, and holds only week-class windows", async () => {
+  const fs = await import("node:fs");
+  const tables = ["glance.html", "card.html", "app.html"].map((f) => fs.readFileSync(new URL(f, import.meta.url), "utf8").match(/const GROUP = (\{[^\n]*\});/)?.[1]);
+  assert.ok(tables[0], "glance has a GROUP table");
+  assert.equal(tables[1], tables[0]);
+  assert.equal(tables[2], tables[0]);
+  const group = JSON.parse(tables[0].replace(/(\w+):/g, '"$1":'));
+  assert.deepEqual(Object.keys(group), ["included", "bot"]);
+  for (const [key, [period]] of Object.entries(group)) {
+    assert.equal(windowClass(key, Date.now() + 3 * 86_400_000, Date.now()), "week");
+    assert.equal(period, "week");
+  }
+});
+
+// Operator, 2026-12-10: "plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week".
+test("pace: one even line per cycle, 100% left at its start to 0% at its reset, clipped to the span", () => {
+  const to = 100 * H, next = to + 2 * H; // a 5h window 3 h in
+  const w = sparkWindows({}, to, [{ key: "5h", resetsAt: next }]);
+  // the span is 5 h past and 2.5 h future: the cycle began 3 h ago (100 at to-3h) and hits 0 at next; a short window projects no further cycle (operator, 2026-12-10)
+  assert.deepEqual(w["5h"].pace, [[to - 3 * H, 100, next, 0]]);
+  assert.equal(paceLeft(5 * H, next, to), 40);
+});
+
+test("pace: a week window shows the part of its cycle inside the 24 h span; unknown period or reset draws nothing", () => {
+  const to = 1000 * H;
+  const w = sparkWindows({}, to, [{ key: "week", resetsAt: to + 84 * H }, { key: "mystery", resetsAt: to + 3 * H }]);
+  assert.equal(w.week.pace.length, 1);
+  const [t0, v0, t1, v1] = w.week.pace[0];
+  assert.equal(t0, to - 24 * H); assert.equal(v0, 100 * (84 + 24) / 168);
+  assert.equal(t1, to + 12 * H); assert.equal(v1, 100 * (84 - 12) / 168);
+  assert.deepEqual(w.mystery.pace, []);
+  assert.deepEqual(sparkWindows({}, to, [{ key: "week" }]).week.pace, []);
+  assert.equal(paceLeft(null, to + H, to), null);
+  assert.equal(paceLeft(7 * 24 * H, null, to), null);
+});
+
+test("pace: Grok's pools pace over a week; a past reset closes its own cycle (the sawtooth); a stop cuts a short window at the week reset", () => {
+  assert.equal(paceMs("included"), 7 * 24 * H);
+  assert.equal(paceMs("bot"), 7 * 24 * H);
+  assert.equal(paceMs("5h"), 5 * H);
+  assert.equal(paceMs("other"), null);
+  const D = 24 * H;
+  assert.deepEqual(paceSegments(7 * D, [10 * D, 17 * D], 8 * D, 20 * D), [[8 * D, (100 * 2) / 7, 10 * D, 0], [10 * D, 100, 17 * D, 0]]);
+  assert.deepEqual(paceSegments(5 * H, [10 * H], 0, 20 * H, 8 * H), [[5 * H, 100, 8 * H, 40]]);
+  assert.deepEqual(paceSegments(null, [10], 0, 20), []);
+});
+
+test("pace: ends close the current cycle and every one that starts before the span ends", () => {
+  assert.deepEqual(paceEnds(10, 5, 0, 12), [10, 15]);
+  assert.deepEqual(paceEnds(10, 5, 0, 8), [10]);
+  assert.deepEqual(paceEnds(10, 5, 11, 20), []);
+  assert.deepEqual(paceEnds(10, null, 0, 20), []);
+});
+
+// Operator, 2026-12-10: the pace must reach 0 exactly where a reset marker is drawn. Both come from pastResets.
+test("pastResets: jittery near-duplicate resetsAt samples are one reset, and the pace ends equal the marker resets", () => {
+  const M = 60_000, r = 10 * H;
+  // 5h window: the same reset reported as r-1min, r, r+20s on successive samples, then the next cycle's value (a stale r is dropped).
+  const seg = [[r - 3 * H, 50, r - M], [r - 2 * H, 40, r], [r - H, 30, r + 20_000], [r - 1000, 20, r + 20_000], [r + 2 * H, 90, r + 5 * H + M], [r + 3 * H, 80, r + 5 * H]];
+  const marks = pastResets([seg], r - 5 * H, r + 3 * H);
+  assert.deepEqual(marks, [r + 20_000]);
+  const ends = [...marks, ...paceEnds(r + 5 * H, 5 * H, r + 3 * H, r + 6 * H)];
+  const pace = paceSegments(5 * H, ends, r - 5 * H, r + 6 * H);
+  // every cycle that closes inside the view closes at a drawn marker (or the coming reset), at 0% left, same ms
+  assert.equal(pace.length, 3);
+  assert.equal(pace[0][2], r + 20_000);
+  assert.equal(pace[0][3], 0);
+  assert.equal(pace[1][2], r + 5 * H);
+});
+
+test("pastResets: bounds, order and separate clusters", () => {
+  const seg = [[5 * H - 2, 1, 5 * H], [5 * H - 1, 1, 5 * H + 3 * 60_000], [12 * H - 1, 1, 12 * H], [13 * H, 1, 40 * H]];
+  assert.deepEqual(pastResets([seg], 0, 20 * H), [5 * H + 3 * 60_000, 12 * H]);
+  assert.deepEqual(pastResets([seg], 6 * H, 20 * H), [12 * H]);
+  assert.deepEqual(pastResets([[[0, 1, null]]], 0, 20 * H), []);
+});
+
+// Operator, 2026-12-10 22:56: the 5h pace and markers looked out of sync. A short window's cycle starts on first use, so nothing past the known next reset is drawn.
+test("short windows draw only the known next reset and its cycle; week windows still project", () => {
+  const to = 100 * H, end = to + 12 * H;
+  assert.deepEqual(futureResets(to + 4 * H, 5 * H, to, end, false), [to + 4 * H]);
+  assert.deepEqual(futureResets(to + 4 * H, 5 * H, to, end), [to + 4 * H, to + 9 * H]);
+  assert.deepEqual(paceEnds(to + 4 * H, 5 * H, to, end, false), [to + 4 * H]);
+  const w = sparkWindows({ "5h": [[[to - H, 2]]] }, to, [{ key: "5h", resetsAt: to + 2 * H }]);
+  assert.deepEqual(w["5h"].resets, [to + 2 * H]);
+  assert.equal(w["5h"].pace.length, 1);
+  assert.equal(w["5h"].pace[0][2], to + 2 * H);
+  const D = 24 * H, wk = sparkWindows({ week: [[[to - H, 2]]] }, to, [{ key: "week", resetsAt: to + 2 * D }]);
+  assert.ok(wk.week.pace.length >= 1);
+  assert.ok(futureResets(to + 2 * D, 7 * D, to, to + 20 * D).length >= 2);
+});
+
+test("pastResets: an idle window's rolling resetsAt (sample time + 5 h) is never a reset", () => {
+  const M = 60_000, seg = [];
+  for (let t = 10 * H; t <= 16 * H; t += 5 * M) seg.push([t, 0, t + 5 * H]);
+  assert.deepEqual(pastResets([seg], 0, 16 * H), []);
+  // a window that really reset: its value is stable, then moves on
+  const real = [[10 * H, 5, 12 * H], [11 * H, 8, 12 * H], [12 * H + 5 * M, 0, 17 * H]];
+  assert.deepEqual(pastResets([real], 0, 14 * H), [12 * H]);
+});

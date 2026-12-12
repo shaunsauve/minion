@@ -1,0 +1,133 @@
+// E49 (docs/specs/minion-skills.md S1-S5): the one table that says where each model keeps skills, and the expansion of its patterns.
+// A location is one line of ROOTS. `*` stands for exactly one folder name (never a dotfolder). Nothing here reads a file's contents.
+//
+// See also:
+//   tray/skills/scan.mjs - reads the skill folders under the roots this table yields; tray/skills/registry.mjs - skills.json (added / ignored roots).
+//   tray/projects/registry.mjs - the approved-folder registry whose found projects feed `projectRoots`.
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+
+export const MODELS = [
+  { id: "claude", name: "Claude", icon: "claude" },
+  { id: "chatgpt", name: "ChatGPT", icon: "codex" },
+  { id: "gemini", name: "Gemini", icon: "gemini" },
+  { id: "grok", name: "Grok", icon: "grok" },
+  { id: "minimax", name: "MiniMax", icon: "minimax" },
+];
+export const MODEL_IDS = MODELS.map((m) => m.id);
+export const modelName = (id) => MODELS.find((m) => m.id === id)?.name ?? id;
+
+// basis: "disk" = seen on this machine and the tool documents it; "documented" = the tool's documented folder, may be absent here;
+// "configured" = the operator's own config sends that model there. Grok scans ~/.claude/skills and every `.agents/skills` by default
+// (its own docs, ~/.grok/docs/user-guide/08-skills.md, and [compat.claude] in 05-configuration.md); the same file is read here, not a CLI run.
+// MiniMax runs through claudex (a Claude Code launch in ~/.claude-domains/<domain>), so every Claude config folder is also MiniMax's.
+// plugin: names the plugin source from the folder above `skills`. Marketplace checkouts (~/.claude/plugins/marketplaces) are a catalogue
+// of what could be installed, not what is, so they are not a root; the operator can Add folder... one.
+export const ROOTS = [
+  { path: "~/.claude/skills", models: ["claude", "minimax", "grok"], source: "user", basis: "disk" },
+  { path: "~/.claude-domains/*/skills", models: ["claude", "minimax"], source: "user", basis: "disk" },
+  { path: "~/.claude/plugins/synced/*/*/skills", models: ["claude", "minimax"], source: "plugin", basis: "disk" },
+  { path: "~/.claude/plugins/cache/*/*/*/skills", models: ["claude", "minimax"], source: "plugin", basis: "documented" },
+  { path: "~/.codex/skills", models: ["chatgpt"], source: "user", basis: "disk" },
+  { path: "~/.agents/skills", models: ["chatgpt", "grok"], source: "user", basis: "disk" },
+  { path: "~/.gemini/skills", models: ["gemini"], source: "user", basis: "documented" },
+  { path: "~/.gemini/extensions/*/skills", models: ["gemini"], source: "plugin", basis: "documented" },
+  { path: "~/.gemini/antigravity-cli/builtin/skills", models: ["gemini"], source: "built-in", basis: "disk" },
+  { path: "~/.grok/skills", models: ["grok"], source: "user", basis: "documented" },
+  { path: "~/.grok/bundled/skills", models: ["grok"], source: "built-in", basis: "disk" },
+];
+
+// Inside an approved project folder: <project>/<dir>.
+export const PROJECT_ROOTS = [
+  { rel: ".claude/skills", models: ["claude", "minimax", "grok"] },
+  { rel: ".agents/skills", models: ["chatgpt", "grok"] },
+  { rel: ".codex/skills", models: ["chatgpt"] },
+  { rel: ".gemini/skills", models: ["gemini"] },
+  { rel: ".grok/skills", models: ["grok"] },
+];
+
+export const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? path.join(home, p.slice(2)) : p);
+
+const isDir = async (p) => { try { return (await fsp.stat(p)).isDirectory(); } catch { return false; } };
+
+// Concrete folders a pattern names that exist now. Hidden names never match `*` (bucket and staging folders in synced plugins).
+export async function expandPattern(pattern) {
+  const segs = pattern.split(path.sep).filter(Boolean);
+  let level = [path.sep];
+  for (const seg of segs) {
+    const next = [];
+    for (const base of level) {
+      if (seg !== "*") { const p = path.join(base, seg); if (await isDir(p)) next.push(p); continue; }
+      let names = [];
+      try { names = await fsp.readdir(base); } catch { /* unreadable: no matches */ }
+      for (const n of names.sort()) if (!n.startsWith(".")) { const p = path.join(base, n); if (await isDir(p)) next.push(p); }
+    }
+    level = next;
+    if (!level.length) break;
+  }
+  return level;
+}
+
+// The plugin a `skills` folder belongs to: its parent's name without the "~g2" copy suffix.
+export const pluginName = (skillsDir) => path.basename(path.dirname(skillsDir)).replace(/~g\d+$/, "");
+
+// Every automatic root, as {path (the pattern or folder, absolute), models, source, basis, dirs (existing concrete folders)}.
+export async function foundRoots({ home, projectPaths = [], table = ROOTS }) {
+  const out = [];
+  for (const r of table) {
+    const p = expandHome(r.path, home);
+    out.push({ ...r, path: p, found: true, dirs: await expandPattern(p) });
+  }
+  for (const proj of projectPaths) {
+    for (const r of PROJECT_ROOTS) {
+      const p = path.join(proj, r.rel);
+      if (await isDir(p)) out.push({ path: p, models: r.models, source: "project", sourceName: path.basename(proj), projectPath: proj, basis: "disk", found: true, dirs: [p] });
+    }
+  }
+  return out;
+}
+
+// E49 S22 (amended S55): the instructions file each model reads. Global files come from AGENTS, one row per agent CLI, so adding an agent is
+// adding a row; `project` is the file a project folder holds. Each row's doc source, checked on this Mac:
+//   Claude Code (claude, minimax): ~/.claude/CLAUDE.md and each config folder's CLAUDE.md (`~/.claude-domains/<x>`, `claudex`); MiniMax runs as the
+//     model behind Claude Code (skills/accounts.mjs), so it reads exactly these files.
+//   Codex (chatgpt): ~/.codex/AGENTS.md, Codex's documented global instructions file (missing here).
+//   Gemini CLI (gemini): ~/.gemini/GEMINI.md (present here).
+//   Grok (grok): ~/.grok/AGENTS.md, ~/.grok/docs/user-guide/01-getting-started.md "Global rules (apply to all projects)" (missing here).
+// `dirs(home)` are the agent's config folders, the first is the primary one (listed, and created on inject, once it exists); a later folder is
+// listed only when it already holds the file. An agent whose primary folder is absent is not installed and has no row.
+const claudeDirs = (home) => {
+  const out = [path.join(home, ".claude")];
+  try { for (const d of fs.readdirSync(path.join(home, ".claude-domains")).sort()) out.push(path.join(home, ".claude-domains", d)); } catch { /* none */ }
+  return out;
+};
+export const AGENTS = [
+  { id: "claude", name: "Claude Code", models: ["claude", "minimax"], file: "CLAUDE.md", dirs: claudeDirs },
+  { id: "codex", name: "Codex", models: ["chatgpt"], file: "AGENTS.md", dirs: (home) => [path.join(home, ".codex")] },
+  { id: "gemini", name: "Gemini CLI", models: ["gemini"], file: "GEMINI.md", dirs: (home) => [path.join(home, ".gemini")] },
+  { id: "grok", name: "Grok", models: ["grok"], file: "AGENTS.md", dirs: (home) => [path.join(home, ".grok")] },
+];
+export const INSTRUCTIONS = Object.fromEntries(MODEL_IDS.map((m) => { const a = AGENTS.find((x) => x.models.includes(m)); return [m, { project: (proj) => path.join(proj, a?.file ?? "AGENTS.md") }]; }));
+const agentOf = (model) => AGENTS.find((a) => a.models.includes(model));
+// The file of a skills library for a model: Claude's family reads the CLAUDE.md of the config folder the library sits in, the others their one global file.
+export function libraryFile(model, dir, home) {
+  const a = agentOf(model);
+  if (!a) return null;
+  return a.id === "claude" ? path.join(path.dirname(dir), a.file) : path.join(a.dirs(home)[0], a.file);
+}
+// The agent's global file for a provider (its primary folder), whether or not the folder exists.
+export const globalFile = (provider, home) => { const a = agentOf(provider); return a ? path.join(a.dirs(home)[0], a.file) : null; };
+// -> [{file, models, agent, name}] one per installed agent folder (see above).
+export function globalTargets(home) {
+  const out = [];
+  for (const a of AGENTS) {
+    a.dirs(home).forEach((d, i) => {
+      let isDir = false; try { isDir = fs.statSync(d).isDirectory(); } catch { /* absent */ }
+      const f = path.join(d, a.file);
+      let has = false; try { fs.lstatSync(f); has = true; } catch { /* absent */ }
+      if (i === 0 ? isDir : isDir && has) out.push({ file: f, models: a.models, agent: a.id, name: a.name });
+    });
+  }
+  return out;
+}

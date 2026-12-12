@@ -1,0 +1,36 @@
+node_modules/
+tray/dist/
+
+
+# Private working material (skill library — see skills/baseline/references/project-files.md)
+TOT.md
+TOT.archive.md
+docs/unversioned/
+docs/internal/transcript.md
+docs/internal/transcript.*.archive.md
+docs/internal/.transcript-state.json
+
+# Credentials. Half of a guard — the other half is the pre-commit hook in .git/hooks.
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+.netrc
+.npmrc
+.pypirc
+.htpasswd
+credentials.json
+service-account*.json
+
+# Freeloadr secrets and engine state (snowcreeksoftware.com publishing)
+.freeloadr/

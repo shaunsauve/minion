@@ -1,0 +1,413 @@
+# minion glance: usage bars, a details card on hover, a dashboard on click (E37)
+
+**What this is.** The design for three things in minion:
+- the **glance**, the small window that opens when the operator clicks the menu-bar icon (`tray/glance.html`);
+- a **details card** that appears beside it when the pointer rests on a login;
+- an account **dashboard** in the app window, opened by clicking a login.
+
+It is design only. It builds on these specs:
+- `docs/specs/minion-history.md` (E36): what is recorded, the window keys, `query`, its R2 (gaps) and R3 (plan percent and tokens never share a chart);
+- `docs/specs/minion-accounts.md`: an account, its id, and its R9 (what may reach a page), which this spec amends;
+- `docs/specs/minion-onboarding.md`: the app window's visual system, which this spec extends and does not restate.
+
+The mockup used to review this design is a static HTML file with fake data, kept out of the repo.
+
+**Asked (operator, 2026-12-07).** *"When hovering over each login, that's where the full details should show, including trend mini representation, when th elogin expires. Clicking on a particular login will bring up full dashboard for that account. The taskbar popup should show graphic representation, with color coding to indicate when below thresholds. red below 10, yellow below 20, green otherwise."*
+
+**Decided by pm before design.**
+- The thresholds are on **% left**, per window.
+- Login expiry is the stored token's expiry time. It is not a secret.
+- The trend comes from E36's plan history.
+- The dashboard is one account's view of E36. Tokens by repo arrive with E36 part 2, so the design gives that chart an empty state.
+
+**Today.** The glance is 300 pt wide. Each account is a name with its provider icon, then one line of text (`5h 58% left, resets … · week …`), with a gear at the bottom. Nothing happens on hover. A click on a row does nothing, and a double-click on the icon opens Accounts.
+
+## Words used here
+- **Window**: one of a provider's usage limits, with its own reset. Its keys come from `parse.mjs` `windows`. Claude has `5h`, `week`, `week opus` and `week sonnet`. ChatGPT and MiniMax have `5h` and `week`. Grok has `included`, plus `chat auto`, `chat fast`, `chat expert` and `chat heavy` once its grok.com session is signed in (E35.19). Gemini has one window per model id.
+- **% left**: `100 − used`, rounded to a whole number for display. History stores % used; every page shows % left.
+- **Level**: `bad` when % left is below 10, `warn` when below 20, and `ok` otherwise. These are the operator's red, yellow and green.
+
+## Rules that must always hold
+- **R1. One level function.** A window's level is `left < 10 ? bad : left < 20 ? warn : ok`, computed on the unrounded number. The glance, the card and the dashboard all call the same function, so a window cannot be red in one place and yellow in another. Exactly 10 is yellow and exactly 20 is green ("below" is strict).
+- **R2. Colour is never the only signal.** Every coloured value also carries its number. A `bad` value carries the Lucide `circle-alert` glyph and a `warn` value carries `triangle-alert`, and both are drawn semibold. A reader with no colour vision gets the same three levels from the glyph.
+- **R3. The glance shows `5h` and `week`, plus any other window below 20% left.** A provider without those keys shows its first two windows in `parse.mjs` order. So Claude normally shows 2 bars and shows 3 or 4 only while an Opus or Sonnet week is running low. A warning is never hidden. The card and the dashboard show every window.
+- **R4. A bar is % left.** A full bar means plenty is left, and the bar shrinks as it is used. The fill takes the level colour. A 1 pt tick on the track marks 20%, so the reader sees how near a bar is to yellow.
+- **R5. The glance never moves under the pointer.** Hovering adds no height and no row to the glance. The details card is a separate window (see Hover).
+- **R6. A gap is a gap** (history R2). A sparkline or chart line breaks where two samples are more than 15 minutes apart, or at an error sample. It never draws a zero and never joins across the gap. A gap of an hour or more gets a faint band, so its absence is visible.
+- **R7. A bucket keeps its lowest % left.** When `query` puts several samples in one point (7 d and longer), the point is the bucket's lowest % left, not the mean. A mean of a 5-hour sawtooth hides how close the window came to running out, and running out is what the colours warn about.
+- **R8. Hover is never the only way in.** Every row is a button. Keyboard focus on a row shows the card after the same delay as hover, and Return opens the dashboard. The card's facts are also the row's accessible description.
+- **R9. A page gets numbers, times and fixed words only** (accounts R9, as amended below). It never gets a token, a refresh token, an email or a raw error body.
+- **R10. Reduced motion means no motion.** Under `prefers-reduced-motion: reduce`, the card appears and disappears with no fade, and bars change length with no transition.
+- **R11. Withdrawn from the popup (operator, 2026-12-10: *"only show the optimal usage on the account page, not in the popup"*).** Neither the glance bars nor the hover card draw the even-pace guide; it lives on the account chart only (`docs/specs/minion-history.md` R19). The text below is kept as the record of what was tried. ~~An even-pace guide on every window (operator, 2026-12-10).~~ *"plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week"*, so at a glance you can see whether you are ahead or behind. The pace is the straight line that would use exactly 100% of a window by its reset: 100% left at reset − period, 0% at the reset (periods: `5h` 5 h, `week*` 7 d; Grok's `included` and `bot` pace over a week). It needs the window's reset time; with none, or no known period, nothing is drawn.
+  - **Card sparkline:** a very light shaded area from the pace line down to 0% (fill at about 10% opacity in the window's class colour, week or sub-week, no stroke; operator, 2026-12-10: *"instead of a line, back it a very lightly shaded background"*), under the usage line, in the same % left axis, running on into the future third up to the reset (and the next cycle's start, when it fits). A short window's guide stops at the week reset. The label adds "even pace uses 100% by <time>".
+  - **Glance bar:** a thin tick on the bar at the % left an even pace would have now (`100 × time left ÷ period`). A bar longer than the tick is ahead of pace, shorter is behind. Row tooltip and label: "Even pace: N% used by now". It is a number in the row payload (`pace`), so R9 holds.
+
+## The glance
+*Superseded by "The glance, as tiles (E41)" below: its row anatomy, width and no-number table; the gear row, order and scrolling still hold.*
+
+**Size.** It is 320 pt wide; it was 300. The width buys a 38 pt label column, a bar of at least 150 pt, and a 58 pt column for the number and its glyph. Its height follows its content, as `glance-height` does today. Past `workArea.height − 40` the account list scrolls inside the glance, and the gear row stays pinned at the bottom.
+
+**A row, top to bottom.**
+
+| Part | Spec |
+|---|---|
+| Name line | 18 tall. Provider icon (16 pt, `fill: currentColor`), then the name, 13 semibold, with an ellipsis. A chevron-right (Lucide, 12 pt, `--text-2`) appears at the right on hover or focus and tells the operator that a click goes somewhere. |
+| Window lines | One per window chosen by R3, indented 22 pt so they sit under the name. Each is a 3-column grid with 8 pt gaps and 5 pt between lines: label (38 pt, 11/14 medium, `--text-2`: `5h`, `week`, `opus`, `sonnet`), bar (flex, 6 tall, radius 3, `--track` behind a `--lvl-*` fill, with a 20% tick), then % left (58 pt, right-aligned, 12/14, tabular figures, with the glyph and colour from R2). |
+| Padding | 7 above, 8 below, 8 at the sides. Radius 6. `--hover` behind the row on hover, and the focus ring from the onboarding spec. |
+
+A two-window row is 56 pt tall. Five accounts plus the gear row come to about 330 pt.
+
+**A row with no numbers.** One line replaces the bars, indented 22 pt, 12/16, `--text-2`, with a 13 pt Lucide glyph in front:
+
+| State | Glyph | Text |
+|---|---|---|
+| no answer yet (first round still running) | none | two empty bar tracks with no fill and `–` in place of the number |
+| not signed in, or login expired | `log-in` | `Not signed in · open to sign in` |
+| error (`ok` false) | `circle-alert` in `--text-2`, not red, because red means "plan nearly used" | the row's `line` as today (`HTTP 429`, `Network error`), cut to one line with an ellipsis |
+
+A click on such a row opens the dashboard, which carries the sign-in (see Click). A held answer was meant to keep drawing its bars, but that was never built: today a 429 overwrites the last good windows and the row becomes an error row (refresh R4). E41's T9 specifies the held tile and the refresh change it needs.
+
+**Order and footer.** Rows keep the `accounts.json` order. The gear row is unchanged.
+
+## The glance, as tiles (E41)
+**Asked (operator, 2026-12-09).** *"here's an example of what I'd like the usage to look like in the taskbar visual for each login. The headline number doesn't need to repeat."* The example is two dark rounded tiles side by side. Each has a caps title, a thick ring gauge with the percentage in its centre, the same percentage again beside the ring, a sub-line of absolute units, and a mini chart (a filled line over Mon–Sun, or five bars over 1h–5h). pm's assumptions (docs/EPICS.md E41) hold: % left, level colour by R1, the reset in place of units, one tile per window R3 picks, bars for the last 5 hours, a line for the last 7 days, gaps stay gaps, and the card and dashboard are unchanged.
+
+This section replaces the row anatomy, width and no-number table of "The glance". R1–R10 hold, with R4 restated for a ring (T4).
+
+### Rules
+- **T1. One tile per window R3 shows.** A row is the name line and then its tiles. Claude normally has 2 tiles and has 3 or 4 while an Opus or Sonnet week is below 20%. Which windows show is unchanged.
+- **T2. The number appears once, in the ring's centre.** It is % left, rounded, with R2's glyph before it when the level is `warn` or `bad`. Under it is the word `left`. Nothing beside the ring repeats it. The column beside the ring holds the reset line and the mini chart.
+- **T3. The ring is the only level-coloured shape that is not a newest point.** The arc takes `--lvl-*` (R1, on the unrounded value). The chart's line, fill and older bars are neutral (`--text-2` family), and only the newest point takes the level colour, as the card's last dot does. There is no gradient (see Decisions).
+- **T4. A ring is % left** (R4 for a ring). The arc starts at 12 o'clock and runs clockwise for `left`% of the circle. A full ring means plenty is left. A 1 pt tick across the track marks 20% (72° clockwise from 12), drawn above the arc, so the reader sees how near the arc is to yellow. At exactly 0 no arc is drawn, and at any value above 0 at least the round cap shows.
+- **T5. The chart is chosen by the window's key.** `5h` gets five bars, one per clock hour, the last being the current hour. A key starting with `week` gets a line over the last 7 local calendar days, today last. Any other key (Grok `included` and `chat *`, Gemini models, a web `bot`) gets a line over the last 24 h, the card's span. Every chart's y is 0–100% left.
+- **T6. A bar is its hour's lowest % left** (R7). An hour with no sample is a gap: a `--gap` slot the full height of the plot and no bar (R6). It is never a bar of 0. A measured 0 is a 2 pt stub, so it differs from a gap.
+- **T7. A line breaks at gaps** (R6: more than 15 min between samples, or an error sample). A gap of 1 h or more gets a `--gap` band. Time before the first sample in range is left empty, with no band. The line is straight segments between points; it is not smoothed.
+- **T8. The tile never grows on hover** (R5). Hover and focus only change the row's background and show the chevron. The number of tile rows changes only when a round changes R3's choice.
+- **T9. A held answer keeps its tiles.** When an account's latest answer is an error (a 429 or any other HTTP error) and an earlier answer since launch had windows, the row draws the **last good** windows: ring, number and chart. The reset line is replaced by a 10 pt Lucide `clock` and `held · 14m old`, the age of the last good answer, in `--text-2`. The chart's newest point is drawn hollow (a 1.5 pt level-coloured outline), because now was not measured. The ring and number keep full strength (see Decisions). The row's accessible label adds `held from 13:48, HTTP 429`. The card's `held until` still comes from the 429's `retry-after` (refresh R4). An error with no good answer since launch is the error line below.
+- **T10. The row stays one button** (R8). Tiles, rings and charts are drawn inside it and are not focusable, and every SVG is `aria-hidden`. The accessible label lists each shown window as today and adds its reset (`5 hours 6% left, low, resets in 1 h 12 m`). The accessible description adds one phrase per chart, from its first and last values: `week, last 7 days: from 78% to 41% left`. ↑/↓, Return and the 400 ms focus card are unchanged.
+- **T11. Reduced motion** (R10). The arc's length changes over 200 ms (`stroke-dashoffset`), like the bar's width today, and does not move at all under `prefers-reduced-motion: reduce`. Charts never animate. Nothing sweeps in on open.
+
+### Size and layout
+**Width: 400 pt** (was 320), with tiles **side by side** in a 2-column grid. 400 is the narrowest width at which each tile has a 64 pt ring and an 88 pt column beside it. The ring's 46 pt hole holds `100%` at 16 pt. The column holds `resets in 1h 12m` at 10 pt, and five 12 pt bars with 7 pt gaps (5×12 + 4×7 = 88). The glance plus the 300 pt card is 706 pt, which still fits beside each other on a 1280 pt screen. Stacking full-width tiles was rejected: five logins would need about 1,250 pt and would scroll on every laptop.
+
+| Part | Spec |
+|---|---|
+| Glance | 400 wide. Body padding 6. Height follows content. Past `workArea.height − 40` the list scrolls and the gear row stays pinned, as before. |
+| Row (`<button>`) | Padding 7 above, 8 below, 8 at the sides, radius 6, `--hover` on hover, the onboarding focus ring. Content width 372. |
+| Name line | Unchanged: 18 tall, provider icon 16, name 13 semibold with an ellipsis, chevron on hover or focus. 6 below it. |
+| Tile grid | 2 columns, 8 gap in both directions, so each tile is 182 wide. With 3 windows the third tile sits in the left column and the right cell stays empty, so every ring lines up. One window means one tile in the left column. |
+| Tile | `--tile` fill, a 0.5 pt `--sep` border, radius 10 (the dashboard tile's radius), padding 10, so 162 inner. 102 tall. |
+| Title | 12 tall: the window's name, 10/12 semibold, uppercase, +0.06em, `--text-2`, with an ellipsis. Names: `5 hours`, `week`, `week · opus`, `week · sonnet`, `included`, `chat · auto`, a Gemini model id. 6 below it. |
+| Ring | 64 × 64, track and arc 9 wide (14% of the diameter), arc radius 27.5, round caps. Track `--track`, arc `--lvl-*`, 20% tick 1 pt in `--text-2` at 45%. |
+| Ring centre | % left, 16/19 semibold, tabular figures. `--text` when `ok`; `--lvl-warn-text` or `--lvl-bad-text` plus an 11 pt glyph 2 pt before the number when `warn` or `bad` (R2). Under it `left`, 9/11 medium, `--text-2`. |
+| Beside the ring | 10 gap, then a column 88 wide by 64 tall: reset line (13), 4 gap, plot (34), 2 gap, axis labels (11). |
+| Reset line | 10/13, `--text-2`, tabular figures, with an ellipsis. Under 24 h away: `resets in 1h 12m`. Further away: `resets Tue 09:00`. Grok's rolling window: `back by 15:40`, or `rolling · full`. No reset time (MiniMax): the line is empty and keeps its height. Held: T9. A web window keeps today's tooltip `from your browser, 14:02` on its tile. |
+| Bars (`5h`) | Five slots, bars 12 wide with 7 gaps, top corners radius 2, height = value × 34 / 100. Older bars `--trend-bar`. The current hour's bar is the level colour. Labels: the start hour of each slot (`10` `11` `12` `13`), then `now`, 9/11, `--text-2`, centred. |
+| Line (`week*`) | 7 day slots, 12.6 wide each. A 1.5 pt `--text-2` line, `--trend-fill` under it down to 0, and a 2.5 pt-radius end dot at now in the level colour. Today's slot is drawn only up to now. Labels: one weekday initial per slot (`T F S S M T W`), with today's in `--text` semibold. |
+| Line (other keys) | As above, over the last 24 h. Labels `−24h` at the left and `now` at the right. |
+
+**Heights.** A tile is 10 + 12 + 6 + 64 + 10 = 102. A row with 2 windows is 7 + 18 + 6 + 102 + 8 = **141**, and each extra tile row adds 110. Five logins with 2 windows, plus the gear row and padding, come to about **745 pt**. A 13-inch MacBook Air's work area is about 860 tall, so the list limit is about 820, and they fit. One Claude login with 4 windows makes it about 855, and the list scrolls by about one tile, per the existing rule.
+
+### What each chart reads
+The glance today gets rows only (`glance` invoke and the `glance-rows` push, built by `refresh.mjs` `glanceRows` through `main.mjs`), and no history. E41 adds a `trend` per window to each row. Main builds it from **two `query` calls per build, with no account id**: `query("24h")` and `query("7d")`. Each call reads the current month's plan file (and the previous month's when the range crosses into it) once for every account. A build happens when the glance opens and when a round pushes `glance-rows`. That is twice per round in total, never per account, and it is on the main side, so the page gets only small arrays (R9: numbers and times).
+
+| Key | Source | Mapping |
+|---|---|---|
+| `5h` | `query("24h")`, the account's `5h` segments | For each of the last 5 clock hours (the current one last), the lowest `100 − used` among points whose time falls in that hour. `query` already buckets by lowest left (~5 min wide), so the lowest of those is R7. No point in the hour gives `null`. Sent as `{ kind: "hours", from, values: [5 × (n \| null)] }`. |
+| `week*` | `query("7d")`, that key's segments | Points kept from local midnight 6 days ago to now, mapped to `[t, 100 − used]`, segments as `query` split them (R6). Up to ~260 points (`query`'s 7 d buckets are ~34 min). Sent as `{ kind: "days", from, to, segs }`. |
+| any other key | `query("24h")`, that key's segments | All points, mapped to left. `{ kind: "day", from, to, segs }`. |
+
+No new recording is needed: every answer is already a `plan-` line (history R1), at most 5 min apart, so an hour has up to 12 samples and a week line has a point every ~34 min.
+
+**Less than a day of history.** The axis labels always draw. Bars before the first sample are gaps (T6), so after a first launch the 5 h tile shows one or two bars and grey slots. The week line draws only where samples exist (today's slot) and leaves the earlier days empty, with no band (T7). With **no sample in range** at all, the plot shows `no history yet`, 9 pt `--text-2`, centred. The ring and number still show, because they come from the live answer and not from history.
+
+### Tile states
+| State | What draws |
+|---|---|
+| no answer yet (`checking`) | Two tiles titled `5 hours` and `week`: the empty ring track, `–` in the centre with no `left`, an empty reset line, and the plot area empty with its axis labels. |
+| answered (`ok`) | T1–T7. |
+| held (`held`, T9) | The last good tiles, with `held · 14m old` in the reset line and hollow newest points. |
+| not signed in, or login expired | No tiles. One line, as today: `log-in` and `Not signed in · open to sign in`. |
+| error with no good answer since launch | No tiles. One line, as today: `circle-alert` in `--text-2` and the row's `line` (`HTTP 429`, `Network error`). |
+
+### Light and dark
+The app follows macOS appearance through `prefers-color-scheme` (onboarding spec, "Colour tokens"). The glance keeps that and does not use the mockup's fixed navy.
+- **Dark.** `--surface` `#2a2a2a` behind the glance, tiles `--tile` `rgba(255,255,255,.045)` with a `--sep` hairline, track `rgba(255,255,255,.12)`, arcs `#30d158` / `#ffd60a` / `#ff453a`. This reads like the mockup, but grey rather than navy.
+- **Light.** `--surface` white, tiles `rgba(0,0,0,.03)` with the hairline, track `rgba(0,0,0,.08)`, arcs `#248a3d` / `#b58100` / `#d70015`, and the number in `--text` or the `--lvl-*-text` gold and red. The light yellow arc is the same dark gold as today's bar, because a true yellow cannot reach 3:1 on white.
+- **Contrast.** The arc fills are the bar fills already measured against `--surface` (green 4.4, gold 3.4, red 5.4 light; 7.1, 10.2, 4.2 dark). The `--tile` tint changes those by less than 0.2, so all stay above 3:1. The centre number uses the measured text colours (4.5:1 or more).
+
+**New tokens** (added to the "Tokens" table's set):
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--tile` | `rgba(0,0,0,.03)` | `rgba(255,255,255,.045)` | tile fill |
+| `--trend-bar` | `rgba(110,110,115,.45)` | `rgba(161,161,166,.45)` | older `5h` bars |
+| `--trend-fill` | `rgba(110,110,115,.14)` | `rgba(161,161,166,.16)` | area under a tile line |
+
+`--gap` (gap slots and bands) and `--track` are the existing tokens.
+
+### IPC
+| Name | Kind | Change |
+|---|---|---|
+| `glance` / `glance-rows` | invoke / push | Each row's `windows[]` entry gains `trend` (the table above). `state` gains `held`. A held row also carries `heldSince` (ms of the last good answer) and keeps `line` (`HTTP 429`) for the accessible label. Numbers, times and fixed words only (R9). |
+
+No other message changes. The card, `card-show` and the dashboard IPC are untouched.
+
+### Scenarios
+- **Good: Claude Max at 6% on 5h.** The left tile's ring is a short red arc that stops well before the 20% tick. Its centre reads `circle-alert 6%` in red semibold over `left`, beside `resets in 1h 12m`. Five bars step down (`81 64 40 22`, then a red `6` at `now`). The week tile's ring is a green arc at 41%, and its line falls from Thursday to today with a green end dot. `6` appears once.
+- **Good: the Sonnet week drops to 18%.** The Claude row grows a second tile row. `week · sonnet` sits in the left column with a gold arc and `triangle-alert 18%`, and the right cell is empty. The glance grows by 110 pt on that round, not on hover (T8).
+- **Good: first launch.** MiniMax's rings show its live numbers. Its 5 h bars are four grey gap slots and one bar at `now`, and its week plot is empty up to today, with a short line in today's slot. There is no reset line, because MiniMax sends none.
+- **Bad: ChatGPT answers 429 at 14:10.** The tiles keep the 14:00 answer: rings, numbers and charts, with `held · 10m old` and hollow end points. The row is not replaced by `HTTP 429`, and the card reads `Last checked 14:10 · held until 14:13 (HTTP 429)`. At the next good answer, the `held` line goes and the reset line returns.
+- **Bad: the laptop slept 02:10–06:40.** The week line breaks across that span over a `--gap` band. Nothing is drawn as 0%, and the two sides are not joined. If the 5 h tile's hours fall in that span, they are gap slots, not empty bars.
+
+### Decisions
+| Decision | Why | The alternative |
+|---|---|---|
+| Glance 400 wide, tiles side by side | The narrowest width with a 64 pt ring and an 88 pt chart column. Five logins fit a 13-inch work area. | 320 with stacked full-width tiles, which needs about 1,250 pt and scrolls on every laptop |
+| The number sits in the ring's centre | The ring and its number read as one object, which is the mockup's focal point. The column beside it is then free for the reset and a chart wide enough to read. | Beside the ring, which leaves the hole empty or holding a label, and costs the chart 60 pt of width |
+| `left` under the number | Keeps R4's meaning on screen, so 6% is not read as 6% used. It replaces the mockup's `WEEKLY` label, which the title already says. | A window label in the ring, a repeat of the title |
+| Flat level colour, no gradient | Colour means level (R1). A blue→violet or teal arc would make blue mean "fill", and `--s-1/2` blue and violet already name windows in the dashboard chart. A gradient across green and yellow would also show a level the window is not at. | The mockup's gradient arc |
+| Neutral chart, level-coloured newest point | One coloured shape per meaning: the ring is the level, the chart is the shape of use. Same rule as the card's sparkline. | Level-coloured bars or line, where every old bar would claim a level it no longer has |
+| Bars are each hour's lowest % left | R7, and one y meaning (% left) across the glance, card and dashboard. | % used per hour (the change), which reads as "how hard was I working" but is a second y meaning. Proposed below. |
+| Week line over the last 7 calendar days, today last | Day initials line up with slots, today is always present, and it needs no Monday rule. | A Mon–Sun calendar week, which is nearly empty on Mondays |
+| Other keys get a 24 h line | It is the card's span, and these windows' periods (rolling 2 h, daily) do not fit 5 h bars or a week | No chart for them, which makes Grok's and Gemini's tiles different in shape |
+| Straight segments, not a smooth curve | A curve invents values between samples and can dip below the real low | The mockup's smoothed line |
+| A held tile keeps full strength | A held red is still the last known truth, and fading it hides a warning. A faded light-mode arc would also drop below 3:1. Staleness is said in words (`held · 14m old`) and by hollow end points. | A muted, greyed ring |
+| The trend is built in main from two all-account `query` calls | The page gets only small arrays and never reads history. Two file reads per build, whatever the number of accounts. | A `query` per account per open, or sending raw segments to the page |
+| A grid with an empty cell for 3 windows | Rings line up down the glance, and the tile size never changes | Stretching the third tile to full width |
+| Theme follows macOS; tiles are grey, not navy | The app's appearance rule, and the existing tokens | A fixed dark navy glance |
+
+### What changes, by file
+- `tray/glance.html`
+- `tray/main.mjs`
+- `tray/refresh.mjs`
+- `tray/history/store.mjs`
+- `docs/specs/minion-refresh.md`
+
+In order: `glance.html` gets the tile, ring, charts, states, new tokens, the 400 width budget and the T10 labels. `main.mjs` creates the glance 400 wide and adds `trend` to rows. `refresh.mjs` must keep the last good answer's windows when an answer carries an error (a 429 or any other HTTP error must not overwrite them), and expose `heldSince` and state `held`; the 429's `retry-after` still drives `notBefore` and the card's `held until`. `store.mjs` gets a helper that turns the two `query` answers into each account's `trend`, kept beside `query` so it can be tested without Electron. The refresh spec's R4 and its 429 scenario need restating to match (owner: whoever holds that spec; this spec does not edit it). Unchanged: `glance-preload.cjs` (rows already carry everything), `card.html`, `app.html`.
+
+## Hover: the details card
+**Where.** The card is its own frameless window, 300 pt wide (288 content plus padding), shown beside the glance:
+- on the glance's left when there is room in the work area, which is the usual case for a menu-bar icon near the right of the screen; otherwise on its right;
+- 6 pt from the glance's edge;
+- with its top level with the hovered row's top, moved up as needed to stay inside the work area.
+
+It is created with `focusable: false` and shown with `showInactive()`, so the glance keeps focus and does not hide on blur.
+
+**Why a separate window, not a card inside the glance.** A card inside the glance has to grow the glance window. Growing it moves the rows below the pointer, so the next row slides away mid-hover. The glance would also have to widen to fit sparklines. A window beside it leaves every row where it was (R5), keeps the glance at 320, and matches the macOS hover-preview idiom (the Dock's previews, Finder's Quick Look). It costs one extra window and two IPC messages.
+
+**Contents, top to bottom.**
+1. **Header.** Provider icon and name (13 semibold). Each block states its own span, on its time axis (below).
+2. **One block per window**, every window, in `parse.mjs` order, separated by hairlines.
+   - **Line 1.** The window's name (`5h`, `week`, `week · opus`), then % left right-aligned with R2's colour and glyph.
+   - **Sparkline.** 30 pt tall, full width, y from 0 to 100% left, x over that window's own span, with "now" two thirds across: the left two thirds is the past (the last 5 h for `5h`, the last 24 h for `week*` and any other key), the right third is the future, half the past (2.5 h for `5h`, 12 h for the rest). A thin `--text-2` vertical line marks now, and the level-coloured present-value dot sits on it. If the window's `resetsAt` falls inside (now, end], a dashed vertical line in the window's colour marks it, with a faint flat line at 100% left from the first reset drawn. A `5h` sparkline also draws the week's reset when it falls in its range, in the week colour; a short window's resets at or after it are left out (see "Two window colours"). A login that expires inside the range gets a dotted `--lvl-bad` vertical line. Nothing else is drawn in the future. Hover hints on these lines are not built on the card (its window is non-focusable and mouse-only through its own page); the dashboard chart has them, and the card's wrapping line `Grok resets Mon 10:12` already names each reset.
+     - The line is 1.5 pt, solid, in the window's colour (`--win-week` for `week*`, `--win-short` for every other key). The level colour stays on the present-value dot.
+     - Faint bands sit under it at 10–20% (`--band-warn`) and 0–10% (`--band-bad`).
+     - The last point is a 2.2 pt dot in the level colour.
+     - Gaps are drawn as R6 says.
+   - **Line 2.** 11 pt `--text-2`: `resets 15:00` on the left and `in 1 h 12 m` on the right. When the provider sends no reset time (MiniMax today), line 2 is left out.
+3. **Time axis.** Under each sparkline, five labels across its whole span at 0, 1/3, 2/3 (exactly `now`), 5/6 and 1 of the width: start, mid-past, `now`, mid-future, end. A small `reset` label (in the line's window colour) sits under a reset line, and `expires` under the login's, when it clears every tick and the labels already placed. The sparkline's aria-label says `over the last 5 hours and the next 2.5 hours; resets at 15:10` (or 24 and 12 hours), with the reset clause only when the reset is in range (`the week resets at …` when it is the week's line on a short window's sparkline) and `; login expires at …` when the expiry is in range. Gaps follow R6 inside each span.
+4. **Login and freshness**, separated by a hairline, 12 pt `--text-2`, each with a 13 pt Lucide glyph:
+
+| Login state | Glyph | Text |
+|---|---|---|
+| a refresh token is stored (Claude, ChatGPT, Grok) | `refresh-cw` | `Login renews automatically · expires 22:32` (the access token's time; "expires" is its next renewal point) |
+| no refresh token, expiry known (Gemini) | `clock` | `Login expires Thu 14:32` |
+| expired and renewal failed, or not signed in | `circle-alert`, in `--lvl-bad-text` | `Login expired — Sign in` (`Sign in` is a link: it opens the dashboard, which carries the sign-in controls from Accounts) |
+| a static key (MiniMax) | `key-round` | `Plan key · does not expire` |
+| expiry unknown | `clock` | `Login expiry unknown` |
+
+   Then `Last checked 13:48`, the time of the last fresh answer. When the answer shown is held, the line reads `Last checked 13:48 · held until 14:12 (HTTP 429)`.
+
+**Two window colours (2026-12-10).** The operator: "for graphs, choose two colors 1 for week 1 for 5hr (or whatever the sub-week window is, that could vary by provider), so that the solid line represents current value, the dashed lines can represent resets. a week reset will supersede a sub-week window reset, so only the week reset needs to be shown. Also however expiry can be shown with a different style". This holds for both the card sparklines and the dashboard's "Plan left over time" chart.
+- **Classes.** `windowClass(key, resetsAt, now)` (one function and one period table, `tray/sparkspan.mjs`, pasted byte for byte into `app.html` and checked equal by a test) classifies by **period**, not name. A window is **short** only when its period is at most one day, otherwise **week** (the long class, purple). Periods: `5h` = 5 h (short); `week*` = 7 d (long); Grok `included` = the billing period (long, no repeat); Grok `bot` = the Grok Bot meter (long, no repeat). Any other key has no known period: it is long when its next `resetsAt` is more than a day away, short otherwise. That last rule is a heuristic, not a fact about the provider. The operator, 2026-12-10, looking at the Grok hover card: *"grok bot, doesn't seem to use the same template, and the labels and colors off"*. Both Grok windows were drawn blue; they are now the week colour.
+- **Past span follows the class.** A short window's past is its own period, at most 5 h; a long window's is 24 h. The future is half the past.
+- **Labels.** `included` is shown as **Grok usage** wherever a window label is drawn (glance rows, card, dashboard tiles, legend and aria-labels); `bot` is **Grok Bot**. Keys are unchanged in data and history. (Until 2026-12-10 `included` read "Credits".) Two same-class windows on a card (Grok usage and Grok Bot, both long) both use the week colour, since each card sparkline is separate; the dashboard chart draws the second at lower opacity and the legend names each.
+- **Grok meters share one period row (2026-12-10).** The operator, looking at the glance and the Grok hover card: *"it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more compact I think"*. Research: both Grok meters reset **weekly** (`included` is the shared weekly pool; `bot.usage` is a weekly Grok Bot meter), and `parse.mjs` / `fetch-usage.mjs` expose no sub-week Grok window (the cookie-only chat rate limit is not read). So Grok uses the same period-labelled rows as every provider, with the meters of one period packed into one row. A `GROUP` table (`included` is `["week","Grok"]`, `bot` is `["week","Grok Bot"]`, identical in `glance.html`, `card.html` and `app.html`, checked by a test to hold only week-class keys) names the period and the short in-group name. Only grouped keys pack; Claude, ChatGPT, MiniMax and Gemini have one window per period and draw exactly as before, and a sub-week Grok window would get its own row under the same rule. Data keys and history are unchanged, and aria-labels keep the full names (`Grok usage, 96% left; Grok Bot, 80% left`). The meter is named "Grok Bot" everywhere except the glance's 58px % column, the one tight spot, where it shortens to "Bot" (operator, 2026-12-10: *"Bot == GrokBot except where space is really tight"*).
+  - **Glance.** The row label is `week`, alone in the standard label column in the same style as `5h` and `week` elsewhere. The operator: *"format the grok and grok bot in such a way that is consistent with other accounts in the heading, window so that the label to the left of the usage bar says 'week', consistent with others"*. The two thin stacked bars (3 pt, 2 pt apart) sit in the standard bar column, so they start and end where every other account's bars do (a subgrid shares the row's three columns). The meter names ride with the % in the 58 pt right column: `Grok 86%` over `Bot ⚠ 15%`, 10/10, names in the secondary text colour, each % with its R2 glyph and colour. The Chat/Build/Other segments stay on the Grok bar; the caption line is dropped from the glance (the split is in the bar's aria-label and the card).
+  - **Card.** One block per period. `week` header with `Grok 96% · Grok Bot 80%` (the % at a normal card % size and weight, each in its own level colour; the names in the secondary text colour), the Chat/Build caption under the header, one sparkline holding both series (Grok solid in the week colour, Bot the same colour at 45% opacity, never dashed because dashed means a reset), a dashed reset line per meter in range in that meter's shade, and a wrapping line `Grok resets Mon 10:12 · Grok Bot resets Tue 23:39`.
+  - **Dashboard.** One `week` tile with two compact meters inside (name in the secondary text colour, % left, bar, caption, reset). The chart already draws both series; its legend, tooltip and table name them `Grok` and `Bot`.
+- **Grok usage parts (2026-12-10).** The operator: *"do some research into whether a grok account treats grok general usage and grok build/grok bot differently. If so, we need to be able to visualize those as two parts of the same account"*. Research (medium confidence): since June 2026 xAI has one shared weekly pool across Chat, Build/CLI, Imagine and Voice, shown as a percentage with a per-product breakdown (docs.grok.com/grok/faq). `included` is that pool (`cli-chat-proxy.grok.com/v1/billing?format=credits`). `bot` is a separate weekly meter (`bot.usage` on the computer hub); whether Bot also draws from the pool is contested, so it stays its own window and is not part of the split.
+  - **Source.** CodexBar reads the same response as `config.creditUsagePercent` plus `config.productUsage: [{product, usagePercent}]`, with `product` `GrokChat` or `GrokBuild` (github.com/steipete/CodexBar: `Sources/CodexBarCore/Providers/Grok/GrokCreditsProxyFetcher.swift`, `Tests/CodexBarTests/GrokProductUsageTests.swift`; issue #4432). Its fixture: total 6 = `GrokChat` 4 + `GrokBuild` 2. Minion uses those names. Product names are matched case-insensitively by containing `build` or `chat`; any other product (Imagine, Voice, API) is lumped into `other`.
+  - **Data.** `parseGrok` returns `included: [used, end, { parts: { chat, build, other } }]` (used percent each; numbers only). Like CodexBar, a split is dropped, leaving the plain `[used, end]`, when it is absent, has a malformed entry, sums more than 1 point away from `creditUsagePercent`, or the total is 0. `glanceRows` and the card payload carry `parts` on the window only when all three are finite numbers. History stores the total only: `record` keeps the first two elements of every window, so the split is never written.
+  - **Drawing.** Wherever the window's bar is drawn (glance row, the card under its header row, the dashboard tile) the used portion, to the right of the level-coloured fill, is split into a Chat segment, a Build segment (two shades of the level colour) and Other (grey, only when 0.5% or more). Under the bar, a caption `Chat 4% · Build 2%` (plus `· Other 1%`). The big figure and the bar's fill stay the total % left. Aria-labels name each part: `Grok usage 94% left; Chat 4% used, Build 2% used`. With no `parts` everything draws as before.
+  - **Not verified live.** The field names are from CodexBar's source and tests; no API was called and no token was read for this change (fixture tests only).
+- **Colours.** `--win-short` is blue, `#007aff` light and `#0a84ff` dark; `--win-week` is purple, `#8944ab` light and `#bf5af2` dark (6.04 and 4.07 against `--surface`). It was orange until the operator, 2026-12-10: *"use colors that are more different, red and orange are very similar"*: orange sat next to the red of `--lvl-bad` (low usage, login expiry). Blue and purple are well apart from the green, yellow and red level colours (R1) and the grey of now; blue is at least 3:1 too (4.02 light, 3.94 dark).
+- **Lines.** Each window's history is solid in its class colour. Two windows of one class (`week` and `week opus`) share the colour, and the dashboard tells them apart by dash pattern and legend, as before. The level-coloured present-value dot, the warn and bad bands and the R6 gap bands are unchanged.
+- **Resets** are dashed vertical lines in the window's colour, in the future third only. On the dashboard the past reset triangles take the same colour.
+- **Supersession.** If a week reset is in the future range, the week reset line is drawn and no short-window reset at or after it is (those before it still are). The faint 100% line (not drawn at 13 mo or All, where no reset is; operator, 2026-12-10) starts at the first reset drawn for that window, and at the week reset if that comes first, because the week reset resets everything. The `5h` card sparkline therefore shows its own reset in blue and the week's in purple when both are in its range.
+- **Login expiry** is a different style: a dotted `--lvl-bad` vertical line (`expires`, `expired` with a time still ahead; `renews` auto-renews and is not drawn), with a small `expires` label where it clears the ticks, and a mention in the aria-label. The dashboard's legend reads solid line = window, dashed = reset, dotted = login expires, the last entry only while an expiry is drawn.
+
+**Why 5 h for the `5h` sparkline and 24 h for the rest.** The operator, 2026-12-10: "in the hover, I think for the 5hr graph, showing the last 5 hr window would be best. For week the last 24hrs."
+- The `5h` window resets every five hours, so its current cycle is the last 5 h: the line shows this window's pace and how far it has fallen, not four earlier cycles.
+- The week window moves slowly; 24 h is where its movement shows. Over 7 d the line is long and flat, and the dashboard carries that trend.
+- Any other key (Grok `included` and `chat *`, Gemini models, a web `bot`) keeps 24 h.
+- 24 h of history exists after the app's first day; the 5 h span needs only five hours.
+- Each block carries its own time axis, so two spans never share one set of labels.
+- **The future third.** The operator, 2026-12-10: "I'd like the time graphs to not use the right edge as 'now', but instead about two thirds of the way with a vertical line showing now, so that the reset time, if coming within the upcoming window can be also shown as a vertical line." The past span is unchanged; the right third (half the past) shows what is coming, so a reset inside it is a line, not just text. `spark.windows[key]` carries `{ from, to, now, segs }` with `to = now + past / 2`.
+
+**Timing.**
+- **Open.** The card opens after the pointer has rested on a row for **400 ms**. That is long enough that sweeping across the glance to the gear does not flash cards. Once a card is open, moving to another row swaps its contents **at once**, with no second delay.
+- **Close.** The card closes **200 ms** after the pointer leaves the row, unless the pointer enters the card first, which keeps it open (the `Sign in` link has to be reachable). It also closes on Esc, on the glance hiding, on a click anywhere, and when the glance list scrolls.
+- **Motion.** The card fades in over 120 ms and out over 80 ms. Under reduced motion it has no fade (R10).
+- **Keyboard.** Focus on a row opens the card after the same 400 ms (R8). ↑ and ↓ move between rows, and Return opens the dashboard.
+
+## Click: the account dashboard
+**Where.** A click on a glance row hides the glance and the card, then opens the **app window on an account view**: `showApp({ view: "account", id })`. It does not open a window of its own.
+- The onboarding spec keeps one window (Accounts, the sheet and the wizard are views in it), and a dashboard is one more view.
+- A second window type would mean two windows showing the same account's sign-in state, which can disagree.
+- If the wizard is open, the click only focuses the window. The wizard is not interrupted.
+
+**Size.** The window keeps its 440 pt minimum width (`b56f4654`) and is resizable. When it opens on the dashboard and is shorter than 600, it grows to 600 tall. Charts stretch with the width.
+
+**Layout, top to bottom** (page padding 20, gaps of 14):
+1. **Back.** A plain accent button, Lucide `chevron-left` + `Accounts`. Esc and ⌘[ do the same thing. The window title becomes the account's name, and becomes `minion` again on Accounts.
+2. **Header.** Provider icon (20 pt), the name (15/20 semibold), and the status pill from Accounts (`signed in`, `key saved`, `expired`) on the right. When the account is not signed in, the sign-in controls that Accounts shows for this row sit under the header (`signInControls`, unchanged), so `Sign in` from the card lands somewhere that can act on it.
+3. **Window tiles.** A 2-column grid of `--surface` tiles, radius 10, one per window:
+   - the label (11 pt uppercase `--text-2`);
+   - % left at 20/26 semibold with R2's colour and glyph, then `left` in 12 pt `--text-2`;
+   - the bar from R4;
+   - `resets Tue 09:00`.
+   A provider with one window gets one full-width tile.
+4. **Login line.** The card's login and `Checked` lines, side by side, wrapping.
+5. **Plan left over time.** A `--surface` box with a title and a segmented control: `24 h · 7 d · 30 d · 13 mo`. It opens on **7 d**, the span of the weekly windows. The choice is remembered per window session, not on disk.
+6. **Tokens by repo.** A `--surface` box (see Empty and loading).
+
+**The plan chart.** Inline SVG, 190 pt tall, full width of the box.
+
+The operator, 2026-12-10: "can you apply the same 'now' layout for the time graph in the accounts page as well". The layout is the glance card's (see the future third under the card's time axis).
+
+| Element | Spec |
+|---|---|
+| y axis | 0–100% left. Gridlines and labels at 0, 50 and 100, plus labels at 10 and 20. Bands at 10–20 (`--band-warn`) and 0–10 (`--band-bad`). |
+| x axis | Ticks: hours every 4 (24 h), days (7 d), weeks (30 d), months (13 mo), continuing across the future third. Labels in local time, 10 pt `--text-2`. "now" is a tick of its own, exactly two thirds across, labelled `now`; a tick label that would touch it is left out. |
+| Now and the future | The same layout as the glance card sparklines. The selected range is the past and fills the left two thirds; the right third is the future, half the range (24 h shows 12 h ahead, 7 d shows 3.5 d, 30 d shows 15 d). A thin `--text-2` vertical line marks now. Lines and data stop at now, and hovering never reads past it. Each visible window whose next `resetsAt` falls in (now, end] gets a dashed vertical line in its window colour (see "Two window colours"), and so does every later reset computed from the window's period (`5h` = 5 h, `week*` = 7 d), so a 5 h window can show two or three inside 12 h, until a week reset, which supersedes them. A window with no known period shows only its next reset. A login expiring in range gets a dotted `--lvl-bad` line and an `expires` label where it clears the ticks. From the first reset drawn, a faint flat line at 100% left (`--lvl-ok`, 35% opacity, as on the card) runs to the right edge. The aria-label adds the future span and the resets. |
+| Lines | One per window, 1.6 pt, solid in its window colour (`--win-short` blue, `--win-week` purple; never the level colours). A second window of the same class is the same colour at lower opacity (never dashed: dashed means a reset). |
+| `5h` at 7 d and longer | Hidden by default, because at those spans it is a smear (R7 keeps its lows). Its legend key is shown struck through, and clicking it shows the line. At 24 h it shows. |
+| Reset markers | A 7 pt triangle under the x axis, in the window colour, where a window's `resetsAt` passed. Shown for `week*` windows at 24 h, 7 d and 30 d, and for `5h` at 24 h only; **13 mo and All draw no reset markers at all** (past triangles, future dashed lines, and the legend's `reset` entry are all dropped; the now line, the future third and an in-range login-expiry line stay). Operator, 2026-12-10: *"the 13 month need not show the resets"*. Every marker (triangle, dashed line, dotted expiry line) has an invisible hit area about 8 pt wide that opens the shared popover on hover, focus or click (each is a tab stop; Esc, blur or a click elsewhere closes it; a triangle's hint opens above it, a line's inside the plot near its top, below only when there is no room; operator, 2026-12-10): `5h resets 15:10`, `week resets Sun 14:10`, `Grok resets Mon 10:12`, `Login expires 13:54` (`hh:mm`, or `Day hh:mm` when not today, using the legend's window name). Operator, 2026-12-10: *"hovering over a reset should also show hint of what it is"*. |
+| Gaps | The line breaks (R6). A gap of 1 h or more gets a `--gap` band with a vertical `no data` label. |
+| Hover readout | A dashed vertical crosshair snapped to the nearest point, a dot on each visible line, and a tooltip with the bucket's time span and each window's `n% left`. Inside a gap, the tooltip reads `no data`. The tooltip flips to the left of the crosshair near the right edge. |
+| Keyboard | The chart is focusable. ← and → move the crosshair one point at a time, and Home and End jump to the ends. |
+| Legend | Under the chart. One key per window (a line sample with its dash, then the name), plus the reset triangle. Each key toggles its line. |
+| Accessible name | `<name>, plan left over the last 7 days`, plus a visually hidden table of each window's last value and lowest value in the range. |
+
+**Empty and loading.**
+- **Loading** (the history call has not answered). The chart box shows its axes with no lines, and `Loading…` centred in `--text-2`. There is no spinner, so reduced motion needs no special case.
+- **No plan history in range** (a new account, or the app was off). The axes, then `No usage recorded in the last 7 days.` and, in 12 pt, `minion records usage every 5 minutes while it runs.`
+- **Tokens by repo, before E36 part 2.** A Lucide `chart-no-axes-column` glyph, `No token history yet` (13 semibold), and `Token use by repo appears here once minion reads this Mac's session logs.` After part 2 is built, with nothing in range: `No sessions on this Mac used <name> in the last 7 days.` The chart and its table then follow history spec "The view" item 2, filtered to this account.
+- **A removed account.** The glance cannot show it, so the dashboard cannot open on it. If it is removed while open, the view returns to Accounts.
+
+**Back to Accounts.** Back, Esc or ⌘[ switches the view in place, with no window resize.
+
+## Grok chat windows (E35.19)
+The data side is `docs/specs/minion-accounts.md` "Grok chat limits (E35.19)". This section covers only how it shows.
+- **One row, more windows.** A Grok account stays one glance row. Its windows, in order, are `included` (the CLI pool), then `chat auto`, `chat fast`, `chat expert` and `chat heavy`, for whichever modes answered.
+- **Glance (R3, unchanged).** Grok has no `5h` or `week`, so the glance shows its first two windows: `included` and `chat auto`. Any other `chat *` window below 20% left adds a line, as Claude's Opus week does. When the CLI is not signed in, the first two are `chat auto` and `chat fast`.
+- **Labels.** The glance's 38 pt label column drops the `chat ` prefix: `included` stays as it is, and the chat lines read `auto`, `fast`, `expert`, `heavy`. The card and the dashboard tiles use the full name with a middle dot: `chat · expert`.
+- **Reset line.** When the reset came from `waitTimeSeconds`, line 2 reads `resets 15:40 · in 1 h 57 m` as usual. When it is the rolling upper bound, it reads `rolling 2 h · back by 15:40`. Nothing used gives `rolling 2 h · full`.
+- **Login block on the card.** It has two lines for Grok: the CLI line from the table above, then the grok.com line from the accounts spec's state table (`grok.com chat · expires 3 Jan`, `grok.com chat not signed in — Sign in`, `grok.com sign-in expired — Sign in`, `grok.com check needed — Open`). `Sign in` and `Open` open the dashboard, whose header carries both sign-in controls.
+- **Row states.** A Grok row is `signin` only when both halves are signed out. With one half signed in, it is `ok` and draws the bars it has.
+- **Thresholds and history.** Unchanged: R1 for every window, and the plan chart draws one line per `chat *` key with the next series colour. The dashboard's `5h`-style default-hiding does not apply, because no chat window is a 5-hour sawtooth by name. All chat lines show.
+
+## Tokens (added to the onboarding visual system)
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--track` | `rgba(0,0,0,.08)` | `rgba(255,255,255,.12)` | bar track |
+| `--lvl-ok` | `#248a3d` | `#30d158` | bar fill, last-point dot |
+| `--lvl-warn` | `#b58100` | `#ffd60a` | bar fill (operator's yellow) |
+| `--lvl-bad` | `#d70015` | `#ff453a` | bar fill |
+| `--lvl-warn-text` | `#9a5b00` | `#ffd60a` | `warn` number and glyph |
+| `--lvl-bad-text` | `#c62828` | `#ff7b72` | `bad` number and glyph |
+| `--band-warn` | `rgba(181,129,0,.10)` | `rgba(255,214,10,.10)` | 10–20% band |
+| `--band-bad` | `rgba(215,0,21,.08)` | `rgba(255,69,58,.12)` | 0–10% band |
+| `--gap` | `rgba(0,0,0,.035)` | `rgba(255,255,255,.04)` | no-data band |
+| `--s-1…4` | `#007aff #7a5af5 #0b7285 #c2255c` | `#0a84ff #9d87ff #3bc9db #f06595` | chart series |
+
+**Contrast (measured).**
+- Level fills against `--surface`, light: green 4.4, yellow 3.4, red 5.4. Dark: 7.1, 10.2 and 4.2. All are above the 3:1 that graphics need.
+- Level text, light: `#9a5b00` 5.4 and `#c62828` 5.6. Dark: `#ffd60a` 10.2 and `#ff7b72` 5.7. All are above 4.5:1.
+- A true yellow on white cannot reach 3:1, so the light yellow is a dark gold. That is also why the yellow number uses `--lvl-warn-text`.
+
+The glance and the card adopt the app window's tokens. Their background is `--surface`, radius 10, and the shadow is `0 8px 28px rgba(0,0,0,.18)` light and `.55` dark, plus a 0.5 pt hairline. Today the glance uses ad-hoc colours (`#555`, `#a33`), which go.
+
+## IPC the build needs
+Everything below carries ids, fixed words, numbers and epoch-millisecond times only (R9).
+
+| Name | Kind | Payload |
+|---|---|---|
+| `glance` / `glance-rows` (changed) | invoke / push | each row gains `windows: [{ key, left, resetsAt }]` (`left` 0–100, unrounded; `resetsAt` ms or null), `state: "ok" \| "signin" \| "error" \| "checking"`. `line` stays, for the error text. |
+| `glance-hover` | send, glance → main | `(id, rowTop, rowHeight)` in glance coordinates. Main fetches the detail, positions the card and shows it inactive. `id` null means "pointer left": main starts the 200 ms close unless the card reports the pointer inside it. |
+| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { windows: { key: { from, to, segs: [[t, left], …][] } } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark.windows[key]` is `query("24h", id)` mapped to % left and clipped to that window's own past span: `now − 5 h` for `5h`, `now − 24 h` for every other key, with `to = now + past / 2` (`sparkspan.mjs`). `heldWhy` is a status word like `HTTP 429`. |
+| `card-pointer` | send, card → main | `(inside: boolean)`, which keeps the card open while the pointer is on it |
+| `card-signin` | send, card → main | `(id)`: the same as a click on the row |
+| `glance-open-account` | send, glance → main | `(id)`: hide the glance and the card, then `showApp({ view: "account", id })` |
+| `app-show-account` | push, main → app | `(id)`: switch to the dashboard view, or to Accounts when id is null |
+| `app-account` | invoke | `(id)` → the card's payload minus `spark`, plus `status` and `signin` from `paneState` |
+| `app-history` | invoke (E36) | `(range, id)` → `query`'s answer, unchanged on the wire. The page converts used to left. R7 changes the bucketing in `query`. |
+
+The page never computes a level from text. It uses `windows[].left` and R1.
+
+## Rules this amends
+- **Accounts R9** gains one sentence: *"Usage numbers and reset times, the last-checked time, and a login's expiry time with its renewal state (`renews`, `expires`, `expired`, `key`, `unknown`) may also reach a page: the time is a number read from the stored credential, and the credential itself never leaves the main process."*
+- **History "The view", item 1,** reads "y is 0–100% used". For this account dashboard, y is **% left**, so it reads the same way as the glance (down means running out). The History section in Accounts, if it is built, follows suit, so a chart never means two things.
+- **History `query`** bucketing changes from the mean to the lowest % left (R7).
+
+## What changes, by file
+- **`tray/glance.html`.** It takes on the app tokens and draws the row anatomy above (bars, R1–R4, the no-number states). Rows become `<button>`s. It sends `glance-hover` from 400 ms hover and focus timers, and sends `glance-open-account` on click or Return. ↑/↓ move between rows. Each row's `aria-label` is "Claude Max: 5h 6% left, low; week 41% left", and its `aria-description` is the card's text. The width budget is 320.
+- **`tray/glance-preload.cjs`.** It adds `hover(id, top, height)` and `openAccount(id)`.
+- **`tray/card.html` and `tray/card-preload.cjs` (new).** The card: the same CSP and tokens, an SVG sparkline per window, and `onShow`, `pointer(inside)` and `signIn(id)`.
+- **`tray/main.mjs`.**
+  - `glanceRows` adds `windows` (from `refresher.windows()`, converted to left) and `state`.
+  - The glance is created at width 320.
+  - New `ensureCard()`: a frameless window with `focusable: false`, `alwaysOnTop`, `skipTaskbar` and `hasShadow`. It is positioned beside the glance by `placeCard(rowTop, rowHeight)`, using the same work-area clamp as `anchor`. It hides whenever the glance hides.
+  - New handlers for the IPC table.
+  - `showApp(opts)` takes `{ view, id }`. It grows the window to 600 tall when it is shorter, and sends `app-show-account` once the page has loaded.
+- **`tray/refresh.mjs`.** It keeps `checkedAt` per account (set in `gate` on a real fetch) and exposes it with `notBefore`, so the card can show `Checked` and `held until`.
+- **`tray/usage/sources.mjs`.** New `loginOf(account)` → `{ state, at }`. It reads `expiresMs` and the presence of `refreshToken` from `credential(account)` in-process, and returns only the word and the time.
+- **`tray/history/store.mjs`.** `bucket` keeps the lowest % left, which is the highest % used (R7).
+- **`tray/app.html` and `tray/app-preload.cjs`.**
+  - A new `#accountView`: back button, header, tiles, login line, plan chart with ranges, legend, hover readout, and the tokens box with its empty state.
+  - The view switch is driven by `app-show-account` and Back.
+  - New tokens (`--track`, `--lvl-*`, `--band-*`, `--gap`, `--s-*`).
+  - The preload adds `account(id)`, `history(range, id)` and `onShowAccount`.
+- **`docs/specs/minion-accounts.md`.** The R9 sentence above.
+
+## Scenarios
+- **Claude Max at 6% on 5h.** The glance shows a short red bar, `6%` in red semibold behind the `circle-alert` glyph, and the week bar green at 41%. The Opus week (72%) is not shown. The operator rests on the row. 400 ms later the card shows the 5h sawtooth with three resets today, the last point red, `resets 15:00 · in 1 h 12 m`, and `Login renews automatically · expires 22:32`.
+- **The Sonnet week drops to 18%.** The Claude row grows a third line, `sonnet`, in yellow with the `triangle-alert` glyph, because of R3. When the week resets, that line goes again.
+- **Grok is not signed in.** Its row reads `Not signed in · open to sign in`. A click opens its dashboard with the sign-in controls under the header and an empty plan chart (`No usage recorded …`).
+- **Grok with both sign-ins.** The glance row shows `included 82%` and `auto 64%`. After the operator spends Expert, a third line `expert 0%` appears in red, and the card's block reads `chat · expert` with `resets 15:40 · in 1 h 57 m` (E35.19).
+- **Bad: the laptop slept 02:10–06:40.** The sparklines break across that span and show a faint band. Nothing is drawn as 0%, and nothing joins the two sides (R6).
+- **Bad: a 429.** Intended: the glance keeps showing the last good numbers, as E41's T9 specifies (not built; today the row becomes an error row reading `HTTP 429`). The card reads `Last checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never mistaken for a fresh one.
+
+## Decisions
+| Decision | Why | The alternative |
+|---|---|---|
+| The card is a separate window beside the glance | Rows never move under the pointer, and the glance stays 320 wide | A card inside the glance, which grows the window and shifts the rows |
+| `5h` sparkline spans 5 h; `week` and other keys span 24 h | Operator, 2026-12-10: "in the hover, I think for the 5hr graph, showing the last 5 hr window would be best. For week the last 24hrs." The 5h line shows the current cycle; the week line moves visibly in 24 h | One 24 h span for every block (the earlier rule), which showed four old 5h cycles; 7 d, which is a flat smear for the week |
+| The glance shows `5h` + `week`, plus any window under 20% | Two bars keep five accounts near 330 pt tall, and a warning is never hidden | Every window, which doubles Claude's height for numbers that are rarely low |
+| y is % left everywhere | The glance, the card and the dashboard read the same way, and the threshold bands sit at the bottom | % used, as the history spec says, which flips meaning between the glance and its own chart |
+| A bucket keeps its lowest % left | Colours warn about running out, and a mean hides the lows | A mean, which is smoother and hides near-misses |
+| The dashboard is a view in the app window | One window, as in the onboarding spec, with one place for sign-in state | Its own window per account |
+| Thresholds are strict (`< 10`, `< 20`) | The operator said "below" | `≤`, which turns a window yellow at exactly 20 |
+| The light theme's yellow is a dark gold `#b58100` | A true yellow cannot reach 3:1 on white | `#ffcc00`, which nearly vanishes on white |
+| Series colours are never red, yellow or green | In the charts, colour names a window; red and yellow name a level | Level-coloured lines, which make two meanings of one colour |
+
+## Proposed, not built
+Promote any of these only on the operator's say-so.
+- A chart button on each Accounts row that opens the dashboard (today the only way in is the glance).
+- Showing the lowest level on the menu-bar icon itself (a red or yellow dot), so a warning shows without a click.
+- A notification when a window crosses into yellow or red.
+- Prev and next account arrows on the dashboard.
+- Remembering the dashboard's range on disk.
+- Carried over from the history spec: money estimates · exporting the history · alerts on a trend.
+- From the E41 mockup, not done:
+  - absolute units on the sub-line (`390 / 500 kWh`): no provider sends them;
+  - the percentage repeated beside the ring;
+  - the blue→violet and teal gradient arcs;
+  - the fixed dark navy tile background;
+  - a smoothed trend curve;
+  - long titles (`WEEKLY TARGET`, `LAST 5 HOURS`) in place of window names;
+  - bar labels `1h…5h` in place of clock hours.
+- From E41's own choices: `5h` bars as % used in each hour (the change, "how hard was I working") in place of the lowest % left · a per-tile click target · a ring sweep on open (beyond R10).

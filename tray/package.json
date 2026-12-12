@@ -1,0 +1,56 @@
+{
+  "name": "minion",
+  "productName": "Minion",
+  "version": "0.1.0",
+  "description": "Minion tracks your agentic workflow",
+  "author": "Snow Creek Software",
+  "license": "MIT",
+  "homepage": "https://github.com/shaunsauve/minion",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shaunsauve/minion.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shaunsauve/minion/issues"
+  },
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "node start.mjs",
+    "build": "electron-builder --mac dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.iahp.minion.app",
+    "productName": "Minion",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "!dist/**",
+      "!**/*.test.mjs",
+      "!**/*.test.cjs",
+      "!bin/**",
+      "!start.mjs",
+      "!package-lock.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../extension",
+        "to": "extension"
+      }
+    ],
+    "mac": {
+      "target": "dir",
+      "identity": null,
+      "category": "public.app-category.utilities",
+      "icon": "brand/minion.icns"
+    },
+    "npmRebuild": false
+  }
+}

@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// minion: the command agents and browsers launch (docs/specs/minion-hub.md). `mcp` serves agents;
+// `host --browser <name>` is the native messaging host; `install --agents` prints config; `install --browser <name>`
+// writes that browser's host wrapper and host manifest.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
+const self = path.join(here, "minion");
+const [cmd, ...rest] = process.argv.slice(2);
+
+// Both install forms write this checkout's absolute path into config; a linked worktree is reaped, the path then dies.
+if (cmd === "install") {
+  const git = (a) => { try { return fs.realpathSync(execFileSync("git", ["-C", here, "rev-parse", "--path-format=absolute", a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return null; } };
+  const dir = git("--git-dir"), common = git("--git-common-dir");
+  if (dir && common && dir !== common) {
+    process.stderr.write(`minion install: run it from the primary checkout (${path.dirname(common)}), not a linked worktree; this path goes away when the worktree is reaped.\n`);
+    process.exit(1);
+  }
+}
+
+if (cmd === "mcp") {
+  await import(pathToFileURL(path.join(here, "..", "hub", "mcp.mjs"))).then((m) => m.serve());
+} else if (cmd === "host") {
+  const { runHost } = await import(pathToFileURL(path.join(here, "..", "hub", "host.mjs")));
+  process.exit(await runHost({ args: rest }));
+} else if (cmd === "install" && rest.includes("--browser")) {
+  const { BROWSERS, callers } = await import(pathToFileURL(path.join(here, "..", "hub", "host.mjs")));
+  const { usageRoot } = await import(pathToFileURL(path.join(here, "..", "usage", "sources.mjs")));
+  const browser = rest[rest.indexOf("--browser") + 1];
+  if (!BROWSERS.includes(browser)) {
+    process.stderr.write(`usage: minion install --browser ${BROWSERS.join("|")}\n`);
+    process.exit(2);
+  }
+  const support = path.join(os.homedir(), "Library", "Application Support");
+  const hostDirs = {
+    chrome: ["Google", "Chrome"],
+    arc: ["Arc", "User Data"],
+    brave: ["BraveSoftware", "Brave-Browser"],
+    edge: ["Microsoft Edge"],
+    firefox: ["Mozilla"],
+  };
+  // The browser starts the host with a bare PATH, so the wrapper names this node and this script absolutely.
+  // Its --browser, not anything the extension says, sets src "ext:<browser>" (H9, spec Decisions).
+  const binDir = path.join(usageRoot(), "hub", "bin");
+  const wrapper = path.join(binDir, `host-${browser}`);
+  const q = (s) => `'${s.replace(/'/g, "'\\''")}'`;
+  fs.mkdirSync(binDir, { recursive: true, mode: 0o700 });
+  // The PATH's node symlink when it is this same node: Homebrew's Cellar path, which execPath gives, goes on upgrade.
+  const node = (process.env.PATH ?? "").split(":").map((d) => path.join(d, "node"))
+    .find((p) => { try { return fs.realpathSync(p) === fs.realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
+  const { writeFileAtomic } = await import(pathToFileURL(path.join(here, "..", "hub", "records.mjs")));
+  writeFileAtomic(wrapper, `#!/bin/sh\nexec ${q(node)} ${q(self)} host --browser ${browser} "$@"\n`, 0o700);
+  const { origin, gecko } = callers();
+  const manifest = {
+    name: "com.iahp.minion",
+    description: "Minion: the browser reports usage, AI tabs and clicked pages to the app on this Mac.",
+    path: wrapper,
+    type: "stdio",
+    ...(browser === "firefox" ? { allowed_extensions: [gecko] } : { allowed_origins: [origin] }),
+  };
+  const dir = path.join(support, ...hostDirs[browser], "NativeMessagingHosts");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "com.iahp.minion.json");
+  writeFileAtomic(file, JSON.stringify(manifest, null, 2) + "\n", 0o644);
+  process.stdout.write(`Minion host installed for ${browser}.
+  host manifest: ${file}
+  wrapper:       ${wrapper}
+  extension id:  ${browser === "firefox" ? gecko : origin.slice("chrome-extension://".length, -1)}
+Load the extension from ${path.resolve(here, "..", "..", "extension")}${browser === "firefox" ? " (about:debugging, This Firefox, Load Temporary Add-on: pick manifest.json)" : " (extensions page, Developer mode, Load unpacked)"}.
+`);
+} else if (cmd === "install" && rest.includes("--agents")) {
+  process.stdout.write(`Minion MCP: add it to each agent you want. Nothing below has been written for you.
+
+Claude Code (run once):
+  claude mcp add minion -- ${self} mcp
+
+Codex (add to ~/.codex/config.toml):
+  [mcp_servers.minion]
+  command = "${self}"
+  args = ["mcp"]
+
+Grok (add to ~/.grok/config.toml):
+  [mcp_servers.minion]
+  command = "${self}"
+  args = ["mcp"]
+
+Gemini (add to the "mcpServers" object in ~/.gemini/settings.json):
+  "minion": { "command": "${self}", "args": ["mcp"] }
+`);
+} else {
+  process.stderr.write("usage: minion mcp | minion host --browser <name> | minion install --agents | minion install --browser <name>\n");
+  process.exit(cmd ? 2 : 0);
+}

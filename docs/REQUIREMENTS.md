@@ -1,0 +1,16 @@
+
+# Requirements — minion
+
+## minion
+
+These sentences are the requirements behind `docs/ARCHITECTURE.md` (rewritten 2026-12-09). No `A#` covers them. `check: none` until `/qa` writes one. This file does not invent the number.
+
+**The operator's words (2026-12-04), `docs/EPICS.md` E33.** A single click on the menu-bar icon on macOS (the system-tray icon on Windows and Linux) is a quick glance at the usage quotas of the agents that have been registered and logged in through the app. A double click on that icon brings up the app itself. The app does very little at this point: a settings pane to set up and register each agent. The agents are Claude, ChatGPT, Gemini, Grok and MiniMax — all the frontier labs, MiniMax as well. Each registered agent's usage is fetched from that provider's own API and refreshed every 5 minutes while the app runs.
+
+**Where it lives.** The app is `tray/`; the fetchers, keychain storage and `snapshot()` are in `tray/usage/`. Nothing visual was carried over from the previous desktop.
+
+**Constraints, not features.** Credentials are never drawn on screen. The app binds no TCP port: the hub is a unix socket (`hub.sock`, `docs/specs/minion-hub.md`). The glance is plan remaining; it is not session spend.
+
+**Decided (E33.4, E35).** Sign-in is per provider, as built in `tray/usage/signin.mjs` and specified in `docs/specs/desktop-agent-login.md` and `docs/specs/minion-accounts.md`.
+
+**Proposed, not built.** Promote any of these only on the operator's say-so: a Quit item on the icon menu · showing unregistered agents as `Not registered.` · one-instance-only launch (a second launch starting nothing) · registering an agent from the glance surface. Built since E33 on later asks: removing an account (E35), Rescan (E35.12), the card's `Checked` time (E37), the glance closing while the icon stays.
