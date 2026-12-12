@@ -1,0 +1,69 @@
+# How the minion usage refresh behaves (E33.5)
+
+**What this is.** The rules for when the menu-bar app asks each provider for usage, so the glance
+shows a number at most about five minutes old without sending extra requests to an endpoint that
+rate-limits. Design only. Read beside `docs/specs/desktop-agent-login.md`, whose part 4 promise it keeps.
+
+**Today.** Every click calls `snapshot()`, which sends one usage request per registered agent
+(`tray/main.mjs`, the `glance` handler). `glance.html` asks once when it loads and
+again on `glance-open`, so the first click can send two rounds. Nothing runs between clicks.
+
+## The promises
+
+1. While the app runs, every registered agent's usage is requested every 5 minutes, and an open glance redraws with the result.
+2. A click answers at once with the rows already held. It sends a request only for an agent that has no answer held, or when the last full round started 5 or more minutes ago.
+3. An agent just signed in, or a MiniMax key just saved, still appears on the next click (login spec, part 4).
+4. When a provider says `retry-after`, no request goes to it before that time.
+
+## The rules that must always hold
+
+- **R1 — One round at a time.** Every round, whatever triggered it, is chained after the previous one on a single promise. Two rounds never overlap. A second trigger waits; it is not dropped.
+- **R2 — Only the network answer is held.** Every round re-reads registration and logins (plans.json, the CLI files, the keychain), so a sign-in, an expiry or a removed key shows on the next click. The usage request is the only step skipped, and it is skipped only for an agent that is not due (R3).
+- **R3 — Who is due.** In a *full* round, every registered agent is due. A full round runs at start, every 5 minutes, and on a click when the last full round started 5 or more minutes ago by the wall clock. In any other click round, only registered agents with nothing held are due.
+- **R4 — retry-after is honoured.** An answer that carries `retry-after` holds that agent back until then. No trigger, full or click, requests it earlier. Its held answer is the `HTTP 429` answer: `held` keeps it (the last good answer is overwritten, so its numbers are gone from `windows()`), and the glance row is an error row carrying the line `HTTP 429`; the card adds `held until <time> (HTTP 429)` from `notBefore` and `heldLine`, while `checkedAt` stays the time of the last real fetch. (amended 2026-12-09, T-SPEC-HELD-429)
+- **R5 — What the glance shows.** On a click, the last rows at once, or `Checking usage…` when no round has finished yet. Every finished round redraws the glance if it is open.
+- **R6 — A request that threw holds nothing.** No response (for example the network is down after a wake) leaves the agent with nothing held, so the next click asks again. An HTTP error is an answer, and it is held.
+- **R7 — Saving a MiniMax key forgets MiniMax's held answer and hold-back.** A new key is a new credential, so the next click asks with it.
+
+**State this adds, and why each piece exists** (all in memory, in `main.mjs`; a restart starts clean):
+
+| Name | Holds | Why |
+|---|---|---|
+| `held` | agent id → last usage answer | a click can answer without a request (R2) |
+| `notBefore` | agent id → time from `retry-after` | R4 |
+| `lastFullAt` | when the last full round started | a click after sleep starts a full round (R3) |
+| `lastRows` | the rows of the last finished round | a click draws at once (R5) |
+| `queue` | the tail of the promise chain | R1 |
+
+## Scenarios
+
+- **Sign in, then click within 5 minutes.** Claude's row read "Login on this Mac is expired". That came from a local check, so nothing was held. After `claude` sign-in, the click round finds Claude registered with nothing held, so Claude is due. The click shows the old rows, then redraws with Claude's usage. A saved MiniMax key works the same way through R7.
+- **Claude answers 429, `retry-after: 202`, at 12:00:00.** The row is an error row with the `HTTP 429` line, and the card reads `Last checked 12:00 · held until 12:03 (HTTP 429)` (amended 2026-12-09, T-SPEC-HELD-429). Clicks until 12:03:22 send nothing to Claude. The 12:05 round asks again. If `retry-after` were 600, the 12:05 round would skip Claude and the 12:10 round would ask. No retry loop.
+- **The laptop sleeps an hour, then wakes.** The timer is not trusted to fire promptly after sleep, so nothing depends on it. The first click sees `lastFullAt` is an hour old. It draws the hour-old rows at once, starts a full round, and redraws when that round lands. If Wi-Fi is not up yet, those requests throw, nothing is held (R6), and the next click asks again.
+- **Two clicks 1 s apart.** The first click draws held rows and queues a click round. The second click waits behind it (R1). When the second round runs, nothing is due, so each agent gets at most one request across both clicks. The same covers `glance.html`'s double ask on first load.
+- **Bad: a click during a slow 5-minute round.** The click draws held rows. Its round waits on the chain, and by then the full round has held every answer, so it sends nothing. The open glance redraws when the full round finishes.
+
+## The smallest build
+
+1. **`tray/usage/fetch-usage.mjs`.** `getJson` returns `retryAfter` in milliseconds beside `error` when the response carries `retry-after`, as seconds or an HTTP date. Each fetcher already returns `got` on error, so the value passes through. Export `FETCHERS`.
+2. **`tray/main.mjs`.** Add one `refresh(full)` that appends to `queue` and calls `snapshot({ fetchers })`. The `fetchers` it passes wrap `FETCHERS`: a due agent is requested and its answer held, with `notBefore` set from `retryAfter`; any other agent returns its held answer. Call `refresh(true)` in `whenReady` and from `setInterval(..., 5 * 60_000)`. The `glance` handler returns `lastRows` and starts `refresh(stale)`. Each finished round sends the rows to a visible glance. The MiniMax save handler deletes `held.minimax` and `notBefore.minimax`.
+3. **`glance-preload.cjs` and `glance.html`.** Add one listener for pushed rows that calls the existing `draw`. When `rows()` returns nothing, show `Checking usage…` and wait for the push.
+
+`snapshot()` needs no change: its `opts.fetchers` seam carries the gate.
+
+**The test that fails today.** Drive `snapshot` through `refresh` with stub fetchers that count calls and a clock you can set. (a) Two click rounds 1 s apart make at most one call per agent; today they make two. (b) After a stub 429 with `retryAfter` 202 000, no round within 202 s calls Claude; today every click does. (c) A click round with `lastFullAt` an hour old calls every registered agent.
+
+## Decisions
+
+| Decision | Why | The alternative |
+|---|---|---|
+| A click shows held rows, not a fresh request | clicks were the multiplier on Claude's limit; the operator asked for an intermittent refresh | fetch on click: every glance spends Claude's few requests |
+| Gate only the request; re-read logins every round | keeps login spec part 4 with no new wiring, and local reads cost no quota | hold whole rows: a fresh sign-in stays "expired" for up to 5 minutes |
+| On 429, the held answer is the 429 answer, so the row shows the `HTTP 429` line instead of the last good number; the card's `Checked` and `held until` times say how old everything is (amended 2026-12-09, T-SPEC-HELD-429) | with no "last updated" time, an old number would read as current | keep the last good number: it looks live and is not |
+| Wall-clock age check on click, not a wake event | covers sleep and any missed tick with one comparison, and asks when the user looks, when the network is likelier up | `powerMonitor` `resume`: fires before Wi-Fi returns, and its errors would stand for 5 minutes |
+| Chain rounds, do not join or drop them | a dropped timer tick would leave rows 10 minutes old; a chained no-op round costs nothing | join the running round: a click round could swallow a tick |
+| Hold-back lives in memory only | a restart is rare and the next round's 429 restores it | persist it: a file for a 3-minute window |
+
+## Proposed, not built
+
+Promote any of these only on the operator's say-so: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.

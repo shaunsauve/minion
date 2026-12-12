@@ -1,0 +1,386 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>Usage</title>
+  <style>
+    /* Tokens: app.html's set plus the E37 additions (docs/specs/minion-glance.md "Tokens"). */
+    :root {
+      color-scheme: light dark; font-family: -apple-system, system-ui, sans-serif;
+      --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73; --sep: rgba(0,0,0,.10); --hover: rgba(0,0,0,.04);
+      --accent: #007aff; --track: rgba(0,0,0,.08);
+      --lvl-ok: #248a3d; --lvl-warn: #b58100; --lvl-bad: #d70015; --lvl-warn-text: #9a5b00; --lvl-bad-text: #c62828;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface: #2a2a2a; --text: #f2f2f2; --text-2: #a1a1a6; --sep: rgba(255,255,255,.10); --hover: rgba(255,255,255,.05);
+        --accent: #0a84ff; --track: rgba(255,255,255,.12);
+        --lvl-ok: #30d158; --lvl-warn: #ffd60a; --lvl-bad: #ff453a; --lvl-warn-text: #ffd60a; --lvl-bad-text: #ff7b72;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { display: flex; flex-direction: column; background: var(--surface); color: var(--text); font-size: 13px; line-height: 18px; padding: 6px; }
+    #glance { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+    .acct { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 7px 8px 8px; border-radius: 6px; cursor: pointer; }
+    .acct:hover { background: var(--hover); }
+    /* Ring only after a key press this open: a mouse-opened popup never shows one. */
+    body:not(.kbd) .acct:focus-visible { outline: none; }
+    .acct:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
+    .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; height: 18px; }
+    .nm .ico { width: 16px; height: 16px; flex: none; display: inline-flex; }
+    .nm .ico svg { width: 100%; height: 100%; fill: currentColor; }
+    .nm .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nm .chev { width: 12px; height: 12px; color: var(--text-2); opacity: 0; }
+    .acct:hover .chev, .acct:focus-visible .chev { opacity: 1; }
+    .lu { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .wins { margin: 5px 0 0 22px; display: grid; grid-template-columns: minmax(38px, max-content) 1fr 58px; row-gap: 5px; column-gap: 8px; align-items: center; }
+    .wl { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+    .bar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+    .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--lvl-ok); transition: width .2s; }
+    .bar.warn i { background: var(--lvl-warn); } .bar.bad i { background: var(--lvl-bad); }
+    .bar b { position: absolute; top: 0; bottom: 0; left: 20%; width: 1px; background: var(--text-2); opacity: .45; }
+.bar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
+    .bar.warn { --lv: var(--lvl-warn); } .bar.bad { --lv: var(--lvl-bad); }
+    .bar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
+    .bar u.b { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 32%, var(--track)); }
+    .bar u.o { background: var(--text-2); opacity: .45; }
+    /* Operator, 2026-12-10: "format the grok and grok bot in such a way that is consistent with other accounts ... the label to the left of the usage bar says 'week'".
+       Grok's two weekly meters share one period row: the label column holds only "week", the two thin bars sit in the standard bar column,
+       and the meter names go with the % on the right. A subgrid keeps all three columns the same as every other row of the account. */
+    .grp { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 2px; align-items: center; }
+    .grp .wl { grid-column: 1; grid-row: 1 / span 2; }
+    .grp .bar { height: 3px; border-radius: 2px; } .grp .bar i { border-radius: 2px; } .grp .bar b { display: none; }
+    .grp .pct { font-size: 10px; line-height: 10px; }
+    .grp .pct .lu { width: 10px; height: 10px; }
+    .pct .pn { color: var(--text-2); font-weight: 400; }
+    .pct { display: flex; align-items: center; justify-content: flex-end; gap: 3px; font-size: 12px; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pct.warn { color: var(--lvl-warn-text); font-weight: 600; } .pct.bad { color: var(--lvl-bad-text); font-weight: 600; }
+    .pct .lu { width: 12px; height: 12px; stroke-width: 2.25; }
+    .noline { margin: 4px 0 0 22px; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; line-height: 16px; }
+    .noline .lu { width: 13px; height: 13px; }
+    .noline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .plain { margin: 0; padding: 8px; color: var(--text-2); }
+    .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
+    #gear { all: unset; cursor: pointer; display: flex; padding: 2px; color: var(--text-2); }
+    #gear:hover, #gear:focus-visible { color: var(--text); }
+    #gear svg { width: 15px; height: 15px; }
+    .link { all: unset; cursor: pointer; color: var(--accent, #0a84ff); } .link:hover, .link:focus-visible { text-decoration: underline; }
+    @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+    /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
+  .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+</style>
+</head>
+<body>
+  <div id="glance"></div>
+  <div class="bar-foot" id="foot">
+    <!-- Gear path: Lucide "settings" icon (ISC licence), https://lucide.dev/icons/settings -->
+    <button id="gear" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </div>
+  <script>
+    const root = document.getElementById("glance");
+    document.getElementById("gear").addEventListener("click", () => window.glance.settings());
+    const HOVER_MS = 400;
+    const SVGNS = "http://www.w3.org/2000/svg";
+
+    // Lucide glyphs (ISC licence), https://lucide.dev. Built as DOM, never as markup strings.
+    const GLYPH = {
+      bad: ["circle-alert", [["circle", { cx: 12, cy: 12, r: 10 }], ["line", { x1: 12, x2: 12, y1: 8, y2: 12 }], ["line", { x1: 12, x2: 12.01, y1: 16, y2: 16 }]]],
+      warn: ["triangle-alert", [["path", { d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" }], ["path", { d: "M12 9v4" }], ["path", { d: "M12 17h.01" }]]],
+      login: ["log-in", [["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" }], ["polyline", { points: "10 17 15 12 10 7" }], ["line", { x1: 15, x2: 3, y1: 12, y2: 12 }]]],
+      chev: ["chevron-right", [["path", { d: "m9 18 6-6-6-6" }]]],
+    };
+    function glyph(name, cls) {
+      const svg = document.createElementNS(SVGNS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("class", "lu" + (cls ? " " + cls : ""));
+      for (const [tag, attrs] of GLYPH[name][1]) {
+        const el = document.createElementNS(SVGNS, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        svg.append(el);
+      }
+      return svg;
+    }
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+    // R3: 5h and week; a provider without them shows its first two windows; any other window only once it is yellow or red.
+    // Levels come from main (refresh.mjs levelOf, R1). The one time the page computes them is an Appearance broadcast (below): the rows it
+    // holds are re-levelled with the same function so the bars change at once, before the next round brings main's own.
+    function shown(windows) {
+      const base = windows.filter((w) => w.key === "5h" || w.key === "week");
+      const core = base.length ? base : windows.slice(0, 2);
+      return windows.filter((w) => core.includes(w) || w.level !== "ok");
+    }
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week /, "");
+    // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
+    // compact I think". A window with a short name here joins the period's row (both Grok meters are long, as sparkspan.mjs windowClass says).
+    const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
+
+    // H10: a web bar is the browser's own report, so it says so and when (hh:mm, as the card writes a clock).
+    const pad = (n) => String(n).padStart(2, "0");
+    const hm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+
+    // The used part of a window, split by product (Grok: the shared pool's Chat and Build, anything else as Other). Numbers from main only.
+    const pctWords = (v) => (v > 0 && v < 1 ? "<1" : String(Math.round(v))) + "%";
+    function partList(w) {
+      if (!w.parts) return [];
+      const o = [["c", "Chat", w.parts.chat], ["b", "Build", w.parts.build]];
+      if (w.parts.other >= 0.5) o.push(["o", "Other", w.parts.other]);
+      return o;
+    }
+    function partSegs(bar, w) {
+      let at = Math.max(0, Math.min(100, w.left));
+      for (const [k, , v] of partList(w)) {
+        const u = document.createElement("u");
+        u.className = k;
+        const wd = Math.max(0, Math.min(v, 100 - at));
+        u.style.left = at + "%"; u.style.width = wd + "%";
+        bar.append(u);
+        at += wd;
+      }
+    }
+    const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
+    const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
+
+    function winBar(w, name) {
+      const left = Math.round(w.left);
+      const bar = el("span", "bar " + w.level);
+      const fill = document.createElement("i");
+      fill.style.width = w.left + "%";
+      const tick = document.createElement("b");
+      if (w.warnAt) tick.style.left = w.warnAt + "%"; // the yellow line when the operator moved it from 20
+      bar.append(fill, tick);
+      partSegs(bar, w);
+      if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + left + "% left; " + partAria(w)); }
+      const pct = el("span", "pct " + (w.level === "ok" ? "" : w.level));
+      if (name) pct.append(el("span", "pn", name));
+      if (w.level !== "ok") pct.append(glyph(w.level));
+      pct.append(left + "%");
+      if (w.web && w.reportedAt) {
+        const why = "from your browser, " + hm(w.reportedAt);
+        bar.title = why; pct.title = why;
+      }
+      return [bar, pct];
+    }
+    function winCells(grid, w) {
+      const [bar, pct] = winBar(w);
+      const wl = el("span", "wl", LABEL(w.key));
+      if (bar.title) wl.title = bar.title;
+      grid.append(wl, bar, pct);
+    }
+    // Windows of one period (Grok's two weekly meters) share a row: "week" is the label, each meter a thin bar, its name beside the %.
+    function groupCells(grid, name, ws) {
+      const g = el("span", "grp");
+      g.append(el("span", "wl", name));
+      for (const w of ws) {
+        // The 58px % column is the one tight spot: "Grok Bot" shortens to "Bot" here only (operator, 2026-12-10).
+        const [bar, pct] = winBar(w, GROUP[w.key][1].replace(/^Grok Bot$/, "Bot"));
+        g.append(bar, pct);
+      }
+      grid.append(g);
+    }
+    // Rows in order; a period with more than one grouped window becomes one row, anything else draws as before.
+    function winRows(grid, windows) {
+      const done = new Set();
+      for (const w of windows) {
+        if (done.has(w)) continue;
+        const g = GROUP[w.key];
+        const mates = g ? windows.filter((x) => GROUP[x.key]?.[0] === g[0]) : [];
+        if (mates.length > 1) { mates.forEach((x) => done.add(x)); groupCells(grid, g[0], mates); }
+        else winCells(grid, w);
+      }
+    }
+
+    function describe(row) {
+      if (row.state === "signin") return row.name + ": not signed in";
+      if (row.state !== "ok") return row.name + ": " + (row.line || "no answer");
+      return row.name + ": " + row.windows.map((w) => LABEL(w.key) + " " + Math.round(w.left) + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "") + (w.parts ? ", " + partAria(w) : "")).join("; ");
+    }
+
+    let timer = null;
+    let cardOpen = false;
+    function hoverNow(button, id) {
+      const r = button.getBoundingClientRect();
+      cardOpen = true;
+      clearTimeout(openTimer);
+      window.glance.hover(id, r.top, r.height);
+    }
+    let openTimer = null;
+    function leave() {
+      clearTimeout(timer);
+      timer = null;
+      if (!cardOpen) return;
+      window.glance.hover(null, 0, 0);
+      // Main closes the card after 200 ms; until then the next row still swaps it at once.
+      clearTimeout(openTimer);
+      openTimer = setTimeout(() => { cardOpen = false; }, 200);
+    }
+    function arm(button, id) {
+      clearTimeout(timer);
+      // Once a card is open, the next row swaps it at once (spec "Timing").
+      if (cardOpen) hoverNow(button, id);
+      else timer = setTimeout(() => hoverNow(button, id), HOVER_MS);
+    }
+
+    function height() {
+      const foot = document.getElementById("foot");
+      window.glance.height(root.scrollHeight + foot.offsetHeight + 4 + 12);
+    }
+
+    function plain(text) {
+      root.replaceChildren(el("p", "plain", text));
+      height();
+    }
+
+    function draw(rows) {
+      if (!rows.length) {
+        const open = el("button", "link", "Open Settings");
+        open.type = "button";
+        open.addEventListener("click", () => window.glance.settings());
+        root.replaceChildren(el("p", "plain", "No accounts yet. "));
+        root.firstChild.append(open, " to configure.");
+        height();
+        return;
+      }
+      const focused = document.activeElement?.dataset?.id;
+      root.replaceChildren();
+      for (const row of rows) {
+        const item = el("button", "acct");
+        item.type = "button";
+        item.dataset.id = row.id;
+        item.setAttribute("aria-label", describe(row));
+        item.setAttribute("aria-description", "Opens the dashboard for " + row.name);
+        const name = el("span", "nm");
+        const ico = el("span", "ico");
+        // Our own icon files, sent by main; they follow the text colour through fill: currentColor.
+        const doc = new DOMParser().parseFromString(row.icon || "", "image/svg+xml").documentElement;
+        if (doc && doc.nodeName === "svg") ico.append(document.importNode(doc, true));
+        name.append(ico, el("span", "t", row.name), glyph("chev", "chev"));
+        item.append(name);
+        if (row.state === "ok" && row.windows.length) {
+          const grid = el("span", "wins");
+          winRows(grid, shown(row.windows));
+          item.append(grid);
+        } else if (row.state === "checking") {
+          const grid = el("span", "wins");
+          for (const k of ["5h", "week"]) {
+            const bar = el("span", "bar");
+            bar.append(document.createElement("b"));
+            grid.append(el("span", "wl", k), bar, el("span", "pct", "–"));
+          }
+          item.append(grid);
+        } else {
+          const line = el("span", "noline");
+          if (row.state === "signin") { line.append(glyph("login"), el("span", "", "Not signed in · open to sign in")); }
+          else { line.append(glyph("bad"), el("span", "", row.line || "No answer")); line.style.color = "var(--text-2)"; }
+          item.append(line);
+        }
+        item.addEventListener("mouseenter", () => arm(item, row.id));
+        item.addEventListener("mouseleave", leave);
+        item.addEventListener("focus", () => arm(item, row.id));
+        item.addEventListener("blur", leave);
+        // A mouse press (or press-and-drag) never moves focus onto a row; only the keyboard does.
+        item.addEventListener("mousedown", (e) => e.preventDefault());
+        item.addEventListener("click", () => { leave(); window.glance.openAccount(row.id); });
+        root.append(item);
+      }
+      if (focused) root.querySelector('[data-id="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
+      height();
+    }
+
+    root.addEventListener("scroll", leave);
+    document.addEventListener("keydown", (e) => {
+      const rows = [...root.querySelectorAll(".acct")];
+      const at = rows.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { rows[Math.min(rows.length - 1, at + 1)]?.focus(); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { rows[Math.max(0, at - 1)]?.focus(); e.preventDefault(); }
+      else if (e.key === "Escape") leave();
+    });
+
+    // mouseleave never fires when the window hides under the pointer, so a hide leaves cardOpen and the timers
+    // set. Clear them on every hide and every open.
+    function resetHover() {
+      clearTimeout(timer); clearTimeout(openTimer);
+      timer = null; openTimer = null; cardOpen = false;
+    }
+    document.addEventListener("visibilitychange", resetHover);
+    window.addEventListener("blur", resetHover);
+
+    function open() {
+      resetHover();
+      // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
+      document.activeElement?.blur?.();
+      document.body.classList.remove("kbd");
+      window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
+    }
+
+    // E45: the yellow and red lines are the operator's. Main sends the new ones after a change; the rows on screen are re-levelled
+    // (and their tick moved) with the copy of appearance.mjs levelOf and redrawn.
+    // <appearance-level>
+    function levelOf(left, t) {
+      const warn = t && Number.isFinite(t.warn) ? t.warn : 20, bad = t && Number.isFinite(t.bad) ? t.bad : 10;
+      return left < bad ? "bad" : left < warn ? "warn" : "ok";
+    }
+    // </appearance-level>
+    let LAST = null;
+    const drawRows = (rows) => { LAST = rows; draw(rows); };
+    window.glance.onAppearance((a) => {
+      if (!LAST || !a || !Number.isFinite(a.warn) || !Number.isFinite(a.bad)) return;
+      for (const row of LAST) for (const w of row.windows || []) { w.level = levelOf(w.left, a); w.warnAt = a.warn; }
+      draw(LAST);
+    });
+    window.glance.onRows(drawRows);
+    document.addEventListener("keydown", () => document.body.classList.add("kbd"), true);
+    window.glance.onOpen(open);
+    open();
+  
+// Hover hints for every button (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons
+// should"). Electron shows no native title tooltip here, so a button's title (moved to data-hint so the two never double up), else its
+// aria-label, else its own text, appears in a small dark hint after a short hover or on keyboard focus. Controls that open the richer
+// popover (.more) are left to it.
+(() => {
+  const tip = document.createElement("div");
+  tip.className = "hint";
+  tip.setAttribute("role", "tooltip");
+  tip.hidden = true;
+  document.body.append(tip);
+  let cur = null, timer = null;
+  const SEL = "button, [role=button], select, input[type=checkbox], input[type=radio], input[type=color]";
+  const textOf = (b) => {
+    if (b.title) { b.dataset.hint = b.title; b.removeAttribute("title"); }
+    return (b.dataset.hint || b.getAttribute("aria-label") || b.textContent || "").replace(/\s+/g, " ").trim();
+  };
+  const hide = () => { clearTimeout(timer); timer = null; tip.hidden = true; cur = null; };
+  const show = (b) => {
+    const text = textOf(b);
+    if (!text || !b.isConnected) return;
+    tip.textContent = text;
+    tip.hidden = false;
+    const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(), m = 6;
+    let top = r.bottom + 6;
+    if (top + t.height > window.innerHeight - m) top = r.top - 6 - t.height;
+    const left = Math.min(Math.max(m, r.left + r.width / 2 - t.width / 2), window.innerWidth - t.width - m);
+    tip.style.top = Math.max(m, top) + "px";
+    tip.style.left = left + "px";
+  };
+  const arm = (b, delay) => {
+    if (b === cur) return;
+    hide();
+    if (!b || b.classList.contains("more") || b.disabled && !b.title && !b.dataset.hint) return;
+    cur = b;
+    textOf(b);
+    timer = setTimeout(() => { if (cur === b) show(b); }, delay);
+  };
+  document.addEventListener("mouseover", (e) => arm(e.target.closest?.(SEL) || null, 450));
+  document.addEventListener("focusin", (e) => { if (document.body.classList.contains("kbd") || e.target.matches?.(":focus-visible")) arm(e.target.closest?.(SEL) || null, 0); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("blur", hide);
+})();
+</script>
+</body>
+</html>

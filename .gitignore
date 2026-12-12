@@ -1,0 +1,8 @@
+node_modules/
+tray/dist/
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+.DS_Store

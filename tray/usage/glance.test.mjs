@@ -1,0 +1,67 @@
+// E37: the level function, the glance row view, and the login summary. Plain node; no Electron.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { glanceRows, levelOf } from "../refresh.mjs";
+import * as sources from "./sources.mjs";
+
+test("R1: red below 10, yellow below 20, green otherwise, strict at the edges", () => {
+  for (const [left, level] of [[0, "bad"], [9.9, "bad"], [10, "warn"], [19.9, "warn"], [20, "ok"], [100, "ok"]]) {
+    assert.equal(levelOf(left), level, `left ${left}`);
+  }
+});
+
+test("glanceRows adds windows (as % left, with level) and state, and no secret", () => {
+  const rows = [
+    { id: "a", provider: "claude", name: "Max", ok: true, line: "x" },
+    { id: "b", provider: "grok", name: "G", ok: false, line: "Not signed in." },
+    { id: "c", provider: "chatgpt", name: "C", ok: false, line: "HTTP 429" },
+  ];
+  const windows = { a: { "5h": [94, "2026-12-07T15:00:00Z"], week: [59.5, null] } };
+  const out = glanceRows(rows, windows, () => "<svg/>");
+  assert.deepEqual(out[0].windows, [
+    { key: "5h", left: 6, resetsAt: Date.parse("2026-12-07T15:00:00Z"), level: "bad" },
+    { key: "week", left: 40.5, resetsAt: null, level: "ok" },
+  ]);
+  assert.deepEqual(out.map((r) => r.state), ["ok", "signin", "error"]);
+  assert.deepEqual(out[1].windows, []);
+  assert.equal(out[2].line, "HTTP 429");
+});
+
+test("loginOf returns only a state word and a time, never a secret (R9)", async () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-login-"));
+  process.env.IAHP_USAGE_ROOT = scratch;
+  const soon = Date.now() + 3_600_000;
+  const claude = sources.addAccount("claude");
+  const kc = (blob) => ({ get: async () => JSON.stringify(blob) });
+  const withRefresh = await sources.loginOf(claude, { keychain: kc({ claudeAiOauth: { accessToken: "SECRET-A", refreshToken: "SECRET-R", expiresAt: soon } }) });
+  assert.deepEqual(withRefresh, { state: "renews", at: soon });
+  assert.deepEqual(Object.keys(withRefresh).sort(), ["at", "state"]);
+  assert.doesNotMatch(JSON.stringify(withRefresh), /SECRET/);
+
+  const expired = await sources.loginOf(claude, { keychain: kc({ claudeAiOauth: { accessToken: "SECRET-A", refreshToken: "SECRET-R", expiresAt: Date.now() - 1000 } }) });
+  assert.equal(expired.state, "expired");
+
+  assert.equal((await sources.loginOf(claude, { keychain: { get: async () => "" } })).state, "expired"); // not signed in
+
+  const gemini = sources.addAccount("gemini");
+  const file = path.join(sources.homeOf(gemini), ".gemini", "oauth_creds.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ access_token: "SECRET-G", expiry_date: soon }));
+  assert.deepEqual(await sources.loginOf(gemini, { keychain: { get: async () => "" } }), { state: "expires", at: soon });
+
+  const mm = sources.addAccount("minimax");
+  assert.deepEqual(await sources.loginOf(mm, { keychain: { get: async () => "SECRET-K" } }), { state: "key", at: null });
+});
+
+test("glanceRows carries a window's product split as numbers, and a plain window has none", () => {
+  const rows = [{ id: "g", provider: "grok", name: "Grok", ok: true, line: "x" }];
+  const out = glanceRows(rows, { g: { included: [6, "2026-12-14T15:12:15Z", { parts: { chat: 4, build: 2, other: 0 } }], bot: [4, null] } }, () => "");
+  assert.deepEqual(out[0].windows[0].parts, { chat: 4, build: 2, other: 0 });
+  assert.equal(out[0].windows[0].left, 94);
+  assert.equal("parts" in out[0].windows[1], false);
+  const junk = glanceRows(rows, { g: { included: [6, null, { parts: { chat: "4", build: 2 } }] } }, () => "");
+  assert.equal("parts" in junk[0].windows[0], false);
+});

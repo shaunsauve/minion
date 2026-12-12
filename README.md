@@ -1,0 +1,121 @@
+# Minion
+
+**Minion tracks your agentic workflow.**
+
+A macOS menu-bar app that shows how much of each AI plan you have left: Claude, ChatGPT,
+Gemini, Grok and MiniMax. One click on the icon is a glance at the usage limits of the logins
+you have signed in. Open the window for per-account and per-project history, the skills each
+agent has available, and alerts when a plan runs low.
+
+> **Status: early.** Minion is under active development. Expect rough edges, changing file
+> formats, and unsigned builds.
+
+<p align="center">
+  <img src="website/pages/assets/minion-usage.png" alt="Usage overview: tokens over time, top accounts and projects, plan headroom" width="720">
+</p>
+
+| | |
+|---|---|
+| <img src="website/pages/assets/minion-account.png" alt="One account: plan left over time and the repos using it" width="360"> | <img src="website/pages/assets/minion-project.png" alt="One project: which accounts it used, tokens and code stats" width="360"> |
+| <img src="website/pages/assets/minion-skills.png" alt="Skills across models: which are shared and which belong to one" width="360"> | <img src="website/pages/assets/minion-glance.png" alt="The menu-bar glance" width="360"> |
+
+The screenshots use sample data.
+
+## What it does
+
+- **Glance.** Remaining 5-hour and weekly quota per signed-in agent login, from the menu bar.
+- **Accounts.** Plan-left-over-time charts, pace against reset time, and which repos spent the tokens.
+- **Projects.** Token use and a code summary for each folder you approve.
+- **Skills.** The skills each agent has installed, which are shared across models, and how often each is used.
+- **Local hub.** Agents (over MCP) and a browser extension can report in; the hub is a Unix socket on your Mac, not a network service.
+
+## Requirements
+
+- macOS
+- Node.js, current LTS, to build or run from source
+- At least one of these agent CLIs, signed in. Minion reads the login each one already keeps:
+  - Claude Code
+  - Codex (ChatGPT)
+  - Gemini CLI
+  - Grok CLI
+  - MiniMax (an API key you register in Minion)
+
+## Install
+
+**From a release:** download the DMG for your Mac from
+[Releases](https://github.com/shaunsauve/minion/releases): `Minion-<version>-arm64.dmg`
+for Apple silicon, `Minion-<version>-x64.dmg` for Intel. Open it and drag Minion to Applications.
+
+Builds are not yet signed or notarized, so macOS blocks the first launch. Either right-click
+Minion in Applications and choose **Open**, then **Open** again in the dialog; or try to open
+it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**. You
+only need to do this once per downloaded version.
+
+**From source:**
+
+```
+git clone https://github.com/shaunsauve/minion.git
+cd minion/tray
+npm ci
+npm start          # run the app
+npm run build      # or build an unsigned .app into tray/dist/
+npm run dist       # or build DMGs (arm64 and x64) into tray/dist/
+node --test        # run the tests
+```
+
+With [just](https://github.com/casey/just) installed, `just run` from the repository root does
+`npm ci` if needed and starts the app.
+
+## MiniMax key from a script
+
+Besides a key you register in Minion, a MiniMax key can come from an executable of your own
+that prints the key on stdout: the path in `MINION_MINIMAX_KEY_CMD`, else `~/.minion/minimax-key`.
+If neither exists, Minion simply has no local MiniMax key.
+
+## Privacy
+
+Minion is built so that your data stays on your Mac. There is no Minion server, no account, no
+analytics and no telemetry.
+
+**What it reads, on your Mac only:**
+
+- The sign-in files and keychain items your agent CLIs already keep (for example `~/.claude`,
+  `~/.claude-domains/*`, `~/.codex/auth.json`, `~/.grok/auth.json`, `~/.gemini/oauth_creds.json`),
+  to learn which account each login is and to ask the provider how much quota is left.
+- The agents' local usage records and skill folders (`~/.claude/skills`, `~/.codex/skills`,
+  `~/.gemini/skills`, `~/.grok/skills`) to count tokens per project and list skills.
+- Folders you approve as projects, to count files and lines.
+
+**The only network traffic** is each provider's own usage and sign-in-refresh endpoints
+(Anthropic, OpenAI, Google, xAI, MiniMax), called with your own credentials, from your Mac.
+Tokens are refreshed and used exactly as the CLI would; they are never sent anywhere else.
+
+**What it writes:**
+
+- `~/.config/iahp-usage/`: accounts, plans, per-account usage history and the local hub socket.
+  (The `iahp` name is historical and kept so existing installs keep their data.)
+- `~/Library/Application Support/minion-watch/`: the app's own settings.
+- macOS Keychain, service `iahp-plan`: API keys you register in Minion (for example MiniMax).
+- `~/.minion/`, only when you click to inject the optional skill-use tally into an agent's skill
+  library, and a `.minion-bak` backup beside anything it changes.
+- Browser native-messaging manifests, only when you run `tray/bin/minion install --browser <name>`.
+
+Nothing is written to your agents' own login files except the token refreshes the agent itself
+would perform.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `tray/` | The app: main process, local hub (socket, MCP, native-messaging host), history store, usage readers, skills scanner, and the `node:test` suite. |
+| `extension/` | The browser extension that reports AI-site usage to the app. |
+| `website/pages/` | The project page and screenshots. |
+| `docs/` | Specs, requirements, architecture and design notes. |
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE), copyright Snow Creek Software. Minion is a [Snow Creek Software](https://snowcreeksoftware.com) project.

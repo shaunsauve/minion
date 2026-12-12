@@ -1,0 +1,127 @@
+// The glance hover card's sparkline span, per window key.
+// Operator, 2026-12-10: "for the 5hr graph, showing the last 5 hr window would be best. For week the last 24hrs."
+// 5h spans 5 hours; week keys span 24 hours; any other key keeps 24 hours.
+// Operator, 2026-12-10: "I'd like the time graphs to not use the right edge as 'now', but instead about two thirds of the way
+// with a vertical line showing now, so that the reset time, if coming within the upcoming window can be also shown as a vertical line."
+// So that span is the PAST and fills the left two thirds; the right third is the future, half the past.
+const HOUR = 3_600_000;
+
+// Operator, 2026-12-10: "grok bot, doesn't seem to use the same template, and the labels and colors off". The past follows the class, not
+// the name: a short window (period <= 1 day) spans its own period (5 h at most), a long window spans 24 h. See <win-class> for the table.
+export function sparkSpanMs(key, resetsAt, now) {
+  if (windowClass(key, resetsAt, now) === "week") return 24 * HOUR;
+  return Math.min(5 * HOUR, periodOf(key) ?? 5 * HOUR);
+}
+
+export function sparkFutureMs(key, resetsAt, now) {
+  return sparkSpanMs(key, resetsAt, now) / 2;
+}
+
+// Operator, 2026-12-10: "for graphs, choose two colors 1 for week 1 for 5hr (or whatever the sub-week window is, that could vary by
+// provider), so that the solid line represents current value, the dashed lines can represent resets. a week reset will supersede a
+// sub-week window reset, so only the week reset needs to be shown. Also however expiry can be shown with a different style".
+// The block between the markers is also pasted, byte for byte, into app.html (its one inline script cannot import); a test keeps the two equal.
+// <win-class>
+// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class).
+//   5h = 5 h (short); week* = 7 d (long); Grok's included = the billing period (long) and bot = the Grok Bot meter (long), both days away
+//   with no period we can repeat. Any other key has no known period: it is long when its next reset is more than a day away and short
+//   otherwise. That last rule is a heuristic, not a fact about the provider.
+const DAY_MS = 86_400_000;
+const LONG_KEYS = ["included", "bot"];
+const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * DAY_MS : null);
+const windowClass = (key, resetsAt, now) => {
+  const period = periodOf(key);
+  if (period) return period <= DAY_MS ? "short" : "week";
+  if (LONG_KEYS.includes(key)) return "week";
+  return resetsAt - now > DAY_MS ? "week" : "short";
+};
+// project: repeat the period past the known next reset. Only a week window projects (Anthropic's weekly reset is fixed); a short window's
+// cycle starts on first use after a reset, so cycles beyond the known next reset are speculation and draw nothing (operator, 2026-12-10).
+function futureResets(next, period, now, end, project = true) {
+  if (!(next > now && next <= end)) return [];
+  const out = [next];
+  if (period && project) for (let t = next + period; t <= end; t += period) out.push(t);
+  return out;
+}
+// What one window draws. weekAt is the earliest week reset in range (Infinity for none): a short window's resets stop before it,
+// because the week reset resets everything. fullAt is when the window is first full again, or null.
+function resetPlan(cls, own, weekAt) {
+  const ts = cls === "week" ? own : own.filter((t) => t < weekAt);
+  const first = Math.min(ts[0] ?? Infinity, cls === "week" ? Infinity : weekAt);
+  return { ts, fullAt: first === Infinity ? null : first };
+}
+const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.state === "expired") && login.at > now && login.at <= end ? login.at : null);
+// Operator, 2026-12-10: "plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week", so "at a glance
+// you can see if you're behind or ahead on usage". The even-pace line runs from 100% left at a window's start (reset - period) to 0% at its
+// reset. Grok's two meters have no period of their own: both are its weekly pool, so they pace over a week.
+const paceMs = (key) => periodOf(key) ?? (LONG_KEYS.includes(key) ? 7 * DAY_MS : null);
+// ends: the reset times that close each cycle (past ones the data knows, then the next, then the repeats). One segment [t0, left0, t1, left1]
+// per cycle, clipped to [from, end] and cut off at stop (the week reset that resets a short window early); a cycle outside draws nothing.
+function paceSegments(period, ends, from, end, stop = Infinity) {
+  if (!period) return [];
+  const out = [];
+  for (const r of ends) {
+    const a = Math.max(r - period, from), b = Math.min(r, end, stop);
+    if (b > a) out.push([a, (100 * (r - a)) / period, b, (100 * (r - b)) / period]);
+  }
+  return out;
+}
+// The reset times that close the current cycle and every one that starts before end (the last may close past it; paceSegments clips).
+function paceEnds(next, period, now, end, project = true) {
+  if (!period || !(next > now)) return [];
+  const out = [next];
+  while (project && out[out.length - 1] < end) out.push(out[out.length - 1] + period);
+  return out;
+}
+// Operator, 2026-12-10: "the resets should coincide with the optimal usage reaching 0 and be adjoining". ONE list of past reset instants feeds both the
+// reset markers and the pace cycle ends. A series records the reset in effect on every sample, and Claude reports it with jitter (a minute or two,
+// sometimes more), so the same reset shows as several near-equal values: those within RESET_CLUSTER_MS are one reset, kept at the latest sample's value.
+// A value is a reset only on the last sample that carried it (a later sample before it means the window had not reset yet), inside [from, to].
+const RESET_CLUSTER_MS = 10 * 60_000;
+function pastResets(segs, from, to) {
+  const rs = [];
+  for (const seg of segs) seg.forEach(([, , r], j) => {
+    if (r == null || r < from || r > to) return;
+    const nx = seg[j + 1];
+    if (nx && nx[0] < r) return;
+    rs.push(r);
+  });
+  const out = [];
+  for (const r of rs.sort((a, b) => a - b)) {
+    if (out.length && r - out[out.length - 1] < RESET_CLUSTER_MS) out[out.length - 1] = r;
+    else out.push(r);
+  }
+  return out;
+}
+// The % left an even pace would have right now, or null when the reset or the period is unknown.
+const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Math.min(100, (100 * (resetsAt - now)) / period)) : null);
+// </win-class>
+
+// hist: { key: [[t, usedPct][]] } from a 24h query; wins: the card's windows ({ key, resetsAt }); login: { state, at }.
+// Returns { key: { from, to, now, segs: [[t, left][]], cls, resets, weekAt, fullAt, expiresAt } }, numbers only (R9), each series
+// clipped to its own past span (nothing is drawn in the future), empty segments dropped. resets are the times this window draws
+// (own class); pace is the even-pace line, [t0, left0, t1, left1] per cycle; weekAt is the week reset a short window also draws (null otherwise); fullAt starts the faint 100% line.
+export function sparkWindows(hist, to, wins = [], login = null) {
+  const out = {};
+  const keys = [...new Set([...Object.keys(hist ?? {}), ...wins.map((w) => w.key)])];
+  const weeks = wins.filter((w) => windowClass(w.key, w.resetsAt, to) === "week");
+  for (const key of keys) {
+    const next = wins.find((w) => w.key === key)?.resetsAt;
+    const from = to - sparkSpanMs(key, next, to);
+    const end = to + sparkFutureMs(key, next, to);
+    const kept = (hist?.[key] ?? [])
+      .map((seg) => seg.filter(([t]) => t >= from && t <= to).map(([t, used]) => [t, Math.max(0, 100 - used)]))
+      .filter((seg) => seg.length);
+    const cls = windowClass(key, next, to);
+    const own = futureResets(next, paceMs(key), to, end, cls === "week");
+    const weekAt = Math.min(Infinity, ...weeks.flatMap((w) => futureResets(w.resetsAt, null, to, end)));
+    const { ts, fullAt } = resetPlan(cls, own, weekAt);
+    const period = paceMs(key);
+    const ends = paceEnds(next, period, to, end, cls === "week");
+    const pace = paceSegments(period, ends, from, end, cls === "short" ? weekAt : Infinity);
+    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace };
+  }
+  return out;
+}
+
+export { pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, futureResets, resetPlan, expiryAt };

@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Minion",
+  "version": "0.2.0",
+  "description": "Reports AI-site usage, open AI tabs and a page you click to send to Minion on this Mac.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAysmM+LQw9KB2UE2a+6JhQTS+90dPOTLT3HODoJ8cfzC7/egB81kEdURK2VdAukjs8HWX6NImjF+sepetw0x4znYSJewGtIGEC385Srs9pwJfQ0orhckuETXSD9YpZRcKi7jKlVApnQH/Ix8iskerQrYmn5GumGqQHrQ+XPnYh6iGHao9pDcRjdTLuPEmyMjvQx+i06kQp2OaG/O+mM3KDgt8zQVFBfsNV7cE5d0WWcnNQUynf19CwMpx5DoMVPghDhd7/DJ4bciWkiLxBS3QP6xBNHmAivrgcZqGJCDpojEqAj2yYeDtsoQ6SZy7wwjZYgxuUGTW7DCs5h3Y5aomvwIDAQAB",
+  "browser_specific_settings": {
+    "gecko": { "id": "minion@iahp", "strict_min_version": "121.0" }
+  },
+  "permissions": ["nativeMessaging", "alarms", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://grok.com/*",
+    "https://claude.ai/*",
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "Send this page to Minion"
+  }
+}

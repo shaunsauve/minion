@@ -1,0 +1,246 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project folders</title>
+<style>
+  /* E46b (docs/specs/minion-projects.md R19): the Project folders window. Same variables and controls as app.html. */
+  :root {
+    color-scheme: light dark;
+    --font: -apple-system, system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+    --r-ctl: 6px; --r-box: 10px;
+    --bg: #ececec; --surface: #ffffff; --text: #1d1d1f; --text-2: #6e6e73;
+    --sep: rgba(0,0,0,.10); --hover: rgba(0,0,0,.04);
+    --accent: #007aff;
+    --warn: #9a5b00; --warn-bg: #fdf0d9;
+    --code-bg: rgba(0,0,0,.05); --btn-border: rgba(0,0,0,.18);
+    --lvl-bad: #d70015;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --surface: #2a2a2a; --text: #f2f2f2; --text-2: #a1a1a6;
+      --sep: rgba(255,255,255,.10); --hover: rgba(255,255,255,.05);
+      --accent: #0a84ff;
+      --warn: #ffc35a; --warn-bg: #3d3020;
+      --code-bg: rgba(255,255,255,.07); --btn-border: rgba(255,255,255,.14);
+      --lvl-bad: #ff453a;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 13px/18px var(--font); display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s5); display: flex; flex-direction: column; gap: var(--s4); }
+  main > * { flex: none; }
+  .pagehead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+  h1 { margin: 0; font: 600 20px/26px var(--font); }
+  h2 { margin: 0; font: 600 13px/18px var(--font); }
+  .sub { color: var(--text-2); font-size: 12px; margin: 2px 0 0; }
+  .btn { height: 24px; padding: 0 12px; border-radius: var(--r-ctl); font: 13px/1 var(--font); color: var(--text); background: var(--surface); border: 0.5px solid var(--btn-border); box-shadow: 0 0.5px 1px rgba(0,0,0,.12); cursor: pointer; white-space: nowrap; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.small { height: 20px; padding: 0 8px; font-size: 12px; }
+  .btn:focus-visible, .lk:focus-visible, .ibtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  .ibtn { width: 22px; height: 22px; flex: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+  .ibtn:hover { background: var(--hover); }
+  .ibtn.danger-ico { color: var(--lvl-bad); }
+  .ibtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .box { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); overflow: hidden; }
+  .bh { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s2); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 12px; border-top: 0.5px solid var(--sep); }
+  .row:first-child { border-top: 0; }
+  .path { font: 12px/16px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .path .ud { color: var(--text-2); opacity: .8; }
+  .meta { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .meta b { color: var(--text); font-weight: 500; }
+  .act { display: flex; gap: 6px; align-items: center; grid-row: 1 / span 2; grid-column: 2; }
+  .word { font: 10px/14px var(--font); text-transform: uppercase; letter-spacing: .04em; color: var(--warn); margin-left: 6px; }
+  .empty { padding: var(--s4); color: var(--text-2); }
+  .lk { all: unset; color: var(--accent); cursor: pointer; border-radius: 3px; padding: 0 2px; font-size: 12px; line-height: 18px; }
+  .note { color: var(--text-2); font-size: 12px; margin: 0; }
+  .say { color: var(--warn); background: var(--warn-bg); border-radius: var(--r-ctl); padding: 6px 10px; font-size: 12px; }
+  .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .spin { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid var(--text-2); border-right-color: transparent; border-radius: 50%; animation: rot .8s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+</style>
+<main>
+  <div class="pagehead">
+    <div><h1>Project folders</h1><p class="sub">Projects are found anywhere inside these folders. Nothing outside them is listed.</p></div>
+    <button type="button" class="btn" id="again" aria-label="Search every folder again for projects">Search again</button>
+  </div>
+  <div id="say" class="say" hidden></div>
+  <section id="sugSec" aria-labelledby="sugT">
+    <div class="bh"><h2 id="sugT">Suggested</h2></div>
+    <p class="note" id="sugNote"></p>
+    <div class="box" id="sug"></div>
+  </section>
+  <section aria-labelledby="fT">
+    <div class="bh"><h2 id="fT">Folders</h2><button type="button" class="btn small" id="add" aria-label="Pick folders on this Mac to search for projects">Add folder…</button></div>
+    <div class="box" id="folders"></div>
+  </section>
+  <section>
+    <button type="button" class="lk" id="ignT" aria-expanded="false"></button>
+    <div class="box" id="ign" hidden></div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, primary) => { const b = el("button", "btn small" + (primary ? " primary" : ""), text); b.type = "button"; return b; };
+  // Lucide folder-minus (ISC): removing a searched folder takes it off the list; nothing on disk changes.
+  const FOLDER_MINUS = '<path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>';
+  const icon = (inner) => document.importNode(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`, "image/svg+xml").documentElement, true);
+  const fmtTok = (n) => {
+    if (n < 1000) return String(n);
+    const u = n >= 1e9 ? [1e9, "B"] : n >= 1e6 ? [1e6, "M"] : [1e3, "k"];
+    const v = n / u[0];
+    return `${v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}${u[1]}`;
+  };
+  const relAgo = (ms) => {
+    if (!ms) return "never";
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 90) return "just now";
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    const d = Math.floor(s / 86400);
+    return d === 1 ? "yesterday" : d < 60 ? `${d} d ago` : d < 700 ? `${Math.round(d / 30)} mo ago` : `${Math.round(d / 365)} y ago`;
+  };
+  const pathEl = (p, also) => {
+    const out = el("div", "path");
+    const cut = p.lastIndexOf("/") + 1, head = p.startsWith("~/") ? 2 : 0;
+    out.append(el("span", "ud", p.slice(0, Math.max(head, cut))), el("span", "ut", p.slice(cut)));
+    out.title = also && also.length ? `${p}\nalso reached as ${also.join(", ")}: ${also.length} link${also.length === 1 ? "" : "s"}` : p;
+    return out;
+  };
+  let st = null, showIgn = false, say = "";
+  const apply = (res) => {
+    if (!res || !Array.isArray(res.folders)) return;
+    st = res;
+    say = res.refused?.length ? `Not added: ${res.refused.join("; ")}.` : "";
+    draw();
+  };
+  const word = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  function draw() {
+    $("say").hidden = !say; $("say").textContent = say;
+    const again = $("again");
+    again.disabled = !st.folders.length || st.searching;
+    again.textContent = "";
+    if (st.searching) again.append(el("span", "spin"), "Searching…"); else again.append("Search again");
+    // Suggested
+    $("sugSec").hidden = false;
+    $("sugNote").textContent = st.suggestions.length ? "Folders your AI sessions have worked in. Approving one searches everything inside it." : "";
+    const sug = $("sug"); sug.textContent = "";
+    if (!st.suggestions.length) sug.append(el("div", "empty", "No suggestions. Folders your AI sessions work in show up here."));
+    for (const s of st.suggestions) {
+      const row = el("div", "row");
+      const main = el("div"); main.append(pathEl(s.path), el("div", "meta", `${word(s.projects, "AI-session project", "AI-session projects")} · ${fmtTok(s.tokens13)} tokens in 13 mo`));
+      const act = el("div", "act");
+      const ok = btn("Approve", true), no = btn("Ignore");
+      ok.setAttribute("aria-label", `Approve ${s.path}: search its whole tree for projects`);
+      no.setAttribute("aria-label", `Ignore the suggestion ${s.path}`);
+      ok.addEventListener("click", async () => { ok.disabled = no.disabled = true; apply(await window.folders.approve(s.id)); });
+      no.addEventListener("click", async () => { ok.disabled = no.disabled = true; apply(await window.folders.ignore(s.id)); });
+      act.append(ok, no);
+      row.append(main, act);
+      sug.append(row);
+    }
+    // Folders
+    const fl = $("folders"); fl.textContent = "";
+    if (!st.folders.length) fl.append(el("div", "empty", "No folders yet. Approve a suggestion or use Add folder…; projects show up once a folder is searched."));
+    for (const f of st.folders) {
+      const row = el("div", "row");
+      const main = el("div"); main.append(pathEl(f.path, f.alsoPaths));
+      const meta = el("div", "meta");
+      if (f.projects == null) meta.append(st.searching ? "searching…" : "not searched yet");
+      else {
+        const b = el("b", null, String(f.projects));
+        meta.append(b, ` ${f.projects === 1 ? "project" : "projects"} · searched ${relAgo(f.at)}`);
+        if (f.partial) { const w = el("span", "word", "partial"); w.title = "A search limit was reached; some projects may be missing"; meta.append(w); }
+      }
+      main.append(meta);
+      const x = el("button", "ibtn"); x.type = "button"; x.append(icon(FOLDER_MINUS));
+      x.setAttribute("aria-label", `Remove ${f.path} from the searched folders`); x.dataset.hint = "Remove this folder (its projects leave the list; nothing on disk changes)";
+      x.addEventListener("click", async () => { x.disabled = true; apply(await window.folders.remove(f.id)); });
+      const act = el("div", "act"); act.append(x);
+      row.append(main, act);
+      fl.append(row);
+    }
+    // Ignored suggestions
+    const t = $("ignT");
+    t.textContent = `Ignored suggestions (${st.ignored.length})`;
+    t.setAttribute("aria-expanded", String(showIgn));
+    t.setAttribute("aria-label", `Ignored suggestions, ${st.ignored.length}: show or hide the list`);
+    const ig = $("ign"); ig.hidden = !showIgn; ig.textContent = "";
+    if (!st.ignored.length) ig.append(el("div", "empty", "Nothing is ignored."));
+    for (const i of st.ignored) {
+      const row = el("div", "row");
+      const b = btn("Restore"); b.setAttribute("aria-label", `Restore the suggestion ${i.path}`);
+      b.addEventListener("click", async () => { b.disabled = true; apply(await window.folders.restore(i.id)); });
+      const act = el("div", "act"); act.append(b);
+      row.append(pathEl(i.path), act);
+      ig.append(row);
+    }
+  }
+  $("ignT").addEventListener("click", () => { showIgn = !showIgn; if (st) draw(); });
+  $("add").addEventListener("click", async () => { $("add").disabled = true; try { apply(await window.folders.add()); } finally { $("add").disabled = false; } });
+  $("again").addEventListener("click", async () => { $("again").disabled = true; apply(await window.folders.search()); });
+  const load = async () => { try { const keep = say; apply(await window.folders.state()); if (keep && !say) { say = keep; draw(); } } catch { /* shown on the next change */ } };
+  window.folders.onChanged(load);
+  window.addEventListener("focus", load);
+  load();
+})();
+(() => {
+  const tip = document.createElement("div");
+  tip.className = "hint";
+  tip.setAttribute("role", "tooltip");
+  tip.hidden = true;
+  document.body.append(tip);
+  let cur = null, timer = null;
+  const SEL = "button, [role=button], select, input[type=checkbox], input[type=radio], input[type=color]";
+  // A text button whose label already says it all still gets a line saying what it does.
+  const HINTS = {
+    "Approve": "Search this folder's whole tree for projects", "Ignore": "Hide this suggestion", "Restore": "Bring this suggestion back",
+    "Add folder…": "Pick folders on this Mac to search for projects", "Search again": "Search every folder again for projects",
+  };
+  const clean = (t) => (t || "").replace(/\s+/g, " ").trim();
+  const textOf = (b) => {
+    if (b.title) { b.dataset.hint = b.title; b.removeAttribute("title"); }
+    const visible = clean(b.textContent);
+    let hint = clean(b.dataset.hint || b.getAttribute("aria-label"));
+    if (!hint || hint === visible) hint = HINTS[visible] || (b.classList.contains("av-key") ? `Show or hide ${visible} on the chart` : visible ? "" : hint);
+    return hint;
+  };
+  const hide = () => { clearTimeout(timer); timer = null; tip.hidden = true; cur = null; };
+  const show = (b) => {
+    const text = textOf(b);
+    if (!text || !b.isConnected) return;
+    tip.textContent = text;
+    tip.hidden = false;
+    const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(), m = 6;
+    let top = r.bottom + 6;
+    if (top + t.height > window.innerHeight - m) top = r.top - 6 - t.height;
+    const left = Math.min(Math.max(m, r.left + r.width / 2 - t.width / 2), window.innerWidth - t.width - m);
+    tip.style.top = Math.max(m, top) + "px";
+    tip.style.left = left + "px";
+  };
+  const arm = (b, delay) => {
+    if (b === cur) return;
+    hide();
+    if (!b || b.classList.contains("more") || b.closest(".users-pop") || b.disabled && !b.title && !b.dataset.hint) return;
+    cur = b;
+    textOf(b);
+    timer = setTimeout(() => { if (cur === b) show(b); }, delay);
+  };
+  document.addEventListener("mouseover", (e) => arm(e.target.closest?.(SEL) || null, 450));
+  document.addEventListener("focusin", (e) => { if (document.body.classList.contains("kbd") || e.target.matches?.(":focus-visible")) arm(e.target.closest?.(SEL) || null, 0); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("blur", hide);
+})();
+</script>
