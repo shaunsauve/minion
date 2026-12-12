@@ -218,3 +218,34 @@ test("E39c fix: an unparseable tabs.json is kept as .bad and one temp symlink is
   assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, "tabs.json"), "utf8"))).sort(), ["ext:arc", "ext:brave"]);
 });
+
+// PLUG-1 (docs/specs/minion-plugins.md P12, BR7, spec (d)): a plugin's kind is refused with no owner, handed to its owner under the
+// same rules (the @-address check included) without touching the hub's files, and its reads are the plugin's answer within the budget.
+test("plugin kinds: no owner is refused; an owner gets the record and no hub file is written; an @ is refused; a read waits 2 s at most", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rec-"));
+  const got = [];
+  let slow = false;
+  const rec = createRecords({
+    dir, now: () => T0, answerMs: 40,
+    onPluginRecord: (plugin, kind, stored) => got.push([plugin, kind, stored.p]),
+    pluginAnswer: async (plugin, kind) => (slow ? new Promise(() => {}) : [{ subj: "profile:x", t: "2026-12-07T12:00:00Z", p: { n: 1 } }, "junk"]),
+  });
+  const tabs = (p) => ({ kind: "browser.tabs", subj: "profile:abc", p });
+  refused(() => rec.write("ext:chrome", tabs({ n: 1 })), /no plugin takes browser\.tabs/);
+  assert.throws(() => rec.registerKind("browser.tabs", "scheduler"), /named scheduler\./);
+  assert.throws(() => rec.registerKind("tabs", "browser"), /named browser\./);
+  rec.registerKind("browser.tabs", "browser");
+  refused(() => rec.write("mcp:claude", tabs({ n: 1 })), /not allowed from mcp/);
+  refused(() => rec.write("ext:chrome", tabs({ name: "a@b.co" })), /email address/);
+  refused(() => rec.write("ext:chrome", tabs({ sessionId: "x" })), /credential/);
+  assert.match(rec.write("ext:chrome", tabs({ n: 1 })).id, /^[0-9A-HJKMNP-TV-Z]{26}$/);
+  assert.deepEqual(got, [["browser", "browser.tabs", { n: 1 }]]);
+  assert.deepEqual(fs.readdirSync(dir), [], "the hub appended nothing");
+  const rows = await rec.answer({ kind: "browser.tabs" });
+  assert.deepEqual(rows, [{ src: "plugin:browser", kind: "browser.tabs", subj: "profile:x", t: "2026-12-07T12:00:00Z", untrusted: true, p: { n: 1 } }]);
+  assert.equal(await rec.answer({ kind: "note" }), null, "a built-in kind is not the plugin's to answer");
+  slow = true;
+  assert.deepEqual(await rec.answer({ kind: "browser.tabs" }), [], "a slow plugin is nothing, not an error");
+  rec.unregisterKind("browser.tabs", "browser");
+  refused(() => rec.write("ext:chrome", tabs({ n: 1 })), /no plugin takes/);
+});

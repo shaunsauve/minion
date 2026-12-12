@@ -1,0 +1,252 @@
+// PLUG-1: the framework's tests (docs/specs/minion-plugins.md tests (a), (b), (c) and the P-rules they name). Plain node: a fake clock and fake
+// processes for supervision; one real forked node child (the shim) for the round trip, because utilityProcess exists only inside Electron.
+import assert from "node:assert/strict";
+import child_process from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createPluginHost } from "./host.mjs";
+import { nodeFork } from "./launch.mjs";
+import { resolveRequest } from "./protocol.mjs";
+import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const shimPath = path.join(here, "shim.mjs");
+const FIXTURES = path.join(here, "__fixtures__");
+const mk = (tree, extra = {}) => createPluginHost({ ...tree, shimPath, ...extra });
+const settle = () => new Promise((r) => setImmediate(r));
+const byId = (host, id) => host.list().find((p) => p.id === id);
+
+test("discovery lists each manifest case with its reason and runs no plugin code (P1-P3, spec (a))", async () => {
+  const tree = makeTree({
+    good: pkg("good"),
+    "Bad_Id": pkg("Bad_Id"),
+    other: pkg("mismatch"),
+    perm: pkg("perm", { permissions: { sudo: true } }),
+    api: pkg("api", { apiVersion: 2 }),
+    nomain: { ...pkg("nomain"), main: "missing.mjs" },
+    contrib: pkg("contrib", { contributes: { panel: {} } }),
+    kinds: pkg("kinds", { contributes: { hubKinds: ["other.thing"] } }),
+    shared: pkg("shared"),
+  }, { shared: pkg("shared"), mine: pkg("mine") });
+  fs.mkdirSync(path.join(tree.bundled ?? tree.bundledDir, "_skipped"), { recursive: true });
+  fs.rmSync(path.join(tree.bundledDir, "nomain", "missing.mjs"));
+  const host = mk(tree, { fork: () => assert.fail("nothing starts") });
+  await host.start();
+  const s = (id) => byId(host, id);
+  assert.equal(s("good").status, "disabled");
+  assert.equal(s("mine").status, "disabled");
+  assert.match(s("Bad_Id").reason, /id "Bad_Id"/);
+  assert.match(s("Bad_Id").status, /invalid/);
+  assert.match(s("other").reason, /not the folder name/);
+  assert.match(s("perm").reason, /unknown permission "sudo"/);
+  assert.match(s("api").reason, /apiVersion 2/);
+  assert.match(s("nomain").reason, /main/);
+  assert.match(s("contrib").reason, /unknown contribution "panel"/);
+  assert.match(s("kinds").reason, /hubKinds are named kinds\./);
+  assert.equal(host.list().filter((p) => p.id === "shared").map((p) => p.status).sort().join(), "disabled,shadowed", "bundled wins, the user copy is shadowed");
+  assert.ok(!host.list().some((p) => p.id.startsWith("_")));
+  await assert.rejects(host.enable("api", { consent: true }), /cannot enable/);
+});
+
+test("consent gate: off until enabled with consent; a changed permission set turns it off again (P7, spec (c))", async () => {
+  const world = makeWorld();
+  const perms = { exec: ["claude"], notify: true };
+  const tree = makeTree({ risky: pkg("risky", { permissions: perms }), builtin: pkg("builtin", { defaultEnabled: true, activation: ["onPageOpen"] }) });
+  let host = mk(tree, { fork: world.fork });
+  await host.start();
+  assert.equal(byId(host, "risky").status, "disabled");
+  assert.equal(world.procs.length, 0, "nothing runs before consent");
+  assert.equal(byId(host, "builtin").status, "idle", "a bundled default-on plugin is enabled on first run; onPageOpen has not happened");
+  await assert.rejects(host.enable("risky"), (e) => e.needsConsent && e.permissions.join("|") === "Run these programs: claude|Show notifications");
+  await host.enable("risky", { consent: true });
+  await settle();
+  assert.equal(byId(host, "risky").status, "running");
+  await host.stop();
+  host = mk(tree, { fork: world.fork });
+  await host.start();
+  assert.equal(byId(host, "risky").enabled, true, "consent and enabled survive a restart");
+  await host.stop();
+  fs.writeFileSync(path.join(tree.bundledDir, "risky", "package.json"), JSON.stringify({ ...pkg("risky", { permissions: { ...perms, exec: ["claude", "codex"] } }), version: "1.1.0" }));
+  host = mk(tree, { fork: world.fork });
+  const before = world.procs.length;
+  await host.start();
+  const r = byId(host, "risky");
+  assert.equal(r.status, "disabled");
+  assert.match(r.reason, /asks for new permissions: Run these programs: claude, codex/);
+  assert.equal(world.procs.length, before, "the new version did not start");
+  await host.enable("risky", { consent: true });
+  await settle();
+  assert.equal(byId(host, "risky").status, "running");
+  await host.stop();
+});
+
+async function running(extra = {}, minion = {}) {
+  const clock = makeClock(), world = makeWorld();
+  const tree = makeTree({ plug: pkg("plug", { permissions: { notify: true }, contributes: { glance: { title: "P" }, menu: [{ command: "p.go", title: "Go" }], commands: [{ id: "p.go", title: "Go" }], topic: { label: "P" }, hubKinds: ["plug.thing"] }, ...minion }) });
+  const notes = [];
+  const host = mk(tree, { fork: world.fork, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, services: { notify: (id, n) => notes.push([id, n]), log: () => {}, ...extra } });
+  await host.start();
+  await host.enable("plug", { consent: true });
+  await settle();
+  return { host, world, clock, notes, proc: world.last() };
+}
+
+test("a plugin that registers a menu item, glance rows and handlers then exits has all of it removed (P5, spec (b))", async () => {
+  const { host, proc, world } = await running();
+  await proc.plugin.call("reg", { type: "handle", key: "m", regId: 1 });
+  await proc.plugin.call("ui.setGlance", { rows: Array.from({ length: 12 }, (_, i) => ({ label: `r${i}`, value: i })) });
+  await proc.plugin.call("ui.setMenu", [{ command: "p.go", title: "Dynamic" }, { command: "undeclared", title: "No" }]);
+  assert.equal(host.sections()[0].rows.length, 8, "P11: at most 8 rows");
+  assert.deepEqual(host.menuItems().map((m) => m.title), ["Dynamic"], "only a declared command; the plugin's list replaces the static one");
+  assert.equal(host._reg("plug").handles.size, 1);
+  proc.exit(1);
+  assert.deepEqual(host.sections(), []);
+  assert.equal(host._reg("plug").handles.size, 0);
+  assert.equal(host.menuItems().length, 0, "restarting: not drawn");
+  assert.equal(world.procs.length, 1);
+});
+
+test("an exec without the permission is refused; notify bodies are cut at 200 characters (P7, P11, spec (b))", async () => {
+  const { host, proc, notes } = await running();
+  await assert.rejects(proc.plugin.call("exec", { cmd: "rm", args: ["-rf", "x"] }), /permission denied: exec/);
+  await assert.rejects(proc.plugin.call("projects.list"), /permission denied: projects/);
+  await assert.rejects(proc.plugin.call("reg", { type: "hubRecord", key: "other.kind", regId: 5 }), /permission denied: hubKinds/);
+  await proc.plugin.call("notify", { title: "t", body: "x".repeat(500) });
+  assert.equal(notes[0][1].body.length, 200);
+  assert.equal(host.list()[0].status, "running");
+});
+
+test("crash backs off 1 s, 5 s, 30 s, 2 min, then stops after 5 exits in 10 minutes (P8, spec (b))", async () => {
+  const { host, world, clock } = await running();
+  for (const [i, wait] of [[1, 1_000], [2, 5_000], [3, 30_000], [4, 120_000]]) {
+    world.last().exit(1);
+    assert.equal(byId(host, "plug").status, "restarting");
+    await clock.advance(wait - 1);
+    assert.equal(world.procs.length, i, `still waiting at ${wait - 1} ms`);
+    await clock.advance(1);
+    assert.equal(world.procs.length, i + 1);
+    await settle();
+    assert.equal(byId(host, "plug").status, "running");
+  }
+  world.last().exit(1);
+  const p = byId(host, "plug");
+  assert.equal(p.status, "stopped");
+  assert.match(p.reason, /Stopped: crashed 5 times in 10 minutes/);
+  await clock.advance(3_600_000);
+  assert.equal(world.procs.length, 5, "gives up: no sixth start");
+  await host.restart("plug");
+  assert.equal(world.procs.length, 6, "Restart is the operator's");
+});
+
+test("a factory that throws or never returns is killed, and counts as a crash (P8)", async () => {
+  const world = makeWorld(), clock = makeClock();
+  const tree = makeTree({ plug: pkg("plug", { defaultEnabled: true }) });
+  const host = mk(tree, { fork: (a) => { const p = world.fork(a); world.last().failInit = "boom in factory"; return p; }, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, services: { log: () => {} } });
+  await host.start();
+  await settle();
+  assert.equal(world.procs[0].killed, 1);
+  assert.match(byId(host, "plug").reason, /boom in factory; restarting in 1 s/);
+  await host.stop();
+  const w2 = makeWorld();
+  const h2 = mk(makeTree({ plug: pkg("plug", { defaultEnabled: true }) }), { fork: (a) => { const p = w2.fork(a); w2.last().hangInit = true; return p; }, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, services: { log: () => {} } });
+  await h2.start();
+  await clock.advance(9_999);
+  assert.equal(w2.procs[0].killed, 0);
+  await clock.advance(1);
+  assert.equal(w2.procs[0].killed, 1, "10 s to start");
+});
+
+test("a plugin that stops answering pings is killed once three have gone unanswered; one that ignores stop is killed after 5 s (P8, spec (b))", async () => {
+  const { host, world, clock, proc } = await running();
+  proc.answerPing = false;
+  await clock.advance(59_999); // pings at 15, 30 and 45 s unanswered; the third miss is counted when the 60 s tick finds it still pending
+  assert.equal(proc.killed, 0);
+  await clock.advance(1);
+  assert.equal(proc.killed, 1);
+  assert.match(byId(host, "plug").reason, /did not answer 3 pings/);
+  await clock.advance(1_000);
+  const next = world.last();
+  await settle();
+  next.answerStop = false;
+  let stopped = false;
+  const done = host.disable("plug").then(() => { stopped = true; });
+  await clock.advance(4_999);
+  assert.equal(stopped, false);
+  assert.equal(next.killed, 0);
+  await clock.advance(1);
+  await done;
+  assert.equal(next.killed, 1, "killed at the 5 s mark");
+  assert.equal(byId(host, "plug").status, "disabled");
+});
+
+test("a page call with no answer fails at 10 s and does not block (P9, spec (b))", async () => {
+  const { host, proc, clock } = await running({}, {});
+  await proc.plugin.call("reg", { type: "handle", key: "slow", regId: 1 });
+  proc.onRequest = (m) => (m === "handle" ? new Promise(() => {}) : null);
+  let err = null;
+  const call = host.callPlugin("plug", "slow", []).catch((e) => { err = e; });
+  await clock.advance(9_999);
+  assert.equal(err, null);
+  await clock.advance(1);
+  await call;
+  assert.match(err.message, /the plugin did not answer/);
+  await assert.rejects(host.callPlugin("plug", "nope", []), /no "nope"/);
+});
+
+test("the real round trip: the fixture plugin through the shim in a forked node child (P4, P5, P8, P12, BR7)", async () => {
+  const tree = makeTree();
+  const kinds = new Map();
+  const notes = [];
+  const host = createPluginHost({
+    bundledDir: FIXTURES, userDir: tree.userDir, dataRoot: tree.dataRoot, stateFile: tree.stateFile, shimPath,
+    fork: nodeFork(child_process), timing: { pingMs: 60, missedPings: 3, stopMs: 500, callMs: 1500, startMs: 5000, backoffMs: [20, 20, 20, 20] },
+    services: { registerKind: (k, id) => kinds.set(k, id), unregisterKind: (k) => kinds.delete(k), log: (...a) => notes.push(a.join(" ")) },
+  });
+  const until = async (fn, what) => { for (let i = 0; i < 300; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(`timed out waiting for ${what}`); };
+  try {
+    await host.start();
+    assert.equal(byId(host, "hello").status, "disabled");
+    await host.enable("hello", { consent: true });
+    assert.deepEqual([...kinds], [["hello.ping", "hello"]], "kind registered while enabled");
+    await until(() => host.sections().length === 1, "the glance section");
+    assert.deepEqual(host.sections()[0], { plugin: "hello", title: "Hello", rows: [{ label: "hello", value: "hello" }] });
+    assert.equal(await host.callPlugin("hello", "greet", []), "hello", "page -> plugin -> page");
+    host.setPrefs("hello", { greeting: "hi" });
+    assert.equal(await host.callPlugin("hello", "greet", []), "hi", "prefs are stored and read back by the plugin");
+    await host.runCommand("hello", "hello.greet");
+    assert.deepEqual(host.sections()[0].rows, [{ label: "greeted", value: "hi", level: "ok" }]);
+    await host.onRecord("hello", "hello.ping", { p: { n: 1 } });
+    assert.deepEqual((await host.answer("hello", "hello.ping", {}))[0].p, { n: 1 }, "hub.onRecord stored it, hub.answer read it");
+    assert.equal(fs.statSync(path.join(tree.dataRoot, "hello")).mode & 0o777, 0o700);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(tree.dataRoot, "hello", "store.json"), "utf8")).last.n, 1);
+    // A busy loop stops the shim answering pings: killed, dispose list run, restarted with backoff.
+    host.callPlugin("hello", "hang", []).catch(() => {});
+    await until(() => byId(host, "hello").status !== "running", "the hang to be noticed");
+    assert.deepEqual(host.sections(), [], "its glance section is gone with the process");
+    await until(() => byId(host, "hello").status === "running", "the restart");
+    // A crash is the same path.
+    await host.callPlugin("hello", "crash", []);
+    await until(() => byId(host, "hello").status !== "running" || host.sections().length === 0, "the crash");
+    await until(() => byId(host, "hello").status === "running" && host.sections().length === 1, "the second restart");
+    await host.disable("hello");
+    assert.equal(byId(host, "hello").status, "disabled");
+    assert.equal(kinds.size, 0, "a disabled plugin takes no kind");
+    assert.deepEqual(host.menuItems(), []);
+  } finally {
+    await host.stop();
+  }
+});
+
+test("the plugin scheme serves only the plugin's own folder (P10)", () => {
+  const dirOf = (id) => (id === "hello" ? path.join(FIXTURES, "hello") : null);
+  const get = (u) => resolveRequest(u, dirOf);
+  assert.equal(get("minion-plugin://hello/").file, fs.realpathSync(path.join(FIXTURES, "hello", "page.html")));
+  assert.equal(get("minion-plugin://hello/page.js").type, "text/javascript");
+  assert.equal(get("minion-plugin://hello/%2e%2e/%2e%2e/host.mjs").status, 404);
+  assert.equal(get("minion-plugin://hello/..%2fpackage.json").status, 404);
+  assert.equal(get("minion-plugin://other/page.html").status, 404, "a plugin that is not enabled");
+  assert.equal(get("minion-plugin://_host/tokens.css").status, 200);
+  assert.equal(get("minion-plugin://_host/secret").status, 404);
+});

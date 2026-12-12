@@ -192,14 +192,32 @@ export function writeFileAtomic(file, data, mode = 0o600) {
 }
 
 // onUsage(stored): called with each accepted usage record, after it is kept, so links.mjs can join it to an account.
-export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => {} } = {}) {
+// PLUG-1 (docs/specs/minion-plugins.md P12, BR7): a plugin's kinds. registerKind(kind, plugin) makes `<id>.<word>` writable from the extension door,
+// under the same size, rate, secret and @-address rules (always on); the accepted record is handed to onPluginRecord(plugin, kind, stored)
+// and appended nowhere. pluginAnswer(plugin, kind, args) is asked for reads of that kind, with answerMs (2 s) to reply.
+const PLUGIN_KIND = /^[a-z][a-z0-9-]{1,31}\.[a-z0-9]+$/;
+export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => {}, onPluginRecord = () => {}, pluginAnswer = async () => [], answerMs = 2000 } = {}) {
   const rate = new Map(); // src -> {minute, inMinute, day, inDay}; in memory, a restart starts clean
+  const pluginKinds = new Map(); // kind -> plugin id
+
+  function registerKind(kind, plugin) {
+    if (typeof kind !== "string" || !PLUGIN_KIND.test(kind) || !kind.startsWith(plugin + ".")) throw new Error(`a plugin kind is named ${plugin}.<word>, not "${String(kind).slice(0, 40)}"`);
+    if (KINDS[kind]) throw new Error(`"${kind}" is a built-in kind`);
+    pluginKinds.set(kind, plugin);
+  }
+  const unregisterKind = (kind, plugin) => { if (pluginKinds.get(kind) === plugin) pluginKinds.delete(kind); };
+  const checkPluginPayload = (p) => {
+    if (!isObj(p)) throw refuse("A plugin record's payload is an object.");
+    return p;
+  };
 
   function write(src, rec) {
     if (typeof src !== "string" || !SRC.test(src)) throw refuse("Refused: unknown source.");
     if (!rec || typeof rec !== "object" || Array.isArray(rec)) throw refuse("A record is an object.");
     const door = src.slice(0, src.indexOf(":"));
-    const kind = KINDS[rec.kind];
+    const owner = typeof rec.kind === "string" ? pluginKinds.get(rec.kind) : undefined;
+    const kind = KINDS[rec.kind] ?? (owner ? { doors: ["ext"], noAddresses: true, plugin: owner, check: checkPluginPayload } : undefined);
+    if (!kind && typeof rec.kind === "string" && PLUGIN_KIND.test(rec.kind)) throw refuse(`Refused: no plugin takes ${rec.kind}.`);
     if (!kind || !kind.doors.includes(door)) throw refuse(`Refused: kind "${String(rec.kind).slice(0, 20)}" is not allowed from ${door}.`);
     const subj = rec.subj ?? "";
     if (typeof subj !== "string" || !SUBJ.test(subj)) throw refuse("A subject is at most 120 characters from a-z 0-9 : . _ / -.");
@@ -231,6 +249,10 @@ export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => 
     r.inMinute++; r.inDay++;
     rate.set(src, r);
 
+    if (kind.plugin) {
+      try { Promise.resolve(onPluginRecord(kind.plugin, rec.kind, stored)).catch(() => {}); } catch { /* the plugin's trouble is not the sender's */ }
+      return { id: stored.id };
+    }
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (kind.store === "tabs") {
       // H12: no history, one snapshot per browser. Write then rename, so a reader never sees half a file.
@@ -247,7 +269,19 @@ export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => 
     return { id: stored.id };
   }
 
-  return { write, query: (args = {}) => queryRecords(dir, args, now()) };
+  // BR7: a read of a plugin's kind goes to that plugin; slow, absent or failing is "nothing", never an error.
+  async function answer(args = {}) {
+    const plugin = typeof args.kind === "string" ? pluginKinds.get(args.kind) : undefined;
+    if (!plugin) return null;
+    let timer;
+    try {
+      const rows = await Promise.race([pluginAnswer(plugin, args.kind, args), new Promise((r) => { timer = setTimeout(() => r([]), answerMs); })]);
+      const limit = Number.isInteger(args.limit) && args.limit > 0 ? Math.min(args.limit, 1000) : 50;
+      return (Array.isArray(rows) ? rows : []).filter(isObj).slice(0, limit).map((r) => ({ src: `plugin:${plugin}`, kind: args.kind, subj: typeof r.subj === "string" ? r.subj.slice(0, 120) : "", t: typeof r.t === "string" ? r.t : undefined, untrusted: true, p: r.p }));
+    } catch { return []; } finally { clearTimeout(timer); }
+  }
+
+  return { write, query: (args = {}) => queryRecords(dir, args, now()), registerKind, unregisterKind, answer };
 }
 
 // H8: newest first, each wrapped as untrusted data. Corrupt lines are skipped.

@@ -1,0 +1,139 @@
+// PLUG-1 (docs/specs/minion-plugins.md P1, P3, P7): reading and checking a plugin's manifest. Reads JSON and file names only; it never imports a plugin's code.
+// See also:
+//   tray/plugins/host.mjs - discovers folders with this, keeps consent state and supervises the processes.
+//   tray/plugins/shim.mjs - the process a validated plugin actually runs in.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+export const API_VERSIONS = [1];
+export const ID = /^[a-z][a-z0-9-]{1,31}$/;
+const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
+const CONTRIBUTIONS = new Set(["topic", "glance", "menu", "commands", "preferences", "hubKinds"]);
+const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files"]);
+const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
+
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+const fail = (reason) => ({ ok: false, reason });
+
+// A path named by a manifest stays inside the plugin's folder.
+function inside(dir, rel) {
+  if (typeof rel !== "string" || !rel || path.isAbsolute(rel)) return null;
+  const full = path.resolve(dir, rel);
+  return full === dir || full.startsWith(dir + path.sep) ? full : null;
+}
+
+function checkPermissions(perms) {
+  if (perms === undefined) return null;
+  if (!isObj(perms)) return "permissions is an object";
+  for (const [k, v] of Object.entries(perms)) {
+    if (!PERMISSIONS.has(k)) return `unknown permission "${k}"`;
+    if (k === "exec" && !(Array.isArray(v) && v.every((x) => typeof x === "string" && /^[A-Za-z0-9._+-]+$/.test(x)))) return "exec lists bare program names";
+    if ((k === "projects" || k === "accounts" || k === "processes") && v !== "read") return `${k} is "read"`;
+    if (k === "notify" && v !== true) return "notify is true";
+    if (k === "files" && !(isObj(v) && Array.isArray(v.read) && v.read.every((x) => typeof x === "string"))) return "files is {read: [paths]}";
+  }
+  return null;
+}
+
+function checkContributes(c, id, dir) {
+  if (c === undefined) return null;
+  if (!isObj(c)) return "contributes is an object";
+  for (const k of Object.keys(c)) if (!CONTRIBUTIONS.has(k)) return `unknown contribution "${k}"`;
+  const commands = new Set();
+  for (const x of c.commands ?? []) {
+    if (!isObj(x) || typeof x.id !== "string" || typeof x.title !== "string") return "a command needs id and title";
+    commands.add(x.id);
+  }
+  if (c.topic !== undefined) {
+    if (!isObj(c.topic) || typeof c.topic.label !== "string") return "topic needs a label";
+    if (c.topic.page !== undefined) {
+      const f = inside(dir, c.topic.page);
+      if (!f || !fs.existsSync(f)) return `topic page "${c.topic.page}" is not in the folder`;
+    }
+  }
+  if (c.glance !== undefined && !(isObj(c.glance) && typeof c.glance.title === "string")) return "glance needs a title";
+  if (c.menu !== undefined) {
+    if (!Array.isArray(c.menu) || c.menu.length > 6) return "menu is a list of at most 6 items";
+    for (const m of c.menu) if (!isObj(m) || typeof m.title !== "string" || !commands.has(m.command)) return "a menu item names a declared command and a title";
+  }
+  if (c.hubKinds !== undefined) {
+    if (!Array.isArray(c.hubKinds) || !c.hubKinds.every((k) => typeof k === "string" && new RegExp(`^${id}\\.[a-z0-9]+$`).test(k))) return `hubKinds are named ${id}.<word>`;
+  }
+  if (c.preferences !== undefined) {
+    if (!Array.isArray(c.preferences)) return "preferences is a list";
+    const seen = new Set();
+    for (const p of c.preferences) {
+      if (!isObj(p) || typeof p.id !== "string" || !/^[A-Za-z][A-Za-z0-9_]*$/.test(p.id) || seen.has(p.id)) return "a preference needs a unique id";
+      seen.add(p.id);
+      if (!PREF_TYPES.has(p.type)) return `preference ${p.id}: unknown type "${p.type}"`;
+      if (typeof p.title !== "string") return `preference ${p.id}: needs a title`;
+      if (p.type === "choice" && !(Array.isArray(p.options) && p.options.length && p.options.every((o) => typeof o === "string"))) return `preference ${p.id}: choice needs options`;
+    }
+  }
+  return null;
+}
+
+// Returns {ok:true, manifest} or {ok:false, reason}. `folder` is the directory name, which must equal minion.id (P1).
+export function validateManifest(pkg, folder, dir) {
+  if (!isObj(pkg) || !isObj(pkg.minion)) return fail('package.json has no "minion" key');
+  const m = pkg.minion;
+  if (typeof m.id !== "string" || !ID.test(m.id)) return fail(`id "${String(m.id).slice(0, 40)}" is not a-z, 0-9 and dashes (2 to 32 characters)`);
+  if (m.id !== folder) return fail(`id "${m.id}" is not the folder name "${folder}"`);
+  if (!API_VERSIONS.includes(m.apiVersion)) return fail(`apiVersion ${JSON.stringify(m.apiVersion)} is not supported (this Minion speaks ${API_VERSIONS.join(", ")})`);
+  if (typeof pkg.version !== "string") return fail("package.json has no version");
+  if (typeof m.title !== "string" || !m.title.trim()) return fail("minion.title is missing");
+  const main = inside(dir, pkg.main);
+  if (!main || !fs.existsSync(main)) return fail(`main "${String(pkg.main).slice(0, 60)}" is not a file in the folder`);
+  const act = m.activation ?? ["onStartup"];
+  if (!Array.isArray(act) || !act.every((a) => typeof a === "string" && ACTIVATION.test(a))) return fail("activation lists onStartup, onPageOpen, onGlanceOpen, onCommand:<id> or onHubRecord:<kind>");
+  const bad = checkPermissions(m.permissions) ?? checkContributes(m.contributes, m.id, dir);
+  if (bad) return fail(bad);
+  return {
+    ok: true,
+    manifest: {
+      id: m.id, title: m.title, description: typeof m.description === "string" ? m.description : "", version: pkg.version, main,
+      defaultEnabled: m.defaultEnabled === true, activation: act, permissions: m.permissions ?? {}, contributes: m.contributes ?? {},
+    },
+  };
+}
+
+// P7: consent is for a permission set, so the hash is of a canonical form (keys and program lists sorted).
+function canonical(v) {
+  if (Array.isArray(v)) return v.map(canonical).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  if (isObj(v)) return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])]));
+  return v;
+}
+export const permsHash = (perms) => crypto.createHash("sha256").update(JSON.stringify(canonical(perms ?? {}))).digest("hex").slice(0, 16);
+
+// The consent sheet's words (P7). One line per grant, so a diff of two sets is a diff of lines.
+export function describePermissions(perms = {}) {
+  const out = [];
+  if (perms.exec?.length) out.push(`Run these programs: ${perms.exec.join(", ")}`);
+  if (perms.processes === "read") out.push("See which programs are running (ps and lsof)");
+  if (perms.projects === "read") out.push("Read your projects list");
+  if (perms.accounts === "read") out.push("Read your logins (names and folders, never keys)");
+  if (perms.notify === true) out.push("Show notifications");
+  if (perms.files?.read?.length) out.push(`Read these folders: ${perms.files.read.join(", ")}`);
+  return out;
+}
+
+// The sidebar icon is drawn from the plugin's svg, but only its shapes and a few attributes survive: no script, style or link can reach the app window.
+const SHAPES = /<(path|circle|rect|line|polyline|polygon|ellipse)\b([^>]*?)\/?>/gi;
+const ATTRS = new Set(["d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "points", "fill", "stroke-linecap", "stroke-linejoin", "stroke-width"]);
+export function safeIconShapes(svg) {
+  if (typeof svg !== "string" || svg.length > 8192) return "";
+  let out = "";
+  for (const [, tag, attrs] of svg.matchAll(SHAPES)) {
+    const kept = [...attrs.matchAll(/([a-z-]+)="([^"<>]*)"/gi)].filter(([, k, v]) => ATTRS.has(k.toLowerCase()) && !/url\(|javascript/i.test(v)).map(([, k, v]) => `${k.toLowerCase()}="${v}"`);
+    out += `<${tag.toLowerCase()} ${kept.join(" ")}/>`;
+  }
+  return out;
+}
+
+export function readPlugin(dir, folder) {
+  let pkg;
+  try { pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")); } catch (e) { return { id: folder, dir, ...fail(`package.json is not readable JSON (${e.code ?? "parse error"})`) }; }
+  const v = validateManifest(pkg, folder, dir);
+  return { id: folder, dir, ...v };
+}

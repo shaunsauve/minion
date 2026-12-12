@@ -1,0 +1,18 @@
+{
+  "name": "minion-hello", "version": "1.0.0", "type": "module", "main": "index.mjs",
+  "minion": {
+    "id": "hello", "apiVersion": 1, "title": "Hello",
+    "description": "A test fixture: one topic, one glance row, one menu item, one preference and one hub kind.",
+    "defaultEnabled": false,
+    "activation": ["onStartup"],
+    "permissions": { "notify": true },
+    "contributes": {
+      "topic": { "label": "Hello", "icon": "icon.svg", "color": "#5856d6", "page": "page.html" },
+      "glance": { "title": "Hello" },
+      "menu": [{ "command": "hello.greet", "title": "Say hello" }],
+      "commands": [{ "id": "hello.greet", "title": "Say hello" }],
+      "preferences": [{ "id": "greeting", "type": "string", "title": "Greeting", "default": "hello" }],
+      "hubKinds": ["hello.ping"]
+    }
+  }
+}

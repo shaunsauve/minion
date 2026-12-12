@@ -16,7 +16,7 @@ export function createHub({ records, live, env = {}, now = Date.now, levels }) {
     if (typeof src !== "string" || !SRC.test(src)) throw Object.assign(new Error("Refused: unknown source."), { refusal: true });
     if (op === "write") return records.write(src, args);
     if (!READS.has(op)) throw Object.assign(new Error(`unknown op: ${String(op).slice(0, 40)}`), { refusal: true });
-    const ctx = { live, now: now(), levels: levels?.() };
+    const ctx = { live, now: now(), levels: levels?.(), answer: records.answer };
     if (op === "whoami") {
       const hints = Object.fromEntries(ENV_HINTS.filter((k) => typeof relayEnv?.[k] === "string").map((k) => [k, relayEnv[k]]));
       ctx.env = { ...env, ...hints };

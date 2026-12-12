@@ -1,0 +1,484 @@
+// PLUG-1 (docs/specs/minion-plugins.md P1-P13, Lifecycle): finds plugins, keeps what the operator consented to, runs each enabled one in its own
+// process, and owns the list of everything a plugin registered so cleanup never depends on the plugin's own code (P5).
+// Pure of Electron: the process launcher, clock, timers, folders and the services a plugin may use are all injected, so tests drive it with a
+// fake clock and fake or forked processes (main.mjs passes utilityProcess; see launch.mjs).
+// See also:
+//   tray/plugins/manifest.mjs - validation, permission words and the permission hash.
+//   tray/plugins/rpc.mjs, shim.mjs - the channel and the plugin-side `minion` object this host answers.
+//   tray/plugins/launch.mjs - the two process adapters.
+//   tray/hub/records.mjs - registerKind: the hub hands accepted plugin records to onRecord() here.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { createRpc } from "./rpc.mjs";
+import { describePermissions, permsHash, readPlugin, safeIconShapes } from "./manifest.mjs";
+
+export const TIMING = {
+  startMs: 10_000, pingMs: 15_000, missedPings: 3, stopMs: 5_000, callMs: 10_000, answerMs: 2_000,
+  backoffMs: [1_000, 5_000, 30_000, 120_000, 600_000], crashWindowMs: 600_000, crashMax: 5,
+};
+const MAX_MENU = 6;
+const MAX_ROWS = 8;
+const LEVELS = new Set(["ok", "warn", "bad"]);
+const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+
+// Atomic JSON write: a unique temp in the same folder, then rename, so a reader never sees half a file.
+export function writeJsonAtomic(file, value, mode = 0o600) {
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value), { mode });
+  fs.renameSync(tmp, file);
+}
+const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
+
+export function createPluginHost({
+  bundledDir, userDir, dataRoot, stateFile, shimPath, fork, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
+  timing = {}, services = {}, onChange = () => {},
+}) {
+  const T = { ...TIMING, ...timing };
+  const log = (id, ...a) => (services.log ?? console.log)(`[plugin ${id}]`, ...a);
+  let state = {}; // id -> {version, permsHash, perms, enabled}
+  let plugins = new Map(); // id -> record (see discover)
+  let started = false;
+
+  const saveState = () => { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); writeJsonAtomic(stateFile, state); };
+  const changed = () => { try { onChange(); } catch { /* a listener must not break the host */ } };
+
+  // ---- discovery (P1, P2, P3): bundled first, then user; a bundled id wins ----
+  function discover() {
+    const found = new Map();
+    for (const [root, bundled] of [[bundledDir, true], [userDir, false]]) {
+      let names = [];
+      try { names = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !/^[_.]/.test(d.name)).map((d) => d.name).sort(); } catch { /* no such folder is no plugins */ }
+      for (const name of names) {
+        const r = { ...readPlugin(path.join(root, name), name), bundled };
+        if (found.has(name)) {
+          // The same id twice: the user's copy is listed as shadowed and never runs; its slot keeps the bundled one.
+          shadowed.push({ ...r, status: "shadowed", reason: `a built-in plugin has the id "${name}"` });
+          continue;
+        }
+        found.set(name, blank(r));
+      }
+    }
+    return found;
+  }
+  let shadowed = [];
+  const blank = (r) => ({
+    id: r.id, dir: r.dir, bundled: r.bundled, ok: r.ok, manifest: r.manifest ?? null, invalid: r.ok ? null : r.reason,
+    enabled: false, status: r.ok ? "disabled" : "invalid", reason: r.ok ? "" : r.reason,
+    proc: null, rpc: null, gen: 0, exits: [], restartTimer: null, pingTimer: null, pingPending: false, missed: 0,
+    stopping: false, ready: null, lastError: "", reg: freshReg(), prefs: null,
+  });
+  const freshReg = () => ({ subs: new Set(), handles: new Set(), commands: new Set(), recordKinds: new Set(), answerKinds: new Set(), items: new Map(), menu: null, glance: null, execs: new Map() });
+
+  // ---- consent (P7) ----
+  function reconcile(p) {
+    if (!p.ok) return;
+    const m = p.manifest;
+    const h = permsHash(m.permissions);
+    const st = state[p.id];
+    if (!st) {
+      // A bundled plugin that is on by default is part of Minion, so its first run records the consent for it.
+      if (p.bundled && m.defaultEnabled) { state[p.id] = { version: m.version, permsHash: h, perms: m.permissions, enabled: true }; p.enabled = true; }
+      return;
+    }
+    if (st.permsHash !== h) {
+      const before = new Set(describePermissions(st.perms));
+      const added = describePermissions(m.permissions).filter((w) => !before.has(w));
+      p.enabled = false; p.needsConsent = true;
+      p.reason = `asks for new permissions: ${(added.length ? added : ["a different set"]).join("; ")}`;
+      return;
+    }
+    if (st.version !== m.version) st.version = m.version;
+    p.enabled = st.enabled === true;
+  }
+
+  function dataDirOf(id) {
+    const d = path.join(dataRoot, id);
+    fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    try { fs.chmodSync(d, 0o700); } catch { /* best effort */ }
+    return d;
+  }
+
+  // ---- hub kinds (P12): registered while enabled, so the hub can name which plugin takes a kind even when it is idle ----
+  const kindsOf = (p) => p.manifest?.contributes?.hubKinds ?? [];
+  const registerKinds = (p) => kindsOf(p).forEach((k) => services.registerKind?.(k, p.id));
+  const unregisterKinds = (p) => kindsOf(p).forEach((k) => services.unregisterKind?.(k, p.id));
+
+  // ---- process lifecycle (P4, P8) ----
+  const wants = (p, ev) => p.manifest.activation.includes(ev);
+
+  function startProc(p) {
+    if (p.ready) return p.ready;
+    clearTimer(p.restartTimer); p.restartTimer = null;
+    p.status = "starting"; p.reason = "";
+    const gen = ++p.gen;
+    const proc = fork({ id: p.id, modulePath: shimPath });
+    p.proc = proc;
+    p.gone = new Promise((r) => { p.goneResolve = r; });
+    const rpc = createRpc({ post: (m) => proc.postMessage(m), on: (fn) => proc.onMessage(fn) }, {
+      timeoutMs: T.callMs, setTimer, clearTimer, onRequest: (m, a) => onRequest(p, m, a),
+    });
+    p.rpc = rpc;
+    proc.onExit((code) => onExit(p, gen, code));
+    p.ready = (async () => {
+      try {
+        await rpc.call("init", { id: p.id, version: p.manifest.version, dataDir: dataDirOf(p.id), main: pathToFileURL(p.manifest.main).href }, { timeoutMs: T.startMs, message: "did not start within 10 s" });
+      } catch (e) {
+        if (gen === p.gen) { p.lastError = e.message; log(p.id, "failed to start:", e.message); proc.kill(); }
+        throw e;
+      }
+      if (gen !== p.gen) throw new Error("the plugin stopped");
+      p.status = "running";
+      armPing(p, gen);
+      emit(p, "start");
+      changed();
+    })();
+    p.ready.catch(() => {}); // callers that care await it; an unhandled rejection must not
+    changed();
+    return p.ready;
+  }
+
+  function armPing(p, gen) {
+    p.pingPending = false; p.missed = 0;
+    const tick = () => {
+      if (gen !== p.gen || !p.rpc) return;
+      if (p.pingPending) p.missed++;
+      if (p.missed >= T.missedPings) { p.lastError = `did not answer ${T.missedPings} pings`; log(p.id, "hung; killed"); p.proc?.kill(); return; }
+      p.pingPending = true;
+      p.rpc.call("ping", null, { timeoutMs: 0 }).then(() => { if (gen === p.gen) { p.pingPending = false; p.missed = 0; } }, () => {});
+      p.pingTimer = setTimer(tick, T.pingMs);
+    };
+    tick(); // the first ping goes out at once, so three misses land at 45 s
+  }
+
+  // P5: the dispose list. Runs for any exit, so it never needs the plugin's cooperation.
+  function teardown(p) {
+    clearTimer(p.pingTimer); p.pingTimer = null;
+    for (const e of p.reg.execs.values()) { try { e.kill(); } catch { /* already gone */ } }
+    p.rpc?.close("the plugin stopped");
+    p.rpc = null; p.proc = null; p.ready = null;
+    p.reg = freshReg();
+    p.goneResolve?.(); p.goneResolve = null;
+  }
+
+  function onExit(p, gen, code) {
+    if (gen !== p.gen) return;
+    teardown(p);
+    if (p.stopping) { p.stopping = false; p.status = p.enabled ? "idle" : "disabled"; changed(); return; }
+    const t = now();
+    p.exits = [...p.exits.filter((x) => t - x < T.crashWindowMs), t];
+    const n = p.exits.length;
+    const why = p.lastError || `exited with code ${code}`;
+    if (n >= T.crashMax) {
+      p.status = "stopped"; p.reason = `Stopped: crashed ${n} times in ${T.crashWindowMs / 60_000} minutes (${why})`;
+    } else {
+      const wait = T.backoffMs[Math.min(n - 1, T.backoffMs.length - 1)];
+      p.status = "restarting"; p.reason = `${why}; restarting in ${wait / 1000} s`;
+      p.restartTimer = setTimer(() => { p.restartTimer = null; if (p.enabled) startProc(p); }, wait);
+    }
+    log(p.id, p.reason);
+    changed();
+  }
+
+  // Emit `stop`, wait up to stopMs, then kill; the dispose list runs when the process is gone.
+  async function stopProc(p) {
+    clearTimer(p.restartTimer); p.restartTimer = null;
+    if (!p.proc) { if (p.status === "restarting" || p.status === "stopped") p.status = p.enabled ? "idle" : "disabled"; p.reason = ""; return; }
+    p.stopping = true;
+    const proc = p.proc;
+    try { await p.rpc.call("stop", null, { timeoutMs: T.stopMs, message: "did not stop in time" }); } catch { /* killed below */ }
+    const gone = p.gone;
+    proc.kill();
+    await gone; // the exit handler has run the dispose list
+  }
+
+  // ---- what a plugin may ask of the host (P7, P13) ----
+  const deny = (what) => { throw new Error(`permission denied: ${what}`); };
+  function onRequest(p, m, a = {}) {
+    const c = p.manifest.contributes, perms = p.manifest.permissions;
+    switch (m) {
+      case "reg": return register(p, a, c);
+      case "unreg": { const it = p.reg.items.get(a.regId); if (it) { p.reg.items.delete(a.regId); drop(p, it); } return null; }
+      case "log": log(p.id, ...(Array.isArray(a.args) ? a.args.map((x) => text(String(x), 500)) : [])); return null;
+      case "ui.post": if (!c.topic) deny("topic"); services.post?.(p.id, text(a.topic, 80), a.data); return null;
+      case "ui.setGlance": {
+        if (!c.glance) deny("glance");
+        const rows = (Array.isArray(a?.rows) ? a.rows : []).slice(0, MAX_ROWS).map((r) => ({ label: text(r?.label, 80), ...(r?.value !== undefined ? { value: text(String(r.value), 80) } : {}), ...(LEVELS.has(r?.level) ? { level: r.level } : {}) }));
+        p.reg.glance = rows; changed(); return null;
+      }
+      case "ui.setMenu": {
+        if (!c.menu) deny("menu");
+        const declared = new Set((c.commands ?? []).map((x) => x.id));
+        p.reg.menu = (Array.isArray(a) ? a : []).filter((x) => declared.has(x?.command)).slice(0, MAX_MENU).map((x) => ({ command: x.command, title: text(x.title, 60), enabled: x.enabled !== false }));
+        changed(); return null;
+      }
+      case "prefs.get": return prefsOf(p);
+      case "store.get": return readJson(path.join(dataDirOf(p.id), "store.json"), {})[a.key] ?? null;
+      case "store.set": { const f = path.join(dataDirOf(p.id), "store.json"); const s = readJson(f, {}); s[a.key] = a.value; writeJsonAtomic(f, s); return null; }
+      case "notify": {
+        if (perms.notify !== true) deny("notify");
+        services.notify?.(p.id, { title: text(a.title, 80), body: text(a.body, 200), open: a.open === true });
+        return null;
+      }
+      case "projects.list": if (perms.projects !== "read") deny("projects"); return services.projects?.() ?? [];
+      case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
+      case "exec": return execFor(p, a, perms);
+      case "exec.kill": p.reg.execs.get(a.execId)?.kill(); return null;
+      default: throw new Error(`unknown call ${m}`);
+    }
+  }
+
+  function register(p, { type, key, regId }, c) {
+    if (typeof key !== "string" || !Number.isInteger(regId)) throw new Error("bad registration");
+    const it = { type, key };
+    switch (type) {
+      case "on": p.reg.subs.add(key); break;
+      case "handle": if (!c.topic) deny("topic"); p.reg.handles.add(key); break;
+      case "command": if (!(c.commands ?? []).some((x) => x.id === key)) deny("commands"); p.reg.commands.add(key); break;
+      case "hubRecord": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.recordKinds.add(key); break;
+      case "hubAnswer": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.answerKinds.add(key); break;
+      default: throw new Error(`unknown registration ${type}`);
+    }
+    p.reg.items.set(regId, it);
+    return null;
+  }
+  function drop(p, it) {
+    const set = { on: p.reg.subs, handle: p.reg.handles, command: p.reg.commands, hubRecord: p.reg.recordKinds, hubAnswer: p.reg.answerKinds }[it.type];
+    set?.delete(it.key);
+  }
+
+  function execFor(p, { cmd, args = [], opts = {} }, perms) {
+    const ok = typeof cmd === "string" && ((perms.exec ?? []).includes(cmd) || (perms.processes === "read" && (cmd === "ps" || cmd === "lsof")));
+    if (!ok) deny("exec");
+    if (!Array.isArray(args) || !args.every((x) => typeof x === "string")) throw new Error("exec args are a list of strings");
+    if (!services.spawn) throw new Error("exec is not available");
+    const execId = crypto.randomBytes(6).toString("hex");
+    const child = services.spawn(cmd, args, { cwd: typeof opts.cwd === "string" ? opts.cwd : undefined, env: opts.env && typeof opts.env === "object" ? opts.env : undefined, timeoutMs: Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : undefined });
+    p.reg.execs.set(execId, child);
+    const send = (d) => { try { p.rpc?.notify("exec", { execId, ...d }); } catch { /* the channel is gone */ } };
+    child.onOutput((stream, data) => send({ stream, data }));
+    child.onExit((code, signal) => { p.reg.execs.delete(execId); send({ exit: { code, signal } }); });
+    return { execId, pid: child.pid };
+  }
+
+  function emit(p, event, data) { if (p.rpc && p.reg.subs.has(event)) { try { p.rpc.notify(event, data); } catch { /* channel closing */ } } }
+
+  // ---- preferences (the form is drawn by app.html from the manifest) ----
+  const prefsFile = (id) => path.join(dataRoot, id, "prefs.json");
+  function prefsOf(p) {
+    const stored = readJson(prefsFile(p.id), {});
+    const out = {};
+    for (const d of p.manifest.contributes.preferences ?? []) out[d.id] = cleanPref(d, stored[d.id]) ?? d.default ?? null;
+    return out;
+  }
+  function cleanPref(d, v) {
+    if (v === undefined || v === null) return undefined;
+    switch (d.type) {
+      case "number": { const n = Number(v); return Number.isFinite(n) ? Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, n)) : undefined; }
+      case "boolean": return v === true || v === false ? v : undefined;
+      case "choice": return d.options.includes(v) ? v : undefined;
+      case "time": return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined;
+      default: return typeof v === "string" ? v.slice(0, 500) : undefined;
+    }
+  }
+
+  // ---- the public surface ----
+  function discoverAll() {
+    clearAll();
+    shadowed = [];
+    plugins = discover();
+    for (const p of plugins.values()) reconcile(p);
+    saveState();
+  }
+  function clearAll() { for (const p of plugins.values()) { clearTimer(p.restartTimer); unregisterKinds(p); } }
+
+  function enabledStart(p) {
+    if (!p.ok || !p.enabled) return;
+    registerKinds(p);
+    p.status = "idle";
+    if (wants(p, "onStartup")) startProc(p).catch(() => {});
+  }
+
+  async function start() {
+    started = true;
+    state = readJson(stateFile, {});
+    discoverAll();
+    for (const p of plugins.values()) enabledStart(p);
+    changed();
+  }
+
+  async function stopAll() {
+    await Promise.all([...plugins.values()].map((p) => stopProc(p)));
+  }
+  async function reload() { await stopAll(); await start(); }
+
+  const get = (id) => { const p = plugins.get(id); if (!p) throw new Error(`no plugin "${id}"`); return p; };
+
+  async function enable(id, { consent = false } = {}) {
+    const p = get(id);
+    if (!p.ok) throw new Error(`cannot enable: ${p.invalid}`);
+    const h = permsHash(p.manifest.permissions);
+    if (state[id]?.permsHash !== h && consent !== true) {
+      throw Object.assign(new Error("consent required"), { needsConsent: true, permissions: describePermissions(p.manifest.permissions) });
+    }
+    state[id] = { version: p.manifest.version, permsHash: h, perms: p.manifest.permissions, enabled: true };
+    saveState();
+    p.enabled = true; p.needsConsent = false; p.reason = ""; p.exits = [];
+    enabledStart(p);
+    changed();
+  }
+
+  async function disable(id) {
+    const p = get(id);
+    if (state[id]) { state[id].enabled = false; saveState(); }
+    p.enabled = false;
+    unregisterKinds(p);
+    await stopProc(p);
+    p.status = p.ok ? "disabled" : "invalid";
+    changed();
+  }
+
+  async function restart(id) {
+    const p = get(id);
+    if (!p.enabled) throw new Error("the plugin is not enabled");
+    await stopProc(p);
+    p.exits = []; p.reason = "";
+    enabledStart(p);
+    changed();
+  }
+
+  // The operator's "Remove data" button: the data folder only, never the code (P6).
+  async function removeData(id) {
+    const p = get(id);
+    if (p.proc) throw new Error("turn the plugin off before removing its data");
+    fs.rmSync(path.join(dataRoot, p.id), { recursive: true, force: true });
+  }
+
+  // Activation (Lifecycle 4): a declared event starts an idle plugin and resolves when it is ready.
+  async function activate(id, ev) {
+    const p = plugins.get(id);
+    if (!p || !p.ok || !p.enabled || !wants(p, ev)) return false;
+    if (p.status === "stopped" || p.status === "restarting") return false;
+    await startProc(p);
+    return true;
+  }
+  const running = (p) => p.status === "running" && p.rpc;
+
+  function setPrefs(id, values) {
+    const p = get(id);
+    const defs = p.manifest.contributes.preferences ?? [];
+    const cur = readJson(prefsFile(id), {});
+    for (const d of defs) if (values && d.id in values) { const v = cleanPref(d, values[d.id]); if (v !== undefined) cur[d.id] = v; }
+    dataDirOf(id);
+    writeJsonAtomic(prefsFile(id), cur);
+    emit(p, "prefs", prefsOf(p));
+    changed();
+  }
+
+  // P9: a page's call. 10 s and an error, never an unbounded wait.
+  async function callPlugin(id, method, args) {
+    const p = plugins.get(id);
+    if (!p || !p.ok || !p.enabled) throw new Error("that plugin is off");
+    if (!running(p)) await activate(id, "onPageOpen").catch(() => {});
+    if (!running(p)) throw new Error("the plugin is not running");
+    if (!p.reg.handles.has(method)) throw new Error(`the plugin has no "${text(method, 40)}"`);
+    return p.rpc.call("handle", { method, args });
+  }
+
+  async function runCommand(id, command) {
+    const p = plugins.get(id);
+    if (!p || !p.ok || !p.enabled) return;
+    if (!running(p)) await activate(id, `onCommand:${command}`).catch(() => {});
+    if (!running(p) || !p.reg.commands.has(command)) return;
+    try { await p.rpc.call("command", { id: command }); } catch (e) { log(id, `command ${command}:`, e.message); }
+  }
+
+  // The hub's calls (P12, BR7). A record for an idle plugin that declared onHubRecord:<kind> starts it first.
+  async function onRecord(id, kind, stored) {
+    const p = plugins.get(id);
+    if (!p || !p.ok || !p.enabled) return false;
+    if (!running(p)) await activate(id, `onHubRecord:${kind}`).catch(() => {});
+    if (!running(p) || !p.reg.recordKinds.has(kind)) return false;
+    try { await p.rpc.call("record", { kind, stored }); return true; } catch (e) { log(id, `record ${kind}:`, e.message); return false; }
+  }
+  async function answer(id, kind, args) {
+    const p = plugins.get(id);
+    if (!p || !running(p) || !p.reg.answerKinds.has(kind)) return [];
+    try { const r = await p.rpc.call("answer", { kind, args }, { timeoutMs: T.answerMs, message: "did not answer in time" }); return Array.isArray(r) ? r : []; } catch { return []; }
+  }
+
+  // Power and window events (Lifecycle, events table). Only running plugins that subscribed hear them.
+  const broadcast = (ev) => { for (const p of plugins.values()) emit(p, ev); };
+  async function glanceOpened() { await Promise.all([...plugins.values()].map((p) => activate(p.id, "onGlanceOpen").catch(() => {}))); broadcast("glanceOpen"); }
+  const glanceClosed = () => broadcast("glanceClose");
+  async function pageOpened(id) { await activate(id, "onPageOpen").catch(() => {}); emit(plugins.get(id), "pageOpen"); }
+  const pageClosed = (id) => { const p = plugins.get(id); if (p) emit(p, "pageClose"); };
+
+  // Contributions the host draws (P11). Static manifest items show while the plugin is enabled and not stopped; ui.setMenu replaces them while it runs.
+  const live = (p) => p.ok && p.enabled && (p.status === "idle" || p.status === "starting" || p.status === "running");
+  function menuItems() {
+    const out = [];
+    for (const p of plugins.values()) {
+      if (!live(p)) continue;
+      const items = p.reg.menu ?? (p.manifest.contributes.menu ?? []).map((x) => ({ command: x.command, title: x.title, enabled: true }));
+      for (const x of items.slice(0, MAX_MENU)) out.push({ plugin: p.id, ...x });
+    }
+    return out;
+  }
+  function sections() {
+    const out = [];
+    for (const p of plugins.values()) if (live(p) && p.reg.glance?.length) out.push({ plugin: p.id, title: text(p.manifest.contributes.glance?.title, 60), rows: p.reg.glance });
+    return out;
+  }
+
+  function iconOf(p) {
+    const f = p.manifest.contributes.topic?.icon;
+    if (!f) return "";
+    try { return safeIconShapes(fs.readFileSync(path.resolve(p.dir, f), "utf8")); } catch { return ""; }
+  }
+  function describe(p) {
+    const m = p.manifest;
+    const t = m?.contributes.topic;
+    const status = p.needsConsent ? "disabled" : p.status;
+    return {
+      id: p.id, bundled: p.bundled, title: m?.title ?? p.id, description: m?.description ?? "", version: m?.version ?? "",
+      status, reason: p.needsConsent || p.status !== "disabled" ? p.reason : "", enabled: p.enabled, needsConsent: !!p.needsConsent,
+      permissions: m ? describePermissions(m.permissions) : [],
+      topic: t ? { label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p), page: !!t.page } : null,
+      preferences: m?.contributes.preferences ?? [], prefs: m && p.enabled ? prefsOf(p) : {},
+    };
+  }
+  const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topic: null, preferences: [], prefs: {} }))];
+
+  // "Add plugin…" (v1: a local folder only). Validates before copying, so a bad folder leaves nothing behind.
+  async function install(srcDir) {
+    const real = fs.realpathSync(srcDir);
+    let pkg;
+    try { pkg = JSON.parse(fs.readFileSync(path.join(real, "package.json"), "utf8")); } catch { throw new Error("that folder has no readable package.json"); }
+    const id = pkg?.minion?.id;
+    const v = readPlugin(real, typeof id === "string" ? id : "");
+    if (!v.ok) throw new Error(`not a plugin: ${v.reason}`);
+    if (plugins.get(id)?.bundled) throw new Error(`a built-in plugin already has the id "${id}"`);
+    const dest = path.join(userDir, id);
+    if (path.resolve(real) === path.resolve(dest)) throw new Error("that folder is already installed");
+    await stopAll();
+    fs.mkdirSync(userDir, { recursive: true });
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.cpSync(real, dest, { recursive: true, filter: (s) => path.basename(s) !== ".git" });
+    await start();
+    return id;
+  }
+
+  return {
+    start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, install,
+    callPlugin, runCommand, onRecord, answer, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
+    sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
+    menuItems, sections, topicOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.topic ?? null : null; },
+    pageFile: (id, rel) => { const p = plugins.get(id); return p?.ok && p.enabled ? path.resolve(p.dir, rel) : null; },
+    pluginDir: (id) => { const p = plugins.get(id); return p?.ok ? p.dir : null; },
+    isStarted: () => started,
+    // exposed for tests: how many registrations of each kind a plugin currently holds
+    _reg: (id) => plugins.get(id)?.reg,
+  };
+}
