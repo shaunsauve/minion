@@ -8,6 +8,7 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { fullerPath } from "./envpath.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
@@ -31,6 +32,9 @@ import { createSignIn } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
 import { createHub } from "./hub/server.mjs";
+
+// Plugins (the scheduler) and sign-in spawn agent CLIs; a Finder launch would not find them on its PATH.
+process.env.PATH = fullerPath(process.env.PATH, os.homedir());
 import { claimHub } from "./hub/socket.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
