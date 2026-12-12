@@ -61,6 +61,12 @@
     .noline { margin: 4px 0 0 22px; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; line-height: 16px; }
     .noline .lu { width: 13px; height: 13px; }
     .noline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* PLUG-1: a plugin's section under the accounts: a title and up to 8 rows of words. */
+    .psec { padding: 6px 8px 2px; border-top: .5px solid var(--sep); margin-top: 4px; }
+    .psec-h { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; padding-bottom: 2px; }
+    .prow { display: flex; justify-content: space-between; gap: 8px; line-height: 18px; }
+    .prow .pl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .prow .pv { color: var(--text-2); white-space: nowrap; } .prow .pv.warn { color: var(--lvl-warn-text); } .prow .pv.bad { color: var(--lvl-bad-text); }
     .plain { margin: 0; padding: 8px; color: var(--text-2); }
     .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
     #gear { all: unset; cursor: pointer; display: flex; padding: 2px; color: var(--text-2); }
@@ -74,6 +80,7 @@
 </head>
 <body>
   <div id="glance"></div>
+  <div id="sections"></div>
   <div class="bar-foot" id="foot">
     <!-- Gear path: Lucide "settings" icon (ISC licence), https://lucide.dev/icons/settings -->
     <button id="gear" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -226,7 +233,7 @@
 
     function height() {
       const foot = document.getElementById("foot");
-      window.glance.height(root.scrollHeight + foot.offsetHeight + 4 + 12);
+      window.glance.height(root.scrollHeight + document.getElementById("sections").offsetHeight + foot.offsetHeight + 4 + 12);
     }
 
     function plain(text) {
@@ -314,6 +321,7 @@
       document.activeElement?.blur?.();
       document.body.classList.remove("kbd");
       window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
+      window.glance.sections().then(drawSections).catch(() => {});
     }
 
     // E45: the yellow and red lines are the operator's. Main sends the new ones after a change; the rows on screen are re-levelled
@@ -331,6 +339,24 @@
       for (const row of LAST) for (const w of row.windows || []) { w.level = levelOf(w.left, a); w.warnAt = a.warn; }
       draw(LAST);
     });
+    // PLUG-1: plugin sections arrive on their own channel, drawn with textContent only (P11).
+    function drawSections(list) {
+      const secs = document.getElementById("sections");
+      secs.replaceChildren();
+      for (const s of list || []) {
+        const box = el("div", "psec");
+        box.append(el("div", "psec-h", s.title));
+        for (const r of s.rows) {
+          const row = el("div", "prow");
+          row.append(el("span", "pl", r.label));
+          if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+          box.append(row);
+        }
+        secs.append(box);
+      }
+      height();
+    }
+    window.glance.onSections(drawSections);
     window.glance.onRows(drawRows);
     document.addEventListener("keydown", () => document.body.classList.add("kbd"), true);
     window.glance.onOpen(open);

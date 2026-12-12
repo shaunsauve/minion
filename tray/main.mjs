@@ -32,10 +32,10 @@ import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
 import { createHub } from "./hub/server.mjs";
 import { claimHub } from "./hub/socket.mjs";
-import { PROVIDERS, accountStatus, cliLogins, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor } = require("electron");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -190,7 +190,7 @@ function ensureGlance() {
   });
   glance.loadFile(path.join(here, "glance.html"));
   glance.on("blur", () => glance.hide());
-  glance.on("hide", hideCard);
+  glance.on("hide", () => { hideCard(); plugins.glanceClosed(); });
   return glance;
 }
 
@@ -261,6 +261,7 @@ export function showGlance() {
   win.show();
   win.focus();
   win.webContents.send("glance-open");
+  plugins.glanceOpened();
 }
 
 // This is what a double-click on the icon calls. One window: a second call focuses it.
@@ -289,6 +290,7 @@ export function showApp(opts = {}) {
   if (toAccount && !wizardActive) appWindow.webContents.once("did-finish-load", () => showAccountView(toAccount));
   appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
   appWindow.on("closed", () => {
+    hidePluginPage();
     appWindow = null;
     // Closing the window mid-wizard counts as Set up later: the wizard does not open again, Import… is still there.
     const unfinished = wizardActive && importPending();
@@ -963,11 +965,120 @@ ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
   }
 });
 
+// PLUG-1 (docs/specs/minion-plugins.md): the plugin framework's Electron glue. The logic is plugins/host.mjs; this only supplies the process
+// launcher, the page view, the tray menu, the hub's two hooks and the four calls app.html makes (app-plugins, app-plugin-set, page show/hide).
+import { createPluginHost } from "./plugins/host.mjs";
+import { utilityFork } from "./plugins/launch.mjs";
+import { spawnProgram } from "./plugins/exec.mjs";
+import { CSP, resolveRequest } from "./plugins/protocol.mjs";
+import childProcess from "node:child_process";
+
+protocol.registerSchemesAsPrivileged([{ scheme: "minion-plugin", privileges: { standard: true, secure: true } }]);
+
+// Created here, ahead of the hub socket, so the host can register plugin kinds on it and it can hand records and reads back to the host.
+const records = createRecords({
+  onUsage: (stored) => onUsage(stored),
+  onPluginRecord: (plugin, kind, stored) => plugins.onRecord(plugin, kind, stored),
+  pluginAnswer: (plugin, kind, args) => plugins.answer(plugin, kind, args),
+});
+const pluginViews = new Map(); // webContents id -> plugin id: which plugin a page call is for comes from here, never from the page
+let pluginView = null;
+let pluginViewId = null;
+
+const plugins = createPluginHost({
+  bundledDir: path.join(here, "plugins"),
+  userDir: path.join(app.getPath("userData"), "plugins"),
+  dataRoot: path.join(app.getPath("userData"), "plugin-data"),
+  stateFile: path.join(app.getPath("userData"), "plugins.json"),
+  shimPath: path.join(here, "plugins", "shim.mjs"),
+  fork: utilityFork(utilityProcess),
+  onChange: () => {
+    if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed");
+    if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-sections", plugins.sections());
+  },
+  services: {
+    log: (...a) => console.log(...a),
+    registerKind: (k, id) => { try { records.registerKind(k, id); } catch (e) { console.error("minion: plugin kind refused:", e.message); } },
+    unregisterKind: (k, id) => records.unregisterKind(k, id),
+    notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
+    projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
+    accounts: () => readAccounts().map((a) => ({ id: a.id, provider: a.provider, name: a.name, launchEnv: signInSpec(a)?.env ?? {} })),
+    spawn: spawnProgram(childProcess),
+    post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },
+  },
+});
+
+function showPluginPage(id, rect) {
+  const topic = plugins.topicOf(id);
+  if (!appWindow || appWindow.isDestroyed() || !topic?.page || !rect) return;
+  const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+  const bounds = { x: n(rect.x), y: n(rect.y), width: n(rect.width), height: n(rect.height) };
+  if (pluginViewId !== id) {
+    hidePluginPage();
+    const view = new WebContentsView({ webPreferences: { preload: path.join(here, "plugins", "page-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    const origin = `minion-plugin://${id}/`;
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    view.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(origin)) e.preventDefault(); });
+    pluginViews.set(view.webContents.id, id);
+    pluginView = view; pluginViewId = id;
+    appWindow.contentView.addChildView(view);
+    view.webContents.loadURL(origin + String(topic.page).replace(/^\/+/, ""));
+    plugins.pageOpened(id);
+  }
+  pluginView.setBounds(bounds);
+}
+function hidePluginPage() {
+  if (!pluginView) return;
+  const view = pluginView, id = pluginViewId;
+  pluginView = null; pluginViewId = null;
+  pluginViews.delete(view.webContents.id);
+  try { appWindow?.contentView.removeChildView(view); view.webContents.close(); } catch { /* the window is closing */ }
+  plugins.pageClosed(id);
+}
+
+ipcMain.handle("app-plugins", () => plugins.list());
+ipcMain.handle("app-plugin-set", async (_event, id, patch = {}) => {
+  try {
+    if (patch.reload) { hidePluginPage(); await plugins.reload(); } else if (patch.add) {
+      const r = await dialog.showOpenDialog(appWindow, { title: "Add plugin", properties: ["openDirectory"], buttonLabel: "Add" });
+      if (r.canceled || !r.filePaths[0]) return { ok: true, canceled: true };
+      hidePluginPage();
+      await plugins.install(r.filePaths[0]);
+    } else {
+      const pid = String(id);
+      if (patch.prefs && typeof patch.prefs === "object") plugins.setPrefs(pid, patch.prefs);
+      if (patch.removeData) await plugins.removeData(pid);
+      if (patch.restart) await plugins.restart(pid);
+      if (patch.enabled === true) await plugins.enable(pid, { consent: patch.consent === true });
+      else if (patch.enabled === false) { if (pluginViewId === pid) hidePluginPage(); await plugins.disable(pid); }
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e?.message ?? "Could not do that.", needsConsent: !!e?.needsConsent, permissions: e?.permissions };
+  }
+});
+ipcMain.handle("app-plugin-page-show", (_event, id, rect) => showPluginPage(String(id), rect));
+ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());
+ipcMain.handle("plugin-call", (event, method, args) => {
+  const id = pluginViews.get(event.sender.id);
+  if (!id) throw new Error("not a plugin page");
+  return plugins.callPlugin(id, String(method), Array.isArray(args) ? args : []);
+});
+ipcMain.handle("glance-sections", () => plugins.sections());
+
+let quittingPlugins = false;
+app.on("before-quit", (event) => {
+  if (quittingPlugins) return;
+  quittingPlugins = true;
+  event.preventDefault();
+  plugins.stop().catch(() => {}).finally(() => app.quit());
+});
+
 let hubClaim = null;
 async function startHub() {
   shareLevels();
   try {
-    const hub = createHub({ records: createRecords({ onUsage }), live: refresher, levels: () => levelsOf(appearanceNow()) });
+    const hub = createHub({ records, live: refresher, levels: () => levelsOf(appearanceNow()) });
     hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
@@ -985,6 +1096,15 @@ app.whenReady().then(() => {
   const firstLaunch = importPending();
   refresher.refresh(true);
   startHub();
+  protocol.handle("minion-plugin", async (req) => {
+    const r = resolveRequest(req.url, plugins.pluginDir);
+    if (r.status !== 200) return new Response("not found", { status: r.status });
+    const body = r.file ? await fs.promises.readFile(r.file) : r.body;
+    return new Response(body, { headers: { "content-type": r.type, "content-security-policy": CSP } });
+  });
+  plugins.start().then(() => console.log(`minion: plugin host started; ${plugins.list().filter((p) => p.enabled).length} plugins enabled of ${plugins.list().length} found.`)).catch((e) => console.error("minion: plugin host not started:", e?.message ?? e));
+  powerMonitor.on("suspend", () => plugins.sleep());
+  powerMonitor.on("resume", () => plugins.wake());
   setInterval(() => refresher.refresh(true), REFRESH_MS);
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
@@ -992,13 +1112,15 @@ app.whenReady().then(() => {
   tray.setToolTip?.("Minion tracks your agentic workflow");
   tray.on("click", () => showGlance());
   tray.on("double-click", () => showApp());
-  const trayMenu = Menu.buildFromTemplate([
+  // Built at each right-click, so a plugin's items (between Settings and the separator) are always the current ones.
+  const trayMenu = () => Menu.buildFromTemplate([
     { label: "Open", click: () => showApp() },
     { label: "Settings", click: () => showApp() },
+    ...plugins.menuItems().map((i) => ({ label: i.title, enabled: i.enabled, click: () => plugins.runCommand(i.plugin, i.command) })),
     { type: "separator" },
     { label: "Quit Minion", click: () => app.quit() },
   ]);
-  tray.on("right-click", () => tray.popUpContextMenu(trayMenu));
+  tray.on("right-click", () => tray.popUpContextMenu(trayMenu()));
   app.dock?.hide?.();
   if (firstLaunch) showApp();
   setTimeout(searchIfStale, 4000);

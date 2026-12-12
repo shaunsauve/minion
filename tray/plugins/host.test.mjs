@@ -116,6 +116,9 @@ test("an exec without the permission is refused; notify bodies are cut at 200 ch
   await proc.plugin.call("notify", { title: "t", body: "x".repeat(500) });
   assert.equal(notes[0][1].body.length, 200);
   assert.equal(host.list()[0].status, "running");
+  const bare = await running({}, { permissions: {} });
+  await assert.rejects(bare.proc.plugin.call("notify", { title: "t", body: "b" }), /permission denied: notify/);
+  assert.equal(bare.notes.length, 0);
 });
 
 test("crash backs off 1 s, 5 s, 30 s, 2 min, then stops after 5 exits in 10 minutes (P8, spec (b))", async () => {

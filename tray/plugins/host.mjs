@@ -443,7 +443,7 @@ export function createPluginHost({
     const t = m?.contributes.topic;
     const status = p.needsConsent ? "disabled" : p.status;
     return {
-      id: p.id, bundled: p.bundled, title: m?.title ?? p.id, description: m?.description ?? "", version: m?.version ?? "",
+      id: p.id, bundled: p.bundled, source: state[p.id]?.source ?? (p.bundled ? { kind: "bundled" } : { kind: "folder" }), title: m?.title ?? p.id, description: m?.description ?? "", version: m?.version ?? "",
       status, reason: p.needsConsent || p.status !== "disabled" ? p.reason : "", enabled: p.enabled, needsConsent: !!p.needsConsent,
       permissions: m ? describePermissions(m.permissions) : [],
       topic: t ? { label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p), page: !!t.page } : null,
@@ -470,7 +470,7 @@ export function createPluginHost({
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     menuItems, sections, topicOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.topic ?? null : null; },
     pageFile: (id, rel) => { const p = plugins.get(id); return p?.ok && p.enabled ? path.resolve(p.dir, rel) : null; },
-    pluginDir: (id) => { const p = plugins.get(id); return p?.ok ? p.dir : null; },
+    pluginDir: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.dir : null; },
     isStarted: () => started,
     // exposed for tests: how many registrations of each kind a plugin currently holds
     _reg: (id) => plugins.get(id)?.reg,

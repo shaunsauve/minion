@@ -884,6 +884,16 @@
 </div>
 </main>
 </div>
+<div id="pluginsView" class="content" hidden>
+  <div class="pagehead"><h1>Plugins</h1><span class="headbtns"><button type="button" class="btn" id="plAdd">Developer: install from folder…</button><button type="button" class="btn" id="plReload">Reload</button></span></div>
+  <div class="grouped flat" id="plList"></div>
+  <p class="nhint" data-help>A plugin is a folder of code that runs on this Mac as you. The list of permissions is what it says it needs, shown so you can say yes; it is not a fence around it. Add only plugins you have read or trust.</p>
+</div>
+<div id="pluginView" class="content" hidden>
+  <div class="pagehead"><h1 id="plpTitle"></h1></div>
+  <div class="grouped flat" id="plpPrefs" hidden></div>
+  <div id="plpSlot" style="flex:1;min-height:0"></div>
+</div>
 <div id="wizard" class="content" hidden></div>
 <script>
   const root = document.getElementById("accounts");
@@ -1607,6 +1617,8 @@
     { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
     // Lucide palette (ISC, lucide.dev), static literal.
     { id: "appearance", label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
+    // Lucide puzzle (ISC, lucide.dev), static literal. Always last: plugin topics are inserted before it.
+    { id: "plugins", label: "Plugins", color: "#8e8e93", icon: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>' },
   ];
   const $ = (id) => document.getElementById(id);
   const sidebar = $("sidebar");
@@ -1619,7 +1631,7 @@
     return ico;
   };
   // Each topic pane's top-level heading carries its icon (decorative); a login's or project's own page has none.
-  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", notifications: "notifView", appearance: "appearView" };
+  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
   for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
     const b = el("button", "sb-item");
@@ -1638,17 +1650,157 @@
     items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))].focus();
   });
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
+  let curTopic = null;
   function markTopic(id) {
+    curTopic = id;
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
+    $("pluginsView").hidden = id !== "plugins"; // PLUG-1: the plugin panes are hidden here, and hide the others in showPlugins/showPluginTopic
+    $("pluginView").hidden = !id.startsWith("plugin:");
+    if (!id.startsWith("plugin:")) window.app.hidePluginPage();
     if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; $("injectView").hidden = true; }
     for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
   function selectTopic(id) {
     const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
+    if (t.plugin) { showPluginTopic(t.plugin); document.title = t.label; return; }
     markTopic(t.id);
-    if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
+    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
     document.title = t.label;
   }
+
+  // ---- PLUG-1 (docs/specs/minion-plugins.md): the Plugins topic, plugin topics in the sidebar, and the generated preferences form.
+  // Everything a plugin supplies is drawn with textContent (P11); its own page lives in a separate view that main lays over #plpSlot (P10).
+  const pl = { list: [], consent: null, error: "", obs: null };
+  const showOnly = (view) => { for (const c of document.querySelectorAll("#pane > .content")) if (c !== view && c.id !== "wizard") c.hidden = true; };
+  const STATE = { running: "Running", idle: "Enabled, idle", starting: "Starting…", restarting: "Restarting", disabled: "Disabled", stopped: "Stopped", invalid: "Invalid", shadowed: "Shadowed" };
+  const stateWords = (p) => (STATE[p.status] || p.status) + (p.reason ? ": " + p.reason : "");
+
+  async function loadPlugins() {
+    try { pl.list = await window.app.plugins(); } catch { pl.list = []; }
+    syncPluginTopics();
+    if (curTopic === "plugins") paintPlugins();
+    else if (curTopic?.startsWith("plugin:")) {
+      const p = pl.list.find((x) => "plugin:" + x.id === curTopic);
+      if (!p || !p.enabled || !p.topic) selectTopic("plugins"); else paintPluginPrefs(p);
+    }
+  }
+  // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
+  function syncPluginTopics() {
+    for (const b of [...sidebar.querySelectorAll("[data-plugin]")]) b.remove();
+    for (let i = TOPICS.length - 1; i >= 0; i--) if (TOPICS[i].plugin) TOPICS.splice(i, 1);
+    const before = sidebar.querySelector('[data-topic="plugins"]');
+    for (const p of pl.list) {
+      if (!p.enabled || !p.topic) continue;
+      const t = { id: "plugin:" + p.id, plugin: p.id, label: p.topic.label, color: p.topic.color, icon: p.topic.icon || '<circle cx="12" cy="12" r="8"/>' };
+      TOPICS.splice(TOPICS.length - 1, 0, t);
+      const b = el("button", "sb-item");
+      b.type = "button"; b.dataset.topic = t.id; b.dataset.plugin = p.id;
+      b.append(makeTopicIcon(t), el("span", null, t.label));
+      b.addEventListener("click", () => selectTopic(t.id));
+      sidebar.insertBefore(b, before);
+    }
+    if (curTopic) for (const b of sidebar.children) { if (b.dataset.topic === curTopic) b.setAttribute("aria-current", "page"); }
+  }
+
+  function showPlugins() {
+    showOnly($("pluginsView"));
+    $("pluginsView").hidden = false;
+    pl.consent = null; pl.error = "";
+    loadPlugins();
+  }
+  async function setPlugin(id, patch) {
+    const res = await window.app.pluginSet(id, patch);
+    pl.error = res.ok ? "" : res.error;
+    if (!res.ok && res.needsConsent) pl.consent = { id, permissions: res.permissions || [] }; else if (res.ok) pl.consent = null;
+    await loadPlugins();
+    return res;
+  }
+  function paintPlugins() {
+    const box = $("plList");
+    box.replaceChildren();
+    if (pl.error) box.append(el("div", "nrow", pl.error));
+    if (!pl.list.length) box.append(el("div", "nrow", "No plugins installed."));
+    for (const p of pl.list) {
+      const row = el("div", "nrow");
+      row.style.flexWrap = "wrap";
+      const nl = el("div", "nl");
+      nl.style.flexDirection = "column"; nl.style.alignItems = "flex-start"; nl.style.gap = "2px";
+      nl.append(el("span", null, p.title + (p.version ? " " + p.version : "") + (p.source?.kind === "folder" ? " · Unreviewed" : "")));
+      if (p.description) nl.append(el("small", null, p.description));
+      nl.append(el("small", null, stateWords(p)));
+      row.append(nl);
+      const bad = p.status === "invalid" || p.status === "shadowed";
+      if (!bad) {
+        const on = el("button", "btn", p.enabled ? "Turn off" : "Turn on");
+        on.type = "button";
+        on.addEventListener("click", () => (p.enabled ? setPlugin(p.id, { enabled: false }) : setPlugin(p.id, { enabled: true })));
+        row.append(on);
+        if (p.status === "stopped") { const r = el("button", "btn", "Restart"); r.type = "button"; r.addEventListener("click", () => setPlugin(p.id, { restart: true })); row.append(r); }
+        if (!p.enabled) { const d = el("button", "btn", "Remove data"); d.type = "button"; d.addEventListener("click", () => setPlugin(p.id, { removeData: true })); row.append(d); }
+      }
+      if (pl.consent?.id === p.id) {
+        const sheet = el("div", "nl");
+        sheet.style.cssText = "flex-basis:100%;flex-direction:column;align-items:flex-start;gap:4px;padding-top:6px";
+        sheet.append(el("span", null, p.title + " asks to:"));
+        const words = pl.consent.permissions.length ? pl.consent.permissions : ["Nothing beyond showing its own page"];
+        for (const w of words) sheet.append(el("small", null, "• " + w));
+        if (p.source?.kind === "folder") sheet.append(el("small", null, "This plugin did not come from the catalog. Nobody but you has looked at it."));
+        sheet.append(el("small", null, "This is consent, not a fence: a plugin is code that runs as you."));
+        const yes = el("button", "btn primary", "Allow and turn on"); yes.type = "button";
+        const no = el("button", "btn", "Cancel"); no.type = "button";
+        yes.addEventListener("click", () => setPlugin(p.id, { enabled: true, consent: true }));
+        no.addEventListener("click", () => { pl.consent = null; paintPlugins(); });
+        const bar = el("span"); bar.style.cssText = "display:flex;gap:8px"; bar.append(yes, no);
+        sheet.append(bar);
+        row.append(sheet);
+      }
+      box.append(row);
+    }
+  }
+  $("plAdd").addEventListener("click", () => setPlugin(null, { add: true }));
+  $("plReload").addEventListener("click", () => setPlugin(null, { reload: true }));
+
+  // The preferences form (P11): drawn from the manifest's preference list, saved on change, never HTML from the plugin.
+  function paintPluginPrefs(p) {
+    const box = $("plpPrefs");
+    box.replaceChildren();
+    box.hidden = !p.preferences.length;
+    for (const d of p.preferences) {
+      const row = el("div", "nrow");
+      const nl = el("label");
+      nl.append(el("span", null, d.title));
+      if (d.unit) nl.append(el("small", null, d.unit));
+      let input;
+      if (d.type === "boolean") { input = el("input"); input.type = "checkbox"; input.checked = p.prefs[d.id] === true; }
+      else if (d.type === "choice") { input = el("select", "field"); for (const o of d.options) { const op = el("option", null, o); op.value = o; input.append(op); } input.value = p.prefs[d.id] ?? d.options[0]; }
+      else { input = el("input", "field"); input.type = d.type === "number" ? "number" : d.type === "time" ? "time" : "text"; if (d.type === "number") { if (d.min !== undefined) input.min = d.min; if (d.max !== undefined) input.max = d.max; } input.value = p.prefs[d.id] ?? ""; }
+      input.addEventListener("change", () => {
+        const v = d.type === "boolean" ? input.checked : d.type === "number" ? Number(input.value) : input.value;
+        window.app.pluginSet(p.id, { prefs: { [d.id]: v } });
+      });
+      row.append(nl, input);
+      box.append(row);
+    }
+  }
+  function showPluginTopic(id) {
+    const p = pl.list.find((x) => x.id === id);
+    if (!p || !p.enabled || !p.topic) { selectTopic("plugins"); return; }
+    showOnly($("pluginView"));
+    markTopic("plugin:" + id);
+    $("pluginView").hidden = false;
+    $("plpTitle").textContent = p.topic.label;
+    paintPluginPrefs(p);
+    const slot = $("plpSlot");
+    slot.textContent = p.topic.page ? "" : "This plugin has no page.";
+    pl.obs?.disconnect();
+    if (!p.topic.page) return;
+    const place = () => { const r = slot.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && curTopic === "plugin:" + id) window.app.showPluginPage(id, { x: r.x, y: r.y, width: r.width, height: r.height }); };
+    pl.obs = new ResizeObserver(place);
+    pl.obs.observe(slot);
+    requestAnimationFrame(place);
+  }
+  window.app.onPluginsChanged(() => loadPlugins());
+  loadPlugins();
 
   // ---- The first-launch wizard: Welcome, Choose logins, Sign in, Done ----
   const wiz = { active: false, step: 0, made: [], body: document.getElementById("wizard"), cards: null, progress: null };

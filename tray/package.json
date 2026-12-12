@@ -37,6 +37,8 @@
       "!**/*.test.mjs",
       "!**/*.test.cjs",
       "!bin/**",
+      "!plugins/__fixtures__/**",
+      "!plugins/testkit.mjs",
       "!start.mjs",
       "!package-lock.json"
     ],
