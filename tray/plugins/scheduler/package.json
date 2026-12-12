@@ -1,0 +1,21 @@
+{
+  "name": "minion-scheduler", "version": "1.0.0", "type": "module", "main": "index.mjs",
+  "minion": {
+    "id": "scheduler", "apiVersion": 1, "title": "Scheduler",
+    "description": "Runs an agent on a project with a fixed prompt, on a timetable.",
+    "defaultEnabled": false,
+    "activation": ["onStartup"],
+    "permissions": { "exec": ["claude", "grok"], "projects": "read", "accounts": "read", "notify": true },
+    "contributes": {
+      "topic": { "label": "Scheduler", "icon": "icon.svg", "color": "#5856d6", "page": "page.html" },
+      "glance": { "title": "Scheduled" },
+      "menu": [{ "command": "scheduler.runNext", "title": "Run next schedule now" }],
+      "commands": [{ "id": "scheduler.runNext", "title": "Run next schedule now" }],
+      "preferences": [
+        { "id": "graceHours", "type": "number", "title": "Run a missed schedule if Minion wakes within", "unit": "hours", "default": 2, "min": 0, "max": 24 },
+        { "id": "keepRuns", "type": "number", "title": "Keep logs of the last", "unit": "runs per schedule", "default": 20, "min": 1, "max": 200 }
+      ],
+      "hubKinds": []
+    }
+  }
+}

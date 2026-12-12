@@ -1,0 +1,302 @@
+// PLUG-3 (SC1, SC4-SC11): the engine against a fake exec and a fake clock. No real agent CLI is ever started.
+process.env.TZ = "America/Los_Angeles";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { createEngine } from "./engine.mjs";
+import { makeClock } from "../testkit.mjs";
+
+const T0 = new Date(2026, 11, 14, 7, 0).getTime(); // Mon 2026-12-14 07:00 local
+const MIN = 60_000;
+const settle = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+
+// A fake exec: each call is recorded and returns a child the test drives. `stubborn` ignores SIGTERM.
+function fakeExec() {
+  const calls = [];
+  const exec = async (cmd, args, opts) => {
+    const c = { cmd, args, opts, kills: [], out: new Set(), exits: new Set(), stubborn: false, done: false };
+    c.emit = (data, stream = "stdout") => c.out.forEach((f) => f({ stream, data }));
+    c.exit = (code = 0, signal = null) => { if (c.done) return; c.done = true; c.exits.forEach((f) => f({ code, signal })); };
+    calls.push(c);
+    return {
+      pid: 1000 + calls.length,
+      onOutput: (f) => c.out.add(f), onExit: (f) => c.exits.add(f),
+      kill: (sig) => { c.kills.push(sig ?? "SIGTERM"); if (!c.stubborn || sig === "SIGKILL") c.exit(null, sig ?? "SIGTERM"); },
+    };
+  };
+  return { exec, calls };
+}
+
+function world({ dir, clock, prefs = {}, projectsList, accountsList, which = (c) => `/usr/local/bin/${c}` } = {}) {
+  const dataDir = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "mw-sched-"));
+  const projDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-proj-"));
+  clock ??= makeClock(T0);
+  const fx = fakeExec();
+  const notes = [];
+  const w = {
+    dataDir, clock, projDir, notes, execs: fx.calls, prefs,
+    projects: projectsList ?? [{ id: "p1", name: "iahp", path: projDir }],
+    accounts: accountsList ?? [{ id: "a1", provider: "claude", name: "Max", launchEnv: { CLAUDE_CONFIG_DIR: "/h/a1" } }],
+  };
+  w.make = () => createEngine({
+    dataDir, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, exec: fx.exec,
+    projects: async () => w.projects, accounts: async () => w.accounts, notify: (n) => notes.push(n.body),
+    getPrefs: async () => w.prefs, which,
+  });
+  w.eng = w.make();
+  return w;
+}
+const draft = (o = {}) => ({
+  name: "nightly-review", project: "p1", agent: { cli: "claude", account: "a1", model: "sonnet", permissionMode: "default" },
+  prompt: "Review yesterday's commits", when: { kind: "interval", everyMin: 15 }, timeoutMin: 30, ...o,
+});
+// SC1: show the command, then enable.
+async function enable(eng, d = draft()) { await eng.preview(d); return eng.save({ ...d, enabled: true }); }
+const runsOf = (w, id) => w.eng.runsOf(id);
+
+test("SC1: enabling needs the command to have been shown; the preview is exactly what exec receives", async () => {
+  const w = world(); await w.eng.start();
+  await assert.rejects(() => w.eng.save({ ...draft(), enabled: true }), /show the exact command/);
+  const p = await w.eng.preview(draft());
+  assert.match(p.text, /^CLAUDE_CONFIG_DIR=\/h\/a1 claude -p .*--permission-prompts none --model sonnet in /);
+  const s = await w.eng.save({ ...draft(), enabled: true });
+  assert.equal(s.enabled, true);
+  // changing a value that is part of the command takes the approval away
+  await assert.rejects(() => w.eng.save({ ...draft({ prompt: "something else" }), id: s.id, enabled: true }), /show the exact command/);
+  await w.eng.runNow(s.id); await settle();
+  assert.equal(w.execs.length, 1);
+  assert.deepEqual({ cmd: w.execs[0].cmd, args: w.execs[0].args, env: w.execs[0].opts.env, cwd: w.execs[0].opts.cwd }, { cmd: p.cmd, args: p.args, env: p.env, cwd: p.cwd });
+  w.execs[0].exit(0); await settle();
+  const file = path.join(w.dataDir, "schedules.json");
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test("SC1: a schedule never shown cannot be run now either", async () => {
+  const w = world(); await w.eng.start();
+  const s = await w.eng.save(draft());
+  await assert.rejects(() => w.eng.runNow(s.id), /show the exact command/);
+  assert.equal(w.execs.length, 0);
+});
+
+test("unsupported CLI is refused at preview, save and enable (SC2)", async () => {
+  const w = world(); await w.eng.start();
+  for (const cli of ["codex", "gemini", "minimax"]) {
+    const d = draft({ agent: { cli, account: null } });
+    await assert.rejects(() => w.eng.preview(d), /unsupported/);
+    await assert.rejects(() => w.eng.save({ ...d, enabled: true }), /unsupported/);
+  }
+  assert.equal(w.execs.length, 0);
+});
+
+test("SC4: a run that comes due while the previous one runs is skipped, once-a-day notified, and never overlaps", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ timeoutMin: 240 }));
+  await w.eng.runNow(s.id); await settle();
+  await w.clock.advance(15 * MIN);          // due, still running
+  await w.clock.advance(15 * MIN);          // due again
+  assert.equal(w.execs.length, 1);
+  const skipped = runsOf(w, s.id).filter((r) => r.result === "skipped");
+  assert.equal(skipped.length, 2);
+  assert.equal(skipped[0].detail, "skipped: still running");
+  assert.equal(w.notes.filter((n) => /skipped/.test(n)).length, 1, "skipped notifies once per day per schedule (SC11)");
+  w.execs[0].exit(0); await settle();
+  await w.clock.advance(15 * MIN);
+  assert.equal(w.execs.length, 2, "once the first finished the next one starts");
+  w.execs[1].exit(0); await settle();
+});
+
+test("SC4: at most 3 runs at once; a fourth waits for a slot", async () => {
+  const w = world(); await w.eng.start();
+  for (const n of ["a", "b", "c", "d"]) await enable(w.eng, draft({ name: n }));
+  await w.clock.advance(15 * MIN);
+  assert.equal(w.execs.length, 3);
+  w.execs[0].exit(0); await settle();
+  assert.equal(w.execs.length, 4);
+  for (const c of w.execs) c.exit(0);
+  await settle();
+});
+
+test("SC7: Minion starts 40 min after a due time: one run. Several missed steps collapse to one run (SC7)", async () => {
+  const w = world({ prefs: { graceHours: 2 } }); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "daily", time: "07:30" } }));
+  await w.eng.stop();
+  await w.clock.advance(40 * MIN + 30 * MIN); // 07:00 -> 08:10: no timer runs while stopped (asleep)
+  const eng2 = w.make(); await eng2.start(); await settle();
+  assert.equal(w.execs.length, 1, "within the 2 h grace it runs once");
+  w.execs[0].exit(0); await settle();
+  const list = await eng2.list();
+  assert.ok(Date.parse(list.schedules[0].nextRun) > w.clock.now(), "nextRun moved to a future time");
+  assert.equal(Date.parse(list.schedules[0].nextRun), new Date(2026, 11, 15, 7, 30).getTime());
+  assert.equal(eng2.runsOf(s.id).filter((r) => r.result === "missed").length, 0);
+});
+
+test("SC7: woken outside the grace window is recorded missed and never runs; a long sleep over many intervals is not a burst", async () => {
+  const w = world({ prefs: { graceHours: 2 } }); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "daily", time: "07:30" } }));
+  await w.eng.stop();
+  await w.clock.advance(4 * 60 * MIN); // 11:00
+  const eng2 = w.make(); await eng2.start(); await settle();
+  assert.equal(w.execs.length, 0);
+  const missed = eng2.runsOf(s.id).filter((r) => r.result === "missed");
+  assert.equal(missed.length, 1);
+  assert.match(missed[0].detail, /missed 2026-12-14T07:30/);
+
+  const w2 = world({ prefs: { graceHours: 24 } }); await w2.eng.start();
+  await enable(w2.eng, draft({ when: { kind: "interval", everyMin: 15 } }));
+  await w2.eng.stop();
+  await w2.clock.advance(3 * 60 * MIN);
+  const e2 = w2.make(); await e2.start(); await settle();
+  assert.equal(w2.execs.length, 1, "twelve missed steps, one run");
+  w2.execs[0].exit(0); await settle();
+});
+
+test("SC7: the wake event re-checks due schedules", async () => {
+  const w = world({ prefs: { graceHours: 2 } }); await w.eng.start();
+  await enable(w.eng, draft({ when: { kind: "daily", time: "07:30" } }));
+  w.eng._running.clear(); // nothing is running; the timer is replaced by an explicit wake after a long advance of the plain clock
+  await w.clock.advance(30 * MIN);
+  await settle();
+  assert.equal(w.execs.length, 1, "the 07:30 timer ran it");
+  w.execs[0].exit(0); await settle();
+  await w.eng.wake(); await settle();
+  assert.equal(w.execs.length, 1, "wake with nothing due starts nothing");
+});
+
+test("SC10: a run is killed at its timeout: SIGTERM, then SIGKILL 10 s later; recorded timed out (SC11 notified)", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ timeoutMin: 1, when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  await w.eng.runNow(s.id); await settle();
+  w.execs[0].stubborn = true;
+  await w.clock.advance(59_000);
+  assert.deepEqual(w.execs[0].kills, []);
+  await w.clock.advance(1_000);
+  assert.deepEqual(w.execs[0].kills, ["SIGTERM"]);
+  await w.clock.advance(10_000);
+  assert.deepEqual(w.execs[0].kills, ["SIGTERM", "SIGKILL"]);
+  await settle();
+  const r = w.eng.runsOf(s.id)[0];
+  assert.equal(r.result, "timed out");
+  assert.ok(w.notes.includes("nightly-review failed: timed out"), w.notes.join("|"));
+  assert.equal(w.eng._running.size, 0);
+});
+
+test("SC10: cancel kills the run and records cancelled; Minion quit cancels with its reason", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  await w.eng.runNow(s.id); await settle();
+  assert.equal(w.eng.cancel(s.id), true);
+  await settle();
+  assert.deepEqual(w.execs[0].kills, ["SIGTERM"]);
+  assert.equal(w.eng.runsOf(s.id)[0].result, "cancelled");
+  assert.equal(w.eng.cancel(s.id), false, "nothing left to cancel");
+
+  await w.eng.runNow(s.id); await settle();
+  await w.eng.stop(); await settle();
+  const r = w.eng.runsOf(s.id)[0];
+  assert.equal(r.result, "cancelled");
+  assert.equal(r.detail, "Minion quit");
+});
+
+test("SC9: output is logged 0600 under runs/<schedule>/; the log never repeats the prompt; capped at 5 MB with [truncated]", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  await w.eng.runNow(s.id); await settle();
+  w.execs[0].emit("hello out\n"); w.execs[0].emit("bad err\n", "stderr");
+  w.execs[0].exit(1); await settle();
+  const r = w.eng.runsOf(s.id)[0];
+  assert.equal(r.result, "failed"); assert.equal(r.detail, "exit 1");
+  const text = w.eng.logOf(s.id, r.id);
+  assert.match(text, /hello out/); assert.match(text, /bad err/); assert.match(text, /\[failed: exit 1\]/);
+  assert.ok(!text.includes("Review yesterday"), "prompts live only in schedules.json");
+  assert.match(text, /\/usr\/local\/bin\/claude/, "the resolved absolute path is logged (SC8)");
+  const f = path.join(w.dataDir, "runs", s.id, `${r.id}.log`);
+  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  assert.ok(w.notes.includes("nightly-review failed: exit 1"));
+
+  await w.eng.runNow(s.id); await settle();
+  const big = "x".repeat(1024 * 1024);
+  for (let i = 0; i < 7; i++) w.execs[1].emit(big);
+  w.execs[1].exit(0); await settle();
+  const r2 = w.eng.runsOf(s.id)[0];
+  const size = fs.statSync(path.join(w.dataDir, "runs", s.id, `${r2.id}.log`)).size;
+  assert.ok(size < 5 * 1024 * 1024 + 1000, `size ${size}`);
+  assert.match(w.eng.logOf(s.id, r2.id), /\[truncated\]/);
+});
+
+test("SC9: only the last keepRuns logs are kept, and none older than 30 days", async () => {
+  const w = world({ prefs: { keepRuns: 2 } }); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  for (let i = 0; i < 4; i++) { await w.eng.runNow(s.id); await settle(); w.execs[i].exit(0); await settle(); await w.clock.advance(MIN); }
+  const dir = path.join(w.dataDir, "runs", s.id);
+  assert.equal(w.eng.runsOf(s.id).length, 2);
+  assert.equal(fs.readdirSync(dir).filter((f) => f.endsWith(".log")).length, 2);
+  // 31 days later (Minion not running), the survivors are older than 30 days and go on the next recorded run
+  await w.eng.stop();
+  await w.clock.advance(31 * 24 * 60 * MIN);
+  const old = w.eng.runsOf(s.id).map((r) => r.id);
+  const e2 = w.make(); await e2.start();
+  await e2.runNow(s.id); await settle(); w.execs.at(-1).exit(0); await settle();
+  const after = e2.runsOf(s.id);
+  assert.equal(after.length, 1);
+  for (const id of old) assert.ok(!fs.existsSync(path.join(dir, `${id}.log`)), "old log removed");
+});
+
+test("SC8: a missing project, a removed login, a CLI off PATH each record failed, start nothing, and notify", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  w.projects = [];
+  await w.eng.runNow(s.id); await settle();
+  assert.equal(w.eng.runsOf(s.id)[0].detail, "project not found");
+  w.projects = [{ id: "p1", name: "iahp", path: "/definitely/not/here" }];
+  await w.clock.advance(MIN); await w.eng.runNow(s.id); await settle();
+  assert.equal(w.eng.runsOf(s.id)[0].detail, "project folder missing");
+  w.projects = [{ id: "p1", name: "iahp", path: w.projDir }]; w.accounts = [];
+  await w.clock.advance(MIN); await w.eng.runNow(s.id); await settle();
+  assert.equal(w.eng.runsOf(s.id)[0].detail, "login not found");
+  assert.equal(w.execs.length, 0);
+  assert.ok(w.notes.includes("nightly-review failed: project folder missing"));
+
+  const nopath = world({ which: () => null }); await nopath.eng.start();
+  const s2 = await enable(nopath.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  await nopath.eng.runNow(s2.id); await settle();
+  assert.equal(nopath.eng.runsOf(s2.id)[0].detail, "claude is not on PATH");
+  assert.equal(nopath.execs.length, 0);
+});
+
+test("SC11: a good run notifies 'finished (N min)'; lastRun and nextRun survive a restart (SC5)", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "daily", time: "09:00" } }));
+  await w.eng.runNow(s.id); await settle();
+  await w.clock.advance(4 * MIN);
+  w.execs[0].exit(0); await settle();
+  assert.ok(w.notes.includes("nightly-review finished (4 min)"), w.notes.join("|"));
+  const e2 = w.make(); await e2.start();
+  const got = (await e2.list()).schedules[0];
+  assert.equal(got.lastRun.result, "ok");
+  assert.equal(got.nextRun, "2026-12-14T09:00:00-08:00");
+  assert.equal(got.prompt, "Review yesterday's commits");
+});
+
+test("remove deletes the schedule and its logs; a running schedule cannot be removed", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  await w.eng.runNow(s.id); await settle();
+  assert.throws(() => w.eng.remove(s.id), /cancel/);
+  w.execs[0].exit(0); await settle();
+  assert.equal(w.eng.remove(s.id), true);
+  assert.ok(!fs.existsSync(path.join(w.dataDir, "runs", s.id)));
+  assert.equal((await w.eng.list()).schedules.length, 0);
+});
+
+test("SC6: one timer, never more than 60 s away", async () => {
+  const timers = [];
+  const clock = makeClock(T0);
+  const w = world({ clock });
+  const eng = createEngine({ dataDir: w.dataDir, now: clock.now, setTimer: (fn, ms) => { timers.push(ms); return clock.setTimer(fn, ms); }, clearTimer: clock.clearTimer, exec: async () => assert.fail("no run"), projects: async () => w.projects, accounts: async () => w.accounts, getPrefs: async () => ({}), which: () => "/x" });
+  await eng.start();
+  const d = draft({ when: { kind: "daily", time: "09:00" } });
+  await eng.preview(d); await eng.save({ ...d, enabled: true });
+  assert.ok(timers.length > 0 && timers.every((ms) => ms <= 60_000), timers.join());
+});

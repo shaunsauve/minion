@@ -225,7 +225,7 @@ export function createPluginHost({
       case "projects.list": if (perms.projects !== "read") deny("projects"); return services.projects?.() ?? [];
       case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
       case "exec": return execFor(p, a, perms);
-      case "exec.kill": p.reg.execs.get(a.execId)?.kill(); return null;
+      case "exec.kill": p.reg.execs.get(a.execId)?.kill(a.signal === "SIGKILL" ? "SIGKILL" : "SIGTERM"); return null;
       default: throw new Error(`unknown call ${m}`);
     }
   }

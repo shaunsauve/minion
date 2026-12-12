@@ -1,0 +1,14 @@
+body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px; }
+h1 { font-size: 16px; margin: 0 0 12px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(128,128,128,.25); vertical-align: top; }
+th { font-weight: 600; opacity: .7; }
+button { font: inherit; margin-right: 4px; }
+label { display: block; margin: 8px 0 2px; font-weight: 600; }
+input, select, textarea { font: inherit; width: 100%; box-sizing: border-box; }
+textarea { min-height: 90px; }
+.row { display: flex; gap: 12px; } .row > * { flex: 1; }
+pre { white-space: pre-wrap; word-break: break-all; background: rgba(128,128,128,.12); padding: 8px; border-radius: 6px; max-height: 300px; overflow: auto; }
+.warn { color: #c0392b; } .muted { opacity: .65; } .ok { color: #1e8e3e; }
+#editor, #history { margin-top: 18px; }
+input[type=checkbox] { width: auto; }

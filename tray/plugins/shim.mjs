@@ -88,7 +88,7 @@ async function init({ id, version, dataDir, main }) {
       const { execId, pid } = await ask("exec", { cmd, args, opts });
       const e = { out: new Set(), exit: new Set() };
       execs.set(execId, e);
-      return { pid, onOutput: (fn) => { e.out.add(fn); }, onExit: (fn) => { e.exit.add(fn); }, kill: () => ask("exec.kill", { execId }) };
+      return { pid, onOutput: (fn) => { e.out.add(fn); }, onExit: (fn) => { e.exit.add(fn); }, kill: (signal) => ask("exec.kill", { execId, signal }) };
     },
     projects: { list: () => ask("projects.list") },
     accounts: { list: () => ask("accounts.list") },
