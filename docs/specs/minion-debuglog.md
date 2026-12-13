@@ -11,6 +11,7 @@
 - every IPC channel by name: `ipc <channel>.start` / `.done ms=` for calls, `ipc <channel>` for sends, `.failed err=` on a throw. Never the payload;
 - the hover card's payload build (`card payload.start` / `.done`), the step that froze on 2026-12-13;
 - uncaught exceptions (monitor only: behaviour unchanged) and unhandled rejections, with the first stack lines; windows that crash, hang or recover; child processes (plugins, utility processes) that die;
+- every page's own warnings and errors (`page warning|error page=app.html at=app.html:3007 msg=…`) and preload failures;
 - everything Minion already printed to the console (plugin host, hub, fetch shapes) at debug.
 
 **Never logged.** A value whose key looks like a secret (token, secret, password, cookie, credential, auth, api key, bearer, `key`) is written `[redacted]`; IPC payloads, prompt or reply text, file contents. A log that cannot write never breaks the app.

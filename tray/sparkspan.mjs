@@ -85,7 +85,7 @@ const MAX_CYCLES = 2000;
 function shortCycles(known, weeks, period, from, end) {
   const empty = { ends: [], resets: [] };
   if (!(period > 0) || !Number.isFinite(from) || !Number.isFinite(end)) return empty;
-  const fin = (ts) => ts.map(toMs).filter(Number.isFinite);
+  const fin = (ts) => ts.map(resetMs).filter(Number.isFinite);
   const anchors = [...fin(known).map((t) => [t, false]), ...fin(weeks).map((t) => [t, true])].sort((a, b) => a[0] - b[0]);
   if (!anchors.length) return empty;
   const ends = [], resets = [];
@@ -126,11 +126,11 @@ function paceEnds(next, period, now, end, project = true) {
 // A value is a reset only on the last sample that carried it (a later sample before it means the window had not reset yet), inside [from, to].
 const RESET_CLUSTER_MS = 10 * 60_000;
 // A time as epoch ms, whatever form it was stored in (history keeps resets as ISO strings): a number, or NaN.
-const toMs = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
+const resetMs = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
 function pastResets(segs, from, to) {
   const rs = [];
   for (const seg of segs) seg.forEach(([, , raw], j) => {
-    const r = toMs(raw);
+    const r = resetMs(raw);
     if (!Number.isFinite(r) || r < from || r > to) return;
     const nx = seg[j + 1];
     if (nx && nx[0] < r) return;
@@ -156,7 +156,7 @@ export function sparkWindows(hist, to, wins = [], login = null) {
   const keys = [...new Set([...Object.keys(hist ?? {}), ...wins.map((w) => w.key)])];
   const weeks = wins.filter((w) => windowClass(w.key, w.resetsAt, to) === "week");
   for (const key of keys) {
-    const nextRaw = toMs(wins.find((w) => w.key === key)?.resetsAt);
+    const nextRaw = resetMs(wins.find((w) => w.key === key)?.resetsAt);
     const next = Number.isFinite(nextRaw) ? nextRaw : undefined;
     const from = to - sparkSpanMs(key, next, to);
     const end = to + sparkFutureMs(key, next, to);

@@ -63,6 +63,15 @@ for (const lv of ["log", "warn", "error"]) {
 }
 app.on("render-process-gone", (_e, wc, d) => dlog.error("window", "render-process-gone", { url: wc?.getURL?.()?.split("/").pop(), reason: d?.reason, exitCode: d?.exitCode }));
 app.on("child-process-gone", (_e, d) => dlog.error("process", "child-process-gone", { type: d?.type, name: d?.name, reason: d?.reason, exitCode: d?.exitCode }));
+// A page's own warnings and errors (a script error in app.html, the popover or the card) come here too, with where they happened.
+app.on("web-contents-created", (_e, wc) => {
+  wc.on("console-message", (...a) => {
+    const ev = a[0], level = ev?.level ?? a[1], message = ev?.message ?? a[2], lineNo = ev?.lineNumber ?? a[3], source = ev?.sourceId ?? a[4];
+    const lv = typeof level === "string" ? level : ["verbose", "info", "warning", "error"][level] ?? "info";
+    if (lv === "warning" || lv === "error") dlog[lv === "error" ? "error" : "warn"]("page", lv, { page: String(wc.getURL?.() ?? "").split("/").pop()?.split("#")[0], at: `${String(source ?? "").split("/").pop()}:${lineNo}`, msg: message });
+  });
+  wc.on("preload-error", (_ev, preloadPath, err) => dlog.error("page", "preload-error", { preload: path.basename(preloadPath ?? ""), err }));
+});
 app.on("browser-window-created", (_e, w) => { w.webContents.on("unresponsive", () => dlog.warn("window", "unresponsive", { title: w.getTitle() })); w.webContents.on("responsive", () => dlog.info("window", "responsive", { title: w.getTitle() })); });
 app.on("will-quit", () => { dlog.info("app", "quit"); dlog.flush(); });
 // Memory once a minute; a warning past 1 GB of heap, so a leak shows in the log long before the process dies.
