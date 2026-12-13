@@ -255,6 +255,13 @@
       if (cardOpen) hoverNow(button, id);
       else timer = setTimeout(() => hoverNow(button, id), HOVER_MS);
     }
+    // A row that opens a hover card: on hover or focus it arms the card for `id`, and leaving or blurring lets it go.
+    function hoverCard(item, id) {
+      item.addEventListener("mouseenter", () => arm(item, id));
+      item.addEventListener("mouseleave", leave);
+      item.addEventListener("focus", () => arm(item, id));
+      item.addEventListener("blur", leave);
+    }
 
     function height() {
       const foot = document.getElementById("foot");
@@ -310,10 +317,7 @@
           else { line.append(glyph("bad"), el("span", "", row.line || "No answer")); line.style.color = "var(--text-2)"; }
           item.append(line);
         }
-        item.addEventListener("mouseenter", () => arm(item, row.id));
-        item.addEventListener("mouseleave", leave);
-        item.addEventListener("focus", () => arm(item, row.id));
-        item.addEventListener("blur", leave);
+        hoverCard(item, row.id);
         // A mouse press (or press-and-drag) never moves focus onto a row; only the keyboard does.
         item.addEventListener("mousedown", (e) => e.preventDefault());
         item.addEventListener("click", () => { leave(); window.glance.openAccount(row.id); });
@@ -400,13 +404,7 @@
       item.append(name);
       // A row with a card opens it on hover or focus, exactly like a Usage account (operator, 2026-12-13: "no need to show timeline there,
       // it can be hovers like usage does"); the card window draws the timeline and the details.
-      if (r.card) {
-        const key = "prow:" + t.id + ":" + (r.open ?? String(i));
-        item.addEventListener("mouseenter", () => arm(item, key));
-        item.addEventListener("mouseleave", leave);
-        item.addEventListener("focus", () => arm(item, key));
-        item.addEventListener("blur", leave);
-      }
+      if (r.card) hoverCard(item, "prow:" + t.id + ":" + (r.open ?? String(i)));
       if (r.open) {
         item.type = "button";
         item.setAttribute("aria-label", r.label + (r.status ? ", " + r.status : "") + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
@@ -415,26 +413,29 @@
       }
       return item;
     };
+    // A line of words and, if it has one, a meter: the row of a plugin that offers nothing to open or hover.
+    const plainRow = (r) => {
+      const item = el("div", "pitem");
+      const row = el("div", "prow");
+      row.append(el("span", "pl", r.label));
+      if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+      item.append(row);
+      if (typeof r.meter === "number") {
+        const bar = el("span", "bar " + (r.level === "warn" || r.level === "bad" ? r.level : ""));
+        const fill = document.createElement("i");
+        fill.style.width = Math.max(0, Math.min(100, r.meter)) + "%";
+        bar.append(fill);
+        item.append(bar);
+      }
+      return item;
+    };
+    // One row, drawn by what it carries: something to open or a card makes it a rich row, anything else a plain one.
+    const renderRow = (t, r, i) => (r.open || r.card ? richRow(t, r, i) : plainRow(r));
     const rowsBox = (t, rows) => {
       const box = el("div", "psec");
       box.setAttribute("role", "tabpanel");
       // The tab already names the section, so no heading is repeated under it.
-      for (const r of rows || []) {
-        if (r.open || r.card) { box.append(richRow(t, r, rows.indexOf(r))); continue; }
-        const item = el("div", "pitem");
-        const row = el("div", "prow");
-        row.append(el("span", "pl", r.label));
-        if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
-        item.append(row);
-        if (typeof r.meter === "number") {
-          const bar = el("span", "bar " + (r.level === "warn" || r.level === "bad" ? r.level : ""));
-          const fill = document.createElement("i");
-          fill.style.width = Math.max(0, Math.min(100, r.meter)) + "%";
-          bar.append(fill);
-          item.append(bar);
-        }
-        box.append(item);
-      }
+      (rows || []).forEach((r, i) => box.append(renderRow(t, r, i)));
       // More… only when no row opens anything itself (operator, 2026-12-13: "why is there a more...").
       if (t.more && !(rows || []).some((r) => r.open)) {
         const more = el("button", "link", "More\u2026");
