@@ -34,7 +34,7 @@ import { createHoverCard } from "./hovercard.mjs";
 import { createSignIn } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
-import { createHub, createLinks, createOpTable } from "./hub/server.mjs";
+import { createBrowserLinks, createHub, createOpTable } from "./hub/server.mjs";
 
 // Plugins (the scheduler) and sign-in spawn agent CLIs; a Finder launch would not find them on its PATH.
 process.env.PATH = fullerPath(process.env.PATH, os.homedir());
@@ -995,7 +995,7 @@ const records = createRecords({
 });
 // E50: the ops plugins declare (hubOps) and the standing links browsers keep open, shared by the plugin host and the hub.
 const hubOps = createOpTable({ call: (plugin, name, args, ctx) => plugins.op(plugin, name, args, ctx) });
-const hubLinks = createLinks();
+const hubLinks = createBrowserLinks();
 const pluginViews = new Map(); // webContents id -> plugin id: which plugin a page call is for comes from here, never from the page
 let pluginView = null;
 let pluginViewId = null;

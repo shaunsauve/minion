@@ -38,7 +38,7 @@ export function createOpTable({ call: ask = async () => { throw new Error("no pl
 }
 
 // BR9: the live downstream link per profile. One connection each; a newer one replaces the older. Nothing is queued: no link, no open.
-export function createLinks({ setTimer = setTimeout, clearTimer = clearTimeout, timeoutMs = 5000 } = {}) {
+export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTimeout, timeoutMs = 5000 } = {}) {
   const byProfile = new Map(); // profile id -> {conn, pending: Map(reqId -> {resolve, reject, timer})}
   const byConn = new Map();    // conn -> profile id
   let next = 1;
