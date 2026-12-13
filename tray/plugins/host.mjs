@@ -427,9 +427,18 @@ export function createPluginHost({
     }
     return out;
   }
+  // The popover's tabs (opt-in, 2026-12-13): a plugin is offered there only while the operator turned "Show in popover" on for it.
+  // Stored beside consent in plugins.json (state[id].showInPopover), so it survives restarts and rides the same atomic save.
+  function setShowInPopover(id, on) {
+    const p = get(id);
+    if (!p.manifest?.contributes.glance) throw new Error("that plugin has nothing to show in the popover");
+    state[id] = { ...(state[id] ?? { permsHash: null, enabled: false }), showInPopover: on === true };
+    saveState();
+    changed();
+  }
   function sections() {
     const out = [];
-    for (const p of plugins.values()) if (live(p) && p.reg.glance?.length) out.push({ plugin: p.id, title: text(p.manifest.contributes.glance?.title, 60), rows: p.reg.glance });
+    for (const p of plugins.values()) if (live(p) && state[p.id]?.showInPopover === true && p.reg.glance?.length) out.push({ plugin: p.id, title: text(p.manifest.contributes.glance?.title || p.manifest.title, 60), rows: p.reg.glance });
     return out;
   }
 
@@ -448,6 +457,7 @@ export function createPluginHost({
       permissions: m ? describePermissions(m.permissions) : [],
       topic: t ? { label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p), page: !!t.page } : null,
       preferences: m?.contributes.preferences ?? [], prefs: m && p.enabled ? prefsOf(p) : {},
+      glance: m?.contributes.glance ? { title: m.contributes.glance.title ?? "" } : null, showInPopover: state[p.id]?.showInPopover === true,
     };
   }
   const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topic: null, preferences: [], prefs: {} }))];
@@ -465,7 +475,7 @@ export function createPluginHost({
   }
 
   return {
-    start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, install,
+    start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, setShowInPopover, install,
     callPlugin, runCommand, onRecord, answer, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     menuItems, sections, topicOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.topic ?? null : null; },

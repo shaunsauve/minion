@@ -90,15 +90,20 @@ async function running(extra = {}, minion = {}) {
   await host.start();
   await host.enable("plug", { consent: true });
   await settle();
-  return { host, world, clock, notes, proc: world.last() };
+  return { host, world, clock, notes, tree, proc: world.last() };
 }
 
 test("a plugin that registers a menu item, glance rows and handlers then exits has all of it removed (P5, spec (b))", async () => {
-  const { host, proc, world } = await running();
+  const { host, proc, world, tree } = await running();
   await proc.plugin.call("reg", { type: "handle", key: "m", regId: 1 });
+  assert.equal(byId(host, "plug").showInPopover, false, "default: not in the popover");
   await proc.plugin.call("ui.setGlance", { rows: Array.from({ length: 12 }, (_, i) => ({ label: `r${i}`, value: i })) });
   await proc.plugin.call("ui.setMenu", [{ command: "p.go", title: "Dynamic" }, { command: "undeclared", title: "No" }]);
+  assert.deepEqual(host.sections(), [], "rows exist but the operator has not opted in");
+  host.setShowInPopover("plug", true);
+  assert.equal(byId(host, "plug").showInPopover, true);
   assert.equal(host.sections()[0].rows.length, 8, "P11: at most 8 rows");
+  assert.equal(JSON.parse(fs.readFileSync(tree.stateFile, "utf8")).plug.showInPopover, true, "persisted");
   assert.deepEqual(host.menuItems().map((m) => m.title), ["Dynamic"], "only a declared command; the plugin's list replaces the static one");
   assert.equal(host._reg("plug").handles.size, 1);
   proc.exit(1);
@@ -213,6 +218,7 @@ test("the real round trip: the fixture plugin through the shim in a forked node 
     assert.equal(byId(host, "hello").status, "disabled");
     await host.enable("hello", { consent: true });
     assert.deepEqual([...kinds], [["hello.ping", "hello"]], "kind registered while enabled");
+    host.setShowInPopover("hello", true);
     await until(() => host.sections().length === 1, "the glance section");
     assert.deepEqual(host.sections()[0], { plugin: "hello", title: "Hello", rows: [{ label: "hello", value: "hello" }] });
     assert.equal(await host.callPlugin("hello", "greet", []), "hello", "page -> plugin -> page");

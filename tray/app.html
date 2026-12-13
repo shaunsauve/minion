@@ -1747,6 +1747,15 @@
         row.append(on);
         if (p.status === "stopped") { const r = el("button", "btn", "Restart"); r.type = "button"; r.addEventListener("click", () => setPlugin(p.id, { restart: true })); row.append(r); }
         if (catCard(p.id)?.badge === "update") { const u = el("button", "btn", "Update to " + catCard(p.id).version); u.type = "button"; u.addEventListener("click", () => catInstall(p.id, "update")); row.append(u); }
+        if (p.enabled && p.glance) {
+          const lab = el("label", "pop-sw");
+          const cb = el("input"); cb.type = "checkbox"; cb.checked = p.showInPopover === true;
+          cb.setAttribute("aria-label", "Show " + p.title + " in the menu-bar popover");
+          cb.addEventListener("change", () => setPlugin(p.id, { showInPopover: cb.checked }));
+          lab.append(cb, " Show in popover");
+          lab.style.cssText = "display:inline-flex;align-items:center;gap:5px;font-size:12px";
+          row.append(lab);
+        }
         if (!p.enabled) { const d = el("button", "btn", "Remove data"); d.type = "button"; d.addEventListener("click", () => setPlugin(p.id, { removeData: true })); row.append(d); }
       }
       if (pl.consent?.id === p.id) {
@@ -4068,6 +4077,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   });
 
   let avReady = false, avPending;
+  // The popover's "More…": wait for the shell, make sure the plugin topics exist, then select this plugin's.
+  let plPending;
+  const showPluginNow = async (id) => { await loadPlugins(); if (pl.list.some((x) => x.id === id && x.enabled && x.topic)) selectTopic("plugin:" + id); };
+  window.app.onShowPlugin((id) => { if (!avReady) plPending = id; else showPluginNow(id); });
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
 
 
@@ -5237,6 +5250,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       selectTopic("usage");
     }
     avReady = true;
+    if (plPending) { const id = plPending; plPending = undefined; showPluginNow(id); }
     if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
     refresh();
   });

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("glance", {
   onRows: (fn) => ipcRenderer.on("glance-rows", (_event, rows) => fn(rows)),
   appearance: () => ipcRenderer.invoke("appearance"),
   onAppearance: (fn) => ipcRenderer.on("appearance", (_event, a) => fn(a)),
+  openPlugin: (id) => ipcRenderer.send("glance-open-plugin", id),
   sections: () => ipcRenderer.invoke("glance-sections"),
   onSections: (fn) => ipcRenderer.on("glance-sections", (_event, s) => fn(s)),
   onOpen: (fn) => ipcRenderer.on("glance-open", () => fn()),

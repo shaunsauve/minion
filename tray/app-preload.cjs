@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld("app", {
   linksPending: () => ipcRenderer.invoke("app-links-pending"),
   link: (subj, acct, accountId) => ipcRenderer.invoke("app-link", subj, acct, accountId),
   onChanged: (fn) => ipcRenderer.on("app-changed", () => fn()),
+  onShowPlugin: (fn) => ipcRenderer.on("app-show-plugin", (_event, id) => fn(id)),
   onShowAccount: (fn) => ipcRenderer.on("app-show-account", (_event, id) => fn(id)),
   // PLUG-1 (docs/specs/minion-plugins.md): the framework's calls, never one per plugin.
   plugins: () => ipcRenderer.invoke("app-plugins"),

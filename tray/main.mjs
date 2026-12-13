@@ -273,10 +273,12 @@ export function showGlance() {
 export function showApp(opts = {}) {
   if (glance?.isVisible()) glance.hide();
   const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
+  const toPlugin = opts.view === "plugin" && opts.id ? String(opts.id) : null; // the popover's "More…"
   if (appWindow) {
     appWindow.show();
     appWindow.focus();
     if (toAccount && !wizardActive) showAccountView(toAccount);
+    if (toPlugin && !wizardActive) appWindow.webContents.send("app-show-plugin", toPlugin);
     return;
   }
   wizardActive = importPending();
@@ -292,6 +294,7 @@ export function showApp(opts = {}) {
   });
   appWindow.loadFile(path.join(here, "app.html"));
   if (toAccount && !wizardActive) appWindow.webContents.once("did-finish-load", () => showAccountView(toAccount));
+  if (toPlugin && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-plugin", toPlugin));
   appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
   appWindow.on("closed", () => {
     hidePluginPage();
@@ -1051,6 +1054,7 @@ ipcMain.handle("app-plugin-set", async (_event, id, patch = {}) => {
     } else {
       const pid = String(id);
       if (patch.prefs && typeof patch.prefs === "object") plugins.setPrefs(pid, patch.prefs);
+      if (typeof patch.showInPopover === "boolean") plugins.setShowInPopover(pid, patch.showInPopover);
       if (patch.removeData) await plugins.removeData(pid);
       if (patch.restart) await plugins.restart(pid);
       if (patch.enabled === true) await plugins.enable(pid, { consent: patch.consent === true });
@@ -1101,10 +1105,11 @@ ipcMain.handle("plugin-call", (event, method, args) => {
   if (!id) throw new Error("not a plugin page");
   return plugins.callPlugin(id, String(method), Array.isArray(args) ? args : []);
 });
-// The popover shows usage only (operator, 2026-12-13): plugin glance sections are not drawn there; plugins keep their own pages.
-// To bring them back, return plugins.sections() here.
-function glanceSections() { return []; }
+// The popover shows usage only unless the operator turned "Show in popover" on for a plugin (2026-12-13): then it gets a tab.
+// plugins.sections() already returns only those, so a plugin never offered cannot appear here.
+function glanceSections() { return plugins.sections(); }
 ipcMain.handle("glance-sections", () => glanceSections());
+ipcMain.on("glance-open-plugin", (_event, id) => showApp({ view: "plugin", id: String(id) }));
 
 let quittingPlugins = false;
 app.on("before-quit", (event) => {

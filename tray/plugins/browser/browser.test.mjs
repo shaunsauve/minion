@@ -38,6 +38,7 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
     assert.deepEqual(me().permissions, [], "asks for nothing");
     await until(() => me().status === "running", "the plugin to start");
     // Other bundled plugins (agents, scheduler) share bundledDir; look only at this one's section.
+    host.setShowInPopover("browser", true); // sections() lists only plugins the operator opted into the popover
     const mine = () => host.sections().filter((x) => x.plugin === "browser");
     await until(() => mine().length === 1, "the glance section");
     assert.deepEqual(mine()[0].rows, [{ label: "No browser reporting", value: "install the extension" }]);

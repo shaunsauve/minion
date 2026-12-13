@@ -22,6 +22,14 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
     body { display: flex; flex-direction: column; background: var(--surface); color: var(--text); font-size: 13px; line-height: 18px; padding: 6px; }
+    /* Opt-in tabs (2026-12-13): a compact macOS-style segmented control, drawn only when a plugin page is on beside Usage. */
+    #tabs { flex: none; display: flex; gap: 2px; padding: 2px; margin: 0 2px 6px; height: 24px; border-radius: 7px; background: var(--track); }
+    #tabs[hidden] { display: none; }
+    #tabs button { all: unset; box-sizing: border-box; flex: 1 1 0; min-width: 0; text-align: center; font-size: 12px; line-height: 20px; font-weight: 500; color: var(--text-2); border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+    #tabs button:hover { color: var(--text); }
+    #tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 .5px 2px rgba(0,0,0,.25); }
+    #tabs button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
+    #glance[hidden] { display: none; }
     #glance { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
     .acct { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 7px 8px 8px; border-radius: 6px; cursor: pointer; }
     .acct:hover { background: var(--hover); }
@@ -79,7 +87,8 @@
 </style>
 </head>
 <body>
-  <div id="glance"></div>
+  <div id="tabs" role="tablist" aria-label="Popover pages" hidden></div>
+  <div id="glance" role="tabpanel"></div>
   <div id="sections"></div>
   <div class="bar-foot" id="foot">
     <!-- Gear path: Lucide "settings" icon (ISC licence), https://lucide.dev/icons/settings -->
@@ -233,7 +242,8 @@
 
     function height() {
       const foot = document.getElementById("foot");
-      window.glance.height(root.scrollHeight + document.getElementById("sections").offsetHeight + foot.offsetHeight + 4 + 12);
+      const tabs = document.getElementById("tabs");
+      window.glance.height(root.scrollHeight + document.getElementById("sections").offsetHeight + foot.offsetHeight + (tabs.hidden ? 0 : tabs.offsetHeight + 6) + 4 + 12);
     }
 
     function plain(text) {
@@ -320,6 +330,7 @@
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
       document.body.classList.remove("kbd");
+      tab = "usage"; paint();
       window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
       window.glance.sections().then(drawSections).catch(() => {});
     }
@@ -339,12 +350,32 @@
       for (const row of LAST) for (const w of row.windows || []) { w.level = levelOf(w.left, a); w.warnAt = a.warn; }
       draw(LAST);
     });
-    // PLUG-1: plugin sections arrive on their own channel, drawn with textContent only (P11).
-    function drawSections(list) {
+    // Pages: Usage first and the landing page on every open(), then one tab per plugin the operator turned on ("Show in popover").
+    // Labels are the plugin's own glance title (main falls back to its title); everything is drawn with textContent only (P11).
+    let SECS = [], tab = "usage";
+    const tabsEl = document.getElementById("tabs");
+    function paint() {
+      if (tab !== "usage" && !SECS.some((s) => s.plugin === tab)) tab = "usage";
+      const pages = [{ id: "usage", title: "Usage" }, ...SECS.map((s) => ({ id: s.plugin, title: s.title }))];
+      tabsEl.hidden = pages.length < 2;
+      tabsEl.replaceChildren();
+      for (const pg of pages) {
+        const b = el("button", "", pg.title);
+        b.type = "button"; b.setAttribute("role", "tab"); b.dataset.page = pg.id;
+        b.setAttribute("aria-selected", String(pg.id === tab));
+        b.tabIndex = pg.id === tab ? 0 : -1;
+        b.setAttribute("aria-label", pg.title + " page");
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", () => go(pg.id));
+        tabsEl.append(b);
+      }
+      root.hidden = tab !== "usage";
       const secs = document.getElementById("sections");
       secs.replaceChildren();
-      for (const s of list || []) {
+      const s = SECS.find((x) => x.plugin === tab);
+      if (s) {
         const box = el("div", "psec");
+        box.setAttribute("role", "tabpanel");
         box.append(el("div", "psec-h", s.title));
         for (const r of s.rows) {
           const row = el("div", "prow");
@@ -352,10 +383,25 @@
           if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
           box.append(row);
         }
+        const more = el("button", "link", "More…");
+        more.type = "button"; more.title = "Open " + s.title + " in the main window";
+        more.style.cssText = "display:block;margin:6px 0 4px;font-size:12px";
+        more.addEventListener("click", () => window.glance.openPlugin(s.plugin));
+        box.append(more);
         secs.append(box);
       }
       height();
     }
+    function go(id) { if (id !== tab) { leave(); tab = id; paint(); } }
+    function drawSections(list) { SECS = Array.isArray(list) ? list : []; paint(); }
+    // Cmd/Ctrl+1..9 jump to a page; Left/Right move along the tab row while it has focus.
+    document.addEventListener("keydown", (e) => {
+      const pages = [...tabsEl.querySelectorAll("button")];
+      if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { const b = pages[Number(e.key) - 1]; if (b) { go(b.dataset.page); e.preventDefault(); } return; }
+      if (!tabsEl.contains(document.activeElement) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      const at = pages.indexOf(document.activeElement), next = pages[Math.max(0, Math.min(pages.length - 1, at + (e.key === "ArrowRight" ? 1 : -1)))];
+      if (next) { go(next.dataset.page); tabsEl.querySelector('[aria-selected="true"]')?.focus(); e.preventDefault(); }
+    });
     window.glance.onSections(drawSections);
     window.glance.onRows(drawRows);
     document.addEventListener("keydown", () => document.body.classList.add("kbd"), true);
