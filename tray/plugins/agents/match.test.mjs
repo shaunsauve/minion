@@ -104,7 +104,7 @@ test("AG4/AG5: login, model and project come from the matched log; working by lo
   const rows = buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots, projects: [{ id: "p1", name: "minion", path: cwd }] }));
   assert.equal(rows.length, 1);
   const r = rows[0];
-  assert.deepEqual([r.tool, r.login, r.model, r.project, r.projectId, r.matched], ["claude", "minion", "claude-opus-5-5", "minion", "p1", true]);
+  assert.deepEqual([r.provider, r.login, r.model, r.project, r.projectId, r.matched], ["claude", "minion", "claude-opus-5-5", "minion", "p1", true]);
   assert.equal(r.state, "idle");
   assert.equal(r.idleMs, 12 * 60_000);
   assert.equal(r.cwd, "~/src/minion");
@@ -156,7 +156,7 @@ test("AG3/AG4: MiniMax is claude whose log records a MiniMax model; the login is
   x.claudeLog(cfg, cwd, "m", { start: at("12 Dec 2026 10:00:03"), model: "MiniMax-M4", last: now - 5000 });
   const roots = logRoots({ home: x.home, usageRoot: path.join(x.root, "usage"), env: { CLAUDE_CONFIG_DIR: cfg }, accounts: [{ id: "a1", provider: "claude", name: "Work Max", launchEnv: { CLAUDE_CONFIG_DIR: cfg } }] });
   const [r] = buildRows(parsePs("1 99 Sat 12 Dec 10:00:00 2026 0.0 claude"), new Map([[1, cwd]]), opts(x, now, { roots }));
-  assert.deepEqual([r.tool, r.model, r.login, r.state], ["minimax", "MiniMax-M4", "Work Max", "working"]);
+  assert.deepEqual([r.provider, r.model, r.login, r.state], ["minimax", "MiniMax-M4", "Work Max", "working"]);
 });
 
 test("AG4: codex and grok logs match by cwd and start time", () => {
@@ -175,7 +175,7 @@ test("AG4: codex and grok logs match by cwd and start time", () => {
   const roots = logRoots({ home: x.home, usageRoot: path.join(x.root, "usage"), env: {} });
   const procs = parsePs("1 99 Sat 12 Dec 10:00:00 2026 0.0 codex --model x\n2 99 Sat 12 Dec 10:00:00 2026 0.0 grok");
   const rows = buildRows(procs, new Map([[1, cwd], [2, cwd]]), opts(x, now, { roots }));
-  const c = rows.find((r) => r.tool === "codex"), g = rows.find((r) => r.tool === "grok");
+  const c = rows.find((r) => r.provider === "codex"), g = rows.find((r) => r.provider === "grok");
   assert.deepEqual([c.model, c.login, c.idleMs], ["gpt-5.3-codex", "codex", 120_000]);
   assert.deepEqual([g.model, g.login, g.idleMs], ["grok-4.6", "grok", 30 * 60_000]);
   assert.doesNotMatch(JSON.stringify(rows), /SECRET/);

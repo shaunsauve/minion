@@ -14,7 +14,7 @@ const SLOT_MS = 5 * 60_000, SLOTS = 24;
 
 export const projectKey = (r) => r.projectId ?? r.project;
 // What the Activity page and the account card keep of a top-level agent: who it is, in the form that survives it ending.
-const agentIdentity = (r) => ({ pid: r.pid, tool: r.tool, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, started: r.started });
+const agentIdentity = (r) => ({ pid: r.pid, provider: r.provider, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, started: r.started });
 const windowStart = (at) => Math.floor(at / SLOT_MS) * SLOT_MS - (SLOTS - 1) * SLOT_MS;
 
 // Duty cycle: the share of sampled rounds an agent was working, over the last 2 h. pid -> percent (null before any round).
@@ -84,7 +84,7 @@ export function glanceRows(last, history = new Map(), duty = new Map()) {
   for (const r of recent) {
     rows.push({
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
-      ...(r.tool ? { icon: r.tool } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
+      ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
       status: r.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, sub-agents and staleness
       ...valueOf([r.state === "idle" && r.idleMs !== null ? idleFor(r.idleMs) : "", r.children.length ? `${r.children.length} sub` : "", last.stale ? "stale" : ""]),
       ...(r.state === "working" ? { level: "ok" } : {}),
@@ -131,7 +131,7 @@ export function createAgents(minion, deps = {}) {
   // Activity per agent as a timeline (operator, 2026-12-13): one bar per 5-minute slot, the slot's average of each round's sample
   // (CPU, at least 15 while working, 0 idle), the last 24 slots (2 h), from the slot the agent started in. A slot with no round is 0.
   const history = new Map(); // pid -> Map(slotStart -> {sum, n, w})
-  const meta = new Map(); // pid -> {pid, tool, worktree, key, started}: top-level agents, kept while they have slots
+  const meta = new Map(); // pid -> {pid, provider, worktree, key, started}: top-level agents, kept while they have slots
   const projHistory = new Map(); // project key -> {name, slots: Map(slotStart -> {n, any, sum})}
   const remember = (rows, t) => {
     const live = new Set();

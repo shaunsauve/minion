@@ -15,13 +15,13 @@ function line(r, child, at) {
   tr.tabIndex = 0;
   tr.dataset.pid = String(r.pid);
   tr.setAttribute("role", "link");
-  tr.setAttribute("aria-label", `${r.harnessName ?? r.tool} in ${r.project}, ${stateText(r)}. Open details`);
+  tr.setAttribute("aria-label", `${r.harnessName ?? r.provider} in ${r.project}, ${stateText(r)}. Open details`);
   const td = document.createElement("td");
-  const ico = window.providerIcon(r.tool, r.state);
-  ico.setAttribute("role", "img"); ico.setAttribute("aria-label", r.tool || "provider unknown");
+  const ico = window.providerIcon(r.provider, r.state);
+  ico.setAttribute("role", "img"); ico.setAttribute("aria-label", r.provider || "provider unknown");
   td.append(child ? "↳ " : "", ico);
   tr.appendChild(td);
-  cell(tr, r.harnessName ?? r.tool ?? "");
+  cell(tr, r.harnessName ?? r.provider ?? "");
   cell(tr, r.project + (r.worktree ? ` · ${r.worktree.short}` : ""));
   cell(tr, r.account ?? r.login, r.accountId ? "" : "unk");
   if (r.matched && !r.accountId) tr.lastChild.title = `A login on this Mac that is not one of your Minion accounts (${r.login})`;
@@ -64,12 +64,12 @@ function drawDetail() {
     return;
   }
   const { r, parent } = hit, at = data.at;
-  $("dTitle").textContent = `${r.harnessName ?? r.tool} ·${r.project}${r.worktree ? ` · ${r.worktree.short}` : ""}`;
+  $("dTitle").textContent = `${r.harnessName ?? r.provider} ·${r.project}${r.worktree ? ` · ${r.worktree.short}` : ""}`;
   $("dSub").textContent = stateText(r) + (data.stale ? ` · as of ${hm(at)}` : "");
   $("dSub").className = r.state;
   const item = (k, v, cls) => { if (v == null || v === "") return; const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; if (cls) dd.className = cls; dl.append(dt, dd); };
   item("Harness", r.harnessName);
-  item("Provider", r.tool ?? "unknown", r.tool ? "" : "unk");
+  item("Provider", r.provider ?? "unknown", r.provider ? "" : "unk");
   if (r.tmux) item("tmux", `${r.tmux.session}:${r.tmux.window}.${r.tmux.pane}${r.tmux.windowName ? ` · ${r.tmux.windowName}` : ""}`);
   item("Project", r.project);
   item("Folder", r.cwd);
@@ -81,7 +81,7 @@ function drawDetail() {
   item("CPU", `${r.cpu.toFixed(1)}%`);
   item("AI session", r.session ?? "");
   item("Log folder", r.root ?? "");
-  if (parent) item("Parent", `${parent.harnessName ?? parent.tool} · ${parent.project} (process ${parent.pid})`);
+  if (parent) item("Parent", `${parent.harnessName ?? parent.provider} · ${parent.project} (process ${parent.pid})`);
   item("Process", String(r.pid));
   item("Command", r.cmd, "mono");
   $("kids").hidden = $("kidsH").hidden = !r.children.length;

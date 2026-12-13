@@ -34,13 +34,13 @@ function agentRow(a, j) {
   const r = el("div", "agent");
   r.tabIndex = 0;
   r.setAttribute("role", "link");
-  const label = a.worktree ? a.worktree : a.harnessName ?? a.tool ?? "agent";
+  const label = a.worktree ? a.worktree : a.harnessName ?? a.provider ?? "agent";
   // The harness is named only when it is not the provider's own (pi driving claude); Claude Code on a MiniMax model is the usual pairing here.
-  const odd = a.harness && a.harness !== a.tool && !(a.harness === "claude" && a.tool === "minimax");
+  const odd = a.harness && a.harness !== a.provider && !(a.harness === "claude" && a.provider === "minimax");
   const stateText = a.state === "ended" ? "ended" : a.state;
-  r.setAttribute("aria-label", `${a.harnessName ?? a.tool}${a.tmux ? ` in tmux ${a.tmux.session}:${a.tmux.window}.${a.tmux.pane}` : ""}${a.worktree ? " in worktree " + a.worktree : ""}, ${stateText}, duty cycle ${a.duty ?? 0}%. Open details`);
+  r.setAttribute("aria-label", `${a.harnessName ?? a.provider}${a.tmux ? ` in tmux ${a.tmux.session}:${a.tmux.window}.${a.tmux.pane}` : ""}${a.worktree ? " in worktree " + a.worktree : ""}, ${stateText}, duty cycle ${a.duty ?? 0}%. Open details`);
   const sw = el("span", "sw"); sw.style.background = PALETTE[j % PALETTE.length];
-  r.append(sw, window.providerIcon(a.tool, a.state), el("span", "an", label));
+  r.append(sw, window.providerIcon(a.provider, a.state), el("span", "an", label));
   if (odd && a.worktree) r.append(el("span", "hn", a.harnessName));
   if (a.tmux) r.append(el("span", "tm", `${a.tmux.session}:${a.tmux.window}.${a.tmux.pane}`));
   r.append(el("span", "st " + a.state, stateText), el("span", "pct", a.duty == null ? "–" : `${a.duty}%`));

@@ -101,7 +101,7 @@ export function sessionId(file) {
 // operator's accounts (Usage's own words; the folder's name is in `login` for the hint), or "unknown" when no AI session log matched.
 export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : "Other CLI login");
 
-// -> [{pid, tool, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
+// -> [{pid, provider, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
   const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog, wt = worktreeOf, tmux = new Map() } = opts; // tmux: Map(tty -> pane) from parseTmux; empty when tmux is absent
@@ -124,7 +124,7 @@ export function buildRows(procs, cwds, opts) {
       pid: a.pid,
       harness: a.harness,
       harnessName: h?.name ?? a.harness,
-      tool: minimax ? "minimax" : (h?.provider ?? providerOf(log?.provider, log?.model)),
+      provider: minimax ? "minimax" : (h?.provider ?? providerOf(log?.provider, log?.model)),
       ...(pane ? { tmux: { ...pane } } : {}),
       cwd: cwd ? tilde(cwd, home) : "unknown",
       project: proj?.name ?? (tree?.repo ? path.basename(tree.repo) : cwd ? tilde(cwd, home) : "unknown"),
