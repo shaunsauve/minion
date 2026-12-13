@@ -1242,6 +1242,9 @@ app.whenReady().then(() => {
   tray = new Tray(image);
   tray.setToolTip?.("Minion tracks your agentic workflow");
   tray.on("click", () => showGlance());
+  // Build the popover hidden at start, so it gathers usage and plugin rows in the background and its first open is already drawn and
+  // sized (operator, 2026-12-13: "can't it update that intermittently and low performance drag in background").
+  setTimeout(() => { try { ensureGlance(); } catch { /* built on the first click instead */ } }, 2000).unref?.();
   tray.on("double-click", () => showApp());
   // Built at each right-click, so a plugin's items (between Settings and the separator) are always the current ones.
   const trayMenu = () => Menu.buildFromTemplate([
