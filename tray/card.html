@@ -275,6 +275,7 @@
       const p = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (w.level !== "ok") p.append(glyph(w.level));
       p.append(Math.round(w.left) + "%");
+      if (w.capped) p.title = LABEL(w.key) + " " + Math.round(w.own) + "% on its own; the week is used up"; // R13
       return p;
     }
 
