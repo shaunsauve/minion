@@ -31,6 +31,13 @@
     .hd .ico svg { width: 100%; height: 100%; fill: currentColor; }
     .hd .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hd .ico.on, .hd .sub.on { color: var(--lvl-ok); }
+    .xs { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); }
+    .xh { font-size: 11px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+    .xr { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 3px 4px; border-radius: 4px; font-size: 12px; line-height: 16px; }
+    button.xr { cursor: pointer; } button.xr:hover, button.xr:focus-visible { background: var(--hover, rgba(128,128,128,.12)); }
+    .xr .ico { width: 13px; height: 13px; display: inline-flex; flex: none; color: var(--text-2); } .xr .ico svg { width: 100%; height: 100%; fill: currentColor; }
+    .xr .ico.on, .xr .s.on { color: var(--lvl-ok); }
+    .xr .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .xr .s { margin-left: auto; color: var(--text-2); white-space: nowrap; }
     .kv { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; font-size: 12px; line-height: 16px; }
     .kv .k { color: var(--text-2); } .kv .v { min-width: 0; overflow-wrap: anywhere; }
     .hd .sub { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--text-2); white-space: nowrap; }
@@ -366,6 +373,23 @@
       if (c.heldUntil && c.heldUntil > now) checked += " · held until " + hm(c.heldUntil) + (c.heldWhy ? " (" + c.heldWhy + ")" : "");
       meta.append(line("clock", el("span", "", checked)));
       root.append(meta);
+      // The account.card slot: one section per plugin that filled it (e.g. Activity's agents on this account); none when no plugin did.
+      for (const x of c.extras || []) {
+        const sec = el("div", "xs");
+        sec.append(el("div", "xh", x.title));
+        for (const r of x.rows) {
+          const row = el(r.open ? "button" : "div", "xr");
+          const ico = el("span", "ico" + (r.status === "working" ? " on" : ""));
+          const d = new DOMParser().parseFromString(r.icon || "", "image/svg+xml").documentElement;
+          if (d && d.nodeName === "svg") ico.append(document.importNode(d, true));
+          row.append(ico, el("span", "t", r.label));
+          const st = [r.status, r.value].filter(Boolean).join(" \u00b7 ");
+          if (st) row.append(el("span", "s" + (r.status === "working" ? " on" : ""), st));
+          if (r.open) { row.type = "button"; row.addEventListener("click", () => window.card.openPlugin(x.plugin, r.open)); }
+          sec.append(row);
+        }
+        root.append(sec);
+      }
     }
 
     // The card stays open while the pointer is on it, so the Sign in link can be reached.

@@ -81,6 +81,7 @@ async function init({ id, version, dataDir, main }) {
       post: (topic, data) => ask("ui.post", { topic, data }),
       setGlance: (v) => ask("ui.setGlance", v),
       setMenu: (v) => ask("ui.setMenu", v),
+      fill: (slot, subject, rows) => ask("ui.fill", { slot, subject, rows }),
       openTopic: (v) => ask("ui.openTopic", v),
     },
     commands: { register: (cid, fn) => register("command", cid, commands, fn) },

@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleanGlanceRows, createPluginHost } from "./host.mjs";
 import { nodeFork } from "./launch.mjs";
+import { readPlugin } from "./manifest.mjs";
 import { resolveRequest } from "./protocol.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
 
@@ -411,4 +412,26 @@ test("the real shim: a forked plugin answers a declared op with the asking runti
   } finally {
     await host.stop();
   }
+});
+
+// ---- docs/specs/minion-modules.md: slots ----
+test("slots: a plugin fills only slots it declared, per subject, cleaned; owners read running plugins' fills only; a stop clears them", async () => {
+  const { host, proc } = await running({}, { permissions: { accounts: "read" }, contributes: { glance: { title: "Activity" }, topic: { label: "P" }, fills: ["account.card"] } });
+  await proc.plugin.call("ui.fill", { slot: "account.card", subject: "k3f9a2c1", rows: [{ label: "minion", status: "working", open: "pid-7", junk: "<b>" }] });
+  assert.deepEqual(host.filled("account.card", "k3f9a2c1"), [{ plugin: "plug", title: "Activity", rows: [{ label: "minion", status: "working", open: "pid-7" }] }]);
+  assert.deepEqual(host.filled("account.card", "other"), [], "another subject: nothing");
+  await assert.rejects(proc.plugin.call("ui.fill", { slot: "project.page", subject: "x", rows: [] }), /permission denied: fills/);
+  await assert.rejects(proc.plugin.call("ui.fill", { slot: "account.card", subject: "../x", rows: [] }), /subject id/);
+  await proc.plugin.call("ui.fill", { slot: "account.card", subject: "k3f9a2c1", rows: [] });
+  assert.deepEqual(host.filled("account.card", "k3f9a2c1"), [], "empty rows clear it");
+  await proc.plugin.call("ui.fill", { slot: "account.card", subject: "k3f9a2c1", rows: [{ label: "again" }] });
+  await host.disable("plug");
+  assert.deepEqual(host.filled("account.card", "k3f9a2c1"), [], "a stopped plugin leaves nothing behind");
+  const noAcc = await running({}, { contributes: { topic: { label: "P" }, fills: ["account.card"] } });
+  await assert.rejects(noAcc.proc.plugin.call("ui.fill", { slot: "account.card", subject: "k", rows: [{ label: "x" }] }), /permission denied: accounts/);
+});
+test("slots: a manifest may only fill known slots", () => {
+  const tree = makeTree({ bad: pkg("bad", { contributes: { fills: ["nowhere"] } }) });
+  const r = readPlugin(path.join(tree.bundledDir, "bad"), "bad");
+  assert.match(r.error ?? r.reason ?? JSON.stringify(r), /fills lists known slots/);
 });

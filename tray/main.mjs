@@ -276,6 +276,8 @@ async function cardPayload(id) {
     heldUntil: notBefore && notBefore > to ? notBefore : null,
     heldWhy: notBefore && notBefore > to ? refresher.heldLine(id) : null,
     levels: levelsOf(appearanceNow()), // the yellow and red lines the card draws its bands at
+    // The account.card slot (docs/specs/minion-modules.md): whatever running plugins put there for this account, or nothing.
+    extras: plugins.filled("account.card", id).map((f) => ({ plugin: f.plugin, title: f.title, rows: f.rows.map(withIcon) })),
   };
 }
 
@@ -955,6 +957,7 @@ const hoverCard = createHoverCard({
 });
 ipcMain.on("glance-hover", (_event, id, rowTop) => { hoverCard.hover(id, rowTop); });
 ipcMain.on("card-pointer", (_event, inside) => hoverCard.pointer(inside));
+ipcMain.on("card-open-plugin", (_event, plugin, open) => { hideCard(); openPluginTopic(String(plugin), plugins.glanceTopic(String(plugin)), open); });
 ipcMain.on("card-signin", (_event, id) => {
   hideCard();
   showApp({ view: "account", id: String(id) });

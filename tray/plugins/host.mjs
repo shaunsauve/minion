@@ -101,7 +101,7 @@ export function createPluginHost({
     proc: null, rpc: null, gen: 0, exits: [], restartTimer: null, pingTimer: null, pingPending: false, missed: 0,
     stopping: false, ready: null, lastError: "", reg: freshReg(), prefs: null,
   });
-  const freshReg = () => ({ subs: new Set(), handles: new Set(), commands: new Set(), recordKinds: new Set(), answerKinds: new Set(), opNames: new Set(), items: new Map(), menu: null, glance: null, execs: new Map() });
+  const freshReg = () => ({ subs: new Set(), handles: new Set(), commands: new Set(), recordKinds: new Set(), answerKinds: new Set(), opNames: new Set(), items: new Map(), menu: null, glance: null, fills: new Map(), execs: new Map() });
 
   // ---- consent (P7) ----
   function reconcile(p) {
@@ -250,6 +250,17 @@ export function createPluginHost({
         if (!c.glance) deny("glance");
         const rows = cleanGlanceRows(a?.rows);
         p.reg.glance = rows; changed(); return null;
+      }
+      // docs/specs/minion-modules.md: fill a slot another module draws, for one subject (an account id for account.card). Empty rows clear it.
+      case "ui.fill": {
+        if (!(c.fills ?? []).includes(a?.slot)) deny("fills");
+        if (a.slot === "account.card" && perms.accounts !== "read") deny("accounts"); // a filler names only subjects it can read (minion-modules.md)
+        if (typeof a.subject !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(a.subject)) throw new Error("fill needs a subject id");
+        const rows = cleanGlanceRows(a.rows).slice(0, 8);
+        const m = p.reg.fills.get(a.slot) ?? new Map();
+        if (rows.length) m.set(a.subject, rows); else m.delete(a.subject);
+        p.reg.fills.set(a.slot, m);
+        changed(); return null;
       }
       case "ui.setMenu": {
         if (!c.menu) deny("menu");
@@ -497,6 +508,15 @@ export function createPluginHost({
     saveState();
     changed();
   }
+  // What fills a slot for a subject: running, enabled plugins only (a stopped plugin's fills went with its reg, P5). Owners draw this or nothing.
+  function filled(slot, subject) {
+    const out = [];
+    for (const p of plugins.values()) {
+      const rows = live(p) ? p.reg.fills?.get(slot)?.get(subject) : null;
+      if (rows?.length) out.push({ plugin: p.id, title: text(p.manifest.contributes.glance?.title || p.manifest.title, 60), rows });
+    }
+    return out;
+  }
   function sections() {
     const out = [];
     for (const p of plugins.values()) if (live(p) && state[p.id]?.showInPopover === true && p.reg.glance?.length) out.push({ plugin: p.id, title: text(p.manifest.contributes.glance?.title || p.manifest.title, 60), rows: p.reg.glance });
@@ -541,7 +561,7 @@ export function createPluginHost({
     callPlugin, runCommand, onRecord, answer, op, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
-    menuItems, sections, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },
+    menuItems, sections, filled, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },
     pageFile: (id, rel) => { const p = plugins.get(id); return p?.ok && p.enabled ? path.resolve(p.dir, rel) : null; },
     pluginDir: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.dir : null; },
     isStarted: () => started,

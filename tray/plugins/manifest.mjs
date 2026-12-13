@@ -10,7 +10,9 @@ export const API_VERSIONS = [1];
 export const ID = /^[a-z][a-z0-9-]{1,31}$/;
 const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
 const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
-const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps"]);
+const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills"]);
+// Slots another module draws and a plugin may fill (docs/specs/minion-modules.md). Owners add theirs here.
+export const SLOTS = new Set(["account.card"]);
 const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs"]);
 const HUB_OP = /^[a-z][a-z0-9_]{0,31}$/;
 const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
@@ -77,6 +79,7 @@ function checkContributes(c, id, dir) {
   if (c.hubKinds !== undefined) {
     if (!Array.isArray(c.hubKinds) || !c.hubKinds.every((k) => typeof k === "string" && new RegExp(`^${id}\\.[a-z0-9]+$`).test(k))) return `hubKinds are named ${id}.<word>`;
   }
+  if (c.fills !== undefined && !(Array.isArray(c.fills) && c.fills.every((f) => SLOTS.has(f)))) return `fills lists known slots: ${[...SLOTS].join(", ")}`;
   if (c.hubOps !== undefined) {
     if (!Array.isArray(c.hubOps) || c.hubOps.length > 8 || !c.hubOps.every((o, i) => typeof o === "string" && HUB_OP.test(o) && c.hubOps.indexOf(o) === i)) return "hubOps is a list of at most 8 distinct names, a-z, 0-9 and underscores, starting with a letter (32 characters at most)";
   }
