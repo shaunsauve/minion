@@ -88,12 +88,6 @@
     .st.working { width: 14px; height: 14px; color: var(--lvl-ok); }
     .st.zzz { font-size: 10px; font-weight: 700; font-style: italic; letter-spacing: -.02em; color: var(--text-2); opacity: .8; }
     .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
-    .prich .spark { display: block; width: calc(100% - 19px); height: 16px; margin: 3px 0 0 19px; overflow: visible; }
-    .spark .ln { fill: none; stroke: var(--lvl-ok); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-    .spark .area { fill: color-mix(in srgb, var(--lvl-ok) 14%, transparent); stroke: none; }
-    .spark .pt { fill: var(--lvl-ok); }
-    .spark .base { stroke: var(--sep); stroke-width: 1; vector-effect: non-scaling-stroke; }
-    .spark .now { stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .7; }
     .prich .nm .pend { font-weight: 400; font-size: 12px; }
     .plain { margin: 0; padding: 8px; color: var(--text-2); }
     .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
@@ -384,8 +378,7 @@
     let TABS = FALLBACK, tab = "usage";
     const CONTENT = new Map();
     const tabsEl = document.getElementById("tabs");
-    // A row with `open` or `spark` draws like a Usage account: a name line (chevron when it opens something) and, under it, a tiny bar strip
-    // and the value. Numbers and text only, so nothing a plugin sends becomes markup (P11).
+    // A row with `open` or a `card` draws like a Usage account: a name line (chevron when it opens something), the status and the value. Numbers and text only, so nothing a plugin sends becomes markup (P11).
     const richRow = (t, r, i) => {
       const item = el(r.open ? "button" : "div", "acct prich");
       const name = el("span", "nm");
@@ -427,7 +420,7 @@
       box.setAttribute("role", "tabpanel");
       // The tab already names the section, so no heading is repeated under it.
       for (const r of rows || []) {
-        if (r.open || r.spark || r.card) { box.append(richRow(t, r, rows.indexOf(r))); continue; }
+        if (r.open || r.card) { box.append(richRow(t, r, rows.indexOf(r))); continue; }
         const item = el("div", "pitem");
         const row = el("div", "prow");
         row.append(el("span", "pl", r.label));

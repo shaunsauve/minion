@@ -42,14 +42,13 @@ export function cleanGlanceRows(rows) {
     ...(r?.value !== undefined ? { value: text(String(r.value), 80) } : {}),
     ...(LEVELS.has(r?.level) ? { level: r.level } : {}),
     ...(typeof r?.meter === "number" && Number.isFinite(r.meter) ? { meter: Math.min(100, Math.max(0, r.meter)) } : {}),
-    // spark: up to 24 numbers 0-100, drawn as a tiny bar strip. open: an opaque id the row hands back to the plugin's page as its location hash.
-    ...(Array.isArray(r?.spark) ? { spark: r.spark.slice(-MAX_SPARK).map((v) => (typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0)) } : {}),
+    // open: an opaque id the row hands back to the plugin's page as its location hash.
     ...(typeof r?.open === "string" && OPEN_ID.test(r.open) ? { open: r.open } : {}),
     // icon: a provider id ("claude", "grok", …); main draws Minion's own icon file for it, never anything the plugin supplies.
     ...(typeof r?.icon === "string" && ICON_ID.test(r.icon) ? { icon: r.icon } : {}),
     // status: "working" or "idle", drawn by the popover as its own glyph (a pulse, or Zzz) before the value.
     ...(STATUSES.has(r?.status) ? { status: r.status } : {}),
-    // card: the hover card for this row, like a Usage account's: up to 8 {label, value} lines and an optional spark (same rules as above).
+    // card: the hover card for this row, like a Usage account's: up to 8 {label, value} lines and an optional spark: up to 24 numbers 0-100, the timeline the card draws.
     ...(r?.card && typeof r.card === "object" ? { card: cleanCard(r.card) } : {}),
   }));
 }

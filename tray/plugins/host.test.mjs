@@ -105,9 +105,8 @@ test("a plugin that registers a menu item, glance rows and handlers then exits h
   assert.equal(byId(host, "plug").showInPopover, true);
   assert.equal(host.sections()[0].rows.length, 50, "P11: at most 50 rows");
   assert.deepEqual(cleanGlanceRows([{ label: "a", meter: 140 }, { label: "b", meter: -5, level: "warn" }, { label: "c", meter: "60" }, { label: "d", meter: NaN }, { label: "e", meter: 60.5 }]).map((r) => r.meter), [100, 0, undefined, undefined, 60.5], "meter: clamped 0-100, non-numbers dropped");
-  const sp = cleanGlanceRows([{ label: "s", spark: [0, 50, 150, -3, "x", NaN, ...Array(30).fill(10)] }])[0].spark;
-  assert.equal(sp.length, 24, "spark: at most 24 values, the newest kept");
-  assert.deepEqual(cleanGlanceRows([{ label: "s", spark: [0, 50, 150, -3, "x"] }])[0].spark, [0, 50, 100, 0, 0], "spark: clamped, non-numbers become 0");
+  assert.equal("spark" in cleanGlanceRows([{ label: "s", spark: [1, 2, 3] }])[0], false, "spark rides only in the card, never on the row");
+  assert.equal(cleanGlanceRows([{ label: "s", card: { lines: [], spark: [0, 50, 150, -3, "x", NaN, ...Array(30).fill(10)] } }])[0].card.spark.length, 24, "card spark: at most 24 values, the newest kept");
   assert.deepEqual(cleanGlanceRows([{ label: "a", open: "pid-42" }, { label: "b", open: "<img src=x>" }, { label: "c", open: 5 }, { label: "d", open: "x".repeat(65) }]).map((r) => r.open), ["pid-42", undefined, undefined, undefined], "open: a short plain id or nothing");
   assert.deepEqual(cleanGlanceRows([{ label: "a", icon: "claude" }, { label: "b", icon: "../x" }, { label: "c", icon: "<svg>" }]).map((r) => r.icon), ["claude", undefined, undefined], "icon: a provider id or nothing");
   assert.deepEqual(cleanGlanceRows([{ label: "a", status: "working" }, { label: "b", status: "idle" }, { label: "c", status: "asleep" }]).map((r) => r.status), ["working", "idle", undefined], "status: working, idle or nothing");
