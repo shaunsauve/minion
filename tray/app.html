@@ -631,6 +631,7 @@
   .us-heat { display: block; margin: 0; touch-action: none; }
   .us-heat text { font: 10px var(--font); fill: var(--text-2); }
   .us-heat rect.cell { cursor: default; }
+  .us-heat rect.peak { fill: none; stroke: var(--warn, #ff9f0a); stroke-width: 2; }
   .us-heat:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   .us-read { min-height: 16px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   .us-scale { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-2); margin-top: 4px; }
@@ -676,7 +677,7 @@
     <section class="av-box" id="usHeatBox" aria-labelledby="usHeatTitle">
       <div class="av-bh"><h2 id="usHeatTitle">Activity by day</h2></div>
       <div id="usHeat"></div>
-      <div class="av-foot">Each square is a day, darker for more tokens. Hover or focus it, then use the arrow keys to read each day.</div>
+      <div class="av-foot">Each square is a day, darker for more tokens; the ringed square is the busiest day. Hover or focus it, then use the arrow keys to read each day.</div>
       <div class="us-read" id="usRead" aria-live="polite"></div>
     </section>
     <div class="av-foot" id="usFoot"></div>
@@ -2732,8 +2733,6 @@
     tile("Tokens", fmtTok(u.total), u.prevTotal ? `${ch.text} vs prior ${pr}` : u.total ? "new this period" : "none yet", usChange(u.total, u.prevTotal, u.range) || `none in the last ${US_SPAN[u.range]}`);
     tile("Active accounts", String(accs.length), "accounts", "Accounts with tokens in this range.");
     tile("Active projects", String(projs.length), "projects", "Projects with tokens in this range.");
-    const bz = u.busiest;
-    tile(u.range === "24h" ? "Busiest hour" : "Busiest day", bz ? fmtTok(bz.n) : "–", bz ? (bz.unit === "hour" ? `${WD[new Date(bz.t).getDay()]} ${hm(new Date(bz.t))}` : `${WD[new Date(bz.t).getDay()]} ${new Date(bz.t).getDate()} ${MO[new Date(bz.t).getMonth()]}`) : "no tokens", bz ? `The most tokens in one ${bz.unit === "hour" ? "hour" : "day"} of this range.` : "No tokens in this range.");
     usChart();
     usLists(accs, projs);
     usHeadroom(u);
@@ -2911,6 +2910,7 @@
     $("usHeatBox").hidden = !on;
     if (!on || usageView.hidden) return;
     const days = u.days, max = Math.max(1, ...days.map((d) => d.n));
+    const peak = days.findIndex((d) => d.n === max && d.n > 0); // the busiest day, ringed in place of a separate tile
     const lead = (new Date(days[0].t).getDay() + 6) % 7, cols = Math.ceil((lead + days.length) / 7);
     const Lm = 28, T = 14, W = Math.max(240, box.clientWidth || 560);
     const cell = Math.max(6, Math.min(18, Math.floor((W - Lm) / cols) - 2)), step = cell + 2;
@@ -2922,7 +2922,7 @@
     const nameOf = (id) => { const a = u.accounts.find((x) => x.id === id); return a ? usAccName(a) : id; };
     const say = (i) => {
       const d = days[i], dt = new Date(d.t);
-      read.textContent = `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
+      read.textContent = `${i === peak ? "Busiest day, " : ""}${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
     };
     const sel = sv("rect", { width: step, height: step, rx: 3, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden", "pointer-events": "none" });
     const mark = (i) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", "visible"); say(i); };
@@ -2932,8 +2932,9 @@
       const level = d.n ? Math.max(1, Math.ceil((5 * d.n) / max)) : 0;
       const rect = sv("rect", { class: "cell", x: Lm + c * step, y: T + r * step, width: cell, height: cell, rx: 2, "data-i": i });
       rect.style.fill = level ? `color-mix(in srgb, var(--accent) ${level * 20}%, var(--track))` : "var(--track)";
-      rect.append(sv("title", {}, `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? fmtTok(d.n) + " tokens" : "no tokens"}`));
+      rect.append(sv("title", {}, `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? fmtTok(d.n) + " tokens" : "no tokens"}${i === peak ? " (busiest day)" : ""}`));
       svg.append(rect);
+      if (i === peak) svg.append(sv("rect", { class: "peak", x: Lm + c * step - 1.5, y: T + r * step - 1.5, width: cell + 3, height: cell + 3, rx: 3.5, "pointer-events": "none" }));
     });
     svg.append(sel);
     svg.tabIndex = 0;
@@ -2950,7 +2951,7 @@
     for (let k = 0; k <= 5; k++) { const s = el("i"); s.style.background = k ? `color-mix(in srgb, var(--accent) ${k * 20}%, var(--track))` : "var(--track)"; scale.append(s); }
     scale.append("More");
     box.append(scale);
-    if (us.heatCur != null && us.heatCur < days.length) mark(us.heatCur); else say(days.length - 1);
+    if (us.heatCur != null && us.heatCur < days.length) mark(us.heatCur); else say(peak >= 0 ? peak : days.length - 1);
   }
 
   // ---- E44: the Notifications pane. Settings go to main on every change; main cleans them and answers with what it kept. ----
