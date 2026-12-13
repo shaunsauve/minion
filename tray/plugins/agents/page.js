@@ -70,12 +70,12 @@ function drawDetail() {
   item("Project", r.project);
   item("Folder", r.cwd);
   if (r.worktree) item("Worktree", `${r.worktree.name} (${r.worktree.dir})`);
-  item("Login", r.matched ? r.login : "unknown (no session log matched)", r.matched ? "" : "unk");
+  item("Login", r.matched ? r.login : "unknown (no AI session log matched)", r.matched ? "" : "unk");
   item("Model", r.matched ? r.model : "unknown", r.matched ? "" : "unk");
   item("Started", `${when(r.started)} (${span(at - r.started)} ago)`);
   item("Last log write", r.lastActive ? `${when(r.lastActive)} (${span(Math.max(0, at - r.lastActive))} ago)` : "");
   item("CPU", `${r.cpu.toFixed(1)}%`);
-  item("Session", r.session ?? "");
+  item("AI session", r.session ?? "");
   item("Log folder", r.root ?? "");
   if (parent) item("Parent", `${parent.tool} · ${parent.project} (process ${parent.pid})`);
   item("Process", String(r.pid));

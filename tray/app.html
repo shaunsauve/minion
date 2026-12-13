@@ -976,7 +976,7 @@
       if (u.paths.length > 1) {
         const tag = document.createElement("span");
         tag.className = "utag";
-        tag.textContent = /(^|\/)\.[^/]+/.test(p) ? "sessions" : "repo";
+        tag.textContent = /(^|\/)\.[^/]+/.test(p) ? "AI sessions" : "repo";
         line.append(tag);
       }
       box.append(line);
@@ -2166,7 +2166,7 @@
   $("avBack").append(lu("back"), "Accounts");
   $("avBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
   $("avBack").addEventListener("click", () => showAccountsView());
-  $("avTok").append(lu("bars"), el("b", null, "No sessions for this login on this Mac in this range."));
+  $("avTok").append(lu("bars"), el("b", null, "No AI sessions for this login on this Mac in this range."));
   for (const [id, short, long] of RANGES) {
     const b = el("button", null, short);
     b.type = "button";
@@ -2445,7 +2445,7 @@
     $("pvTiles").hidden = !has; $("pvChart").hidden = !has; $("pvLegend").hidden = !has; $("pvTokFoot").hidden = !has;
     $("pvTokEmpty").hidden = has;
     if (!has) {
-      for (const id of ["pvTokEmpty"]) { const e = $(id); e.textContent = ""; e.append(lu("bars"), el("b", null, "No AI sessions recorded for this project."), "Token use appears here once a session runs in this folder."); }
+      for (const id of ["pvTokEmpty"]) { const e = $(id); e.textContent = ""; e.append(lu("bars"), el("b", null, "No AI sessions recorded for this project."), "Token use appears here once an AI session runs in this folder."); }
       box.append(el("div", "av-empty", "No account has used this project yet."));
       return;
     }
@@ -2471,7 +2471,7 @@
     const lg = $("pvLegend");
     lg.textContent = "";
     for (const g of groups) { const s = el("span"); const dot = el("span", "pj-sw"); dot.style.background = g.color; s.append(dot, g.name); lg.append(s); }
-    $("pvTokFoot").textContent = `Tokens are input + output + cache writes; ${fmtTok(u.cacheReads)} cache reads ${rangeIn(u.range)} are not counted. From this Mac’s session logs${u.last ? `; last used ${relAgo(u.last)}` : ""}.`;
+    $("pvTokFoot").textContent = `Tokens are input + output + cache writes; ${fmtTok(u.cacheReads)} cache reads ${rangeIn(u.range)} are not counted. From this Mac’s AI session logs${u.last ? `; last used ${relAgo(u.last)}` : ""}.`;
   }
 
   // Stacked columns with a crosshair readout: the account chart's pattern (drawRepos), drawn for any set of groups.
@@ -2725,7 +2725,7 @@
     const u = us.data;
     const none = u.range === "3mo" && !u.total && !u.prevTotal;
     $("usEmpty").hidden = !none; $("usBody").hidden = none;
-    if (none) { const e = $("usEmpty"); e.textContent = ""; e.append(lu("bars"), el("b", null, "No usage recorded yet."), "Token use appears here once a session runs on this Mac."); return; }
+    if (none) { const e = $("usEmpty"); e.textContent = ""; e.append(lu("bars"), el("b", null, "No usage recorded yet."), "Token use appears here once an AI session runs on this Mac."); return; }
     // Colours: one assignment per kind, so a row and its chart series share a colour (U4, U6).
     const accs = u.accounts.filter((a) => a.tokens > 0);
     const projs = u.projects.filter((p) => p.tokens > 0);
@@ -2743,7 +2743,7 @@
     usLists(accs, projs);
     usHeadroom(u);
     usHeat();
-    $("usFoot").textContent = `Tokens are input, output and cache writes from this Mac’s session logs; ${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.`;
+    $("usFoot").textContent = `Tokens are input, output and cache writes from this Mac’s AI session logs; ${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.`;
   }
 
   // Series for the chosen grouping: top 6 take the palette, the rest are Other (U4). Only accounts and projects open a page (U5).
@@ -2847,7 +2847,7 @@
     // Session folders no approved folder holds yet show (greyed, no page); one line offers the Folders window to add them.
     if (projs.slice(0, 8).some((p) => !p.id)) {
       const b = el("button", "linkbtn", "Not in Projects yet: approve their folders…");
-      b.type = "button"; b.setAttribute("aria-label", "Open the Project folders window to approve the folders these sessions ran in");
+      b.type = "button"; b.setAttribute("aria-label", "Open the Project folders window to approve the folders these AI sessions ran in");
       b.addEventListener("click", () => window.app.openFolders());
       P.append(b);
     }
@@ -3652,7 +3652,7 @@
     t.textContent = "";
     t.append(el("caption", "sr", `Repos using this login, ${rangeOver(av.range)}`));
     const head = el("tr");
-    for (const c of ["Repo", "Last used", "Sessions", "Tokens", "Cache reads"]) { const th = el("th", null, c); th.scope = "col"; head.append(th); }
+    for (const c of ["Repo", "Last used", "AI sessions", "Tokens", "Cache reads"]) { const th = el("th", null, c); th.scope = "col"; head.append(th); }
     t.append(head);
     const hint = $("avRepoFocus");
     hint.hidden = !focus.size;
@@ -3686,7 +3686,7 @@
       t.append(tr);
     });
     const sd = new Date(r.seenSince ?? r.from);
-    $("avRepoFoot").textContent = `From this Mac’s session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}` + (repos.some((p) => p.basis === "k") ? " · some MiniMax sessions did not record which key they used" : "");
+    $("avRepoFoot").textContent = `From this Mac’s AI session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}` + (repos.some((p) => p.basis === "k") ? " · some MiniMax AI sessions did not record which key they used" : "");
   }
 
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && av.focus?.size && av.id && !avView.hidden && !usersFor) { av.focus = new Set(); keepScroll(drawRepos); } });
@@ -4466,7 +4466,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     for (const b of $("skSort").children) b.setAttribute("aria-pressed", String(b.dataset.k === sk.sort));
     const anyInactive = MODEL_ORDER.some((m) => !sk.act.has(m));
     $("skInactive").hidden = !anyInactive; $("skInactive").setAttribute("aria-pressed", String(sk.showInactive));
-    $("skInactive").title = anyInactive ? `${MODEL_ORDER.filter((m) => !sk.act.has(m)).map(modelName).join(", ")}: no account in Minion and no session in the last 30 days` : "";
+    $("skInactive").title = anyInactive ? `${MODEL_ORDER.filter((m) => !sk.act.has(m)).map(modelName).join(", ")}: no account in Minion and no AI session in the last 30 days` : "";
     skTrendDraw();
     // the list
     const q = sk.q.trim().toLowerCase();
@@ -4498,7 +4498,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // S52: skills only inactive models have wait in one collapsed group at the end
     const idle = split.idle;
     const miss = all.filter((s) => s.notFound);
-    if (idle.length) groups.push([`Inactive models · ${idle.length}`, "Skills only models with no account here and no recent sessions have", idle, null, true]);
+    if (idle.length) groups.push([`Inactive models · ${idle.length}`, "Skills only models with no account here and no recent AI sessions have", idle, null, true]);
     if (miss.length) groups.push([`In the tally, not found on this Mac (${miss.length})`, "Skill names the usage tally holds that match no skill folder here", miss]);
     if (descOnly.length) groups.push([`Mentioned in the description · ${descOnly.length}`, `Skills whose name does not contain "${q}" but whose description does`, descOnly]);
     all = all.concat(descOnly);
@@ -4590,7 +4590,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
 
   // ---- uses over time (S50): the Usage page's drawStack, daily counts stacked by model, a legend click shows one model alone ----
   const SK_DAYS = { "24h": 2, "7d": 7, "30d": 30, "3mo": 91 };
-  $("skTrendQ").dataset.hint = "The models' own session logs on this Mac are the record of every use. The tally fills what the logs never saw or no longer hold, and uses on other machines. Counts are per day, so 24 h shows yesterday and today. Codex and Grok count the first read of a skill's SKILL.md per session.";
+  $("skTrendQ").dataset.hint = "The models' own AI session logs on this Mac are the record of every use. The tally fills what the logs never saw or no longer hold, and uses on other machines. Counts are per day, so 24 h shows yesterday and today. Codex and Grok count the first read of a skill's SKILL.md per AI session.";
   $("skTrendQ").setAttribute("aria-label", $("skTrendQ").dataset.hint);
   function skSeries(daily, range) {
     const rows = (daily || []).slice(-SK_DAYS[range]);
@@ -4754,7 +4754,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       row.append(nm, el("span", "pj-num", fmtN(m.uses)));
       bm.append(row);
     }
-    if (s.usage.split.ledger + s.usage.split.tally) bm.append(el("div", "pj-dim sk-mh", `${fmtN(s.usage.split.ledger)} from the models' session logs, ${fmtN(s.usage.split.tally)} from the tally`));
+    if (s.usage.split.ledger + s.usage.split.tally) bm.append(el("div", "pj-dim sk-mh", `${fmtN(s.usage.split.ledger)} from the models' AI session logs, ${fmtN(s.usage.split.tally)} from the tally`));
     const use = $("svUse"); use.textContent = "";
     const u = s.usage;
     if (!u.uses) use.append(el("div", "pj-dim", "No skill use recorded."));
