@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createSignIn, SIGNIN_ERRORS } from "./signin.mjs";
+import { createSignIn, resolveCli, SIGNIN_ERRORS } from "./signin.mjs";
 import * as sources from "./sources.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-signin-"));
@@ -78,4 +78,24 @@ test("sign-in: a binary that cannot start says so; the spec adds only the accoun
   }
   assert.deepEqual(sources.signInSpec({ ...A, provider: "grok" }).args, ["login", "--oauth"]);
   assert.equal(sources.signInSpec({ ...A, provider: "minimax" }), null);
+});
+
+test("sign-in: a quick non-zero exit of a binary that exists is its own line, not 'not installed'", async () => {
+  const quick = rig("fail", async () => "none");
+  quick.s.start(A);
+  await until(() => quick.s.view(A.id).state === "idle");
+  assert.equal(quick.s.view(A.id).error, SIGNIN_ERRORS.exited(process.execPath));
+  assert.notEqual(quick.s.view(A.id).error, SIGNIN_ERRORS.notstarted(process.execPath));
+  assert.doesNotMatch(JSON.stringify(quick.s.view(A.id)), /a@b\.test|boom/);
+});
+
+test("sign-in: a CLI missing from PATH is looked up once through a login shell and cached", async () => {
+  let asked = 0;
+  const lookup = async () => { asked++; return process.execPath; };
+  const name = "no-such-cli-" + process.pid;
+  assert.equal(await resolveCli(name, { PATH: "/nonexistent" }, lookup), process.execPath);
+  assert.equal(await resolveCli(name, { PATH: "/nonexistent" }, lookup), process.execPath);
+  assert.equal(asked, 1);
+  assert.equal(await resolveCli("also-missing-" + process.pid, { PATH: "/nonexistent" }, async () => ""), "");
+  assert.equal(await resolveCli(path.basename(process.execPath), { PATH: path.dirname(process.execPath) }, lookup), process.execPath);
 });
