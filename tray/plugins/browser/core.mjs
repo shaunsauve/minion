@@ -214,11 +214,6 @@ export function createState({ store, sites = loadSites(), now = Date.now, link =
   // BR9-BR11: open an https address in a profile's own browser, if the operator allowed it. `src` is the asking runtime ("mcp:claude").
   const asked = new Map(); // src -> times of the last minute's opens; in memory
   async function open({ profile, url } = {}, { src = "mcp:agent" } = {}) {
-    const t0 = now();
-    const mine = (asked.get(src) ?? []).filter((t) => t0 - t < 60_000);
-    if (mine.length >= OPENS_PER_MINUTE) throw refuse(`Refused: too many opens from ${src.replace(/^mcp:/, "")} (at most ${OPENS_PER_MINUTE} a minute).`);
-    mine.push(t0);
-    asked.set(src, mine);
     if (typeof url !== "string" || url.length > MAX_URL) throw refuse(`browser_open takes an https: address of at most ${MAX_URL.toLocaleString("en-US")} characters.`);
     let u;
     try { u = new URL(url); } catch { throw refuse("browser_open takes an https: address."); }
@@ -230,6 +225,12 @@ export function createState({ store, sites = loadSites(), now = Date.now, link =
     const [browser, pr] = found;
     const name = pr.label ?? defaultLabel(browser, pr.n);
     if (pr.allowOpen !== true) throw refuse(`the operator has not allowed agents to open tabs in ${name}`);
+    // Only an open that would reach a browser counts: a refusal above costs the operator nothing.
+    const t0 = now();
+    const mine = (asked.get(src) ?? []).filter((t) => t0 - t < 60_000);
+    if (mine.length >= OPENS_PER_MINUTE) throw refuse(`Refused: too many opens from ${src.replace(/^mcp:/, "")} (at most ${OPENS_PER_MINUTE} a minute).`);
+    mine.push(t0);
+    asked.set(src, mine);
     const got = await link(id, u.href);
     // The log names the site and path only: a query can carry a sign-in code, and this list is shown on screen.
     const who = src.replace(/^mcp:/, "");

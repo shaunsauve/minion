@@ -76,7 +76,8 @@ export async function claimHub(sock, handler, { onClose } = {}) {
   fs.mkdirSync(path.dirname(sock), { recursive: true, mode: 0o700 });
 
   const listen = () => new Promise((resolve, reject) => {
-    const server = net.createServer((conn) => serveConn(conn, handler, onClose));
+    const conns = new Set(); // net.Server has no closeAllConnections: a standing link would hold close() open forever
+    const server = net.createServer((conn) => { conns.add(conn); conn.on("close", () => conns.delete(conn)); serveConn(conn, handler, onClose); });
     server.once("error", reject);
     server.listen(sock, () => {
       try { fs.chmodSync(sock, 0o600); } catch (e) { server.close(); reject(e); return; } // H1: this user only
@@ -84,7 +85,7 @@ export async function claimHub(sock, handler, { onClose } = {}) {
         role: "primary",
         async close() {
           try { fs.unlinkSync(sock); } catch { /* already gone */ }
-          await new Promise((done) => { server.close(() => done()); server.closeAllConnections?.(); });
+          await new Promise((done) => { server.close(() => done()); for (const c of conns) c.destroy(); });
         },
       });
     });

@@ -315,3 +315,93 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
   assert.deepEqual(opened, [{ id: "two", topic: "b", open: "pid-7" }]);
   await host.stop();
 });
+
+// ---- E50 (BR9, BR11): contributes.hubOps, hub.op and hub.open ----
+test("hubOps: plain names, at most 8, distinct; a declared op creates no record kind and no hubKinds are needed (BR11)", async () => {
+  const tree = makeTree({
+    good: pkg("good", { contributes: { hubOps: ["browser_open", "a", "x9_y"] } }),
+    upper: pkg("upper", { contributes: { hubOps: ["Browser_open"] } }),
+    dash: pkg("dash", { contributes: { hubOps: ["browser-open"] } }),
+    digit: pkg("digit", { contributes: { hubOps: ["9lives"] } }),
+    long: pkg("long", { contributes: { hubOps: ["a".repeat(33)] } }),
+    nine: pkg("nine", { contributes: { hubOps: Array.from({ length: 9 }, (_, i) => `op${i}`) } }),
+    dupe: pkg("dupe", { contributes: { hubOps: ["same", "same"] } }),
+    notlist: pkg("notlist", { contributes: { hubOps: "browser_open" } }),
+  });
+  const kinds = [];
+  const ops = [];
+  const host = mk(tree, { fork: () => assert.fail("nothing starts"), services: { registerKind: (k) => kinds.push(k), registerOp: (n, id) => ops.push([n, id]), unregisterOp() {} } });
+  await host.start();
+  assert.equal(byId(host, "good").status, "disabled", "valid");
+  for (const id of ["upper", "dash", "digit", "long", "nine", "dupe", "notlist"]) assert.match(byId(host, id).reason, /hubOps is a list of at most 8/, id);
+  const eight = makeTree({ eight: pkg("eight", { contributes: { hubOps: Array.from({ length: 8 }, (_, i) => `op${i}`) } }) });
+  const h8 = mk(eight, { fork: () => assert.fail("nothing starts") });
+  await h8.start();
+  assert.equal(byId(h8, "eight").status, "disabled", "8 is allowed");
+  // enabling registers the op names with the hub and no kind
+  const world = makeWorld();
+  const t2 = makeTree({ good: pkg("good", { contributes: { hubOps: ["browser_open", "a"] } }) });
+  const h2 = mk(t2, { fork: world.fork, services: { registerKind: (k) => kinds.push(k), registerOp: (n, id) => ops.push([n, id]), unregisterOp: () => {}, log() {} } });
+  await h2.start();
+  await h2.enable("good", { consent: true });
+  assert.deepEqual(ops, [["browser_open", "good"], ["a", "good"]]);
+  assert.deepEqual(kinds, [], "H4's allow-lists are untouched: an op is not a record kind");
+  await h2.stop();
+});
+
+test("hub.op: refused for a name the manifest did not declare; allowed for one it did; the host calls it with an 8 s budget and wants an object back", async () => {
+  const dropped = [];
+  const { host, proc, clock } = await running({ registerOp() {}, unregisterOp: (n) => dropped.push(n) }, { contributes: { topic: { label: "P" }, hubOps: ["do_it", "slow"] } });
+  await assert.rejects(proc.plugin.call("reg", { type: "hubOp", key: "other_op", regId: 1 }), /permission denied: hubOps/);
+  await proc.plugin.call("reg", { type: "hubOp", key: "do_it", regId: 2 });
+  await proc.plugin.call("reg", { type: "hubOp", key: "slow", regId: 3 });
+  assert.deepEqual([...host._reg("plug").opNames].sort(), ["do_it", "slow"]);
+
+  proc.onRequest = (m) => (m === "op" ? { tabId: 1 } : null);
+  assert.deepEqual(await host.op("plug", "do_it", { a: 1 }, { src: "mcp:claude" }), { tabId: 1 });
+  proc.onRequest = () => [1, 2];
+  await assert.rejects(host.op("plug", "do_it", {}, {}), /gave no answer/, "an array is not an object reply");
+  proc.onRequest = () => "text";
+  await assert.rejects(host.op("plug", "do_it", {}, {}), /gave no answer/);
+  await assert.rejects(host.op("plug", "other_op", {}, {}), /not running/, "an op the plugin never registered is not served");
+  proc.onRequest = () => new Promise(() => {});
+  let verdict = "pending";
+  host.op("plug", "slow", {}, {}).then(() => { verdict = "ok"; }, (e) => { verdict = e.message; });
+  await clock.advance(7999);
+  assert.equal(verdict, "pending");
+  await clock.advance(1);
+  assert.match(verdict, /did not answer in time/);
+  await proc.plugin.call("unreg", { regId: 2 });
+  assert.deepEqual([...host._reg("plug").opNames], ["slow"]);
+});
+
+test("hub.open: only a plugin that declared hubOps may ask for a tab, and what it asks is handed to the hub's link", async () => {
+  const asked = [];
+  const { proc } = await running({ linkOpen: async (profile, url) => { asked.push([profile, url]); return { tabId: 1, windowId: 2 }; }, registerOp() {}, unregisterOp() {} }, { contributes: { topic: { label: "P" }, hubOps: ["browser_open"] } });
+  assert.deepEqual(await proc.plugin.call("hub.open", { profile: "p".repeat(26), url: "https://claude.ai/" }), { tabId: 1, windowId: 2 });
+  assert.deepEqual(asked, [["p".repeat(26), "https://claude.ai/"]]);
+  await assert.rejects(proc.plugin.call("hub.open", { profile: 5, url: "x" }), /needs a profile and an address/);
+  const none = await running({ linkOpen: async () => assert.fail("not asked") });
+  await assert.rejects(none.proc.plugin.call("hub.open", { profile: "p", url: "https://claude.ai/" }), /permission denied: hubOps/);
+});
+
+test("the real shim: a forked plugin answers a declared op with the asking runtime, and its hub.open goes to the host's link", async () => {
+  const tree = makeTree();
+  const dir = path.join(tree.bundledDir, "opsy");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg("opsy", { defaultEnabled: true, contributes: { hubOps: ["echo_op"] } })));
+  fs.writeFileSync(path.join(dir, "index.mjs"), 'export default async (minion) => { minion.hub.op("echo_op", async (args, ctx) => ({ got: args, from: ctx.src, opened: await minion.hub.open("p".repeat(26), "https://claude.ai/x") })); };\n');
+  const ops = new Map();
+  const host = createPluginHost({
+    ...tree, shimPath, fork: nodeFork(child_process), timing: { pingMs: 5000, stopMs: 500, callMs: 3000, startMs: 5000 },
+    services: { registerOp: (n, id) => ops.set(n, id), unregisterOp: (n) => ops.delete(n), linkOpen: async (profile, url) => ({ tabId: 3, windowId: 4, profile, url }), log() {} },
+  });
+  try {
+    await host.start();
+    for (let i = 0; i < 300 && !(host._reg("opsy")?.opNames.has("echo_op")); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual([...ops], [["echo_op", "opsy"]]);
+    assert.deepEqual(await host.op("opsy", "echo_op", { n: 1 }, { src: "mcp:codex" }), { got: { n: 1 }, from: "mcp:codex", opened: { tabId: 3, windowId: 4, profile: "p".repeat(26), url: "https://claude.ai/x" } });
+  } finally {
+    await host.stop();
+  }
+});
