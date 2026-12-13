@@ -210,6 +210,7 @@
   .addsheet .field { height: 28px; }
   .addsheet .btns { justify-content: flex-end; margin-top: var(--s2); }
   .sheet.addsheet { bottom: auto; }
+  .consent-list { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 3px; }
 
   /* the Import sheet */
   .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.18); z-index: 5; animation: fadein 180ms ease-out; }
@@ -1717,16 +1718,44 @@
   function showPlugins() {
     showOnly($("pluginsView"));
     $("pluginsView").hidden = false;
-    pl.consent = null; pl.error = ""; pl.tab = "installed"; pl.detail = null;
+    pl.error = ""; pl.tab = "installed"; pl.detail = null;
     loadPlugins();
     window.app.catalog("cached").then((c) => { pl.cat = c; if (curTopic === "plugins") paintPlugins(); }).catch(() => {});
   }
   async function setPlugin(id, patch) {
     const res = await window.app.pluginSet(id, patch);
+    // Turn on is the operator's choice; when the plugin asks for permissions not yet agreed to, one popup says what it can see and asks
+    // to confirm (operator, 2026-12-13: "If I say turn on, thats consent, why the second stage? If anything just a popup ..."). Never an error line.
+    if (!res.ok && res.needsConsent) { pl.error = ""; await loadPlugins(); consentSheet(id, res.permissions || []); return res; }
     pl.error = res.ok ? "" : res.error;
-    if (!res.ok && res.needsConsent) pl.consent = { id, permissions: res.permissions || [] }; else if (res.ok) pl.consent = null;
     await loadPlugins();
     return res;
+  }
+  function consentSheet(id, permissions) {
+    const p = pl.list.find((x) => x.id === id);
+    if (!p || document.querySelector(".sheet")) return;
+    const view = $("pluginsView");
+    const bd = el("div", "backdrop"), sh = el("div", "sheet addsheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "Turn on " + p.title);
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; view.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); };
+    sh.append(el("h2", null, "Turn on " + p.title + "?"));
+    sh.append(el("p", "nhint", "It will be able to:"));
+    const ul = el("ul", "consent-list");
+    for (const w of permissions.length ? permissions : ["Show its own page"]) ul.append(el("li", null, w));
+    sh.append(ul);
+    const from = p.bundled ? "It comes with Minion." : p.source?.kind === "catalog" ? TRUST : p.source?.kind === "folder" ? "It did not come from the catalog: nobody but you has looked at it." : "";
+    sh.append(el("p", "nhint", [from, "A plugin is a program that runs as you on this Mac; this list is what it says it needs, not a fence around it."].filter(Boolean).join(" ")));
+    const no = el("button", "btn", "Cancel"), yes = el("button", "btn primary", "Turn on");
+    no.type = yes.type = "button";
+    no.addEventListener("click", close);
+    yes.addEventListener("click", async () => { close(); await setPlugin(id, { enabled: true, consent: true }); });
+    const bar = el("div", "btns"); bar.style.display = "flex"; bar.style.gap = "8px"; bar.append(no, yes);
+    sh.append(bar);
+    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+    view.inert = true;
+    $("pane").append(bd, sh);
+    yes.focus();
   }
   function paintPlugins() {
     const box = $("plList");
@@ -1762,23 +1791,6 @@
           row.append(lab);
         }
         if (!p.enabled) { const d = el("button", "btn", "Remove data"); d.type = "button"; d.addEventListener("click", () => setPlugin(p.id, { removeData: true })); row.append(d); }
-      }
-      if (pl.consent?.id === p.id) {
-        const sheet = el("div", "nl");
-        sheet.style.cssText = "flex-basis:100%;flex-direction:column;align-items:flex-start;gap:4px;padding-top:6px";
-        sheet.append(el("span", null, p.title + " asks to:"));
-        const words = pl.consent.permissions.length ? pl.consent.permissions : ["Nothing beyond showing its own page"];
-        for (const w of words) sheet.append(el("small", null, "• " + w));
-        if (p.source?.kind === "folder") sheet.append(el("small", null, "This plugin did not come from the catalog. Nobody but you has looked at it."));
-        if (p.source?.kind === "catalog") sheet.append(el("small", null, TRUST));
-        sheet.append(el("small", null, "This is consent, not a fence: a plugin is code that runs as you."));
-        const yes = el("button", "btn primary", "Allow and turn on"); yes.type = "button";
-        const no = el("button", "btn", "Cancel"); no.type = "button";
-        yes.addEventListener("click", () => setPlugin(p.id, { enabled: true, consent: true }));
-        no.addEventListener("click", () => { pl.consent = null; paintPlugins(); });
-        const bar = el("span"); bar.style.cssText = "display:flex;gap:8px"; bar.append(yes, no);
-        sheet.append(bar);
-        row.append(sheet);
       }
       box.append(row);
     }
