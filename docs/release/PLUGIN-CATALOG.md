@@ -16,6 +16,8 @@ Published as `/minion/plugins/catalog.json`, `/minion/plugins/<id>/README.md`, `
 
 ## For a plugin author
 
+Start from `shaunsauve/minion-plugin-template` (a GitHub template repo, checkout `~/src/minion-plugin-template`): an example plugin, a test with a stand-in `minion` object, `scripts/pack.mjs` (checks, packs, prints the sha256 and catalog entry) and a release workflow that does steps 2–3 on a `v*` tag. The steps below are what it automates.
+
 ### 1. Build the plugin folder
 - A folder whose `package.json` has a `minion` key (spec, **The manifest**): `id` equal to the folder name, `apiVersion`, `permissions`, `main`, and `version`.
 - Everything it needs is inside it. Minion never runs `npm install`: bundle your code (for example with esbuild into one `index.mjs`) or include the production `node_modules` you need.
