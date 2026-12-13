@@ -5257,3 +5257,17 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **pm decisions:** MiniMax shares Claude's config folders (claudex), so it is listed as sharing Claude's skills; marketplace catalogues are not libraries; Gemini is not credited with `~/.agents/skills` until verified; models are ticked per added folder (several = shared) instead of a select.
 
 **Proposed, not built:** skill use read from session logs · editing, installing or deleting skills · a glance or card · a Windows run of the PowerShell script.
+
+### E50 — The browser plugin routes agents to the right browser profile
+
+**Asked 2026-12-13:** *"The purpose of the browser is to serve as a intermediary between a browser extension that can report current tabs and abrowsers and browser profiles and the cookies that each tab have, and the agents that are active and need that information to 1. open tabs and do work in the correct profile 2. open tabs and do work in browsers that have the requires session information (auth)"* · **Priority:** next (after ACTIVITY-TOPICS lands; it shares `plugins/host.mjs` and `main.mjs`) · **Status:** designed, not built · **Stream:** hub.
+
+**Intent.** An agent that needs a web page asks Minion which browser profile to use (the one the operator named, or the one signed in to the site), and Minion opens the tab there through the extension. The agent then works in that tab with its own browser tool. The session never leaves the browser: Minion moves the *work* to where the login is, never the login to the agent.
+
+**Why-chain.** Why: agents open pages in whatever browser they reach, so they land signed out or in the wrong identity (work vs personal). Why Minion: it is the only process that sees every profile (BR1) and where each is signed in (BR4), and it already has a door for agents (MCP) and one for the browser (native messaging). Why not hand over cookies: a cookie is the login itself; an agent holding it can act as the operator anywhere, from any process, after the tab is closed, and a leaked note or log carries it out. Signed-in state answers "where can this work be done" without that risk (BR4 stays).
+
+**Today (seen).** Agents can already *read* each profile's open AI-site tabs and last-seen signed-in state through MCP `records {kind:"browser.tabs"|"browser.signin"}`. They cannot ask "which profile for host X", cannot open a tab, and nothing is reported for sites outside `sites.json`.
+
+**Done means:** rules BR8-BR12 of `docs/specs/minion-plugins.md` (Plugin: browser): `browser_profiles` and `browser_open` MCP tools, the per-profile "Let agents open tabs here" switch, the extension opening the tab and answering with its id; `cd tray && node --test` passes with the hub, plugin and extension tests for each rule; one real run where an agent opens `claude.ai` in the profile signed in to it.
+
+**Proposed, not built:** Minion's own page actions (read text, click, type, screenshot) through the extension: a second browser-automation stack with the operator's sessions in reach, only if agents' own browser tools cannot target the opened tab · signed-in state for sites beyond `sites.json` (each needs its own check, BR6) · cookie or token export of any kind (rejected above).
