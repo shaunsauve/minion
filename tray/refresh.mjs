@@ -23,13 +23,14 @@ const toWindows = (w, levels) => Object.entries(w ?? {}).map(([key, [used, reset
   return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left, levels), ...(levels && levels.warn !== APPEARANCE.warn ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
 });
 
-export function glanceRows(rows, windowsById, iconOf, webById = {}, levels) {
+// activeIds: accounts with a session log written in the last 60 s (usage/activity.mjs); only a boolean crosses.
+export function glanceRows(rows, windowsById, iconOf, webById = {}, levels, activeIds = new Set()) {
   return rows.map(({ id, provider, name, ok, line }) => {
     const windows = toWindows(windowsById[id], levels);
     const web = webById[id] ? toWindows(webById[id].w, levels).map((w) => ({ ...w, web: true, reportedAt: webById[id].t })) : [];
     const state = ok === undefined && line === undefined ? "checking" : ok ? "ok" : SIGNIN_LINE.test(line ?? "") ? "signin" : "error";
     // A web report is the browser's own answer, so it shows even when the fetch for this account fails.
-    return { id, provider, name, ok, line, icon: iconOf(provider), windows: [...(ok ? windows : []), ...web], state };
+    return { id, provider, name, ok, line, icon: iconOf(provider), windows: [...(ok ? windows : []), ...web], state, ...(activeIds.has(id) ? { active: true } : {}) };
   });
 }
 
