@@ -571,7 +571,9 @@ export function identityFromFile(provider, bag) {
   if (!bag) return "";
   if (provider === "claude") {
     const o = bag.oauthAccount;
-    return o?.accountUuid ? `${o.accountUuid}/${o.organizationUuid || ""}` : "";
+    if (o?.accountUuid) return `${o.accountUuid}/${o.organizationUuid || ""}`;
+    // No account id in the file: the email and organisation name the same login. Hashed in groupId; never logged.
+    return o?.emailAddress ? `mail:${String(o.emailAddress).trim().toLowerCase()}/${o.organizationUuid || ""}` : "";
   }
   if (provider === "chatgpt") {
     const claim = jwtClaims(bag.tokens?.id_token)["https://api.openai.com/auth"];
