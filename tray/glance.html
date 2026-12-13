@@ -376,7 +376,7 @@
       if (s) {
         const box = el("div", "psec");
         box.setAttribute("role", "tabpanel");
-        box.append(el("div", "psec-h", s.title));
+        // The tab already names the section, so no heading is repeated under it.
         for (const r of s.rows) {
           const row = el("div", "prow");
           row.append(el("span", "pl", r.label));
