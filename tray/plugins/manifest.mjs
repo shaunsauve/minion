@@ -10,8 +10,9 @@ export const API_VERSIONS = [1];
 export const ID = /^[a-z][a-z0-9-]{1,31}$/;
 const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
 const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
-const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds"]);
+const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps"]);
 const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files"]);
+const HUB_OP = /^[a-z][a-z0-9_]{0,31}$/;
 const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -74,6 +75,9 @@ function checkContributes(c, id, dir) {
   }
   if (c.hubKinds !== undefined) {
     if (!Array.isArray(c.hubKinds) || !c.hubKinds.every((k) => typeof k === "string" && new RegExp(`^${id}\\.[a-z0-9]+$`).test(k))) return `hubKinds are named ${id}.<word>`;
+  }
+  if (c.hubOps !== undefined) {
+    if (!Array.isArray(c.hubOps) || c.hubOps.length > 8 || !c.hubOps.every((o, i) => typeof o === "string" && HUB_OP.test(o) && c.hubOps.indexOf(o) === i)) return "hubOps is a list of at most 8 distinct names, a-z, 0-9 and underscores, starting with a letter (32 characters at most)";
   }
   if (c.preferences !== undefined) {
     if (!Array.isArray(c.preferences)) return "preferences is a list";

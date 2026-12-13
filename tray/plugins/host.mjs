@@ -16,7 +16,7 @@ import { installFromDir } from "./install.mjs";
 import { describePermissions, permsHash, readPlugin, safeIconShapes, topicsOf } from "./manifest.mjs";
 
 export const TIMING = {
-  startMs: 10_000, pingMs: 15_000, missedPings: 3, stopMs: 5_000, callMs: 10_000, answerMs: 2_000,
+  startMs: 10_000, pingMs: 15_000, missedPings: 3, stopMs: 5_000, callMs: 10_000, answerMs: 2_000, opMs: 8_000,
   backoffMs: [1_000, 5_000, 30_000, 120_000, 600_000], crashWindowMs: 600_000, crashMax: 5,
 };
 const MAX_MENU = 6;
@@ -91,7 +91,7 @@ export function createPluginHost({
     proc: null, rpc: null, gen: 0, exits: [], restartTimer: null, pingTimer: null, pingPending: false, missed: 0,
     stopping: false, ready: null, lastError: "", reg: freshReg(), prefs: null,
   });
-  const freshReg = () => ({ subs: new Set(), handles: new Set(), commands: new Set(), recordKinds: new Set(), answerKinds: new Set(), items: new Map(), menu: null, glance: null, execs: new Map() });
+  const freshReg = () => ({ subs: new Set(), handles: new Set(), commands: new Set(), recordKinds: new Set(), answerKinds: new Set(), opNames: new Set(), items: new Map(), menu: null, glance: null, execs: new Map() });
 
   // ---- consent (P7) ----
   function reconcile(p) {
@@ -124,8 +124,13 @@ export function createPluginHost({
 
   // ---- hub kinds (P12): registered while enabled, so the hub can name which plugin takes a kind even when it is idle ----
   const kindsOf = (p) => p.manifest?.contributes?.hubKinds ?? [];
-  const registerKinds = (p) => kindsOf(p).forEach((k) => services.registerKind?.(k, p.id));
-  const unregisterKinds = (p) => kindsOf(p).forEach((k) => services.unregisterKind?.(k, p.id));
+  // E50 (BR11): the op names a plugin declared. They make no record kind and do not touch the hub's write allow-list.
+  const opsOf = (p) => p.manifest?.contributes?.hubOps ?? [];
+  const registerKinds = (p) => {
+    kindsOf(p).forEach((k) => services.registerKind?.(k, p.id));
+    opsOf(p).forEach((o) => services.registerOp?.(o, p.id));
+  };
+  const unregisterKinds = (p) => { kindsOf(p).forEach((k) => services.unregisterKind?.(k, p.id)); opsOf(p).forEach((o) => services.unregisterOp?.(o, p.id)); };
 
   // ---- process lifecycle (P4, P8) ----
   const wants = (p, ev) => p.manifest.activation.includes(ev);
@@ -252,6 +257,13 @@ export function createPluginHost({
       }
       case "projects.list": if (perms.projects !== "read") deny("projects"); return services.projects?.() ?? [];
       case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
+      // E50 (BR9): a plugin that declared hub ops may ask the hub to open an https address in a browser profile's own window.
+      case "hub.open": {
+        if (!opsOf(p).length) deny("hubOps");
+        if (typeof a?.profile !== "string" || typeof a?.url !== "string") throw new Error("hub.open needs a profile and an address");
+        if (!services.linkOpen) throw new Error("opening tabs is not available");
+        return services.linkOpen(a.profile, a.url);
+      }
       case "exec": return execFor(p, a, perms);
       case "exec.kill": p.reg.execs.get(a.execId)?.kill(a.signal === "SIGKILL" ? "SIGKILL" : "SIGTERM"); return null;
       default: throw new Error(`unknown call ${m}`);
@@ -267,13 +279,14 @@ export function createPluginHost({
       case "command": if (!(c.commands ?? []).some((x) => x.id === key)) deny("commands"); p.reg.commands.add(key); break;
       case "hubRecord": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.recordKinds.add(key); break;
       case "hubAnswer": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.answerKinds.add(key); break;
+      case "hubOp": if (!opsOf(p).includes(key)) deny("hubOps"); p.reg.opNames.add(key); break;
       default: throw new Error(`unknown registration ${type}`);
     }
     p.reg.items.set(regId, it);
     return null;
   }
   function drop(p, it) {
-    const set = { on: p.reg.subs, handle: p.reg.handles, command: p.reg.commands, hubRecord: p.reg.recordKinds, hubAnswer: p.reg.answerKinds }[it.type];
+    const set = { on: p.reg.subs, handle: p.reg.handles, command: p.reg.commands, hubRecord: p.reg.recordKinds, hubAnswer: p.reg.answerKinds, hubOp: p.reg.opNames }[it.type];
     set?.delete(it.key);
   }
 
@@ -437,6 +450,15 @@ export function createPluginHost({
     try { const r = await p.rpc.call("answer", { kind, args }, { timeoutMs: T.answerMs, message: "did not answer in time" }); return Array.isArray(r) ? r : []; } catch { return []; }
   }
 
+  // E50 (BR9, BR11): the hub's call to a plugin's declared op. The answer is an object; 8 s is the whole budget (the browser link inside it waits 5).
+  async function op(id, name, args, { src } = {}) {
+    const p = plugins.get(id);
+    if (!p || !running(p) || !p.reg.opNames.has(name)) throw new Error(`the ${p?.manifest?.title ?? id} plugin is not running`);
+    const r = await p.rpc.call("op", { name, args, src }, { timeoutMs: T.opMs, message: "the plugin did not answer in time" });
+    if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error("the plugin gave no answer");
+    return r;
+  }
+
   // Power and window events (Lifecycle, events table). Only running plugins that subscribed hear them.
   const broadcast = (ev) => { for (const p of plugins.values()) emit(p, ev); };
   async function glanceOpened() { await Promise.all([...plugins.values()].map((p) => activate(p.id, "onGlanceOpen").catch(() => {}))); broadcast("glanceOpen"); }
@@ -505,7 +527,7 @@ export function createPluginHost({
 
   return {
     start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, setShowInPopover, install,
-    callPlugin, runCommand, onRecord, answer, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
+    callPlugin, runCommand, onRecord, answer, op, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
     menuItems, sections, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },
