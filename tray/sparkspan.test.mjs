@@ -266,3 +266,15 @@ test("sparkWindows draws the 5h line at 0 while the week was used up", () => {
   assert.deepEqual(w["5h"].segs[0].map((p) => p[1]), [0, 0]);
   assert.ok(w["5h"].pace.length >= 2);
 });
+
+test("R13: while the week is used up, a short window's faint 100% line starts at the week reset, not its own", () => {
+  const H = 3_600_000, to = 1_000 * H;
+  const hist = { "5h": [[[to - H, 0]]], week: [[[to - H, 100]]] };
+  // the card's 5h sparkline looks 2.5 h ahead: its own reset in 1 h, the week reset in 2 h
+  const w = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + H, left: 0, own: 100, capped: true }, { key: "week", resetsAt: to + 2 * H, left: 0 }]);
+  assert.equal(w["5h"].fullAt, to + 2 * H);
+  const far = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + H, left: 0, own: 100, capped: true }, { key: "week", resetsAt: to + 30 * H, left: 0 }]);
+  assert.equal(far["5h"].fullAt, null, "week reset out of range: no 100% line at all");
+  const ok = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + H, left: 100 }, { key: "week", resetsAt: to + 2 * H, left: 40 }]);
+  assert.equal(ok["5h"].fullAt, to + H, "week not used up: full again at its own reset");
+});

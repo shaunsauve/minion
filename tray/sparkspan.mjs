@@ -170,7 +170,11 @@ export function sparkWindows(hist, to, wins = [], login = null) {
       own = futureResets(next, period, to, end, true);
       ends = paceEnds(next, period, to, end, true);
     }
-    const { ts, fullAt } = resetPlan(cls, own, weekAt, true);
+    const r = resetPlan(cls, own, weekAt, true);
+    const { ts } = r;
+    // R13: while the week is used up, a short window is not full again at its own reset, only at the week reset.
+    const weekEmpty = wins.some((w) => w.key === key && w.capped); // toWindows marks a short window the used-up week capped
+    const fullAt = cls === "short" && weekEmpty ? (weekAt < Infinity ? weekAt : null) : r.fullAt;
     const pace = paceSegments(period, ends, from, end, stops);
     out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace };
   }

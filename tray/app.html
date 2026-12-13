@@ -1683,7 +1683,14 @@
   const pl = { list: [], consent: null, error: "", obs: null, tab: "installed", cat: null, q: "", detail: null, busy: "" };
   const showOnly = (view) => { for (const c of document.querySelectorAll("#pane > .content")) if (c !== view && c.id !== "wizard") c.hidden = true; };
   const STATE = { running: "Running", idle: "Enabled, idle", starting: "Starting…", restarting: "Restarting", disabled: "Disabled", stopped: "Stopped", invalid: "Invalid", shadowed: "Shadowed" };
-  const stateWords = (p) => (STATE[p.status] || p.status) + (p.reason ? ": " + p.reason : "");
+  // The Turn on / Turn off button already says whether it is on (operator, 2026-12-13: "no need to say disabled, its obvious"): the line
+  // is only a reason, or a state the button cannot show (starting, restarting, stopped, invalid, shadowed).
+  const QUIET = new Set(["running", "idle", "disabled"]);
+  const stateWords = (p) => {
+    const why = p.reason ? p.reason[0].toUpperCase() + p.reason.slice(1) : "";
+    if (QUIET.has(p.status)) return why;
+    return (STATE[p.status] || p.status) + (why ? ": " + p.reason : "");
+  };
 
   async function loadPlugins() {
     try { pl.list = await window.app.plugins(); } catch { pl.list = []; }
@@ -1771,7 +1778,7 @@
       nl.style.flexDirection = "column"; nl.style.alignItems = "flex-start"; nl.style.gap = "2px";
       nl.append(el("span", null, p.title + (p.version ? " " + p.version : "") + (p.source?.kind === "folder" ? " · Unreviewed" : "") + (pl.cat?.unlisted?.includes(p.id) ? " · No longer in the catalog" : "")));
       if (p.description) nl.append(el("small", null, p.description));
-      nl.append(el("small", null, stateWords(p)));
+      if (stateWords(p)) nl.append(el("small", null, stateWords(p)));
       row.append(nl);
       const bad = p.status === "invalid" || p.status === "shadowed";
       if (!bad) {
@@ -4020,7 +4027,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     for (const ln of lines) {
       const short = ln.cls === "short" && paceMs(ln.key) && !(ln.key === "5h" && av.range !== "24h");
       const own = short ? cyclesOf(ln).resets.filter((t) => t > to && t <= end) : futureResets(nextOf(ln.key), paceMs(ln.key), to, end, ln.cls === "week");
-      const { ts, fullAt } = resetPlan(ln.cls, own, weekAt, short);
+      const rp = resetPlan(ln.cls, own, weekAt, short);
+      const { ts } = rp;
+      // R13: while a week line is at 0 now, a short window is full again only at the week reset, not at its own.
+      const weekEmpty = (av.acct?.windows || []).some((w) => w.key === ln.key && w.capped); // toWindows marks a short window the used-up week capped
+      const fullAt = ln.cls === "short" && weekEmpty ? (weekAt < Infinity ? weekAt : null) : rp.fullAt;
       if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });
