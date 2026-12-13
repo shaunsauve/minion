@@ -15,7 +15,7 @@ test("manifest host_permissions equal sites.json, and the manifest asks for noth
   const m = read("manifest.json");
   assert.deepEqual(m.host_permissions, sites.map((s) => `https://${s.host}/*`));
   assert.deepEqual([...m.permissions].sort(), ["activeTab", "alarms", "nativeMessaging", "scripting", "storage"], "no tabs, no cookies, no sidePanel; storage holds only the install id and Show names (BR1)");
-  assert.equal(m.version, "0.3.0");
+  assert.equal(m.version, "0.4.0"); // E50: the standing port and the open handler
   assert.deepEqual(m.background.scripts, ["signin.js", "background.js"], "Firefox loads the checks before the worker; Chromium importScripts them");
   assert.equal(m.browser_specific_settings?.gecko?.id, "minion@iahp");
   assert.match(m.key, /^[A-Za-z0-9+/=]{200,}$/, "a fixed key, so an unpacked load keeps one id");
