@@ -92,7 +92,7 @@ export function glanceRows(last, history = new Map(), duty = new Map()) {
         lines: [
           ["Harness", r.harnessName],
           ...(r.tmux ? [["tmux", tmuxText(r.tmux)]] : []),
-          ["Login", r.matched ? r.login : "unknown"],
+          ["Account", !r.matched ? "unknown" : r.accountId ? r.account : `Other CLI login (${r.login})`],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
           ...(duty.get(r.pid) != null ? [["Duty cycle", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at)}`]] : []),

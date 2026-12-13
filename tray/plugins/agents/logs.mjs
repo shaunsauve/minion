@@ -56,7 +56,8 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
     const key = `${family}:${realOr(dir)}`;
     if (seen.has(key) || !stat(dir)?.isDirectory()) return;
     seen.add(key);
-    out.push({ family, dir, login, accountId });
+    // A folder that belongs to one Minion account is shown by that account's name, as Usage shows it (operator, 2026-12-13).
+    out.push({ family, dir, login: (accountId && accounts.find((a) => a.id === accountId)?.name) || login, accountId });
   };
   if (env.CLAUDE_CONFIG_DIR) add("claude", env.CLAUDE_CONFIG_DIR, nameOfConfigDir(env.CLAUDE_CONFIG_DIR) ?? path.basename(env.CLAUDE_CONFIG_DIR).replace(hexSuffix, ""), accountOfConfigDir(env.CLAUDE_CONFIG_DIR)?.id ?? null);
   add("claude", path.join(home, ".claude"), nameOfConfigDir(path.join(home, ".claude")) ?? "default", accountOfConfigDir(path.join(home, ".claude"))?.id ?? soleDefault("claude"));

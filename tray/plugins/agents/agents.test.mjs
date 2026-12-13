@@ -142,7 +142,7 @@ test("glance rows: one compact row per agent, an open id for its details, and a 
   assert.deepEqual(row0, { label: "p7", icon: "claude", status: "working", value: "1 sub", level: "ok", open: "pid-7" });
   assert.deepEqual(card.spark, [0, 20, 40], "the timeline moved into the hover card");
   assert.equal(card.sparkLabel, "Activity, every 5 minutes");
-  assert.deepEqual(card.lines.map((l) => l.label), ["Harness", "Login", "Model", "Running", "Folder", "Sub-agents"]);
+  assert.deepEqual(card.lines.map((l) => l.label), ["Harness", "Account", "Model", "Running", "Folder", "Sub-agents"]);
   const withTmux = glanceRows({ rows: [r(4, "idle", { tmux: { session: "iahp", window: 2, pane: 1, windowName: "api" }, tool: null })], counts: {}, stale: false })[0];
   assert.deepEqual(withTmux.card.lines.find((l) => l.label === "tmux"), { label: "tmux", value: "iahp:2.1 · api" });
   assert.equal("icon" in withTmux, false, "an unknown provider has no icon (the page draws a dot)");

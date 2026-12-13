@@ -97,6 +97,10 @@ export function sessionId(file) {
   return m ? m[1] : base.replace(/\.jsonl?$/, "");
 }
 
+// What the Account column says: the Minion account's name (as Usage names it), "Other CLI login" for a login that is not one of the
+// operator's accounts (Usage's own words; the folder's name is in `login` for the hint), or "unknown" when no AI session log matched.
+export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : "Other CLI login");
+
 // -> [{pid, tool, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
@@ -127,7 +131,8 @@ export function buildRows(procs, cwds, opts) {
       worktree: tree ? { short: tree.short, name: tree.name, dir: tilde(tree.dir, home) } : null,
       projectId: proj?.id ?? null,
       login: log?.login ?? "unknown",
-      accountId: log?.accountId ?? null, // the Minion account id, when the log's folder belongs to exactly one (minion-modules.md subjects)
+      accountId: log?.accountId ?? null,
+      account: accountText(log), // the Minion account id, when the log's folder belongs to exactly one (minion-modules.md subjects)
       model: log?.model || "unknown",
       matched: !!log,
       state: working ? "working" : "idle",

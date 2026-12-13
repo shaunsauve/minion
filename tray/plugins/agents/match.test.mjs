@@ -218,3 +218,19 @@ test("worktreeOf: a linked worktree (its .git is a file) gives its folder, a sho
   assert.equal(shortId("fix-login"), "fix-login");
   assert.equal(shortId("worktree-very-long-branch-name"), "very-long-br");
 });
+
+test("Account column: the Minion account's name, 'Other CLI login' for a login that is not one, 'unknown' with no AI session log", async () => {
+  const { accountText } = await import("./match.mjs");
+  assert.equal(accountText({ accountId: "k3f9a2c1", login: "Max (work)" }), "Max (work)");
+  assert.equal(accountText({ accountId: null, login: "default" }), "Other CLI login");
+  assert.equal(accountText(null), "unknown");
+});
+
+test("logRoots: a folder that belongs to one account carries that account's id and name", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "lr-"));
+  fs.mkdirSync(path.join(home, ".claude"));
+  fs.mkdirSync(path.join(home, ".grok"));
+  const roots = logRoots({ home, env: {}, usageRoot: path.join(home, "u"), accounts: [{ id: "k3f9a2c1", provider: "claude", name: "Max (work)" }, { id: "g1", provider: "grok", name: "Grok A" }, { id: "g2", provider: "grok", name: "Grok B" }] });
+  assert.deepEqual(roots.find((r) => r.family === "claude"), { family: "claude", dir: path.join(home, ".claude"), login: "Max (work)", accountId: "k3f9a2c1" });
+  assert.deepEqual(roots.find((r) => r.family === "grok"), { family: "grok", dir: path.join(home, ".grok"), login: "grok", accountId: null }, "two grok accounts: the default folder is neither");
+});

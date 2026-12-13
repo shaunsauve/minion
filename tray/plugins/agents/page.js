@@ -23,7 +23,8 @@ function line(r, child, at) {
   tr.appendChild(td);
   cell(tr, r.harnessName ?? r.tool ?? "");
   cell(tr, r.project + (r.worktree ? ` · ${r.worktree.short}` : ""));
-  cell(tr, r.login, r.matched ? "" : "unk");
+  cell(tr, r.account ?? r.login, r.accountId ? "" : "unk");
+  if (r.matched && !r.accountId) tr.lastChild.title = `A login on this Mac that is not one of your Minion accounts (${r.login})`;
   cell(tr, r.model, r.matched ? "" : "unk");
   cell(tr, stateText(r), r.state);
   cell(tr, span(at - r.started));
@@ -73,7 +74,7 @@ function drawDetail() {
   item("Project", r.project);
   item("Folder", r.cwd);
   if (r.worktree) item("Worktree", `${r.worktree.name} (${r.worktree.dir})`);
-  item("Login", r.matched ? r.login : "unknown (no AI session log matched)", r.matched ? "" : "unk");
+  item("Account", !r.matched ? "unknown (no AI session log matched)" : r.accountId ? r.account : `Other CLI login (${r.login})`, r.accountId ? "" : "unk");
   item("Model", r.matched ? r.model : "unknown", r.matched ? "" : "unk");
   item("Started", `${when(r.started)} (${span(at - r.started)} ago)`);
   item("Last log write", r.lastActive ? `${when(r.lastActive)} (${span(Math.max(0, at - r.lastActive))} ago)` : "");
