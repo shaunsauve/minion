@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createPluginHost } from "./host.mjs";
+import { cleanGlanceRows, createPluginHost } from "./host.mjs";
 import { nodeFork } from "./launch.mjs";
 import { resolveRequest } from "./protocol.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
@@ -103,6 +103,7 @@ test("a plugin that registers a menu item, glance rows and handlers then exits h
   host.setShowInPopover("plug", true);
   assert.equal(byId(host, "plug").showInPopover, true);
   assert.equal(host.sections()[0].rows.length, 8, "P11: at most 8 rows");
+  assert.deepEqual(cleanGlanceRows([{ label: "a", meter: 140 }, { label: "b", meter: -5, level: "warn" }, { label: "c", meter: "60" }, { label: "d", meter: NaN }, { label: "e", meter: 60.5 }]).map((r) => r.meter), [100, 0, undefined, undefined, 60.5], "meter: clamped 0-100, non-numbers dropped");
   assert.equal(JSON.parse(fs.readFileSync(tree.stateFile, "utf8")).plug.showInPopover, true, "persisted");
   assert.deepEqual(host.menuItems().map((m) => m.title), ["Dynamic"], "only a declared command; the plugin's list replaces the static one");
   assert.equal(host._reg("plug").handles.size, 1);

@@ -24,6 +24,16 @@ const MAX_ROWS = 8;
 const LEVELS = new Set(["ok", "warn", "bad"]);
 const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
+// P11: what a plugin's glance rows may carry. `meter` (0-100) draws as a thin bar coloured by `level`; anything not a finite number is dropped.
+export function cleanGlanceRows(rows) {
+  return (Array.isArray(rows) ? rows : []).slice(0, MAX_ROWS).map((r) => ({
+    label: text(r?.label, 80),
+    ...(r?.value !== undefined ? { value: text(String(r.value), 80) } : {}),
+    ...(LEVELS.has(r?.level) ? { level: r.level } : {}),
+    ...(typeof r?.meter === "number" && Number.isFinite(r.meter) ? { meter: Math.min(100, Math.max(0, r.meter)) } : {}),
+  }));
+}
+
 // Atomic JSON write: a unique temp in the same folder, then rename, so a reader never sees half a file.
 export function writeJsonAtomic(file, value, mode = 0o600) {
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
@@ -205,7 +215,7 @@ export function createPluginHost({
       case "ui.post": if (!c.topic) deny("topic"); services.post?.(p.id, text(a.topic, 80), a.data); return null;
       case "ui.setGlance": {
         if (!c.glance) deny("glance");
-        const rows = (Array.isArray(a?.rows) ? a.rows : []).slice(0, MAX_ROWS).map((r) => ({ label: text(r?.label, 80), ...(r?.value !== undefined ? { value: text(String(r.value), 80) } : {}), ...(LEVELS.has(r?.level) ? { level: r.level } : {}) }));
+        const rows = cleanGlanceRows(a?.rows);
         p.reg.glance = rows; changed(); return null;
       }
       case "ui.setMenu": {

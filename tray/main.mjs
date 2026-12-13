@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { fullerPath } from "./envpath.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
+import { createTabs } from "./glance/tabs.mjs";
+import { createUsageTab } from "./usage/glance-tab.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
@@ -151,12 +153,18 @@ const refresher = createRefresher({
     } catch { /* history is best effort */ }
     queueScan();
     runAlerts(glanceRows(rows));
-    if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
+    usageTab.push(rows);
   },
 });
 
 let tray = null;
 let glance = null;
+
+// The popover's tabs (glance/tabs.mjs). Usage registers itself; plugins are synced from the operator's opt-ins (syncPluginTabs, below).
+// Every send to the popover about tabs goes through sendGlance so a hidden or closed window is never written to.
+const tabs = createTabs();
+const sendGlance = (channel, payload) => { if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send(channel, payload); };
+const usageTab = createUsageTab({ tabs, refresher, buildRows: glanceRows, send: sendGlance });
 let appWindow = null;
 let card = null;
 // The wizard (E35.6) runs in the app window on the launch that finds accounts.json absent. It ends on
@@ -384,8 +392,7 @@ ipcMain.handle("app-appearance-set", (_event, next) => {
   const payload = appearancePayload();
   for (const w of [glance, card, appWindow]) if (w && !w.isDestroyed()) w.webContents.send("appearance", payload);
   // Levels ride on the rows, so rebuild what is on screen now rather than at the next round.
-  const rows = refresher.rows();
-  if (rows && glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
+  usageTab.push();
   if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
   return { ...payload, seen: knownRepoNames() };
 });
@@ -905,10 +912,7 @@ ipcMain.handle("app-wizard-end", async () => {
 });
 
 // The rows held now (null until the first round finishes); the click also queues a round behind them.
-ipcMain.handle("glance", () => {
-  const rows = refresher.click();
-  return rows && glanceRows(rows);
-});
+ipcMain.handle("glance", () => usageTab.click());
 ipcMain.on("glance-settings", () => showApp());
 ipcMain.on("glance-open-account", (_event, id) => {
   hideCard();
@@ -956,10 +960,7 @@ ipcMain.on("glance-height", (_event, height) => {
 const links = createLinks({ accounts: () => readAccounts().map(({ id, provider, name }) => ({ id, provider, name })) });
 function onUsage(stored) {
   const id = links.report(stored);
-  if (id) {
-    const rows = refresher.rows();
-    if (rows && glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
-  }
+  if (id) usageTab.push();
   if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
 }
 ipcMain.handle("app-links-pending", () => links.pending());
@@ -1001,7 +1002,8 @@ const plugins = createPluginHost({
   fork: utilityFork(utilityProcess),
   onChange: () => {
     if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed");
-    if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-sections", glanceSections());
+    syncPluginTabs();
+    pushTabContent();
   },
   services: {
     log: (...a) => console.log(...a),
@@ -1105,10 +1107,30 @@ ipcMain.handle("plugin-call", (event, method, args) => {
   if (!id) throw new Error("not a plugin page");
   return plugins.callPlugin(id, String(method), Array.isArray(args) ? args : []);
 });
-// The popover shows usage only unless the operator turned "Show in popover" on for a plugin (2026-12-13): then it gets a tab.
-// plugins.sections() already returns only those, so a plugin never offered cannot appear here.
-function glanceSections() { return plugins.sections(); }
-ipcMain.handle("glance-sections", () => glanceSections());
+// The popover opens on Usage; a plugin gets a tab only when the operator turned "Show in popover" on (2026-12-13).
+// plugins.sections() already returns only those, so a plugin never offered cannot appear here. Tab ids are namespaced so a plugin id can never shadow "usage".
+const pluginTabs = new Map(); // plugin id -> {title, order, dispose}
+let pluginSections = [];
+function syncPluginTabs() {
+  pluginSections = plugins.sections();
+  const want = new Map(pluginSections.map((s, i) => [s.plugin, { title: s.title, order: 10 + i }]));
+  for (const [id, t] of pluginTabs) {
+    const w = want.get(id);
+    if (!w || w.title !== t.title || w.order !== t.order) { t.dispose(); pluginTabs.delete(id); }
+  }
+  for (const [id, w] of want) {
+    if (pluginTabs.has(id)) continue;
+    const dispose = tabs.register({ id: "plugin:" + id, title: w.title, order: w.order, kind: "rows", more: id, source: () => pluginSections.find((s) => s.plugin === id)?.rows ?? [] });
+    pluginTabs.set(id, { ...w, dispose });
+  }
+}
+// Usage keeps its own glance-rows channel; every rows tab is pushed as {id, rows} (opted-in plugin rows change without the list changing).
+function pushTabContent() {
+  for (const t of tabs.list()) if (t.kind === "rows") sendGlance("glance-tab-content", { id: t.id, rows: tabs.content(t.id) ?? [] });
+}
+tabs.onChange(() => sendGlance("glance-tabs", tabs.list()));
+ipcMain.handle("glance-tabs", () => { syncPluginTabs(); return tabs.list(); });
+ipcMain.handle("glance-tab-content", (_event, id) => tabs.content(String(id)) ?? []);
 ipcMain.on("glance-open-plugin", (_event, id) => showApp({ view: "plugin", id: String(id) }));
 
 let quittingPlugins = false;

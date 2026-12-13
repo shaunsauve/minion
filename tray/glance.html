@@ -72,6 +72,7 @@
     /* PLUG-1: a plugin's section under the accounts: a title and up to 8 rows of words. */
     .psec { padding: 6px 8px 2px; border-top: .5px solid var(--sep); margin-top: 4px; }
     .psec-h { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; padding-bottom: 2px; }
+    .pitem { padding-bottom: 3px; } .pitem .bar { display: block; margin-top: 2px; }
     .prow { display: flex; justify-content: space-between; gap: 8px; line-height: 18px; }
     .prow .pl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .prow .pv { color: var(--text-2); white-space: nowrap; } .prow .pv.warn { color: var(--lvl-warn-text); } .prow .pv.bad { color: var(--lvl-bad-text); }
@@ -330,9 +331,9 @@
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
       document.body.classList.remove("kbd");
-      tab = "usage"; paint();
+      tab = "usage"; CONTENT.clear(); paint();
       window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
-      window.glance.sections().then(drawSections).catch(() => {});
+      window.glance.tabs().then(drawTabs).catch(() => {});
     }
 
     // E45: the yellow and red lines are the operator's. Main sends the new ones after a change; the rows on screen are re-levelled
@@ -350,16 +351,46 @@
       for (const row of LAST) for (const w of row.windows || []) { w.level = levelOf(w.left, a); w.warnAt = a.warn; }
       draw(LAST);
     });
-    // Pages: Usage first and the landing page on every open(), then one tab per plugin the operator turned on ("Show in popover").
-    // Labels are the plugin's own glance title (main falls back to its title); everything is drawn with textContent only (P11).
-    let SECS = [], tab = "usage";
+    // Pages come from main's tab registry (glance/tabs.mjs): Usage (kind "usage") first and the landing page on every open(),
+    // then a "rows" page per plugin the operator turned on. Everything plugin-supplied is drawn with textContent only (P11).
+    // Mirrors tabRowVisible in glance/tabs.mjs: with one page there is no tab row.
+    const FALLBACK = [{ id: "usage", title: "Usage", kind: "usage" }];
+    let TABS = FALLBACK, tab = "usage";
+    const CONTENT = new Map();
     const tabsEl = document.getElementById("tabs");
+    const rowsBox = (t, rows) => {
+      const box = el("div", "psec");
+      box.setAttribute("role", "tabpanel");
+      // The tab already names the section, so no heading is repeated under it.
+      for (const r of rows || []) {
+        const item = el("div", "pitem");
+        const row = el("div", "prow");
+        row.append(el("span", "pl", r.label));
+        if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+        item.append(row);
+        if (typeof r.meter === "number") {
+          const bar = el("span", "bar " + (r.level === "warn" || r.level === "bad" ? r.level : ""));
+          const fill = document.createElement("i");
+          fill.style.width = Math.max(0, Math.min(100, r.meter)) + "%";
+          bar.append(fill);
+          item.append(bar);
+        }
+        box.append(item);
+      }
+      if (t.more) {
+        const more = el("button", "link", "More\u2026");
+        more.type = "button"; more.title = "Open " + t.title + " in the main window";
+        more.style.cssText = "display:block;margin:6px 0 4px;font-size:12px";
+        more.addEventListener("click", () => window.glance.openPlugin(t.more));
+        box.append(more);
+      }
+      return box;
+    };
     function paint() {
-      if (tab !== "usage" && !SECS.some((s) => s.plugin === tab)) tab = "usage";
-      const pages = [{ id: "usage", title: "Usage" }, ...SECS.map((s) => ({ id: s.plugin, title: s.title }))];
-      tabsEl.hidden = pages.length < 2;
+      if (!TABS.some((t) => t.id === tab)) tab = TABS[0].id;
+      tabsEl.hidden = TABS.length < 2;
       tabsEl.replaceChildren();
-      for (const pg of pages) {
+      for (const pg of TABS) {
         const b = el("button", "", pg.title);
         b.type = "button"; b.setAttribute("role", "tab"); b.dataset.page = pg.id;
         b.setAttribute("aria-selected", String(pg.id === tab));
@@ -369,31 +400,19 @@
         b.addEventListener("click", () => go(pg.id));
         tabsEl.append(b);
       }
-      root.hidden = tab !== "usage";
+      const cur = TABS.find((t) => t.id === tab);
+      root.hidden = cur.kind !== "usage";
       const secs = document.getElementById("sections");
       secs.replaceChildren();
-      const s = SECS.find((x) => x.plugin === tab);
-      if (s) {
-        const box = el("div", "psec");
-        box.setAttribute("role", "tabpanel");
-        // The tab already names the section, so no heading is repeated under it.
-        for (const r of s.rows) {
-          const row = el("div", "prow");
-          row.append(el("span", "pl", r.label));
-          if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
-          box.append(row);
-        }
-        const more = el("button", "link", "More…");
-        more.type = "button"; more.title = "Open " + s.title + " in the main window";
-        more.style.cssText = "display:block;margin:6px 0 4px;font-size:12px";
-        more.addEventListener("click", () => window.glance.openPlugin(s.plugin));
-        box.append(more);
-        secs.append(box);
-      }
+      if (cur.kind === "rows") secs.append(rowsBox(cur, CONTENT.get(cur.id)));
       height();
     }
     function go(id) { if (id !== tab) { leave(); tab = id; paint(); } }
-    function drawSections(list) { SECS = Array.isArray(list) ? list : []; paint(); }
+    function drawTabs(list) {
+      TABS = Array.isArray(list) && list.length ? list : FALLBACK;
+      paint();
+      for (const t of TABS) if (t.kind === "rows" && !CONTENT.has(t.id)) window.glance.tabContent(t.id).then((rows) => { CONTENT.set(t.id, rows); paint(); }).catch(() => {});
+    }
     // Cmd/Ctrl+1..9 jump to a page; Left/Right move along the tab row while it has focus.
     document.addEventListener("keydown", (e) => {
       const pages = [...tabsEl.querySelectorAll("button")];
@@ -402,7 +421,8 @@
       const at = pages.indexOf(document.activeElement), next = pages[Math.max(0, Math.min(pages.length - 1, at + (e.key === "ArrowRight" ? 1 : -1)))];
       if (next) { go(next.dataset.page); tabsEl.querySelector('[aria-selected="true"]')?.focus(); e.preventDefault(); }
     });
-    window.glance.onSections(drawSections);
+    window.glance.onTabs(drawTabs);
+    window.glance.onTabContent((c) => { if (c && typeof c.id === "string") { CONTENT.set(c.id, c.rows); paint(); } });
     window.glance.onRows(drawRows);
     document.addEventListener("keydown", () => document.body.classList.add("kbd"), true);
     window.glance.onOpen(open);

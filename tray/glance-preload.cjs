@@ -10,7 +10,9 @@ contextBridge.exposeInMainWorld("glance", {
   appearance: () => ipcRenderer.invoke("appearance"),
   onAppearance: (fn) => ipcRenderer.on("appearance", (_event, a) => fn(a)),
   openPlugin: (id) => ipcRenderer.send("glance-open-plugin", id),
-  sections: () => ipcRenderer.invoke("glance-sections"),
-  onSections: (fn) => ipcRenderer.on("glance-sections", (_event, s) => fn(s)),
+  tabs: () => ipcRenderer.invoke("glance-tabs"),
+  onTabs: (fn) => ipcRenderer.on("glance-tabs", (_event, list) => fn(list)),
+  tabContent: (id) => ipcRenderer.invoke("glance-tab-content", id),
+  onTabContent: (fn) => ipcRenderer.on("glance-tab-content", (_event, c) => fn(c)),
   onOpen: (fn) => ipcRenderer.on("glance-open", () => fn()),
 });
