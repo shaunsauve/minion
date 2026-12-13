@@ -3484,6 +3484,9 @@
       const out = (segs || []).map((seg) => seg.map(([t, used, reset]) => [t, 100 - used, toMs(reset)])).filter((seg) => seg.length);
       if (out.length) series[key] = out;
     }
+    // R13: a short window (5h) is drawn at 0 while the account's week was at 0 (the stored history is not rewritten).
+    const wkSegs = Object.keys(series).filter((k) => windowClass(k, (av.acct?.windows || []).find((w) => w.key === k)?.resetsAt, Date.now()) === "week").flatMap((k) => series[k]);
+    for (const k of Object.keys(series)) if (windowClass(k, (av.acct?.windows || []).find((w) => w.key === k)?.resetsAt, Date.now()) === "short") series[k] = capShortSeries(series[k], wkSegs);
     av.hist = { range, from: ans?.from ?? Date.now() - 7 * 86_400_000, to: ans?.to ?? Date.now(), series };
     drawChart();
   }
@@ -3786,8 +3789,8 @@ function futureResets(next, period, now, end, project = true) {
 }
 // What one window draws. weekAt is the earliest week reset in range (Infinity for none): a short window's resets stop before it,
 // because the week reset resets everything. fullAt is when the window is first full again, or null.
-function resetPlan(cls, own, weekAt) {
-  const ts = cls === "week" ? own : own.filter((t) => t < weekAt);
+function resetPlan(cls, own, weekAt, aware = false) {
+  const ts = cls === "week" || aware ? own : own.filter((t) => t < weekAt); // aware: the list already stops and restarts at week resets (shortCycles)
   const first = Math.min(ts[0] ?? Infinity, cls === "week" ? Infinity : weekAt);
   return { ts, fullAt: first === Infinity ? null : first };
 }
@@ -3798,14 +3801,53 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
 const paceMs = (key) => periodOf(key) ?? (LONG_KEYS.includes(key) ? 7 * DAY_MS : null);
 // ends: the reset times that close each cycle (past ones the data knows, then the next, then the repeats). One segment [t0, left0, t1, left1]
 // per cycle, clipped to [from, end] and cut off at stop (the week reset that resets a short window early); a cycle outside draws nothing.
+// stop: the week reset(s) that cut a short window's cycle (a number or a list); a wedge ends at the first one after its start. A wedge starts where the
+// one before it ended when that is later than its own start (adjoining, never overlapping), unless a stop lies between (the cycle restarts there).
 function paceSegments(period, ends, from, end, stop = Infinity) {
   if (!period) return [];
+  const stops = [].concat(stop).filter(Number.isFinite).sort((a, b) => a - b);
+  const es = [...ends].sort((a, b) => a - b);
   const out = [];
-  for (const r of ends) {
-    const a = Math.max(r - period, from), b = Math.min(r, end, stop);
+  es.forEach((r, i) => {
+    const a0 = r - period, q = es[i - 1];
+    let a = Math.max(a0, from);
+    if (q !== undefined && q < r && q > a && !stops.some((s) => s >= a0 && s <= q)) a = q;
+    const b = Math.min(r, end, stops.find((s) => s > a) ?? Infinity);
     if (b > a) out.push([a, (100 * (r - a)) / period, b, (100 * (r - b)) / period]);
-  }
+  });
   return out;
+}
+// Operator, 2026-12-13: "the 5h ... should sync up and repeat" (reverses 2026-12-10's "a short window draws nothing past its known next reset").
+// A short window's cycle repeats every period, anchored on its known resets (known: past ones and the next) and restarted by every week reset
+// (weeks): from each anchor the cycle steps forward until the next anchor, and back from the first to from; past end it runs to the first reset at or after end.
+// ends close each cycle (a cycle cut by a week reset ends at its natural time past it; paceSegments cuts it at the week reset); resets are the ends
+// that are real resets to draw as markers (not the one a week reset cut).
+const CYCLE_CLUSTER_MS = 10 * 60_000;
+function shortCycles(known, weeks, period, from, end) {
+  if (!period || !(known.length || weeks.length)) return { ends: [], resets: [] };
+  const anchors = [...known.map((t) => [t, false]), ...weeks.map((t) => [t, true])].sort((a, b) => a[0] - b[0]);
+  const ends = [], resets = [];
+  const add = (t, real) => { ends.push(t); if (real) resets.push(t); };
+  if (!anchors[0][1]) for (let t = anchors[0][0] - period; t > from; t -= period) add(t, true);
+  anchors.forEach(([at, isWeek], i) => {
+    const nx = anchors[i + 1];
+    if (!isWeek) add(at, true);
+    for (let t = at + period; ; t += period) {
+      if (!nx) { add(t, true); if (t >= end) break; continue; }
+      if (!nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS) break;
+      const cut = nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS;
+      add(t, !cut);
+      if (cut) break;
+    }
+  });
+  return { ends: ends.sort((a, b) => a - b), resets: resets.sort((a, b) => a - b) };
+}
+// R13: an account's short window cannot be spent while its week is gone. A series is [[t, left, ...]] segments; each short sample is drawn at 0
+// when the nearest week sample at or before it (in any of weekSegs) is at 0 (rounded display 0, left < 0.5). Samples are copied, history is not rewritten.
+function capShortSeries(shortSegs, weekSegs) {
+  const wk = weekSegs.flat().sort((a, b) => a[0] - b[0]);
+  const zeroAt = (t) => { let last = null; for (const p of wk) { if (p[0] > t) break; last = p; } return last !== null && last[1] < 0.5; };
+  return shortSegs.map((seg) => seg.map((p) => (p[1] > 0 && zeroAt(p[0]) ? [p[0], 0, ...p.slice(2)] : p)));
 }
 // The reset times that close the current cycle and every one that starts before end (the last may close past it; paceSegments clips).
 function paceEnds(next, period, now, end, project = true) {
@@ -3922,14 +3964,25 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // rescales the repo bars below), so the line stays.
     // The one list of past reset instants per window: the pace cycle ends below and the reset markers after the lines both draw from it.
     const resetsOf = (ln) => pastResets(ln.segs, from, Math.min(to, Date.now()));
+    // The short window's repeating cycles (operator, 2026-12-13: "they should sync up and repeat"): anchored on its known resets, restarted by every
+    // week reset (past ones from the series, the next from the account), one wedge per 5 h to the chart's end; { ends, resets, stops } per line key.
+    const nextOf = (key) => (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt;
+    const weekLines = lines.filter((ln) => ln.cls === "week");
+    const weekFuture = weekLines.flatMap((ln) => futureResets(nextOf(ln.key), null, to, end));
+    const weekStops = [...weekLines.flatMap((ln) => resetsOf(ln)), ...weekFuture];
+    const cyclesOf = (ln) => {
+      const next = nextOf(ln.key);
+      const known = [...resetsOf(ln), ...(next > to && !weekFuture.some((t) => t < next) ? [next] : [])];
+      return { ...shortCycles(known, weekStops, paceMs(ln.key), from, end), stops: weekStops };
+    };
     if (!noResets) {
-      const paceWeekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets((av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt, null, to, end)));
       for (const ln of lines) {
         const period = paceMs(ln.key);
         if (!period || (ln.key === "5h" && av.range !== "24h")) continue;
-        const next = (av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt;
-        const ends = [...resetsOf(ln), ...paceEnds(next, period, to, end, ln.cls === "week")];
-        for (const [t0, v0, t1, v1] of paceSegments(period, ends, from, end, ln.cls === "short" ? paceWeekAt : Infinity)) {
+        const next = nextOf(ln.key);
+        const cyc = ln.cls === "short" ? cyclesOf(ln) : null;
+        const ends = cyc ? cyc.ends : [...resetsOf(ln), ...paceEnds(next, period, to, end, ln.cls === "week")];
+        for (const [t0, v0, t1, v1] of paceSegments(period, ends, from, end, cyc ? cyc.stops : Infinity)) {
           svg.append(sv("polygon", { points: `${X(t0)},${Y(0)} ${X(t0)},${Y(v0)} ${X(t1)},${Y(v1)} ${X(t1)},${Y(0)}`, fill: ln.color, stroke: "none", opacity: 0.1 }));
           if (t1 > to) {
             const a = Math.max(t0, to), va = v0 + ((v1 - v0) * (a - t0)) / (t1 - t0);
@@ -3963,10 +4016,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // at 100% from the first (the plan is full again). A week reset supersedes the short windows' resets at or after it, and resets
     // everything. A login that expires in range gets a dotted red line and an "expires" label. Nothing else is drawn past now.
     svg.append(sv("line", { x1: nowX, x2: nowX, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-width": 1, opacity: 0.7 }));
-    const nextOf = (key) => (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt;
-    const weekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets(nextOf(ln.key), null, to, end)));
+    const weekAt = Math.min(Infinity, ...weekFuture);
     for (const ln of lines) {
-      const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), paceMs(ln.key), to, end, ln.cls === "week"), weekAt);
+      const short = ln.cls === "short" && paceMs(ln.key) && !(ln.key === "5h" && av.range !== "24h");
+      const own = short ? cyclesOf(ln).resets.filter((t) => t > to && t <= end) : futureResets(nextOf(ln.key), paceMs(ln.key), to, end, ln.cls === "week");
+      const { ts, fullAt } = resetPlan(ln.cls, own, weekAt, short);
       if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });

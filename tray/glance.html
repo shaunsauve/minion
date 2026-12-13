@@ -193,6 +193,11 @@
         const why = "from your browser, " + hm(w.reportedAt);
         bar.title = why; pct.title = why;
       }
+      if (w.capped) { // R13: the week is used up, so this short window shows 0; its own number is the hint
+        const why = LABEL(w.key) + " " + Math.round(w.own) + "% on its own; the week is used up";
+        bar.title = why; pct.title = why;
+        if (!w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", why); }
+      }
       return [bar, pct];
     }
     function winCells(grid, w) {
