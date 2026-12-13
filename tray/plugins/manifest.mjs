@@ -9,7 +9,8 @@ import path from "node:path";
 export const API_VERSIONS = [1];
 export const ID = /^[a-z][a-z0-9-]{1,31}$/;
 const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
-const CONTRIBUTIONS = new Set(["topic", "glance", "menu", "commands", "preferences", "hubKinds"]);
+const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
+const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds"]);
 const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files"]);
 const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
 
@@ -45,14 +46,28 @@ function checkContributes(c, id, dir) {
     if (!isObj(x) || typeof x.id !== "string" || typeof x.title !== "string") return "a command needs id and title";
     commands.add(x.id);
   }
-  if (c.topic !== undefined) {
-    if (!isObj(c.topic) || typeof c.topic.label !== "string") return "topic needs a label";
-    if (c.topic.page !== undefined) {
-      const f = inside(dir, c.topic.page);
-      if (!f || !fs.existsSync(f)) return `topic page "${c.topic.page}" is not in the folder`;
+  if (c.topic !== undefined && c.topics !== undefined) return "use topic or topics, not both";
+  if (c.topic !== undefined || c.topics !== undefined) {
+    const list = c.topics !== undefined ? c.topics : [c.topic];
+    if (!Array.isArray(list) || list.length < 1 || list.length > 3) return "topics is a list of 1 to 3";
+    const seen = new Set();
+    for (const t of list) {
+      if (!isObj(t) || typeof t.label !== "string") return "topic needs a label";
+      if (c.topics !== undefined) {
+        if (typeof t.id !== "string" || !TOPIC_ID.test(t.id) || seen.has(t.id)) return "a topic needs a unique id (a-z, 0-9, dashes)";
+        seen.add(t.id);
+      }
+      if (t.page !== undefined) {
+        const f = inside(dir, t.page);
+        if (!f || !fs.existsSync(f)) return `topic page "${t.page}" is not in the folder`;
+      }
     }
   }
   if (c.glance !== undefined && !(isObj(c.glance) && typeof c.glance.title === "string")) return "glance needs a title";
+  if (c.glance?.topic !== undefined) {
+    const ids = (c.topics !== undefined ? c.topics : c.topic ? [{ id: "main" }] : []).map((t) => t?.id);
+    if (!ids.includes(c.glance.topic)) return "glance.topic names no topic of this plugin";
+  }
   if (c.menu !== undefined) {
     if (!Array.isArray(c.menu) || c.menu.length > 6) return "menu is a list of at most 6 items";
     for (const m of c.menu) if (!isObj(m) || typeof m.title !== "string" || !commands.has(m.command)) return "a menu item names a declared command and a title";
@@ -96,6 +111,14 @@ export function validateManifest(pkg, folder, dir) {
       defaultEnabled: m.defaultEnabled === true, activation: act, permissions: m.permissions ?? {}, contributes: m.contributes ?? {},
     },
   };
+}
+
+// A plugin's topics, in order: `topics`, or the singular `topic` as one topic with id "main". `prefs` marks the one that carries the preferences form (else the first).
+export function topicsOf(contributes) {
+  const c = contributes ?? {};
+  const list = Array.isArray(c.topics) ? c.topics : c.topic ? [{ ...c.topic, id: "main" }] : [];
+  const at = Math.max(0, list.findIndex((t) => t.prefs === true));
+  return list.map((t, i) => ({ ...t, prefs: i === at }));
 }
 
 // P7: consent is for a permission set, so the hash is of a canonical form (keys and program lists sorted).

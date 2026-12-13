@@ -1669,8 +1669,9 @@
     for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
   function selectTopic(id) {
-    const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
-    if (t.plugin) { showPluginTopic(t.plugin); document.title = t.label; return; }
+    // "plugin:<id>" alone means that plugin's first topic (the popover's More… and the row-open path name only the plugin).
+    const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || TOPICS[0];
+    if (t.plugin) { showPluginTopic(t.plugin, t.topic); document.title = t.label; return; }
     markTopic(t.id);
     if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
     document.title = t.label;
@@ -1688,8 +1689,9 @@
     syncPluginTopics();
     if (curTopic === "plugins") paintPlugins();
     else if (curTopic?.startsWith("plugin:")) {
-      const p = pl.list.find((x) => "plugin:" + x.id === curTopic);
-      if (!p || !p.enabled || !p.topic) selectTopic("plugins"); else paintPluginPrefs(p);
+      const t = TOPICS.find((x) => x.id === curTopic);
+      const p = t && pl.list.find((x) => x.id === t.plugin);
+      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs);
     }
   }
   // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
@@ -1698,14 +1700,16 @@
     for (let i = TOPICS.length - 1; i >= 0; i--) if (TOPICS[i].plugin) TOPICS.splice(i, 1);
     const before = sidebar.querySelector('[data-topic="plugins"]');
     for (const p of pl.list) {
-      if (!p.enabled || !p.topic) continue;
-      const t = { id: "plugin:" + p.id, plugin: p.id, label: p.topic.label, color: p.topic.color, icon: p.topic.icon || '<circle cx="12" cy="12" r="8"/>' };
-      TOPICS.splice(TOPICS.length - 1, 0, t);
-      const b = el("button", "sb-item");
-      b.type = "button"; b.dataset.topic = t.id; b.dataset.plugin = p.id;
-      b.append(makeTopicIcon(t), el("span", null, t.label));
-      b.addEventListener("click", () => selectTopic(t.id));
-      sidebar.insertBefore(b, before);
+      if (!p.enabled) continue;
+      for (const pt of p.topics || []) { // one sidebar entry per topic, in manifest order
+        const t = { id: `plugin:${p.id}:${pt.id}`, plugin: p.id, topic: pt.id, label: pt.label, color: pt.color, icon: pt.icon || '<circle cx="12" cy="12" r="8"/>' };
+        TOPICS.splice(TOPICS.length - 1, 0, t);
+        const b = el("button", "sb-item");
+        b.type = "button"; b.dataset.topic = t.id; b.dataset.plugin = p.id;
+        b.append(makeTopicIcon(t), el("span", null, t.label));
+        b.addEventListener("click", () => selectTopic(t.id));
+        sidebar.insertBefore(b, before);
+      }
     }
     if (curTopic) for (const b of sidebar.children) { if (b.dataset.topic === curTopic) b.setAttribute("aria-current", "page"); }
   }
@@ -1901,10 +1905,10 @@
   $("plReload").addEventListener("click", () => setPlugin(null, { reload: true }));
 
   // The preferences form (P11): drawn from the manifest's preference list, saved on change, never HTML from the plugin.
-  function paintPluginPrefs(p) {
+  function paintPluginPrefs(p, showPrefs = true) { // the form sits on the topic marked prefs, not on every topic of the plugin
     const box = $("plpPrefs");
     box.replaceChildren();
-    box.hidden = !p.preferences.length;
+    box.hidden = !p.preferences.length || !showPrefs;
     for (const d of p.preferences) {
       const row = el("div", "nrow");
       const nl = el("label");
@@ -1922,19 +1926,21 @@
       box.append(row);
     }
   }
-  function showPluginTopic(id) {
+  function showPluginTopic(id, tid) {
     const p = pl.list.find((x) => x.id === id);
-    if (!p || !p.enabled || !p.topic) { selectTopic("plugins"); return; }
+    const pt = p?.topics?.find((x) => x.id === tid) ?? p?.topics?.[0];
+    if (!p || !p.enabled || !pt) { selectTopic("plugins"); return; }
+    const key = `plugin:${id}:${pt.id}`;
     showOnly($("pluginView"));
-    markTopic("plugin:" + id);
+    markTopic(key);
     $("pluginView").hidden = false;
-    $("plpTitle").textContent = p.topic.label;
-    paintPluginPrefs(p);
+    $("plpTitle").textContent = pt.label;
+    paintPluginPrefs(p, !!pt.prefs);
     const slot = $("plpSlot");
-    slot.textContent = p.topic.page ? "" : "This plugin has no page.";
+    slot.textContent = pt.page ? "" : "This plugin has no page.";
     pl.obs?.disconnect();
-    if (!p.topic.page) return;
-    const place = () => { const r = slot.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && curTopic === "plugin:" + id) window.app.showPluginPage(id, { x: r.x, y: r.y, width: r.width, height: r.height }); };
+    if (!pt.page) return;
+    const place = () => { const r = slot.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && curTopic === key) window.app.showPluginPage(id, { x: r.x, y: r.y, width: r.width, height: r.height }, pt.id); };
     pl.obs = new ResizeObserver(place);
     pl.obs.observe(slot);
     requestAnimationFrame(place);
@@ -4080,8 +4086,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   let avReady = false, avPending;
   // The popover's "More…": wait for the shell, make sure the plugin topics exist, then select this plugin's.
   let plPending;
-  const showPluginNow = async (id) => { await loadPlugins(); if (pl.list.some((x) => x.id === id && x.enabled && x.topic)) selectTopic("plugin:" + id); };
-  window.app.onShowPlugin((id) => { if (!avReady) plPending = id; else showPluginNow(id); });
+  const showPluginNow = async (id, tid) => { await loadPlugins(); const p = pl.list.find((x) => x.id === id && x.enabled && x.topics?.length); if (p) selectTopic(`plugin:${id}:${(p.topics.find((x) => x.id === tid) ?? p.topics[0]).id}`); };
+  window.app.onShowPlugin((id, tid) => { if (!avReady) plPending = { id, tid }; else showPluginNow(id, tid); });
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
 
 
@@ -5251,7 +5257,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       selectTopic("usage");
     }
     avReady = true;
-    if (plPending) { const id = plPending; plPending = undefined; showPluginNow(id); }
+    if (plPending) { const { id, tid } = plPending; plPending = undefined; showPluginNow(id, tid); }
     if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
     refresh();
   });

@@ -280,3 +280,38 @@ test("Add plugin from a folder: validated before copying, copied beside the othe
   assert.equal(JSON.parse(fs.readFileSync(tree.stateFile, "utf8")).mine.source.kind, "folder");
   await assert.rejects(host.enable("mine"), (e) => e.needsConsent);
 });
+
+test("several topics per plugin: the manifest rules, the singular topic as `main`, and ui.openTopic (spec topics)", async () => {
+  const T = (id, extra = {}) => ({ id, label: id.toUpperCase(), page: `${id}.html`, ...extra });
+  const tree = makeTree({
+    two: pkg("two", { contributes: { topics: [T("a"), T("b", { prefs: true })], glance: { title: "T", topic: "b" } } }),
+    one: pkg("one", { contributes: { topic: { label: "One" } } }),
+    four: pkg("four", { contributes: { topics: [T("a"), T("b"), T("c"), T("d")] } }),
+    dup: pkg("dup", { contributes: { topics: [T("a"), T("a")] } }),
+    out: pkg("out", { contributes: { topics: [{ id: "a", label: "A", page: "../x.html" }] } }),
+    gl: pkg("gl", { contributes: { topics: [T("a")], glance: { title: "T", topic: "zzz" } } }),
+  });
+  for (const f of ["two", "four", "dup", "gl"]) for (const t of ["a", "b", "c", "d"]) fs.writeFileSync(path.join(tree.bundledDir, f, `${t}.html`), "<!doctype html>");
+  const world = makeWorld();
+  const opened = [];
+  const host = mk(tree, { fork: world.fork, services: { openTopic: (v) => opened.push(v), log: () => {} } });
+  await host.start();
+  const s = (id) => byId(host, id);
+  assert.deepEqual(s("two").topics.map((t) => [t.id, t.prefs]), [["a", false], ["b", true]]);
+  assert.deepEqual(s("one").topics.map((t) => t.id), ["main"], "singular topic is id main");
+  assert.deepEqual(host.glanceTopic("two"), null, "disabled: nothing");
+  assert.match(s("four").reason, /1 to 3/);
+  assert.match(s("dup").reason, /unique id/);
+  assert.match(s("out").reason, /not in the folder/);
+  assert.match(s("gl").reason, /glance\.topic/);
+  await host.enable("two", { consent: true });
+  await settle();
+  assert.equal(host.glanceTopic("two"), "b");
+  assert.deepEqual(host.topicsOf("two").map((t) => t.id), ["a", "b"]);
+  const proc = world.last();
+  await assert.rejects(proc.plugin.call("ui.openTopic", { topic: "nope" }), /unknown topic/);
+  await assert.rejects(proc.plugin.call("ui.openTopic", { topic: "b", open: "<x>" }), /open is/);
+  await proc.plugin.call("ui.openTopic", { topic: "b", open: "pid-7" });
+  assert.deepEqual(opened, [{ id: "two", topic: "b", open: "pid-7" }]);
+  await host.stop();
+});

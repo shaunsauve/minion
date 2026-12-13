@@ -1,5 +1,5 @@
 // PLUG-2 (docs/specs/minion-plugins.md "Plugin: agents", AG1-AG7): what agent CLIs are running on this Mac. One `ps` and one `lsof` per round, matched
-// to session logs by match.mjs, shown as one page and a glance section. It only reads: the one program it may start is ps, then lsof (AG1), and the
+// to session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the one program it may start is ps, then lsof (AG1), and the
 // host refuses anything else. Rounds never overlap (AG6).
 // See also:
 //   tray/plugins/agents/parse.mjs, match.mjs, logs.mjs - the pure parts. tray/plugins/agents/page.js - the page.
@@ -86,8 +86,10 @@ export function createAgents(minion, deps = {}) {
     return out;
   };
 
+  // What the pages get: the last round plus each agent's 2 h timeline (pid -> at most 24 slots), which the Activity page draws.
+  const snapshot = () => ({ ...last, timelines: Object.fromEntries(timelines()) });
   const publish = () => {
-    minion.ui.post("rows", last).catch(() => {});
+    minion.ui.post("rows", snapshot()).catch(() => {});
     minion.ui.setGlance({ rows: glanceRows(last, timelines()) }).catch(() => {});
   };
 
@@ -126,8 +128,10 @@ export function createAgents(minion, deps = {}) {
   }
   const wake = async () => { asleep = false; await round(); schedule(); };
 
-  minion.handle("rows", () => last);
-  minion.handle("refresh", async () => { await round(); schedule(); return last; });
+  minion.handle("rows", snapshot);
+  minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
+  // The Activity page asks for one agent's details, which live on the Agents topic (page.js reads #pid-<pid>).
+  minion.handle("openAgent", async (pid) => { if (Number.isInteger(pid) && pid > 0) await minion.ui.openTopic({ topic: "agents", open: `pid-${pid}` }); return null; });
   minion.on("start", wake);
   minion.on("pageOpen", () => { pageOpen = true; wake(); });
   minion.on("pageClose", () => { pageOpen = false; schedule(); });
