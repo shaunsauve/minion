@@ -134,3 +134,10 @@ test("timeline: one bar per 5-minute slot, the slot's average, from the agent's 
   assert.equal(timeline(h, now - 50 * S, now).length, 24, "capped at 2 hours");
   assert.deepEqual(timeline(undefined, now, now), [0]);
 });
+
+test("glance rows: most recently active first; idle over an hour reads in hours", () => {
+  const r = (pid, lastActive, idleMs) => ({ pid, tool: "claude", project: "p" + pid, state: "idle", idleMs, cpu: 0, children: [], started: 1, lastActive });
+  const rows = glanceRows({ rows: [r(1, 100, 150 * 60_000), r(2, 300, 60 * 60_000), r(3, 200, 5 * 60_000)], counts: {}, stale: false });
+  assert.deepEqual(rows.map((x) => x.label), ["p2", "p3", "p1"]);
+  assert.deepEqual(rows.map((x) => x.value), ["1 h", "5 min", "2 h 30 min"]);
+});
