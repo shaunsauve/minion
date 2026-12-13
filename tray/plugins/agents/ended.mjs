@@ -43,7 +43,9 @@ export function classifyTail(text) {
 }
 
 const quote = (s) => (/^[A-Za-z0-9_\-./:@%+=,~]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
-export const resumeCommand = (cwd, id) => `cd ${quote(cwd)} && claude --resume ${id}`;
+// The AI session lives in its login folder; Claude Code only finds it there, so a folder other than ~/.claude is named in the command.
+export const resumeCommand = (cwd, id, configDir = null, home = os.homedir()) =>
+  `cd ${quote(cwd)} && ${configDir && path.resolve(configDir) !== path.join(home, ".claude") ? `CLAUDE_CONFIG_DIR=${quote(configDir)} ` : ""}claude --resume ${id}`;
 
 const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
@@ -69,7 +71,7 @@ export function scanEnded({ roots, now, exclude = new Set(), cache = new Map(), 
         const file = path.join(base, d, n), st = stat(file);
         if (!st?.isFile() || st.mtimeMs < since) continue;
         if (exclude.has(aiSessionId(file))) continue;
-        found.push({ file, mtime: st.mtimeMs, size: st.size });
+        found.push({ file, mtime: st.mtimeMs, size: st.size, configDir: root.dir });
       }
     }
   }
@@ -83,7 +85,7 @@ export function scanEnded({ roots, now, exclude = new Set(), cache = new Map(), 
     if (!info.cwd) continue; // no record with a cwd: nothing to name or resume it by
     out.push({
       aiSession: id, provider: /^minimax-/i.test(info.model) ? "minimax" : "claude", ...whereIs(info.cwd, projects, home, wt),
-      class: info.class, endedAt: c.mtime, cwd: tilde(info.cwd, home), resume: resumeCommand(info.cwd, id),
+      class: info.class, endedAt: c.mtime, cwd: tilde(info.cwd, home), resume: resumeCommand(info.cwd, id, c.configDir, home),
     });
   }
   for (const k of cache.keys()) if (!seen.has(k)) cache.delete(k);

@@ -23,6 +23,8 @@ test("classifyTail: each ending, a partial first line, and a record with no cwd"
   assert.deepEqual(classifyTail(asst("end_turn", "text")), { class: "finished", cwd: "/w/p", model: "claude-x" });
   assert.equal(resumeCommand("/w/my dir", "abc"), "cd '/w/my dir' && claude --resume abc");
   assert.equal(resumeCommand("/w/p", "abc"), "cd /w/p && claude --resume abc");
+  assert.equal(resumeCommand("/w/p", "abc", "/h/.claude", "/h"), "cd /w/p && claude --resume abc", "the default login folder needs no variable");
+  assert.equal(resumeCommand("/w/p", "abc", "/h/.claude-domains/minion-c4cf6a18", "/h"), "cd /w/p && CLAUDE_CONFIG_DIR=/h/.claude-domains/minion-c4cf6a18 claude --resume abc", "another login folder is named, or claude cannot find the AI session");
 });
 
 test("scanEnded: a running agent's log, an old log and the 51st newest are left out; a tail is read once per mtime", () => {
