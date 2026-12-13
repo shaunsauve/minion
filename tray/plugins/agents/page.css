@@ -54,3 +54,15 @@ body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px
   .agent .an { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .agent .st { margin-left: auto; opacity: .65; padding-right: 14px; } .agent .st.working { color: #34c759; opacity: 1; font-weight: 600; }
   .agent .pct { width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+  /* Activity: Recently ended AI sessions. */
+  #ended { margin-top: 18px; }
+  #ended h2 { margin: 0 0 4px; opacity: .8; }
+  .end { display: flex; align-items: center; padding: 4px 6px; border-radius: 5px; }
+  .end .en { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .end .en small { font-size: 11px; opacity: .6; margin-left: 8px; }
+  .end .ec { margin-left: auto; padding: 0 12px; opacity: .6; white-space: nowrap; }
+  .end .ec.cut { color: #ff9f0a; opacity: 1; font-weight: 600; }
+  .end .ew { width: 6em; text-align: right; opacity: .55; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .end button { margin-left: 10px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid rgba(128,128,128,.35); background: none; color: inherit; border-radius: 5px; padding: 2px 8px; }
+  .end button:hover, .end button:focus-visible { background: rgba(128,128,128,.14); outline: none; }
+  #ended details > summary { cursor: pointer; opacity: .6; padding: 4px 6px; }

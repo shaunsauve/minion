@@ -52,7 +52,43 @@ function agentRow(a, j) {
   return r;
 }
 
+const ago = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`; };
+
+function endedRow(e, at) {
+  const r = el("div", "end");
+  r.append(window.providerIcon(e.provider, "ended"), el("span", "en", e.project));
+  if (e.worktree) r.lastChild.append(el("small", null, e.worktree));
+  r.append(el("span", "ec" + (e.class === "cut short" ? " cut" : ""), e.class), el("span", "ew", ago(at - e.endedAt)));
+  if (e.resume) {
+    const b = el("button", null, "Copy resume command");
+    b.type = "button";
+    b.addEventListener("click", () => navigator.clipboard.writeText(e.resume).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy resume command"; }, 1500); }, () => { b.textContent = "Copy failed"; }));
+    r.append(b);
+  }
+  return r;
+}
+
+// Recently ended: cut short, stopped and unknown rows in the order the plugin sent them; finished ones behind "N finished".
+function drawEnded(d) {
+  const box = $("ended");
+  const open = box.querySelector("details")?.open ?? false;
+  box.textContent = "";
+  const all = d.ended ?? [];
+  if (!all.length) return;
+  box.append(el("h2", null, "Recently ended"));
+  const done = all.filter((e) => e.class === "finished");
+  for (const e of all) if (e.class !== "finished") box.append(endedRow(e, d.at));
+  if (done.length) {
+    const det = el("details");
+    det.open = open;
+    det.append(el("summary", null, `${done.length} finished`));
+    for (const e of done) det.append(endedRow(e, d.at));
+    box.append(det);
+  }
+}
+
 function draw(d) {
+  drawEnded(d);
   const box = $("rows");
   box.textContent = "";
   for (const p of d.projects ?? []) {

@@ -27,7 +27,7 @@ function readHead(file, max = HEAD) {
     return buf.toString("utf8", 0, n);
   } catch { return ""; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
 }
-function readTail(file, size, max = TAIL) {
+export function readTail(file, size, max = TAIL) {
   let fd;
   try {
     fd = fs.openSync(file, "r");

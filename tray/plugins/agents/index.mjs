@@ -8,9 +8,10 @@ import os from "node:os";
 import { lsofArgv, parsePs, parseLsof, parseTmux, psArgv, tmuxArgv } from "./parse.mjs";
 import { buildRows, findAgents, summary } from "./match.mjs";
 import { logRoots } from "./logs.mjs";
+import { scanEnded } from "./ended.mjs";
 
 const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
-const SLOT_MS = 5 * 60_000, SLOTS = 24;
+const SLOT_MS = 5 * 60_000, SLOTS = 24, ENDED_EVERY_MS = 30_000;
 
 export const projectKey = (r) => r.projectId ?? r.project;
 // What the Activity page and the account card keep of a top-level agent: who it is, in the form that survives it ending.
@@ -126,7 +127,9 @@ export function createAgents(minion, deps = {}) {
   const { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
   let pageOpen = false, glanceOpen = false, asleep = false, stopped = false;
   let inFlight = null, timer = null;
-  let last = { rows: [], at: 0, stale: false, error: "", counts: { working: 0, idle: 0 } };
+  let last = { rows: [], at: 0, stale: false, error: "", counts: { working: 0, idle: 0 }, ended: [] };
+  const tailCache = new Map(); // ended AI sessions: log path -> {mtime, info}
+  let endedAt = -Infinity;
 
   // Activity per agent as a timeline (operator, 2026-12-13): one bar per 5-minute slot, the slot's average of each round's sample
   // (CPU, at least 15 while working, 0 idle), the last 24 slots (2 h), from the slot the agent started in. A slot with no round is 0.
@@ -209,7 +212,14 @@ export function createAgents(minion, deps = {}) {
         now: t, home, projects, tmux, roots: rootsOf({ home, accounts }),
         workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5, showNested: prefs.showNested !== false,
       });
-      last = { rows, at: t, stale: false, error: "", counts: summary(rows) };
+      // Ended AI sessions: a directory scan at most every 30 s, since rounds run every 10 s while a page is open.
+      let ended = last.ended;
+      if (t - endedAt >= ENDED_EVERY_MS) {
+        endedAt = t;
+        const owned = new Set(rows.flatMap((r) => [r, ...r.children]).map((r) => r.aiSession).filter(Boolean));
+        ended = scanEnded({ roots: rootsOf({ home, accounts }), now: t, exclude: owned, cache: tailCache, projects, home });
+      }
+      last = { rows, at: t, stale: false, error: "", counts: summary(rows), ended };
       remember(rows, t);
     } catch (e) {
       last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; // AG2: the last list stays, marked "as of"
