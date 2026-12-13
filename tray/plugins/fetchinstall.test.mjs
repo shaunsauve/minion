@@ -48,7 +48,7 @@ test("a bad package fails at its own step and leaves plugins/ and the downloads 
   const good = tar(files(PKG(), "standup/"));
   const rows = [
     ["wrong sha256", good, { sha256: "0".repeat(64) }, /does not match the catalog/],
-    ["permissions grew", tar(files(PKG("1.0.0", { notify: true, exec: ["curl"] }), "standup/")), {}, /asks for Run these programs: curl, which the catalog does not list/],
+    ["permissions grew", tar(files(PKG("1.0.0", { notify: true, exec: ["curl"] }), "standup/")), {}, /asks for Run these programs if installed: curl, which the catalog does not list/],
     ["version differs", tar(files(PKG("1.0.1"), "standup/")), { version: "1.0.0" }, /version 1\.0\.1, the catalog lists 1\.0\.0/],
     ["dot-dot", tar([...files(PKG()), { name: "../../.zshrc", data: "x" }]), {}, /unsafe path/],
     ["absolute", tar([...files(PKG()), { name: "/etc/passwd", data: "x" }]), {}, /unsafe path/],

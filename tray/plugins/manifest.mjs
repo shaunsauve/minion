@@ -17,6 +17,12 @@ const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processe
 const HUB_OP = /^[a-z][a-z0-9_]{0,31}$/;
 const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
 
+// PLUG-TOOLS: the helper programs a plugin works better with. Text only (P11); nothing here runs anything.
+const TOOL_ID = /^[a-z0-9-]{1,32}$/;
+const TOOL_CHECK = /^[A-Za-z0-9._+][A-Za-z0-9._+-]*$/;
+const FORMULA = /^[a-z0-9][a-z0-9@._+-]*$/;
+export const MAX_TOOLS = 6;
+
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const fail = (reason) => ({ ok: false, reason });
 
@@ -37,6 +43,33 @@ function checkPermissions(perms) {
     if (k === "notify" && v !== true) return "notify is true";
     if (k === "tabs" && v !== "open") return 'tabs is "open"';
     if (k === "files" && !(isObj(v) && Array.isArray(v.read) && v.read.every((x) => typeof x === "string"))) return "files is {read: [paths]}";
+  }
+  return null;
+}
+
+function checkTools(tools) {
+  if (tools === undefined) return null;
+  if (!Array.isArray(tools) || tools.length > MAX_TOOLS) return `tools is a list of at most ${MAX_TOOLS}`;
+  const seen = new Set();
+  for (const t of tools) {
+    if (!isObj(t) || typeof t.id !== "string" || !TOOL_ID.test(t.id) || seen.has(t.id)) return "a tool needs a unique id (a-z, 0-9, dashes, 32 characters at most)";
+    seen.add(t.id);
+    for (const k of Object.keys(t)) if (!["id", "name", "why", "check", "install"].includes(k)) return `tool ${t.id}: unknown field "${k}"`;
+    if (typeof t.name !== "string" || !t.name.trim() || t.name.length > 40) return `tool ${t.id}: name is 1 to 40 characters`;
+    if (typeof t.why !== "string" || !t.why.trim() || t.why.length > 120) return `tool ${t.id}: why is one sentence of at most 120 characters`;
+    if (t.check !== undefined && !(typeof t.check === "string" && TOOL_CHECK.test(t.check) && t.check.length <= 64)) return `tool ${t.id}: check is a bare program name`;
+    if (t.install !== undefined) {
+      const kinds = isObj(t.install) ? Object.keys(t.install) : [];
+      if (kinds.length !== 1 || !["brew", "url", "reveal"].includes(kinds[0])) return `tool ${t.id}: install is exactly one of brew, url or reveal`;
+      const v = t.install[kinds[0]];
+      if (kinds[0] === "brew" && !(typeof v === "string" && FORMULA.test(v) && v.length <= 64)) return `tool ${t.id}: brew is a formula name, with no tap or flag`;
+      if (kinds[0] === "url") {
+        let u = null;
+        try { u = typeof v === "string" && v.length <= 300 ? new URL(v) : null; } catch { /* not a URL */ }
+        if (!u || u.protocol !== "https:" || u.username || u.password) return `tool ${t.id}: url is an https address`;
+      }
+      if (kinds[0] === "reveal" && !(typeof v === "string" && v && v.length <= 200 && !path.isAbsolute(v))) return `tool ${t.id}: reveal is a path relative to the plugin folder`;
+    }
   }
   return null;
 }
@@ -110,13 +143,14 @@ export function validateManifest(pkg, folder, dir) {
   if (!main || !fs.existsSync(main)) return fail(`main "${String(pkg.main).slice(0, 60)}" is not a file in the folder`);
   const act = m.activation ?? ["onStartup"];
   if (!Array.isArray(act) || !act.every((a) => typeof a === "string" && ACTIVATION.test(a))) return fail("activation lists onStartup, onPageOpen, onGlanceOpen, onCommand:<id> or onHubRecord:<kind>");
-  const bad = checkPermissions(m.permissions) ?? checkContributes(m.contributes, m.id, dir);
+  const bad = checkPermissions(m.permissions) ?? checkTools(m.tools) ?? checkContributes(m.contributes, m.id, dir);
   if (bad) return fail(bad);
   return {
     ok: true,
     manifest: {
       id: m.id, title: m.title, description: typeof m.description === "string" ? m.description : "", version: pkg.version, main,
       defaultEnabled: m.defaultEnabled === true, activation: act, permissions: m.permissions ?? {}, contributes: m.contributes ?? {},
+      tools: (m.tools ?? []).map((t) => ({ id: t.id, name: t.name, why: t.why, ...(t.check ? { check: t.check } : {}), ...(t.install ? { install: { ...t.install } } : {}) })),
     },
   };
 }
@@ -140,7 +174,7 @@ export const permsHash = (perms) => crypto.createHash("sha256").update(JSON.stri
 // The consent sheet's words (P7). One line per grant, so a diff of two sets is a diff of lines.
 export function describePermissions(perms = {}) {
   const out = [];
-  if (perms.exec?.length) out.push(`Run these programs: ${perms.exec.join(", ")}`);
+  if (perms.exec?.length) out.push(`Run these programs if installed: ${perms.exec.join(", ")}`);
   if (perms.processes === "read") out.push("See which programs are running (ps and lsof)");
   if (perms.projects === "read") out.push("Read your projects list");
   if (perms.accounts === "read") out.push("Read your logins (names and folders, never keys)");

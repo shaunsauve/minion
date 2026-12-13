@@ -898,6 +898,7 @@
 </div>
 <div id="pluginView" class="content" hidden>
   <div class="pagehead"><h1 id="plpTitle"></h1></div>
+  <div class="grouped flat" id="plpTools" hidden></div>
   <div class="grouped flat" id="plpPrefs" hidden></div>
   <div id="plpSlot" style="flex:1;min-height:0"></div>
 </div>
@@ -1692,8 +1693,8 @@
     return (STATE[p.status] || p.status) + (why ? ": " + p.reason : "");
   };
 
-  async function loadPlugins() {
-    try { pl.list = await window.app.plugins(); } catch { pl.list = []; }
+  async function loadPlugins(fresh = false) {
+    try { pl.list = await window.app.plugins(fresh); } catch { pl.list = []; }
     syncPluginTopics();
     if (curTopic === "plugins") paintPlugins();
     else if (curTopic?.startsWith("plugin:")) {
@@ -1726,7 +1727,7 @@
     showOnly($("pluginsView"));
     $("pluginsView").hidden = false;
     pl.error = ""; pl.tab = "installed"; pl.detail = null;
-    loadPlugins();
+    loadPlugins(true);
     window.app.catalog("cached").then((c) => { pl.cat = c; if (curTopic === "plugins") paintPlugins(); }).catch(() => {});
   }
   async function setPlugin(id, patch) {
@@ -1779,6 +1780,8 @@
       nl.append(el("span", null, p.title + (p.version ? " " + p.version : "") + (p.source?.kind === "folder" ? " · Unreviewed" : "") + (pl.cat?.unlisted?.includes(p.id) ? " · No longer in the catalog" : "")));
       if (p.description) nl.append(el("small", null, p.description));
       if (stateWords(p)) nl.append(el("small", null, stateWords(p)));
+      const missing = (p.tools || []).filter((t) => t.installed === false && t.state !== "installing").map((t) => t.name + " not installed");
+      if (missing.length) nl.append(el("small", null, missing.join(", ")));
       row.append(nl);
       const bad = p.status === "invalid" || p.status === "shadowed";
       if (!bad) {
@@ -1924,7 +1927,37 @@
   $("plReload").addEventListener("click", () => setPlugin(null, { reload: true }));
 
   // The preferences form (P11): drawn from the manifest's preference list, saved on change, never HTML from the plugin.
-  function paintPluginPrefs(p, showPrefs = true) { // the form sits on the topic marked prefs, not on every topic of the plugin
+  // "Works better with": the helper programs the manifest lists, their status, and one button each. Nothing runs until the button is pressed.
+  function paintPluginTools(p, show = true) {
+    const box = $("plpTools");
+    box.replaceChildren();
+    const tools = show ? p.tools || [] : [];
+    box.hidden = !tools.length;
+    if (!tools.length) return;
+    box.append(el("div", "nhint", "Works better with"));
+    for (const t of tools) {
+      const row = el("div", "nrow");
+      const nl = el("div", "nl");
+      nl.style.cssText = "flex-direction:column;align-items:flex-start;gap:2px";
+      nl.append(el("span", null, t.name), el("small", null, t.why));
+      const word = t.state === "installing" ? "Installing…" : t.state === "failed" ? "Install failed" : t.installed === true ? "Installed" : t.installed === false ? "Not installed" : "";
+      if (word) nl.append(el("small", null, word + (t.state === "failed" && t.hint ? ": " + t.hint : "")));
+      row.append(nl);
+      if (t.needsBrew) {
+        const a = el("button", "btn", "Needs Homebrew"); a.type = "button"; a.title = t.link;
+        a.addEventListener("click", () => window.app.openHttps(t.link));
+        row.append(a);
+      } else if (t.action && t.state !== "installing" && (t.installed !== true || t.action === "reveal")) {
+        const b = el("button", "btn", t.label); b.type = "button";
+        if (t.command) b.title = t.command;
+        b.addEventListener("click", () => window.app.toolAct(p.id, t.id));
+        row.append(b);
+      }
+      box.append(row);
+    }
+  }
+  function paintPluginPrefs(p, showPrefs = true) {
+    paintPluginTools(p, showPrefs); // the form sits on the topic marked prefs, not on every topic of the plugin
     const box = $("plpPrefs");
     box.replaceChildren();
     box.hidden = !p.preferences.length || !showPrefs;
@@ -1955,6 +1988,7 @@
     $("pluginView").hidden = false;
     $("plpTitle").textContent = pt.label;
     paintPluginPrefs(p, !!pt.prefs);
+    if (pt.prefs && (p.tools || []).length) loadPlugins(true); // re-check the tools each time the page opens
     const slot = $("plpSlot");
     slot.textContent = pt.page ? "" : "This plugin has no page.";
     pl.obs?.disconnect();

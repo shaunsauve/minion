@@ -31,7 +31,7 @@ import { signals } from "./usage/signals.mjs";
 import { cleanSettings, decide as decideAlerts, readJson, writeJson } from "./alerts.mjs";
 import { cleanAppearance, levelsOf, payloadOf } from "./appearance.mjs";
 import { createHoverCard } from "./hovercard.mjs";
-import { createSignIn } from "./usage/signin.mjs";
+import { createSignIn, resolveCli } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
 import { createBrowserLinks, createHub, createOpTable } from "./hub/server.mjs";
@@ -1099,7 +1099,22 @@ function hidePluginPage() {
   plugins.pageClosed(id);
 }
 
-ipcMain.handle("app-plugins", () => plugins.list());
+// PLUG-TOOLS: each plugin's "works better with" tools. Status is looked up here (PATH, then the login shell); an install runs only on the click.
+import { createTools } from "./plugins/tools.mjs";
+const pluginTools = createTools({
+  resolve: (name) => resolveCli(name),
+  execFile: childProcess.execFile,
+  // The browser plugin knows its profiles; ask it through the hub op the agents use, so there is no new link between the two.
+  probes: { "browser/extension": async () => { try { return (await plugins.op("browser", "browser_profiles", {})).profiles.length > 0; } catch { return null; } } },
+  extensionDir: path.join(here, "..", "extension"),
+  openExternal: (url) => shell.openExternal(url),
+  showItem: (p) => shell.showItemInFolder(p),
+  onChange: () => { if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed"); },
+});
+ipcMain.handle("app-plugins", (_event, fresh) => pluginTools.decorate(plugins.list(), fresh === true));
+ipcMain.handle("app-tool-act", async (_event, id, toolId) => {
+  try { return await pluginTools.act(plugins.list().find((p) => p.id === String(id)), String(toolId), plugins.dirOf(String(id))); } catch (e) { return { ok: false, error: e?.message ?? "Could not do that." }; }
+});
 ipcMain.handle("app-plugin-set", async (_event, id, patch = {}) => {
   try {
     if (patch.reload) { hidePluginPage(); await plugins.reload(); } else if (patch.add) {

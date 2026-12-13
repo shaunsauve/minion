@@ -495,13 +495,13 @@ export function createPluginHost({
     return {
       id: p.id, bundled: p.bundled, source: state[p.id]?.source ?? (p.bundled ? { kind: "bundled" } : { kind: "folder" }), title: m?.title ?? p.id, description: m?.description ?? "", version: m?.version ?? "",
       status, reason: p.needsConsent || p.status !== "disabled" ? p.reason : "", enabled: p.enabled, needsConsent: !!p.needsConsent,
-      permissions: m ? describePermissions(m.permissions) : [],
+      permissions: m ? describePermissions(m.permissions) : [], tools: m?.tools ?? [],
       topics: ts.map((t) => ({ id: t.id, label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p, t), page: !!t.page, prefs: t.prefs })),
       preferences: m?.contributes.preferences ?? [], prefs: m && p.enabled ? prefsOf(p) : {},
       glance: m?.contributes.glance ? { title: m.contributes.glance.title ?? "", topic: m.contributes.glance.topic ?? ts[0]?.id ?? "" } : null, showInPopover: state[p.id]?.showInPopover === true,
     };
   }
-  const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topics: [], preferences: [], prefs: {} }))];
+  const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], tools: [], topics: [], preferences: [], prefs: {} }))];
 
   // "Add plugin…" (v1: a local folder only). The copy is install.mjs; the source is recorded beside the consent state so a catalog
   // install ({kind: "catalog", version, sha256}) fits the same entry later.
@@ -522,6 +522,8 @@ export function createPluginHost({
     glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
     menuItems, sections, filled, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },
     pageFile: (id, rel) => { const p = plugins.get(id); return p?.ok && p.enabled ? path.resolve(p.dir, rel) : null; },
+    // where a plugin lives, even when it is off: the tools row may reveal a path inside it
+    dirOf: (id) => plugins.get(id)?.dir ?? null,
     pluginDir: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.dir : null; },
     isStarted: () => started,
     // exposed for tests: how many registrations of each kind a plugin currently holds

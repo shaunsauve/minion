@@ -12,6 +12,15 @@
     "activation": [
       "onStartup"
     ],
+    "tools": [
+      {
+        "id": "tmux",
+        "name": "tmux",
+        "why": "Shows which tmux pane each agent is running in.",
+        "check": "tmux",
+        "install": { "brew": "tmux" }
+      }
+    ],
     "permissions": {
       "processes": "read",
       "exec": [

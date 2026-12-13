@@ -60,7 +60,7 @@ test("consent gate: off until enabled with consent; a changed permission set tur
   assert.equal(byId(host, "risky").status, "disabled");
   assert.equal(world.procs.length, 0, "nothing runs before consent");
   assert.equal(byId(host, "builtin").status, "idle", "a bundled default-on plugin is enabled on first run; onPageOpen has not happened");
-  await assert.rejects(host.enable("risky"), (e) => e.needsConsent && e.permissions.join("|") === "Run these programs: claude|Show notifications");
+  await assert.rejects(host.enable("risky"), (e) => e.needsConsent && e.permissions.join("|") === "Run these programs if installed: claude|Show notifications");
   await host.enable("risky", { consent: true });
   await settle();
   assert.equal(byId(host, "risky").status, "running");
