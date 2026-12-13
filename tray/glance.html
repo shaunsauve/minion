@@ -420,7 +420,8 @@
         }
         box.append(item);
       }
-      if (t.more) {
+      // More… only when no row opens anything itself (operator, 2026-12-13: "why is there a more...").
+      if (t.more && !(rows || []).some((r) => r.open)) {
         const more = el("button", "link", "More\u2026");
         more.type = "button"; more.title = "Open " + t.title + " in the main window";
         more.style.cssText = "display:block;margin:6px 0 4px;font-size:12px";
@@ -448,6 +449,9 @@
       const secs = document.getElementById("sections");
       secs.replaceChildren();
       if (cur.kind === "rows") secs.append(rowsBox(cur, CONTENT.get(cur.id)));
+      // A rows page lists everything while it fits in 2/3 of the screen, then scrolls (operator, 2026-12-13).
+      secs.style.maxHeight = cur.kind === "rows" ? Math.round((window.screen.availHeight * 2) / 3) + "px" : "";
+      secs.style.overflowY = cur.kind === "rows" ? "auto" : "";
       height();
     }
     function go(id) { if (id !== tab) { leave(); tab = id; paint(); } }

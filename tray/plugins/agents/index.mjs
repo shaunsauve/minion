@@ -26,14 +26,14 @@ function runOnce(minion, cmd, args, setTimer, clearTimer) {
 
 const idleWords = (r) => (r.state === "working" ? "working" : r.idleMs === null ? "idle" : `idle ${Math.max(1, Math.round(r.idleMs / 60_000))} min`);
 
-// The popover rows: a summary line, then one row per agent (up to 7) with its activity strip; a row opens that agent's details on the page.
+// The popover rows: one row per agent with its activity strip; a row opens that agent's details on the page.
 export function glanceRows(last, history = new Map()) {
-  const { working, idle } = last.counts;
-  const rows = [{ label: last.rows.length ? `${working} working · ${idle} idle` : "None running", ...(last.stale ? { value: "stale" } : {}) }];
-  for (const r of last.rows.slice(0, 7)) {
+  if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
+  const rows = []; // no summary line (operator, 2026-12-13): the rows say it
+  for (const r of last.rows) {
     rows.push({
       label: `${r.tool} · ${r.project}`,
-      value: idleWords(r) + (r.children.length ? ` · ${r.children.length} sub` : ""),
+      value: idleWords(r) + (r.children.length ? ` · ${r.children.length} sub` : "") + (last.stale ? " · stale" : ""),
       ...(r.state === "working" ? { level: "ok" } : {}),
       spark: history.get(r.pid) ?? [],
       open: `pid-${r.pid}`,

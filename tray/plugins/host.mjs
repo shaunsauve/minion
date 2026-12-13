@@ -20,7 +20,7 @@ export const TIMING = {
   backoffMs: [1_000, 5_000, 30_000, 120_000, 600_000], crashWindowMs: 600_000, crashMax: 5,
 };
 const MAX_MENU = 6;
-const MAX_ROWS = 8;
+const MAX_ROWS = 50; // the popover scrolls past 2/3 of the screen; 8 was too few to list every agent (operator, 2026-12-13)
 const LEVELS = new Set(["ok", "warn", "bad"]);
 const MAX_SPARK = 24;
 const OPEN_ID = /^[A-Za-z0-9_.:-]{1,64}$/;

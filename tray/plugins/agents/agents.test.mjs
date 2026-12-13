@@ -26,15 +26,15 @@ function fake({ ps = PS_OK, lsof = "p7\nfcwd\nn/Users/u/p\n" } = {}) {
   return { f, minion, run };
 }
 
-test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a summary and a row per agent", async () => {
+test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a row per agent", async () => {
   const { f, minion, run } = fake();
   const a = createAgents(minion, { run, now: () => Date.parse("12 Dec 2026 12:00:00"), rootsOf: () => [], uid: 501, home: "/Users/u" });
   await a.round();
   assert.deepEqual(f.calls.map((c) => c[0]), ["ps", "lsof"]);
   assert.deepEqual(f.calls[0], ["ps", "-U", "501", "-o", "pid=,ppid=,lstart=,pcpu=,args="]);
   assert.deepEqual(f.calls[1], ["lsof", "-a", "-d", "cwd", "-Fn", "-p", "7"]);
-  assert.equal(f.glances.at(-1).rows[0].label, "0 working · 1 idle");
-  assert.equal(f.glances.at(-1).rows[1].label, "claude · ~/p");
+  assert.equal(f.glances.at(-1).rows.length, 1);
+  assert.equal(f.glances.at(-1).rows[0].label, "claude · ~/p");
   assert.equal(f.posts.at(-1)[1].rows[0].pid, 7);
 });
 
@@ -49,7 +49,7 @@ test("AG2: a failed round keeps the last list, marked stale with the time it is 
   assert.equal(a.state().at, before.at);
   assert.deepEqual(a.state().rows, before.rows);
   assert.match(a.state().error, /did not finish/);
-  assert.equal(f.glances.at(-1).rows[0].value, "stale");
+  assert.match(f.glances.at(-1).rows[0].value, / · stale$/);
 });
 
 test("AG6: rounds never overlap; 10 s while the page or glance is open, 60 s otherwise; sleep pauses; wake runs one at once", async () => {
@@ -109,11 +109,15 @@ test("AG1: through the real host, the plugin may run ps and lsof and nothing els
   } finally { await host.stop(); }
 });
 
-test("glance rows: a summary line, then one row per agent with its activity strip and an open id for its details", () => {
+test("glance rows: one row per agent with its activity strip and an open id for its details", () => {
   const r = (pid, state, extra = {}) => ({ pid, tool: "claude", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
   const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
   const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
-  assert.equal(rows[0].label, "1 working · 2 idle");
-  assert.deepEqual(rows[1], { label: "claude · p7", value: "working · 1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
-  assert.deepEqual(rows[2], { label: "claude · p8", value: "idle 2 min", spark: [], open: "pid-8" });
+  assert.equal(rows.length, 2, "no summary line");
+  assert.deepEqual(rows[0], { label: "claude · p7", value: "working · 1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
+  assert.deepEqual(rows[1], { label: "claude · p8", value: "idle 2 min", spark: [], open: "pid-8" });
+});
+
+test("glance rows: with no agent, one plain line", () => {
+  assert.deepEqual(glanceRows({ rows: [], counts: { working: 0, idle: 0 }, stale: false }), [{ label: "None running" }]);
 });

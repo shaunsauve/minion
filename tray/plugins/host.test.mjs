@@ -97,12 +97,12 @@ test("a plugin that registers a menu item, glance rows and handlers then exits h
   const { host, proc, world, tree } = await running();
   await proc.plugin.call("reg", { type: "handle", key: "m", regId: 1 });
   assert.equal(byId(host, "plug").showInPopover, false, "default: not in the popover");
-  await proc.plugin.call("ui.setGlance", { rows: Array.from({ length: 12 }, (_, i) => ({ label: `r${i}`, value: i })) });
+  await proc.plugin.call("ui.setGlance", { rows: Array.from({ length: 60 }, (_, i) => ({ label: `r${i}`, value: i })) });
   await proc.plugin.call("ui.setMenu", [{ command: "p.go", title: "Dynamic" }, { command: "undeclared", title: "No" }]);
   assert.deepEqual(host.sections(), [], "rows exist but the operator has not opted in");
   host.setShowInPopover("plug", true);
   assert.equal(byId(host, "plug").showInPopover, true);
-  assert.equal(host.sections()[0].rows.length, 8, "P11: at most 8 rows");
+  assert.equal(host.sections()[0].rows.length, 50, "P11: at most 50 rows");
   assert.deepEqual(cleanGlanceRows([{ label: "a", meter: 140 }, { label: "b", meter: -5, level: "warn" }, { label: "c", meter: "60" }, { label: "d", meter: NaN }, { label: "e", meter: 60.5 }]).map((r) => r.meter), [100, 0, undefined, undefined, 60.5], "meter: clamped 0-100, non-numbers dropped");
   const sp = cleanGlanceRows([{ label: "s", spark: [0, 50, 150, -3, "x", NaN, ...Array(30).fill(10)] }])[0].spark;
   assert.equal(sp.length, 24, "spark: at most 24 values, the newest kept");
