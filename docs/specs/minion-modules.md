@@ -38,7 +38,7 @@ A slot is filled per subject: Activity fills `account.card` for account `k3f9a2c
 | Slot | Owner | Drawn | Subject |
 |---|---|---|---|
 | `glance.tab` | the popover | a tab after Usage (the tab registry, `tray/glance/tabs.mjs`; plugins enter it through `contributes.glance` + Show in popover) | none |
-| `account.card` | Usage | a section at the foot of an account's hover card, one per filling plugin, titled with the plugin's glance title; a row with `open` opens that plugin's page at that id (its `glance.topic`) | account |
+| `account.card` | Usage | a quiet section at the foot of an account's hover card headed **On this Mac** (small grey text; a working agent only tints its icon green), one per filling plugin; a row with `open` opens that plugin's page at that id (its `glance.topic`) | account |
 
 A new slot is added by the owner, with its row limit and where it draws, in this table first.
 
@@ -58,4 +58,4 @@ A new slot is added by the owner, with its row limit and where it draws, in this
 
 - `glance.tab` predates this spec and uses its own registry; it already behaves as a slot (absent plugin, no tab).
 - Services exist only for agents (MCP `hubOps`). Plugin-to-plugin services (`contributes.services`) are not built; no plugin needs one yet.
-- `account.card`: Activity fills it with each account's agents (icon, project, working or idle; a row opens the agent). An agent counts toward an account only when its AI session log folder belongs to exactly one: a `CLAUDE_CONFIG_DIR` an account names, a `homes/<id>` folder, or a default folder (`~/.claude`, `~/.codex`, …) when exactly one account of that provider has no folder of its own. Otherwise it is on no card.
+- `account.card`: Activity fills it with each account's agents (icon, project, working or idle; a row opens the agent). An agent counts toward an account only when its AI session log folder belongs to exactly one. Minion's core gives plugins with `accounts: "read"` each account's `dirs`: the CLI login folders whose identity is that account's, the same match Usage uses. Otherwise: a `CLAUDE_CONFIG_DIR` the account is started with, its `homes/<id>` folder, or a default folder when exactly one account of that provider has no folder of its own. Otherwise it is on no card.

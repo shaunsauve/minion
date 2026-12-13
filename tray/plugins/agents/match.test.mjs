@@ -234,3 +234,11 @@ test("logRoots: a folder that belongs to one account carries that account's id a
   assert.deepEqual(roots.find((r) => r.family === "claude"), { family: "claude", dir: path.join(home, ".claude"), login: "Max (work)", accountId: "k3f9a2c1" });
   assert.deepEqual(roots.find((r) => r.family === "grok"), { family: "grok", dir: path.join(home, ".grok"), login: "grok", accountId: null }, "two grok accounts: the default folder is neither");
 });
+
+test("logRoots: a login folder Minion matched to an account by identity (accounts[].dirs) carries that account, whatever its folder is called", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "lr2-"));
+  const dom = path.join(home, ".claude-domains", "minion-c4cf6a18");
+  fs.mkdirSync(dom, { recursive: true });
+  const roots = logRoots({ home, env: {}, usageRoot: path.join(home, "u"), accounts: [{ id: "6ab32e65", provider: "claude", name: "Claude evo", dirs: [dom] }, { id: "e6d01c43", provider: "claude", name: "Claude default", dirs: [] }] });
+  assert.deepEqual(roots.find((r) => r.dir === dom), { family: "claude", dir: dom, login: "Claude evo", accountId: "6ab32e65" });
+});

@@ -677,6 +677,23 @@ const pageRoots = (res) => res.roots.map((r) => { rootIndex.set(idOf(r.path), r.
 let rootTargets = new Map(); // root path -> [{state}] in the tally's words (tallying, injected, no-file, not-injected)
 const rootTallyStatus = (r) => { const t = rootTargets.get(r.path); if (!t?.length) return "n/a"; return t.every((x) => x.state === "tallying" || x.state === "injected") ? (t.some((x) => x.state === "injected") ? "injected" : "tallying") : t.some((x) => x.state === "no-file") && t.every((x) => x.state !== "not-injected") ? "no file" : "not injected"; };
 
+// What a plugin with accounts: "read" gets for each account (docs/specs/minion-modules.md "Subjects"): id, provider, name, the env its
+// CLI is started with, and `dirs`, the CLI login folders on this Mac whose identity is this account's (the same match Usage uses), so a
+// plugin joins on ids and never guesses from a folder's name. Never a key or a token; MiniMax's identity is not looked up (keychain).
+let pluginAccounts = { at: 0, list: null };
+async function accountsForPlugins() {
+  if (pluginAccounts.list && Date.now() - pluginAccounts.at < 60_000) return pluginAccounts.list;
+  const accounts = readAccounts();
+  const ids = await Promise.all(accounts.map((a) => (a.provider === "minimax" ? "" : identityOf(a).catch(() => ""))));
+  const logins = await cliLogins().catch(() => []);
+  const list = accounts.map((a, i) => ({
+    id: a.id, provider: a.provider, name: a.name, launchEnv: signInSpec(a)?.env ?? {},
+    dirs: ids[i] ? logins.filter((l) => l.provider === a.provider && l.identity === ids[i] && l.dir).map((l) => l.dir) : [],
+  }));
+  pluginAccounts = { at: Date.now(), list };
+  return list;
+}
+
 // S32-S42: the Injections screen. Targets are the libraries' instruction files plus the files the Minion accounts' own CLIs read (S39).
 let injectIndex = new Map(); // target id -> {file, real, marks, backup, exists}: the last listed state, the only thing a write may act on
 const assetsDir = path.join(here, "skills", "injectables");
@@ -1036,7 +1053,7 @@ const plugins = createPluginHost({
     linkOpen: (profile, url) => hubLinks.open(profile, url),
     notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
     projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
-    accounts: () => readAccounts().map((a) => ({ id: a.id, provider: a.provider, name: a.name, launchEnv: signInSpec(a)?.env ?? {} })),
+    accounts: () => accountsForPlugins(),
     spawn: spawnProgram(childProcess),
     openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
     post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },

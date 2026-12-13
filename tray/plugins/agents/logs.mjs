@@ -45,7 +45,11 @@ const parseLine = (l) => { try { return JSON.parse(l); } catch { return null; } 
 export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = process.env } = {}) {
   const out = [];
   const seen = new Set();
-  const accountOfConfigDir = (d) => accounts.find((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && realOr(a.launchEnv.CLAUDE_CONFIG_DIR) === realOr(d));
+  // Minion tells us which login folders are each account's (accounts[].dirs, matched by identity in core); a CLAUDE_CONFIG_DIR an account
+  // is started with is the other way to know. No match: no account, never a guess from the folder's name.
+  const sameDir = (x, d) => realOr(x) === realOr(d);
+  const accountOfDir = (provider, d) => accounts.find((a) => a.provider === provider && (a.dirs ?? []).some((x) => sameDir(x, d)));
+  const accountOfConfigDir = (d) => accountOfDir("claude", d) ?? accounts.find((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && sameDir(a.launchEnv.CLAUDE_CONFIG_DIR, d));
   const nameOfConfigDir = (d) => accountOfConfigDir(d)?.name;
   // The account a default folder (~/.claude, ~/.codex, …) belongs to: the one account of that provider with no folder of its own (no
   // CLAUDE_CONFIG_DIR / CODEX_HOME, no homes/<id>); none when there are several. An id, never a name, is what other modules join on
@@ -65,9 +69,10 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
     const dir = path.join(home, ".claude-domains", d);
     add("claude", dir, nameOfConfigDir(dir) ?? d.replace(hexSuffix, ""), accountOfConfigDir(dir)?.id ?? null);
   }
-  add("codex", env.CODEX_HOME || path.join(home, ".codex"), "codex", soleDefault("chatgpt"));
-  add("grok", path.join(home, ".grok"), "grok", soleDefault("grok"));
-  add("gemini", path.join(home, ".gemini"), "gemini", soleDefault("gemini"));
+  const codexDir = env.CODEX_HOME || path.join(home, ".codex");
+  add("codex", codexDir, "codex", accountOfDir("chatgpt", codexDir)?.id ?? soleDefault("chatgpt"));
+  add("grok", path.join(home, ".grok"), "grok", accountOfDir("grok", path.join(home, ".grok"))?.id ?? soleDefault("grok"));
+  add("gemini", path.join(home, ".gemini"), "gemini", accountOfDir("gemini", path.join(home, ".gemini"))?.id ?? soleDefault("gemini"));
   add("pi", path.join(home, ".pi", "agent"), "pi");
   add("opencode", path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode"), "opencode");
   for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
