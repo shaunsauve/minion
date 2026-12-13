@@ -36,7 +36,7 @@ test("parsePs reads every column and skips what is not a process line", () => {
   assert.equal(p.started, at("9 Dec 2026 11:17:10"));
   assert.equal(ps.find((x) => x.pid === 686).started, at("7 Dec 2026 20:09:45"), "a one-digit day is padded with a space");
   assert.match(p.args, /^claude --settings/);
-  assert.deepEqual(psArgv(501), ["-U", "501", "-o", "pid=,ppid=,lstart=,pcpu=,args="]);
+  assert.deepEqual(psArgv(501), ["-U", "501", "-o", "pid=,ppid=,tty=,lstart=,pcpu=,args="]);
 });
 
 test("parseLsof keeps only each pid's cwd", () => {

@@ -2,14 +2,15 @@
   "name": "minion-agents", "version": "1.0.0", "type": "module", "main": "index.mjs",
   "minion": {
     "id": "agents", "apiVersion": 1, "title": "Activity",
-    "description": "What is happening on this Mac: an overview of the agent CLIs (claude, codex, gemini, grok) running right now, and a list of them with project, login, model, working or idle. Read-only.",
+    "description": "What is happening on this Mac: an overview of the agents (Claude Code, Codex, Gemini CLI, Grok, pi, opencode and others) running right now, and a list of them with harness, tmux pane, project, login, model, working or idle. Read-only.",
     "defaultEnabled": true,
     "activation": ["onStartup"],
     "permissions": {
       "processes": "read",
+      "exec": ["tmux"],
       "accounts": "read",
       "projects": "read",
-      "files": { "read": ["~/.claude", "~/.claude-domains", "~/.codex", "~/.grok", "~/.gemini", "~/.config/iahp-usage/homes"] }
+      "files": { "read": ["~/.claude", "~/.claude-domains", "~/.codex", "~/.grok", "~/.gemini", "~/.pi/agent", "~/.local/share/opencode", "~/.config/iahp-usage/homes"] }
     },
     "contributes": {
       "topics": [

@@ -61,6 +61,8 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
   add("codex", env.CODEX_HOME || path.join(home, ".codex"), "codex");
   add("grok", path.join(home, ".grok"), "grok");
   add("gemini", path.join(home, ".gemini"), "gemini");
+  add("pi", path.join(home, ".pi", "agent"), "pi");
+  add("opencode", path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode"), "opencode");
   for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
     const h = path.join(usageRoot, "homes", id);
     const name = accounts.find((a) => a.id === id)?.name ?? id;
@@ -87,6 +89,9 @@ const lastModel = (tail, pick) => {
 };
 const claudePick = Object.assign(/"type":"assistant"/, { get: (r) => r?.message?.model });
 const codexPick = Object.assign(/"turn_context"/, { get: (r) => r?.payload?.model });
+
+// pi names a session folder after its cwd: the leading "/" dropped, "/" "\" ":" turned into "-", wrapped in "--" ("/Users/u/src/p" -> "--Users-u-src-p--").
+export const piDirName = (cwd) => "--" + cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-") + "--";
 
 // Candidates for one process: logs of `family` under `root` whose recorded cwd is `cwds` (the lsof path and its realpath) and that were written at or
 // after `sinceMs`. -> [{file, root, family, login, mtime, startMs, model}] ; the first entry's time is `startMs`.
@@ -144,6 +149,55 @@ export function candidates(root, cwds, sinceMs) {
         const startMs = Date.parse(s?.created_at);
         if (!s || s.info?.cwd !== cwd || Number.isNaN(startMs)) continue;
         keep({ file: sum, mtime, startMs, model: typeof s.current_model_id === "string" ? s.current_model_id : "" });
+      }
+    }
+  } else if (root.family === "pi") {
+    // <root>/sessions/<piDirName(cwd)>/<start>_<uuid>.jsonl; line 1 is {type:"session", timestamp, cwd}; an assistant entry carries message.model and
+    // message.provider. Only those keys are kept.
+    for (const cwd of cwdSet) {
+      const d = path.join(root.dir, "sessions", piDirName(cwd));
+      for (const n of dirs(d)) {
+        if (!n.endsWith(".jsonl")) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs) continue;
+        const r = parseLine(readHead(file, 8192).split("\n")[0]);
+        const startMs = Date.parse(r?.timestamp);
+        if (r?.type !== "session" || r.cwd !== cwd || Number.isNaN(startMs)) continue;
+        let model = "", provider = "";
+        for (const l of readTail(file, st.size).split("\n")) {
+          if (!l.includes('"role":"assistant"')) continue;
+          const m = parseLine(l)?.message;
+          if (typeof m?.model === "string" && m.model) { model = m.model; provider = typeof m.provider === "string" ? m.provider : ""; }
+        }
+        keep({ file, mtime: st.mtimeMs, startMs, model, provider });
+      }
+    }
+  } else if (root.family === "opencode") {
+    // The older opencode layout: <root>/storage/session/<projectId>/ses_*.json {directory, time.created} and storage/message/<sessionId>/msg_*.json
+    // {role, modelID, providerID}. opencode 1.x keeps sessions in opencode.db (SQLite) instead; nothing here reads that, so those stay unmatched
+    // (login and model "unknown") rather than guessed.
+    const sdir = path.join(root.dir, "storage", "session");
+    for (const proj of dirs(sdir)) {
+      for (const n of dirs(path.join(sdir, proj))) {
+        if (!/^ses_.*\.json$/.test(n)) continue;
+        const file = path.join(sdir, proj, n);
+        const st = stat(file);
+        if (!st?.isFile()) continue;
+        const s = json(file);
+        const startMs = Number(s?.time?.created);
+        if (!s || !cwdSet.has(s.directory) || !Number.isFinite(startMs)) continue;
+        const mdir = path.join(root.dir, "storage", "message", n.replace(/\.json$/, ""));
+        const msgs = dirs(mdir).filter((f) => f.endsWith(".json")).sort(); // ids ascend with time
+        const newest = msgs.length ? stat(path.join(mdir, msgs.at(-1))) : null;
+        const mtime = Math.max(st.mtimeMs, Number(s.time?.updated) || 0, newest?.mtimeMs ?? 0);
+        if (mtime < sinceMs) continue;
+        let model = "", provider = "";
+        for (const f of msgs.slice(-8).reverse()) {
+          const m = json(path.join(mdir, f));
+          if (m?.role === "assistant" && typeof m.modelID === "string" && m.modelID) { model = m.modelID; provider = typeof m.providerID === "string" ? m.providerID : ""; break; }
+        }
+        keep({ file, mtime, startMs, model, provider });
       }
     }
   } else if (root.family === "gemini") {
