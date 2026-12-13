@@ -340,7 +340,7 @@
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
       document.body.classList.remove("kbd");
-      tab = "usage"; CONTENT.clear(); paint();
+      CONTENT.clear(); paint();
       window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
       window.glance.tabs().then(drawTabs).catch(() => {});
     }
@@ -360,10 +360,13 @@
       for (const row of LAST) for (const w of row.windows || []) { w.level = levelOf(w.left, a); w.warnAt = a.warn; }
       draw(LAST);
     });
-    // Pages come from main's tab registry (glance/tabs.mjs): Usage (kind "usage") first and the landing page on every open(),
+    // Pages come from main's tab registry (glance/tabs.mjs): Usage (kind "usage") first; an open() lands on the last tab picked,
     // then a "rows" page per plugin the operator turned on. Everything plugin-supplied is drawn with textContent only (P11).
     // Mirrors tabRowVisible in glance/tabs.mjs: with one page there is no tab row.
     const FALLBACK = [{ id: "usage", title: "Usage", kind: "usage" }];
+    // The last tab picked is reopened (operator, 2026-12-13), across restarts too; a tab that is gone falls back to the first (Usage).
+    const LAST_TAB = "minion.glance.tab";
+    let want = (() => { try { return localStorage.getItem(LAST_TAB) || "usage"; } catch { return "usage"; } })();
     let TABS = FALLBACK, tab = "usage";
     const CONTENT = new Map();
     const tabsEl = document.getElementById("tabs");
@@ -431,7 +434,7 @@
       return box;
     };
     function paint() {
-      if (!TABS.some((t) => t.id === tab)) tab = TABS[0].id;
+      tab = TABS.some((t) => t.id === want) ? want : TABS[0].id; // `want` is kept while the tab list is still loading
       tabsEl.hidden = TABS.length < 2;
       tabsEl.replaceChildren();
       for (const pg of TABS) {
@@ -454,7 +457,12 @@
       secs.style.overflowY = cur.kind === "rows" ? "auto" : "";
       height();
     }
-    function go(id) { if (id !== tab) { leave(); tab = id; paint(); } }
+    function go(id) {
+      if (id === tab) return;
+      leave(); want = id;
+      try { localStorage.setItem(LAST_TAB, id); } catch { /* storage off: this open only */ }
+      paint();
+    }
     function drawTabs(list) {
       TABS = Array.isArray(list) && list.length ? list : FALLBACK;
       paint();
