@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createRpc } from "./rpc.mjs";
 import { installFromDir } from "./install.mjs";
-import { describePermissions, permsHash, readPlugin, safeIconShapes } from "./manifest.mjs";
+import { describePermissions, permsHash, readPlugin, safeIconShapes, topicsOf } from "./manifest.mjs";
 
 export const TIMING = {
   startMs: 10_000, pingMs: 15_000, missedPings: 3, stopMs: 5_000, callMs: 10_000, answerMs: 2_000,
@@ -223,7 +223,14 @@ export function createPluginHost({
       case "reg": return register(p, a, c);
       case "unreg": { const it = p.reg.items.get(a.regId); if (it) { p.reg.items.delete(a.regId); drop(p, it); } return null; }
       case "log": log(p.id, ...(Array.isArray(a.args) ? a.args.map((x) => text(String(x), 500)) : [])); return null;
-      case "ui.post": if (!c.topic) deny("topic"); services.post?.(p.id, text(a.topic, 80), a.data); return null;
+      case "ui.post": if (!topicsOf(c).length) deny("topic"); services.post?.(p.id, text(a.topic, 80), a.data); return null;
+      case "ui.openTopic": {
+        const t = topicsOf(c).find((x) => x.id === a?.topic);
+        if (!t) throw new Error(`unknown topic "${text(a?.topic, 24)}"`);
+        if (a.open !== undefined && !(typeof a.open === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(a.open))) throw new Error("open is 1 to 64 of A-Z a-z 0-9 _ . : -");
+        services.openTopic?.({ id: p.id, topic: t.id, open: a.open });
+        return null;
+      }
       case "ui.setGlance": {
         if (!c.glance) deny("glance");
         const rows = cleanGlanceRows(a?.rows);
@@ -256,7 +263,7 @@ export function createPluginHost({
     const it = { type, key };
     switch (type) {
       case "on": p.reg.subs.add(key); break;
-      case "handle": if (!c.topic) deny("topic"); p.reg.handles.add(key); break;
+      case "handle": if (!topicsOf(c).length) deny("topic"); p.reg.handles.add(key); break;
       case "command": if (!(c.commands ?? []).some((x) => x.id === key)) deny("commands"); p.reg.commands.add(key); break;
       case "hubRecord": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.recordKinds.add(key); break;
       case "hubAnswer": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.answerKinds.add(key); break;
@@ -463,25 +470,26 @@ export function createPluginHost({
     return out;
   }
 
-  function iconOf(p) {
-    const f = p.manifest.contributes.topic?.icon;
+  function iconOf(p, t) {
+    const f = t?.icon;
     if (!f) return "";
     try { return safeIconShapes(fs.readFileSync(path.resolve(p.dir, f), "utf8")); } catch { return ""; }
   }
   function describe(p) {
     const m = p.manifest;
-    const t = m?.contributes.topic;
+    const ts = topicsOf(m?.contributes);
     const status = p.needsConsent ? "disabled" : p.status;
     return {
       id: p.id, bundled: p.bundled, source: state[p.id]?.source ?? (p.bundled ? { kind: "bundled" } : { kind: "folder" }), title: m?.title ?? p.id, description: m?.description ?? "", version: m?.version ?? "",
       status, reason: p.needsConsent || p.status !== "disabled" ? p.reason : "", enabled: p.enabled, needsConsent: !!p.needsConsent,
       permissions: m ? describePermissions(m.permissions) : [],
-      topic: t ? { label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p), page: !!t.page } : null,
+      topics: ts.map((t) => ({ id: t.id, label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p, t), page: !!t.page, prefs: t.prefs })),
+      topic: ts[0] ? { label: ts[0].label, color: /^#[0-9a-f]{6}$/i.test(ts[0].color ?? "") ? ts[0].color : "#8e8e93", icon: iconOf(p, ts[0]), page: !!ts[0].page } : null,
       preferences: m?.contributes.preferences ?? [], prefs: m && p.enabled ? prefsOf(p) : {},
-      glance: m?.contributes.glance ? { title: m.contributes.glance.title ?? "" } : null, showInPopover: state[p.id]?.showInPopover === true,
+      glance: m?.contributes.glance ? { title: m.contributes.glance.title ?? "", topic: m.contributes.glance.topic ?? ts[0]?.id ?? "" } : null, showInPopover: state[p.id]?.showInPopover === true,
     };
   }
-  const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topic: null, preferences: [], prefs: {} }))];
+  const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topic: null, topics: [], preferences: [], prefs: {} }))];
 
   // "Add plugin…" (v1: a local folder only). The copy is install.mjs; the source is recorded beside the consent state so a catalog
   // install ({kind: "catalog", version, sha256}) fits the same entry later.
@@ -499,7 +507,8 @@ export function createPluginHost({
     start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, setShowInPopover, install,
     callPlugin, runCommand, onRecord, answer, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
-    menuItems, sections, topicOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.topic ?? null : null; },
+    glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
+    menuItems, sections, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },
     pageFile: (id, rel) => { const p = plugins.get(id); return p?.ok && p.enabled ? path.resolve(p.dir, rel) : null; },
     pluginDir: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.dir : null; },
     isStarted: () => started,

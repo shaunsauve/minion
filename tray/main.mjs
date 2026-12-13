@@ -284,12 +284,13 @@ export function showGlance() {
 export function showApp(opts = {}) {
   if (glance?.isVisible()) glance.hide();
   const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
-  const toPlugin = opts.view === "plugin" && opts.id ? String(opts.id) : null; // the popover's "More…"
+  const toPlugin = opts.view === "plugin" && opts.id ? String(opts.id) : null; // the popover's "More…", a row's open, or a plugin's ui.openTopic
+  const toTopic = opts.topic ? String(opts.topic) : null;
   if (appWindow) {
     appWindow.show();
     appWindow.focus();
     if (toAccount && !wizardActive) showAccountView(toAccount);
-    if (toPlugin && !wizardActive) appWindow.webContents.send("app-show-plugin", toPlugin);
+    if (toPlugin && !wizardActive) appWindow.webContents.send("app-show-plugin", toPlugin, toTopic);
     return;
   }
   wizardActive = importPending();
@@ -305,7 +306,7 @@ export function showApp(opts = {}) {
   });
   appWindow.loadFile(path.join(here, "app.html"));
   if (toAccount && !wizardActive) appWindow.webContents.once("did-finish-load", () => showAccountView(toAccount));
-  if (toPlugin && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-plugin", toPlugin));
+  if (toPlugin && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-plugin", toPlugin, toTopic));
   appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
   appWindow.on("closed", () => {
     hidePluginPage();
@@ -995,6 +996,7 @@ const records = createRecords({
 const pluginViews = new Map(); // webContents id -> plugin id: which plugin a page call is for comes from here, never from the page
 let pluginView = null;
 let pluginViewId = null;
+let pluginTopicId = null;
 
 const plugins = createPluginHost({
   bundledDir: path.join(here, "plugins"),
@@ -1016,12 +1018,18 @@ const plugins = createPluginHost({
     projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
     accounts: () => readAccounts().map((a) => ({ id: a.id, provider: a.provider, name: a.name, launchEnv: signInSpec(a)?.env ?? {} })),
     spawn: spawnProgram(childProcess),
+    openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
     post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },
   },
 });
 
-function showPluginPage(id, rect) {
-  const topic = plugins.topicOf(id);
+// One WebContentsView per plugin; its topics share it, so switching topics loads the other page in the same view (pluginTopicId is the one loaded).
+function pluginTopicOf(id, tid) {
+  const ts = plugins.topicsOf(id);
+  return ts.find((t) => t.id === tid) ?? ts[0] ?? null;
+}
+function showPluginPage(id, rect, tid) {
+  const topic = pluginTopicOf(id, tid);
   if (!appWindow || appWindow.isDestroyed() || !topic?.page || !rect) return;
   const n = (v) => Math.max(0, Math.round(Number(v) || 0));
   const bounds = { x: n(rect.x), y: n(rect.y), width: n(rect.width), height: n(rect.height) };
@@ -1034,17 +1042,21 @@ function showPluginPage(id, rect) {
     pluginViews.set(view.webContents.id, id);
     pluginView = view; pluginViewId = id;
     appWindow.contentView.addChildView(view);
-    const hash = pendingPluginOpen?.id === id ? "#" + pendingPluginOpen.open : "";
-    if (hash) pendingPluginOpen = null;
-    view.webContents.loadURL(origin + String(topic.page).replace(/^\/+/, "") + hash);
+    loadPluginTopic(id, topic);
     plugins.pageOpened(id);
-  }
+  } else if (pluginTopicId !== topic.id) loadPluginTopic(id, topic);
   pluginView.setBounds(bounds);
+}
+function loadPluginTopic(id, topic) {
+  const hash = pendingPluginOpen?.id === id && pendingPluginOpen.topic === topic.id ? "#" + pendingPluginOpen.open : "";
+  if (hash) pendingPluginOpen = null;
+  pluginTopicId = topic.id;
+  pluginView.webContents.loadURL(`minion-plugin://${id}/${String(topic.page).replace(/^\/+/, "")}${hash}`);
 }
 function hidePluginPage() {
   if (!pluginView) return;
   const view = pluginView, id = pluginViewId;
-  pluginView = null; pluginViewId = null;
+  pluginView = null; pluginViewId = null; pluginTopicId = null;
   pluginViews.delete(view.webContents.id);
   try { appWindow?.contentView.removeChildView(view); view.webContents.close(); } catch { /* the window is closing */ }
   plugins.pageClosed(id);
@@ -1105,7 +1117,7 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
     return { ok: true };
   } catch (e) { return { ok: false, error: e?.message ?? "Could not install that." }; }
 });
-ipcMain.handle("app-plugin-page-show", (_event, id, rect) => showPluginPage(String(id), rect));
+ipcMain.handle("app-plugin-page-show", (_event, id, rect, tid) => showPluginPage(String(id), rect, typeof tid === "string" ? tid : undefined));
 ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());
 ipcMain.handle("plugin-call", (event, method, args) => {
   const id = pluginViews.get(event.sender.id);
@@ -1140,17 +1152,20 @@ ipcMain.handle("glance-tabs", () => { syncPluginTabs(); return tabs.list(); });
 ipcMain.handle("glance-tab-content", (_event, id) => tabs.content(String(id)) ?? []);
 // A row's `open` (already checked by cleanGlanceRows) is handed to the plugin's page as its location hash when the page is next placed.
 let pendingPluginOpen = null;
-ipcMain.on("glance-open-plugin", (_event, id, open) => {
-  pendingPluginOpen = typeof open === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(open) ? { id: String(id), open } : null;
-  if (pendingPluginOpen && pluginViewId === pendingPluginOpen.id) placePendingOpen();
-  showApp({ view: "plugin", id: String(id) });
-});
+// The topic it lands on is the manifest's glance.topic (default the first), so a plugin with several topics says which one its rows open.
+function openPluginTopic(id, tid, open) {
+  const topic = pluginTopicOf(id, tid);
+  if (!topic) return;
+  pendingPluginOpen = typeof open === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(open) ? { id, topic: topic.id, open } : null;
+  if (pendingPluginOpen && pluginViewId === id) placePendingOpen();
+  showApp({ view: "plugin", id, topic: topic.id });
+}
+ipcMain.on("glance-open-plugin", (_event, id, open) => openPluginTopic(String(id), plugins.glanceTopic(String(id)), open));
 function placePendingOpen() {
   const p = pendingPluginOpen;
   if (!p || !pluginView || pluginViewId !== p.id) return;
-  pendingPluginOpen = null;
-  const topic = plugins.topicOf(p.id);
-  if (topic?.page) pluginView.webContents.loadURL(`minion-plugin://${p.id}/${String(topic.page).replace(/^\/+/, "")}#${p.open}`);
+  const topic = pluginTopicOf(p.id, p.topic);
+  if (topic?.page) loadPluginTopic(p.id, topic); // consumes the pending open as the page's #hash
 }
 
 let quittingPlugins = false;

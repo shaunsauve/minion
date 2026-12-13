@@ -89,7 +89,10 @@ test("the manifest is valid and asks for read-only grants (AG1)", () => {
   assert.equal(r.manifest.defaultEnabled, true);
   assert.deepEqual(r.manifest.permissions.exec, undefined, "no exec list: only ps and lsof through `processes`");
   assert.equal(r.manifest.permissions.processes, "read");
-  assert.ok(r.manifest.contributes.preferences.length >= 1 && r.manifest.contributes.topic.page);
+  assert.equal(r.manifest.title, "Activity");
+  assert.deepEqual(r.manifest.contributes.topics.map((t) => t.id), ["activity", "agents"], "Activity first, then Agents");
+  assert.equal(r.manifest.contributes.glance.topic, "agents", "popover rows open the Agents topic");
+  assert.ok(r.manifest.contributes.preferences.length >= 1);
 });
 
 test("AG1: through the real host, the plugin may run ps and lsof and nothing else", async () => {
