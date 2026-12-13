@@ -17,7 +17,7 @@ function line(r, child, at) {
   tr.setAttribute("role", "link");
   tr.setAttribute("aria-label", `${r.tool} in ${r.project}, ${stateText(r)}. Open details`);
   cell(tr, (child ? "↳ " : "") + r.tool);
-  cell(tr, r.project);
+  cell(tr, r.project + (r.worktree ? ` · ${r.worktree.short}` : ""));
   cell(tr, r.login, r.matched ? "" : "unk");
   cell(tr, r.model, r.matched ? "" : "unk");
   cell(tr, stateText(r), r.state);
@@ -58,13 +58,14 @@ function drawDetail() {
     return;
   }
   const { r, parent } = hit, at = data.at;
-  $("dTitle").textContent = `${r.tool} · ${r.project}`;
+  $("dTitle").textContent = `${r.tool} · ${r.project}${r.worktree ? ` · ${r.worktree.short}` : ""}`;
   $("dSub").textContent = stateText(r) + (data.stale ? ` · as of ${hm(at)}` : "");
   $("dSub").className = r.state;
   const item = (k, v, cls) => { if (v == null || v === "") return; const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; if (cls) dd.className = cls; dl.append(dt, dd); };
   item("Tool", r.tool);
   item("Project", r.project);
   item("Folder", r.cwd);
+  if (r.worktree) item("Worktree", `${r.worktree.name} (${r.worktree.dir})`);
   item("Login", r.matched ? r.login : "unknown (no session log matched)", r.matched ? "" : "unk");
   item("Model", r.matched ? r.model : "unknown", r.matched ? "" : "unk");
   item("Started", `${when(r.started)} (${span(at - r.started)} ago)`);

@@ -80,6 +80,7 @@
     .prich .nm { font-weight: 500; }
     .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin: 0 4px 0 2px; background: var(--text-2); opacity: .45; }
     .dot.ok { background: var(--lvl-ok); opacity: 1; } .dot.warn { background: var(--lvl-warn); opacity: 1; } .dot.bad { background: var(--lvl-bad); opacity: 1; }
+    .prich .ico { color: var(--text-2); } .prich .ico.ok { color: var(--lvl-ok); } .prich .ico.warn { color: var(--lvl-warn); } .prich .ico.bad { color: var(--lvl-bad); }
     .pline { display: flex; align-items: center; gap: 8px; margin: 3px 0 0 19px; font-size: 12px; line-height: 14px; }
     .pline .pv { color: var(--text-2); white-space: nowrap; margin-left: auto; font-variant-numeric: tabular-nums; }
     .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
@@ -375,7 +376,14 @@
     const richRow = (t, r) => {
       const item = el(r.open ? "button" : "div", "acct prich");
       const name = el("span", "nm");
-      name.append(el("span", "dot " + (r.level || "")), el("span", "t", r.label));
+      if (r.icon) {
+        // Minion's own icon file, sent by main (never plugin markup); coloured by level, so working shows green.
+        const ico = el("span", "ico " + (r.level || ""));
+        const doc = new DOMParser().parseFromString(r.icon, "image/svg+xml").documentElement;
+        if (doc && doc.nodeName === "svg") ico.append(document.importNode(doc, true));
+        name.append(ico);
+      } else name.append(el("span", "dot " + (r.level || "")));
+      name.append(el("span", "t", r.label));
       if (r.open) name.append(glyph("chev", "chev"));
       item.append(name);
       const line = el("span", "pline");

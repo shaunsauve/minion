@@ -35,6 +35,33 @@ export function projectOf(cwd, projects) {
   return best?.p ?? null;
 }
 
+// A linked git worktree holding `cwd`, or null: the nearest folder up whose `.git` is a file ("gitdir: <repo>/.git/worktrees/<name>").
+// -> {dir, name, short, repo}. `short` is a few characters that tell sibling worktrees apart: "agent-a7e7df39…" -> "a7e7", "fix-login" -> "fix-login".
+export function worktreeOf(cwd, readGit = (f) => fs.readFileSync(f, "utf8")) {
+  for (let dir = cwd, n = 0; dir && n < 40; n++) {
+    let text = null;
+    try { text = readGit(path.join(dir, ".git")); } catch (e) { if (e?.code === "EISDIR") return null; } // a .git folder: the main checkout
+    if (text !== null) {
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
+      if (!m) return null;
+      const gitdir = path.resolve(dir, m[1]);
+      const i = gitdir.lastIndexOf(`${path.sep}.git${path.sep}worktrees${path.sep}`);
+      const repo = i > 0 ? gitdir.slice(0, i) : null;
+      const name = path.basename(dir);
+      return { dir, name, short: shortId(name), repo };
+    }
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return null;
+}
+export function shortId(name) {
+  const bare = String(name).replace(/^(agent|worktree|wt|claude|grok|pi)[-_]+/i, "").replace(/^(agent|worktree)[-_]+/i, "");
+  if (/^[0-9a-f]{6,}$/i.test(bare)) return bare.slice(0, 4).toLowerCase();
+  return bare.length > 12 ? bare.slice(0, 12) : bare || String(name).slice(0, 12);
+}
+
 // AG4: the newest log (any root of the process's family) with the process's cwd and a first entry no earlier than start - 10 s. `claimed` is not
 // consulted here: two processes may pick one log, and the older one then keeps it (see buildRows).
 export function bestLog(proc, cwd, roots) {
@@ -62,7 +89,7 @@ export function sessionId(file) {
 // -> [{pid, tool, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
-  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog } = opts;
+  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog, wt = worktreeOf } = opts;
   const agents = findAgents(procs);
   const sorted = [...agents.values()].sort((a, b) => a.started - b.started || a.pid - b.pid); // older first, so the older process keeps a shared log
   const taken = new Set();
@@ -72,14 +99,16 @@ export function buildRows(procs, cwds, opts) {
     let log = !a.parent && cwd ? find(a, cwd, roots) : null;
     if (log && taken.has(log.file)) log = null;
     if (log) taken.add(log.file);
-    const proj = cwd ? projectOf(cwd, projects) : null;
+    const tree = cwd ? wt(cwd) : null;
+    const proj = cwd ? (projectOf(cwd, projects) ?? (tree?.repo ? projectOf(tree.repo, projects) : null)) : null;
     const working = (log && now - log.mtime <= workingMs) || a.cpu > cpuPercent;
     const minimax = a.family === "claude" && /^minimax-/i.test(log?.model ?? "");
     rows.set(a.pid, {
       pid: a.pid,
       tool: minimax ? "minimax" : a.family,
       cwd: cwd ? tilde(cwd, home) : "unknown",
-      project: proj?.name ?? (cwd ? tilde(cwd, home) : "unknown"),
+      project: proj?.name ?? (tree?.repo ? path.basename(tree.repo) : cwd ? tilde(cwd, home) : "unknown"),
+      worktree: tree ? { short: tree.short, name: tree.name, dir: tilde(tree.dir, home) } : null,
       projectId: proj?.id ?? null,
       login: log?.login ?? "unknown",
       model: log?.model || "unknown",

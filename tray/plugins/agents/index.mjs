@@ -32,7 +32,8 @@ export function glanceRows(last, history = new Map()) {
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
   for (const r of last.rows) {
     rows.push({
-      label: `${r.tool} · ${r.project}`,
+      label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
+      icon: r.tool, // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named
       value: idleWords(r) + (r.children.length ? ` · ${r.children.length} sub` : "") + (last.stale ? " · stale" : ""),
       ...(r.state === "working" ? { level: "ok" } : {}),
       spark: history.get(r.pid) ?? [],

@@ -34,7 +34,8 @@ test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a r
   assert.deepEqual(f.calls[0], ["ps", "-U", "501", "-o", "pid=,ppid=,lstart=,pcpu=,args="]);
   assert.deepEqual(f.calls[1], ["lsof", "-a", "-d", "cwd", "-Fn", "-p", "7"]);
   assert.equal(f.glances.at(-1).rows.length, 1);
-  assert.equal(f.glances.at(-1).rows[0].label, "claude · ~/p");
+  assert.equal(f.glances.at(-1).rows[0].label, "~/p");
+  assert.equal(f.glances.at(-1).rows[0].icon, "claude");
   assert.equal(f.posts.at(-1)[1].rows[0].pid, 7);
 });
 
@@ -114,8 +115,9 @@ test("glance rows: one row per agent with its activity strip and an open id for 
   const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
   const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
   assert.equal(rows.length, 2, "no summary line");
-  assert.deepEqual(rows[0], { label: "claude · p7", value: "working · 1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
-  assert.deepEqual(rows[1], { label: "claude · p8", value: "idle 2 min", spark: [], open: "pid-8" });
+  assert.deepEqual(rows[0], { label: "p7", icon: "claude", value: "working · 1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
+  assert.deepEqual(rows[1], { label: "p8", icon: "claude", value: "idle 2 min", spark: [], open: "pid-8" });
+  assert.equal(glanceRows({ rows: [r(5, "idle", { worktree: { short: "a7e7" } })], counts: {}, stale: false })[0].label, "p5 · a7e7", "a worktree adds its short id");
 });
 
 test("glance rows: with no agent, one plain line", () => {

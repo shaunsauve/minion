@@ -108,6 +108,7 @@ test("a plugin that registers a menu item, glance rows and handlers then exits h
   assert.equal(sp.length, 24, "spark: at most 24 values, the newest kept");
   assert.deepEqual(cleanGlanceRows([{ label: "s", spark: [0, 50, 150, -3, "x"] }])[0].spark, [0, 50, 100, 0, 0], "spark: clamped, non-numbers become 0");
   assert.deepEqual(cleanGlanceRows([{ label: "a", open: "pid-42" }, { label: "b", open: "<img src=x>" }, { label: "c", open: 5 }, { label: "d", open: "x".repeat(65) }]).map((r) => r.open), ["pid-42", undefined, undefined, undefined], "open: a short plain id or nothing");
+  assert.deepEqual(cleanGlanceRows([{ label: "a", icon: "claude" }, { label: "b", icon: "../x" }, { label: "c", icon: "<svg>" }]).map((r) => r.icon), ["claude", undefined, undefined], "icon: a provider id or nothing");
   assert.equal(JSON.parse(fs.readFileSync(tree.stateFile, "utf8")).plug.showInPopover, true, "persisted");
   assert.deepEqual(host.menuItems().map((m) => m.title), ["Dynamic"], "only a declared command; the plugin's list replaces the static one");
   assert.equal(host._reg("plug").handles.size, 1);

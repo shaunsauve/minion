@@ -1112,6 +1112,8 @@ ipcMain.handle("plugin-call", (event, method, args) => {
 // The popover opens on Usage; a plugin gets a tab only when the operator turned "Show in popover" on (2026-12-13).
 // plugins.sections() already returns only those, so a plugin never offered cannot appear here. Tab ids are namespaced so a plugin id can never shadow "usage".
 const pluginTabs = new Map(); // plugin id -> {title, order, dispose}
+// A row's icon is a provider id (checked by cleanGlanceRows); it crosses as our own icon file's markup, or not at all.
+const withIcon = (r) => { if (!r.icon) return r; const svg = /^[a-z0-9-]{1,24}$/.test(r.icon) ? iconSvg(r.icon) : ""; const { icon, ...rest } = r; return svg ? { ...rest, icon: svg } : rest; };
 let pluginSections = [];
 function syncPluginTabs() {
   pluginSections = plugins.sections();
@@ -1122,7 +1124,7 @@ function syncPluginTabs() {
   }
   for (const [id, w] of want) {
     if (pluginTabs.has(id)) continue;
-    const dispose = tabs.register({ id: "plugin:" + id, title: w.title, order: w.order, kind: "rows", more: id, source: () => pluginSections.find((s) => s.plugin === id)?.rows ?? [] });
+    const dispose = tabs.register({ id: "plugin:" + id, title: w.title, order: w.order, kind: "rows", more: id, source: () => (pluginSections.find((s) => s.plugin === id)?.rows ?? []).map(withIcon) });
     pluginTabs.set(id, { ...w, dispose });
   }
 }

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { agentOf, lsofArgv, parseLsof, parsePs, psArgv, redactArgs } from "./parse.mjs";
-import { buildRows, findAgents, sessionId } from "./match.mjs";
+import { buildRows, findAgents, sessionId, shortId, worktreeOf } from "./match.mjs";
 import { claudeDirName, logRoots } from "./logs.mjs";
 
 // Captured from `ps -U <uid> -o pid=,ppid=,lstart=,pcpu=,args=` on a Mac (paths and prompts made generic).
@@ -208,4 +208,13 @@ test("sessionId takes the id from each family's log path, never from the log's c
   assert.equal(sessionId("/h/.claude/projects/-x/0b1c2d3e-aaaa-bbbb-cccc-111122223333.jsonl"), "0b1c2d3e-aaaa-bbbb-cccc-111122223333");
   assert.equal(sessionId("/h/.codex/sessions/2026/12/13/rollout-2026-12-13T10-00-00-0b1c2d3e-aaaa-bbbb-cccc-111122223333.jsonl"), "0b1c2d3e-aaaa-bbbb-cccc-111122223333");
   assert.equal(sessionId("/h/.grok/sessions/%2Fx/abc123/summary.json"), "abc123");
+});
+
+test("worktreeOf: a linked worktree (its .git is a file) gives its folder, a short id and the main repo; a main checkout gives null", () => {
+  const files = { "/r/.claude/worktrees/agent-a7e7df393827b8c54/.git": "gitdir: /r/.git/worktrees/agent-a7e7df393827b8c54\n" };
+  const read = (f) => { if (f in files) return files[f]; if (f === "/r/.git") { const e = new Error("dir"); e.code = "EISDIR"; throw e; } const e = new Error("no"); e.code = "ENOENT"; throw e; };
+  assert.deepEqual(worktreeOf("/r/.claude/worktrees/agent-a7e7df393827b8c54/tray", read), { dir: "/r/.claude/worktrees/agent-a7e7df393827b8c54", name: "agent-a7e7df393827b8c54", short: "a7e7", repo: "/r" });
+  assert.equal(worktreeOf("/r/tray", read), null);
+  assert.equal(shortId("fix-login"), "fix-login");
+  assert.equal(shortId("worktree-very-long-branch-name"), "very-long-br");
 });
