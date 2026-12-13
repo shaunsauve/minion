@@ -1,4 +1,5 @@
 > **Amended 2026-12-12:** the catalog lives in its own public repo, `shaunsauve/minion-plugins`; `catalog/` below means that repo's root. Archives are `.tgz` only.
+> **2026-12-13:** `shaunsauve/minion-plugins` exists (private until the operator makes it public), checked out at `~/src/minion-plugins`, seeded with the three first-party entries, READMEs and icons. The website copy under `website/pages/plugins/` is gitignored here.
 
 # The Minion plugin catalog: listing a plugin, and publishing the list
 

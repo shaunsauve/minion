@@ -52,3 +52,6 @@ service-account*.json
 
 # Freeloadr secrets and engine state (snowcreeksoftware.com publishing)
 .freeloadr/
+
+# Published copy of the plugin catalog (source: shaunsauve/minion-plugins); see docs/release/PLUGIN-CATALOG.md
+website/pages/plugins/
