@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createPluginHost } from "../host.mjs";
 import { readPlugin } from "../manifest.mjs";
 import { makeClock, makeTree, makeWorld } from "../testkit.mjs";
-import { createAgents, glanceRows } from "./index.mjs";
+import { createAgents, glanceRows, timeline } from "./index.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PS_OK = "  7  1 Sat 12 Dec 10:00:00 2026  0.0 claude --x y\n  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n";
@@ -122,4 +122,12 @@ test("glance rows: one row per agent with its activity strip and an open id for 
 
 test("glance rows: with no agent, one plain line", () => {
   assert.deepEqual(glanceRows({ rows: [], counts: { working: 0, idle: 0 }, stale: false }), [{ label: "None running" }]);
+});
+
+test("timeline: one bar per 5-minute slot, the slot's average, from the agent's start, at most 24 slots, unsampled slots 0", () => {
+  const S = 5 * 60_000, now = 100 * S;
+  const h = new Map([[now, { sum: 60, n: 2 }], [now - 2 * S, { sum: 15, n: 1 }]]);
+  assert.deepEqual(timeline(h, now - 3 * S + 1000, now), [0, 15, 0, 30], "started 3 slots ago: 4 bars");
+  assert.equal(timeline(h, now - 50 * S, now).length, 24, "capped at 2 hours");
+  assert.deepEqual(timeline(undefined, now, now), [0]);
 });

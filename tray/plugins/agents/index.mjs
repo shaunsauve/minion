@@ -10,6 +10,16 @@ import { buildRows, findAgents, summary } from "./match.mjs";
 import { logRoots } from "./logs.mjs";
 
 const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
+const SLOT_MS = 5 * 60_000, SLOTS = 24;
+
+// One agent's timeline: an average per 5-minute slot, oldest first, ending at the slot `slot` and starting at the later of the agent's start and
+// 24 slots back. A slot no round sampled is 0.
+export function timeline(h, started, slot) {
+  const first = Math.max(slot - (SLOTS - 1) * SLOT_MS, Math.floor((started || slot) / SLOT_MS) * SLOT_MS);
+  const out = [];
+  for (let k = first; k <= slot; k += SLOT_MS) { const e = h?.get(k); out.push(e && e.n ? Math.round(e.sum / e.n) : 0); }
+  return out;
+}
 
 // Run one program to its end: {code, out}. Rejects after the timeout, so a stuck ps cannot hold a round.
 function runOnce(minion, cmd, args, setTimer, clearTimer) {
@@ -50,23 +60,35 @@ export function createAgents(minion, deps = {}) {
   let inFlight = null, timer = null;
   let last = { rows: [], at: 0, stale: false, error: "", counts: { working: 0, idle: 0 } };
 
-  // Activity per agent over its last rounds (newest last), for the popover's tiny bar strip: CPU, at least a sliver while it is working.
-  const SPARK = 24;
-  const history = new Map();
-  const remember = (rows) => {
+  // Activity per agent as a timeline (operator, 2026-12-13): one bar per 5-minute slot, the slot's average of each round's sample
+  // (CPU, at least 15 while working, 0 idle), the last 24 slots (2 h), from the slot the agent started in. A slot with no round is 0.
+  const history = new Map(); // pid -> Map(slotStart -> {sum, n})
+  const remember = (rows, t) => {
     const live = new Set();
+    const slot = Math.floor(t / SLOT_MS) * SLOT_MS;
     for (const r of rows.flatMap((x) => [x, ...x.children])) {
       live.add(r.pid);
-      const h = history.get(r.pid) ?? [];
-      h.push(r.state === "working" ? Math.max(15, Math.min(100, r.cpu)) : 0);
-      history.set(r.pid, h.slice(-SPARK));
+      const h = history.get(r.pid) ?? new Map();
+      const e = h.get(slot) ?? { sum: 0, n: 0 };
+      e.sum += r.state === "working" ? Math.max(15, Math.min(100, r.cpu)) : 0;
+      e.n += 1;
+      h.set(slot, e);
+      for (const k of h.keys()) if (k <= slot - SLOTS * SLOT_MS) h.delete(k);
+      history.set(r.pid, h);
     }
     for (const pid of history.keys()) if (!live.has(pid)) history.delete(pid);
+  };
+  const timelines = () => {
+    const out = new Map();
+    const at = last.at || now();
+    const slot = Math.floor(at / SLOT_MS) * SLOT_MS;
+    for (const r of last.rows.flatMap((x) => [x, ...x.children])) out.set(r.pid, timeline(history.get(r.pid), r.started, slot));
+    return out;
   };
 
   const publish = () => {
     minion.ui.post("rows", last).catch(() => {});
-    minion.ui.setGlance({ rows: glanceRows(last, history) }).catch(() => {});
+    minion.ui.setGlance({ rows: glanceRows(last, timelines()) }).catch(() => {});
   };
 
   async function doRound() {
@@ -88,7 +110,7 @@ export function createAgents(minion, deps = {}) {
         workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5, showNested: prefs.showNested !== false,
       });
       last = { rows, at: t, stale: false, error: "", counts: summary(rows) };
-      remember(rows);
+      remember(rows, t);
     } catch (e) {
       last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; // AG2: the last list stays, marked "as of"
     }

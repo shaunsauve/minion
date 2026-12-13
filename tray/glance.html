@@ -87,8 +87,13 @@
     .st.working { width: 14px; height: 14px; color: var(--lvl-ok); }
     .st.zzz { font-size: 10px; font-weight: 700; font-style: italic; letter-spacing: -.02em; color: var(--text-2); opacity: .8; }
     .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
-    .spark { width: 96px; height: 12px; flex: none; }
-    .spark rect { fill: var(--track); } .spark rect.on { fill: var(--lvl-ok); }
+    .prich .spark { display: block; width: calc(100% - 19px); height: 16px; margin: 3px 0 0 19px; overflow: visible; }
+    .spark .ln { fill: none; stroke: var(--lvl-ok); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+    .spark .area { fill: color-mix(in srgb, var(--lvl-ok) 14%, transparent); stroke: none; }
+    .spark .pt { fill: var(--lvl-ok); }
+    .spark .base { stroke: var(--sep); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .spark .now { stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .7; }
+    .prich .nm .pend { font-weight: 400; font-size: 12px; }
     .plain { margin: 0; padding: 8px; color: var(--text-2); }
     .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
     #gear { all: unset; cursor: pointer; display: flex; padding: 2px; color: var(--text-2); }
@@ -388,29 +393,33 @@
         name.append(ico);
       } else name.append(el("span", "dot " + (r.level || "")));
       name.append(el("span", "t", r.label));
-      if (r.open) name.append(glyph("chev", "chev"));
-      item.append(name);
-      const line = el("span", "pline");
-      if (r.spark?.length) {
-        const n = r.spark.length, W = 96, H = 12, bw = W / 24;
-        const s = document.createElementNS(SVGNS, "svg");
-        s.setAttribute("class", "spark"); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("aria-hidden", "true");
-        r.spark.forEach((v, i) => {
-          const h = v > 0 ? Math.max(2, (v / 100) * H) : 1;
-          const b = document.createElementNS(SVGNS, "rect");
-          b.setAttribute("x", String(W - (n - i) * bw + 0.5)); b.setAttribute("width", String(bw - 1));
-          b.setAttribute("y", String(H - h)); b.setAttribute("height", String(h)); b.setAttribute("rx", "0.5");
-          if (v > 0) b.setAttribute("class", "on");
-          s.append(b);
-        });
-        line.append(s);
-      }
+      // Status glyph and value sit at the end of the name line; the timeline gets the full width under it.
       const end = el("span", "pend");
       if (r.status === "working") { const g = glyph("pulse", "st working"); g.setAttribute("aria-hidden", "true"); end.append(g); }
       else if (r.status === "idle") end.append(el("span", "st zzz", "Zzz"));
       if (r.value) end.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
-      if (end.childNodes.length) line.append(end);
-      item.append(line);
+      if (end.childNodes.length) name.append(end);
+      if (r.open) name.append(glyph("chev", "chev"));
+      item.append(name);
+      // spark: drawn like the account card's sparkline (operator, 2026-12-13): a thin line over a fixed 24-slot axis ending at a "now" tick,
+      // so a young agent's line starts part way across.
+      if (r.spark?.length) {
+        const W = 264, H = 16, n = r.spark.length, SL = 24;
+        const x = (i) => ((SL - n + i + 0.5) / SL) * W, y = (v) => H - 1 - (v / 100) * (H - 2);
+        const s = document.createElementNS(SVGNS, "svg");
+        s.setAttribute("class", "spark"); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("preserveAspectRatio", "none"); s.setAttribute("aria-hidden", "true");
+        const mk = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
+        s.append(mk("line", { x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5, class: "base" }));
+        const pts = r.spark.map((v, i) => [x(i), y(v)]);
+        if (pts.length === 1) s.append(mk("circle", { cx: pts[0][0], cy: pts[0][1], r: 1.2, class: "pt" }));
+        else {
+          const d = pts.map(([px, py], i) => (i ? "L" : "M") + px.toFixed(1) + " " + py.toFixed(1)).join("");
+          s.append(mk("path", { d: d + `L${pts[pts.length - 1][0].toFixed(1)} ${H}L${pts[0][0].toFixed(1)} ${H}Z`, class: "area" }));
+          s.append(mk("path", { d, class: "ln" }));
+        }
+        s.append(mk("line", { x1: W - 0.5, x2: W - 0.5, y1: 0, y2: H, class: "now" }));
+        item.append(s);
+      }
       if (r.open) {
         item.type = "button";
         item.setAttribute("aria-label", r.label + (r.status ? ", " + r.status : "") + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
