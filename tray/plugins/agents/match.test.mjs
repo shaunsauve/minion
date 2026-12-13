@@ -193,3 +193,13 @@ test("AG3: sub-agents nest under their parent and count in the totals; the prefe
   assert.equal(hidden.find((r) => r.pid === 9001).children.length, 0);
   assert.equal(hidden.some((r) => r.pid === 9002), false);
 });
+
+test("parsePs reads lstart month-first as well as day-first (the order follows the Mac's region)", () => {
+  const a = parsePs("  390     1 Mon Dec  7 20:09:35 2026       0.1 /usr/sbin/distnoted agent\n");
+  const b = parsePs("  390     1 Mon  7 Dec 20:09:35 2026       0.1 /usr/sbin/distnoted agent\n");
+  assert.equal(a.length, 1);
+  assert.deepEqual(a, b);
+  assert.equal(a[0].started, Date.parse("7 Dec 2026 20:09:35"));
+  assert.equal(a[0].cpu, 0.1);
+  assert.equal(a[0].args, "/usr/sbin/distnoted agent");
+});

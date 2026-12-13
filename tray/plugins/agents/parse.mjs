@@ -6,7 +6,8 @@
 export const psArgv = (uid) => ["-U", String(uid), "-o", "pid=,ppid=,lstart=,pcpu=,args="];
 export const lsofArgv = (pids) => ["-a", "-d", "cwd", "-Fn", "-p", pids.join(",")];
 
-const PS_LINE = /^\s*(\d+)\s+(\d+)\s+\w{3}\s+(\d+)\s+(\w{3})\s+(\d\d:\d\d:\d\d)\s+(\d{4})\s+([\d.,]+)\s*(.*)$/;
+// lstart is "Mon 7 Dec 20:09:35 2026" or "Mon Dec  7 20:09:35 2026" depending on the Mac's region; both are read.
+const PS_LINE = /^\s*(\d+)\s+(\d+)\s+\w{3}\s+(?:(\d+)\s+([A-Za-z]{3})|([A-Za-z]{3})\s+(\d+))\s+(\d\d:\d\d:\d\d)\s+(\d{4})\s+([\d.,]+)\s*(.*)$/;
 
 // -> [{pid, ppid, started (ms, local time as ps prints it), cpu, args}]
 export function parsePs(text) {
@@ -14,8 +15,9 @@ export function parsePs(text) {
   for (const line of String(text).split("\n")) {
     const m = PS_LINE.exec(line);
     if (!m) continue;
-    const started = Date.parse(`${m[3]} ${m[4]} ${m[6]} ${m[5]}`);
-    out.push({ pid: Number(m[1]), ppid: Number(m[2]), started: Number.isNaN(started) ? 0 : started, cpu: Number(m[7].replace(",", ".")) || 0, args: m[8] });
+    const [day, mon] = m[3] ? [m[3], m[4]] : [m[6], m[5]];
+    const started = Date.parse(`${day} ${mon} ${m[8]} ${m[7]}`);
+    out.push({ pid: Number(m[1]), ppid: Number(m[2]), started: Number.isNaN(started) ? 0 : started, cpu: Number(m[9].replace(",", ".")) || 0, args: m[10] });
   }
   return out;
 }

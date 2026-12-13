@@ -23,7 +23,7 @@ function draw(d) {
   for (const r of d.rows) { b.appendChild(line(r, false, d.at)); for (const c of r.children) b.appendChild(line(c, true, d.at)); }
   $("t").hidden = !d.rows.length;
   $("empty").hidden = d.rows.length > 0 || !d.at;
-  $("sub").textContent = !d.at ? "Looking…" : `${d.counts.working} working · ${d.counts.idle} idle` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
+  $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…") : `${d.counts.working} working · ${d.counts.idle} idle` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
 }
 
 window.minion.on("rows", draw);
