@@ -29,6 +29,15 @@ function profile(pr, browser) {
   }
   box.append(head);
 
+  // BR10: off until the operator turns it on, per profile.
+  const allow = el("label", "allow");
+  const check = el("input");
+  check.type = "checkbox";
+  check.checked = pr.allowOpen === true;
+  check.onchange = () => window.minion.call("allowOpen", { browser, id: pr.id, allow: check.checked }).then(draw, (e) => { name.textContent = String(e.message || e); });
+  allow.append(check, document.createTextNode(" Let agents open tabs here"));
+  box.append(allow);
+
   const tabs = el("ul");
   for (const t of pr.tabs) tabs.append(el("li", t.active ? "active" : "", `${t.host}${t.path}${t.title ? ` - ${t.title}` : ""}`));
   if (pr.more) tabs.append(el("li", "muted", `and ${pr.more} more`));
@@ -44,10 +53,16 @@ function profile(pr, browser) {
 
 function draw(v) {
   root.replaceChildren();
-  if (!v.browsers.length) { root.append(el("p", "muted", "No browser has reported yet. Install the Minion extension (version 0.3 or later) and reload it.")); return; }
+  if (!v.browsers.length) { root.append(el("p", "muted", "No browser has reported yet. Install the Minion extension (version 0.4 or later) and reload it.")); return; }
   for (const b of v.browsers) {
     root.append(el("h2", "", b.name));
     for (const pr of b.profiles) root.append(profile(pr, b.browser));
+  }
+  if (v.opens?.length) {
+    root.append(el("h2", "", "Tabs agents opened"));
+    const list = el("ul");
+    for (const o of v.opens) list.append(el("li", "", `${o.who} opened ${o.host}${o.path} in ${o.label}, ${clock(o.t)}`));
+    root.append(list);
   }
 }
 

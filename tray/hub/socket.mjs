@@ -47,11 +47,13 @@ export function askHub(sock, { op, args = {}, src, env }, { timeoutMs = 3000 } =
   });
 }
 
-// handler(req) -> reply object. Never throws out of a connection: a line that fails gets an error reply.
-function serveConn(conn, handler) {
+// handler(req, conn) -> reply object, or null for "no reply" (a linked browser's answer to an open). Never throws out of a connection:
+// a line that fails gets an error reply. onClose(conn) hears every connection end, so a standing link can be forgotten.
+function serveConn(conn, handler, onClose) {
   let buf = "";
   conn.setEncoding("utf8");
   conn.on("error", () => {});
+  conn.on("close", () => { try { onClose?.(conn); } catch (e) { console.error(e); } });
   conn.on("data", (chunk) => {
     buf += chunk;
     if (buf.length > MAX_LINE && !buf.includes("\n")) { conn.destroy(); return; }
@@ -62,19 +64,20 @@ function serveConn(conn, handler) {
       if (!line.trim()) continue;
       let req = null;
       try { req = JSON.parse(line); } catch { /* answered below */ }
-      const run = req && typeof req === "object" ? Promise.resolve().then(() => handler(req)) : Promise.resolve({ id: null, ok: false, error: "not a JSON request line" });
+      const run = req && typeof req === "object" ? Promise.resolve().then(() => handler(req, conn)) : Promise.resolve({ id: null, ok: false, error: "not a JSON request line" });
       run.catch((e) => { console.error(e); return { id: req?.id ?? null, ok: false, error: "Minion could not do that." }; })
-        .then((reply) => { if (!conn.destroyed) conn.write(JSON.stringify(reply) + "\n"); });
+        .then((reply) => { if (reply && !conn.destroyed) conn.write(JSON.stringify(reply) + "\n"); });
     }
   });
 }
 
-export async function claimHub(sock, handler) {
+export async function claimHub(sock, handler, { onClose } = {}) {
   checkPath(sock);
   fs.mkdirSync(path.dirname(sock), { recursive: true, mode: 0o700 });
 
   const listen = () => new Promise((resolve, reject) => {
-    const server = net.createServer((conn) => serveConn(conn, handler));
+    const conns = new Set(); // net.Server has no closeAllConnections: a standing link would hold close() open forever
+    const server = net.createServer((conn) => { conns.add(conn); conn.on("close", () => conns.delete(conn)); serveConn(conn, handler, onClose); });
     server.once("error", reject);
     server.listen(sock, () => {
       try { fs.chmodSync(sock, 0o600); } catch (e) { server.close(); reject(e); return; } // H1: this user only
@@ -82,7 +85,7 @@ export async function claimHub(sock, handler) {
         role: "primary",
         async close() {
           try { fs.unlinkSync(sock); } catch { /* already gone */ }
-          await new Promise((done) => { server.close(() => done()); server.closeAllConnections?.(); });
+          await new Promise((done) => { server.close(() => done()); for (const c of conns) c.destroy(); });
         },
       });
     });

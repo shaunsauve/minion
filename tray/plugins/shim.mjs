@@ -17,6 +17,7 @@ const handlers = new Map(); // method -> fn
 const commands = new Map(); // id -> fn
 const recordFns = new Map(); // kind -> fn
 const answerFns = new Map(); // kind -> fn
+const opFns = new Map(); // hub op name -> fn
 const execs = new Map(); // execId -> {out: Set, exit: Set}
 
 const rpc = createRpc(port, {
@@ -30,6 +31,7 @@ const rpc = createRpc(port, {
       case "command": return call(commands, a.id, a.args, "command");
       case "record": return call(recordFns, a.kind, a.stored, "hub kind");
       case "answer": return call(answerFns, a.kind, a.args, "hub kind");
+      case "op": return call(opFns, a.name, a.args, "hub op", { src: a.src });
       default: throw new Error(`unknown request ${m}`);
     }
   },
@@ -39,10 +41,10 @@ const rpc = createRpc(port, {
   },
 });
 
-async function call(map, key, arg, what) {
+async function call(map, key, arg, what, extra) {
   const fn = map.get(key);
   if (!fn) throw new Error(`no ${what} "${key}"`);
-  return fn(arg);
+  return fn(arg, extra);
 }
 async function emit(name, data) {
   for (const fn of [...(listeners.get(name) ?? [])]) {
@@ -96,6 +98,9 @@ async function init({ id, version, dataDir, main }) {
     hub: {
       onRecord: (kind, fn) => register("hubRecord", kind, recordFns, fn),
       answer: (kind, fn) => register("hubAnswer", kind, answerFns, fn),
+      // E50: answer a declared op (`hubOps`): fn(args, {src}) returns an object. open(profile, url) asks the hub to open an https tab in that browser profile.
+      op: (name, fn) => register("hubOp", name, opFns, fn),
+      open: (profile, url) => ask("hub.open", { profile, url }),
     },
     log: (...args) => { rpc.call("log", { args: args.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) }).catch(() => {}); },
   };

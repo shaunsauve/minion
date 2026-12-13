@@ -34,7 +34,7 @@ import { createHoverCard } from "./hovercard.mjs";
 import { createSignIn } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
-import { createHub } from "./hub/server.mjs";
+import { createBrowserLinks, createHub, createOpTable } from "./hub/server.mjs";
 
 // Plugins (the scheduler) and sign-in spawn agent CLIs; a Finder launch would not find them on its PATH.
 process.env.PATH = fullerPath(process.env.PATH, os.homedir());
@@ -1003,6 +1003,9 @@ const records = createRecords({
   onPluginRecord: (plugin, kind, stored) => plugins.onRecord(plugin, kind, stored),
   pluginAnswer: (plugin, kind, args) => plugins.answer(plugin, kind, args),
 });
+// E50: the ops plugins declare (hubOps) and the standing links browsers keep open, shared by the plugin host and the hub.
+const hubOps = createOpTable({ call: (plugin, name, args, ctx) => plugins.op(plugin, name, args, ctx) });
+const hubLinks = createBrowserLinks();
 const pluginViews = new Map(); // webContents id -> plugin id: which plugin a page call is for comes from here, never from the page
 let pluginView = null;
 let pluginViewId = null;
@@ -1024,6 +1027,9 @@ const plugins = createPluginHost({
     log: (...a) => console.log(...a),
     registerKind: (k, id) => { try { records.registerKind(k, id); } catch (e) { console.error("minion: plugin kind refused:", e.message); } },
     unregisterKind: (k, id) => records.unregisterKind(k, id),
+    registerOp: (name, id) => { try { hubOps.register(name, id); } catch (e) { console.error("minion: plugin op refused:", e.message); } },
+    unregisterOp: (name, id) => hubOps.unregister(name, id),
+    linkOpen: (profile, url) => hubLinks.open(profile, url),
     notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
     projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
     accounts: () => readAccounts().map((a) => ({ id: a.id, provider: a.provider, name: a.name, launchEnv: signInSpec(a)?.env ?? {} })),
@@ -1190,8 +1196,8 @@ let hubClaim = null;
 async function startHub() {
   shareLevels();
   try {
-    const hub = createHub({ records, live: refresher, levels: () => levelsOf(appearanceNow()) });
-    hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);
+    const hub = createHub({ records, live: refresher, levels: () => levelsOf(appearanceNow()), ops: hubOps, links: hubLinks });
+    hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle, { onClose: hub.closed });
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
   } catch (e) {
