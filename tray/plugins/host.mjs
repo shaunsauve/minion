@@ -25,6 +25,7 @@ const LEVELS = new Set(["ok", "warn", "bad"]);
 const MAX_SPARK = 24;
 const OPEN_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 const ICON_ID = /^[a-z0-9-]{1,24}$/;
+const STATUSES = new Set(["working", "idle"]);
 const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
 // P11: what a plugin's glance rows may carry. `meter` (0-100) draws as a thin bar coloured by `level`; anything not a finite number is dropped.
@@ -39,6 +40,8 @@ export function cleanGlanceRows(rows) {
     ...(typeof r?.open === "string" && OPEN_ID.test(r.open) ? { open: r.open } : {}),
     // icon: a provider id ("claude", "grok", …); main draws Minion's own icon file for it, never anything the plugin supplies.
     ...(typeof r?.icon === "string" && ICON_ID.test(r.icon) ? { icon: r.icon } : {}),
+    // status: "working" or "idle", drawn by the popover as its own glyph (a pulse, or Zzz) before the value.
+    ...(STATUSES.has(r?.status) ? { status: r.status } : {}),
   }));
 }
 

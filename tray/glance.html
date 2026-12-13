@@ -82,7 +82,10 @@
     .dot.ok { background: var(--lvl-ok); opacity: 1; } .dot.warn { background: var(--lvl-warn); opacity: 1; } .dot.bad { background: var(--lvl-bad); opacity: 1; }
     .prich .ico { color: var(--text-2); } .prich .ico.ok { color: var(--lvl-ok); } .prich .ico.warn { color: var(--lvl-warn); } .prich .ico.bad { color: var(--lvl-bad); }
     .pline { display: flex; align-items: center; gap: 8px; margin: 3px 0 0 19px; font-size: 12px; line-height: 14px; }
-    .pline .pv { color: var(--text-2); white-space: nowrap; margin-left: auto; font-variant-numeric: tabular-nums; }
+    .pend { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+    .pline .pv { color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .st.working { width: 14px; height: 14px; color: var(--lvl-ok); }
+    .st.zzz { font-size: 10px; font-weight: 700; font-style: italic; letter-spacing: -.02em; color: var(--text-2); opacity: .8; }
     .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
     .spark { width: 96px; height: 12px; flex: none; }
     .spark rect { fill: var(--track); } .spark rect.on { fill: var(--lvl-ok); }
@@ -117,6 +120,7 @@
       warn: ["triangle-alert", [["path", { d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" }], ["path", { d: "M12 9v4" }], ["path", { d: "M12 17h.01" }]]],
       login: ["log-in", [["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" }], ["polyline", { points: "10 17 15 12 10 7" }], ["line", { x1: 15, x2: 3, y1: 12, y2: 12 }]]],
       chev: ["chevron-right", [["path", { d: "m9 18 6-6-6-6" }]]],
+      pulse: ["activity", [["path", { d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" }]]],
     };
     function glyph(name, cls) {
       const svg = document.createElementNS(SVGNS, "svg");
@@ -401,11 +405,15 @@
         });
         line.append(s);
       }
-      if (r.value) line.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+      const end = el("span", "pend");
+      if (r.status === "working") { const g = glyph("pulse", "st working"); g.setAttribute("aria-hidden", "true"); end.append(g); }
+      else if (r.status === "idle") end.append(el("span", "st zzz", "Zzz"));
+      if (r.value) end.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+      if (end.childNodes.length) line.append(end);
       item.append(line);
       if (r.open) {
         item.type = "button";
-        item.setAttribute("aria-label", r.label + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
+        item.setAttribute("aria-label", r.label + (r.status ? ", " + r.status : "") + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
         item.addEventListener("mousedown", (e) => e.preventDefault());
         item.addEventListener("click", () => window.glance.openPlugin(t.more, r.open));
       }

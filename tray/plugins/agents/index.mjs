@@ -24,9 +24,9 @@ function runOnce(minion, cmd, args, setTimer, clearTimer) {
   });
 }
 
-const idleWords = (r) => (r.state === "working" ? "working" : r.idleMs === null ? "idle" : `idle ${Math.max(1, Math.round(r.idleMs / 60_000))} min`);
 
 // The popover rows: one row per agent with its activity strip; a row opens that agent's details on the page.
+const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
 export function glanceRows(last, history = new Map()) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
@@ -34,7 +34,8 @@ export function glanceRows(last, history = new Map()) {
     rows.push({
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
       icon: r.tool, // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named
-      value: idleWords(r) + (r.children.length ? ` · ${r.children.length} sub` : "") + (last.stale ? " · stale" : ""),
+      status: r.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, sub-agents and staleness
+      ...valueOf([r.state === "idle" && r.idleMs !== null ? `${Math.max(1, Math.round(r.idleMs / 60_000))} min` : "", r.children.length ? `${r.children.length} sub` : "", last.stale ? "stale" : ""]),
       ...(r.state === "working" ? { level: "ok" } : {}),
       spark: history.get(r.pid) ?? [],
       open: `pid-${r.pid}`,

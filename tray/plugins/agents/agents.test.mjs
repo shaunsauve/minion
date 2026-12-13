@@ -50,7 +50,7 @@ test("AG2: a failed round keeps the last list, marked stale with the time it is 
   assert.equal(a.state().at, before.at);
   assert.deepEqual(a.state().rows, before.rows);
   assert.match(a.state().error, /did not finish/);
-  assert.match(f.glances.at(-1).rows[0].value, / · stale$/);
+  assert.match(f.glances.at(-1).rows[0].value, /(^| · )stale$/);
 });
 
 test("AG6: rounds never overlap; 10 s while the page or glance is open, 60 s otherwise; sleep pauses; wake runs one at once", async () => {
@@ -115,8 +115,8 @@ test("glance rows: one row per agent with its activity strip and an open id for 
   const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
   const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
   assert.equal(rows.length, 2, "no summary line");
-  assert.deepEqual(rows[0], { label: "p7", icon: "claude", value: "working · 1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
-  assert.deepEqual(rows[1], { label: "p8", icon: "claude", value: "idle 2 min", spark: [], open: "pid-8" });
+  assert.deepEqual(rows[0], { label: "p7", icon: "claude", status: "working", value: "1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
+  assert.deepEqual(rows[1], { label: "p8", icon: "claude", status: "idle", value: "2 min", spark: [], open: "pid-8" });
   assert.equal(glanceRows({ rows: [r(5, "idle", { worktree: { short: "a7e7" } })], counts: {}, stale: false })[0].label, "p5 · a7e7", "a worktree adds its short id");
 });
 
