@@ -113,7 +113,7 @@ test("update: same permissions keep the enabled state, new ones need consent, a 
   assert.equal(p.version, "1.3.0");
   assert.equal(p.enabled, false);
   assert.equal(p.needsConsent, true);
-  assert.match(p.reason, /asks for new permissions: Read your logins/);
+  assert.equal(p.reason, "needs your OK for new permissions");
   await assert.rejects(s.run(a1, entryFor(a1, PKG("1.0.0")), "update"), /already installed|cannot be updated/);
 });
 

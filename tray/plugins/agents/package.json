@@ -7,7 +7,7 @@
     "id": "agents",
     "apiVersion": 1,
     "title": "Activity",
-    "description": "What is happening on this Mac: an overview of the agents (Claude Code, Codex, Gemini CLI, Grok, pi, opencode and others) running right now, and a list of them with harness, tmux pane, project, login, model, working or idle. Read-only.",
+    "description": "See the AI agents running on this Mac and what they are doing.",
     "defaultEnabled": true,
     "activation": [
       "onStartup"

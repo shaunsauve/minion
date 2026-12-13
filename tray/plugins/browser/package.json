@@ -2,7 +2,7 @@
   "name": "minion-browser", "version": "1.0.0", "type": "module", "main": "index.mjs",
   "minion": {
     "id": "browser", "apiVersion": 1, "title": "Browsers",
-    "description": "Which browser profiles are open on which AI sites, and where you are signed in. Works with the Minion browser extension (v0.4).",
+    "description": "Lets agents work in the right browser profile, with the Minion browser extension.",
     "defaultEnabled": true,
     "activation": ["onStartup"],
     "permissions": { "tabs": "open" },

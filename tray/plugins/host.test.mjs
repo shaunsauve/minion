@@ -75,7 +75,7 @@ test("consent gate: off until enabled with consent; a changed permission set tur
   await host.start();
   const r = byId(host, "risky");
   assert.equal(r.status, "disabled");
-  assert.match(r.reason, /asks for new permissions: Run these programs: claude, codex/);
+  assert.equal(r.reason, "needs your OK for new permissions");
   assert.equal(world.procs.length, before, "the new version did not start");
   await host.enable("risky", { consent: true });
   await settle();

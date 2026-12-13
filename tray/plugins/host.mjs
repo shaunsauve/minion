@@ -118,7 +118,8 @@ export function createPluginHost({
       const before = new Set(describePermissions(st.perms));
       const added = describePermissions(m.permissions).filter((w) => !before.has(w));
       p.enabled = false; p.needsConsent = true;
-      p.reason = `asks for new permissions: ${(added.length ? added : ["a different set"]).join("; ")}`;
+      p.reason = "needs your OK for new permissions"; // the list itself is on the consent sheet shown when it is turned on
+      p.newPermissions = added.length ? added : ["a different set of permissions"];
       return;
     }
     if (st.version !== m.version) st.version = m.version;
