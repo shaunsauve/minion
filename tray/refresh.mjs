@@ -23,7 +23,7 @@ const toWindows = (w, levels) => Object.entries(w ?? {}).map(([key, [used, reset
   return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left, levels), ...(levels && levels.warn !== APPEARANCE.warn ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
 });
 
-// activeIds: accounts with a session log written in the last 60 s (usage/activity.mjs); only a boolean crosses.
+// activeIds: accounts with an AI session log written in the last 60 s (usage/activity.mjs); only a boolean crosses.
 export function glanceRows(rows, windowsById, iconOf, webById = {}, levels, activeIds = new Set()) {
   return rows.map(({ id, provider, name, ok, line }) => {
     const windows = toWindows(windowsById[id], levels);

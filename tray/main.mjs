@@ -65,7 +65,7 @@ export function iconSvg(provider) {
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
 // The browser's reported windows ride beside the fetched ones as their own web bars.
 // The yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
-let activeIds = new Set(); // usage/activity.mjs: accounts with a session log written in the last 60 s
+let activeIds = new Set(); // usage/activity.mjs: accounts with an AI session log written in the last 60 s
 const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds);
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
@@ -824,8 +824,8 @@ ipcMain.handle("app-usage", (_event, range) => {
     // E46b groups: a repo folds into the group owning the deepest copy that holds it (exactly once, as R23).
     let bestLen = -1;
     for (const p of listed) for (const c of (p.copies?.length ? p.copies : [p])) if (real && (real === c.path || real.startsWith(c.path + path.sep)) && c.path.length > bestLen) { best = p; bestLen = c.path.length; }
-    // Not in Projects (no approved folder holds it yet): still a project for Usage, by its session folder. A worktree or other path
-    // with a hidden folder in it folds into the folder above that; same-named session folders combine (as E46b's same-name rule).
+    // Not in Projects (no approved folder holds it yet): still a project for Usage, by its AI session folder. A worktree or other path
+    // with a hidden folder in it folds into the folder above that; same-named AI session folders combine (as E46b's same-name rule).
     let into = other;
     if (best) into = folded.get(best.id) ?? folded.set(best.id, { id: best.id, name: best.name, tokens: 0, prev: 0, series: zero() }).get(best.id);
     else if (real && real !== os.homedir()) {

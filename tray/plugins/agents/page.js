@@ -79,7 +79,7 @@ function drawDetail() {
   item("Started", `${when(r.started)} (${span(at - r.started)} ago)`);
   item("Last log write", r.lastActive ? `${when(r.lastActive)} (${span(Math.max(0, at - r.lastActive))} ago)` : "");
   item("CPU", `${r.cpu.toFixed(1)}%`);
-  item("AI session", r.session ?? "");
+  item("AI session", r.aiSession ?? "");
   item("Log folder", r.root ?? "");
   if (parent) item("Parent", `${parent.harnessName ?? parent.provider} · ${parent.project} (process ${parent.pid})`);
   item("Process", String(r.pid));

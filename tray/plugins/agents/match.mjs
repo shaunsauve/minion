@@ -89,8 +89,8 @@ export function bestLog(proc, cwd, roots) {
   return best;
 }
 
-// The session id a log's path names: <id>.jsonl (claude), rollout-<ts>-<id>.jsonl (codex), sessions/<cwd>/<id>/… (grok).
-export function sessionId(file) {
+// The AI session id a log's path names: <id>.jsonl (claude), rollout-<ts>-<id>.jsonl (codex), sessions/<cwd>/<id>/… (grok).
+export function aiSessionId(file) {
   const base = path.basename(file);
   if (base === "summary.json" || base === "updates.jsonl") return path.basename(path.dirname(file));
   const m = /^rollout-.*?-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/i.exec(base);
@@ -140,7 +140,7 @@ export function buildRows(procs, cwds, opts) {
       started: a.started,
       cpu: a.cpu,
       cmd: redactArgs(a.args),
-      session: log ? sessionId(log.file) : null, // the log's id from its file name; never its content (AG7)
+      aiSession: log ? aiSessionId(log.file) : null, // the log's id from its file name; never its content (AG7)
       lastActive: log ? log.mtime : null,
       root: log ? tilde(log.root, home) : null,
       children: [],

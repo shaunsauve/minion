@@ -1,5 +1,5 @@
 // PLUG-2 (docs/specs/minion-plugins.md "Plugin: agents", AG1-AG7): what agent CLIs are running on this Mac. One `ps` and one `lsof` per round, matched
-// to session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the programs it may start are ps, lsof and tmux list-panes (AG1), and the
+// to AI session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the programs it may start are ps, lsof and tmux list-panes (AG1), and the
 // host refuses anything else. Rounds never overlap (AG6).
 // See also:
 //   tray/plugins/agents/parse.mjs, match.mjs, logs.mjs - the pure parts. tray/plugins/agents/page.js - the page.

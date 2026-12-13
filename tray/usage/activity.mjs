@@ -1,4 +1,4 @@
-// Which accounts are in use right now: an account is active when a session log attributed to it was written in the
+// Which accounts are in use right now: an account is active when an AI session log attributed to it was written in the
 // last 60 s (the popover's Usage rows turn the provider icon green). Core only; it reads nothing from any plugin.
 // Cost: thousands of log files can exist, so a full listing (at most every 5 min) keeps a hot set (files written in
 // the last 24 h) and every tick stats only those, plus the names new to their parent folder. Only stat/readdir
@@ -86,7 +86,7 @@ export function createActivity({ accounts, logins, roots, identityOf = realIdent
   async function tick() {
     if (now() - fullAt >= FULL_MS) await full();
     const t = now();
-    // A new session in a known project folder: only folders holding a hot file are listed again.
+    // A new AI session in a known project folder: only folders holding a hot file are listed again.
     for (const dir of new Set([...hot.values()].map((h) => h.dir))) {
       const f = folders.get(dir);
       let names;
