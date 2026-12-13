@@ -61,7 +61,11 @@ for (const lv of ["log", "warn", "error"]) {
   ipcMain.handle = (ch, fn) => handle(ch, async (...a) => { const s = dlog.span("ipc", ch); try { const r = await fn(...a); s.end(); return r; } catch (e) { s.fail(e); throw e; } });
   ipcMain.on = (ch, fn) => on(ch, (...a) => { dlog.debug("ipc", ch); try { return fn(...a); } catch (e) { dlog.warn("ipc", `${ch}.failed`, { err: e }); throw e; } });
 }
-app.on("render-process-gone", (_e, wc, d) => dlog.error("window", "render-process-gone", { url: wc?.getURL?.()?.split("/").pop(), reason: d?.reason, exitCode: d?.exitCode }));
+let quitting = false;
+app.on("before-quit", () => { quitting = true; });
+process.on("SIGTERM", () => { quitting = true; dlog.info("app", "sigterm"); dlog.flush(); });
+// A window that goes away while Minion is quitting or being stopped is the quit, not a crash.
+app.on("render-process-gone", (_e, wc, d) => (quitting || d?.reason === "killed" ? dlog.info : dlog.error)("window", "render-process-gone", { url: wc?.getURL?.()?.split("/").pop(), reason: d?.reason, exitCode: d?.exitCode }));
 app.on("child-process-gone", (_e, d) => dlog.error("process", "child-process-gone", { type: d?.type, name: d?.name, reason: d?.reason, exitCode: d?.exitCode }));
 // A page's own warnings and errors (a script error in app.html, the popover or the card) come here too, with where they happened.
 app.on("web-contents-created", (_e, wc) => {
