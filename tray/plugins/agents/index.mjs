@@ -12,6 +12,39 @@ import { logRoots } from "./logs.mjs";
 const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
 const SLOT_MS = 5 * 60_000, SLOTS = 24;
 
+export const projectKey = (r) => r.projectId ?? r.project;
+const windowStart = (at) => Math.floor(at / SLOT_MS) * SLOT_MS - (SLOTS - 1) * SLOT_MS;
+
+// Duty cycle: the share of sampled rounds an agent was working, over the last 2 h. pid -> percent (null before any round).
+export function dutyOf(history, at) {
+  const from = windowStart(at), out = new Map();
+  for (const [pid, h] of history) {
+    let n = 0, w = 0;
+    for (const [k, e] of h) if (k >= from) { n += e.n; w += e.w ?? 0; }
+    out.set(pid, n ? Math.round((100 * w) / n) : null);
+  }
+  return out;
+}
+
+// The Activity page's projects: each with its duty cycle (share of rounds with at least one agent working), the average number of agents
+// working while it was active, and per agent its duty cycle and, for each of the last 24 slots, the share of the slot it was working
+// (null: not running or not sampled). Busiest project first.
+export function projectActivity(rows, history, projHistory, at, meta = new Map()) {
+  const from = windowStart(at), duty = dutyOf(history, at);
+  const slotsOf = (h) => Array.from({ length: SLOTS }, (_, i) => { const e = h?.get(from + i * SLOT_MS); return e && e.n ? (e.w ?? 0) / e.n : null; });
+  const out = [];
+  for (const [key, ph] of projHistory) {
+    let n = 0, any = 0, sum = 0;
+    for (const [k, e] of ph.slots) if (k >= from) { n += e.n; any += e.any; sum += e.sum; }
+    const live = new Map(rows.filter((r) => projectKey(r) === key).map((r) => [r.pid, { pid: r.pid, tool: r.tool, worktree: r.worktree?.short ?? null, started: r.started, state: r.state }]));
+    for (const m of meta.values()) if (m.key === key && !live.has(m.pid)) live.set(m.pid, { ...m, state: "ended" });
+    const agents = [...live.values()].sort((a, b) => a.started - b.started)
+      .map((a) => ({ pid: a.pid, tool: a.tool, worktree: a.worktree, state: a.state, duty: duty.get(a.pid) ?? null, slots: slotsOf(history.get(a.pid)) }));
+    out.push({ key: String(key), name: ph.name, duty: n ? Math.round((100 * any) / n) : 0, together: any ? Math.round((10 * sum) / any) / 10 : 0, agents });
+  }
+  return out.sort((a, b) => b.duty - a.duty || b.agents.length - a.agents.length);
+}
+
 // One agent's timeline: an average per 5-minute slot, oldest first, ending at the slot `slot` and starting at the later of the agent's start and
 // 24 slots back. A slot no round sampled is 0.
 export function timeline(h, started, slot) {
@@ -37,9 +70,10 @@ function runOnce(minion, cmd, args, setTimer, clearTimer) {
 
 // The popover rows: one row per agent with its activity strip; a row opens that agent's details on the page.
 const idleFor = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+const dutySpan = (r, at) => (r.started && at && at - r.started < SLOTS * SLOT_MS ? idleFor(at - r.started) : "2 h");
 const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)) : "");
 const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
-export function glanceRows(last, history = new Map()) {
+export function glanceRows(last, history = new Map(), duty = new Map()) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
   // Most recently active first, the same order as the Activity page.
@@ -58,6 +92,7 @@ export function glanceRows(last, history = new Map()) {
           ["Login", r.matched ? r.login : "unknown"],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
+          ...(duty.get(r.pid) != null ? [["Duty cycle", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
           ...(r.children.length ? [["Sub-agents", String(r.children.length)]] : []),
@@ -77,21 +112,39 @@ export function createAgents(minion, deps = {}) {
 
   // Activity per agent as a timeline (operator, 2026-12-13): one bar per 5-minute slot, the slot's average of each round's sample
   // (CPU, at least 15 while working, 0 idle), the last 24 slots (2 h), from the slot the agent started in. A slot with no round is 0.
-  const history = new Map(); // pid -> Map(slotStart -> {sum, n})
+  const history = new Map(); // pid -> Map(slotStart -> {sum, n, w})
+  const meta = new Map(); // pid -> {pid, tool, worktree, key, started}: top-level agents, kept while they have slots
+  const projHistory = new Map(); // project key -> {name, slots: Map(slotStart -> {n, any, sum})}
   const remember = (rows, t) => {
     const live = new Set();
     const slot = Math.floor(t / SLOT_MS) * SLOT_MS;
     for (const r of rows.flatMap((x) => [x, ...x.children])) {
       live.add(r.pid);
       const h = history.get(r.pid) ?? new Map();
-      const e = h.get(slot) ?? { sum: 0, n: 0 };
+      const e = h.get(slot) ?? { sum: 0, n: 0, w: 0 };
       e.sum += r.state === "working" ? Math.max(15, Math.min(100, r.cpu)) : 0;
       e.n += 1;
+      e.w += r.state === "working" ? 1 : 0; // rounds it was working: its duty cycle
       h.set(slot, e);
-      for (const k of h.keys()) if (k <= slot - SLOTS * SLOT_MS) h.delete(k);
+      h.set(slot, e);
       history.set(r.pid, h);
+      if (!r.parent) meta.set(r.pid, { pid: r.pid, tool: r.tool, worktree: r.worktree?.short ?? null, key: projectKey(r), started: r.started });
     }
-    for (const pid of history.keys()) if (!live.has(pid)) history.delete(pid);
+    // An agent that ended keeps its slots (and its place in its project's chart) until they age out of the 2 h window.
+    for (const [pid, h] of history) { for (const k of h.keys()) if (k <= slot - SLOTS * SLOT_MS) h.delete(k); if (!h.size && !live.has(pid)) { history.delete(pid); meta.delete(pid); } }
+    // Per project, per slot: rounds, rounds with at least one of its agents working, and agents working summed over rounds. Top-level agents
+    // only: a sub-agent's work is its parent's. Kept after a project's agents end, until it ages out of the 2 h window.
+    const byProject = new Map();
+    for (const r of rows) { const g = byProject.get(projectKey(r)) ?? { name: r.project, working: 0 }; if (r.state === "working") g.working += 1; byProject.set(projectKey(r), g); }
+    for (const [key, g] of byProject) {
+      const h = projHistory.get(key) ?? { name: g.name, slots: new Map() };
+      h.name = g.name;
+      const e = h.slots.get(slot) ?? { n: 0, any: 0, sum: 0 };
+      e.n += 1; e.sum += g.working; if (g.working) e.any += 1;
+      h.slots.set(slot, e);
+      projHistory.set(key, h);
+    }
+    for (const [key, h] of projHistory) { for (const k of h.slots.keys()) if (k <= slot - SLOTS * SLOT_MS) h.slots.delete(k); if (!h.slots.size) projHistory.delete(key); }
   };
   const timelines = () => {
     const out = new Map();
@@ -102,10 +155,10 @@ export function createAgents(minion, deps = {}) {
   };
 
   // What the pages get: the last round plus each agent's 2 h timeline (pid -> at most 24 slots), which the Activity page draws.
-  const snapshot = () => ({ ...last, timelines: Object.fromEntries(timelines()) });
+  const snapshot = () => ({ ...last, timelines: Object.fromEntries(timelines()), projects: projectActivity(last.rows, history, projHistory, last.at || now(), meta) });
   const publish = () => {
     minion.ui.post("rows", snapshot()).catch(() => {});
-    minion.ui.setGlance({ rows: glanceRows(last, timelines()) }).catch(() => {});
+    minion.ui.setGlance({ rows: glanceRows(last, timelines(), dutyOf(history, last.at || now())) }).catch(() => {});
   };
 
   async function doRound() {

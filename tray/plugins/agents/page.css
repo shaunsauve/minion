@@ -35,3 +35,20 @@ body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px
   /* Provider icons (icons.js) drawn as a mask so they take the text colour: green while working. */
   .pico { display: inline-block; width: 15px; height: 15px; flex: none; vertical-align: -3px; margin-right: 6px; background: currentColor; opacity: .75; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
   .pico.working { color: #34c759; opacity: 1; }
+  /* Activity: one block per project. */
+  .proj { padding: 10px 0 8px; border-top: 1px solid rgba(128,128,128,.2); }
+  .proj .ph { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .proj .ph b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .proj .ph .pd { margin-left: auto; opacity: .7; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  svg.duty { display: block; width: 100%; height: 56px; }
+  .duty .grid { stroke: rgba(128,128,128,.18); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 3; }
+  .duty .base { stroke: rgba(128,128,128,.35); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .duty .now { stroke: rgba(128,128,128,.55); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .proj .ax { display: flex; justify-content: space-between; font-size: 11px; opacity: .55; margin: 2px 0 4px; }
+  .agent { display: flex; align-items: center; gap: 0; padding: 4px 6px; border-radius: 5px; cursor: pointer; }
+  .agent:hover, .agent:focus-visible { background: rgba(128,128,128,.10); outline: none; }
+  .agent.gone { cursor: default; opacity: .55; } .agent.gone:hover { background: none; }
+  .agent .sw { width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; flex: none; }
+  .agent .an { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent .st { margin-left: auto; opacity: .65; padding-right: 14px; } .agent .st.working { color: #34c759; opacity: 1; font-weight: 600; }
+  .agent .pct { width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }

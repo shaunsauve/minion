@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createPluginHost } from "../host.mjs";
 import { readPlugin } from "../manifest.mjs";
 import { makeClock, makeTree, makeWorld } from "../testkit.mjs";
-import { createAgents, glanceRows, timeline } from "./index.mjs";
+import { createAgents, dutyOf, glanceRows, projectActivity, timeline } from "./index.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PS_OK = "  7  1 Sat 12 Dec 10:00:00 2026  0.0 claude --x y\n  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n";
@@ -145,4 +145,24 @@ test("glance rows: most recently active first; idle over an hour reads in hours"
   const rows = glanceRows({ rows: [r(1, 100, 150 * 60_000), r(2, 300, 60 * 60_000), r(3, 200, 5 * 60_000)], counts: {}, stale: false });
   assert.deepEqual(rows.map((x) => x.label), ["p2", "p3", "p1"]);
   assert.deepEqual(rows.map((x) => x.value), ["1 h", "5 min", "2 h 30 min"]);
+});
+
+test("duty cycle: an agent's share of sampled rounds working over 2 h; a project's share with at least one working, and agents at once", () => {
+  const S = 5 * 60_000, at = 100 * S;
+  const h = (slots) => new Map(slots.map(([i, n, w]) => [at - i * S, { n, w, sum: 0 }]));
+  const history = new Map([[1, h([[0, 5, 5], [1, 5, 0]])], [2, h([[0, 5, 5], [1, 5, 5]])], [3, h([[30, 5, 5]])]]);
+  const duty = dutyOf(history, at);
+  assert.equal(duty.get(1), 50);
+  assert.equal(duty.get(2), 100);
+  assert.equal(duty.get(3), null, "outside the 2 h window: no rounds");
+  const proj = new Map([["p", { name: "minion", slots: new Map([[at, { n: 5, any: 5, sum: 10 }], [at - S, { n: 5, any: 5, sum: 5 }], [at - 2 * S, { n: 10, any: 0, sum: 0 }]]) }]]);
+  const rows = [{ pid: 1, project: "minion", projectId: "p", tool: "claude", started: 1, state: "working", worktree: { short: "a7e7" } }, { pid: 2, project: "minion", projectId: "p", tool: "grok", started: 2, state: "working" }];
+  const [p] = projectActivity(rows, history, proj, at);
+  assert.equal(p.duty, 50, "10 of 20 rounds had someone working");
+  assert.equal(p.together, 1.5, "15 agent-rounds over 10 active rounds");
+  assert.deepEqual(p.agents.map((a) => [a.pid, a.worktree, a.duty]), [[1, "a7e7", 50], [2, null, 100]]);
+  assert.equal(p.agents[0].slots.length, 24);
+  assert.deepEqual(p.agents[0].slots.slice(-2), [0, 1], "per slot: the share of it the agent was working");
+  const ended = projectActivity([rows[1]], history, proj, at, new Map([[1, { pid: 1, tool: "claude", worktree: "a7e7", key: "p", started: 1 }]]))[0];
+  assert.equal(ended.agents.find((a) => a.pid === 1).state, "ended", "an agent that ended keeps its place until it ages out");
 });
