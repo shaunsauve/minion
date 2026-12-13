@@ -110,6 +110,11 @@ test("a plugin that registers a menu item, glance rows and handlers then exits h
   assert.deepEqual(cleanGlanceRows([{ label: "a", open: "pid-42" }, { label: "b", open: "<img src=x>" }, { label: "c", open: 5 }, { label: "d", open: "x".repeat(65) }]).map((r) => r.open), ["pid-42", undefined, undefined, undefined], "open: a short plain id or nothing");
   assert.deepEqual(cleanGlanceRows([{ label: "a", icon: "claude" }, { label: "b", icon: "../x" }, { label: "c", icon: "<svg>" }]).map((r) => r.icon), ["claude", undefined, undefined], "icon: a provider id or nothing");
   assert.deepEqual(cleanGlanceRows([{ label: "a", status: "working" }, { label: "b", status: "idle" }, { label: "c", status: "asleep" }]).map((r) => r.status), ["working", "idle", undefined], "status: working, idle or nothing");
+  const card = cleanGlanceRows([{ label: "a", card: { lines: Array.from({ length: 10 }, (_, i) => ({ label: "k" + i, value: i })), spark: [5, 500, "x"], sparkLabel: "s", extra: "<b>" } }])[0].card;
+  assert.equal(card.lines.length, 8, "card: at most 8 lines");
+  assert.deepEqual(card.lines[1], { label: "k1", value: "1" }, "card lines are text");
+  assert.deepEqual(card.spark, [5, 100, 0]);
+  assert.equal(card.extra, undefined, "card: unknown fields dropped");
   assert.equal(JSON.parse(fs.readFileSync(tree.stateFile, "utf8")).plug.showInPopover, true, "persisted");
   assert.deepEqual(host.menuItems().map((m) => m.title), ["Dynamic"], "only a declared command; the plugin's list replaces the static one");
   assert.equal(host._reg("plug").handles.size, 1);

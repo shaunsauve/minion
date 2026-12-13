@@ -37,6 +37,7 @@ function runOnce(minion, cmd, args, setTimer, clearTimer) {
 
 // The popover rows: one row per agent with its activity strip; a row opens that agent's details on the page.
 const idleFor = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)) : "");
 const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
 export function glanceRows(last, history = new Map()) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
@@ -50,7 +51,18 @@ export function glanceRows(last, history = new Map()) {
       status: r.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, sub-agents and staleness
       ...valueOf([r.state === "idle" && r.idleMs !== null ? idleFor(r.idleMs) : "", r.children.length ? `${r.children.length} sub` : "", last.stale ? "stale" : ""]),
       ...(r.state === "working" ? { level: "ok" } : {}),
-      spark: history.get(r.pid) ?? [],
+      card: {
+        sparkLabel: "Activity, every 5 minutes",
+        spark: history.get(r.pid) ?? [],
+        lines: [
+          ["Login", r.matched ? r.login : "unknown"],
+          ["Model", r.matched ? r.model : "unknown"],
+          ["Running", runFor(r, last.at)],
+          ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
+          ["Folder", r.cwd],
+          ...(r.children.length ? [["Sub-agents", String(r.children.length)]] : []),
+        ].map(([label, value]) => ({ label, value })),
+      },
       open: `pid-${r.pid}`,
     });
   }

@@ -77,7 +77,7 @@
     .prow { display: flex; justify-content: space-between; gap: 8px; line-height: 18px; }
     .prow .pl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .prow .pv { color: var(--text-2); white-space: nowrap; } .prow .pv.warn { color: var(--lvl-warn-text); } .prow .pv.bad { color: var(--lvl-bad-text); }
-    .prich { padding: 5px 0 6px; } div.prich { cursor: default; } div.prich:hover { background: none; }
+    .prich { padding: 3px 0 4px; } div.prich { cursor: default; } div.prich:hover { background: none; }
     .prich .nm { font-weight: 500; }
     .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin: 0 4px 0 2px; background: var(--text-2); opacity: .45; }
     .dot.ok { background: var(--lvl-ok); opacity: 1; } .dot.warn { background: var(--lvl-warn); opacity: 1; } .dot.bad { background: var(--lvl-bad); opacity: 1; }
@@ -384,7 +384,7 @@
     const tabsEl = document.getElementById("tabs");
     // A row with `open` or `spark` draws like a Usage account: a name line (chevron when it opens something) and, under it, a tiny bar strip
     // and the value. Numbers and text only, so nothing a plugin sends becomes markup (P11).
-    const richRow = (t, r) => {
+    const richRow = (t, r, i) => {
       const item = el(r.open ? "button" : "div", "acct prich");
       const name = el("span", "nm");
       if (r.icon) {
@@ -403,30 +403,20 @@
       if (end.childNodes.length) name.append(end);
       if (r.open) name.append(glyph("chev", "chev"));
       item.append(name);
-      // spark: drawn like the account card's sparkline (operator, 2026-12-13): a thin line over a fixed 24-slot axis ending at a "now" tick,
-      // so a young agent's line starts part way across.
-      if (r.spark?.length) {
-        const W = 264, H = 16, n = r.spark.length, SL = 24;
-        const x = (i) => ((SL - n + i + 0.5) / SL) * W, y = (v) => H - 1 - (v / 100) * (H - 2);
-        const s = document.createElementNS(SVGNS, "svg");
-        s.setAttribute("class", "spark"); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("preserveAspectRatio", "none"); s.setAttribute("aria-hidden", "true");
-        const mk = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
-        s.append(mk("line", { x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5, class: "base" }));
-        const pts = r.spark.map((v, i) => [x(i), y(v)]);
-        if (pts.length === 1) s.append(mk("circle", { cx: pts[0][0], cy: pts[0][1], r: 1.2, class: "pt" }));
-        else {
-          const d = pts.map(([px, py], i) => (i ? "L" : "M") + px.toFixed(1) + " " + py.toFixed(1)).join("");
-          s.append(mk("path", { d: d + `L${pts[pts.length - 1][0].toFixed(1)} ${H}L${pts[0][0].toFixed(1)} ${H}Z`, class: "area" }));
-          s.append(mk("path", { d, class: "ln" }));
-        }
-        s.append(mk("line", { x1: W - 0.5, x2: W - 0.5, y1: 0, y2: H, class: "now" }));
-        item.append(s);
+      // A row with a card opens it on hover or focus, exactly like a Usage account (operator, 2026-12-13: "no need to show timeline there,
+      // it can be hovers like usage does"); the card window draws the timeline and the details.
+      if (r.card) {
+        const key = "prow:" + t.id + ":" + (r.open ?? String(i));
+        item.addEventListener("mouseenter", () => arm(item, key));
+        item.addEventListener("mouseleave", leave);
+        item.addEventListener("focus", () => arm(item, key));
+        item.addEventListener("blur", leave);
       }
       if (r.open) {
         item.type = "button";
         item.setAttribute("aria-label", r.label + (r.status ? ", " + r.status : "") + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
         item.addEventListener("mousedown", (e) => e.preventDefault());
-        item.addEventListener("click", () => window.glance.openPlugin(t.more, r.open));
+        item.addEventListener("click", () => { leave(); window.glance.openPlugin(t.more, r.open); });
       }
       return item;
     };
@@ -435,7 +425,7 @@
       box.setAttribute("role", "tabpanel");
       // The tab already names the section, so no heading is repeated under it.
       for (const r of rows || []) {
-        if (r.open || r.spark) { box.append(richRow(t, r)); continue; }
+        if (r.open || r.spark || r.card) { box.append(richRow(t, r, rows.indexOf(r))); continue; }
         const item = el("div", "pitem");
         const row = el("div", "prow");
         row.append(el("span", "pl", r.label));

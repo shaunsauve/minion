@@ -247,7 +247,17 @@ function placeCard(rowTop) {
   card.setPosition(Math.round(x), y);
 }
 
+// A popover plugin row's card: "prow:<tab id>:<row key>". Only the row's cleaned card fields cross (P11), plus Minion's own icon.
+function pluginRowCard(id) {
+  const m = /^prow:(plugin:[^:]+):(.+)$/.exec(id);
+  if (!m) return null;
+  const rows = tabs.content(m[1]) ?? [];
+  const r = rows.find((x, i) => (x.open ?? String(i)) === m[2]);
+  if (!r?.card) return null;
+  return { kind: "rows", id, name: r.label, icon: r.icon ?? "", status: r.status ?? null, value: r.value ?? "", lines: r.card.lines, spark: r.card.spark ?? null, sparkLabel: r.card.sparkLabel ?? "", now: Date.now() };
+}
 async function cardPayload(id) {
+  if (String(id).startsWith("prow:")) return pluginRowCard(String(id));
   const account = accountById(id);
   if (!account) return null;
   const rows = glanceRows(refresher.rows() ?? []);

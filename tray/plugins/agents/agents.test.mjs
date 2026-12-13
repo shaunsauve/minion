@@ -113,13 +113,18 @@ test("AG1: through the real host, the plugin may run ps and lsof and nothing els
   } finally { await host.stop(); }
 });
 
-test("glance rows: one row per agent with its activity strip and an open id for its details", () => {
+test("glance rows: one compact row per agent, an open id for its details, and a hover card with its timeline and facts", () => {
   const r = (pid, state, extra = {}) => ({ pid, tool: "claude", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
   const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
   const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
   assert.equal(rows.length, 2, "no summary line");
-  assert.deepEqual(rows[0], { label: "p7", icon: "claude", status: "working", value: "1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
-  assert.deepEqual(rows[1], { label: "p8", icon: "claude", status: "idle", value: "2 min", spark: [], open: "pid-8" });
+  const { card, ...row0 } = rows[0];
+  assert.deepEqual(row0, { label: "p7", icon: "claude", status: "working", value: "1 sub", level: "ok", open: "pid-7" });
+  assert.deepEqual(card.spark, [0, 20, 40], "the timeline moved into the hover card");
+  assert.equal(card.sparkLabel, "Activity, every 5 minutes");
+  assert.deepEqual(card.lines.map((l) => l.label), ["Login", "Model", "Running", "Folder", "Sub-agents"]);
+  assert.equal(rows[1].spark, undefined, "no timeline on the row itself");
+  assert.equal(rows[1].value, "2 min");
   assert.equal(glanceRows({ rows: [r(5, "idle", { worktree: { short: "a7e7" } })], counts: {}, stale: false })[0].label, "p5 · a7e7", "a worktree adds its short id");
 });
 
