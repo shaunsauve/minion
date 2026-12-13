@@ -12,48 +12,17 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createRpc } from "./rpc.mjs";
+import { OPEN_ID, cleanGlanceRows, cleanPref, text } from "./clean.mjs";
 import { installFromDir } from "./install.mjs";
 import { describePermissions, permsHash, readPlugin, safeIconShapes, topicsOf } from "./manifest.mjs";
+
+export { cleanGlanceRows, OPEN_ID, ICON_ID } from "./clean.mjs"; // the cleaning lives in clean.mjs; imports of it from here keep working
 
 export const TIMING = {
   startMs: 10_000, pingMs: 15_000, missedPings: 3, stopMs: 5_000, callMs: 10_000, answerMs: 2_000, opMs: 8_000,
   backoffMs: [1_000, 5_000, 30_000, 120_000, 600_000], crashWindowMs: 600_000, crashMax: 5,
 };
 const MAX_MENU = 6;
-const MAX_ROWS = 50; // the popover scrolls past 2/3 of the screen; 8 was too few to list every agent (operator, 2026-12-13)
-const LEVELS = new Set(["ok", "warn", "bad"]);
-const MAX_SPARK = 24;
-const OPEN_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
-const ICON_ID = /^[a-z0-9-]{1,24}$/;
-const STATUSES = new Set(["working", "idle"]);
-const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
-
-// P11: what a plugin's glance rows may carry. `meter` (0-100) draws as a thin bar coloured by `level`; anything not a finite number is dropped.
-const cleanSpark = (a) => a.slice(-MAX_SPARK).map((v) => (typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0));
-function cleanCard(c) {
-  return {
-    lines: (Array.isArray(c.lines) ? c.lines : []).slice(0, 8).map((l) => ({ label: text(l?.label, 40), value: text(String(l?.value ?? ""), 120) })),
-    ...(Array.isArray(c.spark) ? { spark: cleanSpark(c.spark) } : {}),
-    ...(typeof c.sparkLabel === "string" ? { sparkLabel: text(c.sparkLabel, 60) } : {}),
-  };
-}
-export function cleanGlanceRows(rows) {
-  return (Array.isArray(rows) ? rows : []).slice(0, MAX_ROWS).map((r) => ({
-    label: text(r?.label, 80),
-    ...(r?.value !== undefined ? { value: text(String(r.value), 80) } : {}),
-    ...(LEVELS.has(r?.level) ? { level: r.level } : {}),
-    ...(typeof r?.meter === "number" && Number.isFinite(r.meter) ? { meter: Math.min(100, Math.max(0, r.meter)) } : {}),
-    // spark: up to 24 numbers 0-100, drawn as a tiny bar strip. open: an opaque id the row hands back to the plugin's page as its location hash.
-    ...(Array.isArray(r?.spark) ? { spark: r.spark.slice(-MAX_SPARK).map((v) => (typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0)) } : {}),
-    ...(typeof r?.open === "string" && OPEN_ID.test(r.open) ? { open: r.open } : {}),
-    // icon: a provider id ("claude", "grok", …); main draws Minion's own icon file for it, never anything the plugin supplies.
-    ...(typeof r?.icon === "string" && ICON_ID.test(r.icon) ? { icon: r.icon } : {}),
-    // status: "working" or "idle", drawn by the popover as its own glyph (a pulse, or Zzz) before the value.
-    ...(STATUSES.has(r?.status) ? { status: r.status } : {}),
-    // card: the hover card for this row, like a Usage account's: up to 8 {label, value} lines and an optional spark (same rules as above).
-    ...(r?.card && typeof r.card === "object" ? { card: cleanCard(r.card) } : {}),
-  }));
-}
 
 // Atomic JSON write: a unique temp in the same folder, then rename, so a reader never sees half a file.
 export function writeJsonAtomic(file, value, mode = 0o600) {
@@ -243,7 +212,7 @@ export function createPluginHost({
       case "ui.openTopic": {
         const t = topicsOf(c).find((x) => x.id === a?.topic);
         if (!t) throw new Error(`unknown topic "${text(a?.topic, 24)}"`);
-        if (a.open !== undefined && !(typeof a.open === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(a.open))) throw new Error("open is 1 to 64 of A-Z a-z 0-9 _ . : -");
+        if (a.open !== undefined && !(typeof a.open === "string" && OPEN_ID.test(a.open))) throw new Error("open is 1 to 64 of A-Z a-z 0-9 _ . : -");
         services.openTopic?.({ id: p.id, topic: t.id, open: a.open });
         return null;
       }
@@ -256,7 +225,7 @@ export function createPluginHost({
       case "ui.fill": {
         if (!(c.fills ?? []).includes(a?.slot)) deny("fills");
         if (a.slot === "account.card" && perms.accounts !== "read") deny("accounts"); // a filler names only subjects it can read (minion-modules.md)
-        if (typeof a.subject !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(a.subject)) throw new Error("fill needs a subject id");
+        if (typeof a.subject !== "string" || !OPEN_ID.test(a.subject)) throw new Error("fill needs a subject id");
         const rows = cleanGlanceRows(a.rows).slice(0, 8);
         const m = p.reg.fills.get(a.slot) ?? new Map();
         if (rows.length) m.set(a.subject, rows); else m.delete(a.subject);
@@ -336,16 +305,6 @@ export function createPluginHost({
     const out = {};
     for (const d of p.manifest.contributes.preferences ?? []) out[d.id] = cleanPref(d, stored[d.id]) ?? d.default ?? null;
     return out;
-  }
-  function cleanPref(d, v) {
-    if (v === undefined || v === null) return undefined;
-    switch (d.type) {
-      case "number": { const n = Number(v); return Number.isFinite(n) ? Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, n)) : undefined; }
-      case "boolean": return v === true || v === false ? v : undefined;
-      case "choice": return d.options.includes(v) ? v : undefined;
-      case "time": return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined;
-      default: return typeof v === "string" ? v.slice(0, 500) : undefined;
-    }
   }
 
   // ---- the public surface ----
@@ -538,12 +497,11 @@ export function createPluginHost({
       status, reason: p.needsConsent || p.status !== "disabled" ? p.reason : "", enabled: p.enabled, needsConsent: !!p.needsConsent,
       permissions: m ? describePermissions(m.permissions) : [],
       topics: ts.map((t) => ({ id: t.id, label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p, t), page: !!t.page, prefs: t.prefs })),
-      topic: ts[0] ? { label: ts[0].label, color: /^#[0-9a-f]{6}$/i.test(ts[0].color ?? "") ? ts[0].color : "#8e8e93", icon: iconOf(p, ts[0]), page: !!ts[0].page } : null,
       preferences: m?.contributes.preferences ?? [], prefs: m && p.enabled ? prefsOf(p) : {},
       glance: m?.contributes.glance ? { title: m.contributes.glance.title ?? "", topic: m.contributes.glance.topic ?? ts[0]?.id ?? "" } : null, showInPopover: state[p.id]?.showInPopover === true,
     };
   }
-  const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topic: null, topics: [], preferences: [], prefs: {} }))];
+  const list = () => [...[...plugins.values()].map(describe), ...shadowed.map((s) => ({ id: s.id, bundled: false, title: s.id, description: "", version: s.manifest?.version ?? "", status: "shadowed", reason: s.reason, enabled: false, needsConsent: false, permissions: [], topics: [], preferences: [], prefs: {} }))];
 
   // "Add plugin…" (v1: a local folder only). The copy is install.mjs; the source is recorded beside the consent state so a catalog
   // install ({kind: "catalog", version, sha256}) fits the same entry later.

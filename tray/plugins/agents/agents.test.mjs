@@ -134,7 +134,7 @@ test("AG1: through the real host, the plugin may run ps and lsof and nothing els
 });
 
 test("glance rows: one compact row per agent, an open id for its details, and a hover card with its timeline and facts", () => {
-  const r = (pid, state, extra = {}) => ({ pid, tool: "claude", harnessName: "Claude Code", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
+  const r = (pid, state, extra = {}) => ({ pid, provider: "claude", harnessName: "Claude Code", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
   const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
   const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
   assert.equal(rows.length, 2, "no summary line");
@@ -143,7 +143,7 @@ test("glance rows: one compact row per agent, an open id for its details, and a 
   assert.deepEqual(card.spark, [0, 20, 40], "the timeline moved into the hover card");
   assert.equal(card.sparkLabel, "Activity, every 5 minutes");
   assert.deepEqual(card.lines.map((l) => l.label), ["Harness", "Account", "Model", "Running", "Folder", "Sub-agents"]);
-  const withTmux = glanceRows({ rows: [r(4, "idle", { tmux: { session: "iahp", window: 2, pane: 1, windowName: "api" }, tool: null })], counts: {}, stale: false })[0];
+  const withTmux = glanceRows({ rows: [r(4, "idle", { tmux: { session: "iahp", window: 2, pane: 1, windowName: "api" }, provider: null })], counts: {}, stale: false })[0];
   assert.deepEqual(withTmux.card.lines.find((l) => l.label === "tmux"), { label: "tmux", value: "iahp:2.1 · api" });
   assert.equal("icon" in withTmux, false, "an unknown provider has no icon (the page draws a dot)");
   assert.equal(rows[1].spark, undefined, "no timeline on the row itself");
@@ -164,7 +164,7 @@ test("timeline: one bar per 5-minute slot, the slot's average, from the agent's 
 });
 
 test("glance rows: most recently active first; idle over an hour reads in hours", () => {
-  const r = (pid, lastActive, idleMs) => ({ pid, tool: "claude", project: "p" + pid, state: "idle", idleMs, cpu: 0, children: [], started: 1, lastActive });
+  const r = (pid, lastActive, idleMs) => ({ pid, provider: "claude", project: "p" + pid, state: "idle", idleMs, cpu: 0, children: [], started: 1, lastActive });
   const rows = glanceRows({ rows: [r(1, 100, 150 * 60_000), r(2, 300, 60 * 60_000), r(3, 200, 5 * 60_000)], counts: {}, stale: false });
   assert.deepEqual(rows.map((x) => x.label), ["p2", "p3", "p1"]);
   assert.deepEqual(rows.map((x) => x.value), ["1 h", "5 min", "2 h 30 min"]);
@@ -179,14 +179,14 @@ test("duty cycle: an agent's share of sampled rounds working over 2 h; a project
   assert.equal(duty.get(2), 100);
   assert.equal(duty.get(3), null, "outside the 2 h window: no rounds");
   const proj = new Map([["p", { name: "minion", slots: new Map([[at, { n: 5, any: 5, sum: 10 }], [at - S, { n: 5, any: 5, sum: 5 }], [at - 2 * S, { n: 10, any: 0, sum: 0 }]]) }]]);
-  const rows = [{ pid: 1, project: "minion", projectId: "p", tool: "claude", started: 1, state: "working", worktree: { short: "a7e7" } }, { pid: 2, project: "minion", projectId: "p", tool: "grok", started: 2, state: "working" }];
+  const rows = [{ pid: 1, project: "minion", projectId: "p", provider: "claude", started: 1, state: "working", worktree: { short: "a7e7" } }, { pid: 2, project: "minion", projectId: "p", provider: "grok", started: 2, state: "working" }];
   const [p] = projectActivity(rows, history, proj, at);
   assert.equal(p.duty, 50, "10 of 20 rounds had someone working");
   assert.equal(p.together, 1.5, "15 agent-rounds over 10 active rounds");
   assert.deepEqual(p.agents.map((a) => [a.pid, a.worktree, a.duty]), [[1, "a7e7", 50], [2, null, 100]]);
   assert.equal(p.agents[0].slots.length, 24);
   assert.deepEqual(p.agents[0].slots.slice(-2), [0, 1], "per slot: the share of it the agent was working");
-  const ended = projectActivity([rows[1]], history, proj, at, new Map([[1, { pid: 1, tool: "claude", worktree: "a7e7", key: "p", started: 1 }]]))[0];
+  const ended = projectActivity([rows[1]], history, proj, at, new Map([[1, { pid: 1, provider: "claude", worktree: "a7e7", key: "p", started: 1 }]]))[0];
   assert.equal(ended.agents.find((a) => a.pid === 1).state, "ended", "an agent that ended keeps its place until it ages out");
 });
 

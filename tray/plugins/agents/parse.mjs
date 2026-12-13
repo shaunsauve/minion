@@ -76,7 +76,7 @@ const BY_BIN = new Map(HARNESSES.flatMap((h) => h.bin.map((b) => [b, h])));
 export const harnessById = (id) => HARNESSES.find((h) => h.id === id) ?? null;
 
 const RUNNER = /^(node|nodejs|bun|deno|python[\d.]*)$/;
-// Background helpers the CLIs start for themselves are not sessions. A prompt that begins with one of these words would be missed (args cannot tell a
+// Background helpers the CLIs start for themselves are not AI sessions. A prompt that begins with one of these words would be missed (args cannot tell a
 // word from a subcommand); the words are chosen to make that rare.
 const HELPER_FLAGS = new Set(["--chrome-native-host", "--bg-spare", "--bg-pty-host", "--native-host", "--version", "-v"]);
 const HELPER_WORDS = new Set(["daemon", "bg-pty-host", "bg-spare", "mcp", "doctor", "login", "logout"]);

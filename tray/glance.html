@@ -88,12 +88,6 @@
     .st.working { width: 14px; height: 14px; color: var(--lvl-ok); }
     .st.zzz { font-size: 10px; font-weight: 700; font-style: italic; letter-spacing: -.02em; color: var(--text-2); opacity: .8; }
     .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
-    .prich .spark { display: block; width: calc(100% - 19px); height: 16px; margin: 3px 0 0 19px; overflow: visible; }
-    .spark .ln { fill: none; stroke: var(--lvl-ok); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-    .spark .area { fill: color-mix(in srgb, var(--lvl-ok) 14%, transparent); stroke: none; }
-    .spark .pt { fill: var(--lvl-ok); }
-    .spark .base { stroke: var(--sep); stroke-width: 1; vector-effect: non-scaling-stroke; }
-    .spark .now { stroke: var(--text-2); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .7; }
     .prich .nm .pend { font-weight: 400; font-size: 12px; }
     .plain { margin: 0; padding: 8px; color: var(--text-2); }
     .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
@@ -261,6 +255,13 @@
       if (cardOpen) hoverNow(button, id);
       else timer = setTimeout(() => hoverNow(button, id), HOVER_MS);
     }
+    // A row that opens a hover card: on hover or focus it arms the card for `id`, and leaving or blurring lets it go.
+    function hoverCard(item, id) {
+      item.addEventListener("mouseenter", () => arm(item, id));
+      item.addEventListener("mouseleave", leave);
+      item.addEventListener("focus", () => arm(item, id));
+      item.addEventListener("blur", leave);
+    }
 
     function height() {
       const foot = document.getElementById("foot");
@@ -316,10 +317,7 @@
           else { line.append(glyph("bad"), el("span", "", row.line || "No answer")); line.style.color = "var(--text-2)"; }
           item.append(line);
         }
-        item.addEventListener("mouseenter", () => arm(item, row.id));
-        item.addEventListener("mouseleave", leave);
-        item.addEventListener("focus", () => arm(item, row.id));
-        item.addEventListener("blur", leave);
+        hoverCard(item, row.id);
         // A mouse press (or press-and-drag) never moves focus onto a row; only the keyboard does.
         item.addEventListener("mousedown", (e) => e.preventDefault());
         item.addEventListener("click", () => { leave(); window.glance.openAccount(row.id); });
@@ -384,8 +382,7 @@
     let TABS = FALLBACK, tab = "usage";
     const CONTENT = new Map();
     const tabsEl = document.getElementById("tabs");
-    // A row with `open` or `spark` draws like a Usage account: a name line (chevron when it opens something) and, under it, a tiny bar strip
-    // and the value. Numbers and text only, so nothing a plugin sends becomes markup (P11).
+    // A row with `open` or a `card` draws like a Usage account: a name line (chevron when it opens something), the status and the value. Numbers and text only, so nothing a plugin sends becomes markup (P11).
     const richRow = (t, r, i) => {
       const item = el(r.open ? "button" : "div", "acct prich");
       const name = el("span", "nm");
@@ -407,13 +404,7 @@
       item.append(name);
       // A row with a card opens it on hover or focus, exactly like a Usage account (operator, 2026-12-13: "no need to show timeline there,
       // it can be hovers like usage does"); the card window draws the timeline and the details.
-      if (r.card) {
-        const key = "prow:" + t.id + ":" + (r.open ?? String(i));
-        item.addEventListener("mouseenter", () => arm(item, key));
-        item.addEventListener("mouseleave", leave);
-        item.addEventListener("focus", () => arm(item, key));
-        item.addEventListener("blur", leave);
-      }
+      if (r.card) hoverCard(item, "prow:" + t.id + ":" + (r.open ?? String(i)));
       if (r.open) {
         item.type = "button";
         item.setAttribute("aria-label", r.label + (r.status ? ", " + r.status : "") + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
@@ -422,26 +413,29 @@
       }
       return item;
     };
+    // A line of words and, if it has one, a meter: the row of a plugin that offers nothing to open or hover.
+    const plainRow = (r) => {
+      const item = el("div", "pitem");
+      const row = el("div", "prow");
+      row.append(el("span", "pl", r.label));
+      if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+      item.append(row);
+      if (typeof r.meter === "number") {
+        const bar = el("span", "bar " + (r.level === "warn" || r.level === "bad" ? r.level : ""));
+        const fill = document.createElement("i");
+        fill.style.width = Math.max(0, Math.min(100, r.meter)) + "%";
+        bar.append(fill);
+        item.append(bar);
+      }
+      return item;
+    };
+    // One row, drawn by what it carries: something to open or a card makes it a rich row, anything else a plain one.
+    const renderRow = (t, r, i) => (r.open || r.card ? richRow(t, r, i) : plainRow(r));
     const rowsBox = (t, rows) => {
       const box = el("div", "psec");
       box.setAttribute("role", "tabpanel");
       // The tab already names the section, so no heading is repeated under it.
-      for (const r of rows || []) {
-        if (r.open || r.spark || r.card) { box.append(richRow(t, r, rows.indexOf(r))); continue; }
-        const item = el("div", "pitem");
-        const row = el("div", "prow");
-        row.append(el("span", "pl", r.label));
-        if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
-        item.append(row);
-        if (typeof r.meter === "number") {
-          const bar = el("span", "bar " + (r.level === "warn" || r.level === "bad" ? r.level : ""));
-          const fill = document.createElement("i");
-          fill.style.width = Math.max(0, Math.min(100, r.meter)) + "%";
-          bar.append(fill);
-          item.append(bar);
-        }
-        box.append(item);
-      }
+      (rows || []).forEach((r, i) => box.append(renderRow(t, r, i)));
       // More… only when no row opens anything itself (operator, 2026-12-13: "why is there a more...").
       if (t.more && !(rows || []).some((r) => r.open)) {
         const more = el("button", "link", "More\u2026");

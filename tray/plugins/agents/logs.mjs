@@ -1,5 +1,5 @@
-// PLUG-2 (docs/specs/minion-plugins.md AG4): find the session logs a running agent could be writing, and read only their metadata: the cwd, when the
-// first entry was written, the session id and the model. A log's text (prompts, replies, tool output) is parsed past and dropped, never kept (AG7).
+// PLUG-2 (docs/specs/minion-plugins.md AG4): find the AI session logs a running agent could be writing, and read only their metadata: the cwd, when the
+// first entry was written, the AI session id and the model. A log's text (prompts, replies, tool output) is parsed past and dropped, never kept (AG7).
 // Roots follow tray/history/logs.mjs defaultRoots, plus every <usageRoot>/homes/<id>; that file is not imported because it pulls in the usage module.
 // See also:
 //   tray/history/logs.mjs - where each family keeps its logs and what a record looks like (read, not shared).
