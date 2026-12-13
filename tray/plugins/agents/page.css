@@ -9,3 +9,15 @@ body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px
   .idle { opacity: .65; }
   .unk { opacity: .5; }
   #empty { opacity: .65; padding: 24px 0; }
+  tr.go { cursor: pointer; }
+  tr.go:hover td, tr.go:focus-visible td { background: rgba(128,128,128,.10); }
+  tr.go:focus-visible { outline: none; }
+  td.chev { opacity: .4; width: 1em; text-align: right; }
+  #back { all: unset; cursor: pointer; color: var(--accent, #0a84ff); margin-bottom: 10px; display: inline-block; }
+  #back:focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; border-radius: 3px; }
+  #dSub { opacity: .8; margin-bottom: 14px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+  dt { opacity: .6; }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  dd.mono { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  h2 { font-size: 13px; font-weight: 600; margin: 18px 0 4px; }

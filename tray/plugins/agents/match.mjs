@@ -51,6 +51,14 @@ export function bestLog(proc, cwd, roots) {
   return best;
 }
 
+// The session id a log's path names: <id>.jsonl (claude), rollout-<ts>-<id>.jsonl (codex), sessions/<cwd>/<id>/… (grok).
+export function sessionId(file) {
+  const base = path.basename(file);
+  if (base === "summary.json" || base === "updates.jsonl") return path.basename(path.dirname(file));
+  const m = /^rollout-.*?-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/i.exec(base);
+  return m ? m[1] : base.replace(/\.jsonl$/, "");
+}
+
 // -> [{pid, tool, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
@@ -81,6 +89,9 @@ export function buildRows(procs, cwds, opts) {
       started: a.started,
       cpu: a.cpu,
       cmd: redactArgs(a.args),
+      session: log ? sessionId(log.file) : null, // the log's id from its file name; never its content (AG7)
+      lastActive: log ? log.mtime : null,
+      root: log ? tilde(log.root, home) : null,
       children: [],
       parent: a.parent ?? null,
     });

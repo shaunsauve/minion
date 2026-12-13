@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { agentOf, lsofArgv, parseLsof, parsePs, psArgv, redactArgs } from "./parse.mjs";
-import { buildRows, findAgents } from "./match.mjs";
+import { buildRows, findAgents, sessionId } from "./match.mjs";
 import { claudeDirName, logRoots } from "./logs.mjs";
 
 // Captured from `ps -U <uid> -o pid=,ppid=,lstart=,pcpu=,args=` on a Mac (paths and prompts made generic).
@@ -202,4 +202,10 @@ test("parsePs reads lstart month-first as well as day-first (the order follows t
   assert.equal(a[0].started, Date.parse("7 Dec 2026 20:09:35"));
   assert.equal(a[0].cpu, 0.1);
   assert.equal(a[0].args, "/usr/sbin/distnoted agent");
+});
+
+test("sessionId takes the id from each family's log path, never from the log's content", () => {
+  assert.equal(sessionId("/h/.claude/projects/-x/0b1c2d3e-aaaa-bbbb-cccc-111122223333.jsonl"), "0b1c2d3e-aaaa-bbbb-cccc-111122223333");
+  assert.equal(sessionId("/h/.codex/sessions/2026/12/13/rollout-2026-12-13T10-00-00-0b1c2d3e-aaaa-bbbb-cccc-111122223333.jsonl"), "0b1c2d3e-aaaa-bbbb-cccc-111122223333");
+  assert.equal(sessionId("/h/.grok/sessions/%2Fx/abc123/summary.json"), "abc123");
 });
