@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createPluginHost } from "../host.mjs";
 import { readPlugin } from "../manifest.mjs";
 import { makeClock, makeTree, makeWorld } from "../testkit.mjs";
-import { createAgents } from "./index.mjs";
+import { createAgents, glanceRows } from "./index.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PS_OK = "  7  1 Sat 12 Dec 10:00:00 2026  0.0 claude --x y\n  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n";
@@ -107,4 +107,13 @@ test("AG1: through the real host, the plugin may run ps and lsof and nothing els
     assert.deepEqual(spawned.map((s) => s[0]), ["ps", "lsof"]);
     await assert.rejects(proc.plugin.call("notify", { title: "t", body: "b" }), /permission denied: notify/);
   } finally { await host.stop(); }
+});
+
+test("glance rows: a summary line, then one row per agent with its activity strip and an open id for its details", () => {
+  const r = (pid, state, extra = {}) => ({ pid, tool: "claude", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
+  const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
+  const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
+  assert.equal(rows[0].label, "1 working · 2 idle");
+  assert.deepEqual(rows[1], { label: "claude · p7", value: "working · 1 sub", level: "ok", spark: [0, 20, 40], open: "pid-7" });
+  assert.deepEqual(rows[2], { label: "claude · p8", value: "idle 2 min", spark: [], open: "pid-8" });
 });

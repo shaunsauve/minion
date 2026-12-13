@@ -85,10 +85,14 @@ function draw() {
   if (open === null) drawList(); else drawDetail();
 }
 function show(pid) { open = pid; draw(); window.scrollTo(0, 0); $("back").focus(); }
-function back() { const was = open; open = null; draw(); document.querySelector(`#b tr[data-pid="${was}"]`)?.focus(); }
+function back() { const was = open; open = null; if (location.hash) history.replaceState(null, "", location.pathname); draw(); document.querySelector(`#b tr[data-pid="${was}"]`)?.focus(); }
 
+// The popover's row for an agent opens this page at #pid-<pid> (glanceRows in index.mjs).
+const fromHash = () => { const m = /^#pid-(\d+)$/.exec(location.hash); if (m) show(Number(m[1])); };
+window.addEventListener("hashchange", fromHash);
 $("back").addEventListener("click", back);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open !== null) back(); });
-const take = (d) => { data = d; draw(); };
+let first = true;
+const take = (d) => { data = d; if (first) { first = false; fromHash(); } draw(); };
 window.minion.on("rows", take);
 window.minion.call("refresh").then(take).catch((e) => { $("sub").textContent = String(e.message ?? e); });

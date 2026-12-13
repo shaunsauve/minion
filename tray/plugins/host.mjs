@@ -22,6 +22,8 @@ export const TIMING = {
 const MAX_MENU = 6;
 const MAX_ROWS = 8;
 const LEVELS = new Set(["ok", "warn", "bad"]);
+const MAX_SPARK = 24;
+const OPEN_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
 // P11: what a plugin's glance rows may carry. `meter` (0-100) draws as a thin bar coloured by `level`; anything not a finite number is dropped.
@@ -31,6 +33,9 @@ export function cleanGlanceRows(rows) {
     ...(r?.value !== undefined ? { value: text(String(r.value), 80) } : {}),
     ...(LEVELS.has(r?.level) ? { level: r.level } : {}),
     ...(typeof r?.meter === "number" && Number.isFinite(r.meter) ? { meter: Math.min(100, Math.max(0, r.meter)) } : {}),
+    // spark: up to 24 numbers 0-100, drawn as a tiny bar strip. open: an opaque id the row hands back to the plugin's page as its location hash.
+    ...(Array.isArray(r?.spark) ? { spark: r.spark.slice(-MAX_SPARK).map((v) => (typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0)) } : {}),
+    ...(typeof r?.open === "string" && OPEN_ID.test(r.open) ? { open: r.open } : {}),
   }));
 }
 

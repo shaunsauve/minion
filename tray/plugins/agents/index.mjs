@@ -24,18 +24,47 @@ function runOnce(minion, cmd, args, setTimer, clearTimer) {
   });
 }
 
+const idleWords = (r) => (r.state === "working" ? "working" : r.idleMs === null ? "idle" : `idle ${Math.max(1, Math.round(r.idleMs / 60_000))} min`);
+
+// The popover rows: a summary line, then one row per agent (up to 7) with its activity strip; a row opens that agent's details on the page.
+export function glanceRows(last, history = new Map()) {
+  const { working, idle } = last.counts;
+  const rows = [{ label: last.rows.length ? `${working} working · ${idle} idle` : "None running", ...(last.stale ? { value: "stale" } : {}) }];
+  for (const r of last.rows.slice(0, 7)) {
+    rows.push({
+      label: `${r.tool} · ${r.project}`,
+      value: idleWords(r) + (r.children.length ? ` · ${r.children.length} sub` : ""),
+      ...(r.state === "working" ? { level: "ok" } : {}),
+      spark: history.get(r.pid) ?? [],
+      open: `pid-${r.pid}`,
+    });
+  }
+  return rows;
+}
+
 export function createAgents(minion, deps = {}) {
   const { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
   let pageOpen = false, glanceOpen = false, asleep = false, stopped = false;
   let inFlight = null, timer = null;
   let last = { rows: [], at: 0, stale: false, error: "", counts: { working: 0, idle: 0 } };
 
+  // Activity per agent over its last rounds (newest last), for the popover's tiny bar strip: CPU, at least a sliver while it is working.
+  const SPARK = 24;
+  const history = new Map();
+  const remember = (rows) => {
+    const live = new Set();
+    for (const r of rows.flatMap((x) => [x, ...x.children])) {
+      live.add(r.pid);
+      const h = history.get(r.pid) ?? [];
+      h.push(r.state === "working" ? Math.max(15, Math.min(100, r.cpu)) : 0);
+      history.set(r.pid, h.slice(-SPARK));
+    }
+    for (const pid of history.keys()) if (!live.has(pid)) history.delete(pid);
+  };
+
   const publish = () => {
     minion.ui.post("rows", last).catch(() => {});
-    const { working, idle } = last.counts;
-    const rows = [{ label: last.rows.length ? `${working} working · ${idle} idle` : "None running", ...(last.stale ? { value: "stale" } : {}) }];
-    for (const r of last.rows.slice(0, 7)) rows.push({ label: `${r.tool} · ${r.project}`, value: r.state === "working" ? "working" : r.idleMs === null ? "idle" : `idle ${Math.max(1, Math.round(r.idleMs / 60_000))} min`, ...(r.state === "working" ? { level: "ok" } : {}) });
-    minion.ui.setGlance({ rows }).catch(() => {});
+    minion.ui.setGlance({ rows: glanceRows(last, history) }).catch(() => {});
   };
 
   async function doRound() {
@@ -57,6 +86,7 @@ export function createAgents(minion, deps = {}) {
         workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5, showNested: prefs.showNested !== false,
       });
       last = { rows, at: t, stale: false, error: "", counts: summary(rows) };
+      remember(rows);
     } catch (e) {
       last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; // AG2: the last list stays, marked "as of"
     }

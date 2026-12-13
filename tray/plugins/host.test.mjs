@@ -104,6 +104,10 @@ test("a plugin that registers a menu item, glance rows and handlers then exits h
   assert.equal(byId(host, "plug").showInPopover, true);
   assert.equal(host.sections()[0].rows.length, 8, "P11: at most 8 rows");
   assert.deepEqual(cleanGlanceRows([{ label: "a", meter: 140 }, { label: "b", meter: -5, level: "warn" }, { label: "c", meter: "60" }, { label: "d", meter: NaN }, { label: "e", meter: 60.5 }]).map((r) => r.meter), [100, 0, undefined, undefined, 60.5], "meter: clamped 0-100, non-numbers dropped");
+  const sp = cleanGlanceRows([{ label: "s", spark: [0, 50, 150, -3, "x", NaN, ...Array(30).fill(10)] }])[0].spark;
+  assert.equal(sp.length, 24, "spark: at most 24 values, the newest kept");
+  assert.deepEqual(cleanGlanceRows([{ label: "s", spark: [0, 50, 150, -3, "x"] }])[0].spark, [0, 50, 100, 0, 0], "spark: clamped, non-numbers become 0");
+  assert.deepEqual(cleanGlanceRows([{ label: "a", open: "pid-42" }, { label: "b", open: "<img src=x>" }, { label: "c", open: 5 }, { label: "d", open: "x".repeat(65) }]).map((r) => r.open), ["pid-42", undefined, undefined, undefined], "open: a short plain id or nothing");
   assert.equal(JSON.parse(fs.readFileSync(tree.stateFile, "utf8")).plug.showInPopover, true, "persisted");
   assert.deepEqual(host.menuItems().map((m) => m.title), ["Dynamic"], "only a declared command; the plugin's list replaces the static one");
   assert.equal(host._reg("plug").handles.size, 1);

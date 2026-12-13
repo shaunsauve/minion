@@ -1031,7 +1031,9 @@ function showPluginPage(id, rect) {
     pluginViews.set(view.webContents.id, id);
     pluginView = view; pluginViewId = id;
     appWindow.contentView.addChildView(view);
-    view.webContents.loadURL(origin + String(topic.page).replace(/^\/+/, ""));
+    const hash = pendingPluginOpen?.id === id ? "#" + pendingPluginOpen.open : "";
+    if (hash) pendingPluginOpen = null;
+    view.webContents.loadURL(origin + String(topic.page).replace(/^\/+/, "") + hash);
     plugins.pageOpened(id);
   }
   pluginView.setBounds(bounds);
@@ -1131,7 +1133,20 @@ function pushTabContent() {
 tabs.onChange(() => sendGlance("glance-tabs", tabs.list()));
 ipcMain.handle("glance-tabs", () => { syncPluginTabs(); return tabs.list(); });
 ipcMain.handle("glance-tab-content", (_event, id) => tabs.content(String(id)) ?? []);
-ipcMain.on("glance-open-plugin", (_event, id) => showApp({ view: "plugin", id: String(id) }));
+// A row's `open` (already checked by cleanGlanceRows) is handed to the plugin's page as its location hash when the page is next placed.
+let pendingPluginOpen = null;
+ipcMain.on("glance-open-plugin", (_event, id, open) => {
+  pendingPluginOpen = typeof open === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(open) ? { id: String(id), open } : null;
+  if (pendingPluginOpen && pluginViewId === pendingPluginOpen.id) placePendingOpen();
+  showApp({ view: "plugin", id: String(id) });
+});
+function placePendingOpen() {
+  const p = pendingPluginOpen;
+  if (!p || !pluginView || pluginViewId !== p.id) return;
+  pendingPluginOpen = null;
+  const topic = plugins.topicOf(p.id);
+  if (topic?.page) pluginView.webContents.loadURL(`minion-plugin://${p.id}/${String(topic.page).replace(/^\/+/, "")}#${p.open}`);
+}
 
 let quittingPlugins = false;
 app.on("before-quit", (event) => {

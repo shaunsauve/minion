@@ -76,6 +76,15 @@
     .prow { display: flex; justify-content: space-between; gap: 8px; line-height: 18px; }
     .prow .pl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .prow .pv { color: var(--text-2); white-space: nowrap; } .prow .pv.warn { color: var(--lvl-warn-text); } .prow .pv.bad { color: var(--lvl-bad-text); }
+    .prich { padding: 5px 0 6px; } div.prich { cursor: default; } div.prich:hover { background: none; }
+    .prich .nm { font-weight: 500; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin: 0 4px 0 2px; background: var(--text-2); opacity: .45; }
+    .dot.ok { background: var(--lvl-ok); opacity: 1; } .dot.warn { background: var(--lvl-warn); opacity: 1; } .dot.bad { background: var(--lvl-bad); opacity: 1; }
+    .pline { display: flex; align-items: center; gap: 8px; margin: 3px 0 0 19px; font-size: 12px; line-height: 14px; }
+    .pline .pv { color: var(--text-2); white-space: nowrap; margin-left: auto; font-variant-numeric: tabular-nums; }
+    .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
+    .spark { width: 96px; height: 12px; flex: none; }
+    .spark rect { fill: var(--track); } .spark rect.on { fill: var(--lvl-ok); }
     .plain { margin: 0; padding: 8px; color: var(--text-2); }
     .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
     #gear { all: unset; cursor: pointer; display: flex; padding: 2px; color: var(--text-2); }
@@ -310,7 +319,7 @@
 
     root.addEventListener("scroll", leave);
     document.addEventListener("keydown", (e) => {
-      const rows = [...root.querySelectorAll(".acct")];
+      const rows = [...document.querySelectorAll("#glance:not([hidden]) .acct, #sections button.acct")];
       const at = rows.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { rows[Math.min(rows.length - 1, at + 1)]?.focus(); e.preventDefault(); }
       else if (e.key === "ArrowUp") { rows[Math.max(0, at - 1)]?.focus(); e.preventDefault(); }
@@ -358,11 +367,45 @@
     let TABS = FALLBACK, tab = "usage";
     const CONTENT = new Map();
     const tabsEl = document.getElementById("tabs");
+    // A row with `open` or `spark` draws like a Usage account: a name line (chevron when it opens something) and, under it, a tiny bar strip
+    // and the value. Numbers and text only, so nothing a plugin sends becomes markup (P11).
+    const richRow = (t, r) => {
+      const item = el(r.open ? "button" : "div", "acct prich");
+      const name = el("span", "nm");
+      name.append(el("span", "dot " + (r.level || "")), el("span", "t", r.label));
+      if (r.open) name.append(glyph("chev", "chev"));
+      item.append(name);
+      const line = el("span", "pline");
+      if (r.spark?.length) {
+        const n = r.spark.length, W = 96, H = 12, bw = W / 24;
+        const s = document.createElementNS(SVGNS, "svg");
+        s.setAttribute("class", "spark"); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("aria-hidden", "true");
+        r.spark.forEach((v, i) => {
+          const h = v > 0 ? Math.max(2, (v / 100) * H) : 1;
+          const b = document.createElementNS(SVGNS, "rect");
+          b.setAttribute("x", String(W - (n - i) * bw + 0.5)); b.setAttribute("width", String(bw - 1));
+          b.setAttribute("y", String(H - h)); b.setAttribute("height", String(h)); b.setAttribute("rx", "0.5");
+          if (v > 0) b.setAttribute("class", "on");
+          s.append(b);
+        });
+        line.append(s);
+      }
+      if (r.value) line.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+      item.append(line);
+      if (r.open) {
+        item.type = "button";
+        item.setAttribute("aria-label", r.label + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
+        item.addEventListener("mousedown", (e) => e.preventDefault());
+        item.addEventListener("click", () => window.glance.openPlugin(t.more, r.open));
+      }
+      return item;
+    };
     const rowsBox = (t, rows) => {
       const box = el("div", "psec");
       box.setAttribute("role", "tabpanel");
       // The tab already names the section, so no heading is repeated under it.
       for (const r of rows || []) {
+        if (r.open || r.spark) { box.append(richRow(t, r)); continue; }
         const item = el("div", "pitem");
         const row = el("div", "prow");
         row.append(el("span", "pl", r.label));
@@ -431,7 +474,8 @@
 // Hover hints for every button (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons
 // should"). Electron shows no native title tooltip here, so a button's title (moved to data-hint so the two never double up), else its
 // aria-label, else its own text, appears in a small dark hint after a short hover or on keyboard focus. Controls that open the richer
-// popover (.more) are left to it.
+// popover (.more) are left to it. Rows (.acct) never get one (operator, 2026-12-13: "don't want these hovers on items in the popover");
+// their aria-label still speaks to a screen reader.
 (() => {
   const tip = document.createElement("div");
   tip.className = "hint";
@@ -460,7 +504,7 @@
   const arm = (b, delay) => {
     if (b === cur) return;
     hide();
-    if (!b || b.classList.contains("more") || b.disabled && !b.title && !b.dataset.hint) return;
+    if (!b || b.classList.contains("more") || b.classList.contains("acct") || b.disabled && !b.title && !b.dataset.hint) return;
     cur = b;
     textOf(b);
     timer = setTimeout(() => { if (cur === b) show(b); }, delay);
