@@ -13,6 +13,8 @@ const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
 const SLOT_MS = 5 * 60_000, SLOTS = 24;
 
 export const projectKey = (r) => r.projectId ?? r.project;
+// What the Activity page and the account card keep of a top-level agent: who it is, in the form that survives it ending.
+const agentIdentity = (r) => ({ pid: r.pid, tool: r.tool, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, started: r.started });
 const windowStart = (at) => Math.floor(at / SLOT_MS) * SLOT_MS - (SLOTS - 1) * SLOT_MS;
 
 // Duty cycle: the share of sampled rounds an agent was working, over the last 2 h. pid -> percent (null before any round).
@@ -36,10 +38,10 @@ export function projectActivity(rows, history, projHistory, at, meta = new Map()
   for (const [key, ph] of projHistory) {
     let n = 0, any = 0, sum = 0;
     for (const [k, e] of ph.slots) if (k >= from) { n += e.n; any += e.any; sum += e.sum; }
-    const live = new Map(rows.filter((r) => projectKey(r) === key).map((r) => [r.pid, { pid: r.pid, tool: r.tool, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, started: r.started, state: r.state }]));
+    const live = new Map(rows.filter((r) => projectKey(r) === key).map((r) => [r.pid, { ...agentIdentity(r), state: r.state }]));
     for (const m of meta.values()) if (m.key === key && !live.has(m.pid)) live.set(m.pid, { ...m, state: "ended" });
     const agents = [...live.values()].sort((a, b) => a.started - b.started)
-      .map((a) => ({ pid: a.pid, tool: a.tool, harness: a.harness, harnessName: a.harnessName, tmux: a.tmux ?? null, worktree: a.worktree, state: a.state, duty: duty.get(a.pid) ?? null, slots: slotsOf(history.get(a.pid)) }));
+      .map(({ started, key: _key, ...a }) => ({ ...a, duty: duty.get(a.pid) ?? null, slots: slotsOf(history.get(a.pid)) }));
     out.push({ key: String(key), name: ph.name, duty: n ? Math.round((100 * any) / n) : 0, together: any ? Math.round((10 * sum) / any) / 10 : 0, agents });
   }
   return out.sort((a, b) => b.duty - a.duty || b.agents.length - a.agents.length);
@@ -142,9 +144,8 @@ export function createAgents(minion, deps = {}) {
       e.n += 1;
       e.w += r.state === "working" ? 1 : 0; // rounds it was working: its duty cycle
       h.set(slot, e);
-      h.set(slot, e);
       history.set(r.pid, h);
-      if (!r.parent) meta.set(r.pid, { pid: r.pid, tool: r.tool, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, key: projectKey(r), started: r.started });
+      if (!r.parent) meta.set(r.pid, { ...agentIdentity(r), key: projectKey(r) });
     }
     // An agent that ended keeps its slots (and its place in its project's chart) until they age out of the 2 h window.
     for (const [pid, h] of history) { for (const k of h.keys()) if (k <= slot - SLOTS * SLOT_MS) h.delete(k); if (!h.size && !live.has(pid)) { history.delete(pid); meta.delete(pid); } }

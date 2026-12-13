@@ -63,13 +63,13 @@ export function iconSvg(provider) {
 }
 
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
-// E39 H10: the browser's reported windows ride beside the fetched ones as their own web bars.
-// E45: the yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
+// The browser's reported windows ride beside the fetched ones as their own web bars.
+// The yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
 let activeIds = new Set(); // usage/activity.mjs: accounts with a session log written in the last 60 s
 const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds);
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
-// without credentials or a network call. Inert unless the variable is set; used by the E37 live check.
+// without credentials or a network call. Inert unless the variable is set.
 const fakeUsage = (() => {
   if (!process.env.IAHP_FAKE_USAGE) return null;
   try { return JSON.parse(fs.readFileSync(process.env.IAHP_FAKE_USAGE, "utf8")); } catch { return null; }
@@ -106,7 +106,7 @@ const localToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-// E44 (docs/specs/minion-alerts.md): low-usage and reset alerts. alerts.mjs decides; this only shows and keeps.
+// docs/specs/minion-alerts.md: low-usage and reset alerts. alerts.mjs decides; this only shows and keeps.
 // Both files sit in userData: the settings the operator chose, and what has already been said (so a restart is quiet).
 const alertFile = (name) => path.join(app.getPath("userData"), name);
 let alertSettings = null;
@@ -132,7 +132,7 @@ function runAlerts(rows) {
   } catch { /* an alert must never stop a round */ }
 }
 
-// E45 (docs/specs/minion-appearance.md): window colours, the yellow and red lines, pinned repo colours. appearance.mjs cleans and derives;
+// docs/specs/minion-appearance.md: window colours, the yellow and red lines, pinned repo colours. appearance.mjs cleans and derives;
 // this keeps appearance.json in userData and tells every window. Only hex colours, whole numbers and repo names cross.
 let appearance = null;
 const appearanceNow = () => (appearance ??= cleanAppearance(readJson(alertFile("appearance.json"), {})));
@@ -170,7 +170,7 @@ const activity = createActivity({ accounts: () => readAccounts(), logins: () => 
 const usageTab = createUsageTab({ tabs, refresher, buildRows: glanceRows, send: sendGlance });
 let appWindow = null;
 let card = null;
-// The wizard (E35.6) runs in the app window on the launch that finds accounts.json absent. It ends on
+// The wizard runs in the app window on the launch that finds accounts.json absent. It ends on
 // "Open Accounts", on Set up later, or when the window is closed.
 let wizardActive = false;
 const WIZARD_SIZE = { width: 440, height: 560 };
@@ -209,7 +209,7 @@ function ensureGlance() {
   return glance;
 }
 
-// E37: the details card is its own window beside the glance, so a hover never grows the glance (spec R5).
+// The details card is its own window beside the glance, so a hover never grows the glance (spec R5).
 function ensureCard() {
   if (card) return card;
   card = new BrowserWindow({
@@ -277,7 +277,7 @@ async function cardPayload(id) {
     heldWhy: notBefore && notBefore > to ? refresher.heldLine(id) : null,
     levels: levelsOf(appearanceNow()), // the yellow and red lines the card draws its bands at
     // The account.card slot (docs/specs/minion-modules.md): whatever running plugins put there for this account, or nothing.
-    extras: plugins.filled("account.card", id).map((f) => ({ plugin: f.plugin, title: f.title, rows: f.rows.map(withIcon) })),
+    extras: plugins.filled("account.card", id).map((f) => ({ plugin: f.plugin, title: f.title, rows: withIcons(f.rows) })),
   };
 }
 
@@ -292,7 +292,7 @@ export function showGlance() {
 }
 
 // This is what a double-click on the icon calls. One window: a second call focuses it.
-// opts.view "account" (E37) opens it on that account's dashboard; the wizard is never interrupted by it.
+// opts.view "account" opens it on that account's dashboard; the wizard is never interrupted by it.
 export function showApp(opts = {}) {
   if (glance?.isVisible()) glance.hide();
   const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
@@ -350,7 +350,7 @@ async function endWizard() {
 
 // Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
 // (which name only what the operator typed), never a key.
-// Each account's sign-in runs here (E35.8). A change in a child's state, or its exit, tells the window to re-read.
+// Each account's sign-in runs here. A change in a child's state, or its exit, tells the window to re-read.
 const signIn = createSignIn({
   status: (account) => accountStatus(account),
   onChange: (id) => {
@@ -377,7 +377,7 @@ const mutate = (fn, fallback) => async (_event, ...args) => {
 // A changed set of accounts changes the glance too, so ask for a round rather than wait for the timer.
 const roundSoon = () => refresher.refresh(true).catch(() => {});
 
-// E42: main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
+// Main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
 const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday(), signals.view()), error });
 const renewalMutate = (fn) => async (_event, ...args) => {
   let error = "";
@@ -388,7 +388,7 @@ ipcMain.handle("app-renewals", () => renewalState());
 ipcMain.handle("app-set-renewal", renewalMutate((id, date, cycle) => setRenewal(id, date, cycle)));
 ipcMain.handle("app-clear-renewal", renewalMutate((id) => clearRenewal(id)));
 
-// E44: ids, booleans and numbers only cross (R9). A page's answer is cleaned before it is kept.
+// Ids, booleans and numbers only cross (R9). A page's answer is cleaned before it is kept.
 const alertsPayload = async () => ({
   settings: settingsNow(),
   accounts: readAccounts().map(({ id, name, provider }) => ({ id, name, provider })),
@@ -416,7 +416,7 @@ ipcMain.handle("app-alerts-test", () => {
   showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion." }, () => showApp());
 });
 
-// E46 (docs/specs/minion-projects.md): the Projects topic and the Project folders window. The registry (projects.json) holds approved
+// docs/specs/minion-projects.md: the Projects topic and the Project folders window. The registry (projects.json) holds approved
 // folders, ignores, primaries, splits and the cached search results; identities (project-identity.json) hold the git facts that say
 // which folders are copies of one project. The page only ever gets ids and `~` paths (R14, R27); main maps an id back to the real path.
 const registryNow = () => cleanRegistry(readJson(alertFile("projects.json"), {}));
@@ -576,7 +576,7 @@ ipcMain.handle("app-project", async (_event, id, range) => {
   if (!p) return null;
   const mine = new Set(p.copies.map((c) => c.path));
   const owns = (repo) => { const o = ownerOf(realCached(repo), listedCopies); return !!o && mine.has(o); };
-  // E49 S20: the skills this project used, from the tally logs, read afresh each time the page opens.
+  // The skills this project used, from the tally logs, read afresh each time the page opens.
   let skills = [];
   try {
     const res = await skillsEnsure();
@@ -619,7 +619,7 @@ ipcMain.handle("app-project-ignore-copy", (_event, id) => {
 });
 
 
-// E49 (docs/specs/minion-skills.md): the Skills topic. The scan runs in a worker (S16) and is cached in memory; the page gets `~` paths,
+// docs/specs/minion-skills.md: the Skills topic. The scan runs in a worker (S16) and is cached in memory; the page gets `~` paths,
 // ids and words only. skills.json holds the operator's added and ignored roots. Writes to instruction files happen only in the inject
 // handlers below, only for files of the last listed state, only on a click (S23, S25).
 const skillsRegFile = () => alertFile("skills.json");
@@ -801,13 +801,13 @@ ipcMain.handle("app-account", async (_event, id) => {
 });
 // Ids, names, times and numbers only (history R11).
 ipcMain.handle("app-history", (_event, range, accountId) => queryHistory(String(range), accountId ? String(accountId) : undefined));
-// E38: repos charged to this account's login (and any account with the same identity), from what the scan has recorded.
+// Repos charged to this account's login (and any account with the same identity), from what the scan has recorded.
 ipcMain.handle("app-repos", async (_event, range, accountId) => {
   const id = accountId ? String(accountId) : "";
   const group = id ? await sameLogin(readAccounts(), id).catch(() => []) : [];
   return repoRows(String(range), [id, ...group.map((g) => g.id)], { group });
 });
-// E48 (docs/specs/minion-usage.md): the Usage topic. One aggregate over the recorded token lines, with each recorded repo folder folded into
+// docs/specs/minion-usage.md: the Usage topic. One aggregate over the recorded token lines, with each recorded repo folder folded into
 // the project the Projects topic lists for it (U7: the folder itself or the nearest listed folder above it), plus the plan windows now.
 // The page gets project ids, never paths of folders (U10).
 import { usageOverview } from "./history/store.mjs";
@@ -852,7 +852,7 @@ ipcMain.handle("app-rescan", async () => {
 ipcMain.handle("app-add", mutate((provider, name) => { addAccount(provider, name); roundSoon(); }, "Could not add the account."));
 ipcMain.handle("app-rename", mutate((id, name) => renameAccount(id, name), "Could not rename the account."));
 ipcMain.handle("app-remove", mutate(async (id) => { await removeAccount(id); refresher.forget(id); signals.forget(id); roundSoon(); }, "Could not remove the account."));
-// E35.10: sign-in from scratch. Ignored while a sign-in runs for the account; otherwise clear, then sign in at once.
+// Sign-in from scratch. Ignored while a sign-in runs for the account; otherwise clear, then sign in at once.
 ipcMain.handle("app-reauth", async (_event, id) => {
   let error = "";
   const account = accountById(id);
@@ -880,7 +880,7 @@ ipcMain.handle("app-save-key", async (_event, id, value) => {
   return paneState(error);
 });
 
-// Sign in (E35.8). The page names an account id; the command, its env and the URL stay in this process.
+// Sign in. The page names an account id; the command, its env and the URL stay in this process.
 const accountById = (id) => readAccounts().find((a) => a.id === String(id));
 ipcMain.handle("app-signin-start", async (_event, id) => {
   const account = accountById(id);
@@ -900,7 +900,7 @@ ipcMain.handle("app-signin-open", async (_event, id) => {
   if (url.startsWith("https://")) await shell.openExternal(url).catch(() => {});
 });
 
-// Import (E35.4, E35.6). The offer is rows of words and answers at any time; an import answers with the pane
+// Import. The offer is rows of words and answers at any time; an import answers with the pane
 // state and the ids it made. The offer comes back only on an error, so the table can show what did import.
 ipcMain.handle("app-mode", () => ({ wizard: wizardActive }));
 ipcMain.handle("app-import-offer", () => importOffer().catch(() => []));
@@ -971,7 +971,7 @@ ipcMain.on("glance-height", (_event, height) => {
   anchor(glance);
 });
 
-// E39 (docs/specs/minion-hub.md): the hub socket. A second copy finds it answering and runs without the hub.
+// docs/specs/minion-hub.md: the hub socket. A second copy finds it answering and runs without the hub.
 // Slice C: a browser's usage report is joined to an account (links.mjs); a linked one redraws the glance at once,
 // an unlinked one with several candidates asks on the dashboard.
 const links = createLinks({ accounts: () => readAccounts().map(({ id, provider, name }) => ({ id, provider, name })) });
@@ -996,6 +996,7 @@ import { createPluginHost } from "./plugins/host.mjs";
 import { utilityFork } from "./plugins/launch.mjs";
 import { spawnProgram } from "./plugins/exec.mjs";
 import { CSP, resolveRequest } from "./plugins/protocol.mjs";
+import { OPEN_ID, resolveRowIcons } from "./plugins/clean.mjs";
 import childProcess from "node:child_process";
 
 protocol.registerSchemesAsPrivileged([{ scheme: "minion-plugin", privileges: { standard: true, secure: true } }]);
@@ -1006,7 +1007,7 @@ const records = createRecords({
   onPluginRecord: (plugin, kind, stored) => plugins.onRecord(plugin, kind, stored),
   pluginAnswer: (plugin, kind, args) => plugins.answer(plugin, kind, args),
 });
-// E50: the ops plugins declare (hubOps) and the standing links browsers keep open, shared by the plugin host and the hub.
+// The ops plugins declare (hubOps) and the standing links browsers keep open, shared by the plugin host and the hub.
 const hubOps = createOpTable({ call: (plugin, name, args, ctx) => plugins.op(plugin, name, args, ctx) });
 const hubLinks = createBrowserLinks();
 const pluginViews = new Map(); // webContents id -> plugin id: which plugin a page call is for comes from here, never from the page
@@ -1147,18 +1148,16 @@ ipcMain.handle("plugin-call", (event, method, args) => {
 // plugins.sections() already returns only those, so a plugin never offered cannot appear here. Tab ids are namespaced so a plugin id can never shadow "usage".
 const pluginTabs = new Map(); // plugin id -> {title, order, dispose}
 // A row's icon is a provider id (checked by cleanGlanceRows); it crosses as our own icon file's markup, or not at all.
-const withIcon = (r) => { if (!r.icon) return r; const svg = /^[a-z0-9-]{1,24}$/.test(r.icon) ? iconSvg(r.icon) : ""; const { icon, ...rest } = r; return svg ? { ...rest, icon: svg } : rest; };
-let pluginSections = [];
+const withIcons = (rows) => resolveRowIcons(rows, iconSvg);
 function syncPluginTabs() {
-  pluginSections = plugins.sections();
-  const want = new Map(pluginSections.map((s, i) => [s.plugin, { title: s.title, order: 10 + i }]));
+  const want = new Map(plugins.sections().map((s, i) => [s.plugin, { title: s.title, order: 10 + i }]));
   for (const [id, t] of pluginTabs) {
     const w = want.get(id);
     if (!w || w.title !== t.title || w.order !== t.order) { t.dispose(); pluginTabs.delete(id); }
   }
   for (const [id, w] of want) {
     if (pluginTabs.has(id)) continue;
-    const dispose = tabs.register({ id: "plugin:" + id, title: w.title, order: w.order, kind: "rows", more: id, source: () => (pluginSections.find((s) => s.plugin === id)?.rows ?? []).map(withIcon) });
+    const dispose = tabs.register({ id: "plugin:" + id, title: w.title, order: w.order, kind: "rows", more: id, source: () => withIcons(plugins.sections().find((s) => s.plugin === id)?.rows ?? []) });
     pluginTabs.set(id, { ...w, dispose });
   }
 }
@@ -1175,7 +1174,7 @@ let pendingPluginOpen = null;
 function openPluginTopic(id, tid, open) {
   const topic = pluginTopicOf(id, tid);
   if (!topic) return;
-  pendingPluginOpen = typeof open === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(open) ? { id, topic: topic.id, open } : null;
+  pendingPluginOpen = typeof open === "string" && OPEN_ID.test(open) ? { id, topic: topic.id, open } : null;
   if (pendingPluginOpen && pluginViewId === id) placePendingOpen();
   showApp({ view: "plugin", id, topic: topic.id });
 }

@@ -12,6 +12,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createRpc } from "./rpc.mjs";
+import { OPEN_ID, ICON_ID } from "./clean.mjs";
 import { installFromDir } from "./install.mjs";
 import { describePermissions, permsHash, readPlugin, safeIconShapes, topicsOf } from "./manifest.mjs";
 
@@ -23,8 +24,6 @@ const MAX_MENU = 6;
 const MAX_ROWS = 50; // the popover scrolls past 2/3 of the screen; 8 was too few to list every agent (operator, 2026-12-13)
 const LEVELS = new Set(["ok", "warn", "bad"]);
 const MAX_SPARK = 24;
-const OPEN_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
-const ICON_ID = /^[a-z0-9-]{1,24}$/;
 const STATUSES = new Set(["working", "idle"]);
 const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
@@ -242,7 +241,7 @@ export function createPluginHost({
       case "ui.openTopic": {
         const t = topicsOf(c).find((x) => x.id === a?.topic);
         if (!t) throw new Error(`unknown topic "${text(a?.topic, 24)}"`);
-        if (a.open !== undefined && !(typeof a.open === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(a.open))) throw new Error("open is 1 to 64 of A-Z a-z 0-9 _ . : -");
+        if (a.open !== undefined && !(typeof a.open === "string" && OPEN_ID.test(a.open))) throw new Error("open is 1 to 64 of A-Z a-z 0-9 _ . : -");
         services.openTopic?.({ id: p.id, topic: t.id, open: a.open });
         return null;
       }
@@ -255,7 +254,7 @@ export function createPluginHost({
       case "ui.fill": {
         if (!(c.fills ?? []).includes(a?.slot)) deny("fills");
         if (a.slot === "account.card" && perms.accounts !== "read") deny("accounts"); // a filler names only subjects it can read (minion-modules.md)
-        if (typeof a.subject !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(a.subject)) throw new Error("fill needs a subject id");
+        if (typeof a.subject !== "string" || !OPEN_ID.test(a.subject)) throw new Error("fill needs a subject id");
         const rows = cleanGlanceRows(a.rows).slice(0, 8);
         const m = p.reg.fills.get(a.slot) ?? new Map();
         if (rows.length) m.set(a.subject, rows); else m.delete(a.subject);
