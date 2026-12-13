@@ -32,3 +32,6 @@ body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px
   .spark .area { fill: #34c759; opacity: .15; stroke: none; }
   .spark .pt { fill: #34c759; }
   .spark .now { stroke: rgba(128,128,128,.55); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  /* Provider icons (icons.js) drawn as a mask so they take the text colour: green while working. */
+  .pico { display: inline-block; width: 15px; height: 15px; flex: none; vertical-align: -3px; margin-right: 6px; background: currentColor; opacity: .75; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+  .pico.working { color: #34c759; opacity: 1; }

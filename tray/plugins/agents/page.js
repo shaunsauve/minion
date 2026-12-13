@@ -16,7 +16,11 @@ function line(r, child, at) {
   tr.dataset.pid = String(r.pid);
   tr.setAttribute("role", "link");
   tr.setAttribute("aria-label", `${r.tool} in ${r.project}, ${stateText(r)}. Open details`);
-  cell(tr, (child ? "↳ " : "") + r.tool);
+  const td = document.createElement("td");
+  const ico = window.providerIcon(r.tool, r.state);
+  ico.setAttribute("role", "img"); ico.setAttribute("aria-label", r.tool);
+  td.append(child ? "↳ " : "", ico);
+  tr.appendChild(td);
   cell(tr, r.project + (r.worktree ? ` · ${r.worktree.short}` : ""));
   cell(tr, r.login, r.matched ? "" : "unk");
   cell(tr, r.model, r.matched ? "" : "unk");

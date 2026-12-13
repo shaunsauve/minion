@@ -33,9 +33,10 @@ function row(r, data, child) {
   el.setAttribute("aria-label", `${r.tool} in ${r.project}${r.worktree ? ` ${r.worktree.short}` : ""}, ${stateText(r)}. Open details`);
   const nm = document.createElement("span");
   nm.className = "nm";
+  const ico = window.providerIcon(r.tool, r.state);
   const b = document.createElement("b");
-  b.textContent = (child ? "↳ " : "") + r.tool;
-  nm.append(b, r.project + (r.worktree ? ` · ${r.worktree.short}` : ""));
+  b.textContent = r.project + (r.worktree ? ` · ${r.worktree.short}` : "");
+  nm.append(child ? "↳ " : "", ico, b);
   const st = document.createElement("span");
   st.className = "st " + r.state;
   st.textContent = stateText(r);
