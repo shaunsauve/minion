@@ -63,7 +63,7 @@ for (const lv of ["log", "warn", "error"]) {
 }
 let quitting = false;
 app.on("before-quit", () => { quitting = true; });
-process.on("SIGTERM", () => { quitting = true; dlog.info("app", "sigterm"); dlog.flush(); });
+process.on("SIGTERM", () => { quitting = true; dlog.info("app", "sigterm"); dlog.flush(); app.quit(); }); // a handler replaces the default exit: quit on purpose
 // A window that goes away while Minion is quitting or being stopped is the quit, not a crash.
 app.on("render-process-gone", (_e, wc, d) => (quitting || d?.reason === "killed" ? dlog.info : dlog.error)("window", "render-process-gone", { url: wc?.getURL?.()?.split("/").pop(), reason: d?.reason, exitCode: d?.exitCode }));
 app.on("child-process-gone", (_e, d) => dlog.error("process", "child-process-gone", { type: d?.type, name: d?.name, reason: d?.reason, exitCode: d?.exitCode }));
