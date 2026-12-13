@@ -45,31 +45,38 @@ const parseLine = (l) => { try { return JSON.parse(l); } catch { return null; } 
 export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = process.env } = {}) {
   const out = [];
   const seen = new Set();
-  const nameOfConfigDir = (d) => accounts.find((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && realOr(a.launchEnv.CLAUDE_CONFIG_DIR) === realOr(d))?.name;
-  const add = (family, dir, login) => {
+  const accountOfConfigDir = (d) => accounts.find((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && realOr(a.launchEnv.CLAUDE_CONFIG_DIR) === realOr(d));
+  const nameOfConfigDir = (d) => accountOfConfigDir(d)?.name;
+  // The account a default folder (~/.claude, ~/.codex, …) belongs to: the one account of that provider with no folder of its own (no
+  // CLAUDE_CONFIG_DIR / CODEX_HOME, no homes/<id>); none when there are several. An id, never a name, is what other modules join on
+  // (docs/specs/minion-modules.md "Subjects").
+  const homeIds = new Set(dirs(path.join(usageRoot, "homes")));
+  const soleDefault = (provider) => { const c = accounts.filter((a) => a.provider === provider && !homeIds.has(a.id) && !a.launchEnv?.CLAUDE_CONFIG_DIR && !a.launchEnv?.CODEX_HOME); return c.length === 1 ? c[0].id : null; };
+  const add = (family, dir, login, accountId = null) => {
     const key = `${family}:${realOr(dir)}`;
     if (seen.has(key) || !stat(dir)?.isDirectory()) return;
     seen.add(key);
-    out.push({ family, dir, login });
+    out.push({ family, dir, login, accountId });
   };
-  if (env.CLAUDE_CONFIG_DIR) add("claude", env.CLAUDE_CONFIG_DIR, nameOfConfigDir(env.CLAUDE_CONFIG_DIR) ?? path.basename(env.CLAUDE_CONFIG_DIR).replace(hexSuffix, ""));
-  add("claude", path.join(home, ".claude"), nameOfConfigDir(path.join(home, ".claude")) ?? "default");
+  if (env.CLAUDE_CONFIG_DIR) add("claude", env.CLAUDE_CONFIG_DIR, nameOfConfigDir(env.CLAUDE_CONFIG_DIR) ?? path.basename(env.CLAUDE_CONFIG_DIR).replace(hexSuffix, ""), accountOfConfigDir(env.CLAUDE_CONFIG_DIR)?.id ?? null);
+  add("claude", path.join(home, ".claude"), nameOfConfigDir(path.join(home, ".claude")) ?? "default", accountOfConfigDir(path.join(home, ".claude"))?.id ?? soleDefault("claude"));
   for (const d of dirs(path.join(home, ".claude-domains")).sort()) {
     const dir = path.join(home, ".claude-domains", d);
-    add("claude", dir, nameOfConfigDir(dir) ?? d.replace(hexSuffix, ""));
+    add("claude", dir, nameOfConfigDir(dir) ?? d.replace(hexSuffix, ""), accountOfConfigDir(dir)?.id ?? null);
   }
-  add("codex", env.CODEX_HOME || path.join(home, ".codex"), "codex");
-  add("grok", path.join(home, ".grok"), "grok");
-  add("gemini", path.join(home, ".gemini"), "gemini");
+  add("codex", env.CODEX_HOME || path.join(home, ".codex"), "codex", soleDefault("chatgpt"));
+  add("grok", path.join(home, ".grok"), "grok", soleDefault("grok"));
+  add("gemini", path.join(home, ".gemini"), "gemini", soleDefault("gemini"));
   add("pi", path.join(home, ".pi", "agent"), "pi");
   add("opencode", path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode"), "opencode");
   for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
     const h = path.join(usageRoot, "homes", id);
-    const name = accounts.find((a) => a.id === id)?.name ?? id;
-    add("claude", path.join(h, ".claude"), name);
-    add("codex", path.join(h, ".codex"), name);
-    add("grok", path.join(h, ".grok"), name);
-    add("gemini", path.join(h, ".gemini"), name);
+    const acct = accounts.find((a) => a.id === id);
+    const name = acct?.name ?? id, aid = acct ? id : null;
+    add("claude", path.join(h, ".claude"), name, aid);
+    add("codex", path.join(h, ".codex"), name, aid);
+    add("grok", path.join(h, ".grok"), name, aid);
+    add("gemini", path.join(h, ".gemini"), name, aid);
   }
   return out;
 }
@@ -98,7 +105,7 @@ export const piDirName = (cwd) => "--" + cwd.replace(/^[/\\]/, "").replace(/[/\\
 export function candidates(root, cwds, sinceMs) {
   const cwdSet = new Set(cwds);
   const out = [];
-  const keep = (c) => { if (c.mtime >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, ...c }); };
+  const keep = (c) => { if (c.mtime >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, accountId: root.accountId ?? null, ...c }); };
   if (root.family === "claude") {
     for (const cwd of cwdSet) {
       const d = path.join(root.dir, "projects", claudeDirName(cwd));

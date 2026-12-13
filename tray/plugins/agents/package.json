@@ -1,27 +1,85 @@
 {
-  "name": "minion-agents", "version": "1.0.0", "type": "module", "main": "index.mjs",
+  "name": "minion-agents",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
   "minion": {
-    "id": "agents", "apiVersion": 1, "title": "Activity",
+    "id": "agents",
+    "apiVersion": 1,
+    "title": "Activity",
     "description": "What is happening on this Mac: an overview of the agents (Claude Code, Codex, Gemini CLI, Grok, pi, opencode and others) running right now, and a list of them with harness, tmux pane, project, login, model, working or idle. Read-only.",
     "defaultEnabled": true,
-    "activation": ["onStartup"],
+    "activation": [
+      "onStartup"
+    ],
     "permissions": {
       "processes": "read",
-      "exec": ["tmux"],
+      "exec": [
+        "tmux"
+      ],
       "accounts": "read",
       "projects": "read",
-      "files": { "read": ["~/.claude", "~/.claude-domains", "~/.codex", "~/.grok", "~/.gemini", "~/.pi/agent", "~/.local/share/opencode", "~/.config/iahp-usage/homes"] }
+      "files": {
+        "read": [
+          "~/.claude",
+          "~/.claude-domains",
+          "~/.codex",
+          "~/.grok",
+          "~/.gemini",
+          "~/.pi/agent",
+          "~/.local/share/opencode",
+          "~/.config/iahp-usage/homes"
+        ]
+      }
     },
     "contributes": {
       "topics": [
-        { "id": "activity", "label": "Activity", "icon": "activity.svg", "color": "#34c759", "page": "activity.html" },
-        { "id": "agents", "label": "Agents", "icon": "icon.svg", "color": "#30b0c7", "page": "page.html", "prefs": true }
+        {
+          "id": "activity",
+          "label": "Activity",
+          "icon": "activity.svg",
+          "color": "#34c759",
+          "page": "activity.html"
+        },
+        {
+          "id": "agents",
+          "label": "Agents",
+          "icon": "icon.svg",
+          "color": "#30b0c7",
+          "page": "page.html",
+          "prefs": true
+        }
       ],
-      "glance": { "title": "Activity", "topic": "agents" },
+      "glance": {
+        "title": "Activity",
+        "topic": "agents"
+      },
       "preferences": [
-        { "id": "workingSeconds", "type": "number", "title": "Working when its log changed in the last (seconds)", "default": 30, "min": 5, "max": 600 },
-        { "id": "cpuPercent", "type": "number", "title": "Working when it used more CPU than (percent)", "default": 5, "min": 1, "max": 100 },
-        { "id": "showNested", "type": "boolean", "title": "Show sub-agents under their parent", "default": true }
+        {
+          "id": "workingSeconds",
+          "type": "number",
+          "title": "Working when its log changed in the last (seconds)",
+          "default": 30,
+          "min": 5,
+          "max": 600
+        },
+        {
+          "id": "cpuPercent",
+          "type": "number",
+          "title": "Working when it used more CPU than (percent)",
+          "default": 5,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "id": "showNested",
+          "type": "boolean",
+          "title": "Show sub-agents under their parent",
+          "default": true
+        }
+      ],
+      "fills": [
+        "account.card"
       ]
     }
   }

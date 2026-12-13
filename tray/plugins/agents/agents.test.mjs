@@ -6,18 +6,18 @@ import { fileURLToPath } from "node:url";
 import { createPluginHost } from "../host.mjs";
 import { readPlugin } from "../manifest.mjs";
 import { makeClock, makeTree, makeWorld } from "../testkit.mjs";
-import { createAgents, dutyOf, glanceRows, projectActivity, timeline } from "./index.mjs";
+import { accountRows, createAgents, dutyOf, glanceRows, projectActivity, timeline } from "./index.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PS_OK = "  7  1 Sat 12 Dec 10:00:00 2026  0.0 claude --x y\n  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n";
 
 function fake({ ps = PS_OK, lsof = "p7\nfcwd\nn/Users/u/p\n" } = {}) {
-  const calls = [], posts = [], glances = [], on = {}, handlers = {};
-  const f = { ps, lsof, calls, posts, glances, on, handlers, fail: false };
+  const calls = [], posts = [], glances = [], fills = [], on = {}, handlers = {};
+  const f = { ps, lsof, calls, posts, glances, fills, on, handlers, fail: false };
   const minion = {
     on: (e, fn) => { on[e] = fn; },
     handle: (m, fn) => { handlers[m] = fn; },
-    ui: { post: async (t, d) => { posts.push([t, d]); }, setGlance: async (v) => { glances.push(v); } },
+    ui: { post: async (t, d) => { posts.push([t, d]); }, setGlance: async (v) => { glances.push(v); }, fill: async (slot, subject, rows) => { fills.push([slot, subject, rows]); } },
     prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5, showNested: true }) },
     projects: { list: async () => [] },
     accounts: { list: async () => [] },
@@ -188,4 +188,10 @@ test("duty cycle: an agent's share of sampled rounds working over 2 h; a project
   assert.deepEqual(p.agents[0].slots.slice(-2), [0, 1], "per slot: the share of it the agent was working");
   const ended = projectActivity([rows[1]], history, proj, at, new Map([[1, { pid: 1, tool: "claude", worktree: "a7e7", key: "p", started: 1 }]]))[0];
   assert.equal(ended.agents.find((a) => a.pid === 1).state, "ended", "an agent that ended keeps its place until it ages out");
+});
+
+test("account.card: each account gets its agents' rows (no hover card); agents with no account id are left out", () => {
+  const rows = [{ pid: 7, accountId: "k3f9a2c1" }, { pid: 8, accountId: null }, { pid: 9, accountId: "k3f9a2c1" }];
+  const glance = [7, 8, 9].map((p) => ({ label: "p" + p, status: "idle", open: `pid-${p}`, card: { lines: [] } }));
+  assert.deepEqual([...accountRows(rows, glance)], [["k3f9a2c1", [{ label: "p7", status: "idle", open: "pid-7" }, { label: "p9", status: "idle", open: "pid-9" }]]]);
 });

@@ -127,6 +127,7 @@ export function buildRows(procs, cwds, opts) {
       worktree: tree ? { short: tree.short, name: tree.name, dir: tilde(tree.dir, home) } : null,
       projectId: proj?.id ?? null,
       login: log?.login ?? "unknown",
+      accountId: log?.accountId ?? null, // the Minion account id, when the log's folder belongs to exactly one (minion-modules.md subjects)
       model: log?.model || "unknown",
       matched: !!log,
       state: working ? "working" : "idle",

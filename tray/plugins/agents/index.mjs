@@ -107,6 +107,19 @@ export function glanceRows(last, history = new Map(), duty = new Map()) {
   return rows;
 }
 
+// account id -> its agents' popover rows without their hover card (the card is the account's own). Agents with no account id are left out.
+export function accountRows(rows, glance) {
+  const out = new Map();
+  for (const r of rows) {
+    if (!r.accountId) continue;
+    const row = glance.find((x) => x.open === `pid-${r.pid}`);
+    if (!row) continue;
+    const { card, ...plain } = row;
+    out.set(r.accountId, [...(out.get(r.accountId) ?? []), plain]);
+  }
+  return out;
+}
+
 export function createAgents(minion, deps = {}) {
   const { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
   let pageOpen = false, glanceOpen = false, asleep = false, stopped = false;
@@ -159,9 +172,20 @@ export function createAgents(minion, deps = {}) {
 
   // What the pages get: the last round plus each agent's 2 h timeline (pid -> at most 24 slots), which the Activity page draws.
   const snapshot = () => ({ ...last, timelines: Object.fromEntries(timelines()), projects: projectActivity(last.rows, history, projHistory, last.at || now(), meta) });
+  // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
+  // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
+  let filledIds = new Set();
+  const fillAccounts = (glance) => {
+    const byAccount = accountRows(last.rows, glance);
+    for (const [id, rows] of byAccount) minion.ui.fill("account.card", id, rows).catch(() => {});
+    for (const id of filledIds) if (!byAccount.has(id)) minion.ui.fill("account.card", id, []).catch(() => {});
+    filledIds = new Set(byAccount.keys());
+  };
   const publish = () => {
     minion.ui.post("rows", snapshot()).catch(() => {});
-    minion.ui.setGlance({ rows: glanceRows(last, timelines(), dutyOf(history, last.at || now())) }).catch(() => {});
+    const glance = glanceRows(last, timelines(), dutyOf(history, last.at || now()));
+    minion.ui.setGlance({ rows: glance }).catch(() => {});
+    fillAccounts(glance);
   };
 
   async function doRound() {

@@ -58,4 +58,4 @@ A new slot is added by the owner, with its row limit and where it draws, in this
 
 - `glance.tab` predates this spec and uses its own registry; it already behaves as a slot (absent plugin, no tab).
 - Services exist only for agents (MCP `hubOps`). Plugin-to-plugin services (`contributes.services`) are not built; no plugin needs one yet.
-- `account.card` is built on the host and drawn by the Usage card; **Activity does not fill it yet** (it needs the account id on each agent, which follows the harness/tmux change in `tray/plugins/agents/`).
+- `account.card`: Activity fills it with each account's agents (icon, project, working or idle; a row opens the agent). An agent counts toward an account only when its AI session log folder belongs to exactly one: a `CLAUDE_CONFIG_DIR` an account names, a `homes/<id>` folder, or a default folder (`~/.claude`, `~/.codex`, …) when exactly one account of that provider has no folder of its own. Otherwise it is on no card.
