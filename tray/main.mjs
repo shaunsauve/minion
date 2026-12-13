@@ -998,7 +998,7 @@ const plugins = createPluginHost({
   fork: utilityFork(utilityProcess),
   onChange: () => {
     if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed");
-    if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-sections", plugins.sections());
+    if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-sections", glanceSections());
   },
   services: {
     log: (...a) => console.log(...a),
@@ -1101,7 +1101,10 @@ ipcMain.handle("plugin-call", (event, method, args) => {
   if (!id) throw new Error("not a plugin page");
   return plugins.callPlugin(id, String(method), Array.isArray(args) ? args : []);
 });
-ipcMain.handle("glance-sections", () => plugins.sections());
+// The popover shows usage only (operator, 2026-12-13): plugin glance sections are not drawn there; plugins keep their own pages.
+// To bring them back, return plugins.sections() here.
+function glanceSections() { return []; }
+ipcMain.handle("glance-sections", () => glanceSections());
 
 let quittingPlugins = false;
 app.on("before-quit", (event) => {
