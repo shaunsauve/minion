@@ -1,4 +1,4 @@
-/* Minion browser reporter v0.3 (E39 slice C, docs/specs/minion-hub.md; PLUG-4, docs/specs/minion-plugins.md BR1-BR6).
+/* Minion browser reporter v0.4 (E39 slice C, docs/specs/minion-hub.md; PLUG-4, docs/specs/minion-plugins.md BR1-BR6).
    One classic script, run as Chromium's service worker and as Firefox's event page (manifest "background":
    Chrome 121+ ignores "scripts" in MV3, Firefox 121+ ignores "service_worker"; MDN manifest.json/background).
    It reports four things, all through one native messaging port to `minion host`, and nothing else:
@@ -9,6 +9,9 @@
    Both carry subject profile:<installId>: 16 random bytes made on first run and kept in storage.local (BR1), so two browser profiles never
    overwrite each other. The label for a profile is set in Minion and never sent here.
    - page: on the operator's click of the toolbar button, and only then; activeTab grants that one tab.
+   - open (E50, BR9): one more thing comes IN on the same port: {op:"open", reqId, url}. The port is opened when this worker starts and kept
+     (reopened after 1 s, 5 s, 30 s, then every 60 s), so Minion can reach this profile. An https: address is opened with tabs.create({url, active:true})
+     and the tab and window ids go back. Nothing about the session leaves the browser; the extension reads no cookie to do this.
    It reads a page's DOM in two cases only: the selection, on the operator's click; and the sign-in check (signin.js), on a sites.json host's tab.
    See also:
      extension/sites.json - the one list of AI sites (H13).
@@ -50,14 +53,43 @@ function installId() {
   return installP;
 }
 
-/* ---- the native port: opened on first use, dropped on disconnect, reopened by the next send ---- */
+/* ---- the native port: opened when the worker starts and kept; dropped on disconnect, then reopened on a backoff (or sooner by the next send) ---- */
 var port = null;
 var nextId = 1;
 var waiting = new Map(); // id -> resolve; each reply carries the id it answers
+var RECONNECT_MS = [1000, 5000, 30000, 60000];
+var reconnects = 0;
+var reopenTimer = null;
+
+// BR9: an https: address of at most 2,000 characters, opened active in this profile; the answer is the ids, never an error's words.
+function handleOpen(p, msg) {
+  function answer(o) { try { p.postMessage(Object.assign({ reqId: msg.reqId }, o)); } catch (e) { /* the port is gone; the app times out */ } }
+  var u = null;
+  try { u = new URL(String(msg.url)); } catch (e) { /* refused below */ }
+  if (!u || u.protocol !== "https:" || String(msg.url).length > 2000) { answer({ ok: false }); return; }
+  Promise.resolve(api.tabs.create({ url: u.href, active: true })).then(function (t) {
+    answer({ ok: true, tabId: t.id, windowId: t.windowId });
+  }, function () { answer({ ok: false }); });
+}
+
+function scheduleReopen() {
+  if (reopenTimer) return;
+  var wait = RECONNECT_MS[Math.min(reconnects, RECONNECT_MS.length - 1)];
+  reconnects++;
+  reopenTimer = setTimeout(function () {
+    reopenTimer = null;
+    if (port) return;
+    try { port = openPort(); } catch (e) { scheduleReopen(); }
+  }, wait);
+}
 
 function openPort() {
   var p = api.runtime.connectNative(HOST_NAME);
+  // Tell the host which profile this is, so it can hold the link that lets Minion open a tab here (BR1, BR9).
+  installId().then(function (id) { p.postMessage({ op: "hello", id: nextId++, installId: id }); }, function () {});
   p.onMessage.addListener(function (msg) {
+    reconnects = 0; // the host answered: the next loss starts the backoff over
+    if (msg && msg.op === "open") { handleOpen(p, msg); return; }
     var done = msg && waiting.get(msg.id);
     if (!done) return;
     waiting.delete(msg.id);
@@ -65,7 +97,8 @@ function openPort() {
   });
   p.onDisconnect.addListener(function () {
     var err = (api.runtime.lastError && api.runtime.lastError.message) || "Minion is not installed for this browser.";
-    port = null;
+    if (port === p) port = null;
+    scheduleReopen();
     // The host is gone, so nothing in flight will be answered.
     waiting.forEach(function (done) { done({ ok: false, error: err }); });
     waiting.clear();
@@ -86,6 +119,8 @@ function send(rec) {
     }
   });
 }
+
+try { port = openPort(); } catch (e) { scheduleReopen(); }
 
 /* ---- usage ----
    Each parser returns {windows: {"web <name>": [usedPercent, resetsAt ISO | null]}} or null to send nothing.

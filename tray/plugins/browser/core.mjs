@@ -24,6 +24,9 @@ export function loadSites() {
 export const BROWSER_NAMES = { chrome: "Chrome", arc: "Arc", brave: "Brave", edge: "Edge", firefox: "Firefox" };
 export const STALE_MS = 15 * 60_000; // BR3: three missed 5-minute heartbeats
 export const FORGET_AFTER_MS = 30 * 86_400_000; // BR2: offered for removal, never removed on its own
+export const OPEN_LOG = 20;      // BR10: the last 20 opens
+export const OPENS_PER_MINUTE = 10; // BR11, per agent runtime
+const MAX_URL = 2000;
 const MAX_TABS = 40;
 const MAX_LABEL = 40;
 
@@ -113,7 +116,7 @@ const label = (v) => {
 
 // ---- state: profiles[browser][id], tabs[browser][id], signin[browser][id][host]; BR2 labels live only here ----
 // `store` is minion.store: get(key) / set(key, value), both async. Writes are queued, so two records never interleave a read-modify-write.
-export function createState({ store, sites = loadSites(), now = Date.now }) {
+export function createState({ store, sites = loadSites(), now = Date.now, link = async () => { throw refuse("that profile is not connected"); } }) {
   let chain = Promise.resolve();
   const locked = (fn) => { const run = chain.then(fn); chain = run.catch(() => {}); return run; };
   const load = async () => ({ profiles: (await store.get("profiles")) ?? {}, tabs: (await store.get("tabs")) ?? {}, signin: (await store.get("signin")) ?? {} });
@@ -158,6 +161,14 @@ export function createState({ store, sites = loadSites(), now = Date.now }) {
     await save(s, ["profiles", "tabs", "signin"]);
   });
 
+  // BR10: the operator's switch, kept with the label. Off until turned on.
+  const setAllow = (browser, id, allow) => locked(async () => {
+    const s = await load();
+    if (!s.profiles[browser]?.[id]) throw new Error("No such profile.");
+    if (allow === true) s.profiles[browser][id].allowOpen = true; else delete s.profiles[browser][id].allowOpen;
+    await save(s, ["profiles"]);
+  });
+
   const defaultLabel = (browser, n) => `${BROWSER_NAMES[browser] ?? browser} profile ${n ?? 1}`;
 
   // Browser -> profile -> that profile's tabs and signed-in sites. Everything is plain data; the page draws it with textContent.
@@ -171,6 +182,7 @@ export function createState({ store, sites = loadSites(), now = Date.now }) {
         const sign = s.signin[browser]?.[id] ?? {};
         return {
           id, label: pr.label ?? defaultLabel(browser, pr.n), custom: pr.label !== undefined, lastSeen: pr.lastSeen,
+          allowOpen: pr.allowOpen === true,
           removable: t0 - Date.parse(pr.lastSeen) > FORGET_AFTER_MS,
           tabsAt: tabs?.t ?? null, stale: tabs ? t0 - Date.parse(tabs.t) > STALE_MS : true,
           tabs: tabs?.tabs ?? [], more: tabs?.more ?? 0,
@@ -178,7 +190,52 @@ export function createState({ store, sites = loadSites(), now = Date.now }) {
         };
       }),
     }));
-    return { browsers };
+    return { browsers, opens: (await store.get("opens")) ?? [] };
+  }
+
+  // BR8: every profile heard from in the last 30 days, signed in to `host` first, then newest. signedIn only when a host is asked about.
+  async function profiles({ host } = {}) {
+    if (host !== undefined && (typeof host !== "string" || host.length > 100)) throw refuse("host is a site host such as claude.ai.");
+    const v = await view();
+    const rows = [];
+    for (const b of v.browsers) for (const pr of b.profiles) {
+      if (pr.removable) continue; // not heard from in 30 days
+      const row = { profile: `profile:${pr.id}`, label: pr.label, browser: b.browser, lastSeen: pr.lastSeen, openTabs: pr.tabs.length + pr.more };
+      if (host !== undefined) {
+        const seen = sites.includes(host) ? pr.signin.find((x) => x.host === host) : undefined;
+        row.signedIn = seen ? { state: seen.signedIn, asOf: seen.t } : { state: "unknown", asOf: null };
+      }
+      rows.push(row);
+    }
+    const rank = (r) => (r.signedIn?.state === true ? 0 : 1);
+    return { profiles: rows.sort((a, c) => rank(a) - rank(c) || Date.parse(c.lastSeen) - Date.parse(a.lastSeen)) };
+  }
+
+  // BR9-BR11: open an https address in a profile's own browser, if the operator allowed it. `src` is the asking runtime ("mcp:claude").
+  const asked = new Map(); // src -> times of the last minute's opens; in memory
+  async function open({ profile, url } = {}, { src = "mcp:agent" } = {}) {
+    const t0 = now();
+    const mine = (asked.get(src) ?? []).filter((t) => t0 - t < 60_000);
+    if (mine.length >= OPENS_PER_MINUTE) throw refuse(`Refused: too many opens from ${src.replace(/^mcp:/, "")} (at most ${OPENS_PER_MINUTE} a minute).`);
+    mine.push(t0);
+    asked.set(src, mine);
+    if (typeof url !== "string" || url.length > MAX_URL) throw refuse(`browser_open takes an https: address of at most ${MAX_URL.toLocaleString("en-US")} characters.`);
+    let u;
+    try { u = new URL(url); } catch { throw refuse("browser_open takes an https: address."); }
+    if (u.protocol !== "https:" || u.username || u.password) throw refuse("browser_open takes an https: address, without a user name or password.");
+    const id = typeof profile === "string" ? PROFILE.exec(profile.startsWith("profile:") ? profile : `profile:${profile}`)?.[1] : undefined;
+    const s = await load();
+    const found = id && Object.entries(s.profiles).map(([b, ps]) => [b, ps[id]]).find(([, pr]) => pr);
+    if (!found) throw refuse("No such profile. Ask browser_profiles for the list.");
+    const [browser, pr] = found;
+    const name = pr.label ?? defaultLabel(browser, pr.n);
+    if (pr.allowOpen !== true) throw refuse(`the operator has not allowed agents to open tabs in ${name}`);
+    const got = await link(id, u.href);
+    // The log names the site and path only: a query can carry a sign-in code, and this list is shown on screen.
+    const who = src.replace(/^mcp:/, "");
+    const entry = { t: new Date(now()).toISOString(), who: who === "claude" ? "claude-code" : who, host: u.host, path: u.pathname.slice(0, 120), label: name };
+    await locked(async () => { await store.set("opens", [entry, ...((await store.get("opens")) ?? [])].slice(0, OPEN_LOG)); });
+    return { tabId: got.tabId, windowId: got.windowId, label: name };
   }
 
   // BR7: one hub record per profile.
@@ -216,5 +273,5 @@ export function createState({ store, sites = loadSites(), now = Date.now }) {
     });
   }
 
-  return { recordTabs, recordSignin, rename, forget, view, rows, glanceRows };
+  return { recordTabs, recordSignin, rename, forget, setAllow, profiles, open, view, rows, glanceRows };
 }
