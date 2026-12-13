@@ -30,13 +30,32 @@ test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a r
   const { f, minion, run } = fake();
   const a = createAgents(minion, { run, now: () => Date.parse("12 Dec 2026 12:00:00"), rootsOf: () => [], uid: 501, home: "/Users/u" });
   await a.round();
-  assert.deepEqual(f.calls.map((c) => c[0]), ["ps", "lsof"]);
-  assert.deepEqual(f.calls[0], ["ps", "-U", "501", "-o", "pid=,ppid=,lstart=,pcpu=,args="]);
+  assert.deepEqual(f.calls.map((c) => c[0]), ["ps", "lsof", "tmux"]);
+  assert.deepEqual(f.calls[0], ["ps", "-U", "501", "-o", "pid=,ppid=,tty=,lstart=,pcpu=,args="]);
   assert.deepEqual(f.calls[1], ["lsof", "-a", "-d", "cwd", "-Fn", "-p", "7"]);
   assert.equal(f.glances.at(-1).rows.length, 1);
   assert.equal(f.glances.at(-1).rows[0].label, "~/p");
   assert.equal(f.glances.at(-1).rows[0].icon, "claude");
   assert.equal(f.posts.at(-1)[1].rows[0].pid, 7);
+});
+
+test("tmux: a round matches the pane by tty; tmux missing or erroring leaves the round and its rows intact", async () => {
+  const ps = "  7  1 ttys008 Sat 12 Dec 10:00:00 2026  0.0 grok --x\n";
+  const { f, minion } = fake({ ps });
+  let tmuxMode = "ok";
+  const run = async (cmd) => {
+    if (cmd === "tmux") { if (tmuxMode === "missing") throw new Error("spawn tmux ENOENT"); return { code: tmuxMode === "ok" ? 0 : 1, out: tmuxMode === "ok" ? "/dev/ttys008\tiahp\t0\t1\tapi\t99\n" : "" }; }
+    return { code: 0, out: cmd === "ps" ? ps : f.lsof };
+  };
+  const a = createAgents(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });
+  await a.round();
+  assert.deepEqual(a.state().rows[0].tmux, { session: "iahp", window: 0, pane: 1, windowName: "api" });
+  for (tmuxMode of ["missing", "no server"]) {
+    await a.round();
+    assert.equal(a.state().stale, false, tmuxMode);
+    assert.equal(a.state().rows.length, 1);
+    assert.equal("tmux" in a.state().rows[0], false, tmuxMode);
+  }
 });
 
 test("AG2: a failed round keeps the last list, marked stale with the time it is as of", async () => {
@@ -87,7 +106,7 @@ test("the manifest is valid and asks for read-only grants (AG1)", () => {
   const r = readPlugin(here, "agents");
   assert.equal(r.ok, true, r.reason);
   assert.equal(r.manifest.defaultEnabled, true);
-  assert.deepEqual(r.manifest.permissions.exec, undefined, "no exec list: only ps and lsof through `processes`");
+  assert.deepEqual(r.manifest.permissions.exec, ["tmux"], "ps and lsof through `processes`, tmux (list-panes) through exec");
   assert.equal(r.manifest.permissions.processes, "read");
   assert.equal(r.manifest.title, "Activity");
   assert.deepEqual(r.manifest.contributes.topics.map((t) => t.id), ["activity", "agents"], "Activity first, then Agents");
@@ -108,13 +127,14 @@ test("AG1: through the real host, the plugin may run ps and lsof and nothing els
     await proc.plugin.call("exec", { cmd: "ps", args: ["-U", "1"] });
     await proc.plugin.call("exec", { cmd: "lsof", args: ["-a", "-p", "1"] });
     for (const cmd of ["kill", "rm", "sh", "claude", "git"]) await assert.rejects(proc.plugin.call("exec", { cmd, args: ["1"] }), /permission denied: exec/);
-    assert.deepEqual(spawned.map((s) => s[0]), ["ps", "lsof"]);
+    await proc.plugin.call("exec", { cmd: "tmux", args: ["list-panes", "-a"] });
+    assert.deepEqual(spawned.map((s) => s[0]), ["ps", "lsof", "tmux"]);
     await assert.rejects(proc.plugin.call("notify", { title: "t", body: "b" }), /permission denied: notify/);
   } finally { await host.stop(); }
 });
 
 test("glance rows: one compact row per agent, an open id for its details, and a hover card with its timeline and facts", () => {
-  const r = (pid, state, extra = {}) => ({ pid, tool: "claude", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
+  const r = (pid, state, extra = {}) => ({ pid, tool: "claude", harnessName: "Claude Code", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
   const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
   const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
   assert.equal(rows.length, 2, "no summary line");
@@ -122,7 +142,10 @@ test("glance rows: one compact row per agent, an open id for its details, and a 
   assert.deepEqual(row0, { label: "p7", icon: "claude", status: "working", value: "1 sub", level: "ok", open: "pid-7" });
   assert.deepEqual(card.spark, [0, 20, 40], "the timeline moved into the hover card");
   assert.equal(card.sparkLabel, "Activity, every 5 minutes");
-  assert.deepEqual(card.lines.map((l) => l.label), ["Login", "Model", "Running", "Folder", "Sub-agents"]);
+  assert.deepEqual(card.lines.map((l) => l.label), ["Harness", "Login", "Model", "Running", "Folder", "Sub-agents"]);
+  const withTmux = glanceRows({ rows: [r(4, "idle", { tmux: { session: "iahp", window: 2, pane: 1, windowName: "api" }, tool: null })], counts: {}, stale: false })[0];
+  assert.deepEqual(withTmux.card.lines.find((l) => l.label === "tmux"), { label: "tmux", value: "iahp:2.1 · api" });
+  assert.equal("icon" in withTmux, false, "an unknown provider has no icon (the page draws a dot)");
   assert.equal(rows[1].spark, undefined, "no timeline on the row itself");
   assert.equal(rows[1].value, "2 min");
   assert.equal(glanceRows({ rows: [r(5, "idle", { worktree: { short: "a7e7" } })], counts: {}, stale: false })[0].label, "p5 · a7e7", "a worktree adds its short id");

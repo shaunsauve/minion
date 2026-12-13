@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentOf, redactArgs } from "./parse.mjs";
+import { agentOf, harnessById, redactArgs } from "./parse.mjs";
 import { candidates } from "./logs.mjs";
 
 const SLACK = 10_000; // AG4: a log's first entry may be up to 10 s before the process start
@@ -16,7 +16,7 @@ const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "
 export function findAgents(procs) {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const agents = new Map();
-  for (const p of procs) { const tool = agentOf(p.args); if (tool) agents.set(p.pid, { ...p, family: tool }); }
+  for (const p of procs) { const harness = agentOf(p.args); if (harness) agents.set(p.pid, { ...p, harness, family: harness }); } // `family`: the log root family, which is the harness id
   for (const a of agents.values()) {
     let up = byPid.get(a.ppid);
     for (let n = 0; up && up.pid !== a.pid && n < 30; n++, up = byPid.get(up.ppid)) if (agents.has(up.pid)) { a.parent = up.pid; break; }
@@ -62,6 +62,17 @@ export function shortId(name) {
   return bare.length > 12 ? bare.slice(0, 12) : bare || String(name).slice(0, 12);
 }
 
+// The provider family (the icon) behind a model a harness drove, from what its AI session log recorded; null when the log says nothing known.
+export function providerOf(provider, model) {
+  const s = `${provider ?? ""} ${model ?? ""}`.toLowerCase();
+  if (/minimax/.test(s)) return "minimax";
+  if (/anthropic|claude/.test(s)) return "claude";
+  if (/openai|codex|\bgpt|\bo\d/.test(s)) return "codex";
+  if (/google|gemini/.test(s)) return "gemini";
+  if (/xai|grok/.test(s)) return "grok";
+  return null;
+}
+
 // AG4: the newest log (any root of the process's family) with the process's cwd and a first entry no earlier than start - 10 s. `claimed` is not
 // consulted here: two processes may pick one log, and the older one then keeps it (see buildRows).
 export function bestLog(proc, cwd, roots) {
@@ -83,13 +94,13 @@ export function sessionId(file) {
   const base = path.basename(file);
   if (base === "summary.json" || base === "updates.jsonl") return path.basename(path.dirname(file));
   const m = /^rollout-.*?-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/i.exec(base);
-  return m ? m[1] : base.replace(/\.jsonl$/, "");
+  return m ? m[1] : base.replace(/\.jsonl?$/, "");
 }
 
 // -> [{pid, tool, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
-  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog, wt = worktreeOf } = opts;
+  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog, wt = worktreeOf, tmux = new Map() } = opts; // tmux: Map(tty -> pane) from parseTmux; empty when tmux is absent
   const agents = findAgents(procs);
   const sorted = [...agents.values()].sort((a, b) => a.started - b.started || a.pid - b.pid); // older first, so the older process keeps a shared log
   const taken = new Set();
@@ -102,10 +113,15 @@ export function buildRows(procs, cwds, opts) {
     const tree = cwd ? wt(cwd) : null;
     const proj = cwd ? (projectOf(cwd, projects) ?? (tree?.repo ? projectOf(tree.repo, projects) : null)) : null;
     const working = (log && now - log.mtime <= workingMs) || a.cpu > cpuPercent;
-    const minimax = a.family === "claude" && /^minimax-/i.test(log?.model ?? "");
+    const h = harnessById(a.harness);
+    const minimax = h?.provider === "claude" && /^minimax-/i.test(log?.model ?? "");
+    const pane = a.tty ? tmux.get(a.tty) : null;
     rows.set(a.pid, {
       pid: a.pid,
-      tool: minimax ? "minimax" : a.family,
+      harness: a.harness,
+      harnessName: h?.name ?? a.harness,
+      tool: minimax ? "minimax" : (h?.provider ?? providerOf(log?.provider, log?.model)),
+      ...(pane ? { tmux: { ...pane } } : {}),
       cwd: cwd ? tilde(cwd, home) : "unknown",
       project: proj?.name ?? (tree?.repo ? path.basename(tree.repo) : cwd ? tilde(cwd, home) : "unknown"),
       worktree: tree ? { short: tree.short, name: tree.name, dir: tilde(tree.dir, home) } : null,

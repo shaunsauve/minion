@@ -35,6 +35,8 @@ body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px
   /* Provider icons (icons.js) drawn as a mask so they take the text colour: green while working. */
   .pico { display: inline-block; width: 15px; height: 15px; flex: none; vertical-align: -3px; margin-right: 6px; background: currentColor; opacity: .75; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
   .pico.working { color: #34c759; opacity: 1; }
+  .pico.dot { -webkit-mask: radial-gradient(circle at center, #000 3px, transparent 3.5px); mask: radial-gradient(circle at center, #000 3px, transparent 3.5px); opacity: .5; }
+  .agent .hn, .agent .tm { font-size: 11px; opacity: .6; margin-left: 8px; white-space: nowrap; }
   /* Activity: one block per project. */
   .proj { padding: 10px 0 8px; border-top: 1px solid rgba(128,128,128,.2); }
   .proj .ph { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }

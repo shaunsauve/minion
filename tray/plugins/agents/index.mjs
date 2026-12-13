@@ -1,11 +1,11 @@
 // PLUG-2 (docs/specs/minion-plugins.md "Plugin: agents", AG1-AG7): what agent CLIs are running on this Mac. One `ps` and one `lsof` per round, matched
-// to session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the one program it may start is ps, then lsof (AG1), and the
+// to session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the programs it may start are ps, lsof and tmux list-panes (AG1), and the
 // host refuses anything else. Rounds never overlap (AG6).
 // See also:
 //   tray/plugins/agents/parse.mjs, match.mjs, logs.mjs - the pure parts. tray/plugins/agents/page.js - the page.
 //   tray/plugins/shim.mjs - the `minion` object this factory is given.
 import os from "node:os";
-import { lsofArgv, parsePs, parseLsof, psArgv } from "./parse.mjs";
+import { lsofArgv, parsePs, parseLsof, parseTmux, psArgv, tmuxArgv } from "./parse.mjs";
 import { buildRows, findAgents, summary } from "./match.mjs";
 import { logRoots } from "./logs.mjs";
 
@@ -36,10 +36,10 @@ export function projectActivity(rows, history, projHistory, at, meta = new Map()
   for (const [key, ph] of projHistory) {
     let n = 0, any = 0, sum = 0;
     for (const [k, e] of ph.slots) if (k >= from) { n += e.n; any += e.any; sum += e.sum; }
-    const live = new Map(rows.filter((r) => projectKey(r) === key).map((r) => [r.pid, { pid: r.pid, tool: r.tool, worktree: r.worktree?.short ?? null, started: r.started, state: r.state }]));
+    const live = new Map(rows.filter((r) => projectKey(r) === key).map((r) => [r.pid, { pid: r.pid, tool: r.tool, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, started: r.started, state: r.state }]));
     for (const m of meta.values()) if (m.key === key && !live.has(m.pid)) live.set(m.pid, { ...m, state: "ended" });
     const agents = [...live.values()].sort((a, b) => a.started - b.started)
-      .map((a) => ({ pid: a.pid, tool: a.tool, worktree: a.worktree, state: a.state, duty: duty.get(a.pid) ?? null, slots: slotsOf(history.get(a.pid)) }));
+      .map((a) => ({ pid: a.pid, tool: a.tool, harness: a.harness, harnessName: a.harnessName, tmux: a.tmux ?? null, worktree: a.worktree, state: a.state, duty: duty.get(a.pid) ?? null, slots: slotsOf(history.get(a.pid)) }));
     out.push({ key: String(key), name: ph.name, duty: n ? Math.round((100 * any) / n) : 0, together: any ? Math.round((10 * sum) / any) / 10 : 0, agents });
   }
   return out.sort((a, b) => b.duty - a.duty || b.agents.length - a.agents.length);
@@ -72,7 +72,8 @@ function runOnce(minion, cmd, args, setTimer, clearTimer) {
 const idleFor = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
 const dutySpan = (r, at) => (r.started && at && at - r.started < SLOTS * SLOT_MS ? idleFor(at - r.started) : "2 h");
 const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)) : "");
-const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
+const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName ? ` · ${t.windowName}` : "");
+const valueOf =(parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
 export function glanceRows(last, history = new Map(), duty = new Map()) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
@@ -81,7 +82,7 @@ export function glanceRows(last, history = new Map(), duty = new Map()) {
   for (const r of recent) {
     rows.push({
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
-      icon: r.tool, // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named
+      ...(r.tool ? { icon: r.tool } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
       status: r.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, sub-agents and staleness
       ...valueOf([r.state === "idle" && r.idleMs !== null ? idleFor(r.idleMs) : "", r.children.length ? `${r.children.length} sub` : "", last.stale ? "stale" : ""]),
       ...(r.state === "working" ? { level: "ok" } : {}),
@@ -89,6 +90,8 @@ export function glanceRows(last, history = new Map(), duty = new Map()) {
         sparkLabel: "Activity, every 5 minutes",
         spark: history.get(r.pid) ?? [],
         lines: [
+          ["Harness", r.harnessName],
+          ...(r.tmux ? [["tmux", tmuxText(r.tmux)]] : []),
           ["Login", r.matched ? r.login : "unknown"],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
@@ -128,7 +131,7 @@ export function createAgents(minion, deps = {}) {
       h.set(slot, e);
       h.set(slot, e);
       history.set(r.pid, h);
-      if (!r.parent) meta.set(r.pid, { pid: r.pid, tool: r.tool, worktree: r.worktree?.short ?? null, key: projectKey(r), started: r.started });
+      if (!r.parent) meta.set(r.pid, { pid: r.pid, tool: r.tool, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, key: projectKey(r), started: r.started });
     }
     // An agent that ended keeps its slots (and its place in its project's chart) until they age out of the 2 h window.
     for (const [pid, h] of history) { for (const k of h.keys()) if (k <= slot - SLOTS * SLOT_MS) h.delete(k); if (!h.size && !live.has(pid)) { history.delete(pid); meta.delete(pid); } }
@@ -173,10 +176,12 @@ export function createAgents(minion, deps = {}) {
         const ls = await run("lsof", lsofArgv(pids)).catch(() => ({ out: "" })); // lsof exits 1 when a pid ended meanwhile; what it did print is used
         cwds = parseLsof(ls.out);
       }
+      // tmux is optional: not installed, no server running, not consented, or slow all give no panes, never a failed round.
+      const tmux = pids.length ? parseTmux((await run("tmux", tmuxArgv()).catch(() => ({ out: "" }))).out) : new Map();
       const [projects, accounts] = await Promise.all([minion.projects.list().catch(() => []), minion.accounts.list().catch(() => [])]);
       const t = now();
       const rows = buildRows(procs, cwds, {
-        now: t, home, projects, roots: rootsOf({ home, accounts }),
+        now: t, home, projects, tmux, roots: rootsOf({ home, accounts }),
         workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5, showNested: prefs.showNested !== false,
       });
       last = { rows, at: t, stale: false, error: "", counts: summary(rows) };
