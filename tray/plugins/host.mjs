@@ -269,7 +269,8 @@ export function createPluginHost({
       case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
       // E50 (BR9): a plugin that declared hub ops may ask the hub to open an https address in a browser profile's own window.
       case "hub.open": {
-        if (!opsOf(p).length) deny("hubOps");
+        // Opening tabs is its own consented permission (E50), not implied by declaring hub ops: a plugin without it cannot reach a browser.
+        if (perms.tabs !== "open") deny("tabs");
         if (typeof a?.profile !== "string" || typeof a?.url !== "string") throw new Error("hub.open needs a profile and an address");
         if (!services.linkOpen) throw new Error("opening tabs is not available");
         return services.linkOpen(a.profile, a.url);

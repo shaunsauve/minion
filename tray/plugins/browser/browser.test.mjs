@@ -35,7 +35,7 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
   try {
     await host.start();
     assert.equal(me().enabled, true, "on by default, consent recorded as part of Minion");
-    assert.deepEqual(me().permissions, [], "asks for nothing");
+    assert.deepEqual(me().permissions, ["Open web pages in your browsers when an agent asks"], "asks only to open tabs (E50), which is shown at consent");
     await until(() => me().status === "running", "the plugin to start");
     // Other bundled plugins (agents, scheduler) share bundledDir; look only at this one's section.
     host.setShowInPopover("browser", true); // sections() lists only plugins the operator opted into the popover

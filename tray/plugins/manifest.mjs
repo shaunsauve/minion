@@ -11,7 +11,7 @@ export const ID = /^[a-z][a-z0-9-]{1,31}$/;
 const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
 const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps"]);
-const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files"]);
+const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs"]);
 const HUB_OP = /^[a-z][a-z0-9_]{0,31}$/;
 const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
 
@@ -33,6 +33,7 @@ function checkPermissions(perms) {
     if (k === "exec" && !(Array.isArray(v) && v.every((x) => typeof x === "string" && /^[A-Za-z0-9._+-]+$/.test(x)))) return "exec lists bare program names";
     if ((k === "projects" || k === "accounts" || k === "processes") && v !== "read") return `${k} is "read"`;
     if (k === "notify" && v !== true) return "notify is true";
+    if (k === "tabs" && v !== "open") return 'tabs is "open"';
     if (k === "files" && !(isObj(v) && Array.isArray(v.read) && v.read.every((x) => typeof x === "string"))) return "files is {read: [paths]}";
   }
   return null;
@@ -141,6 +142,7 @@ export function describePermissions(perms = {}) {
   if (perms.projects === "read") out.push("Read your projects list");
   if (perms.accounts === "read") out.push("Read your logins (names and folders, never keys)");
   if (perms.notify === true) out.push("Show notifications");
+  if (perms.tabs === "open") out.push("Open web pages in your browsers when an agent asks");
   if (perms.files?.read?.length) out.push(`Read these folders: ${perms.files.read.join(", ")}`);
   return out;
 }

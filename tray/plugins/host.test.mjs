@@ -380,21 +380,23 @@ test("hub.op: refused for a name the manifest did not declare; allowed for one i
   assert.deepEqual([...host._reg("plug").opNames], ["slow"]);
 });
 
-test("hub.open: only a plugin that declared hubOps may ask for a tab, and what it asks is handed to the hub's link", async () => {
+test("hub.open: only a plugin granted tabs: \"open\" may ask for a tab (declaring hubOps is not enough), and what it asks is handed to the hub's link", async () => {
   const asked = [];
-  const { proc } = await running({ linkOpen: async (profile, url) => { asked.push([profile, url]); return { tabId: 1, windowId: 2 }; }, registerOp() {}, unregisterOp() {} }, { contributes: { topic: { label: "P" }, hubOps: ["browser_open"] } });
+  const { proc } = await running({ linkOpen: async (profile, url) => { asked.push([profile, url]); return { tabId: 1, windowId: 2 }; }, registerOp() {}, unregisterOp() {} }, { permissions: { tabs: "open" }, contributes: { topic: { label: "P" }, hubOps: ["browser_open"] } });
   assert.deepEqual(await proc.plugin.call("hub.open", { profile: "p".repeat(26), url: "https://claude.ai/" }), { tabId: 1, windowId: 2 });
   assert.deepEqual(asked, [["p".repeat(26), "https://claude.ai/"]]);
   await assert.rejects(proc.plugin.call("hub.open", { profile: 5, url: "x" }), /needs a profile and an address/);
   const none = await running({ linkOpen: async () => assert.fail("not asked") });
-  await assert.rejects(none.proc.plugin.call("hub.open", { profile: "p", url: "https://claude.ai/" }), /permission denied: hubOps/);
+  await assert.rejects(none.proc.plugin.call("hub.open", { profile: "p", url: "https://claude.ai/" }), /permission denied: tabs/);
+  const opsOnly = await running({ linkOpen: async () => assert.fail("not asked") }, { contributes: { topic: { label: "P" }, hubOps: ["browser_open"] } });
+  await assert.rejects(opsOnly.proc.plugin.call("hub.open", { profile: "p", url: "https://claude.ai/" }), /permission denied: tabs/, "a third-party plugin declaring hub ops cannot open tabs without the consented permission");
 });
 
 test("the real shim: a forked plugin answers a declared op with the asking runtime, and its hub.open goes to the host's link", async () => {
   const tree = makeTree();
   const dir = path.join(tree.bundledDir, "opsy");
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg("opsy", { defaultEnabled: true, contributes: { hubOps: ["echo_op"] } })));
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg("opsy", { defaultEnabled: true, permissions: { tabs: "open" }, contributes: { hubOps: ["echo_op"] } })));
   fs.writeFileSync(path.join(dir, "index.mjs"), 'export default async (minion) => { minion.hub.op("echo_op", async (args, ctx) => ({ got: args, from: ctx.src, opened: await minion.hub.open("p".repeat(26), "https://claude.ai/x") })); };\n');
   const ops = new Map();
   const host = createPluginHost({

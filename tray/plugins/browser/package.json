@@ -5,7 +5,7 @@
     "description": "Which browser profiles are open on which AI sites, and where you are signed in. Works with the Minion browser extension (v0.4).",
     "defaultEnabled": true,
     "activation": ["onStartup"],
-    "permissions": {},
+    "permissions": { "tabs": "open" },
     "contributes": {
       "topic": { "label": "Browsers", "icon": "icon.svg", "color": "#0a84ff", "page": "page.html" },
       "glance": { "title": "Browsers" },
