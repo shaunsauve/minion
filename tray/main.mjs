@@ -13,6 +13,7 @@ import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { createTabs } from "./glance/tabs.mjs";
 import { createUsageTab } from "./usage/glance-tab.mjs";
+import { createActivity } from "./usage/activity.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
@@ -64,7 +65,8 @@ export function iconSvg(provider) {
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
 // E39 H10: the browser's reported windows ride beside the fetched ones as their own web bars.
 // E45: the yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
-const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()));
+let activeIds = new Set(); // usage/activity.mjs: accounts with a session log written in the last 60 s
+const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds);
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
 // without credentials or a network call. Inert unless the variable is set; used by the E37 live check.
@@ -164,6 +166,7 @@ let glance = null;
 // Every send to the popover about tabs goes through sendGlance so a hidden or closed window is never written to.
 const tabs = createTabs();
 const sendGlance = (channel, payload) => { if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send(channel, payload); };
+const activity = createActivity({ accounts: () => readAccounts(), logins: () => cliLogins() });
 const usageTab = createUsageTab({ tabs, refresher, buildRows: glanceRows, send: sendGlance });
 let appWindow = null;
 let card = null;
@@ -1190,6 +1193,19 @@ app.whenReady().then(() => {
   powerMonitor.on("suspend", () => plugins.sleep());
   powerMonitor.on("resume", () => plugins.wake());
   setInterval(() => refresher.refresh(true), REFRESH_MS);
+  // Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise; the rows are pushed again only on a change.
+  let activityAt = 0;
+  let activityBusy = false;
+  setInterval(async () => {
+    const visible = Boolean(glance && !glance.isDestroyed() && glance.isVisible());
+    if (activityBusy || Date.now() - activityAt < (visible ? 9_000 : 59_000)) return;
+    activityBusy = true;
+    try {
+      const next = await activity.tick();
+      activityAt = Date.now();
+      if (next.size !== activeIds.size || [...next].some((id) => !activeIds.has(id))) { activeIds = next; usageTab.push(); }
+    } catch { /* the green icon is best effort */ } finally { activityBusy = false; }
+  }, 10_000).unref();
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);
