@@ -10,7 +10,8 @@
       "Desktop work (tray/, icebox/): build only the feature the operator asked for (this repo's docs/EPICS.md E33). Before writing new code, search the desktop icebox (icebox/, see its README.md) and reuse what is there; code you reuse moves out of the icebox to the feature. Anything not asked for goes on 'Proposed, not built', not into code.",
       "Screenshots capture one window by id (`screencapture -x -l <windowid>`), never the whole screen: a full-screen capture records whatever the operator has open.",
       "`pkill -f` patterns name the agent's own launcher path only; never a pattern that can match an operator process (e.g. `iahp-plan`).",
-      "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after."
+      "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after.",
+      "A delegated agent commits something (a failing test or a short NOTES.md in its worktree) BEFORE it returns an ASK or STUCK: a worktree with no commits is removed when the agent stops, and the resumed agent then has nowhere to work (2026-12-13, twice)."
     ],
     "init": {
       "done": true,
