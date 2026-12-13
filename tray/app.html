@@ -1222,8 +1222,8 @@
       if (svg) r.icon.append(document.importNode(svg, true));
       r.status.replaceChildren(pill(toneOf(row.status), row.status));
       // The sign-in controls live on the account page; the list only says what to do.
-      r.hint.hidden = !row.signIn && !row.canSignIn;
-      fillHint(r.hint, row.canSignIn ? "Open to sign in." : row.signIn || "");
+      r.hint.hidden = row.canSignIn || !row.signIn;
+      fillHint(r.hint, row.canSignIn ? "" : row.signIn || "");
       r.label.hidden = !row.label;
       fillLabel(r.label, row.label || "", row.labelUsers || []);
     }
@@ -2021,13 +2021,11 @@
     const cards = el("div", "cards");
     wiz.cards = cards;
     wiz.progress = progress;
-    wiz.later = btn("Finish later");
-    wiz.later.addEventListener("click", () => showStep(3));
     const done = btn("Done", true);
     done.addEventListener("click", () => showStep(3));
     const back = btn("Back");
     back.addEventListener("click", backToChoose);
-    c.append(head, progress, cards, footer(null, back, wiz.later, done));
+    c.append(head, progress, cards, footer(null, back, done));
     updateSignIn();
   }
 
@@ -2041,7 +2039,6 @@
     fill.style.width = (mine.length ? (100 * signed) / mine.length : 0) + "%";
     bar.append(fill);
     wiz.progress.append(el("span", null, `${signed} of ${mine.length} signed in`), bar);
-    wiz.later.hidden = mine.length > 0 && signed === mine.length;
     wiz.cards.textContent = "";
     for (const r of mine) {
       const card = el("div", "card");
@@ -3438,6 +3435,8 @@
     else if (lg.state === "expired") item("bad", "Login expired", "lvl-bad");
     else if (lg.state === "key") item("reauth", "Plan key · does not expire");
     else item("clock", "Login expiry unknown");
+    // An expired login is the whole story: "Not checked yet" beside it would contradict it.
+    if (!a.checkedAt && lg.state === "expired") return;
     let checked = a.checkedAt ? `Last checked ${fmtAt(a.checkedAt)}` : "Not checked yet";
     if (a.checkedAt && a.heldUntil && a.heldUntil > Date.now()) checked += ` · held until ${fmtAt(a.heldUntil)}${a.heldWhy ? ` (${a.heldWhy})` : ""}`;
     item("clock", checked);
@@ -5272,7 +5271,7 @@ for (const f of document.querySelectorAll(".av-foot")) {
     "Sign in again…": "Sign this account in again", "Set…": "Set when this subscription renews", "Edit…": "Change the renewal date",
     "Clear date": "Forget the renewal date for this login", "Save": "Save this change", "Cancel": "Close without saving",
     "Yes": "Confirm", "No": "Keep things as they are", "Send test alert": "Send a sample notification now",
-    "Add repo": "Pin a colour to a repo name", "Back": "Go to the previous step", "Finish later": "Close the wizard; pick up where you left off",
+    "Add repo": "Pin a colour to a repo name", "Back": "Go to the previous step", "Done": "Close the wizard; pick up where you left off",
     "Set up later": "Skip for now", "Import": "Import the selected logins",
     "24 h": "Show the last 24 hours", "7 d": "Show the last 7 days", "30 d": "Show the last 30 days", "3 mo": "Show the last 3 months",
     "Show all": "Clear the repo focus",
