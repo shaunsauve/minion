@@ -9,6 +9,7 @@ import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { fullerPath } from "./envpath.mjs";
+import { createDebugLog } from "./debuglog.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { createTabs } from "./glance/tabs.mjs";
@@ -43,6 +44,29 @@ import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, a
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor, net } = require("electron");
+
+// The debug log (tray/debuglog.mjs): ~/Library/Logs/Minion/debug.log, rotating at 2 MB, two old files kept. Wired before anything else
+// registers so every IPC call, window, plugin, refresh and crash leaves a breadcrumb.
+export const dlog = createDebugLog({ dir: path.join(os.homedir(), "Library", "Logs", "Minion") });
+dlog.info("app", "start", { pid: process.pid, version: app.getVersion?.(), electron: process.versions.electron, node: process.versions.node, platform: `${process.platform}-${process.arch}` });
+process.on("uncaughtExceptionMonitor", (e) => { dlog.error("process", "uncaughtException", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
+process.on("unhandledRejection", (e) => { dlog.error("process", "unhandledRejection", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
+for (const lv of ["log", "warn", "error"]) {
+  const orig = console[lv].bind(console);
+  console[lv] = (...a) => { orig(...a); dlog[lv === "log" ? "debug" : lv]("console", lv, { msg: a.map((x) => (typeof x === "string" ? x : x instanceof Error ? `${x.name}: ${x.message}` : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(" ") }); };
+}
+// Every IPC channel by name and duration, never its payload. A handler that never returns shows as a .start with no .done.
+{
+  const handle = ipcMain.handle.bind(ipcMain), on = ipcMain.on.bind(ipcMain);
+  ipcMain.handle = (ch, fn) => handle(ch, async (...a) => { const s = dlog.span("ipc", ch); try { const r = await fn(...a); s.end(); return r; } catch (e) { s.fail(e); throw e; } });
+  ipcMain.on = (ch, fn) => on(ch, (...a) => { dlog.debug("ipc", ch); try { return fn(...a); } catch (e) { dlog.warn("ipc", `${ch}.failed`, { err: e }); throw e; } });
+}
+app.on("render-process-gone", (_e, wc, d) => dlog.error("window", "render-process-gone", { url: wc?.getURL?.()?.split("/").pop(), reason: d?.reason, exitCode: d?.exitCode }));
+app.on("child-process-gone", (_e, d) => dlog.error("process", "child-process-gone", { type: d?.type, name: d?.name, reason: d?.reason, exitCode: d?.exitCode }));
+app.on("browser-window-created", (_e, w) => { w.webContents.on("unresponsive", () => dlog.warn("window", "unresponsive", { title: w.getTitle() })); w.webContents.on("responsive", () => dlog.info("window", "responsive", { title: w.getTitle() })); });
+app.on("will-quit", () => { dlog.info("app", "quit"); dlog.flush(); });
+// Memory once a minute; a warning past 1 GB of heap, so a leak shows in the log long before the process dies.
+setInterval(() => { const m = process.memoryUsage(); const mb = (x) => Math.round(x / 1048576); (m.heapUsed > 1024 * 1048576 ? dlog.warn : dlog.debug)("app", "memory", { rssMB: mb(m.rss), heapMB: mb(m.heapUsed), heapTotalMB: mb(m.heapTotal), externalMB: mb(m.external) }); }, 60_000).unref();
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -958,7 +982,7 @@ const sizeWaiters = new Map();
 ipcMain.on("card-size", (_event, id, height) => { sizeWaiters.get(id)?.(Number(height)); });
 const hoverCard = createHoverCard({
   glanceVisible: () => Boolean(glance && !glance.isDestroyed() && glance.isVisible()),
-  payload: (id) => cardPayload(id),
+  payload: async (id) => { const s = dlog.span("card", "payload", { id }); try { const p = await cardPayload(id); s.end({ ok: !!p }); return p; } catch (e) { s.fail(e); throw e; } },
   measure: (payload) => new Promise((resolve) => {
     sizeWaiters.set(payload.id, (h) => { sizeWaiters.delete(payload.id); resolve(h); });
     cardShownId = payload.id;
@@ -1045,7 +1069,7 @@ const plugins = createPluginHost({
     pushTabContent();
   },
   services: {
-    log: (...a) => console.log(...a),
+    log: (...a) => { console.log(...a); },
     registerKind: (k, id) => { try { records.registerKind(k, id); } catch (e) { console.error("minion: plugin kind refused:", e.message); } },
     unregisterKind: (k, id) => records.unregisterKind(k, id),
     registerOp: (name, id) => { try { hubOps.register(name, id); } catch (e) { console.error("minion: plugin op refused:", e.message); } },

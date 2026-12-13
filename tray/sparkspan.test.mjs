@@ -278,3 +278,14 @@ test("R13: while the week is used up, a short window's faint 100% line starts at
   const ok = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + H, left: 100 }, { key: "week", resetsAt: to + 2 * H, left: 40 }]);
   assert.equal(ok["5h"].fullAt, to + H, "week not used up: full again at its own reset");
 });
+
+test("shortCycles never runs away: ISO-string resets (as history stores them) are read as times; junk is dropped (2026-12-13 crash)", () => {
+  const H = 3_600_000, to = Date.parse("2026-12-13T18:00:00Z");
+  const hist = { "5h": [[[to - H, 0, new Date(to - 0.5 * H).toISOString()], [to - 1000, 0, new Date(to + 4 * H).toISOString()]]], week: [[[to - H, 100, new Date(to + 100 * H).toISOString()]]] };
+  const wins = [{ key: "5h", resetsAt: new Date(to + 4 * H).toISOString(), left: 0, own: 100, capped: true }, { key: "week", resetsAt: new Date(to + 100 * H).toISOString(), left: 0 }];
+  const out = sparkWindows(hist, to, wins);
+  assert.ok(out["5h"].pace.length < 50, "a handful of cycles, not a runaway");
+  assert.ok(out["5h"].pace.every(([a, , b]) => Number.isFinite(a) && Number.isFinite(b)), "numbers, never strings");
+  assert.deepEqual(shortCycles(["junk", null, undefined], [NaN], 5 * H, to - 5 * H, to + 3 * H), { ends: [], resets: [] });
+  assert.deepEqual(shortCycles([to], [], 0, to - H, to + H), { ends: [], resets: [] }, "no period: nothing");
+});

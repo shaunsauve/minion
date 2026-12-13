@@ -3864,11 +3864,18 @@ function paceSegments(period, ends, from, end, stop = Infinity) {
 // ends close each cycle (a cycle cut by a week reset ends at its natural time past it; paceSegments cuts it at the week reset); resets are the ends
 // that are real resets to draw as markers (not the one a week reset cut).
 const CYCLE_CLUSTER_MS = 10 * 60_000;
+// Never loops on bad input (2026-12-13: an ISO-string reset made `t + period` a growing string and the main process ran out of memory):
+// every time is made a number, non-numbers are dropped, and the walk stops after MAX_CYCLES whatever happens.
+const MAX_CYCLES = 2000;
 function shortCycles(known, weeks, period, from, end) {
-  if (!period || !(known.length || weeks.length)) return { ends: [], resets: [] };
-  const anchors = [...known.map((t) => [t, false]), ...weeks.map((t) => [t, true])].sort((a, b) => a[0] - b[0]);
+  const empty = { ends: [], resets: [] };
+  if (!(period > 0) || !Number.isFinite(from) || !Number.isFinite(end)) return empty;
+  const fin = (ts) => ts.map(toMs).filter(Number.isFinite);
+  const anchors = [...fin(known).map((t) => [t, false]), ...fin(weeks).map((t) => [t, true])].sort((a, b) => a[0] - b[0]);
+  if (!anchors.length) return empty;
   const ends = [], resets = [];
-  const add = (t, real) => { ends.push(t); if (real) resets.push(t); };
+  const add = (t, real) => { if (ends.length >= MAX_CYCLES) throw new RangeError("too many cycles"); ends.push(t); if (real) resets.push(t); };
+  try {
   if (!anchors[0][1]) for (let t = anchors[0][0] - period; t > from; t -= period) add(t, true);
   anchors.forEach(([at, isWeek], i) => {
     const nx = anchors[i + 1];
@@ -3881,6 +3888,7 @@ function shortCycles(known, weeks, period, from, end) {
       if (cut) break;
     }
   });
+  } catch (e) { if (!(e instanceof RangeError)) throw e; }
   return { ends: ends.sort((a, b) => a - b), resets: resets.sort((a, b) => a - b) };
 }
 // R13: an account's short window cannot be spent while its week is gone. A series is [[t, left, ...]] segments; each short sample is drawn at 0
@@ -3902,10 +3910,13 @@ function paceEnds(next, period, now, end, project = true) {
 // sometimes more), so the same reset shows as several near-equal values: those within RESET_CLUSTER_MS are one reset, kept at the latest sample's value.
 // A value is a reset only on the last sample that carried it (a later sample before it means the window had not reset yet), inside [from, to].
 const RESET_CLUSTER_MS = 10 * 60_000;
+// A time as epoch ms, whatever form it was stored in (history keeps resets as ISO strings): a number, or NaN.
+const toMs = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
 function pastResets(segs, from, to) {
   const rs = [];
-  for (const seg of segs) seg.forEach(([, , r], j) => {
-    if (r == null || r < from || r > to) return;
+  for (const seg of segs) seg.forEach(([, , raw], j) => {
+    const r = toMs(raw);
+    if (!Number.isFinite(r) || r < from || r > to) return;
     const nx = seg[j + 1];
     if (nx && nx[0] < r) return;
     rs.push(r);
