@@ -45,7 +45,7 @@ test("scanEnded: a running agent's log, an old log and the 51st newest are left 
   assert.equal(reads, MAX_CANDIDATES);
   assert.equal(out[0].aiSession, "s00");
   assert.equal(out[0].class, "cut short");
-  assert.equal(out[0].resume, "cd /w/p && claude --resume s00");
+  assert.equal(out[0].resume, `cd /w/p && CLAUDE_CONFIG_DIR=${dir} claude --resume s00`, "the fixture login folder is not ~/.claude, so it is named");
   assert.ok(!out.some((e) => ["running", "old", "s54"].includes(e.aiSession)));
   scanEnded(args);
   assert.equal(reads, MAX_CANDIDATES, "unchanged mtime: no tail is read again");
