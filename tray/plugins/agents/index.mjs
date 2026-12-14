@@ -48,10 +48,10 @@ export function projectActivity(rows, history, projHistory, at, meta = new Map()
   return out.sort((a, b) => b.duty - a.duty || b.agents.length - a.agents.length);
 }
 
-// One agent's timeline: an average per 5-minute slot, oldest first, ending at the slot `slot` and starting at the later of the agent's start and
-// 24 slots back. A slot no round sampled is 0.
-export function timeline(h, started, slot) {
-  const first = Math.max(slot - (SLOTS - 1) * SLOT_MS, Math.floor((started || slot) / SLOT_MS) * SLOT_MS);
+// One agent's timeline: an average per 5-minute slot, oldest first, ending at the slot `slot` and starting at the latest of the agent's start,
+// when Minion began watching (`since`: history is in memory, so a restart starts it again) and 24 slots back. A slot no round sampled is 0.
+export function timeline(h, started, slot, since = 0) {
+  const first = Math.max(slot - (SLOTS - 1) * SLOT_MS, Math.floor((started || slot) / SLOT_MS) * SLOT_MS, Math.floor(since / SLOT_MS) * SLOT_MS);
   const out = [];
   for (let k = first; k <= slot; k += SLOT_MS) { const e = h?.get(k); out.push(e && e.n ? Math.round(e.sum / e.n) : 0); }
   return out;
@@ -73,11 +73,12 @@ function runOnce(minion, cmd, args, setTimer, clearTimer) {
 
 // The popover rows: one row per agent with its activity strip; a row opens that agent's details on the page.
 const idleFor = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
-const dutySpan = (r, at) => (r.started && at && at - r.started < SLOTS * SLOT_MS ? idleFor(at - r.started) : "2 h");
+// What the Active figure covers: the last 2 h, or less when the agent started, or Minion began watching, more recently than that.
+const dutySpan = (r, at, since = 0) => { const from = Math.max(r.started || 0, since); return from && at && at - from < SLOTS * SLOT_MS ? idleFor(at - from) : "2 h"; };
 const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)) : "");
 const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName ? ` · ${t.windowName}` : "");
 const valueOf =(parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
-export function glanceRows(last, history = new Map(), duty = new Map()) {
+export function glanceRows(last, history = new Map(), duty = new Map(), since = 0) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
   // Most recently active first, the same order as the Activity page.
@@ -98,7 +99,7 @@ export function glanceRows(last, history = new Map(), duty = new Map()) {
           ["Account", !r.matched ? "unknown" : r.accountId ? r.account : `Other CLI login (${r.login})`],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
-          ...(duty.get(r.pid) != null ? [["Active", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at)}`]] : []),
+          ...(duty.get(r.pid) != null ? [["Active", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at, since)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
           ...(r.children.length ? [["Sub-agents", String(r.children.length)]] : []),
@@ -134,9 +135,11 @@ export function createAgents(minion, deps = {}) {
   // Activity per agent as a timeline (operator, 2026-12-13): one bar per 5-minute slot, the slot's average of each round's sample
   // (CPU, at least 15 while working, 0 idle), the last 24 slots (2 h), from the slot the agent started in. A slot with no round is 0.
   const history = new Map(); // pid -> Map(slotStart -> {sum, n, w})
+  let since = 0; // the first round: history is in memory, so before this nothing is known (not idle)
   const meta = new Map(); // pid -> {pid, provider, worktree, key, started}: top-level agents, kept while they have slots
   const projHistory = new Map(); // project key -> {name, slots: Map(slotStart -> {n, any, sum})}
   const remember = (rows, t) => {
+    if (!since) since = t;
     const live = new Set();
     const slot = Math.floor(t / SLOT_MS) * SLOT_MS;
     for (const r of rows.flatMap((x) => [x, ...x.children])) {
@@ -170,12 +173,12 @@ export function createAgents(minion, deps = {}) {
     const out = new Map();
     const at = last.at || now();
     const slot = Math.floor(at / SLOT_MS) * SLOT_MS;
-    for (const r of last.rows.flatMap((x) => [x, ...x.children])) out.set(r.pid, timeline(history.get(r.pid), r.started, slot));
+    for (const r of last.rows.flatMap((x) => [x, ...x.children])) out.set(r.pid, timeline(history.get(r.pid), r.started, slot, since));
     return out;
   };
 
   // What the pages get: the last round plus each agent's 2 h timeline (pid -> at most 24 slots), which the Activity page draws.
-  const snapshot = () => ({ ...last, timelines: Object.fromEntries(timelines()), projects: projectActivity(last.rows, history, projHistory, last.at || now(), meta) });
+  const snapshot = () => ({ ...last, since, timelines: Object.fromEntries(timelines()), projects: projectActivity(last.rows, history, projHistory, last.at || now(), meta) });
   // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
   // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
   let filledIds = new Set();
@@ -187,7 +190,7 @@ export function createAgents(minion, deps = {}) {
   };
   const publish = () => {
     minion.ui.post("rows", snapshot()).catch(() => {});
-    const glance = glanceRows(last, timelines(), dutyOf(history, last.at || now()));
+    const glance = glanceRows(last, timelines(), dutyOf(history, last.at || now()), since);
     minion.ui.setGlance({ rows: glance }).catch(() => {});
     fillAccounts(glance);
   };

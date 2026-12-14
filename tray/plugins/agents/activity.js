@@ -102,7 +102,7 @@ function draw(d) {
   }
   $("empty").hidden = (d.projects ?? []).length > 0 || !d.at;
   $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…")
-    : `${d.counts.working} working · ${d.counts.idle} idle · active is the share of the last 2 hours spent working` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
+    : `${d.counts.working} working · ${d.counts.idle} idle · active is the share of ${d.since && d.at - d.since < 2 * 3600_000 ? `the time since ${hm(d.since)} (when Minion started watching)` : "the last 2 hours"} spent working` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
 }
 
 window.minion.on("rows", draw);

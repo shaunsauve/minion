@@ -161,6 +161,7 @@ test("timeline: one bar per 5-minute slot, the slot's average, from the agent's 
   assert.deepEqual(timeline(h, now - 3 * S + 1000, now), [0, 15, 0, 30], "started 3 slots ago: 4 bars");
   assert.equal(timeline(h, now - 50 * S, now).length, 24, "capped at 2 hours");
   assert.deepEqual(timeline(undefined, now, now), [0]);
+  assert.equal(timeline(h, now - 50 * S, now, now - 2 * S).length, 3, "starts when Minion began watching: earlier slots are unknown, not idle");
 });
 
 test("glance rows: most recently active first; idle over an hour reads in hours", () => {
