@@ -5271,3 +5271,15 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Done means:** rules BR8-BR12 of `docs/specs/minion-plugins.md` (Plugin: browser): `browser_profiles` and `browser_open` MCP tools, the per-profile "Let agents open tabs here" switch, the extension opening the tab and answering with its id; `cd tray && node --test` passes with the hub, plugin and extension tests for each rule; one real run where an agent opens `claude.ai` in the profile signed in to it.
 
 **Proposed, not built:** Minion's own page actions (read text, click, type, screenshot) through the extension: a second browser-automation stack with the operator's sessions in reach, only if agents' own browser tools cannot target the opened tab · signed-in state for sites beyond `sites.json` (each needs its own check, BR6) · cookie or token export of any kind (rejected above).
+
+### E51 — An Android companion: plan headroom and agent alerts on the phone
+
+**Asked (operator, 2026-12-14):** "we have the browser extension, but we also want the companion app for android as another project ~/src/minion-mobile".
+
+**Intent.** Glance at how much of each plan is left, and which agents are working, from the phone; be told when a plan runs low or an agent finishes, stops or is cut short. Read-only: the phone never steers an agent.
+
+**Why.** The operator is often away from the desk while agents run; Minion's popover only helps at the Mac.
+
+**Shape (spec: `docs/specs/minion-companion.md`, CP1–CP15).** Mac: a built-in **Phone** plugin, off by default, that serves a read-only HTTPS API on the local network after QR pairing (pinned self-signed certificate, per-device revocable token); new permissions `usage: "read"` and `serve: "lan"`; Activity answers the first plugin-to-plugin service, `activity.now`. Phone: `~/src/minion-mobile`, Kotlin + Compose, WorkManager polling (about 15 min closed, about 10 s open). Nothing private crosses: no text, paths, AI session ids, credentials.
+
+**Streams.** A: Mac side (framework: permissions, services; Phone plugin; Activity's `activity.now`). B: Android app against the spec's `/v1` API, with a fake server for its tests. Priority: after 0.2.0.
