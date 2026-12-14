@@ -163,3 +163,12 @@ Nothing is built.
 - Crossing decisions live only in `tray/alerts.mjs`, wired to macOS notifications in `tray/main.mjs:163-172`; nothing records them as events.
 - Activity's ended rows carry `cwd` and a `resume` command (`tray/plugins/agents/ended.mjs:26`), and its project falls back to a `~/` path (`ended.mjs:57`); both must be stripped before `activity.now` answers.
 - `~/src/minion-mobile` does not exist.
+
+## Settled 2026-12-14 (from building the phone side)
+
+- **Activity off vs not available.** `activity: {"running": false}` when the Activity plugin is off; `activity: null` when Phone asked and got no answer (timeout or error). The phone says "Activity is off on your Mac" only for the first.
+- **Types.** Every time (`asOf`, `at`, `startedAt`, `endedAt`, `resetsAt`) is epoch milliseconds, a number. Every percent (`left`, `paceLeft`, `active`, `levels.warn`, `levels.bad`) is a number 0–100.
+- **Pairing failures.** `/v1/pair` answers 410 when the code expired or was already used, 403 when the secret is wrong, 429 when rate limited. Nothing else.
+- **The event cursor at pairing.** The pair answer and `/v1/state` both carry `seq`, the newest event number now; the phone starts its cursor there, so pairing shows no backlog.
+- **`usage.level` events** carry `provider` beside the account name.
+- **Addresses.** The snapshot's address list is numeric IPs first; a `.local` name, if given, is tried last.
