@@ -104,6 +104,7 @@ async function init({ id, version, dataDir, main }) {
     // gets an object or null, never a rejection for an absent provider, a timeout or a provider's error.
     services: {
       answer: (name, fn) => register("service", name, serviceFns, fn),
+      has: (name) => ask("services.has", { name }),
       call: (name, args) => ask("services.call", { name, args }).catch((e) => { if (/^permission denied/.test(e?.message)) throw e; return null; }),
     },
     hub: {

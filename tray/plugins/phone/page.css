@@ -1,0 +1,18 @@
+.line{font-size:13px;line-height:18px}
+.note{color:var(--text-2);font-size:12px;line-height:16px;margin:4px 0 0}
+p{margin:0 0 8px}
+button{font:12px/18px var(--font);color:var(--text);background:var(--hover);border:.5px solid var(--sep);border-radius:var(--r-ctl);height:22px;padding:0 10px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:1px}
+button.danger{color:#d70015}
+@media (prefers-color-scheme:dark){button.danger{color:#ff6961}}
+.sheetrow{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+#qr{background:#fff;border-radius:6px;image-rendering:pixelated;flex:none}
+.side{flex:1;min-width:200px}
+.btns{display:flex;gap:8px}
+.dev{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:.5px solid var(--sep)}
+.dev:first-child{border-top:0}
+.dev .nm{flex:1;min-width:0}
+.dev input{font:13px/18px var(--font);color:var(--text);background:transparent;border:.5px solid transparent;border-radius:var(--r-ctl);padding:1px 4px;width:100%;box-sizing:border-box}
+.dev input:hover,.dev input:focus{border-color:var(--sep);background:var(--surface)}
+.dev .meta{color:var(--text-2);font-size:12px;white-space:nowrap}
+.on{color:var(--ok);font-weight:600}

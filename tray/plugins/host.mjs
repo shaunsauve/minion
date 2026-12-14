@@ -256,6 +256,8 @@ export function createPluginHost({
       case "usage.get": if (perms.usage !== "read") deny("usage"); return services.usage?.() ?? null;
       // docs/specs/minion-modules.md "Service": absent, off, slow and failing providers all answer null, so a caller never has to catch.
       case "services.call": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return callService(a.name, a.args);
+      // Is a provider running right now? Lets a caller tell "turned off" (say so) from "slow" (say nothing), which `call` deliberately cannot.
+      case "services.has": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return [...plugins.values()].some((q) => running(q) && q.enabled && q.reg.serviceNames.has(a.name));
       case "projects.list": if (perms.projects !== "read") deny("projects"); return services.projects?.() ?? [];
       case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
       // E50 (BR9): a plugin that declared hub ops may ask the hub to open an https address in a browser profile's own window.
