@@ -328,10 +328,14 @@
       if (c.levels) LV = c.levels;
       root.replaceChildren();
       const hd = el("div", "hd");
-      const ico = el("span", "ico");
+      const ico = el("span", "ico" + (c.active ? " on" : ""));
       const doc = new DOMParser().parseFromString(c.icon || "", "image/svg+xml").documentElement;
       if (doc && doc.nodeName === "svg") ico.append(document.importNode(doc, true));
       hd.append(ico, el("span", "t", c.name));
+      // Working while one of its AI session logs is being written (the popover row's green icon); idle when it has an agent on this Mac
+      // (the On this Mac section) but none is writing; nothing otherwise (operator, 2026-12-14).
+      const onMac = (c.extras || []).some((x) => (x.rows || []).length);
+      if (c.active || onMac) hd.append(el("span", "sub" + (c.active ? " on" : ""), c.active ? "working" : "idle"));
       root.append(hd);
       blocksOf(c.windows).forEach((blk, i) => {
         const b = el("div", "cw" + (i ? "" : " first"));

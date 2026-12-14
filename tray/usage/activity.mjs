@@ -13,7 +13,9 @@ import path from "node:path";
 import { attribution, defaultRoots } from "../history/logs.mjs";
 import { identityOf as realIdentityOf } from "./sources.mjs";
 
-export const ACTIVE_MS = 60_000;
+// 30 s, the same as the Activity plugin's "working" (its workingSeconds default), so the green icon and the Activity tab agree
+// (operator, 2026-12-14: "the usage icon is not staying in sync with the real activity status").
+export const ACTIVE_MS = 30_000;
 export const FULL_MS = 5 * 60_000;
 export const HOT_MS = 24 * 3_600_000;
 const TAIL = 32 * 1024;

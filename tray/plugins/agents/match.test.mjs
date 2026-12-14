@@ -120,13 +120,29 @@ test("AG4/AG5: login, model and project come from the matched log; working by lo
   assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots, cpuPercent: 10 }))[0].state, "idle");
 });
 
-test("AG4: no log, or a log from before the process, leaves login and model unknown; cwd stands in for a project", () => {
+test("AG4: a resumed AI session (its log began before the process, written since) is matched; a fresh log still wins", () => {
+  const x = world();
+  const cfg = path.join(x.home, ".claude");
+  const cwd = path.join(x.home, "p");
+  x.mkdir(cwd);
+  const now = at("12 Dec 2026 12:00:00");
+  x.claudeLog(cfg, cwd, "resumed", { start: at("9 Dec 2026 08:00:00"), last: now - 1000 });
+  const roots = logRoots({ home: x.home, usageRoot: path.join(x.root, "usage"), env: {} });
+  const procs = parsePs("100 99 Sat 12 Dec 10:00:00 2026 0.0 claude");
+  let [r] = buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots }));
+  assert.deepEqual([r.matched, r.aiSession], [true, "resumed"]);
+  x.claudeLog(cfg, cwd, "fresh", { start: at("12 Dec 2026 10:00:02"), last: now - 60_000 });
+  [r] = buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots }));
+  assert.equal(r.aiSession, "fresh", "a log that began with the process is preferred");
+});
+
+test("AG4: no log, or a log from before the process not written since, leaves login and model unknown; cwd stands in for a project", () => {
   const x = world();
   const cfg = path.join(x.home, ".claude");
   const cwd = path.join(x.home, "elsewhere");
   x.mkdir(cwd);
   const now = at("12 Dec 2026 12:00:00");
-  x.claudeLog(cfg, cwd, "resumed", { start: at("12 Dec 2026 08:00:00"), last: now - 1000 });
+  x.claudeLog(cfg, cwd, "old", { start: at("12 Dec 2026 08:00:00"), last: at("12 Dec 2026 09:00:00") });
   const roots = logRoots({ home: x.home, usageRoot: path.join(x.root, "usage"), env: {} });
   const procs = parsePs("100 99 Sat 12 Dec 10:00:00 2026 0.0 claude\n200 99 Sat 12 Dec 10:00:00 2026 0.0 grok");
   const rows = buildRows(procs, new Map([[100, cwd], [200, "/nowhere"]]), opts(x, now, { roots }));

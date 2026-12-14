@@ -104,7 +104,7 @@ export function iconSvg(provider) {
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
 // The browser's reported windows ride beside the fetched ones as their own web bars.
 // The yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
-let activeIds = new Set(); // usage/activity.mjs: accounts with an AI session log written in the last 60 s
+let activeIds = new Set(); // usage/activity.mjs: accounts with an AI session log written in the last 30 s
 const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds);
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
@@ -308,6 +308,7 @@ async function cardPayload(id) {
   const notBefore = refresher.notBefore(id);
   return {
     id, provider: account.provider, name: account.name, icon: iconSvg(account.provider), now: to,
+    active: activeIds.has(id), // an AI session log of this account written in the last 30 s: the header says working, its icon green
     windows: row?.windows ?? [],
     spark: { windows },
     login,
@@ -321,6 +322,23 @@ async function cardPayload(id) {
 }
 
 // This is what a click on the icon calls.
+// Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise, and one at once when it opens (now); the rows
+// are pushed again only on a change.
+let activityAt = 0;
+let activityBusy = false;
+async function checkActivity(now) {
+  const visible = Boolean(glance && !glance.isDestroyed() && glance.isVisible());
+  if (activityBusy || (!now && Date.now() - activityAt < (visible ? 9_000 : 59_000))) return;
+  activityBusy = true;
+  try {
+    const next = await activity.tick();
+    activityAt = Date.now();
+    if (next.size !== activeIds.size || [...next].some((id) => !activeIds.has(id))) {
+      activeIds = next; usageTab.push();
+      if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
+    }
+  } catch { /* the green icon is best effort */ } finally { activityBusy = false; }
+}
 export function showGlance() {
   const win = ensureGlance();
   anchor(win);
@@ -328,6 +346,7 @@ export function showGlance() {
   win.focus();
   win.webContents.send("glance-open");
   plugins.glanceOpened();
+  checkActivity(true); // the green icons are re-checked on open, not up to a minute late
 }
 
 // This is what a double-click on the icon calls. One window: a second call focuses it.
@@ -1299,18 +1318,7 @@ app.whenReady().then(() => {
   powerMonitor.on("resume", () => plugins.wake());
   setInterval(() => refresher.refresh(true), REFRESH_MS);
   // Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise; the rows are pushed again only on a change.
-  let activityAt = 0;
-  let activityBusy = false;
-  setInterval(async () => {
-    const visible = Boolean(glance && !glance.isDestroyed() && glance.isVisible());
-    if (activityBusy || Date.now() - activityAt < (visible ? 9_000 : 59_000)) return;
-    activityBusy = true;
-    try {
-      const next = await activity.tick();
-      activityAt = Date.now();
-      if (next.size !== activeIds.size || [...next].some((id) => !activeIds.has(id))) { activeIds = next; usageTab.push(); }
-    } catch { /* the green icon is best effort */ } finally { activityBusy = false; }
-  }, 10_000).unref();
+  setInterval(() => checkActivity(false), 10_000).unref();
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);

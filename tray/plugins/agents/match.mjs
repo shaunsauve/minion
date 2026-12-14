@@ -73,20 +73,24 @@ export function providerOf(provider, model) {
   return null;
 }
 
-// AG4: the newest log (any root of the process's family) with the process's cwd and a first entry no earlier than start - 10 s. `claimed` is not
+// AG4: the newest log (any root of the process's family) with the process's cwd and a first entry no earlier than start - 10 s, else
+// the newest one with that cwd written since the start (a resumed AI session). `claimed` is not
 // consulted here: two processes may pick one log, and the older one then keeps it (see buildRows).
 export function bestLog(proc, cwd, roots) {
   const since = proc.started - SLACK;
   const cwds = [...new Set([cwd, realOr(cwd)])];
-  let best = null;
+  // A resumed AI session (--resume / --continue) appends to a log that began before this process did (operator, 2026-12-14: the pm
+  // session on Claude evo showed as unknown). Such a log is taken only when no log began with the process; every candidate was written
+  // since the process started.
+  let best = null, resumed = null;
   for (const root of roots) {
     if (root.family !== proc.family) continue;
     for (const c of candidates(root, cwds, since)) {
-      if (c.startMs < since) continue;
+      if (c.startMs < since) { if (!resumed || c.mtime > resumed.mtime) resumed = c; continue; }
       if (!best || c.mtime > best.mtime) best = c;
     }
   }
-  return best;
+  return best ?? resumed;
 }
 
 // The AI session id a log's path names: <id>.jsonl (claude), rollout-<ts>-<id>.jsonl (codex), sessions/<cwd>/<id>/… (grok).

@@ -414,3 +414,5 @@ Promote any of these only on the operator's say-so.
   - long titles (`WEEKLY TARGET`, `LAST 5 HOURS`) in place of window names;
   - bar labels `1h…5h` in place of clock hours.
 - From E41's own choices: `5h` bars as % used in each hour (the change, "how hard was I working") in place of the lowest % left · a per-tile click target · a ring sweep on open (beyond R10).
+
+*Amendment 2026-12-14 (operator: "the usage icon is not staying in sync with the real activity status"; "the popup should update its icon and show 'working', 'idle' as well").* An account is in use while one of its AI session logs was written in the last **30 s** (was 60 s; the Activity plugin's "working" uses 30 s too). It is checked at once when the popover opens, every 10 s while it shows, every 60 s otherwise. The account hover card's header tints its icon green and says **working** while in use; it says **idle** when the On this Mac section lists an agent but none is writing; otherwise nothing. An open card redraws when that changes.
