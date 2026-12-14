@@ -35,19 +35,19 @@ const page = (nodes) => ({
 
 const FIXTURES = {
   "claude.ai": {
-    in: page([node("button", "SM Shaun", { "data-testid": "user-menu-button" }), node("a", "Chats")]),
+    in: page([node("button", "SM Sam", { "data-testid": "user-menu-button" }), node("a", "Chats")]),
     out: page([node("a", "Log in"), node("button", "Continue with Google")]),
   },
   "chatgpt.com": {
-    in: page([node("button", "Shaun", { "data-testid": "profile-button" })]),
+    in: page([node("button", "Sam", { "data-testid": "profile-button" })]),
     out: page([node("button", "Log in", { "data-testid": "login-button" })]),
   },
   "grok.com": {
-    in: page([node("button", "Shaun", { "aria-label": "Account" })]),
+    in: page([node("button", "Sam", { "aria-label": "Account" })]),
     out: page([node("a", "Sign in"), node("a", "Sign up")]),
   },
   "gemini.google.com": {
-    in: page([node("a", "", { href: "https://accounts.google.com/SignOutOptions?hl=en", "aria-label": "Google Account: Shaun (shaun@example.com)" })]),
+    in: page([node("a", "", { href: "https://accounts.google.com/SignOutOptions?hl=en", "aria-label": "Google Account: Sam (sam@example.com)" })]),
     out: page([node("a", "Sign in")]),
   },
 };
@@ -67,7 +67,7 @@ test("signin.js: each sites.json host has a check; signed in, signed out and unc
     assert.equal(runCheck(host, f.out).signedIn, false, `${host} signed out`);
     assert.equal(runCheck(host, blank), null, `${host} unclear sends nothing`);
   }
-  assert.equal(runCheck("claude.ai", FIXTURES["claude.ai"].in).name, "SM Shaun");
+  assert.equal(runCheck("claude.ai", FIXTURES["claude.ai"].in).name, "SM Sam");
   // Gemini's account chip names an address in its label: the check never reads it.
   assert.deepEqual(JSON.parse(JSON.stringify(runCheck("gemini.google.com", FIXTURES["gemini.google.com"].in))), { signedIn: true });
 });
@@ -151,9 +151,9 @@ test("BR4: signed in is sent when a known site finishes loading; a name only wit
   const named = boot({ doc: FIXTURES["claude.ai"].in, storage: { showNames: true } });
   named.loaded({ url: "https://claude.ai/new" });
   await named.until(() => named.sent.length > 0);
-  assert.deepEqual(named.sent[0].p, { host: "claude.ai", signedIn: true, name: "SM Shaun" });
+  assert.deepEqual(named.sent[0].p, { host: "claude.ai", signedIn: true, name: "SM Sam" });
 
-  const mail = boot({ doc: page([node("button", "shaun@example.com", { "data-testid": "user-menu-button" })]), storage: { showNames: true } });
+  const mail = boot({ doc: page([node("button", "sam@example.com", { "data-testid": "user-menu-button" })]), storage: { showNames: true } });
   mail.loaded({ url: "https://claude.ai/new" });
   await mail.until(() => mail.sent.length > 0);
   assert.deepEqual(mail.sent[0].p, { host: "claude.ai", signedIn: true }, "a name with an @ is dropped, the boolean stays");

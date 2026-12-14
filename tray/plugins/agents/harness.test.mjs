@@ -49,7 +49,7 @@ test("pi and opencode: model and provider from their logs, matched by cwd and st
   const { home, put } = tree();
   const start = at("12 Dec 2026 10:00:00"), now = at("12 Dec 2026 12:00:00");
   const cwd = path.join(home, "src", "iahp"), cwd2 = path.join(home, "src", "other");
-  assert.equal(piDirName("/Users/user/src/iahp"), "--Users-user-src-iahp--");
+  assert.equal(piDirName("/Users/sam/src/proj"), "--Users-sam-src-proj--");
   put(path.join(home, ".pi", "agent", "sessions", piDirName(cwd), "2026-12-12T10-00-05Z_abc.jsonl"),
     [{ type: "session", timestamp: new Date(start + 5000).toISOString(), cwd }, { type: "message", message: { role: "user", content: "SECRET PROMPT" } },
       { type: "message", message: { role: "assistant", model: "claude-opus-5-5", provider: "anthropic", content: "SECRET REPLY" } }].map((o) => JSON.stringify(o)).join("\n") + "\n", now - 60_000);
