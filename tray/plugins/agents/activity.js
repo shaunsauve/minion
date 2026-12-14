@@ -1,5 +1,6 @@
 // The Activity page: the overview, like Usage's top page. Tiles, one stacked chart over the range (24 h in 5-minute columns, 7 d in 1-hour columns, by project
-// or by harness), the projects ranked by agent-hours (a click shows that project alone, with its agents), then Recently ended. Every agent is a link to its page
+// or by harness), the projects ranked by agent-hours, then Recently ended. A project click opens that project's page, like an account's page under Usage
+// (operator, 2026-12-14): Back, its tiles, its chart stacked by agent, and its agents. Every agent is a link to its page
 // on the Agents topic (openAgent in index.mjs). The numbers come from the plugin's `overview` call (history.mjs); this file only draws them.
 // Text only (textContent / createElementNS).
 const $ = (id) => document.getElementById(id);
@@ -13,11 +14,23 @@ function tile(label, value, sub) {
   return t;
 }
 
+const proj = () => (st.project && ov ? ov.projects.find((p) => p.key === st.project) ?? null : null);
+
 function drawTiles() {
   const box = $("tiles");
   box.textContent = "";
   if (!ov) return;
   const rl = st.range === "24h" ? "24 h" : "7 d", t = ov.tiles;
+  if (st.project) {
+    const p = proj(), ag = p?.agents ?? [], live = ag.filter((a) => a.state !== "ended");
+    box.append(
+      tile("Working now", String(live.filter((a) => a.state === "working").length), `of ${live.length} running`),
+      tile("Agent-hours", fmtHours(p?.hours ?? 0), `of work in the last ${rl}`),
+      tile("Active", p ? `${p.active}%` : "–", "of sampled time with an agent working"),
+      tile("Agents", String(ag.length), `seen in the last ${rl}`),
+    );
+    return;
+  }
   box.append(
     tile("Working now", String(ov.now.working), `of ${ov.now.running} running`),
     tile("Agent-hours", fmtHours(t.hours), `of work in the last ${rl}`),
@@ -32,6 +45,7 @@ function drawChart() {
   sec.hidden = !ov;
   if (!ov) return;
   $("byBox").textContent = "";
+  $("byBox").hidden = !!st.project;
   const seg = el("div", "mp-seg");
   seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Stack by");
   for (const [id, label] of [["project", "By project"], ["harness", "By harness"]]) {
@@ -40,19 +54,10 @@ function drawChart() {
     seg.append(b);
   }
   $("byBox").append(seg);
-  const solo = $("solo");
-  solo.hidden = !st.project;
-  solo.textContent = "";
-  if (st.project) {
-    const name = ov.projects.find((p) => p.key === st.project)?.name ?? st.project;
-    const b = el("button", null, "Show all"); b.type = "button"; b.dataset.fk = "showall";
-    b.addEventListener("click", () => { st.project = null; load(); });
-    solo.append(el("span", null, `Only ${name} · `), b);
-  }
   const max = Math.max(1, Math.ceil(Math.max(0, ...ov.sampled.map((_, i) => ov.groups.reduce((a, g) => a + (g.values[i] ?? 0), 0)))));
   const host = $("chart");
   host.textContent = "";
-  host.append(window.stackChart({ groups: ov.groups, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${st.range === "24h" ? "24 hours" : "7 days"}, by ${st.by}`, unit: "working" }));
+  host.append(window.stackChart({ groups: ov.groups, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${st.range === "24h" ? "24 hours" : "7 days"}, by ${st.project ? "agent" : st.by}`, unit: "working" }));
   const lg = $("legend");
   lg.textContent = "";
   ov.groups.forEach((g, j) => {
@@ -90,22 +95,22 @@ function drawProjects() {
   box.textContent = "";
   $("projSec").hidden = !ov || !ov.projects.length;
   if (!ov) return;
+  $("projH").textContent = st.project ? "Agents" : "Projects";
+  if (st.project) { const p = proj(); (p?.agents ?? []).forEach((a) => box.append(agentLink(a))); $("projSec").hidden = !p?.agents.length; return; }
   const top = Math.max(0.01, ...ov.projects.map((p) => p.hours));
   for (const p of ov.projects) {
-    const on = st.project === p.key;
-    const row = el("div", "prow" + (on ? " on" : ""));
+    const row = el("div", "prow");
     row.tabIndex = 0;
     row.dataset.fk = "proj:" + p.key;
-    row.setAttribute("role", "button");
-    row.setAttribute("aria-pressed", String(on));
-    row.setAttribute("aria-label", `${p.name}, active ${p.active}%, ${fmtHours(p.hours)}, ${p.agents.length} agents. ${on ? "Show all projects" : "Show only this project"}`);
+    row.setAttribute("role", "link");
+    row.setAttribute("aria-label", `${p.name}, active ${p.active}%, ${fmtHours(p.hours)}, ${p.agents.length} agents. Open its page`);
     const bar = el("span", "bar"), fill = el("i"); fill.style.width = `${Math.round((100 * p.hours) / top)}%`; bar.append(fill);
     row.append(el("span", "nm", p.name), bar, el("span", "pct", `${p.active}%`), el("span", "hrs", fmtHours(p.hours)), el("span", "cnt", `${p.agents.length} agent${p.agents.length === 1 ? "" : "s"}`));
-    const pick = () => { st.project = on ? null : p.key; load(); };
+    const pick = () => openProject(p.key);
     row.addEventListener("click", pick);
     row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    row.append(el("span", "chev", "›"));
     box.append(row);
-    if (on) { const list = el("div", "plist"); p.agents.slice(0, 20).forEach((a) => list.append(agentLink(a))); box.append(list); }
   }
 }
 
@@ -147,6 +152,9 @@ function drawEnded(d) {
 
 function drawHead() {
   const d = snap;
+  $("back").hidden = !st.project;
+  $("title").textContent = st.project ? (proj()?.name ?? "Project") : "Activity";
+  $("ended").hidden = !!st.project || $("ended").hidden;
   $("rangeBox").textContent = "";
   $("rangeBox").append(window.rangeControl(st.range, (r) => { st.range = r; load(); }));
   $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…")
@@ -155,12 +163,18 @@ function drawHead() {
   $("empty").hidden = !d.at || !!ov?.projects.length || d.counts.working + d.counts.idle > 0;
 }
 
-function draw() { window.keepFocus(() => { drawHead(); drawTiles(); drawChart(); drawProjects(); drawEnded(snap); }); }
+function draw() { window.keepFocus(() => { drawEnded(snap); drawHead(); drawTiles(); drawChart(); drawProjects(); }); }
+
+// A project's page and back: the overview call is the same, filtered to the project and stacked by agent.
+function openProject(key) { st.project = key; window.scrollTo(0, 0); load(); }
+function closeProject() { const k = st.project; st.project = null; load(); setTimeout(() => document.querySelector(`[data-fk="${CSS.escape("proj:" + k)}"]`)?.focus({ preventScroll: true }), 120); }
+$("back").addEventListener("click", closeProject);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && st.project) closeProject(); });
 
 let seq = 0;
 function load() {
   const my = ++seq;
-  window.minion.call("overview", { range: st.range, by: st.by, project: st.project }).then((o) => { if (my === seq) { ov = o; draw(); } }).catch((e) => { $("sub").textContent = String(e.message ?? e); });
+  window.minion.call("overview", { range: st.range, by: st.project ? "agent" : st.by, project: st.project }).then((o) => { if (my === seq) { ov = o; draw(); } }).catch((e) => { $("sub").textContent = String(e.message ?? e); });
 }
 
 window.minion.on("rows", (d) => { snap = d; load(); });

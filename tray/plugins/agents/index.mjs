@@ -190,7 +190,7 @@ export function createAgents(minion, deps = {}) {
   minion.handle("overview", async (a) => {
     await load();
     return {
-      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" ? "harness" : "project", project: typeof a?.project === "string" ? a.project : null, states: states(), at: last.at || now() }),
+      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" || a?.by === "agent" ? a.by : "project", project: typeof a?.project === "string" ? a.project : null, states: states(), at: last.at || now() }),
       now: { working: last.counts.working, running: last.counts.working + last.counts.idle },
       cutShort: last.ended.filter((e) => e.class === "cut short").length, // the last 24 h: all that ended.mjs reads
     };

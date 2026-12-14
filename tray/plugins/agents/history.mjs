@@ -146,7 +146,7 @@ export function span(range, at) {
 const inRange = (b, s) => (s >= b.from && s < b.to ? Math.floor((s - b.from) / b.bucketMs) : -1);
 const hours = (agentSlots) => (agentSlots * SLOT_MS) / HOUR;
 
-// The Activity overview. opts: range "24h"|"7d", by "project"|"harness", project (a project key to show alone), states (agent key -> live state),
+// The Activity overview. opts: range "24h"|"7d", by "project"|"harness"|"agent" (a project's page stacks by agent), project (a project key to show alone), states (agent key -> live state),
 // at. Returns series by bucket (null = unsampled), the tiles and the ranked projects with their agents.
 export function overview(h, { range = "24h", by = "project", project = null, states = new Map(), at }) {
   const b = span(range, at);
@@ -159,7 +159,7 @@ export function overview(h, { range = "24h", by = "project", project = null, sta
     rounds += e.n; any += e.any; peak = Math.max(peak, e.peak); agentSlots += e.sum / e.n;
   }
   const tops = [...h.agents].filter(([, a]) => a.top);
-  const groupOf = (a) => (by === "harness" ? { key: String(a.id.harness ?? a.id.provider ?? "unknown"), name: a.id.harnessName ?? a.id.provider ?? "unknown" }
+  const groupOf = (a, k) => (by === "agent" ? { key: k, name: a.id.worktree ?? a.id.harnessName ?? a.id.provider ?? "agent" } : by === "harness" ? { key: String(a.id.harness ?? a.id.provider ?? "unknown"), name: a.id.harnessName ?? a.id.provider ?? "unknown" }
     : { key: a.id.projectKey, name: h.projects.get(a.id.projectKey)?.name ?? a.id.project });
   const groups = new Map();
   const perAgent = new Map(); // agent key -> {n, w, slots} in range
@@ -174,7 +174,7 @@ export function overview(h, { range = "24h", by = "project", project = null, sta
     }
     if (n) perAgent.set(k, { n, w, ws });
     if (!vals || !ws) continue;
-    const g = groupOf(a), cur = groups.get(g.key) ?? { ...g, hours: 0, values: new Array(b.count).fill(0) };
+    const g = groupOf(a, k), cur = groups.get(g.key) ?? { ...g, hours: 0, values: new Array(b.count).fill(0) };
     cur.hours += hours(ws);
     for (let i = 0; i < b.count; i++) cur.values[i] += vals[i];
     groups.set(g.key, cur);

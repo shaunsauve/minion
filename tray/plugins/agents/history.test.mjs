@@ -58,6 +58,8 @@ test("overview: unsampled time is a gap (null), not zero; tiles and ranked proje
   const solo = overview(h, { range: "24h", by: "harness", project: "b", at });
   assert.deepEqual(solo.groups.map((g) => g.name), ["Claude Code"]);
   assert.equal(solo.groups[0].hours, 0.1, "only project b's agent");
+  const page = overview(h, { range: "24h", by: "agent", project: "b", at });
+  assert.deepEqual(page.groups.map((g) => [g.key, g.hours]), [[agentKey(2, 1002), 0.1]], "a project's page: one series per agent");
   assert.equal(overview(createHistory(), { at }).tiles.active, null, "nothing sampled: unknown, not 0%");
 });
 
