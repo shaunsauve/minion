@@ -8,6 +8,11 @@
 // Never logged: a value whose key looks like a secret (token, key, secret, password, cookie, auth, credential, session id of a login),
 // message payloads (IPC is logged by channel name and duration only), prompt or reply text. Strings are cut at MAX_STR.
 //
+// Levels: Minion writes info and above by default (start, quit, crashes, warnings, errors); the detailed breadcrumbs (every IPC call,
+// span, plugin lifecycle step, page console line) are debug, written only when debug logging is on: launched with --debug or
+// MINION_DEBUG=1 (operator, 2026-12-14: "when debug mode not on, the logs are not verbose like that, or very minimal"). setLevel
+// changes it while running.
+//
 // See also: tray/main.mjs (wires it: IPC, windows, plugins, refresh, hub, memory, crashes), docs/specs/minion-debuglog.md.
 import fs from "node:fs";
 import path from "node:path";
@@ -46,7 +51,7 @@ export function line(level, area, event, fields = {}, at = new Date()) {
 // dir: the folder (created 0700). fsImpl/now/setTimer for tests. Returns { debug, info, warn, error, span, flush, file }.
 export function createDebugLog({ dir, fsImpl = fs, now = () => new Date(), setTimer = setTimeout, maxBytes = MAX_BYTES, level = "debug" } = {}) {
   const file = path.join(dir, "debug.log");
-  const min = Math.max(0, LEVELS.indexOf(level));
+  let min = Math.max(0, LEVELS.indexOf(level));
   let buf = [];
   let size = 0;
   let timer = null;
@@ -83,6 +88,7 @@ export function createDebugLog({ dir, fsImpl = fs, now = () => new Date(), setTi
   }
   // span: "about to" now and "done" (or "failed") later, with the time it took: the prepare / do / done breadcrumb.
   function span(area, event, fields = {}) {
+    if (min > 0) return { end: () => {}, fail: (err, more = {}) => write("warn", area, `${event}.failed`, { ...fields, ...more, err }) };
     const t0 = Date.now();
     write("debug", area, `${event}.start`, fields);
     return {
@@ -92,6 +98,9 @@ export function createDebugLog({ dir, fsImpl = fs, now = () => new Date(), setTi
   }
   return {
     file,
+    level: () => LEVELS[min],
+    setLevel: (lv) => { if (LEVELS.includes(lv)) min = LEVELS.indexOf(lv); },
+    debugOn: () => min === 0,
     debug: (a, e, f) => write("debug", a, e, f),
     info: (a, e, f) => write("info", a, e, f),
     warn: (a, e, f) => write("warn", a, e, f),

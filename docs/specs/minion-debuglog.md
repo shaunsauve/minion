@@ -17,3 +17,11 @@
 **Never logged.** A value whose key looks like a secret (token, secret, password, cookie, credential, auth, api key, bearer, `key`) is written `[redacted]`; IPC payloads, prompt or reply text, file contents. A log that cannot write never breaks the app.
 
 **Code.** `tray/debuglog.mjs` (`createDebugLog`, `line`, `redact`, `span`), tested in `tray/debuglog.test.mjs`.
+
+## Levels (operator, 2026-12-14)
+
+*"when debug mode not on, the logs are not verbose like that, or very minimal"*, and *"debug mode should be something triggered at launch right?"*
+
+- **Default: info.** App start and quit, windows that crash or hang, plugin crashes, warnings, errors and failed spans. A few lines a day.
+- **Debug: everything.** Every IPC call and its duration, spans, plugin lifecycle and glance row counts, page console lines, memory samples. On only when Minion is launched with `--debug` or `MINION_DEBUG=1` (`just run-debug`). The `app start` line records which.
+- Like VS Code (`--log trace`) and Chrome (`--enable-logging`): verbose logging is a launch choice, so the cost and the extra detail are never on by accident. A Settings switch that persists to the next launch is the possible next step.

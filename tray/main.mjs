@@ -47,8 +47,10 @@ const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Not
 
 // The debug log (tray/debuglog.mjs): ~/Library/Logs/Minion/debug.log, rotating at 2 MB, two old files kept. Wired before anything else
 // registers so every IPC call, window, plugin, refresh and crash leaves a breadcrumb.
-export const dlog = createDebugLog({ dir: path.join(os.homedir(), "Library", "Logs", "Minion") });
-dlog.info("app", "start", { pid: process.pid, version: app.getVersion?.(), electron: process.versions.electron, node: process.versions.node, platform: `${process.platform}-${process.arch}` });
+// Detailed breadcrumbs only when asked for at launch (--debug or MINION_DEBUG=1); otherwise start, quit, crashes, warnings and errors.
+const DEBUG_LOG = process.argv.includes("--debug") || process.env.MINION_DEBUG === "1";
+export const dlog = createDebugLog({ dir: path.join(os.homedir(), "Library", "Logs", "Minion"), level: DEBUG_LOG ? "debug" : "info" });
+dlog.info("app", "start", { debug: DEBUG_LOG, pid: process.pid, version: app.getVersion?.(), electron: process.versions.electron, node: process.versions.node, platform: `${process.platform}-${process.arch}` });
 process.on("uncaughtExceptionMonitor", (e) => { dlog.error("process", "uncaughtException", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
 process.on("unhandledRejection", (e) => { dlog.error("process", "unhandledRejection", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
 for (const lv of ["log", "warn", "error"]) {
