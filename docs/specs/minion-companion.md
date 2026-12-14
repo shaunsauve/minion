@@ -1,6 +1,6 @@
 # Minion on Android: a read-only companion that the Mac serves over the local network (MOB)
 
-**What it is.** An Android app, **Minion**, that shows on the phone what the menu-bar app shows on the Mac: how much of each plan is left (Usage) and which agents are running and whether they are working (Activity). It also notifies the operator when something needs attention: a plan window turns yellow or red or is used up, or an agent's AI session ends (finished, stopped or cut short). The phone talks to one place only, the operator's own Mac, which serves it through a built-in plugin called **Phone** that is off until the operator turns it on and pairs a phone by scanning a QR code. There is no Minion cloud. The phone cannot change anything on the Mac. Design only; nothing is built.
+**What it is.** An Android app, **Minion**, that shows on the phone what the menu-bar app shows on the Mac: how much of each plan is left (Usage) and which agents are running and whether they are working (Activity). It also notifies the operator when something needs attention: a plan window turns yellow or red or is used up, or an agent's AI session ends (finished, stopped or cut short). The phone talks to one place only, the operator's own Mac, which serves it through a built-in plugin called **Phone** that is off until the operator turns it on and pairs a phone by scanning a QR code. There is no Minion cloud. The phone cannot change anything on the Mac.
 
 **Asked (operator, 2026-12-14).** *"we have the browser extension, but we also want the companion app for android as another project ~/src/minion-mobile"*.
 
@@ -155,14 +155,14 @@ Anything else: `404`. No CORS headers, so no web page can read an answer; a page
 - `minion-modules.md` "Where the code differs": the first plugin-to-plugin service.
 
 ## Where the code differs (2026-12-14)
-Nothing is built.
-- No `tray/plugins/phone/`; no TLS or TCP listener anywhere in `tray/` (`tray/hub/socket.mjs:80` listens on a Unix socket only).
-- `usage`, `serve` and `services` are not permissions (`tray/plugins/manifest.mjs:16`); `describePermissions` (`manifest.mjs:179-182`) has no words for them.
-- No service link: hosts route only hub ops (`tray/plugins/host.mjs:113`, `shim.mjs:34`); there is no `services.ask`.
-- Plugins get no usage numbers: `accountsForPlugins` returns id, provider, name, `launchEnv`, `dirs` (`tray/main.mjs:742-753`).
-- Crossing decisions live only in `tray/alerts.mjs`, wired to macOS notifications in `tray/main.mjs:163-172`; nothing records them as events.
-- Activity's ended rows carry `cwd` and a `resume` command (`tray/plugins/agents/ended.mjs:26`), and its project falls back to a `~/` path (`ended.mjs:57`); both must be stripped before `activity.now` answers.
-- `~/src/minion-mobile` does not exist.
+Built: `tray/plugins/phone/` (server, pairing, devices, event log, allow list, certificate, QR, Settings page), the `usage` and `serve` permissions, `contributes.services` with `answer`, `call` and `has`, `tray/plugins/usage.mjs`, and Activity's `activity.now`. The phone app is `~/src/minion-mobile`. Differences from the text above:
+- The call is `minion.services.call`, not `ask`.
+- `activity` is `{running:false}` when Activity is off, null when it does not answer, and the last answer marked stale for 2 minutes.
+- A `usage.usedUp` event replaces a red `usage.level` when a reading is already at 0; both carry `provider`.
+- Opening Phone baselines the ended AI sessions in memory, so endings during a restart gap make no events. Readings already low when Phone starts are logged on its first round; a phone paired after starts past them by `seq`.
+- The port is changeable on the page; phones then need Scan again. The Mac's name is its hostname.
+- Phone also asks for `notify`, to show "A phone was paired".
+- Unverified on real hardware: a camera scanning the QR, the macOS firewall prompt, Tailscale addresses.
 
 ## Settled 2026-12-14 (from building the phone side)
 

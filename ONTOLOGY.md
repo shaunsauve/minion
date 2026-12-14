@@ -56,7 +56,7 @@ Status lives in `RESUME.md` and `docs/TODO.md`. How to run it lives in the READM
 
 **Is.** The app's local endpoint (`tray/hub/`, socket at `~/.config/iahp-usage/hub.sock`) through which agents (over MCP) and the browser extension (over native messaging) report in.
 
-**Is not.** A network server. Nothing binds a port.
+**Is not.** A network service: the hub listens on a Unix socket only. A separate, opt-in plugin, **Phone**, listens on one TCP port for the operator's own paired phones (`docs/specs/minion-companion.md`).
 
 ## History
 
