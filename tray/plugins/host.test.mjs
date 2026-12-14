@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { cleanGlanceRows, createPluginHost } from "./host.mjs";
 import { nodeFork } from "./launch.mjs";
 import { readPlugin } from "./manifest.mjs";
-import { resolveRequest } from "./protocol.mjs";
+import { CSP, resolveRequest } from "./protocol.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -268,7 +268,9 @@ test("the plugin scheme serves only the plugin's own folder (P10)", () => {
   assert.equal(get("minion-plugin://hello/%2e%2e/%2e%2e/host.mjs").status, 404);
   assert.equal(get("minion-plugin://hello/..%2fpackage.json").status, 404);
   assert.equal(get("minion-plugin://other/page.html").status, 404, "a plugin that is not enabled");
-  assert.equal(get("minion-plugin://_host/tokens.css").status, 200);
+  assert.equal(get("minion-plugin://minion.host/tokens.css").status, 200);
+  assert.equal(get("minion-plugin://_host/tokens.css").status, 200, "the old name still answers");
+  assert.match(CSP, /style-src 'self' minion-plugin:\/\/minion\.host;/, "the CSP names a host Chromium accepts (no underscore)");
   assert.equal(get("minion-plugin://_host/secret").status, 404);
 });
 
