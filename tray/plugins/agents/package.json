@@ -92,6 +92,12 @@
       ],
       "fills": [
         "account.card"
+      ],
+      "services": [
+        {
+          "name": "activity.now",
+          "timeout": 2000
+        }
       ]
     }
   }

@@ -31,6 +31,7 @@ import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { signals } from "./usage/signals.mjs";
 import { cleanSettings, decide as decideAlerts, readJson, writeJson } from "./alerts.mjs";
 import { cleanAppearance, levelsOf, payloadOf } from "./appearance.mjs";
+import { usageForPlugins as buildUsageForPlugins } from "./plugins/usage.mjs";
 import { createHoverCard } from "./hovercard.mjs";
 import { createSignIn, resolveCli } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
@@ -195,8 +196,16 @@ const refresher = createRefresher({
     queueScan();
     runAlerts(glanceRows(rows));
     usageTab.push(rows);
+    usageAt = Date.now();
+    try { plugins.usageChanged(usageForPlugins(glanceRows(rows), usageHeld(rows))); } catch { /* a plugin must never stop a round */ }
   },
 });
+
+// docs/specs/minion-companion.md: what plugins holding usage: "read" are given (plugins/usage.mjs works out levels, pace and window class).
+let usageAt = 0;
+const usageHeld = (rows) => new Set(rows.filter((r) => (refresher.notBefore(r.id) ?? 0) > Date.now()).map((r) => r.id));
+const usageForPlugins = (rows, held) => buildUsageForPlugins({ rows, held, levels: levelsOf(appearanceNow()), now: Date.now(), asOf: usageAt || Date.now(), minion: app.getVersion() });
+const usageSnapshot = () => { const rows = refresher.rows() ?? []; return usageForPlugins(glanceRows(rows), usageHeld(rows)); };
 
 let tray = null;
 let glance = null;
@@ -1113,6 +1122,7 @@ const plugins = createPluginHost({
     notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
     projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
     accounts: () => accountsForPlugins(),
+    usage: () => usageSnapshot(),
     spawn: spawnProgram(childProcess),
     openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
     post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },

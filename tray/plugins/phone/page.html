@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8"><title>Phone</title>
+<link rel="stylesheet" href="minion-plugin://minion.host/tokens.css">
+<link rel="stylesheet" href="page.css">
+<body class="mp-page">
+<!-- Settings > Phone. The host draws the heading; the sections below are cards on the window background, as on Usage. -->
+<section class="mp-box" id="statusBox">
+  <div class="mp-bh"><h2>Status</h2></div>
+  <div id="status" class="line"></div>
+  <div id="statusNote" class="note"></div>
+</section>
+<section class="mp-box" id="pairBox" hidden>
+  <div class="mp-bh"><h2>Pair a phone</h2><button id="pairBtn" type="button">Pair a phone</button></div>
+  <div id="sheet" hidden>
+    <div class="sheetrow">
+      <canvas id="qr" width="1" height="1" role="img" aria-label="QR code to pair a phone"></canvas>
+      <div class="side">
+        <p>In the Minion app on your phone, choose <b>Pair with your Mac</b> and scan this code. Your phone and Mac must be on the same network, or both on Tailscale.</p>
+        <p id="count" class="note"></p>
+        <div class="btns"><button id="copyBtn" type="button">Copy link</button><button id="cancelBtn" type="button">Cancel</button></div>
+        <p id="copyNote" class="note"></p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="mp-box" id="devBox" hidden>
+  <div class="mp-bh"><h2>Paired phones</h2></div>
+  <div id="devs"></div>
+  <div id="noDevs" class="note" hidden>No phone is paired.</div>
+</section>
+<script src="page.js"></script>
