@@ -210,6 +210,7 @@
   .addsheet .field { height: 28px; }
   .addsheet .btns { justify-content: flex-end; margin-top: var(--s2); }
   .sheet.addsheet { bottom: auto; }
+  .consent-list { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 3px; }
 
   /* the Import sheet */
   .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.18); z-index: 5; animation: fadein 180ms ease-out; }
@@ -631,6 +632,7 @@
   .us-heat { display: block; margin: 0; touch-action: none; }
   .us-heat text { font: 10px var(--font); fill: var(--text-2); }
   .us-heat rect.cell { cursor: default; }
+  .us-heat rect.peak { fill: none; stroke: var(--warn, #ff9f0a); stroke-width: 2; }
   .us-heat:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   .us-read { min-height: 16px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   .us-scale { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-2); margin-top: 4px; }
@@ -671,12 +673,12 @@
     <section class="av-box" id="usHeadBox" aria-labelledby="usHeadTitle">
       <div class="av-bh"><h2 id="usHeadTitle">Plan headroom</h2></div>
       <div id="usHead"></div>
-      <div class="av-foot">The bar is what you have used of the weekly window, and the tick is where an even pace would be by now. Using fast is over 5 points past the tick, On track within 5, Room to spare more than 5 short; hover a row for its numbers and reset time.</div>
+      <div class="av-foot" id="usHeadFoot">The bar is what you have used of the weekly window, and the tick is where an even pace would be by now. Using fast is over 5 points past the tick, On track within 5, Room to spare more than 5 short; hover a row for its numbers and reset time.</div>
     </section>
     <section class="av-box" id="usHeatBox" aria-labelledby="usHeatTitle">
       <div class="av-bh"><h2 id="usHeatTitle">Activity by day</h2></div>
       <div id="usHeat"></div>
-      <div class="av-foot">Each square is a day, darker for more tokens. Hover or focus it, then use the arrow keys to read each day.</div>
+      <div class="av-foot">Each square is a day, darker for more tokens; the ringed square is the busiest day. Hover or focus it, then use the arrow keys to read each day.</div>
       <div class="us-read" id="usRead" aria-live="polite"></div>
     </section>
     <div class="av-foot" id="usFoot"></div>
@@ -882,6 +884,24 @@
     <div class="av-empty" id="avTok"></div>
   </section>
 </div>
+<div id="pluginsView" class="content" hidden>
+  <div class="pagehead"><h1>Plugins</h1><span class="headbtns"><button type="button" class="btn" id="plAdd">Developer: install from folder…</button><button type="button" class="btn" id="plReload">Reload</button></span></div>
+  <div class="pagehead"><span class="av-seg" id="plTabs" role="group" aria-label="Plugins"></span></div>
+  <div class="grouped flat" id="plList"></div>
+  <div id="plBrowse" hidden>
+    <input class="field pj-search" id="plSearch" type="search" placeholder="Search plugins" aria-label="Search plugins by name, author or description">
+    <div class="grouped flat" id="plCards"></div>
+    <div id="plDetail" hidden></div>
+    <p class="nhint" id="plFoot"></p>
+  </div>
+  <p class="nhint" data-help>A plugin is a folder of code that runs on this Mac as you. The list of permissions is what it says it needs, shown so you can say yes; it is not a fence around it. Add only plugins you have read or trust.</p>
+</div>
+<div id="pluginView" class="content" hidden>
+  <div class="pagehead"><h1 id="plpTitle"></h1></div>
+  <div class="grouped flat" id="plpTools" hidden></div>
+  <div class="grouped flat" id="plpPrefs" hidden></div>
+  <div id="plpSlot" style="flex:1;min-height:0"></div>
+</div>
 </main>
 </div>
 <div id="wizard" class="content" hidden></div>
@@ -958,7 +978,7 @@
       if (u.paths.length > 1) {
         const tag = document.createElement("span");
         tag.className = "utag";
-        tag.textContent = /(^|\/)\.[^/]+/.test(p) ? "sessions" : "repo";
+        tag.textContent = /(^|\/)\.[^/]+/.test(p) ? "AI sessions" : "repo";
         line.append(tag);
       }
       box.append(line);
@@ -1205,8 +1225,8 @@
       if (svg) r.icon.append(document.importNode(svg, true));
       r.status.replaceChildren(pill(toneOf(row.status), row.status));
       // The sign-in controls live on the account page; the list only says what to do.
-      r.hint.hidden = !row.signIn && !row.canSignIn;
-      fillHint(r.hint, row.canSignIn ? "Open to sign in." : row.signIn || "");
+      r.hint.hidden = row.canSignIn || !row.signIn;
+      fillHint(r.hint, row.canSignIn ? "" : row.signIn || "");
       r.label.hidden = !row.label;
       fillLabel(r.label, row.label || "", row.labelUsers || []);
     }
@@ -1607,6 +1627,8 @@
     { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
     // Lucide palette (ISC, lucide.dev), static literal.
     { id: "appearance", label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
+    // Lucide puzzle (ISC, lucide.dev), static literal. Always last: plugin topics are inserted before it.
+    { id: "plugins", label: "Plugins", color: "#8e8e93", icon: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>' },
   ];
   const $ = (id) => document.getElementById(id);
   const sidebar = $("sidebar");
@@ -1619,7 +1641,7 @@
     return ico;
   };
   // Each topic pane's top-level heading carries its icon (decorative); a login's or project's own page has none.
-  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", notifications: "notifView", appearance: "appearView" };
+  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
   for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
     const b = el("button", "sb-item");
@@ -1638,17 +1660,348 @@
     items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))].focus();
   });
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
+  let curTopic = null;
   function markTopic(id) {
+    curTopic = id;
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
+    $("pluginsView").hidden = id !== "plugins"; // PLUG-1: the plugin panes are hidden here, and hide the others in showPlugins/showPluginTopic
+    $("pluginView").hidden = !id.startsWith("plugin:");
+    if (!id.startsWith("plugin:")) window.app.hidePluginPage();
     if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; $("injectView").hidden = true; }
     for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
   function selectTopic(id) {
-    const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
+    // "plugin:<id>" alone means that plugin's first topic (the popover's More… and the row-open path name only the plugin).
+    const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || TOPICS[0];
+    if (t.plugin) { showPluginTopic(t.plugin, t.topic); document.title = t.label; return; }
     markTopic(t.id);
-    if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
+    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
     document.title = t.label;
   }
+
+  // ---- PLUG-1 (docs/specs/minion-plugins.md): the Plugins topic, plugin topics in the sidebar, and the generated preferences form.
+  // Everything a plugin supplies is drawn with textContent (P11); its own page lives in a separate view that main lays over #plpSlot (P10).
+  const pl = { list: [], consent: null, error: "", obs: null, tab: "installed", cat: null, q: "", detail: null, busy: "" };
+  const showOnly = (view) => { for (const c of document.querySelectorAll("#pane > .content")) if (c !== view && c.id !== "wizard") c.hidden = true; };
+  const STATE = { running: "Running", idle: "Enabled, idle", starting: "Starting…", restarting: "Restarting", disabled: "Disabled", stopped: "Stopped", invalid: "Invalid", shadowed: "Shadowed" };
+  // The Turn on / Turn off button already says whether it is on (operator, 2026-12-13: "no need to say disabled, its obvious"): the line
+  // is only a reason, or a state the button cannot show (starting, restarting, stopped, invalid, shadowed).
+  const QUIET = new Set(["running", "idle", "disabled"]);
+  const stateWords = (p) => {
+    const why = p.reason ? p.reason[0].toUpperCase() + p.reason.slice(1) : "";
+    if (QUIET.has(p.status)) return why;
+    return (STATE[p.status] || p.status) + (why ? ": " + p.reason : "");
+  };
+
+  async function loadPlugins(fresh = false) {
+    try { pl.list = await window.app.plugins(fresh); } catch { pl.list = []; }
+    syncPluginTopics();
+    if (curTopic === "plugins") paintPlugins();
+    else if (curTopic?.startsWith("plugin:")) {
+      const t = TOPICS.find((x) => x.id === curTopic);
+      const p = t && pl.list.find((x) => x.id === t.plugin);
+      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs);
+    }
+  }
+  // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
+  function syncPluginTopics() {
+    for (const b of [...sidebar.querySelectorAll("[data-plugin]")]) b.remove();
+    for (let i = TOPICS.length - 1; i >= 0; i--) if (TOPICS[i].plugin) TOPICS.splice(i, 1);
+    const before = sidebar.querySelector('[data-topic="plugins"]');
+    for (const p of pl.list) {
+      if (!p.enabled) continue;
+      for (const pt of p.topics || []) { // one sidebar entry per topic, in manifest order
+        const t = { id: `plugin:${p.id}:${pt.id}`, plugin: p.id, topic: pt.id, label: pt.label, color: pt.color, icon: pt.icon || '<circle cx="12" cy="12" r="8"/>' };
+        TOPICS.splice(TOPICS.length - 1, 0, t);
+        const b = el("button", "sb-item");
+        b.type = "button"; b.dataset.topic = t.id; b.dataset.plugin = p.id;
+        b.append(makeTopicIcon(t), el("span", null, t.label));
+        b.addEventListener("click", () => selectTopic(t.id));
+        sidebar.insertBefore(b, before);
+      }
+    }
+    if (curTopic) for (const b of sidebar.children) { if (b.dataset.topic === curTopic) b.setAttribute("aria-current", "page"); }
+  }
+
+  function showPlugins() {
+    showOnly($("pluginsView"));
+    $("pluginsView").hidden = false;
+    pl.error = ""; pl.tab = "installed"; pl.detail = null;
+    loadPlugins(true);
+    window.app.catalog("cached").then((c) => { pl.cat = c; if (curTopic === "plugins") paintPlugins(); }).catch(() => {});
+  }
+  async function setPlugin(id, patch) {
+    const res = await window.app.pluginSet(id, patch);
+    // Turn on is the operator's choice; when the plugin asks for permissions not yet agreed to, one popup says what it can see and asks
+    // to confirm (operator, 2026-12-13: "If I say turn on, thats consent, why the second stage? If anything just a popup ..."). Never an error line.
+    if (!res.ok && res.needsConsent) { pl.error = ""; await loadPlugins(); consentSheet(id, res.permissions || []); return res; }
+    pl.error = res.ok ? "" : res.error;
+    await loadPlugins();
+    return res;
+  }
+  function consentSheet(id, permissions) {
+    const p = pl.list.find((x) => x.id === id);
+    if (!p || document.querySelector(".sheet")) return;
+    const view = $("pluginsView");
+    const bd = el("div", "backdrop"), sh = el("div", "sheet addsheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "Turn on " + p.title);
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; view.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); };
+    sh.append(el("h2", null, "Turn on " + p.title + "?"));
+    sh.append(el("p", "nhint", "It will be able to:"));
+    const ul = el("ul", "consent-list");
+    for (const w of permissions.length ? permissions : ["Show its own page"]) ul.append(el("li", null, w));
+    sh.append(ul);
+    const from = p.bundled ? "It comes with Minion." : p.source?.kind === "catalog" ? TRUST : p.source?.kind === "folder" ? "It did not come from the catalog: nobody but you has looked at it." : "";
+    sh.append(el("p", "nhint", [from, "A plugin is a program that runs as you on this Mac; this list is what it says it needs, not a fence around it."].filter(Boolean).join(" ")));
+    const no = el("button", "btn", "Cancel"), yes = el("button", "btn primary", "Turn on");
+    no.type = yes.type = "button";
+    no.addEventListener("click", close);
+    yes.addEventListener("click", async () => { close(); await setPlugin(id, { enabled: true, consent: true }); });
+    const bar = el("div", "btns"); bar.style.display = "flex"; bar.style.gap = "8px"; bar.append(no, yes);
+    sh.append(bar);
+    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+    view.inert = true;
+    $("pane").append(bd, sh);
+    yes.focus();
+  }
+  function paintPlugins() {
+    const box = $("plList");
+    paintPluginTabs();
+    box.replaceChildren();
+    if (pl.tab === "browse") { paintBrowse(); return; }
+    if (pl.error) box.append(el("div", "nrow", pl.error));
+    if (!pl.list.length) box.append(el("div", "nrow", "No plugins installed."));
+    for (const p of pl.list) {
+      const row = el("div", "nrow");
+      row.style.flexWrap = "wrap";
+      const nl = el("div", "nl");
+      nl.style.flexDirection = "column"; nl.style.alignItems = "flex-start"; nl.style.gap = "2px";
+      nl.append(el("span", null, p.title + (p.version ? " " + p.version : "") + (p.source?.kind === "folder" ? " · Unreviewed" : "") + (pl.cat?.unlisted?.includes(p.id) ? " · No longer in the catalog" : "")));
+      if (p.description) nl.append(el("small", null, p.description));
+      if (stateWords(p)) nl.append(el("small", null, stateWords(p)));
+      const missing = (p.tools || []).filter((t) => t.installed === false && t.state !== "installing").map((t) => t.name + " not installed");
+      if (missing.length) nl.append(el("small", null, missing.join(", ")));
+      row.append(nl);
+      const bad = p.status === "invalid" || p.status === "shadowed";
+      if (!bad) {
+        const on = el("button", "btn", p.enabled ? "Turn off" : "Turn on");
+        on.type = "button";
+        on.addEventListener("click", () => (p.enabled ? setPlugin(p.id, { enabled: false }) : setPlugin(p.id, { enabled: true })));
+        row.append(on);
+        if (p.status === "stopped") { const r = el("button", "btn", "Restart"); r.type = "button"; r.addEventListener("click", () => setPlugin(p.id, { restart: true })); row.append(r); }
+        if (catCard(p.id)?.badge === "update") { const u = el("button", "btn", "Update to " + catCard(p.id).version); u.type = "button"; u.addEventListener("click", () => catInstall(p.id, "update")); row.append(u); }
+        if (p.enabled && p.glance) {
+          const lab = el("label", "pop-sw");
+          const cb = el("input"); cb.type = "checkbox"; cb.checked = p.showInPopover === true;
+          cb.setAttribute("aria-label", "Show " + p.title + " in the menu-bar popover");
+          cb.addEventListener("change", () => setPlugin(p.id, { showInPopover: cb.checked }));
+          lab.append(cb, " Show in popover");
+          lab.style.cssText = "display:inline-flex;align-items:center;gap:5px;font-size:12px";
+          row.append(lab);
+        }
+        if (!p.enabled) { const d = el("button", "btn", "Remove data"); d.type = "button"; d.addEventListener("click", () => setPlugin(p.id, { removeData: true })); row.append(d); }
+      }
+      box.append(row);
+    }
+  }
+  // ---- PLUG-5 (docs/specs/minion-plugins.md Catalog): the Browse tab. Everything remote is drawn with textContent / createElement (CT11).
+  const TRUST = "Plugins in the catalog were reviewed by Snow Creek Software when listed, and Minion checks that what you download is exactly what was reviewed. A plugin is still a program running as you.";
+  const catCard = (id) => pl.cat?.cards?.find((c) => c.id === id);
+  const BADGE = { builtin: ["neutral", "Built-in"], installed: ["ok", "Installed"], update: ["warn", "Update"], needs: ["neutral", null], "comes-with": ["neutral", null] };
+  function paintPluginTabs() {
+    const seg = $("plTabs");
+    seg.replaceChildren();
+    for (const [v, text] of [["installed", "Installed"], ["browse", "Browse"]]) {
+      const b = el("button", null, text); b.type = "button"; b.setAttribute("aria-pressed", String(pl.tab === v));
+      b.addEventListener("click", () => { pl.tab = v; pl.detail = null; if (v === "browse") loadCatalog(false); paintPlugins(); });
+      seg.append(b);
+    }
+    $("plList").hidden = pl.tab !== "installed";
+    $("plBrowse").hidden = pl.tab !== "browse";
+  }
+  async function loadCatalog(force) {
+    try { pl.cat = await window.app.catalog(force); } catch { pl.cat = { cards: [], empty: true, error: "The catalog could not be reached", fetchedAt: 0 }; }
+    if (curTopic === "plugins") paintPlugins();
+  }
+  async function catInstall(id, mode) {
+    pl.busy = id; pl.error = ""; paintPlugins();
+    const r = await window.app.catalogInstall(id, mode);
+    pl.busy = "";
+    if (r.ok) { pl.tab = "installed"; pl.detail = null; pl.error = ""; } else pl.error = r.error;
+    await loadPlugins();
+    window.app.catalog("cached").then((c) => { pl.cat = c; paintPlugins(); }).catch(() => {});
+  }
+  function badgeEl(c) {
+    const b = BADGE[c.badge];
+    return b ? pill(b[0], b[1] ?? c.note) : null;
+  }
+  function chips(c) {
+    const w = el("span"); w.style.cssText = "display:flex;flex-wrap:wrap;gap:4px";
+    for (const t of c.permissions.length ? c.permissions : ["No special permissions"]) w.append(pill("neutral", t));
+    return w;
+  }
+  function actionBtn(c) {
+    if (!c.action) return null;
+    const b = el("button", "btn primary", pl.busy === c.id ? "Installing…" : c.action === "update" ? "Update to " + c.version : "Install");
+    b.type = "button"; b.disabled = !!pl.busy;
+    b.addEventListener("click", () => catInstall(c.id, c.action));
+    return b;
+  }
+  // The README tree comes from plugins/readme.mjs as plain data; tags outside this list are dropped, not drawn.
+  const README_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "pre", "code", "em", "strong", "a"]);
+  function drawReadme(nodes, into) {
+    for (const n of nodes) {
+      if (typeof n === "string") { into.append(document.createTextNode(n)); continue; }
+      if (!README_TAGS.has(n.tag)) continue;
+      const e = document.createElement(n.tag);
+      if (n.tag === "a" && /^https:\/\//i.test(n.href || "")) {
+        e.style.cssText = "color:var(--accent);cursor:pointer;text-decoration:underline"; e.tabIndex = 0; e.setAttribute("role", "link");
+        const go = () => window.app.openHttps(n.href);
+        e.addEventListener("click", go); e.addEventListener("keydown", (ev) => { if (ev.key === "Enter") go(); });
+      }
+      if (n.tag === "pre") e.style.cssText = "white-space:pre-wrap;overflow:auto;max-height:240px";
+      drawReadme(n.children || [], e);
+      into.append(e);
+    }
+  }
+  function tile(c, icon) {
+    if (icon) { const i = document.createElement("img"); i.src = icon; i.width = 32; i.height = 32; i.alt = ""; return i; }
+    const t = el("span", null, (c.name || "?").slice(0, 1).toUpperCase());
+    t.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:var(--neutral-bg);font-weight:600;flex:none";
+    return t;
+  }
+  async function openDetail(c) {
+    pl.detail = { id: c.id, readme: null, icon: "" };
+    paintPlugins();
+    let d = { readme: [], icon: "" };
+    try { d = await window.app.catalogDetail(c.id); } catch { /* the card still shows */ }
+    if (pl.detail?.id === c.id) { pl.detail.readme = d.readme; pl.detail.icon = d.icon; paintPlugins(); }
+  }
+  function paintBrowse() {
+    const cat = pl.cat, cards = $("plCards"), det = $("plDetail");
+    cards.replaceChildren(); det.replaceChildren();
+    $("plSearch").hidden = !!pl.detail;
+    cards.hidden = !!pl.detail; det.hidden = !pl.detail;
+    const foot = $("plFoot");
+    const when = cat?.fetchedAt ? new Date(cat.fetchedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+    foot.textContent = TRUST + (when ? ` Catalog as of ${when}${cat.error ? ` (${cat.error})` : ""}.` : "");
+    if (pl.error) cards.append(el("div", "nrow", pl.error));
+    if (!cat) { cards.append(el("div", "nrow", "Loading the catalog…")); return; }
+    if (cat.empty) { cards.append(el("div", "nrow", cat.error || "The catalog could not be reached")); return; }
+    if (pl.detail) {
+      const c = catCard(pl.detail.id);
+      if (!c) { pl.detail = null; paintBrowse(); return; }
+      const back = el("button", "btn", "Back"); back.type = "button"; back.addEventListener("click", () => { pl.detail = null; paintPlugins(); });
+      const head = el("div", "nrow"); head.style.cssText = "gap:10px;flex-wrap:wrap";
+      const nl = el("div", "nl"); nl.style.cssText = "flex-direction:column;align-items:flex-start;gap:2px";
+      nl.append(el("span", null, `${c.name} ${c.version} · ${c.author}`), el("small", null, c.description));
+      const bd = badgeEl(c); if (bd) nl.append(bd);
+      head.append(tile(c, pl.detail.icon), nl, chips(c));
+      const ab = actionBtn(c); if (ab) head.append(ab);
+      const hp = el("button", "btn", "Open " + c.homepage.replace(/^https:\/\//, "")); hp.type = "button"; hp.addEventListener("click", () => window.app.openHttps(c.homepage));
+      head.append(hp);
+      const body = el("div", "nrow"); body.style.cssText = "display:block;white-space:normal";
+      if (pl.detail.readme === null) body.append("Loading…"); else if (!pl.detail.readme.length) body.append("No README."); else drawReadme(pl.detail.readme, body);
+      det.append(back, head, body);
+      return;
+    }
+    const q = pl.q.trim().toLowerCase();
+    const shown = cat.cards.filter((c) => !q || [c.name, c.author, c.description, c.id].some((s) => s.toLowerCase().includes(q)));
+    if (!shown.length) cards.append(el("div", "nrow", q ? "No plugin matches that." : "The catalog lists no plugins yet."));
+    for (const c of shown) {
+      const row = el("div", "nrow"); row.style.cssText = "gap:10px;flex-wrap:wrap";
+      const nl = el("div", "nl"); nl.style.cssText = "flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer;flex:1";
+      nl.append(el("span", null, `${c.name} · ${c.author}`), el("small", null, c.description));
+      nl.tabIndex = 0; nl.setAttribute("role", "button");
+      nl.addEventListener("click", () => openDetail(c)); nl.addEventListener("keydown", (ev) => { if (ev.key === "Enter") openDetail(c); });
+      row.append(tile(c, ""), nl, chips(c));
+      const bd = badgeEl(c); if (bd) row.append(bd);
+      const ab = actionBtn(c); if (ab) row.append(ab);
+      cards.append(row);
+    }
+  }
+  $("plSearch").addEventListener("input", (ev) => { pl.q = ev.target.value; if (pl.tab === "browse") paintBrowse(); });
+
+  $("plAdd").addEventListener("click", () => setPlugin(null, { add: true }));
+  $("plReload").addEventListener("click", () => setPlugin(null, { reload: true }));
+
+  // The preferences form (P11): drawn from the manifest's preference list, saved on change, never HTML from the plugin.
+  // "Works better with": the helper programs the manifest lists, their status, and one button each. Nothing runs until the button is pressed.
+  function paintPluginTools(p, show = true) {
+    const box = $("plpTools");
+    box.replaceChildren();
+    const tools = show ? p.tools || [] : [];
+    box.hidden = !tools.length;
+    if (!tools.length) return;
+    box.append(el("div", "nhint", "Works better with"));
+    for (const t of tools) {
+      const row = el("div", "nrow");
+      const nl = el("div", "nl");
+      nl.style.cssText = "flex-direction:column;align-items:flex-start;gap:2px";
+      nl.append(el("span", null, t.name), el("small", null, t.why));
+      const word = t.state === "installing" ? "Installing…" : t.state === "failed" ? "Install failed" : t.installed === true ? "Installed" : t.installed === false ? "Not installed" : "";
+      if (word) nl.append(el("small", null, word + (t.state === "failed" && t.hint ? ": " + t.hint : "")));
+      row.append(nl);
+      if (t.needsBrew) {
+        const a = el("button", "btn", "Needs Homebrew"); a.type = "button"; a.title = t.link;
+        a.addEventListener("click", () => window.app.openHttps(t.link));
+        row.append(a);
+      } else if (t.action && t.state !== "installing" && (t.installed !== true || t.action === "reveal")) {
+        const b = el("button", "btn", t.label); b.type = "button";
+        if (t.command) b.title = t.command;
+        b.addEventListener("click", () => window.app.toolAct(p.id, t.id));
+        row.append(b);
+      }
+      box.append(row);
+    }
+  }
+  function paintPluginPrefs(p, showPrefs = true) {
+    paintPluginTools(p, showPrefs); // the form sits on the topic marked prefs, not on every topic of the plugin
+    const box = $("plpPrefs");
+    box.replaceChildren();
+    box.hidden = !p.preferences.length || !showPrefs;
+    for (const d of p.preferences) {
+      const row = el("div", "nrow");
+      const nl = el("label");
+      nl.append(el("span", null, d.title));
+      if (d.unit) nl.append(el("small", null, d.unit));
+      let input;
+      if (d.type === "boolean") { input = el("input"); input.type = "checkbox"; input.checked = p.prefs[d.id] === true; }
+      else if (d.type === "choice") { input = el("select", "field"); for (const o of d.options) { const op = el("option", null, o); op.value = o; input.append(op); } input.value = p.prefs[d.id] ?? d.options[0]; }
+      else { input = el("input", "field"); input.type = d.type === "number" ? "number" : d.type === "time" ? "time" : "text"; if (d.type === "number") { if (d.min !== undefined) input.min = d.min; if (d.max !== undefined) input.max = d.max; } input.value = p.prefs[d.id] ?? ""; }
+      input.addEventListener("change", () => {
+        const v = d.type === "boolean" ? input.checked : d.type === "number" ? Number(input.value) : input.value;
+        window.app.pluginSet(p.id, { prefs: { [d.id]: v } });
+      });
+      row.append(nl, input);
+      box.append(row);
+    }
+  }
+  function showPluginTopic(id, tid) {
+    const p = pl.list.find((x) => x.id === id);
+    const pt = p?.topics?.find((x) => x.id === tid) ?? p?.topics?.[0];
+    if (!p || !p.enabled || !pt) { selectTopic("plugins"); return; }
+    const key = `plugin:${id}:${pt.id}`;
+    showOnly($("pluginView"));
+    markTopic(key);
+    $("pluginView").hidden = false;
+    $("plpTitle").textContent = pt.label;
+    // A topic with header "own" draws its title row itself, so its controls (a range switch) sit beside the title as on Usage.
+    $("plpTitle").closest(".pagehead").hidden = !!pt.ownHeader;
+    paintPluginPrefs(p, !!pt.prefs);
+    if (pt.prefs && (p.tools || []).length) loadPlugins(true); // re-check the tools each time the page opens
+    const slot = $("plpSlot");
+    slot.textContent = pt.page ? "" : "This plugin has no page.";
+    pl.obs?.disconnect();
+    if (!pt.page) return;
+    const place = () => { const r = slot.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && curTopic === key) window.app.showPluginPage(id, { x: r.x, y: r.y, width: r.width, height: r.height }, pt.id); };
+    pl.obs = new ResizeObserver(place);
+    pl.obs.observe(slot);
+    requestAnimationFrame(place);
+  }
+  window.app.onPluginsChanged(() => loadPlugins());
+  loadPlugins();
 
   // ---- The first-launch wizard: Welcome, Choose logins, Sign in, Done ----
   const wiz = { active: false, step: 0, made: [], body: document.getElementById("wizard"), cards: null, progress: null };
@@ -1739,13 +2092,11 @@
     const cards = el("div", "cards");
     wiz.cards = cards;
     wiz.progress = progress;
-    wiz.later = btn("Finish later");
-    wiz.later.addEventListener("click", () => showStep(3));
     const done = btn("Done", true);
     done.addEventListener("click", () => showStep(3));
     const back = btn("Back");
     back.addEventListener("click", backToChoose);
-    c.append(head, progress, cards, footer(null, back, wiz.later, done));
+    c.append(head, progress, cards, footer(null, back, done));
     updateSignIn();
   }
 
@@ -1759,7 +2110,6 @@
     fill.style.width = (mine.length ? (100 * signed) / mine.length : 0) + "%";
     bar.append(fill);
     wiz.progress.append(el("span", null, `${signed} of ${mine.length} signed in`), bar);
-    wiz.later.hidden = mine.length > 0 && signed === mine.length;
     wiz.cards.textContent = "";
     for (const r of mine) {
       const card = el("div", "card");
@@ -1871,7 +2221,7 @@
   $("avBack").append(lu("back"), "Accounts");
   $("avBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
   $("avBack").addEventListener("click", () => showAccountsView());
-  $("avTok").append(lu("bars"), el("b", null, "No sessions for this login on this Mac in this range."));
+  $("avTok").append(lu("bars"), el("b", null, "No AI sessions for this login on this Mac in this range."));
   for (const [id, short, long] of RANGES) {
     const b = el("button", null, short);
     b.type = "button";
@@ -2150,7 +2500,7 @@
     $("pvTiles").hidden = !has; $("pvChart").hidden = !has; $("pvLegend").hidden = !has; $("pvTokFoot").hidden = !has;
     $("pvTokEmpty").hidden = has;
     if (!has) {
-      for (const id of ["pvTokEmpty"]) { const e = $(id); e.textContent = ""; e.append(lu("bars"), el("b", null, "No AI sessions recorded for this project."), "Token use appears here once a session runs in this folder."); }
+      for (const id of ["pvTokEmpty"]) { const e = $(id); e.textContent = ""; e.append(lu("bars"), el("b", null, "No AI sessions recorded for this project."), "Token use appears here once an AI session runs in this folder."); }
       box.append(el("div", "av-empty", "No account has used this project yet."));
       return;
     }
@@ -2176,7 +2526,7 @@
     const lg = $("pvLegend");
     lg.textContent = "";
     for (const g of groups) { const s = el("span"); const dot = el("span", "pj-sw"); dot.style.background = g.color; s.append(dot, g.name); lg.append(s); }
-    $("pvTokFoot").textContent = `Tokens are input + output + cache writes; ${fmtTok(u.cacheReads)} cache reads ${rangeIn(u.range)} are not counted. From this Mac’s session logs${u.last ? `; last used ${relAgo(u.last)}` : ""}.`;
+    $("pvTokFoot").textContent = `Tokens are input + output + cache writes; ${fmtTok(u.cacheReads)} cache reads ${rangeIn(u.range)} are not counted. From this Mac’s AI session logs${u.last ? `; last used ${relAgo(u.last)}` : ""}.`;
   }
 
   // Stacked columns with a crosshair readout: the account chart's pattern (drawRepos), drawn for any set of groups.
@@ -2430,7 +2780,7 @@
     const u = us.data;
     const none = u.range === "3mo" && !u.total && !u.prevTotal;
     $("usEmpty").hidden = !none; $("usBody").hidden = none;
-    if (none) { const e = $("usEmpty"); e.textContent = ""; e.append(lu("bars"), el("b", null, "No usage recorded yet."), "Token use appears here once a session runs on this Mac."); return; }
+    if (none) { const e = $("usEmpty"); e.textContent = ""; e.append(lu("bars"), el("b", null, "No usage recorded yet."), "Token use appears here once an AI session runs on this Mac."); return; }
     // Colours: one assignment per kind, so a row and its chart series share a colour (U4, U6).
     const accs = u.accounts.filter((a) => a.tokens > 0);
     const projs = u.projects.filter((p) => p.tokens > 0);
@@ -2444,13 +2794,11 @@
     tile("Tokens", fmtTok(u.total), u.prevTotal ? `${ch.text} vs prior ${pr}` : u.total ? "new this period" : "none yet", usChange(u.total, u.prevTotal, u.range) || `none in the last ${US_SPAN[u.range]}`);
     tile("Active accounts", String(accs.length), "accounts", "Accounts with tokens in this range.");
     tile("Active projects", String(projs.length), "projects", "Projects with tokens in this range.");
-    const bz = u.busiest;
-    tile(u.range === "24h" ? "Busiest hour" : "Busiest day", bz ? fmtTok(bz.n) : "–", bz ? (bz.unit === "hour" ? `${WD[new Date(bz.t).getDay()]} ${hm(new Date(bz.t))}` : `${WD[new Date(bz.t).getDay()]} ${new Date(bz.t).getDate()} ${MO[new Date(bz.t).getMonth()]}`) : "no tokens", bz ? `The most tokens in one ${bz.unit === "hour" ? "hour" : "day"} of this range.` : "No tokens in this range.");
     usChart();
     usLists(accs, projs);
     usHeadroom(u);
     usHeat();
-    $("usFoot").textContent = `Tokens are input, output and cache writes from this Mac’s session logs; ${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.`;
+    $("usFoot").textContent = `Tokens are input, output and cache writes from this Mac’s AI session logs; ${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.`;
   }
 
   // Series for the chosen grouping: top 6 take the palette, the rest are Other (U4). Only accounts and projects open a page (U5).
@@ -2554,7 +2902,7 @@
     // Session folders no approved folder holds yet show (greyed, no page); one line offers the Folders window to add them.
     if (projs.slice(0, 8).some((p) => !p.id)) {
       const b = el("button", "linkbtn", "Not in Projects yet: approve their folders…");
-      b.type = "button"; b.setAttribute("aria-label", "Open the Project folders window to approve the folders these sessions ran in");
+      b.type = "button"; b.setAttribute("aria-label", "Open the Project folders window to approve the folders these AI sessions ran in");
       b.addEventListener("click", () => window.app.openFolders());
       P.append(b);
     }
@@ -2587,13 +2935,17 @@
     bar.setAttribute("aria-hidden", "true");
     return bar;
   };
+  // At 24 h, the closest zoom, each login's 5-hour window instead (operator, 2026-12-14: "24 hr can show 5h pace, the highest zoom"); a login
+  // without one keeps its week. A 5-hour window whose week is used up already arrives at 0% left (R13, refresh.mjs toWindows).
   function usHeadroom(u) {
-    const box = $("usHead"), now = Date.now();
+    const box = $("usHead"), now = Date.now(), short = us.range === "24h";
     box.textContent = "";
     const lines = [];
     for (const h of u.headroom || []) {
       const r = rowOf(h.id);
-      const w = r && h.windows.find((x) => windowClass(x.key, x.resetsAt, now) === "week");
+      const week = r && h.windows.find((x) => windowClass(x.key, x.resetsAt, now) === "week");
+      const five = short && r ? h.windows.find((x) => windowClass(x.key, x.resetsAt, now) === "short" && paceMs(x.key)) : null;
+      const w = five || week;
       if (!w) continue;
       const used = Math.max(0, Math.min(100, 100 - w.left));
       const pl = paceLeft(paceMs(w.key), w.resetsAt, now);
@@ -2602,6 +2954,7 @@
       lines.push({ r, w, used, pace, diff, st });
     }
     $("usHeadBox").hidden = !lines.length;
+    $("usHeadFoot").textContent = `The bar is what you have used of the ${short ? "5-hour window (the weekly one where there is none)" : "weekly window"}, and the tick is where an even pace would be by now. Using fast is over 5 points past the tick, On track within 5, Room to spare more than 5 short; hover a row for its numbers and reset time.`;
     // Most urgent first (used up, then fast by how far over), so the pills read as one column of groups.
     const rank = { out: 0, fast: 1, on: 2, spare: 3, none: 4 };
     lines.sort((x, y) => rank[x.st] - rank[y.st] || (y.diff ?? 0) - (x.diff ?? 0) || y.used - x.used);
@@ -2623,6 +2976,7 @@
     $("usHeatBox").hidden = !on;
     if (!on || usageView.hidden) return;
     const days = u.days, max = Math.max(1, ...days.map((d) => d.n));
+    const peak = days.findIndex((d) => d.n === max && d.n > 0); // the busiest day, ringed in place of a separate tile
     const lead = (new Date(days[0].t).getDay() + 6) % 7, cols = Math.ceil((lead + days.length) / 7);
     const Lm = 28, T = 14, W = Math.max(240, box.clientWidth || 560);
     const cell = Math.max(6, Math.min(18, Math.floor((W - Lm) / cols) - 2)), step = cell + 2;
@@ -2634,7 +2988,7 @@
     const nameOf = (id) => { const a = u.accounts.find((x) => x.id === id); return a ? usAccName(a) : id; };
     const say = (i) => {
       const d = days[i], dt = new Date(d.t);
-      read.textContent = `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
+      read.textContent = `${i === peak ? "Busiest day, " : ""}${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
     };
     const sel = sv("rect", { width: step, height: step, rx: 3, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden", "pointer-events": "none" });
     const mark = (i) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", "visible"); say(i); };
@@ -2644,8 +2998,9 @@
       const level = d.n ? Math.max(1, Math.ceil((5 * d.n) / max)) : 0;
       const rect = sv("rect", { class: "cell", x: Lm + c * step, y: T + r * step, width: cell, height: cell, rx: 2, "data-i": i });
       rect.style.fill = level ? `color-mix(in srgb, var(--accent) ${level * 20}%, var(--track))` : "var(--track)";
-      rect.append(sv("title", {}, `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? fmtTok(d.n) + " tokens" : "no tokens"}`));
+      rect.append(sv("title", {}, `${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? fmtTok(d.n) + " tokens" : "no tokens"}${i === peak ? " (busiest day)" : ""}`));
       svg.append(rect);
+      if (i === peak) svg.append(sv("rect", { class: "peak", x: Lm + c * step - 1.5, y: T + r * step - 1.5, width: cell + 3, height: cell + 3, rx: 3.5, "pointer-events": "none" }));
     });
     svg.append(sel);
     svg.tabIndex = 0;
@@ -2662,7 +3017,7 @@
     for (let k = 0; k <= 5; k++) { const s = el("i"); s.style.background = k ? `color-mix(in srgb, var(--accent) ${k * 20}%, var(--track))` : "var(--track)"; scale.append(s); }
     scale.append("More");
     box.append(scale);
-    if (us.heatCur != null && us.heatCur < days.length) mark(us.heatCur); else say(days.length - 1);
+    if (us.heatCur != null && us.heatCur < days.length) mark(us.heatCur); else say(peak >= 0 ? peak : days.length - 1);
   }
 
   // ---- E44: the Notifications pane. Settings go to main on every change; main cleans them and answers with what it kept. ----
@@ -3156,6 +3511,8 @@
     else if (lg.state === "expired") item("bad", "Login expired", "lvl-bad");
     else if (lg.state === "key") item("reauth", "Plan key · does not expire");
     else item("clock", "Login expiry unknown");
+    // An expired login is the whole story: "Not checked yet" beside it would contradict it.
+    if (!a.checkedAt && lg.state === "expired") return;
     let checked = a.checkedAt ? `Last checked ${fmtAt(a.checkedAt)}` : "Not checked yet";
     if (a.checkedAt && a.heldUntil && a.heldUntil > Date.now()) checked += ` · held until ${fmtAt(a.heldUntil)}${a.heldWhy ? ` (${a.heldWhy})` : ""}`;
     item("clock", checked);
@@ -3175,6 +3532,9 @@
       const out = (segs || []).map((seg) => seg.map(([t, used, reset]) => [t, 100 - used, toMs(reset)])).filter((seg) => seg.length);
       if (out.length) series[key] = out;
     }
+    // R13: a short window (5h) is drawn at 0 while the account's week was at 0 (the stored history is not rewritten).
+    const wkSegs = Object.keys(series).filter((k) => windowClass(k, (av.acct?.windows || []).find((w) => w.key === k)?.resetsAt, Date.now()) === "week").flatMap((k) => series[k]);
+    for (const k of Object.keys(series)) if (windowClass(k, (av.acct?.windows || []).find((w) => w.key === k)?.resetsAt, Date.now()) === "short") series[k] = capShortSeries(series[k], wkSegs);
     av.hist = { range, from: ans?.from ?? Date.now() - 7 * 86_400_000, to: ans?.to ?? Date.now(), series };
     drawChart();
   }
@@ -3355,7 +3715,7 @@
     t.textContent = "";
     t.append(el("caption", "sr", `Repos using this login, ${rangeOver(av.range)}`));
     const head = el("tr");
-    for (const c of ["Repo", "Last used", "Sessions", "Tokens", "Cache reads"]) { const th = el("th", null, c); th.scope = "col"; head.append(th); }
+    for (const c of ["Repo", "Last used", "AI sessions", "Tokens", "Cache reads"]) { const th = el("th", null, c); th.scope = "col"; head.append(th); }
     t.append(head);
     const hint = $("avRepoFocus");
     hint.hidden = !focus.size;
@@ -3389,7 +3749,7 @@
       t.append(tr);
     });
     const sd = new Date(r.seenSince ?? r.from);
-    $("avRepoFoot").textContent = `From this Mac’s session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}` + (repos.some((p) => p.basis === "k") ? " · some MiniMax sessions did not record which key they used" : "");
+    $("avRepoFoot").textContent = `From this Mac’s AI session logs since ${sd.getDate()} ${MO[sd.getMonth()]}${sd.getFullYear() !== new Date().getFullYear() ? ` ${sd.getFullYear()}` : ""}` + (repos.some((p) => p.basis === "k") ? " · some MiniMax AI sessions did not record which key they used" : "");
   }
 
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && av.focus?.size && av.id && !avView.hidden && !usersFor) { av.focus = new Set(); keepScroll(drawRepos); } });
@@ -3477,8 +3837,8 @@ function futureResets(next, period, now, end, project = true) {
 }
 // What one window draws. weekAt is the earliest week reset in range (Infinity for none): a short window's resets stop before it,
 // because the week reset resets everything. fullAt is when the window is first full again, or null.
-function resetPlan(cls, own, weekAt) {
-  const ts = cls === "week" ? own : own.filter((t) => t < weekAt);
+function resetPlan(cls, own, weekAt, aware = false) {
+  const ts = cls === "week" || aware ? own : own.filter((t) => t < weekAt); // aware: the list already stops and restarts at week resets (shortCycles)
   const first = Math.min(ts[0] ?? Infinity, cls === "week" ? Infinity : weekAt);
   return { ts, fullAt: first === Infinity ? null : first };
 }
@@ -3489,14 +3849,61 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
 const paceMs = (key) => periodOf(key) ?? (LONG_KEYS.includes(key) ? 7 * DAY_MS : null);
 // ends: the reset times that close each cycle (past ones the data knows, then the next, then the repeats). One segment [t0, left0, t1, left1]
 // per cycle, clipped to [from, end] and cut off at stop (the week reset that resets a short window early); a cycle outside draws nothing.
+// stop: the week reset(s) that cut a short window's cycle (a number or a list); a wedge ends at the first one after its start. A wedge starts where the
+// one before it ended when that is later than its own start (adjoining, never overlapping), unless a stop lies between (the cycle restarts there).
 function paceSegments(period, ends, from, end, stop = Infinity) {
   if (!period) return [];
+  const stops = [].concat(stop).filter(Number.isFinite).sort((a, b) => a - b);
+  const es = [...ends].sort((a, b) => a - b);
   const out = [];
-  for (const r of ends) {
-    const a = Math.max(r - period, from), b = Math.min(r, end, stop);
+  es.forEach((r, i) => {
+    const a0 = r - period, q = es[i - 1];
+    let a = Math.max(a0, from);
+    if (q !== undefined && q < r && q > a && !stops.some((s) => s >= a0 && s <= q)) a = q;
+    const b = Math.min(r, end, stops.find((s) => s > a) ?? Infinity);
     if (b > a) out.push([a, (100 * (r - a)) / period, b, (100 * (r - b)) / period]);
-  }
+  });
   return out;
+}
+// Operator, 2026-12-13: "the 5h ... should sync up and repeat" (reverses 2026-12-10's "a short window draws nothing past its known next reset").
+// A short window's cycle repeats every period, anchored on its known resets (known: past ones and the next) and restarted by every week reset
+// (weeks): from each anchor the cycle steps forward until the next anchor, and back from the first to from; past end it runs to the first reset at or after end.
+// ends close each cycle (a cycle cut by a week reset ends at its natural time past it; paceSegments cuts it at the week reset); resets are the ends
+// that are real resets to draw as markers (not the one a week reset cut).
+const CYCLE_CLUSTER_MS = 10 * 60_000;
+// Never loops on bad input (2026-12-13: an ISO-string reset made `t + period` a growing string and the main process ran out of memory):
+// every time is made a number, non-numbers are dropped, and the walk stops after MAX_CYCLES whatever happens.
+const MAX_CYCLES = 2000;
+function shortCycles(known, weeks, period, from, end) {
+  const empty = { ends: [], resets: [] };
+  if (!(period > 0) || !Number.isFinite(from) || !Number.isFinite(end)) return empty;
+  const fin = (ts) => ts.map(resetMs).filter(Number.isFinite);
+  const anchors = [...fin(known).map((t) => [t, false]), ...fin(weeks).map((t) => [t, true])].sort((a, b) => a[0] - b[0]);
+  if (!anchors.length) return empty;
+  const ends = [], resets = [];
+  const add = (t, real) => { if (ends.length >= MAX_CYCLES) throw new RangeError("too many cycles"); ends.push(t); if (real) resets.push(t); };
+  try {
+  if (!anchors[0][1]) for (let t = anchors[0][0] - period; t > from; t -= period) add(t, true);
+  anchors.forEach(([at, isWeek], i) => {
+    const nx = anchors[i + 1];
+    if (!isWeek) add(at, true);
+    for (let t = at + period; ; t += period) {
+      if (!nx) { add(t, true); if (t >= end) break; continue; }
+      if (!nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS) break;
+      const cut = nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS;
+      add(t, !cut);
+      if (cut) break;
+    }
+  });
+  } catch (e) { if (!(e instanceof RangeError)) throw e; }
+  return { ends: ends.sort((a, b) => a - b), resets: resets.sort((a, b) => a - b) };
+}
+// R13: an account's short window cannot be spent while its week is gone. A series is [[t, left, ...]] segments; each short sample is drawn at 0
+// when the nearest week sample at or before it (in any of weekSegs) is at 0 (rounded display 0, left < 0.5). Samples are copied, history is not rewritten.
+function capShortSeries(shortSegs, weekSegs) {
+  const wk = weekSegs.flat().sort((a, b) => a[0] - b[0]);
+  const zeroAt = (t) => { let last = null; for (const p of wk) { if (p[0] > t) break; last = p; } return last !== null && last[1] < 0.5; };
+  return shortSegs.map((seg) => seg.map((p) => (p[1] > 0 && zeroAt(p[0]) ? [p[0], 0, ...p.slice(2)] : p)));
 }
 // The reset times that close the current cycle and every one that starts before end (the last may close past it; paceSegments clips).
 function paceEnds(next, period, now, end, project = true) {
@@ -3510,10 +3917,13 @@ function paceEnds(next, period, now, end, project = true) {
 // sometimes more), so the same reset shows as several near-equal values: those within RESET_CLUSTER_MS are one reset, kept at the latest sample's value.
 // A value is a reset only on the last sample that carried it (a later sample before it means the window had not reset yet), inside [from, to].
 const RESET_CLUSTER_MS = 10 * 60_000;
+// A time as epoch ms, whatever form it was stored in (history keeps resets as ISO strings): a number, or NaN.
+const resetMs = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
 function pastResets(segs, from, to) {
   const rs = [];
-  for (const seg of segs) seg.forEach(([, , r], j) => {
-    if (r == null || r < from || r > to) return;
+  for (const seg of segs) seg.forEach(([, , raw], j) => {
+    const r = resetMs(raw);
+    if (!Number.isFinite(r) || r < from || r > to) return;
     const nx = seg[j + 1];
     if (nx && nx[0] < r) return;
     rs.push(r);
@@ -3613,14 +4023,25 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // rescales the repo bars below), so the line stays.
     // The one list of past reset instants per window: the pace cycle ends below and the reset markers after the lines both draw from it.
     const resetsOf = (ln) => pastResets(ln.segs, from, Math.min(to, Date.now()));
+    // The short window's repeating cycles (operator, 2026-12-13: "they should sync up and repeat"): anchored on its known resets, restarted by every
+    // week reset (past ones from the series, the next from the account), one wedge per 5 h to the chart's end; { ends, resets, stops } per line key.
+    const nextOf = (key) => (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt;
+    const weekLines = lines.filter((ln) => ln.cls === "week");
+    const weekFuture = weekLines.flatMap((ln) => futureResets(nextOf(ln.key), null, to, end));
+    const weekStops = [...weekLines.flatMap((ln) => resetsOf(ln)), ...weekFuture];
+    const cyclesOf = (ln) => {
+      const next = nextOf(ln.key);
+      const known = [...resetsOf(ln), ...(next > to && !weekFuture.some((t) => t < next) ? [next] : [])];
+      return { ...shortCycles(known, weekStops, paceMs(ln.key), from, end), stops: weekStops };
+    };
     if (!noResets) {
-      const paceWeekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets((av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt, null, to, end)));
       for (const ln of lines) {
         const period = paceMs(ln.key);
         if (!period || (ln.key === "5h" && av.range !== "24h")) continue;
-        const next = (av.acct?.windows || []).find((w) => w.key === ln.key)?.resetsAt;
-        const ends = [...resetsOf(ln), ...paceEnds(next, period, to, end, ln.cls === "week")];
-        for (const [t0, v0, t1, v1] of paceSegments(period, ends, from, end, ln.cls === "short" ? paceWeekAt : Infinity)) {
+        const next = nextOf(ln.key);
+        const cyc = ln.cls === "short" ? cyclesOf(ln) : null;
+        const ends = cyc ? cyc.ends : [...resetsOf(ln), ...paceEnds(next, period, to, end, ln.cls === "week")];
+        for (const [t0, v0, t1, v1] of paceSegments(period, ends, from, end, cyc ? cyc.stops : Infinity)) {
           svg.append(sv("polygon", { points: `${X(t0)},${Y(0)} ${X(t0)},${Y(v0)} ${X(t1)},${Y(v1)} ${X(t1)},${Y(0)}`, fill: ln.color, stroke: "none", opacity: 0.1 }));
           if (t1 > to) {
             const a = Math.max(t0, to), va = v0 + ((v1 - v0) * (a - t0)) / (t1 - t0);
@@ -3654,10 +4075,15 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // at 100% from the first (the plan is full again). A week reset supersedes the short windows' resets at or after it, and resets
     // everything. A login that expires in range gets a dotted red line and an "expires" label. Nothing else is drawn past now.
     svg.append(sv("line", { x1: nowX, x2: nowX, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-width": 1, opacity: 0.7 }));
-    const nextOf = (key) => (av.acct?.windows || []).find((w) => w.key === key)?.resetsAt;
-    const weekAt = Math.min(Infinity, ...lines.filter((ln) => ln.cls === "week").flatMap((ln) => futureResets(nextOf(ln.key), null, to, end)));
+    const weekAt = Math.min(Infinity, ...weekFuture);
     for (const ln of lines) {
-      const { ts, fullAt } = resetPlan(ln.cls, futureResets(nextOf(ln.key), paceMs(ln.key), to, end, ln.cls === "week"), weekAt);
+      const short = ln.cls === "short" && paceMs(ln.key) && !(ln.key === "5h" && av.range !== "24h");
+      const own = short ? cyclesOf(ln).resets.filter((t) => t > to && t <= end) : futureResets(nextOf(ln.key), paceMs(ln.key), to, end, ln.cls === "week");
+      const rp = resetPlan(ln.cls, own, weekAt, short);
+      const { ts } = rp;
+      // R13: while a week line is at 0 now, a short window is full again only at the week reset, not at its own.
+      const weekEmpty = (av.acct?.windows || []).some((w) => w.key === ln.key && w.capped); // toWindows marks a short window the used-up week capped
+      const fullAt = ln.cls === "short" && weekEmpty ? (weekAt < Infinity ? weekAt : null) : rp.fullAt;
       if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });
@@ -3787,6 +4213,10 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   });
 
   let avReady = false, avPending;
+  // The popover's "More…": wait for the shell, make sure the plugin topics exist, then select this plugin's.
+  let plPending;
+  const showPluginNow = async (id, tid) => { await loadPlugins(); const p = pl.list.find((x) => x.id === id && x.enabled && x.topics?.length); if (p) selectTopic(`plugin:${id}:${(p.topics.find((x) => x.id === tid) ?? p.topics[0]).id}`); };
+  window.app.onShowPlugin((id, tid) => { if (!avReady) plPending = { id, tid }; else showPluginNow(id, tid); });
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
 
 
@@ -4165,7 +4595,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     for (const b of $("skSort").children) b.setAttribute("aria-pressed", String(b.dataset.k === sk.sort));
     const anyInactive = MODEL_ORDER.some((m) => !sk.act.has(m));
     $("skInactive").hidden = !anyInactive; $("skInactive").setAttribute("aria-pressed", String(sk.showInactive));
-    $("skInactive").title = anyInactive ? `${MODEL_ORDER.filter((m) => !sk.act.has(m)).map(modelName).join(", ")}: no account in Minion and no session in the last 30 days` : "";
+    $("skInactive").title = anyInactive ? `${MODEL_ORDER.filter((m) => !sk.act.has(m)).map(modelName).join(", ")}: no account in Minion and no AI session in the last 30 days` : "";
     skTrendDraw();
     // the list
     const q = sk.q.trim().toLowerCase();
@@ -4197,7 +4627,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     // S52: skills only inactive models have wait in one collapsed group at the end
     const idle = split.idle;
     const miss = all.filter((s) => s.notFound);
-    if (idle.length) groups.push([`Inactive models · ${idle.length}`, "Skills only models with no account here and no recent sessions have", idle, null, true]);
+    if (idle.length) groups.push([`Inactive models · ${idle.length}`, "Skills only models with no account here and no recent AI sessions have", idle, null, true]);
     if (miss.length) groups.push([`In the tally, not found on this Mac (${miss.length})`, "Skill names the usage tally holds that match no skill folder here", miss]);
     if (descOnly.length) groups.push([`Mentioned in the description · ${descOnly.length}`, `Skills whose name does not contain "${q}" but whose description does`, descOnly]);
     all = all.concat(descOnly);
@@ -4289,7 +4719,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
 
   // ---- uses over time (S50): the Usage page's drawStack, daily counts stacked by model, a legend click shows one model alone ----
   const SK_DAYS = { "24h": 2, "7d": 7, "30d": 30, "3mo": 91 };
-  $("skTrendQ").dataset.hint = "The models' own session logs on this Mac are the record of every use. The tally fills what the logs never saw or no longer hold, and uses on other machines. Counts are per day, so 24 h shows yesterday and today. Codex and Grok count the first read of a skill's SKILL.md per session.";
+  $("skTrendQ").dataset.hint = "The models' own AI session logs on this Mac are the record of every use. The tally fills what the logs never saw or no longer hold, and uses on other machines. Counts are per day, so 24 h shows yesterday and today. Codex and Grok count the first read of a skill's SKILL.md per AI session.";
   $("skTrendQ").setAttribute("aria-label", $("skTrendQ").dataset.hint);
   function skSeries(daily, range) {
     const rows = (daily || []).slice(-SK_DAYS[range]);
@@ -4453,7 +4883,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       row.append(nm, el("span", "pj-num", fmtN(m.uses)));
       bm.append(row);
     }
-    if (s.usage.split.ledger + s.usage.split.tally) bm.append(el("div", "pj-dim sk-mh", `${fmtN(s.usage.split.ledger)} from the models' session logs, ${fmtN(s.usage.split.tally)} from the tally`));
+    if (s.usage.split.ledger + s.usage.split.tally) bm.append(el("div", "pj-dim sk-mh", `${fmtN(s.usage.split.ledger)} from the models' AI session logs, ${fmtN(s.usage.split.tally)} from the tally`));
     const use = $("svUse"); use.textContent = "";
     const u = s.usage;
     if (!u.uses) use.append(el("div", "pj-dim", "No skill use recorded."));
@@ -4956,6 +5386,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       selectTopic("usage");
     }
     avReady = true;
+    if (plPending) { const { id, tid } = plPending; plPending = undefined; showPluginNow(id, tid); }
     if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
     refresh();
   });
@@ -4990,7 +5421,7 @@ for (const f of document.querySelectorAll(".av-foot")) {
     "Sign in again…": "Sign this account in again", "Set…": "Set when this subscription renews", "Edit…": "Change the renewal date",
     "Clear date": "Forget the renewal date for this login", "Save": "Save this change", "Cancel": "Close without saving",
     "Yes": "Confirm", "No": "Keep things as they are", "Send test alert": "Send a sample notification now",
-    "Add repo": "Pin a colour to a repo name", "Back": "Go to the previous step", "Finish later": "Close the wizard; pick up where you left off",
+    "Add repo": "Pin a colour to a repo name", "Back": "Go to the previous step", "Done": "Close the wizard; pick up where you left off",
     "Set up later": "Skip for now", "Import": "Import the selected logins",
     "24 h": "Show the last 24 hours", "7 d": "Show the last 7 days", "30 d": "Show the last 30 days", "3 mo": "Show the last 3 months",
     "Show all": "Clear the repo focus",

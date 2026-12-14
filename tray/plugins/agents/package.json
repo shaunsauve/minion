@@ -1,0 +1,98 @@
+{
+  "name": "minion-agents",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "minion": {
+    "id": "agents",
+    "apiVersion": 1,
+    "title": "Activity",
+    "description": "See the AI agents running on this Mac and what they are doing.",
+    "defaultEnabled": true,
+    "activation": [
+      "onStartup"
+    ],
+    "tools": [
+      {
+        "id": "tmux",
+        "name": "tmux",
+        "why": "Shows which tmux pane each agent is running in.",
+        "check": "tmux",
+        "install": {
+          "brew": "tmux"
+        }
+      }
+    ],
+    "permissions": {
+      "processes": "read",
+      "exec": [
+        "tmux"
+      ],
+      "accounts": "read",
+      "projects": "read",
+      "files": {
+        "read": [
+          "~/.claude",
+          "~/.claude-domains",
+          "~/.codex",
+          "~/.grok",
+          "~/.gemini",
+          "~/.pi/agent",
+          "~/.local/share/opencode",
+          "~/.config/iahp-usage/homes"
+        ]
+      }
+    },
+    "contributes": {
+      "topics": [
+        {
+          "id": "activity",
+          "label": "Activity",
+          "icon": "activity.svg",
+          "color": "#34c759",
+          "page": "activity.html",
+          "header": "own"
+        },
+        {
+          "id": "agents",
+          "label": "Agents",
+          "icon": "icon.svg",
+          "color": "#30b0c7",
+          "page": "page.html",
+          "prefs": true
+        }
+      ],
+      "glance": {
+        "title": "Activity",
+        "topic": "agents"
+      },
+      "preferences": [
+        {
+          "id": "workingSeconds",
+          "type": "number",
+          "title": "Working when its log changed in the last (seconds)",
+          "default": 30,
+          "min": 5,
+          "max": 600
+        },
+        {
+          "id": "cpuPercent",
+          "type": "number",
+          "title": "Working when it used more CPU than (percent)",
+          "default": 5,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "id": "showNested",
+          "type": "boolean",
+          "title": "Show sub-agents under their parent",
+          "default": true
+        }
+      ],
+      "fills": [
+        "account.card"
+      ]
+    }
+  }
+}

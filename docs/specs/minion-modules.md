@@ -1,0 +1,61 @@
+# How Minion's modules use each other without needing each other
+
+**Asked (operator, 2026-12-13).** *"come up with a clear way the different modules can depend on one another but cope with them being absent like that"*, while asking for the Usage hover card to show an account's agents "IF activities is active".
+
+**What a module is.** Anything that adds to Minion: the built-in **Usage** (accounts, plans, history), and each plugin (**Activity**, **Browser**, **Scheduler**, third-party ones). A module can be missing: a plugin is off, not installed, crashed, still starting, or slow. Usage is always there but runs in the main process, so plugins never see its code.
+
+## The rule
+
+**No module imports another. Every link goes through the host, as data, keyed by a shared subject, and the absent case is the ordinary case.** A module that uses another must draw correctly when the other gives it nothing.
+
+## The two kinds of link
+
+| | **Slot** (show something in another module's UI) | **Service** (ask another module a question) |
+|---|---|---|
+| Example | Activity adds "claude · minion, working" to the Usage hover card of the account it runs as | Browser asks "which profiles are signed in to claude.ai"; an agent asks through MCP |
+| Who owns the shape | The module that draws the slot (Usage owns `account.card`) | The module that answers (Browser owns `browser_profiles`) |
+| Declared in | the filler's manifest: `contributes.fills: ["account.card"]` | the provider's manifest: `contributes.hubOps` (today, for agents); later `contributes.services` |
+| Data | rows in the popover row vocabulary (`label, value, level, status, icon, open, card`), cleaned by the host (P11) | a JSON object, wrapped as reported data |
+| Absent provider | the slot shows nothing; no heading, no placeholder, no error | the caller gets "not available" (never a throw into the caller's UI, never a wait past its timeout) |
+
+**Slots for drawing, services for asking.** A slot is pushed: the filler sends its rows when they change, the owner draws whatever is there when it draws. So a slow or dead filler can never make the owner wait. A service is pulled: the caller asks, with a timeout, and copes with no answer.
+
+## Subjects: the keys everything joins on
+
+Modules cross-reference only through ids that both sides already have. The host owns this list:
+
+| Subject | Id | Who knows it |
+|---|---|---|
+| account | the account id in `accounts.json` | Usage; plugins with `accounts: "read"` |
+| project | the project id in `projects.json` | Projects; plugins with `projects: "read"` |
+| browser profile | `profile:<installId>` | Browser |
+| agent | `pid-<pid>` (the `open` id) | Activity |
+
+A slot is filled per subject: Activity fills `account.card` for account `k3f9a2c1`. A filler can only fill subjects it can name, so it needs the permission that lists them (Activity reads accounts already). Names never join (a login called "default" is not an id).
+
+## Slots that exist
+
+| Slot | Owner | Drawn | Subject |
+|---|---|---|---|
+| `glance.tab` | the popover | a tab after Usage (the tab registry, `tray/glance/tabs.mjs`; plugins enter it through `contributes.glance` + Show in popover) | none |
+| `account.card` | Usage | a quiet section at the foot of an account's hover card headed **On this Mac** (small grey text; a working agent only tints its icon green), one per filling plugin; a row with `open` opens that plugin's page at that id (its `glance.topic`) | account |
+
+A new slot is added by the owner, with its row limit and where it draws, in this table first.
+
+## How each side copes
+
+- **Owner (draws a slot).** Reads `host.filled(slot, subject)` when drawing: a list of `{plugin, title, rows}` for running, enabled plugins only. Empty list → draws nothing. It never names a plugin in its code.
+- **Filler (plugin).** Calls `minion.ui.fill(slot, subject, rows)`; an empty `rows` clears it. The host drops every fill of a plugin when it stops, crashes or is turned off (P5), so a stale "working" never outlives the process that said it.
+- **Caller (service).** Treats "not available", a timeout and an error the same way: show nothing or a plain "not available", carry on.
+- **Provider (service).** Answers within its declared timeout or not at all.
+
+## What this replaces
+
+- The idea of Usage reading Activity's files or calling into the plugin directly.
+- Per-feature IPC channels for each cross-module link. One fill call and one read cover every slot.
+
+## Where the code differs (2026-12-13)
+
+- `glance.tab` predates this spec and uses its own registry; it already behaves as a slot (absent plugin, no tab).
+- Services exist only for agents (MCP `hubOps`). Plugin-to-plugin services (`contributes.services`) are not built; no plugin needs one yet.
+- `account.card`: Activity fills it with each account's agents (icon, project, working or idle; a row opens the agent). An agent counts toward an account only when its AI session log folder belongs to exactly one. Minion's core gives plugins with `accounts: "read"` each account's `dirs`: the CLI login folders whose identity is that account's, the same match Usage uses. Otherwise: a `CLAUDE_CONFIG_DIR` the account is started with, its `homes/<id>` folder, or a default folder when exactly one account of that provider has no folder of its own. Otherwise it is on no card.

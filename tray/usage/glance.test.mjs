@@ -65,3 +65,18 @@ test("glanceRows carries a window's product split as numbers, and a plain window
   const junk = glanceRows(rows, { g: { included: [6, null, { parts: { chat: "4", build: 2 } }] } }, () => "");
   assert.equal("parts" in junk[0].windows[0], false);
 });
+
+// R13 (operator, 2026-12-13): a 5h window cannot be spent while the week is used up.
+test("R13: the week at 0 caps the 5h at 0 and bad, keeping its own number; 0.6% left, no week, or a plain week do not cap", () => {
+  const rows = [{ id: "a", provider: "claude", name: "A", ok: true, line: "x" }];
+  const at = (windows) => glanceRows(rows, { a: windows }, () => "<svg/>")[0].windows;
+  const capped = at({ "5h": [0, null], week: [100, null] });
+  assert.deepEqual(capped.map((w) => [w.key, w.left, w.level]), [["5h", 0, "bad"], ["week", 0, "bad"]]);
+  assert.equal(capped[0].own, 100);
+  assert.equal(capped[0].capped, true);
+  assert.equal(capped[1].capped, undefined);
+  assert.equal(at({ "5h": [0, null], week: [99.6, null] })[0].left, 0); // week 0.4 left shows 0: capped
+  assert.equal(at({ "5h": [0, null], week: [99.4, null] })[0].left, 100); // week 0.6 left shows 1: no cap
+  assert.equal(at({ "5h": [0, null] })[0].left, 100); // no week window
+  assert.equal(at({ "5h": [0, null], "week opus": [100, null], week: [50, null] })[0].left, 0); // any week-class window
+});

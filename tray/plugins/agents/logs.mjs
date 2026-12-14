@@ -1,0 +1,236 @@
+// PLUG-2 (docs/specs/minion-plugins.md AG4): find the AI session logs a running agent could be writing, and read only their metadata: the cwd, when the
+// first entry was written, the AI session id and the model. A log's text (prompts, replies, tool output) is parsed past and dropped, never kept (AG7).
+// Roots follow tray/history/logs.mjs defaultRoots, plus every <usageRoot>/homes/<id>; that file is not imported because it pulls in the usage module.
+// See also:
+//   tray/history/logs.mjs - where each family keeps its logs and what a record looks like (read, not shared).
+//   tray/plugins/agents/match.mjs - picks one candidate per process.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const HEAD = 256 * 1024;
+const TAIL = 256 * 1024;
+const DAY = 86_400_000;
+const hexSuffix = /-[0-9a-f]{8}$/;
+
+const dirs = (p) => { try { return fs.readdirSync(p); } catch { return []; } };
+const stat = (p) => { try { return fs.statSync(p); } catch { return null; } };
+const json = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+
+function readHead(file, max = HEAD) {
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+    const buf = Buffer.allocUnsafe(max);
+    const n = fs.readSync(fd, buf, 0, max, 0);
+    return buf.toString("utf8", 0, n);
+  } catch { return ""; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
+}
+export function readTail(file, size, max = TAIL) {
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+    const from = Math.max(0, size - max);
+    const buf = Buffer.allocUnsafe(size - from);
+    const n = fs.readSync(fd, buf, 0, buf.length, from);
+    const s = buf.toString("utf8", 0, n);
+    return from > 0 ? s.slice(s.indexOf("\n") + 1) : s; // the first line of a tail is cut
+  } catch { return ""; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
+}
+const parseLine = (l) => { try { return JSON.parse(l); } catch { return null; } };
+
+// Every place a family's logs can be: [{family, dir, login}]. `accounts` is minion.accounts.list() ({id, name, provider, launchEnv}); a root belonging to
+// one of them is shown under its name, the way the Usage page names it. A home that is not an account's is shown by its folder name.
+export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = process.env } = {}) {
+  const out = [];
+  const seen = new Set();
+  // Minion tells us which login folders are each account's (accounts[].dirs, matched by identity in core); a CLAUDE_CONFIG_DIR an account
+  // is started with is the other way to know. No match: no account, never a guess from the folder's name.
+  const sameDir = (x, d) => realOr(x) === realOr(d);
+  const accountOfDir = (provider, d) => accounts.find((a) => a.provider === provider && (a.dirs ?? []).some((x) => sameDir(x, d)));
+  const accountOfConfigDir = (d) => accountOfDir("claude", d) ?? accounts.find((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && sameDir(a.launchEnv.CLAUDE_CONFIG_DIR, d));
+  const nameOfConfigDir = (d) => accountOfConfigDir(d)?.name;
+  // The account a default folder (~/.claude, ~/.codex, …) belongs to: the one account of that provider with no folder of its own (no
+  // CLAUDE_CONFIG_DIR / CODEX_HOME, no homes/<id>); none when there are several. An id, never a name, is what other modules join on
+  // (docs/specs/minion-modules.md "Subjects").
+  const homeIds = new Set(dirs(path.join(usageRoot, "homes")));
+  const soleDefault = (provider) => { const c = accounts.filter((a) => a.provider === provider && !homeIds.has(a.id) && !a.launchEnv?.CLAUDE_CONFIG_DIR && !a.launchEnv?.CODEX_HOME); return c.length === 1 ? c[0].id : null; };
+  const add = (family, dir, login, accountId = null) => {
+    const key = `${family}:${realOr(dir)}`;
+    if (seen.has(key) || !stat(dir)?.isDirectory()) return;
+    seen.add(key);
+    // A folder that belongs to one Minion account is shown by that account's name, as Usage shows it (operator, 2026-12-13).
+    out.push({ family, dir, login: (accountId && accounts.find((a) => a.id === accountId)?.name) || login, accountId });
+  };
+  if (env.CLAUDE_CONFIG_DIR) add("claude", env.CLAUDE_CONFIG_DIR, nameOfConfigDir(env.CLAUDE_CONFIG_DIR) ?? path.basename(env.CLAUDE_CONFIG_DIR).replace(hexSuffix, ""), accountOfConfigDir(env.CLAUDE_CONFIG_DIR)?.id ?? null);
+  add("claude", path.join(home, ".claude"), nameOfConfigDir(path.join(home, ".claude")) ?? "default", accountOfConfigDir(path.join(home, ".claude"))?.id ?? soleDefault("claude"));
+  for (const d of dirs(path.join(home, ".claude-domains")).sort()) {
+    const dir = path.join(home, ".claude-domains", d);
+    add("claude", dir, nameOfConfigDir(dir) ?? d.replace(hexSuffix, ""), accountOfConfigDir(dir)?.id ?? null);
+  }
+  const codexDir = env.CODEX_HOME || path.join(home, ".codex");
+  add("codex", codexDir, "codex", accountOfDir("chatgpt", codexDir)?.id ?? soleDefault("chatgpt"));
+  add("grok", path.join(home, ".grok"), "grok", accountOfDir("grok", path.join(home, ".grok"))?.id ?? soleDefault("grok"));
+  add("gemini", path.join(home, ".gemini"), "gemini", accountOfDir("gemini", path.join(home, ".gemini"))?.id ?? soleDefault("gemini"));
+  add("pi", path.join(home, ".pi", "agent"), "pi");
+  add("opencode", path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode"), "opencode");
+  for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
+    const h = path.join(usageRoot, "homes", id);
+    const acct = accounts.find((a) => a.id === id);
+    const name = acct?.name ?? id, aid = acct ? id : null;
+    add("claude", path.join(h, ".claude"), name, aid);
+    add("codex", path.join(h, ".codex"), name, aid);
+    add("grok", path.join(h, ".grok"), name, aid);
+    add("gemini", path.join(h, ".gemini"), name, aid);
+  }
+  return out;
+}
+
+// Claude names a project folder after its cwd with every character outside [A-Za-z0-9] turned into "-".
+export const claudeDirName = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, "-");
+
+const lastModel = (tail, pick) => {
+  let model = "";
+  for (const l of tail.split("\n")) {
+    if (!pick.test(l)) continue;
+    const r = parseLine(l);
+    const m = r && pick.get(r);
+    if (typeof m === "string" && m && m !== "<synthetic>") model = m;
+  }
+  return model;
+};
+const claudePick = Object.assign(/"type":"assistant"/, { get: (r) => r?.message?.model });
+const codexPick = Object.assign(/"turn_context"/, { get: (r) => r?.payload?.model });
+
+// pi names a session folder after its cwd: the leading "/" dropped, "/" "\" ":" turned into "-", wrapped in "--" ("/Users/u/src/p" -> "--Users-u-src-p--").
+export const piDirName = (cwd) => "--" + cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-") + "--";
+
+// Candidates for one process: logs of `family` under `root` whose recorded cwd is `cwds` (the lsof path and its realpath) and that were written at or
+// after `sinceMs`. -> [{file, root, family, login, mtime, startMs, model}] ; the first entry's time is `startMs`.
+export function candidates(root, cwds, sinceMs) {
+  const cwdSet = new Set(cwds);
+  const out = [];
+  const keep = (c) => { if (c.mtime >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, accountId: root.accountId ?? null, ...c }); };
+  if (root.family === "claude") {
+    for (const cwd of cwdSet) {
+      const d = path.join(root.dir, "projects", claudeDirName(cwd));
+      for (const n of dirs(d)) {
+        if (!n.endsWith(".jsonl")) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs) continue;
+        let logCwd = "", startMs = NaN;
+        for (const l of readHead(file).split("\n")) {
+          const r = parseLine(l);
+          if (!r) continue;
+          if (Number.isNaN(startMs) && typeof r.timestamp === "string") startMs = Date.parse(r.timestamp);
+          if (!logCwd && typeof r.cwd === "string") logCwd = r.cwd;
+          if (logCwd && !Number.isNaN(startMs)) break;
+        }
+        if (!cwdSet.has(logCwd) || Number.isNaN(startMs)) continue;
+        keep({ file, mtime: st.mtimeMs, startMs, model: lastModel(readTail(file, st.size), claudePick) });
+      }
+    }
+  } else if (root.family === "codex") {
+    for (let t = sinceMs - DAY; t <= Date.now() + DAY; t += DAY) {
+      const day = new Date(t);
+      const d = path.join(root.dir, "sessions", String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0"));
+      for (const n of dirs(d)) {
+        if (!/^rollout-.*\.jsonl$/.test(n)) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs) continue;
+        const r = parseLine(readHead(file).split("\n")[0]);
+        if (r?.type !== "session_meta" || !cwdSet.has(r.payload?.cwd)) continue;
+        const startMs = Date.parse(r.payload.timestamp ?? r.timestamp);
+        if (Number.isNaN(startMs)) continue;
+        keep({ file, mtime: st.mtimeMs, startMs, model: lastModel(readTail(file, st.size), codexPick) });
+      }
+    }
+  } else if (root.family === "grok") {
+    for (const cwd of cwdSet) {
+      const d = path.join(root.dir, "sessions", encodeURIComponent(cwd));
+      for (const id of dirs(d)) {
+        const sum = path.join(d, id, "summary.json");
+        const st = stat(sum);
+        if (!st) continue;
+        const live = stat(path.join(d, id, "updates.jsonl"));
+        const mtime = Math.max(st.mtimeMs, live?.mtimeMs ?? 0);
+        if (mtime < sinceMs) continue;
+        const s = json(sum);
+        const startMs = Date.parse(s?.created_at);
+        if (!s || s.info?.cwd !== cwd || Number.isNaN(startMs)) continue;
+        keep({ file: sum, mtime, startMs, model: typeof s.current_model_id === "string" ? s.current_model_id : "" });
+      }
+    }
+  } else if (root.family === "pi") {
+    // <root>/sessions/<piDirName(cwd)>/<start>_<uuid>.jsonl; line 1 is {type:"session", timestamp, cwd}; an assistant entry carries message.model and
+    // message.provider. Only those keys are kept.
+    for (const cwd of cwdSet) {
+      const d = path.join(root.dir, "sessions", piDirName(cwd));
+      for (const n of dirs(d)) {
+        if (!n.endsWith(".jsonl")) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs) continue;
+        const r = parseLine(readHead(file, 8192).split("\n")[0]);
+        const startMs = Date.parse(r?.timestamp);
+        if (r?.type !== "session" || r.cwd !== cwd || Number.isNaN(startMs)) continue;
+        let model = "", provider = "";
+        for (const l of readTail(file, st.size).split("\n")) {
+          if (!l.includes('"role":"assistant"')) continue;
+          const m = parseLine(l)?.message;
+          if (typeof m?.model === "string" && m.model) { model = m.model; provider = typeof m.provider === "string" ? m.provider : ""; }
+        }
+        keep({ file, mtime: st.mtimeMs, startMs, model, provider });
+      }
+    }
+  } else if (root.family === "opencode") {
+    // The older opencode layout: <root>/storage/session/<projectId>/ses_*.json {directory, time.created} and storage/message/<sessionId>/msg_*.json
+    // {role, modelID, providerID}. opencode 1.x keeps sessions in opencode.db (SQLite) instead; nothing here reads that, so those stay unmatched
+    // (login and model "unknown") rather than guessed.
+    const sdir = path.join(root.dir, "storage", "session");
+    for (const proj of dirs(sdir)) {
+      for (const n of dirs(path.join(sdir, proj))) {
+        if (!/^ses_.*\.json$/.test(n)) continue;
+        const file = path.join(sdir, proj, n);
+        const st = stat(file);
+        if (!st?.isFile()) continue;
+        const s = json(file);
+        const startMs = Number(s?.time?.created);
+        if (!s || !cwdSet.has(s.directory) || !Number.isFinite(startMs)) continue;
+        const mdir = path.join(root.dir, "storage", "message", n.replace(/\.json$/, ""));
+        const msgs = dirs(mdir).filter((f) => f.endsWith(".json")).sort(); // ids ascend with time
+        const newest = msgs.length ? stat(path.join(mdir, msgs.at(-1))) : null;
+        const mtime = Math.max(st.mtimeMs, Number(s.time?.updated) || 0, newest?.mtimeMs ?? 0);
+        if (mtime < sinceMs) continue;
+        let model = "", provider = "";
+        for (const f of msgs.slice(-8).reverse()) {
+          const m = json(path.join(mdir, f));
+          if (m?.role === "assistant" && typeof m.modelID === "string" && m.modelID) { model = m.modelID; provider = typeof m.providerID === "string" ? m.providerID : ""; break; }
+        }
+        keep({ file, mtime, startMs, model, provider });
+      }
+    }
+  } else if (root.family === "gemini") {
+    const projects = json(path.join(root.dir, "projects.json"))?.projects ?? {};
+    for (const cwd of cwdSet) {
+      const proj = projects[cwd];
+      if (!proj) continue;
+      const d = path.join(root.dir, "tmp", proj, "chats");
+      for (const n of dirs(d)) {
+        if (!/^session-.*\.json$/.test(n)) continue;
+        const file = path.join(d, n);
+        const st = stat(file);
+        if (!st?.isFile() || st.mtimeMs < sinceMs || st.size > 8 * 1024 * 1024) continue;
+        const doc = json(file);
+        const startMs = Date.parse(doc?.startTime);
+        if (!doc || Number.isNaN(startMs)) continue;
+        const model = [...(doc.messages ?? [])].reverse().find((m) => typeof m?.model === "string")?.model ?? "";
+        keep({ file, mtime: st.mtimeMs, startMs, model });
+      }
+    }
+  }
+  return out;
+}

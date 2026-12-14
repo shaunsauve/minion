@@ -18,8 +18,12 @@
         <img class="hero-logo" src="assets/minion_logo.svg" alt="Minion logo: a tall rounded capsule with a single round eye">
         <h1>Minion tracks your agentic workflow.</h1>
         <p class="lede">A macOS menu-bar app that shows how much of each AI plan you have left, and where your tokens go, across Claude, ChatGPT, Gemini, Grok and MiniMax.</p>
-        <div class="badges"><span class="badge">macOS</span><span class="badge">Menu bar</span><span class="badge">Local-first</span></div>
-        <span class="soon">Coming soon &middot; in private beta</span>
+        <div class="badges"><span class="badge">macOS</span><span class="badge">Menu bar</span><span class="badge">Local-first</span><span class="badge">Plugins</span></div>
+        <div class="ctas">
+          <a class="cta" href="https://github.com/shaunsauve/minion/releases/download/v0.1.0/Minion-0.1.0-arm64.dmg">Download for Apple silicon</a>
+          <a class="cta alt" href="https://github.com/shaunsauve/minion/releases/download/v0.1.0/Minion-0.1.0-x64.dmg">Download for Intel</a>
+        </div>
+        <p class="ctanote">Version 0.1.0 &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases</a> &middot; <a href="https://github.com/shaunsauve/minion">Source on GitHub</a></p>
       </div>
     </header>
 
@@ -77,6 +81,30 @@
       </div>
     </section>
 
+    <section class="plugins" id="plugins" aria-labelledby="plugins-title">
+      <div class="wrap">
+        <h2 id="plugins-title">Plugins</h2>
+        <p class="intro">Minion grows with plugins. Each one is a folder that brings its own page, settings and menu items, and runs in its own process, so a plugin that misbehaves cannot freeze the app. Turning one on shows in plain words what it can see and do; turning it off removes everything it added. A plugin can add a tab to the menu-bar popover, a section to the hover card of an account, or a tool that agents can call. More come from a reviewed catalog, and anyone can write one from the <a href="https://github.com/shaunsauve/minion-plugin-template">plugin template</a>.</p>
+        <div class="cards">
+          <article class="card">
+            <h3>Activity</h3>
+            <p>See the AI agents running on this Mac and what they are doing: Claude Code, Codex, Gemini CLI, Grok, pi, opencode and more. Each project shows how busy it has been over the last two hours, with every agent working on it overlaid, and each agent shows its account, model, git worktree and tmux pane.</p>
+            <span class="tag">Built in &middot; on by default</span>
+          </article>
+          <article class="card">
+            <h3>Browsers</h3>
+            <p>Helps agents work in the right browser profile. With the Minion browser extension, an agent can ask which profile is signed in to a site and have Minion open the tab there. Your cookies and logins never leave the browser; the work goes to the login, not the login to the agent.</p>
+            <span class="tag">Built in &middot; needs the browser extension</span>
+          </article>
+          <article class="card">
+            <h3>Scheduler</h3>
+            <p>Runs an agent on a project with a fixed prompt, on a timetable: every morning, on weekdays, or on chosen dates, with each run&rsquo;s result kept for you to read.</p>
+            <span class="tag">Built in &middot; off until you turn it on</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section class="works" aria-labelledby="works-title">
       <div class="wrap">
         <h2 id="works-title">Works with</h2>
@@ -87,7 +115,19 @@
     <section class="privacy" aria-labelledby="priv-title">
       <div class="wrap">
         <h2 id="priv-title" style="text-align:center">Local-first</h2>
-        <p>Minion reads session logs on your own Mac and keeps its history and project statistics there. To report plan percentages it asks each provider&rsquo;s own usage service, only for the logins you registered.</p>
+        <p>Minion reads AI session logs on your own Mac and keeps its history and project statistics there. To report plan percentages it asks each provider&rsquo;s own usage service, only for the logins you registered.</p>
+      </div>
+    </section>
+    <section class="download" id="download" aria-labelledby="dl-title">
+      <div class="wrap">
+        <h2 id="dl-title">Download</h2>
+        <table class="releases">
+          <thead><tr><th scope="col">Release</th><th scope="col">Apple silicon</th><th scope="col">Intel</th><th scope="col">Notes</th></tr></thead>
+          <tbody>
+            <tr><td>0.1.0 &middot; 12 Dec 2026</td><td><a href="https://github.com/shaunsauve/minion/releases/download/v0.1.0/Minion-0.1.0-arm64.dmg">Minion-0.1.0-arm64.dmg</a></td><td><a href="https://github.com/shaunsauve/minion/releases/download/v0.1.0/Minion-0.1.0-x64.dmg">Minion-0.1.0-x64.dmg</a></td><td><a href="https://github.com/shaunsauve/minion/releases/tag/v0.1.0">What&rsquo;s new</a></td></tr>
+          </tbody>
+        </table>
+        <p class="dlnote">Requires macOS. Minion is not notarized yet, so the first time, right-click the app and choose Open. <a href="https://github.com/shaunsauve/minion/releases">Every release</a> &middot; <a href="https://github.com/shaunsauve/minion">Source code</a> &middot; <a href="https://github.com/shaunsauve/minion/issues">Report a problem</a></p>
       </div>
     </section>
   </main>
@@ -95,7 +135,7 @@
     <div class="wrap">
       <p class="ethos">No ads. No logins. No cost. No traps.</p>
       <a class="home" href="https://snowcreeksoftware.com">&larr; Back to Snow Creek Software</a>
-      <p>A Snow Creek Software project &middot; snowcreeksoftware.com/minion</p>
+      <p>A Snow Creek Software project &middot; snowcreeksoftware.com/minion &middot; <a href="https://github.com/shaunsauve/minion">GitHub</a></p>
     </div>
   </footer>
 </body>

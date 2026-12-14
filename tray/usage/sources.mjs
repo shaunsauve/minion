@@ -571,7 +571,9 @@ export function identityFromFile(provider, bag) {
   if (!bag) return "";
   if (provider === "claude") {
     const o = bag.oauthAccount;
-    return o?.accountUuid ? `${o.accountUuid}/${o.organizationUuid || ""}` : "";
+    if (o?.accountUuid) return `${o.accountUuid}/${o.organizationUuid || ""}`;
+    // No account id in the file: the email and organisation name the same login. Hashed in groupId; never logged.
+    return o?.emailAddress ? `mail:${String(o.emailAddress).trim().toLowerCase()}/${o.organizationUuid || ""}` : "";
   }
   if (provider === "chatgpt") {
     const claim = jwtClaims(bag.tokens?.id_token)["https://api.openai.com/auth"];
@@ -651,14 +653,14 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
   return new Map([...detail].map(([id, d]) => [id, d.text]));
 }
 
-// Same as sameAs, but each value is { text, users }. text: "Used by `global`, `evo`, `x` +N more" (the sessions
-// that use the account), then "Same login as Claude X" (another minion account: a real duplicate), then the
-// E35.6 clause. users: every session as { name, paths: [~-shortened] }, in the same order, for the name hovers and the "+N more" popover.
-// minimax-key is a script that hands out a key, not a session, so it never feeds the label.
+// Same as sameAs, but each value is { text, users }. text: "Used by `global`, `evo`, `x` +N more" (the repos and
+// the global login that use the account), then "Same login as Claude X" (another minion account: a real duplicate), then the
+// E35.6 clause. users: every user as { name, paths: [~-shortened] }, in the same order, for the name hovers and the "+N more" popover.
+// minimax-key is a script that hands out a key, not a user of the account, so it never feeds the label.
 const SHOWN = 3;
 // One entry per display name (case-insensitive): a domain folder `webapp` and the repo `webapp` are one.
 // Order: global, the name matching the account's last word, then the most recently used, then alphabetical.
-const sessionOrder = (entries, accountName) => {
+const userOrder = (entries, accountName) => {
   const last = String(accountName).trim().split(/\s+/).pop().toLowerCase();
   const rank = (e) => (e.global ? 0 : e.name.toLowerCase() === last ? 1 : 2);
   return [...entries].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.last - a.last : 0) || a.name.localeCompare(b.name));
@@ -683,7 +685,7 @@ export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {
       // paths: every place this name lives (a login folder and a repo can share a name), `~`-shortened, no duplicates.
       byName.set(key, { name, last: 0, global: false, ...cur, ...rest, paths: [...new Set([...(cur?.paths ?? []), ...(p ? [p] : [])])], last: Math.max(cur?.last ?? 0, patch.last ?? 0) });
     };
-    // Login identity: the CLI config folders signed in as this account. minimax-key is a script, never a session.
+    // Login identity: the CLI config folders signed in as this account. minimax-key is a script, never a login.
     if (identity && account.provider !== "minimax") {
       const mine = logins.filter((l) => l.provider === account.provider && l.identity === identity);
       if (account.provider === "claude") {
@@ -691,17 +693,17 @@ export async function sameAsDetail(accounts, roots = defaultCliRoots(), deps = {
         // user of its own: the repos it ran in are listed below. Only the default folder (~/.claude) stands for global.
         if (mine.some((l) => l.label === "default")) put("global", { global: true, path: "~/.claude" });
       } else if (mine.length) {
-        // codex, grok and gemini each have one login: their global session. The popover says where it lives.
+        // codex, grok and gemini each have one login: their global login. The popover says where it lives.
         put("global", { global: true, path: mine[0].source });
       }
     }
-    // Real use: the repos whose sessions were charged to this account.
+    // Real use: the repos whose AI sessions were charged to this account.
     for (const r of used.get(account.id) ?? []) {
       if (r.name.toLowerCase() === "global") continue;
-      if (r.name === "~" || r.path === "~") { put("global", { global: true, last: r.last }); continue; } // sessions run in the home folder are global use, not a repo
+      if (r.name === "~" || r.path === "~") { put("global", { global: true, last: r.last }); continue; } // AI sessions run in the home folder are global use, not a repo
       put(r.name, { last: r.last, ...(r.path ? { path: r.path } : {}) });
     }
-    const ordered = sessionOrder([...byName.values()], account.name);
+    const ordered = userOrder([...byName.values()], account.name);
     const parts = [];
     let users = [];
     if (ordered.length) {

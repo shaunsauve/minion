@@ -10,15 +10,33 @@ How to run it lives in the README. How it is built lives in `docs/ARCHITECTURE.m
 
 **Is not.** The iahp skill library it was extracted from, or the library's HTTP server and console (that reference code is not part of this repository).
 
+## Provider
+
+**Is.** An AI company whose plan the app watches: Claude, ChatGPT, Gemini, Grok, MiniMax. Usage groups "by provider".
+
+**Is not.** A program running on this Mac (that is an agent). Until 2026-12-13 this entry was called "Agent".
+
 ## Agent
 
-**Is.** An AI provider whose plan the app watches: Claude, ChatGPT, Gemini, Grok, MiniMax.
+**Is.** An AI coding program running on this Mac: a harness (Claude Code, Codex, Grok, Gemini, pi, opencode, …) driving a provider's model. The Activity plugin lists them. Each agent is running one AI session.
 
-**Is not.** A running agent session. The app reports what is left on a plan, not what a session is doing.
+**Is not.** The provider (Claude is a provider; `claude` running in `~/src/minion` is an agent), or the account it signs in with.
+
+## AI session
+
+**Is.** One run of an agent: its conversation, recorded in that harness's AI session log (`~/.claude*/projects/…/<id>.jsonl`, `~/.codex/sessions/…`, …). Usage, Projects and Activity count tokens and time per AI session. Always written "AI session" in the app and the docs, never bare "session".
+
+**Is not.** A browser login, a terminal (tmux) session, or a plan's 5-hour window.
+
+## Browser login
+
+**Is.** A website a browser profile is signed in to, as the extension last saw it (signed in or not, and at most a display name). The browser plugin uses it to send an agent's work to the profile that has the login.
+
+**Is not.** An AI session, and never a cookie or token: those never leave the browser. Not written "browser session" in the app, so "session" keeps one meaning.
 
 ## Account
 
-**Is.** One registered login for an agent, set up in the settings pane. Credentials stay in the app process and the `iahp-plan` keychain service.
+**Is.** One registered login for a provider, set up in the settings pane. Credentials stay in the app process and the `iahp-plan` keychain service.
 
 **Is not.** Shown in the glance until it is registered.
 

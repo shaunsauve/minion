@@ -300,3 +300,14 @@ test("DEDUP-1: a config folder that is a link to one already listed is not a sec
   const logins = await sources.cliLogins(roots);
   assert.equal(logins.filter((l) => l.provider === "claude").length, 3, "default, iahp and old; the alias is iahp");
 });
+
+test("import: Claude folders with no account id are grouped by email and organisation; other emails stay apart", () => {
+  const f = (email, org) => sources.identityFromFile("claude", { oauthAccount: { emailAddress: email, organizationUuid: org } });
+  assert.equal(f("A@x.test", "o1"), f("a@x.test", "o1"));
+  assert.notEqual(f("a@x.test", "o1"), f("b@x.test", "o1"));
+  assert.notEqual(f("a@x.test", "o1"), f("a@x.test", "o2"));
+  assert.equal(f("", "o1"), "");
+  const l = (dir, email, org) => ({ provider: "claude", label: dir, dir, source: dir, identity: f(email, org) });
+  const groups = sources.groupLogins([l("a", "a@x.test", "o1"), l("b", "A@x.test", "o1"), l("c", "b@x.test", "o1")]);
+  assert.deepEqual(groups.map((g) => g.members.length), [2, 1]);
+});

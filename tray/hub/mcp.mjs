@@ -12,6 +12,8 @@ import { askHub } from "./socket.mjs";
 
 const NOT_RUNNING = "Minion is not running; nothing was recorded.";
 const WRITES = new Set(["note", "event"]);
+// E50 (BR8, BR9): these exist only in the running app (the Browsers plugin answers them), so with the app off they say so and nothing else.
+const APP_ONLY = { browser_profiles: "Minion is not running; it knows no browsers.", browser_open: "Minion is not running; no tab was opened." };
 const subject = { type: "string", description: "What it is about: web:<site>, repo:<root sha>, account:<id> or topic:<word>. a-z 0-9 : . _ / - only, at most 120 characters." };
 
 // The runtime this relay runs under, guessed from the environment its parent gave it.
@@ -33,12 +35,16 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: { account }, additionalProperties: false } },
   { name: "history", description: "Plan-usage history as per-window series, at most about 300 points a line. Never joins samples more than 15 minutes apart.",
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
-  { name: "repos", description: "Repos by token use over a range: name, ~-path, last used, sessions, tokens (in, out, cache write, cache read) and the basis mark of the count.",
+  { name: "repos", description: "Repos by token use over a range: name, ~-path, last used, AI sessions, tokens (in, out, cache write, cache read) and the basis mark of the count.",
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
   { name: "whoami", description: "Which login this agent runs as (from its inherited CLAUDE_CONFIG_DIR or CODEX_HOME), that account's usage levels (by the same `levels` lines), and the repo of the working directory with the accounts charged to it in the last 7 days.",
     inputSchema: { type: "object", properties: { cwd: { type: "string", description: "A directory. Defaults to this process's own." } }, additionalProperties: false } },
-  { name: "records", description: `Notes, events, usage and pages other processes and the browser reported to Minion, each wrapped as {src, kind, subj, t, untrusted: true, p}. kind "tabs" returns each browser's open AI-site tabs, one record per browser, with stale: true when over 15 minutes old; tabs are left out when no kind is given. ${DATA}`,
-    inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["note", "event", "usage", "page", "tabs"] }, subject: { type: "string" }, since: { type: "string", description: "ISO time." }, limit: { type: "integer", minimum: 1, maximum: 200 } }, additionalProperties: false } },
+  { name: "records", description: `Notes, events, usage and pages other processes and the browser reported to Minion, each wrapped as {src, kind, subj, t, untrusted: true, p}. kind "tabs" (or "browser.tabs") asks the Browser plugin for each browser profile's open AI-site tabs, one record per profile (subj profile:<id>, with its label), stale: true when over 15 minutes old, and nothing when that plugin is off; "browser.signin" gives where each profile was last seen signed in. Neither is returned when no kind is given. ${DATA}`,
+    inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["note", "event", "usage", "page", "tabs", "browser.tabs", "browser.signin"] }, subject: { type: "string" }, since: { type: "string", description: "ISO time." }, limit: { type: "integer", minimum: 1, maximum: 200 } }, additionalProperties: false } },
+  { name: "browser_profiles", description: `Browser profiles Minion has heard from in the last 30 days, each as {profile, label, browser, lastSeen, openTabs, signedIn?}; signedIn ({state: true|false|unknown, asOf}) is there only when host is given, and is where that profile was last seen signed in, never checked now. Sorted: signed in to host first, then most recently seen. Pass a profile to browser_open. Needs the Browsers plugin. ${DATA}`,
+    inputSchema: { type: "object", properties: { host: { type: "string", description: "A site host such as claude.ai (one of Minion's known AI sites; any other gives unknown)." } }, additionalProperties: false } },
+  { name: "browser_open", description: "Open an https address as a new, active tab in a browser profile, so the work happens where that profile is signed in. Minion picks the profile and opens the tab; it sends you no cookie, token or browser login, and you do the work in the tab with your own browser tool. Answers {tabId, windowId, label}. Fails when the operator has not allowed agents to open tabs in that profile, when the profile is not connected, or past 10 opens a minute. The address is at most 2,000 characters.",
+    inputSchema: { type: "object", properties: { profile: { type: "string", description: "A profile from browser_profiles." }, url: { type: "string", maxLength: 2000, description: "An https: address." } }, required: ["profile", "url"], additionalProperties: false } },
   { name: "note", description: "Leave a note for other agents and the operator. Recorded only while Minion is running; otherwise this fails and nothing is saved. Limits: 2,000 characters, 60 a minute. Never put a secret in it.",
     inputSchema: { type: "object", properties: { text: { type: "string", maxLength: 2000 }, subject }, required: ["text"], additionalProperties: false } },
   { name: "event", description: "Record that something happened: a name and up to 20 flat string, number or boolean values. Recorded only while Minion is running; otherwise this fails and nothing is saved. Never put a secret in it.",
@@ -83,6 +89,7 @@ async function handle(req, ctx) {
         if (!TOOLS.some((t) => t.name === params?.name)) throw Object.assign(new Error(`unknown tool: ${params?.name}`), { badArgs: true });
         const hub = await viaHub(params.name, params.arguments, ctx);
         if (hub === null && WRITES.has(params.name)) throw Object.assign(new Error(NOT_RUNNING), { badArgs: true });
+        if (hub === null && APP_ONLY[params.name]) throw Object.assign(new Error(APP_ONLY[params.name]), { badArgs: true });
         const result = hub ?? await call(params.name, params.arguments, ctx);
         return reply({ result: { content: [{ type: "text", text: JSON.stringify(result) }] } });
       } catch (e) {

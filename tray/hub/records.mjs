@@ -1,5 +1,5 @@
 // E39 slices B and C (docs/specs/minion-hub.md H4-H8, H12, H13): the checks on a written record, the append,
-// the tabs.json replace, and the read. The app is the only writer (H2); the MCP relay's disk fallback only calls queryRecords.
+// and the read. The app is the only writer (H2); the MCP relay's disk fallback only calls queryRecords.
 // See also:
 //   tray/hub/server.mjs - dispatches the socket's write and records ops here.
 //   tray/hub/links.mjs - receives each accepted usage record (onUsage) and joins it to an account.
@@ -13,18 +13,19 @@ import { hubDir } from "../history/store.mjs";
 
 // H13: the extension's own list, so a site added there is accepted here without a second edit.
 export const SITES = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "sites.json"), "utf8"));
-const SITE_HOSTS = new Set(SITES.map((s) => s.host));
 const USAGE_HOSTS = new Set(SITES.filter((s) => s.usage).map((s) => s.host));
 
-// H4: one table, and each door has its own kinds. store: "tabs" replaces tabs.json; anything else appends to records-.
-// maxBytes: H5 (a tabs snapshot may be 16 KB). The browser's kinds are also held to H7's address check.
+// H4: one table, and each door has its own kinds; every kind here appends to records-. maxBytes: H5.
+// The browser's kinds are also held to H7's address check. Tabs and sign-in state are the browser plugin's (P12), not this table's.
 export const KINDS = {
   note: { doors: ["mcp"], check: (p) => checkNote(p) },
   event: { doors: ["mcp"], check: (p) => checkEvent(p) },
   usage: { doors: ["ext"], noAddresses: true, check: (p, ctx) => checkUsage(p, ctx) },
   page: { doors: ["ext"], noAddresses: true, check: (p, ctx) => checkPage(p, ctx) },
-  tabs: { doors: ["ext"], noAddresses: true, maxBytes: 16384, store: "tabs", check: (p, ctx) => checkTabs(p, ctx) },
 };
+// PLUG-4 (docs/specs/minion-plugins.md BR7): the retired built-in kind "tabs" is still readable. The bundled browser plugin owns browser.tabs
+// (a bundled id cannot be shadowed, P1), so a read of "tabs" is asked of it. Nothing can be written as "tabs" any more.
+const READ_ALIASES = { tabs: "browser.tabs" };
 
 const MAX_BYTES = 4096;
 const MAX_TEXT = 2000;
@@ -37,7 +38,6 @@ const SECRET_KEY = /cookie|token|secret|password|authorization|bearer|session|ke
 const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]*/;
 const ADDRESS = /\S+@\S+\.\S+/;
 const DAY = 86_400_000;
-const STALE_MS = 15 * 60_000; // three missed 5-minute heartbeats: that browser is likely closed
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 const refuse = (message) => Object.assign(new Error(message), { refusal: true });
@@ -127,24 +127,6 @@ function checkPage(p, { subj }) {
   return out;
 }
 
-// p: {tabs: [{host, path, title, active}], more?}: a snapshot of the sites.json tabs, never a diff.
-function checkTabs(p, { subj, src }) {
-  if (subj !== `browser:${src.slice(4)}`) throw refuse(`A tabs snapshot's subject is its browser (browser:${src.slice(4)}).`);
-  if (!isObj(p) || !Array.isArray(p.tabs)) throw refuse("A tabs snapshot needs a tabs list.");
-  if (p.tabs.length > 40) throw refuse("A tabs snapshot holds at most 40 tabs; count the rest in more.");
-  const tabs = p.tabs.map((x) => {
-    if (!isObj(x)) throw refuse("A tab is an object.");
-    if (!SITE_HOSTS.has(x.host)) throw refuse(`Refused: tabs are taken only for sites.json hosts, not "${String(x.host).slice(0, 60)}".`);
-    const pth = str(x.path, 200, "A tab's path");
-    if (!pth.startsWith("/") || /[?#]/.test(pth)) throw refuse("Refused: a tab's path is a path only (no query or fragment).");
-    noEncodedAddress(pth);
-    if (typeof x.active !== "boolean") throw refuse("A tab's active is true or false.");
-    return { host: x.host, path: pth, title: str(x.title, 120, "A tab's title"), active: x.active };
-  });
-  if (p.more !== undefined && !(Number.isInteger(p.more) && p.more >= 0)) throw refuse("more is a count.");
-  return { tabs, ...(p.more !== undefined ? { more: p.more } : {}) };
-}
-
 function checkNote(p) {
   if (!p || typeof p !== "object" || typeof p.text !== "string" || !p.text.trim()) throw refuse("A note needs non-empty text.");
   if (p.text.length > MAX_TEXT) throw refuse(`A note's text is at most ${MAX_TEXT.toLocaleString("en-US")} characters.`);
@@ -166,9 +148,6 @@ function checkEvent(p) {
 }
 
 const monthOf = (ms) => new Date(ms).toISOString().slice(0, 7);
-
-// tabs.json: {"ext:<browser>": {id, t, at?, p}}, one entry per browser, replaced whole by write-then-rename.
-function readTabs(dir) { return readJsonFile(path.join(dir, "tabs.json")); }
 
 // A file that will not parse is moved to <name>.bad (over an older one) and the read starts fresh, so the next write
 // does not silently drop every other entry; links.json holds the operator's account choices. Missing is just empty.
@@ -192,14 +171,41 @@ export function writeFileAtomic(file, data, mode = 0o600) {
 }
 
 // onUsage(stored): called with each accepted usage record, after it is kept, so links.mjs can join it to an account.
-export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => {} } = {}) {
+// PLUG-1 (docs/specs/minion-plugins.md P12, BR7): a plugin's kinds. registerKind(kind, plugin) makes `<id>.<word>` writable from the extension door,
+// under the same size, rate, secret and @-address rules (always on); the accepted record is handed to onPluginRecord(plugin, kind, stored)
+// and appended nowhere. pluginAnswer(plugin, kind, args) is asked for reads of that kind, with answerMs (2 s) to reply.
+const PLUGIN_KIND = /^[a-z][a-z0-9-]{1,31}\.[a-z0-9]+$/;
+export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => {}, onPluginRecord = () => {}, pluginAnswer = async () => [], answerMs = 2000 } = {}) {
   const rate = new Map(); // src -> {minute, inMinute, day, inDay}; in memory, a restart starts clean
+  const pluginKinds = new Map(); // kind -> plugin id
+
+  function registerKind(kind, plugin) {
+    if (typeof kind !== "string" || !PLUGIN_KIND.test(kind) || !kind.startsWith(plugin + ".")) throw new Error(`a plugin kind is named ${plugin}.<word>, not "${String(kind).slice(0, 40)}"`);
+    if (KINDS[kind]) throw new Error(`"${kind}" is a built-in kind`);
+    pluginKinds.set(kind, plugin);
+  }
+  const unregisterKind = (kind, plugin) => { if (pluginKinds.get(kind) === plugin) pluginKinds.delete(kind); };
+  // BR7: which plugin and real kind answers a read of `kind`: its own kind, or the alias the bundled browser plugin keeps.
+  function readTarget(kind) {
+    if (typeof kind !== "string") return null;
+    const plugin = pluginKinds.get(kind);
+    if (plugin) return { plugin, kind };
+    const real = Object.hasOwn(READ_ALIASES, kind) ? READ_ALIASES[kind] : undefined;
+    const owner = real && pluginKinds.get(real);
+    return owner ? { plugin: owner, kind: real } : null;
+  }
+  const checkPluginPayload = (p) => {
+    if (!isObj(p)) throw refuse("A plugin record's payload is an object.");
+    return p;
+  };
 
   function write(src, rec) {
     if (typeof src !== "string" || !SRC.test(src)) throw refuse("Refused: unknown source.");
     if (!rec || typeof rec !== "object" || Array.isArray(rec)) throw refuse("A record is an object.");
     const door = src.slice(0, src.indexOf(":"));
-    const kind = KINDS[rec.kind];
+    const owner = typeof rec.kind === "string" ? pluginKinds.get(rec.kind) : undefined;
+    const kind = KINDS[rec.kind] ?? (owner ? { doors: ["ext"], noAddresses: true, plugin: owner, check: checkPluginPayload } : undefined);
+    if (!kind && typeof rec.kind === "string" && PLUGIN_KIND.test(rec.kind)) throw refuse(`Refused: no plugin takes ${rec.kind}.`);
     if (!kind || !kind.doors.includes(door)) throw refuse(`Refused: kind "${String(rec.kind).slice(0, 20)}" is not allowed from ${door}.`);
     const subj = rec.subj ?? "";
     if (typeof subj !== "string" || !SUBJ.test(subj)) throw refuse("A subject is at most 120 characters from a-z 0-9 : . _ / -.");
@@ -231,15 +237,11 @@ export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => 
     r.inMinute++; r.inDay++;
     rate.set(src, r);
 
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if (kind.store === "tabs") {
-      // H12: no history, one snapshot per browser. Write then rename, so a reader never sees half a file.
-      const all = readTabs(dir);
-      all[src] = { id: stored.id, t: stored.t, ...(at ? { at } : {}), p };
-      const file = path.join(dir, "tabs.json");
-      writeFileAtomic(file, JSON.stringify(all));
+    if (kind.plugin) {
+      try { Promise.resolve(onPluginRecord(kind.plugin, rec.kind, stored)).catch(() => {}); } catch { /* the plugin's trouble is not the sender's */ }
       return { id: stored.id };
     }
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.appendFileSync(path.join(dir, `records-${monthOf(t)}.jsonl`), line + "\n", { mode: 0o600 });
     if (rec.kind === "usage") {
       try { onUsage(stored); } catch (e) { console.error("minion hub: linking a usage report failed:", e?.message ?? e); } // the record is kept either way
@@ -247,21 +249,26 @@ export function createRecords({ dir = hubDir(), now = Date.now, onUsage = () => 
     return { id: stored.id };
   }
 
-  return { write, query: (args = {}) => queryRecords(dir, args, now()) };
+  // BR7: a read of a plugin's kind goes to that plugin; slow, absent or failing is "nothing", never an error.
+  async function answer(args = {}) {
+    const target = readTarget(args.kind);
+    if (!target) return null;
+    const { plugin, kind } = target;
+    let timer;
+    try {
+      const rows = await Promise.race([pluginAnswer(plugin, kind, args), new Promise((r) => { timer = setTimeout(() => r([]), answerMs); })]);
+      const limit = Number.isInteger(args.limit) && args.limit > 0 ? Math.min(args.limit, 1000) : 50;
+      return (Array.isArray(rows) ? rows : []).filter(isObj).slice(0, limit).map((r) => ({ src: `plugin:${plugin}`, kind, subj: typeof r.subj === "string" ? r.subj.slice(0, 120) : "", t: typeof r.t === "string" ? r.t : undefined, untrusted: true, ...(typeof r.stale === "boolean" ? { stale: r.stale } : {}), p: r.p }));
+    } catch { return []; } finally { clearTimeout(timer); }
+  }
+
+  return { write, query: (args = {}) => queryRecords(dir, args, now()), registerKind, unregisterKind, answer };
 }
 
-// H8: newest first, each wrapped as untrusted data. Corrupt lines are skipped.
-// kind "tabs" reads tabs.json instead: one record per browser, stale past 15 minutes. With no kind, tabs are left out.
+// H8: newest first, each wrapped as untrusted data. Corrupt lines are skipped. Tabs are the browser plugin's (BR7), so kind "tabs" finds nothing here.
 export function queryRecords(dir, { kind, subject, since, limit = 50 } = {}, now = Date.now()) {
   const sinceMs = since === undefined ? -Infinity : Date.parse(since);
   if (Number.isNaN(sinceMs)) throw Object.assign(new Error("since must be an ISO time"), { badArgs: true });
-  if (kind === "tabs") {
-    return Object.entries(readTabs(dir))
-      .map(([src, e]) => ({ src, kind: "tabs", subj: `browser:${src.slice(src.indexOf(":") + 1)}`, t: e?.t, untrusted: true, stale: now - Date.parse(e?.t) > STALE_MS, p: e?.p }))
-      .filter((r) => !Number.isNaN(Date.parse(r.t)) && Date.parse(r.t) >= sinceMs && (subject === undefined || r.subj === subject))
-      .sort((a, b) => Date.parse(b.t) - Date.parse(a.t))
-      .slice(0, limit);
-  }
   let files = [];
   try { files = fs.readdirSync(dir).filter((f) => /^records-\d{4}-\d{2}\.jsonl$/.test(f)).sort().reverse(); } catch { return []; }
   const out = [];

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pastResets, futureResets, paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
+import { shortCycles, capShortSeries, pastResets, futureResets, paceEnds, paceMs, paceSegments, paceLeft, sparkSpanMs, sparkFutureMs, sparkWindows, windowClass, resetPlan, expiryAt } from "./sparkspan.mjs";
 
 const H = 3_600_000;
 
@@ -142,8 +142,9 @@ test("the period-group table is the same on the glance, card and dashboard, and 
 test("pace: one even line per cycle, 100% left at its start to 0% at its reset, clipped to the span", () => {
   const to = 100 * H, next = to + 2 * H; // a 5h window 3 h in
   const w = sparkWindows({}, to, [{ key: "5h", resetsAt: next }]);
-  // the span is 5 h past and 2.5 h future: the cycle began 3 h ago (100 at to-3h) and hits 0 at next; a short window projects no further cycle (operator, 2026-12-10)
-  assert.deepEqual(w["5h"].pace, [[to - 3 * H, 100, next, 0]]);
+  // the span is 5 h past and 2.5 h future: the cycle began 3 h ago (100 at to-3h) and hits 0 at next; the cycle repeats both ways, adjoining
+  // (operator, 2026-12-13, reversing 2026-12-10): the one before is clipped to the span, the one after runs to its end
+  assert.deepEqual(w["5h"].pace, [[to - 5 * H, 40, to - 3 * H, 0], [to - 3 * H, 100, next, 0], [next, 100, to + 2.5 * H, 90]]);
   assert.equal(paceLeft(5 * H, next, to), 40);
 });
 
@@ -201,16 +202,16 @@ test("pastResets: bounds, order and separate clusters", () => {
   assert.deepEqual(pastResets([[[0, 1, null]]], 0, 20 * H), []);
 });
 
-// Operator, 2026-12-10 22:56: the 5h pace and markers looked out of sync. A short window's cycle starts on first use, so nothing past the known next reset is drawn.
-test("short windows draw only the known next reset and its cycle; week windows still project", () => {
+// Operator, 2026-12-10 22:56 said a short window draws nothing past its known next reset; operator, 2026-12-13 reversed it: "they should sync up and repeat".
+// futureResets/paceEnds still do not project a short window by themselves (project = false); shortCycles repeats it.
+test("short windows repeat every period from the known reset (shortCycles); week windows still project", () => {
   const to = 100 * H, end = to + 12 * H;
   assert.deepEqual(futureResets(to + 4 * H, 5 * H, to, end, false), [to + 4 * H]);
   assert.deepEqual(futureResets(to + 4 * H, 5 * H, to, end), [to + 4 * H, to + 9 * H]);
   assert.deepEqual(paceEnds(to + 4 * H, 5 * H, to, end, false), [to + 4 * H]);
   const w = sparkWindows({ "5h": [[[to - H, 2]]] }, to, [{ key: "5h", resetsAt: to + 2 * H }]);
-  assert.deepEqual(w["5h"].resets, [to + 2 * H]);
-  assert.equal(w["5h"].pace.length, 1);
-  assert.equal(w["5h"].pace[0][2], to + 2 * H);
+  assert.deepEqual(w["5h"].resets, [to + 2 * H, to + 7 * H].filter((t) => t <= to + 2.5 * H));
+  assert.equal(w["5h"].pace.at(-2)[2], to + 2 * H);
   const D = 24 * H, wk = sparkWindows({ week: [[[to - H, 2]]] }, to, [{ key: "week", resetsAt: to + 2 * D }]);
   assert.ok(wk.week.pace.length >= 1);
   assert.ok(futureResets(to + 2 * D, 7 * D, to, to + 20 * D).length >= 2);
@@ -223,4 +224,68 @@ test("pastResets: an idle window's rolling resetsAt (sample time + 5 h) is never
   // a window that really reset: its value is stable, then moves on
   const real = [[10 * H, 5, 12 * H], [11 * H, 8, 12 * H], [12 * H + 5 * M, 0, 17 * H]];
   assert.deepEqual(pastResets([real], 0, 14 * H), [12 * H]);
+});
+
+// R13 and the repeating cycles (operator, 2026-12-13).
+test("shortCycles: ends every period across the range, anchored on the known reset, adjoining wedges", () => {
+  const from = 0, end = 24 * H, next = 5 * H;
+  const { ends, resets } = shortCycles([next], [], 5 * H, from, end);
+  assert.deepEqual(ends, [5 * H, 10 * H, 15 * H, 20 * H, 25 * H]);
+  assert.deepEqual(resets, ends);
+  const segs = paceSegments(5 * H, ends, from, end);
+  assert.equal(segs.length, 5);
+  segs.slice(1).forEach((sg, i) => { assert.equal(sg[0], segs[i][2]); assert.equal(sg[1], 100); });
+  assert.deepEqual(segs.at(-1), [20 * H, 100, 24 * H, 20]);
+  // a past known reset anchors the cycles back to the start
+  assert.deepEqual(shortCycles([7 * H], [], 5 * H, 0, 12 * H).ends, [2 * H, 7 * H, 12 * H]);
+});
+
+test("shortCycles: none past a week reset, and a fresh cycle starts at it", () => {
+  const W = 8 * H, { ends, resets } = shortCycles([5 * H], [W], 5 * H, 0, 24 * H);
+  // 5h cycles: 5 (real), then 10 crosses the week reset at 8 (cut: an end, not a reset), then fresh from 8: 13, 18, 23, 28
+  assert.deepEqual(ends, [5 * H, 10 * H, 13 * H, 18 * H, 23 * H, 28 * H]);
+  assert.deepEqual(resets, [5 * H, 13 * H, 18 * H, 23 * H, 28 * H]);
+  const segs = paceSegments(5 * H, ends, 0, 24 * H, [W]);
+  assert.deepEqual(segs[1], [5 * H, 100, 8 * H, 40]); // cut at the week reset, not run to 0
+  assert.deepEqual(segs[2], [8 * H, 100, 13 * H, 0]); // the week reset starts a fresh cycle
+  assert.ok(segs.every((sg, i) => i === 0 || sg[0] >= segs[i - 1][2]));
+});
+
+test("capShortSeries: a 5h sample is drawn at 0 while the nearest earlier week sample is at 0", () => {
+  const week = [[[0, 50], [10, 0], [20, 0.4], [30, 30]]];
+  const five = [[[5, 100, "r"], [10, 100], [15, 60], [25, 100], [31, 100], [40, 70]]];
+  assert.deepEqual(capShortSeries(five, week), [[[5, 100, "r"], [10, 0], [15, 0], [25, 0], [31, 100], [40, 70]]]);
+  assert.deepEqual(capShortSeries(five, []), five);
+  assert.deepEqual(capShortSeries([[[5, 100]]], [[[6, 0]]]), [[[5, 100]]]); // the week sample is later: no cap
+});
+
+test("sparkWindows draws the 5h line at 0 while the week was used up", () => {
+  const to = 100 * H;
+  const hist = { "5h": [[[to - 2 * H, 0], [to - H, 0]]], week: [[[to - 2 * H, 100], [to - H, 100]]] };
+  const w = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + 3 * H }, { key: "week", resetsAt: to + 60 * H }]);
+  assert.deepEqual(w["5h"].segs[0].map((p) => p[1]), [0, 0]);
+  assert.ok(w["5h"].pace.length >= 2);
+});
+
+test("R13: while the week is used up, a short window's faint 100% line starts at the week reset, not its own", () => {
+  const H = 3_600_000, to = 1_000 * H;
+  const hist = { "5h": [[[to - H, 0]]], week: [[[to - H, 100]]] };
+  // the card's 5h sparkline looks 2.5 h ahead: its own reset in 1 h, the week reset in 2 h
+  const w = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + H, left: 0, own: 100, capped: true }, { key: "week", resetsAt: to + 2 * H, left: 0 }]);
+  assert.equal(w["5h"].fullAt, to + 2 * H);
+  const far = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + H, left: 0, own: 100, capped: true }, { key: "week", resetsAt: to + 30 * H, left: 0 }]);
+  assert.equal(far["5h"].fullAt, null, "week reset out of range: no 100% line at all");
+  const ok = sparkWindows(hist, to, [{ key: "5h", resetsAt: to + H, left: 100 }, { key: "week", resetsAt: to + 2 * H, left: 40 }]);
+  assert.equal(ok["5h"].fullAt, to + H, "week not used up: full again at its own reset");
+});
+
+test("shortCycles never runs away: ISO-string resets (as history stores them) are read as times; junk is dropped (2026-12-13 crash)", () => {
+  const H = 3_600_000, to = Date.parse("2026-12-13T18:00:00Z");
+  const hist = { "5h": [[[to - H, 0, new Date(to - 0.5 * H).toISOString()], [to - 1000, 0, new Date(to + 4 * H).toISOString()]]], week: [[[to - H, 100, new Date(to + 100 * H).toISOString()]]] };
+  const wins = [{ key: "5h", resetsAt: new Date(to + 4 * H).toISOString(), left: 0, own: 100, capped: true }, { key: "week", resetsAt: new Date(to + 100 * H).toISOString(), left: 0 }];
+  const out = sparkWindows(hist, to, wins);
+  assert.ok(out["5h"].pace.length < 50, "a handful of cycles, not a runaway");
+  assert.ok(out["5h"].pace.every(([a, , b]) => Number.isFinite(a) && Number.isFinite(b)), "numbers, never strings");
+  assert.deepEqual(shortCycles(["junk", null, undefined], [NaN], 5 * H, to - 5 * H, to + 3 * H), { ends: [], resets: [] });
+  assert.deepEqual(shortCycles([to], [], 0, to - H, to + H), { ends: [], resets: [] }, "no period: nothing");
 });

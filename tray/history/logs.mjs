@@ -187,6 +187,26 @@ function readLines(file, st, size, handle, over) {
 }
 
 // ---- scan ----
+// Which account a log belongs to, shared with usage/activity.mjs so "in use now" and "charged" agree.
+// ids[i] is the identity of accounts[i]; claudeDir is the account for a Claude config folder's logs when a file names no owner.
+export function attribution(accounts, ids, logins) {
+  const accountFor = (provider, ident) => (ident ? accounts.find((a, i) => a.provider === provider && ids[i] === ident)?.id : undefined);
+  const loginIdentity = (provider) => logins.find((l) => l.provider === provider)?.identity ?? "";
+  const loginLabel = (provider, ident) => logins.find((l) => l.provider === provider && l.identity === ident)?.label;
+  const minimaxAccount = () => {
+    const mm = accounts.filter((a) => a.provider === "minimax");
+    if (mm.length === 1) return mm[0].id;
+    const want = loginIdentity("minimax");
+    return (want && accountFor("minimax", want)) || "cli:minimax";
+  };
+  const claudeDir = (dir) => {
+    const dirLogin = logins.find((l) => l.provider === "claude" && l.dir && path.resolve(l.dir) === path.resolve(dir));
+    const dirLabel = dirLogin?.label ?? path.basename(dir).replace(/-[0-9a-f]{8}$/, "");
+    return accountFor("claude", dirLogin?.identity) ?? `cli:${dirLabel}`;
+  };
+  return { accountFor, loginIdentity, loginLabel, minimaxAccount, claudeDir };
+}
+
 export async function scan(accounts, cliLogins, opts = {}) {
   const t0 = performance.now();
   const budget = opts.budgetMs ?? BUDGET_MS;
@@ -199,15 +219,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
   const ids = await Promise.all(accounts.map((a) => Promise.resolve(identity(a)).catch(() => "")));
   const logins = cliLogins ?? [];
 
-  const accountFor = (provider, ident) => (ident ? accounts.find((a, i) => a.provider === provider && ids[i] === ident)?.id : undefined);
-  const loginIdentity = (provider) => logins.find((l) => l.provider === provider)?.identity ?? "";
-  const loginLabel = (provider, ident) => logins.find((l) => l.provider === provider && l.identity === ident)?.label;
-  const minimaxAccount = () => {
-    const mm = accounts.filter((a) => a.provider === "minimax");
-    if (mm.length === 1) return mm[0].id;
-    const want = loginIdentity("minimax");
-    return (want && accountFor("minimax", want)) || "cli:minimax";
-  };
+  const { accountFor, loginIdentity, loginLabel, minimaxAccount, claudeDir } = attribution(accounts, ids, logins);
 
   const stateFile = path.join(dir, "scan.json");
   const state = readJson(stateFile) ?? {};
@@ -312,8 +324,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
   // Claude and MiniMax (R6: dedupe on message.id; subagent files carry the parent's sessionId, so they add tokens, not sessions).
   function claudeJob(job) {
     const st = entry(job);
-    const dirLogin = logins.find((l) => l.provider === "claude" && l.dir && path.resolve(l.dir) === path.resolve(job.dir));
-    const dirLabel = dirLogin?.label ?? path.basename(job.dir).replace(/-[0-9a-f]{8}$/, "");
+    const dirAccount = claudeDir(job.dir);
     const sidDefault = path.basename(job.file, ".jsonl");
     return readAppend(job, st, (line) => {
       if (!line.includes('"usage"') && !line.includes('"session-owner"')) return true;
@@ -335,7 +346,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
       let a, b;
       if (String(m.model || "").startsWith("MiniMax-")) { a = minimaxAccount(); b = "k"; }
       else if (st.own) { a = accountFor("claude", st.own) ?? `cli:${loginLabel("claude", st.own) ?? "unknown"}`; b = "o"; }
-      else { a = accountFor("claude", dirLogin?.identity) ?? `cli:${dirLabel}`; b = "l"; }
+      else { a = dirAccount; b = "l"; }
       charge({ k, ms, a, b, cwd: r.cwd, s: r.sessionId || sidDefault, i: num(u.input_tokens), o: num(u.output_tokens), cw: num(u.cache_creation_input_tokens), cr: num(u.cache_read_input_tokens) });
       return true;
     });

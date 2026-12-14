@@ -1,0 +1,19 @@
+{
+  "name": "minion-browser", "version": "1.0.0", "type": "module", "main": "index.mjs",
+  "minion": {
+    "id": "browser", "apiVersion": 1, "title": "Browsers",
+    "description": "Helps agents work in the right browser profile, with the Minion browser extension.",
+    "defaultEnabled": true,
+    "activation": ["onStartup"],
+    "tools": [
+      { "id": "extension", "name": "Minion browser extension", "why": "Reports your browser profiles and opens tabs for agents. Load the folder unpacked at chrome://extensions.", "install": { "reveal": "../../../extension" } }
+    ],
+    "permissions": { "tabs": "open" },
+    "contributes": {
+      "topic": { "label": "Browsers", "icon": "icon.svg", "color": "#0a84ff", "page": "page.html" },
+      "glance": { "title": "Browsers" },
+      "hubKinds": ["browser.tabs", "browser.signin"],
+      "hubOps": ["browser_profiles", "browser_open"]
+    }
+  }
+}

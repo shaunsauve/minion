@@ -102,3 +102,80 @@ test("with no app listening, the host answers the frame with the not-running sen
   assert.equal(replies[0].ok, false);
   assert.match(replies[0].error, /not running/);
 });
+
+// ---- E50 (BR9): the standing link, with a fake extension on both pipes and the real hub on a real socket ----
+import { PassThrough } from "node:stream";
+import { callers, LINK_RETRY_MS, runHost } from "./host.mjs";
+import { createRecords } from "./records.mjs";
+import { askHub, claimHub } from "./socket.mjs";
+import { createBrowserLinks, createHub, createOpTable } from "./server.mjs";
+
+test("BR9: a port that says hello gets a link; an open from the hub reaches the extension, its answer reaches the hub caller, and a record on the same port still relays", async () => {
+  const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwl-"));
+  process.env.IAHP_USAGE_ROOT = root;
+  const links = createBrowserLinks();
+  const ops = createOpTable({ call: async (_plugin, _name, args) => ({ ...(await links.open(args.profile, args.url)), label: "Work" }) });
+  ops.register("browser_open", "browser");
+  const records = createRecords({ dir: path.join(root, "hub") });
+  const hub = createHub({ records, live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops, links });
+  const sock = path.join(root, "hub.sock");
+  let claim = await claimHub(sock, hub.handle, { onClose: hub.closed });
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const frames = [];
+  let raw = Buffer.alloc(0);
+  const waiters = [];
+  output.on("data", (d) => { raw = Buffer.concat([raw, d]); while (raw.length >= 4 && raw.length >= 4 + raw.readUInt32LE(0)) { const n = raw.readUInt32LE(0); frames.push(JSON.parse(raw.subarray(4, 4 + n))); raw = raw.subarray(4 + n); } waiters.splice(0).forEach((w) => w()); });
+  const nextFrame = async () => { while (!frames.length) await new Promise((r) => waiters.push(r)); return frames.shift(); };
+  const until = async (fn) => { for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(fn(), "condition"); };
+
+  const timers = [];
+  const exit = runHost({
+    args: ["--browser", "chrome", callers().origin], input, output, log: () => {},
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {},
+  });
+  const PROFILE = "k".repeat(26);
+
+  // a hello with a bad id is answered not-ok and links nothing
+  input.write(frame({ op: "hello", id: 1, installId: "short" }));
+  assert.deepEqual(await nextFrame(), { id: 1, ok: false });
+  assert.equal(links.connected("short"), false);
+
+  input.write(frame({ op: "hello", id: 2, installId: PROFILE }));
+  assert.deepEqual(await nextFrame(), { id: 2, ok: true });
+  await until(() => links.connected(PROFILE));
+
+  const asking = askHub(sock, { op: "browser_open", args: { profile: PROFILE, url: "https://claude.ai/new" }, src: "mcp:claude" });
+  const down = await nextFrame();
+  assert.equal(down.op, "open");
+  assert.equal(down.url, "https://claude.ai/new");
+  assert.deepEqual(Object.keys(down).sort(), ["op", "reqId", "url"]);
+  input.write(frame({ reqId: down.reqId, ok: true, tabId: 11, windowId: 4 }));
+  assert.deepEqual((await asking).p, { tabId: 11, windowId: 4, label: "Work" });
+
+  // the per-message record relay is unchanged on this same port
+  input.write(frame({ id: 3, kind: "page", subj: "web:developer.chrome.com", p: { url: "https://developer.chrome.com/docs", title: "Docs" } }));
+  const rec = await nextFrame();
+  assert.equal(rec.id, 3);
+  assert.equal(rec.ok, true, JSON.stringify(rec));
+
+  // the app goes away: the link is retried 1 s, 5 s, 30 s, then every 60 s, and picked up again when the app returns
+  await claim.close();
+  await until(() => timers.length === 1);
+  assert.equal(links.connected(PROFILE), false);
+  const fire = async (n) => { const t = timers[n - 1]; t.fn(); await until(() => timers.length === n + 1 || t.done); };
+  for (let n = 1; n <= 4; n++) await fire(n); // each attempt finds no app and schedules the next
+  assert.deepEqual(timers.map((t) => t.ms), [...LINK_RETRY_MS, 60000], "1 s, 5 s, 30 s, 60 s, 60 s");
+  claim = await claimHub(sock, hub.handle, { onClose: hub.closed });
+  timers.at(-1).fn();
+  await until(() => links.connected(PROFILE));
+  const again = askHub(sock, { op: "browser_open", args: { profile: PROFILE, url: "https://claude.ai/" }, src: "mcp:claude" });
+  const down2 = await nextFrame();
+  input.write(frame({ reqId: down2.reqId, ok: false }));
+  await assert.rejects(again, /could not open/);
+
+  input.end();
+  assert.equal(await exit, 0);
+  await claim.close();
+});

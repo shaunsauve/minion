@@ -131,46 +131,26 @@ test("page: a good page from ext:chrome appends one records- line; each bad one 
   assert.equal(lines(file).length, 2, "refusals wrote nothing");
 });
 
-const tab = (i, over = {}) => ({ host: "claude.ai", path: `/chat/${i}`, title: `Chat ${i}`, active: i === 0, ...over });
-const tabsRec = (name, list, extra = {}) => ({ kind: "tabs", subj: `browser:${name}`, p: { tabs: list, ...extra } });
-
-test("tabs: a snapshot replaces its browser's entry in tabs.json and writes no records- line; refusals; read back with stale (spec (g), H12, H13)", () => {
-  const { dir, rec, clock } = setup();
-  const file = path.join(dir, "tabs.json");
-  rec.write("ext:chrome", tabsRec("chrome", [tab(0), tab(1, { host: "grok.com", path: "/" })]));
-  clock.t += 10 * 60_000;
-  rec.write("ext:brave", tabsRec("brave", [tab(0)]));
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  let all = JSON.parse(fs.readFileSync(file, "utf8"));
-  assert.deepEqual(Object.keys(all).sort(), ["ext:brave", "ext:chrome"]);
-  const chromeBefore = JSON.stringify(all["ext:chrome"]);
-  rec.write("ext:brave", tabsRec("brave", [], { more: 0 }));
-  all = JSON.parse(fs.readFileSync(file, "utf8"));
-  assert.deepEqual(all["ext:brave"].p.tabs, [], "an empty list is a real answer and replaces the last one");
-  assert.equal(JSON.stringify(all["ext:chrome"]), chromeBefore, "another browser's entry is untouched");
-  assert.equal(fs.readdirSync(dir).filter((f) => f.startsWith("records-")).length, 0, "tabs keep no history");
-
-  const forty = Array.from({ length: 41 }, (_, i) => tab(i));
-  const fat = Array.from({ length: 40 }, (_, i) => tab(i, { path: "/" + "p".repeat(199), title: "ü".repeat(120) }));
-  const bad = [
-    ["mcp:claude", tabsRec("chrome", [tab(0)]), /kind/],
-    ["ext:chrome", tabsRec("chrome", [tab(0, { host: "example.com" })]), /host|site/i],
-    ["ext:chrome", tabsRec("chrome", forty), /40/],
-    ["ext:chrome", tabsRec("chrome", [tab(0, { title: "t".repeat(121) })]), /120/],
-    ["ext:chrome", tabsRec("chrome", fat), /16 ?KB/],
-    ["ext:chrome", tabsRec("chrome", [tab(0, { path: "/c?q=1" })]), /path|url/i],
-    ["ext:chrome", tabsRec("chrome", [tab(0, { title: "mail me@x.io" })]), /address/i],
-    ["ext:chrome", tabsRec("brave", [tab(0)]), /subject|browser/i],
-  ];
-  for (const [src, r, re] of bad) refused(() => rec.write(src, r), re);
-  assert.equal(JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8"))["ext:chrome"]), chromeBefore, "refusals replaced nothing");
-
-  clock.t += 6 * 60_000; // chrome's snapshot is now 16 minutes old, brave's 6
-  const got = rec.query({ kind: "tabs" });
-  assert.deepEqual(got.map((r) => [r.src, r.subj, r.kind, r.untrusted, r.stale]).sort(), [["ext:brave", "browser:brave", "tabs", true, false], ["ext:chrome", "browser:chrome", "tabs", true, true]]);
-  assert.equal(got.find((r) => r.src === "ext:chrome").p.tabs.length, 2);
-  assert.equal(rec.query({}).length, 0, "with no kind, tabs are left out");
-  assert.equal(queryRecords(dir, { kind: "tabs" }, clock.t).length, 2, "the disk read the relay falls back on");
+// PLUG-4 (BR7): the built-in `tabs` kind and tabs.json are retired. Nothing writes "tabs" any more; a read of "tabs" is the browser plugin's.
+test("tabs is retired: not writable, no tabs.json, and a read is answered only by the browser plugin (BR7)", async () => {
+  const { dir, rec } = setup();
+  refused(() => rec.write("ext:chrome", { kind: "tabs", subj: "browser:chrome", p: { tabs: [] } }), /kind|allowed/);
+  assert.equal(fs.existsSync(path.join(dir, "tabs.json")), false);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "tabs.json"), JSON.stringify({ "ext:chrome": { t: new Date(T0).toISOString(), p: { tabs: [] } } }));
+  assert.deepEqual(rec.query({ kind: "tabs" }), [], "an old tabs.json is never read");
+  assert.equal(await rec.answer({ kind: "tabs" }), null, "no plugin registered: the hub falls through to its own (empty) read");
+  const asked = [];
+  const r2 = createRecords({ dir, now: () => T0, pluginAnswer: async (plugin, kind) => { asked.push([plugin, kind]); return [{ subj: "profile:abc", t: new Date(T0).toISOString(), stale: false, p: { label: "Work", tabs: [] } }]; } });
+  r2.registerKind("browser.tabs", "browser");
+  const rows = await r2.answer({ kind: "tabs" });
+  assert.deepEqual(asked, [["browser", "browser.tabs"]]);
+  assert.deepEqual(rows.map((r) => [r.src, r.kind, r.subj, r.stale, r.untrusted]), [["plugin:browser", "browser.tabs", "profile:abc", false, true]]);
+  r2.unregisterKind("browser.tabs", "browser");
+  assert.equal(await r2.answer({ kind: "tabs" }), null, "plugin off: nothing, not an error");
+  const r3 = createRecords({ dir, now: () => T0, pluginAnswer: async () => [{ subj: "x", p: {} }] });
+  r3.registerKind("scheduler.runs", "scheduler");
+  assert.equal(await r3.answer({ kind: "tabs" }), null, "only the browser plugin's kind backs the alias");
 });
 
 test("usage only from the native host, only for a sites.json usage host, only web keys (spec (i), H4, H10, H13)", () => {
@@ -197,24 +177,37 @@ test("usage only from the native host, only for a sites.json usage host, only we
 test("E39c fix: an address hidden by percent-encoding or full-width @ is refused (H7)", () => {
   const { rec } = setup();
   refused(() => rec.write("ext:chrome", { kind: "page", subj: "web:mail.example.com", p: { url: "https://mail.example.com/u/jane.doe%40example.com/inbox", title: "Inbox" } }), /email address/);
-  refused(() => rec.write("ext:chrome", { kind: "tabs", subj: "browser:chrome", p: { tabs: [{ host: "claude.ai", path: "/x/jane.doe%40example.com", title: "t", active: true }] } }), /email address/);
   refused(() => rec.write("ext:chrome", { kind: "page", subj: "web:a.com", p: { url: "https://a.com/", title: "jane.doe\uFF20example.com" } }), /email address/);
   refused(() => rec.write("ext:chrome", { kind: "page", subj: "web:a.com", p: { url: "https://a.com/%E0%A4%A", title: "t" } }), /percent-encoding/);
 });
 
-test("E39c fix: an unparseable tabs.json is kept as .bad and one temp symlink is not followed; other browsers survive", () => {
-  const { dir, rec } = setup();
-  const tabs = (b) => ({ kind: "tabs", subj: `browser:${b}`, p: { tabs: [] } });
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "tabs.json"), '{"ext:chrome":{"t":"x"');
-  const warn = console.warn; let warned = 0; console.warn = () => { warned++; };
-  try { rec.write("ext:brave", tabs("brave")); } finally { console.warn = warn; }
-  assert.equal(warned, 1);
-  assert.equal(fs.readFileSync(path.join(dir, "tabs.json.bad"), "utf8"), '{"ext:chrome":{"t":"x"');
-  const victim = path.join(dir, "victim.txt");
-  fs.writeFileSync(victim, "precious\n");
-  fs.symlinkSync(victim, path.join(dir, "tabs.json.tmp"));
-  rec.write("ext:arc", tabs("arc"));
-  assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, "tabs.json"), "utf8"))).sort(), ["ext:arc", "ext:brave"]);
+// PLUG-1 (docs/specs/minion-plugins.md P12, BR7, spec (d)): a plugin's kind is refused with no owner, handed to its owner under the
+// same rules (the @-address check included) without touching the hub's files, and its reads are the plugin's answer within the budget.
+test("plugin kinds: no owner is refused; an owner gets the record and no hub file is written; an @ is refused; a read waits 2 s at most", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rec-"));
+  const got = [];
+  let slow = false;
+  const rec = createRecords({
+    dir, now: () => T0, answerMs: 40,
+    onPluginRecord: (plugin, kind, stored) => got.push([plugin, kind, stored.p]),
+    pluginAnswer: async (plugin, kind) => (slow ? new Promise(() => {}) : [{ subj: "profile:x", t: "2026-12-07T12:00:00Z", p: { n: 1 } }, "junk"]),
+  });
+  const tabs = (p) => ({ kind: "browser.tabs", subj: "profile:abc", p });
+  refused(() => rec.write("ext:chrome", tabs({ n: 1 })), /no plugin takes browser\.tabs/);
+  assert.throws(() => rec.registerKind("browser.tabs", "scheduler"), /named scheduler\./);
+  assert.throws(() => rec.registerKind("tabs", "browser"), /named browser\./);
+  rec.registerKind("browser.tabs", "browser");
+  refused(() => rec.write("mcp:claude", tabs({ n: 1 })), /not allowed from mcp/);
+  refused(() => rec.write("ext:chrome", tabs({ name: "a@b.co" })), /email address/);
+  refused(() => rec.write("ext:chrome", tabs({ sessionId: "x" })), /credential/);
+  assert.match(rec.write("ext:chrome", tabs({ n: 1 })).id, /^[0-9A-HJKMNP-TV-Z]{26}$/);
+  assert.deepEqual(got, [["browser", "browser.tabs", { n: 1 }]]);
+  assert.deepEqual(fs.readdirSync(dir), [], "the hub appended nothing");
+  const rows = await rec.answer({ kind: "browser.tabs" });
+  assert.deepEqual(rows, [{ src: "plugin:browser", kind: "browser.tabs", subj: "profile:x", t: "2026-12-07T12:00:00Z", untrusted: true, p: { n: 1 } }]);
+  assert.equal(await rec.answer({ kind: "note" }), null, "a built-in kind is not the plugin's to answer");
+  slow = true;
+  assert.deepEqual(await rec.answer({ kind: "browser.tabs" }), [], "a slow plugin is nothing, not an error");
+  rec.unregisterKind("browser.tabs", "browser");
+  refused(() => rec.write("ext:chrome", tabs({ n: 1 })), /no plugin takes/);
 });

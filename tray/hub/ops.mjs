@@ -190,10 +190,12 @@ const OPS = {
   },
 
   // Records are written only by the app (H2); here they are read from the same files, live when the app answers.
-  async records(args = {}, { now, live }) {
+  async records(args = {}, { now, live, answer }) {
     for (const k of ["kind", "subject", "since"]) if (args[k] !== undefined && typeof args[k] !== "string") throw bad(`${k} must be a string`);
     if (args.limit !== undefined && !(Number.isInteger(args.limit) && args.limit >= 1 && args.limit <= 200)) throw bad("limit must be an integer from 1 to 200");
-    return { live: Boolean(live), asOf: iso(now), records: queryRecords(hubDir(), args, now) };
+    // PLUG-1 BR7: a kind a plugin registered is answered by that plugin, not read from the hub's files.
+    const fromPlugin = answer ? await answer(args) : null;
+    return { live: Boolean(live), asOf: iso(now), records: fromPlugin ?? queryRecords(hubDir(), args, now) };
   },
 };
 

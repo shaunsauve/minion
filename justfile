@@ -4,6 +4,10 @@ app := justfile_directory() / "tray/node_modules/electron/dist/Electron.app"
 log := "/tmp/minion.log"
 
 # Start the app, or restart it if it is already running. Detached; output goes to the log.
+# Same as run, with the detailed debug log (~/Library/Logs/Minion/debug.log) on.
+run-debug:
+    MINION_DEBUG=1 just run
+
 run:
     #!/usr/bin/env bash
     set -euo pipefail

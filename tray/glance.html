@@ -22,6 +22,14 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
     body { display: flex; flex-direction: column; background: var(--surface); color: var(--text); font-size: 13px; line-height: 18px; padding: 6px; }
+    /* Opt-in tabs (2026-12-13): a compact macOS-style segmented control, drawn only when a plugin page is on beside Usage. */
+    #tabs { flex: none; display: flex; gap: 2px; padding: 2px; margin: 0 2px 6px; height: 24px; border-radius: 7px; background: var(--track); }
+    #tabs[hidden] { display: none; }
+    #tabs button { all: unset; box-sizing: border-box; flex: 1 1 0; min-width: 0; text-align: center; font-size: 12px; line-height: 20px; font-weight: 500; color: var(--text-2); border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+    #tabs button:hover { color: var(--text); }
+    #tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 .5px 2px rgba(0,0,0,.25); }
+    #tabs button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
+    #glance[hidden] { display: none; }
     #glance { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
     .acct { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 7px 8px 8px; border-radius: 6px; cursor: pointer; }
     .acct:hover { background: var(--hover); }
@@ -30,6 +38,7 @@
     .acct:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
     .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; height: 18px; }
     .nm .ico { width: 16px; height: 16px; flex: none; display: inline-flex; }
+    .acct .ico.active { color: var(--lvl-ok); }
     .nm .ico svg { width: 100%; height: 100%; fill: currentColor; }
     .nm .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nm .chev { width: 12px; height: 12px; color: var(--text-2); opacity: 0; }
@@ -61,6 +70,25 @@
     .noline { margin: 4px 0 0 22px; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; line-height: 16px; }
     .noline .lu { width: 13px; height: 13px; }
     .noline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* PLUG-1: a plugin's section under the accounts: a title and up to 8 rows of words. */
+    .psec { padding: 6px 8px 2px; border-top: .5px solid var(--sep); margin-top: 4px; }
+    .psec-h { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; padding-bottom: 2px; }
+    .pitem { padding-bottom: 3px; } .pitem .bar { display: block; margin-top: 2px; }
+    .prow { display: flex; justify-content: space-between; gap: 8px; line-height: 18px; }
+    .prow .pl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .prow .pv { color: var(--text-2); white-space: nowrap; } .prow .pv.warn { color: var(--lvl-warn-text); } .prow .pv.bad { color: var(--lvl-bad-text); }
+    .prich { padding: 3px 0 4px; } div.prich { cursor: default; } div.prich:hover { background: none; }
+    .prich .nm { font-weight: 500; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin: 0 4px 0 2px; background: var(--text-2); opacity: .45; }
+    .dot.ok { background: var(--lvl-ok); opacity: 1; } .dot.warn { background: var(--lvl-warn); opacity: 1; } .dot.bad { background: var(--lvl-bad); opacity: 1; }
+    .prich .ico { color: var(--text-2); } .prich .ico.ok { color: var(--lvl-ok); } .prich .ico.warn { color: var(--lvl-warn); } .prich .ico.bad { color: var(--lvl-bad); }
+    .pline { display: flex; align-items: center; gap: 8px; margin: 3px 0 0 19px; font-size: 12px; line-height: 14px; }
+    .pend { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+    .pline .pv { color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .st.working { width: 14px; height: 14px; color: var(--lvl-ok); }
+    .st.zzz { font-size: 10px; font-weight: 700; font-style: italic; letter-spacing: -.02em; color: var(--text-2); opacity: .8; }
+    .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
+    .prich .nm .pend { font-weight: 400; font-size: 12px; }
     .plain { margin: 0; padding: 8px; color: var(--text-2); }
     .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
     #gear { all: unset; cursor: pointer; display: flex; padding: 2px; color: var(--text-2); }
@@ -73,7 +101,9 @@
 </style>
 </head>
 <body>
-  <div id="glance"></div>
+  <div id="tabs" role="tablist" aria-label="Popover pages" hidden></div>
+  <div id="glance" role="tabpanel"></div>
+  <div id="sections"></div>
   <div class="bar-foot" id="foot">
     <!-- Gear path: Lucide "settings" icon (ISC licence), https://lucide.dev/icons/settings -->
     <button id="gear" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -90,6 +120,7 @@
       warn: ["triangle-alert", [["path", { d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" }], ["path", { d: "M12 9v4" }], ["path", { d: "M12 17h.01" }]]],
       login: ["log-in", [["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" }], ["polyline", { points: "10 17 15 12 10 7" }], ["line", { x1: 15, x2: 3, y1: 12, y2: 12 }]]],
       chev: ["chevron-right", [["path", { d: "m9 18 6-6-6-6" }]]],
+      pulse: ["activity", [["path", { d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" }]]],
     };
     function glyph(name, cls) {
       const svg = document.createElementNS(SVGNS, "svg");
@@ -162,6 +193,11 @@
         const why = "from your browser, " + hm(w.reportedAt);
         bar.title = why; pct.title = why;
       }
+      if (w.capped) { // R13: the week is used up, so this short window shows 0; its own number is the hint
+        const why = LABEL(w.key) + " " + Math.round(w.own) + "% on its own; the week is used up";
+        bar.title = why; pct.title = why;
+        if (!w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", why); }
+      }
       return [bar, pct];
     }
     function winCells(grid, w) {
@@ -194,9 +230,10 @@
     }
 
     function describe(row) {
-      if (row.state === "signin") return row.name + ": not signed in";
-      if (row.state !== "ok") return row.name + ": " + (row.line || "no answer");
-      return row.name + ": " + row.windows.map((w) => LABEL(w.key) + " " + Math.round(w.left) + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "") + (w.parts ? ", " + partAria(w) : "")).join("; ");
+      const now = row.active ? ", active now" : "";
+      if (row.state === "signin") return row.name + ": not signed in" + now;
+      if (row.state !== "ok") return row.name + ": " + (row.line || "no answer") + now;
+      return row.name + ": " + row.windows.map((w) => LABEL(w.key) + " " + Math.round(w.left) + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "") + (w.parts ? ", " + partAria(w) : "")).join("; ") + now;
     }
 
     let timer = null;
@@ -223,10 +260,21 @@
       if (cardOpen) hoverNow(button, id);
       else timer = setTimeout(() => hoverNow(button, id), HOVER_MS);
     }
+    // A row that opens a hover card: on hover or focus it arms the card for `id`, and leaving or blurring lets it go.
+    function hoverCard(item, id) {
+      item.addEventListener("mouseenter", () => arm(item, id));
+      item.addEventListener("mouseleave", leave);
+      item.addEventListener("focus", () => arm(item, id));
+      item.addEventListener("blur", leave);
+    }
 
     function height() {
       const foot = document.getElementById("foot");
-      window.glance.height(root.scrollHeight + foot.offsetHeight + 4 + 12);
+      const tabs = document.getElementById("tabs");
+      // The rows' own height, not what the window shows now: offsetHeight is squeezed by a window built while it had no rows, so it would
+      // never grow. Capped at the 2/3-screen limit the section scrolls past.
+      const secs = document.getElementById("sections"), cap = parseFloat(secs.style.maxHeight) || Infinity;
+      window.glance.height(root.scrollHeight + Math.min(cap, secs.scrollHeight) + foot.offsetHeight + (tabs.hidden ? 0 : tabs.offsetHeight + 6) + 4 + 12);
     }
 
     function plain(text) {
@@ -253,7 +301,7 @@
         item.setAttribute("aria-label", describe(row));
         item.setAttribute("aria-description", "Opens the dashboard for " + row.name);
         const name = el("span", "nm");
-        const ico = el("span", "ico");
+        const ico = el("span", row.active ? "ico active" : "ico");
         // Our own icon files, sent by main; they follow the text colour through fill: currentColor.
         const doc = new DOMParser().parseFromString(row.icon || "", "image/svg+xml").documentElement;
         if (doc && doc.nodeName === "svg") ico.append(document.importNode(doc, true));
@@ -277,10 +325,7 @@
           else { line.append(glyph("bad"), el("span", "", row.line || "No answer")); line.style.color = "var(--text-2)"; }
           item.append(line);
         }
-        item.addEventListener("mouseenter", () => arm(item, row.id));
-        item.addEventListener("mouseleave", leave);
-        item.addEventListener("focus", () => arm(item, row.id));
-        item.addEventListener("blur", leave);
+        hoverCard(item, row.id);
         // A mouse press (or press-and-drag) never moves focus onto a row; only the keyboard does.
         item.addEventListener("mousedown", (e) => e.preventDefault());
         item.addEventListener("click", () => { leave(); window.glance.openAccount(row.id); });
@@ -292,7 +337,7 @@
 
     root.addEventListener("scroll", leave);
     document.addEventListener("keydown", (e) => {
-      const rows = [...root.querySelectorAll(".acct")];
+      const rows = [...document.querySelectorAll("#glance:not([hidden]) .acct, #sections button.acct")];
       const at = rows.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { rows[Math.min(rows.length - 1, at + 1)]?.focus(); e.preventDefault(); }
       else if (e.key === "ArrowUp") { rows[Math.max(0, at - 1)]?.focus(); e.preventDefault(); }
@@ -313,7 +358,11 @@
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
       document.body.classList.remove("kbd");
+      // The last rows stay (operator, 2026-12-13: "show the last results first, and then do a refresh shortly after open"): main keeps
+      // pushing them while the popover is hidden, so it opens drawn and sized; opening also wakes the plugins, whose fresh rows replace these.
+      paint();
       window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
+      window.glance.tabs().then(drawTabs).catch(() => {});
     }
 
     // E45: the yellow and red lines are the operator's. Main sends the new ones after a change; the rows on screen are re-levelled
@@ -331,6 +380,125 @@
       for (const row of LAST) for (const w of row.windows || []) { w.level = levelOf(w.left, a); w.warnAt = a.warn; }
       draw(LAST);
     });
+    // Pages come from main's tab registry (glance/tabs.mjs): Usage (kind "usage") first; an open() lands on the last tab picked,
+    // then a "rows" page per plugin the operator turned on. Everything plugin-supplied is drawn with textContent only (P11).
+    // Mirrors tabRowVisible in glance/tabs.mjs: with one page there is no tab row.
+    const FALLBACK = [{ id: "usage", title: "Usage", kind: "usage" }];
+    // The last tab picked is reopened (operator, 2026-12-13), across restarts too; a tab that is gone falls back to the first (Usage).
+    const LAST_TAB = "minion.glance.tab";
+    let want = (() => { try { return localStorage.getItem(LAST_TAB) || "usage"; } catch { return "usage"; } })();
+    let TABS = FALLBACK, tab = "usage";
+    const CONTENT = new Map();
+    const tabsEl = document.getElementById("tabs");
+    // A row with `open` or a `card` draws like a Usage account: a name line (chevron when it opens something), the status and the value. Numbers and text only, so nothing a plugin sends becomes markup (P11).
+    const richRow = (t, r, i) => {
+      const item = el(r.open ? "button" : "div", "acct prich");
+      const name = el("span", "nm");
+      if (r.icon) {
+        // Minion's own icon file, sent by main (never plugin markup); coloured by level, so working shows green.
+        const ico = el("span", "ico " + (r.level || ""));
+        const doc = new DOMParser().parseFromString(r.icon, "image/svg+xml").documentElement;
+        if (doc && doc.nodeName === "svg") ico.append(document.importNode(doc, true));
+        name.append(ico);
+      } else name.append(el("span", "dot " + (r.level || "")));
+      name.append(el("span", "t", r.label));
+      // Status glyph and value sit at the end of the name line; the timeline gets the full width under it.
+      const end = el("span", "pend");
+      if (r.status === "working") { const g = glyph("pulse", "st working"); g.setAttribute("aria-hidden", "true"); end.append(g); }
+      else if (r.status === "idle") end.append(el("span", "st zzz", "Zzz"));
+      if (r.value) end.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+      if (end.childNodes.length) name.append(end);
+      if (r.open) name.append(glyph("chev", "chev"));
+      item.append(name);
+      // A row with a card opens it on hover or focus, exactly like a Usage account (operator, 2026-12-13: "no need to show timeline there,
+      // it can be hovers like usage does"); the card window draws the timeline and the details.
+      if (r.card) hoverCard(item, "prow:" + t.id + ":" + (r.open ?? String(i)));
+      if (r.open) {
+        item.type = "button";
+        item.setAttribute("aria-label", r.label + (r.status ? ", " + r.status : "") + (r.value ? ", " + r.value : "") + ". Opens it in " + t.title);
+        item.addEventListener("mousedown", (e) => e.preventDefault());
+        item.addEventListener("click", () => { leave(); window.glance.openPlugin(t.more, r.open); });
+      }
+      return item;
+    };
+    // A line of words and, if it has one, a meter: the row of a plugin that offers nothing to open or hover.
+    const plainRow = (r) => {
+      const item = el("div", "pitem");
+      const row = el("div", "prow");
+      row.append(el("span", "pl", r.label));
+      if (r.value) row.append(el("span", "pv" + (r.level ? " " + r.level : ""), r.value));
+      item.append(row);
+      if (typeof r.meter === "number") {
+        const bar = el("span", "bar " + (r.level === "warn" || r.level === "bad" ? r.level : ""));
+        const fill = document.createElement("i");
+        fill.style.width = Math.max(0, Math.min(100, r.meter)) + "%";
+        bar.append(fill);
+        item.append(bar);
+      }
+      return item;
+    };
+    // One row, drawn by what it carries: something to open or a card makes it a rich row, anything else a plain one.
+    const renderRow = (t, r, i) => (r.open || r.card ? richRow(t, r, i) : plainRow(r));
+    const rowsBox = (t, rows) => {
+      const box = el("div", "psec");
+      box.setAttribute("role", "tabpanel");
+      // The tab already names the section, so no heading is repeated under it.
+      (rows || []).forEach((r, i) => box.append(renderRow(t, r, i)));
+      // More… only when no row opens anything itself (operator, 2026-12-13: "why is there a more...").
+      if (t.more && !(rows || []).some((r) => r.open)) {
+        const more = el("button", "link", "More\u2026");
+        more.type = "button"; more.title = "Open " + t.title + " in the main window";
+        more.style.cssText = "display:block;margin:6px 0 4px;font-size:12px";
+        more.addEventListener("click", () => window.glance.openPlugin(t.more));
+        box.append(more);
+      }
+      return box;
+    };
+    function paint() {
+      tab = TABS.some((t) => t.id === want) ? want : TABS[0].id; // `want` is kept while the tab list is still loading
+      tabsEl.hidden = TABS.length < 2;
+      tabsEl.replaceChildren();
+      for (const pg of TABS) {
+        const b = el("button", "", pg.title);
+        b.type = "button"; b.setAttribute("role", "tab"); b.dataset.page = pg.id;
+        b.setAttribute("aria-selected", String(pg.id === tab));
+        b.tabIndex = pg.id === tab ? 0 : -1;
+        b.setAttribute("aria-label", pg.title + " page");
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", () => go(pg.id));
+        tabsEl.append(b);
+      }
+      const cur = TABS.find((t) => t.id === tab);
+      root.hidden = cur.kind !== "usage";
+      const secs = document.getElementById("sections");
+      secs.replaceChildren();
+      if (cur.kind === "rows") secs.append(rowsBox(cur, CONTENT.get(cur.id)));
+      // A rows page lists everything while it fits in 2/3 of the screen, then scrolls (operator, 2026-12-13).
+      secs.style.maxHeight = cur.kind === "rows" ? Math.round((window.screen.availHeight * 2) / 3) + "px" : "";
+      secs.style.overflowY = cur.kind === "rows" ? "auto" : "";
+      height();
+    }
+    function go(id) {
+      if (id === tab) return;
+      leave(); want = id;
+      try { localStorage.setItem(LAST_TAB, id); } catch { /* storage off: this open only */ }
+      paint();
+    }
+    function drawTabs(list) {
+      TABS = Array.isArray(list) && list.length ? list : FALLBACK;
+      paint();
+      for (const t of TABS) if (t.kind === "rows") window.glance.tabContent(t.id).then((rows) => { CONTENT.set(t.id, rows); paint(); }).catch(() => {});
+    }
+    // Cmd/Ctrl+1..9 jump to a page; Left/Right move along the tab row while it has focus.
+    document.addEventListener("keydown", (e) => {
+      const pages = [...tabsEl.querySelectorAll("button")];
+      if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { const b = pages[Number(e.key) - 1]; if (b) { go(b.dataset.page); e.preventDefault(); } return; }
+      if (!tabsEl.contains(document.activeElement) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      const at = pages.indexOf(document.activeElement), next = pages[Math.max(0, Math.min(pages.length - 1, at + (e.key === "ArrowRight" ? 1 : -1)))];
+      if (next) { go(next.dataset.page); tabsEl.querySelector('[aria-selected="true"]')?.focus(); e.preventDefault(); }
+    });
+    window.glance.onTabs(drawTabs);
+    window.glance.onTabContent((c) => { if (c && typeof c.id === "string") { CONTENT.set(c.id, c.rows); paint(); } });
     window.glance.onRows(drawRows);
     document.addEventListener("keydown", () => document.body.classList.add("kbd"), true);
     window.glance.onOpen(open);
@@ -339,7 +507,8 @@
 // Hover hints for every button (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons
 // should"). Electron shows no native title tooltip here, so a button's title (moved to data-hint so the two never double up), else its
 // aria-label, else its own text, appears in a small dark hint after a short hover or on keyboard focus. Controls that open the richer
-// popover (.more) are left to it.
+// popover (.more) are left to it. Rows (.acct) never get one (operator, 2026-12-13: "don't want these hovers on items in the popover");
+// their aria-label still speaks to a screen reader.
 (() => {
   const tip = document.createElement("div");
   tip.className = "hint";
@@ -368,7 +537,7 @@
   const arm = (b, delay) => {
     if (b === cur) return;
     hide();
-    if (!b || b.classList.contains("more") || b.disabled && !b.title && !b.dataset.hint) return;
+    if (!b || b.classList.contains("more") || b.classList.contains("acct") || b.disabled && !b.title && !b.dataset.hint) return;
     cur = b;
     textOf(b);
     timer = setTimeout(() => { if (cur === b) show(b); }, delay);

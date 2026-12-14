@@ -62,6 +62,18 @@ contextBridge.exposeInMainWorld("app", {
   linksPending: () => ipcRenderer.invoke("app-links-pending"),
   link: (subj, acct, accountId) => ipcRenderer.invoke("app-link", subj, acct, accountId),
   onChanged: (fn) => ipcRenderer.on("app-changed", () => fn()),
+  onShowPlugin: (fn) => ipcRenderer.on("app-show-plugin", (_event, id, topic) => fn(id, topic)),
   onShowAccount: (fn) => ipcRenderer.on("app-show-account", (_event, id) => fn(id)),
+  // PLUG-1 (docs/specs/minion-plugins.md): the framework's calls, never one per plugin.
+  plugins: (fresh) => ipcRenderer.invoke("app-plugins", !!fresh),
+  toolAct: (id, toolId) => ipcRenderer.invoke("app-tool-act", id, toolId),
+  pluginSet: (id, patch) => ipcRenderer.invoke("app-plugin-set", id, patch),
+  showPluginPage: (id, rect, topic) => ipcRenderer.invoke("app-plugin-page-show", id, rect, topic),
+  catalog: (force) => ipcRenderer.invoke("app-catalog", force),
+  catalogDetail: (id) => ipcRenderer.invoke("app-catalog-detail", id),
+  catalogInstall: (id, mode) => ipcRenderer.invoke("app-catalog-install", id, mode),
+  openHttps: (url) => ipcRenderer.invoke("app-open-https", url),
+  hidePluginPage: () => ipcRenderer.invoke("app-plugin-page-hide"),
+  onPluginsChanged: (fn) => ipcRenderer.on("app-plugins-changed", () => fn()),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });

@@ -6,6 +6,7 @@ export const REFRESH_MS = 5 * 60_000;
 // R1: the one level function (appearance.mjs). Strict, on the unrounded number: exactly the red line is warn, exactly the yellow line is ok.
 // The lines are the operator's (Settings, Appearance; 20 and 10 by default) and arrive as `levels` {warn, bad}.
 import { DEFAULTS as APPEARANCE, levelOf } from "./appearance.mjs";
+import { windowClass } from "./sparkspan.mjs";
 export { levelOf };
 
 const SIGNIN_LINE = /^(not signed in|login expired)/i;
@@ -14,22 +15,32 @@ const SIGNIN_LINE = /^(not signed in|login expired)/i;
 // windowsById is refresher.windows(): {id: {key: [usedPercent, resetsAt]}}, converted here to % left.
 // webById (E39 hub H10) is history/store.mjs newestWeb(): {id: {t, w}}, the browser's reports. They follow the fetched
 // windows as their own "web " bars marked web: true with reportedAt, and are never merged into a fetched one.
-const toWindows = (w, levels) => Object.entries(w ?? {}).map(([key, [used, reset, extra]]) => {
+const toWindows = (w, levels, now = Date.now()) => capShort(Object.entries(w ?? {}).map(([key, [used, reset, extra]]) => {
   const left = Math.max(0, Math.min(100, 100 - used));
   const ms = reset ? Date.parse(reset) : NaN;
   // A third element may carry {parts: {chat, build, other}}: the used percent split by product (Grok), numbers only.
   const p = extra?.parts;
   const parts = p && ["chat", "build", "other"].every((k) => Number.isFinite(p[k])) ? { chat: p.chat, build: p.build, other: p.other } : null;
   return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left, levels), ...(levels && levels.warn !== APPEARANCE.warn ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
-});
+}), levels, now);
 
-export function glanceRows(rows, windowsById, iconOf, webById = {}, levels) {
+// R13 (docs/specs/minion-glance.md): a short window (5h) cannot be spent while its account's week is used up. While any week-class window of the same
+// list shows 0% left (rounded: left < 0.5) the short window shows 0 and the level that goes with it; its own number stays as `own` with
+// `capped: true` for the hint ("5h 100% on its own; the week is used up"). Stored history is not rewritten; a list with no week window is unchanged.
+function capShort(ws, levels, now) {
+  const used = (w) => Math.round(w.left) === 0; // the displayed 0
+  if (!ws.some((w) => windowClass(w.key, w.resetsAt, now) === "week" && used(w))) return ws;
+  return ws.map((w) => (windowClass(w.key, w.resetsAt, now) === "short" && !used(w) ? { ...w, left: 0, level: levelOf(0, levels), own: w.left, capped: true } : w));
+}
+
+// activeIds: accounts with an AI session log written in the last 60 s (usage/activity.mjs); only a boolean crosses.
+export function glanceRows(rows, windowsById, iconOf, webById = {}, levels, activeIds = new Set()) {
   return rows.map(({ id, provider, name, ok, line }) => {
     const windows = toWindows(windowsById[id], levels);
     const web = webById[id] ? toWindows(webById[id].w, levels).map((w) => ({ ...w, web: true, reportedAt: webById[id].t })) : [];
     const state = ok === undefined && line === undefined ? "checking" : ok ? "ok" : SIGNIN_LINE.test(line ?? "") ? "signin" : "error";
     // A web report is the browser's own answer, so it shows even when the fetch for this account fails.
-    return { id, provider, name, ok, line, icon: iconOf(provider), windows: [...(ok ? windows : []), ...web], state };
+    return { id, provider, name, ok, line, icon: iconOf(provider), windows: [...(ok ? windows : []), ...web], state, ...(activeIds.has(id) ? { active: true } : {}) };
   });
 }
 

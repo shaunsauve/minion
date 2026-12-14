@@ -8,4 +8,5 @@ contextBridge.exposeInMainWorld("card", {
   appearance: () => ipcRenderer.invoke("appearance"),
   onAppearance: (fn) => ipcRenderer.on("appearance", (_event, a) => fn(a)),
   signIn: (id) => ipcRenderer.send("card-signin", id),
+  openPlugin: (plugin, open) => ipcRenderer.send("card-open-plugin", plugin, open),
 });

@@ -3,6 +3,9 @@
 // little-endian length-prefixed JSON on stdio. Each message is one record; it is relayed to the app's socket as a
 // write with src "ext:<browser>", and the app's answer goes back framed. It never writes a file (H2) and relays
 // writes only: the browser cannot read through it.
+// E50 (BR9): a port that sends {op:"hello", installId} also gets a standing `link` connection to the app, kept for the life of the port
+// and reopened (1 s, 5 s, 30 s, then every 60 s) when the app goes away. The app writes {op:"open", reqId, url} down it; this host passes that
+// to the extension and the extension's {reqId, ok, tabId, windowId} answer back up. Records keep relaying on the same port as before.
 // See also:
 //   tray/hub/socket.mjs - askHub, the one request-and-reply on the hub socket.
 //   tray/hub/records.mjs - what the app checks on each relayed record.
@@ -10,6 +13,7 @@
 //   tray/bin/minion - `host --browser <name>` and `install --browser <name>`.
 import crypto from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { usageRoot } from "../usage/sources.mjs";
@@ -17,6 +21,8 @@ import { askHub } from "./socket.mjs";
 
 export const BROWSERS = ["chrome", "arc", "brave", "edge", "firefox"];
 const MAX_FRAME = 64 * 1024; // a record is at most 16 KB; anything far bigger is not ours and is not read
+const INSTALL_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
+export const LINK_RETRY_MS = [1000, 5000, 30000, 60000];
 const NOT_RUNNING = "Minion is not running; nothing was recorded.";
 
 const manifestFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "manifest.json");
@@ -54,7 +60,6 @@ async function relay(msg, { browser, sock }) {
   const rec = { kind: msg.kind, p: msg.p };
   if (msg.subj !== undefined) rec.subj = msg.subj;
   if (msg.at !== undefined) rec.at = msg.at;
-  if (msg.kind === "tabs") rec.subj = `browser:${browser}`; // Arc and Brave present as Chrome; the wrapper knows which it is
   try {
     return { id, ok: true, result: await askHub(sock, { op: "write", args: rec, src: `ext:${browser}` }) };
   } catch (e) {
@@ -63,7 +68,7 @@ async function relay(msg, { browser, sock }) {
 }
 
 // Resolves with the exit code. stdin end is the browser closing the port.
-export function runHost({ args, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(s + "\n") }) {
+export function runHost({ args, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(s + "\n"), connect = (s) => net.connect(s), setTimer = setTimeout, clearTimer = clearTimeout }) {
   const bi = args.indexOf("--browser");
   const browser = bi >= 0 ? args[bi + 1] : undefined;
   const positional = args.filter((_, i) => bi < 0 || (i !== bi && i !== bi + 1));
@@ -75,6 +80,52 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
     let buf = Buffer.alloc(0);
     let chain = Promise.resolve();
     let over = false;
+    let ending = false;
+
+    // ---- the standing link (BR9) ----
+    let profile = null;
+    let link = null;
+    let retries = 0;
+    let retryTimer = null;
+    const toExtension = (obj) => output.write(frame(obj));
+    function startLink() {
+      if (ending || !profile || link) return;
+      const conn = connect(sock);
+      link = conn;
+      let buf = "";
+      let linked = false;
+      conn.setEncoding?.("utf8");
+      conn.on("error", () => {});
+      conn.on("connect", () => conn.write(JSON.stringify({ id: 1, op: "link", src: `ext:${browser}`, args: { profile } }) + "\n"));
+      conn.on("data", (d) => {
+        buf += d;
+        let i;
+        while ((i = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, i);
+          buf = buf.slice(i + 1);
+          let msg = null;
+          try { msg = JSON.parse(line); } catch { continue; }
+          if (!msg || typeof msg !== "object") continue;
+          if (!linked && msg.id === 1 && msg.op === undefined) { if (msg.ok) { linked = true; retries = 0; } else conn.destroy(); continue; }
+          // Only the address and the request id go down; nothing else the app sent is passed on.
+          if (linked && msg.op === "open" && typeof msg.reqId === "string" && typeof msg.url === "string") toExtension({ op: "open", reqId: msg.reqId, url: msg.url });
+        }
+      });
+      conn.on("close", () => {
+        if (link === conn) link = null;
+        if (ending) return;
+        const wait = LINK_RETRY_MS[Math.min(retries, LINK_RETRY_MS.length - 1)];
+        retries++;
+        retryTimer = setTimer(() => { retryTimer = null; startLink(); }, wait);
+      });
+    }
+    // The extension's answer to an open: the known fields only, up to the app.
+    function answerOpen(msg) {
+      if (!link || link.destroyed || typeof msg.reqId !== "string") return;
+      const ok = msg.ok === true && Number.isInteger(msg.tabId) && Number.isInteger(msg.windowId);
+      link.write(JSON.stringify({ reqId: msg.reqId, ok, ...(ok ? { tabId: msg.tabId, windowId: msg.windowId } : {}) }) + "\n");
+    }
+
     input.on("data", (chunk) => {
       if (over) return;
       buf = Buffer.concat([buf, chunk]);
@@ -83,6 +134,7 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
         if (n > MAX_FRAME) {
           over = true;
           log(`minion host: refused a ${n}-byte message (at most ${MAX_FRAME}).`);
+          stop();
           output.write(frame({ id: null, ok: false, error: "Refused: a message is at most 64 KB." }), () => resolve(1));
           return;
         }
@@ -91,9 +143,17 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
         buf = buf.subarray(4 + n);
         let msg = null;
         try { msg = JSON.parse(body.toString("utf8")); } catch { /* answered as not a record */ }
+        if (msg && typeof msg === "object" && msg.op === "hello") {
+          const ok = typeof msg.installId === "string" && INSTALL_ID.test(msg.installId);
+          if (ok && !profile) { profile = msg.installId; startLink(); }
+          toExtension({ id: msg.id ?? null, ok });
+          continue;
+        }
+        if (msg && typeof msg === "object" && msg.kind === undefined && msg.reqId !== undefined) { answerOpen(msg); continue; }
         chain = chain.then(() => relay(msg, { browser, sock })).then((reply) => new Promise((done) => output.write(frame(reply), done)));
       }
     });
-    input.on("end", () => { if (!over) chain.then(() => resolve(0)); });
+    const stop = () => { ending = true; if (retryTimer) clearTimer(retryTimer); link?.destroy(); };
+    input.on("end", () => { stop(); if (!over) chain.then(() => resolve(0)); });
   });
 }

@@ -6,22 +6,51 @@
 // See also:
 //   tray/usage/sources.mjs - signInSpec (the command as data) and accountStatus (re-read on exit).
 //   tray/main.mjs - IPC that calls this and opens the URL with shell.openExternal.
-import { spawn as nodeSpawn } from "node:child_process";
+import { spawn as nodeSpawn, execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { signInSpec } from "./sources.mjs";
 
 // First https URL, stopping at whitespace and at the escape bytes that wrap a terminal hyperlink.
 const URL_RE = /https:\/\/[^\s\x1b\x07"'<>]+/;
 const CODE_RE = /paste[^\n]*code|enter[^\n]*code/i;
 const MAX_TAIL = 8192;
-// A CLI that dies this quickly with no URL never started (a broken or missing binary), not a refused login.
+// A CLI that exists but dies this quickly with no URL gets its own line: it ran, it just gave no link.
 const QUICK_MS = 5000;
+
+// The absolute path of a CLI. A Finder-launched app has a short PATH, so search PATH first, then ask a login
+// shell once (the user's rc files add the install folders) and remember the answer. "" when it cannot be found.
+const found = new Map();
+const isExe = (p) => { try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch { return false; } };
+export async function resolveCli(cmd, env = process.env, shellLookup = loginShellLookup) {
+  if (path.isAbsolute(cmd)) return isExe(cmd) ? cmd : "";
+  for (const d of String(env.PATH || "").split(path.delimiter)) {
+    if (d && isExe(path.join(d, cmd))) return path.join(d, cmd);
+  }
+  if (found.has(cmd)) return found.get(cmd);
+  const hit = await shellLookup(cmd, env);
+  if (hit) found.set(cmd, hit);
+  return hit;
+}
+function loginShellLookup(cmd, env) {
+  if (!/^[\w.-]+$/.test(cmd)) return Promise.resolve("");
+  return new Promise((resolve) => {
+    try {
+      execFile(env.SHELL || "/bin/zsh", ["-lc", `command -v ${cmd}`], { timeout: 3000, env }, (err, out) => {
+        const line = String(out || "").trim().split("\n").pop() || "";
+        resolve(!err && path.isAbsolute(line) && isExe(line) ? line : "");
+      });
+    } catch { resolve(""); }
+  });
+}
 
 export const SIGNIN_ERRORS = {
   notstarted: (cli) => `${cli} is not installed or does not start on this Mac.`,
+  exited: (cli) => `${cli} login exited before giving a sign-in link. Use the command instead.`,
   failed: () => "Sign-in did not finish. Try again, or use the command.",
 };
 
-export function createSignIn({ spawn = nodeSpawn, specOf = signInSpec, status, onChange = () => {}, now = Date.now } = {}) {
+export function createSignIn({ spawn = nodeSpawn, resolve = resolveCli, specOf = signInSpec, status, onChange = () => {}, now = Date.now } = {}) {
   const runs = new Map(); // account id -> { child, url, needsCode, tail, cancelled }
   const failed = new Map(); // account id -> error line
 
@@ -42,7 +71,7 @@ export function createSignIn({ spawn = nodeSpawn, specOf = signInSpec, status, o
       else failed.set(account.id, SIGNIN_ERRORS.failed());
     } else {
       const quick = now() - run.startedAt < QUICK_MS && !run.url;
-      failed.set(account.id, spawnError || quick ? SIGNIN_ERRORS.notstarted(run.cli) : SIGNIN_ERRORS.failed());
+      failed.set(account.id, spawnError ? SIGNIN_ERRORS.notstarted(run.cli) : quick ? SIGNIN_ERRORS.exited(run.cli) : SIGNIN_ERRORS.failed());
     }
     onChange(account.id);
   }
@@ -56,12 +85,7 @@ export function createSignIn({ spawn = nodeSpawn, specOf = signInSpec, status, o
     runs.set(account.id, run);
     let settled = false;
     const settle = (code, err) => { if (!settled) { settled = true; finish(account, run, code, err); } };
-    try {
-      run.child = spawn(spec.cmd, spec.args, { env: { ...process.env, ...spec.env }, stdio: ["pipe", "pipe", "pipe"] });
-    } catch {
-      settle(1, true);
-      return view(account.id);
-    }
+    const env = { ...process.env, ...spec.env };
     const read = (chunk) => {
       run.tail = (run.tail + chunk.toString()).slice(-MAX_TAIL);
       if (!run.url) {
@@ -71,11 +95,23 @@ export function createSignIn({ spawn = nodeSpawn, specOf = signInSpec, status, o
       if (!run.needsCode && CODE_RE.test(run.tail)) run.needsCode = true;
       onChange(account.id);
     };
-    run.child.stdout?.on("data", read);
-    run.child.stderr?.on("data", read);
-    run.child.stdin?.on("error", () => {});
-    run.child.on("error", () => settle(1, true));
-    run.child.on("close", (code) => settle(code ?? 1, false));
+    const attach = () => {
+      run.child.stdout?.on("data", read);
+      run.child.stderr?.on("data", read);
+      run.child.stdin?.on("error", () => {});
+      run.child.on("error", () => settle(1, true));
+      run.child.on("close", (code) => settle(code ?? 1, false));
+    };
+    Promise.resolve().then(() => resolve(spec.cmd, env)).then((bin) => {
+      if (run.cancelled) return settle(1, false);
+      if (!bin) return settle(1, true);
+      try {
+        run.child = spawn(bin, spec.args, { env, stdio: ["pipe", "pipe", "pipe"] });
+      } catch {
+        return settle(1, true);
+      }
+      attach();
+    }, () => settle(1, true));
     return view(account.id);
   }
 

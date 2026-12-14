@@ -8,8 +8,13 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { fullerPath } from "./envpath.mjs";
+import { createDebugLog } from "./debuglog.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
+import { createTabs } from "./glance/tabs.mjs";
+import { createUsageTab } from "./usage/glance-tab.mjs";
+import { createActivity } from "./usage/activity.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
@@ -27,15 +32,56 @@ import { signals } from "./usage/signals.mjs";
 import { cleanSettings, decide as decideAlerts, readJson, writeJson } from "./alerts.mjs";
 import { cleanAppearance, levelsOf, payloadOf } from "./appearance.mjs";
 import { createHoverCard } from "./hovercard.mjs";
-import { createSignIn } from "./usage/signin.mjs";
+import { createSignIn, resolveCli } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
 import { createRecords } from "./hub/records.mjs";
-import { createHub } from "./hub/server.mjs";
+import { createBrowserLinks, createHub, createOpTable } from "./hub/server.mjs";
+
+// Plugins (the scheduler) and sign-in spawn agent CLIs; a Finder launch would not find them on its PATH.
+process.env.PATH = fullerPath(process.env.PATH, os.homedir());
 import { claimHub } from "./hub/socket.mjs";
-import { PROVIDERS, accountStatus, cliLogins, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog } = require("electron");
+const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor, net } = require("electron");
+
+// The debug log (tray/debuglog.mjs): ~/Library/Logs/Minion/debug.log, rotating at 2 MB, two old files kept. Wired before anything else
+// registers so every IPC call, window, plugin, refresh and crash leaves a breadcrumb.
+// Detailed breadcrumbs only when asked for at launch (--debug or MINION_DEBUG=1); otherwise start, quit, crashes, warnings and errors.
+const DEBUG_LOG = process.argv.includes("--debug") || process.env.MINION_DEBUG === "1";
+export const dlog = createDebugLog({ dir: path.join(os.homedir(), "Library", "Logs", "Minion"), level: DEBUG_LOG ? "debug" : "info" });
+dlog.info("app", "start", { debug: DEBUG_LOG, pid: process.pid, version: app.getVersion?.(), electron: process.versions.electron, node: process.versions.node, platform: `${process.platform}-${process.arch}` });
+process.on("uncaughtExceptionMonitor", (e) => { dlog.error("process", "uncaughtException", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
+process.on("unhandledRejection", (e) => { dlog.error("process", "unhandledRejection", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
+for (const lv of ["log", "warn", "error"]) {
+  const orig = console[lv].bind(console);
+  console[lv] = (...a) => { orig(...a); dlog[lv === "log" ? "debug" : lv]("console", lv, { msg: a.map((x) => (typeof x === "string" ? x : x instanceof Error ? `${x.name}: ${x.message}` : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(" ") }); };
+}
+// Every IPC channel by name and duration, never its payload. A handler that never returns shows as a .start with no .done.
+{
+  const handle = ipcMain.handle.bind(ipcMain), on = ipcMain.on.bind(ipcMain);
+  ipcMain.handle = (ch, fn) => handle(ch, async (...a) => { const s = dlog.span("ipc", ch); try { const r = await fn(...a); s.end(); return r; } catch (e) { s.fail(e); throw e; } });
+  ipcMain.on = (ch, fn) => on(ch, (...a) => { dlog.debug("ipc", ch); try { return fn(...a); } catch (e) { dlog.warn("ipc", `${ch}.failed`, { err: e }); throw e; } });
+}
+let quitting = false;
+app.on("before-quit", () => { quitting = true; });
+process.on("SIGTERM", () => { quitting = true; dlog.info("app", "sigterm"); dlog.flush(); app.quit(); }); // a handler replaces the default exit: quit on purpose
+// A window that goes away while Minion is quitting or being stopped is the quit, not a crash.
+app.on("render-process-gone", (_e, wc, d) => (quitting || d?.reason === "killed" ? dlog.info : dlog.error)("window", "render-process-gone", { url: wc?.getURL?.()?.split("/").pop(), reason: d?.reason, exitCode: d?.exitCode }));
+app.on("child-process-gone", (_e, d) => dlog.error("process", "child-process-gone", { type: d?.type, name: d?.name, reason: d?.reason, exitCode: d?.exitCode }));
+// A page's own warnings and errors (a script error in app.html, the popover or the card) come here too, with where they happened.
+app.on("web-contents-created", (_e, wc) => {
+  wc.on("console-message", (...a) => {
+    const ev = a[0], level = ev?.level ?? a[1], message = ev?.message ?? a[2], lineNo = ev?.lineNumber ?? a[3], source = ev?.sourceId ?? a[4];
+    const lv = typeof level === "string" ? level : ["verbose", "info", "warning", "error"][level] ?? "info";
+    if (lv === "warning" || lv === "error") dlog[lv === "error" ? "error" : "warn"]("page", lv, { page: String(wc.getURL?.() ?? "").split("/").pop()?.split("#")[0], at: `${String(source ?? "").split("/").pop()}:${lineNo}`, msg: message });
+  });
+  wc.on("preload-error", (_ev, preloadPath, err) => dlog.error("page", "preload-error", { preload: path.basename(preloadPath ?? ""), err }));
+});
+app.on("browser-window-created", (_e, w) => { w.webContents.on("unresponsive", () => dlog.warn("window", "unresponsive", { title: w.getTitle() })); w.webContents.on("responsive", () => dlog.info("window", "responsive", { title: w.getTitle() })); });
+app.on("will-quit", () => { dlog.info("app", "quit"); dlog.flush(); });
+// Memory once a minute; a warning past 1 GB of heap, so a leak shows in the log long before the process dies.
+setInterval(() => { const m = process.memoryUsage(); const mb = (x) => Math.round(x / 1048576); (m.heapUsed > 1024 * 1048576 ? dlog.warn : dlog.debug)("app", "memory", { rssMB: mb(m.rss), heapMB: mb(m.heapUsed), heapTotalMB: mb(m.heapTotal), externalMB: mb(m.external) }); }, 60_000).unref();
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -56,12 +102,13 @@ export function iconSvg(provider) {
 }
 
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
-// E39 H10: the browser's reported windows ride beside the fetched ones as their own web bars.
-// E45: the yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
-const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()));
+// The browser's reported windows ride beside the fetched ones as their own web bars.
+// The yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
+let activeIds = new Set(); // usage/activity.mjs: accounts with an AI session log written in the last 30 s
+const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds);
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
-// without credentials or a network call. Inert unless the variable is set; used by the E37 live check.
+// without credentials or a network call. Inert unless the variable is set.
 const fakeUsage = (() => {
   if (!process.env.IAHP_FAKE_USAGE) return null;
   try { return JSON.parse(fs.readFileSync(process.env.IAHP_FAKE_USAGE, "utf8")); } catch { return null; }
@@ -98,7 +145,7 @@ const localToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-// E44 (docs/specs/minion-alerts.md): low-usage and reset alerts. alerts.mjs decides; this only shows and keeps.
+// docs/specs/minion-alerts.md: low-usage and reset alerts. alerts.mjs decides; this only shows and keeps.
 // Both files sit in userData: the settings the operator chose, and what has already been said (so a restart is quiet).
 const alertFile = (name) => path.join(app.getPath("userData"), name);
 let alertSettings = null;
@@ -124,7 +171,7 @@ function runAlerts(rows) {
   } catch { /* an alert must never stop a round */ }
 }
 
-// E45 (docs/specs/minion-appearance.md): window colours, the yellow and red lines, pinned repo colours. appearance.mjs cleans and derives;
+// docs/specs/minion-appearance.md: window colours, the yellow and red lines, pinned repo colours. appearance.mjs cleans and derives;
 // this keeps appearance.json in userData and tells every window. Only hex colours, whole numbers and repo names cross.
 let appearance = null;
 const appearanceNow = () => (appearance ??= cleanAppearance(readJson(alertFile("appearance.json"), {})));
@@ -147,15 +194,22 @@ const refresher = createRefresher({
     } catch { /* history is best effort */ }
     queueScan();
     runAlerts(glanceRows(rows));
-    if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
+    usageTab.push(rows);
   },
 });
 
 let tray = null;
 let glance = null;
+
+// The popover's tabs (glance/tabs.mjs). Usage registers itself; plugins are synced from the operator's opt-ins (syncPluginTabs, below).
+// Every send to the popover about tabs goes through sendGlance so a hidden or closed window is never written to.
+const tabs = createTabs();
+const sendGlance = (channel, payload) => { if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send(channel, payload); };
+const activity = createActivity({ accounts: () => readAccounts(), logins: () => cliLogins() });
+const usageTab = createUsageTab({ tabs, refresher, buildRows: glanceRows, send: sendGlance });
 let appWindow = null;
 let card = null;
-// The wizard (E35.6) runs in the app window on the launch that finds accounts.json absent. It ends on
+// The wizard runs in the app window on the launch that finds accounts.json absent. It ends on
 // "Open Accounts", on Set up later, or when the window is closed.
 let wizardActive = false;
 const WIZARD_SIZE = { width: 440, height: 560 };
@@ -190,11 +244,11 @@ function ensureGlance() {
   });
   glance.loadFile(path.join(here, "glance.html"));
   glance.on("blur", () => glance.hide());
-  glance.on("hide", hideCard);
+  glance.on("hide", () => { hideCard(); plugins.glanceClosed(); });
   return glance;
 }
 
-// E37: the details card is its own window beside the glance, so a hover never grows the glance (spec R5).
+// The details card is its own window beside the glance, so a hover never grows the glance (spec R5).
 function ensureCard() {
   if (card) return card;
   card = new BrowserWindow({
@@ -232,7 +286,17 @@ function placeCard(rowTop) {
   card.setPosition(Math.round(x), y);
 }
 
+// A popover plugin row's card: "prow:<tab id>:<row key>". Only the row's cleaned card fields cross (P11), plus Minion's own icon.
+function pluginRowCard(id) {
+  const m = /^prow:(plugin:[^:]+):(.+)$/.exec(id);
+  if (!m) return null;
+  const rows = tabs.content(m[1]) ?? [];
+  const r = rows.find((x, i) => (x.open ?? String(i)) === m[2]);
+  if (!r?.card) return null;
+  return { kind: "rows", id, name: r.label, icon: r.icon ?? "", status: r.status ?? null, value: r.value ?? "", lines: r.card.lines, spark: r.card.spark ?? null, sparkLabel: r.card.sparkLabel ?? "", now: Date.now() };
+}
 async function cardPayload(id) {
+  if (String(id).startsWith("prow:")) return pluginRowCard(String(id));
   const account = accountById(id);
   if (!account) return null;
   const rows = glanceRows(refresher.rows() ?? []);
@@ -244,6 +308,7 @@ async function cardPayload(id) {
   const notBefore = refresher.notBefore(id);
   return {
     id, provider: account.provider, name: account.name, icon: iconSvg(account.provider), now: to,
+    active: activeIds.has(id), // an AI session log of this account written in the last 30 s: the header says working, its icon green
     windows: row?.windows ?? [],
     spark: { windows },
     login,
@@ -251,27 +316,51 @@ async function cardPayload(id) {
     heldUntil: notBefore && notBefore > to ? notBefore : null,
     heldWhy: notBefore && notBefore > to ? refresher.heldLine(id) : null,
     levels: levelsOf(appearanceNow()), // the yellow and red lines the card draws its bands at
+    // The account.card slot (docs/specs/minion-modules.md): whatever running plugins put there for this account, or nothing.
+    extras: plugins.filled("account.card", id).map((f) => ({ plugin: f.plugin, title: f.title, rows: withIcons(f.rows) })),
   };
 }
 
 // This is what a click on the icon calls.
+// Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise, and one at once when it opens (now); the rows
+// are pushed again only on a change.
+let activityAt = 0;
+let activityBusy = false;
+async function checkActivity(now) {
+  const visible = Boolean(glance && !glance.isDestroyed() && glance.isVisible());
+  if (activityBusy || (!now && Date.now() - activityAt < (visible ? 9_000 : 59_000))) return;
+  activityBusy = true;
+  try {
+    const next = await activity.tick();
+    activityAt = Date.now();
+    if (next.size !== activeIds.size || [...next].some((id) => !activeIds.has(id))) {
+      activeIds = next; usageTab.push();
+      if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
+    }
+  } catch { /* the green icon is best effort */ } finally { activityBusy = false; }
+}
 export function showGlance() {
   const win = ensureGlance();
   anchor(win);
   win.show();
   win.focus();
   win.webContents.send("glance-open");
+  plugins.glanceOpened();
+  checkActivity(true); // the green icons are re-checked on open, not up to a minute late
 }
 
 // This is what a double-click on the icon calls. One window: a second call focuses it.
-// opts.view "account" (E37) opens it on that account's dashboard; the wizard is never interrupted by it.
+// opts.view "account" opens it on that account's dashboard; the wizard is never interrupted by it.
 export function showApp(opts = {}) {
   if (glance?.isVisible()) glance.hide();
   const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
+  const toPlugin = opts.view === "plugin" && opts.id ? String(opts.id) : null; // the popover's "More…", a row's open, or a plugin's ui.openTopic
+  const toTopic = opts.topic ? String(opts.topic) : null;
   if (appWindow) {
     appWindow.show();
     appWindow.focus();
     if (toAccount && !wizardActive) showAccountView(toAccount);
+    if (toPlugin && !wizardActive) appWindow.webContents.send("app-show-plugin", toPlugin, toTopic);
     return;
   }
   wizardActive = importPending();
@@ -287,8 +376,10 @@ export function showApp(opts = {}) {
   });
   appWindow.loadFile(path.join(here, "app.html"));
   if (toAccount && !wizardActive) appWindow.webContents.once("did-finish-load", () => showAccountView(toAccount));
+  if (toPlugin && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-plugin", toPlugin, toTopic));
   appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
   appWindow.on("closed", () => {
+    hidePluginPage();
     appWindow = null;
     // Closing the window mid-wizard counts as Set up later: the wizard does not open again, Import… is still there.
     const unfinished = wizardActive && importPending();
@@ -317,7 +408,7 @@ async function endWizard() {
 
 // Every pane call answers with fresh rows and the provider list; errors are fixed sentences or R4's own
 // (which name only what the operator typed), never a key.
-// Each account's sign-in runs here (E35.8). A change in a child's state, or its exit, tells the window to re-read.
+// Each account's sign-in runs here. A change in a child's state, or its exit, tells the window to re-read.
 const signIn = createSignIn({
   status: (account) => accountStatus(account),
   onChange: (id) => {
@@ -344,7 +435,7 @@ const mutate = (fn, fallback) => async (_event, ...args) => {
 // A changed set of accounts changes the glance too, so ask for a round rather than wait for the timer.
 const roundSoon = () => refresher.refresh(true).catch(() => {});
 
-// E42: main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
+// Main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
 const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday(), signals.view()), error });
 const renewalMutate = (fn) => async (_event, ...args) => {
   let error = "";
@@ -355,7 +446,7 @@ ipcMain.handle("app-renewals", () => renewalState());
 ipcMain.handle("app-set-renewal", renewalMutate((id, date, cycle) => setRenewal(id, date, cycle)));
 ipcMain.handle("app-clear-renewal", renewalMutate((id) => clearRenewal(id)));
 
-// E44: ids, booleans and numbers only cross (R9). A page's answer is cleaned before it is kept.
+// Ids, booleans and numbers only cross (R9). A page's answer is cleaned before it is kept.
 const alertsPayload = async () => ({
   settings: settingsNow(),
   accounts: readAccounts().map(({ id, name, provider }) => ({ id, name, provider })),
@@ -375,8 +466,7 @@ ipcMain.handle("app-appearance-set", (_event, next) => {
   const payload = appearancePayload();
   for (const w of [glance, card, appWindow]) if (w && !w.isDestroyed()) w.webContents.send("appearance", payload);
   // Levels ride on the rows, so rebuild what is on screen now rather than at the next round.
-  const rows = refresher.rows();
-  if (rows && glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
+  usageTab.push();
   if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
   return { ...payload, seen: knownRepoNames() };
 });
@@ -384,7 +474,7 @@ ipcMain.handle("app-alerts-test", () => {
   showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion." }, () => showApp());
 });
 
-// E46 (docs/specs/minion-projects.md): the Projects topic and the Project folders window. The registry (projects.json) holds approved
+// docs/specs/minion-projects.md: the Projects topic and the Project folders window. The registry (projects.json) holds approved
 // folders, ignores, primaries, splits and the cached search results; identities (project-identity.json) hold the git facts that say
 // which folders are copies of one project. The page only ever gets ids and `~` paths (R14, R27); main maps an id back to the real path.
 const registryNow = () => cleanRegistry(readJson(alertFile("projects.json"), {}));
@@ -544,7 +634,7 @@ ipcMain.handle("app-project", async (_event, id, range) => {
   if (!p) return null;
   const mine = new Set(p.copies.map((c) => c.path));
   const owns = (repo) => { const o = ownerOf(realCached(repo), listedCopies); return !!o && mine.has(o); };
-  // E49 S20: the skills this project used, from the tally logs, read afresh each time the page opens.
+  // The skills this project used, from the tally logs, read afresh each time the page opens.
   let skills = [];
   try {
     const res = await skillsEnsure();
@@ -587,7 +677,7 @@ ipcMain.handle("app-project-ignore-copy", (_event, id) => {
 });
 
 
-// E49 (docs/specs/minion-skills.md): the Skills topic. The scan runs in a worker (S16) and is cached in memory; the page gets `~` paths,
+// docs/specs/minion-skills.md: the Skills topic. The scan runs in a worker (S16) and is cached in memory; the page gets `~` paths,
 // ids and words only. skills.json holds the operator's added and ignored roots. Writes to instruction files happen only in the inject
 // handlers below, only for files of the last listed state, only on a click (S23, S25).
 const skillsRegFile = () => alertFile("skills.json");
@@ -644,6 +734,23 @@ async function skillsTally(skills) {
 const pageRoots = (res) => res.roots.map((r) => { rootIndex.set(idOf(r.path), r.paths ?? [r.path]); return { id: idOf(r.path), path: tildePath(r.path, home), alsoPaths: (r.alsoPaths ?? []).map((x) => tildePath(x, home)), models: r.models, source: r.added ? "added" : "found", alsoFound: r.added && r.found, kind: r.source, folders: r.folders, count: r.count, tally: rootTallyStatus(r) }; });
 let rootTargets = new Map(); // root path -> [{state}] in the tally's words (tallying, injected, no-file, not-injected)
 const rootTallyStatus = (r) => { const t = rootTargets.get(r.path); if (!t?.length) return "n/a"; return t.every((x) => x.state === "tallying" || x.state === "injected") ? (t.some((x) => x.state === "injected") ? "injected" : "tallying") : t.some((x) => x.state === "no-file") && t.every((x) => x.state !== "not-injected") ? "no file" : "not injected"; };
+
+// What a plugin with accounts: "read" gets for each account (docs/specs/minion-modules.md "Subjects"): id, provider, name, the env its
+// CLI is started with, and `dirs`, the CLI login folders on this Mac whose identity is this account's (the same match Usage uses), so a
+// plugin joins on ids and never guesses from a folder's name. Never a key or a token; MiniMax's identity is not looked up (keychain).
+let pluginAccounts = { at: 0, list: null };
+async function accountsForPlugins() {
+  if (pluginAccounts.list && Date.now() - pluginAccounts.at < 60_000) return pluginAccounts.list;
+  const accounts = readAccounts();
+  const ids = await Promise.all(accounts.map((a) => (a.provider === "minimax" ? "" : identityOf(a).catch(() => ""))));
+  const logins = await cliLogins().catch(() => []);
+  const list = accounts.map((a, i) => ({
+    id: a.id, provider: a.provider, name: a.name, launchEnv: signInSpec(a)?.env ?? {},
+    dirs: ids[i] ? logins.filter((l) => l.provider === a.provider && l.identity === ids[i] && l.dir).map((l) => l.dir) : [],
+  }));
+  pluginAccounts = { at: Date.now(), list };
+  return list;
+}
 
 // S32-S42: the Injections screen. Targets are the libraries' instruction files plus the files the Minion accounts' own CLIs read (S39).
 let injectIndex = new Map(); // target id -> {file, real, marks, backup, exists}: the last listed state, the only thing a write may act on
@@ -769,13 +876,13 @@ ipcMain.handle("app-account", async (_event, id) => {
 });
 // Ids, names, times and numbers only (history R11).
 ipcMain.handle("app-history", (_event, range, accountId) => queryHistory(String(range), accountId ? String(accountId) : undefined));
-// E38: repos charged to this account's login (and any account with the same identity), from what the scan has recorded.
+// Repos charged to this account's login (and any account with the same identity), from what the scan has recorded.
 ipcMain.handle("app-repos", async (_event, range, accountId) => {
   const id = accountId ? String(accountId) : "";
   const group = id ? await sameLogin(readAccounts(), id).catch(() => []) : [];
   return repoRows(String(range), [id, ...group.map((g) => g.id)], { group });
 });
-// E48 (docs/specs/minion-usage.md): the Usage topic. One aggregate over the recorded token lines, with each recorded repo folder folded into
+// docs/specs/minion-usage.md: the Usage topic. One aggregate over the recorded token lines, with each recorded repo folder folded into
 // the project the Projects topic lists for it (U7: the folder itself or the nearest listed folder above it), plus the plan windows now.
 // The page gets project ids, never paths of folders (U10).
 import { usageOverview } from "./history/store.mjs";
@@ -792,8 +899,8 @@ ipcMain.handle("app-usage", (_event, range) => {
     // E46b groups: a repo folds into the group owning the deepest copy that holds it (exactly once, as R23).
     let bestLen = -1;
     for (const p of listed) for (const c of (p.copies?.length ? p.copies : [p])) if (real && (real === c.path || real.startsWith(c.path + path.sep)) && c.path.length > bestLen) { best = p; bestLen = c.path.length; }
-    // Not in Projects (no approved folder holds it yet): still a project for Usage, by its session folder. A worktree or other path
-    // with a hidden folder in it folds into the folder above that; same-named session folders combine (as E46b's same-name rule).
+    // Not in Projects (no approved folder holds it yet): still a project for Usage, by its AI session folder. A worktree or other path
+    // with a hidden folder in it folds into the folder above that; same-named AI session folders combine (as E46b's same-name rule).
     let into = other;
     if (best) into = folded.get(best.id) ?? folded.set(best.id, { id: best.id, name: best.name, tokens: 0, prev: 0, series: zero() }).get(best.id);
     else if (real && real !== os.homedir()) {
@@ -820,7 +927,7 @@ ipcMain.handle("app-rescan", async () => {
 ipcMain.handle("app-add", mutate((provider, name) => { addAccount(provider, name); roundSoon(); }, "Could not add the account."));
 ipcMain.handle("app-rename", mutate((id, name) => renameAccount(id, name), "Could not rename the account."));
 ipcMain.handle("app-remove", mutate(async (id) => { await removeAccount(id); refresher.forget(id); signals.forget(id); roundSoon(); }, "Could not remove the account."));
-// E35.10: sign-in from scratch. Ignored while a sign-in runs for the account; otherwise clear, then sign in at once.
+// Sign-in from scratch. Ignored while a sign-in runs for the account; otherwise clear, then sign in at once.
 ipcMain.handle("app-reauth", async (_event, id) => {
   let error = "";
   const account = accountById(id);
@@ -848,7 +955,7 @@ ipcMain.handle("app-save-key", async (_event, id, value) => {
   return paneState(error);
 });
 
-// Sign in (E35.8). The page names an account id; the command, its env and the URL stay in this process.
+// Sign in. The page names an account id; the command, its env and the URL stay in this process.
 const accountById = (id) => readAccounts().find((a) => a.id === String(id));
 ipcMain.handle("app-signin-start", async (_event, id) => {
   const account = accountById(id);
@@ -868,7 +975,7 @@ ipcMain.handle("app-signin-open", async (_event, id) => {
   if (url.startsWith("https://")) await shell.openExternal(url).catch(() => {});
 });
 
-// Import (E35.4, E35.6). The offer is rows of words and answers at any time; an import answers with the pane
+// Import. The offer is rows of words and answers at any time; an import answers with the pane
 // state and the ids it made. The offer comes back only on an error, so the table can show what did import.
 ipcMain.handle("app-mode", () => ({ wizard: wizardActive }));
 ipcMain.handle("app-import-offer", () => importOffer().catch(() => []));
@@ -896,10 +1003,7 @@ ipcMain.handle("app-wizard-end", async () => {
 });
 
 // The rows held now (null until the first round finishes); the click also queues a round behind them.
-ipcMain.handle("glance", () => {
-  const rows = refresher.click();
-  return rows && glanceRows(rows);
-});
+ipcMain.handle("glance", () => usageTab.click());
 ipcMain.on("glance-settings", () => showApp());
 ipcMain.on("glance-open-account", (_event, id) => {
   hideCard();
@@ -912,7 +1016,7 @@ const sizeWaiters = new Map();
 ipcMain.on("card-size", (_event, id, height) => { sizeWaiters.get(id)?.(Number(height)); });
 const hoverCard = createHoverCard({
   glanceVisible: () => Boolean(glance && !glance.isDestroyed() && glance.isVisible()),
-  payload: (id) => cardPayload(id),
+  payload: async (id) => { const s = dlog.span("card", "payload", { id }); try { const p = await cardPayload(id); s.end({ ok: !!p }); return p; } catch (e) { s.fail(e); throw e; } },
   measure: (payload) => new Promise((resolve) => {
     sizeWaiters.set(payload.id, (h) => { sizeWaiters.delete(payload.id); resolve(h); });
     cardShownId = payload.id;
@@ -928,6 +1032,7 @@ const hoverCard = createHoverCard({
 });
 ipcMain.on("glance-hover", (_event, id, rowTop) => { hoverCard.hover(id, rowTop); });
 ipcMain.on("card-pointer", (_event, inside) => hoverCard.pointer(inside));
+ipcMain.on("card-open-plugin", (_event, plugin, open) => { hideCard(); openPluginTopic(String(plugin), plugins.glanceTopic(String(plugin)), open); });
 ipcMain.on("card-signin", (_event, id) => {
   hideCard();
   showApp({ view: "account", id: String(id) });
@@ -941,16 +1046,13 @@ ipcMain.on("glance-height", (_event, height) => {
   anchor(glance);
 });
 
-// E39 (docs/specs/minion-hub.md): the hub socket. A second copy finds it answering and runs without the hub.
+// docs/specs/minion-hub.md: the hub socket. A second copy finds it answering and runs without the hub.
 // Slice C: a browser's usage report is joined to an account (links.mjs); a linked one redraws the glance at once,
 // an unlinked one with several candidates asks on the dashboard.
 const links = createLinks({ accounts: () => readAccounts().map(({ id, provider, name }) => ({ id, provider, name })) });
 function onUsage(stored) {
   const id = links.report(stored);
-  if (id) {
-    const rows = refresher.rows();
-    if (rows && glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send("glance-rows", glanceRows(rows));
-  }
+  if (id) usageTab.push();
   if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
 }
 ipcMain.handle("app-links-pending", () => links.pending());
@@ -963,12 +1065,232 @@ ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
   }
 });
 
+// PLUG-1 (docs/specs/minion-plugins.md): the plugin framework's Electron glue. The logic is plugins/host.mjs; this only supplies the process
+// launcher, the page view, the tray menu, the hub's two hooks and the four calls app.html makes (app-plugins, app-plugin-set, page show/hide).
+import { createPluginHost } from "./plugins/host.mjs";
+import { utilityFork } from "./plugins/launch.mjs";
+import { spawnProgram } from "./plugins/exec.mjs";
+import { CSP, resolveRequest } from "./plugins/protocol.mjs";
+import { OPEN_ID, resolveRowIcons } from "./plugins/clean.mjs";
+import childProcess from "node:child_process";
+
+protocol.registerSchemesAsPrivileged([{ scheme: "minion-plugin", privileges: { standard: true, secure: true } }]);
+
+// Created here, ahead of the hub socket, so the host can register plugin kinds on it and it can hand records and reads back to the host.
+const records = createRecords({
+  onUsage: (stored) => onUsage(stored),
+  onPluginRecord: (plugin, kind, stored) => plugins.onRecord(plugin, kind, stored),
+  pluginAnswer: (plugin, kind, args) => plugins.answer(plugin, kind, args),
+});
+// The ops plugins declare (hubOps) and the standing links browsers keep open, shared by the plugin host and the hub.
+const hubOps = createOpTable({ call: (plugin, name, args, ctx) => plugins.op(plugin, name, args, ctx) });
+const hubLinks = createBrowserLinks();
+const pluginViews = new Map(); // webContents id -> plugin id: which plugin a page call is for comes from here, never from the page
+let pluginView = null;
+let pluginViewId = null;
+let pluginTopicId = null;
+
+const plugins = createPluginHost({
+  bundledDir: path.join(here, "plugins"),
+  userDir: path.join(app.getPath("userData"), "plugins"),
+  dataRoot: path.join(app.getPath("userData"), "plugin-data"),
+  stateFile: path.join(app.getPath("userData"), "plugins.json"),
+  shimPath: path.join(here, "plugins", "shim.mjs"),
+  fork: utilityFork(utilityProcess),
+  onChange: () => {
+    if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed");
+    syncPluginTabs();
+    pushTabContent();
+  },
+  services: {
+    log: (...a) => { console.log(...a); },
+    trace: (event, fields) => dlog.debug("plugin", event, fields),
+    registerKind: (k, id) => { try { records.registerKind(k, id); } catch (e) { console.error("minion: plugin kind refused:", e.message); } },
+    unregisterKind: (k, id) => records.unregisterKind(k, id),
+    registerOp: (name, id) => { try { hubOps.register(name, id); } catch (e) { console.error("minion: plugin op refused:", e.message); } },
+    unregisterOp: (name, id) => hubOps.unregister(name, id),
+    linkOpen: (profile, url) => hubLinks.open(profile, url),
+    notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
+    projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
+    accounts: () => accountsForPlugins(),
+    spawn: spawnProgram(childProcess),
+    openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
+    post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },
+  },
+});
+
+// One WebContentsView per plugin; its topics share it, so switching topics loads the other page in the same view (pluginTopicId is the one loaded).
+function pluginTopicOf(id, tid) {
+  const ts = plugins.topicsOf(id);
+  return ts.find((t) => t.id === tid) ?? ts[0] ?? null;
+}
+function showPluginPage(id, rect, tid) {
+  const topic = pluginTopicOf(id, tid);
+  if (!appWindow || appWindow.isDestroyed() || !topic?.page || !rect) return;
+  const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+  const bounds = { x: n(rect.x), y: n(rect.y), width: n(rect.width), height: n(rect.height) };
+  if (pluginViewId !== id) {
+    hidePluginPage();
+    const view = new WebContentsView({ webPreferences: { preload: path.join(here, "plugins", "page-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    const origin = `minion-plugin://${id}/`;
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    view.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(origin)) e.preventDefault(); });
+    pluginViews.set(view.webContents.id, id);
+    pluginView = view; pluginViewId = id;
+    appWindow.contentView.addChildView(view);
+    loadPluginTopic(id, topic);
+    plugins.pageOpened(id);
+  } else if (pluginTopicId !== topic.id) loadPluginTopic(id, topic);
+  pluginView.setBounds(bounds);
+}
+function loadPluginTopic(id, topic) {
+  const hash = pendingPluginOpen?.id === id && pendingPluginOpen.topic === topic.id ? "#" + pendingPluginOpen.open : "";
+  if (hash) pendingPluginOpen = null;
+  pluginTopicId = topic.id;
+  pluginView.webContents.loadURL(`minion-plugin://${id}/${String(topic.page).replace(/^\/+/, "")}${hash}`);
+}
+function hidePluginPage() {
+  if (!pluginView) return;
+  const view = pluginView, id = pluginViewId;
+  pluginView = null; pluginViewId = null; pluginTopicId = null;
+  pluginViews.delete(view.webContents.id);
+  try { appWindow?.contentView.removeChildView(view); view.webContents.close(); } catch { /* the window is closing */ }
+  plugins.pageClosed(id);
+}
+
+// PLUG-TOOLS: each plugin's "works better with" tools. Status is looked up here (PATH, then the login shell); an install runs only on the click.
+import { createTools } from "./plugins/tools.mjs";
+const pluginTools = createTools({
+  resolve: (name) => resolveCli(name),
+  execFile: childProcess.execFile,
+  // The browser plugin knows its profiles; ask it through the hub op the agents use, so there is no new link between the two.
+  probes: { "browser/extension": async () => { try { return (await plugins.op("browser", "browser_profiles", {})).profiles.length > 0; } catch { return null; } } },
+  extensionDir: path.join(here, "..", "extension"),
+  openExternal: (url) => shell.openExternal(url),
+  showItem: (p) => shell.showItemInFolder(p),
+  onChange: () => { if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed"); },
+});
+ipcMain.handle("app-plugins", (_event, fresh) => pluginTools.decorate(plugins.list(), fresh === true));
+ipcMain.handle("app-tool-act", async (_event, id, toolId) => {
+  try { return await pluginTools.act(plugins.list().find((p) => p.id === String(id)), String(toolId), plugins.dirOf(String(id))); } catch (e) { return { ok: false, error: e?.message ?? "Could not do that." }; }
+});
+ipcMain.handle("app-plugin-set", async (_event, id, patch = {}) => {
+  try {
+    if (patch.reload) { hidePluginPage(); await plugins.reload(); } else if (patch.add) {
+      const r = await dialog.showOpenDialog(appWindow, { title: "Add plugin", properties: ["openDirectory"], buttonLabel: "Add" });
+      if (r.canceled || !r.filePaths[0]) return { ok: true, canceled: true };
+      hidePluginPage();
+      await plugins.install(r.filePaths[0]);
+    } else {
+      const pid = String(id);
+      if (patch.prefs && typeof patch.prefs === "object") plugins.setPrefs(pid, patch.prefs);
+      if (typeof patch.showInPopover === "boolean") plugins.setShowInPopover(pid, patch.showInPopover);
+      if (patch.removeData) await plugins.removeData(pid);
+      if (patch.restart) await plugins.restart(pid);
+      if (patch.enabled === true) await plugins.enable(pid, { consent: patch.consent === true });
+      else if (patch.enabled === false) { if (pluginViewId === pid) hidePluginPage(); await plugins.disable(pid); }
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e?.message ?? "Could not do that.", needsConsent: !!e?.needsConsent, permissions: e?.permissions };
+  }
+});
+// PLUG-5 (docs/specs/minion-plugins.md Catalog): the Browse tab's calls. The logic is plugins/catalog.mjs and fetchinstall.mjs.
+import { createCatalog, cardState, unlisted } from "./plugins/catalog.mjs";
+import { httpsFetcher, installFromCatalog } from "./plugins/fetchinstall.mjs";
+import { parseReadme } from "./plugins/readme.mjs";
+const bundledIdsNow = () => plugins.list().filter((p) => p.bundled).map((p) => p.id);
+const catalogFetcher = httpsFetcher((url, init) => net.fetch(url, init), { userAgent: `Minion/${app.getVersion()}` });
+const catalog = createCatalog({
+  fetcher: catalogFetcher, cacheFile: path.join(app.getPath("userData"), "catalog-cache.json"), readmeDir: path.join(app.getPath("userData"), "catalog-readmes"),
+  bundledIds: bundledIdsNow, log: (...a) => console.log("minion:", ...a),
+});
+setInterval(() => { catalog.tick().catch(() => {}); }, 3_600_000).unref();
+ipcMain.handle("app-catalog", async (_event, force) => {
+  const v = force === "cached" ? catalog.view() : await catalog.refresh({ force: force === true }); // "cached": Installed's Update badges, no network
+  const ctx = { installed: plugins.list(), bundledIds: bundledIdsNow(), appVersion: app.getVersion() };
+  return {
+    cards: v.entries.map((e) => cardState(e, ctx)), fetchedAt: v.fetchedAt, error: v.error, offline: v.offline, empty: v.empty,
+    unlisted: ctx.installed.filter((p) => unlisted(p, v.entries)).map((p) => p.id),
+  };
+});
+ipcMain.handle("app-open-https", (_event, url) => { if (/^https:\/\//i.test(String(url))) shell.openExternal(String(url)).catch(() => {}); });
+ipcMain.handle("app-catalog-detail", async (_event, id) => ({ readme: parseReadme(await catalog.readme(String(id))), icon: await catalog.icon(String(id)) }));
+ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
+  try {
+    const entry = catalog.entryOf(String(id));
+    if (!entry) throw new Error("That plugin is not in the catalog");
+    hidePluginPage();
+    await installFromCatalog({
+      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(app.getPath("userData"), "plugin-downloads"),
+      host: plugins, bundledIds: bundledIdsNow(), appVersion: app.getVersion(),
+    });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e?.message ?? "Could not install that." }; }
+});
+ipcMain.handle("app-plugin-page-show", (_event, id, rect, tid) => showPluginPage(String(id), rect, typeof tid === "string" ? tid : undefined));
+ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());
+ipcMain.handle("plugin-call", (event, method, args) => {
+  const id = pluginViews.get(event.sender.id);
+  if (!id) throw new Error("not a plugin page");
+  return plugins.callPlugin(id, String(method), Array.isArray(args) ? args : []);
+});
+// The popover opens on Usage; a plugin gets a tab only when the operator turned "Show in popover" on (2026-12-13).
+// plugins.sections() already returns only those, so a plugin never offered cannot appear here. Tab ids are namespaced so a plugin id can never shadow "usage".
+const pluginTabs = new Map(); // plugin id -> {title, order, dispose}
+// A row's icon is a provider id (checked by cleanGlanceRows); it crosses as our own icon file's markup, or not at all.
+const withIcons = (rows) => resolveRowIcons(rows, iconSvg);
+function syncPluginTabs() {
+  const want = new Map(plugins.sections().map((s, i) => [s.plugin, { title: s.title, order: 10 + i }]));
+  for (const [id, t] of pluginTabs) {
+    const w = want.get(id);
+    if (!w || w.title !== t.title || w.order !== t.order) { t.dispose(); pluginTabs.delete(id); }
+  }
+  for (const [id, w] of want) {
+    if (pluginTabs.has(id)) continue;
+    const dispose = tabs.register({ id: "plugin:" + id, title: w.title, order: w.order, kind: "rows", more: id, source: () => withIcons(plugins.sections().find((s) => s.plugin === id)?.rows ?? []) });
+    pluginTabs.set(id, { ...w, dispose });
+  }
+}
+// Usage keeps its own glance-rows channel; every rows tab is pushed as {id, rows} (opted-in plugin rows change without the list changing).
+function pushTabContent() {
+  for (const t of tabs.list()) if (t.kind === "rows") sendGlance("glance-tab-content", { id: t.id, rows: tabs.content(t.id) ?? [] });
+}
+tabs.onChange(() => sendGlance("glance-tabs", tabs.list()));
+ipcMain.handle("glance-tabs", () => { syncPluginTabs(); return tabs.list(); });
+ipcMain.handle("glance-tab-content", (_event, id) => tabs.content(String(id)) ?? []);
+// A row's `open` (already checked by cleanGlanceRows) is handed to the plugin's page as its location hash when the page is next placed.
+let pendingPluginOpen = null;
+// The topic it lands on is the manifest's glance.topic (default the first), so a plugin with several topics says which one its rows open.
+function openPluginTopic(id, tid, open) {
+  const topic = pluginTopicOf(id, tid);
+  if (!topic) return;
+  pendingPluginOpen = typeof open === "string" && OPEN_ID.test(open) ? { id, topic: topic.id, open } : null;
+  if (pendingPluginOpen && pluginViewId === id) placePendingOpen();
+  showApp({ view: "plugin", id, topic: topic.id });
+}
+ipcMain.on("glance-open-plugin", (_event, id, open) => openPluginTopic(String(id), plugins.glanceTopic(String(id)), open));
+function placePendingOpen() {
+  const p = pendingPluginOpen;
+  if (!p || !pluginView || pluginViewId !== p.id) return;
+  const topic = pluginTopicOf(p.id, p.topic);
+  if (topic?.page) loadPluginTopic(p.id, topic); // consumes the pending open as the page's #hash
+}
+
+let quittingPlugins = false;
+app.on("before-quit", (event) => {
+  if (quittingPlugins) return;
+  quittingPlugins = true;
+  event.preventDefault();
+  plugins.stop().catch(() => {}).finally(() => app.quit());
+});
+
 let hubClaim = null;
 async function startHub() {
   shareLevels();
   try {
-    const hub = createHub({ records: createRecords({ onUsage }), live: refresher, levels: () => levelsOf(appearanceNow()) });
-    hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle);
+    const hub = createHub({ records, live: refresher, levels: () => levelsOf(appearanceNow()), ops: hubOps, links: hubLinks });
+    hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle, { onClose: hub.closed });
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
   } catch (e) {
@@ -985,20 +1307,36 @@ app.whenReady().then(() => {
   const firstLaunch = importPending();
   refresher.refresh(true);
   startHub();
+  protocol.handle("minion-plugin", async (req) => {
+    const r = resolveRequest(req.url, plugins.pluginDir);
+    if (r.status !== 200) return new Response("not found", { status: r.status });
+    const body = r.file ? await fs.promises.readFile(r.file) : r.body;
+    return new Response(body, { headers: { "content-type": r.type, "content-security-policy": CSP } });
+  });
+  plugins.start().then(() => console.log(`minion: plugin host started; ${plugins.list().filter((p) => p.enabled).length} plugins enabled of ${plugins.list().length} found.`)).catch((e) => console.error("minion: plugin host not started:", e?.message ?? e));
+  powerMonitor.on("suspend", () => plugins.sleep());
+  powerMonitor.on("resume", () => plugins.wake());
   setInterval(() => refresher.refresh(true), REFRESH_MS);
+  // Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise; the rows are pushed again only on a change.
+  setInterval(() => checkActivity(false), 10_000).unref();
   const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
   image.setTemplateImage?.(true);
   tray = new Tray(image);
   tray.setToolTip?.("Minion tracks your agentic workflow");
   tray.on("click", () => showGlance());
+  // Build the popover hidden at start, so it gathers usage and plugin rows in the background and its first open is already drawn and
+  // sized (operator, 2026-12-13: "can't it update that intermittently and low performance drag in background").
+  setTimeout(() => { try { ensureGlance(); } catch { /* built on the first click instead */ } }, 2000).unref?.();
   tray.on("double-click", () => showApp());
-  const trayMenu = Menu.buildFromTemplate([
+  // Built at each right-click, so a plugin's items (between Settings and the separator) are always the current ones.
+  const trayMenu = () => Menu.buildFromTemplate([
     { label: "Open", click: () => showApp() },
     { label: "Settings", click: () => showApp() },
+    ...plugins.menuItems().map((i) => ({ label: i.title, enabled: i.enabled, click: () => plugins.runCommand(i.plugin, i.command) })),
     { type: "separator" },
     { label: "Quit Minion", click: () => app.quit() },
   ]);
-  tray.on("right-click", () => tray.popUpContextMenu(trayMenu));
+  tray.on("right-click", () => tray.popUpContextMenu(trayMenu()));
   app.dock?.hide?.();
   if (firstLaunch) showApp();
   setTimeout(searchIfStale, 4000);

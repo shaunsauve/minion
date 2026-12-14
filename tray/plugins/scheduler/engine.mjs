@@ -1,0 +1,380 @@
+// PLUG-3 (docs/specs/minion-plugins.md SC1, SC4-SC11): the scheduler's whole behaviour with every outside thing injected (exec, projects, accounts,
+// notify, a clock), so tests run it with a fake exec and a fake clock and never start a real agent.
+// See also:
+//   tray/plugins/scheduler/when.mjs - next-run arithmetic and the run/missed decision.
+//   tray/plugins/scheduler/command.mjs - the command a run uses, and the one the preview shows.
+//   tray/plugins/scheduler/index.mjs - wires this to the real `minion` object.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { buildCommand, CLIS, cliTable } from "./command.mjs";
+import { checkWhen, nextRun, toLocalISO, decide } from "./when.mjs";
+
+const MAX_CONCURRENT = 3;
+const LOG_CAP = 5 * 1024 * 1024;
+const KEEP_DAYS = 30;
+const MAX_TIMEOUT_MIN = 240;
+const KILL_GRACE_MS = 10_000;
+const TICK_CAP_MS = 60_000;
+const RUN_ID = /^[0-9TZ.-]+$/;
+
+const sha = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, 16);
+const runIdOf = (ms) => new Date(ms).toISOString().replace(/:/g, "-");
+const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+export function fmtDuration(ms) {
+  if (ms < 60_000) return `${Math.max(1, Math.round(ms / 1000))} s`;
+  const m = Math.round(ms / 60_000);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+export function createEngine(deps) {
+  const {
+    dataDir, now, setTimer, clearTimer, exec, projects, accounts, notify, getPrefs,
+    which = () => null, dirExists = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
+    onChange = () => {}, log = () => {}, home = process.env.HOME ?? "",
+  } = deps;
+  const file = path.join(dataDir, "schedules.json");
+  const runsDir = (sid) => path.join(dataDir, "runs", sid);
+
+  let schedules = [];
+  const running = new Map(); // sid -> {runId, kill, startedAt, cancelled, timedOut, finish}
+  const queue = []; // {sid, dueAt}: due while all slots were taken
+  const previews = new Set(); // hashes of commands the operator was shown this session (SC1)
+  const noted = new Set(); // "sid:day:kind" skipped/missed notifications already sent today
+  let timer = null, stopped = false;
+
+  // ---- storage: one writer, atomic, 0600 ----
+  function writeAtomic(f, text) {
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+    const tmp = `${f}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.renameSync(tmp, f);
+  }
+  const readJson = (f, dflt) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return dflt; } };
+  const persist = () => writeAtomic(file, JSON.stringify({ version: 1, schedules }, null, 1));
+  const runsFile = (sid) => path.join(runsDir(sid), "runs.json");
+  const readRuns = (sid) => readJson(runsFile(sid), []);
+  const writeRuns = (sid, list) => writeAtomic(runsFile(sid), JSON.stringify(list));
+  const find = (id) => schedules.find((s) => s.id === id);
+  const prefs = async () => {
+    const p = (await getPrefs?.()) ?? {};
+    const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
+    return { graceMs: num(p.graceHours, 2, 0, 24) * 3_600_000, keepRuns: Math.round(num(p.keepRuns, 20, 1, 200)) };
+  };
+
+  // ---- resolving what a schedule names, now (SC8) ----
+  async function resolve(s) {
+    const project = (await projects()).find((p) => p.id === s.project);
+    if (!project) throw new Error("project not found");
+    if (!dirExists(project.path.startsWith("~/") ? home + project.path.slice(1) : project.path)) throw new Error("project folder missing");
+    let account = null;
+    if (s.agent.account) {
+      account = (await accounts()).find((a) => a.id === s.agent.account);
+      if (!account) throw new Error("login not found");
+      const want = CLIS[s.agent.cli]?.provider;
+      if (want && account.provider !== want) throw new Error(`login "${account.name}" is not a ${s.agent.cli} login`);
+    }
+    return { project, account };
+  }
+  async function commandFor(s) {
+    const { project, account } = await resolve(s);
+    const spec = buildCommand({ agent: s.agent, prompt: s.prompt, project, account, home });
+    return { ...spec, hash: sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd }) };
+  }
+  const approved = (s, hash) => s.approved === hash || previews.has(hash);
+
+  // SC1: the command as data and as one line. Showing it is what allows enabling it.
+  async function preview(draft) {
+    const s = normalize(draft, find(draft?.id), { loose: true });
+    const spec = await commandFor(s);
+    previews.add(spec.hash);
+    return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash };
+  }
+
+  // ---- schedules ----
+  function normalize(d, existing, { loose = false } = {}) {
+    if (!d || typeof d !== "object") throw new Error("no schedule");
+    const name = String(d.name ?? "").trim();
+    if (!loose && !name) throw new Error("give the schedule a name");
+    if (name.length > 60) throw new Error("the name is at most 60 characters");
+    const prompt = String(d.prompt ?? "");
+    if (prompt.length > 20_000) throw new Error("the prompt is at most 20000 characters");
+    const bad = checkWhen(d.when);
+    if (bad && !loose) throw new Error(bad);
+    const timeoutMin = d.timeoutMin === undefined || d.timeoutMin === "" ? 30 : Number(d.timeoutMin);
+    if (!Number.isFinite(timeoutMin) || timeoutMin < 1 || timeoutMin > MAX_TIMEOUT_MIN) throw new Error(`timeout is 1 to ${MAX_TIMEOUT_MIN} minutes`);
+    const a = d.agent ?? {};
+    return {
+      id: existing?.id ?? (typeof d.id === "string" && /^[0-9a-f]{16}$/.test(d.id) ? d.id : crypto.randomBytes(8).toString("hex")),
+      name, enabled: d.enabled === true, project: String(d.project ?? ""),
+      agent: { cli: String(a.cli ?? ""), account: a.account ? String(a.account) : null, model: a.model ? String(a.model) : "", permissionMode: a.permissionMode || "default" },
+      prompt, when: d.when, timeoutMin: Math.round(timeoutMin),
+      approved: existing?.approved ?? null, nextRun: existing?.nextRun ?? null, lastRun: existing?.lastRun ?? null,
+    };
+  }
+
+  function computeNext(s, after, prev) {
+    const t = s.enabled ? nextRun(s.when, after, prev) : null;
+    s.nextRun = t === null ? null : toLocalISO(t);
+  }
+  const dueOf = (s) => (s.nextRun ? Date.parse(s.nextRun) : NaN);
+
+  async function save(draft) {
+    const existing = find(draft?.id);
+    const s = normalize(draft, existing);
+    if (s.enabled) {
+      const spec = await commandFor(s); // a schedule that cannot be built cannot be enabled
+      if (!approved(s, spec.hash)) throw new Error("show the exact command before enabling this schedule");
+      s.approved = spec.hash;
+    }
+    const whenChanged = existing && JSON.stringify(existing.when) !== JSON.stringify(s.when);
+    if (existing) Object.assign(existing, s); else schedules.push(s);
+    const t = existing ?? s;
+    if (!t.enabled) t.nextRun = null;
+    else if (!existing || !existing.enabled || whenChanged || !t.nextRun) computeNext(t, now());
+    persist(); arm(); onChange();
+    return view(t);
+  }
+
+  function remove(id) {
+    const s = find(id);
+    if (!s) return false;
+    if (running.has(id)) throw new Error("cancel the running run first");
+    schedules = schedules.filter((x) => x.id !== id);
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].sid === id) queue.splice(i, 1);
+    fs.rmSync(runsDir(id), { recursive: true, force: true });
+    persist(); arm(); onChange();
+    return true;
+  }
+
+  // ---- the due check (SC4-SC7) ----
+  async function tick() {
+    if (stopped) return;
+    const { graceMs, keepRuns } = await prefs();
+    const t = now();
+    let dirty = false;
+    for (const s of schedules) {
+      if (!s.enabled) continue;
+      const due = dueOf(s);
+      const what = decide(due, t, graceMs);
+      if (what === "wait") continue;
+      if (what === "missed") {
+        addRun(s.id, { start: toLocalISO(due), result: "missed", detail: `missed ${toLocalISO(due)}`, log: false }, keepRuns);
+        s.lastRun = { at: toLocalISO(t), result: `missed ${toLocalISO(due)}` };
+        noteOnce(s, "missed", `${s.name} missed ${toLocalISO(due).slice(11, 16)}`);
+      } else if (running.has(s.id)) {
+        addRun(s.id, { start: toLocalISO(t), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
+        noteOnce(s, "skipped", `${s.name} skipped: still running`);
+      } else if (running.size >= MAX_CONCURRENT) {
+        queue.push({ sid: s.id, dueAt: due });
+      } else {
+        startRun(s, { dueAt: due }).catch((e) => log("run threw", e?.message));
+      }
+      computeNext(s, t, due);
+      dirty = true;
+    }
+    if (dirty) { persist(); onChange(); }
+    arm();
+  }
+
+  async function drain() {
+    const { graceMs, keepRuns } = await prefs();
+    while (queue.length && running.size < MAX_CONCURRENT && !stopped) {
+      const q = queue.shift(), s = find(q.sid);
+      if (!s) continue;
+      if (running.has(s.id)) { addRun(s.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns); continue; }
+      if (now() - q.dueAt > graceMs) { addRun(s.id, { start: toLocalISO(q.dueAt), result: "missed", detail: `missed ${toLocalISO(q.dueAt)}: no free slot in time`, log: false }, keepRuns); continue; }
+      startRun(s, { dueAt: q.dueAt }).catch((e) => log("run threw", e?.message));
+    }
+  }
+
+  function noteOnce(s, kind, body) {
+    const k = `${s.id}:${dayKey(now())}:${kind}`;
+    if (noted.has(k)) return;
+    noted.add(k);
+    notify?.({ title: "Scheduler", body, open: true });
+  }
+
+  // SC6: one timer to the earliest nextRun, never more than 60 s away, re-armed after every tick.
+  function arm() {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+    if (stopped) return;
+    const dues = schedules.filter((s) => s.enabled).map(dueOf).filter(Number.isFinite);
+    const delay = Math.min(TICK_CAP_MS, Math.max(1, dues.length ? Math.min(...dues) - now() : TICK_CAP_MS));
+    timer = setTimer(() => { timer = null; tick().catch((e) => log("tick threw", e?.message)); }, delay);
+  }
+
+  // ---- one run (SC8-SC11) ----
+  function addRun(sid, rec, keepRuns) {
+    fs.mkdirSync(runsDir(sid), { recursive: true, mode: 0o700 });
+    const list = readRuns(sid);
+    const id = rec.id ?? runIdOf(Date.parse(rec.start));
+    const at = list.findIndex((r) => r.id === id);
+    const full = { id, ...rec };
+    if (at >= 0) list[at] = full; else list.unshift(full);
+    list.sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+    const cutoff = now() - KEEP_DAYS * 86_400_000;
+    const keep = [];
+    for (const [i, r] of list.entries()) {
+      if (running.get(sid)?.runId === r.id || (i < (keepRuns ?? 20) && Date.parse(r.start) >= cutoff)) keep.push(r);
+      else if (r.log && RUN_ID.test(r.id)) fs.rmSync(path.join(runsDir(sid), `${r.id}.log`), { force: true });
+    }
+    writeRuns(sid, keep);
+  }
+
+  async function startRun(s, { dueAt, manual = false }) {
+    const sid = s.id;
+    if (running.has(sid)) throw new Error("already running");
+    const startedAt = now();
+    const runId = runIdOf(startedAt);
+    const r = { runId, startedAt, cancelled: null, timedOut: false, kill: null, done: false };
+    running.set(sid, r); // marked before any await: nothing else may start this schedule (SC4)
+    onChange();
+    const { keepRuns } = await prefs();
+    const finish = (result, detail, extra = {}) => {
+      if (r.done) return;
+      r.done = true;
+      clearTimer(r.timer); clearTimer(r.killTimer);
+      if (r.fd !== undefined) { try { fs.writeSync(r.fd, `\n[${result}${detail ? `: ${detail}` : ""}]\n`); fs.closeSync(r.fd); } catch { /* disk gone */ } }
+      const ms = now() - startedAt;
+      running.delete(sid);
+      const text = detail ? `${result}: ${detail}` : result;
+      if (find(sid)) {
+        addRun(sid, { id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null, durationMs: ms, result, detail: detail ?? "", log: r.fd !== undefined, manual, ...extra }, keepRuns);
+        const cur = find(sid);
+        cur.lastRun = { at: toLocalISO(now()), result: text };
+        persist();
+      }
+      const body = result === "ok" ? `${s.name} finished (${fmtDuration(ms)})`
+        : result === "timed out" ? `${s.name} failed: timed out`
+        : result === "cancelled" ? `${s.name} cancelled${detail ? `: ${detail}` : ""}`
+        : `${s.name} failed: ${detail}`;
+      notify?.({ title: "Scheduler", body, open: true });
+      onChange();
+      if (!stopped) drain().catch(() => {});
+    };
+    r.finish = finish;
+    try {
+      const { project, account } = await resolve(s);
+      if (r.done) return;
+      const spec = buildCommand({ agent: s.agent, prompt: s.prompt, project, account, home });
+      const hash = sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd });
+      if (!approved(s, hash)) throw new Error("the command changed since it was shown; open the schedule and show it again");
+      const bin = which(spec.cmd);
+      if (!bin) throw new Error(`${spec.cmd} is not on PATH`);
+      fs.mkdirSync(runsDir(sid), { recursive: true, mode: 0o700 });
+      r.fd = fs.openSync(path.join(runsDir(sid), `${runId}.log`), "w", 0o600);
+      r.bytes = 0;
+      const shown = spec.args.map((a, i) => (spec.args[i - 1] === "-p" ? `<prompt, ${a.length} characters>` : a));
+      fs.writeSync(r.fd, `# ${s.name}\n# ${toLocalISO(startedAt)}${manual ? " (run now)" : ""}\n# ${bin} ${shown.join(" ")}\n# env: ${Object.keys(spec.env).join(", ") || "(none)"}\n# in ${spec.cwd}\n\n`);
+      const child = await exec(spec.cmd, spec.args, { cwd: spec.cwd, env: spec.env });
+      if (r.done) { try { child.kill("SIGKILL"); } catch { /* gone */ } return; }
+      r.kill = (sig) => { try { return child.kill(sig); } catch { return null; } };
+      child.onOutput((stream, data) => {
+        if (r.done || r.fd === undefined) return;
+        const text = typeof stream === "object" ? stream.data : data;
+        const room = LOG_CAP - r.bytes;
+        if (room <= 0) { if (!r.truncated) { r.truncated = true; fs.writeSync(r.fd, "\n[truncated]\n"); } return; }
+        const buf = Buffer.from(text);
+        if (buf.length > room) { fs.writeSync(r.fd, buf.subarray(0, room)); fs.writeSync(r.fd, "\n[truncated]\n"); r.bytes = LOG_CAP; r.truncated = true; return; }
+        fs.writeSync(r.fd, buf); r.bytes += buf.length;
+      });
+      child.onExit((e) => {
+        const code = e?.code ?? null, signal = e?.signal ?? null;
+        if (r.cancelled) finish("cancelled", r.cancelled);
+        else if (r.timedOut) finish("timed out", `after ${s.timeoutMin} min`);
+        else if (code === 0) finish("ok", "");
+        else if (signal) finish("failed", `killed by ${signal}`);
+        else finish("failed", code === null || code === -1 ? "could not start" : `exit ${code}`);
+      });
+      if (r.cancelled) killRun(r); // cancelled while exec was starting
+      else r.timer = setTimer(() => { r.timedOut = true; killRun(r); }, s.timeoutMin * 60_000);
+    } catch (e) {
+      finish("failed", String(e?.message ?? e).slice(0, 160));
+    }
+  }
+
+  // SC10: SIGTERM, then SIGKILL 10 s later.
+  function killRun(r) {
+    r.kill?.("SIGTERM");
+    clearTimer(r.killTimer);
+    r.killTimer = setTimer(() => { if (!r.done) r.kill?.("SIGKILL"); }, KILL_GRACE_MS);
+  }
+  function cancel(id, why = "by you") {
+    const r = running.get(id);
+    if (!r) return false;
+    r.cancelled = why;
+    if (r.kill) killRun(r);
+    return true;
+  }
+
+  async function runNow(id) {
+    const s = find(id);
+    if (!s) throw new Error("no such schedule");
+    if (running.has(id)) throw new Error("already running");
+    // A schedule that cannot be resolved (project gone, CLI unsupported) still starts so the failure is recorded and notified (SC8).
+    const c = await commandFor(s).catch(() => null);
+    if (c && !approved(s, c.hash)) throw new Error("show the exact command before running this schedule");
+    startRun(s, { dueAt: null, manual: true }).catch((e) => log("run threw", e?.message));
+    return true;
+  }
+
+  // The "Run next schedule now" menu item: the enabled schedule due soonest that is not already running.
+  async function runNext() {
+    const next = schedules.filter((s) => s.enabled && !running.has(s.id) && s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
+    if (!next) return null;
+    await runNow(next.id);
+    return next.name;
+  }
+
+  // ---- lifecycle ----
+  async function start() {
+    stopped = false;
+    const data = readJson(file, { schedules: [] });
+    schedules = Array.isArray(data.schedules) ? data.schedules : [];
+    for (const s of schedules) if (s.enabled && !s.nextRun) computeNext(s, now());
+    await tick(); // SC7: a nextRun in the past runs once within grace, or is recorded missed
+    onChange();
+  }
+  const wake = () => tick();
+  async function stop() {
+    stopped = true;
+    for (const [id, r] of [...running]) { cancel(id, "Minion quit"); r.finish("cancelled", "Minion quit"); }
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  }
+
+  // ---- what the page and glance see ----
+  function view(s) {
+    return { ...s, running: running.has(s.id), queued: queue.some((q) => q.sid === s.id), lastRun: s.lastRun };
+  }
+  async function list() {
+    const ps = await projects().catch(() => []);
+    const as = await accounts().catch(() => []);
+    return {
+      schedules: schedules.map((s) => ({ ...view(s), projectName: ps.find((p) => p.id === s.project)?.name ?? null, accountName: as.find((a) => a.id === s.agent.account)?.name ?? null })),
+      projects: ps.map((p) => ({ id: p.id, name: p.name, path: p.path })),
+      accounts: as.map((a) => ({ id: a.id, name: a.name, provider: a.provider })),
+      clis: cliTable(),
+    };
+  }
+  const runsOf = (sid) => (find(sid) ? readRuns(sid) : []);
+  function logOf(sid, runId) {
+    if (!find(sid) || !RUN_ID.test(String(runId))) throw new Error("no such run");
+    const f = path.join(runsDir(sid), `${runId}.log`);
+    try { const b = fs.readFileSync(f); return b.length > 200_000 ? `[showing the last 200 KB]\n${b.subarray(b.length - 200_000).toString()}` : b.toString(); } catch { return ""; }
+  }
+  function glance() {
+    const rows = [];
+    const on = schedules.filter((s) => s.enabled);
+    for (const id of running.keys()) rows.push({ label: find(id)?.name ?? id, value: "running", level: "ok" });
+    const next = on.filter((s) => s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
+    if (next) rows.push({ label: "Next", value: `${next.name} in ${fmtIn(dueOf(next) - now())}` });
+    if (!rows.length) rows.push({ label: on.length ? "Nothing scheduled" : "No schedules", value: "" });
+    return { rows: rows.slice(0, 8) };
+  }
+  const fmtIn = (ms) => (ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
+
+  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, cancel, glance, _running: running };
+}

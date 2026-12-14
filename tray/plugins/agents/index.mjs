@@ -1,0 +1,209 @@
+// PLUG-2 (docs/specs/minion-plugins.md "Plugin: agents", AG1-AG7): what agent CLIs are running on this Mac. One `ps` and one `lsof` per round, matched
+// to AI session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the programs it may start are ps, lsof and tmux list-panes (AG1), and the
+// host refuses anything else. Rounds never overlap (AG6).
+// See also:
+//   tray/plugins/agents/parse.mjs, match.mjs, logs.mjs - the pure parts. tray/plugins/agents/page.js - the page.
+//   tray/plugins/shim.mjs - the `minion` object this factory is given.
+import os from "node:os";
+import { lsofArgv, parsePs, parseLsof, parseTmux, psArgv, tmuxArgv } from "./parse.mjs";
+import { buildRows, findAgents, summary } from "./match.mjs";
+import { logRoots } from "./logs.mjs";
+import { scanEnded } from "./ended.mjs";
+import { SLOT_MS, agentKey, agentView, createHistory, dutyOf, overview, remember, restore, serialize, sinceOf, timeline } from "./history.mjs";
+export { dutyOf, timeline };
+
+const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
+const SLOTS = 24, ENDED_EVERY_MS = 30_000;
+
+export { projectKey } from "./history.mjs";
+const SAVE_EVERY_MS = 60_000;
+
+// Run one program to its end: {code, out}. Rejects after the timeout, so a stuck ps cannot hold a round.
+function runOnce(minion, cmd, args, setTimer, clearTimer) {
+  return new Promise((resolve, reject) => {
+    let out = "", done = false;
+    const end = (f, v) => { if (!done) { done = true; clearTimer(t); f(v); } };
+    const t = setTimer(() => end(reject, new Error(`${cmd} did not finish in ${CMD_MS / 1000} s`)), CMD_MS);
+    minion.exec(cmd, args, { timeoutMs: CMD_MS }).then((h) => {
+      h.onOutput((d) => { if (d.stream === "stdout") out += d.data; });
+      h.onExit((e) => end(resolve, { code: e?.code ?? null, out }));
+    }, (e) => end(reject, e));
+  });
+}
+
+
+// The popover rows: one row per agent with its activity strip; a row opens that agent's details on the page.
+const idleFor = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+// What the Active figure covers: the last 2 h, or less when the agent started, or Minion began watching, more recently than that.
+const dutySpan = (r, at, since = 0) => { const from = Math.max(r.started || 0, since); return from && at && at - from < SLOTS * SLOT_MS ? idleFor(at - from) : "2 h"; };
+const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)) : "");
+const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName ? ` · ${t.windowName}` : "");
+const valueOf =(parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
+export function glanceRows(last, history = new Map(), duty = new Map(), since = 0) {
+  if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
+  const rows = []; // no summary line (operator, 2026-12-13): the rows say it
+  // Most recently active first, the same order as the Activity page.
+  const recent = [...last.rows].sort((a, b) => (b.lastActive || b.started || 0) - (a.lastActive || a.started || 0));
+  for (const r of recent) {
+    rows.push({
+      label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
+      ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
+      status: r.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, sub-agents and staleness
+      ...valueOf([r.state === "idle" && r.idleMs !== null ? idleFor(r.idleMs) : "", r.children.length ? `${r.children.length} sub` : "", last.stale ? "stale" : ""]),
+      ...(r.state === "working" ? { level: "ok" } : {}),
+      card: {
+        sparkLabel: "Activity, every 5 minutes",
+        spark: history.get(r.pid) ?? [],
+        lines: [
+          ["Harness", r.harnessName],
+          ...(r.tmux ? [["tmux", tmuxText(r.tmux)]] : []),
+          ["Account", !r.matched ? "unknown" : r.accountId ? r.account : `Other CLI login (${r.login})`],
+          ["Model", r.matched ? r.model : "unknown"],
+          ["Running", runFor(r, last.at)],
+          ...(duty.get(r.pid) != null ? [["Active", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at, since)}`]] : []),
+          ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
+          ["Folder", r.cwd],
+          ...(r.children.length ? [["Sub-agents", String(r.children.length)]] : []),
+        ].map(([label, value]) => ({ label, value })),
+      },
+      open: `pid-${r.pid}`,
+    });
+  }
+  return rows;
+}
+
+// account id -> its agents' popover rows without their hover card (the card is the account's own). Agents with no account id are left out.
+export function accountRows(rows, glance) {
+  const out = new Map();
+  for (const r of rows) {
+    if (!r.accountId) continue;
+    const row = glance.find((x) => x.open === `pid-${r.pid}`);
+    if (!row) continue;
+    const { card, ...plain } = row;
+    out.set(r.accountId, [...(out.get(r.accountId) ?? []), plain]);
+  }
+  return out;
+}
+
+export function createAgents(minion, deps = {}) {
+  const { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
+  let pageOpen = false, glanceOpen = false, asleep = false, stopped = false;
+  let inFlight = null, timer = null;
+  let last = { rows: [], at: 0, stale: false, error: "", counts: { working: 0, idle: 0 }, ended: [] };
+  const tailCache = new Map(); // ended AI sessions: log path -> {mtime, info}
+  let endedAt = -Infinity;
+
+  // History (history.mjs): per 5-minute slot for 7 days, per agent, project and overall; kept in minion.store so a restart does not wipe it.
+  // Unsampled time (Minion not running, Mac asleep) has no slot: it is unknown, never idle.
+  const hist = createHistory();
+  let savedAt = -Infinity, loaded = null;
+  const load = () => (loaded ??= (async () => {
+    try { restore(hist, await minion.store?.get("history"), now()); } catch { /* a store that cannot be read is no history, not a failed round */ }
+  })());
+  const save = async (t) => {
+    savedAt = t;
+    try { await minion.store?.set("history", serialize(hist, t)); } catch { /* the next minute tries again */ }
+  };
+  const keyOf = (r) => agentKey(r.pid, r.started);
+  const sinceNow = () => sinceOf(hist);
+  const liveRows = () => last.rows.flatMap((x) => [x, ...x.children]);
+  const dutyNow = () => dutyOf(new Map(liveRows().filter((r) => hist.agents.has(keyOf(r))).map((r) => [r.pid, hist.agents.get(keyOf(r)).slots])), last.at || now());
+  // The popover's spark is host-drawn numbers: an unsampled slot is 0 there.
+  const timelines = () => {
+    const out = new Map();
+    const slot = Math.floor((last.at || now()) / SLOT_MS) * SLOT_MS;
+    for (const r of liveRows()) out.set(r.pid, timeline(hist.agents.get(keyOf(r))?.slots, r.started, slot, sinceNow()).map((v) => v ?? 0));
+    return out;
+  };
+  const states = () => new Map(liveRows().map((r) => [keyOf(r), r.state]));
+
+  // What the pages get on every round: the list, counts and ended AI sessions. The overview and agent breakdowns are asked for (handlers below).
+  const snapshot = () => ({ ...last, since: sinceNow() });
+  // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
+  // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
+  let filledIds = new Set();
+  const fillAccounts = (glance) => {
+    const byAccount = accountRows(last.rows, glance);
+    for (const [id, rows] of byAccount) minion.ui.fill("account.card", id, rows).catch(() => {});
+    for (const id of filledIds) if (!byAccount.has(id)) minion.ui.fill("account.card", id, []).catch(() => {});
+    filledIds = new Set(byAccount.keys());
+  };
+  const publish = () => {
+    minion.ui.post("rows", snapshot()).catch(() => {});
+    const glance = glanceRows(last, timelines(), dutyNow(), sinceNow());
+    minion.ui.setGlance({ rows: glance }).catch(() => {});
+    fillAccounts(glance);
+  };
+
+  async function doRound() {
+    try {
+      const prefs = await minion.prefs.get().catch(() => ({}));
+      const ps = await run("ps", psArgv(uid));
+      const procs = parsePs(ps.out);
+      if (!procs.length) throw new Error("ps listed nothing");
+      const pids = [...findAgents(procs).keys()];
+      let cwds = new Map();
+      if (pids.length) {
+        const ls = await run("lsof", lsofArgv(pids)).catch(() => ({ out: "" })); // lsof exits 1 when a pid ended meanwhile; what it did print is used
+        cwds = parseLsof(ls.out);
+      }
+      // tmux is optional: not installed, no server running, not consented, or slow all give no panes, never a failed round.
+      const tmux = pids.length ? parseTmux((await run("tmux", tmuxArgv()).catch(() => ({ out: "" }))).out) : new Map();
+      const [projects, accounts] = await Promise.all([minion.projects.list().catch(() => []), minion.accounts.list().catch(() => [])]);
+      const t = now();
+      const rows = buildRows(procs, cwds, {
+        now: t, home, projects, tmux, roots: rootsOf({ home, accounts }),
+        workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5, showNested: prefs.showNested !== false,
+      });
+      // Ended AI sessions: a directory scan at most every 30 s, since rounds run every 10 s while a page is open.
+      let ended = last.ended;
+      if (t - endedAt >= ENDED_EVERY_MS) {
+        endedAt = t;
+        const owned = new Set(rows.flatMap((r) => [r, ...r.children]).map((r) => r.aiSession).filter(Boolean));
+        ended = scanEnded({ roots: rootsOf({ home, accounts }), now: t, exclude: owned, cache: tailCache, projects, home });
+      }
+      last = { rows, at: t, stale: false, error: "", counts: summary(rows), ended };
+      await load();
+      remember(hist, rows, t);
+      if (t - savedAt >= SAVE_EVERY_MS) save(t);
+    } catch (e) {
+      last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; // AG2: the last list stays, marked "as of"
+    }
+    publish();
+  }
+  const round = () => (inFlight ??= doRound().finally(() => { inFlight = null; }));
+
+  function schedule() {
+    clearTimer(timer);
+    timer = null;
+    if (stopped || asleep) return;
+    timer = setTimer(async () => { await round(); schedule(); }, pageOpen || glanceOpen ? FAST_MS : SLOW_MS);
+  }
+  const wake = async () => { asleep = false; await round(); schedule(); };
+
+  minion.handle("rows", snapshot);
+  minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
+  // The Activity page opens one agent's page on the Agents topic (page.js reads #agent-<pid>-<started>). `key` is pid@started.
+  minion.handle("openAgent", async (key) => { const m = /^(\d+)@(\d+)$/.exec(String(key)); if (m) await minion.ui.openTopic({ topic: "agents", open: `agent-${m[1]}-${m[2]}` }); return null; });
+  const rangeOf = (a) => (a?.range === "7d" ? "7d" : "24h");
+  minion.handle("overview", async (a) => {
+    await load();
+    return {
+      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" ? "harness" : "project", project: typeof a?.project === "string" ? a.project : null, states: states(), at: last.at || now() }),
+      now: { working: last.counts.working, running: last.counts.working + last.counts.idle },
+      cutShort: last.ended.filter((e) => e.class === "cut short").length, // the last 24 h: all that ended.mjs reads
+    };
+  });
+  minion.handle("agent", async (a) => { await load(); return { ...agentView(hist, { key: String(a?.key), range: rangeOf(a), at: last.at || now() }), at: last.at || now() }; });
+  minion.on("start", wake);
+  minion.on("pageOpen", () => { pageOpen = true; wake(); });
+  minion.on("pageClose", () => { pageOpen = false; schedule(); });
+  minion.on("glanceOpen", () => { glanceOpen = true; wake(); });
+  minion.on("glanceClose", () => { glanceOpen = false; schedule(); });
+  minion.on("sleep", () => { asleep = true; clearTimer(timer); timer = null; });
+  minion.on("wake", wake);
+  minion.on("stop", async () => { stopped = true; clearTimer(timer); await load(); await save(now()); });
+  return { round, state: () => last, history: () => hist };
+}
+
+export default async function (minion) { createAgents(minion); }
