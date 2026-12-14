@@ -9,6 +9,7 @@ import { lsofArgv, parsePs, parseLsof, parseTmux, psArgv, tmuxArgv } from "./par
 import { buildRows, findAgents, summary } from "./match.mjs";
 import { logRoots } from "./logs.mjs";
 import { scanEnded } from "./ended.mjs";
+import { activityNow } from "./service.mjs";
 import { SLOT_MS, agentKey, agentView, createHistory, dutyOf, overview, remember, restore, serialize, sinceOf, timeline } from "./history.mjs";
 export { dutyOf, timeline };
 
@@ -195,6 +196,8 @@ export function createAgents(minion, deps = {}) {
     };
   });
   minion.handle("agent", async (a) => { await load(); return { ...agentView(hist, { key: String(a?.key), range: rangeOf(a), at: last.at || now() }), at: last.at || now() }; });
+  // docs/specs/minion-companion.md: the stripped answer another plugin may ask for (service.mjs). Before the first round it runs one, within the caller's 2 s.
+  minion.services?.answer("activity.now", async () => { await load(); if (!last.at) await round(); return activityNow({ last, hist, now: now() }); });
   minion.on("start", wake);
   minion.on("pageOpen", () => { pageOpen = true; wake(); });
   minion.on("pageClose", () => { pageOpen = false; schedule(); });
