@@ -55,9 +55,13 @@ if hits=$(cd "$OUT" && rg -n -i --no-messages -g '!package-lock.json' -g '!*.png
   echo "export blocked, private names left in the tree:" >&2; echo "$hits" | cut -c1-200 >&2; exit 1
 fi
 
+VERSION="$(node -p "require('$SRC/tray/package.json').version")"
 cd "$OUT"
 git init -q -b main
+# A release after the first goes on top of the public main (no force push): its tree replaces the parent's.
+PUBLIC_URL="${MINION_PUBLIC_URL:-https://github.com/shaunsauve/minion.git}"
+if git fetch -q "$PUBLIC_URL" main 2>/dev/null; then git reset -q --soft FETCH_HEAD; fi
 git add -A
 GIT_AUTHOR_NAME="$IDENT_NAME" GIT_AUTHOR_EMAIL="$IDENT_EMAIL" GIT_COMMITTER_NAME="$IDENT_NAME" GIT_COMMITTER_EMAIL="$IDENT_EMAIL" \
-  git -c user.name="$IDENT_NAME" -c user.email="$IDENT_EMAIL" -c commit.gpgsign=false commit -q --no-verify -m "Minion 0.1.0"
+  git -c user.name="$IDENT_NAME" -c user.email="$IDENT_EMAIL" -c commit.gpgsign=false commit -q --no-verify -m "Minion $VERSION"
 echo "exported $(git ls-files | wc -l | tr -d ' ') files to $OUT ($(git rev-parse --short HEAD))"
