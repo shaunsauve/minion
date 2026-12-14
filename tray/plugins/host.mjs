@@ -38,6 +38,8 @@ export function createPluginHost({
 }) {
   const T = { ...TIMING, ...timing };
   const log = (id, ...a) => (services.log ?? console.log)(`[plugin ${id}]`, ...a);
+  // Breadcrumbs for the debug log (docs/specs/minion-debuglog.md): lifecycle and what a plugin hands the host, never its data.
+  const trace = (event, fields) => { try { services.trace?.(event, fields); } catch { /* a log must never break the host */ } };
   let state = {}; // id -> {version, permsHash, perms, enabled}
   let plugins = new Map(); // id -> record (see discover)
   let started = false;
@@ -120,6 +122,7 @@ export function createPluginHost({
     clearTimer(p.restartTimer); p.restartTimer = null;
     p.status = "starting"; p.reason = "";
     const gen = ++p.gen;
+    trace("start", { plugin: p.id, gen });
     const proc = fork({ id: p.id, modulePath: shimPath });
     p.proc = proc;
     p.gone = new Promise((r) => { p.goneResolve = r; });
@@ -137,6 +140,7 @@ export function createPluginHost({
       }
       if (gen !== p.gen) throw new Error("the plugin stopped");
       p.status = "running";
+      trace("running", { plugin: p.id, gen });
       armPing(p, gen);
       emit(p, "start");
       changed();
@@ -170,6 +174,7 @@ export function createPluginHost({
   }
 
   function onExit(p, gen, code) {
+    trace("exit", { plugin: p.id, gen, code, stopping: !!p.stopping, stale: gen !== p.gen });
     if (gen !== p.gen) return;
     teardown(p);
     if (p.stopping) { p.stopping = false; p.status = p.enabled ? "idle" : "disabled"; changed(); return; }
@@ -219,6 +224,7 @@ export function createPluginHost({
       case "ui.setGlance": {
         if (!c.glance) deny("glance");
         const rows = cleanGlanceRows(a?.rows);
+        if (p.reg.glance?.length !== rows.length) trace("glance", { plugin: p.id, rows: rows.length });
         p.reg.glance = rows; changed(); return null;
       }
       // docs/specs/minion-modules.md: fill a slot another module draws, for one subject (an account id for account.card). Empty rows clear it.

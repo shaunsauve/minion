@@ -1083,6 +1083,7 @@ const plugins = createPluginHost({
   },
   services: {
     log: (...a) => { console.log(...a); },
+    trace: (event, fields) => dlog.debug("plugin", event, fields),
     registerKind: (k, id) => { try { records.registerKind(k, id); } catch (e) { console.error("minion: plugin kind refused:", e.message); } },
     unregisterKind: (k, id) => records.unregisterKind(k, id),
     registerOp: (name, id) => { try { hubOps.register(name, id); } catch (e) { console.error("minion: plugin op refused:", e.message); } },

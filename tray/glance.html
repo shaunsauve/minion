@@ -271,7 +271,10 @@
     function height() {
       const foot = document.getElementById("foot");
       const tabs = document.getElementById("tabs");
-      window.glance.height(root.scrollHeight + document.getElementById("sections").offsetHeight + foot.offsetHeight + (tabs.hidden ? 0 : tabs.offsetHeight + 6) + 4 + 12);
+      // The rows' own height, not what the window shows now: offsetHeight is squeezed by a window built while it had no rows, so it would
+      // never grow. Capped at the 2/3-screen limit the section scrolls past.
+      const secs = document.getElementById("sections"), cap = parseFloat(secs.style.maxHeight) || Infinity;
+      window.glance.height(root.scrollHeight + Math.min(cap, secs.scrollHeight) + foot.offsetHeight + (tabs.hidden ? 0 : tabs.offsetHeight + 6) + 4 + 12);
     }
 
     function plain(text) {
