@@ -9,7 +9,7 @@ import { paceLeft, paceMs, windowClass } from "../sparkspan.mjs";
 
 // U8's words, as ids: more than 5 points past an even pace is usingFast, within 5 onTrack, more than 5 short roomToSpare, 100% used usedUp.
 export function paceWord(left, key, resetsAt, now) {
-  if (left <= 0) return { paceLeft: paceLeft(paceMs(key), resetsAt, now), pace: "usedUp" };
+  if (left === 0) return { paceLeft: paceLeft(paceMs(key), resetsAt, now), pace: "usedUp" };
   const pl = paceLeft(paceMs(key), resetsAt, now);
   if (pl == null) return { paceLeft: null, pace: null };
   const diff = (100 - left) - (100 - pl);

@@ -68,7 +68,7 @@ export const allowActivity = (a) => (isObj(a) ? {
 export function buildState({ mac, usage, activity, activityRunning, seq }, report) {
   const body = {
     seq: Number.isInteger(seq) ? seq : 0,
-    mac: { name: str(mac?.name, 60) ?? "Mac", minion: str(mac?.minion, 24) ?? "", addresses: list(mac?.addresses, 8).map((x) => str(x, 64)).filter(Boolean), levels: { warn: num(mac?.levels?.warn) ?? 20, bad: num(mac?.levels?.bad) ?? 10 } },
+    mac: { name: str(mac?.name, 60) ?? "Mac", minion: str(mac?.minion, 24) ?? "", addresses: list(mac?.addresses, 8).map((x) => str(x, 64)).filter(Boolean), levels: { warn: num(mac?.levels?.warn), bad: num(mac?.levels?.bad) } },
     usage: allowUsage(usage),
     // Activity off: {running: false}. Activity there but silent: null. Answering: the object with running: true (docs/specs/minion-companion.md, settled 2026-12-14).
     activity: activityRunning === false ? { running: false } : allowActivity(activity),

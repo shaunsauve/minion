@@ -46,7 +46,7 @@ export async function createPhone(minion, deps = {}) {
 
   const decide = () => {
     try {
-      const u = decideUsage({ state: alertState, accounts: usage?.accounts ?? [], levels: usage?.levels ?? { warn: 20, bad: 10 }, now: now() });
+      const u = decideUsage({ state: alertState, accounts: usage?.accounts ?? [], levels: usage?.levels, now: now() });
       alertState = u.state;
       const e = decideEndings({ known, activity });
       known = e.known;
@@ -68,6 +68,7 @@ export async function createPhone(minion, deps = {}) {
     usage = (await minion.usage.get().catch(() => null)) ?? usage;
     await askActivity();
     decide();
+    events.trim(); // CP13: 48 h or 500, at start and on every round (an hour's worth of rounds is cheap)
   }
   function schedule() {
     clearTimer(timer); timer = null;

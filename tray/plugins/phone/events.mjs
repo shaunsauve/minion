@@ -17,6 +17,7 @@ const levelAt = (left, { warn, bad }) => (left < bad ? "bad" : left < warn ? "wa
 export function decideUsage({ state, accounts, levels, now }) {
   const next = { windows: { ...(state?.windows ?? {}) } };
   const events = [];
+  if (!levels) return { events, state: next }; // main has not given the lines yet: nothing to decide against
   for (const a of accounts ?? []) {
     if (a.state !== "fresh") continue; // R4: held, erroring, checking and signed-out readings never alert
     for (const w of a.windows ?? []) {
@@ -36,10 +37,10 @@ export function decideUsage({ state, accounts, levels, now }) {
       if (e.R === null) { // no period end known: recovering above a line re-arms it
         e.sent = e.sent.filter((n) => crossed.includes(n));
         if (R !== null) e.R = R;
-        if (w.left > 0) e.used = false;
+        if (w.left !== 0) e.used = false;
       }
       const newly = crossed.filter((n) => !e.sent.includes(n));
-      const usedUp = w.left <= 0 && !e.used;
+      const usedUp = w.left === 0 && !e.used; // the rows clamp to 0..100, so "none left" is exactly 0
       const base = { account: a.id, provider: a.provider, accountName: a.name, window: w.window, label: w.label, resetsAt: R };
       if (usedUp) { events.push({ kind: "usage.usedUp", ...base }); e.used = true; } // the deeper line is crossed too, but one note says it
       else if (newly.length) events.push({ kind: "usage.level", ...base, level: newly[newly.length - 1], left: w.left });

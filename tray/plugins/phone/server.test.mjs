@@ -114,7 +114,7 @@ test("a client pinned to a different fingerprint fails before a single request r
   await s.stop();
 });
 
-test("/v1/state with Activity off has activity: null and Usage present, and says Activity is not running; with Activity slow it says nothing is wrong", async () => {
+test("/v1/state with Activity off has activity {running: false} and Usage present; a silent Activity is null, then the last answer marked stale", async () => {
   const s = await started({ usage: USAGE }); // no provider: running false
   const me = await pair(s.port, s.phone, s.ca);
   const off = (await request({ port: s.port, path: "/v1/state", token: me.token, ca: s.ca })).json;
@@ -168,6 +168,7 @@ test("events: each is shown once with after=; a pairing token and the state's se
   const all = (await request({ port: s.port, path: "/v1/events?after=0", token: me.token, ca: s.ca })).json;
   assert.deepEqual(all.events.map((e) => e.kind), ["agent.ended", "usage.level"]);
   assert.deepEqual(all.events.map((e) => e.seq), [1, 2]);
+  assert.equal(all.events.find((e) => e.kind === "usage.level").provider, "claude", "usage.level carries the provider");
   const state = (await request({ port: s.port, path: "/v1/state", token: me.token, ca: s.ca })).json;
   assert.equal(state.seq, 2);
   assert.deepEqual((await request({ port: s.port, path: "/v1/events?after=1", token: me.token, ca: s.ca })).json.events.map((e) => e.seq), [2]);
