@@ -18,7 +18,7 @@ export const projectKey = (r) => r.projectId ?? r.project;
 const agentIdentity = (r) => ({ pid: r.pid, provider: r.provider, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, started: r.started });
 const windowStart = (at) => Math.floor(at / SLOT_MS) * SLOT_MS - (SLOTS - 1) * SLOT_MS;
 
-// Duty cycle: the share of sampled rounds an agent was working, over the last 2 h. pid -> percent (null before any round).
+// Active: the share of sampled rounds an agent was working, over the last 2 h. pid -> percent (null before any round).
 export function dutyOf(history, at) {
   const from = windowStart(at), out = new Map();
   for (const [pid, h] of history) {
@@ -29,8 +29,8 @@ export function dutyOf(history, at) {
   return out;
 }
 
-// The Activity page's projects: each with its duty cycle (share of rounds with at least one agent working), the average number of agents
-// working while it was active, and per agent its duty cycle and, for each of the last 24 slots, the share of the slot it was working
+// The Activity page's projects: each with its active share (share of rounds with at least one agent working), the average number of agents
+// working while it was active, and per agent its active share and, for each of the last 24 slots, the share of the slot it was working
 // (null: not running or not sampled). Busiest project first.
 export function projectActivity(rows, history, projHistory, at, meta = new Map()) {
   const from = windowStart(at), duty = dutyOf(history, at);
@@ -98,7 +98,7 @@ export function glanceRows(last, history = new Map(), duty = new Map()) {
           ["Account", !r.matched ? "unknown" : r.accountId ? r.account : `Other CLI login (${r.login})`],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
-          ...(duty.get(r.pid) != null ? [["Duty cycle", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at)}`]] : []),
+          ...(duty.get(r.pid) != null ? [["Active", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
           ...(r.children.length ? [["Sub-agents", String(r.children.length)]] : []),
@@ -145,7 +145,7 @@ export function createAgents(minion, deps = {}) {
       const e = h.get(slot) ?? { sum: 0, n: 0, w: 0 };
       e.sum += r.state === "working" ? Math.max(15, Math.min(100, r.cpu)) : 0;
       e.n += 1;
-      e.w += r.state === "working" ? 1 : 0; // rounds it was working: its duty cycle
+      e.w += r.state === "working" ? 1 : 0; // rounds it was working: its active share
       h.set(slot, e);
       history.set(r.pid, h);
       if (!r.parent) meta.set(r.pid, { ...agentIdentity(r), key: projectKey(r) });

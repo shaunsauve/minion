@@ -1,7 +1,7 @@
-// The Activity page: one block per project, busiest first (operator, 2026-12-13: a duty cycle per agent and per project, with the agents
-// overlaid). Each block: the project's duty cycle (share of the last 2 h with at least one agent working) and how many agents worked at once
+// The Activity page: one block per project, busiest first (operator, 2026-12-13: an active share per agent and per project (first called duty cycle), with the agents
+// overlaid). Each block: the project's active share (share of the last 2 h with at least one agent working) and how many agents worked at once
 // while it was active; a stacked column chart, one column per 5-minute slot, one coloured slice per agent as tall as the share of the slot it
-// was working, so a column's height is how many worked at once and a gap is nobody; then the agents with their own duty cycles.
+// was working, so a column's height is how many worked at once and a gap is nobody; then the agents with their own active shares.
 // Text only (textContent / createElementNS). A row opens that agent on the Agents topic through the plugin (openAgent in index.mjs).
 const $ = (id) => document.getElementById(id);
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -38,7 +38,7 @@ function agentRow(a, j) {
   // The harness is named only when it is not the provider's own (pi driving claude); Claude Code on a MiniMax model is the usual pairing here.
   const odd = a.harness && a.harness !== a.provider && !(a.harness === "claude" && a.provider === "minimax");
   const stateText = a.state === "ended" ? "ended" : a.state;
-  r.setAttribute("aria-label", `${a.harnessName ?? a.provider}${a.tmux ? ` in tmux ${a.tmux.session}:${a.tmux.window}.${a.tmux.pane}` : ""}${a.worktree ? " in worktree " + a.worktree : ""}, ${stateText}, duty cycle ${a.duty ?? 0}%. Open details`);
+  r.setAttribute("aria-label", `${a.harnessName ?? a.provider}${a.tmux ? ` in tmux ${a.tmux.session}:${a.tmux.window}.${a.tmux.pane}` : ""}${a.worktree ? " in worktree " + a.worktree : ""}, ${stateText}, active ${a.duty ?? 0}% of the last 2 hours. Open details`);
   const sw = el("span", "sw"); sw.style.background = PALETTE[j % PALETTE.length];
   r.append(sw, window.providerIcon(a.provider, a.state), el("span", "an", label));
   if (odd && a.worktree) r.append(el("span", "hn", a.harnessName));
@@ -102,7 +102,7 @@ function draw(d) {
   }
   $("empty").hidden = (d.projects ?? []).length > 0 || !d.at;
   $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…")
-    : `${d.counts.working} working · ${d.counts.idle} idle · duty cycle over the last 2 hours` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
+    : `${d.counts.working} working · ${d.counts.idle} idle · active is the share of the last 2 hours spent working` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
 }
 
 window.minion.on("rows", draw);

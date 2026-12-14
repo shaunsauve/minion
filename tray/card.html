@@ -45,6 +45,7 @@
     .cw.first { border-top: 0; padding-top: 0; }
     .r1 { display: flex; align-items: baseline; gap: 6px; }
     .r1 .k { font-weight: 500; }
+    .r1 .v { margin-left: auto; color: var(--text-2); }
 .sbar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
     .sbar.warn { --lv: var(--lvl-warn); } .sbar.bad { --lv: var(--lvl-bad); }
     .sbar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
@@ -300,7 +301,9 @@
         const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", "aria-hidden": "true" });
         svg.append(svgEl("line", { x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5, stroke: "var(--sep)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
         const pts = c.spark.map((v, i) => [x(i), y(v)]);
-        if (pts.length === 1) svg.append(svgEl("circle", { cx: pts[0][0], cy: pts[0][1], r: 1.4, fill: "var(--lvl-ok)" }));
+        const quiet = c.spark.every((v) => !(v > 0)); // no work at all: no green line, which would read as activity
+        if (quiet) { const r1 = b.lastChild; if (r1?.className === "r1") r1.append(el("span", "v", "none")); }
+        else if (pts.length === 1) svg.append(svgEl("circle", { cx: pts[0][0], cy: pts[0][1], r: 1.4, fill: "var(--lvl-ok)" }));
         else {
           const d = pts.map(([px, py], i) => (i ? "L" : "M") + px.toFixed(1) + " " + py.toFixed(1)).join("");
           svg.append(svgEl("path", { d: d + "L" + pts[pts.length - 1][0].toFixed(1) + " " + H + "L" + pts[0][0].toFixed(1) + " " + H + "Z", fill: "color-mix(in srgb, var(--lvl-ok) 14%, transparent)" }));

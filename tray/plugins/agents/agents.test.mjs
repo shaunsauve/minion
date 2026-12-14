@@ -170,7 +170,7 @@ test("glance rows: most recently active first; idle over an hour reads in hours"
   assert.deepEqual(rows.map((x) => x.value), ["1 h", "5 min", "2 h 30 min"]);
 });
 
-test("duty cycle: an agent's share of sampled rounds working over 2 h; a project's share with at least one working, and agents at once", () => {
+test("active: an agent's share of sampled rounds working over 2 h; a project's share with at least one working, and agents at once", () => {
   const S = 5 * 60_000, at = 100 * S;
   const h = (slots) => new Map(slots.map(([i, n, w]) => [at - i * S, { n, w, sum: 0 }]));
   const history = new Map([[1, h([[0, 5, 5], [1, 5, 0]])], [2, h([[0, 5, 5], [1, 5, 5]])], [3, h([[30, 5, 5]])]]);
