@@ -9,53 +9,14 @@ import { lsofArgv, parsePs, parseLsof, parseTmux, psArgv, tmuxArgv } from "./par
 import { buildRows, findAgents, summary } from "./match.mjs";
 import { logRoots } from "./logs.mjs";
 import { scanEnded } from "./ended.mjs";
+import { SLOT_MS, agentKey, agentView, createHistory, dutyOf, overview, remember, restore, serialize, sinceOf, timeline } from "./history.mjs";
+export { dutyOf, timeline };
 
 const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
-const SLOT_MS = 5 * 60_000, SLOTS = 24, ENDED_EVERY_MS = 30_000;
+const SLOTS = 24, ENDED_EVERY_MS = 30_000;
 
-export const projectKey = (r) => r.projectId ?? r.project;
-// What the Activity page and the account card keep of a top-level agent: who it is, in the form that survives it ending.
-const agentIdentity = (r) => ({ pid: r.pid, provider: r.provider, harness: r.harness, harnessName: r.harnessName, tmux: r.tmux ?? null, worktree: r.worktree?.short ?? null, started: r.started });
-const windowStart = (at) => Math.floor(at / SLOT_MS) * SLOT_MS - (SLOTS - 1) * SLOT_MS;
-
-// Active: the share of sampled rounds an agent was working, over the last 2 h. pid -> percent (null before any round).
-export function dutyOf(history, at) {
-  const from = windowStart(at), out = new Map();
-  for (const [pid, h] of history) {
-    let n = 0, w = 0;
-    for (const [k, e] of h) if (k >= from) { n += e.n; w += e.w ?? 0; }
-    out.set(pid, n ? Math.round((100 * w) / n) : null);
-  }
-  return out;
-}
-
-// The Activity page's projects: each with its active share (share of rounds with at least one agent working), the average number of agents
-// working while it was active, and per agent its active share and, for each of the last 24 slots, the share of the slot it was working
-// (null: not running or not sampled). Busiest project first.
-export function projectActivity(rows, history, projHistory, at, meta = new Map()) {
-  const from = windowStart(at), duty = dutyOf(history, at);
-  const slotsOf = (h) => Array.from({ length: SLOTS }, (_, i) => { const e = h?.get(from + i * SLOT_MS); return e && e.n ? (e.w ?? 0) / e.n : null; });
-  const out = [];
-  for (const [key, ph] of projHistory) {
-    let n = 0, any = 0, sum = 0;
-    for (const [k, e] of ph.slots) if (k >= from) { n += e.n; any += e.any; sum += e.sum; }
-    const live = new Map(rows.filter((r) => projectKey(r) === key).map((r) => [r.pid, { ...agentIdentity(r), state: r.state }]));
-    for (const m of meta.values()) if (m.key === key && !live.has(m.pid)) live.set(m.pid, { ...m, state: "ended" });
-    const agents = [...live.values()].sort((a, b) => a.started - b.started)
-      .map(({ started, key: _key, ...a }) => ({ ...a, duty: duty.get(a.pid) ?? null, slots: slotsOf(history.get(a.pid)) }));
-    out.push({ key: String(key), name: ph.name, duty: n ? Math.round((100 * any) / n) : 0, together: any ? Math.round((10 * sum) / any) / 10 : 0, agents });
-  }
-  return out.sort((a, b) => b.duty - a.duty || b.agents.length - a.agents.length);
-}
-
-// One agent's timeline: an average per 5-minute slot, oldest first, ending at the slot `slot` and starting at the latest of the agent's start,
-// when Minion began watching (`since`: history is in memory, so a restart starts it again) and 24 slots back. A slot no round sampled is 0.
-export function timeline(h, started, slot, since = 0) {
-  const first = Math.max(slot - (SLOTS - 1) * SLOT_MS, Math.floor((started || slot) / SLOT_MS) * SLOT_MS, Math.floor(since / SLOT_MS) * SLOT_MS);
-  const out = [];
-  for (let k = first; k <= slot; k += SLOT_MS) { const e = h?.get(k); out.push(e && e.n ? Math.round(e.sum / e.n) : 0); }
-  return out;
-}
+export { projectKey } from "./history.mjs";
+const SAVE_EVERY_MS = 60_000;
 
 // Run one program to its end: {code, out}. Rejects after the timeout, so a stuck ps cannot hold a round.
 function runOnce(minion, cmd, args, setTimer, clearTimer) {
@@ -132,53 +93,32 @@ export function createAgents(minion, deps = {}) {
   const tailCache = new Map(); // ended AI sessions: log path -> {mtime, info}
   let endedAt = -Infinity;
 
-  // Activity per agent as a timeline (operator, 2026-12-13): one bar per 5-minute slot, the slot's average of each round's sample
-  // (CPU, at least 15 while working, 0 idle), the last 24 slots (2 h), from the slot the agent started in. A slot with no round is 0.
-  const history = new Map(); // pid -> Map(slotStart -> {sum, n, w})
-  let since = 0; // the first round: history is in memory, so before this nothing is known (not idle)
-  const meta = new Map(); // pid -> {pid, provider, worktree, key, started}: top-level agents, kept while they have slots
-  const projHistory = new Map(); // project key -> {name, slots: Map(slotStart -> {n, any, sum})}
-  const remember = (rows, t) => {
-    if (!since) since = t;
-    const live = new Set();
-    const slot = Math.floor(t / SLOT_MS) * SLOT_MS;
-    for (const r of rows.flatMap((x) => [x, ...x.children])) {
-      live.add(r.pid);
-      const h = history.get(r.pid) ?? new Map();
-      const e = h.get(slot) ?? { sum: 0, n: 0, w: 0 };
-      e.sum += r.state === "working" ? Math.max(15, Math.min(100, r.cpu)) : 0;
-      e.n += 1;
-      e.w += r.state === "working" ? 1 : 0; // rounds it was working: its active share
-      h.set(slot, e);
-      history.set(r.pid, h);
-      if (!r.parent) meta.set(r.pid, { ...agentIdentity(r), key: projectKey(r) });
-    }
-    // An agent that ended keeps its slots (and its place in its project's chart) until they age out of the 2 h window.
-    for (const [pid, h] of history) { for (const k of h.keys()) if (k <= slot - SLOTS * SLOT_MS) h.delete(k); if (!h.size && !live.has(pid)) { history.delete(pid); meta.delete(pid); } }
-    // Per project, per slot: rounds, rounds with at least one of its agents working, and agents working summed over rounds. Top-level agents
-    // only: a sub-agent's work is its parent's. Kept after a project's agents end, until it ages out of the 2 h window.
-    const byProject = new Map();
-    for (const r of rows) { const g = byProject.get(projectKey(r)) ?? { name: r.project, working: 0 }; if (r.state === "working") g.working += 1; byProject.set(projectKey(r), g); }
-    for (const [key, g] of byProject) {
-      const h = projHistory.get(key) ?? { name: g.name, slots: new Map() };
-      h.name = g.name;
-      const e = h.slots.get(slot) ?? { n: 0, any: 0, sum: 0 };
-      e.n += 1; e.sum += g.working; if (g.working) e.any += 1;
-      h.slots.set(slot, e);
-      projHistory.set(key, h);
-    }
-    for (const [key, h] of projHistory) { for (const k of h.slots.keys()) if (k <= slot - SLOTS * SLOT_MS) h.slots.delete(k); if (!h.slots.size) projHistory.delete(key); }
+  // History (history.mjs): per 5-minute slot for 7 days, per agent, project and overall; kept in minion.store so a restart does not wipe it.
+  // Unsampled time (Minion not running, Mac asleep) has no slot: it is unknown, never idle.
+  const hist = createHistory();
+  let savedAt = -Infinity, loaded = null;
+  const load = () => (loaded ??= (async () => {
+    try { restore(hist, await minion.store?.get("history"), now()); } catch { /* a store that cannot be read is no history, not a failed round */ }
+  })());
+  const save = async (t) => {
+    savedAt = t;
+    try { await minion.store?.set("history", serialize(hist, t)); } catch { /* the next minute tries again */ }
   };
+  const keyOf = (r) => agentKey(r.pid, r.started);
+  const sinceNow = () => sinceOf(hist);
+  const liveRows = () => last.rows.flatMap((x) => [x, ...x.children]);
+  const dutyNow = () => dutyOf(new Map(liveRows().filter((r) => hist.agents.has(keyOf(r))).map((r) => [r.pid, hist.agents.get(keyOf(r)).slots])), last.at || now());
+  // The popover's spark is host-drawn numbers: an unsampled slot is 0 there.
   const timelines = () => {
     const out = new Map();
-    const at = last.at || now();
-    const slot = Math.floor(at / SLOT_MS) * SLOT_MS;
-    for (const r of last.rows.flatMap((x) => [x, ...x.children])) out.set(r.pid, timeline(history.get(r.pid), r.started, slot, since));
+    const slot = Math.floor((last.at || now()) / SLOT_MS) * SLOT_MS;
+    for (const r of liveRows()) out.set(r.pid, timeline(hist.agents.get(keyOf(r))?.slots, r.started, slot, sinceNow()).map((v) => v ?? 0));
     return out;
   };
+  const states = () => new Map(liveRows().map((r) => [keyOf(r), r.state]));
 
-  // What the pages get: the last round plus each agent's 2 h timeline (pid -> at most 24 slots), which the Activity page draws.
-  const snapshot = () => ({ ...last, since, timelines: Object.fromEntries(timelines()), projects: projectActivity(last.rows, history, projHistory, last.at || now(), meta) });
+  // What the pages get on every round: the list, counts and ended AI sessions. The overview and agent breakdowns are asked for (handlers below).
+  const snapshot = () => ({ ...last, since: sinceNow() });
   // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
   // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
   let filledIds = new Set();
@@ -190,7 +130,7 @@ export function createAgents(minion, deps = {}) {
   };
   const publish = () => {
     minion.ui.post("rows", snapshot()).catch(() => {});
-    const glance = glanceRows(last, timelines(), dutyOf(history, last.at || now()), since);
+    const glance = glanceRows(last, timelines(), dutyNow(), sinceNow());
     minion.ui.setGlance({ rows: glance }).catch(() => {});
     fillAccounts(glance);
   };
@@ -223,7 +163,9 @@ export function createAgents(minion, deps = {}) {
         ended = scanEnded({ roots: rootsOf({ home, accounts }), now: t, exclude: owned, cache: tailCache, projects, home });
       }
       last = { rows, at: t, stale: false, error: "", counts: summary(rows), ended };
-      remember(rows, t);
+      await load();
+      remember(hist, rows, t);
+      if (t - savedAt >= SAVE_EVERY_MS) save(t);
     } catch (e) {
       last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; // AG2: the last list stays, marked "as of"
     }
@@ -241,8 +183,18 @@ export function createAgents(minion, deps = {}) {
 
   minion.handle("rows", snapshot);
   minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
-  // The Activity page asks for one agent's details, which live on the Agents topic (page.js reads #pid-<pid>).
-  minion.handle("openAgent", async (pid) => { if (Number.isInteger(pid) && pid > 0) await minion.ui.openTopic({ topic: "agents", open: `pid-${pid}` }); return null; });
+  // The Activity page opens one agent's page on the Agents topic (page.js reads #agent-<pid>-<started>). `key` is pid@started.
+  minion.handle("openAgent", async (key) => { const m = /^(\d+)@(\d+)$/.exec(String(key)); if (m) await minion.ui.openTopic({ topic: "agents", open: `agent-${m[1]}-${m[2]}` }); return null; });
+  const rangeOf = (a) => (a?.range === "7d" ? "7d" : "24h");
+  minion.handle("overview", async (a) => {
+    await load();
+    return {
+      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" ? "harness" : "project", project: typeof a?.project === "string" ? a.project : null, states: states(), at: last.at || now() }),
+      now: { working: last.counts.working, running: last.counts.working + last.counts.idle },
+      cutShort: last.ended.filter((e) => e.class === "cut short").length, // the last 24 h: all that ended.mjs reads
+    };
+  });
+  minion.handle("agent", async (a) => { await load(); return { ...agentView(hist, { key: String(a?.key), range: rangeOf(a), at: last.at || now() }), at: last.at || now() }; });
   minion.on("start", wake);
   minion.on("pageOpen", () => { pageOpen = true; wake(); });
   minion.on("pageClose", () => { pageOpen = false; schedule(); });
@@ -250,8 +202,8 @@ export function createAgents(minion, deps = {}) {
   minion.on("glanceClose", () => { glanceOpen = false; schedule(); });
   minion.on("sleep", () => { asleep = true; clearTimer(timer); timer = null; });
   minion.on("wake", wake);
-  minion.on("stop", () => { stopped = true; clearTimer(timer); });
-  return { round, state: () => last };
+  minion.on("stop", async () => { stopped = true; clearTimer(timer); await load(); await save(now()); });
+  return { round, state: () => last, history: () => hist };
 }
 
 export default async function (minion) { createAgents(minion); }
