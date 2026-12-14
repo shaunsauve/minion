@@ -226,6 +226,15 @@ test("pastResets: an idle window's rolling resetsAt (sample time + 5 h) is never
   assert.deepEqual(pastResets([real], 0, 14 * H), [12 * H]);
 });
 
+test("pastResets: a window that reset before its announced time, across a sampling gap, resets when the new value was seen", () => {
+  const D = 24 * H, ann = 7 * D, seen = 4 * D;
+  // announced day 7; samples stop on day 3, resume on day 4 with a new reset (day 11) and the usage back to 0
+  const segs = [[[0, 10, ann], [3 * D, 25, ann]], [[seen, 0, 11 * D], [5 * D, 4, 11 * D]]];
+  assert.deepEqual(pastResets(segs, 0, 8 * D), [seen], "the reset is day 4, not the stale day 7");
+  // same thing inside one segment
+  assert.deepEqual(pastResets([segs.flat()], 0, 8 * D), [seen]);
+});
+
 // R13 and the repeating cycles (operator, 2026-12-13).
 test("shortCycles: ends every period across the range, anchored on the known reset, adjoining wedges", () => {
   const from = 0, end = 24 * H, next = 5 * H;
