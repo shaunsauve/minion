@@ -3,9 +3,21 @@
 <link rel="stylesheet" href="minion-plugin://_host/tokens.css">
 <link rel="stylesheet" href="page.css">
 <body>
-<div id="sub"></div>
-<div id="rows" role="list"></div>
+<div id="top"><div id="sub"></div><div id="rangeBox"></div></div>
+<div id="tiles" class="tiles"></div>
+<section id="chartSec" hidden>
+  <div class="sh"><h2 id="chartH">Agents working</h2><div id="byBox"></div></div>
+  <div id="solo" hidden></div>
+  <div id="chart"></div>
+  <div id="legend" class="legend"></div>
+  <div id="cover"></div>
+</section>
+<section id="projSec" hidden>
+  <h2>Projects</h2>
+  <div id="projs"></div>
+</section>
 <div id="ended"></div>
-<div id="empty" hidden>No agent is running on this Mac.</div>
+<div id="empty" hidden>No agent has been seen yet. Minion records activity while it runs.</div>
 <script src="icons.js"></script>
+<script src="charts.js"></script>
 <script src="activity.js"></script>
