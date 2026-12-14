@@ -1,55 +1,110 @@
-// The Activity page: one block per project, busiest first (operator, 2026-12-13: an active share per agent and per project (first called duty cycle), with the agents
-// overlaid). Each block: the project's active share (share of the last 2 h with at least one agent working) and how many agents worked at once
-// while it was active; a stacked column chart, one column per 5-minute slot, one coloured slice per agent as tall as the share of the slot it
-// was working, so a column's height is how many worked at once and a gap is nobody; then the agents with their own active shares.
-// Text only (textContent / createElementNS). A row opens that agent on the Agents topic through the plugin (openAgent in index.mjs).
+// The Activity page: the overview, like Usage's top page. Tiles, one stacked chart over the range (24 h in 5-minute columns, 7 d in 1-hour columns, by project
+// or by harness), the projects ranked by agent-hours (a click shows that project alone, with its agents), then Recently ended. Every agent is a link to its page
+// on the Agents topic (openAgent in index.mjs). The numbers come from the plugin's `overview` call (history.mjs); this file only draws them.
+// Text only (textContent / createElementNS).
 const $ = (id) => document.getElementById(id);
-const SVGNS = "http://www.w3.org/2000/svg";
-const PALETTE = ["#34c759", "#0a84ff", "#ff9f0a", "#bf5af2", "#ff375f", "#64d2ff"];
-const hm = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-const mk = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const el = window.mkEl;
+const st = { range: "24h", by: "project", project: null };
+let snap = { at: 0, ended: [], counts: { working: 0, idle: 0 } }, ov = null;
 
-function chart(p) {
-  const W = 600, H = 56, SL = 24, top = Math.max(1, p.agents.length);
-  const bw = W / SL, y = (v) => H - (v / top) * (H - 2);
-  const s = mk("svg", { class: "duty", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
-    "aria-label": `${p.name}: active ${p.duty}% of the last 2 hours` + (p.together ? `, ${p.together} agents at once on average while active` : "") });
-  for (let k = 1; k < top; k++) s.append(mk("line", { x1: 0, x2: W, y1: y(k), y2: y(k), class: "grid" })); // one faint line per agent count
-  s.append(mk("line", { x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5, class: "base" }));
-  for (let i = 0; i < SL; i++) {
-    let acc = 0;
-    p.agents.forEach((a, j) => {
-      const f = a.slots[i];
-      if (!f) return;
-      s.append(mk("rect", { x: i * bw + 1, width: bw - 2, y: y(acc + f), height: y(acc) - y(acc + f), fill: PALETTE[j % PALETTE.length] }));
-      acc += f;
-    });
-  }
-  s.append(mk("line", { x1: W - 0.5, x2: W - 0.5, y1: 0, y2: H, class: "now" }));
-  return s;
+function tile(label, value, sub) {
+  const t = el("div", "tile");
+  t.append(el("div", "tl", label), el("div", "big", value), el("div", "ts", sub ?? ""));
+  return t;
 }
 
-function agentRow(a, j) {
+function drawTiles() {
+  const box = $("tiles");
+  box.textContent = "";
+  if (!ov) return;
+  const rl = st.range === "24h" ? "24 h" : "7 d", t = ov.tiles;
+  box.append(
+    tile("Working now", String(ov.now.working), `of ${ov.now.running} running`),
+    tile("Agent-hours", fmtHours(t.hours), `of work in the last ${rl}`),
+    tile("Active", t.active == null ? "–" : `${t.active}%`, "of sampled time with an agent working"),
+    tile("Most at once", t.peak == null ? "–" : String(t.peak), "agents working"),
+    tile("Cut short", String(ov.cutShort), "AI sessions in the last 24 h"),
+  );
+}
+
+function drawChart() {
+  const sec = $("chartSec");
+  sec.hidden = !ov;
+  if (!ov) return;
+  $("byBox").textContent = "";
+  const seg = el("div", "seg");
+  seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Stack by");
+  for (const [id, label] of [["project", "By project"], ["harness", "By harness"]]) {
+    const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", String(st.by === id));
+    b.addEventListener("click", () => { st.by = id; load(); });
+    seg.append(b);
+  }
+  $("byBox").append(seg);
+  const solo = $("solo");
+  solo.hidden = !st.project;
+  solo.textContent = "";
+  if (st.project) {
+    const name = ov.projects.find((p) => p.key === st.project)?.name ?? st.project;
+    const b = el("button", null, "Show all"); b.type = "button";
+    b.addEventListener("click", () => { st.project = null; load(); });
+    solo.append(el("span", null, `Only ${name} · `), b);
+  }
+  const max = Math.max(1, Math.ceil(Math.max(0, ...ov.sampled.map((_, i) => ov.groups.reduce((a, g) => a + (g.values[i] ?? 0), 0)))));
+  const host = $("chart");
+  host.textContent = "";
+  host.append(window.stackChart({ groups: ov.groups, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${st.range === "24h" ? "24 hours" : "7 days"}, by ${st.by}`, unit: "working" }));
+  const lg = $("legend");
+  lg.textContent = "";
+  ov.groups.forEach((g, j) => {
+    const k = el("span", "key");
+    const sw = el("i"); sw.style.background = window.colorOf(g, j);
+    k.append(sw, `${g.name} ${fmtHours(g.hours)}`);
+    lg.append(k);
+  });
+  if (!ov.groups.length) lg.append(el("span", "none", "No agent worked in this range."));
+  const total = (ov.to - ov.from) / 3_600_000;
+  $("cover").textContent = ov.tiles.sampledHours < total - 0.1
+    ? `Minion sampled ${fmtHours(ov.tiles.sampledHours)} of these ${fmtHours(total)}; the hatched columns were not sampled (Minion was not running or the Mac slept), they are not idle time.`
+    : "";
+}
+
+function agentLink(a) {
   const r = el("div", "agent");
   r.tabIndex = 0;
   r.setAttribute("role", "link");
   const label = a.worktree ? a.worktree : a.harnessName ?? a.provider ?? "agent";
-  // The harness is named only when it is not the provider's own (pi driving claude); Claude Code on a MiniMax model is the usual pairing here.
-  const odd = a.harness && a.harness !== a.provider && !(a.harness === "claude" && a.provider === "minimax");
-  const stateText = a.state === "ended" ? "ended" : a.state;
-  r.setAttribute("aria-label", `${a.harnessName ?? a.provider}${a.tmux ? ` in tmux ${a.tmux.session}:${a.tmux.window}.${a.tmux.pane}` : ""}${a.worktree ? " in worktree " + a.worktree : ""}, ${stateText}, active ${a.duty ?? 0}% of the last 2 hours. Open details`);
-  const sw = el("span", "sw"); sw.style.background = PALETTE[j % PALETTE.length];
-  r.append(sw, window.providerIcon(a.provider, a.state), el("span", "an", label));
-  if (odd && a.worktree) r.append(el("span", "hn", a.harnessName));
+  r.setAttribute("aria-label", `${a.harnessName ?? a.provider}${a.worktree ? " in worktree " + a.worktree : ""}, ${a.state}, active ${a.active}%. Open its page`);
+  r.append(window.providerIcon(a.provider, a.state), el("span", "an", label));
+  if (a.harnessName && a.worktree) r.append(el("span", "hn", a.harnessName));
   if (a.tmux) r.append(el("span", "tm", `${a.tmux.session}:${a.tmux.window}.${a.tmux.pane}`));
-  r.append(el("span", "st " + a.state, stateText), el("span", "pct", a.duty == null ? "–" : `${a.duty}%`));
-  if (a.state !== "ended") {
-    const go = () => window.minion.call("openAgent", a.pid).catch(() => {});
-    r.addEventListener("click", go);
-    r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
-  } else r.classList.add("gone");
+  r.append(el("span", "st " + a.state, a.state), el("span", "pct", `${a.active}%`), el("span", "hrs", fmtHours(a.hours)));
+  const go = () => window.minion.call("openAgent", a.key).catch(() => {});
+  r.addEventListener("click", go);
+  r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
   return r;
+}
+
+function drawProjects() {
+  const box = $("projs");
+  box.textContent = "";
+  $("projSec").hidden = !ov || !ov.projects.length;
+  if (!ov) return;
+  const top = Math.max(0.01, ...ov.projects.map((p) => p.hours));
+  for (const p of ov.projects) {
+    const on = st.project === p.key;
+    const row = el("div", "prow" + (on ? " on" : ""));
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-pressed", String(on));
+    row.setAttribute("aria-label", `${p.name}, active ${p.active}%, ${fmtHours(p.hours)}, ${p.agents.length} agents. ${on ? "Show all projects" : "Show only this project"}`);
+    const bar = el("span", "bar"), fill = el("i"); fill.style.width = `${Math.round((100 * p.hours) / top)}%`; bar.append(fill);
+    row.append(el("span", "nm", p.name), bar, el("span", "pct", `${p.active}%`), el("span", "hrs", fmtHours(p.hours)), el("span", "cnt", `${p.agents.length} agent${p.agents.length === 1 ? "" : "s"}`));
+    const pick = () => { st.project = on ? null : p.key; load(); };
+    row.addEventListener("click", pick);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    box.append(row);
+    if (on) { const list = el("div", "plist"); p.agents.slice(0, 20).forEach((a) => list.append(agentLink(a))); box.append(list); }
+  }
 }
 
 const ago = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`; };
@@ -87,23 +142,23 @@ function drawEnded(d) {
   }
 }
 
-function draw(d) {
-  drawEnded(d);
-  const box = $("rows");
-  box.textContent = "";
-  for (const p of d.projects ?? []) {
-    const b = el("section", "proj");
-    const hd = el("div", "ph");
-    hd.append(el("b", null, p.name), el("span", "pd", `${p.duty}% active` + (p.together > 1 ? ` · ${p.together} agents at once` : "")));
-    b.append(hd, chart(p));
-    const ax = el("div", "ax"); ax.append(el("span", null, "2 h ago"), el("span", null, "now")); b.append(ax);
-    p.agents.forEach((a, j) => b.append(agentRow(a, j)));
-    box.append(b);
-  }
-  $("empty").hidden = (d.projects ?? []).length > 0 || !d.at;
+function drawHead() {
+  const d = snap;
+  $("rangeBox").textContent = "";
+  $("rangeBox").append(window.rangeControl(st.range, (r) => { st.range = r; load(); }));
   $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…")
-    : `${d.counts.working} working · ${d.counts.idle} idle · active is the share of ${d.since && d.at - d.since < 2 * 3600_000 ? `the time since ${hm(d.since)} (when Minion started watching)` : "the last 2 hours"} spent working` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
+    : (d.since ? `Activity since ${new Date(d.since).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} ${window.clock(d.since)}, kept across restarts` : "")
+      + (d.stale ? ` · as of ${window.clock(d.at)} (${d.error})` : "");
+  $("empty").hidden = !d.at || !!ov?.projects.length || d.counts.working + d.counts.idle > 0;
 }
 
-window.minion.on("rows", draw);
-window.minion.call("refresh").then(draw).catch((e) => { $("sub").textContent = String(e.message ?? e); });
+function draw() { drawHead(); drawTiles(); drawChart(); drawProjects(); drawEnded(snap); }
+
+let seq = 0;
+function load() {
+  const my = ++seq;
+  window.minion.call("overview", { range: st.range, by: st.by, project: st.project }).then((o) => { if (my === seq) { ov = o; draw(); } }).catch((e) => { $("sub").textContent = String(e.message ?? e); });
+}
+
+window.minion.on("rows", (d) => { snap = d; load(); });
+window.minion.call("refresh").then((d) => { snap = d; load(); }).catch((e) => { $("sub").textContent = String(e.message ?? e); });
