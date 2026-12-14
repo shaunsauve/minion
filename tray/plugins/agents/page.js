@@ -21,6 +21,7 @@ function line(r, child, at) {
   tr.className = "go" + (child ? " child" : "");
   tr.tabIndex = 0;
   tr.dataset.key = keyOf(r);
+  tr.dataset.fk = "row:" + keyOf(r);
   tr.setAttribute("role", "link");
   tr.setAttribute("aria-label", `${r.harnessName ?? r.provider} in ${r.project}, ${stateText(r)}. Open its page`);
   const td = document.createElement("td");
@@ -127,9 +128,11 @@ function drawDetail() {
 }
 
 function draw() {
-  $("list").hidden = open !== null;
-  $("detail").hidden = open === null;
-  if (open === null) drawList(); else drawDetail();
+  window.keepFocus(() => {
+    $("list").hidden = open !== null;
+    $("detail").hidden = open === null;
+    if (open === null) drawList(); else drawDetail();
+  });
 }
 // The plugin's history for the open agent: re-asked when the page, the range or a round changes.
 function load() {

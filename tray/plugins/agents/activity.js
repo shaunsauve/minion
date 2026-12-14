@@ -35,7 +35,7 @@ function drawChart() {
   const seg = el("div", "seg");
   seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Stack by");
   for (const [id, label] of [["project", "By project"], ["harness", "By harness"]]) {
-    const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", String(st.by === id));
+    const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", String(st.by === id)); b.dataset.fk = "by:" + id;
     b.addEventListener("click", () => { st.by = id; load(); });
     seg.append(b);
   }
@@ -45,7 +45,7 @@ function drawChart() {
   solo.textContent = "";
   if (st.project) {
     const name = ov.projects.find((p) => p.key === st.project)?.name ?? st.project;
-    const b = el("button", null, "Show all"); b.type = "button";
+    const b = el("button", null, "Show all"); b.type = "button"; b.dataset.fk = "showall";
     b.addEventListener("click", () => { st.project = null; load(); });
     solo.append(el("span", null, `Only ${name} · `), b);
   }
@@ -71,6 +71,7 @@ function drawChart() {
 function agentLink(a) {
   const r = el("div", "agent");
   r.tabIndex = 0;
+  r.dataset.fk = "agent:" + a.key;
   r.setAttribute("role", "link");
   const label = a.worktree ? a.worktree : a.harnessName ?? a.provider ?? "agent";
   r.setAttribute("aria-label", `${a.harnessName ?? a.provider}${a.worktree ? " in worktree " + a.worktree : ""}, ${a.state}, active ${a.active}%. Open its page`);
@@ -94,6 +95,7 @@ function drawProjects() {
     const on = st.project === p.key;
     const row = el("div", "prow" + (on ? " on" : ""));
     row.tabIndex = 0;
+    row.dataset.fk = "proj:" + p.key;
     row.setAttribute("role", "button");
     row.setAttribute("aria-pressed", String(on));
     row.setAttribute("aria-label", `${p.name}, active ${p.active}%, ${fmtHours(p.hours)}, ${p.agents.length} agents. ${on ? "Show all projects" : "Show only this project"}`);
@@ -152,7 +154,7 @@ function drawHead() {
   $("empty").hidden = !d.at || !!ov?.projects.length || d.counts.working + d.counts.idle > 0;
 }
 
-function draw() { drawHead(); drawTiles(); drawChart(); drawProjects(); drawEnded(snap); }
+function draw() { window.keepFocus(() => { drawHead(); drawTiles(); drawChart(); drawProjects(); drawEnded(snap); }); }
 
 let seq = 0;
 function load() {
