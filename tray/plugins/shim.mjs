@@ -18,6 +18,7 @@ const commands = new Map(); // id -> fn
 const recordFns = new Map(); // kind -> fn
 const answerFns = new Map(); // kind -> fn
 const opFns = new Map(); // hub op name -> fn
+const serviceFns = new Map(); // service name -> fn
 const execs = new Map(); // execId -> {out: Set, exit: Set}
 
 const rpc = createRpc(port, {
@@ -32,6 +33,7 @@ const rpc = createRpc(port, {
       case "record": return call(recordFns, a.kind, a.stored, "hub kind");
       case "answer": return call(answerFns, a.kind, a.args, "hub kind");
       case "op": return call(opFns, a.name, a.args, "hub op", { src: a.src });
+      case "service": return call(serviceFns, a.name, a.args, "service");
       default: throw new Error(`unknown request ${m}`);
     }
   },
@@ -96,6 +98,14 @@ async function init({ id, version, dataDir, main }) {
     },
     projects: { list: () => ask("projects.list") },
     accounts: { list: () => ask("accounts.list") },
+    // usage: "read": the rows main worked out; `usage.changed` (minion.on) carries the same after each round.
+    usage: { get: () => ask("usage.get") },
+    // docs/specs/minion-modules.md: answer(name, fn) provides a declared service; call(name, args) asks one (permissions.services) and
+    // gets an object or null, never a rejection for an absent provider, a timeout or a provider's error.
+    services: {
+      answer: (name, fn) => register("service", name, serviceFns, fn),
+      call: (name, args) => ask("services.call", { name, args }).catch((e) => { if (/^permission denied/.test(e?.message)) throw e; return null; }),
+    },
     hub: {
       onRecord: (kind, fn) => register("hubRecord", kind, recordFns, fn),
       answer: (kind, fn) => register("hubAnswer", kind, answerFns, fn),
