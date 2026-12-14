@@ -673,7 +673,7 @@
     <section class="av-box" id="usHeadBox" aria-labelledby="usHeadTitle">
       <div class="av-bh"><h2 id="usHeadTitle">Plan headroom</h2></div>
       <div id="usHead"></div>
-      <div class="av-foot">The bar is what you have used of the weekly window, and the tick is where an even pace would be by now. Using fast is over 5 points past the tick, On track within 5, Room to spare more than 5 short; hover a row for its numbers and reset time.</div>
+      <div class="av-foot" id="usHeadFoot">The bar is what you have used of the weekly window, and the tick is where an even pace would be by now. Using fast is over 5 points past the tick, On track within 5, Room to spare more than 5 short; hover a row for its numbers and reset time.</div>
     </section>
     <section class="av-box" id="usHeatBox" aria-labelledby="usHeatTitle">
       <div class="av-bh"><h2 id="usHeatTitle">Activity by day</h2></div>
@@ -2933,13 +2933,17 @@
     bar.setAttribute("aria-hidden", "true");
     return bar;
   };
+  // At 24 h, the closest zoom, each login's 5-hour window instead (operator, 2026-12-14: "24 hr can show 5h pace, the highest zoom"); a login
+  // without one keeps its week. A 5-hour window whose week is used up already arrives at 0% left (R13, refresh.mjs toWindows).
   function usHeadroom(u) {
-    const box = $("usHead"), now = Date.now();
+    const box = $("usHead"), now = Date.now(), short = us.range === "24h";
     box.textContent = "";
     const lines = [];
     for (const h of u.headroom || []) {
       const r = rowOf(h.id);
-      const w = r && h.windows.find((x) => windowClass(x.key, x.resetsAt, now) === "week");
+      const week = r && h.windows.find((x) => windowClass(x.key, x.resetsAt, now) === "week");
+      const five = short && r ? h.windows.find((x) => windowClass(x.key, x.resetsAt, now) === "short" && paceMs(x.key)) : null;
+      const w = five || week;
       if (!w) continue;
       const used = Math.max(0, Math.min(100, 100 - w.left));
       const pl = paceLeft(paceMs(w.key), w.resetsAt, now);
@@ -2948,6 +2952,7 @@
       lines.push({ r, w, used, pace, diff, st });
     }
     $("usHeadBox").hidden = !lines.length;
+    $("usHeadFoot").textContent = `The bar is what you have used of the ${short ? "5-hour window (the weekly one where there is none)" : "weekly window"}, and the tick is where an even pace would be by now. Using fast is over 5 points past the tick, On track within 5, Room to spare more than 5 short; hover a row for its numbers and reset time.`;
     // Most urgent first (used up, then fast by how far over), so the pills read as one column of groups.
     const rank = { out: 0, fast: 1, on: 2, spare: 3, none: 4 };
     lines.sort((x, y) => rank[x.st] - rank[y.st] || (y.diff ?? 0) - (x.diff ?? 0) || y.used - x.used);

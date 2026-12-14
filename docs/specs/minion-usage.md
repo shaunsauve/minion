@@ -27,3 +27,5 @@
 ## Not verified here
 Electron was not launched: the IPC, window and live redraw were checked only in headless Chrome with a stubbed preload, and the aggregate with node against this Mac's real history.
 - **U14 Solo a series (2026-12-11).** A legend item toggles the trend chart to that series alone (the axis rescales; the others dim in the legend); toggling it again, or changing By provider / account / project, shows all. Opening an account or project page is a click on its bars or its row in the Top lists.
+
+*Amendment 2026-12-14 (operator: "24 hr can show 5h pace, the highest zoom").* U8 Plan headroom follows the range: at **24 h** each login's row is its 5-hour window against an even pace over its 5 hours (a login with no 5-hour window keeps its week; a 5-hour window whose week is used up arrives at 0% left by R13, so it reads Used up). At 7 d and longer, the weekly window as before. The foot names which window the bars are.
