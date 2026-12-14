@@ -291,20 +291,23 @@ test("Add plugin from a folder: validated before copying, copied beside the othe
 test("several topics per plugin: the manifest rules, the singular topic as `main`, and ui.openTopic (spec topics)", async () => {
   const T = (id, extra = {}) => ({ id, label: id.toUpperCase(), page: `${id}.html`, ...extra });
   const tree = makeTree({
-    two: pkg("two", { contributes: { topics: [T("a"), T("b", { prefs: true })], glance: { title: "T", topic: "b" } } }),
+    two: pkg("two", { contributes: { topics: [T("a", { header: "own" }), T("b", { prefs: true, header: "own" })], glance: { title: "T", topic: "b" } } }),
+    hdr: pkg("hdr", { contributes: { topics: [T("a", { header: "mine" })] } }),
     one: pkg("one", { contributes: { topic: { label: "One" } } }),
     four: pkg("four", { contributes: { topics: [T("a"), T("b"), T("c"), T("d")] } }),
     dup: pkg("dup", { contributes: { topics: [T("a"), T("a")] } }),
     out: pkg("out", { contributes: { topics: [{ id: "a", label: "A", page: "../x.html" }] } }),
     gl: pkg("gl", { contributes: { topics: [T("a")], glance: { title: "T", topic: "zzz" } } }),
   });
-  for (const f of ["two", "four", "dup", "gl"]) for (const t of ["a", "b", "c", "d"]) fs.writeFileSync(path.join(tree.bundledDir, f, `${t}.html`), "<!doctype html>");
+  for (const f of ["two", "four", "dup", "gl", "hdr"]) for (const t of ["a", "b", "c", "d"]) fs.writeFileSync(path.join(tree.bundledDir, f, `${t}.html`), "<!doctype html>");
   const world = makeWorld();
   const opened = [];
   const host = mk(tree, { fork: world.fork, services: { openTopic: (v) => opened.push(v), log: () => {} } });
   await host.start();
   const s = (id) => byId(host, id);
   assert.deepEqual(s("two").topics.map((t) => [t.id, t.prefs]), [["a", false], ["b", true]]);
+  assert.deepEqual(s("two").topics.map((t) => t.ownHeader), [true, false], "header own: the host draws no heading, except over a prefs form");
+  assert.match(s("hdr").reason, /header is "own"/);
   assert.deepEqual(s("one").topics.map((t) => t.id), ["main"], "singular topic is id main");
   assert.deepEqual(host.glanceTopic("two"), null, "disabled: nothing");
   assert.match(s("four").reason, /1 to 3/);

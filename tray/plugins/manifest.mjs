@@ -94,6 +94,7 @@ function checkContributes(c, id, dir) {
         if (typeof t.id !== "string" || !TOPIC_ID.test(t.id) || seen.has(t.id)) return "a topic needs a unique id (a-z, 0-9, dashes)";
         seen.add(t.id);
       }
+      if (t.header !== undefined && t.header !== "own") return 'a topic\'s header is "own" or absent';
       if (t.page !== undefined) {
         const f = inside(dir, t.page);
         if (!f || !fs.existsSync(f)) return `topic page "${t.page}" is not in the folder`;

@@ -18,7 +18,7 @@ window.keepFocus = (fn) => {
   if (fk) document.querySelector(`[data-fk="${CSS.escape(fk)}"]`)?.focus({ preventScroll: true });
 };
 window.rangeControl = (cur, onPick) => {
-  const box = window.mkEl("div", "seg");
+  const box = window.mkEl("div", "mp-seg");
   box.setAttribute("role", "group"); box.setAttribute("aria-label", "Range");
   for (const [id, label] of [["24h", "24 h"], ["7d", "7 d"]]) {
     const b = window.mkEl("button", null, label);

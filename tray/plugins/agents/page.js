@@ -61,8 +61,8 @@ function drawList() {
 }
 
 function tile(label, value, sub) {
-  const t = el("div", "tile");
-  t.append(el("div", "tl", label), el("div", "big", value), el("div", "ts", sub ?? ""));
+  const t = el("div", "mp-tile");
+  t.append(el("div", "k", label), el("div", "big", value), el("div", "rs", sub ?? ""));
   return t;
 }
 
@@ -76,7 +76,7 @@ function drawDetail() {
   if (!hit && !id) {
     $("dTitle").textContent = view ? "Agent not found" : "Agent";
     $("dSub").textContent = view ? "It ended more than 7 days ago, or Minion has no record of it." : "Looking…";
-    $("kids").hidden = $("kidsH").hidden = true;
+    $("kids").hidden = $("kidsBox").hidden = true;
     return;
   }
   const r = hit?.r, parent = hit?.parent, at = data.at;
@@ -123,7 +123,7 @@ function drawDetail() {
   if (!r) item("Ended", when(id.ended));
   item("Process", String(who.pid ?? id?.pid));
   if (r) item("Command", r.cmd, "mono");
-  $("kids").hidden = $("kidsH").hidden = !r?.children.length;
+  $("kids").hidden = $("kidsBox").hidden = !r?.children.length;
   for (const c of r?.children ?? []) $("kb").appendChild(line(c, false, at));
 }
 

@@ -18,7 +18,9 @@
         "name": "tmux",
         "why": "Shows which tmux pane each agent is running in.",
         "check": "tmux",
-        "install": { "brew": "tmux" }
+        "install": {
+          "brew": "tmux"
+        }
       }
     ],
     "permissions": {
@@ -48,7 +50,8 @@
           "label": "Activity",
           "icon": "activity.svg",
           "color": "#34c759",
-          "page": "activity.html"
+          "page": "activity.html",
+          "header": "own"
         },
         {
           "id": "agents",

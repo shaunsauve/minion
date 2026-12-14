@@ -8,8 +8,8 @@ const st = { range: "24h", by: "project", project: null };
 let snap = { at: 0, ended: [], counts: { working: 0, idle: 0 } }, ov = null;
 
 function tile(label, value, sub) {
-  const t = el("div", "tile");
-  t.append(el("div", "tl", label), el("div", "big", value), el("div", "ts", sub ?? ""));
+  const t = el("div", "mp-tile");
+  t.append(el("div", "k", label), el("div", "big", value), el("div", "rs", sub ?? ""));
   return t;
 }
 
@@ -32,7 +32,7 @@ function drawChart() {
   sec.hidden = !ov;
   if (!ov) return;
   $("byBox").textContent = "";
-  const seg = el("div", "seg");
+  const seg = el("div", "mp-seg");
   seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Stack by");
   for (const [id, label] of [["project", "By project"], ["harness", "By harness"]]) {
     const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", String(st.by === id)); b.dataset.fk = "by:" + id;
@@ -131,8 +131,9 @@ function drawEnded(d) {
   const open = box.querySelector("details")?.open ?? false;
   box.textContent = "";
   const all = d.ended ?? [];
+  box.hidden = !all.length;
   if (!all.length) return;
-  box.append(el("h2", null, "Recently ended"));
+  const bh = el("div", "mp-bh"); bh.append(el("h2", null, "Recently ended")); box.append(bh);
   const done = all.filter((e) => e.class === "finished");
   for (const e of all) if (e.class !== "finished") box.append(endedRow(e, d.at));
   if (done.length) {
