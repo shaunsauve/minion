@@ -120,7 +120,9 @@ export function buildRows(procs, cwds, opts) {
     if (log) taken.add(log.file);
     const tree = cwd ? wt(cwd) : null;
     const proj = cwd ? (projectOf(cwd, projects) ?? (tree?.repo ? projectOf(tree.repo, projects) : null)) : null;
-    const working = (log && now - log.mtime <= workingMs) || a.cpu > cpuPercent;
+    // AG5: a matched log decides alone. An idle agent's own CPU blips past 5% on a screen redraw or timer (operator, 2026-12-14: idle
+    // agents drawn as working), and a long tool call runs in a child process, not the agent's. CPU counts only when no log matched.
+    const working = log ? now - log.mtime <= workingMs : a.cpu > cpuPercent;
     const h = harnessById(a.harness);
     const minimax = h?.provider === "claude" && /^minimax-/i.test(log?.model ?? "");
     const pane = a.tty ? tmux.get(a.tty) : null;

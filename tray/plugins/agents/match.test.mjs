@@ -113,11 +113,12 @@ test("AG4/AG5: login, model and project come from the matched log; working by lo
   // the log changed 10 s ago: working
   x.touch(path.join(cfg, "projects", claudeDirName(cwd), "live.jsonl"), now - 10_000);
   assert.equal(buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "working");
-  // CPU alone makes a process working, with or without a log
+  // a matched log decides alone: CPU over the line with a quiet log is still idle (a redraw blip); CPU decides only with no log
   const busy = parsePs("100 99 Sat 12 Dec 10:00:00 2026 7.5 claude");
   x.touch(path.join(cfg, "projects", claudeDirName(cwd), "live.jsonl"), now - 600_000);
-  assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "working");
-  assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots, cpuPercent: 10 }))[0].state, "idle");
+  assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "idle");
+  assert.equal(buildRows(busy, new Map([[100, "/nowhere"]]), opts(x, now, { roots }))[0].state, "working");
+  assert.equal(buildRows(busy, new Map([[100, "/nowhere"]]), opts(x, now, { roots, cpuPercent: 10 }))[0].state, "idle");
 });
 
 test("AG4: a resumed AI session (its log began before the process, written since) is matched; a fresh log still wins", () => {
