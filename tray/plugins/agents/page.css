@@ -8,7 +8,11 @@
   h1 { font-size: 17px; margin: 0 0 4px; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-weight: 500; opacity: .6; padding: 4px 8px; }
-  td { padding: 6px 8px; border-top: 1px solid rgba(128,128,128,.2); }
+  td { padding: 4px 8px; border-top: 1px solid rgba(128,128,128,.2); }
+  td:first-child, th:first-child { width: 1.4em; padding-right: 0; }
+  td.pn { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.st { white-space: nowrap; text-align: right; }
+  th:nth-child(3) { text-align: right; }
   tr.child td:first-child { padding-left: 26px; }
   .working { color: #34c759; font-weight: 600; }
   .idle { opacity: .65; }

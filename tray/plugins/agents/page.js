@@ -29,13 +29,10 @@ function line(r, child, at) {
   ico.setAttribute("role", "img"); ico.setAttribute("aria-label", r.provider || "provider unknown");
   td.append(child ? "↳ " : "", ico);
   tr.appendChild(td);
-  cell(tr, r.harnessName ?? r.provider ?? "");
-  cell(tr, r.project + (r.worktree ? ` · ${r.worktree.short}` : ""));
-  cell(tr, r.account ?? r.login, r.accountId ? "" : "unk");
-  if (r.matched && !r.accountId) tr.lastChild.title = `A login on this Mac that is not one of your Minion accounts (${r.login})`;
-  cell(tr, r.model, r.matched ? "" : "unk");
-  cell(tr, stateText(r), r.state);
-  cell(tr, span(at - r.started));
+  // Compact (operator, 2026-12-14): icon, project and state only; harness, account, model and running time are on the agent's page.
+  td.title = r.harnessName ?? r.provider ?? "";
+  cell(tr, r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), "pn");
+  cell(tr, stateText(r), r.state + " st");
   cell(tr, "›", "chev");
   const go = () => show(keyOf(r));
   tr.addEventListener("click", go);
