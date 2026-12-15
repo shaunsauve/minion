@@ -1241,6 +1241,7 @@ function hidePluginPage() {
 
 // PLUG-TOOLS: each plugin's "works better with" tools. Status is looked up here (PATH, then the login shell); an install runs only on the click.
 import { createTools } from "./plugins/tools.mjs";
+import { pluginIdOfSender } from "./plugins/sender.mjs";
 const pluginTools = createTools({
   resolve: (name) => resolveCli(name),
   execFile: childProcess.execFile,
@@ -1311,8 +1312,15 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
 });
 ipcMain.handle("app-plugin-page-show", (_event, id, rect, tid) => showPluginPage(String(id), rect, typeof tid === "string" ? tid : undefined));
 ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());
+// The page is a native view over the pane, above any sheet the app draws: a sheet parks it (hidden, not destroyed) while it is open.
+ipcMain.handle("app-plugin-page-park", (_event, parked) => { if (!pluginView) return; pluginView.setVisible(parked !== true); if (parked !== true) { try { pluginView.webContents.focus(); } catch { /* closing */ } } });
 // A page reads and changes its own plugin's preferences; the plugin is the sender's, never an argument.
-const pluginOfSender = (event) => { const id = pluginViews.get(event.sender.id); if (!id) throw new Error("not a plugin page"); return id; };
+const pluginOfSender = (event) => pluginIdOfSender(pluginViews, event.sender.id);
+// A page with its own title row draws its own cog; it asks the app window to open this plugin's settings sheet.
+ipcMain.handle("plugin-open-settings", (event) => {
+  const id = pluginOfSender(event);
+  if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugin-settings", id);
+});
 ipcMain.handle("plugin-prefs-get", (event) => plugins.pagePrefs(pluginOfSender(event)));
 ipcMain.handle("plugin-prefs-set", (event, prefId, value) => plugins.pageSetPref(pluginOfSender(event), String(prefId), value));
 ipcMain.handle("plugin-call", (event, method, args) => {

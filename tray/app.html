@@ -220,6 +220,12 @@
   .skv-t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .skv-t b { font-size: 14px; } .skv-t .pj-dim { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .skv-body { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 12px; background: var(--code-bg); border-radius: var(--r-ctl); font: 12px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .skv-body.err { font-family: var(--font); color: var(--text-2); }
+  .sheet.plsheet { gap: var(--s3); }
+  .sheet.plsheet .skv-t b { font-size: 15px; }
+  .plsheet-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s3); }
+  .plsheet-body > * { flex: none; }
+  .pagehead .plcog { width: 28px; height: 28px; }
+  .pagehead .plcog svg { width: 17px; height: 17px; }
   .sk-acts { display: flex; gap: 6px; flex: none; }
   .sheet.leaving, .backdrop.leaving { animation: fadeout 140ms ease-in forwards; }
   @keyframes drop { from { transform: translateY(-24px); opacity: 0; } }
@@ -919,10 +925,7 @@
 </div>
 <div id="pluginView" class="content" hidden>
   <div class="pagehead"><h1 id="plpTitle"></h1></div>
-  <div class="grouped flat" id="plpTools" hidden></div>
-  <!-- The host's settings card sits ABOVE the page slot: the page is its own view with its own scroll, so a card under it was clipped by the slot's edge
-       (operator 2026-12-15: "there's a bug here with empty section"). A topic with prefs "page" draws its settings at the foot of its own page instead. -->
-  <div class="grouped flat" id="plpPrefs" hidden></div>
+  <!-- Settings are not on the page: a cog at the right of the title row opens them in a sheet (operator 2026-12-15: "the panel is treated more like the app, and config is separate"). -->
   <div id="plpSlot" style="flex:1;min-height:0"></div>
 </div>
 </main>
@@ -1180,6 +1183,7 @@
 
   // Lucide key-round, refresh-cw and trash-2 (ISC, lucide-static 0.544.0, lucide.dev). Static literals, parsed once.
   const ICONS = {
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     reauth: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
     rescan: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
@@ -1712,6 +1716,7 @@
   let curTopic = null;
   function markTopic(id) {
     curTopic = id;
+    pl.sheet?.close(true); // a settings sheet belongs to the page it opened over
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
     $("pluginsView").hidden = id !== "plugins"; // PLUG-1: the plugin panes are hidden here, and hide the others in showPlugins/showPluginTopic
     $("pluginView").hidden = !id.startsWith("plugin:");
@@ -1751,8 +1756,9 @@
     else if (curTopic?.startsWith("plugin:")) {
       const t = TOPICS.find((x) => x.id === curTopic);
       const p = t && pl.list.find((x) => x.id === t.plugin);
-      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs, p.topics.find((x) => x.id === t.topic)?.prefs === "page");
+      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginCog(p, p.topics.find((x) => x.id === t.topic));
     }
+    if (pl.sheet) { const sp = pl.list.find((x) => x.id === pl.sheet.id); if (!sp || !sp.enabled) pl.sheet.close(); else pl.sheet.paintTools(sp); }
   }
   // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
   function syncPluginTopics() {
@@ -1978,23 +1984,12 @@
   $("plAdd").addEventListener("click", () => setPlugin(null, { add: true }));
   $("plReload").addEventListener("click", () => setPlugin(null, { reload: true }));
 
-  // The preferences form (P11): drawn from the manifest's preference list, saved on change, never HTML from the plugin.
-  // "Works better with": the helper programs the manifest lists, their status, and one button each. Nothing runs until the button is pressed.
-  function paintPluginTools(p, show = true) {
-    const box = $("plpTools");
+  // Settings live behind a cog at the right of the page title row, never on the dashboard page (operator 2026-12-15). The sheet holds the preferences form (P11:
+  // drawn from the manifest's preference list, saved on change, never HTML from the plugin) and "Works better with": the helper programs the manifest lists,
+  // their status, and one button each. Nothing runs until a button is pressed.
+  function paintToolRows(p, box) {
     box.replaceChildren();
-    const all = show ? p.tools || [] : [];
-    // A helper that is installed and offers nothing to press is only information: it goes behind a "?" after the page title (operator 2026-12-15).
-    // A helper still to install (or failed, or one with a Reveal button) keeps its row and button in the card.
-    const done = (t) => t.installed === true && t.state !== "failed" && t.state !== "installing" && t.action !== "reveal";
-    $("plpTitle").querySelector(".qbtn")?.remove();
-    const quiet = all.filter(done);
-    if (quiet.length) {
-      const q = el("button", "qbtn", "?"); q.type = "button";
-      q.setAttribute("aria-label", "Works better with " + quiet.map((t) => `${t.name} (installed): ${t.why}`).join(" "));
-      $("plpTitle").append(q);
-    }
-    const tools = all.filter((t) => !done(t));
+    const tools = p.tools || [];
     box.hidden = !tools.length;
     if (!tools.length) return;
     box.append(el("div", "nhint", "Works better with"));
@@ -2019,12 +2014,10 @@
       box.append(row);
     }
   }
-  function paintPluginPrefs(p, showPrefs = true, pagePrefs = false) {
-    paintPluginTools(p, showPrefs); // the form sits on the topic marked prefs, not on every topic of the plugin
-    const box = $("plpPrefs");
+  function paintPrefRows(p, box) {
     box.replaceChildren();
-    box.hidden = !p.preferences.length || !showPrefs || pagePrefs; // a topic whose page draws its own settings gets no host card
-    for (const d of pagePrefs ? [] : p.preferences) {
+    box.hidden = !p.preferences.length;
+    for (const d of p.preferences) {
       const row = el("div", "nrow");
       const nl = el("label");
       nl.append(el("span", null, d.title));
@@ -2041,6 +2034,65 @@
       box.append(row);
     }
   }
+  // The topic that carries a plugin's settings (manifest `prefs`), and whether the sheet has anything to hold. A topic whose prefs is "page" draws its own form, so the sheet then holds only the helpers.
+  const settingsTopic = (p) => p.topics?.find((t) => t.prefs);
+  const settingsHas = (p) => { const t = settingsTopic(p); return !!t && ((t.prefs === true && p.preferences.length > 0) || (p.tools || []).length > 0); };
+  const cogOf = () => $("plpTitle").closest(".pagehead").querySelector(".plcog");
+  function paintPluginCog(p, pt) {
+    cogOf()?.remove();
+    if (!pt?.prefs || pt.ownHeader || !settingsHas(p)) return; // a topic with its own header draws its own cog and asks for the sheet (minion.ui.openSettings)
+    const b = iconButton("settings", "Settings for " + p.title);
+    b.classList.add("plcog");
+    b.addEventListener("click", () => openPluginSettings(p.id));
+    $("plpTitle").closest(".pagehead").append(b);
+  }
+  // The sheet. The plugin's page is a native view laid over the pane, so it is parked (hidden) while the sheet is open and shown again on close.
+  function openPluginSettings(id) {
+    const p = pl.list.find((x) => x.id === id);
+    const st = p && p.enabled ? settingsTopic(p) : null;
+    if (!st || !settingsHas(p) || !curTopic?.startsWith(`plugin:${id}:`) || document.querySelector(".sheet")) return;
+    const view = $("pluginView");
+    const title = `${st.label} settings`;
+    const bd = el("div", "backdrop"), sh = el("div", "sheet plsheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", title);
+    const head = el("div", "skv-head");
+    const ttl = el("div", "skv-t"); ttl.append(el("b", null, title));
+    const close = btn("Close"); close.classList.add("small");
+    head.append(ttl, close);
+    const body = el("div", "plsheet-body");
+    const prefsBox = el("div", "grouped flat"), toolsBox = el("div", "grouped flat");
+    body.append(prefsBox, toolsBox);
+    sh.append(head, body);
+    paintPrefRows(p, prefsBox); prefsBox.hidden = st.prefs !== true || !p.preferences.length;
+    paintToolRows(p, toolsBox);
+    let done = false;
+    const shut = (quiet) => {
+      if (done) return; done = true;
+      pl.sheet = null; view.inert = false;
+      bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140);
+      window.app.parkPluginPage(false);
+      if (quiet !== true) { const c = cogOf(); if (c) c.focus(); }
+    };
+    pl.sheet = { id, close: shut, paintTools: (np) => paintToolRows(np, toolsBox) };
+    close.addEventListener("click", () => shut()); bd.addEventListener("click", () => shut());
+    sh.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); shut(); return; }
+      if (e.key === "Tab") { // focus stays inside the sheet
+        const items = [...sh.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled)")];
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+    view.inert = true;
+    window.app.parkPluginPage(true);
+    $("pane").append(bd, sh);
+    (prefsBox.querySelector("input,select") || close).focus();
+    if ((p.tools || []).length) loadPlugins(true); // re-check the helpers each time the sheet opens
+  }
+  // A page that draws its own title row asks for the sheet with minion.ui.openSettings(); main names the plugin from the sender.
+  window.app.onPluginSettings((id) => openPluginSettings(String(id)));
   function showPluginTopic(id, tid) {
     const p = pl.list.find((x) => x.id === id);
     const pt = p?.topics?.find((x) => x.id === tid) ?? p?.topics?.[0];
@@ -2052,8 +2104,7 @@
     $("plpTitle").replaceChildren(makeTopicIcon(TOPICS.find((t) => t.id === key) ?? { color: pt.color, icon: pt.icon }), pt.label); // the topic's icon, as every built-in pane heading has
     // A topic with header "own" draws its title row itself, so its controls (a range switch) sit beside the title as on Usage.
     $("plpTitle").closest(".pagehead").hidden = !!pt.ownHeader;
-    paintPluginPrefs(p, !!pt.prefs, pt.prefs === "page");
-    if (pt.prefs && (p.tools || []).length) loadPlugins(true); // re-check the tools each time the page opens
+    paintPluginCog(p, pt);
     const slot = $("plpSlot");
     slot.textContent = pt.page ? "" : "This plugin has no page.";
     pl.obs?.disconnect();
