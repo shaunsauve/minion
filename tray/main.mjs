@@ -1060,7 +1060,19 @@ ipcMain.on("glance-open-account", (_event, id) => {
 // Measuring once waited on requestAnimationFrame in the card page. A hidden page never fires it, so after the
 // first hide the wait never ended and the card never showed again. The card page now reports its height itself.
 const sizeWaiters = new Map();
-ipcMain.on("card-size", (_event, id, height) => { sizeWaiters.get(id)?.(Number(height)); });
+// A height that arrives after the card is up (the page measured past the 400 ms wait, so the card opened at the 160 px fallback, or a live
+// update changed its rows) resizes the open card in place (operator 2026-12-15: "hover window is cut or incomplete").
+ipcMain.on("card-size", (_event, id, height) => {
+  const wait = sizeWaiters.get(id);
+  if (wait) { wait(Number(height)); return; }
+  if (!card || card.isDestroyed() || !card.isVisible() || id !== cardShownId) return;
+  const h = Math.max(60, Math.ceil(Number(height) || 0));
+  const [w, cur] = card.getSize();
+  if (!Number.isFinite(h) || h === cur) return;
+  const area = screen.getDisplayMatching(card.getBounds()).workArea;
+  const [x, y] = card.getPosition();
+  card.setBounds({ x, y: Math.max(area.y, Math.min(y, area.y + area.height - h)), width: w, height: h });
+});
 const hoverCard = createHoverCard({
   glanceVisible: () => Boolean(glance && !glance.isDestroyed() && glance.isVisible()),
   payload: async (id) => { const s = dlog.span("card", "payload", { id }); try { const p = await cardPayload(id); s.end({ ok: !!p }); return p; } catch (e) { s.fail(e); throw e; } },
