@@ -54,17 +54,19 @@ function drawChart() {
     const k = el("button", "key" + (solo && solo !== g.key ? " off" : ""));
     k.type = "button"; k.dataset.fk = "key:" + g.key;
     k.setAttribute("aria-pressed", String(solo === g.key));
-    k.title = solo === g.key ? "Show all" : `Show only ${g.name}`;
+    const rl = window.RANGE_WORDS[st.range][1], who = st.by === "harness" ? `${g.name} agents` : `Agents in ${g.name}`;
+    k.title = `${who} worked ${fmtHours(g.hours)} in the last ${rl}, added up across agents. ${solo === g.key ? "Click to show all." : `Click to show only ${g.name}.`}`;
     const sw = el("i"); sw.style.background = window.colorOf(g, j);
-    k.append(sw, `${g.name} ${fmtHours(g.hours)}`);
+    k.append(sw, g.name, el("small", null, fmtHours(g.hours)));
     k.addEventListener("click", () => { solo = solo === g.key ? null : g.key; window.keepFocus(drawChart); });
     lg.append(k);
   });
   if (!ov.groups.length) lg.append(el("span", "none", "No agent worked in this range."));
   const total = (ov.to - ov.from) / 3_600_000;
-  window.setNote($("chartH"), ov.tiles.sampledHours < total - 0.1
-    ? `Minion sampled ${fmtHours(ov.tiles.sampledHours)} of these ${fmtHours(total)}; the hatched columns were not sampled (Minion was not running or the Mac slept), they are not idle time.`
-    : "");
+  window.setNote($("chartH"), "Each column is how many agents were working at that time. The time beside each name is how long its agents worked in this range, added up: two agents working 10 min each make 20 min. Click a name to show only it."
+    + (ov.tiles.sampledHours < total - 0.1
+      ? ` Minion sampled ${fmtHours(ov.tiles.sampledHours)} of these ${fmtHours(total)}; the hatched columns were not sampled (Minion was not running or the Mac slept), they are not idle time.`
+      : ""));
 }
 
 // One row of either card: lead (icon), name, bar, Active %, hours. `go` null: drawn greyed, no link.

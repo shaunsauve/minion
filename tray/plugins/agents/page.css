@@ -113,6 +113,7 @@ body.agentpage #page { gap: 14px; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 4px; }
   .legend .key { display: inline-flex; align-items: center; gap: 5px; }
   .legend .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .legend .key small { font-size: 11px; opacity: .65; margin-left: 2px; font-variant-numeric: tabular-nums; }
   .legend .none, #cover { opacity: .6; font-size: 11px; }
   .qbtn { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; border-radius: 50%; border: 1px solid #aeaeb2; background: none; color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; }
   .qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }

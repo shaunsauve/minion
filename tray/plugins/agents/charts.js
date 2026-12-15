@@ -1,12 +1,12 @@
 // Shared by the Activity and Agents pages: the colours, small formatters, and one stacked column chart. Text only (textContent / createElementNS).
 // An unsampled bucket (Minion was not running, or nothing sampled the agent) is drawn as a faint hatched column: a gap, never an empty bar.
 // See also: tray/plugins/agents/activity.js (overview), tray/plugins/agents/page.js (agent page), tray/plugins/agents/history.mjs (what the values mean).
-window.PALETTE = ["#34c759", "#0a84ff", "#ff9f0a", "#bf5af2", "#ff375f", "#64d2ff"];
+window.PALETTE = ["#34c759", "#0a84ff", "#ff9f0a", "#bf5af2", "#ff375f", "#64d2ff", "#a2845e"]; // 7: the chart shows at most 7 groups, so no two share a colour
 window.OTHER_COLOR = "#8e8e93";
 window.colorOf = (g, i) => (g.key === "other" ? window.OTHER_COLOR : window.PALETTE[i % window.PALETTE.length]);
 window.mkEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 window.clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-window.fmtHours = (h) => (h == null ? "–" : h >= 10 ? String(Math.round(h)) + " h" : h.toFixed(1) + " h");
+window.fmtHours = (h) => (h == null ? "–" : h >= 10 ? String(Math.round(h)) + " h" : h >= 1 ? h.toFixed(1) + " h" : h > 0 ? `${Math.max(1, Math.round(h * 60))} min` : "0 min");
 window.fmtSpan = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "<1 min" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
 
 // A segmented 2 h / 24 h / 7 d control; calls onPick(range). `cur` is the current range.
