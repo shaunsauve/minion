@@ -4,12 +4,20 @@
 .lsub { margin-top: 0; }
 .mp-box > table:first-child th { padding-top: 0; }
 .mp-box dl { margin: 0; }
-#back { margin-bottom: -6px; align-self: flex-start; }
 .mp-head #state { opacity: .7; white-space: nowrap; } .mp-head #state.working { color: #34c759; opacity: 1; font-weight: 600; }
 .agentpage tr.working td { color: #34c759; }
 table.runs td:first-child, table.runs th:first-child, table.kids td:first-child { width: auto; padding-right: 8px; }
 table.kids td:first-child { width: 1.4em; padding-right: 0; }
 #sub.mp-sub { margin-top: 0; }
+/* One agent's page: sized and spaced like Usage's account page (app.html #accountView, .av-head, .av-tiles). */
+body.agentpage #page { gap: 14px; }
+.agentpage .mp-head { gap: 8px; }
+.agentpage .mp-head h1 { font-size: 15px; line-height: 20px; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentpage .mp-head h1 .pico { width: 20px; height: 20px; margin-right: 0; vertical-align: 0; }
+.agentpage .mp-head #state { font-size: 12px; color: var(--text-2); opacity: 1; } .agentpage .mp-head #state.working { color: #34c759; font-weight: 600; }
+.agentpage #sub.mp-sub { margin-top: -8px; }
+.agentpage .mp-tiles { grid-template-columns: 1fr 1fr; }
+.agentpage .mp-tile .big { font-size: 20px; }
   h1 { font-size: 17px; margin: 0 0 4px; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-weight: 500; opacity: .6; padding: 4px 8px; }
@@ -27,8 +35,12 @@ table.kids td:first-child { width: 1.4em; padding-right: 0; }
   tr.go:hover td, tr.go:focus-visible td { background: rgba(128,128,128,.10); }
   tr.go:focus-visible { outline: none; }
   td.chev { opacity: .4; width: 1em; text-align: right; }
-  #back { all: unset; cursor: pointer; color: var(--accent, #0a84ff); margin-bottom: 10px; display: inline-block; }
-  #back:focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; border-radius: 3px; }
+  /* Back link, as Usage's account page draws it (app.html .av-back): shrink-wrapped, a chevron icon, a soft ring only for the keyboard. */
+  #back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 0 4px; margin: -4px 0 -4px -4px; border-radius: var(--r-ctl); color: var(--accent); background: none; border: 0; font: 13px var(--font); cursor: pointer; }
+  #back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #back:hover { background: var(--hover); }
+  #back:focus { outline: none; }
+  #back:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
   dt { opacity: .6; }
   dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

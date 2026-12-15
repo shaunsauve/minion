@@ -123,4 +123,4 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.min
 window.minion.on("rows", take);
 window.minion.call("refresh").then(take).catch((e) => { $("sub").textContent = String(e.message ?? e); });
 draw();
-$("back").focus();
+$("back").focus({ preventScroll: true, focusVisible: false });
