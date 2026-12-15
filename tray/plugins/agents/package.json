@@ -37,6 +37,7 @@
           "~/.codex",
           "~/.grok",
           "~/.gemini",
+          "~/.gemini/antigravity-cli",
           "~/.pi/agent",
           "~/.local/share/opencode",
           "~/.config/iahp-usage/homes"

@@ -97,7 +97,7 @@ export function bestLog(proc, cwd, roots) {
   let best = null, resumed = null;
   for (const root of roots) {
     if (root.family !== proc.family) continue;
-    for (const c of candidates(root, cwds, since)) {
+    for (const c of candidates(root, cwds, since, proc)) {
       if (c.startMs < since) { if (!resumed || c.mtime > resumed.mtime) resumed = c; continue; }
       if (!best || c.mtime > best.mtime) best = c;
     }
@@ -110,7 +110,7 @@ export function aiSessionId(file) {
   const base = path.basename(file);
   if (base === "summary.json" || base === "updates.jsonl") return path.basename(path.dirname(file));
   const m = /^rollout-.*?-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/i.exec(base);
-  return m ? m[1] : base.replace(/\.jsonl?$/, "");
+  return m ? m[1] : base.replace(/\.(jsonl?|db)$/, "");
 }
 
 // What the Account line says: the Minion account's name (as Usage names it); for a login folder that is no account's, that login named

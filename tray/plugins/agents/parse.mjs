@@ -70,6 +70,9 @@ export const HARNESSES = [
   { id: "crush", name: "Crush", provider: null, bin: ["crush"], pkg: [] },
   // UNVERIFIED: Antigravity is not installed on the Mac this was written on. The path is the macOS bundle convention for its main executable
   // (<App>.app/Contents/MacOS/...), not something observed. Only the main process matches; its "Helper" processes live under Frameworks.
+  // The Antigravity CLI (operator, 2026-12-14): `agy` is a symlink to <Caskroom>/antigravity-cli/<ver>/antigravity, so argv[0] is either name. `agy acp` (an
+  // editor's stdio server) runs conversations too. Its provider "antigravity" has its own icon (icons.js).
+  { id: "agy", name: "Antigravity CLI", provider: "antigravity", bin: ["agy", "antigravity"], pkg: [] },
   { id: "antigravity", name: "Antigravity", provider: null, bin: [], pkg: [], app: "/Applications/Antigravity.app/Contents/MacOS/" },
 ];
 const BY_BIN = new Map(HARNESSES.flatMap((h) => h.bin.map((b) => [b, h])));

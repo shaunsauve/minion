@@ -73,6 +73,8 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
   add("codex", codexDir, "codex", accountOfDir("chatgpt", codexDir)?.id ?? soleDefault("chatgpt"));
   add("grok", path.join(home, ".grok"), "grok", accountOfDir("grok", path.join(home, ".grok"))?.id ?? soleDefault("grok"));
   add("gemini", path.join(home, ".gemini"), "gemini", accountOfDir("gemini", path.join(home, ".gemini"))?.id ?? soleDefault("gemini"));
+  // The Antigravity CLI keeps its state under ~/.gemini/antigravity-cli. Its login is a Google account Usage has no provider for yet: no accountId.
+  add("agy", path.join(home, ".gemini", "antigravity-cli"), "Antigravity");
   add("pi", path.join(home, ".pi", "agent"), "pi");
   add("opencode", path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode"), "opencode");
   for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
@@ -110,9 +112,50 @@ const codexPick = Object.assign(/"turn_context"/, { get: (r) => r?.payload?.mode
 // pi names a session folder after its cwd: the leading "/" dropped, "/" "\" ":" turned into "-", wrapped in "--" ("/Users/u/src/p" -> "--Users-u-src-p--").
 export const piDirName = (cwd) => "--" + cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-") + "--";
 
+// The Antigravity CLI's prompt history -> [{id, workspace, timestamp}] from the last 256 KB, cached by mtime and size. `display` (the prompt) is dropped.
+const agyCache = new Map();
+function agyHistory(dir) {
+  const file = path.join(dir, "history.jsonl");
+  const st = stat(file);
+  if (!st?.isFile()) return [];
+  const key = `${st.mtimeMs}:${st.size}`;
+  const hit = agyCache.get(file);
+  if (hit?.key === key) return hit.rows;
+  const rows = [];
+  for (const l of readTail(file, st.size).split("\n")) {
+    const r = parseLine(l);
+    if (typeof r?.conversationId === "string" && typeof r.workspace === "string" && Number.isFinite(r.timestamp)) rows.push({ id: r.conversationId, workspace: r.workspace, timestamp: r.timestamp });
+  }
+  agyCache.set(file, { key, rows });
+  return rows;
+}
+// The model an Antigravity CLI process runs, from log/: an ACP server's log carries its pid (acp-server-<time>-<pid>.log), an interactive start's is
+// cli-<local time>.log, the newest at or before the process start. Only a "model <id>" mention is read (the last one); nothing else of the log.
+const agyModelRe = /\bmodel ([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9.]+)+)/;
+function agyModel(dir, proc) {
+  if (!proc) return "";
+  const names = dirs(path.join(dir, "log"));
+  let pick = null;
+  if (/(^|\s)acp(\s|$)/.test(String(proc.args))) pick = names.find((n) => /^acp-server-.*-(\d+)\.log$/.exec(n)?.[1] === String(proc.pid)) ?? null;
+  else {
+    let best = -1;
+    for (const n of names) {
+      const m = /^cli-(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)\.log$/.exec(n);
+      if (!m) continue;
+      const t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+      if (t <= proc.started + 10_000 && t > best) { best = t; pick = n; }
+    }
+  }
+  if (!pick) return "";
+  const file = path.join(dir, "log", pick);
+  let model = "";
+  for (const l of readTail(file, stat(file)?.size ?? 0).split("\n")) { const m = agyModelRe.exec(l); if (m) model = m[1]; }
+  return model;
+}
+
 // Candidates for one process: logs of `family` under `root` whose recorded cwd is `cwds` (the lsof path and its realpath) and that were written at or
 // after `sinceMs`. -> [{file, root, family, login, mtime, startMs, model}] ; the first entry's time is `startMs`.
-export function candidates(root, cwds, sinceMs) {
+export function candidates(root, cwds, sinceMs, proc = null) {
   const cwdSet = new Set(cwds);
   const out = [];
   const keep = (c) => { if (c.mtime >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, accountId: root.accountId ?? null, ...c }); };
@@ -216,6 +259,19 @@ export function candidates(root, cwds, sinceMs) {
         }
         keep({ file, mtime, startMs, model, provider });
       }
+    }
+  } else if (root.family === "agy") {
+    // history.jsonl: one line per prompt; only workspace, timestamp and conversationId are kept (the prompt text, `display`, is never read out of the
+    // parsed line). A conversation's activity is the mtime of conversations/<id>.db and its -wal; the db itself is never opened.
+    const first = new Map(); // conversationId -> earliest prompt time seen in the tail, for the conversations whose workspace is one of cwds
+    for (const h of agyHistory(root.dir)) if (cwdSet.has(h.workspace) && (!first.has(h.id) || h.timestamp < first.get(h.id))) first.set(h.id, h.timestamp);
+    for (const [id, startMs] of first) {
+      const db = path.join(root.dir, "conversations", `${id}.db`);
+      const st = stat(db);
+      if (!st?.isFile()) continue;
+      const mtime = Math.max(st.mtimeMs, stat(`${db}-wal`)?.mtimeMs ?? 0);
+      if (mtime < sinceMs) continue;
+      keep({ file: db, mtime, startMs, model: agyModel(root.dir, proc) });
     }
   } else if (root.family === "gemini") {
     const projects = json(path.join(root.dir, "projects.json"))?.projects ?? {};
