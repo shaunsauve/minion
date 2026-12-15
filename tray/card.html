@@ -69,8 +69,8 @@
     .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .axis span.l { transform: none; } .axis span.r { transform: translateX(-100%); }
     .axis span.rs.short { color: var(--win-short); } .axis span.rs.week { color: var(--win-week); } .axis span.ex { color: var(--lvl-bad-text); }
-    .uw { display: grid; grid-template-columns: 4.5em 1fr max-content; align-items: center; gap: 0 8px; font-size: 11px; line-height: 15px; color: var(--text-2); }
-    .uw .sbar { margin-top: 0; } .uw .p { font-variant-numeric: tabular-nums; text-align: right; }
+    .uw { display: grid; grid-template-columns: max-content 1fr max-content; align-items: center; gap: 2px 8px; font-size: 11px; line-height: 15px; color: var(--text-2); }
+    .uw .sbar { margin-top: 0; } .uw .k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .uw .p { font-variant-numeric: tabular-nums; text-align: right; }
     .uw .p.warn { color: var(--lvl-warn-text); } .uw .p.bad { color: var(--lvl-bad-text); }
     .meta { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); display: grid; gap: 4px; font-size: 12px; line-height: 16px; color: var(--text-2); }
     .meta div { display: flex; align-items: center; gap: 6px; }
@@ -328,12 +328,15 @@
         const sec = el("div", "xs");
         sec.append(el("div", "xh", (c.usage.name ? c.usage.name + " " : "") + "usage"));
         const g = el("div", "uw");
+        // Short window names here, under a heading that already names the account (operator 2026-12-15: "why is this saying grok usage instead of week?"):
+        // Grok's included pool resets weekly (minion-renewals R10: config.currentPeriod.end is the weekly usage-pool reset), its Bot meter is "Bot".
+        const SHORT = (key) => key === "included" ? "week" : key === "bot" ? "Bot" : key.replace(/^week /, "week · ");
         for (const w of c.usage.windows) {
           const lvl = levelOf(w.left, LV);
           const bar = el("div", "sbar " + lvl);
           const fill = document.createElement("i"); fill.style.width = w.left + "%"; bar.append(fill);
-          bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + Math.round(w.left) + "% left");
-          g.append(el("span", "", LABEL(w.key)), bar, el("span", "p " + (lvl === "ok" ? "" : lvl), Math.round(w.left) + "% left"));
+          bar.setAttribute("role", "img"); bar.setAttribute("aria-label", SHORT(w.key) + " " + Math.round(w.left) + "% left");
+          g.append(el("span", "k", SHORT(w.key)), bar, el("span", "p " + (lvl === "ok" ? "" : lvl), Math.round(w.left) + "% left"));
         }
         sec.append(g);
         root.append(sec);
