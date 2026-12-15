@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { fullerPath } from "./envpath.mjs";
 import { createDebugLog } from "./debuglog.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
+import { usageSection } from "./usagecard.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { createTabs } from "./glance/tabs.mjs";
 import { createUsageTab } from "./usage/glance-tab.mjs";
@@ -302,7 +303,9 @@ function pluginRowCard(id) {
   const rows = tabs.content(m[1]) ?? [];
   const r = rows.find((x, i) => (x.open ?? String(i)) === m[2]);
   if (!r?.card) return null;
-  return { kind: "rows", id, name: r.label, icon: r.icon ?? "", status: r.status ?? null, value: r.value ?? "", lines: r.card.lines, spark: r.card.spark ?? null, sparkLabel: r.card.sparkLabel ?? "", now: Date.now() };
+  // The account the row runs as (cleaned, accounts:read plugins only): that account's windows from Usage's own rows, drawn last; nothing when unknown.
+  const usage = r.account ? usageSection(r.account, glanceRows(refresher.rows() ?? [])) : null;
+  return { kind: "rows", id, name: r.label, icon: r.icon ?? "", status: r.status ?? null, value: r.value ?? "", lines: r.card.lines, spark: r.card.spark ?? null, sparkLabel: r.card.sparkLabel ?? "", ...(usage ? { usage, levels: levelsOf(appearanceNow()) } : {}), now: Date.now() };
 }
 async function cardPayload(id) {
   if (String(id).startsWith("prow:")) return pluginRowCard(String(id));

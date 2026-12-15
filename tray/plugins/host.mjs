@@ -231,7 +231,7 @@ export function createPluginHost({
       }
       case "ui.setGlance": {
         if (!c.glance) deny("glance");
-        const rows = cleanGlanceRows(a?.rows);
+        const rows = cleanGlanceRows(a?.rows, { accounts: perms.accounts === "read" });
         if (p.reg.glance?.length !== rows.length) trace("glance", { plugin: p.id, rows: rows.length });
         p.reg.glance = rows; changed(); return null;
       }

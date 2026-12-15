@@ -517,3 +517,9 @@ test("a page sets its own plugin's preferences through the form's cleaning; a ba
   assert.throws(() => host.pagePrefs("other"), /is off/);
   assert.equal(host.pagePrefs("plug").values.secs, 600, "a refused call changed nothing");
 });
+
+test("glance row account: a valid id kept only with accounts:read, garbage dropped", () => {
+  const rows = [{ label: "a", account: "k3f9a2c1" }, { label: "b", account: "<x>" }, { label: "c", account: 5 }, { label: "d", account: "x".repeat(65) }];
+  assert.deepEqual(cleanGlanceRows(rows, { accounts: true }).map((r) => r.account), ["k3f9a2c1", undefined, undefined, undefined]);
+  assert.deepEqual(cleanGlanceRows(rows).map((r) => r.account), [undefined, undefined, undefined, undefined], "no accounts:read, no account");
+});

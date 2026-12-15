@@ -53,6 +53,7 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
     rows.push({
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
       ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
+      ...(r.accountId ? { account: r.accountId } : {}), // the account it runs as (log folder belongs to exactly one): main draws that account's usage at the bottom of the card
       status: g.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, runs, sub-agents and staleness
       ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), subs ? `${subs} sub` : "", last.stale ? "stale" : ""]),
       ...(g.state === "working" ? { level: "ok" } : {}),
@@ -84,7 +85,7 @@ export function accountRows(rows, glance) {
     if (!g.rep.accountId) continue;
     const row = glance.find((x) => x.open === g.aid);
     if (!row) continue;
-    const { card, ...plain } = row;
+    const { card, account, ...plain } = row;
     out.set(g.rep.accountId, [...(out.get(g.rep.accountId) ?? []), plain]);
   }
   return out;
