@@ -646,6 +646,8 @@
   .us-read { min-height: 16px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   .us-scale { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-2); margin-top: 4px; }
   .us-scale i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .us-scale .us-peakkey { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; }
+  .us-scale .us-peakkey i { box-sizing: border-box; border: 2px solid var(--warn, #ff9f0a); background: none; border-radius: 3px; }
   /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
   .has-tip:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 5px; }
   .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
@@ -687,7 +689,7 @@
     <section class="av-box" id="usHeatBox" aria-labelledby="usHeatTitle">
       <div class="av-bh"><h2 id="usHeatTitle">Activity by day</h2></div>
       <div id="usHeat"></div>
-      <div class="av-foot">Each square is a day, darker for more tokens; the ringed square is the busiest day. Hover or focus it, then use the arrow keys to read each day.</div>
+      <div class="av-foot">Each square is a day, darker for more tokens; the ringed square is the busiest day. Point at a day to read it, or focus the chart, then use the arrow keys to read each day.</div>
       <div class="us-read" id="usRead" aria-live="polite"></div>
     </section>
     <div class="av-foot" id="usFoot"></div>
@@ -3020,7 +3022,9 @@
       read.textContent = `${i === peak ? "Busiest day, " : ""}${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
     };
     const sel = sv("rect", { width: step, height: step, rx: 3, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden", "pointer-events": "none" });
-    const mark = (i) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", "visible"); say(i); };
+    // One ring on the chart, the busiest day's (operator 2026-12-15: "why are there two outlines? just one"). Pointing at a day only reads it out below;
+    // the arrow keys draw a cursor ring, since a keyboard reader has no pointer to tell where it is.
+    const mark = (i, ring = false) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", ring ? "visible" : "hidden"); say(i); };
     days.forEach((d, i) => {
       const dt = new Date(d.t), c = Math.floor((lead + i) / 7), r = (lead + i) % 7;
       if (dt.getDate() <= 7 && r === 0 || i === 0) { if (dt.getMonth() !== lastMonth && Lm + c * step < w - 20) { svg.append(sv("text", { x: Lm + c * step, y: 9 }, MO[dt.getMonth()])); lastMonth = dt.getMonth(); } }
@@ -3034,17 +3038,19 @@
     svg.append(sel);
     svg.tabIndex = 0;
     svg.addEventListener("pointermove", (ev) => { const i = ev.target?.dataset?.i; if (i != null) mark(Number(i)); });
+    svg.addEventListener("blur", () => sel.setAttribute("visibility", "hidden"));
     svg.addEventListener("keydown", (ev) => {
       const k = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[ev.key];
       if (k === undefined && ev.key !== "Home" && ev.key !== "End") return;
       ev.preventDefault();
       const cur = us.heatCur ?? days.length - 1;
-      mark(ev.key === "Home" ? 0 : ev.key === "End" ? days.length - 1 : Math.max(0, Math.min(days.length - 1, cur + k)));
+      mark(ev.key === "Home" ? 0 : ev.key === "End" ? days.length - 1 : Math.max(0, Math.min(days.length - 1, cur + k)), true);
     });
     box.append(svg);
     const scale = el("div", "us-scale", "Less");
     for (let k = 0; k <= 5; k++) { const s = el("i"); s.style.background = k ? `color-mix(in srgb, var(--accent) ${k * 20}%, var(--track))` : "var(--track)"; scale.append(s); }
     scale.append("More");
+    if (peak >= 0) { const pk = el("span", "us-peakkey"); pk.append(el("i"), "Busiest day"); scale.append(pk); }
     box.append(scale);
     if (us.heatCur != null && us.heatCur < days.length) mark(us.heatCur); else say(peak >= 0 ? peak : days.length - 1);
   }
