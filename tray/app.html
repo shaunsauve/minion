@@ -1872,7 +1872,7 @@
     if (SETTINGS_MODE) return; // plugin topics are dashboards: the sidebar of the app window only
     for (const b of [...sidebar.querySelectorAll("[data-plugin]")]) b.remove();
     for (let i = TOPICS.length - 1; i >= 0; i--) if (TOPICS[i].plugin) TOPICS.splice(i, 1);
-    const before = sidebar.querySelector('[data-topic="help"]'); // plugin entries sit above Help, which stays last
+    const before = sidebar.querySelector('[data-topic="settings"]') || sidebar.querySelector('[data-topic="help"]'); // plugin entries sit above Settings and Help, which stay at the bottom
     for (const p of pl.list) {
       if (!p.enabled) continue;
       for (const pt of p.topics || []) { // one sidebar entry per topic, in manifest order
