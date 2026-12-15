@@ -274,3 +274,5 @@ instance only · showing unregistered agents in the glance.
 - Everything in part 7 about Gemini: it is other people's reports, read on 2026-12-05.
 - The claim that an API key cannot read the four subscription endpoints: it rests on the endpoints
   being OAuth-only routes plus public reports; no key was tried.
+
+**Update 2026-12-15 (operator: "does this work with antigravity ...").** The third way out is now built, as a separate provider rather than a Gemini fetcher: Antigravity reads `agy usage --json`, the official CLI and not the token, which Google's terms prohibit using directly. See `minion-usage.md`, "Antigravity as a provider". The Gemini row is unchanged.

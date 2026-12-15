@@ -232,3 +232,31 @@ export function combineGrok(billing, bot) {
   } else if (!botOk) parts.push("Grok Bot unavailable");
   return { ok: true, line: parts.join(" · "), windows };
 }
+
+// Antigravity: the output of `agy usage --json` (agy 1.5.22+). Groups of models each carry buckets with a window and the fraction
+// remaining. Weekly is the "week" slot and a 5-hour window the "5h" slot, like the other providers; anything else keeps its own label.
+// With more than one group each key is "<group> · <window>", so two groups never share a key.
+export function parseAgy(body) {
+  const groups = body?.command?.data?.groups;
+  if (!Array.isArray(groups)) return { ok: false, line: "Antigravity answered, but not with usage groups." };
+  const several = groups.length > 1;
+  const windows = {};
+  const parts = [];
+  for (const g of groups) {
+    for (const b of Array.isArray(g?.buckets) ? g.buckets : []) {
+      const frac = num(b?.remaining_fraction);
+      if (frac === null) continue;
+      const used = Math.max(0, Math.min(100, Math.round(100 * (1 - frac))));
+      const label = String(b.window ?? b.name ?? "").trim();
+      const w = label.toLowerCase();
+      const slot = w === "weekly" || w === "week" ? "week" : /5|five/.test(w) ? "5h" : label || "usage";
+      const key = several ? `${String(g.name ?? "Models").trim()} · ${slot}` : slot;
+      const reset = typeof b.reset_time === "string" && b.reset_time ? b.reset_time : null;
+      windows[key] = [used, reset];
+      const at = when(reset);
+      parts.push(`${key} ${100 - used}% left${at ? `, resets ${at}` : ""}`);
+    }
+  }
+  if (!parts.length) return { ok: false, line: "Antigravity answered, but no usage buckets were in the body." };
+  return { ok: true, line: parts.join(" · "), windows };
+}

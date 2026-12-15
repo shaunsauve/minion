@@ -73,8 +73,8 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
   add("codex", codexDir, "codex", accountOfDir("chatgpt", codexDir)?.id ?? soleDefault("chatgpt"));
   add("grok", path.join(home, ".grok"), "grok", accountOfDir("grok", path.join(home, ".grok"))?.id ?? soleDefault("grok"));
   add("gemini", path.join(home, ".gemini"), "gemini", accountOfDir("gemini", path.join(home, ".gemini"))?.id ?? soleDefault("gemini"));
-  // The Antigravity CLI keeps its state under ~/.gemini/antigravity-cli. Its login is a Google account Usage has no provider for yet: no accountId.
-  add("agy", path.join(home, ".gemini", "antigravity-cli"), "Antigravity");
+  // The Antigravity CLI keeps its state under ~/.gemini/antigravity-cli. Its login is the Usage account of provider antigravity.
+  add("agy", path.join(home, ".gemini", "antigravity-cli"), "Antigravity", accountOfDir("antigravity", path.join(home, ".gemini", "antigravity-cli"))?.id ?? soleDefault("antigravity"));
   add("pi", path.join(home, ".pi", "agent"), "pi");
   add("opencode", path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode"), "opencode");
   for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
