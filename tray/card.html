@@ -303,6 +303,13 @@
         const x = (i) => ((SL - n + i + 0.5) / SL) * W, y = (v) => H - 1 - (v / 100) * (H - 2);
         const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", "aria-hidden": "true" });
         svg.append(svgEl("line", { x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5, stroke: "var(--sep)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
+        // Clock ticks on the baseline (operator 2026-12-15: "subtle ticks to indicate every 15 minutes, and a slightly bigger tick for 1h"): the axis runs
+        // from 2 h ago to now, so a quarter hour t sits at W × (1 − (now − t) / 2 h).
+        { const now = Date.now(), span = SL * 5 * 60_000, Q = 15 * 60_000;
+          for (let t = Math.ceil((now - span) / Q) * Q; t <= now; t += Q) {
+            const tx = W * (1 - (now - t) / span), hour = new Date(t).getMinutes() === 0;
+            svg.append(svgEl("line", { x1: tx, x2: tx, y1: H - 0.5, y2: H - (hour ? 6 : 3), stroke: "var(--text-2)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: hour ? 0.7 : 0.4 }));
+          } }
         const pts = c.spark.map((v, i) => [x(i), y(v)]);
         const quiet = c.spark.every((v) => !(v > 0)); // no work at all: no green line, which would read as activity
         if (quiet) { const r1 = b.lastChild; if (r1?.className === "r1") r1.append(el("span", "v", "none")); }
