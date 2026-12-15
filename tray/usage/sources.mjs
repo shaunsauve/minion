@@ -622,7 +622,8 @@ export async function cliLogins(roots = defaultCliRoots()) {
   const home = roots.home || os.homedir();
   const tilde = (p) => (p === home || p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
   const add = (provider, label, identity, srcDir) => identity && out.push({ provider, label, identity, source: tilde(srcDir) });
-  // `dir` is the CLI's config folder, kept for the liveness check only; it never crosses to a page.
+  // `dir` is the CLI's config folder: the liveness check, and the join that tells a plugin which login folders are an account's
+  // (main.mjs accountsForPlugins); it never crosses to a page.
   const add2 = (provider, label, identity, dir) => identity && out.push({ provider, label, identity, dir, source: tilde(dir) });
   add2("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)), path.join(path.dirname(roots.claudeDefault), ".claude"));
   let dirs = [];
@@ -636,9 +637,9 @@ export async function cliLogins(roots = defaultCliRoots()) {
     seenDirs.add(rd);
     add2("claude", dirLabel(dir), identityFromFile("claude", readJsonFile(path.join(roots.claudeDomains, dir, ".claude.json"))), path.join(roots.claudeDomains, dir));
   }
-  add("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))), roots.codex);
-  add("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))), roots.grok);
-  add("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))), roots.gemini);
+  add2("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))), roots.codex);
+  add2("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))), roots.grok);
+  add2("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))), roots.gemini);
   try {
     const key = await roots.minimaxKey?.();
     if (key) add("minimax", "minimax-key", keyHash(key), minimaxKeyScript());

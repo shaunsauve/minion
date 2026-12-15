@@ -80,6 +80,10 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
     const acct = accounts.find((a) => a.id === id);
     const name = acct?.name ?? id, aid = acct ? id : null;
     add("claude", path.join(h, ".claude"), name, aid);
+    // Minion starts the account's CLI with CLAUDE_CONFIG_DIR / CODEX_HOME / GROK_HOME set to the home itself (usage/sources.mjs
+    // signInSpec), so its logs are in the home, not a dot folder inside it. Only the account's own family: the layouts differ.
+    const fam = { claude: "claude", chatgpt: "codex", grok: "grok" }[acct?.provider];
+    if (fam) add(fam, h, name, aid);
     add("codex", path.join(h, ".codex"), name, aid);
     add("grok", path.join(h, ".grok"), name, aid);
     add("gemini", path.join(h, ".gemini"), name, aid);

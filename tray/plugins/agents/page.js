@@ -145,7 +145,7 @@ function drawDetail() {
   if (r) {
     item("Folder", r.cwd);
     if (r.worktree) item("Worktree", `${r.worktree.name} (${r.worktree.dir})`);
-    item("Account", !r.matched ? "unknown (no AI session log matched)" : r.accountId ? r.account : `Other CLI login (${r.login})`, r.accountId ? "" : "unk");
+    item("Account", !r.matched ? "unknown (no AI session log matched)" : r.account, r.accountId ? "" : "unk");
     item("Model", r.matched ? r.model : "unknown", r.matched ? "" : "unk");
     item("Last log write", r.lastActive ? `${when(r.lastActive)} (${span(Math.max(0, at - r.lastActive))} ago)` : "");
     item("CPU", `${r.cpu.toFixed(1)}%`);

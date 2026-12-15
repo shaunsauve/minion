@@ -311,3 +311,12 @@ test("import: Claude folders with no account id are grouped by email and organis
   const groups = sources.groupLogins([l("a", "a@x.test", "o1"), l("b", "A@x.test", "o1"), l("c", "b@x.test", "o1")]);
   assert.deepEqual(groups.map((g) => g.members.length), [2, 1]);
 });
+
+test("cliLogins: every provider's login carries its config folder, so a plugin can tell which folder is an account's", async () => {
+  const { roots } = stub();
+  const logins = await sources.cliLogins(roots);
+  const dirOf = (p) => logins.find((l) => l.provider === p)?.dir;
+  assert.equal(dirOf("chatgpt"), roots.codex);
+  assert.equal(dirOf("grok"), roots.grok);
+  assert.equal(dirOf("gemini"), roots.gemini);
+});

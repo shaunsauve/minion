@@ -101,9 +101,10 @@ export function aiSessionId(file) {
   return m ? m[1] : base.replace(/\.jsonl?$/, "");
 }
 
-// What the Account column says: the Minion account's name (as Usage names it), "Other CLI login" for a login that is not one of the
-// operator's accounts (Usage's own words; the folder's name is in `login` for the hint), or "unknown" when no AI session log matched.
-export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : "Other CLI login");
+// What the Account line says: the Minion account's name (as Usage names it); for a login folder that is no account's, that login named
+// and marked not in Usage, where the Accounts pane offers it to add (operator, 2026-12-14: never "Other CLI login"); "unknown" when no
+// AI session log matched.
+export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : `${log.login} login, not in Usage yet`);
 
 // -> [{pid, provider, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
