@@ -64,8 +64,10 @@ test("AG3: a child agent is nested under its nearest agent ancestor, through non
 });
 
 test("AG7: flags survive, their values do not", () => {
-  assert.equal(redactArgs("claude --settings /Users/u/x.json --permission-mode bypass -w wiki-1"), "claude --settings … --permission-mode … -w …");
-  assert.equal(redactArgs("node /a/b/codex.js --model gpt-5 write me a poem"), "node codex --model …");
+  assert.equal(redactArgs("claude --settings /Users/u/x.json --permission-mode bypass -w wiki-1", "/Users/u"), "claude --settings ~/x.json --permission-mode bypass -w wiki-1");
+  assert.equal(redactArgs("node /a/b/codex.js --model gpt-5 write me a poem"), "node codex --model gpt-5 …");
+  assert.equal(redactArgs("claude --settings {\"env\":1} -p fix my bug"), "claude --settings … -p …");
+  assert.equal(redactArgs("claude --model=opus --api-key=abc"), "claude --model=opus --api-key=…");
   assert.equal(redactArgs("grok --yolo --name=secret"), "grok --yolo --name=…");
   assert.doesNotMatch(redactArgs("claude -p summarise my private notes"), /private|notes/);
 });

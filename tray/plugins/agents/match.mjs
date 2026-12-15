@@ -159,7 +159,7 @@ export function buildRows(procs, cwds, opts) {
       idleMs: working ? 0 : log ? Math.max(0, now - log.mtime) : null,
       started: a.started,
       cpu: a.cpu,
-      cmd: redactArgs(a.args),
+      cmd: redactArgs(a.args, os.homedir()),
       aiSession: log ? aiSessionId(log.file) : null, // the log's id from its file name; never its content (AG7)
       lastActive: log ? log.mtime : null,
       root: log ? tilde(log.root, home) : null,

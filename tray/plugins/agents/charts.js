@@ -37,6 +37,16 @@ window.setNote = (h2, text) => {
   q.title = t; q.setAttribute("aria-label", t); q.hidden = !t;
 };
 
+// Text cut short with an ellipsis shows its whole text on hover (operator 2026-12-15: "whenever anything has been concatenated with ... hover should show full value").
+// On pointer entry, an element whose text overflows its box and has no hint of its own gets its full text as the native hint; it is cleared once it fits again.
+document.addEventListener("mouseover", (ev) => {
+  for (let n = ev.target; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+    const cut = n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).textOverflow === "ellipsis";
+    if (cut && !n.title) { n.title = (n.textContent || "").replace(/\s+/g, " ").trim(); n.dataset.cutTip = "1"; return; }
+    if (!cut && n.dataset.cutTip) { n.removeAttribute("title"); delete n.dataset.cutTip; }
+  }
+}, { passive: true });
+
 // o: {groups: [{key, name, values}], sampled: [bool] | null (every bucket sampled), from, bucketMs, max (top of the axis), unit (word for the tooltip)}
 window.stackChart = (o) => {
   const NS = "http://www.w3.org/2000/svg", W = 600, H = 110, n = (o.sampled ?? o.groups[0]?.values ?? []).length;
