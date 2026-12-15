@@ -13,16 +13,23 @@
 <div id="tiles" class="mp-tiles"></div>
 <section id="chartSec" class="mp-box" hidden>
   <div class="mp-bh"><h2 id="chartH">Agents working</h2><div id="byBox"></div></div>
-  <div id="solo" hidden></div>
   <div id="chart"></div>
   <div id="legend" class="legend"></div>
   <div id="cover"></div>
 </section>
-<section id="projSec" class="mp-box" hidden>
-  <div class="mp-bh"><h2>Projects</h2></div>
-  <div id="projs"></div>
-</section>
-<section id="ended" class="mp-box" hidden></section>
+<!-- Two cards side by side like Usage's Top accounts / Top projects; each row opens its page on the owning topic (Agents, Projects). -->
+<div class="cols" id="cols" hidden>
+  <section class="mp-box">
+    <div class="mp-bh"><h2>Top agents</h2></div>
+    <div id="topAgents"></div>
+    <div class="more"><button type="button" class="lk" id="allAgents" aria-label="Open the Agents topic">All agents ›</button></div>
+  </section>
+  <section class="mp-box">
+    <div class="mp-bh"><h2>Top projects</h2></div>
+    <div id="topProjs"></div>
+    <div class="more"><button type="button" class="lk" id="allProjs" aria-label="Open the Projects topic">All projects ›</button></div>
+  </section>
+</div>
 <div id="empty" class="mp-box" hidden>No agent has been seen yet. Minion records activity while it runs.</div>
 <script src="icons.js"></script>
 <script src="charts.js"></script>

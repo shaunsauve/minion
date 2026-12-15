@@ -91,7 +91,8 @@
         }
       ],
       "fills": [
-        "account.card"
+        "account.card",
+        "project.page"
       ],
       "services": [
         {

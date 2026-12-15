@@ -40,6 +40,42 @@ function line(r, child, at) {
   return tr;
 }
 
+const ago = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`; };
+
+function endedRow(e, at) {
+  const r = el("div", "end");
+  r.append(window.providerIcon(e.provider, "ended"), el("span", "en", e.project));
+  if (e.worktree) r.lastChild.append(el("small", null, e.worktree));
+  r.append(el("span", "ec" + (e.class === "cut short" ? " cut" : ""), e.class), el("span", "ew", ago(at - e.endedAt)));
+  if (e.resume) {
+    const b = el("button", null, "Copy resume command");
+    b.type = "button";
+    b.addEventListener("click", () => navigator.clipboard.writeText(e.resume).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy resume command"; }, 1500); }, () => { b.textContent = "Copy failed"; }));
+    r.append(b);
+  }
+  return r;
+}
+
+// Recently ended (moved here from the Activity overview, operator 2026-12-14): cut short, stopped and unknown rows in the order the plugin sent them; finished ones behind "N finished".
+function drawEnded(d) {
+  const box = $("ended");
+  const open = box.querySelector("details")?.open ?? false;
+  box.textContent = "";
+  const all = d.ended ?? [];
+  box.hidden = !all.length;
+  if (!all.length) return;
+  const bh = el("div", "mp-bh"); bh.append(el("h2", null, "Recently ended")); box.append(bh);
+  const done = all.filter((e) => e.class === "finished");
+  for (const e of all) if (e.class !== "finished") box.append(endedRow(e, d.at));
+  if (done.length) {
+    const det = el("details");
+    det.open = open;
+    det.append(el("summary", null, `${done.length} finished`));
+    for (const e of done) det.append(endedRow(e, d.at));
+    box.append(det);
+  }
+}
+
 function find(key) {
   for (const r of data.rows) {
     if (keyOf(r) === key) return { r, parent: null };
@@ -54,6 +90,7 @@ function drawList() {
   for (const r of d.rows) { b.appendChild(line(r, false, d.at)); for (const c of r.children) b.appendChild(line(c, true, d.at)); }
   $("t").hidden = !d.rows.length;
   $("empty").hidden = d.rows.length > 0 || !d.at;
+  drawEnded(d);
   $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…") : `${d.counts.working} working · ${d.counts.idle} idle` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
 }
 

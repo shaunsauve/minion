@@ -86,6 +86,26 @@ export function accountRows(rows, glance) {
   return out;
 }
 
+// The project.page slot (docs/specs/minion-modules.md): project id -> that project's agents, running ones first and then those that ended in the last
+// 24 h (most recent first), at most 10. Only agents in a folder Minion lists as a project have an id to be shown under.
+const ENDED_SHOWN_MS = 24 * 3_600_000, PROJECT_ROWS = 10;
+export function projectRows(last, hist, at) {
+  const out = new Map(), add = (id, row) => out.set(id, [...(out.get(id) ?? []), row]);
+  const label = (worktree, r) => worktree ?? r.harnessName ?? r.provider ?? "agent";
+  for (const r of last.rows) {
+    if (!r.projectId) continue;
+    add(r.projectId, {
+      label: label(r.worktree?.short, r), ...(r.provider ? { icon: r.provider } : {}), status: r.state,
+      value: r.state === "working" ? "working" : r.idleMs === null ? "idle" : `idle ${idleFor(r.idleMs)}`, open: `agent-${r.pid}-${r.started}`,
+    });
+  }
+  const live = new Set(last.rows.map((r) => agentKey(r.pid, r.started)));
+  const gone = [...hist.agents].filter(([k, a]) => a.top && !live.has(k) && a.id.projectId && a.id.ended != null && at - a.id.ended <= ENDED_SHOWN_MS).sort((x, y) => y[1].id.ended - x[1].id.ended);
+  for (const [, a] of gone) add(String(a.id.projectId), { label: label(a.id.worktree, a.id), ...(a.id.provider ? { icon: a.id.provider } : {}), value: "ended", open: `agent-${a.id.pid}-${a.id.started}` });
+  for (const [id, rows] of out) out.set(id, rows.slice(0, PROJECT_ROWS));
+  return out;
+}
+
 export function createAgents(minion, deps = {}) {
   const { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
   let pageOpen = false, glanceOpen = false, asleep = false, stopped = false;
@@ -129,11 +149,19 @@ export function createAgents(minion, deps = {}) {
     for (const id of filledIds) if (!byAccount.has(id)) minion.ui.fill("account.card", id, []).catch(() => {});
     filledIds = new Set(byAccount.keys());
   };
+  let filledProjects = new Set();
+  const fillProjects = () => {
+    const byProject = projectRows(last, hist, last.at || now());
+    for (const [id, rows] of byProject) minion.ui.fill("project.page", id, rows).catch(() => {});
+    for (const id of filledProjects) if (!byProject.has(id)) minion.ui.fill("project.page", id, []).catch(() => {});
+    filledProjects = new Set(byProject.keys());
+  };
   const publish = () => {
     minion.ui.post("rows", snapshot()).catch(() => {});
     const glance = glanceRows(last, timelines(), dutyNow(), sinceNow());
     minion.ui.setGlance({ rows: glance }).catch(() => {});
     fillAccounts(glance);
+    fillProjects();
   };
 
   async function doRound() {
@@ -186,11 +214,15 @@ export function createAgents(minion, deps = {}) {
   minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
   // The Activity page opens one agent's page on the Agents topic (page.js reads #agent-<pid>-<started>). `key` is pid@started.
   minion.handle("openAgent", async (key) => { const m = /^(\d+)@(\d+)$/.exec(String(key)); if (m) await minion.ui.openTopic({ topic: "agents", open: `agent-${m[1]}-${m[2]}` }); return null; });
+  // Activity's "All agents ›", "All projects ›" and a project row: the owning topic, as Usage's links do. A project id is the core's, checked by the host.
+  minion.handle("openAgents", async () => { await minion.ui.openTopic({ topic: "agents" }); return null; });
+  minion.handle("openProjects", async () => { await minion.ui.openProject(null); return null; });
+  minion.handle("openProject", async (id) => { if (typeof id === "string" && id) await minion.ui.openProject(id); return null; });
   const rangeOf = (a) => (a?.range === "7d" ? "7d" : "24h");
   minion.handle("overview", async (a) => {
     await load();
     return {
-      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" ? "harness" : "project", project: typeof a?.project === "string" ? a.project : null, states: states(), at: last.at || now() }),
+      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" ? "harness" : "project", states: states(), at: last.at || now() }),
       now: { working: last.counts.working, running: last.counts.working + last.counts.idle },
       cutShort: last.ended.filter((e) => e.class === "cut short").length, // the last 24 h: all that ended.mjs reads
     };

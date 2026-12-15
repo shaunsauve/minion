@@ -53,11 +53,16 @@ test("overview: unsampled time is a gap (null), not zero; tiles and ranked proje
   assert.equal(o.tiles.active, 50, "2 of 4 rounds had someone working");
   assert.equal(o.tiles.hours, round1((3 * S) / 3_600_000), "working agents summed over sampled slots: 2 + 1 slots of 5 min");
   assert.deepEqual(o.projects.map((p) => [p.name, p.active, p.hours]), [["a", 50, 0.2], ["b", 25, 0.1]]);
-  assert.equal(o.projects[0].agents[0].state, "idle");
-  assert.equal(o.projects[1].agents[0].state, "ended", "no live state: ended");
-  const solo = overview(h, { range: "24h", by: "harness", project: "b", at });
-  assert.deepEqual(solo.groups.map((g) => g.name), ["Claude Code"]);
-  assert.equal(solo.groups[0].hours, 0.1, "only project b's agent");
+  assert.deepEqual(o.projects.map((p) => [p.id, p.agents]), [["a", 1], ["b", 1]], "a project seen with a Minion id carries it");
+  assert.deepEqual(o.agents.map((x) => [x.project, x.state, x.hours]), [["a", "idle", 0.2], ["b", "ended", 0.1]], "top agents by hours; no live state: ended");
+  const bare = createHistory();
+  remember(bare, [row(1, "a", "working", { projectId: null })], at - S);
+  const ob = overview(bare, { range: "24h", at });
+  assert.equal(ob.projects[0].id, null, "no Minion project id: nothing to link");
+  const many = createHistory();
+  for (let n = 1; n <= 10; n++) remember(many, [row(n, "p" + n, "working")], at);
+  const om = overview(many, { range: "24h", at });
+  assert.deepEqual([om.agents.length, om.projects.length, om.agentCount, om.projectCount], [8, 8, 10, 10], "top 8 of each, with the totals");
   assert.equal(overview(createHistory(), { at }).tiles.active, null, "nothing sampled: unknown, not 0%");
 });
 
@@ -130,7 +135,7 @@ test("restart through createAgents: slots from before the restart show in the ag
   assert.ok(card.spark.some((x) => x > 0), "the spark includes the slot written before the restart");
   const o = await w2.handlers.overview({ range: "24h" });
   assert.equal(o.now.working, 1);
-  assert.equal(o.projects[0].agents[0].state, "working");
+  assert.equal(o.agents[0].state, "working");
   await w2.handlers.openAgent(key);
   assert.deepEqual(w2.posts.at(-1), ["open", { topic: "agents", open: "agent-7-" + key.split("@")[1] }]);
 });

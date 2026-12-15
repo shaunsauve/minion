@@ -428,6 +428,24 @@ test("slots: a plugin fills only slots it declared, per subject, cleaned; owners
   await assert.rejects(proc.plugin.call("ui.fill", { slot: "account.card", subject: "../x", rows: [] }), /subject id/);
   await proc.plugin.call("ui.fill", { slot: "account.card", subject: "k3f9a2c1", rows: [] });
   assert.deepEqual(host.filled("account.card", "k3f9a2c1"), [], "empty rows clear it");
+  // project.page: filler needs projects:"read"; rows come back for that project id only, and a stop clears them.
+  const pp = await running({}, { permissions: { projects: "read" }, contributes: { glance: { title: "Activity" }, topic: { label: "P" }, fills: ["project.page"] } });
+  await pp.proc.plugin.call("ui.fill", { slot: "project.page", subject: "p1", rows: [{ label: "claude", status: "working", value: "working", open: "agent-7-1000" }] });
+  assert.deepEqual(pp.host.filled("project.page", "p1"), [{ plugin: "plug", title: "Activity", rows: [{ label: "claude", status: "working", value: "working", open: "agent-7-1000" }] }]);
+  assert.deepEqual(pp.host.filled("project.page", "p2"), []);
+  await pp.host.disable("plug");
+  assert.deepEqual(pp.host.filled("project.page", "p1"), [], "a stopped plugin leaves nothing behind");
+  const noProj = await running({}, { contributes: { topic: { label: "P" }, fills: ["project.page"] } });
+  await assert.rejects(noProj.proc.plugin.call("ui.fill", { slot: "project.page", subject: "p1", rows: [{ label: "x" }] }), /permission denied: projects/);
+  // openProject: the Projects list (null) or one project by id, projects:"read" only, ids shaped like other subjects.
+  const opened = [];
+  const op = await running({ openProject: (id) => opened.push(id) }, { permissions: { projects: "read" } });
+  await op.proc.plugin.call("ui.openProject", { id: "p1" });
+  await op.proc.plugin.call("ui.openProject", { id: null });
+  await assert.rejects(op.proc.plugin.call("ui.openProject", { id: "../x" }), /project id/);
+  assert.deepEqual(opened, ["p1", null]);
+  const noOp = await running({ openProject: () => assert.fail("denied") }, {});
+  await assert.rejects(noOp.proc.plugin.call("ui.openProject", { id: "p1" }), /permission denied: projects/);
   await proc.plugin.call("ui.fill", { slot: "account.card", subject: "k3f9a2c1", rows: [{ label: "again" }] });
   await host.disable("plug");
   assert.deepEqual(host.filled("account.card", "k3f9a2c1"), [], "a stopped plugin leaves nothing behind");

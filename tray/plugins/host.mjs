@@ -221,6 +221,14 @@ export function createPluginHost({
         services.openTopic?.({ id: p.id, topic: t.id, open: a.open });
         return null;
       }
+      // The core Projects topic: its list (id null) or one project's page. Needs projects:"read", the same right that lets a plugin name a project id.
+      case "ui.openProject": {
+        if (perms.projects !== "read") deny("projects");
+        const id = a?.id ?? null;
+        if (id !== null && !(typeof id === "string" && OPEN_ID.test(id))) throw new Error("project id is 1 to 64 of A-Z a-z 0-9 _ . : -");
+        services.openProject?.(id);
+        return null;
+      }
       case "ui.setGlance": {
         if (!c.glance) deny("glance");
         const rows = cleanGlanceRows(a?.rows);
@@ -231,8 +239,9 @@ export function createPluginHost({
       case "ui.fill": {
         if (!(c.fills ?? []).includes(a?.slot)) deny("fills");
         if (a.slot === "account.card" && perms.accounts !== "read") deny("accounts"); // a filler names only subjects it can read (minion-modules.md)
+        if (a.slot === "project.page" && perms.projects !== "read") deny("projects");
         if (typeof a.subject !== "string" || !OPEN_ID.test(a.subject)) throw new Error("fill needs a subject id");
-        const rows = cleanGlanceRows(a.rows).slice(0, 8);
+        const rows = cleanGlanceRows(a.rows).slice(0, 10);
         const m = p.reg.fills.get(a.slot) ?? new Map();
         if (rows.length) m.set(a.subject, rows); else m.delete(a.subject);
         p.reg.fills.set(a.slot, m);

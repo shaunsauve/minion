@@ -177,3 +177,21 @@ test("account.card: each account gets its agents' rows (no hover card); agents w
   const glance = [7, 8, 9].map((p) => ({ label: "p" + p, status: "idle", open: `pid-${p}`, card: { lines: [] } }));
   assert.deepEqual([...accountRows(rows, glance)], [["k3f9a2c1", [{ label: "p7", status: "idle", open: "pid-7" }, { label: "p9", status: "idle", open: "pid-9" }]]]);
 });
+
+test("project.page: a project's agents are filled from rounds (running, then ended within 24 h), and cleared when none are left", async () => {
+  const { f, minion, run } = fake();
+  minion.projects = { list: async () => [{ id: "proj1", name: "p", path: "/Users/u/p" }] };
+  let t = Date.parse("12 Dec 2026 12:00:00");
+  const a = createAgents(minion, { run, now: () => t, rootsOf: () => [], uid: 501, home: "/Users/u" });
+  const filled = (id) => f.fills.filter((x) => x[0] === "project.page" && x[1] === id).at(-1)?.[2];
+  await a.round();
+  assert.equal(filled("proj1")?.length, 1);
+  assert.deepEqual([filled("proj1")[0].status, filled("proj1")[0].icon, filled("proj1")[0].open], ["idle", "claude", `agent-7-${a.state().rows[0].started}`]);
+  f.ps = "  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n"; // the agent ended
+  t += 60_000;
+  await a.round();
+  assert.deepEqual(filled("proj1").map((r) => r.value), ["ended"], "ended agents stay for 24 h");
+  t += 25 * 3_600_000;
+  await a.round();
+  assert.deepEqual(filled("proj1"), [], "none left: the subject is cleared");
+});

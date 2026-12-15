@@ -550,6 +550,15 @@
   .pj-conf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; background: var(--bad-bg); border-radius: var(--r-ctl); padding: 6px 10px; }
   .pj-accrow { display: grid; grid-template-columns: 16px minmax(0, 150px) minmax(60px, 1fr) 40px 56px; align-items: center; gap: 8px; padding: 4px 4px; border-radius: 5px; cursor: pointer; font-size: 12px; }
   .pj-accrow:hover { background: var(--hover); }
+  .pj-ag { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 5px; font-size: 12px; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+  .pj-ag:hover { background: var(--hover); }
+  .pj-ag:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .pj-ag .ico { width: 14px; height: 14px; color: var(--text-2); }
+  .pj-ag .ico.on { color: #34c759; }
+  .pj-ag .ico svg { width: 100%; height: 100%; }
+  .pj-ag .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .pj-ag .s { color: var(--text-2); }
+  .pj-ag .s.on { color: #34c759; }
   .pj-accrow:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .pj-accrow .ico { width: 14px; height: 14px; }
   .pj-accrow .nm { display: block !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
@@ -769,6 +778,10 @@
   <section class="av-box" aria-labelledby="pvCodeTitle">
     <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
     <div id="pvCode"></div>
+  </section>
+  <section class="av-box" id="pvAgentsBox" aria-labelledby="pvAgentsTitle" hidden>
+    <div class="av-bh"><h2 id="pvAgentsTitle">Agents</h2></div>
+    <div id="pvAgents"></div>
   </section>
 </div>
 <div id="copiesView" class="content" hidden>
@@ -2468,6 +2481,7 @@
     paintUsage();
     paintCode();
     paintProjectSkills();
+    paintProjectAgents();
   }
   $("pvRemove").addEventListener("click", () => {
     const p = pvEntry();
@@ -4226,6 +4240,9 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   let plPending;
   const showPluginNow = async (id, tid) => { await loadPlugins(); const p = pl.list.find((x) => x.id === id && x.enabled && x.topics?.length); if (p) selectTopic(`plugin:${id}:${(p.topics.find((x) => x.id === tid) ?? p.topics[0]).id}`); };
   window.app.onShowPlugin((id, tid) => { if (!avReady) plPending = { id, tid }; else showPluginNow(id, tid); });
+  // A plugin's ui.openProject: the Projects list, or one project's page.
+  let pjPending;
+  window.app.onShowProjects((id) => { if (!avReady) pjPending = { id }; else if (id) showProject(id); else selectTopic("projects"); });
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
 
 
@@ -4910,6 +4927,26 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
 
   // The project page's "Skills used" (S20).
+  // The project.page slot: Activity's agents for this project, drawn in the account card's row vocabulary. No rows, no section.
+  function paintProjectAgents() {
+    const box = $("pvAgents"), extras = pj.data?.extras || [];
+    box.textContent = "";
+    $("pvAgentsBox").hidden = !extras.some((x) => x.rows.length);
+    for (const x of extras) {
+      for (const r of x.rows) {
+        const row = el(r.open ? "button" : "div", "pj-ag");
+        const ico = el("span", "ico" + (r.status === "working" ? " on" : ""));
+        const d = new DOMParser().parseFromString(r.icon || "", "image/svg+xml").documentElement;
+        if (d && d.nodeName === "svg") ico.append(document.importNode(d, true));
+        row.append(ico, el("span", "t", r.label));
+        const st = r.value || r.status || "";
+        if (st) row.append(el("span", "s" + (r.status === "working" ? " on" : ""), st));
+        if (r.open) { row.type = "button"; row.addEventListener("click", () => window.app.openPlugin(x.plugin, r.open)); }
+        box.append(row);
+      }
+    }
+  }
+
   function paintProjectSkills() {
     const box = $("pvSkills");
     box.textContent = "";
@@ -5396,6 +5433,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     }
     avReady = true;
     if (plPending) { const { id, tid } = plPending; plPending = undefined; showPluginNow(id, tid); }
+    if (pjPending) { const { id } = pjPending; pjPending = undefined; if (id) showProject(id); else selectTopic("projects"); }
     if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
     refresh();
   });

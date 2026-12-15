@@ -19,7 +19,7 @@ export const createHistory = () => ({ agents: new Map(), projects: new Map(), to
 // Who an agent is, in the form that survives it ending.
 export const identity = (r, parent) => ({
   pid: r.pid, provider: r.provider ?? null, harness: r.harness ?? null, harnessName: r.harnessName ?? null, tmux: r.tmux ?? null,
-  worktree: r.worktree?.short ?? null, started: r.started || 0, project: r.project ?? parent?.project ?? "", projectKey: String(projectKey(r.project === undefined && parent ? parent : r) ?? ""),
+  worktree: r.worktree?.short ?? null, started: r.started || 0, project: r.project ?? parent?.project ?? "", projectId: (r.project === undefined && parent ? parent : r).projectId ?? null, projectKey: String(projectKey(r.project === undefined && parent ? parent : r) ?? ""),
 });
 
 const slotOf = (t) => Math.floor(t / SLOT_MS) * SLOT_MS;
@@ -146,9 +146,11 @@ export function span(range, at) {
 const inRange = (b, s) => (s >= b.from && s < b.to ? Math.floor((s - b.from) / b.bucketMs) : -1);
 const hours = (agentSlots) => (agentSlots * SLOT_MS) / HOUR;
 
-// The Activity overview. opts: range "24h"|"7d", by "project"|"harness", project (a project key to show alone), states (agent key -> live state),
-// at. Returns series by bucket (null = unsampled), the tiles and the ranked projects with their agents.
-export function overview(h, { range = "24h", by = "project", project = null, states = new Map(), at }) {
+// The Activity overview, shaped like Usage's: opts: range "24h"|"7d", by "project"|"harness", states (agent key -> live state), at. Returns series by
+// bucket (null = unsampled), the tiles, the top 8 agents and the top 8 projects by agent-hours. A project carries `id` (its Minion project id) only when
+// an agent was seen in a folder Minion lists as a project; without one the page cannot link it.
+export const TOP = 8;
+export function overview(h, { range = "24h", by = "project", states = new Map(), at }) {
   const b = span(range, at);
   const sampled = new Array(b.count).fill(0), sumAll = new Array(b.count).fill(0);
   let rounds = 0, any = 0, peak = 0, agentSlots = 0;
@@ -165,7 +167,7 @@ export function overview(h, { range = "24h", by = "project", project = null, sta
   const perAgent = new Map(); // agent key -> {n, w, slots} in range
   for (const [k, a] of tops) {
     let n = 0, w = 0, ws = 0;
-    const vals = project && a.id.projectKey !== project ? null : new Array(b.count).fill(0);
+    const vals = new Array(b.count).fill(0);
     for (const [s, e] of a.slots) {
       const i = inRange(b, s);
       if (i < 0 || !e.n) continue;
@@ -188,22 +190,24 @@ export function overview(h, { range = "24h", by = "project", project = null, sta
   // A bucket's value is the average over its sampled slots; unsampled buckets are null for every series.
   for (const g of list) g.values = g.values.map((v, i) => (sampled[i] ? Math.round((1000 * v) / sampled[i]) / 1000 : null));
   const projects = [];
+  const agentRows = tops.filter(([k]) => perAgent.has(k)).map(([k, a]) => ({
+    key: k, pid: a.id.pid, started: a.id.started, provider: a.id.provider, harnessName: a.id.harnessName, worktree: a.id.worktree, tmux: a.id.tmux, projectKey: a.id.projectKey,
+    project: h.projects.get(a.id.projectKey)?.name ?? a.id.project,
+    state: states.get(k) ?? "ended", active: Math.round((100 * perAgent.get(k).w) / perAgent.get(k).n), hours: round1(hours(perAgent.get(k).ws)),
+  })).sort((x, y) => y.hours - x.hours || x.started - y.started);
   for (const [key, p] of h.projects) {
     let n = 0, pany = 0, psum = 0;
     for (const [s, e] of p.slots) if (inRange(b, s) >= 0 && e.n) { n += e.n; pany += e.any; psum += e.sum / e.n; }
     if (!n) continue;
-    const agents = tops.filter(([k, a]) => a.id.projectKey === key && perAgent.has(k)).map(([k, a]) => ({
-      key: k, pid: a.id.pid, started: a.id.started, provider: a.id.provider, harnessName: a.id.harnessName, worktree: a.id.worktree, tmux: a.id.tmux,
-      state: states.get(k) ?? "ended", active: Math.round((100 * perAgent.get(k).w) / perAgent.get(k).n), hours: round1(hours(perAgent.get(k).ws)),
-    })).sort((x, y) => y.hours - x.hours || x.started - y.started);
-    projects.push({ key: String(key), name: p.name, active: Math.round((100 * pany) / n), hours: round1(hours(psum)), agents });
+    const withId = tops.some(([, a]) => a.id.projectKey === key && a.id.projectId);
+    projects.push({ key: String(key), id: withId ? String(key) : null, name: p.name, active: Math.round((100 * pany) / n), hours: round1(hours(psum)), agents: agentRows.filter((x) => x.projectKey === key).length });
   }
   projects.sort((x, y) => y.hours - x.hours || y.active - x.active || x.name.localeCompare(y.name));
   return {
-    range, by, project, from: b.from, to: b.to, bucketMs: b.bucketMs, sampled: sampled.map((c) => c > 0),
+    range, by, from: b.from, to: b.to, bucketMs: b.bucketMs, sampled: sampled.map((c) => c > 0),
     groups: list.map((g) => ({ key: g.key, name: g.name, hours: round1(g.hours), values: g.values })),
     tiles: { hours: round1(hours(agentSlots)), active: rounds ? Math.round((100 * any) / rounds) : null, peak: rounds ? peak : null, sampledHours: round1(hours(sampled.reduce((x, c) => x + (c > 0 ? 1 : 0), 0))) },
-    projects,
+    projects: projects.slice(0, TOP), agents: agentRows.slice(0, TOP), projectCount: projects.length, agentCount: agentRows.length,
   };
 }
 const round1 = (x) => Math.round(x * 10) / 10;

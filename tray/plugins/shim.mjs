@@ -85,6 +85,7 @@ async function init({ id, version, dataDir, main }) {
       setMenu: (v) => ask("ui.setMenu", v),
       fill: (slot, subject, rows) => ask("ui.fill", { slot, subject, rows }),
       openTopic: (v) => ask("ui.openTopic", v),
+      openProject: (id = null) => ask("ui.openProject", { id }),
     },
     commands: { register: (cid, fn) => register("command", cid, commands, fn) },
     prefs: { get: () => ask("prefs.get") },

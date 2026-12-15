@@ -12,7 +12,7 @@ const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|o
 const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills", "services"]);
 // Slots another module draws and a plugin may fill (docs/specs/minion-modules.md). Owners add theirs here.
-export const SLOTS = new Set(["account.card"]);
+export const SLOTS = new Set(["account.card", "project.page"]);
 const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs", "usage", "serve", "services"]);
 // docs/specs/minion-modules.md "Service": a name another plugin may ask for, e.g. activity.now. The provider declares it with its own timeout.
 export const SERVICE_NAME = /^[a-z][a-z0-9]{0,15}\.[a-z][a-z0-9]{0,23}$/;
