@@ -138,3 +138,8 @@ code{background:var(--bg-card);border:1px solid var(--border);border-radius:5px;
 .steps{margin:.25rem 0 0 1.25rem}.steps li{margin-bottom:.45rem}.steps li::marker{color:var(--accent);font-weight:600}
 @media (max-width:600px){.cmp td:first-child{white-space:normal}}
 .wflink{font-size:.95rem}
+/* A light touch: the minimalist philosophy */
+.light{padding:3rem 0;border-top:1px solid var(--border)}
+.light .wrap{max-width:52rem}
+.light h2{font-size:1.4rem;color:var(--text-bright);margin-bottom:.5rem;text-align:center}
+.light-lede{text-align:center;color:var(--text-muted);margin-bottom:1.25rem}
