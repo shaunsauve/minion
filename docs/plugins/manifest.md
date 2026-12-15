@@ -90,7 +90,7 @@ Any other key is refused as `unknown permission`. The catalog entry must repeat 
 
 ## `tools`
 
-Up to 6 helper programs, shown on the plugin's page as **Works better with**. Nothing installs without a click.
+Up to 6 helper programs. An installed helper is only information: it is a small **?** after the page title, whose hover text reads "Works better with <tool> (installed): <why>". A helper that is not installed (or failed, or has a Show in Finder button) is also named in that **?**, with where to fix it, and has a row with its button in the settings sheet under **Works better with**. If nothing needs doing, the sheet has no such block (and no cog, when the plugin has no preferences either). Nothing installs without a click.
 
 | Field | Meaning |
 |---|---|

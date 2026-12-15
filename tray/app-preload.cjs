@@ -80,5 +80,9 @@ contextBridge.exposeInMainWorld("app", {
   parkPluginPage: (parked) => ipcRenderer.invoke("app-plugin-page-park", parked === true),
   onPluginSettings: (fn) => ipcRenderer.on("app-plugin-settings", (_event, id) => fn(id)),
   onPluginsChanged: (fn) => ipcRenderer.on("app-plugins-changed", () => fn()),
+  // The Settings window (tray/settingsroute.mjs): the main window asks main to open a tab; the Settings window hears which tab to show.
+  openSettings: (tab) => ipcRenderer.invoke("app-open-settings", tab),
+  onShowSettings: (fn) => ipcRenderer.on("app-show-settings", (_event, tab) => fn(tab)),
+  about: () => ipcRenderer.invoke("app-about"),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });

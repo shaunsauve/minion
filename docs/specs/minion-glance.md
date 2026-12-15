@@ -20,6 +20,8 @@ The mockup used to review this design is a static HTML file with fake data, kept
 - The trend comes from E36's plan history.
 - The dashboard is one account's view of E36. Tokens by repo arrive with E36 part 2, so the design gives that chart an empty state.
 
+*Amendment 2026-12-15 (popover footer).* The gear is gone. The footer has, at the left, an **Open Minion** icon button (opens the main window, the dashboards) and, at the right, a **…** button that opens a small native menu: **Settings…** (⌘,) and **Quit Minion**. Settings are not "opened"; they are a separate window (see minion-plugins.md, 2026-12-15). Operator: "This isn't really settings, its more like the dashboard isn't it?" Where older paragraphs below say "the gear row", read this footer.
+
 **Today.** The glance is 300 pt wide. Each account is a name with its provider icon, then one line of text (`5h 58% left, resets … · week …`), with a gear at the bottom. Nothing happens on hover. A click on a row does nothing, and a double-click on the icon opens Accounts.
 
 ## Words used here

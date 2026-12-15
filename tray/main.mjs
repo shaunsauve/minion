@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { fullerPath } from "./envpath.mjs";
 import { createDebugLog } from "./debuglog.mjs";
+import { routeOpen, cleanTab, appMenuTemplate, popoverMenuTemplate } from "./settingsroute.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { usageSection } from "./usagecard.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
@@ -220,12 +221,14 @@ const sendGlance = (channel, payload) => { if (glance && !glance.isDestroyed() &
 const activity = createActivity({ accounts: () => readAccounts(), logins: () => cliLogins() });
 const usageTab = createUsageTab({ tabs, refresher, buildRows: glanceRows, send: sendGlance });
 let appWindow = null;
+let settingsWindow = null; // the Settings window (tray/settingsroute.mjs): same page and preload as the app window, in "settings" mode
 let card = null;
 // The wizard runs in the app window on the launch that finds accounts.json absent. It ends on
 // "Open Accounts", on Set up later, or when the window is closed.
 let wizardActive = false;
 const WIZARD_SIZE = { width: 440, height: 560 };
 const ACCOUNTS_SIZE = { width: 720, height: 480 };
+const SETTINGS_SIZE = { width: 680, height: 560 };
 
 function anchor(win) {
   const bounds = tray.getBounds();
@@ -237,6 +240,7 @@ function anchor(win) {
   win.setPosition(x, y);
 }
 
+let glanceMenuOpen = false;
 function ensureGlance() {
   if (glance) return glance;
   glance = new BrowserWindow({
@@ -255,7 +259,7 @@ function ensureGlance() {
     },
   });
   glance.loadFile(path.join(here, "glance.html"));
-  glance.on("blur", () => glance.hide());
+  glance.on("blur", () => { if (!glanceMenuOpen) glance.hide(); }); // a native menu from the footer takes key focus; the popover stays while it is up
   glance.on("hide", () => { hideCard(); plugins.glanceClosed(); });
   return glance;
 }
@@ -398,6 +402,8 @@ export function showGlance() {
 // This is what a double-click on the icon calls. One window: a second call focuses it.
 // opts.view "account" opens it on that account's dashboard; the wizard is never interrupted by it.
 export function showApp(opts = {}) {
+  const route = routeOpen(opts); // a pane that used to open here (notifications, appearance, plugins) now has its own window
+  if (route.window === "settings") { showSettings(route.tab); return; }
   if (glance?.isVisible()) glance.hide();
   const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
   const toPlugin = opts.view === "plugin" && opts.id ? String(opts.id) : null; // the popover's "More…", a row's open, or a plugin's ui.openTopic
@@ -438,6 +444,31 @@ export function showApp(opts = {}) {
   });
 }
 
+// App-wide settings: a fixed-width window whose tabs (General, Notifications, Appearance, Plugins) are tray/app.html in "settings" mode.
+// One window: a second call focuses it and switches tab. It never hosts a plugin page (those belong to the app window only).
+export function showSettings(tab) {
+  const t = cleanTab(tab);
+  if (glance?.isVisible()) glance.hide();
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.show();
+    settingsWindow.focus();
+    if (tab) settingsWindow.webContents.send("app-show-settings", t);
+    return;
+  }
+  settingsWindow = new BrowserWindow({
+    ...SETTINGS_SIZE, minWidth: SETTINGS_SIZE.width, maxWidth: SETTINGS_SIZE.width, minHeight: 420,
+    title: "Settings", fullscreenable: false, maximizable: false,
+    webPreferences: { preload: path.join(here, "app-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+  });
+  settingsWindow.loadFile(path.join(here, "app.html"), { query: { mode: "settings", tab: t } });
+  settingsWindow.on("focus", () => settingsWindow.webContents.send("app-focus"));
+  settingsWindow.on("closed", () => { settingsWindow = null; });
+}
+// Every window that shows app.html hears about changes to what it lists; a window that is gone is skipped.
+function sendApp(channel, ...args) {
+  for (const w of [appWindow, settingsWindow]) if (w && !w.isDestroyed()) w.webContents.send(channel, ...args);
+}
+
 // The dashboard needs room for its charts: grow to 600 tall when shorter, then tell the page.
 function showAccountView(id) {
   if (!appWindow || appWindow.isDestroyed()) return;
@@ -462,7 +493,7 @@ async function endWizard() {
 const signIn = createSignIn({
   status: (account) => accountStatus(account),
   onChange: (id) => {
-    if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
+    sendApp("app-changed");
     if (!signIn.view(id).error && signIn.view(id).state === "idle") roundSoon();
   },
 });
@@ -514,7 +545,7 @@ ipcMain.handle("app-appearance-set", (_event, next) => {
   try { writeJson(alertFile("appearance.json"), appearance); } catch { /* the choice still holds until quit */ }
   shareLevels();
   const payload = appearancePayload();
-  for (const w of [glance, card, appWindow]) if (w && !w.isDestroyed()) w.webContents.send("appearance", payload);
+  for (const w of [glance, card, appWindow, settingsWindow]) if (w && !w.isDestroyed()) w.webContents.send("appearance", payload);
   // Levels ride on the rows, so rebuild what is on screen now rather than at the next round.
   usageTab.push();
   if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
@@ -1043,7 +1074,7 @@ ipcMain.handle("app-signin-open", async (_event, id) => {
 
 // Import. The offer is rows of words and answers at any time; an import answers with the pane
 // state and the ids it made. The offer comes back only on an error, so the table can show what did import.
-ipcMain.handle("app-mode", () => ({ wizard: wizardActive }));
+ipcMain.handle("app-mode", (event) => ({ wizard: wizardActive && event.sender === appWindow?.webContents }));
 ipcMain.handle("app-import-offer", () => importOffer().catch(() => []));
 ipcMain.handle("app-import", async (_event, ticked) => {
   let error = "";
@@ -1070,7 +1101,16 @@ ipcMain.handle("app-wizard-end", async () => {
 
 // The rows held now (null until the first round finishes); the click also queues a round behind them.
 ipcMain.handle("glance", () => usageTab.click());
-ipcMain.on("glance-settings", () => showApp());
+ipcMain.on("glance-open-app", () => showApp());
+// The footer's "…" button: a native menu at the button (x, y are window coordinates of its bottom-left corner; numbers only).
+ipcMain.on("glance-menu", (_event, x, y) => {
+  if (!glance || glance.isDestroyed()) return;
+  glanceMenuOpen = true;
+  Menu.buildFromTemplate(popoverMenuTemplate({ openSettings: () => showSettings(), quit: () => app.quit() }))
+    .popup({ window: glance, x: Math.round(Number(x) || 0), y: Math.round(Number(y) || 0), callback: () => { glanceMenuOpen = false; if (glance && !glance.isDestroyed() && glance.isVisible()) glance.focus(); } });
+});
+ipcMain.handle("app-open-settings", (_event, tab) => showSettings(String(tab))); // the main window's selectTopic for a pane that lives in Settings
+ipcMain.handle("app-about", () => ({ version: app.getVersion() }));
 ipcMain.on("glance-open-account", (_event, id) => {
   hideCard();
   showApp({ view: "account", id: String(id) });
@@ -1131,7 +1171,7 @@ const links = createLinks({ accounts: () => readAccounts().map(({ id, provider, 
 function onUsage(stored) {
   const id = links.report(stored);
   if (id) usageTab.push();
-  if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-changed");
+  sendApp("app-changed");
 }
 ipcMain.handle("app-links-pending", () => links.pending());
 ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
@@ -1176,7 +1216,7 @@ const plugins = createPluginHost({
   shimPath: path.join(here, "plugins", "shim.mjs"),
   fork: utilityFork(utilityProcess),
   onChange: () => {
-    if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed");
+    sendApp("app-plugins-changed");
     syncPluginTabs();
     pushTabContent();
   },
@@ -1250,16 +1290,16 @@ const pluginTools = createTools({
   extensionDir: path.join(here, "..", "extension"),
   openExternal: (url) => shell.openExternal(url),
   showItem: (p) => shell.showItemInFolder(p),
-  onChange: () => { if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugins-changed"); },
+  onChange: () => { sendApp("app-plugins-changed"); },
 });
 ipcMain.handle("app-plugins", (_event, fresh) => pluginTools.decorate(plugins.list(), fresh === true));
 ipcMain.handle("app-tool-act", async (_event, id, toolId) => {
   try { return await pluginTools.act(plugins.list().find((p) => p.id === String(id)), String(toolId), plugins.dirOf(String(id))); } catch (e) { return { ok: false, error: e?.message ?? "Could not do that." }; }
 });
-ipcMain.handle("app-plugin-set", async (_event, id, patch = {}) => {
+ipcMain.handle("app-plugin-set", async (event, id, patch = {}) => {
   try {
     if (patch.reload) { hidePluginPage(); await plugins.reload(); } else if (patch.add) {
-      const r = await dialog.showOpenDialog(appWindow, { title: "Add plugin", properties: ["openDirectory"], buttonLabel: "Add" });
+      const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender) ?? undefined, { title: "Add plugin", properties: ["openDirectory"], buttonLabel: "Add" });
       if (r.canceled || !r.filePaths[0]) return { ok: true, canceled: true };
       hidePluginPage();
       await plugins.install(r.filePaths[0]);
@@ -1310,10 +1350,12 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
     return { ok: true };
   } catch (e) { return { ok: false, error: e?.message ?? "Could not install that." }; }
 });
-ipcMain.handle("app-plugin-page-show", (_event, id, rect, tid) => showPluginPage(String(id), rect, typeof tid === "string" ? tid : undefined));
-ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());
+// Plugin pages belong to the app window only: the Settings window lists and configures plugins but never hosts or disturbs a page.
+const fromAppWindow = (event) => !!appWindow && !appWindow.isDestroyed() && event.sender === appWindow.webContents;
+ipcMain.handle("app-plugin-page-show", (event, id, rect, tid) => fromAppWindow(event) && showPluginPage(String(id), rect, typeof tid === "string" ? tid : undefined));
+ipcMain.handle("app-plugin-page-hide", (event) => { if (fromAppWindow(event)) hidePluginPage(); });
 // The page is a native view over the pane, above any sheet the app draws: a sheet parks it (hidden, not destroyed) while it is open.
-ipcMain.handle("app-plugin-page-park", (_event, parked) => { if (!pluginView) return; pluginView.setVisible(parked !== true); if (parked !== true) { try { pluginView.webContents.focus(); } catch { /* closing */ } } });
+ipcMain.handle("app-plugin-page-park", (event, parked) => { if (!pluginView || !fromAppWindow(event)) return; pluginView.setVisible(parked !== true); if (parked !== true) { try { pluginView.webContents.focus(); } catch { /* closing */ } } });
 // A page reads and changes its own plugin's preferences; the plugin is the sender's, never an argument.
 const pluginOfSender = (event) => pluginIdOfSender(pluginViews, event.sender.id);
 // A page with its own title row draws its own cog; it asks the app window to open this plugin's settings sheet.
@@ -1424,12 +1466,13 @@ app.whenReady().then(() => {
   // Built at each right-click, so a plugin's items (between Settings and the separator) are always the current ones.
   const trayMenu = () => Menu.buildFromTemplate([
     { label: "Open", click: () => showApp() },
-    { label: "Settings", click: () => showApp() },
+    { label: "Settings…", click: () => showSettings() },
     ...plugins.menuItems().map((i) => ({ label: i.title, enabled: i.enabled, click: () => plugins.runCommand(i.plugin, i.command) })),
     { type: "separator" },
     { label: "Quit Minion", click: () => app.quit() },
   ]);
   tray.on("right-click", () => tray.popUpContextMenu(trayMenu()));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(app.name, () => showSettings()))); // ⌘, from any Minion window
   app.dock?.hide?.();
   if (firstLaunch) showApp();
   setTimeout(searchIfStale, 4000);

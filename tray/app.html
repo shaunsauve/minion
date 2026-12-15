@@ -64,6 +64,20 @@
   .sb-ico { width: 20px; height: 20px; flex: none; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
   .sb-ico svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #pane { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  /* The Settings window (?mode=settings): the same page, a row of icon tabs across the top in place of the sidebar, one pane below. */
+  #tabbar { display: none; }
+  body.settings #shell { flex-direction: column; }
+  body.settings #sidebar { display: none; }
+  body.settings #tabbar { display: flex; flex: none; justify-content: center; gap: 2px; padding: var(--s2) var(--s3); background: var(--side); border-bottom: 0.5px solid var(--sep); }
+  .tab-item { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 76px; padding: 6px 10px 4px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 11px/14px var(--font); cursor: default; }
+  .tab-item .sb-ico { width: 28px; height: 28px; border-radius: 7px; } .tab-item .sb-ico svg { width: 18px; height: 18px; }
+  .tab-item:hover { background: var(--hover); }
+  .tab-item[aria-current="page"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .tab-item:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  body.settings .pagehead h1 { display: none; } /* the window title and the selected tab already say which pane this is */
+  body.settings .pagehead:not(:has(.headbtns, .av-seg)) { display: none; }
+  #generalView .about { display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
+  #generalView .about .mark { width: 32px; height: auto; color: var(--text); }
 
   /* controls */
   .btn { height: 24px; padding: 0 12px; border-radius: var(--r-ctl); font: 13px/1 var(--font); color: var(--text); background: var(--surface); border: 0.5px solid var(--btn-border); box-shadow: 0 0.5px 1px rgba(0,0,0,.12); cursor: pointer; white-space: nowrap; }
@@ -224,6 +238,7 @@
   .sheet.plsheet .skv-t b { font-size: 15px; }
   .plsheet-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s3); }
   .plsheet-body > * { flex: none; }
+  .plsheet-body .grouped > .nhint { padding: 8px 12px 4px; } /* the "Works better with" heading sits inside the box, so it takes the rows' side padding */
   .pagehead .plcog { width: 28px; height: 28px; }
   .pagehead .plcog svg { width: 17px; height: 17px; }
   .sk-acts { display: flex; gap: 6px; flex: none; }
@@ -669,7 +684,8 @@
 <template id="markTpl"><svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 636" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M0 237A226 237 0 0 1 452 237V387A226 249 0 0 1 0 387ZM134 261a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z"/></svg></template>
 
 <div id="shell" hidden>
-<nav id="sidebar" aria-label="Settings"></nav>
+<nav id="sidebar" aria-label="Topics"></nav>
+<nav id="tabbar" aria-label="Settings"></nav>
 <main id="pane">
 <div id="usageView" class="content" hidden>
   <div class="pagehead"><h1>Usage</h1><span class="av-seg" id="usSeg" role="group" aria-label="Range"></span></div>
@@ -727,6 +743,19 @@
     <div id="rnList" class="rn-list"></div>
     <div id="rnEdit" class="rn-edit" hidden></div>
   </section>
+</div>
+<div id="generalView" class="content" hidden>
+  <div class="pagehead"><h1>General</h1></div>
+  <div class="about">
+    <svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 636" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M0 237A226 237 0 0 1 452 237V387A226 249 0 0 1 0 387ZM134 261a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z"/></svg>
+    <div><b>Minion</b> <span id="gnVersion"></span></div>
+    <p class="nhint">Minion tracks your agentic workflow: usage across your subscriptions, your projects and skills, and the agents running now. Dashboards are in the main window; each section's own settings are behind the cog beside its title.</p>
+    <div class="headbtns">
+      <button type="button" class="btn" data-url="https://shaunsauve.github.io/minion/">Website</button>
+      <button type="button" class="btn" data-url="https://github.com/shaunsauve/minion">GitHub</button>
+      <button type="button" class="btn" data-url="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers</button>
+    </div>
+  </div>
 </div>
 <div id="notifView" class="content" hidden>
   <div class="pagehead"><h1>Notifications</h1></div>
@@ -1676,15 +1705,21 @@
     { id: "projects", label: "Projects", color: "#ff9500", icon: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' },
     // Lucide sparkles (ISC, lucide.dev), static literal.
     { id: "skills", label: "Skills", color: "#00b8a9", icon: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>' },
+    // Lucide settings (ISC, lucide.dev), static literal. Settings-window topics (settings: true) never show in the main sidebar, and the reverse.
+    { id: "general", settings: true, label: "General", color: "#636366", icon: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>' },
     // Lucide bell (ISC, lucide.dev), static literal.
-    { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
+    { id: "notifications", settings: true, label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
     // Lucide palette (ISC, lucide.dev), static literal.
-    { id: "appearance", label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
+    { id: "appearance", settings: true, label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
     // Lucide puzzle (ISC, lucide.dev), static literal. Always last: plugin topics are inserted before it.
-    { id: "plugins", label: "Plugins", color: "#8e8e93", icon: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>' },
+    { id: "plugins", settings: true, label: "Plugins", color: "#8e8e93", icon: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>' },
   ];
   const $ = (id) => document.getElementById(id);
-  const sidebar = $("sidebar");
+  // Two windows run this page (tray/settingsroute.mjs): the app window with the dashboards in a sidebar, and the Settings window with the
+  // settings panes behind a row of tabs. `sidebar` is whichever nav this window uses; the other stays hidden by CSS.
+  const SETTINGS_MODE = new URLSearchParams(location.search).get("mode") === "settings";
+  if (SETTINGS_MODE) document.body.classList.add("settings");
+  const sidebar = $(SETTINGS_MODE ? "tabbar" : "sidebar");
   // The coloured rounded square of a topic: the sidebar entry and the heading of its pane draw the same one.
   const makeTopicIcon = (t) => {
     const ico = el("span", "sb-ico");
@@ -1694,10 +1729,11 @@
     return ico;
   };
   // Each topic pane's top-level heading carries its icon (decorative); a login's or project's own page has none.
-  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
+  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", general: "generalView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
   for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
-    const b = el("button", "sb-item");
+    if (!!t.settings !== SETTINGS_MODE) continue;
+    const b = el("button", SETTINGS_MODE ? "tab-item" : "sb-item");
     b.type = "button";
     b.dataset.topic = t.id;
     b.append(makeTopicIcon(t), el("span", null, t.label));
@@ -1705,12 +1741,13 @@
     sidebar.append(b);
   }
   sidebar.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [...sidebar.querySelectorAll(".sb-item")];
+    const back = e.key === "ArrowUp" || e.key === "ArrowLeft", fwd = e.key === "ArrowDown" || e.key === "ArrowRight";
+    if (!back && !fwd) return;
+    const items = [...sidebar.querySelectorAll(".sb-item, .tab-item")];
     const i = items.indexOf(document.activeElement);
     if (i < 0) return;
     e.preventDefault();
-    items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))].focus();
+    items[Math.max(0, Math.min(items.length - 1, i + (fwd ? 1 : -1)))].focus();
   });
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
   let curTopic = null;
@@ -1718,9 +1755,10 @@
     curTopic = id;
     pl.sheet?.close(true); // a settings sheet belongs to the page it opened over
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
+    $("generalView").hidden = id !== "general";
     $("pluginsView").hidden = id !== "plugins"; // PLUG-1: the plugin panes are hidden here, and hide the others in showPlugins/showPluginTopic
     $("pluginView").hidden = !id.startsWith("plugin:");
-    if (!id.startsWith("plugin:")) window.app.hidePluginPage();
+    if (!id.startsWith("plugin:") && !SETTINGS_MODE) window.app.hidePluginPage(); // the Settings window has no plugin page to hide (main ignores it from there too)
     if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; $("injectView").hidden = true; }
     const mark = sidebarId(id); // a hidden plugin topic marks its parent's entry
     for (const b of sidebar.children) { if (b.dataset.topic === mark) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
@@ -1728,12 +1766,23 @@
   const sidebarId = (id) => TOPICS.find((x) => x.id === id)?.parent ?? id;
   function selectTopic(id) {
     // "plugin:<id>" alone means that plugin's first topic (the popover's More… and the row-open path name only the plugin).
-    const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || TOPICS[0];
+    const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || (SETTINGS_MODE ? TOPICS.find((x) => x.settings) : TOPICS[0]);
+    // A pane belongs to one window: the dashboards here, notifications / appearance / plugins / general in Settings.
+    if (!!t.settings !== SETTINGS_MODE) { if (!SETTINGS_MODE) window.app.openSettings(t.id); return; }
     if (t.plugin) { showPluginTopic(t.plugin, t.topic); document.title = t.label; return; }
     markTopic(t.id);
-    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
+    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else if (t.id === "general") showGeneral(); else showNotifications();
     document.title = t.label;
   }
+
+  // General: the about card. Links go through main, which opens https only.
+  function showGeneral() {
+    showOnly($("generalView"));
+    $("generalView").hidden = false;
+    markTopic("general");
+    window.app.about().then((a) => { $("gnVersion").textContent = a?.version ? "v" + a.version : ""; }).catch(() => {});
+  }
+  for (const b of document.querySelectorAll("#generalView [data-url]")) b.addEventListener("click", () => window.app.openHttps(b.dataset.url));
 
   // ---- PLUG-1 (docs/specs/minion-plugins.md): the Plugins topic, plugin topics in the sidebar, and the generated preferences form.
   // Everything a plugin supplies is drawn with textContent (P11); its own page lives in a separate view that main lays over #plpSlot (P10).
@@ -1749,6 +1798,11 @@
     return (STATE[p.status] || p.status) + (why ? ": " + p.reason : "");
   };
 
+  // The Settings window can reload or reinstall plugins, which drops this window's page view; main keeps one that is already placed.
+  function replacePluginPage() {
+    const t = TOPICS.find((x) => x.id === curTopic), pt = pl.list.find((x) => x.id === t?.plugin)?.topics?.find((x) => x.id === t.topic), r = $("plpSlot").getBoundingClientRect();
+    if (pt?.page && r.width > 0 && r.height > 0) window.app.showPluginPage(t.plugin, { x: r.x, y: r.y, width: r.width, height: r.height }, pt.id);
+  }
   async function loadPlugins(fresh = false) {
     try { pl.list = await window.app.plugins(fresh); } catch { pl.list = []; }
     syncPluginTopics();
@@ -1756,12 +1810,13 @@
     else if (curTopic?.startsWith("plugin:")) {
       const t = TOPICS.find((x) => x.id === curTopic);
       const p = t && pl.list.find((x) => x.id === t.plugin);
-      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginCog(p, p.topics.find((x) => x.id === t.topic));
+      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("usage"); else { paintPluginCog(p, p.topics.find((x) => x.id === t.topic)); replacePluginPage(); } // turned off in Settings while open here: back to Usage
     }
     if (pl.sheet) { const sp = pl.list.find((x) => x.id === pl.sheet.id); if (!sp || !sp.enabled) pl.sheet.close(); else pl.sheet.paintTools(sp); }
   }
   // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
   function syncPluginTopics() {
+    if (SETTINGS_MODE) return; // plugin topics are dashboards: the sidebar of the app window only
     for (const b of [...sidebar.querySelectorAll("[data-plugin]")]) b.remove();
     for (let i = TOPICS.length - 1; i >= 0; i--) if (TOPICS[i].plugin) TOPICS.splice(i, 1);
     const before = sidebar.querySelector('[data-topic="plugins"]');
@@ -1987,9 +2042,14 @@
   // Settings live behind a cog at the right of the page title row, never on the dashboard page (operator 2026-12-15). The sheet holds the preferences form (P11:
   // drawn from the manifest's preference list, saved on change, never HTML from the plugin) and "Works better with": the helper programs the manifest lists,
   // their status, and one button each. Nothing runs until a button is pressed.
+  // A helper that is installed and offers nothing to press is only information: it lives behind the "?" after the page title (operator 2026-12-15:
+  // "this should be a top level help ? note or similar, not in the settings panel"). The sheet holds only a helper that needs something done:
+  // not installed, installing, failed, or one with a Reveal button.
+  const toolDone = (t) => t.installed === true && t.state !== "failed" && t.state !== "installing" && t.action !== "reveal";
+  const toolsToDo = (p) => (p.tools || []).filter((t) => !toolDone(t));
   function paintToolRows(p, box) {
     box.replaceChildren();
-    const tools = p.tools || [];
+    const tools = toolsToDo(p);
     box.hidden = !tools.length;
     if (!tools.length) return;
     box.append(el("div", "nhint", "Works better with"));
@@ -2036,9 +2096,22 @@
   }
   // The topic that carries a plugin's settings (manifest `prefs`), and whether the sheet has anything to hold. A topic whose prefs is "page" draws its own form, so the sheet then holds only the helpers.
   const settingsTopic = (p) => p.topics?.find((t) => t.prefs);
-  const settingsHas = (p) => { const t = settingsTopic(p); return !!t && ((t.prefs === true && p.preferences.length > 0) || (p.tools || []).length > 0); };
+  const settingsHas = (p) => { const t = settingsTopic(p); return !!t && ((t.prefs === true && p.preferences.length > 0) || toolsToDo(p).length > 0); };
+  // The "?" after the page title: every helper the plugin works better with, installed ones as information and missing ones with where to fix it.
+  function paintToolsHint(p, pt) {
+    $("plpTitle").querySelector(".qbtn")?.remove();
+    const tools = pt?.ownHeader ? [] : p.tools || [];
+    if (!tools.length) return;
+    const ok = tools.filter((t) => t.installed === true && t.state !== "failed" && t.state !== "installing").map((t) => `${t.name} (installed): ${t.why}`).join(" ");
+    const todo = tools.filter((t) => !(t.installed === true && t.state !== "failed" && t.state !== "installing")).map((t) =>
+      t.state === "installing" ? `${t.name} is being installed.` : t.state === "failed" ? `${t.name} failed to install; try again from the settings (cog).` : t.installed === false ? `${t.name} is not installed; install it from the settings (cog). ${t.why}` : `${t.name}: ${t.why}`).join(" ");
+    const q = el("button", "qbtn", "?"); q.type = "button";
+    q.setAttribute("aria-label", [ok && "Works better with " + ok, todo].filter(Boolean).join(" "));
+    $("plpTitle").append(q);
+  }
   const cogOf = () => $("plpTitle").closest(".pagehead").querySelector(".plcog");
   function paintPluginCog(p, pt) {
+    paintToolsHint(p, pt);
     cogOf()?.remove();
     if (!pt?.prefs || pt.ownHeader || !settingsHas(p)) return; // a topic with its own header draws its own cog and asks for the sheet (minion.ui.openSettings)
     const b = iconButton("settings", "Settings for " + p.title);
@@ -5530,8 +5603,13 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
     }
     await window.app.appearance().then(applyAppearance).catch(() => {});
-    const mode = await window.app.mode();
-    if (mode.wizard) {
+    const mode = SETTINGS_MODE ? { wizard: false } : await window.app.mode();
+    if (SETTINGS_MODE) {
+      $("shell").hidden = false;
+      const first = new URLSearchParams(location.search).get("tab");
+      selectTopic(TOPICS.some((t) => t.settings && t.id === first) ? first : "general");
+      window.app.onShowSettings((tab) => selectTopic(tab));
+    } else if (mode.wizard) {
       wiz.active = true;
       startOffer(); // starts while the operator reads Welcome
       wiz.body.hidden = false;

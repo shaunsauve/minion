@@ -24,7 +24,7 @@ await window.minion.prefs.set("days", 7);
 window.minion.prefs.onChange((v) => draw(v));
 ```
 
-**Settings do not belong on a dashboard page.** Minion puts them behind a cog at the right of the page's title row, which opens a sheet holding your preference form and your "works better with" helpers. You write nothing for that on a topic where Minion draws the title.
+**Settings do not belong on a dashboard page.** Minion puts them behind a cog at the right of the page's title row, which opens a sheet holding your preference form and any "works better with" helper that still needs installing (installed helpers are a "?" after the title). You write nothing for that on a topic where Minion draws the title.
 
 If your topic draws its own title row (`"header": "own"`), draw a cog at the right end of that row (after any range switch) and call `window.minion.ui.openSettings()` from its click handler. Show the cog only when `prefs.get()` lists preferences. Label it "Settings for <your plugin>".
 
