@@ -23,8 +23,6 @@ function drawTiles() {
     tile("Working now", String(ov.now.working), `of ${ov.now.running} running`),
     tile("Agent-hours", fmtHours(t.hours), `of work in the last ${rl}`),
     tile("Duty cycle", t.active == null ? "–" : `${t.active}%`, "of sampled time with an agent working"),
-    tile("Most at once", t.peak == null ? "–" : String(t.peak), "agents working"),
-    tile("Cut short", String(ov.cutShort), "AI sessions in the last 24 h"),
   );
 }
 
