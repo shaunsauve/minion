@@ -853,6 +853,20 @@ ipcMain.handle("app-skill", async (_event, id) => {
   return { ...d, usesDaily: dailyByModel(t.rows, { skill: s.name }) };
 });
 ipcMain.handle("app-skill-reveal", (_event, id, i) => { const l = skillIndex.get(String(id))?.locations[Number(i)]; if (l) shell.showItemInFolder(l.path); });
+// The skill's SKILL.md as text, for the Preview sheet (operator 2026-12-15: "there should be a preview button here too to see the skill body").
+// Only a location the last listing named, only its SKILL.md, at most 256 KB; the page shows it with textContent.
+ipcMain.handle("app-skill-read", (_event, id, i) => {
+  const l = skillIndex.get(String(id))?.locations[Number(i)];
+  if (!l) return { error: "That skill is no longer listed; rescan Skills." };
+  const dir = fs.statSync(l.path, { throwIfNoEntry: false })?.isDirectory() ? l.path : path.dirname(l.path);
+  const f = path.join(dir, "SKILL.md");
+  try {
+    const st = fs.statSync(f);
+    const MAX = 256 * 1024;
+    const fd = fs.openSync(f, "r");
+    try { const buf = Buffer.alloc(Math.min(st.size, MAX)); fs.readSync(fd, buf, 0, buf.length, 0); return { path: tildePath(f, home), text: buf.toString("utf8"), cut: st.size > MAX }; } finally { fs.closeSync(fd); }
+  } catch (e) { return { error: e.code === "ENOENT" ? "This folder has no SKILL.md." : `Could not read SKILL.md (${e.code ?? e.message}).` }; }
+});
 ipcMain.handle("app-skills-pick", async () => {
   const r = await dialog.showOpenDialog(appWindow && !appWindow.isDestroyed() ? appWindow : undefined, { properties: ["openDirectory", "multiSelections"], title: "Choose skills folders" });
   return r.canceled ? [] : r.filePaths.map((p) => ({ path: p, label: tildePath(p, home) }));

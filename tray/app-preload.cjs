@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("app", {
   skills: (rescan) => ipcRenderer.invoke("app-skills", !!rescan),
   skill: (id) => ipcRenderer.invoke("app-skill", id),
   revealSkill: (id, i) => ipcRenderer.invoke("app-skill-reveal", id, i),
+  readSkill: (id, i) => ipcRenderer.invoke("app-skill-read", id, i),
   pickSkillRoots: () => ipcRenderer.invoke("app-skills-pick"),
   addSkillRoots: (paths, models) => ipcRenderer.invoke("app-skills-add-root", paths, models),
   removeSkillRoot: (id) => ipcRenderer.invoke("app-skills-remove-root", id),
