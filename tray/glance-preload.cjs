@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld("glance", {
   rows: () => ipcRenderer.invoke("glance"),
   height: (px) => ipcRenderer.send("glance-height", px),
   openApp: () => ipcRenderer.send("glance-open-app"),
-  menu: (x, y) => ipcRenderer.send("glance-menu", x, y),
+  action: (what) => ipcRenderer.send("glance-action", what), // "settings" | "help" | "quit"
   hover: (id, top, height) => ipcRenderer.send("glance-hover", id, top, height),
   openAccount: (id) => ipcRenderer.send("glance-open-account", id),
   onRows: (fn) => ipcRenderer.on("glance-rows", (_event, rows) => fn(rows)),

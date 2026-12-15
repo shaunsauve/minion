@@ -1104,13 +1104,9 @@ ipcMain.handle("app-wizard-end", async () => {
 // The rows held now (null until the first round finishes); the click also queues a round behind them.
 ipcMain.handle("glance", () => usageTab.click());
 ipcMain.on("glance-open-app", () => showApp());
-// The footer's "…" button: a native menu at the button (x, y are window coordinates of its bottom-left corner; numbers only).
-ipcMain.on("glance-menu", (_event, x, y) => {
-  if (!glance || glance.isDestroyed()) return;
-  glanceMenuOpen = true;
-  Menu.buildFromTemplate(popoverMenuTemplate({ openSettings: () => showSettings(), openHelp: () => showApp({ view: "help" }), quit: () => app.quit() }))
-    .popup({ window: glance, x: Math.round(Number(x) || 0), y: Math.round(Number(y) || 0), callback: () => { glanceMenuOpen = false; if (glance && !glance.isDestroyed() && glance.isVisible()) glance.focus(); } });
-});
+// The footer's icons (operator 2026-12-15: "open, settings, help, and exit just be independent icons on the bottom right"). Names only.
+const GLANCE_ACTIONS = { settings: () => showSettings(), help: () => showApp({ view: "help" }), quit: () => app.quit() };
+ipcMain.on("glance-action", (_event, what) => { if (Object.hasOwn(GLANCE_ACTIONS, what)) GLANCE_ACTIONS[what](); });
 ipcMain.handle("app-open-settings", (_event, tab) => showSettings(String(tab))); // the main window's selectTopic for a pane that lives in Settings
 ipcMain.handle("app-about", () => ({ version: app.getVersion() }));
 ipcMain.on("glance-open-account", (_event, id) => {
