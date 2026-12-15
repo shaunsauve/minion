@@ -94,6 +94,7 @@ main{flex:1}
 .shot{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--border);box-shadow:0 10px 36px rgba(0,0,0,.4)}
 .works{padding:3rem 0;border-top:1px solid var(--border);text-align:center}
 .works h2,.privacy h2{font-size:1.5rem;color:var(--text-bright);margin-bottom:1rem}
+.wgroup{margin-top:1.25rem}.wgroup h3{text-align:center;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);font-weight:600;margin-bottom:.6rem}
 .chips{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}
 .chip{background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:.4rem 1rem;color:var(--text-bright)}
 .privacy{padding:3rem 0;border-top:1px solid var(--border)}

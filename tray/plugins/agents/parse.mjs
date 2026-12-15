@@ -59,7 +59,7 @@ export const HARNESSES = [
   { id: "claude", name: "Claude Code", provider: "claude", bin: ["claude"], pkg: [/\/claude-code\//] },
   { id: "codex", name: "Codex", provider: "codex", bin: ["codex"], pkg: [/\/@openai\/codex\//] },
   { id: "gemini", name: "Gemini CLI", provider: "gemini", bin: ["gemini"], pkg: [/\/gemini-cli\//] },
-  { id: "grok", name: "Grok", provider: "grok", bin: ["grok"], pkg: [] },
+  { id: "grok", name: "Grok Build", provider: "grok", bin: ["grok"], pkg: [] },
   { id: "pi", name: "pi", provider: null, bin: ["pi"], pkg: [/\/pi-coding-agent\//] },
   { id: "opencode", name: "opencode", provider: null, bin: ["opencode"], pkg: [/\/opencode-ai\//] },
   { id: "cursor-agent", name: "Cursor Agent", provider: null, bin: ["cursor-agent"], pkg: [/\/cursor-agent\//] },

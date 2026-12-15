@@ -42,7 +42,7 @@ test("tmux: an agent whose ps tty is a pane's tty gets that pane; without tmux i
   assert.equal("tmux" in row(11), false);
   assert.equal(buildRows(ps, new Map(), base).length, 3, "no tmux map: every row, none with a pane");
   assert.equal(parseTmux("no server running on /private/tmp/tmux-501/default").size, 0);
-  assert.deepEqual([row(10).harnessName, row(12).harnessName, row(12).provider, row(10).provider], ["Grok", "pi", null, "grok"]);
+  assert.deepEqual([row(10).harnessName, row(12).harnessName, row(12).provider, row(10).provider], ["Grok Build", "pi", null, "grok"]);
 });
 
 test("pi and opencode: model and provider from their logs, matched by cwd and start time; a harness with no log reader stays unknown", () => {
