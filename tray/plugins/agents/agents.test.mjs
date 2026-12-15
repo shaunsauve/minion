@@ -198,3 +198,11 @@ test("project.page: a project's agents are filled from rounds (running, then end
   await a.round();
   assert.deepEqual(filled("proj1"), [], "none left: the subject is cleared");
 });
+
+test("glance rows: working agents keep their order, longest-working on top; a new one joins at the bottom of them; idle follow", () => {
+  const r = (pid, state, lastActive) => ({ pid, provider: "claude", project: "p" + pid, place: "/x/p" + pid, harness: "claude", state, idleMs: state === "idle" ? 60_000 : null, cpu: 0, children: [], started: 1, lastActive });
+  const rows = [r(1, "working", 900), r(2, "working", 999), r(3, "idle", 500), r(4, "working", 950)];
+  const last = { rows: rows.map((x) => ({ ...x, aid: agentIdOf(x) })), counts: {}, stale: false };
+  const since = new Map([[agentIdOf(rows[1]), 100], [agentIdOf(rows[0]), 200], [agentIdOf(rows[3]), 300]]);
+  assert.deepEqual(glanceRows(last, new Map(), new Map(), 0, since).map((x) => x.label), ["p2", "p1", "p4", "p3"], "by when each started working, not by its last log write");
+});
