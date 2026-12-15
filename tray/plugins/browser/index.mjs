@@ -29,7 +29,7 @@ export default async function (minion) {
   minion.hub.op("browser_open", async (args, ctx) => { try { return await state.open(args, ctx); } finally { await refresh().catch(() => {}); } });
 
   minion.handle("view", () => state.view());
-  // A page call arrives as the list of its arguments: window.minion.call("rename", {browser, id, label}) is [{browser, id, label}].
+  // A page call arrives as its arguments: window.minion.call("rename", {browser, id, label}) is fn({browser, id, label}); `first` also takes a list.
   const first = (args) => (Array.isArray(args) ? args[0] : args) ?? {};
   minion.handle("rename", async (args) => { const { browser, id, label } = first(args); await state.rename(browser, id, label); await refresh(); return state.view(); });
   minion.handle("allowOpen", async (args) => { const { browser, id, allow } = first(args); await state.setAllow(browser, id, allow === true); await refresh(); return state.view(); });

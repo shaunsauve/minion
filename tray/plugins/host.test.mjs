@@ -234,6 +234,7 @@ test("the real round trip: the fixture plugin through the shim in a forked node 
     await until(() => host.sections().length === 1, "the glance section");
     assert.deepEqual(host.sections()[0], { plugin: "hello", title: "Hello", rows: [{ label: "hello", value: "hello" }] });
     assert.equal(await host.callPlugin("hello", "greet", []), "hello", "page -> plugin -> page");
+    assert.deepEqual(await host.callPlugin("hello", "echo", [{ range: "2h" }, 3]), [{ range: "2h" }, 3], "a page's arguments reach the handler as fn(x, y), not as one list");
     host.setPrefs("hello", { greeting: "hi" });
     assert.equal(await host.callPlugin("hello", "greet", []), "hi", "prefs are stored and read back by the plugin");
     await host.runCommand("hello", "hello.greet");
