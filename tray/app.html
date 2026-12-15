@@ -912,8 +912,9 @@
 <div id="pluginView" class="content" hidden>
   <div class="pagehead"><h1 id="plpTitle"></h1></div>
   <div class="grouped flat" id="plpTools" hidden></div>
-  <div class="grouped flat" id="plpPrefs" hidden></div>
   <div id="plpSlot" style="flex:1;min-height:0"></div>
+  <!-- The plugin's settings sit at the foot of its page, under the page itself (operator 2026-12-15: "put this at the bottom of the Agents page"). -->
+  <div class="grouped flat" id="plpPrefs" hidden></div>
 </div>
 </main>
 </div>
@@ -1947,7 +1948,18 @@
   function paintPluginTools(p, show = true) {
     const box = $("plpTools");
     box.replaceChildren();
-    const tools = show ? p.tools || [] : [];
+    const all = show ? p.tools || [] : [];
+    // A helper that is installed and offers nothing to press is only information: it goes behind a "?" after the page title (operator 2026-12-15).
+    // A helper still to install (or failed, or one with a Reveal button) keeps its row and button in the card.
+    const done = (t) => t.installed === true && t.state !== "failed" && t.state !== "installing" && t.action !== "reveal";
+    $("plpTitle").querySelector(".qbtn")?.remove();
+    const quiet = all.filter(done);
+    if (quiet.length) {
+      const q = el("button", "qbtn", "?"); q.type = "button";
+      q.setAttribute("aria-label", "Works better with " + quiet.map((t) => `${t.name} (installed): ${t.why}`).join(" "));
+      $("plpTitle").append(q);
+    }
+    const tools = all.filter((t) => !done(t));
     box.hidden = !tools.length;
     if (!tools.length) return;
     box.append(el("div", "nhint", "Works better with"));
