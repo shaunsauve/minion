@@ -93,12 +93,6 @@
           "default": 5,
           "min": 1,
           "max": 100
-        },
-        {
-          "id": "showNested",
-          "type": "boolean",
-          "title": "Show sub-agents under their parent",
-          "default": true
         }
       ],
       "fills": [

@@ -119,9 +119,9 @@ export function aiSessionId(file) {
 export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : `${log.login} login, not in Usage yet`);
 
 // -> [{pid, provider, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
-// opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
+// opts: {now, home, roots, projects, workingMs, cpuPercent, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
-  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog, wt = worktreeOf, place = placeOf, tmux = new Map() } = opts; // tmux: Map(tty -> pane) from parseTmux; empty when tmux is absent
+  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, find = bestLog, wt = worktreeOf, place = placeOf, tmux = new Map() } = opts; // tmux: Map(tty -> pane) from parseTmux; empty when tmux is absent
   const agents = findAgents(procs);
   const sorted = [...agents.values()].sort((a, b) => a.started - b.started || a.pid - b.pid); // older first, so the older process keeps a shared log
   const taken = new Set();
@@ -171,7 +171,7 @@ export function buildRows(procs, cwds, opts) {
   for (const r of rows.values()) {
     const parent = r.parent && rows.get(r.parent);
     if (!parent) top.push(r);
-    else if (showNested) parent.children.push(r); // off: a sub-agent is hidden, never promoted to a row of its own (AG3)
+    else parent.children.push(r); // always under its parent, never a row of its own (AG3; operator 2026-12-15: "this should not be configurable, just always do this")
   }
   const newest = (x, y) => y.started - x.started || y.pid - x.pid;
   for (const r of rows.values()) r.children.sort(newest);

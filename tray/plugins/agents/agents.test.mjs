@@ -19,7 +19,7 @@ function fake({ ps = PS_OK, lsof = "p7\nfcwd\nn/Users/u/p\n" } = {}) {
     on: (e, fn) => { on[e] = fn; },
     handle: (m, fn) => { handlers[m] = fn; },
     ui: { post: async (t, d) => { posts.push([t, d]); }, setGlance: async (v) => { glances.push(v); }, fill: async (slot, subject, rows) => { fills.push([slot, subject, rows]); } },
-    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5, showNested: true }) },
+    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5}) },
     projects: { list: async () => [] },
     accounts: { list: async () => [] },
   };

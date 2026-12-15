@@ -122,7 +122,7 @@ function world(stored, ps) {
     on: (e, fn) => { on[e] = fn; }, handle: (m, fn) => { handlers[m] = fn; },
     store: { get: async (k) => stored.get(k) ?? null, set: async (k, v) => { stored.set(k, JSON.parse(JSON.stringify(v))); } },
     ui: { post: async (t, d) => { posts.push([t, d]); }, setGlance: async (v) => { glances.push(v); }, fill: async () => {}, openTopic: async (x) => { posts.push(["open", x]); } },
-    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5, showNested: true }) },
+    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5}) },
     projects: { list: async () => [] }, accounts: { list: async () => [] },
   };
   const run = async (cmd) => ({ code: 0, out: cmd === "ps" ? ps : cmd === "lsof" ? "p7\nfcwd\nn/Users/u/p\n" : "" });

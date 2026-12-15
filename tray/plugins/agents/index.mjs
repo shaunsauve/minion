@@ -222,7 +222,7 @@ export function createAgents(minion, deps = {}) {
       const t = now();
       const rows = buildRows(procs, cwds, {
         now: t, home, projects, tmux, roots: rootsOf({ home, accounts }),
-        workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5, showNested: prefs.showNested !== false,
+        workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5,
       });
       // Ended AI sessions: a directory scan at most every 30 s, since rounds run every 10 s while a page is open.
       let ended = last.ended;

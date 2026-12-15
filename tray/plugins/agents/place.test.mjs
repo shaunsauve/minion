@@ -27,7 +27,7 @@ function world(stored = new Map()) {
     on: () => {}, handle: (m, fn) => { w.handlers[m] = fn; },
     store: { get: async (k) => stored.get(k) ?? null, set: async (k, v) => { stored.set(k, JSON.parse(JSON.stringify(v))); } },
     ui: { post: async (t, d) => { w.posts.push([t, d]); }, setGlance: async (v) => { w.glances.push(v); }, fill: async () => {}, openTopic: async (x) => { w.posts.push(["open", x]); } },
-    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5, showNested: true }) },
+    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5}) },
     projects: { list: async () => [] }, accounts: { list: async () => [] },
   };
   w.run = async (cmd) => ({ code: 0, out: cmd === "ps" ? w.ps : cmd === "lsof" ? Object.entries(w.cwds).map(([pid, d]) => `p${pid}\nfcwd\nn${d}\n`).join("") : "" });

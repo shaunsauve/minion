@@ -208,9 +208,6 @@ test("AG3: sub-agents nest under their parent and count in the totals; the prefe
   assert.deepEqual(codex.children.map((c) => c.pid), [9002]);
   assert.equal(rows.some((r) => r.pid === 9002), false, "not a row of its own");
   assert.deepEqual(rows.map((r) => r.started), rows.map((r) => r.started).sort((a, b) => b - a), "newest first");
-  const hidden = buildRows(procs, new Map(), { now, home: "/h", roots: [], showNested: false });
-  assert.equal(hidden.find((r) => r.pid === 9001).children.length, 0);
-  assert.equal(hidden.some((r) => r.pid === 9002), false);
 });
 
 test("parsePs reads lstart month-first as well as day-first (the order follows the Mac's region)", () => {
