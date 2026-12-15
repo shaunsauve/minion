@@ -355,9 +355,10 @@ function trayImage(green) {
 }
 let trayGreen = false;
 function paintTrayIcon() {
-  const green = activeIds.size > 0;
+  const green = [...activeIds].some(Boolean); // a log that belongs to no account (null) does not count
   if (!tray || tray.isDestroyed?.() || green === trayGreen) return;
   trayGreen = green;
+  dlog.info("tray", "icon", { green, accounts: [...activeIds].filter(Boolean).length });
   try { tray.setImage(trayImage(green)); } catch { /* the plain icon stays */ }
 }
 
