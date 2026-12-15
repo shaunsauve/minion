@@ -150,7 +150,7 @@ test("AG4: no log, or a log from before the process not written since, leaves lo
   const procs = parsePs("100 99 Sat 12 Dec 10:00:00 2026 0.0 claude\n200 99 Sat 12 Dec 10:00:00 2026 0.0 grok");
   const rows = buildRows(procs, new Map([[100, cwd], [200, "/nowhere"]]), opts(x, now, { roots }));
   for (const r of rows) assert.deepEqual([r.login, r.model, r.matched, r.state, r.idleMs], ["unknown", "unknown", false, "idle", null]);
-  assert.equal(rows.find((r) => r.pid === 100).project, "~/elsewhere");
+  assert.equal(rows.find((r) => r.pid === 100).project, "elsewhere");
 });
 
 test("AG4: two processes on one log: the older gets it, the other is unknown", () => {
@@ -273,4 +273,32 @@ test("logRoots: ~/.grok is the Grok account whose login folder it is, even when 
   ]);
   assert.ok(!roots.some((r) => r.family === "codex" && r.dir === path.join(usageRoot, "homes", "g1")), "a Grok home is not searched as a Codex one");
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("names: the folder's name, not its path; a tmux name chosen by the operator wins over it, a Minion project's name over both", async () => {
+  const { tmuxName } = await import("./match.mjs");
+  assert.equal(tmuxName("me"), true);
+  assert.equal(tmuxName("0"), false);
+  assert.equal(tmuxName("zsh"), false);
+  assert.equal(tmuxName("claude"), false);
+  assert.equal(tmuxName(""), false);
+  const procs = parsePs([
+    "  10  1 ttys001 Sat 12 Dec 10:00:00 2026  0.0 grok",
+    "  11  1 ttys002 Sat 12 Dec 10:00:00 2026  0.0 grok",
+    "  12  1 ttys003 Sat 12 Dec 10:00:00 2026  0.0 grok",
+    "  13  1 ttys004 Sat 12 Dec 10:00:00 2026  0.0 grok",
+  ].join("\n") + "\n");
+  const cwds = new Map([[10, "/h/src/minion-chrome-extension"], [11, "/h/src/a"], [12, "/h/src/b"], [13, "/h/src/c"]]);
+  const tmux = new Map([
+    ["ttys001", { session: "me", window: 0, pane: 0, windowName: "grok" }],
+    ["ttys002", { session: "work", window: 0, pane: 0, windowName: "zsh" }],
+    ["ttys003", { session: "work", window: 1, pane: 0, windowName: "zsh" }],
+    ["ttys004", { session: "3", window: 0, pane: 0, windowName: "api" }],
+  ]);
+  const rows = buildRows(procs, cwds, { now: Date.parse("12 Dec 2026 12:00:00"), home: "/h", roots: [], tmux, wt: () => null, place: (c) => c, projects: [{ id: "p1", name: "Wiki", path: "/h/src/c" }] });
+  const name = (pid) => rows.find((r) => r.pid === pid).project;
+  assert.equal(name(10), "me", "the session name, chosen and over one place");
+  assert.equal(name(11), "a", "session 'work' spans two repos and its windows are default names: the folder's name");
+  assert.equal(name(12), "b");
+  assert.equal(name(13), "Wiki", "a Minion project's name wins over the window name 'api'");
 });

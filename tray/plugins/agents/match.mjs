@@ -58,6 +58,10 @@ export function worktreeOf(cwd, readGit = (f) => fs.readFileSync(f, "utf8")) {
 }
 // AG-PLACE: where an agent "is", as one real path: its linked worktree's folder when it runs in one, else the root of the git repo holding `cwd`
 // (a subfolder is the repo), else `cwd` itself. `tree` is worktreeOf's answer for the same cwd.
+// A tmux session or window name worth showing: not empty, not a number (tmux's default session names), not the program it runs (tmux's
+// default window name: zsh, node, claude …), at most 40 characters.
+const TMUX_DEFAULT = /^(zsh|bash|fish|sh|login|tmux|node|python3?|ruby|deno|bun|npm|npx|claude|codex|grok|gemini|agy|antigravity|pi|opencode|aider|cursor-agent|vim|nvim|ssh|reattach-to-user-namespace)$/i;
+export const tmuxName = (n) => { const t = String(n ?? "").trim(); return !!t && t.length <= 40 && !/^\d+$/.test(t) && !TMUX_DEFAULT.test(t); };
 export function placeOf(cwd, tree, readGit = (f) => fs.readFileSync(f, "utf8")) {
   if (tree?.dir) return realOr(tree.dir);
   for (let dir = cwd, n = 0; dir && n < 40; n++) {
@@ -126,6 +130,7 @@ export function buildRows(procs, cwds, opts) {
   const sorted = [...agents.values()].sort((a, b) => a.started - b.started || a.pid - b.pid); // older first, so the older process keeps a shared log
   const taken = new Set();
   const rows = new Map();
+  const listed = new Set(); // pids whose name is a Minion project's: a tmux name never overrides it
   for (const a of sorted) {
     const cwd = cwds.get(a.pid) ?? "";
     let log = !a.parent && cwd ? find(a, cwd, roots) : null;
@@ -139,6 +144,11 @@ export function buildRows(procs, cwds, opts) {
     const h = harnessById(a.harness);
     const minimax = h?.provider === "claude" && /^minimax-/i.test(log?.model ?? "");
     const pane = a.tty ? tmux.get(a.tty) : null;
+    const where = cwd ? place(cwd, tree) : null;
+    // A short name, never a path (operator 2026-12-15: "a simple agent name should be inferred, not just the full path"): the Minion project, else
+    // the repo the worktree belongs to, else the folder of the repo it runs in (or its own folder), "~" for the home folder itself. The path is in Folder.
+    const simple = !cwd ? "unknown" : realOr(cwd) === realOr(home) ? "~" : path.basename(where && realOr(where) !== realOr(home) ? where : cwd) || tilde(cwd, home);
+    if (proj) listed.add(a.pid);
     rows.set(a.pid, {
       pid: a.pid,
       harness: a.harness,
@@ -146,9 +156,9 @@ export function buildRows(procs, cwds, opts) {
       provider: minimax ? "minimax" : (h?.provider ?? providerOf(log?.provider, log?.model)),
       ...(pane ? { tmux: { ...pane } } : {}),
       cwd: cwd ? tilde(cwd, home) : "unknown",
-      project: proj?.name ?? (tree?.repo ? path.basename(tree.repo) : cwd ? tilde(cwd, home) : "unknown"),
+      project: proj?.name ?? (tree?.repo ? path.basename(tree.repo) : simple),
       worktree: tree ? { short: tree.short, name: tree.name, dir: tilde(tree.dir, home) } : null,
-      place: cwd ? place(cwd, tree) : null, // full real path: the agent's identity is its harness and this
+      place: where, // full real path: the agent's identity is its harness and this
       projectId: proj?.id ?? null,
       login: log?.login ?? "unknown",
       accountId: log?.accountId ?? null,
@@ -166,6 +176,21 @@ export function buildRows(procs, cwds, opts) {
       children: [],
       parent: a.parent ?? null,
     });
+  }
+  // A tmux name the operator chose is a better name than a folder (operator 2026-12-15: "if there's a tmux name thats a good hint for a good name").
+  // The window's name, else the session's, when it is not tmux's default (a number, or the program the window runs) and every agent under it
+  // works in the one place (a session "work" over three repos names none of them). A Minion project's name still wins.
+  const byKey = new Map();
+  for (const r of rows.values()) {
+    if (!r.tmux || !r.place) continue;
+    for (const k of [`w\0${r.tmux.session}\0${r.tmux.window}`, `s\0${r.tmux.session}`]) (byKey.get(k) ?? byKey.set(k, new Set()).get(k)).add(r.place);
+  }
+  for (const r of rows.values()) {
+    if (!r.tmux || listed.has(r.pid) || r.parent) continue;
+    const one = (k) => byKey.get(k)?.size === 1;
+    const name = tmuxName(r.tmux.windowName) && one(`w\0${r.tmux.session}\0${r.tmux.window}`) ? r.tmux.windowName.trim()
+      : tmuxName(r.tmux.session) && one(`s\0${r.tmux.session}`) ? r.tmux.session.trim() : null;
+    if (name) r.project = name;
   }
   const top = [];
   for (const r of rows.values()) {
