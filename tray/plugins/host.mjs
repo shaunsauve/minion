@@ -567,6 +567,8 @@ export function createPluginHost({
     // where a plugin lives, even when it is off: the tools row may reveal a path inside it
     dirOf: (id) => plugins.get(id)?.dir ?? null,
     pluginDir: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.dir : null; },
+    // A topic's colour and icon shapes, as describe() gives the sidebar (protocol.mjs serves them as the topic's icon).
+    topicIcon: (id, tid) => { const p = plugins.get(id); if (!p?.ok || !p.enabled) return null; const t = topicsOf(p.manifest?.contributes).find((x) => x.id === tid); return t ? { color: t.color, shapes: iconOf(p, t) } : null; },
     isStarted: () => started,
     // exposed for tests: how many registrations of each kind a plugin currently holds
     _reg: (id) => plugins.get(id)?.reg,

@@ -270,6 +270,14 @@ test("the plugin scheme serves only the plugin's own folder (P10)", () => {
   assert.equal(get("minion-plugin://other/page.html").status, 404, "a plugin that is not enabled");
   assert.equal(get("minion-plugin://minion.host/tokens.css").status, 200);
   assert.equal(get("minion-plugin://_host/tokens.css").status, 200, "the old name still answers");
+  // a topic's sidebar icon, served for a page that draws its own title row
+  const icon = (id, t) => (id === "hello" && t === "main" ? { color: "#34c759", shapes: '<path d="M3 12h18"/>' } : null);
+  const ti = resolveRequest("minion-plugin://hello/_topic/main.svg", dirOf, icon);
+  assert.equal(ti.type, "image/svg+xml");
+  assert.match(ti.body, /fill="#34c759"/);
+  assert.match(ti.body, /<path d="M3 12h18"\/>/);
+  assert.equal(resolveRequest("minion-plugin://hello/_topic/nope.svg", dirOf, icon).status, 404);
+  assert.equal(resolveRequest("minion-plugin://other/_topic/main.svg", dirOf, icon).status, 404, "a plugin that is not enabled");
   assert.match(CSP, /style-src 'self' minion-plugin:\/\/minion\.host;/, "the CSP names a host Chromium accepts (no underscore)");
   assert.equal(get("minion-plugin://_host/secret").status, 404);
 });

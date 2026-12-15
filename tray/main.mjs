@@ -1326,7 +1326,7 @@ app.whenReady().then(() => {
   refresher.refresh(true);
   startHub();
   protocol.handle("minion-plugin", async (req) => {
-    const r = resolveRequest(req.url, plugins.pluginDir);
+    const r = resolveRequest(req.url, plugins.pluginDir, plugins.topicIcon);
     if (r.status !== 200) return new Response("not found", { status: r.status });
     const body = r.file ? await fs.promises.readFile(r.file) : r.body;
     return new Response(body, { headers: { "content-type": r.type, "content-security-policy": CSP } });

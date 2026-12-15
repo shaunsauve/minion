@@ -111,5 +111,3 @@
   .agent .st.ended { opacity: .5; }
   h1 .pico { width: 18px; height: 18px; vertical-align: -3px; }
   #dSub.ended { opacity: .6; }
-  /* The Activity title icon, the sidebar topic colour (an inline style= is blocked by the plugin page CSP). */
-  .mp-ico.act { background: #34c759; }

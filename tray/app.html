@@ -1999,7 +1999,7 @@
     showOnly($("pluginView"));
     markTopic(key);
     $("pluginView").hidden = false;
-    $("plpTitle").textContent = pt.label;
+    $("plpTitle").replaceChildren(makeTopicIcon(TOPICS.find((t) => t.id === key) ?? { color: pt.color, icon: pt.icon }), pt.label); // the topic's icon, as every built-in pane heading has
     // A topic with header "own" draws its title row itself, so its controls (a range switch) sit beside the title as on Usage.
     $("plpTitle").closest(".pagehead").hidden = !!pt.ownHeader;
     paintPluginPrefs(p, !!pt.prefs);
