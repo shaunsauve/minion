@@ -1,0 +1,99 @@
+# The page API: `window.minion`
+
+A topic's `page` is an HTML file in your folder. Minion shows it in a separate sandboxed web page laid over the app window's content area. It is loaded from `minion-plugin://<your id>/`, which serves files from your folder and nothing else. The one script Minion injects is `tray/plugins/page-preload.cjs`, and it exposes `window.minion`.
+
+Which plugin a call is for is decided by Minion from the page that sent it, never from anything the page says. A page can only reach its own plugin.
+
+## `window.minion`
+
+| Member | Does |
+|---|---|
+| `window.minion.call(method, ...args)` | Runs the backend's `minion.handle(method, fn)` as `fn(...args)`. Returns a promise of the handler's return value. It rejects (the message names the cause) if the handler throws, the plugin is off or not running, there is no such handler, or 10 seconds pass. |
+| `window.minion.on(topic, fn)` | Calls `fn(data)` each time the backend runs `minion.ui.post(topic, data)` with that topic. There is no way to unsubscribe, so subscribe once. |
+| `window.minion.prefs.get()` | Promise of `{ values, preferences }`: your current values, and the `preferences` list from your manifest. |
+| `window.minion.prefs.set(id, value)` | Change one preference. The value is cleaned to its declared type exactly as Minion's own form does. Resolves to all the stored values. Rejects for an id the manifest does not list or a value that does not fit. |
+| `window.minion.prefs.onChange(fn)` | Calls `fn(values)` whenever the values change, from the host's form or from `set`. |
+
+```js
+const data = await window.minion.call("range", 7, "claude");
+window.minion.on("update", (d) => draw(d));
+
+const { values, preferences } = await window.minion.prefs.get();
+await window.minion.prefs.set("days", 7);
+window.minion.prefs.onChange((v) => draw(v));
+```
+
+Use `prefs` to draw settings in your own page. Set `"prefs": "page"` on the topic so Minion does not also draw its form. Without `"page"`, Minion draws the form above your page and you do not need these calls.
+
+A row in the popover with an `open` id loads your page with that id as its location hash (`#a-1f2e…`). Read `location.hash` on load and on `hashchange`. `minion.ui.openTopic({ topic, open })` does the same.
+
+## What a page may not do
+
+Every page is served with this Content-Security-Policy:
+
+```
+default-src 'self'; style-src 'self' minion-plugin://minion.host; img-src 'self' data:;
+font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
+```
+
+So:
+
+- **No network from the page.** `fetch`, `XMLHttpRequest` and WebSocket are blocked (`connect-src 'none'`). If you need data from the internet, fetch it in the backend and pass it with `call` or `ui.post`. (Minion has no network permission; say it in your description.)
+- **Scripts, styles, images and fonts come from your folder only.** Put them in files next to the page. Images may also be `data:` URIs. Other origins, including a CDN, are blocked.
+- **No inline `<script>` and no inline `<style>` or `style="…"` in the HTML.** Use files. Setting `element.style.x` from your script still works.
+- No plugins or `<object>`, no `<base>`, no form posts.
+- No Node. The page runs with `sandbox`, context isolation and `nodeIntegration` off. The only bridge is `window.minion`.
+- A path that climbs out of your folder, or a symlink that leaves it, is a 404.
+
+## Theming
+
+Link Minion's tokens first, then your own stylesheet:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>Standup</title>
+<link rel="stylesheet" href="minion-plugin://minion.host/tokens.css">
+<link rel="stylesheet" href="page.css">
+<body class="mp-page">
+  <script src="page.js"></script>
+</body>
+```
+
+`tokens.css` follows the system's light or dark setting. It sets the colour variables you should use instead of hard-coded colours, and a base style for `body`.
+
+| Variable | Meaning |
+|---|---|
+| `--text`, `--text-2` | Text, and quieter text |
+| `--surface`, `--bg` | Card and window backgrounds |
+| `--sep`, `--hover` | Hairlines, and a hover wash |
+| `--accent`, `--ok` | The accent blue, and the OK green |
+| `--r-ctl`, `--r-box` | Corner radius of a control, and of a card |
+| `--font` | The system font stack |
+
+Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pages (Usage): the window background, sections in cards, a title row. These classes come with it:
+
+| Class | Use |
+|---|---|
+| `.mp-head` | The page's title row. Put an `h1` in it and any controls (like a range switch) at its right. |
+| `.mp-ico` | The coloured icon square inside the `h1`. |
+| `.mp-box` | A section card. Use `.mp-bh` for its heading row, with an `h2`. |
+| `.mp-tiles`, `.mp-tile` | A responsive grid of figures. In a tile: `.k` the label, `.big` the value, `.rs` a small line under it. |
+| `.mp-seg` | A segmented switch of buttons. The selected one has `aria-pressed="true"`. |
+| `.mp-sub` | A quiet line of text under the title. |
+
+```html
+<header class="mp-head"><h1>Standup</h1>
+  <div class="mp-seg"><button aria-pressed="true">Today</button><button aria-pressed="false">Week</button></div>
+</header>
+<section class="mp-box"><div class="mp-bh"><h2>Agents</h2></div> … </section>
+<div class="mp-tiles"><div class="mp-tile"><div class="k">Runs</div><div class="big">12</div><div class="rs">this week</div></div></div>
+```
+
+### Notes behind a "?"
+
+Minion's own pages keep long explanations out of the way: a short **?** button after a section's heading, with the note as its hover text. The `.qbtn` style that draws it is not in `tokens.css`; copy it from [the agents plugin](../../tray/plugins/agents/page.css) and the small helper in [charts.js](../../tray/plugins/agents/charts.js). See [ui.md](ui.md) for the conventions.
+
+### Your own title row
+
+With `"header": "own"` on the topic, Minion draws no title and your page draws a `.mp-head` itself. To show the same icon as the sidebar, use `minion-plugin://<your id>/_topic/<topic id>.svg`: Minion draws that file from your topic's `icon` and `color`.

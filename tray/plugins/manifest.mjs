@@ -8,23 +8,24 @@ import path from "node:path";
 
 export const API_VERSIONS = [1];
 export const ID = /^[a-z][a-z0-9-]{1,31}$/;
-const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
+export const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
 const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
-const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills", "services"]);
+export const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills", "services"]);
 // Slots another module draws and a plugin may fill (docs/specs/minion-modules.md). Owners add theirs here.
 export const SLOTS = new Set(["account.card", "project.page"]);
-const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs", "usage", "serve", "services"]);
+export const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs", "usage", "serve", "services"]);
 // docs/specs/minion-modules.md "Service": a name another plugin may ask for, e.g. activity.now. The provider declares it with its own timeout.
 export const SERVICE_NAME = /^[a-z][a-z0-9]{0,15}\.[a-z][a-z0-9]{0,23}$/;
 export const SERVICE_TIMEOUT = { min: 100, max: 10_000, default: 2_000 };
 const HUB_OP = /^[a-z][a-z0-9_]{0,31}$/;
-const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
+export const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
 
 // PLUG-TOOLS: the helper programs a plugin works better with. Text only (P11); nothing here runs anything.
 const TOOL_ID = /^[a-z0-9-]{1,32}$/;
 const TOOL_CHECK = /^[A-Za-z0-9._+][A-Za-z0-9._+-]*$/;
 const FORMULA = /^[a-z0-9][a-z0-9@._+-]*$/;
 export const MAX_TOOLS = 6;
+export const TOOL_FIELDS = ["id", "name", "why", "check", "install"];
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const fail = (reason) => ({ ok: false, reason });
@@ -59,7 +60,7 @@ function checkTools(tools) {
   for (const t of tools) {
     if (!isObj(t) || typeof t.id !== "string" || !TOOL_ID.test(t.id) || seen.has(t.id)) return "a tool needs a unique id (a-z, 0-9, dashes, 32 characters at most)";
     seen.add(t.id);
-    for (const k of Object.keys(t)) if (!["id", "name", "why", "check", "install"].includes(k)) return `tool ${t.id}: unknown field "${k}"`;
+    for (const k of Object.keys(t)) if (!TOOL_FIELDS.includes(k)) return `tool ${t.id}: unknown field "${k}"`;
     if (typeof t.name !== "string" || !t.name.trim() || t.name.length > 40) return `tool ${t.id}: name is 1 to 40 characters`;
     if (typeof t.why !== "string" || !t.why.trim() || t.why.length > 120) return `tool ${t.id}: why is one sentence of at most 120 characters`;
     if (t.check !== undefined && !(typeof t.check === "string" && TOOL_CHECK.test(t.check) && t.check.length <= 64)) return `tool ${t.id}: check is a bare program name`;
