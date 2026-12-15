@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const el = window.mkEl;
 const st = { range: "24h", by: "project" };
 let snap = { at: 0, counts: { working: 0, idle: 0 } }, ov = null;
+let solo = null; // the legend key shown alone, or null for all
 
 function tile(label, value, sub) {
   const t = el("div", "mp-tile");
@@ -35,27 +36,35 @@ function drawChart() {
   seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Stack by");
   for (const [id, label] of [["project", "By project"], ["harness", "By harness"]]) {
     const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", String(st.by === id)); b.dataset.fk = "by:" + id;
-    b.addEventListener("click", () => { st.by = id; load(); });
+    b.addEventListener("click", () => { st.by = id; solo = null; load(); });
     seg.append(b);
   }
   $("byBox").append(seg);
-  const max = Math.max(1, Math.ceil(Math.max(0, ...ov.sampled.map((_, i) => ov.groups.reduce((a, g) => a + (g.values[i] ?? 0), 0)))));
+  if (solo && !ov.groups.some((g) => g.key === solo)) solo = null;
+  // Solo keeps every group in place (zeroed) so each keeps its colour; the axis fits what is shown.
+  const shown = ov.groups.map((g) => (!solo || g.key === solo ? g : { ...g, values: g.values.map((v) => (v == null ? v : 0)) }));
+  const max = Math.max(1, Math.ceil(Math.max(0, ...ov.sampled.map((_, i) => shown.reduce((a, g) => a + (g.values[i] ?? 0), 0)))));
   const host = $("chart");
   host.textContent = "";
-  host.append(window.stackChart({ groups: ov.groups, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${st.range === "24h" ? "24 hours" : "7 days"}, by ${st.by}`, unit: "working" }));
+  const only = solo ? ov.groups.find((g) => g.key === solo)?.name : null;
+  host.append(window.stackChart({ groups: shown, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${st.range === "24h" ? "24 hours" : "7 days"}, by ${st.by}${only ? `, ${only} only` : ""}`, unit: "working" }));
   const lg = $("legend");
   lg.textContent = "";
   ov.groups.forEach((g, j) => {
-    const k = el("span", "key");
+    const k = el("button", "key" + (solo && solo !== g.key ? " off" : ""));
+    k.type = "button"; k.dataset.fk = "key:" + g.key;
+    k.setAttribute("aria-pressed", String(solo === g.key));
+    k.title = solo === g.key ? "Show all" : `Show only ${g.name}`;
     const sw = el("i"); sw.style.background = window.colorOf(g, j);
     k.append(sw, `${g.name} ${fmtHours(g.hours)}`);
+    k.addEventListener("click", () => { solo = solo === g.key ? null : g.key; window.keepFocus(drawChart); });
     lg.append(k);
   });
   if (!ov.groups.length) lg.append(el("span", "none", "No agent worked in this range."));
   const total = (ov.to - ov.from) / 3_600_000;
-  $("cover").textContent = ov.tiles.sampledHours < total - 0.1
+  window.setNote($("chartH"), ov.tiles.sampledHours < total - 0.1
     ? `Minion sampled ${fmtHours(ov.tiles.sampledHours)} of these ${fmtHours(total)}; the hatched columns were not sampled (Minion was not running or the Mac slept), they are not idle time.`
-    : "";
+    : "");
 }
 
 // One row of either card: lead (icon), name, bar, Active %, hours. `go` null: drawn greyed, no link.
@@ -110,9 +119,10 @@ function drawHead() {
   const d = snap;
   $("rangeBox").textContent = "";
   $("rangeBox").append(window.rangeControl(st.range, (r) => { st.range = r; load(); }));
-  $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…")
-    : (d.since ? `Activity since ${new Date(d.since).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} ${window.clock(d.since)}, kept across restarts` : "")
-      + (d.stale ? ` · as of ${window.clock(d.at)} (${d.error})` : "");
+  // Only status stays on the page (looking, an error, stale data); the history note sits behind a "?" by the title (operator 2026-12-15).
+  $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…") : d.stale ? `As of ${window.clock(d.at)} (${d.error})` : "";
+  $("sub").hidden = !$("sub").textContent;
+  window.setNote($("pageH"), d.since ? `Activity since ${new Date(d.since).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} ${window.clock(d.since)}, kept across restarts.` : "");
   $("empty").hidden = !d.at || !!ov?.agents.length || d.counts.working + d.counts.idle > 0;
 }
 
@@ -121,8 +131,8 @@ function draw() { window.keepFocus(() => { drawHead(); drawTiles(); drawChart();
 let seq = 0;
 function load() {
   const my = ++seq;
-  window.minion.call("overview", { range: st.range, by: st.by }).then((o) => { if (my === seq) { ov = o; draw(); } }).catch((e) => { $("sub").textContent = String(e.message ?? e); });
+  window.minion.call("overview", { range: st.range, by: st.by }).then((o) => { if (my === seq) { ov = o; draw(); } }).catch((e) => { $("sub").textContent = String(e.message ?? e); $("sub").hidden = false; });
 }
 
 window.minion.on("rows", (d) => { snap = d; load(); });
-window.minion.call("refresh").then((d) => { snap = d; load(); }).catch((e) => { $("sub").textContent = String(e.message ?? e); });
+window.minion.call("refresh").then((d) => { snap = d; load(); }).catch((e) => { $("sub").textContent = String(e.message ?? e); $("sub").hidden = false; });

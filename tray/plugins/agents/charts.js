@@ -29,6 +29,14 @@ window.rangeControl = (cur, onPick) => {
   return box;
 };
 
+// A section's footnote as a "?" beside its heading, the note as the hover hint (Usage's .qbtn, operator 2026-12-15). Empty text hides it.
+window.setNote = (h2, text) => {
+  let q = h2.querySelector(".qbtn");
+  if (!q) { q = document.createElement("button"); q.type = "button"; q.className = "qbtn"; q.textContent = "?"; h2.append(q); }
+  const t = (text || "").replace(/\s+/g, " ").trim();
+  q.title = t; q.setAttribute("aria-label", t); q.hidden = !t;
+};
+
 // o: {groups: [{key, name, values}], sampled: [bool] | null (every bucket sampled), from, bucketMs, max (top of the axis), unit (word for the tooltip)}
 window.stackChart = (o) => {
   const NS = "http://www.w3.org/2000/svg", W = 600, H = 110, n = (o.sampled ?? o.groups[0]?.values ?? []).length;

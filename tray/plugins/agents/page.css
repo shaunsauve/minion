@@ -114,7 +114,14 @@ body.agentpage #page { gap: 14px; }
   .legend .key { display: inline-flex; align-items: center; gap: 5px; }
   .legend .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   .legend .none, #cover { opacity: .6; font-size: 11px; }
-  #cover { margin-top: 4px; }
+  .qbtn { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; border-radius: 50%; border: 1px solid #aeaeb2; background: none; color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; }
+  .qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }
+  .qbtn[hidden] { display: none; }
+  /* Legend keys are toggles: click one to show only it, click it again for all (operator 2026-12-15). */
+  .legend button.key { all: unset; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border-radius: 4px; padding: 0 3px; margin: 0 -3px; }
+  .legend button.key:hover { background: var(--hover); }
+  .legend button.key:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .legend button.key.off { opacity: .4; }
   .prow { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(30px, 80px) 3.2em 4.5em; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 5px; cursor: pointer; font-variant-numeric: tabular-nums; }
   .prow:hover, .prow:focus-visible { background: rgba(128,128,128,.10); outline: none; }
   .prow.on { background: rgba(128,128,128,.16); }
@@ -127,3 +134,6 @@ body.agentpage #page { gap: 14px; }
   .agent .hrs { width: 4.5em; opacity: .65; }
   .agent .st.ended { opacity: .5; }
   h1 .pico { width: 18px; height: 18px; vertical-align: -3px; }
+  /* A "?" trails the heading text it explains, 6 px after it, centred on the text (h1 is a flex row with a 10 px gap). */
+  .mp-head h1 .qbtn { margin-left: -4px; align-self: center; }
+  .mp-bh h2 .qbtn { vertical-align: 1px; }
