@@ -268,7 +268,7 @@ export function createAgents(minion, deps = {}) {
       cutShort: last.ended.filter((e) => e.class === "cut short").length, // the last 24 h: all that ended.mjs reads
     };
   });
-  // `key` is an agent id (a-<hex>); the old page hashes #pid-<pid> / #agent-<pid>-<started> are resolved by the page against the live agents.
+  // `key` is an agent id (a-<hex>); the old page hashes #pid-<pid> / #agent-<pid>-<started> are resolved by the `resolve` handler below.
   minion.handle("agent", async (a) => { await load(); return { ...agentView(hist, { key: String(a?.key), range: rangeOf(a), at: last.at || now() }), at: last.at || now() }; });
   // docs/specs/minion-companion.md: the stripped answer another plugin may ask for (service.mjs). Before the first round it runs one, within the caller's 2 s.
   minion.services?.answer("activity.now", async () => { await load(); if (!last.at) await round(); return activityNow({ last, hist, now: now() }); });
