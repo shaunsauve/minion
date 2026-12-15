@@ -198,6 +198,8 @@ const refresher = createRefresher({
     runAlerts(glanceRows(rows));
     usageTab.push(rows);
     usageAt = Date.now();
+    // An open card follows the round: an account card's windows, and an agent card's usage section (AG-USE), redraw with the new numbers.
+    if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
     try { plugins.usageChanged(usageForPlugins(glanceRows(rows), usageHeld(rows))); } catch { /* a plugin must never stop a round */ }
   },
 });
