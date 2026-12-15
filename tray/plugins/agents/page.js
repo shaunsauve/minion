@@ -140,7 +140,7 @@ function drawDetail() {
   const item = (k, v, cls) => { if (v == null || v === "") return; const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; if (cls) dd.className = cls; dl.append(dt, dd); };
   item("Harness", who.harnessName);
   item("Provider", who.provider ?? "unknown", who.provider ? "" : "unk");
-  if (who.tmux) item("tmux", `${who.tmux.session}:${who.tmux.window}.${who.tmux.pane}${who.tmux.windowName ? ` · ${who.tmux.windowName}` : ""}`);
+  if (who.tmux) item("tmux", `${who.tmux.session}:${who.tmux.window}.${who.tmux.pane}${who.tmux.windowName && who.tmux.windowName !== who.tmux.session ? ` · ${who.tmux.windowName}` : ""}`);
   item("Project", who.project);
   if (r) {
     item("Folder", r.cwd);

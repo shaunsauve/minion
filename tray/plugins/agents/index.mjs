@@ -38,7 +38,7 @@ const idleFor = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return
 // What the Active figure covers: the last 2 h, or less when the agent started, or Minion began watching, more recently than that.
 const dutySpan = (r, at, since = 0) => { const from = Math.max(r.started || 0, since); return from && at && at - from < SLOTS * SLOT_MS ? idleFor(at - from) : "2 h"; };
 const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)) : "");
-const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName ? ` · ${t.windowName}` : "");
+const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName && t.windowName !== t.session ? ` · ${t.windowName}` : ""); // the window name only when it says something the session name does not
 const valueOf =(parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
 export function glanceRows(last, history = new Map(), duty = new Map(), since = 0) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
