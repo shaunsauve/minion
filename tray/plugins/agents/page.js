@@ -123,7 +123,7 @@ function drawDetail() {
   const rl = range === "24h" ? "24 h" : "7 d";
   const started = r?.started ?? id.started;
   $("dTiles").append(
-    tile("Active", view?.active == null ? "–" : `${view.active}%`, `of the time it was sampled in the last ${rl}`),
+    tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `of the time it was sampled in the last ${rl}`),
     tile("Working time", view?.found ? fmtSpan(view.workingMs) : "–", `in the last ${rl}`),
     tile(r ? "Running for" : "Ran for", started ? fmtSpan((r ? at : id.ended) - started) : "–", started ? `since ${when(started)}` : ""),
     tile("Idle for", r ? (r.state === "working" ? "working" : r.idleMs === null ? "–" : fmtSpan(r.idleMs)) : "–", r ? "since its last activity" : "it has ended"),

@@ -131,7 +131,7 @@ test("restart through createAgents: slots from before the restart show in the ag
   assert.equal(v.found, true);
   assert.deepEqual([v.values.at(-21) > 0, v.values.at(-10), v.values.at(-1) > 0], [true, null, true], "before the restart, the gap, after");
   const card = w2.glances.at(-1).rows[0].card;
-  assert.match(card.lines.find((l) => l.label === "Active").value, /^100% of the last/);
+  assert.match(card.lines.find((l) => l.label === "Duty cycle").value, /^100% over the last/);
   assert.ok(card.spark.some((x) => x > 0), "the spark includes the slot written before the restart");
   const o = await w2.handlers.overview({ range: "24h" });
   assert.equal(o.now.working, 1);

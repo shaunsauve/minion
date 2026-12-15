@@ -22,7 +22,7 @@ function drawTiles() {
   box.append(
     tile("Working now", String(ov.now.working), `of ${ov.now.running} running`),
     tile("Agent-hours", fmtHours(t.hours), `of work in the last ${rl}`),
-    tile("Active", t.active == null ? "–" : `${t.active}%`, "of sampled time with an agent working"),
+    tile("Duty cycle", t.active == null ? "–" : `${t.active}%`, "of sampled time with an agent working"),
     tile("Most at once", t.peak == null ? "–" : String(t.peak), "agents working"),
     tile("Cut short", String(ov.cutShort), "AI sessions in the last 24 h"),
   );
@@ -90,7 +90,7 @@ function drawCols() {
     ab.append(topRow({
       lead: window.providerIcon(a.provider, a.state), name: a.project + (a.worktree ? ` · ${a.worktree}` : ""), sub: a.worktree ? "" : a.harnessName ?? "",
       top: atop, hours: a.hours, active: a.active, ended, fk: "agent:" + a.key,
-      label: `${what} in ${a.project}${a.worktree ? ", worktree " + a.worktree : ""}, ${a.state}, active ${a.active}%. Open its page`,
+      label: `${what} in ${a.project}${a.worktree ? ", worktree " + a.worktree : ""}, ${a.state}, duty cycle ${a.active}%. Open its page`,
       go: () => call("openAgent", a.key),
     }));
   }
@@ -99,7 +99,7 @@ function drawCols() {
   for (const p of ov.projects) {
     pb.append(topRow({
       name: p.name, top: ptop, hours: p.hours, active: p.active, fk: "proj:" + p.key,
-      label: `${p.name}, active ${p.active}%, ${fmtHours(p.hours)}. Open its project page`,
+      label: `${p.name}, duty cycle ${p.active}%, ${fmtHours(p.hours)}. Open its project page`,
       go: p.id ? () => call("openProject", p.id) : null,
     }));
   }

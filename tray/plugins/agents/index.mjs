@@ -61,7 +61,7 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
           ["Account", !r.matched ? "unknown" : r.accountId ? r.account : `Other CLI login (${r.login})`],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
-          ...(duty.get(r.pid) != null ? [["Active", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at, since)}`]] : []),
+          ...(duty.get(r.pid) != null ? [["Duty cycle", `${duty.get(r.pid)}% over the last ${dutySpan(r, last.at, since)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
           ...(r.children.length ? [["Sub-agents", String(r.children.length)]] : []),
