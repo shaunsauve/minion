@@ -914,9 +914,10 @@
 <div id="pluginView" class="content" hidden>
   <div class="pagehead"><h1 id="plpTitle"></h1></div>
   <div class="grouped flat" id="plpTools" hidden></div>
-  <div id="plpSlot" style="flex:1;min-height:0"></div>
-  <!-- The plugin's settings sit at the foot of its page, under the page itself (operator 2026-12-15: "put this at the bottom of the Agents page"). -->
+  <!-- The host's settings card sits ABOVE the page slot: the page is its own view with its own scroll, so a card under it was clipped by the slot's edge
+       (operator 2026-12-15: "there's a bug here with empty section"). A topic with prefs "page" draws its settings at the foot of its own page instead. -->
   <div class="grouped flat" id="plpPrefs" hidden></div>
+  <div id="plpSlot" style="flex:1;min-height:0"></div>
 </div>
 </main>
 </div>
@@ -1718,7 +1719,7 @@
     else if (curTopic?.startsWith("plugin:")) {
       const t = TOPICS.find((x) => x.id === curTopic);
       const p = t && pl.list.find((x) => x.id === t.plugin);
-      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs);
+      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs, p.topics.find((x) => x.id === t.topic)?.prefs === "page");
     }
   }
   // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
@@ -1986,12 +1987,12 @@
       box.append(row);
     }
   }
-  function paintPluginPrefs(p, showPrefs = true) {
+  function paintPluginPrefs(p, showPrefs = true, pagePrefs = false) {
     paintPluginTools(p, showPrefs); // the form sits on the topic marked prefs, not on every topic of the plugin
     const box = $("plpPrefs");
     box.replaceChildren();
-    box.hidden = !p.preferences.length || !showPrefs;
-    for (const d of p.preferences) {
+    box.hidden = !p.preferences.length || !showPrefs || pagePrefs; // a topic whose page draws its own settings gets no host card
+    for (const d of pagePrefs ? [] : p.preferences) {
       const row = el("div", "nrow");
       const nl = el("label");
       nl.append(el("span", null, d.title));
@@ -2019,7 +2020,7 @@
     $("plpTitle").replaceChildren(makeTopicIcon(TOPICS.find((t) => t.id === key) ?? { color: pt.color, icon: pt.icon }), pt.label); // the topic's icon, as every built-in pane heading has
     // A topic with header "own" draws its title row itself, so its controls (a range switch) sit beside the title as on Usage.
     $("plpTitle").closest(".pagehead").hidden = !!pt.ownHeader;
-    paintPluginPrefs(p, !!pt.prefs);
+    paintPluginPrefs(p, !!pt.prefs, pt.prefs === "page");
     if (pt.prefs && (p.tools || []).length) loadPlugins(true); // re-check the tools each time the page opens
     const slot = $("plpSlot");
     slot.textContent = pt.page ? "" : "This plugin has no page.";

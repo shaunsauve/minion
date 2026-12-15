@@ -60,7 +60,7 @@
           "icon": "icon.svg",
           "color": "#30b0c7",
           "page": "page.html",
-          "prefs": true
+          "prefs": "page"
         },
         {
           "id": "agent",
@@ -89,7 +89,8 @@
         {
           "id": "cpuPercent",
           "type": "number",
-          "title": "Register as working if it has no log and used more CPU than (percent)",
+          "title": "Register as working if CPU usage is greater than",
+          "unit": "%",
           "default": 5,
           "min": 1,
           "max": 100

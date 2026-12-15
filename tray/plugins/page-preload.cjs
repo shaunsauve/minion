@@ -1,8 +1,14 @@
-// PLUG-1 (P10): the one preload a plugin page gets. Two calls and nothing else; which plugin a call is for is decided in main from the
+// PLUG-1 (P10): the one preload a plugin page gets. Its calls, and nothing else; which plugin a call is for is decided in main from the
 // sender, never from anything the page says.
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("minion", {
   call: (method, ...args) => ipcRenderer.invoke("plugin-call", String(method), args),
+  // The plugin's own preferences (main decides which plugin from the sender): get() -> {values, preferences}, set(id, value) -> the stored values.
+  prefs: {
+    get: () => ipcRenderer.invoke("plugin-prefs-get"),
+    set: (id, value) => ipcRenderer.invoke("plugin-prefs-set", String(id), value),
+    onChange: (fn) => { ipcRenderer.on("plugin-prefs", (_event, values) => fn(values)); },
+  },
   on: (topic, fn) => { ipcRenderer.on("plugin-post", (_event, t, data) => { if (t === topic) fn(data); }); },
 });

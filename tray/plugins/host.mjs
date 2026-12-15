@@ -419,7 +419,26 @@ export function createPluginHost({
     dataDirOf(id);
     writeJsonAtomic(prefsFile(id), cur);
     emit(p, "prefs", prefsOf(p));
+    try { services.prefsChanged?.(id, prefsOf(p)); } catch { /* a page listener must not break the host */ }
     changed();
+  }
+
+  // A plugin's own page reads and changes ITS preferences (2026-12-15). The id is the sender's, decided in main; the value goes through the same cleanPref
+  // as the host form, but a bad value or an id the manifest does not list is refused here, where the form would have dropped it silently.
+  function pagePrefs(id) {
+    const p = plugins.get(id);
+    if (!p || !p.ok || !p.enabled) throw new Error("that plugin is off");
+    return { values: prefsOf(p), preferences: p.manifest.contributes.preferences ?? [] };
+  }
+  function pageSetPref(id, prefId, value) {
+    const p = plugins.get(id);
+    if (!p || !p.ok || !p.enabled) throw new Error("that plugin is off");
+    const d = (p.manifest.contributes.preferences ?? []).find((x) => x.id === prefId);
+    if (!d) throw new Error(`the plugin has no preference "${text(prefId, 40)}"`);
+    const v = cleanPref(d, value);
+    if (v === undefined) throw new Error(`that is not a valid value for "${d.id}"`);
+    setPrefs(id, { [d.id]: v });
+    return prefsOf(p);
   }
 
   // P9: a page's call. 10 s and an error, never an unbounded wait.
@@ -559,7 +578,7 @@ export function createPluginHost({
 
   return {
     start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, setShowInPopover, install,
-    callPlugin, runCommand, onRecord, answer, op, callService, usageChanged, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
+    callPlugin, pagePrefs, pageSetPref, runCommand, onRecord, answer, op, callService, usageChanged, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
     menuItems, sections, filled, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },

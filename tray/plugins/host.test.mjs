@@ -499,3 +499,20 @@ test("slots: a manifest may only fill known slots", () => {
   const r = readPlugin(path.join(tree.bundledDir, "bad"), "bad");
   assert.match(r.error ?? r.reason ?? JSON.stringify(r), /fills lists known slots/);
 });
+
+test("a page sets its own plugin's preferences through the form's cleaning; a bad value or an unknown id is refused (2026-12-15)", async () => {
+  const seen = [];
+  const prefs = [{ id: "secs", type: "number", title: "Seconds", default: 30, min: 5, max: 600 }, { id: "on", type: "boolean", title: "On", default: false }, { id: "mode", type: "choice", title: "Mode", options: ["a", "b"], default: "a" }];
+  const { host } = await running({ prefsChanged: (id, v) => seen.push([id, v]) }, { contributes: { topic: { label: "P", prefs: "page" }, preferences: prefs } });
+  const got = host.pagePrefs("plug");
+  assert.deepEqual(got.values, { secs: 30, on: false, mode: "a" });
+  assert.equal(got.preferences.length, 3);
+  assert.equal(host.pageSetPref("plug", "secs", 9999).secs, 600, "clamped like the host form");
+  assert.equal(host.pageSetPref("plug", "on", true).on, true);
+  assert.equal(seen.at(-1)[0], "plug", "the page is told");
+  for (const [id, v] of [["secs", "lots"], ["on", "yes"], ["mode", "c"], ["secs", null]]) assert.throws(() => host.pageSetPref("plug", id, v), /not a valid value/, id);
+  assert.throws(() => host.pageSetPref("plug", "nope", 1), /no preference/);
+  assert.throws(() => host.pageSetPref("other", "secs", 1), /is off/);
+  assert.throws(() => host.pagePrefs("other"), /is off/);
+  assert.equal(host.pagePrefs("plug").values.secs, 600, "a refused call changed nothing");
+});

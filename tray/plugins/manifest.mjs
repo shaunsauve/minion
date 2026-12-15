@@ -103,6 +103,7 @@ function checkContributes(c, id, dir) {
         seen.add(t.id);
       }
       if (t.header !== undefined && t.header !== "own") return 'a topic\'s header is "own" or absent';
+      if (t.prefs !== undefined && t.prefs !== true && t.prefs !== false && t.prefs !== "page") return 'a topic\'s prefs is true, false or "page"';
       if (t.sidebar !== undefined && typeof t.sidebar !== "boolean") return "a topic's sidebar is true or false";
       if (t.parent !== undefined) {
         const p = list.find((x) => x?.id === t.parent);
@@ -177,11 +178,12 @@ export function validateManifest(pkg, folder, dir) {
 }
 
 // A plugin's topics, in order: `topics`, or the singular `topic` as one topic with id "main". `prefs` marks the one that carries the preferences form (else the first).
+// `prefs: "page"` (2026-12-15) marks it too, but the form is the page's own (minion.prefs), so the host draws none: the result is true (host form) or "page".
 export function topicsOf(contributes) {
   const c = contributes ?? {};
   const list = Array.isArray(c.topics) ? c.topics : c.topic ? [{ ...c.topic, id: "main" }] : [];
-  const at = Math.max(0, list.findIndex((t) => t.prefs === true && t.sidebar !== false));
-  return list.map((t, i) => ({ ...t, prefs: i === at }));
+  const at = Math.max(0, list.findIndex((t) => (t.prefs === true || t.prefs === "page") && t.sidebar !== false));
+  return list.map((t, i) => ({ ...t, prefs: i === at ? (t.prefs === "page" ? "page" : true) : false }));
 }
 
 // P7: consent is for a permission set, so the hash is of a canonical form (keys and program lists sorted).

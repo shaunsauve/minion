@@ -1164,6 +1164,7 @@ const plugins = createPluginHost({
     spawn: spawnProgram(childProcess),
     openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
     openProject: (id) => showApp({ view: "projects", id }),
+    prefsChanged: (id, values) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-prefs", values); },
     post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },
   },
 });
@@ -1279,6 +1280,10 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
 });
 ipcMain.handle("app-plugin-page-show", (_event, id, rect, tid) => showPluginPage(String(id), rect, typeof tid === "string" ? tid : undefined));
 ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());
+// A page reads and changes its own plugin's preferences; the plugin is the sender's, never an argument.
+const pluginOfSender = (event) => { const id = pluginViews.get(event.sender.id); if (!id) throw new Error("not a plugin page"); return id; };
+ipcMain.handle("plugin-prefs-get", (event) => plugins.pagePrefs(pluginOfSender(event)));
+ipcMain.handle("plugin-prefs-set", (event, prefId, value) => plugins.pageSetPref(pluginOfSender(event), String(prefId), value));
 ipcMain.handle("plugin-call", (event, method, args) => {
   const id = pluginViews.get(event.sender.id);
   if (!id) throw new Error("not a plugin page");
