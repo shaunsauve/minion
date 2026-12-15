@@ -334,6 +334,40 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
   await host.stop();
 });
 
+test("a hidden topic (sidebar false, parent): a fourth topic reached by ui.openTopic, not listed in the sidebar; the rules around it", async () => {
+  const T = (id, extra = {}) => ({ id, label: id.toUpperCase(), page: `${id}.html`, ...extra });
+  const tree = makeTree({
+    hid: pkg("hid", { contributes: { topics: [T("a"), T("b"), T("c"), T("d", { sidebar: false, parent: "b" })] } }),
+    four: pkg("four", { contributes: { topics: [T("a"), T("b"), T("c"), T("d")] } }),
+    five: pkg("five", { contributes: { topics: [T("a"), T("b"), T("c"), T("d", { sidebar: false }), T("e", { sidebar: false })] } }),
+    noparent: pkg("noparent", { contributes: { topics: [T("a"), T("d", { sidebar: false, parent: "zzz" })] } }),
+    chain: pkg("chain", { contributes: { topics: [T("a"), T("d", { sidebar: false }), T("e", { sidebar: false, parent: "d" })] } }),
+    self: pkg("self", { contributes: { topics: [T("a", { parent: "a" })] } }),
+    alone: pkg("alone", { contributes: { topics: [T("a", { sidebar: false })] } }),
+    bad: pkg("bad", { contributes: { topics: [T("a", { sidebar: "no" })] } }),
+  });
+  for (const f of ["hid", "four", "five", "noparent", "chain", "self", "alone", "bad"]) for (const t of ["a", "b", "c", "d", "e"]) fs.writeFileSync(path.join(tree.bundledDir, f, `${t}.html`), "<!doctype html>");
+  const world = makeWorld();
+  const opened = [];
+  const host = mk(tree, { fork: world.fork, services: { openTopic: (v) => opened.push(v), log: () => {} } });
+  await host.start();
+  const s = (id) => byId(host, id);
+  assert.notEqual(s("hid").status, "invalid", s("hid").reason);
+  assert.deepEqual(s("hid").topics.map((t) => [t.id, t.sidebar, t.parent ?? null]), [["a", true, null], ["b", true, null], ["c", true, null], ["d", false, "b"]]);
+  assert.match(s("four").reason, /1 to 3/, "four sidebar topics are still too many");
+  assert.match(s("five").reason, /1 to 3/, "at most one more than the sidebar's three");
+  assert.match(s("noparent").reason, /parent/);
+  assert.match(s("chain").reason, /parent/, "a parent is itself in the sidebar");
+  assert.match(s("self").reason, /parent/);
+  assert.match(s("alone").reason, /sidebar/);
+  assert.match(s("bad").reason, /sidebar/);
+  await host.enable("hid", { consent: true });
+  await settle();
+  await world.last().plugin.call("ui.openTopic", { topic: "d", open: "a-0123456789ab" });
+  assert.deepEqual(opened, [{ id: "hid", topic: "d", open: "a-0123456789ab" }]);
+  await host.stop();
+});
+
 // ---- E50 (BR9, BR11): contributes.hubOps, hub.op and hub.open ----
 test("hubOps: plain names, at most 8, distinct; a declared op creates no record kind and no hubKinds are needed (BR11)", async () => {
   const tree = makeTree({

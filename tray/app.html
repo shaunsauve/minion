@@ -1681,8 +1681,10 @@
     $("pluginView").hidden = !id.startsWith("plugin:");
     if (!id.startsWith("plugin:")) window.app.hidePluginPage();
     if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; $("injectView").hidden = true; }
-    for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
+    const mark = sidebarId(id); // a hidden plugin topic marks its parent's entry
+    for (const b of sidebar.children) { if (b.dataset.topic === mark) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
+  const sidebarId = (id) => TOPICS.find((x) => x.id === id)?.parent ?? id;
   function selectTopic(id) {
     // "plugin:<id>" alone means that plugin's first topic (the popover's More… and the row-open path name only the plugin).
     const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || TOPICS[0];
@@ -1724,8 +1726,9 @@
     for (const p of pl.list) {
       if (!p.enabled) continue;
       for (const pt of p.topics || []) { // one sidebar entry per topic, in manifest order
-        const t = { id: `plugin:${p.id}:${pt.id}`, plugin: p.id, topic: pt.id, label: pt.label, color: pt.color, icon: pt.icon || '<circle cx="12" cy="12" r="8"/>' };
+        const t = { id: `plugin:${p.id}:${pt.id}`, plugin: p.id, topic: pt.id, label: pt.label, color: pt.color, icon: pt.icon || '<circle cx="12" cy="12" r="8"/>', ...(pt.parent ? { parent: `plugin:${p.id}:${pt.parent}` } : {}) };
         TOPICS.splice(TOPICS.length - 1, 0, t);
+        if (pt.sidebar === false) continue; // reached only by a link (ui.openTopic): selectable, not listed; the sidebar marks its parent
         const b = el("button", "sb-item");
         b.type = "button"; b.dataset.topic = t.id; b.dataset.plugin = p.id;
         b.append(makeTopicIcon(t), el("span", null, t.label));
@@ -1733,7 +1736,7 @@
         sidebar.insertBefore(b, before);
       }
     }
-    if (curTopic) for (const b of sidebar.children) { if (b.dataset.topic === curTopic) b.setAttribute("aria-current", "page"); }
+    if (curTopic) for (const b of sidebar.children) { if (b.dataset.topic === sidebarId(curTopic)) b.setAttribute("aria-current", "page"); }
   }
 
   function showPlugins() {

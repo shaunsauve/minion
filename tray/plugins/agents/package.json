@@ -60,6 +60,16 @@
           "color": "#30b0c7",
           "page": "page.html",
           "prefs": true
+        },
+        {
+          "id": "agent",
+          "label": "Agent",
+          "icon": "icon.svg",
+          "color": "#30b0c7",
+          "page": "agent.html",
+          "header": "own",
+          "sidebar": false,
+          "parent": "agents"
         }
       ],
       "glance": {

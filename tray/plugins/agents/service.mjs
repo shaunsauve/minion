@@ -5,7 +5,7 @@
 //   tray/plugins/agents/index.mjs - answers this service each time it is asked. tray/plugins/agents/ended.mjs - the ended rows whose cwd and resume are dropped here.
 //   tray/plugins/phone/allow.mjs - the second filter, the one that decides what leaves the Mac.
 import crypto from "node:crypto";
-import { agentKey, agentView } from "./history.mjs";
+import { agentIdOf, agentView } from "./history.mjs";
 
 const hash8 = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 8);
 
@@ -21,7 +21,7 @@ export function activityNow({ last, hist, now }) {
   return {
     asOf: last.at || null, stale: last.stale === true, running: true,
     agents: last.rows.map((r) => {
-      const v = agentView(hist, { key: agentKey(r.pid, r.started), range: "24h", at });
+      const v = agentView(hist, { key: agentIdOf(r), range: "24h", at });
       return {
         id: hash8(`${r.pid}@${r.started}`), provider: r.provider || "unknown", harness: r.harnessName || r.harness || "unknown", project: nameOnly(r.project),
         worktree: r.worktree?.short ?? null, state: r.state, active: v.found ? v.active : null, startedAt: r.started || null,

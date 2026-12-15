@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8"><title>Agent</title>
+<link rel="stylesheet" href="minion-plugin://minion.host/tokens.css">
+<link rel="stylesheet" href="page.css">
+<body class="mp-page agentpage">
+<!-- One agent's own page (the hidden `agent` topic, header "own"): back to the Agents list, then the agent as its heading (harness icon, project, worktree) with
+     its state on the right, tiles, the working chart over its runs, its runs, sub-agents and details. Laid out like an account's page in Usage. -->
+<section id="page">
+  <button type="button" id="back">‹ Agents</button>
+  <div class="mp-head"><h1 id="title"></h1><div id="state"></div></div>
+  <div id="sub" class="mp-sub"></div>
+  <div id="tiles" class="mp-tiles"></div>
+  <section id="chartSec" class="mp-box" hidden>
+    <div class="mp-bh"><h2>Working over time</h2><div id="rangeBox"></div></div>
+    <div id="chart"></div>
+    <div id="cover"></div>
+  </section>
+  <section id="runsBox" class="mp-box" hidden>
+    <div class="mp-bh"><h2>Runs</h2></div>
+    <table class="runs"><thead><tr><th>Started</th><th>Ended</th><th>Duration</th><th>Process</th><th>AI session</th></tr></thead><tbody id="runs"></tbody></table>
+  </section>
+  <section id="kidsBox" class="mp-box" hidden>
+    <div class="mp-bh"><h2>Sub-agents</h2></div>
+    <table class="kids"><tbody id="kids"></tbody></table>
+  </section>
+  <section class="mp-box">
+    <div class="mp-bh"><h2>Details</h2></div>
+    <dl id="dl"></dl>
+  </section>
+</section>
+<script src="icons.js"></script>
+<script src="charts.js"></script>
+<script src="agent.js"></script>

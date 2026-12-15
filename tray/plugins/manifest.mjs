@@ -91,7 +91,10 @@ function checkContributes(c, id, dir) {
   if (c.topic !== undefined && c.topics !== undefined) return "use topic or topics, not both";
   if (c.topic !== undefined || c.topics !== undefined) {
     const list = c.topics !== undefined ? c.topics : [c.topic];
-    if (!Array.isArray(list) || list.length < 1 || list.length > 3) return "topics is a list of 1 to 3";
+    if (!Array.isArray(list) || list.length < 1) return "topics is a list of 1 to 3";
+    // A topic with `sidebar: false` is reached only by a link (ui.openTopic); it does not count toward the 3 the sidebar lists, so 4 topics are allowed when one is hidden.
+    const hidden = list.filter((t) => t?.sidebar === false).length;
+    if (list.length - hidden > 3 || list.length > 4) return "topics is a list of 1 to 3 (a hidden topic, sidebar false, is one more)";
     const seen = new Set();
     for (const t of list) {
       if (!isObj(t) || typeof t.label !== "string") return "topic needs a label";
@@ -100,6 +103,12 @@ function checkContributes(c, id, dir) {
         seen.add(t.id);
       }
       if (t.header !== undefined && t.header !== "own") return 'a topic\'s header is "own" or absent';
+      if (t.sidebar !== undefined && typeof t.sidebar !== "boolean") return "a topic's sidebar is true or false";
+      if (t.parent !== undefined) {
+        const p = list.find((x) => x?.id === t.parent);
+        if (typeof t.parent !== "string" || !p || p === t || p.sidebar === false) return "a topic's parent is another topic of this plugin that is in the sidebar";
+      }
+      if (t.sidebar === false && list.length === 1) return "a plugin needs one topic in the sidebar";
       if (t.page !== undefined) {
         const f = inside(dir, t.page);
         if (!f || !fs.existsSync(f)) return `topic page "${t.page}" is not in the folder`;
@@ -171,7 +180,7 @@ export function validateManifest(pkg, folder, dir) {
 export function topicsOf(contributes) {
   const c = contributes ?? {};
   const list = Array.isArray(c.topics) ? c.topics : c.topic ? [{ ...c.topic, id: "main" }] : [];
-  const at = Math.max(0, list.findIndex((t) => t.prefs === true));
+  const at = Math.max(0, list.findIndex((t) => t.prefs === true && t.sidebar !== false));
   return list.map((t, i) => ({ ...t, prefs: i === at }));
 }
 

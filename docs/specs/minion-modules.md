@@ -29,7 +29,7 @@ Modules cross-reference only through ids that both sides already have. The host 
 | account | the account id in `accounts.json` | Usage; plugins with `accounts: "read"` |
 | project | the project id in `projects.json` | Projects; plugins with `projects: "read"` |
 | browser profile | `profile:<installId>` | Browser |
-| agent | `pid-<pid>` (the `open` id) | Activity |
+| agent | `a-<hex>` (the `open` id: `a-` + 12 hex of sha256(harness, place); an agent is its harness and place, not its process, AG-PLACE 2026-12-14) | Activity |
 
 A slot is filled per subject: Activity fills `account.card` for account `k3f9a2c1`. A filler can only fill subjects it can name, so it needs the permission that lists them (Activity reads accounts already). Names never join (a login called "default" is not an id).
 
