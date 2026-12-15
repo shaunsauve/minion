@@ -53,7 +53,7 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
       ...valueOf([r.state === "idle" && r.idleMs !== null ? idleFor(r.idleMs) : "", r.children.length ? `${r.children.length} sub` : "", last.stale ? "stale" : ""]),
       ...(r.state === "working" ? { level: "ok" } : {}),
       card: {
-        sparkLabel: "Activity, every 5 minutes",
+        sparkLabel: "Activity",
         spark: history.get(r.pid) ?? [],
         lines: [
           ["Harness", r.harnessName],
