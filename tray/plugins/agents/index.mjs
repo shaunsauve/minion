@@ -43,17 +43,11 @@ const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); retur
 const runningText = (g) => (g.runs.length > 1 ? `${g.runs.length} running` : "");
 const subCount = (g) => g.runs.reduce((n, r) => n + r.children.length, 0);
 // `history`/`duty`: agent id -> its timeline / duty cycle. One row per agent (harness + place), not per process: a restarted or doubled agent is one row.
-export function glanceRows(last, history = new Map(), duty = new Map(), since = 0, workingSince = new Map()) {
+export function glanceRows(last, history = new Map(), duty = new Map(), since = 0) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
-  // Working first, in the order they started working: the longest-working on top, a newly working one joins at the bottom of the working
-  // rows and leaves without reshuffling the rest (operator 2026-12-15: "the order these appear should remain consistent as long as they are all
-  // continuously working"). Then idle, most recently active first. Ties keep a stable order by agent id.
-  const streak = (g) => workingSince.get(g.aid) ?? Infinity;
-  const recent = groupRuns(last.rows).sort((a, b) =>
-    a.state === "working" && b.state === "working" ? streak(a) - streak(b) || String(a.aid).localeCompare(String(b.aid))
-      : a.state === "working" ? -1 : b.state === "working" ? 1
-        : (b.lastActive || b.rep.started || 0) - (a.lastActive || a.rep.started || 0) || String(a.aid).localeCompare(String(b.aid)));
+  // Most recently active first, the same order as the Activity page.
+  const recent = groupRuns(last.rows).sort((a, b) => (b.lastActive || b.rep.started || 0) - (a.lastActive || a.rep.started || 0));
   for (const g of recent) {
     const r = g.rep, subs = subCount(g);
     rows.push({
@@ -203,21 +197,9 @@ export function createAgents(minion, deps = {}) {
     for (const id of filledProjects) if (!byProject.has(id)) minion.ui.fill("project.page", id, []).catch(() => {});
     filledProjects = new Set(byProject.keys());
   };
-  // When each agent's current working streak began (agent id -> ms); cleared when it goes idle or ends.
-  const workingSince = new Map();
-  const markStreaks = () => {
-    const live = new Set();
-    for (const g of groupRuns(last.rows)) {
-      if (g.state !== "working") continue;
-      live.add(g.aid);
-      if (!workingSince.has(g.aid)) workingSince.set(g.aid, last.at || now());
-    }
-    for (const k of [...workingSince.keys()]) if (!live.has(k)) workingSince.delete(k);
-  };
   const publish = () => {
     minion.ui.post("rows", snapshot()).catch(() => {});
-    markStreaks();
-    const glance = glanceRows(last, timelines(), dutyNow(), sinceNow(), workingSince);
+    const glance = glanceRows(last, timelines(), dutyNow(), sinceNow());
     minion.ui.setGlance({ rows: glance }).catch(() => {});
     fillAccounts(glance);
     fillProjects();

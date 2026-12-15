@@ -80,3 +80,18 @@ test("R13: the week at 0 caps the 5h at 0 and bad, keeping its own number; 0.6% 
   assert.equal(at({ "5h": [0, null] })[0].left, 100); // no week window
   assert.equal(at({ "5h": [0, null], "week opus": [100, null], week: [50, null] })[0].left, 0); // any week-class window
 });
+
+test("R13a: while the week is used up, the 5h resets when the week does (its own reset kept); a week with time left leaves it alone", () => {
+  const rows = [{ id: "a", provider: "minimax", name: "A", ok: true, line: "x" }];
+  const at = (windows) => glanceRows(rows, { a: windows }, () => "<svg/>")[0].windows;
+  const h = (ms) => new Date(Date.now() + ms).toISOString();
+  const five = Date.parse(h(5 * 3600e3)), week = Date.parse(h(3 * 86400e3));
+  const ws = at({ "5h": [100, h(5 * 3600e3)], week: [100, h(3 * 86400e3)] });
+  assert.equal(Math.round(ws[0].resetsAt / 1000), Math.round(week / 1000), "already at 0: still bound to the week reset");
+  assert.equal(ws[0].weekBound, true);
+  assert.equal(Math.round(ws[0].ownResetsAt / 1000), Math.round(five / 1000));
+  const fresh = at({ "5h": [10, h(5 * 3600e3)], week: [100, h(3 * 86400e3)] });
+  assert.equal(fresh[0].left, 0); assert.equal(fresh[0].capped, true); assert.equal(fresh[0].weekBound, true);
+  const open = at({ "5h": [100, h(5 * 3600e3)], week: [40, h(3 * 86400e3)] });
+  assert.equal(Math.round(open[0].resetsAt / 1000), Math.round(five / 1000)); assert.equal(open[0].weekBound, undefined);
+});

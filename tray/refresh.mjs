@@ -27,10 +27,19 @@ const toWindows = (w, levels, now = Date.now()) => capShort(Object.entries(w ?? 
 // R13 (docs/specs/minion-glance.md): a short window (5h) cannot be spent while its account's week is used up. While any week-class window of the same
 // list shows 0% left (rounded: left < 0.5) the short window shows 0 and the level that goes with it; its own number stays as `own` with
 // `capped: true` for the hint ("5h 100% on its own; the week is used up"). Stored history is not rewritten; a list with no week window is unchanged.
+// R13a (operator 2026-12-15: "when an account that has a 5h window has exceeded its weekly, then the 5h window refreshes only once the weekly
+// refreshes"): while the week is used up, every short window also resets when the week does: `resetsAt` becomes the week's reset (its own stays
+// as `ownResetsAt`, `weekBound: true`), so "resets …" and its countdown name the time usage really comes back. Only plans with a sub-week window.
 function capShort(ws, levels, now) {
   const used = (w) => Math.round(w.left) === 0; // the displayed 0
-  if (!ws.some((w) => windowClass(w.key, w.resetsAt, now) === "week" && used(w))) return ws;
-  return ws.map((w) => (windowClass(w.key, w.resetsAt, now) === "short" && !used(w) ? { ...w, left: 0, level: levelOf(0, levels), own: w.left, capped: true } : w));
+  const spent = ws.filter((w) => windowClass(w.key, w.resetsAt, now) === "week" && used(w));
+  if (!spent.length) return ws;
+  const weekReset = Math.max(...spent.map((w) => w.resetsAt ?? 0)) || null;
+  return ws.map((w) => {
+    if (windowClass(w.key, w.resetsAt, now) !== "short") return w;
+    const capped = used(w) ? w : { ...w, left: 0, level: levelOf(0, levels), own: w.left, capped: true };
+    return weekReset && (w.resetsAt == null || weekReset > w.resetsAt) ? { ...capped, resetsAt: weekReset, ownResetsAt: w.resetsAt, weekBound: true } : capped;
+  });
 }
 
 // activeIds: accounts with an AI session log written in the last 60 s (usage/activity.mjs); only a boolean crosses.
