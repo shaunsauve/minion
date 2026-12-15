@@ -130,3 +130,11 @@ code{background:var(--bg-card);border:1px solid var(--border);border-radius:5px;
 
 /* Snow Creek Software mark above the tagline (operator 2026-12-15). */
 .scs{display:inline-block;margin:0 auto .5rem;opacity:.85}.scs:hover{opacity:1}.scs img{display:block;width:40px;height:40px}
+/* Workflows page: plain comparison tables and numbered steps */
+.cmp{width:100%;border-collapse:collapse;margin:.5rem 0 1rem;font-size:.95rem}
+.cmp th,.cmp td{text-align:left;vertical-align:top;padding:.45rem .6rem;border-bottom:1px solid var(--border)}
+.cmp th{color:var(--text-bright);font-weight:600}
+.cmp td:first-child{color:var(--text-bright);white-space:nowrap}
+.steps{margin:.25rem 0 0 1.25rem}.steps li{margin-bottom:.45rem}.steps li::marker{color:var(--accent);font-weight:600}
+@media (max-width:600px){.cmp td:first-child{white-space:normal}}
+.wflink{font-size:.95rem}
