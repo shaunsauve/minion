@@ -9,6 +9,7 @@
 //   tray/usage/sources.mjs - identityFromFile / identityOf / cliLogins: how a login becomes an account (R7).
 //   tray/main.mjs - queues scan() after each refresh round, chained and never overlapping (R9).
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -131,8 +132,43 @@ function makeResolver(file, home) {
       if (e && ms > (e.lastSeen ?? 0)) e.lastSeen = ms;
       return root;
     },
+    // Folders Minion already knows: every cwd any harness ran in, and each repo's path and main checkout.
+    knownDirs() {
+      const out = new Set(Object.keys(data.cwds));
+      for (const r of Object.values(data.repos)) { if (r?.path) out.add(r.path); if (r?.main) out.add(r.main); }
+      return out;
+    },
+    // Older Gemini CLIs name a project's folder sha256(cwd) (GEMINI-NAME-1). A record charged before the cwd was known sits
+    // under path:/gemini/<hash>; once the hash is matched it takes the real folder's name, and an unmatched one a short label.
+    nameGeminiHashes(pathOfHash) {
+      for (const r of Object.values(data.repos)) {
+        const m = /^\/gemini\/([0-9a-f]{64})$/.exec(r?.path ?? "");
+        if (!m) continue;
+        const real = pathOfHash(m[1]);
+        r.name = real ? nameOf(real) : geminiLabel(m[1]);
+      }
+    },
     save() { writeAtomic(file, data); },
   };
+}
+
+const geminiLabel = (hash) => `Gemini folder ${hash.slice(0, 6)}`;
+const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+
+// GEMINI-NAME-1: hash -> folder over the candidates (and their sibling folders, one level), built once per scan.
+export function geminiHashIndex(candidates) {
+  const all = new Set();
+  for (const c of candidates) {
+    if (typeof c !== "string" || !c.startsWith("/")) continue;
+    all.add(c);
+    const parent = path.dirname(c);
+    if (all.has(`\0${parent}`)) continue;
+    all.add(`\0${parent}`);
+    try { for (const d of fs.readdirSync(parent, { withFileTypes: true })) if (d.isDirectory()) all.add(path.join(parent, d.name)); } catch { /* gone */ }
+  }
+  const index = new Map();
+  for (const c of all) if (!c.startsWith("\0")) index.set(sha256(c), c);
+  return index;
 }
 
 function writeAtomic(file, obj) {
@@ -225,6 +261,17 @@ export async function scan(accounts, cliLogins, opts = {}) {
   const state = readJson(stateFile) ?? {};
   state.files ??= {};
   const resolver = makeResolver(path.join(dir, "repos.json"), home);
+  // GEMINI-NAME-1: built on first use from what this scan already knows plus Gemini's own folder lists (keys only).
+  let gIndex = null;
+  const geminiIndex = () => {
+    if (gIndex) return gIndex;
+    const cands = new Set([home, ...resolver.knownDirs()]);
+    if (roots.gemini) {
+      for (const k of Object.keys(readJson(path.join(roots.gemini, "projects.json"))?.projects ?? {})) cands.add(k);
+      for (const k of Object.keys(readJson(path.join(roots.gemini, "trustedFolders.json")) ?? {})) cands.add(k);
+    }
+    return (gIndex = geminiHashIndex(cands));
+  };
   const acc = new Map();
   const pending = new Map(); // month -> keys counted by this pass, written after the token lines (R13)
   const oldest = monthIdx(opts.now ?? Date.now()) - KEEP_MONTHS;
@@ -450,7 +497,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
     const before = st.n ?? 0; // R18: messages a pre-E40 cursor counted are marked, never charged
     const project = path.basename(path.dirname(path.dirname(job.file)));
     const map = readJson(path.join(roots.gemini, "projects.json"))?.projects ?? {};
-    const cwd = Object.keys(map).find((p) => map[p] === project) ?? `/gemini/${project}`;
+    const cwd = Object.keys(map).find((p) => map[p] === project) ?? geminiIndex().get(project) ?? `/gemini/${project}`;
     const ident = identityFromFile("gemini", readJson(path.join(roots.gemini, "oauth_creds.json"))) || loginIdentity("gemini");
     const a = accountFor("gemini", ident) ?? `cli:${loginLabel("gemini", ident) ?? "gemini"}`;
     const msgs = doc.messages ?? [];
@@ -533,6 +580,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
     for (const k of keys) held.add(k);
   }
   if (Number.isFinite(from)) state.from = from;
+  if (roots.gemini) resolver.nameGeminiHashes((h) => geminiIndex().get(h));
   resolver.save();
   writeAtomic(stateFile, state);
   return { done, files, ms: Math.round(performance.now() - t0) };

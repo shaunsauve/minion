@@ -400,3 +400,24 @@ test("E40 upgrade phase: nothing is charged until every pre-E40 cursor is marked
     assert.equal(tokens("accA"), 30, "G: a and b once, c new");
   }
 });
+
+test("GEMINI-NAME-1: a Gemini folder named sha256(cwd) is charged to that folder's repo; an unmatched one gets a short label, never the hash", async () => {
+  fresh();
+  const { createHash } = await import("node:crypto");
+  const sha = (s) => createHash("sha256").update(s).digest("hex");
+  const known = path.join(scratch, "gn-plain", "billing"); // outside git: named by its folder
+  const sibling = path.join(scratch, "gn-plain", "atlas"); // never seen by any harness, found as a sibling
+  fs.mkdirSync(known, { recursive: true }); fs.mkdirSync(sibling, { recursive: true });
+  const roots = { gemini: path.join(scratch, "gn-gemini") };
+  write(path.join(roots.gemini, "projects.json"), JSON.stringify({ projects: {} }));
+  write(path.join(roots.gemini, "trustedFolders.json"), JSON.stringify({ [known]: "TRUST_FOLDER" }));
+  const gem = (id) => ({ sessionId: id, messages: [{ id: "m", timestamp: "2026-12-05T12:00:00Z", tokens: { input: 30, output: 8, cached: 10, thoughts: 2, tool: 0, total: 40 } }] });
+  const lost = "f".repeat(64);
+  write(path.join(roots.gemini, `tmp/${sha(sibling)}/chats/session-1.json`), JSON.stringify(gem("g1")));
+  write(path.join(roots.gemini, `tmp/${lost}/chats/session-1.json`), JSON.stringify(gem("g2")));
+  const accounts = [{ id: "accE", provider: "gemini", name: "E" }];
+  const logins = [{ provider: "gemini", label: "gemini", identity: "gm" }];
+  await scanAll(accounts, logins, { roots, identityOf: async () => "gm" });
+  const names = repos("30d", ["accE"], { now: NOW }).repos.map((r) => r.name).sort();
+  assert.deepEqual(names, ["Gemini folder ffffff", "atlas"]);
+});
