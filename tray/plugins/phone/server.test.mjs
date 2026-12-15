@@ -21,7 +21,7 @@ const USAGE = {
 const DIRTY_ACTIVITY = {
   asOf: 1_700_000_000_500, stale: false, running: true,
   agents: [{ id: "a1b2c3d4", provider: "claude", harness: "Claude Code", project: "minion", worktree: "a7e7", state: "working", active: 41.6, startedAt: 1_699_990_000_000,
-    cwd: "/Users/shaun/src/minion", resume: "cd /Users/shaun/src/minion && claude --resume 0b9c8e1a-1111-4222-8333-444455556666", pid: 4242, model: "claude-opus", cmd: "claude --dangerously-skip-permissions", token: "abc" }],
+    cwd: "/Users/alex/src/minion", resume: "cd /Users/alex/src/minion && claude --resume 0b9c8e1a-1111-4222-8333-444455556666", pid: 4242, model: "claude-opus", cmd: "claude --dangerously-skip-permissions", token: "abc" }],
   ended: [{ id: "e1e1e1e1", provider: "claude", harness: "Claude Code", project: "dev@example.com", worktree: null, class: "cut short", endedAt: 1_699_999_000_000, aiSession: "0b9c8e1a-1111-4222-8333-444455556666", cwd: "~/Downloads/tmp" },
     { id: "e2e2e2e2", provider: "claude", harness: "Claude Code", project: "~/Downloads/tmp", worktree: null, class: "finished", endedAt: 1_699_999_500_000 }],
 };
@@ -139,10 +139,10 @@ test("/v1/state with Activity off has activity {running: false} and Usage presen
 });
 
 test("the privacy walk: no field in /v1/state or /v1/events is a path, cwd, AI session id, resume command, pid, model, address or token, whatever Activity hands over", async () => {
-  const s = await started({ usage: { ...USAGE, accounts: [...USAGE.accounts, { id: "dirs1", provider: "claude", name: "Work", state: "fresh", launchEnv: { CLAUDE_CONFIG_DIR: "/Users/shaun/.claude" }, dirs: ["/Users/shaun/.claude"], windows: [] }] }, activity: DIRTY_ACTIVITY });
+  const s = await started({ usage: { ...USAGE, accounts: [...USAGE.accounts, { id: "dirs1", provider: "claude", name: "Work", state: "fresh", launchEnv: { CLAUDE_CONFIG_DIR: "/Users/alex/.claude" }, dirs: ["/Users/alex/.claude"], windows: [] }] }, activity: DIRTY_ACTIVITY });
   const me = await pair(s.port, s.phone, s.ca);
   await s.phone.round(); // baseline: the two ended AI sessions
-  s.minion.state.activity = { ...DIRTY_ACTIVITY, ended: [...DIRTY_ACTIVITY.ended, { id: "e3e3e3e3", provider: "claude", harness: "Claude Code", project: "/Users/shaun/src/minion/.claude/worktrees/x", worktree: "a7e7", class: "stopped", endedAt: 1_699_999_900_000, cwd: "/Users/shaun/x", resume: "claude --resume 0b9c8e1a-1111-4222-8333-444455556666" }] };
+  s.minion.state.activity = { ...DIRTY_ACTIVITY, ended: [...DIRTY_ACTIVITY.ended, { id: "e3e3e3e3", provider: "claude", harness: "Claude Code", project: "/Users/alex/src/minion/.claude/worktrees/x", worktree: "a7e7", class: "stopped", endedAt: 1_699_999_900_000, cwd: "/Users/alex/x", resume: "claude --resume 0b9c8e1a-1111-4222-8333-444455556666" }] };
   await s.phone.round();
   const state = (await request({ port: s.port, path: "/v1/state", token: me.token, ca: s.ca })).json;
   const events = (await request({ port: s.port, path: "/v1/events?after=0", token: me.token, ca: s.ca })).json;
