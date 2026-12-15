@@ -550,6 +550,15 @@
   .pj-conf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; background: var(--bad-bg); border-radius: var(--r-ctl); padding: 6px 10px; }
   .pj-accrow { display: grid; grid-template-columns: 16px minmax(0, 150px) minmax(60px, 1fr) 40px 56px; align-items: center; gap: 8px; padding: 4px 4px; border-radius: 5px; cursor: pointer; font-size: 12px; }
   .pj-accrow:hover { background: var(--hover); }
+  .pj-ag { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 5px; font-size: 12px; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+  .pj-ag:hover { background: var(--hover); }
+  .pj-ag:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .pj-ag .ico { width: 14px; height: 14px; color: var(--text-2); }
+  .pj-ag .ico.on { color: #34c759; }
+  .pj-ag .ico svg { width: 100%; height: 100%; }
+  .pj-ag .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .pj-ag .s { color: var(--text-2); }
+  .pj-ag .s.on { color: #34c759; }
   .pj-accrow:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .pj-accrow .ico { width: 14px; height: 14px; }
   .pj-accrow .nm { display: block !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
@@ -769,6 +778,10 @@
   <section class="av-box" aria-labelledby="pvCodeTitle">
     <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
     <div id="pvCode"></div>
+  </section>
+  <section class="av-box" id="pvAgentsBox" aria-labelledby="pvAgentsTitle" hidden>
+    <div class="av-bh"><h2 id="pvAgentsTitle">Agents</h2></div>
+    <div id="pvAgents"></div>
   </section>
 </div>
 <div id="copiesView" class="content" hidden>
@@ -1668,8 +1681,10 @@
     $("pluginView").hidden = !id.startsWith("plugin:");
     if (!id.startsWith("plugin:")) window.app.hidePluginPage();
     if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; $("injectView").hidden = true; }
-    for (const b of sidebar.children) { if (b.dataset.topic === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
+    const mark = sidebarId(id); // a hidden plugin topic marks its parent's entry
+    for (const b of sidebar.children) { if (b.dataset.topic === mark) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   }
+  const sidebarId = (id) => TOPICS.find((x) => x.id === id)?.parent ?? id;
   function selectTopic(id) {
     // "plugin:<id>" alone means that plugin's first topic (the popover's More… and the row-open path name only the plugin).
     const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || TOPICS[0];
@@ -1711,8 +1726,9 @@
     for (const p of pl.list) {
       if (!p.enabled) continue;
       for (const pt of p.topics || []) { // one sidebar entry per topic, in manifest order
-        const t = { id: `plugin:${p.id}:${pt.id}`, plugin: p.id, topic: pt.id, label: pt.label, color: pt.color, icon: pt.icon || '<circle cx="12" cy="12" r="8"/>' };
+        const t = { id: `plugin:${p.id}:${pt.id}`, plugin: p.id, topic: pt.id, label: pt.label, color: pt.color, icon: pt.icon || '<circle cx="12" cy="12" r="8"/>', ...(pt.parent ? { parent: `plugin:${p.id}:${pt.parent}` } : {}) };
         TOPICS.splice(TOPICS.length - 1, 0, t);
+        if (pt.sidebar === false) continue; // reached only by a link (ui.openTopic): selectable, not listed; the sidebar marks its parent
         const b = el("button", "sb-item");
         b.type = "button"; b.dataset.topic = t.id; b.dataset.plugin = p.id;
         b.append(makeTopicIcon(t), el("span", null, t.label));
@@ -1720,7 +1736,7 @@
         sidebar.insertBefore(b, before);
       }
     }
-    if (curTopic) for (const b of sidebar.children) { if (b.dataset.topic === curTopic) b.setAttribute("aria-current", "page"); }
+    if (curTopic) for (const b of sidebar.children) { if (b.dataset.topic === sidebarId(curTopic)) b.setAttribute("aria-current", "page"); }
   }
 
   function showPlugins() {
@@ -1986,7 +2002,7 @@
     showOnly($("pluginView"));
     markTopic(key);
     $("pluginView").hidden = false;
-    $("plpTitle").textContent = pt.label;
+    $("plpTitle").replaceChildren(makeTopicIcon(TOPICS.find((t) => t.id === key) ?? { color: pt.color, icon: pt.icon }), pt.label); // the topic's icon, as every built-in pane heading has
     // A topic with header "own" draws its title row itself, so its controls (a range switch) sit beside the title as on Usage.
     $("plpTitle").closest(".pagehead").hidden = !!pt.ownHeader;
     paintPluginPrefs(p, !!pt.prefs);
@@ -2468,6 +2484,7 @@
     paintUsage();
     paintCode();
     paintProjectSkills();
+    paintProjectAgents();
   }
   $("pvRemove").addEventListener("click", () => {
     const p = pvEntry();
@@ -3919,14 +3936,23 @@ function paceEnds(next, period, now, end, project = true) {
 const RESET_CLUSTER_MS = 10 * 60_000;
 // A time as epoch ms, whatever form it was stored in (history keeps resets as ISO strings): a number, or NaN.
 const resetMs = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
+// A window can reset before the time it announced (operator, 2026-12-14: Grok announced Mon 10:12, reset Fri 16:47, and Minion's samples had a
+// gap across it): when the next sample, in this segment or after a gap, is before r yet carries another reset and another value, the window reset
+// early, and that sample is when it was seen. Same reset (within RESET_CLUSTER_MS) or same value (an idle window's rolling resetsAt): not a reset yet.
 function pastResets(segs, from, to) {
   const rs = [];
-  for (const seg of segs) seg.forEach(([, , raw], j) => {
+  const all = segs.flat().filter((p) => Array.isArray(p) && Number.isFinite(p[0])).sort((a, b) => a[0] - b[0]);
+  all.forEach(([, v, raw], j) => {
     const r = resetMs(raw);
-    if (!Number.isFinite(r) || r < from || r > to) return;
-    const nx = seg[j + 1];
-    if (nx && nx[0] < r) return;
-    rs.push(r);
+    if (!Number.isFinite(r)) return;
+    const nx = all[j + 1];
+    let at = r;
+    if (nx && nx[0] < r) {
+      const nr = resetMs(nx[2]);
+      if (!Number.isFinite(nr) || Math.abs(nr - r) < RESET_CLUSTER_MS || Math.abs((nx[1] ?? 0) - (v ?? 0)) < 1) return;
+      at = nx[0];
+    }
+    if (at >= from && at <= to) rs.push(at);
   });
   const out = [];
   for (const r of rs.sort((a, b) => a - b)) {
@@ -4217,6 +4243,9 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   let plPending;
   const showPluginNow = async (id, tid) => { await loadPlugins(); const p = pl.list.find((x) => x.id === id && x.enabled && x.topics?.length); if (p) selectTopic(`plugin:${id}:${(p.topics.find((x) => x.id === tid) ?? p.topics[0]).id}`); };
   window.app.onShowPlugin((id, tid) => { if (!avReady) plPending = { id, tid }; else showPluginNow(id, tid); });
+  // A plugin's ui.openProject: the Projects list, or one project's page.
+  let pjPending;
+  window.app.onShowProjects((id) => { if (!avReady) pjPending = { id }; else if (id) showProject(id); else selectTopic("projects"); });
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
 
 
@@ -4901,6 +4930,26 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
 
   // The project page's "Skills used" (S20).
+  // The project.page slot: Activity's agents for this project, drawn in the account card's row vocabulary. No rows, no section.
+  function paintProjectAgents() {
+    const box = $("pvAgents"), extras = pj.data?.extras || [];
+    box.textContent = "";
+    $("pvAgentsBox").hidden = !extras.some((x) => x.rows.length);
+    for (const x of extras) {
+      for (const r of x.rows) {
+        const row = el(r.open ? "button" : "div", "pj-ag");
+        const ico = el("span", "ico" + (r.status === "working" ? " on" : ""));
+        const d = new DOMParser().parseFromString(r.icon || "", "image/svg+xml").documentElement;
+        if (d && d.nodeName === "svg") ico.append(document.importNode(d, true));
+        row.append(ico, el("span", "t", r.label));
+        const st = r.value || r.status || "";
+        if (st) row.append(el("span", "s" + (r.status === "working" ? " on" : ""), st));
+        if (r.open) { row.type = "button"; row.addEventListener("click", () => window.app.openPlugin(x.plugin, r.open)); }
+        box.append(row);
+      }
+    }
+  }
+
   function paintProjectSkills() {
     const box = $("pvSkills");
     box.textContent = "";
@@ -5387,6 +5436,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     }
     avReady = true;
     if (plPending) { const { id, tid } = plPending; plPending = undefined; showPluginNow(id, tid); }
+    if (pjPending) { const { id } = pjPending; pjPending = undefined; if (id) showProject(id); else selectTopic("projects"); }
     if (avPending !== undefined) { const id = avPending; avPending = undefined; if (id) showAccount(id); }
     refresh();
   });

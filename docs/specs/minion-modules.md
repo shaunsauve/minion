@@ -29,7 +29,7 @@ Modules cross-reference only through ids that both sides already have. The host 
 | account | the account id in `accounts.json` | Usage; plugins with `accounts: "read"` |
 | project | the project id in `projects.json` | Projects; plugins with `projects: "read"` |
 | browser profile | `profile:<installId>` | Browser |
-| agent | `pid-<pid>` (the `open` id) | Activity |
+| agent | `a-<hex>` (the `open` id: `a-` + 12 hex of sha256(harness, place); an agent is its harness and place, not its process, AG-PLACE 2026-12-14) | Activity |
 
 A slot is filled per subject: Activity fills `account.card` for account `k3f9a2c1`. A filler can only fill subjects it can name, so it needs the permission that lists them (Activity reads accounts already). Names never join (a login called "default" is not an id).
 
@@ -39,6 +39,9 @@ A slot is filled per subject: Activity fills `account.card` for account `k3f9a2c
 |---|---|---|---|
 | `glance.tab` | the popover | a tab after Usage (the tab registry, `tray/glance/tabs.mjs`; plugins enter it through `contributes.glance` + Show in popover) | none |
 | `account.card` | Usage | a quiet section at the foot of an account's hover card headed **On this Mac** (small grey text; a working agent only tints its icon green), one per filling plugin; a row with `open` opens that plugin's page at that id (its `glance.topic`) | account |
+| `project.page` | Projects | a quiet **Agents** card after the other cards on a project's page, one per filling plugin; no rows, no card; a row with `open` opens that plugin's page at that id (its `glance.topic`). Up to 10 rows. The filler needs `projects: "read"` | project |
+
+*Cross-module navigation (2026-12-14):* a plugin with `projects: "read"` opens the core Projects topic with `minion.ui.openProject(id|null)` (the list, or one project's page); the host refuses without the permission and ids that are not `[A-Za-z0-9_.:-]{1,64}`. Plugin to its own topics stays `ui.openTopic`.
 
 A new slot is added by the owner, with its row limit and where it draws, in this table first.
 
@@ -57,5 +60,6 @@ A new slot is added by the owner, with its row limit and where it draws, in this
 ## Where the code differs (2026-12-13)
 
 - `glance.tab` predates this spec and uses its own registry; it already behaves as a slot (absent plugin, no tab).
-- Services exist only for agents (MCP `hubOps`). Plugin-to-plugin services (`contributes.services`) are not built; no plugin needs one yet.
+- Services: agents use MCP `hubOps`; between plugins, `contributes.services` is built (2026-12-14). The first is `activity.now` (Activity answers, Phone asks): the provider declares `{name, timeout}` and answers with `minion.services.answer`; the caller uses `minion.services.call(name, args)` (an object or null: absent, off, timeout, error, non-object and over 256 KB are all null) and `minion.services.has(name)` (a provider is running); both name the service in `permissions.services`. The host routes by service name, never by plugin id, and drops a plugin's services when it stops (P5).
+- `project.page`: Activity fills it with each project's agents (running, plus those ended in the last 24 h); only an agent in a folder Minion lists as a project has an id to be shown under.
 - `account.card`: Activity fills it with each account's agents (icon, project, working or idle; a row opens the agent). An agent counts toward an account only when its AI session log folder belongs to exactly one. Minion's core gives plugins with `accounts: "read"` each account's `dirs`: the CLI login folders whose identity is that account's, the same match Usage uses. Otherwise: a `CLAUDE_CONFIG_DIR` the account is started with, its `homes/<id>` folder, or a default folder when exactly one account of that provider has no folder of its own. Otherwise it is on no card.

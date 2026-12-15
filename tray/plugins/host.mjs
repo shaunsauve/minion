@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { createRpc } from "./rpc.mjs";
 import { OPEN_ID, cleanGlanceRows, cleanPref, text } from "./clean.mjs";
 import { installFromDir } from "./install.mjs";
-import { describePermissions, permsHash, readPlugin, safeIconShapes, topicsOf } from "./manifest.mjs";
+import { SERVICE_TIMEOUT, describePermissions, permsHash, readPlugin, safeIconShapes, topicsOf } from "./manifest.mjs";
 
 export { cleanGlanceRows, OPEN_ID, ICON_ID } from "./clean.mjs"; // the cleaning lives in clean.mjs; imports of it from here keep working
 
@@ -72,7 +72,7 @@ export function createPluginHost({
     proc: null, rpc: null, gen: 0, exits: [], restartTimer: null, pingTimer: null, pingPending: false, missed: 0,
     stopping: false, ready: null, lastError: "", reg: freshReg(), prefs: null,
   });
-  const freshReg = () => ({ subs: new Set(), handles: new Set(), commands: new Set(), recordKinds: new Set(), answerKinds: new Set(), opNames: new Set(), items: new Map(), menu: null, glance: null, fills: new Map(), execs: new Map() });
+  const freshReg = () => ({ subs: new Set(), handles: new Set(), commands: new Set(), recordKinds: new Set(), answerKinds: new Set(), opNames: new Set(), serviceNames: new Set(), items: new Map(), menu: null, glance: null, fills: new Map(), execs: new Map() });
 
   // ---- consent (P7) ----
   function reconcile(p) {
@@ -221,6 +221,14 @@ export function createPluginHost({
         services.openTopic?.({ id: p.id, topic: t.id, open: a.open });
         return null;
       }
+      // The core Projects topic: its list (id null) or one project's page. Needs projects:"read", the same right that lets a plugin name a project id.
+      case "ui.openProject": {
+        if (perms.projects !== "read") deny("projects");
+        const id = a?.id ?? null;
+        if (id !== null && !(typeof id === "string" && OPEN_ID.test(id))) throw new Error("project id is 1 to 64 of A-Z a-z 0-9 _ . : -");
+        services.openProject?.(id);
+        return null;
+      }
       case "ui.setGlance": {
         if (!c.glance) deny("glance");
         const rows = cleanGlanceRows(a?.rows);
@@ -231,8 +239,9 @@ export function createPluginHost({
       case "ui.fill": {
         if (!(c.fills ?? []).includes(a?.slot)) deny("fills");
         if (a.slot === "account.card" && perms.accounts !== "read") deny("accounts"); // a filler names only subjects it can read (minion-modules.md)
+        if (a.slot === "project.page" && perms.projects !== "read") deny("projects");
         if (typeof a.subject !== "string" || !OPEN_ID.test(a.subject)) throw new Error("fill needs a subject id");
-        const rows = cleanGlanceRows(a.rows).slice(0, 8);
+        const rows = cleanGlanceRows(a.rows).slice(0, 10);
         const m = p.reg.fills.get(a.slot) ?? new Map();
         if (rows.length) m.set(a.subject, rows); else m.delete(a.subject);
         p.reg.fills.set(a.slot, m);
@@ -252,6 +261,12 @@ export function createPluginHost({
         services.notify?.(p.id, { title: text(a.title, 80), body: text(a.body, 200), open: a.open === true });
         return null;
       }
+      // docs/specs/minion-companion.md: the usage rows main worked out (levels, pace, window class). A plugin never imports core code to get them.
+      case "usage.get": if (perms.usage !== "read") deny("usage"); return services.usage?.() ?? null;
+      // docs/specs/minion-modules.md "Service": absent, off, slow and failing providers all answer null, so a caller never has to catch.
+      case "services.call": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return callService(a.name, a.args);
+      // Is a provider running right now? Lets a caller tell "turned off" (say so) from "slow" (say nothing), which `call` deliberately cannot.
+      case "services.has": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return [...plugins.values()].some((q) => running(q) && q.enabled && q.reg.serviceNames.has(a.name));
       case "projects.list": if (perms.projects !== "read") deny("projects"); return services.projects?.() ?? [];
       case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
       // E50 (BR9): a plugin that declared hub ops may ask the hub to open an https address in a browser profile's own window.
@@ -278,13 +293,14 @@ export function createPluginHost({
       case "hubRecord": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.recordKinds.add(key); break;
       case "hubAnswer": if (!kindsOf(p).includes(key)) deny("hubKinds"); p.reg.answerKinds.add(key); break;
       case "hubOp": if (!opsOf(p).includes(key)) deny("hubOps"); p.reg.opNames.add(key); break;
+      case "service": if (!(c.services ?? []).some((x) => x.name === key)) deny("services"); p.reg.serviceNames.add(key); break;
       default: throw new Error(`unknown registration ${type}`);
     }
     p.reg.items.set(regId, it);
     return null;
   }
   function drop(p, it) {
-    const set = { on: p.reg.subs, handle: p.reg.handles, command: p.reg.commands, hubRecord: p.reg.recordKinds, hubAnswer: p.reg.answerKinds, hubOp: p.reg.opNames }[it.type];
+    const set = { on: p.reg.subs, handle: p.reg.handles, command: p.reg.commands, hubRecord: p.reg.recordKinds, hubAnswer: p.reg.answerKinds, hubOp: p.reg.opNames, service: p.reg.serviceNames }[it.type];
     set?.delete(it.key);
   }
 
@@ -447,6 +463,26 @@ export function createPluginHost({
     return r;
   }
 
+  // The first plugin-to-plugin link (docs/specs/minion-modules.md): whichever running, enabled plugin declared `name` answers it, never found by id.
+  // The caller's answer is an object or null: a missing provider, a timeout, an error and an oversized answer are the same null.
+  const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  async function callService(name, args) {
+    for (const p of plugins.values()) {
+      if (!running(p) || !p.enabled || !p.reg.serviceNames.has(name)) continue;
+      const decl = (p.manifest.contributes.services ?? []).find((x) => x.name === name);
+      try {
+        const r = await p.rpc.call("service", { name, args: isPlain(args) ? args : null }, { timeoutMs: decl?.timeout ?? SERVICE_TIMEOUT.default, message: "the service did not answer in time" });
+        return isPlain(r) && JSON.stringify(r).length <= 256 * 1024 ? r : null;
+      } catch { return null; }
+    }
+    return null;
+  }
+
+  // Main tells plugins that hold `usage: "read"` when a round finished; the data itself is asked for (usage.get) or carried here.
+  function usageChanged(snapshot) {
+    for (const p of plugins.values()) if (p.manifest?.permissions.usage === "read") emit(p, "usage.changed", snapshot);
+  }
+
   // Power and window events (Lifecycle, events table). Only running plugins that subscribed hear them.
   const broadcast = (ev) => { for (const p of plugins.values()) emit(p, ev); };
   async function glanceOpened() { await Promise.all([...plugins.values()].map((p) => activate(p.id, "onGlanceOpen").catch(() => {}))); broadcast("glanceOpen"); }
@@ -502,7 +538,7 @@ export function createPluginHost({
       id: p.id, bundled: p.bundled, source: state[p.id]?.source ?? (p.bundled ? { kind: "bundled" } : { kind: "folder" }), title: m?.title ?? p.id, description: m?.description ?? "", version: m?.version ?? "",
       status, reason: p.needsConsent || p.status !== "disabled" ? p.reason : "", enabled: p.enabled, needsConsent: !!p.needsConsent,
       permissions: m ? describePermissions(m.permissions) : [], tools: m?.tools ?? [],
-      topics: ts.map((t) => ({ id: t.id, label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p, t), page: !!t.page, prefs: t.prefs, ownHeader: t.header === "own" && !t.prefs })),
+      topics: ts.map((t) => ({ id: t.id, label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p, t), page: !!t.page, prefs: t.prefs, ownHeader: t.header === "own" && !t.prefs, sidebar: t.sidebar !== false, ...(t.parent ? { parent: t.parent } : {}) })),
       preferences: m?.contributes.preferences ?? [], prefs: m && p.enabled ? prefsOf(p) : {},
       glance: m?.contributes.glance ? { title: m.contributes.glance.title ?? "", topic: m.contributes.glance.topic ?? ts[0]?.id ?? "" } : null, showInPopover: state[p.id]?.showInPopover === true,
     };
@@ -523,7 +559,7 @@ export function createPluginHost({
 
   return {
     start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, setShowInPopover, install,
-    callPlugin, runCommand, onRecord, answer, op, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
+    callPlugin, runCommand, onRecord, answer, op, callService, usageChanged, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
     menuItems, sections, filled, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },
@@ -531,6 +567,8 @@ export function createPluginHost({
     // where a plugin lives, even when it is off: the tools row may reveal a path inside it
     dirOf: (id) => plugins.get(id)?.dir ?? null,
     pluginDir: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.dir : null; },
+    // A topic's colour and icon shapes, as describe() gives the sidebar (protocol.mjs serves them as the topic's icon).
+    topicIcon: (id, tid) => { const p = plugins.get(id); if (!p?.ok || !p.enabled) return null; const t = topicsOf(p.manifest?.contributes).find((x) => x.id === tid); return t ? { color: t.color, shapes: iconOf(p, t) } : null; },
     isStarted: () => started,
     // exposed for tests: how many registrations of each kind a plugin currently holds
     _reg: (id) => plugins.get(id)?.reg,

@@ -1,23 +1,24 @@
 // ACT-OV: persisted history, the overview and the agent breakdown, with fixed clocks. Pure functions plus one restart through createAgents and a fake store.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SLOT_MS as S, agentKey, agentView, createHistory, dutyOf, overview, remember, restore, serialize, sinceOf, span } from "./history.mjs";
+import { SLOT_MS as S, agentIdOf, agentView, createHistory, dutyOf, overview, remember, restore, serialize, sinceOf, span } from "./history.mjs";
 import { createAgents } from "./index.mjs";
 
 const T0 = Date.parse("12 Dec 2026 12:00:00");
+const K = (pid) => agentIdOf({ harness: "claude", pid }); // these rows name no place, so each pid is its own place
 const row = (pid, project, state, extra = {}) => ({ pid, started: 1000 + pid, project, projectId: project, provider: "claude", harness: "claude", harnessName: "Claude Code", state, cpu: 30, children: [], ...extra });
 
 test("restart: a serialized history restores slots, identity and ended agents; old slots and a damaged store are dropped", () => {
   const h = createHistory();
   remember(h, [row(1, "a", "working"), row(2, "b", "idle")], T0);
   remember(h, [row(2, "b", "idle")], T0 + 2 * S); // agent 1 is gone: ended
-  assert.equal(h.agents.get(agentKey(1, 1001)).id.ended, T0 + 2 * S);
+  assert.equal(h.agents.get(K(1)).id.ended, T0 + 2 * S);
   const raw = JSON.parse(JSON.stringify(serialize(h, T0 + 2 * S)));
   const h2 = restore(createHistory(), raw, T0 + 3 * S);
   assert.equal(h2.agents.size, 2);
-  assert.equal(h2.agents.get(agentKey(1, 1001)).id.project, "a");
-  assert.equal(h2.agents.get(agentKey(1, 1001)).id.ended, T0 + 2 * S, "ended time kept");
-  assert.equal(h2.agents.get(agentKey(2, 1002)).slots.size, 2);
+  assert.equal(h2.agents.get(K(1)).id.project, "a");
+  assert.equal(h2.agents.get(K(1)).id.ended, T0 + 2 * S, "ended time kept");
+  assert.equal(h2.agents.get(K(2)).slots.size, 2);
   assert.equal(sinceOf(h2), Math.floor(T0 / S) * S);
   const later = restore(createHistory(), raw, T0 + 8 * 24 * 3_600_000);
   assert.equal(later.agents.size, 0, "everything is older than 7 days");
@@ -25,13 +26,28 @@ test("restart: a serialized history restores slots, identity and ended agents; o
   assert.equal(restore(createHistory(), "junk", T0).total.size, 0);
 });
 
-test("a reused pid with another start time is another agent", () => {
+test("one agent, two runs: a pid reused with another start time is a second run of the same agent", () => {
   const h = createHistory();
   remember(h, [row(7, "p", "working", { started: 1000 })], T0);
   remember(h, [row(7, "p", "idle", { started: 5000 })], T0 + S);
-  assert.equal(h.agents.size, 2);
-  assert.equal(h.agents.get(agentKey(7, 1000)).id.ended, T0 + S, "the first ended when the second appeared");
-  assert.equal(h.agents.get(agentKey(7, 5000)).slots.get(Math.floor((T0 + S) / S) * S).w, 0);
+  assert.equal(h.agents.size, 1);
+  const a = h.agents.get(K(7));
+  assert.deepEqual(a.runs.map((r) => [r.started, r.ended]), [[5000, null], [1000, T0 + S]], "newest first; the first ended when the second appeared");
+  assert.equal(a.slots.get(Math.floor((T0 + S) / S) * S).w, 0);
+  assert.equal(a.id.ended, undefined, "it has a live run");
+});
+
+test("restore: a v1 store (keyed by pid@started, no place) does not throw and is dropped; one that names its place merges into its agent", () => {
+  const old = { v: 1, savedAt: T0, agents: [{ k: "7@1000", id: { pid: 7, started: 1000, harness: "claude", provider: "claude", project: "p" }, s: [[T0 / S | 0, 30, 2, 1]] }], projects: [], total: [] };
+  assert.doesNotThrow(() => restore(createHistory(), JSON.parse(JSON.stringify(old)), T0 + S));
+  assert.equal(restore(createHistory(), old, T0 + S).agents.size, 0);
+  const slot = Math.floor(T0 / S);
+  const withPlace = (pid, started, extra) => ({ k: `${pid}@${started}`, id: { pid, started, harness: "claude", provider: "claude", project: "p", place: "/r", ...extra }, s: [[slot, 30, 2, 1]] });
+  const h = restore(createHistory(), { v: 1, savedAt: T0, agents: [withPlace(7, 1000), withPlace(8, 2000)], projects: [], total: [] }, T0 + S);
+  assert.equal(h.agents.size, 1, "two old runs, one place: one agent");
+  const a = [...h.agents.values()][0];
+  assert.deepEqual([a.runs.length, a.slots.get(slot * S).n], [2, 4], "both runs and both histories");
+  assert.match([...h.agents.keys()][0], /^a-[0-9a-f]{12}$/);
 });
 
 test("overview: unsampled time is a gap (null), not zero; tiles and ranked projects", () => {
@@ -42,7 +58,7 @@ test("overview: unsampled time is a gap (null), not zero; tiles and ranked proje
   remember(h, [row(1, "a", "idle"), row(2, "b", "idle")], at - 2 * S);
   // at - S: Minion was not running
   remember(h, [row(1, "a", "idle"), row(2, "b", "idle")], at);
-  const o = overview(h, { range: "24h", at, states: new Map([[agentKey(1, 1001), "idle"]]) });
+  const o = overview(h, { range: "24h", at, states: new Map([[K(1), "idle"]]) });
   const i = (k) => o.sampled.length - 1 - k;
   assert.equal(o.sampled.length, 288);
   assert.deepEqual([4, 3, 2, 1, 0].map((k) => o.sampled[i(k)]), [true, true, true, false, true]);
@@ -53,11 +69,16 @@ test("overview: unsampled time is a gap (null), not zero; tiles and ranked proje
   assert.equal(o.tiles.active, 50, "2 of 4 rounds had someone working");
   assert.equal(o.tiles.hours, round1((3 * S) / 3_600_000), "working agents summed over sampled slots: 2 + 1 slots of 5 min");
   assert.deepEqual(o.projects.map((p) => [p.name, p.active, p.hours]), [["a", 50, 0.2], ["b", 25, 0.1]]);
-  assert.equal(o.projects[0].agents[0].state, "idle");
-  assert.equal(o.projects[1].agents[0].state, "ended", "no live state: ended");
-  const solo = overview(h, { range: "24h", by: "harness", project: "b", at });
-  assert.deepEqual(solo.groups.map((g) => g.name), ["Claude Code"]);
-  assert.equal(solo.groups[0].hours, 0.1, "only project b's agent");
+  assert.deepEqual(o.projects.map((p) => [p.id, p.agents]), [["a", 1], ["b", 1]], "a project seen with a Minion id carries it");
+  assert.deepEqual(o.agents.map((x) => [x.project, x.state, x.hours]), [["a", "idle", 0.2], ["b", "ended", 0.1]], "top agents by hours; no live state: ended");
+  const bare = createHistory();
+  remember(bare, [row(1, "a", "working", { projectId: null })], at - S);
+  const ob = overview(bare, { range: "24h", at });
+  assert.equal(ob.projects[0].id, null, "no Minion project id: nothing to link");
+  const many = createHistory();
+  for (let n = 1; n <= 10; n++) remember(many, [row(n, "p" + n, "working")], at);
+  const om = overview(many, { range: "24h", at });
+  assert.deepEqual([om.agents.length, om.projects.length, om.agentCount, om.projectCount], [8, 8, 10, 10], "top 8 of each, with the totals");
   assert.equal(overview(createHistory(), { at }).tiles.active, null, "nothing sampled: unknown, not 0%");
 });
 
@@ -84,13 +105,14 @@ test("agent view: its working share per bucket (null where nothing sampled it), 
   remember(h, [row(1, "a", "working")], T0);
   remember(h, [row(1, "a", "idle")], T0 + 1000);
   remember(h, [row(1, "a", "working")], T0 + 2 * S);
-  const v = agentView(h, { key: agentKey(1, 1001), range: "24h", at: T0 + 3 * S });
+  const v = agentView(h, { key: K(1), range: "24h", at: T0 + 3 * S });
   assert.equal(v.found, true);
   assert.deepEqual(v.values.slice(-4), [0.5, null, 1, null]);
   assert.equal(v.active, 67);
   assert.equal(v.workingMs, 1.5 * S);
-  assert.equal(agentView(h, { key: "9@9", at: T0 }).found, false);
-  assert.deepEqual([...dutyOf(new Map([[1, h.agents.get(agentKey(1, 1001)).slots]]), T0 + 3 * S)], [[1, 67]]);
+  assert.equal(v.runs.length, 1);
+  assert.equal(agentView(h, { key: "a-000000000000", at: T0 }).found, false);
+  assert.deepEqual([...dutyOf(new Map([[1, h.agents.get(K(1)).slots]]), T0 + 3 * S)], [[1, 67]]);
 });
 
 // A fake minion with a store that survives from one createAgents to the next, as minion.store does across Minion restarts.
@@ -126,11 +148,11 @@ test("restart through createAgents: slots from before the restart show in the ag
   assert.equal(v.found, true);
   assert.deepEqual([v.values.at(-21) > 0, v.values.at(-10), v.values.at(-1) > 0], [true, null, true], "before the restart, the gap, after");
   const card = w2.glances.at(-1).rows[0].card;
-  assert.match(card.lines.find((l) => l.label === "Active").value, /^100% of the last/);
+  assert.match(card.lines.find((l) => l.label === "Duty cycle").value, /^100% over the last/);
   assert.ok(card.spark.some((x) => x > 0), "the spark includes the slot written before the restart");
   const o = await w2.handlers.overview({ range: "24h" });
   assert.equal(o.now.working, 1);
-  assert.equal(o.projects[0].agents[0].state, "working");
+  assert.equal(o.agents[0].state, "working");
   await w2.handlers.openAgent(key);
-  assert.deepEqual(w2.posts.at(-1), ["open", { topic: "agents", open: "agent-7-" + key.split("@")[1] }]);
+  assert.deepEqual(w2.posts.at(-1), ["open", { topic: "agent", open: key }]);
 });

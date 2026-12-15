@@ -3,31 +3,13 @@
 <link rel="stylesheet" href="minion-plugin://minion.host/tokens.css">
 <link rel="stylesheet" href="page.css">
 <body class="mp-page">
-<!-- The list sits under the host's "Agents" heading; an agent's page is laid out like an account page in Usage: back, then its title
-     with the range beside it on the window background, tiles, and each section a card. -->
+<!-- The list sits under the host's "Agents" heading: one row per agent (a harness in a place), running now, then the agents that ended in the last 24 h.
+     A row opens that agent's own page (the hidden `agent` topic, agent.html); this page shows no details itself. -->
 <section id="list">
   <div id="sub" class="mp-sub lsub"></div>
-  <div class="mp-box tbl"><table id="t" hidden><thead><tr><th aria-label="Provider"></th><th>Harness</th><th>Project</th><th>Account</th><th>Model</th><th>State</th><th>Running</th><th aria-hidden="true"></th></tr></thead><tbody id="b"></tbody></table>
+  <div class="mp-box tbl"><table id="t" hidden><thead><tr><th aria-label="Provider"></th><th>Project</th><th>State</th><th aria-hidden="true"></th></tr></thead><tbody id="b"></tbody></table>
   <div id="empty" hidden>No agent is running on this Mac.</div></div>
-</section>
-<section id="detail" hidden>
-  <button type="button" id="back">‹ Agents</button>
-  <div class="mp-head"><h1 id="dTitle"></h1><div id="dRange"></div></div>
-  <div id="dSub" class="mp-sub"></div>
-  <div id="dTiles" class="mp-tiles"></div>
-  <section id="dChartSec" class="mp-box" hidden>
-    <div class="mp-bh"><h2>Working over time</h2></div>
-    <div id="dChart"></div>
-    <div id="dCover"></div>
-  </section>
-  <section id="kidsBox" class="mp-box" hidden>
-    <div class="mp-bh"><h2 id="kidsH">Sub-agents</h2></div>
-    <table id="kids" hidden><tbody id="kb"></tbody></table>
-  </section>
-  <section class="mp-box">
-    <div class="mp-bh"><h2>Details</h2></div>
-    <dl id="dl"></dl>
-  </section>
+  <section id="ended" class="mp-box" hidden></section>
 </section>
 <script src="icons.js"></script>
 <script src="charts.js"></script>

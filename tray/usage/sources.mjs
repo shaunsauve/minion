@@ -8,6 +8,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { checkRenewal } from "./renewals.mjs";
 import { usedRepos } from "../history/store.mjs";
+import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
 
 const exec = promisify(execFile);
 const SERVICE = "iahp-plan";
@@ -19,6 +20,8 @@ export const PROVIDERS = [
   { id: "minimax", name: "MiniMax", icon: "minimax.svg" },
   { id: "chatgpt", name: "Codex", icon: "codex.svg" },
   { id: "gemini", name: "Gemini", icon: "gemini.svg" },
+  // Antigravity: one account, the `agy` login on this Mac, read through `agy usage --json` (agy.mjs). No home of its own.
+  { id: "antigravity", name: "Antigravity", icon: "antigravity.svg" },
 ];
 
 // Tests and live checks point this at a scratch folder; never swap HOME.
@@ -151,6 +154,7 @@ const secretName = (account) => account.keychainAccount || account.id;
 // What a home holds before any sign-in. ChatGPT's login must land in a file, not a keyring entry (spec R-table).
 function prepareHome(account) {
   const home = homeOf(account);
+  if (account.provider === "antigravity") return; // agy has no home variable: its login is the one in ~/.gemini/antigravity-cli
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   if (account.provider === "chatgpt") fs.writeFileSync(path.join(home, "config.toml"), 'cli_auth_credentials_store = "file"\n');
 }
@@ -315,6 +319,7 @@ export function signInSpec(account) {
 
 // What the row says when a login cannot be renewed: the one command that signs this home in again.
 export function signInCommand(account) {
+  if (account.provider === "antigravity") return "agy";
   if (account.provider === "gemini") return `GEMINI_CLI_HOME='${homeOf(account)}' gemini`;
   return signInSpec(account)?.text || "";
 }
@@ -495,6 +500,9 @@ async function readLogin(account, deps = {}) {
       const expiry = Number(bag.expiry_date) || 0;
       return { token: bag.access_token, expiresMs: expiryMs(expiry), expired: expiry > 0 && expiry < Date.now() };
     }
+    case "antigravity":
+      // The login is agy's own, in its folder; its token is never read here (usage comes from `agy usage --json`).
+      return fs.existsSync(deps.agyDir ?? agyDir()) ? { token: "", expired: false } : null;
     case "minimax": {
       const token = await kc.get(SERVICE, secretName(account));
       return token ? { token } : null;
@@ -512,6 +520,7 @@ export async function accountStatus(account, deps) {
 
 const NOT_SIGNED_IN = {
   minimax: "Not signed in. Paste your MiniMax plan key in the pane.",
+  antigravity: AGY_SIGN_IN,
 };
 
 export async function credential(account, deps) {
@@ -595,6 +604,8 @@ export async function identityOf(account, deps = {}) {
     const key = await (deps.keychain ?? keychain).get(SERVICE, secretName(account));
     return key ? keyHash(key) : "";
   }
+  // Antigravity's identity cannot be read legitimately: the account is "the agy login", so its identity is that login's presence.
+  if (account.provider === "antigravity") return fs.existsSync(deps.agyDir ?? agyDir()) ? "agy" : "";
   const file = IDENTITY_FILE[account.provider];
   return file ? identityFromFile(account.provider, readJsonFile(path.join(homeOf(account), file))) : "";
 }
@@ -608,6 +619,8 @@ export function defaultCliRoots() {
     codex: path.join(home, ".codex"),
     grok: path.join(home, ".grok"),
     gemini: path.join(home, ".gemini"),
+    antigravity: agyDir(home),
+    agyVersion: () => agyVersion(),
     minimaxKey: async () => (await minimaxLocal())?.token || "",
   };
 }
@@ -622,7 +635,8 @@ export async function cliLogins(roots = defaultCliRoots()) {
   const home = roots.home || os.homedir();
   const tilde = (p) => (p === home || p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
   const add = (provider, label, identity, srcDir) => identity && out.push({ provider, label, identity, source: tilde(srcDir) });
-  // `dir` is the CLI's config folder, kept for the liveness check only; it never crosses to a page.
+  // `dir` is the CLI's config folder: the liveness check, and the join that tells a plugin which login folders are an account's
+  // (main.mjs accountsForPlugins); it never crosses to a page.
   const add2 = (provider, label, identity, dir) => identity && out.push({ provider, label, identity, dir, source: tilde(dir) });
   add2("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)), path.join(path.dirname(roots.claudeDefault), ".claude"));
   let dirs = [];
@@ -636,9 +650,13 @@ export async function cliLogins(roots = defaultCliRoots()) {
     seenDirs.add(rd);
     add2("claude", dirLabel(dir), identityFromFile("claude", readJsonFile(path.join(roots.claudeDomains, dir, ".claude.json"))), path.join(roots.claudeDomains, dir));
   }
-  add("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))), roots.codex);
-  add("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))), roots.grok);
-  add("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))), roots.gemini);
+  add2("chatgpt", "codex", identityFromFile("chatgpt", readJsonFile(path.join(roots.codex, "auth.json"))), roots.codex);
+  add2("grok", "grok", identityFromFile("grok", readJsonFile(path.join(roots.grok, "auth.json"))), roots.grok);
+  add2("gemini", "gemini", identityFromFile("gemini", readJsonFile(path.join(roots.gemini, "oauth_creds.json"))), roots.gemini);
+  // Antigravity: offered when agy is new enough to print its usage and its login folder exists. Identity is the login itself.
+  try {
+    if (roots.antigravity && fs.existsSync(roots.antigravity) && (await roots.agyVersion?.())?.ok) add2("antigravity", "antigravity", "agy", roots.antigravity);
+  } catch { /* no agy, no offer */ }
   try {
     const key = await roots.minimaxKey?.();
     if (key) add("minimax", "minimax-key", keyHash(key), minimaxKeyScript());
@@ -742,7 +760,7 @@ export async function paneRows(roots, deps) {
         name: account.name,
         status,
         needsKey: isKey,
-        signIn: live || isKey ? "" : `Run \`${command}\` in a terminal.`,
+        signIn: live || isKey ? "" : account.provider === "antigravity" ? AGY_SIGN_IN : `Run \`${command}\` in a terminal.`,
         canSignIn: !live && !isKey && Boolean(signInSpec(account)),
         label: labels.get(account.id)?.text || "",
         labelUsers: labels.get(account.id)?.users || [],

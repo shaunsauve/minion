@@ -127,14 +127,23 @@ function paceEnds(next, period, now, end, project = true) {
 const RESET_CLUSTER_MS = 10 * 60_000;
 // A time as epoch ms, whatever form it was stored in (history keeps resets as ISO strings): a number, or NaN.
 const resetMs = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
+// A window can reset before the time it announced (operator, 2026-12-14: Grok announced Mon 10:12, reset Fri 16:47, and Minion's samples had a
+// gap across it): when the next sample, in this segment or after a gap, is before r yet carries another reset and another value, the window reset
+// early, and that sample is when it was seen. Same reset (within RESET_CLUSTER_MS) or same value (an idle window's rolling resetsAt): not a reset yet.
 function pastResets(segs, from, to) {
   const rs = [];
-  for (const seg of segs) seg.forEach(([, , raw], j) => {
+  const all = segs.flat().filter((p) => Array.isArray(p) && Number.isFinite(p[0])).sort((a, b) => a[0] - b[0]);
+  all.forEach(([, v, raw], j) => {
     const r = resetMs(raw);
-    if (!Number.isFinite(r) || r < from || r > to) return;
-    const nx = seg[j + 1];
-    if (nx && nx[0] < r) return;
-    rs.push(r);
+    if (!Number.isFinite(r)) return;
+    const nx = all[j + 1];
+    let at = r;
+    if (nx && nx[0] < r) {
+      const nr = resetMs(nx[2]);
+      if (!Number.isFinite(nr) || Math.abs(nr - r) < RESET_CLUSTER_MS || Math.abs((nx[1] ?? 0) - (v ?? 0)) < 1) return;
+      at = nx[0];
+    }
+    if (at >= from && at <= to) rs.push(at);
   });
   const out = [];
   for (const r of rs.sort((a, b) => a - b)) {

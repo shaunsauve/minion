@@ -37,6 +37,7 @@
           "~/.codex",
           "~/.grok",
           "~/.gemini",
+          "~/.gemini/antigravity-cli",
           "~/.pi/agent",
           "~/.local/share/opencode",
           "~/.config/iahp-usage/homes"
@@ -60,6 +61,16 @@
           "color": "#30b0c7",
           "page": "page.html",
           "prefs": true
+        },
+        {
+          "id": "agent",
+          "label": "Agent",
+          "icon": "icon.svg",
+          "color": "#30b0c7",
+          "page": "agent.html",
+          "header": "own",
+          "sidebar": false,
+          "parent": "agents"
         }
       ],
       "glance": {
@@ -78,7 +89,7 @@
         {
           "id": "cpuPercent",
           "type": "number",
-          "title": "Working when it used more CPU than (percent)",
+          "title": "No log found: working when it used more CPU than (percent)",
           "default": 5,
           "min": 1,
           "max": 100
@@ -91,7 +102,14 @@
         }
       ],
       "fills": [
-        "account.card"
+        "account.card",
+        "project.page"
+      ],
+      "services": [
+        {
+          "name": "activity.now",
+          "timeout": 2000
+        }
       ]
     }
   }

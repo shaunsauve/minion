@@ -113,11 +113,12 @@ test("AG4/AG5: login, model and project come from the matched log; working by lo
   // the log changed 10 s ago: working
   x.touch(path.join(cfg, "projects", claudeDirName(cwd), "live.jsonl"), now - 10_000);
   assert.equal(buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "working");
-  // CPU alone makes a process working, with or without a log
+  // a matched log decides alone: CPU over the line with a quiet log is still idle (a redraw blip); CPU decides only with no log
   const busy = parsePs("100 99 Sat 12 Dec 10:00:00 2026 7.5 claude");
   x.touch(path.join(cfg, "projects", claudeDirName(cwd), "live.jsonl"), now - 600_000);
-  assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "working");
-  assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots, cpuPercent: 10 }))[0].state, "idle");
+  assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "idle");
+  assert.equal(buildRows(busy, new Map([[100, "/nowhere"]]), opts(x, now, { roots }))[0].state, "working");
+  assert.equal(buildRows(busy, new Map([[100, "/nowhere"]]), opts(x, now, { roots, cpuPercent: 10 }))[0].state, "idle");
 });
 
 test("AG4: a resumed AI session (its log began before the process, written since) is matched; a fresh log still wins", () => {
@@ -235,10 +236,10 @@ test("worktreeOf: a linked worktree (its .git is a file) gives its folder, a sho
   assert.equal(shortId("worktree-very-long-branch-name"), "very-long-br");
 });
 
-test("Account column: the Minion account's name, 'Other CLI login' for a login that is not one, 'unknown' with no AI session log", async () => {
+test("Account line: the Minion account's name, the login marked not in Usage for one that is no account's, 'unknown' with no AI session log", async () => {
   const { accountText } = await import("./match.mjs");
   assert.equal(accountText({ accountId: "k3f9a2c1", login: "Max (work)" }), "Max (work)");
-  assert.equal(accountText({ accountId: null, login: "default" }), "Other CLI login");
+  assert.equal(accountText({ accountId: null, login: "grok" }), "grok login, not in Usage yet");
   assert.equal(accountText(null), "unknown");
 });
 
@@ -257,4 +258,20 @@ test("logRoots: a login folder Minion matched to an account by identity (account
   fs.mkdirSync(dom, { recursive: true });
   const roots = logRoots({ home, env: {}, usageRoot: path.join(home, "u"), accounts: [{ id: "6ab32e65", provider: "claude", name: "Claude evo", dirs: [dom] }, { id: "e6d01c43", provider: "claude", name: "Claude default", dirs: [] }] });
   assert.deepEqual(roots.find((r) => r.dir === dom), { family: "claude", dir: dom, login: "Claude evo", accountId: "6ab32e65" });
+});
+
+test("logRoots: ~/.grok is the Grok account whose login folder it is, even when that account has a home; the home itself is that account's root", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ag-roots-"));
+  const usageRoot = path.join(home, "usage");
+  fs.mkdirSync(path.join(home, ".grok"), { recursive: true });
+  fs.mkdirSync(path.join(usageRoot, "homes", "g1"), { recursive: true });
+  const accounts = [{ id: "g1", provider: "grok", name: "Grok default", dirs: [path.join(home, ".grok")] }];
+  const roots = logRoots({ home, usageRoot, accounts, env: {} });
+  const grok = roots.filter((r) => r.family === "grok");
+  assert.deepEqual(grok.map((r) => [r.dir, r.accountId, r.login]), [
+    [path.join(home, ".grok"), "g1", "Grok default"],
+    [path.join(usageRoot, "homes", "g1"), "g1", "Grok default"],
+  ]);
+  assert.ok(!roots.some((r) => r.family === "codex" && r.dir === path.join(usageRoot, "homes", "g1")), "a Grok home is not searched as a Codex one");
+  fs.rmSync(home, { recursive: true, force: true });
 });

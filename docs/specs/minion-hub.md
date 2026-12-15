@@ -9,13 +9,13 @@
 ## The promises
 1. Any agent runtime on this Mac (Claude Code, Codex, Grok, Gemini) can add one MCP server, `minion mcp`, and ask it about usage, levels, history, repos and its own login.
 2. A browser extension can report what it sees to Minion, and Minion is the only thing that stores it.
-3. Nothing listens on a TCP port. No web page can reach the hub.
+3. The hub listens on no TCP port, so no web page can reach it. The only TCP listener in Minion is the Phone plugin (`docs/specs/minion-companion.md`): off until the operator turns it on, in its own process, serving only paired phones over HTTPS with a pinned certificate, and closing its port when turned off or when it exits. The main process binds no port.
 4. A write is data. It never makes Minion or an agent do anything.
 5. No secret crosses the hub: no cookie, token, key, password or email, in either direction.
 6. Reads work when the app is not running. Writes need the app.
 
 ## Rules that must always hold
-- **H1. Two doors, no port.** Agents come in through a stdio MCP process. The browser comes in through a native messaging host. Both relay to one Unix domain socket, `~/.config/iahp-usage/hub.sock`, mode 0600, inside the existing 0700 folder. The hub never opens a TCP port, 4247 or any other.
+- **H1. Two doors, no port.** Agents come in through a stdio MCP process. The browser comes in through a native messaging host. Both relay to one Unix domain socket, `~/.config/iahp-usage/hub.sock`, mode 0600, inside the existing 0700 folder. The hub never opens a TCP port, 4247 or any other (the opt-in Phone plugin's port is not the hub's; see promise 3).
 - **H2. The app is the only writer.** Every write goes over the socket to the app's main process. The app validates it, stamps the time, and appends it. Neither relay writes a file. When the socket does not answer, a write fails with "Minion is not running; nothing was recorded."
 - **H3. Reads never need the app.** When the socket does not answer, `minion mcp` answers the read tools from the files on disk with the same code (`history/store.mjs`, `usage/sources.mjs` `readAccounts`). Every answer carries `live: true|false` and `asOf`.
 - **H4. Kinds are an allow list, and each door has its own.** Agents (`mcp:`) may write `note` and `event`, and nothing else. Only the native host (`ext:`) may write `usage`, `page` and `tabs` (operator, 2026-12-07), and nothing else. An unknown kind, or a kind from the wrong door, is refused. So an agent **using the MCP door** can never write a usage level, a page or a tab list, and the browser cannot write notes. A process that opens the socket directly can claim any `src` (H9).

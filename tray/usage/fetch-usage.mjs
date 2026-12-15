@@ -1,3 +1,4 @@
+import { agyUsage } from "./agy.mjs";
 import { combineGrok, parseChatgpt, parseClaude, parseGemini, parseGrok, parseGrokBot, parseMinimax } from "./parse.mjs";
 import { signals } from "./signals.mjs";
 import { credential, needsRenewal, readAccounts, refreshChatgpt, renewClaude, renewGrok } from "./sources.mjs";
@@ -154,7 +155,10 @@ async function gemini(cred) {
   return parseGemini(got.body);
 }
 
-export const FETCHERS = { claude, grok, minimax, chatgpt, gemini };
+// Antigravity is read through the official CLI, never a token (agy.mjs); the call is capped at one spawn per 5 minutes.
+const antigravity = () => agyUsage();
+
+export const FETCHERS = { claude, grok, minimax, chatgpt, gemini, antigravity };
 
 // One row per account, in the order they were added. Only these five fields leave here.
 export async function snapshot(opts = {}) {

@@ -6,10 +6,11 @@
 //   tray/plugins/shim.mjs - the `minion` object this factory is given.
 import os from "node:os";
 import { lsofArgv, parsePs, parseLsof, parseTmux, psArgv, tmuxArgv } from "./parse.mjs";
-import { buildRows, findAgents, summary } from "./match.mjs";
+import { buildRows, findAgents } from "./match.mjs";
 import { logRoots } from "./logs.mjs";
 import { scanEnded } from "./ended.mjs";
-import { SLOT_MS, agentKey, agentView, createHistory, dutyOf, overview, remember, restore, serialize, sinceOf, timeline } from "./history.mjs";
+import { activityNow } from "./service.mjs";
+import { SLOT_MS, agentIdOf, agentView, createHistory, dutyOf, groupRuns, isAgentId, overview, remember, restore, serialize, sinceOf, timeline } from "./history.mjs";
 export { dutyOf, timeline };
 
 const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
@@ -37,52 +38,105 @@ const idleFor = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return
 // What the Active figure covers: the last 2 h, or less when the agent started, or Minion began watching, more recently than that.
 const dutySpan = (r, at, since = 0) => { const from = Math.max(r.started || 0, since); return from && at && at - from < SLOTS * SLOT_MS ? idleFor(at - from) : "2 h"; };
 const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)) : "");
-const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName ? ` · ${t.windowName}` : "");
-const valueOf =(parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
+const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName && t.windowName !== t.session ? ` · ${t.windowName}` : ""); // the window name only when it says something the session name does not
+const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
+const runningText = (g) => (g.runs.length > 1 ? `${g.runs.length} running` : "");
+const subCount = (g) => g.runs.reduce((n, r) => n + r.children.length, 0);
+// `history`/`duty`: agent id -> its timeline / duty cycle. One row per agent (harness + place), not per process: a restarted or doubled agent is one row.
 export function glanceRows(last, history = new Map(), duty = new Map(), since = 0) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
   // Most recently active first, the same order as the Activity page.
-  const recent = [...last.rows].sort((a, b) => (b.lastActive || b.started || 0) - (a.lastActive || a.started || 0));
-  for (const r of recent) {
+  const recent = groupRuns(last.rows).sort((a, b) => (b.lastActive || b.rep.started || 0) - (a.lastActive || a.rep.started || 0));
+  for (const g of recent) {
+    const r = g.rep, subs = subCount(g);
     rows.push({
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
       ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
-      status: r.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, sub-agents and staleness
-      ...valueOf([r.state === "idle" && r.idleMs !== null ? idleFor(r.idleMs) : "", r.children.length ? `${r.children.length} sub` : "", last.stale ? "stale" : ""]),
-      ...(r.state === "working" ? { level: "ok" } : {}),
+      status: g.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, runs, sub-agents and staleness
+      ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), subs ? `${subs} sub` : "", last.stale ? "stale" : ""]),
+      ...(g.state === "working" ? { level: "ok" } : {}),
       card: {
-        sparkLabel: "Activity, every 5 minutes",
-        spark: history.get(r.pid) ?? [],
+        sparkLabel: "Activity",
+        spark: history.get(g.aid) ?? [],
         lines: [
           ["Harness", r.harnessName],
           ...(r.tmux ? [["tmux", tmuxText(r.tmux)]] : []),
-          ["Account", !r.matched ? "unknown" : r.accountId ? r.account : `Other CLI login (${r.login})`],
+          ["Account", !r.matched ? "unknown" : r.account],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
-          ...(duty.get(r.pid) != null ? [["Active", `${duty.get(r.pid)}% of the last ${dutySpan(r, last.at, since)}`]] : []),
+          ...(duty.get(g.aid) != null ? [["Duty cycle", `${duty.get(g.aid)}% over the last ${dutySpan(r, last.at, since)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
-          ...(r.children.length ? [["Sub-agents", String(r.children.length)]] : []),
+          ...(subs ? [["Sub-agents", String(subs)]] : []),
         ].map(([label, value]) => ({ label, value })),
       },
-      open: `pid-${r.pid}`,
+      open: g.aid,
     });
   }
   return rows;
 }
 
-// account id -> its agents' popover rows without their hover card (the card is the account's own). Agents with no account id are left out.
+// account id -> its agents' popover rows without their hover card (the card is the account's own). Agents with no account id (on their newest run) are left out.
 export function accountRows(rows, glance) {
   const out = new Map();
-  for (const r of rows) {
-    if (!r.accountId) continue;
-    const row = glance.find((x) => x.open === `pid-${r.pid}`);
+  for (const g of groupRuns(rows)) {
+    if (!g.rep.accountId) continue;
+    const row = glance.find((x) => x.open === g.aid);
     if (!row) continue;
     const { card, ...plain } = row;
-    out.set(r.accountId, [...(out.get(r.accountId) ?? []), plain]);
+    out.set(g.rep.accountId, [...(out.get(g.rep.accountId) ?? []), plain]);
   }
   return out;
+}
+
+// The project.page slot (docs/specs/minion-modules.md): project id -> that project's agents, running ones first and then those that ended in the last
+// 24 h (most recent first), at most 10. Only agents in a folder Minion lists as a project have an id to be shown under.
+const ENDED_SHOWN_MS = 24 * 3_600_000, PROJECT_ROWS = 10;
+export function projectRows(last, hist, at) {
+  const out = new Map(), add = (id, row) => out.set(id, [...(out.get(id) ?? []), row]);
+  const label = (worktree, r) => worktree ?? r.harnessName ?? r.provider ?? "agent";
+  const groups = groupRuns(last.rows);
+  for (const g of groups) {
+    const r = g.rep;
+    if (!r.projectId) continue;
+    add(r.projectId, {
+      label: label(r.worktree?.short, r), ...(r.provider ? { icon: r.provider } : {}), status: g.state,
+      value: (g.state === "working" ? "working" : g.idleMs === null ? "idle" : `idle ${idleFor(g.idleMs)}`) + (g.runs.length > 1 ? ` · ${runningText(g)}` : ""), open: g.aid,
+    });
+  }
+  const live = new Set(groups.map((g) => g.aid));
+  const gone = [...hist.agents].filter(([k, a]) => !live.has(k) && a.id.projectId && a.id.ended != null && at - a.id.ended <= ENDED_SHOWN_MS).sort((x, y) => y[1].id.ended - x[1].id.ended);
+  for (const [k, a] of gone) add(String(a.id.projectId), { label: label(a.id.worktree, a.id), ...(a.id.provider ? { icon: a.id.provider } : {}), value: "ended", open: k });
+  for (const [id, rows] of out) out.set(id, rows.slice(0, PROJECT_ROWS));
+  return out;
+}
+
+// The old page hashes name a process: `#pid-<pid>` (a glance row) and `#agent-<pid>-<started>` (a project row). The agent a live run of that process (or one of its
+// sub-agents) belongs to is the page to show; null when that process is gone. `#a-<hex>` is its own id.
+export function resolveHash(hash, rows) {
+  const h = String(hash ?? "");
+  if (/^#a-[0-9a-f]{12}$/.test(h)) return h.slice(1);
+  const m = /^#pid-(\d+)$/.exec(h) ?? /^#agent-(\d+)-\d+$/.exec(h);
+  if (!m) return null;
+  const pid = Number(m[1]);
+  const top = rows.find((r) => r.pid === pid || r.children.some((c) => c.pid === pid));
+  return top ? agentIdOf(top) : null;
+}
+
+// The Agents page's list: one entry per agent with a live run (its runs are the rows, sub-agents inside them).
+export const listAgents = (rows) => groupRuns(rows).map((g) => ({ aid: g.aid, state: g.state, idleMs: g.idleMs, running: g.runs.length, runs: g.runs }));
+// Recently ended: agents with no live run whose last run ended in the last 24 h, newest first. `ended` (ended.mjs, Claude Code logs) adds the class and the
+// resume command when the agent's last run owned that AI session; otherwise the class is "ended".
+export function endedAgents(rows, hist, ended, at) {
+  const live = new Set(rows.map(agentIdOf));
+  const bySession = new Map((ended ?? []).map((e) => [e.aiSession, e]));
+  return [...hist.agents].filter(([k, a]) => !live.has(k) && a.id.ended != null && at - a.id.ended <= ENDED_SHOWN_MS)
+    .sort((x, y) => y[1].id.ended - x[1].id.ended).slice(0, 30)
+    .map(([k, a]) => {
+      const e = bySession.get(a.runs[0]?.aiSession);
+      return { aid: k, provider: a.id.provider, project: a.id.project, worktree: a.id.worktree, endedAt: a.id.ended, class: e?.class ?? "ended", resume: e?.resume ?? null };
+    });
 }
 
 export function createAgents(minion, deps = {}) {
@@ -104,21 +158,28 @@ export function createAgents(minion, deps = {}) {
     savedAt = t;
     try { await minion.store?.set("history", serialize(hist, t)); } catch { /* the next minute tries again */ }
   };
-  const keyOf = (r) => agentKey(r.pid, r.started);
   const sinceNow = () => sinceOf(hist);
-  const liveRows = () => last.rows.flatMap((x) => [x, ...x.children]);
-  const dutyNow = () => dutyOf(new Map(liveRows().filter((r) => hist.agents.has(keyOf(r))).map((r) => [r.pid, hist.agents.get(keyOf(r)).slots])), last.at || now());
-  // The popover's spark is host-drawn numbers: an unsampled slot is 0 there.
+  const groups = () => groupRuns(last.rows);
+  const dutyNow = () => dutyOf(new Map(groups().filter((g) => hist.agents.has(g.aid)).map((g) => [g.aid, hist.agents.get(g.aid).slots])), last.at || now());
+  // The popover's spark is host-drawn numbers: an unsampled slot is 0 there. It starts at the agent's oldest run, so a restart continues the same series.
   const timelines = () => {
     const out = new Map();
     const slot = Math.floor((last.at || now()) / SLOT_MS) * SLOT_MS;
-    for (const r of liveRows()) out.set(r.pid, timeline(hist.agents.get(keyOf(r))?.slots, r.started, slot, sinceNow()).map((v) => v ?? 0));
+    for (const g of groups()) {
+      const a = hist.agents.get(g.aid);
+      out.set(g.aid, timeline(a?.slots, Math.min(...g.runs.map((r) => r.started || slot), ...(a?.runs ?? []).map((r) => r.started || slot)), slot, sinceNow()).map((v) => v ?? 0));
+    }
     return out;
   };
-  const states = () => new Map(liveRows().map((r) => [keyOf(r), r.state]));
+  const states = () => new Map(groups().map((g) => [g.aid, g.state]));
 
-  // What the pages get on every round: the list, counts and ended AI sessions. The overview and agent breakdowns are asked for (handlers below).
-  const snapshot = () => ({ ...last, since: sinceNow() });
+  // What the pages get on every round: the agents (one per harness + place, with their live runs), counts and recently ended agents. The overview and agent
+  // breakdowns are asked for (handlers below).
+  const snapshot = () => {
+    const { rows, ended, ...rest } = last;
+    const g = groups();
+    return { ...rest, agents: listAgents(rows), counts: { working: g.filter((x) => x.state === "working").length, idle: g.filter((x) => x.state !== "working").length }, ended: endedAgents(rows, hist, ended, last.at || now()), since: sinceNow() };
+  };
   // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
   // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
   let filledIds = new Set();
@@ -128,11 +189,19 @@ export function createAgents(minion, deps = {}) {
     for (const id of filledIds) if (!byAccount.has(id)) minion.ui.fill("account.card", id, []).catch(() => {});
     filledIds = new Set(byAccount.keys());
   };
+  let filledProjects = new Set();
+  const fillProjects = () => {
+    const byProject = projectRows(last, hist, last.at || now());
+    for (const [id, rows] of byProject) minion.ui.fill("project.page", id, rows).catch(() => {});
+    for (const id of filledProjects) if (!byProject.has(id)) minion.ui.fill("project.page", id, []).catch(() => {});
+    filledProjects = new Set(byProject.keys());
+  };
   const publish = () => {
     minion.ui.post("rows", snapshot()).catch(() => {});
     const glance = glanceRows(last, timelines(), dutyNow(), sinceNow());
     minion.ui.setGlance({ rows: glance }).catch(() => {});
     fillAccounts(glance);
+    fillProjects();
   };
 
   async function doRound() {
@@ -162,9 +231,9 @@ export function createAgents(minion, deps = {}) {
         const owned = new Set(rows.flatMap((r) => [r, ...r.children]).map((r) => r.aiSession).filter(Boolean));
         ended = scanEnded({ roots: rootsOf({ home, accounts }), now: t, exclude: owned, cache: tailCache, projects, home });
       }
-      last = { rows, at: t, stale: false, error: "", counts: summary(rows), ended };
+      last = { rows: rows.map((r) => ({ ...r, aid: agentIdOf(r) })), at: t, stale: false, error: "", counts: { working: 0, idle: 0 }, ended };
       await load();
-      remember(hist, rows, t);
+      remember(hist, last.rows, t);
       if (t - savedAt >= SAVE_EVERY_MS) save(t);
     } catch (e) {
       last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; // AG2: the last list stays, marked "as of"
@@ -183,18 +252,26 @@ export function createAgents(minion, deps = {}) {
 
   minion.handle("rows", snapshot);
   minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
-  // The Activity page opens one agent's page on the Agents topic (page.js reads #agent-<pid>-<started>). `key` is pid@started.
-  minion.handle("openAgent", async (key) => { const m = /^(\d+)@(\d+)$/.exec(String(key)); if (m) await minion.ui.openTopic({ topic: "agents", open: `agent-${m[1]}-${m[2]}` }); return null; });
+  // The Activity page opens one agent's page on the Agents topic (the hidden `agent` topic, agent.js reads #a-<hex>). `key` is the agent's id.
+  minion.handle("openAgent", async (key) => { if (isAgentId(key)) await minion.ui.openTopic({ topic: "agent", open: String(key) }); return null; });
+  // Activity's "All agents ›", "All projects ›" and a project row: the owning topic, as Usage's links do. A project id is the core's, checked by the host.
+  minion.handle("openAgents", async () => { await minion.ui.openTopic({ topic: "agents" }); return null; });
+  minion.handle("openProjects", async () => { await minion.ui.openProject(null); return null; });
+  minion.handle("openProject", async (id) => { if (typeof id === "string" && id) await minion.ui.openProject(id); return null; });
+  minion.handle("resolve", async (a) => resolveHash(a?.hash, last.rows));
   const rangeOf = (a) => (a?.range === "7d" ? "7d" : "24h");
   minion.handle("overview", async (a) => {
     await load();
     return {
-      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" ? "harness" : "project", project: typeof a?.project === "string" ? a.project : null, states: states(), at: last.at || now() }),
-      now: { working: last.counts.working, running: last.counts.working + last.counts.idle },
+      ...overview(hist, { range: rangeOf(a), by: a?.by === "harness" ? "harness" : "project", states: states(), at: last.at || now() }),
+      now: (() => { const c = snapshot().counts; return { working: c.working, running: c.working + c.idle }; })(),
       cutShort: last.ended.filter((e) => e.class === "cut short").length, // the last 24 h: all that ended.mjs reads
     };
   });
+  // `key` is an agent id (a-<hex>); the old page hashes #pid-<pid> / #agent-<pid>-<started> are resolved by the `resolve` handler below.
   minion.handle("agent", async (a) => { await load(); return { ...agentView(hist, { key: String(a?.key), range: rangeOf(a), at: last.at || now() }), at: last.at || now() }; });
+  // docs/specs/minion-companion.md: the stripped answer another plugin may ask for (service.mjs). Before the first round it runs one, within the caller's 2 s.
+  minion.services?.answer("activity.now", async () => { await load(); if (!last.at) await round(); return activityNow({ last, hist, now: now() }); });
   minion.on("start", wake);
   minion.on("pageOpen", () => { pageOpen = true; wake(); });
   minion.on("pageClose", () => { pageOpen = false; schedule(); });

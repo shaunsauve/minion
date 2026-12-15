@@ -1,0 +1,23 @@
+{
+  "name": "minion-phone",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "minion": {
+    "id": "phone",
+    "apiVersion": 1,
+    "title": "Phone",
+    "description": "Show your plan usage and agents on phones you pair, over your own network. Off until you turn it on.",
+    "defaultEnabled": false,
+    "activation": ["onStartup"],
+    "permissions": {
+      "usage": "read",
+      "serve": "lan",
+      "services": ["activity.now"],
+      "notify": true
+    },
+    "contributes": {
+      "topic": { "label": "Phone", "icon": "icon.svg", "color": "#5e5ce6", "page": "page.html" }
+    }
+  }
+}

@@ -10,10 +10,13 @@ export const API_VERSIONS = [1];
 export const ID = /^[a-z][a-z0-9-]{1,31}$/;
 const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
 const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
-const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills"]);
+const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills", "services"]);
 // Slots another module draws and a plugin may fill (docs/specs/minion-modules.md). Owners add theirs here.
-export const SLOTS = new Set(["account.card"]);
-const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs"]);
+export const SLOTS = new Set(["account.card", "project.page"]);
+const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs", "usage", "serve", "services"]);
+// docs/specs/minion-modules.md "Service": a name another plugin may ask for, e.g. activity.now. The provider declares it with its own timeout.
+export const SERVICE_NAME = /^[a-z][a-z0-9]{0,15}\.[a-z][a-z0-9]{0,23}$/;
+export const SERVICE_TIMEOUT = { min: 100, max: 10_000, default: 2_000 };
 const HUB_OP = /^[a-z][a-z0-9_]{0,31}$/;
 const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
 
@@ -39,7 +42,9 @@ function checkPermissions(perms) {
   for (const [k, v] of Object.entries(perms)) {
     if (!PERMISSIONS.has(k)) return `unknown permission "${k}"`;
     if (k === "exec" && !(Array.isArray(v) && v.every((x) => typeof x === "string" && /^[A-Za-z0-9._+-]+$/.test(x)))) return "exec lists bare program names";
-    if ((k === "projects" || k === "accounts" || k === "processes") && v !== "read") return `${k} is "read"`;
+    if ((k === "projects" || k === "accounts" || k === "processes" || k === "usage") && v !== "read") return `${k} is "read"`;
+    if (k === "serve" && v !== "lan") return 'serve is "lan"';
+    if (k === "services" && !(Array.isArray(v) && v.length <= 8 && v.every((x, i) => typeof x === "string" && SERVICE_NAME.test(x) && v.indexOf(x) === i))) return "services lists at most 8 distinct service names, like activity.now";
     if (k === "notify" && v !== true) return "notify is true";
     if (k === "tabs" && v !== "open") return 'tabs is "open"';
     if (k === "files" && !(isObj(v) && Array.isArray(v.read) && v.read.every((x) => typeof x === "string"))) return "files is {read: [paths]}";
@@ -86,7 +91,10 @@ function checkContributes(c, id, dir) {
   if (c.topic !== undefined && c.topics !== undefined) return "use topic or topics, not both";
   if (c.topic !== undefined || c.topics !== undefined) {
     const list = c.topics !== undefined ? c.topics : [c.topic];
-    if (!Array.isArray(list) || list.length < 1 || list.length > 3) return "topics is a list of 1 to 3";
+    if (!Array.isArray(list) || list.length < 1) return "topics is a list of 1 to 3";
+    // A topic with `sidebar: false` is reached only by a link (ui.openTopic); it does not count toward the 3 the sidebar lists, so 4 topics are allowed when one is hidden.
+    const hidden = list.filter((t) => t?.sidebar === false).length;
+    if (list.length - hidden > 3 || list.length > 4) return "topics is a list of 1 to 3 (a hidden topic, sidebar false, is one more)";
     const seen = new Set();
     for (const t of list) {
       if (!isObj(t) || typeof t.label !== "string") return "topic needs a label";
@@ -95,6 +103,12 @@ function checkContributes(c, id, dir) {
         seen.add(t.id);
       }
       if (t.header !== undefined && t.header !== "own") return 'a topic\'s header is "own" or absent';
+      if (t.sidebar !== undefined && typeof t.sidebar !== "boolean") return "a topic's sidebar is true or false";
+      if (t.parent !== undefined) {
+        const p = list.find((x) => x?.id === t.parent);
+        if (typeof t.parent !== "string" || !p || p === t || p.sidebar === false) return "a topic's parent is another topic of this plugin that is in the sidebar";
+      }
+      if (t.sidebar === false && list.length === 1) return "a plugin needs one topic in the sidebar";
       if (t.page !== undefined) {
         const f = inside(dir, t.page);
         if (!f || !fs.existsSync(f)) return `topic page "${t.page}" is not in the folder`;
@@ -114,6 +128,12 @@ function checkContributes(c, id, dir) {
     if (!Array.isArray(c.hubKinds) || !c.hubKinds.every((k) => typeof k === "string" && new RegExp(`^${id}\\.[a-z0-9]+$`).test(k))) return `hubKinds are named ${id}.<word>`;
   }
   if (c.fills !== undefined && !(Array.isArray(c.fills) && c.fills.every((f) => SLOTS.has(f)))) return `fills lists known slots: ${[...SLOTS].join(", ")}`;
+  if (c.services !== undefined) {
+    const list = c.services;
+    const names = Array.isArray(list) ? list.map((x) => x?.name) : [];
+    const okEntry = (x) => isObj(x) && SERVICE_NAME.test(x.name) && (x.timeout === undefined || (Number.isInteger(x.timeout) && x.timeout >= SERVICE_TIMEOUT.min && x.timeout <= SERVICE_TIMEOUT.max));
+    if (!Array.isArray(list) || list.length > 8 || !list.every(okEntry) || new Set(names).size !== names.length) return `services is a list of at most 8 {name, timeout} (names like activity.now; timeout ${SERVICE_TIMEOUT.min} to ${SERVICE_TIMEOUT.max} ms)`;
+  }
   if (c.hubOps !== undefined) {
     if (!Array.isArray(c.hubOps) || c.hubOps.length > 8 || !c.hubOps.every((o, i) => typeof o === "string" && HUB_OP.test(o) && c.hubOps.indexOf(o) === i)) return "hubOps is a list of at most 8 distinct names, a-z, 0-9 and underscores, starting with a letter (32 characters at most)";
   }
@@ -160,7 +180,7 @@ export function validateManifest(pkg, folder, dir) {
 export function topicsOf(contributes) {
   const c = contributes ?? {};
   const list = Array.isArray(c.topics) ? c.topics : c.topic ? [{ ...c.topic, id: "main" }] : [];
-  const at = Math.max(0, list.findIndex((t) => t.prefs === true));
+  const at = Math.max(0, list.findIndex((t) => t.prefs === true && t.sidebar !== false));
   return list.map((t, i) => ({ ...t, prefs: i === at }));
 }
 
@@ -172,6 +192,7 @@ function canonical(v) {
 }
 export const permsHash = (perms) => crypto.createHash("sha256").update(JSON.stringify(canonical(perms ?? {}))).digest("hex").slice(0, 16);
 
+const SERVICE_WORDS = { "activity.now": "Ask Activity which agents are running" };
 // The consent sheet's words (P7). One line per grant, so a diff of two sets is a diff of lines.
 export function describePermissions(perms = {}) {
   const out = [];
@@ -179,6 +200,9 @@ export function describePermissions(perms = {}) {
   if (perms.processes === "read") out.push("See which programs are running (ps and lsof)");
   if (perms.projects === "read") out.push("Read your projects list");
   if (perms.accounts === "read") out.push("Read your logins (names and folders, never keys)");
+  if (perms.usage === "read") out.push("Read your plan usage");
+  for (const n of perms.services ?? []) out.push(SERVICE_WORDS[n] ?? `Ask another plugin: ${n}`);
+  if (perms.serve === "lan") out.push("Serve to phones you pair, on your network");
   if (perms.notify === true) out.push("Show notifications");
   if (perms.tabs === "open") out.push("Open web pages in your browsers when an agent asks");
   if (perms.files?.read?.length) out.push(`Read these folders: ${perms.files.read.join(", ")}`);

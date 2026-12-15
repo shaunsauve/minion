@@ -6,23 +6,30 @@
 <!-- Laid out like Usage (operator, 2026-12-14: "the time window top outside of the card"): the title and range on the window background,
      each section its own card. The topic declares header "own", so the host draws no heading above this. -->
 <div class="mp-head">
-  <h1><span class="mp-ico" style="background:#34c759" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="3,12 7,12 9.5,6 13,18 15.5,12 21,12"/></svg></span>Activity</h1>
+  <h1><img class="mp-ico" src="_topic/activity.svg" alt="">Activity</h1>
   <div id="rangeBox"></div>
 </div>
 <div id="sub" class="mp-sub"></div>
 <div id="tiles" class="mp-tiles"></div>
 <section id="chartSec" class="mp-box" hidden>
   <div class="mp-bh"><h2 id="chartH">Agents working</h2><div id="byBox"></div></div>
-  <div id="solo" hidden></div>
   <div id="chart"></div>
   <div id="legend" class="legend"></div>
   <div id="cover"></div>
 </section>
-<section id="projSec" class="mp-box" hidden>
-  <div class="mp-bh"><h2>Projects</h2></div>
-  <div id="projs"></div>
-</section>
-<section id="ended" class="mp-box" hidden></section>
+<!-- Two cards side by side like Usage's Top accounts / Top projects; each row opens its page on the owning topic (Agents, Projects). -->
+<div class="cols" id="cols" hidden>
+  <section class="mp-box">
+    <div class="mp-bh"><h2>Top agents</h2></div>
+    <div id="topAgents"></div>
+    <div class="more"><button type="button" class="lk" id="allAgents" aria-label="Open the Agents topic">All agents ›</button></div>
+  </section>
+  <section class="mp-box">
+    <div class="mp-bh"><h2>Top projects</h2></div>
+    <div id="topProjs"></div>
+    <div class="more"><button type="button" class="lk" id="allProjs" aria-label="Open the Projects topic">All projects ›</button></div>
+  </section>
+</div>
 <div id="empty" class="mp-box" hidden>No agent has been seen yet. Minion records activity while it runs.</div>
 <script src="icons.js"></script>
 <script src="charts.js"></script>

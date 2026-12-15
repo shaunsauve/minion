@@ -31,6 +31,7 @@ import { renewals as buildRenewals } from "./usage/renewals.mjs";
 import { signals } from "./usage/signals.mjs";
 import { cleanSettings, decide as decideAlerts, readJson, writeJson } from "./alerts.mjs";
 import { cleanAppearance, levelsOf, payloadOf } from "./appearance.mjs";
+import { usageForPlugins as buildUsageForPlugins } from "./plugins/usage.mjs";
 import { createHoverCard } from "./hovercard.mjs";
 import { createSignIn, resolveCli } from "./usage/signin.mjs";
 import { createLinks } from "./hub/links.mjs";
@@ -195,8 +196,16 @@ const refresher = createRefresher({
     queueScan();
     runAlerts(glanceRows(rows));
     usageTab.push(rows);
+    usageAt = Date.now();
+    try { plugins.usageChanged(usageForPlugins(glanceRows(rows), usageHeld(rows))); } catch { /* a plugin must never stop a round */ }
   },
 });
+
+// docs/specs/minion-companion.md: what plugins holding usage: "read" are given (plugins/usage.mjs works out levels, pace and window class).
+let usageAt = 0;
+const usageHeld = (rows) => new Set(rows.filter((r) => (refresher.notBefore(r.id) ?? 0) > Date.now()).map((r) => r.id));
+const usageForPlugins = (rows, held) => buildUsageForPlugins({ rows, held, levels: levelsOf(appearanceNow()), now: Date.now(), asOf: usageAt || Date.now(), minion: app.getVersion() });
+const usageSnapshot = () => { const rows = refresher.rows() ?? []; return usageForPlugins(glanceRows(rows), usageHeld(rows)); };
 
 let tray = null;
 let glance = null;
@@ -356,11 +365,14 @@ export function showApp(opts = {}) {
   const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
   const toPlugin = opts.view === "plugin" && opts.id ? String(opts.id) : null; // the popover's "More…", a row's open, or a plugin's ui.openTopic
   const toTopic = opts.topic ? String(opts.topic) : null;
+  const toProjects = opts.view === "projects"; // a plugin's ui.openProject: the list, or one project's page when an id is given
+  const projectId = toProjects && opts.id ? String(opts.id) : null;
   if (appWindow) {
     appWindow.show();
     appWindow.focus();
     if (toAccount && !wizardActive) showAccountView(toAccount);
     if (toPlugin && !wizardActive) appWindow.webContents.send("app-show-plugin", toPlugin, toTopic);
+    if (toProjects && !wizardActive) appWindow.webContents.send("app-show-projects", projectId);
     return;
   }
   wizardActive = importPending();
@@ -377,6 +389,7 @@ export function showApp(opts = {}) {
   appWindow.loadFile(path.join(here, "app.html"));
   if (toAccount && !wizardActive) appWindow.webContents.once("did-finish-load", () => showAccountView(toAccount));
   if (toPlugin && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-plugin", toPlugin, toTopic));
+  if (toProjects && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-projects", projectId));
   appWindow.on("focus", () => appWindow.webContents.send("app-focus"));
   appWindow.on("closed", () => {
     hidePluginPage();
@@ -642,7 +655,9 @@ ipcMain.handle("app-project", async (_event, id, range) => {
     const idByName = new Map(res.skills.map((s) => [s.name, s.id]));
     skills = skillsUsedBy(p, t.byName, t.unmatched).map((r) => ({ ...r, skillId: idByName.get(r.name) ?? "" }));
   } catch { /* the page still draws without skills */ }
-  return { project: shapeProject(p), copies: p.copies.map(shapeCopy), usage: projectUsage(p.path, String(range), { owns }), skills };
+  // The project.page slot (docs/specs/minion-modules.md): what running plugins put on this project's page (Activity: its agents), or nothing.
+  const extras = plugins.filled("project.page", String(id)).map((f) => ({ plugin: f.plugin, title: f.title, rows: withIcons(f.rows) }));
+  return { project: shapeProject(p), copies: p.copies.map(shapeCopy), usage: projectUsage(p.path, String(range), { owns }), skills, extras };
 });
 ipcMain.handle("app-project-stats", (_event, id, force) => projectStats(id, force));
 ipcMain.handle("app-project-reveal", (_event, id) => { const c = copyIndex.get(String(id)); if (c) shell.showItemInFolder(c.path); });
@@ -1113,8 +1128,10 @@ const plugins = createPluginHost({
     notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
     projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
     accounts: () => accountsForPlugins(),
+    usage: () => usageSnapshot(),
     spawn: spawnProgram(childProcess),
     openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
+    openProject: (id) => showApp({ view: "projects", id }),
     post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },
   },
 });
@@ -1269,6 +1286,7 @@ function openPluginTopic(id, tid, open) {
   if (pendingPluginOpen && pluginViewId === id) placePendingOpen();
   showApp({ view: "plugin", id, topic: topic.id });
 }
+ipcMain.on("app-open-plugin", (_event, id, open) => openPluginTopic(String(id), plugins.glanceTopic(String(id)), open)); // a project page's Agents row
 ipcMain.on("glance-open-plugin", (_event, id, open) => openPluginTopic(String(id), plugins.glanceTopic(String(id)), open));
 function placePendingOpen() {
   const p = pendingPluginOpen;
@@ -1308,7 +1326,7 @@ app.whenReady().then(() => {
   refresher.refresh(true);
   startHub();
   protocol.handle("minion-plugin", async (req) => {
-    const r = resolveRequest(req.url, plugins.pluginDir);
+    const r = resolveRequest(req.url, plugins.pluginDir, plugins.topicIcon);
     if (r.status !== 200) return new Response("not found", { status: r.status });
     const body = r.file ? await fs.promises.readFile(r.file) : r.body;
     return new Response(body, { headers: { "content-type": r.type, "content-security-policy": CSP } });

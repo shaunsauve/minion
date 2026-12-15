@@ -35,8 +35,16 @@ body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:c
 .mp-seg button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:1px}
 .mp-sub{color:var(--text-2);font-size:12px;margin-top:-10px}`;
 
-// -> {status, type, body?: string, file?: string}. pluginDir(id) is the folder of an enabled plugin, or null.
-export function resolveRequest(urlText, pluginDir) {
+// A topic's icon exactly as the sidebar draws it (app.html makeTopicIcon: the topic colour in a rounded square, the manifest's icon shapes in
+// white), so a page that draws its own title row (header "own") shows the same icon from the same source instead of a copy of it.
+export function topicIconSvg({ color, shapes }) {
+  const c = /^#[0-9a-f]{6}$/i.test(color ?? "") ? color : "#8e8e93";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="${c}"/><svg x="5" y="5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes || '<circle cx="12" cy="12" r="8"/>'}</svg></svg>`;
+}
+
+// -> {status, type, body?: string, file?: string}. pluginDir(id) is the folder of an enabled plugin, or null. topicIcon(id, topicId) -> {color, shapes} or null:
+// minion-plugin://<id>/_topic/<topicId>.svg is that topic's sidebar icon.
+export function resolveRequest(urlText, pluginDir, topicIcon = () => null) {
   let u;
   try { u = new URL(urlText); } catch { return { status: 400 }; }
   const id = u.hostname;
@@ -48,6 +56,8 @@ export function resolveRequest(urlText, pluginDir) {
   if (!ID.test(id)) return { status: 404 };
   const dir = pluginDir(id);
   if (!dir) return { status: 404 };
+  const ti = /^\/_topic\/([a-z0-9][a-z0-9-]{0,40})\.svg$/.exec(rel);
+  if (ti) { const t = topicIcon(id, ti[1]); return t ? { status: 200, type: "image/svg+xml", body: topicIconSvg(t) } : { status: 404 }; }
   const full = path.resolve(dir, "." + (rel === "/" ? "/page.html" : rel));
   if (!full.startsWith(dir + path.sep)) return { status: 404 };
   let real;

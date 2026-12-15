@@ -1,14 +1,23 @@
 /* Activity and Agents pages: laid out like Usage on body.mp-page (tokens.css: .mp-head, .mp-box, .mp-tiles, .mp-seg). */
-#list, #detail { display: flex; flex-direction: column; gap: 16px; }
-#list[hidden], #detail[hidden] { display: none; }
+#list, #page { display: flex; flex-direction: column; gap: 16px; }
+#list[hidden], #page[hidden] { display: none; }
 .lsub { margin-top: 0; }
 .mp-box > table:first-child th { padding-top: 0; }
 .mp-box dl { margin: 0; }
-#back { margin-bottom: -6px; }
+#back { margin-bottom: -6px; align-self: flex-start; }
+.mp-head #state { opacity: .7; white-space: nowrap; } .mp-head #state.working { color: #34c759; opacity: 1; font-weight: 600; }
+.agentpage tr.working td { color: #34c759; }
+table.runs td:first-child, table.runs th:first-child, table.kids td:first-child { width: auto; padding-right: 8px; }
+table.kids td:first-child { width: 1.4em; padding-right: 0; }
+#sub.mp-sub { margin-top: 0; }
   h1 { font-size: 17px; margin: 0 0 4px; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-weight: 500; opacity: .6; padding: 4px 8px; }
-  td { padding: 6px 8px; border-top: 1px solid rgba(128,128,128,.2); }
+  td { padding: 4px 8px; border-top: 1px solid rgba(128,128,128,.2); }
+  td:first-child, th:first-child { width: 1.4em; padding-right: 0; }
+  td.pn { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.st { white-space: nowrap; text-align: right; }
+  th:nth-child(3) { text-align: right; }
   tr.child td:first-child { padding-left: 26px; }
   .working { color: #34c759; font-weight: 600; }
   .idle { opacity: .65; }
@@ -68,8 +77,18 @@
   .end button:hover, .end button:focus-visible { background: rgba(128,128,128,.14); outline: none; }
   #ended details > summary { cursor: pointer; opacity: .6; padding: 4px 6px; }
   /* Overview and agent page: header, tiles, segmented controls, chart, ranked projects. Neutral greys, so both themes read. */
-  #solo { margin: 6px 0 0; opacity: .8; font-size: 12px; }
-  #solo button { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: var(--accent, #0a84ff); }
+  /* Top agents / Top projects: two cards like Usage's .us-cols, stacked under 700 px. */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cols[hidden] { display: none; }
+  @media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
+  .cols .more { margin-top: 6px; }
+  .cols .lk { all: unset; color: var(--accent, #0a84ff); cursor: pointer; border-radius: 3px; padding: 0 2px; font-size: 12px; }
+  .cols .lk:focus-visible { outline: 2px solid var(--accent, #0a84ff); }
+  .cols .none { opacity: .6; font-size: 12px; padding: 4px 6px; }
+  .prow.dim { opacity: .55; }
+  .prow.dim:not([role="link"]) { cursor: default; } .prow.dim:not([role="link"]):hover { background: none; }
+  .prow .nm small { font-size: 11px; opacity: .6; margin-left: 8px; font-weight: 400; }
+  .prow .pico { margin-right: 0; }
   .chartbox { position: relative; margin-top: 8px; }
   .chartbox .ytop { position: absolute; top: -1px; left: 2px; font-size: 10px; opacity: .55; pointer-events: none; }
   svg.stack { display: block; width: 100%; height: 110px; }
@@ -82,9 +101,9 @@
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 4px; }
   .legend .key { display: inline-flex; align-items: center; gap: 5px; }
   .legend .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-  .legend .none, #cover, #dCover { opacity: .6; font-size: 11px; }
-  #cover, #dCover { margin-top: 4px; }
-  .prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(40px, 120px) 3.2em 4.5em 6em; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 5px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .legend .none, #cover { opacity: .6; font-size: 11px; }
+  #cover { margin-top: 4px; }
+  .prow { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(30px, 80px) 3.2em 4.5em; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 5px; cursor: pointer; font-variant-numeric: tabular-nums; }
   .prow:hover, .prow:focus-visible { background: rgba(128,128,128,.10); outline: none; }
   .prow.on { background: rgba(128,128,128,.16); }
   .prow .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
@@ -96,4 +115,3 @@
   .agent .hrs { width: 4.5em; opacity: .65; }
   .agent .st.ended { opacity: .5; }
   h1 .pico { width: 18px; height: 18px; vertical-align: -3px; }
-  #dSub.ended { opacity: .6; }

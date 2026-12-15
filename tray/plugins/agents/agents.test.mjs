@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createPluginHost } from "../host.mjs";
 import { readPlugin } from "../manifest.mjs";
 import { makeClock, makeTree, makeWorld } from "../testkit.mjs";
-import { timeline } from "./history.mjs";
+import { agentIdOf, timeline } from "./history.mjs";
 import { accountRows, createAgents, glanceRows } from "./index.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -37,7 +37,8 @@ test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a r
   assert.equal(f.glances.at(-1).rows.length, 1);
   assert.equal(f.glances.at(-1).rows[0].label, "~/p");
   assert.equal(f.glances.at(-1).rows[0].icon, "claude");
-  assert.equal(f.posts.at(-1)[1].rows[0].pid, 7);
+  assert.equal(f.posts.at(-1)[1].agents[0].runs[0].pid, 7);
+  assert.match(f.glances.at(-1).rows[0].open, /^a-[0-9a-f]{12}$/);
 });
 
 test("tmux: a round matches the pane by tty; tmux missing or erroring leaves the round and its rows intact", async () => {
@@ -110,7 +111,8 @@ test("the manifest is valid and asks for read-only grants (AG1)", () => {
   assert.deepEqual(r.manifest.permissions.exec, ["tmux"], "ps and lsof through `processes`, tmux (list-panes) through exec");
   assert.equal(r.manifest.permissions.processes, "read");
   assert.equal(r.manifest.title, "Activity");
-  assert.deepEqual(r.manifest.contributes.topics.map((t) => t.id), ["activity", "agents"], "Activity first, then Agents");
+  assert.deepEqual(r.manifest.contributes.topics.map((t) => t.id), ["activity", "agents", "agent"], "Activity, Agents, then the hidden agent page");
+  assert.deepEqual(r.manifest.contributes.topics[2], { ...r.manifest.contributes.topics[2], sidebar: false, parent: "agents", header: "own" });
   assert.equal(r.manifest.contributes.glance.topic, "agents", "popover rows open the Agents topic");
   assert.ok(r.manifest.contributes.preferences.length >= 1);
 });
@@ -137,12 +139,12 @@ test("AG1: through the real host, the plugin may run ps and lsof and nothing els
 test("glance rows: one compact row per agent, an open id for its details, and a hover card with its timeline and facts", () => {
   const r = (pid, state, extra = {}) => ({ pid, provider: "claude", harnessName: "Claude Code", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [], ...extra });
   const last = { rows: [r(7, "working", { children: [r(9, "idle")] }), r(8, "idle")], counts: { working: 1, idle: 2 }, stale: false };
-  const rows = glanceRows(last, new Map([[7, [0, 20, 40]]]));
+  const rows = glanceRows(last, new Map([[agentIdOf(last.rows[0]), [0, 20, 40]]]));
   assert.equal(rows.length, 2, "no summary line");
   const { card, ...row0 } = rows[0];
-  assert.deepEqual(row0, { label: "p7", icon: "claude", status: "working", value: "1 sub", level: "ok", open: "pid-7" });
+  assert.deepEqual(row0, { label: "p7", icon: "claude", status: "working", value: "1 sub", level: "ok", open: agentIdOf(last.rows[0]) });
   assert.deepEqual(card.spark, [0, 20, 40], "the timeline moved into the hover card");
-  assert.equal(card.sparkLabel, "Activity, every 5 minutes");
+  assert.equal(card.sparkLabel, "Activity");
   assert.deepEqual(card.lines.map((l) => l.label), ["Harness", "Account", "Model", "Running", "Folder", "Sub-agents"]);
   const withTmux = glanceRows({ rows: [r(4, "idle", { tmux: { session: "iahp", window: 2, pane: 1, windowName: "api" }, provider: null })], counts: {}, stale: false })[0];
   assert.deepEqual(withTmux.card.lines.find((l) => l.label === "tmux"), { label: "tmux", value: "iahp:2.1 · api" });
@@ -156,10 +158,10 @@ test("glance rows: with no agent, one plain line", () => {
   assert.deepEqual(glanceRows({ rows: [], counts: { working: 0, idle: 0 }, stale: false }), [{ label: "None running" }]);
 });
 
-test("timeline: one bar per 5-minute slot, the slot's average, from the agent's start, at most 24 slots, unsampled slots unknown (null)", () => {
+test("timeline: one bar per 5-minute slot, the share of rounds working (100 = the whole slot), from the agent's start, at most 24 slots, unsampled slots unknown (null)", () => {
   const S = 5 * 60_000, now = 100 * S;
-  const h = new Map([[now, { sum: 60, n: 2 }], [now - 2 * S, { sum: 15, n: 1 }]]);
-  assert.deepEqual(timeline(h, now - 3 * S + 1000, now), [null, 15, null, 30], "started 3 slots ago: 4 bars");
+  const h = new Map([[now, { sum: 60, n: 2, w: 1 }], [now - 2 * S, { sum: 15, n: 1, w: 1 }]]);
+  assert.deepEqual(timeline(h, now - 3 * S + 1000, now), [null, 100, null, 50], "started 3 slots ago: 4 bars; working every round of a slot is the top");
   assert.equal(timeline(h, now - 50 * S, now).length, 24, "capped at 2 hours");
   assert.deepEqual(timeline(undefined, now, now), [null]);
   assert.equal(timeline(h, now - 50 * S, now, now - 2 * S).length, 3, "starts when Minion began watching: earlier slots are unknown, not idle");
@@ -174,6 +176,25 @@ test("glance rows: most recently active first; idle over an hour reads in hours"
 
 test("account.card: each account gets its agents' rows (no hover card); agents with no account id are left out", () => {
   const rows = [{ pid: 7, accountId: "k3f9a2c1" }, { pid: 8, accountId: null }, { pid: 9, accountId: "k3f9a2c1" }];
-  const glance = [7, 8, 9].map((p) => ({ label: "p" + p, status: "idle", open: `pid-${p}`, card: { lines: [] } }));
-  assert.deepEqual([...accountRows(rows, glance)], [["k3f9a2c1", [{ label: "p7", status: "idle", open: "pid-7" }, { label: "p9", status: "idle", open: "pid-9" }]]]);
+  const id = (p) => agentIdOf({ pid: p });
+  const glance = [7, 8, 9].map((p) => ({ label: "p" + p, status: "idle", open: id(p), card: { lines: [] } }));
+  assert.deepEqual([...accountRows(rows, glance)], [["k3f9a2c1", [{ label: "p7", status: "idle", open: id(7) }, { label: "p9", status: "idle", open: id(9) }]]]);
+});
+
+test("project.page: a project's agents are filled from rounds (running, then ended within 24 h), and cleared when none are left", async () => {
+  const { f, minion, run } = fake();
+  minion.projects = { list: async () => [{ id: "proj1", name: "p", path: "/Users/u/p" }] };
+  let t = Date.parse("12 Dec 2026 12:00:00");
+  const a = createAgents(minion, { run, now: () => t, rootsOf: () => [], uid: 501, home: "/Users/u" });
+  const filled = (id) => f.fills.filter((x) => x[0] === "project.page" && x[1] === id).at(-1)?.[2];
+  await a.round();
+  assert.equal(filled("proj1")?.length, 1);
+  assert.deepEqual([filled("proj1")[0].status, filled("proj1")[0].icon, filled("proj1")[0].open], ["idle", "claude", a.state().rows[0].aid]);
+  f.ps = "  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n"; // the agent ended
+  t += 60_000;
+  await a.round();
+  assert.deepEqual(filled("proj1").map((r) => r.value), ["ended"], "ended agents stay for 24 h");
+  t += 25 * 3_600_000;
+  await a.round();
+  assert.deepEqual(filled("proj1"), [], "none left: the subject is cleared");
 });

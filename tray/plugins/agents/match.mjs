@@ -56,6 +56,18 @@ export function worktreeOf(cwd, readGit = (f) => fs.readFileSync(f, "utf8")) {
   }
   return null;
 }
+// AG-PLACE: where an agent "is", as one real path: its linked worktree's folder when it runs in one, else the root of the git repo holding `cwd`
+// (a subfolder is the repo), else `cwd` itself. `tree` is worktreeOf's answer for the same cwd.
+export function placeOf(cwd, tree, readGit = (f) => fs.readFileSync(f, "utf8")) {
+  if (tree?.dir) return realOr(tree.dir);
+  for (let dir = cwd, n = 0; dir && n < 40; n++) {
+    try { readGit(path.join(dir, ".git")); return realOr(dir); } catch (e) { if (e?.code === "EISDIR") return realOr(dir); }
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return realOr(cwd);
+}
 export function shortId(name) {
   const bare = String(name).replace(/^(agent|worktree|wt|claude|grok|pi)[-_]+/i, "").replace(/^(agent|worktree)[-_]+/i, "");
   if (/^[0-9a-f]{6,}$/i.test(bare)) return bare.slice(0, 4).toLowerCase();
@@ -85,7 +97,7 @@ export function bestLog(proc, cwd, roots) {
   let best = null, resumed = null;
   for (const root of roots) {
     if (root.family !== proc.family) continue;
-    for (const c of candidates(root, cwds, since)) {
+    for (const c of candidates(root, cwds, since, proc)) {
       if (c.startMs < since) { if (!resumed || c.mtime > resumed.mtime) resumed = c; continue; }
       if (!best || c.mtime > best.mtime) best = c;
     }
@@ -98,17 +110,18 @@ export function aiSessionId(file) {
   const base = path.basename(file);
   if (base === "summary.json" || base === "updates.jsonl") return path.basename(path.dirname(file));
   const m = /^rollout-.*?-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/i.exec(base);
-  return m ? m[1] : base.replace(/\.jsonl?$/, "");
+  return m ? m[1] : base.replace(/\.(jsonl?|db)$/, "");
 }
 
-// What the Account column says: the Minion account's name (as Usage names it), "Other CLI login" for a login that is not one of the
-// operator's accounts (Usage's own words; the folder's name is in `login` for the hint), or "unknown" when no AI session log matched.
-export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : "Other CLI login");
+// What the Account line says: the Minion account's name (as Usage names it); for a login folder that is no account's, that login named
+// and marked not in Usage, where the Accounts pane offers it to add (operator, 2026-12-14: never "Other CLI login"); "unknown" when no
+// AI session log matched.
+export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : `${log.login} login, not in Usage yet`);
 
 // -> [{pid, provider, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, showNested, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
-  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog, wt = worktreeOf, tmux = new Map() } = opts; // tmux: Map(tty -> pane) from parseTmux; empty when tmux is absent
+  const { now, home = os.homedir(), roots = [], projects = [], workingMs = 30_000, cpuPercent = 5, showNested = true, find = bestLog, wt = worktreeOf, place = placeOf, tmux = new Map() } = opts; // tmux: Map(tty -> pane) from parseTmux; empty when tmux is absent
   const agents = findAgents(procs);
   const sorted = [...agents.values()].sort((a, b) => a.started - b.started || a.pid - b.pid); // older first, so the older process keeps a shared log
   const taken = new Set();
@@ -120,7 +133,9 @@ export function buildRows(procs, cwds, opts) {
     if (log) taken.add(log.file);
     const tree = cwd ? wt(cwd) : null;
     const proj = cwd ? (projectOf(cwd, projects) ?? (tree?.repo ? projectOf(tree.repo, projects) : null)) : null;
-    const working = (log && now - log.mtime <= workingMs) || a.cpu > cpuPercent;
+    // AG5: a matched log decides alone. An idle agent's own CPU blips past 5% on a screen redraw or timer (operator, 2026-12-14: idle
+    // agents drawn as working), and a long tool call runs in a child process, not the agent's. CPU counts only when no log matched.
+    const working = log ? now - log.mtime <= workingMs : a.cpu > cpuPercent;
     const h = harnessById(a.harness);
     const minimax = h?.provider === "claude" && /^minimax-/i.test(log?.model ?? "");
     const pane = a.tty ? tmux.get(a.tty) : null;
@@ -133,6 +148,7 @@ export function buildRows(procs, cwds, opts) {
       cwd: cwd ? tilde(cwd, home) : "unknown",
       project: proj?.name ?? (tree?.repo ? path.basename(tree.repo) : cwd ? tilde(cwd, home) : "unknown"),
       worktree: tree ? { short: tree.short, name: tree.name, dir: tilde(tree.dir, home) } : null,
+      place: cwd ? place(cwd, tree) : null, // full real path: the agent's identity is its harness and this
       projectId: proj?.id ?? null,
       login: log?.login ?? "unknown",
       accountId: log?.accountId ?? null,

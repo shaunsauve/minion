@@ -270,6 +270,14 @@ test("the plugin scheme serves only the plugin's own folder (P10)", () => {
   assert.equal(get("minion-plugin://other/page.html").status, 404, "a plugin that is not enabled");
   assert.equal(get("minion-plugin://minion.host/tokens.css").status, 200);
   assert.equal(get("minion-plugin://_host/tokens.css").status, 200, "the old name still answers");
+  // a topic's sidebar icon, served for a page that draws its own title row
+  const icon = (id, t) => (id === "hello" && t === "main" ? { color: "#34c759", shapes: '<path d="M3 12h18"/>' } : null);
+  const ti = resolveRequest("minion-plugin://hello/_topic/main.svg", dirOf, icon);
+  assert.equal(ti.type, "image/svg+xml");
+  assert.match(ti.body, /fill="#34c759"/);
+  assert.match(ti.body, /<path d="M3 12h18"\/>/);
+  assert.equal(resolveRequest("minion-plugin://hello/_topic/nope.svg", dirOf, icon).status, 404);
+  assert.equal(resolveRequest("minion-plugin://other/_topic/main.svg", dirOf, icon).status, 404, "a plugin that is not enabled");
   assert.match(CSP, /style-src 'self' minion-plugin:\/\/minion\.host;/, "the CSP names a host Chromium accepts (no underscore)");
   assert.equal(get("minion-plugin://_host/secret").status, 404);
 });
@@ -323,6 +331,40 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
   await assert.rejects(proc.plugin.call("ui.openTopic", { topic: "b", open: "<x>" }), /open is/);
   await proc.plugin.call("ui.openTopic", { topic: "b", open: "pid-7" });
   assert.deepEqual(opened, [{ id: "two", topic: "b", open: "pid-7" }]);
+  await host.stop();
+});
+
+test("a hidden topic (sidebar false, parent): a fourth topic reached by ui.openTopic, not listed in the sidebar; the rules around it", async () => {
+  const T = (id, extra = {}) => ({ id, label: id.toUpperCase(), page: `${id}.html`, ...extra });
+  const tree = makeTree({
+    hid: pkg("hid", { contributes: { topics: [T("a"), T("b"), T("c"), T("d", { sidebar: false, parent: "b" })] } }),
+    four: pkg("four", { contributes: { topics: [T("a"), T("b"), T("c"), T("d")] } }),
+    five: pkg("five", { contributes: { topics: [T("a"), T("b"), T("c"), T("d", { sidebar: false }), T("e", { sidebar: false })] } }),
+    noparent: pkg("noparent", { contributes: { topics: [T("a"), T("d", { sidebar: false, parent: "zzz" })] } }),
+    chain: pkg("chain", { contributes: { topics: [T("a"), T("d", { sidebar: false }), T("e", { sidebar: false, parent: "d" })] } }),
+    self: pkg("self", { contributes: { topics: [T("a", { parent: "a" })] } }),
+    alone: pkg("alone", { contributes: { topics: [T("a", { sidebar: false })] } }),
+    bad: pkg("bad", { contributes: { topics: [T("a", { sidebar: "no" })] } }),
+  });
+  for (const f of ["hid", "four", "five", "noparent", "chain", "self", "alone", "bad"]) for (const t of ["a", "b", "c", "d", "e"]) fs.writeFileSync(path.join(tree.bundledDir, f, `${t}.html`), "<!doctype html>");
+  const world = makeWorld();
+  const opened = [];
+  const host = mk(tree, { fork: world.fork, services: { openTopic: (v) => opened.push(v), log: () => {} } });
+  await host.start();
+  const s = (id) => byId(host, id);
+  assert.notEqual(s("hid").status, "invalid", s("hid").reason);
+  assert.deepEqual(s("hid").topics.map((t) => [t.id, t.sidebar, t.parent ?? null]), [["a", true, null], ["b", true, null], ["c", true, null], ["d", false, "b"]]);
+  assert.match(s("four").reason, /1 to 3/, "four sidebar topics are still too many");
+  assert.match(s("five").reason, /1 to 3/, "at most one more than the sidebar's three");
+  assert.match(s("noparent").reason, /parent/);
+  assert.match(s("chain").reason, /parent/, "a parent is itself in the sidebar");
+  assert.match(s("self").reason, /parent/);
+  assert.match(s("alone").reason, /sidebar/);
+  assert.match(s("bad").reason, /sidebar/);
+  await host.enable("hid", { consent: true });
+  await settle();
+  await world.last().plugin.call("ui.openTopic", { topic: "d", open: "a-0123456789ab" });
+  assert.deepEqual(opened, [{ id: "hid", topic: "d", open: "a-0123456789ab" }]);
   await host.stop();
 });
 
@@ -428,6 +470,24 @@ test("slots: a plugin fills only slots it declared, per subject, cleaned; owners
   await assert.rejects(proc.plugin.call("ui.fill", { slot: "account.card", subject: "../x", rows: [] }), /subject id/);
   await proc.plugin.call("ui.fill", { slot: "account.card", subject: "k3f9a2c1", rows: [] });
   assert.deepEqual(host.filled("account.card", "k3f9a2c1"), [], "empty rows clear it");
+  // project.page: filler needs projects:"read"; rows come back for that project id only, and a stop clears them.
+  const pp = await running({}, { permissions: { projects: "read" }, contributes: { glance: { title: "Activity" }, topic: { label: "P" }, fills: ["project.page"] } });
+  await pp.proc.plugin.call("ui.fill", { slot: "project.page", subject: "p1", rows: [{ label: "claude", status: "working", value: "working", open: "agent-7-1000" }] });
+  assert.deepEqual(pp.host.filled("project.page", "p1"), [{ plugin: "plug", title: "Activity", rows: [{ label: "claude", status: "working", value: "working", open: "agent-7-1000" }] }]);
+  assert.deepEqual(pp.host.filled("project.page", "p2"), []);
+  await pp.host.disable("plug");
+  assert.deepEqual(pp.host.filled("project.page", "p1"), [], "a stopped plugin leaves nothing behind");
+  const noProj = await running({}, { contributes: { topic: { label: "P" }, fills: ["project.page"] } });
+  await assert.rejects(noProj.proc.plugin.call("ui.fill", { slot: "project.page", subject: "p1", rows: [{ label: "x" }] }), /permission denied: projects/);
+  // openProject: the Projects list (null) or one project by id, projects:"read" only, ids shaped like other subjects.
+  const opened = [];
+  const op = await running({ openProject: (id) => opened.push(id) }, { permissions: { projects: "read" } });
+  await op.proc.plugin.call("ui.openProject", { id: "p1" });
+  await op.proc.plugin.call("ui.openProject", { id: null });
+  await assert.rejects(op.proc.plugin.call("ui.openProject", { id: "../x" }), /project id/);
+  assert.deepEqual(opened, ["p1", null]);
+  const noOp = await running({ openProject: () => assert.fail("denied") }, {});
+  await assert.rejects(noOp.proc.plugin.call("ui.openProject", { id: "p1" }), /permission denied: projects/);
   await proc.plugin.call("ui.fill", { slot: "account.card", subject: "k3f9a2c1", rows: [{ label: "again" }] });
   await host.disable("plug");
   assert.deepEqual(host.filled("account.card", "k3f9a2c1"), [], "a stopped plugin leaves nothing behind");

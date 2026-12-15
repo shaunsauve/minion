@@ -56,7 +56,7 @@ How to run it lives in the README. How it is built lives in `docs/ARCHITECTURE.m
 
 **Is.** The app's local endpoint (`tray/hub/`, socket at `~/.config/iahp-usage/hub.sock`) through which agents (over MCP) and the browser extension (over native messaging) report in.
 
-**Is not.** A network server. Nothing binds a port.
+**Is not.** A network service: the hub listens on a Unix socket only. A separate, opt-in plugin, **Phone**, listens on one TCP port for the operator's own paired phones (`docs/specs/minion-companion.md`).
 
 ## History
 
