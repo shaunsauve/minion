@@ -34,6 +34,7 @@ main{flex:1}
 .releases{width:100%;border-collapse:collapse;margin:0 auto 1rem;font-size:.95rem}
 .releases th{text-align:left;color:var(--text-muted);font-weight:500;padding:.5rem;border-bottom:1px solid var(--border)}
 .releases td{padding:.6rem .5rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.latest{text-align:center;font-size:1.05rem;margin:0 0 1rem;line-height:1.8}
 .dlnote{text-align:center;color:var(--text-muted);font-size:.9rem}
 .hero-shot{margin:2.5rem auto 0;display:block;max-width:min(520px,100%);height:auto;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
 .feature{padding:3rem 0;border-top:1px solid var(--border)}
