@@ -30,7 +30,7 @@ function cleanCard(c) {
     ...(typeof c.sparkLabel === "string" ? { sparkLabel: text(c.sparkLabel, 60) } : {}),
   };
 }
-export function cleanGlanceRows(rows) {
+export function cleanGlanceRows(rows, { accounts = false } = {}) {
   return (Array.isArray(rows) ? rows : []).slice(0, MAX_ROWS).map((r) => ({
     label: text(r?.label, 80),
     ...(r?.value !== undefined ? { value: text(String(r.value), 80) } : {}),
@@ -42,6 +42,8 @@ export function cleanGlanceRows(rows) {
     ...(typeof r?.icon === "string" && ICON_ID.test(r.icon) ? { icon: r.icon } : {}),
     // status: "working" or "idle", drawn by the popover as its own glyph (a pulse, or Zzz) before the value.
     ...(STATUSES.has(r?.status) ? { status: r.status } : {}),
+    // account: the id of the account this row's subject runs as (docs/specs/minion-modules.md); kept only for a plugin allowed accounts:read. Main draws that account's usage at the bottom of the row's card.
+    ...(accounts && typeof r?.account === "string" && OPEN_ID.test(r.account) ? { account: r.account } : {}),
     // card: the hover card for this row, like a Usage account's: up to 8 {label, value} lines and an optional spark: up to 24 numbers 0-100, the timeline the card draws.
     ...(r?.card && typeof r.card === "object" ? { card: cleanCard(r.card) } : {}),
   }));

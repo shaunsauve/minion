@@ -215,6 +215,12 @@
   /* the Import sheet */
   .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.18); z-index: 5; animation: fadein 180ms ease-out; }
   .sheet { position: absolute; top: 0; left: 12px; right: 12px; bottom: 12px; z-index: 6; background: var(--surface); border-radius: 0 0 var(--r-box) var(--r-box); box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: var(--s4); display: flex; flex-direction: column; animation: drop 180ms ease-out; }
+  .sheet.skview { gap: var(--s2); }
+  .skv-head { display: flex; align-items: center; gap: var(--s2); }
+  .skv-t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .skv-t b { font-size: 14px; } .skv-t .pj-dim { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .skv-body { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 12px; background: var(--code-bg); border-radius: var(--r-ctl); font: 12px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .skv-body.err { font-family: var(--font); color: var(--text-2); }
+  .sk-acts { display: flex; gap: 6px; flex: none; }
   .sheet.leaving, .backdrop.leaving { animation: fadeout 140ms ease-in forwards; }
   @keyframes drop { from { transform: translateY(-24px); opacity: 0; } }
   @keyframes fadein { from { opacity: 0; } }
@@ -646,6 +652,8 @@
   .us-read { min-height: 16px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   .us-scale { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-2); margin-top: 4px; }
   .us-scale i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .us-scale .us-peakkey { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; }
+  .us-scale .us-peakkey i { box-sizing: border-box; border: 2px solid var(--warn, #ff9f0a); background: none; border-radius: 3px; }
   /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
   .has-tip:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 5px; }
   .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
@@ -687,7 +695,7 @@
     <section class="av-box" id="usHeatBox" aria-labelledby="usHeatTitle">
       <div class="av-bh"><h2 id="usHeatTitle">Activity by day</h2></div>
       <div id="usHeat"></div>
-      <div class="av-foot">Each square is a day, darker for more tokens; the ringed square is the busiest day. Hover or focus it, then use the arrow keys to read each day.</div>
+      <div class="av-foot">Each square is a day, darker for more tokens; the ringed square is the busiest day. Point at a day to read it, or focus the chart, then use the arrow keys to read each day.</div>
       <div class="us-read" id="usRead" aria-live="polite"></div>
     </section>
     <div class="av-foot" id="usFoot"></div>
@@ -912,6 +920,8 @@
 <div id="pluginView" class="content" hidden>
   <div class="pagehead"><h1 id="plpTitle"></h1></div>
   <div class="grouped flat" id="plpTools" hidden></div>
+  <!-- The host's settings card sits ABOVE the page slot: the page is its own view with its own scroll, so a card under it was clipped by the slot's edge
+       (operator 2026-12-15: "there's a bug here with empty section"). A topic with prefs "page" draws its settings at the foot of its own page instead. -->
   <div class="grouped flat" id="plpPrefs" hidden></div>
   <div id="plpSlot" style="flex:1;min-height:0"></div>
 </div>
@@ -1535,6 +1545,32 @@
   }
   importOpen.addEventListener("click", openSheet);
 
+  // The skill body, read-only, in a sheet over the page (operator 2026-12-15). Text only (textContent); Esc or Close returns focus to Preview.
+  async function previewSkill(s, l, opener) {
+    if (document.querySelector(".sheet")) return;
+    const view = opener.closest(".content") || $("pane");
+    const bd = el("div", "backdrop"), sh = el("div", "sheet skview");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", `SKILL.md of ${s.name}`);
+    const head = el("div", "skv-head");
+    const ttl = el("div", "skv-t"); ttl.append(el("b", null, s.name), el("span", "pj-dim", "Loading…"));
+    const close = btn("Close"); close.classList.add("small");
+    head.append(ttl, close);
+    const body = el("pre", "skv-body");
+    sh.append(head, body);
+    let done = false;
+    const shut = () => { if (done) return; done = true; view.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); opener.focus(); };
+    close.addEventListener("click", shut); bd.addEventListener("click", shut);
+    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); shut(); } else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === close ? body : close).focus(); } });
+    body.tabIndex = 0;
+    view.inert = true;
+    $("pane").append(bd, sh);
+    close.focus();
+    const r = await window.app.readSkill(s.id, l.i).catch((e) => ({ error: String(e.message ?? e) }));
+    ttl.lastChild.textContent = r.error ? "" : r.path + (r.cut ? " · first 256 KB" : "");
+    body.textContent = r.error ?? r.text;
+    if (r.error) body.classList.add("err");
+  }
+
   // ---- The Add sheet over Accounts: provider picker + name, same sheet/backdrop pattern as Import ----
   const addOpen = document.getElementById("addOpen");
   function openAddSheet() {
@@ -1715,7 +1751,7 @@
     else if (curTopic?.startsWith("plugin:")) {
       const t = TOPICS.find((x) => x.id === curTopic);
       const p = t && pl.list.find((x) => x.id === t.plugin);
-      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs);
+      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs, p.topics.find((x) => x.id === t.topic)?.prefs === "page");
     }
   }
   // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
@@ -1947,7 +1983,18 @@
   function paintPluginTools(p, show = true) {
     const box = $("plpTools");
     box.replaceChildren();
-    const tools = show ? p.tools || [] : [];
+    const all = show ? p.tools || [] : [];
+    // A helper that is installed and offers nothing to press is only information: it goes behind a "?" after the page title (operator 2026-12-15).
+    // A helper still to install (or failed, or one with a Reveal button) keeps its row and button in the card.
+    const done = (t) => t.installed === true && t.state !== "failed" && t.state !== "installing" && t.action !== "reveal";
+    $("plpTitle").querySelector(".qbtn")?.remove();
+    const quiet = all.filter(done);
+    if (quiet.length) {
+      const q = el("button", "qbtn", "?"); q.type = "button";
+      q.setAttribute("aria-label", "Works better with " + quiet.map((t) => `${t.name} (installed): ${t.why}`).join(" "));
+      $("plpTitle").append(q);
+    }
+    const tools = all.filter((t) => !done(t));
     box.hidden = !tools.length;
     if (!tools.length) return;
     box.append(el("div", "nhint", "Works better with"));
@@ -1972,12 +2019,12 @@
       box.append(row);
     }
   }
-  function paintPluginPrefs(p, showPrefs = true) {
+  function paintPluginPrefs(p, showPrefs = true, pagePrefs = false) {
     paintPluginTools(p, showPrefs); // the form sits on the topic marked prefs, not on every topic of the plugin
     const box = $("plpPrefs");
     box.replaceChildren();
-    box.hidden = !p.preferences.length || !showPrefs;
-    for (const d of p.preferences) {
+    box.hidden = !p.preferences.length || !showPrefs || pagePrefs; // a topic whose page draws its own settings gets no host card
+    for (const d of pagePrefs ? [] : p.preferences) {
       const row = el("div", "nrow");
       const nl = el("label");
       nl.append(el("span", null, d.title));
@@ -2005,7 +2052,7 @@
     $("plpTitle").replaceChildren(makeTopicIcon(TOPICS.find((t) => t.id === key) ?? { color: pt.color, icon: pt.icon }), pt.label); // the topic's icon, as every built-in pane heading has
     // A topic with header "own" draws its title row itself, so its controls (a range switch) sit beside the title as on Usage.
     $("plpTitle").closest(".pagehead").hidden = !!pt.ownHeader;
-    paintPluginPrefs(p, !!pt.prefs);
+    paintPluginPrefs(p, !!pt.prefs, pt.prefs === "page");
     if (pt.prefs && (p.tools || []).length) loadPlugins(true); // re-check the tools each time the page opens
     const slot = $("plpSlot");
     slot.textContent = pt.page ? "" : "This plugin has no page.";
@@ -3008,7 +3055,9 @@
       read.textContent = `${i === peak ? "Busiest day, " : ""}${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
     };
     const sel = sv("rect", { width: step, height: step, rx: 3, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden", "pointer-events": "none" });
-    const mark = (i) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", "visible"); say(i); };
+    // One ring on the chart, the busiest day's (operator 2026-12-15: "why are there two outlines? just one"). Pointing at a day only reads it out below;
+    // the arrow keys draw a cursor ring, since a keyboard reader has no pointer to tell where it is.
+    const mark = (i, ring = false) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", ring ? "visible" : "hidden"); say(i); };
     days.forEach((d, i) => {
       const dt = new Date(d.t), c = Math.floor((lead + i) / 7), r = (lead + i) % 7;
       if (dt.getDate() <= 7 && r === 0 || i === 0) { if (dt.getMonth() !== lastMonth && Lm + c * step < w - 20) { svg.append(sv("text", { x: Lm + c * step, y: 9 }, MO[dt.getMonth()])); lastMonth = dt.getMonth(); } }
@@ -3022,17 +3071,19 @@
     svg.append(sel);
     svg.tabIndex = 0;
     svg.addEventListener("pointermove", (ev) => { const i = ev.target?.dataset?.i; if (i != null) mark(Number(i)); });
+    svg.addEventListener("blur", () => sel.setAttribute("visibility", "hidden"));
     svg.addEventListener("keydown", (ev) => {
       const k = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[ev.key];
       if (k === undefined && ev.key !== "Home" && ev.key !== "End") return;
       ev.preventDefault();
       const cur = us.heatCur ?? days.length - 1;
-      mark(ev.key === "Home" ? 0 : ev.key === "End" ? days.length - 1 : Math.max(0, Math.min(days.length - 1, cur + k)));
+      mark(ev.key === "Home" ? 0 : ev.key === "End" ? days.length - 1 : Math.max(0, Math.min(days.length - 1, cur + k)), true);
     });
     box.append(svg);
     const scale = el("div", "us-scale", "Less");
     for (let k = 0; k <= 5; k++) { const s = el("i"); s.style.background = k ? `color-mix(in srgb, var(--accent) ${k * 20}%, var(--track))` : "var(--track)"; scale.append(s); }
     scale.append("More");
+    if (peak >= 0) { const pk = el("span", "us-peakkey"); pk.append(el("i"), "Busiest day"); scale.append(pk); }
     box.append(scale);
     if (us.heatCur != null && us.heatCur < days.length) mark(us.heatCur); else say(peak >= 0 ? peak : days.length - 1);
   }
@@ -4889,7 +4940,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       const rv = btn("Reveal in Finder"); rv.classList.add("small");
       rv.setAttribute("aria-label", "Show this skill folder in Finder");
       rv.addEventListener("click", () => window.app.revealSkill(s.id, l.i));
-      row.append(main, rv);
+      const pv = btn("Preview"); pv.classList.add("small");
+      pv.setAttribute("aria-label", "Read this skill's SKILL.md");
+      pv.addEventListener("click", () => previewSkill(s, l, pv));
+      const acts = el("div", "sk-acts"); acts.append(pv, rv);
+      row.append(main, acts);
       loc.append(row);
     }
     const det = $("svDet"); det.textContent = "";
@@ -5456,6 +5511,16 @@ for (const f of document.querySelectorAll(".av-foot")) {
   new MutationObserver(sync).observe(f, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   sync();
 }
+// Text cut short with an ellipsis shows its whole text on hover (operator 2026-12-15: "whenever anything has been concatenated with ... hover should show full value").
+// On pointer entry, an element whose text overflows its box and has no hint of its own gets its full text as the native hint; it is cleared once it fits again.
+document.addEventListener("mouseover", (ev) => {
+  for (let n = ev.target; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+    if (n.matches("button, [role=button], select, input")) return;
+    const cut = n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).textOverflow === "ellipsis";
+    if (cut && !n.title) { n.title = (n.textContent || "").replace(/\s+/g, " ").trim(); n.dataset.cutTip = "1"; return; }
+    if (!cut && n.dataset.cutTip) { n.removeAttribute("title"); delete n.dataset.cutTip; }
+  }
+}, { passive: true });
 (() => {
   const tip = document.createElement("div");
   tip.className = "hint";

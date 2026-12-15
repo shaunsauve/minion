@@ -28,7 +28,9 @@ const rpc = createRpc(port, {
       case "ping": return "pong";
       case "init": return init(a);
       case "stop": await emit("stop"); return null;
-      case "handle": return call(handlers, a.method, a.args, "method");
+      // A page's window.minion.call(method, x, y) reaches the handler as fn(x, y), the arguments as the page passed them (operator 2026-12-15:
+      // "changing the time window doesn't change the graph": the handler got [x] and read x.range off the list, so every page argument was lost).
+      case "handle": { const fn = handlers.get(a.method); if (!fn) throw new Error(`no method "${a.method}"`); return fn(...(Array.isArray(a.args) ? a.args : [a.args])); }
       case "command": return call(commands, a.id, a.args, "command");
       case "record": return call(recordFns, a.kind, a.stored, "hub kind");
       case "answer": return call(answerFns, a.kind, a.args, "hub kind");

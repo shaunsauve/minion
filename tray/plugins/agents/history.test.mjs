@@ -122,7 +122,7 @@ function world(stored, ps) {
     on: (e, fn) => { on[e] = fn; }, handle: (m, fn) => { handlers[m] = fn; },
     store: { get: async (k) => stored.get(k) ?? null, set: async (k, v) => { stored.set(k, JSON.parse(JSON.stringify(v))); } },
     ui: { post: async (t, d) => { posts.push([t, d]); }, setGlance: async (v) => { glances.push(v); }, fill: async () => {}, openTopic: async (x) => { posts.push(["open", x]); } },
-    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5, showNested: true }) },
+    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5}) },
     projects: { list: async () => [] }, accounts: { list: async () => [] },
   };
   const run = async (cmd) => ({ code: 0, out: cmd === "ps" ? ps : cmd === "lsof" ? "p7\nfcwd\nn/Users/u/p\n" : "" });
@@ -155,4 +155,13 @@ test("restart through createAgents: slots from before the restart show in the ag
   assert.equal(o.agents[0].state, "working");
   await w2.handlers.openAgent(key);
   assert.deepEqual(w2.posts.at(-1), ["open", { topic: "agent", open: key }]);
+});
+
+test("2 h range: 24 five-minute columns ending in the current slot", async () => {
+  const { span } = await import("./history.mjs");
+  const at = Date.UTC(2026, 11, 15, 12, 7);
+  const b = span("2h", at);
+  assert.equal(b.bucketMs, 5 * 60_000);
+  assert.equal(b.count, 24);
+  assert.ok(b.from <= at - 115 * 60_000 && at < b.to && b.to - b.from === 2 * 3_600_000);
 });

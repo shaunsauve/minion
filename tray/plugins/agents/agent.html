@@ -6,14 +6,13 @@
 <!-- One agent's own page (the hidden `agent` topic, header "own"): back to the Agents list, then the agent as its heading (harness icon, project, worktree) with
      its state on the right, tiles, the working chart over its runs, its runs, sub-agents and details. Laid out like an account's page in Usage. -->
 <section id="page">
-  <button type="button" id="back">‹ Agents</button>
+  <button type="button" id="back" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Agents</button>
   <div class="mp-head"><h1 id="title"></h1><div id="state"></div></div>
   <div id="sub" class="mp-sub"></div>
   <div id="tiles" class="mp-tiles"></div>
   <section id="chartSec" class="mp-box" hidden>
-    <div class="mp-bh"><h2>Working over time</h2><div id="rangeBox"></div></div>
+    <div class="mp-bh"><h2 id="chartH">Working over time</h2><div id="rangeBox"></div></div>
     <div id="chart"></div>
-    <div id="cover"></div>
   </section>
   <section id="runsBox" class="mp-box" hidden>
     <div class="mp-bh"><h2>Runs</h2></div>

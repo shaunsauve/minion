@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { fullerPath } from "./envpath.mjs";
 import { createDebugLog } from "./debuglog.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
+import { usageSection } from "./usagecard.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
 import { createTabs } from "./glance/tabs.mjs";
 import { createUsageTab } from "./usage/glance-tab.mjs";
@@ -197,6 +198,8 @@ const refresher = createRefresher({
     runAlerts(glanceRows(rows));
     usageTab.push(rows);
     usageAt = Date.now();
+    // An open card follows the round: an account card's windows, and an agent card's usage section (AG-USE), redraw with the new numbers.
+    if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
     try { plugins.usageChanged(usageForPlugins(glanceRows(rows), usageHeld(rows))); } catch { /* a plugin must never stop a round */ }
   },
 });
@@ -302,7 +305,9 @@ function pluginRowCard(id) {
   const rows = tabs.content(m[1]) ?? [];
   const r = rows.find((x, i) => (x.open ?? String(i)) === m[2]);
   if (!r?.card) return null;
-  return { kind: "rows", id, name: r.label, icon: r.icon ?? "", status: r.status ?? null, value: r.value ?? "", lines: r.card.lines, spark: r.card.spark ?? null, sparkLabel: r.card.sparkLabel ?? "", now: Date.now() };
+  // The account the row runs as (cleaned, accounts:read plugins only): that account's windows from Usage's own rows, drawn last; nothing when unknown.
+  const usage = r.account ? usageSection(r.account, glanceRows(refresher.rows() ?? [])) : null;
+  return { kind: "rows", id, name: r.label, icon: r.icon ?? "", status: r.status ?? null, value: r.value ?? "", lines: r.card.lines, spark: r.card.spark ?? null, sparkLabel: r.card.sparkLabel ?? "", ...(usage ? { usage, levels: levelsOf(appearanceNow()) } : {}), now: Date.now() };
 }
 async function cardPayload(id) {
   if (String(id).startsWith("prow:")) return pluginRowCard(String(id));
@@ -330,20 +335,52 @@ async function cardPayload(id) {
   };
 }
 
+// The menu-bar icon: the template (black or white with the menu bar) when no account is in use, green while one is (operator, 2026-12-15:
+// "when usage is active, can the minion icon go green? and back to normal when not working"). The green copy is the template's shape
+// recoloured, built once per scale; a template image cannot carry a colour.
+const TRAY_GREEN = [0x34, 0xc7, 0x59]; // the app's working green
+const trayImages = {};
+function trayImage(green) {
+  const key = green ? "green" : "plain";
+  if (trayImages[key]) return trayImages[key];
+  const base = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
+  if (!green) { base.setTemplateImage?.(true); return (trayImages[key] = base); }
+  const out = nativeImage.createEmpty();
+  for (const scaleFactor of [1, 2]) {
+    const { width, height } = base.getSize(); // points; the bitmap at this scale is width*scale by height*scale pixels
+    const bmp = Buffer.from(base.toBitmap({ scaleFactor })); // BGRA, premultiplied
+    if (bmp.length !== width * scaleFactor * height * scaleFactor * 4) continue;
+    for (let i = 0; i < bmp.length; i += 4) {
+      const a = bmp[i + 3] / 255;
+      bmp[i] = Math.round(TRAY_GREEN[2] * a); bmp[i + 1] = Math.round(TRAY_GREEN[1] * a); bmp[i + 2] = Math.round(TRAY_GREEN[0] * a);
+    }
+    out.addRepresentation({ scaleFactor, width: width * scaleFactor, height: height * scaleFactor, buffer: bmp });
+  }
+  return (trayImages[key] = out.isEmpty() ? base : out);
+}
+let trayGreen = false;
+function paintTrayIcon() {
+  const green = [...activeIds].some(Boolean); // a log that belongs to no account (null) does not count
+  if (!tray || tray.isDestroyed?.() || green === trayGreen) return;
+  trayGreen = green;
+  dlog.info("tray", "icon", { green, accounts: [...activeIds].filter(Boolean).length });
+  try { tray.setImage(trayImage(green)); } catch { /* the plain icon stays */ }
+}
+
 // This is what a click on the icon calls.
-// Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise, and one at once when it opens (now); the rows
-// are pushed again only on a change.
+// Which accounts are in use: a 10 s look while the popover is visible, a 15 s one otherwise (the menu-bar icon shows it, so it may not lag
+// a minute), and one at once when it opens (now); the rows are pushed again and the icon redrawn only on a change.
 let activityAt = 0;
 let activityBusy = false;
 async function checkActivity(now) {
   const visible = Boolean(glance && !glance.isDestroyed() && glance.isVisible());
-  if (activityBusy || (!now && Date.now() - activityAt < (visible ? 9_000 : 59_000))) return;
+  if (activityBusy || (!now && Date.now() - activityAt < (visible ? 9_000 : 14_000))) return;
   activityBusy = true;
   try {
     const next = await activity.tick();
     activityAt = Date.now();
     if (next.size !== activeIds.size || [...next].some((id) => !activeIds.has(id))) {
-      activeIds = next; usageTab.push();
+      activeIds = next; usageTab.push(); paintTrayIcon();
       if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
     }
   } catch { /* the green icon is best effort */ } finally { activityBusy = false; }
@@ -816,6 +853,20 @@ ipcMain.handle("app-skill", async (_event, id) => {
   return { ...d, usesDaily: dailyByModel(t.rows, { skill: s.name }) };
 });
 ipcMain.handle("app-skill-reveal", (_event, id, i) => { const l = skillIndex.get(String(id))?.locations[Number(i)]; if (l) shell.showItemInFolder(l.path); });
+// The skill's SKILL.md as text, for the Preview sheet (operator 2026-12-15: "there should be a preview button here too to see the skill body").
+// Only a location the last listing named, only its SKILL.md, at most 256 KB; the page shows it with textContent.
+ipcMain.handle("app-skill-read", (_event, id, i) => {
+  const l = skillIndex.get(String(id))?.locations[Number(i)];
+  if (!l) return { error: "That skill is no longer listed; rescan Skills." };
+  const dir = fs.statSync(l.path, { throwIfNoEntry: false })?.isDirectory() ? l.path : path.dirname(l.path);
+  const f = path.join(dir, "SKILL.md");
+  try {
+    const st = fs.statSync(f);
+    const MAX = 256 * 1024;
+    const fd = fs.openSync(f, "r");
+    try { const buf = Buffer.alloc(Math.min(st.size, MAX)); fs.readSync(fd, buf, 0, buf.length, 0); return { path: tildePath(f, home), text: buf.toString("utf8"), cut: st.size > MAX }; } finally { fs.closeSync(fd); }
+  } catch (e) { return { error: e.code === "ENOENT" ? "This folder has no SKILL.md." : `Could not read SKILL.md (${e.code ?? e.message}).` }; }
+});
 ipcMain.handle("app-skills-pick", async () => {
   const r = await dialog.showOpenDialog(appWindow && !appWindow.isDestroyed() ? appWindow : undefined, { properties: ["openDirectory", "multiSelections"], title: "Choose skills folders" });
   return r.canceled ? [] : r.filePaths.map((p) => ({ path: p, label: tildePath(p, home) }));
@@ -1028,7 +1079,19 @@ ipcMain.on("glance-open-account", (_event, id) => {
 // Measuring once waited on requestAnimationFrame in the card page. A hidden page never fires it, so after the
 // first hide the wait never ended and the card never showed again. The card page now reports its height itself.
 const sizeWaiters = new Map();
-ipcMain.on("card-size", (_event, id, height) => { sizeWaiters.get(id)?.(Number(height)); });
+// A height that arrives after the card is up (the page measured past the 400 ms wait, so the card opened at the 160 px fallback, or a live
+// update changed its rows) resizes the open card in place (operator 2026-12-15: "hover window is cut or incomplete").
+ipcMain.on("card-size", (_event, id, height) => {
+  const wait = sizeWaiters.get(id);
+  if (wait) { wait(Number(height)); return; }
+  if (!card || card.isDestroyed() || !card.isVisible() || id !== cardShownId) return;
+  const h = Math.max(60, Math.ceil(Number(height) || 0));
+  const [w, cur] = card.getSize();
+  if (!Number.isFinite(h) || h === cur) return;
+  const area = screen.getDisplayMatching(card.getBounds()).workArea;
+  const [x, y] = card.getPosition();
+  card.setBounds({ x, y: Math.max(area.y, Math.min(y, area.y + area.height - h)), width: w, height: h });
+});
 const hoverCard = createHoverCard({
   glanceVisible: () => Boolean(glance && !glance.isDestroyed() && glance.isVisible()),
   payload: async (id) => { const s = dlog.span("card", "payload", { id }); try { const p = await cardPayload(id); s.end({ ok: !!p }); return p; } catch (e) { s.fail(e); throw e; } },
@@ -1132,6 +1195,7 @@ const plugins = createPluginHost({
     spawn: spawnProgram(childProcess),
     openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
     openProject: (id) => showApp({ view: "projects", id }),
+    prefsChanged: (id, values) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-prefs", values); },
     post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },
   },
 });
@@ -1247,6 +1311,10 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
 });
 ipcMain.handle("app-plugin-page-show", (_event, id, rect, tid) => showPluginPage(String(id), rect, typeof tid === "string" ? tid : undefined));
 ipcMain.handle("app-plugin-page-hide", () => hidePluginPage());
+// A page reads and changes its own plugin's preferences; the plugin is the sender's, never an argument.
+const pluginOfSender = (event) => { const id = pluginViews.get(event.sender.id); if (!id) throw new Error("not a plugin page"); return id; };
+ipcMain.handle("plugin-prefs-get", (event) => plugins.pagePrefs(pluginOfSender(event)));
+ipcMain.handle("plugin-prefs-set", (event, prefId, value) => plugins.pageSetPref(pluginOfSender(event), String(prefId), value));
 ipcMain.handle("plugin-call", (event, method, args) => {
   const id = pluginViews.get(event.sender.id);
   if (!id) throw new Error("not a plugin page");
@@ -1337,9 +1405,8 @@ app.whenReady().then(() => {
   setInterval(() => refresher.refresh(true), REFRESH_MS);
   // Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise; the rows are pushed again only on a change.
   setInterval(() => checkActivity(false), 10_000).unref();
-  const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
-  image.setTemplateImage?.(true);
-  tray = new Tray(image);
+  tray = new Tray(trayImage(false));
+  paintTrayIcon();
   tray.setToolTip?.("Minion tracks your agentic workflow");
   tray.on("click", () => showGlance());
   // Build the popover hidden at start, so it gathers usage and plugin rows in the background and its first open is already drawn and

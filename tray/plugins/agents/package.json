@@ -60,7 +60,7 @@
           "icon": "icon.svg",
           "color": "#30b0c7",
           "page": "page.html",
-          "prefs": true
+          "prefs": "page"
         },
         {
           "id": "agent",
@@ -81,7 +81,7 @@
         {
           "id": "workingSeconds",
           "type": "number",
-          "title": "Working when its log changed in the last (seconds)",
+          "title": "Register as working if its log changed in the last (seconds)",
           "default": 30,
           "min": 5,
           "max": 600
@@ -89,16 +89,11 @@
         {
           "id": "cpuPercent",
           "type": "number",
-          "title": "No log found: working when it used more CPU than (percent)",
+          "title": "Register as working if CPU usage is greater than",
+          "unit": "%",
           "default": 5,
           "min": 1,
           "max": 100
-        },
-        {
-          "id": "showNested",
-          "type": "boolean",
-          "title": "Show sub-agents under their parent",
-          "default": true
         }
       ],
       "fills": [

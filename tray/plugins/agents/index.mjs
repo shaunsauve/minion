@@ -53,6 +53,7 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
     rows.push({
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
       ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
+      ...(r.accountId ? { account: r.accountId } : {}), // the account it runs as (log folder belongs to exactly one): main draws that account's usage at the bottom of the card
       status: g.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, runs, sub-agents and staleness
       ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), subs ? `${subs} sub` : "", last.stale ? "stale" : ""]),
       ...(g.state === "working" ? { level: "ok" } : {}),
@@ -84,7 +85,7 @@ export function accountRows(rows, glance) {
     if (!g.rep.accountId) continue;
     const row = glance.find((x) => x.open === g.aid);
     if (!row) continue;
-    const { card, ...plain } = row;
+    const { card, account, ...plain } = row;
     out.set(g.rep.accountId, [...(out.get(g.rep.accountId) ?? []), plain]);
   }
   return out;
@@ -222,7 +223,7 @@ export function createAgents(minion, deps = {}) {
       const t = now();
       const rows = buildRows(procs, cwds, {
         now: t, home, projects, tmux, roots: rootsOf({ home, accounts }),
-        workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5, showNested: prefs.showNested !== false,
+        workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5,
       });
       // Ended AI sessions: a directory scan at most every 30 s, since rounds run every 10 s while a page is open.
       let ended = last.ended;
@@ -259,7 +260,7 @@ export function createAgents(minion, deps = {}) {
   minion.handle("openProjects", async () => { await minion.ui.openProject(null); return null; });
   minion.handle("openProject", async (id) => { if (typeof id === "string" && id) await minion.ui.openProject(id); return null; });
   minion.handle("resolve", async (a) => resolveHash(a?.hash, last.rows));
-  const rangeOf = (a) => (a?.range === "7d" ? "7d" : "24h");
+  const rangeOf = (a) => (a?.range === "7d" || a?.range === "2h" ? a.range : "24h");
   minion.handle("overview", async (a) => {
     await load();
     return {

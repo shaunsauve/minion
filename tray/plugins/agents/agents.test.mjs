@@ -19,7 +19,7 @@ function fake({ ps = PS_OK, lsof = "p7\nfcwd\nn/Users/u/p\n" } = {}) {
     on: (e, fn) => { on[e] = fn; },
     handle: (m, fn) => { handlers[m] = fn; },
     ui: { post: async (t, d) => { posts.push([t, d]); }, setGlance: async (v) => { glances.push(v); }, fill: async (slot, subject, rows) => { fills.push([slot, subject, rows]); } },
-    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5, showNested: true }) },
+    prefs: { get: async () => ({ workingSeconds: 30, cpuPercent: 5}) },
     projects: { list: async () => [] },
     accounts: { list: async () => [] },
   };
@@ -35,7 +35,7 @@ test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a r
   assert.deepEqual(f.calls[0], ["ps", "-U", "501", "-o", "pid=,ppid=,tty=,lstart=,pcpu=,args="]);
   assert.deepEqual(f.calls[1], ["lsof", "-a", "-d", "cwd", "-Fn", "-p", "7"]);
   assert.equal(f.glances.at(-1).rows.length, 1);
-  assert.equal(f.glances.at(-1).rows[0].label, "~/p");
+  assert.equal(f.glances.at(-1).rows[0].label, "p");
   assert.equal(f.glances.at(-1).rows[0].icon, "claude");
   assert.equal(f.posts.at(-1)[1].agents[0].runs[0].pid, 7);
   assert.match(f.glances.at(-1).rows[0].open, /^a-[0-9a-f]{12}$/);

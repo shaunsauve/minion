@@ -4,12 +4,20 @@
 .lsub { margin-top: 0; }
 .mp-box > table:first-child th { padding-top: 0; }
 .mp-box dl { margin: 0; }
-#back { margin-bottom: -6px; align-self: flex-start; }
 .mp-head #state { opacity: .7; white-space: nowrap; } .mp-head #state.working { color: #34c759; opacity: 1; font-weight: 600; }
 .agentpage tr.working td { color: #34c759; }
 table.runs td:first-child, table.runs th:first-child, table.kids td:first-child { width: auto; padding-right: 8px; }
 table.kids td:first-child { width: 1.4em; padding-right: 0; }
 #sub.mp-sub { margin-top: 0; }
+/* One agent's page: sized and spaced like Usage's account page (app.html #accountView, .av-head, .av-tiles). */
+body.agentpage #page { gap: 14px; }
+.agentpage .mp-head { gap: 8px; }
+.agentpage .mp-head h1 { font-size: 15px; line-height: 20px; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentpage .mp-head h1 .pico { width: 20px; height: 20px; margin-right: 0; vertical-align: 0; }
+.agentpage .mp-head #state { font-size: 12px; color: var(--text-2); opacity: 1; } .agentpage .mp-head #state.working { color: #34c759; font-weight: 600; }
+.agentpage #sub.mp-sub { margin-top: -8px; }
+.agentpage .mp-tiles { grid-template-columns: 1fr 1fr; }
+.agentpage .mp-tile .big { font-size: 20px; }
   h1 { font-size: 17px; margin: 0 0 4px; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-weight: 500; opacity: .6; padding: 4px 8px; }
@@ -27,8 +35,12 @@ table.kids td:first-child { width: 1.4em; padding-right: 0; }
   tr.go:hover td, tr.go:focus-visible td { background: rgba(128,128,128,.10); }
   tr.go:focus-visible { outline: none; }
   td.chev { opacity: .4; width: 1em; text-align: right; }
-  #back { all: unset; cursor: pointer; color: var(--accent, #0a84ff); margin-bottom: 10px; display: inline-block; }
-  #back:focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; border-radius: 3px; }
+  /* Back link, as Usage's account page draws it (app.html .av-back): shrink-wrapped, a chevron icon, a soft ring only for the keyboard. */
+  #back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 0 4px; margin: -4px 0 -4px -4px; border-radius: var(--r-ctl); color: var(--accent); background: none; border: 0; font: 13px var(--font); cursor: pointer; }
+  #back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #back:hover { background: var(--hover); }
+  #back:focus { outline: none; }
+  #back:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
   dt { opacity: .6; }
   dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -101,8 +113,16 @@ table.kids td:first-child { width: 1.4em; padding-right: 0; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 4px; }
   .legend .key { display: inline-flex; align-items: center; gap: 5px; }
   .legend .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .legend .key small { font-size: 11px; opacity: .65; margin-left: 2px; font-variant-numeric: tabular-nums; }
   .legend .none, #cover { opacity: .6; font-size: 11px; }
-  #cover { margin-top: 4px; }
+  .qbtn { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; border-radius: 50%; border: 1px solid #aeaeb2; background: none; color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; }
+  .qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }
+  .qbtn[hidden] { display: none; }
+  /* Legend keys are toggles: click one to show only it, click it again for all (operator 2026-12-15). */
+  .legend button.key { all: unset; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border-radius: 4px; padding: 0 3px; margin: 0 -3px; }
+  .legend button.key:hover { background: var(--hover); }
+  .legend button.key:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .legend button.key.off { opacity: .4; }
   .prow { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(30px, 80px) 3.2em 4.5em; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 5px; cursor: pointer; font-variant-numeric: tabular-nums; }
   .prow:hover, .prow:focus-visible { background: rgba(128,128,128,.10); outline: none; }
   .prow.on { background: rgba(128,128,128,.16); }
@@ -115,3 +135,12 @@ table.kids td:first-child { width: 1.4em; padding-right: 0; }
   .agent .hrs { width: 4.5em; opacity: .65; }
   .agent .st.ended { opacity: .5; }
   h1 .pico { width: 18px; height: 18px; vertical-align: -3px; }
+  /* A "?" trails the heading text it explains, 6 px after it, centred on the text (h1 is a flex row with a 10 px gap). */
+  .mp-head h1 .qbtn { margin-left: -4px; align-self: center; }
+  .mp-bh h2 .qbtn { vertical-align: 1px; }
+
+/* Settings card: one row per preference, label left, input right (as the host's form). */
+#settings .srow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(128,128,128,.2); }
+#settings .srow label { flex: 1; min-width: 0; }
+#settings .srow input[type="number"], #settings .srow input[type="text"], #settings .srow input[type="time"], #settings .srow select { width: 110px; text-align: right; font: inherit; color: inherit; background: transparent; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 3px 6px; }
+#settings .srow small { opacity: .6; }

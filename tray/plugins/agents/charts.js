@@ -1,15 +1,15 @@
 // Shared by the Activity and Agents pages: the colours, small formatters, and one stacked column chart. Text only (textContent / createElementNS).
 // An unsampled bucket (Minion was not running, or nothing sampled the agent) is drawn as a faint hatched column: a gap, never an empty bar.
 // See also: tray/plugins/agents/activity.js (overview), tray/plugins/agents/page.js (agent page), tray/plugins/agents/history.mjs (what the values mean).
-window.PALETTE = ["#34c759", "#0a84ff", "#ff9f0a", "#bf5af2", "#ff375f", "#64d2ff"];
+window.PALETTE = ["#34c759", "#0a84ff", "#ff9f0a", "#bf5af2", "#ff375f", "#64d2ff", "#a2845e"]; // 7: the chart shows at most 7 groups, so no two share a colour
 window.OTHER_COLOR = "#8e8e93";
 window.colorOf = (g, i) => (g.key === "other" ? window.OTHER_COLOR : window.PALETTE[i % window.PALETTE.length]);
 window.mkEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 window.clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-window.fmtHours = (h) => (h == null ? "–" : h >= 10 ? String(Math.round(h)) + " h" : h.toFixed(1) + " h");
+window.fmtHours = (h) => (h == null ? "–" : h >= 10 ? String(Math.round(h)) + " h" : h >= 1 ? h.toFixed(1) + " h" : h > 0 ? `${Math.max(1, Math.round(h * 60))} min` : "0 min");
 window.fmtSpan = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "<1 min" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
 
-// A segmented 24 h / 7 d control; calls onPick(range). `cur` is the current range.
+// A segmented 2 h / 24 h / 7 d control; calls onPick(range). `cur` is the current range.
 // Redraws replace the DOM every round (10 s); keep keyboard focus on the same control by its data-fk (operator's pages must stay usable
 // from the keyboard). fn draws; whatever had focus and carries a data-fk gets it back.
 window.keepFocus = (fn) => {
@@ -17,10 +17,11 @@ window.keepFocus = (fn) => {
   fn();
   if (fk) document.querySelector(`[data-fk="${CSS.escape(fk)}"]`)?.focus({ preventScroll: true });
 };
+window.RANGE_WORDS = { "2h": ["2 h", "2 hours"], "24h": ["24 h", "24 hours"], "7d": ["7 d", "7 days"] };
 window.rangeControl = (cur, onPick) => {
   const box = window.mkEl("div", "mp-seg");
   box.setAttribute("role", "group"); box.setAttribute("aria-label", "Range");
-  for (const [id, label] of [["24h", "24 h"], ["7d", "7 d"]]) {
+  for (const [id, label] of [["2h", "2 h"], ["24h", "24 h"], ["7d", "7 d"]]) {
     const b = window.mkEl("button", null, label);
     b.type = "button"; b.setAttribute("aria-pressed", String(cur === id)); b.dataset.fk = "range:" + id;
     b.addEventListener("click", () => onPick(id));
@@ -28,6 +29,24 @@ window.rangeControl = (cur, onPick) => {
   }
   return box;
 };
+
+// A section's footnote as a "?" beside its heading, the note as the hover hint (Usage's .qbtn, operator 2026-12-15). Empty text hides it.
+window.setNote = (h2, text) => {
+  let q = h2.querySelector(".qbtn");
+  if (!q) { q = document.createElement("button"); q.type = "button"; q.className = "qbtn"; q.textContent = "?"; h2.append(q); }
+  const t = (text || "").replace(/\s+/g, " ").trim();
+  q.title = t; q.setAttribute("aria-label", t); q.hidden = !t;
+};
+
+// Text cut short with an ellipsis shows its whole text on hover (operator 2026-12-15: "whenever anything has been concatenated with ... hover should show full value").
+// On pointer entry, an element whose text overflows its box and has no hint of its own gets its full text as the native hint; it is cleared once it fits again.
+document.addEventListener("mouseover", (ev) => {
+  for (let n = ev.target; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+    const cut = n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).textOverflow === "ellipsis";
+    if (cut && !n.title) { n.title = (n.textContent || "").replace(/\s+/g, " ").trim(); n.dataset.cutTip = "1"; return; }
+    if (!cut && n.dataset.cutTip) { n.removeAttribute("title"); delete n.dataset.cutTip; }
+  }
+}, { passive: true });
 
 // o: {groups: [{key, name, values}], sampled: [bool] | null (every bucket sampled), from, bucketMs, max (top of the axis), unit (word for the tooltip)}
 window.stackChart = (o) => {

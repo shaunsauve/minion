@@ -46,7 +46,7 @@ function draw() {
     st.textContent = g ? stateText(g) + (g.running > 1 ? ` · ${g.running} running` : "") : `Not running · last run ended ${ago(at - (id.ended ?? at))}`;
     st.className = g ? g.state : "ended";
     $("sub").textContent = `${who.harnessName ?? who.provider ?? "agent"}` + (who.tmux ? ` · tmux ${who.tmux.session}:${who.tmux.window}.${who.tmux.pane}` : "") + (data.stale && g ? ` · as of ${hm(at)} (${data.error})` : "");
-    const rl = range === "24h" ? "24 h" : "7 d";
+    const rl = window.RANGE_WORDS[range][0];
     const live = g ? g.runs : [];
     $("tiles").append(
       tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `of the time it was sampled in the last ${rl}`),
@@ -61,7 +61,7 @@ function draw() {
       const c = $("chart");
       c.textContent = "";
       c.append(window.stackChart({ groups: [{ key: "w", name: "Working", values: view.values }], sampled: null, from: view.from, bucketMs: view.bucketMs, max: 1, percent: true, unit: "not working", label: `Share of each ${view.bucketMs >= 3_600_000 ? "hour" : "5 minutes"} this agent was working, last ${rl}, across its runs` }));
-      $("cover").textContent = "Hatched columns: no sample of this agent (it was not running, or Minion was not). A restart continues the same chart.";
+      window.setNote($("chartH"), "Hatched columns: no sample of this agent (it was not running, or Minion was not). A restart continues the same chart.");
       if (view.runs?.length) {
         $("runsBox").hidden = false;
         for (const r of view.runs) {
@@ -123,4 +123,4 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.min
 window.minion.on("rows", take);
 window.minion.call("refresh").then(take).catch((e) => { $("sub").textContent = String(e.message ?? e); });
 draw();
-$("back").focus();
+$("back").focus({ preventScroll: true, focusVisible: false });

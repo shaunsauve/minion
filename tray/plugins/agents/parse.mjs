@@ -111,17 +111,28 @@ export function agentOf(args) {
   return id;
 }
 
-// AG7: the program and its flags; every value is replaced by an ellipsis, since a value may be a prompt.
-export function redactArgs(args) {
+// AG7: the program and its flags. A value is shown only after a flag known to take a setting, never a prompt (a path, a mode, a model, a worktree name),
+// and only when it looks like one (no spaces, no JSON); every other value, and every bare word, is an ellipsis, since it may be a prompt.
+// The home folder is shown as ~ (operator 2026-12-15: "whenever anything has been concatenated with ... hover should show full value").
+const SAFE_FLAGS = new Set(["--settings", "--permission-mode", "--model", "-m", "-w", "--worktree", "--add-dir", "--mcp-config", "--output-format", "--input-format", "--resume", "-r", "--profile", "-C", "--cd", "--sandbox", "-s", "--approval-mode", "--agent", "--config-dir", "--setting-sources", "--fallback-model"]);
+const SAFE_VALUE = /^[\w.\/~:@+,-]{1,200}$/;
+const tilde = (v, home) => (home && (v === home || v.startsWith(home + "/")) ? "~" + v.slice(home.length) : v);
+export function redactArgs(args, home = null) {
   const t = String(args).trim().split(/\s+/);
   const out = [];
   let i = 0;
   if (RUNNER.test(base(t[0] ?? ""))) { out.push(base(t[0])); i = 1; while (i < t.length && t[i].startsWith("-")) out.push(t[i++].replace(/=.*/, "=…")); }
   if (i < t.length) { out.push(base(t[i])); i++; }
+  const keep = (flag, v) => SAFE_FLAGS.has(flag) && SAFE_VALUE.test(v);
   for (; i < t.length; i++) {
     const x = t[i];
-    if (x.startsWith("-")) out.push(x.includes("=") ? x.replace(/=.*/, "=…") : x);
-    else if (out[out.length - 1] !== "…") out.push("…");
+    if (x.startsWith("-")) {
+      const eq = x.indexOf("=");
+      if (eq > 0) { out.push(keep(x.slice(0, eq), x.slice(eq + 1)) ? x.slice(0, eq + 1) + tilde(x.slice(eq + 1), home) : x.slice(0, eq) + "=…"); continue; }
+      out.push(x);
+      const v = t[i + 1];
+      if (v !== undefined && !v.startsWith("-") && keep(x, v)) { out.push(tilde(v, home)); i++; }
+    } else if (out[out.length - 1] !== "…") out.push("…");
   }
   return out.join(" ");
 }

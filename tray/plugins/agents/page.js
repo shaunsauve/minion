@@ -92,6 +92,38 @@ function draw() {
   });
 }
 
+// Settings: the plugin's own preferences, drawn here at the foot of the page (manifest `prefs: "page"`), so they scroll with it. Saved on change.
+let prefs = null; // {values, preferences}
+function drawSettings() {
+  const box = $("settings");
+  if (!prefs || !prefs.preferences.length) { box.hidden = true; return; }
+  const focus = document.activeElement?.dataset?.pref;
+  box.textContent = "";
+  box.hidden = false;
+  const bh = el("div", "mp-bh"); bh.append(el("h2", null, "Settings")); box.append(bh);
+  for (const d of prefs.preferences) {
+    const row = el("div", "srow");
+    const lab = el("label", null, d.title);
+    let input;
+    if (d.type === "boolean") { input = el("input"); input.type = "checkbox"; input.checked = prefs.values[d.id] === true; }
+    else if (d.type === "choice") { input = el("select"); for (const o of d.options) { const op = el("option", null, o); op.value = o; input.append(op); } input.value = prefs.values[d.id] ?? d.options[0]; }
+    else { input = el("input"); input.type = d.type === "number" ? "number" : d.type === "time" ? "time" : "text"; if (d.type === "number") { if (d.min !== undefined) input.min = d.min; if (d.max !== undefined) input.max = d.max; } input.value = prefs.values[d.id] ?? ""; }
+    input.dataset.pref = d.id;
+    input.id = "pref-" + d.id;
+    lab.htmlFor = input.id;
+    input.addEventListener("change", () => {
+      const v = d.type === "boolean" ? input.checked : d.type === "number" ? Number(input.value) : input.value;
+      window.minion.prefs.set(d.id, v).then((values) => { prefs.values = values; drawSettings(); }, () => drawSettings());
+    });
+    row.append(lab, input);
+    if (d.unit) row.append(el("small", null, d.unit));
+    box.append(row);
+    if (focus === d.id) requestAnimationFrame(() => input.focus());
+  }
+}
+window.minion.prefs.get().then((p) => { prefs = p; drawSettings(); }, () => {});
+window.minion.prefs.onChange((values) => { if (prefs) { prefs.values = values; drawSettings(); } });
+
 // A glance row opens this topic at #a-<hex>; the old rows opened #pid-<pid> or #agent-<pid>-<started>, which the plugin resolves to the agent that process is a
 // live run of (resolveHash in index.mjs). Either way the page forwards to the agent's own page, and the list stays hidden meanwhile (no flash).
 const OLD = /^#(a-[0-9a-f]{12}|pid-\d+|agent-\d+-\d+)$/;

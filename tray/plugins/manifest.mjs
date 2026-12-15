@@ -8,23 +8,24 @@ import path from "node:path";
 
 export const API_VERSIONS = [1];
 export const ID = /^[a-z][a-z0-9-]{1,31}$/;
-const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
+export const ACTIVATION = /^(onStartup|onPageOpen|onGlanceOpen|onCommand:[a-z0-9._-]+|onHubRecord:[a-z0-9._-]+)$/;
 const TOPIC_ID = /^[a-z][a-z0-9-]{0,23}$/;
-const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills", "services"]);
+export const CONTRIBUTIONS = new Set(["topic", "topics", "glance", "menu", "commands", "preferences", "hubKinds", "hubOps", "fills", "services"]);
 // Slots another module draws and a plugin may fill (docs/specs/minion-modules.md). Owners add theirs here.
 export const SLOTS = new Set(["account.card", "project.page"]);
-const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs", "usage", "serve", "services"]);
+export const PERMISSIONS = new Set(["exec", "projects", "accounts", "notify", "processes", "files", "tabs", "usage", "serve", "services"]);
 // docs/specs/minion-modules.md "Service": a name another plugin may ask for, e.g. activity.now. The provider declares it with its own timeout.
 export const SERVICE_NAME = /^[a-z][a-z0-9]{0,15}\.[a-z][a-z0-9]{0,23}$/;
 export const SERVICE_TIMEOUT = { min: 100, max: 10_000, default: 2_000 };
 const HUB_OP = /^[a-z][a-z0-9_]{0,31}$/;
-const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
+export const PREF_TYPES = new Set(["string", "number", "boolean", "choice", "time"]);
 
 // PLUG-TOOLS: the helper programs a plugin works better with. Text only (P11); nothing here runs anything.
 const TOOL_ID = /^[a-z0-9-]{1,32}$/;
 const TOOL_CHECK = /^[A-Za-z0-9._+][A-Za-z0-9._+-]*$/;
 const FORMULA = /^[a-z0-9][a-z0-9@._+-]*$/;
 export const MAX_TOOLS = 6;
+export const TOOL_FIELDS = ["id", "name", "why", "check", "install"];
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const fail = (reason) => ({ ok: false, reason });
@@ -59,7 +60,7 @@ function checkTools(tools) {
   for (const t of tools) {
     if (!isObj(t) || typeof t.id !== "string" || !TOOL_ID.test(t.id) || seen.has(t.id)) return "a tool needs a unique id (a-z, 0-9, dashes, 32 characters at most)";
     seen.add(t.id);
-    for (const k of Object.keys(t)) if (!["id", "name", "why", "check", "install"].includes(k)) return `tool ${t.id}: unknown field "${k}"`;
+    for (const k of Object.keys(t)) if (!TOOL_FIELDS.includes(k)) return `tool ${t.id}: unknown field "${k}"`;
     if (typeof t.name !== "string" || !t.name.trim() || t.name.length > 40) return `tool ${t.id}: name is 1 to 40 characters`;
     if (typeof t.why !== "string" || !t.why.trim() || t.why.length > 120) return `tool ${t.id}: why is one sentence of at most 120 characters`;
     if (t.check !== undefined && !(typeof t.check === "string" && TOOL_CHECK.test(t.check) && t.check.length <= 64)) return `tool ${t.id}: check is a bare program name`;
@@ -103,6 +104,7 @@ function checkContributes(c, id, dir) {
         seen.add(t.id);
       }
       if (t.header !== undefined && t.header !== "own") return 'a topic\'s header is "own" or absent';
+      if (t.prefs !== undefined && t.prefs !== true && t.prefs !== false && t.prefs !== "page") return 'a topic\'s prefs is true, false or "page"';
       if (t.sidebar !== undefined && typeof t.sidebar !== "boolean") return "a topic's sidebar is true or false";
       if (t.parent !== undefined) {
         const p = list.find((x) => x?.id === t.parent);
@@ -177,11 +179,12 @@ export function validateManifest(pkg, folder, dir) {
 }
 
 // A plugin's topics, in order: `topics`, or the singular `topic` as one topic with id "main". `prefs` marks the one that carries the preferences form (else the first).
+// `prefs: "page"` (2026-12-15) marks it too, but the form is the page's own (minion.prefs), so the host draws none: the result is true (host form) or "page".
 export function topicsOf(contributes) {
   const c = contributes ?? {};
   const list = Array.isArray(c.topics) ? c.topics : c.topic ? [{ ...c.topic, id: "main" }] : [];
-  const at = Math.max(0, list.findIndex((t) => t.prefs === true && t.sidebar !== false));
-  return list.map((t, i) => ({ ...t, prefs: i === at }));
+  const at = Math.max(0, list.findIndex((t) => (t.prefs === true || t.prefs === "page") && t.sidebar !== false));
+  return list.map((t, i) => ({ ...t, prefs: i === at ? (t.prefs === "page" ? "page" : true) : false }));
 }
 
 // P7: consent is for a permission set, so the hash is of a canonical form (keys and program lists sorted).

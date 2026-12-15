@@ -1,9 +1,11 @@
 /* Minion - Snow Creek Software sub-pub */
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
-:root{--bg:#1a1a2e;--bg-card:#16213e;--text:#e0e0e0;--text-bright:#fff;--text-muted:#8892a4;--accent:#3b82f6;--accent-light:#93c5fd;--border:rgba(255,255,255,.06);--border-accent:rgba(59,130,246,.28)}
+:root{--bg:#0a0a0a;--bg-card:#151515;--text:#e6e6e6;--text-bright:#fff;--text-muted:#9a9a9a;--accent:#34c759;--accent-light:#5fd97c;--border:rgba(255,255,255,.08);--border-accent:rgba(255,255,255,.18)}
+/* Black and white, green as the one accent (operator 2026-12-15: "mostly black and white, but green can be the accent third color for branding"). The green is the menu-bar icon's working green. */
 html{scroll-behavior:smooth}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
-a{color:var(--accent-light)}
+a{color:var(--text-bright);text-decoration-color:rgba(255,255,255,.35);text-underline-offset:.15em}
+a:hover{color:var(--accent-light);text-decoration-color:currentColor}
 .wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 1.5rem}
 .topbar{border-bottom:1px solid var(--border)}
 .topbar .wrap{display:flex;align-items:center;min-height:56px}
@@ -15,10 +17,10 @@ main{flex:1}
 .hero h1{font-size:clamp(2rem,6vw,3.2rem);color:var(--text-bright);line-height:1.15;margin-bottom:1rem}
 .lede{max-width:40rem;margin:0 auto 1.25rem;font-size:1.1rem}
 .badges{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-bottom:1.5rem}
-.badge{font-size:.8rem;color:var(--accent-light);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .8rem}
+.badge{font-size:.8rem;color:var(--text);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .8rem}
 .soon{display:inline-block;background:var(--bg-card);border:1px solid var(--border-accent);color:var(--text-bright);border-radius:10px;padding:.7rem 1.4rem;font-weight:600}
 .ctas{display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center;margin-bottom:.6rem}
-.cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:.7rem 1.4rem}
+.cta{display:inline-block;background:var(--accent);color:#000;text-decoration:none;font-weight:600;border-radius:10px;padding:.7rem 1.4rem}
 .cta:hover{filter:brightness(1.1)}
 .cta.alt{background:var(--bg-card);border:1px solid var(--border-accent);color:var(--text-bright)}
 .ctanote{font-size:.9rem;color:var(--text-muted)}
@@ -30,10 +32,30 @@ main{flex:1}
 .card h3{color:var(--text-bright);font-size:1.15rem}
 .card p{font-size:.95rem;flex:1}
 .card .tag{font-size:.8rem;color:var(--accent-light)}
+/* One hub, two companions: the desktop app marked as the hub (green edge), each surface with its icon, role and platform up top. */
+.surfaces{padding:3.5rem 0;border-top:1px solid var(--border)}
+.surfaces h2{font-size:1.6rem;color:var(--text-bright);margin-bottom:.75rem;text-align:center}
+.surfaces .intro{max-width:40rem;margin:0 auto 2rem;text-align:center;color:var(--text)}
+.sf-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:1rem;align-items:stretch}
+.sf-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:1.4rem;display:flex;flex-direction:column;gap:.65rem}
+.sf-hub{border-color:rgba(52,199,89,.45);box-shadow:inset 0 0 0 1px rgba(52,199,89,.12)}
+.sf-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.15rem}
+.sf-ico{width:40px;height:40px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);color:var(--text-bright)}
+.sf-hub .sf-ico{background:rgba(52,199,89,.14);color:var(--accent)}
+.sf-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sf-role{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)}
+.sf-hub .sf-role{color:var(--accent-light)}
+.sf-card h3{color:var(--text-bright);font-size:1.15rem}
+.sf-card p{font-size:.95rem;line-height:1.6;flex:1}
+.sf-plat{align-self:flex-start;font-size:.8rem;color:var(--text);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .7rem}
+@media (max-width:860px){.sf-grid{grid-template-columns:minmax(0,1fr)}}
+.devlink{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem 1rem;margin-top:1.75rem;text-align:center}
+.devlink span{color:var(--text-muted);font-size:.9rem}
 .download{padding:3rem 0;border-top:1px solid var(--border)}
 .releases{width:100%;border-collapse:collapse;margin:0 auto 1rem;font-size:.95rem}
 .releases th{text-align:left;color:var(--text-muted);font-weight:500;padding:.5rem;border-bottom:1px solid var(--border)}
 .releases td{padding:.6rem .5rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.latest{text-align:center;font-size:1.05rem;margin:0 0 1rem;line-height:1.8}
 .dlnote{text-align:center;color:var(--text-muted);font-size:.9rem}
 .hero-shot{margin:2.5rem auto 0;display:block;max-width:min(520px,100%);height:auto;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
 .feature{padding:3rem 0;border-top:1px solid var(--border)}

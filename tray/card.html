@@ -33,9 +33,9 @@
     .hd .ico.on, .hd .sub.on { color: var(--lvl-ok); }
     .xs { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); }
     .xh { font-size: 11px; color: var(--text-2); margin-bottom: 1px; }
-    .xr { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 2px 4px; border-radius: 4px; font-size: 11px; line-height: 15px; color: var(--text-2); }
+    .xr { all: unset; display: flex; align-items: center; gap: 6px; width: calc(100% + 8px); margin: 0 -4px; box-sizing: border-box; padding: 2px 4px; border-radius: 4px; font-size: 11px; line-height: 15px; color: var(--text-2); }
     button.xr { cursor: pointer; } button.xr:hover, button.xr:focus-visible { background: var(--hover, rgba(128,128,128,.12)); }
-    .xr .ico { width: 13px; height: 13px; display: inline-flex; flex: none; color: var(--text-2); } .xr .ico svg { width: 100%; height: 100%; fill: currentColor; }
+    .xr .ico { width: 14px; height: 14px; display: inline-flex; flex: none; color: var(--text-2); } .xr .ico svg { width: 100%; height: 100%; fill: currentColor; }
     .xr .ico.on { color: var(--lvl-ok); } .xr .s.on { color: var(--text-2); }
     .xr .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .xr .s { margin-left: auto; color: var(--text-2); white-space: nowrap; }
     .kv { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; font-size: 12px; line-height: 16px; }
@@ -69,6 +69,9 @@
     .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .axis span.l { transform: none; } .axis span.r { transform: translateX(-100%); }
     .axis span.rs.short { color: var(--win-short); } .axis span.rs.week { color: var(--win-week); } .axis span.ex { color: var(--lvl-bad-text); }
+    .uw { display: grid; grid-template-columns: max-content 1fr max-content; align-items: center; gap: 2px 8px; font-size: 11px; line-height: 15px; color: var(--text-2); }
+    .uw .sbar { margin-top: 0; } .uw .k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .uw .p { font-variant-numeric: tabular-nums; text-align: right; }
+    .uw .p.warn { color: var(--lvl-warn-text); } .uw .p.bad { color: var(--lvl-bad-text); }
     .meta { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--sep); display: grid; gap: 4px; font-size: 12px; line-height: 16px; color: var(--text-2); }
     .meta div { display: flex; align-items: center; gap: 6px; }
     .meta .bad { color: var(--lvl-bad-text); }
@@ -318,6 +321,25 @@
         const dl = el("div", "kv");
         for (const l of c.lines) dl.append(el("span", "k", l.label), el("span", "v", l.value));
         root.append(dl);
+      }
+      // The usage of the account the row runs as, last: the same level-coloured bars as the Usage card (textContent only; nothing when main sent none).
+      if (c.usage && c.usage.windows && c.usage.windows.length) {
+        if (c.levels) LV = c.levels;
+        const sec = el("div", "xs");
+        sec.append(el("div", "xh", (c.usage.name ? c.usage.name + " " : "") + "usage"));
+        const g = el("div", "uw");
+        // Short window names here, under a heading that already names the account (operator 2026-12-15: "why is this saying grok usage instead of week?"):
+        // Grok's included pool resets weekly (minion-renewals R10: config.currentPeriod.end is the weekly usage-pool reset), its Bot meter is "Bot".
+        const SHORT = (key) => key === "included" ? "week" : key === "bot" ? "Bot" : key.replace(/^week /, "week · ");
+        for (const w of c.usage.windows) {
+          const lvl = levelOf(w.left, LV);
+          const bar = el("div", "sbar " + lvl);
+          const fill = document.createElement("i"); fill.style.width = w.left + "%"; bar.append(fill);
+          bar.setAttribute("role", "img"); bar.setAttribute("aria-label", SHORT(w.key) + " " + Math.round(w.left) + "% left");
+          g.append(el("span", "k", SHORT(w.key)), bar, el("span", "p " + (lvl === "ok" ? "" : lvl), Math.round(w.left) + "% left"));
+        }
+        sec.append(g);
+        root.append(sec);
       }
     }
 

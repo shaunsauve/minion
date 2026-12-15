@@ -2,6 +2,7 @@
 export default async function (minion) {
   const greet = async () => (await minion.prefs.get()).greeting;
   minion.handle("greet", greet);
+  minion.handle("echo", (...args) => args); // a page call's arguments arrive as they were passed
   minion.commands.register("hello.greet", async () => { minion.ui.setGlance({ rows: [{ label: "greeted", value: await greet(), level: "ok" }] }); });
   minion.hub.onRecord("hello.ping", (rec) => minion.store.set("last", rec.p));
   minion.hub.answer("hello.ping", async () => [{ src: "plugin:hello", kind: "hello.ping", subj: "x", t: new Date().toISOString(), p: (await minion.store.get("last")) ?? {} }]);

@@ -64,8 +64,10 @@ test("AG3: a child agent is nested under its nearest agent ancestor, through non
 });
 
 test("AG7: flags survive, their values do not", () => {
-  assert.equal(redactArgs("claude --settings /Users/u/x.json --permission-mode bypass -w wiki-1"), "claude --settings … --permission-mode … -w …");
-  assert.equal(redactArgs("node /a/b/codex.js --model gpt-5 write me a poem"), "node codex --model …");
+  assert.equal(redactArgs("claude --settings /Users/u/x.json --permission-mode bypass -w wiki-1", "/Users/u"), "claude --settings ~/x.json --permission-mode bypass -w wiki-1");
+  assert.equal(redactArgs("node /a/b/codex.js --model gpt-5 write me a poem"), "node codex --model gpt-5 …");
+  assert.equal(redactArgs("claude --settings {\"env\":1} -p fix my bug"), "claude --settings … -p …");
+  assert.equal(redactArgs("claude --model=opus --api-key=abc"), "claude --model=opus --api-key=…");
   assert.equal(redactArgs("grok --yolo --name=secret"), "grok --yolo --name=…");
   assert.doesNotMatch(redactArgs("claude -p summarise my private notes"), /private|notes/);
 });
@@ -148,7 +150,7 @@ test("AG4: no log, or a log from before the process not written since, leaves lo
   const procs = parsePs("100 99 Sat 12 Dec 10:00:00 2026 0.0 claude\n200 99 Sat 12 Dec 10:00:00 2026 0.0 grok");
   const rows = buildRows(procs, new Map([[100, cwd], [200, "/nowhere"]]), opts(x, now, { roots }));
   for (const r of rows) assert.deepEqual([r.login, r.model, r.matched, r.state, r.idleMs], ["unknown", "unknown", false, "idle", null]);
-  assert.equal(rows.find((r) => r.pid === 100).project, "~/elsewhere");
+  assert.equal(rows.find((r) => r.pid === 100).project, "elsewhere");
 });
 
 test("AG4: two processes on one log: the older gets it, the other is unknown", () => {
@@ -206,9 +208,6 @@ test("AG3: sub-agents nest under their parent and count in the totals; the prefe
   assert.deepEqual(codex.children.map((c) => c.pid), [9002]);
   assert.equal(rows.some((r) => r.pid === 9002), false, "not a row of its own");
   assert.deepEqual(rows.map((r) => r.started), rows.map((r) => r.started).sort((a, b) => b - a), "newest first");
-  const hidden = buildRows(procs, new Map(), { now, home: "/h", roots: [], showNested: false });
-  assert.equal(hidden.find((r) => r.pid === 9001).children.length, 0);
-  assert.equal(hidden.some((r) => r.pid === 9002), false);
 });
 
 test("parsePs reads lstart month-first as well as day-first (the order follows the Mac's region)", () => {
@@ -274,4 +273,32 @@ test("logRoots: ~/.grok is the Grok account whose login folder it is, even when 
   ]);
   assert.ok(!roots.some((r) => r.family === "codex" && r.dir === path.join(usageRoot, "homes", "g1")), "a Grok home is not searched as a Codex one");
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("names: the folder's name, not its path; a tmux name chosen by the operator wins over it, a Minion project's name over both", async () => {
+  const { tmuxName } = await import("./match.mjs");
+  assert.equal(tmuxName("me"), true);
+  assert.equal(tmuxName("0"), false);
+  assert.equal(tmuxName("zsh"), false);
+  assert.equal(tmuxName("claude"), false);
+  assert.equal(tmuxName(""), false);
+  const procs = parsePs([
+    "  10  1 ttys001 Sat 12 Dec 10:00:00 2026  0.0 grok",
+    "  11  1 ttys002 Sat 12 Dec 10:00:00 2026  0.0 grok",
+    "  12  1 ttys003 Sat 12 Dec 10:00:00 2026  0.0 grok",
+    "  13  1 ttys004 Sat 12 Dec 10:00:00 2026  0.0 grok",
+  ].join("\n") + "\n");
+  const cwds = new Map([[10, "/h/src/minion-chrome-extension"], [11, "/h/src/a"], [12, "/h/src/b"], [13, "/h/src/c"]]);
+  const tmux = new Map([
+    ["ttys001", { session: "me", window: 0, pane: 0, windowName: "grok" }],
+    ["ttys002", { session: "work", window: 0, pane: 0, windowName: "zsh" }],
+    ["ttys003", { session: "work", window: 1, pane: 0, windowName: "zsh" }],
+    ["ttys004", { session: "3", window: 0, pane: 0, windowName: "api" }],
+  ]);
+  const rows = buildRows(procs, cwds, { now: Date.parse("12 Dec 2026 12:00:00"), home: "/h", roots: [], tmux, wt: () => null, place: (c) => c, projects: [{ id: "p1", name: "Wiki", path: "/h/src/c" }] });
+  const name = (pid) => rows.find((r) => r.pid === pid).project;
+  assert.equal(name(10), "me", "the session name, chosen and over one place");
+  assert.equal(name(11), "a", "session 'work' spans two repos and its windows are default names: the folder's name");
+  assert.equal(name(12), "b");
+  assert.equal(name(13), "Wiki", "a Minion project's name wins over the window name 'api'");
 });
