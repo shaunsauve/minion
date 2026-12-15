@@ -49,6 +49,18 @@ main{flex:1}
 .card p{font-size:.95rem;flex:1}
 .card .tag{font-size:.8rem;color:var(--accent-light)}
 /* One hub, two companions: the desktop app marked as the hub (green edge), each surface with its icon, role and platform up top. */
+/* Works best with tmux: one short block, icon left (operator 2026-12-15: "TLDR works best with tmux oriented workflows"). */
+.tmux{padding:3rem 0;border-top:1px solid var(--border)}
+.tmux-wrap{display:flex;gap:1.25rem;align-items:flex-start;max-width:52rem}
+.tmux-wrap>.pg-ico{flex:none;margin-top:.15rem}
+.tmux h2{font-size:1.4rem;color:var(--text-bright);margin-bottom:.5rem}
+.tmux p{margin-bottom:.6rem}
+.tmux-why{list-style:none;margin:.25rem 0 .9rem;display:grid;grid-template-columns:1fr 1fr;gap:.5rem 1.25rem;font-size:.95rem}
+.tmux-why li{padding-left:1rem;position:relative}.tmux-why li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.tmux-why b{color:var(--text-bright);font-weight:600}
+@media (max-width:700px){.tmux-why{grid-template-columns:1fr}}
+.tmux .tmux-fit{color:var(--text-muted);font-size:.95rem}
+@media (max-width:520px){.tmux-wrap{flex-direction:column}}
 .surfaces{padding:3.5rem 0;border-top:1px solid var(--border)}
 .surfaces h2{font-size:1.6rem;color:var(--text-bright);margin-bottom:.75rem;text-align:center}
 .surfaces .intro{max-width:40rem;margin:0 auto 2rem;text-align:center;color:var(--text)}

@@ -6,7 +6,7 @@
   <title>Minion - reports on your agentic workflow</title>
   <meta name="description" content="Minion reports on your agentic workflow: how much of each AI plan you have left across Claude, ChatGPT, Gemini, Grok and MiniMax, where the tokens go, and which agents are working, on your computer, in your browser and on your phone.">
   <link rel="icon" type="image/svg+xml" href="assets/minion_logo.svg">
-  <link rel="stylesheet" href="style.css?v=2026-12-15h">
+  <link rel="stylesheet" href="style.css?v=2026-12-15i">
 </head>
 <body>
   <nav class="topbar" aria-label="Site">
@@ -92,6 +92,24 @@
           <p>Minion finds the skills each model can use on your computer and shows which are shared across Claude, ChatGPT, Gemini, Grok and MiniMax and which belong to one, with how often each is used.</p>
         </div>
         <img class="shot" src="assets/minion-skills.png" alt="The Skills page: bars of shared versus single-model skills per provider and a list of skills with per-model coverage and uses" width="1400" height="1171" loading="lazy">
+      </div>
+    </section>
+
+    <section class="tmux" id="tmux" aria-labelledby="tmux-title">
+      <div class="wrap tmux-wrap">
+        <span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M12 9v11"/><path d="M6.5 13l2 1.5-2 1.5"/></svg></span>
+        <div>
+          <h2 id="tmux-title">Works best with tmux</h2>
+          <p>If you run your agents in tmux, Minion knows more about them. It shows which session and pane each agent is in, names agents after the windows and sessions you chose, and keeps watching when you close the terminal, because tmux keeps the agent running.</p>
+          <ul class="tmux-why">
+            <li><b>Many agents at once.</b> One pane per agent, often each in its own git worktree, all visible side by side.</li>
+            <li><b>Nothing dies with the window.</b> Close the terminal, the lid or the SSH link; the agents keep working and you reattach later.</li>
+            <li><b>Reach them from anywhere.</b> SSH in from another computer or a phone and pick up the same session.</li>
+            <li><b>Scriptable and light.</b> No extra GUI: layouts, shortcuts and scripts start and arrange whole teams of agents.</li>
+          </ul>
+          <p class="tmux-fit">That is why agent workflows are moving to tmux, and why tools like Claude Squad and other agent managers build on it. Minion fits these setups, along with tmuxinator layouts and tmux-resurrect. It only reads tmux; it never types into it. <a href="help.html#tmux">More on tmux &rsaquo;</a></p>
+
+        </div>
       </div>
     </section>
 
