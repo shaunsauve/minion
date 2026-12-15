@@ -129,12 +129,13 @@ export function dutyOf(slotsByKey, at) {
   return out;
 }
 
-// One agent's popover timeline: an average per 5-minute slot, oldest first, ending at `slot` and starting at the latest of the agent's start and 24
+// One agent's popover timeline: per 5-minute slot, the share of its rounds it was working, 0-100 (operator, 2026-12-14: "100% over that 5 min
+// window should show the timeline at the top of the graph"; it was a CPU-weighted average, so a fully working slot drew at 15-30), oldest first, ending at `slot` and starting at the latest of the agent's start and 24
 // slots back. A slot no round sampled is null (unknown), never 0.
 export function timeline(h, started, slot, since = 0) {
   const first = Math.max(slot - 23 * SLOT_MS, slotOf(started || slot), slotOf(since));
   const out = [];
-  for (let k = first; k <= slot; k += SLOT_MS) { const e = h?.get(k); out.push(e && e.n ? Math.round(e.sum / e.n) : null); }
+  for (let k = first; k <= slot; k += SLOT_MS) { const e = h?.get(k); out.push(e && e.n ? Math.round((100 * (e.w ?? 0)) / e.n) : null); }
   return out;
 }
 

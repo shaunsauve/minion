@@ -156,10 +156,10 @@ test("glance rows: with no agent, one plain line", () => {
   assert.deepEqual(glanceRows({ rows: [], counts: { working: 0, idle: 0 }, stale: false }), [{ label: "None running" }]);
 });
 
-test("timeline: one bar per 5-minute slot, the slot's average, from the agent's start, at most 24 slots, unsampled slots unknown (null)", () => {
+test("timeline: one bar per 5-minute slot, the share of rounds working (100 = the whole slot), from the agent's start, at most 24 slots, unsampled slots unknown (null)", () => {
   const S = 5 * 60_000, now = 100 * S;
-  const h = new Map([[now, { sum: 60, n: 2 }], [now - 2 * S, { sum: 15, n: 1 }]]);
-  assert.deepEqual(timeline(h, now - 3 * S + 1000, now), [null, 15, null, 30], "started 3 slots ago: 4 bars");
+  const h = new Map([[now, { sum: 60, n: 2, w: 1 }], [now - 2 * S, { sum: 15, n: 1, w: 1 }]]);
+  assert.deepEqual(timeline(h, now - 3 * S + 1000, now), [null, 100, null, 50], "started 3 slots ago: 4 bars; working every round of a slot is the top");
   assert.equal(timeline(h, now - 50 * S, now).length, 24, "capped at 2 hours");
   assert.deepEqual(timeline(undefined, now, now), [null]);
   assert.equal(timeline(h, now - 50 * S, now, now - 2 * S).length, 3, "starts when Minion began watching: earlier slots are unknown, not idle");
