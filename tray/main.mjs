@@ -330,20 +330,51 @@ async function cardPayload(id) {
   };
 }
 
+// The menu-bar icon: the template (black or white with the menu bar) when no account is in use, green while one is (operator, 2026-12-15:
+// "when usage is active, can the minion icon go green? and back to normal when not working"). The green copy is the template's shape
+// recoloured, built once per scale; a template image cannot carry a colour.
+const TRAY_GREEN = [0x34, 0xc7, 0x59]; // the app's working green
+const trayImages = {};
+function trayImage(green) {
+  const key = green ? "green" : "plain";
+  if (trayImages[key]) return trayImages[key];
+  const base = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
+  if (!green) { base.setTemplateImage?.(true); return (trayImages[key] = base); }
+  const out = nativeImage.createEmpty();
+  for (const scaleFactor of [1, 2]) {
+    const { width, height } = base.getSize(); // points; the bitmap at this scale is width*scale by height*scale pixels
+    const bmp = Buffer.from(base.toBitmap({ scaleFactor })); // BGRA, premultiplied
+    if (bmp.length !== width * scaleFactor * height * scaleFactor * 4) continue;
+    for (let i = 0; i < bmp.length; i += 4) {
+      const a = bmp[i + 3] / 255;
+      bmp[i] = Math.round(TRAY_GREEN[2] * a); bmp[i + 1] = Math.round(TRAY_GREEN[1] * a); bmp[i + 2] = Math.round(TRAY_GREEN[0] * a);
+    }
+    out.addRepresentation({ scaleFactor, width: width * scaleFactor, height: height * scaleFactor, buffer: bmp });
+  }
+  return (trayImages[key] = out.isEmpty() ? base : out);
+}
+let trayGreen = false;
+function paintTrayIcon() {
+  const green = activeIds.size > 0;
+  if (!tray || tray.isDestroyed?.() || green === trayGreen) return;
+  trayGreen = green;
+  try { tray.setImage(trayImage(green)); } catch { /* the plain icon stays */ }
+}
+
 // This is what a click on the icon calls.
-// Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise, and one at once when it opens (now); the rows
-// are pushed again only on a change.
+// Which accounts are in use: a 10 s look while the popover is visible, a 15 s one otherwise (the menu-bar icon shows it, so it may not lag
+// a minute), and one at once when it opens (now); the rows are pushed again and the icon redrawn only on a change.
 let activityAt = 0;
 let activityBusy = false;
 async function checkActivity(now) {
   const visible = Boolean(glance && !glance.isDestroyed() && glance.isVisible());
-  if (activityBusy || (!now && Date.now() - activityAt < (visible ? 9_000 : 59_000))) return;
+  if (activityBusy || (!now && Date.now() - activityAt < (visible ? 9_000 : 14_000))) return;
   activityBusy = true;
   try {
     const next = await activity.tick();
     activityAt = Date.now();
     if (next.size !== activeIds.size || [...next].some((id) => !activeIds.has(id))) {
-      activeIds = next; usageTab.push();
+      activeIds = next; usageTab.push(); paintTrayIcon();
       if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
     }
   } catch { /* the green icon is best effort */ } finally { activityBusy = false; }
@@ -1337,9 +1368,8 @@ app.whenReady().then(() => {
   setInterval(() => refresher.refresh(true), REFRESH_MS);
   // Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise; the rows are pushed again only on a change.
   setInterval(() => checkActivity(false), 10_000).unref();
-  const image = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
-  image.setTemplateImage?.(true);
-  tray = new Tray(image);
+  tray = new Tray(trayImage(false));
+  paintTrayIcon();
   tray.setToolTip?.("Minion tracks your agentic workflow");
   tray.on("click", () => showGlance());
   // Build the popover hidden at start, so it gathers usage and plugin rows in the background and its first open is already drawn and
