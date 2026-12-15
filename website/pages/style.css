@@ -103,3 +103,15 @@ footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;color
 footer .ethos{color:var(--text);margin-bottom:.5rem}
 footer .home{display:inline-block;margin-bottom:.5rem}
 @media (max-width:760px){.releases thead{display:none}.releases tr{display:grid;gap:.2rem;padding:.6rem 0;border-bottom:1px solid var(--border)}.releases td{border:0;padding:0}.feature .wrap,.feature.flip .wrap{grid-template-columns:minmax(0,1fr);gap:1.25rem}.feature.flip .copy{order:0}.hero{padding-top:2.5rem}}
+/* Help page: a short section per topic; the one a link points at turns green. */
+.helphead{padding:3rem 0 1.5rem;text-align:center}
+.helphead h1{font-size:clamp(1.8rem,5vw,2.6rem);color:var(--text-bright);margin-bottom:.75rem}
+.toc{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-top:1rem}
+.toc a{display:inline-block;font-size:.85rem;text-decoration:none;border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .8rem}
+.topic{padding:2rem 0;border-top:1px solid var(--border)}
+.topic .wrap{max-width:46rem}
+.topic h2{font-size:1.4rem;color:var(--text-bright);margin-bottom:.6rem}
+.topic h2::before{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:var(--accent);margin-right:.6rem;vertical-align:middle}
+.topic p{margin-bottom:.75rem}
+.topic:target h2{color:var(--accent-light)}
+code{background:var(--bg-card);border:1px solid var(--border);border-radius:5px;padding:.05rem .35rem;font-size:.9em}

@@ -410,12 +410,14 @@ export function showApp(opts = {}) {
   const toTopic = opts.topic ? String(opts.topic) : null;
   const toProjects = opts.view === "projects"; // a plugin's ui.openProject: the list, or one project's page when an id is given
   const projectId = toProjects && opts.id ? String(opts.id) : null;
+  const toHelp = opts.view === "help"; // the popover menu's Help and the application menu's Minion Help
   if (appWindow) {
     appWindow.show();
     appWindow.focus();
     if (toAccount && !wizardActive) showAccountView(toAccount);
     if (toPlugin && !wizardActive) appWindow.webContents.send("app-show-plugin", toPlugin, toTopic);
     if (toProjects && !wizardActive) appWindow.webContents.send("app-show-projects", projectId);
+    if (toHelp && !wizardActive) appWindow.webContents.send("app-show-topic", "help");
     return;
   }
   wizardActive = importPending();
@@ -429,7 +431,7 @@ export function showApp(opts = {}) {
       nodeIntegration: false,
     },
   });
-  appWindow.loadFile(path.join(here, "app.html"));
+  appWindow.loadFile(path.join(here, "app.html"), toHelp && !wizardActive ? { query: { topic: "help" } } : undefined); // a new window opens on Help through the query; an open one is told
   if (toAccount && !wizardActive) appWindow.webContents.once("did-finish-load", () => showAccountView(toAccount));
   if (toPlugin && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-plugin", toPlugin, toTopic));
   if (toProjects && !wizardActive) appWindow.webContents.once("did-finish-load", () => appWindow.webContents.send("app-show-projects", projectId));
@@ -1106,7 +1108,7 @@ ipcMain.on("glance-open-app", () => showApp());
 ipcMain.on("glance-menu", (_event, x, y) => {
   if (!glance || glance.isDestroyed()) return;
   glanceMenuOpen = true;
-  Menu.buildFromTemplate(popoverMenuTemplate({ openSettings: () => showSettings(), quit: () => app.quit() }))
+  Menu.buildFromTemplate(popoverMenuTemplate({ openSettings: () => showSettings(), openHelp: () => showApp({ view: "help" }), quit: () => app.quit() }))
     .popup({ window: glance, x: Math.round(Number(x) || 0), y: Math.round(Number(y) || 0), callback: () => { glanceMenuOpen = false; if (glance && !glance.isDestroyed() && glance.isVisible()) glance.focus(); } });
 });
 ipcMain.handle("app-open-settings", (_event, tab) => showSettings(String(tab))); // the main window's selectTopic for a pane that lives in Settings
@@ -1472,7 +1474,7 @@ app.whenReady().then(() => {
     { label: "Quit Minion", click: () => app.quit() },
   ]);
   tray.on("right-click", () => tray.popUpContextMenu(trayMenu()));
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(app.name, () => showSettings()))); // ⌘, from any Minion window
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(app.name, () => showSettings(), () => showApp({ view: "help" })))); // ⌘, from any Minion window
   app.dock?.hide?.();
   if (firstLaunch) showApp();
   setTimeout(searchIfStale, 4000);

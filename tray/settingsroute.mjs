@@ -25,7 +25,7 @@ export const cleanTab = (tab) => (SETTINGS_TABS.includes(tab) ? tab : SETTINGS_T
 
 // The standard macOS application menu with Settings… (⌘,) in its usual place, plus the Edit / View / Window roles Electron's default menu
 // had, so copy and paste in a field and the dev shortcuts keep working.
-export function appMenuTemplate(name, openSettings) {
+export function appMenuTemplate(name, openSettings, openHelp) {
   return [
     { label: name, submenu: [
       { role: "about" }, { type: "separator" },
@@ -35,13 +35,15 @@ export function appMenuTemplate(name, openSettings) {
       { role: "quit" },
     ] },
     { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
+    { role: "help", submenu: [{ label: "Minion Help", click: openHelp }] },
   ];
 }
 
 // The popover footer's "…" menu.
-export function popoverMenuTemplate({ openSettings, quit }) {
+export function popoverMenuTemplate({ openSettings, openHelp, quit }) {
   return [
     { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
+    { label: "Help", click: openHelp },
     { type: "separator" },
     { label: "Quit Minion", click: quit },
   ];

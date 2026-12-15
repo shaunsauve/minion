@@ -78,6 +78,14 @@
   body.settings .pagehead:not(:has(.headbtns, .av-seg)) { display: none; }
   #generalView .about { display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
   #generalView .about .mark { width: 32px; height: auto; color: var(--text); }
+  /* Help: the last sidebar entry, set apart from the dashboards; a card per topic with a short answer and a link to the website. */
+  .sb-item[data-topic="help"] { margin-top: auto; color: var(--text-2); }
+  .sb-item[data-topic="help"][aria-current="page"] { color: #fff; }
+  #helpCards { display: flex; flex-direction: column; gap: var(--s3); max-width: 640px; }
+  .help-card { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .help-card h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .help-card p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 18px; }
+  .help-card .linkbtn { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
 
   /* controls */
   .btn { height: 24px; padding: 0 12px; border-radius: var(--r-ctl); font: 13px/1 var(--font); color: var(--text); background: var(--surface); border: 0.5px solid var(--btn-border); box-shadow: 0 0.5px 1px rgba(0,0,0,.12); cursor: pointer; white-space: nowrap; }
@@ -743,6 +751,10 @@
     <div id="rnList" class="rn-list"></div>
     <div id="rnEdit" class="rn-edit" hidden></div>
   </section>
+</div>
+<div id="helpView" class="content" hidden>
+  <div class="pagehead"><h1>Help</h1></div>
+  <div id="helpCards"></div>
 </div>
 <div id="generalView" class="content" hidden>
   <div class="pagehead"><h1>General</h1></div>
@@ -1713,6 +1725,8 @@
     { id: "appearance", settings: true, label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
     // Lucide puzzle (ISC, lucide.dev), static literal. Always last: plugin topics are inserted before it.
     { id: "plugins", settings: true, label: "Plugins", color: "#8e8e93", icon: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>' },
+    // Lucide life-buoy (ISC, lucide.dev), static literal. Help is not a setting: the main window's last sidebar entry, pushed to the bottom by CSS.
+    { id: "help", label: "Help", color: "#8e8e93", icon: '<circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/><circle cx="12" cy="12" r="4"/>' },
   ];
   const $ = (id) => document.getElementById(id);
   // Two windows run this page (tray/settingsroute.mjs): the app window with the dashboards in a sidebar, and the Settings window with the
@@ -1729,7 +1743,7 @@
     return ico;
   };
   // Each topic pane's top-level heading carries its icon (decorative); a login's or project's own page has none.
-  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", general: "generalView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
+  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", general: "generalView", help: "helpView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
   for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
     if (!!t.settings !== SETTINGS_MODE) continue;
@@ -1756,6 +1770,7 @@
     pl.sheet?.close(true); // a settings sheet belongs to the page it opened over
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
     $("generalView").hidden = id !== "general";
+    $("helpView").hidden = id !== "help";
     $("pluginsView").hidden = id !== "plugins"; // PLUG-1: the plugin panes are hidden here, and hide the others in showPlugins/showPluginTopic
     $("pluginView").hidden = !id.startsWith("plugin:");
     if (!id.startsWith("plugin:") && !SETTINGS_MODE) window.app.hidePluginPage(); // the Settings window has no plugin page to hide (main ignores it from there too)
@@ -1771,8 +1786,34 @@
     if (!!t.settings !== SETTINGS_MODE) { if (!SETTINGS_MODE) window.app.openSettings(t.id); return; }
     if (t.plugin) { showPluginTopic(t.plugin, t.topic); document.title = t.label; return; }
     markTopic(t.id);
-    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else if (t.id === "general") showGeneral(); else showNotifications();
+    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else if (t.id === "general") showGeneral(); else if (t.id === "help") showHelp(); else showNotifications();
     document.title = t.label;
+  }
+
+  // Help (operator 2026-12-15: "a help section in the pane ... only TLDR with links to the website for more information"). One card per topic;
+  // the anchors are the ids on website/pages/help.html (helptopics.test.mjs keeps the two in step). Text by textContent only.
+  const HELP_BASE = "https://snowcreeksoftware.com/minion/help.html#";
+  const HELP_TOPICS = [
+    { id: "usage-vs-activity", title: "Usage and Activity", tldr: "Usage is how much of each plan is left and where your tokens went. Activity is which agents are running and working right now on this computer." },
+    { id: "how-agents-are-tracked", title: "How agents are tracked", tldr: "An agent is a harness in a repo or worktree, found in the process list. It is working when its AI session log changed in the last 30 seconds." },
+    { id: "tmux", title: "Why tmux helps", tldr: "tmux keeps terminal sessions running in the background. With it Minion shows each agent's session, window and pane and names it from the name you chose." },
+    { id: "plugins", title: "What plugins can do", tldr: "Plugins add pages, popover tabs, settings and agent tools. Each runs on its own, shows its permissions before you turn it on, and leaves nothing behind when removed." },
+    { id: "privacy", title: "Privacy", tldr: "Everything stays on this computer. Only provider usage services are asked, for the logins you registered." },
+  ];
+  function showHelp() {
+    showOnly($("helpView"));
+    $("helpView").hidden = false;
+    markTopic("help");
+    const box = $("helpCards");
+    if (box.childElementCount) return;
+    for (const h of HELP_TOPICS) {
+      const card = el("section", "help-card");
+      const more = el("button", "linkbtn", "Learn more ›");
+      more.type = "button";
+      more.addEventListener("click", () => window.app.openHttps(HELP_BASE + h.id));
+      card.append(el("h2", null, h.title), el("p", null, h.tldr), more);
+      box.append(card);
+    }
   }
 
   // General: the about card. Links go through main, which opens https only.
@@ -1819,7 +1860,7 @@
     if (SETTINGS_MODE) return; // plugin topics are dashboards: the sidebar of the app window only
     for (const b of [...sidebar.querySelectorAll("[data-plugin]")]) b.remove();
     for (let i = TOPICS.length - 1; i >= 0; i--) if (TOPICS[i].plugin) TOPICS.splice(i, 1);
-    const before = sidebar.querySelector('[data-topic="plugins"]');
+    const before = sidebar.querySelector('[data-topic="help"]'); // plugin entries sit above Help, which stays last
     for (const p of pl.list) {
       if (!p.enabled) continue;
       for (const pt of p.topics || []) { // one sidebar entry per topic, in manifest order
@@ -4420,6 +4461,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   window.app.onShowPlugin((id, tid) => { if (!avReady) plPending = { id, tid }; else showPluginNow(id, tid); });
   // A plugin's ui.openProject: the Projects list, or one project's page.
   let pjPending;
+  window.app.onShowTopic((id) => { if (id === "help" && !wiz.active) selectTopic("help"); });
   window.app.onShowProjects((id) => { if (!avReady) pjPending = { id }; else if (id) showProject(id); else selectTopic("projects"); });
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
 
@@ -5616,7 +5658,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       showStep(0);
     } else {
       $("shell").hidden = false;
-      selectTopic("usage");
+      selectTopic(new URLSearchParams(location.search).get("topic") === "help" ? "help" : "usage");
     }
     avReady = true;
     if (plPending) { const { id, tid } = plPending; plPending = undefined; showPluginNow(id, tid); }
