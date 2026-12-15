@@ -199,14 +199,14 @@ export function timeline(h, started, slot, since = 0) {
 }
 
 export function span(range, at) {
-  const bucketMs = range === "7d" ? HOUR : SLOT_MS, count = range === "7d" ? 168 : 288;
+  const bucketMs = range === "7d" ? HOUR : SLOT_MS, count = range === "7d" ? 168 : range === "2h" ? 24 : 288; // 2 h: 24 five-minute columns (operator 2026-12-15)
   const from = Math.floor(at / bucketMs) * bucketMs - (count - 1) * bucketMs;
   return { bucketMs, count, from, to: from + count * bucketMs };
 }
 const inRange = (b, s) => (s >= b.from && s < b.to ? Math.floor((s - b.from) / b.bucketMs) : -1);
 const hours = (agentSlots) => (agentSlots * SLOT_MS) / HOUR;
 
-// The Activity overview, shaped like Usage's: opts: range "24h"|"7d", by "project"|"harness", states (agent key -> live state), at. Returns series by
+// The Activity overview, shaped like Usage's: opts: range "2h"|"24h"|"7d", by "project"|"harness", states (agent key -> live state), at. Returns series by
 // bucket (null = unsampled), the tiles, the top 8 agents and the top 8 projects by agent-hours. A project carries `id` (its Minion project id) only when
 // an agent was seen in a folder Minion lists as a project; without one the page cannot link it.
 export const TOP = 8, RUNS_SHOWN = 10;

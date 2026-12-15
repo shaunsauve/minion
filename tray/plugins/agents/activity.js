@@ -1,5 +1,5 @@
 // The Activity page: the overview, organised like Usage's top page (operator, 2026-12-14: "same organization and navigation structure"). Tiles, one stacked
-// chart over the range (24 h in 5-minute columns, 7 d in 1-hour columns, by project or by harness), then two cards: Top agents (a row opens that agent's page on
+// chart over the range (2 h and 24 h in 5-minute columns, 7 d in 1-hour columns, by project or by harness), then two cards: Top agents (a row opens that agent's page on
 // the Agents topic) and Top projects (a row opens the project's page in the core Projects topic). Nothing here filters the page. The numbers come from the
 // plugin's `overview` call (history.mjs); this file only draws them.
 // Text only (textContent / createElementNS).
@@ -19,7 +19,7 @@ function drawTiles() {
   const box = $("tiles");
   box.textContent = "";
   if (!ov) return;
-  const rl = st.range === "24h" ? "24 h" : "7 d", t = ov.tiles;
+  const rl = window.RANGE_WORDS[st.range][0], t = ov.tiles;
   box.append(
     tile("Working now", String(ov.now.working), `of ${ov.now.running} running`),
     tile("Agent-hours", fmtHours(t.hours), `of work in the last ${rl}`),
@@ -47,7 +47,7 @@ function drawChart() {
   const host = $("chart");
   host.textContent = "";
   const only = solo ? ov.groups.find((g) => g.key === solo)?.name : null;
-  host.append(window.stackChart({ groups: shown, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${st.range === "24h" ? "24 hours" : "7 days"}, by ${st.by}${only ? `, ${only} only` : ""}`, unit: "working" }));
+  host.append(window.stackChart({ groups: shown, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${window.RANGE_WORDS[st.range][1]}, by ${st.by}${only ? `, ${only} only` : ""}`, unit: "working" }));
   const lg = $("legend");
   lg.textContent = "";
   ov.groups.forEach((g, j) => {

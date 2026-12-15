@@ -259,7 +259,7 @@ export function createAgents(minion, deps = {}) {
   minion.handle("openProjects", async () => { await minion.ui.openProject(null); return null; });
   minion.handle("openProject", async (id) => { if (typeof id === "string" && id) await minion.ui.openProject(id); return null; });
   minion.handle("resolve", async (a) => resolveHash(a?.hash, last.rows));
-  const rangeOf = (a) => (a?.range === "7d" ? "7d" : "24h");
+  const rangeOf = (a) => (a?.range === "7d" || a?.range === "2h" ? a.range : "24h");
   minion.handle("overview", async (a) => {
     await load();
     return {

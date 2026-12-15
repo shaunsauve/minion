@@ -46,7 +46,7 @@ function draw() {
     st.textContent = g ? stateText(g) + (g.running > 1 ? ` · ${g.running} running` : "") : `Not running · last run ended ${ago(at - (id.ended ?? at))}`;
     st.className = g ? g.state : "ended";
     $("sub").textContent = `${who.harnessName ?? who.provider ?? "agent"}` + (who.tmux ? ` · tmux ${who.tmux.session}:${who.tmux.window}.${who.tmux.pane}` : "") + (data.stale && g ? ` · as of ${hm(at)} (${data.error})` : "");
-    const rl = range === "24h" ? "24 h" : "7 d";
+    const rl = window.RANGE_WORDS[range][0];
     const live = g ? g.runs : [];
     $("tiles").append(
       tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `of the time it was sampled in the last ${rl}`),

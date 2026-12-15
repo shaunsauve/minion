@@ -9,7 +9,7 @@ window.clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", mi
 window.fmtHours = (h) => (h == null ? "–" : h >= 10 ? String(Math.round(h)) + " h" : h.toFixed(1) + " h");
 window.fmtSpan = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "<1 min" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
 
-// A segmented 24 h / 7 d control; calls onPick(range). `cur` is the current range.
+// A segmented 2 h / 24 h / 7 d control; calls onPick(range). `cur` is the current range.
 // Redraws replace the DOM every round (10 s); keep keyboard focus on the same control by its data-fk (operator's pages must stay usable
 // from the keyboard). fn draws; whatever had focus and carries a data-fk gets it back.
 window.keepFocus = (fn) => {
@@ -17,10 +17,11 @@ window.keepFocus = (fn) => {
   fn();
   if (fk) document.querySelector(`[data-fk="${CSS.escape(fk)}"]`)?.focus({ preventScroll: true });
 };
+window.RANGE_WORDS = { "2h": ["2 h", "2 hours"], "24h": ["24 h", "24 hours"], "7d": ["7 d", "7 days"] };
 window.rangeControl = (cur, onPick) => {
   const box = window.mkEl("div", "mp-seg");
   box.setAttribute("role", "group"); box.setAttribute("aria-label", "Range");
-  for (const [id, label] of [["24h", "24 h"], ["7d", "7 d"]]) {
+  for (const [id, label] of [["2h", "2 h"], ["24h", "24 h"], ["7d", "7 d"]]) {
     const b = window.mkEl("button", null, label);
     b.type = "button"; b.setAttribute("aria-pressed", String(cur === id)); b.dataset.fk = "range:" + id;
     b.addEventListener("click", () => onPick(id));
