@@ -115,3 +115,6 @@ footer .home{display:inline-block;margin-bottom:.5rem}
 .topic p{margin-bottom:.75rem}
 .topic:target h2{color:var(--accent-light)}
 code{background:var(--bg-card);border:1px solid var(--border);border-radius:5px;padding:.05rem .35rem;font-size:.9em}
+
+/* Snow Creek Software mark above the tagline (operator 2026-12-15). */
+.scs{display:inline-block;margin:0 auto .5rem;opacity:.85}.scs:hover{opacity:1}.scs img{display:block;width:40px;height:40px}
