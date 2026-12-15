@@ -6,7 +6,7 @@
   <title>Minion - reports on your agentic workflow</title>
   <meta name="description" content="Minion reports on your agentic workflow: how much of each AI plan you have left across Claude, ChatGPT, Gemini, Grok, Antigravity and MiniMax, where the tokens go, and which agents are working, on your computer, in your browser and on your phone.">
   <link rel="icon" type="image/svg+xml" href="assets/minion_logo.svg">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2026-12-15b">
 </head>
 <body>
   <nav class="topbar" aria-label="Site">
@@ -18,10 +18,25 @@
         <img class="hero-logo" src="assets/minion_logo.svg" alt="Minion logo: a tall rounded capsule with a single round eye">
         <h1>Minion reports on your agentic workflow.</h1>
         <p class="lede">How much of each AI plan you have left, where your tokens go, and which of your agents are working, across Claude, ChatGPT, Gemini, Grok, Antigravity and MiniMax. Your data stays on your own computer, with no cloud account, and the browser extension and phone app connect to it directly.</p>
-        <div class="badges"><span class="badge">macOS</span><span class="badge">Browser extension</span><span class="badge">Android companion</span><span class="badge">Local-first</span><span class="badge">Plugins</span></div>
-        <div class="ctas">
-          <a class="cta" href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-arm64.dmg">Download for Apple silicon</a>
-          <a class="cta alt" href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-x64.dmg">Download for Intel</a>
+        <div class="badges"><span class="badge">Desktop app</span><span class="badge">Browser extension</span><span class="badge">Phone companion</span><span class="badge">Local-first</span><span class="badge">Plugins</span></div>
+        <!-- One tile per platform (operator 2026-12-15: "it's not just macos … make the different releases nicer. Maybe an icon for each … a spot for the windows one"). -->
+        <div class="platforms" aria-label="Get Minion">
+          <div class="pf pf-main">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span><div><b>macOS</b><span>Desktop app &middot; the hub</span></div></div>
+            <div class="pf-btns"><a class="cta" href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-arm64.dmg">Apple silicon</a><a class="cta alt" href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-x64.dmg">Intel</a></div>
+          </div>
+          <div class="pf pf-soon">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1"/><rect x="13" y="13" width="7.5" height="7.5" rx="1"/></svg></span><div><b>Windows</b><span>Desktop app</span></div></div>
+            <span class="pf-tag">Coming soon</span>
+          </div>
+          <div class="pf">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18"/><path d="M12 3c-3 3-3 15 0 18"/></svg></span><div><b>Browser extension</b><span>Chrome and Chromium</span></div></div>
+            <span class="pf-tag">Comes with the desktop app</span>
+          </div>
+          <div class="pf pf-soon">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg></span><div><b>Android</b><span>Phone companion</span></div></div>
+            <span class="pf-tag">Early preview</span>
+          </div>
         </div>
         <p class="ctanote">Version 0.3.0 &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases</a> &middot; <a href="https://github.com/shaunsauve/minion">Source on GitHub</a></p>
       </div>
@@ -90,7 +105,7 @@
             <div class="sf-top"><span class="sf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span><span class="sf-role">The hub</span></div>
             <h3>On your computer</h3>
             <p>The menu-bar glance, the Usage, Projects and Activity pages, renewals, low-plan alerts and plugins. Everything is kept on your computer.</p>
-            <span class="sf-plat">macOS &middot; Apple silicon and Intel</span>
+            <span class="sf-plat">macOS today &middot; Windows coming</span>
           </article>
           <article class="sf-card">
             <div class="sf-top"><span class="sf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18"/><path d="M12 3c-3 3-3 15 0 18"/></svg></span><span class="sf-role">Companion</span></div>
@@ -154,8 +169,8 @@
     <section class="download" id="download" aria-labelledby="dl-title">
       <div class="wrap">
         <h2 id="dl-title">Download</h2>
-        <p class="latest"><strong>Minion 0.3.0</strong> &middot; 15 Dec 2026 &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-x64.dmg">Intel</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/tag/v0.3.0">What&rsquo;s new</a> &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases &rsaquo;</a></p>
-        <p class="dlnote">Requires macOS. Minion is not notarized yet, so the first time, right-click the app and choose Open. <a href="https://github.com/shaunsauve/minion">Source code</a> &middot; <a href="https://github.com/shaunsauve/minion/issues">Report a problem</a></p>
+        <p class="latest"><strong>Minion 0.3.0</strong> &middot; 15 Dec 2026 &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-x64.dmg">Intel</a> &middot; Windows coming soon &middot; <a href="https://github.com/shaunsauve/minion/releases/tag/v0.3.0">What&rsquo;s new</a> &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases &rsaquo;</a></p>
+        <p class="dlnote">The desktop app runs on macOS today; Windows is coming. Minion is not notarized yet, so the first time, right-click the app and choose Open. <a href="https://github.com/shaunsauve/minion">Source code</a> &middot; <a href="https://github.com/shaunsauve/minion/issues">Report a problem</a></p>
       </div>
     </section>
   </main>
