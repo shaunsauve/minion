@@ -23,21 +23,22 @@ main{flex:1}
 .cta{display:inline-block;background:var(--accent);color:#000;text-decoration:none;font-weight:600;border-radius:10px;padding:.7rem 1.4rem}
 .cta:hover{filter:brightness(1.1)}
 .cta.alt{background:var(--bg-card);border:1px solid var(--border-accent);color:var(--text-bright)}
-.platforms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;max-width:960px;margin:0 auto 1rem;text-align:left}
-.pf{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:1rem;display:flex;flex-direction:column;gap:.85rem;justify-content:space-between}
-.pf-main{border-color:rgba(52,199,89,.45)}
-.pf-head{display:flex;align-items:center;gap:.7rem}
-.pf-head b{display:block;color:var(--text-bright);font-size:1.02rem;line-height:1.25}
-.pf-head span{display:block;color:var(--text-muted);font-size:.82rem;line-height:1.3}
-.pf-ico{width:40px;height:40px;flex:none;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);color:var(--text-bright)}
+/* Get Minion: two roomy columns; each tile is the platform (icon, name, what it is) on the left and its action on the right. */
+.platforms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;max-width:880px;margin:.5rem auto 1.25rem;text-align:left}
+.pf{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:1.25rem 1.4rem;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:1rem}
+.pf-main{flex-direction:row;align-items:center}
+.pf-main{grid-column:1/-1;border-color:rgba(52,199,89,.45);padding:1.5rem 1.6rem}
+.pf-head{display:flex;align-items:center;gap:1rem;min-width:0}
+.pf-head b{display:block;color:var(--text-bright);font-size:1.1rem;line-height:1.3}
+.pf-head div span{display:block;color:var(--text-muted);font-size:.88rem;line-height:1.4}
+.pf-ico{width:44px;height:44px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);color:var(--text-bright)}
 .pf-main .pf-ico{background:rgba(52,199,89,.14);color:var(--accent)}
-.pf-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.pf-btns{display:flex;gap:.5rem}
-.pf-btns .cta{flex:1;text-align:center;padding:.55rem .6rem;font-size:.92rem}
-.pf-tag{align-self:flex-start;font-size:.8rem;color:var(--text);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .7rem}
-.pf-soon{opacity:.75}
-@media (max-width:900px){.platforms{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:520px){.platforms{grid-template-columns:minmax(0,1fr)}}
+.pf-ico svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pf-btns{display:flex;gap:.6rem;flex:none}
+.pf-btns .cta{white-space:nowrap;padding:.65rem 1.2rem;font-size:.95rem}
+.pf-tag{flex:none;white-space:nowrap;font-size:.82rem;color:var(--text-muted);border:1px solid var(--border-accent);border-radius:999px;padding:.2rem .8rem}
+.pf-soon .pf-head b{color:var(--text)}
+@media (max-width:760px){.platforms{grid-template-columns:minmax(0,1fr)}.pf{flex-direction:column;align-items:flex-start}.pf-btns{width:100%}.pf-btns .cta{flex:1;text-align:center}}
 .ctanote{font-size:.9rem;color:var(--text-muted)}
 .plugins{padding:3rem 0;border-top:1px solid var(--border)}
 .plugins h2,.download h2{font-size:1.6rem;color:var(--text-bright);margin-bottom:.75rem;text-align:center}
@@ -64,6 +65,16 @@ main{flex:1}
 .sf-card p{font-size:.95rem;line-height:1.6;flex:1}
 .sf-plat{align-self:flex-start;font-size:.8rem;color:var(--text);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .7rem}
 @media (max-width:860px){.sf-grid{grid-template-columns:minmax(0,1fr)}}
+/* Plugins: one short line per plugin under a coloured icon tile (operator 2026-12-15: "way too verbose, needs graphics"). */
+.pgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.pg{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:1.4rem;display:flex;flex-direction:column;gap:.55rem}
+.pg-ico{width:48px;height:48px;border-radius:13px;display:flex;align-items:center;justify-content:center;margin-bottom:.35rem;color:var(--accent);background:rgba(52,199,89,.14)}
+.pg-ico svg{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pg h3{color:var(--text-bright);font-size:1.1rem}
+.pg p{font-size:.95rem;line-height:1.5;color:var(--text);flex:1}
+.pg-tag{align-self:flex-start;font-size:.78rem;color:var(--text-muted);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .7rem}
+@media (max-width:900px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.pgrid{grid-template-columns:minmax(0,1fr)}}
 .devlink{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem 1rem;margin-top:1.75rem;text-align:center}
 .devlink span{color:var(--text-muted);font-size:.9rem}
 .download{padding:3rem 0;border-top:1px solid var(--border)}
