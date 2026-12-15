@@ -79,7 +79,8 @@
   #generalView .about { display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
   #generalView .about .mark { width: 32px; height: auto; color: var(--text); }
   /* Help: the last sidebar entry, set apart from the dashboards; a card per topic with a short answer and a link to the website. */
-  .sb-item[data-topic="help"] { margin-top: auto; color: var(--text-2); }
+  .sb-item[data-topic="settings"] { margin-top: auto; color: var(--text-2); }
+  .sb-item[data-topic="help"] { color: var(--text-2); }
   .sb-item[data-topic="help"][aria-current="page"] { color: #fff; }
   #helpCards { display: flex; flex-direction: column; gap: var(--s3); max-width: 640px; }
   .help-card { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
@@ -1747,6 +1748,17 @@
   for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
     if (!!t.settings !== SETTINGS_MODE) continue;
+    // Settings (operator 2026-12-15: "just above the help button at bottom add settings button"): opens the Settings window, so it
+    // never marks itself current here. Same gear as General.
+    if (t.id === "help" && !SETTINGS_MODE) {
+      const g = TOPICS.find((x) => x.id === "general");
+      const sb = el("button", "sb-item sb-settings");
+      sb.type = "button";
+      sb.dataset.topic = "settings";
+      sb.append(makeTopicIcon({ ...g, color: "#8e8e93" }), el("span", null, "Settings"));
+      sb.addEventListener("click", () => window.app.openSettings("general"));
+      sidebar.append(sb);
+    }
     const b = el("button", SETTINGS_MODE ? "tab-item" : "sb-item");
     b.type = "button";
     b.dataset.topic = t.id;
