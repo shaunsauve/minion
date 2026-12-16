@@ -380,6 +380,13 @@
   #accountsView > * { flex: none; }
   #accountsView .grouped { min-height: 40px; }
   #renewals { margin-bottom: var(--s5); }
+  .pj-repo { padding: 8px 0; border-top: 0.5px solid var(--sep); display: flex; flex-direction: column; gap: 4px; }
+  .pj-repo:first-child { border-top: 0; padding-top: 0; }
+  .pj-repo-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .pj-repo-path { font: 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .pj-repo-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .pj-repo-links .lk { all: unset; color: var(--accent); cursor: pointer; font-size: 12px; border-radius: 3px; }
+  .pj-repo-links .lk:hover { text-decoration: underline; } .pj-repo-links .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .rn .av-bh { margin-bottom: var(--s2); }
   .rn h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
   .rn-note { color: var(--text-2); font-size: 12px; margin: 0 0 var(--s2); }
@@ -822,13 +829,17 @@
     <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
     <div id="pvCode"></div>
   </section>
+  <section class="av-box" id="pvReposBox" aria-labelledby="pvReposTitle" hidden>
+    <div class="av-bh"><h2 id="pvReposTitle">Repos</h2></div>
+    <div id="pvRepos"></div>
+  </section>
   <section class="av-box" aria-labelledby="pvAccTitle">
     <div class="av-bh"><h2 id="pvAccTitle">Accounts used</h2></div>
     <div id="pvAcc"></div>
   </section>
-  <section class="av-box" aria-labelledby="pvSkillsTitle">
-    <div class="av-bh"><h2 id="pvSkillsTitle">Skills used</h2></div>
-    <div id="pvSkills"></div>
+  <section class="av-box" id="pvAgentsBox" aria-labelledby="pvAgentsTitle" hidden>
+    <div class="av-bh"><h2 id="pvAgentsTitle">Agents</h2></div>
+    <div id="pvAgents"></div>
   </section>
   <section class="av-box" aria-labelledby="pvTokTitle">
     <div class="av-bh"><h2 id="pvTokTitle">Token usage</h2><span class="av-seg" id="pvSeg" role="group" aria-label="Range"></span></div>
@@ -838,9 +849,9 @@
     <div class="av-foot" id="pvTokFoot"></div>
     <div class="av-empty" id="pvTokEmpty" hidden></div>
   </section>
-  <section class="av-box" id="pvAgentsBox" aria-labelledby="pvAgentsTitle" hidden>
-    <div class="av-bh"><h2 id="pvAgentsTitle">Agents</h2></div>
-    <div id="pvAgents"></div>
+  <section class="av-box" aria-labelledby="pvSkillsTitle">
+    <div class="av-bh"><h2 id="pvSkillsTitle">Skills used</h2></div>
+    <div id="pvSkills"></div>
   </section>
 </div>
 <div id="copiesView" class="content" hidden>
@@ -2844,6 +2855,32 @@
     host.append(svg);
   }
 
+  // Repos: one row per git copy (path, branch, commits, last commit) with each remote as a link that opens in the browser.
+  function paintRepos(repos) {
+    const box = $("pvRepos");
+    box.textContent = "";
+    $("pvReposBox").hidden = !repos.length;
+    for (const r of repos) {
+      const row = el("div", "pj-repo");
+      const top = el("div", "pj-repo-top");
+      top.append(el("span", "pj-repo-path", r.path));
+      if (r.branch) top.append(el("span", "pj-chip", r.branch));
+      if (repos.length > 1 && r.primary) top.append(el("span", "pj-tag", "primary"));
+      const meta = el("div", "pj-sub", `${fmtN(r.commits)} commit${r.commits === 1 ? "" : "s"}${r.lastCommit ? ` · last commit ${relAgo(r.lastCommit)}` : ""}`);
+      row.append(top, meta);
+      if (r.remotes.length) {
+        const links = el("div", "pj-repo-links");
+        for (const m of r.remotes) {
+          const a = el("button", "lk", `${m.url.replace(/^https:\/\//, "")} ↗`);
+          a.type = "button"; a.title = `Open ${m.url} (${m.name})`; a.setAttribute("aria-label", `Open ${m.name} remote ${m.url} in the browser`);
+          a.addEventListener("click", () => window.app.openHttps(m.url));
+          links.append(a);
+        }
+        row.append(links);
+      } else row.append(el("div", "pj-sub", "no remote"));
+      box.append(row);
+    }
+  }
   function paintCode() {
     const box = $("pvCode");
     box.textContent = "";
@@ -2892,10 +2929,10 @@
       box.append(chips);
     }
     const sub = el("div", "pj-sub");
-    if (s.from) sub.append(el("span", null, `from ${s.from}`));
-    sub.append(s.git?.isRepo ? el("span", null, `git repo · ${fmtN(s.git.commits)} commit${s.git.commits === 1 ? "" : "s"}${s.git.lastCommit ? ` · last commit ${relAgo(s.git.lastCommit)}` : ""}`) : el("span", null, "not a git repo"));
+    if (!s.git?.isRepo) sub.append(el("span", null, "not a git repo"));
     sub.append(el("span", null, `scanned ${relAgo(s.at)}`));
     box.append(sub);
+    paintRepos(s.repos || []);
     $("pvCodeAct").append(rescan());
   }
   // ---- the copies screen (R25): every folder that is a copy of this project ----

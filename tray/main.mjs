@@ -20,6 +20,7 @@ import { createActivity } from "./usage/activity.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
+import { repoOf } from "./projects/repos.mjs";
 import { addRoot as addSkillRoot, cleanSkillsRegistry, dropInjection, ignoreRoot as ignoreSkillRoot, recordInjection, removeRoot as removeSkillRoot, restoreRoot as restoreSkillRoot, setInjectOption } from "./skills/registry.mjs";
 import { MODELS } from "./skills/roots.mjs";
 import { detailShape, listShape } from "./skills/shape.mjs";
@@ -713,11 +714,13 @@ async function projectStats(id, force) {
   const job = (async () => {
     const hit = statsCache[key];
     const res = await runStats(p.path, hit?.key ?? null, !!force);
-    if (res.unchanged && hit) return { ...hit.stats, from };
+    // Repos: every git copy of the project, read live (projects/repos.mjs); the primary first.
+    const repos = () => [...p.copies].sort((x, y) => (y.primary ? 1 : 0) - (x.primary ? 1 : 0)).flatMap((c) => { const r = fs.existsSync(c.path) ? repoOf(c.path) : null; return r ? [{ path: tildePath(c.path, home), primary: !!c.primary, ...r }] : []; });
+    if (res.unchanged && hit) return { ...hit.stats, from, repos: repos() };
     if (res.error || res.unchanged) return { error: res.error ?? "No answer." };
     statsCache[key] = { key: res.key, stats: res };
     try { writeJson(statsFile(), statsCache); } catch { /* the cache is only a speed-up */ }
-    return { ...res, from };
+    return { ...res, from, repos: repos() };
   })().finally(() => statsInflight.delete(key));
   statsInflight.set(key, job);
   return job;
