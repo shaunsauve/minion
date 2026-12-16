@@ -39,7 +39,7 @@
       <div class="wrap">
         <h2 id="h-agents">How agents are tracked</h2>
         <p>An agent is a harness (Claude Code, Codex, Gemini CLI, Antigravity, Grok Build and others) in a place: a repo or a git worktree. Minion finds them in the process list. The same harness in the same repo or worktree is the same agent, even after you quit it and start it again.</p>
-        <p>An agent is <strong>working</strong> when its AI session log changed in the last 30 seconds or, if it has no log, its CPU use is above a threshold. Both numbers can be changed in the Activity settings. CPU is not used when there is a log, because an idle agent&rsquo;s CPU blips up on a screen redraw. Sub-agents are shown under their parent. Minion keeps 7 days of history, on this computer.</p>
+        <p>An agent is <strong>working</strong> when its AI session log changed in the last 30 seconds or, if it has no log, its CPU use is above a threshold. Both numbers can be changed in the Activity settings. CPU is not used when there is a log, because an idle agent&rsquo;s CPU blips up on a screen redraw. Sub-agents are shown under their parent, and a sub-agent writing its own log keeps its parent working. The agent&rsquo;s card names the models its sub-agents use, so Claude handing work to MiniMax shows as a MiniMax model, and those tokens count against the MiniMax account. Minion keeps 7 days of history, on this computer.</p>
       </div>
     </section>
 

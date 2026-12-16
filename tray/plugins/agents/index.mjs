@@ -41,7 +41,17 @@ const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)
 const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName && t.windowName !== t.session ? ` · ${t.windowName}` : ""); // the window name only when it says something the session name does not
 const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
 const runningText = (g) => (g.runs.length > 1 ? `${g.runs.length} running` : "");
-const subCount = (g) => g.runs.reduce((n, r) => n + r.children.length, 0);
+const subCount = (g) => g.runs.reduce((n, r) => n + r.children.length + (r.subagents?.length ?? 0), 0);
+// "2 working · MiniMax-M4 ×2": the in-process sub-agents writing now, by model, then any child-process agents.
+const subText = (g) => {
+  const models = g.runs.flatMap((r) => r.subagents ?? []), kids = g.runs.reduce((n, r) => n + r.children.length, 0);
+  const by = new Map();
+  for (const m of models) by.set(m, (by.get(m) ?? 0) + 1);
+  const parts = [];
+  if (models.length) parts.push(`${models.length} working · ${[...by].map(([m, n]) => n > 1 ? `${m} ×${n}` : m).join(", ")}`);
+  if (kids) parts.push(`${kids} process${kids === 1 ? "" : "es"}`);
+  return parts.join("; ");
+};
 // `history`/`duty`: agent id -> its timeline / duty cycle. One row per agent (harness + place), not per process: a restarted or doubled agent is one row.
 export function glanceRows(last, history = new Map(), duty = new Map(), since = 0, workingSince = new Map()) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
@@ -75,7 +85,7 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
           ...(duty.get(g.aid) != null ? [["Duty cycle", `${duty.get(g.aid)}% over the last ${dutySpan(r, last.at, since)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
-          ...(subs ? [["Sub-agents", String(subs)]] : []),
+          ...(subs ? [["Sub-agents", subText(g)]] : []),
         ].map(([label, value]) => ({ label, value })),
       },
       open: g.aid,

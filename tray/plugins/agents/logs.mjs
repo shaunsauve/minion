@@ -96,6 +96,7 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
 // Claude names a project folder after its cwd with every character outside [A-Za-z0-9] turned into "-".
 export const claudeDirName = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, "-");
 
+const SUB_RECENT_MS = 10 * 60_000; // sub-agent logs older than this are finished work: not read
 const lastModel = (tail, pick) => {
   let model = "";
   for (const l of tail.split("\n")) {
@@ -176,7 +177,19 @@ export function candidates(root, cwds, sinceMs, proc = null) {
           if (logCwd && !Number.isNaN(startMs)) break;
         }
         if (!cwdSet.has(logCwd) || Number.isNaN(startMs)) continue;
-        keep({ file, mtime: st.mtimeMs, startMs, model: lastModel(readTail(file, st.size), claudePick) });
+        // In-process sub-agents (the Agent tool) write <session>/subagents/*.jsonl, not the session's own log: while they run the parent's
+        // log can sit still, so their newest write counts as the agent's (operator 2026-12-15: "how do we account for subagent activity?").
+        // Each recent one also gives its model, which is how Claude delegating to MiniMax shows (a MiniMax-* model under a Claude agent).
+        const subagents = [];
+        const sd = path.join(file.slice(0, -6), "subagents");
+        for (const sn of dirs(sd)) {
+          if (!sn.endsWith(".jsonl")) continue;
+          const sf = path.join(sd, sn), ss = stat(sf);
+          if (!ss?.isFile() || ss.mtimeMs < Date.now() - SUB_RECENT_MS) continue;
+          subagents.push({ mtime: ss.mtimeMs, model: lastModel(readTail(sf, ss.size), claudePick) });
+        }
+        const mtime = Math.max(st.mtimeMs, ...subagents.map((x) => x.mtime));
+        keep({ file, mtime, startMs, model: lastModel(readTail(file, st.size), claudePick), ...(subagents.length ? { subagents } : {}) });
       }
     }
   } else if (root.family === "codex") {
