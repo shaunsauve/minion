@@ -2868,13 +2868,17 @@
       t.append(key, el("div", "big", v)); tiles.append(t);
     }
     box.append(tiles);
-    if (s.langs.length) {
+    // Languages under 1% fold into one Other (operator 2026-12-15: "anything less then 1% can just be grouped in other").
+    const langs = s.langs.filter((l) => l.share >= 0.01 && l.name !== "Other");
+    const small = s.langs.filter((l) => !langs.includes(l));
+    if (small.length) langs.push({ name: "Other", color: small.find((l) => l.name === "Other")?.color || "#8e8e93", share: small.reduce((n, l) => n + l.share, 0), lines: small.reduce((n, l) => n + l.lines, 0), files: small.reduce((n, l) => n + l.files, 0), of: small.filter((l) => l.name !== "Other").map((l) => l.name) });
+    if (langs.length) {
       const bar = el("div", "pj-langbar");
       bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", `Languages by lines: ${s.langs.map((l) => `${l.name} ${Math.round(l.share * 100)}%`).join(", ")}`);
-      for (const l of s.langs) { const i = el("i"); i.style.width = `${l.share * 100}%`; i.style.background = l.color; i.title = `${l.name}: ${fmtN(l.lines)} lines in ${fmtN(l.files)} files`; bar.append(i); }
+      bar.setAttribute("aria-label", `Languages by lines: ${langs.map((l) => `${l.name} ${Math.round(l.share * 100)}%`).join(", ")}`);
+      for (const l of langs) { const i = el("i"); i.style.width = `${l.share * 100}%`; i.style.background = l.color; i.title = `${l.name}${l.of?.length ? ` (${l.of.join(", ")})` : ""}: ${fmtN(l.lines)} lines in ${fmtN(l.files)} files`; bar.append(i); }
       const lg = el("div", "av-legend");
-      for (const l of s.langs) { const sp = el("span"); const dot = el("span", "pj-sw"); dot.style.background = l.color; sp.append(dot, `${l.name} ${l.share < 0.01 ? "<1" : Math.round(l.share * 100)}%`); lg.append(sp); }
+      for (const l of langs) { const sp = el("span"); const dot = el("span", "pj-sw"); dot.style.background = l.color; sp.append(dot, `${l.name} ${l.share < 0.01 ? "<1" : Math.round(l.share * 100)}%`); lg.append(sp); }
       box.append(bar, lg);
     }
     if (s.frameworks.length) {
