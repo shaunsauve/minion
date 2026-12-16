@@ -308,14 +308,15 @@ test("R13a: a 5h window bound to a used-up week draws none of its own resets bef
   assert.ok(s.resets.every((t) => t >= week), `resets ${s.resets.map((t) => new Date(t).toISOString())}`);
 });
 
-test("SHORT-USE: a week-only login's use over the last 5 h, per bucket, a reset is not use", async () => {
+test("SHORT-USE: a week-only login's week used % over the last 5 h as points, from the value in force 5 h ago to now; a reset is not use", async () => {
   const { shortUse } = await import("./sparkspan.mjs");
   const to = Date.parse("2026-12-16T12:00:00Z"), H = 3600e3;
   const week = [{ key: "included", resetsAt: new Date(to + 60 * H).toISOString() }];
   const hist = { included: [[[to - 6 * H, 10], [to - 4.9 * H, 12], [to - 2 * H, 20], [to - 1 * H, 5], [to - 0.1 * H, 9]]] };
   const r = shortUse(hist, week, to);
-  assert.equal(r.values.length, 20);
-  assert.equal(r.values.reduce((a, b) => a + b, 0), 2 + 8 + 4); // 10->12, 12->20, 20->5 is a reset (not use), 5->9
+  assert.deepEqual(r.points.map((p) => p[1]), [10, 12, 20, 5, 9, 9]);
+  assert.deepEqual([r.points[0][0], r.points.at(-1)[0]], [to - 5 * H, to]);
+  assert.equal(r.rise, 2 + 8 + 4); // 10->12, 12->20, 20->5 is a reset (not use), 5->9
   assert.equal(shortUse(hist, [...week, { key: "5h", resetsAt: new Date(to + 2 * H).toISOString() }], to), null); // a real short window: none
   assert.equal(shortUse({}, week, to), null);
 });

@@ -207,21 +207,28 @@ export function sparkWindows(hist, to, wins = [], login = null) {
 // A login whose only windows are a week long still gets a look at the last few hours (operator 2026-12-16: "I want the sub window graph showed
 // just to viz usage over the shorter span, but without % so not indicating a sub window limit"). From the week meter's own samples: how much
 // of it was used in each of `n` buckets over the last `spanMs`. A drop in used (a reset) is not use. -> {from, to, values} or null.
-export function shortUse(hist, wins = [], to, spanMs = 5 * 3600e3, n = 20) {
+// A week-only login's week window over the last 5 h, as points [t, used%] for a line scaled to its own range: a zoomed view, for reference
+// only (operator 2026-12-16: "still be a line graph, but maybe scaled within the 5h to give a 'zoomed' view"). Starts at the value in force at
+// `from` and carries the last value to `to`. `rise` is how much was used in the span (a reset is not use). null unless every window is week-class.
+export function shortUse(hist, wins = [], to, spanMs = 5 * 3600e3) {
   if (!wins.length || wins.some((w) => windowClass(w.key, w.resetsAt, to) !== "week")) return null;
-  const key = wins[0].key, from = to - spanMs, step = spanMs / n;
-  const values = new Array(n).fill(0);
-  let seen = false;
+  const key = wins[0].key, from = to - spanMs;
+  const pts = [];
+  let before = null, rise = 0;
   for (const seg of hist?.[key] ?? []) {
-    for (let i = 1; i < seg.length; i++) {
-      const [t0, u0] = seg[i - 1], [t1, u1] = seg[i];
-      if (t1 < from || t1 > to) continue;
-      seen = true;
-      const d = u1 - u0;
-      if (d > 0) values[Math.min(n - 1, Math.max(0, Math.floor((t1 - from) / step)))] += d;
+    for (let i = 0; i < seg.length; i++) {
+      const [t, u] = seg[i];
+      if (t < from) { before = u; continue; }
+      if (t > to) break;
+      const prev = pts.length ? pts[pts.length - 1][1] : before;
+      if (prev != null && u > prev) rise += u - prev;
+      pts.push([t, u]);
     }
   }
-  return seen ? { from, to, values: values.map((v) => Math.round(v * 100) / 100) } : null;
+  if (!pts.length && before == null) return null;
+  if (before != null) pts.unshift([from, before]);
+  pts.push([to, pts[pts.length - 1][1]]);
+  return { from, to, points: pts.map(([t, u]) => [t, Math.round(u * 100) / 100]), rise: Math.round(rise * 100) / 100 };
 }
 
 export { shortCycles, capShortSeries, pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, futureResets, resetPlan, expiryAt };
