@@ -443,3 +443,11 @@ test("SYNC-1: skills/synced/<org>_<account>/ is provided, folded across buckets,
   assert.equal(mine.provided, undefined);
   assert.deepEqual(mine.models.sort(), ["chatgpt", "claude", "grok", "minimax"]);
 });
+
+test("SYNC-2: plugins/cache keeps one version per plugin: orphaned versions dropped, newest of the rest", async () => {
+  const { latestVersions } = await import("./roots.mjs");
+  const d = fresh(), base = path.join(d, "cache", "mkt");
+  const mk = (plugin, ver, ageS, orphan = false) => { const v = path.join(base, plugin, ver); fs.mkdirSync(path.join(v, "skills"), { recursive: true }); if (orphan) fs.writeFileSync(path.join(v, ".orphaned_at"), "1"); const t = Date.now() / 1000 - ageS; fs.utimesSync(v, t, t); return path.join(v, "skills"); };
+  const old = mk("stripe", "0.15.0", 900), cur = mk("stripe", "0.16.9", 600), orph = mk("stripe", "0.17.0", 60, true), other = mk("other", "1.0.0", 3000);
+  assert.deepEqual(latestVersions([old, cur, orph, other]).sort(), [cur, other].sort());
+});
