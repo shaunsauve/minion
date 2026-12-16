@@ -5,7 +5,7 @@
 import { MODELS } from "./roots.mjs";
 import { classify, coverage, summarize } from "./scan.mjs";
 
-const sourceWord = (l) => (l.source === "plugin" ? `plugin ${l.sourceName}` : l.source === "project" ? `project ${l.sourceName}` : l.source);
+const sourceWord = (l) => (l.source === "provided" ? "claude.ai sync" : l.source === "plugin" ? `plugin ${l.sourceName}` : l.source === "project" ? `project ${l.sourceName}` : l.source);
 
 export function skillRow(s, byId, byName) {
   const use = byName.get(s.name);
@@ -33,7 +33,7 @@ export function detailShape(s, skills, tally, { tilde, projectsFor }) {
     ...skillRow(s, byId, tally.byName), files: s.files, bytes: s.bytes, truncated: s.truncated,
     alsoOn: MODELS.map((m) => ({ model: m.id, state: cov[m.id], variantId: cov[m.id] === "variant" ? s.variants.find((v) => byId.get(v)?.models.includes(m.id)) : null })),
     locations: s.locations.map((l, i) => ({ i, path: tilde(l.path), models: l.models, source: l.source, sourceName: l.sourceName, link: l.link ? tilde(l.link) : null, also: l.also, alsoPaths: (l.alsoPaths ?? []).map(tilde), srcs: l.srcs ?? [{ source: l.source, sourceName: l.sourceName }] })),
-    copies: s.folders.length > 1 ? s.folders.map(tilde) : [],
+    copies: s.folders.length > 1 ? s.folders.map(tilde) : [], provided: !!s.provided, differs: !!s.differs,
     variants: s.variants.map((v) => ({ id: v, name: byId.get(v)?.name, models: byId.get(v)?.models ?? [] })),
     usage: {
       uses: use?.uses ?? 0, last: use?.last ?? "", usedIn, split: use?.split ?? { ledger: 0, tally: 0 },

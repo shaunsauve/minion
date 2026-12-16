@@ -5153,6 +5153,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const bd = $("svBadge"); bd.textContent = "";
     bd.append(el("span", "pj-tag", s.shared ? "Shared" : `Unique to ${modelName(s.only)}`));
     if (s.variant) bd.append(el("span", "pj-tag", "variant"));
+    // A claude.ai-synced skill (T-SKILLS-MANAGED): Claude Code writes and loads it; an edit is overwritten by the next sync, so change it on claude.ai.
+    if (s.provided) { const t = el("span", "pj-tag", "Provided by claude.ai"); t.title = "Synced by Claude Code from your claude.ai account. Edits here are overwritten on the next sync; change it on claude.ai."; bd.append(t); }
     $("svDesc").textContent = s.description || "No description in its SKILL.md.";
     const also = $("svAlso"); also.textContent = "";
     const shownSet = new Set(shownModels());
@@ -5176,7 +5178,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       const pl = el("div", "pj-path"); pl.append(pathEl(l.path, null, l.alsoPaths)); main.append(pl);
       const meta = el("div", "sk-src");
       meta.append(...l.models.flatMap((m) => [mIcon(m)]));
-      meta.append(el("span", null, [[...new Set((l.srcs || [l]).map((x) => (x.source === "plugin" ? `plugin ${x.sourceName}` : x.source === "project" ? `project ${x.sourceName}` : x.source)))].join(", "), l.link ? `symlink → ${l.link}` : "", l.also ? `also reached as ${l.also} other path${l.also === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")));
+      meta.append(el("span", null, [[...new Set((l.srcs || [l]).map((x) => (x.source === "provided" ? "claude.ai sync" : x.source === "plugin" ? `plugin ${x.sourceName}` : x.source === "project" ? `project ${x.sourceName}` : x.source)))].join(", "), l.link ? `symlink → ${l.link}` : "", l.also ? `also reached as ${l.also} other path${l.also === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")));
       main.append(meta);
       const rv = btn("Reveal in Finder"); rv.classList.add("small");
       rv.setAttribute("aria-label", "Show this skill folder in Finder");
@@ -5193,7 +5195,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     kv("Files", `${fmtN(s.files)}${s.truncated ? "+" : ""}`);
     kv("Size", fmtBytes(s.bytes));
     kv("Last changed", s.mtime ? relAgo(s.mtime) : "–");
-    if (s.copies.length) { const w = el("div"); for (const c of s.copies) { const p = el("div", "pj-path"); p.append(pathEl(c)); w.append(p); } kv(`Copies (${s.copies.length}, identical SKILL.md)`, w); }
+    if (s.copies.length) { const w = el("div"); for (const c of s.copies) { const p = el("div", "pj-path"); p.append(pathEl(c)); w.append(p); } kv(s.differs ? `Copies (${s.copies.length}, one per account; their versions differ)` : `Copies (${s.copies.length}, identical SKILL.md)`, w); }
     if (s.variants.length) {
       const w = el("div");
       for (const v of s.variants) { const b = el("button", "lk", `${v.name}, used by ${v.models.map(modelName).join(", ") || "no model"}`); b.type = "button"; b.setAttribute("aria-label", `Open the variant used by ${v.models.map(modelName).join(", ")}`); b.addEventListener("click", () => showSkill(v.id)); w.append(b); }
