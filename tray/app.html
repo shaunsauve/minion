@@ -4280,13 +4280,12 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const series = h?.series || {};
     const keys = keysOf();
     const total = Object.values(series).reduce((n, segs) => n + segs.reduce((m, s) => m + s.length, 0), 0);
-    // Gaps (R6): where no window has a sample for an hour or more; leading emptiness is not a gap.
-    if (total) {
+    // All (R17) still bands missing calendar days/weeks. 24h/7d/30d/3mo join sampling holes at draw time (history R2 exception) — no --gap band.
+    if (total && av.range === "all") {
       const iv = Object.values(series).flat().map((s) => [s[0][0], s[s.length - 1][0]]).sort((a, b) => a[0] - b[0]);
       const merged = [];
-      // All (R17) has one point per day, or per week past ~300 days: consecutive points are that far apart, not 15 min.
-      const unit = av.range === "all" ? ((to - from) / 86_400_000 > 300 ? 7 : 1) * 86_400_000 : 0;
-      const joinMs = unit || GAP_MS, bandMs = unit ? unit * 1.5 : GAP_BAND_MS;
+      const unit = ((to - from) / 86_400_000 > 300 ? 7 : 1) * 86_400_000;
+      const joinMs = unit, bandMs = unit * 1.5;
       for (const [a, b] of iv) { const last = merged[merged.length - 1]; if (last && a - last[1] <= joinMs) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
       const gaps = [];
       for (let i = 1; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] >= bandMs) gaps.push([merged[i - 1][1], merged[i][0]]);
@@ -4354,26 +4353,30 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         }
       }
     }
+    // Join consecutive good samples of one window even when query split them at 15 min (R6 exception). A remaining refill is a
+    // discontinuity: do not L through near-0→100%. Time before the first sample stays empty.
+    const refillBetween = (rs, a, b) => rs.some((r) => r > a && r <= b);
+    const polylinesOf = (segs, refills) => {
+      const polys = [];
+      for (const p of segs.flat().filter((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]))) {
+        const last = polys[polys.length - 1], prev = last && last[last.length - 1];
+        if (prev && !refillBetween(refills, prev[0], p[0])) last.push(p);
+        else polys.push([p]);
+      }
+      return polys;
+    };
     for (const ln of lines) {
+      ln.polys = polylinesOf(ln.segs, resetsOf(ln));
       let d = "";
-      for (const seg of ln.segs) {
-        if (seg.length === 1) { svg.append(sv("circle", { cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 1.6, fill: ln.color })); continue; }
-        seg.forEach(([t, v], j) => { d += `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`; });
+      for (const poly of ln.polys) {
+        if (poly.length === 1) { svg.append(sv("circle", { cx: X(poly[0][0]), cy: Y(poly[0][1]), r: 1.6, fill: ln.color })); continue; }
+        poly.forEach(([t, v], j) => { d += `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`; });
       }
       if (d) svg.append(sv("path", { d, fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, "stroke-linejoin": "round" }));
     }
-    // Reset markers: where a window's resetsAt passed (week* at every range, 5h at 24 h only).
-    const now = Date.now();
-    for (const ln of lines) {
-      if (noResets || (ln.key === "5h" && av.range !== "24h")) continue;
-      for (const r of resetsOf(ln)) {
-        svg.append(sv("path", { d: `M${X(r)} ${T + ph + 1} l-3.5 5h7z`, fill: ln.color }), hitOf(`${chartLabel(ln.key)} resets ${fmtAt(r)}`, X(r), T + ph, 10, 9));
-      }
-    }
 
-    // The future third: the now line, then each visible window's next resets as dashed lines in its class colour, with a faint flat line
-    // at 100% from the first (the plan is full again). A week reset supersedes the short windows' resets at or after it, and resets
-    // everything. A login that expires in range gets a dotted red line and an "expires" label. Nothing else is drawn past now.
+    // The future third: the now line and a faint 100% from the first remaining refill. Pace wedges mark cycle ends (no ^, no dashed reset
+    // verticals). A login that expires in range still gets a dotted red line. Nothing else is drawn past now.
     svg.append(sv("line", { x1: nowX, x2: nowX, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-width": 1, opacity: 0.7 }));
     const weekAt = Math.min(Infinity, ...weekFuture);
     for (const ln of lines) {
@@ -4387,7 +4390,6 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });
-      for (const t of ts) svg.append(sv("line", { x1: X(t), x2: X(t), y1: T, y2: T + ph, stroke: ln.color, "stroke-width": 1, "stroke-dasharray": "3 2" }), hitOf(`${chartLabel(ln.key)} resets ${fmtAt(t)}`, X(t), T, 8, ph));
     }
     const expAt = expiryAt(av.acct?.login, to, end);
     if (expAt) {
@@ -4409,30 +4411,36 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const live = sv("g", { class: "live" });
     svg.append(live);
     const times = [...new Set(lines.flatMap((ln) => ln.segs.flat().map((p) => p[0])))].sort((a, b) => a - b);
-    const tol = Math.max(GAP_MS, 1.5 * Math.floor((to - from) / 300));
-    const nearest = (arr, t) => { let best = null; for (const p of arr) if (best === null || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; return best; };
     const nearestTime = (t) => { let b = null; for (const x of times) if (b === null || Math.abs(x - t) < Math.abs(b - t)) b = x; return b; };
+    const along = (polys, t) => {
+      for (const poly of polys || []) {
+        if (!poly.length) continue;
+        if (poly.length === 1) { if (poly[0][0] === t) return poly[0][1]; continue; }
+        if (t < poly[0][0] || t > poly[poly.length - 1][0]) continue;
+        for (let i = 1; i < poly.length; i++) {
+          const [t0, v0] = poly[i - 1], [t1, v1] = poly[i];
+          if (t <= t1) return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+        }
+      }
+      return null;
+    };
     const showAt = (t) => {
       live.textContent = "";
       if (!h || !times.length) return;
-      const snap = nearestTime(t);
-      const inGap = snap === null || Math.abs(snap - t) > tol;
-      const at = inGap ? t : snap;
+      const at = t;
       const x = X(at);
       live.append(sv("line", { x1: x, x2: x, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-dasharray": "2 2" }));
       const rows = [];
       for (const ln of lines) {
-        const p = inGap ? null : nearest(ln.segs.flat(), at);
-        const ok = p && Math.abs(p[0] - at) <= tol;
-        if (ok) live.append(sv("circle", { cx: x, cy: Y(p[1]), r: 3, fill: ln.color, stroke: "var(--surface)", "stroke-width": 1.5 }));
-        rows.push([ln, ok ? Math.round(p[1]) : null]);
+        const v = along(ln.polys, at);
+        if (v != null) live.append(sv("circle", { cx: x, cy: Y(v), r: 3, fill: ln.color, stroke: "var(--surface)", "stroke-width": 1.5 }));
+        rows.push([ln, v == null ? null : Math.round(v)]);
       }
-      const tw = 150, th = 22 + (inGap ? 12 : rows.length * 12) + 4;
+      const tw = 150, th = 22 + rows.length * 12 + 4;
       const tx = x + 8 + tw > W - R ? x - 8 - tw : x + 8;
       const g = sv("g", { class: "tt", transform: `translate(${tx},${T + 4})` });
       g.append(sv("rect", { width: tw, height: th, rx: 6, fill: "var(--surface)", stroke: "var(--sep)" }), sv("text", { x: 8, y: 14, style: "font-weight:600" }, fmtPoint(at, av.range, from, to)));
-      if (inGap) g.append(sv("text", { x: 8, y: 27, class: "dim" }, "no data"));
-      else rows.forEach(([ln, v], j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: ln.color }), sv("text", { x: 18, y: 27 + j * 12 }, chartLabel(ln.key)), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, v == null ? "–" : `${v}% left`)));
+      rows.forEach(([ln, v], j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: ln.color }), sv("text", { x: 18, y: 27 + j * 12 }, chartLabel(ln.key)), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, v == null ? "–" : `${v}% left`)));
       live.append(g);
     };
     const hide = () => { live.textContent = ""; };
@@ -4457,7 +4465,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     }
     host.append(svg);
 
-    // Legend: one toggle per window, plus the reset marker.
+    // Legend: one toggle per window; dotted is the login expiring. Pace wedges are the reset signal — no reset key.
     const lg = $("avLegend");
     lg.textContent = "";
     keys.forEach((key, i) => {
@@ -4471,13 +4479,6 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       b.addEventListener("click", () => { av.over.set(`${key}|${av.range === "24h" ? "s" : "l"}`, !visibleKey(key)); drawChart(); $("avLegend").children[i]?.focus(); });
       lg.append(b);
     });
-    // Solid is a window's level over time, dashed is its reset (the triangle marks one that has passed), dotted is the login expiring.
-    const rk = el("span");
-    rk.hidden = noResets;
-    const ts = sv("svg", { width: 28, height: 8, "aria-hidden": "true" });
-    ts.append(sv("path", { d: "M4.5 1l-4.5 7h9z", fill: "var(--text-2)" }), sv("line", { x1: 12, x2: 28, y1: 4, y2: 4, stroke: "var(--text-2)", "stroke-width": 1.2, "stroke-dasharray": "3 2" }));
-    rk.append(ts, "reset");
-    if (!noResets) lg.append(rk);
     if (expAt) {
       const ek = el("span");
       const es = sv("svg", { width: 18, height: 8, "aria-hidden": "true" });
