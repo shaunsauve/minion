@@ -102,7 +102,7 @@
   .pill.neutral { color: var(--neutral); background: var(--neutral-bg); }
   .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .25; } }
-  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin, #rescan.busy svg { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } #accountView * { transition: none !important; animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin, #rescan.busy svg, .rsc.busy svg { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } #accountView * { transition: none !important; animation: none !important; } }
   .ico { width: 16px; height: 16px; flex: none; display: inline-flex; color: var(--text); }
   .ico svg { width: 100%; height: 100%; fill: currentColor; }
   code { font: 12px/16px var(--mono); user-select: all; background: var(--code-bg); border-radius: 4px; padding: 1px 4px; }
@@ -152,7 +152,7 @@
   .headbtns { display: flex; gap: var(--s2); }
   #rescan { display: inline-flex; align-items: center; gap: 6px; }
   #rescan svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  #rescan.busy svg { animation: rot .8s linear infinite; }
+  #rescan.busy svg, .rsc.busy svg { animation: rot .8s linear infinite; }
   .pagehead h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
   .pagehead h1 .sb-ico { width: 28px; height: 28px; border-radius: 7px; }
   .pagehead h1 .sb-ico svg { width: 18px; height: 18px; }
@@ -801,7 +801,7 @@
     <h1>Projects</h1>
     <span class="headbtns">
       <button type="button" class="btn" id="pjFolders" hidden aria-label="Open the Project folders window: approve or remove the folders searched for projects">Folders…</button>
-      <button type="button" class="btn" id="pjRescan" aria-label="Search every approved folder again for projects">Rescan</button>
+      <button type="button" class="ibtn rsc" id="pjRescan" aria-label="Search every approved folder again for projects" title="Search every approved folder again for projects"></button>
     </span>
   </div>
   <input class="field pj-search" id="pjSearch" type="search" placeholder="Filter projects" aria-label="Filter projects" hidden>
@@ -817,6 +817,11 @@
   <div class="pj-loc" id="pvLoc"></div>
   <div class="pj-loc pj-cplink" id="pvCopies" hidden></div>
   <div id="pvConfirm" class="pj-conf" hidden></div>
+  <!-- Code first (operator 2026-12-15: "put this near the top of the project"). -->
+  <section class="av-box" aria-labelledby="pvCodeTitle">
+    <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
+    <div id="pvCode"></div>
+  </section>
   <section class="av-box" aria-labelledby="pvAccTitle">
     <div class="av-bh"><h2 id="pvAccTitle">Accounts used</h2></div>
     <div id="pvAcc"></div>
@@ -832,10 +837,6 @@
     <div class="av-legend" id="pvLegend"></div>
     <div class="av-foot" id="pvTokFoot"></div>
     <div class="av-empty" id="pvTokEmpty" hidden></div>
-  </section>
-  <section class="av-box" aria-labelledby="pvCodeTitle">
-    <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
-    <div id="pvCode"></div>
   </section>
   <section class="av-box" id="pvAgentsBox" aria-labelledby="pvAgentsTitle" hidden>
     <div class="av-bh"><h2 id="pvAgentsTitle">Agents</h2></div>
@@ -879,7 +880,7 @@
     <span class="headbtns">
       <button type="button" class="btn" id="skInject" hidden aria-label="Open Injections: add built-in skills, such as the skill tally, to the instructions files each model reads, and manage, track or remove them">Injections…</button>
       <button type="button" class="btn" id="skFolders" hidden aria-label="Open Skills folders: see where skills are found, add a folder, or ignore one">Skills folders…</button>
-      <button type="button" class="btn" id="skRescan" aria-label="Look for skills again and read the usage tally again">Rescan</button>
+      <button type="button" class="ibtn rsc" id="skRescan" aria-label="Look for skills again and read the usage tally again" title="Look for skills again and read the usage tally again"></button>
     </span>
   </div>
   <div id="skMsg" class="nhint" hidden></div>
@@ -2607,16 +2608,18 @@
   const paintMsg = () => { const t = pj.say || (pj.searching ? "Searching your folders for projects…" : ""); const m = $("pjMsg"); m.hidden = !t; m.textContent = t; };
   const pjSay = (text) => { pj.say = text || ""; paintMsg(); };
   $("pjFolders").addEventListener("click", () => window.app.openFolders());
+  // Rescan is an icon with a hover tip (operator 2026-12-15: "skill rescan should be an icon with hover tip"); it turns while busy.
+  for (const id of ["pjRescan", "skRescan"]) $(id).append(lu("rescan"));
   $("pjRescan").addEventListener("click", async () => {
     const b = $("pjRescan");
     if (b.disabled) return;
-    b.disabled = true; b.textContent = "Searching…"; pjSay("");
+    b.disabled = true; b.classList.add("busy"); pjSay("");
     try {
       const res = await window.app.rescanProjects();
       if (applyList(res)) drawProjects();
       if (!pj.folders) pjSay("No folders are approved yet. Add them in Project folders, behind the cog.");
     } catch { pjSay("Could not search."); }
-    b.disabled = false; b.textContent = "Rescan";
+    b.disabled = false; b.classList.remove("busy");
   });
   // The Folders window changed something, or a search started or finished (R19): the list follows.
   window.app.onProjectsChanged(() => { ensureProjects(); if (!projectView.hidden || !copiesView.hidden) loadProject(); });
@@ -2858,7 +2861,7 @@
     if (!s) { const l = el("div", "status-line"); l.append(el("span", "spin"), "Reading the folder…"); box.append(l); return; }
     if (s.error) { box.append(el("div", "pj-sub err", s.error)); $("pvCodeAct").append(rescan()); return; }
     const tiles = el("div", "pj-tiles three");
-    for (const [k, v, small] of [["Files", fmtN(s.files)], ["Lines", fmtN(s.lines), "non-blank"], ["Major language", s.major || "No recognised code"]]) {
+    for (const [k, v, small] of [["Files", fmtTok(s.files)], ["Lines", fmtTok(s.lines), "non-blank"], ["Major language", s.major || "No recognised code"]]) {
       const t = el("div", "av-tile"); const big = el("div", "big", v); if (small) big.append(el("small", null, small)); t.append(el("div", "k", k), big); tiles.append(t);
     }
     box.append(tiles);
@@ -5001,9 +5004,9 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   $("skRescan").addEventListener("click", async () => {
     const b = $("skRescan");
     if (b.disabled) return;
-    b.disabled = true; b.textContent = "Scanning…"; sk.busy = true; sk.say = "";
+    b.disabled = true; b.classList.add("busy"); sk.busy = true; sk.say = "";
     try { await loadSkills(true); } catch { sk.say = "Could not scan."; }
-    sk.busy = false; b.disabled = false; b.textContent = "Rescan";
+    sk.busy = false; b.disabled = false; b.classList.remove("busy");
     if (!skillsView.hidden) drawSkills();
   });
 
