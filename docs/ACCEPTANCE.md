@@ -4375,3 +4375,29 @@ Evidence:  card and dashboard captures judged the same against the directive "sa
 Red-proof: edit `card.html` in a copy; the diff check names it and this reports DIVERGE. Not yet run.
 Ran-on:    not yet run — authored before dispatch
 Verdict:   PENDING — authored 2026-12-09, not yet run
+
+## Scope addendum 2026-12-16 — T-WELCOME, first-install Welcome copy (A210–A211)
+
+**What this covers.** Task T-WELCOME (operator 2026-12-16): first open should say Minion wants to fit how the operator works, and where to write when it does not. Spec: `docs/specs/minion-onboarding.md` § 1. Welcome (commit `5fa06de`). Product decisions already made: reuse wizard step 1; trigger is `accounts.json` absent (no `welcomeSeen`); title `Set up Minion`; two body paragraphs then `feedback@snowcreeksoftware.com`; buttons unchanged. Attaches to existing journey **J1 § Genesis** — not a new journey.
+
+**How these are checked.** Native tray app, not a browser. Isolated first launch from `.agents.json` `harness.isolatedLaunch` (`IAHP_USAGE_ROOT` and `MINION_USER_DATA` under a short `/tmp` dir, no `accounts.json`). Words are judged on a capture of the Welcome window by id (`screencapture -x -l <windowid>`), never the whole screen, plus the structural tree (`_shared/native_ax.py` or the page). Mailto is a separate failure: spy `shell.openExternal` on the same process. Stop with a `pkill -f` that names this launch's binary path only. Evidence is cited as `evidence:<run-id>/<file> sha256:<first 12>` plus the judge's sentence; captures stay out of git.
+
+**Assumption (veto on review).** Watching Mail.app open is not the evidence; `openExternal` being called with the exact `mailto:` (or not called) is. Outward-facing mail send stays ungated here.
+
+### A210 — Isolated first launch shows the Welcome copy, in order, with the address visible
+Covers:    T-WELCOME · `docs/specs/minion-onboarding.md` § 1. Welcome (promises 1, 3, 4; Words on screen) · journey J1 § Genesis · E35 wizard step 1
+Method:    journey — isolated first launch of the tray app; Welcome window captured by id
+Check:     Launch with empty userData (`accounts.json` absent) per `harness.isolatedLaunch`. Do not click. Read the Set up Minion window's text/AX, then `screencapture -x -l <windowid>`.
+Evidence:  window title and h2 are `Set up Minion`. Body is two paragraphs in this order, exact: (1) `Minion aspires to be adaptable to many workflows, tooling, and approaches. If you're doing things differently, please provide feedback and we'll do our best to integrate it.` (2) `Minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once.` Then its own line, visible and selectable: `feedback@snowcreeksoftware.com`. Footer still has `Set up later` (secondary) and `Continue` (default, enabled). No feedback form, survey, don't-show-again, or later-screen link. The capture satisfies the directive "Welcome, those two paragraphs then the address, those two buttons."
+Red-proof: today's one-paragraph Welcome (setup sentence only, no address) reports DIVERGE. Shared with the spec's "test that fails today." Not yet run after the copy lands.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-16, not yet run
+
+### A211 — `app-open-mailto` opens only `feedback@snowcreeksoftware.com`; the page sends no URL
+Covers:    T-WELCOME · `docs/specs/minion-onboarding.md` § 1. Welcome (promise 2; The mail click table; Bad scenarios on href / https-widen / URL-from-page) · journey J1 § Genesis
+Method:    read-back — same isolated process as A210; spy `shell.openExternal`; invoke the handler
+Check:     (a) Click the address control, or call preload `openMailto()` with no argument. (b) Invoke `app-open-mailto` with `https://example.com`, `mailto:other@example.com`, `file:///`, and empty.
+Evidence:  preload is `openMailto: () => ipcRenderer.invoke("app-open-mailto")` — no URL argument from the page. (a) `openExternal` is called once with exactly `mailto:feedback@snowcreeksoftware.com` (no subject, cc, or body). (b) after each refused invoke, `openExternal` is not called. The address control is not an `<a href="mailto:…">`. `app-open-https` still refuses non-https.
+Red-proof: a handler that `openExternal`s the string it is given, or a preload that forwards a URL from the page: (b) then opens `https://example.com` or `mailto:other@example.com` and this reports DIVERGE. Independent of A210 — copy can pass while this fails. Not yet run.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-16, not yet run
