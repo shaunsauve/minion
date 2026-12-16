@@ -49,7 +49,7 @@ function draw() {
     const rl = window.RANGE_WORDS[range][0];
     const live = g ? g.runs : [];
     $("tiles").append(
-      tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `of the time it was sampled in the last ${rl}`),
+      tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `spent active over the last ${rl.replace(/ /g, "\u00a0")}`), // operator 2026-12-16: simpler; the range never wraps mid-unit
       tile("Working time", view?.found ? fmtSpan(view.workingMs) : "–", `in the last ${rl}`),
       ...(view?.delegatedMs ? [tile("Delegated to MiniMax", fmtSpan(view.delegatedMs), `in the last ${rl}; the grey bars in the chart`)] : []), // DELEG (operator, 2026-12-15)
       tile(rep ? "Running for" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–", rep?.started ? `since ${when(rep.started)}` : "its last run has ended"),
