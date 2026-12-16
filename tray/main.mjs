@@ -158,11 +158,14 @@ let alertState = null;
 const liveNotes = new Set(); // a Notification collected before the click would lose its handler
 const settingsNow = () => (alertSettings ??= cleanSettings(readJson(alertFile("alert-settings.json"), {})));
 function showNote(note, onClick) {
-  if (!Notification.isSupported()) return;
+  if (!Notification.isSupported()) { dlog.info("notify", "unsupported"); return; }
   const n = new Notification({ title: note.title, body: note.body }); // no sound option: the macOS default applies
   liveNotes.add(n);
   n.on("click", onClick);
   n.on("close", () => liveNotes.delete(n));
+  // Whether macOS took it: "failed" carries the reason (not allowed, for one). Logged without the text (operator 2026-12-16: testing notifications).
+  n.on("show", () => dlog.info("notify", "shown", { bundle: app.getName() }));
+  n.on("failed", (_e, err) => dlog.info("notify", "failed", { err: String(err) }));
   n.show();
 }
 function runAlerts(rows) {
