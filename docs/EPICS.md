@@ -5062,6 +5062,8 @@ Re-auth's icon becomes Lucide `key-round`. A "Rescan" button in the Accounts hea
 - Hovering a login shows every window with its reset, a mini trend line, and when its login expires.
 - Clicking a login opens a dashboard for that one account: E36's plan-over-time chart, then tokens by repo.
 
+**Operator 2026-12-16, on the 24 h Plan left over time chart** (screenshot): *"I don't think the ^ markers are necessary or the dotted lines. The pace background is enough. That being said it doesn't seem like the 5hr is properly aligned. Also why are there empty gaps in the usage. Couldn't missing sections be inferred and joined from point to point?"* Task T-CHART-PACE. Pace stays; triangles and future reset dashes go; samples join across silence; a reset is still a jump; 5h pace 0% shares x with the 5h refill. Glance card and E41 tiles unchanged.
+
 **Readiness:** the trend and the dashboard need E36's history, so this request is taken as the go-ahead for E36. Order: E36 part 1 (plan history: `windows` in `parse.mjs`, `onAnswer`, `history/store.mjs`, `query`) and the E37 design in parallel. Then E37 build. Then E36 part 2 (tokens by repo from session logs) fills the dashboard's second chart.
 
 **pm assumptions (veto any):**
