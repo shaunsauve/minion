@@ -83,7 +83,9 @@ function world() {
     const f = w(path.join(cfg, "projects", claudeDirName(cwd), `${sid}.jsonl`), lines(
       { type: "permission-mode", sessionId: sid },
       { type: "user", timestamp: new Date(start).toISOString(), cwd, sessionId: sid, message: { content: "SECRET PROMPT" } },
-      { type: "assistant", timestamp: new Date(start + 1000).toISOString(), cwd, message: { model } }));
+      { type: "assistant", timestamp: new Date(start + 1000).toISOString(), cwd, message: { model } },
+      { type: "assistant", timestamp: new Date(last).toISOString(), cwd, message: { model } }, // the last work recorded (IDLE-1)
+      { type: "mode" }));
     touch(f, last);
     return f;
   };
@@ -112,12 +114,19 @@ test("AG4/AG5: login, model and project come from the matched log; working by lo
   assert.equal(r.cwd, "~/src/minion");
   assert.doesNotMatch(JSON.stringify(rows), /SECRET PROMPT/, "AG7: no log text in a row");
 
-  // the log changed 10 s ago: working
-  x.touch(path.join(cfg, "projects", claudeDirName(cwd), "live.jsonl"), now - 10_000);
+  // IDLE-1: bookkeeping written 10 s ago (no timestamp, as Claude Code does on wake) leaves it idle at its last work
+  const live = path.join(cfg, "projects", claudeDirName(cwd), "live.jsonl");
+  fs.appendFileSync(live, x.lines({ type: "ai-title" }, { type: "session-owner" }));
+  x.touch(live, now - 10_000);
+  assert.deepEqual((({ state, idleMs }) => [state, idleMs])(buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots }))[0]), ["idle", 12 * 60_000]);
+  // work recorded 10 s ago: working
+  fs.appendFileSync(live, x.lines({ type: "assistant", timestamp: new Date(now - 10_000).toISOString(), cwd, message: { model: "claude-opus-5-5" } }));
+  x.touch(live, now - 10_000);
   assert.equal(buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "working");
   // a matched log decides alone: CPU over the line with a quiet log is still idle (a redraw blip); CPU decides only with no log
   const busy = parsePs("100 99 Sat 12 Dec 10:00:00 2026 7.5 claude");
-  x.touch(path.join(cfg, "projects", claudeDirName(cwd), "live.jsonl"), now - 600_000);
+  fs.appendFileSync(live, x.lines({ type: "assistant", timestamp: new Date(now - 600_000).toISOString(), cwd, message: { model: "claude-opus-5-5" } }));
+  x.touch(live, now - 600_000);
   assert.equal(buildRows(busy, new Map([[100, cwd]]), opts(x, now, { roots }))[0].state, "idle");
   assert.equal(buildRows(busy, new Map([[100, "/nowhere"]]), opts(x, now, { roots }))[0].state, "working");
   assert.equal(buildRows(busy, new Map([[100, "/nowhere"]]), opts(x, now, { roots, cpuPercent: 10 }))[0].state, "idle");
