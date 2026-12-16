@@ -142,7 +142,7 @@ test("glance rows: one compact row per agent, an open id for its details, and a 
   const rows = glanceRows(last, new Map([[agentIdOf(last.rows[0]), [0, 20, 40]]]));
   assert.equal(rows.length, 2, "no summary line");
   const { card, ...row0 } = rows[0];
-  assert.deepEqual(row0, { label: "p7", icon: "claude", status: "working", value: "(1)", level: "ok", open: agentIdOf(last.rows[0]) });
+  assert.deepEqual(row0, { label: "p7", icon: "claude", status: "working", level: "ok", open: agentIdOf(last.rows[0]) }); // no sub-agent count on the popover row (operator 2026-12-16)
   assert.deepEqual(card.spark, [0, 20, 40], "the timeline moved into the hover card");
   assert.equal(card.sparkLabel, "Activity");
   assert.deepEqual(card.lines.map((l) => l.label), ["Harness", "Account", "Model", "Running", "Folder", "Sub-agents"]);

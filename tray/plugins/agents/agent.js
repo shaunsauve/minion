@@ -94,6 +94,10 @@ function draw() {
       if (rep.worktree) item("Worktree", `${rep.worktree.name} (${rep.worktree.dir})`);
       item("Account", !rep.matched ? "unknown (no AI session log matched)" : rep.account, rep.accountId ? "" : "unk");
       item("Model", rep.matched ? rep.model : "unknown", rep.matched ? "" : "unk");
+      // In-process sub-agents working now, by model (operator 2026-12-16: the count belongs on the agent's details, not the popover row).
+      const sm = live.flatMap((r) => r.subagents ?? []), by = new Map();
+      for (const m of sm) by.set(m, (by.get(m) ?? 0) + 1);
+      if (sm.length) item("Sub-agents", `${sm.length} working · ${[...by].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)).join(", ")}`);
     } else if (who.worktree) item("Worktree", who.worktree.short);
     if (view?.duty != null) item("Duty cycle", `${view.duty}% over the last 2 h`);
     if (rep) {
