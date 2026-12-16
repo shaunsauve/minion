@@ -78,23 +78,74 @@ It is built once, as `importScreen(host)`, and takes a host object: `{ title, pr
 | Error | The banner shows; the sheet stays open | The banner shows; the step stays put |
 
 ## The wizard
-The wizard is shown on the launch that finds `accounts.json` absent, in place of today's Import list on top of Accounts. Its window is fixed at 440 × 560 pt for every step, so the window never jumps between steps; the table needs the height. A window title of "Set up minion" replaces "minion".
+The wizard is shown on the launch that finds `accounts.json` absent, in place of today's Import list on top of Accounts. Its window is fixed at 440 × 560 pt for every step, so the window never jumps between steps; the table needs the height. A window title of "Set up Minion" replaces "Minion".
 
 **Leaving the wizard.**
 - Closing the window mid-wizard counts as Set up later. The next double-click opens Accounts, and Import… is still there.
 - **Set up later** is on step 1; step 2's Back returns there. It calls `skipImport`, which writes the empty `accounts.json`, so the wizard never auto-opens again. Accounts then replaces the wizard in the same window.
 
 ### 1. Welcome
-- **Purpose.** Say what will happen, and start the offer loading while the operator reads.
-- **On screen.**
-  - The app's icon at 48 pt.
-  - Title (20 pt semibold): "Set up minion".
-  - Body text: "minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."
-  - A status line: "Looking for logins on this Mac…" with a spinner, which becomes "Found 17 logins." when the offer answers.
-  - The row of five provider icons, as a visual cue.
-- **Buttons.** `Set up later` (secondary, left) · `Continue` (default). Continue is enabled at once; step 2 shows its loading state if the offer is still running.
-- **Empty.** The status line reads "No logins found on this Mac." and the button reads `Continue to Accounts`, which goes straight to Done with nothing imported.
-- **Error.** An offer that fails reads as empty (above).
+**T-WELCOME (operator 2026-12-16).** First open should say Minion wants to fit how the operator works, and where to write when it does not. That job belongs to this existing wizard step, not a second window.
+
+**Trigger (unchanged).** The launch that finds `accounts.json` absent. No `welcomeSeen` flag, no extra OS window, no Settings toggle. Set up later / a finished import still write `accounts.json` and the wizard never auto-opens again.
+
+**The promises**
+1. Isolated first launch shows this step, with the two body paragraphs in the order below and the address visible.
+2. The address is selectable (copy works) and clickable. A click opens the default mail client to that address only.
+3. Continue, Set up later, the provider icons, and the login-search status keep today's behaviour.
+4. Nothing else grows: no feedback form, no survey, no "don't show again", no copy of this address on later screens.
+
+**Words on screen (exact)**
+- App icon at 48 pt, then title (window and h2, 20 pt semibold): `Set up Minion`
+- Paragraph 1: `Minion aspires to be adaptable to many workflows, tooling, and approaches. If you're doing things differently, please provide feedback and we'll do our best to integrate it.`
+- Paragraph 2 (today's setup sentence, kept, now second): `Minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once.`
+- Address, its own line under the body, visible: `feedback@snowcreeksoftware.com`
+- Provider icons (claude, chatgpt, grok, gemini, minimax), unchanged
+- Status line: `Looking for logins on this Mac…` with a spinner, then `Found 17 logins.` (or the real count; singular `Found 1 login.`) when the offer answers
+
+**Buttons (unchanged).** `Set up later` (secondary, left) · `Continue` (default). Continue is enabled at once; step 2 shows its loading state if the offer is still running. Empty offer: status `No logins found on this Mac.` and the primary reads `Continue to Accounts`, which goes straight to Done with nothing imported. An offer that fails reads as empty.
+
+**The mail click**
+`tray/app.html` CSP is `default-src 'none'`. A raw `<a href="mailto:…">` does not navigate. `app-open-https` only allows `https://` (`tray/main.mjs`). Do not widen that handler.
+
+Click is a control whose visible text is the address (`user-select: text` so copy still works), not an `<a href>`. The control invokes a new IPC. Keyboard: Return or Space on the focused control is the same click.
+
+| Piece | Contract |
+|---|---|
+| Channel | `app-open-mailto` |
+| Preload (`tray/app-preload.cjs`) | `openMailto: () => ipcRenderer.invoke("app-open-mailto")` — **no URL argument from the page** |
+| Main (`tray/main.mjs`) | `shell.openExternal("mailto:feedback@snowcreeksoftware.com")`. Catch and ignore a rejection. If the handler is written to take a string, it opens only when that string is exactly `mailto:feedback@snowcreeksoftware.com`; `https:`, `file:`, another `mailto:`, empty, and anything else do nothing. |
+| Subject / body | none. Address only. |
+
+Unknown URLs do nothing. The page never learns a mail API beyond this one invoke.
+
+**Good scenarios**
+- First launch, `accounts.json` absent: Welcome shows both paragraphs in that order, then the address, then icons and status. Continue still goes to Choose logins.
+- Click the address: the default mail client opens a new message To `feedback@snowcreeksoftware.com` with no subject or body filled by Minion.
+- Select the address and copy: the clipboard holds `feedback@snowcreeksoftware.com`.
+- No logins found: primary becomes `Continue to Accounts`; the two paragraphs and the address stay.
+- Set up later, or close the window: empty `accounts.json` is written; the next open is Accounts, not Welcome. Import… still exists.
+
+**Bad scenarios**
+- A second first-run flag, a second OS window, or a Settings "show Welcome" toggle. Forbidden.
+- `<a href="mailto:…">` as the click path. CSP blocks it; the operator sees a dead link.
+- Extending `app-open-https` to allow `mailto:` (or any non-https). That channel is https-only on purpose.
+- Passing the address (or any URL) from the page into IPC. The allowed target lives in main.
+- Opening `mailto:` with a subject, cc, or body Minion chose. Address only.
+- A form, a survey, "don't show again", or the address on Accounts / Done / Help.
+- Replacing paragraph 2. The setup sentence stays; it moves under paragraph 1.
+
+**The test that fails today**
+Isolated first launch (`IAHP_USAGE_ROOT` and `MINION_USER_DATA` under a short `/tmp` dir, no `accounts.json`; recipe in `.agents.json` `harness.isolatedLaunch`) still shows the single body `Minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once.` and has no `feedback@snowcreeksoftware.com`. After: paragraph 1 is the adaptable/feedback sentence, paragraph 2 is that setup sentence, the address is on its own line and a click opens mail for it only.
+
+IPC red-proof (no such test today): invoke `app-open-mailto` with `https://example.com`, `mailto:other@example.com`, `file:///`, and empty — none call `openExternal`. The no-arg call (or the exact allowed mailto) does, once.
+
+**Where the code differs (today)**
+`tray/app.html` `stepWelcome` (~2267) builds one `<p>` with the setup sentence, then the icon row and status. No address line. No mail IPC. `tray/app-preload.cjs` has `openHttps` only. `tray/main.mjs` `app-open-https` is `if (/^https:\/\//i.test(url)) shell.openExternal(url)`.
+
+**Coder handoff (no code in this task).** Edit `stepWelcome` in `tray/app.html`: two `<p>`s in the order above, then the address control, then the existing icon row and status. New IPC as the table. Do not start while T-CHART-PACE still holds `tray/app.html`. Do not touch CSP. Do not sequence this ahead of that chart work.
+
+**Not this step.** `docs/USER-JOURNEY.md` still describes the old "own logins" Welcome; `/journey` owns that file after the build.
 
 ### 2. Choose logins
 This step is the Import screen, in its wizard host (see the table above).
@@ -236,6 +287,8 @@ Every text-on-background pair above is at least 4.5:1. `accent-color: var(--acce
 | Closing the wizard window counts as Set up later | Import is reachable later from `Import…`, so nothing is lost, and the wizard does not nag | Reopen the wizard on every double-click until the operator finishes |
 | There is no Back from Sign in | The accounts already exist, and undoing them is Remove, which belongs in Accounts | Back that silently deletes accounts |
 | `importedFrom` is recorded, rather than matching by identity | An imported account has no identity until it signs in, so identity cannot mark a row `added` on the same run | Match by identity only, which leaves a just-imported row tickable again |
+| Welcome copy is two paragraphs plus a mailto on wizard step 1 | First open is already this step (`accounts.json` absent). A second flag or window would nag after Set up later. | A `welcomeSeen` file, a second OS window, or a Settings toggle |
+| Mail click is `app-open-mailto` with the address fixed in main | `app.html` CSP is `default-src 'none'`; `app-open-https` is https-only. A page-supplied URL would let the renderer open anything. | `<a href="mailto:…">`, or widening `app-open-https` |
 
 ## Open questions for the operator
 1. **Should the sheet also tick or untick by duplicate group?** The design marks duplicates but leaves both ticked when both are live. Starting only the first row of each group ticked would cut the sign-ins to run. That changes default behaviour, so it waits for you.
