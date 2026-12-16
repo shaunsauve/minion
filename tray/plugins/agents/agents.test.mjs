@@ -206,3 +206,16 @@ test("glance rows: working agents keep their order, longest-working on top; a ne
   const since = new Map([[agentIdOf(rows[1]), 100], [agentIdOf(rows[0]), 200], [agentIdOf(rows[3]), 300]]);
   assert.deepEqual(glanceRows(last, new Map(), new Map(), 0, since).map((x) => x.label), ["p2", "p1", "p4", "p3"], "by when each started working, not by its last log write");
 });
+
+test("ACTIVE-1: a working agent's card says how long it has worked without a break, above the duty cycle", () => {
+  const r = (pid, state) => ({ pid, provider: "claude", harnessName: "Claude Code", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [] });
+  const at = Date.parse("16 Dec 2026 12:00:00");
+  const last = { rows: [r(7, "working"), r(8, "idle")], counts: { working: 1, idle: 1 }, stale: false, at };
+  const a7 = agentIdOf(last.rows[0]), a8 = agentIdOf(last.rows[1]);
+  const rows = glanceRows(last, new Map(), new Map([[a7, 40]]), 0, new Map([[a7, at - 75 * 60_000]]));
+  const labels = rows[0].card.lines.map((l) => l.label);
+  assert.equal(rows[0].card.lines.find((l) => l.label === "Active").value, "1 h 15 min");
+  assert.ok(labels.indexOf("Active") < labels.indexOf("Duty cycle"));
+  assert.equal(rows[1].card.lines.some((l) => l.label === "Active"), false, "an idle agent has none");
+  void a8;
+});

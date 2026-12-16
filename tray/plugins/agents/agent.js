@@ -99,6 +99,7 @@ function draw() {
       for (const m of sm) by.set(m, (by.get(m) ?? 0) + 1);
       if (sm.length) item("Sub-agents", `${sm.length} working · ${[...by].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)).join(", ")}`);
     } else if (who.worktree) item("Worktree", who.worktree.short);
+    if (g?.state === "working" && g.activeSince) item("Active", `${span(Math.max(0, at - g.activeSince))} without a break`); // apart from the duty cycle (operator 2026-12-16)
     if (view?.duty != null) item("Duty cycle", `${view.duty}% over the last 2 h`);
     if (rep) {
       item("Last log write", rep.lastActive ? `${when(rep.lastActive)} (${ago(at - rep.lastActive)})` : "");

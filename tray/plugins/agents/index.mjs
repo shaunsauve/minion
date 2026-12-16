@@ -83,6 +83,8 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
           ["Account", !r.matched ? "unknown" : r.account],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
+          // How long it has been working without a break, apart from the duty cycle (operator 2026-12-16: "Active: <last x minutes/hours>").
+          ...(g.state === "working" && workingSince.has(g.aid) ? [["Active", idleFor(Math.max(0, (last.at || 0) - workingSince.get(g.aid)))]] : []),
           ...(duty.get(g.aid) != null ? [["Duty cycle", `${duty.get(g.aid)}% over the last ${dutySpan(r, last.at, since)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
@@ -196,7 +198,7 @@ export function createAgents(minion, deps = {}) {
   const snapshot = () => {
     const { rows, ended, ...rest } = last;
     const g = groups();
-    return { ...rest, agents: listAgents(rows), counts: { working: g.filter((x) => x.state === "working").length, idle: g.filter((x) => x.state !== "working").length }, ended: endedAgents(rows, hist, ended, last.at || now()), since: sinceNow() };
+    return { ...rest, agents: listAgents(rows).map((a) => (workingSince.has(a.aid) ? { ...a, activeSince: workingSince.get(a.aid) } : a)), counts: { working: g.filter((x) => x.state === "working").length, idle: g.filter((x) => x.state !== "working").length }, ended: endedAgents(rows, hist, ended, last.at || now()), since: sinceNow() };
   };
   // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
   // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
@@ -226,8 +228,8 @@ export function createAgents(minion, deps = {}) {
     for (const k of [...workingSince.keys()]) if (!live.has(k)) workingSince.delete(k);
   };
   const publish = () => {
+    markStreaks(); // before the snapshot, so its activeSince is this round's
     minion.ui.post("rows", snapshot()).catch(() => {});
-    markStreaks();
     const glance = glanceRows(last, timelines(), dutyNow(), sinceNow(), workingSince);
     minion.ui.setGlance({ rows: glance }).catch(() => {});
     fillAccounts(glance);
