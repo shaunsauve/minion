@@ -367,8 +367,30 @@
       const onMac = (c.extras || []).some((x) => (x.rows || []).length);
       if (c.active || onMac) hd.append(el("span", "sub" + (c.active ? " on" : ""), c.active ? "working" : "idle"));
       root.append(hd);
+      // A week-only login: its use over the last 5 hours as bars, first, where other logins show their 5 h window (operator 2026-12-16: "I'd put last 5h on
+      // top, so sub-weekly window is more consistent with all"),, with no % and no limit (operator 2026-12-16: "without % so not indicating a sub window limit").
+      const su = c.spark?.short;
+      if (su && su.values.length) {
+        const b = el("div", "cw first");
+        const r1 = el("div", "r1");
+        r1.append(el("span", "k", "last 5 h"));
+        if (!(Math.max(...su.values) > 0)) r1.append(el("span", "v", "none")); // no use: say so, as the activity chart does
+        b.append(r1);
+        const W = 264, H = 22, n = su.values.length, top = Math.max(...su.values);
+        const svg = svgEl("svg", { class: "spark short", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": top > 0 ? "Use over the last 5 hours, by quarter hour; no 5-hour limit" : "No use in the last 5 hours" });
+        svg.append(svgEl("line", { x1: 0, y1: H - 0.5, x2: W, y2: H - 0.5, stroke: "var(--sep)", "stroke-width": 1 }));
+        const bw = W / n;
+        su.values.forEach((v, i) => { if (v > 0) { const h = Math.max(1.5, (v / top) * (H - 2)); svg.append(svgEl("rect", { x: i * bw + 1, y: H - h, width: Math.max(1, bw - 2), height: h, rx: 1, fill: WIN("week") })); } });
+        b.append(svg);
+        const ax = el("div", "axis");
+        const l = el("span", "l", "5 h ago"), r = el("span", "r", "now");
+        l.style.left = "0%"; r.style.left = "100%";
+        ax.append(l, r);
+        b.append(ax);
+        root.append(b);
+      }
       blocksOf(c.windows).forEach((blk, i) => {
-        const b = el("div", "cw" + (i ? "" : " first"));
+        const b = el("div", "cw" + (i || root.querySelector(".cw.first") ? "" : " first"));
         const ws = blk.ws, w = ws[0];
         const r1 = el("div", "r1");
         if (ws.length === 1) {
@@ -395,26 +417,6 @@
         for (const x of ws) if (x.web && x.reportedAt) b.append(el("div", "r2", "from your browser, " + when(x.reportedAt, now)));
         root.append(b);
       });
-      // A week-only login: its use over the last 5 hours as bars, with no % and no limit (operator 2026-12-16: "without % so not indicating a sub window limit").
-      const su = c.spark?.short;
-      if (su && su.values.length) {
-        const b = el("div", "cw");
-        const r1 = el("div", "r1");
-        r1.append(el("span", "k", "last 5 h"));
-        b.append(r1);
-        const W = 264, H = 22, n = su.values.length, top = Math.max(...su.values);
-        const svg = svgEl("svg", { class: "spark short", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": top > 0 ? "Use over the last 5 hours, by quarter hour; no 5-hour limit" : "No use in the last 5 hours" });
-        svg.append(svgEl("line", { x1: 0, y1: H - 0.5, x2: W, y2: H - 0.5, stroke: "var(--sep)", "stroke-width": 1 }));
-        const bw = W / n;
-        su.values.forEach((v, i) => { if (v > 0) { const h = Math.max(1.5, (v / top) * (H - 2)); svg.append(svgEl("rect", { x: i * bw + 1, y: H - h, width: Math.max(1, bw - 2), height: h, rx: 1, fill: WIN("week") })); } });
-        b.append(svg);
-        const ax = el("div", "axis");
-        const l = el("span", "l", "5 h ago"), r = el("span", "r", "now");
-        l.style.left = "0%"; r.style.left = "100%";
-        ax.append(l, r);
-        b.append(ax);
-        root.append(b);
-      }
       const meta = el("div", "meta");
       const line = (g, ...kids) => { const d = el("div", g === "bad" ? "bad" : ""); d.append(glyph(g), ...kids); return d; };
       const l = c.login || { state: "unknown" };
