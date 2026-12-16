@@ -261,6 +261,8 @@
   .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--s3); padding: 0 var(--s4); }
   .hero h2 { font-size: 20px; line-height: 26px; margin: 0; font-weight: 600; }
   .hero p { margin: 0; color: var(--text-2); max-width: 34ch; }
+  .hero .mailto { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; user-select: text; -webkit-user-select: text; }
+  .hero .mailto:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
   .mark { display: block; flex: none; height: 20px; width: auto; color: var(--text); }
   .pagehead h1 { display: flex; align-items: center; gap: 8px; }
   .hero .mark { height: 48px; }
@@ -2270,10 +2272,14 @@
     ["claude", "chatgpt", "grok", "gemini", "minimax"].forEach((p) => row.append(iconEl(p)));
     const status = el("div", "status-line");
     status.append(el("span", "spin"), "Looking for logins on this Mac…");
+    const mail = el("button", "mailto", "feedback@snowcreeksoftware.com");
+    mail.type = "button";
     hero.append(
       markEl(),
       el("h2", null, "Set up Minion"),
+      el("p", null, "Minion aspires to be adaptable to many workflows, tooling, and approaches. If you're doing things differently, please provide feedback and we'll do our best to integrate it."),
       el("p", null, "Minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."),
+      mail,
       row,
       status,
     );
