@@ -150,8 +150,12 @@ export const listAgents = (rows) => groupRuns(rows).map((g) => ({ aid: g.aid, st
 // resume command when the agent's last run owned that AI session; otherwise the class is "ended".
 export function endedAgents(rows, hist, ended, at) {
   const live = new Set(rows.map(agentIdOf));
+  // An agent started in the same place (folder or worktree) after this one ended, under any harness, is that work running again: the ended
+  // entry goes (operator 2026-12-16: "remove recently ended items that are running again"). One that was already running beside it does not.
+  const again = new Map();
+  for (const r of rows) if (r.place) again.set(r.place, Math.max(again.get(r.place) ?? 0, r.started || 0));
   const bySession = new Map((ended ?? []).map((e) => [e.aiSession, e]));
-  return [...hist.agents].filter(([k, a]) => !live.has(k) && a.id.ended != null && at - a.id.ended <= ENDED_SHOWN_MS)
+  return [...hist.agents].filter(([k, a]) => !live.has(k) && !(a.id.place && (again.get(a.id.place) ?? 0) >= a.id.ended) && a.id.ended != null && at - a.id.ended <= ENDED_SHOWN_MS)
     .sort((x, y) => y[1].id.ended - x[1].id.ended).slice(0, 30)
     .map(([k, a]) => {
       const e = bySession.get(a.runs[0]?.aiSession);
