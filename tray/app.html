@@ -2274,6 +2274,7 @@
     status.append(el("span", "spin"), "Looking for logins on this Mac…");
     const mail = el("button", "mailto", "feedback@snowcreeksoftware.com");
     mail.type = "button";
+    mail.addEventListener("click", () => window.app.openMailto());
     hero.append(
       markEl(),
       el("h2", null, "Set up Minion"),

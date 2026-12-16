@@ -78,6 +78,7 @@ contextBridge.exposeInMainWorld("app", {
   catalogDetail: (id) => ipcRenderer.invoke("app-catalog-detail", id),
   catalogInstall: (id, mode) => ipcRenderer.invoke("app-catalog-install", id, mode),
   openHttps: (url) => ipcRenderer.invoke("app-open-https", url),
+  openMailto: () => ipcRenderer.invoke("app-open-mailto"),
   hidePluginPage: () => ipcRenderer.invoke("app-plugin-page-hide"),
   parkPluginPage: (parked) => ipcRenderer.invoke("app-plugin-page-park", parked === true),
   onPluginSettings: (fn) => ipcRenderer.on("app-plugin-settings", (_event, id) => fn(id)),

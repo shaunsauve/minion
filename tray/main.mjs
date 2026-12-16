@@ -1375,6 +1375,10 @@ ipcMain.handle("app-catalog", async (_event, force) => {
   };
 });
 ipcMain.handle("app-open-https", (_event, url) => { if (/^https:\/\//i.test(String(url))) shell.openExternal(String(url)).catch(() => {}); });
+ipcMain.handle("app-open-mailto", (_event, url) => {
+  if (url !== undefined && url !== "mailto:feedback@snowcreeksoftware.com") return;
+  shell.openExternal("mailto:feedback@snowcreeksoftware.com").catch(() => {});
+});
 ipcMain.handle("app-catalog-detail", async (_event, id) => ({ readme: parseReadme(await catalog.readme(String(id))), icon: await catalog.icon(String(id)) }));
 ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
   try {
