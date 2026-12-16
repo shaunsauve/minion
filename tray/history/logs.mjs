@@ -290,13 +290,15 @@ export async function scan(accounts, cliLogins, opts = {}) {
   let from = state.from ?? Infinity;
   let worked = false; // a pass always makes some progress, even with no budget left
 
-  function charge({ k, ms, a, cwd, s, b, i = 0, o = 0, cw = 0, cr = 0 }) {
+  // SUBONLY (operator, 2026-12-15): `sub` marks a record from a sub-agent log (<session>/subagents/*.jsonl); it is part of the line's key, so a sub-agent's
+  // tokens never fold into its parent's line, and the account page can tell "used here only by sub-agents". Old lines have no `sub`: not sub-agent.
+  function charge({ k, ms, a, cwd, s, b, i = 0, o = 0, cw = 0, cr = 0, sub = 0 }) {
     mark(k, ms);
     const r = resolver.root(cwd, ms);
     const h = hourKey(ms);
-    const key = `${h}|${a}|${r}|${s}`;
+    const key = `${h}|${a}|${r}|${s}${sub ? "|sub" : ""}`;
     let e = acc.get(key);
-    if (!e) acc.set(key, (e = { h, a, r, s, b, l: ms, in: 0, out: 0, cw: 0, cr: 0, n: 0 }));
+    if (!e) acc.set(key, (e = { h, a, r, s, b, l: ms, in: 0, out: 0, cw: 0, cr: 0, n: 0, ...(sub ? { sub: 1 } : {}) }));
     if (RANK[b] < RANK[e.b]) e.b = b;
     if (ms > e.l) e.l = ms;
     e.in += i; e.out += o; e.cw += cw; e.cr += cr; e.n += 1;
@@ -373,6 +375,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
     const st = entry(job);
     const dirAccount = claudeDir(job.dir);
     const sidDefault = path.basename(job.file, ".jsonl");
+    const sub = /[\\/]subagents[\\/]/.test(job.file) ? 1 : 0;
     return readAppend(job, st, (line) => {
       if (!line.includes('"usage"') && !line.includes('"session-owner"')) return true;
       let r;
@@ -394,7 +397,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
       if (String(m.model || "").startsWith("MiniMax-")) { a = minimaxAccount(); b = "k"; }
       else if (st.own) { a = accountFor("claude", st.own) ?? `cli:${loginLabel("claude", st.own) ?? "unknown"}`; b = "o"; }
       else { a = dirAccount; b = "l"; }
-      charge({ k, ms, a, b, cwd: r.cwd, s: r.sessionId || sidDefault, i: num(u.input_tokens), o: num(u.output_tokens), cw: num(u.cache_creation_input_tokens), cr: num(u.cache_read_input_tokens) });
+      charge({ k, ms, a, b, cwd: r.cwd, s: r.sessionId || sidDefault, i: num(u.input_tokens), o: num(u.output_tokens), cw: num(u.cache_creation_input_tokens), cr: num(u.cache_read_input_tokens), sub });
       return true;
     });
   }
@@ -566,7 +569,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
     const byMonth = new Map();
     for (const e of acc.values()) {
       const month = e.h.slice(0, 7);
-      const line = JSON.stringify({ h: e.h, a: e.a, r: e.r, s: e.s, b: e.b, l: new Date(e.l).toISOString(), in: e.in, out: e.out, cw: e.cw, cr: e.cr, n: e.n });
+      const line = JSON.stringify({ h: e.h, a: e.a, r: e.r, s: e.s, b: e.b, l: new Date(e.l).toISOString(), in: e.in, out: e.out, cw: e.cw, cr: e.cr, n: e.n, ...(e.sub ? { sub: 1 } : {}) });
       byMonth.set(month, (byMonth.get(month) ?? "") + line + "\n");
     }
     for (const [month, text] of byMonth) fs.appendFileSync(path.join(dir, `tokens-${month}.jsonl`), text, { mode: 0o600 });

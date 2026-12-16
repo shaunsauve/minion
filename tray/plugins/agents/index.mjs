@@ -41,6 +41,7 @@ const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)
 const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName && t.windowName !== t.session ? ` · ${t.windowName}` : ""); // the window name only when it says something the session name does not
 const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
 const runningText = (g) => (g.runs.length > 1 ? `${g.runs.length} running` : "");
+// "(n)" on the popover row (operator, 2026-12-15): how many sub-agents are active now, in-process ones writing and child processes; nothing at 0.
 const subCount = (g) => g.runs.reduce((n, r) => n + r.children.length + (r.subagents?.length ?? 0), 0);
 // "2 working · MiniMax-M4 ×2": the in-process sub-agents writing now, by model, then any child-process agents.
 const subText = (g) => {
@@ -71,7 +72,7 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
       ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
       ...(r.accountId ? { account: r.accountId } : {}), // the account it runs as (log folder belongs to exactly one): main draws that account's usage at the bottom of the card
       status: g.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, runs, sub-agents and staleness
-      ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), subs ? `${subs} sub` : "", last.stale ? "stale" : ""]),
+      ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), subs ? `(${subs})` : "", last.stale ? "stale" : ""]),
       ...(g.state === "working" ? { level: "ok" } : {}),
       card: {
         sparkLabel: "Activity",

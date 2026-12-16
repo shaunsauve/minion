@@ -23,6 +23,7 @@ function drawTiles() {
   box.append(
     tile("Working now", String(ov.now.working), `of ${ov.now.running} running`),
     tile("Agent-hours", fmtHours(t.hours), `of work in the last ${rl}`),
+    ...(t.delegatedMs ? [tile("Delegated to MiniMax", fmtHours(t.delegatedMs / 3_600_000), `of sub-agent work in the last ${rl}; the grey bars`)] : []), // DELEG (operator, 2026-12-15)
     tile("Duty cycle", t.active == null ? "–" : `${t.active}%`, "of sampled time with an agent working"),
   );
 }
@@ -47,7 +48,7 @@ function drawChart() {
   const host = $("chart");
   host.textContent = "";
   const only = solo ? ov.groups.find((g) => g.key === solo)?.name : null;
-  host.append(window.stackChart({ groups: shown, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${window.RANGE_WORDS[st.range][1]}, by ${st.by}${only ? `, ${only} only` : ""}`, unit: "working" }));
+  host.append(window.stackChart({ overlay: ov.tiles.delegatedMs ? { name: "Delegated to MiniMax", values: ov.delegated } : null, groups: shown, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${window.RANGE_WORDS[st.range][1]}, by ${st.by}${only ? `, ${only} only` : ""}`, unit: "working" }));
   const lg = $("legend");
   lg.textContent = "";
   ov.groups.forEach((g, j) => {

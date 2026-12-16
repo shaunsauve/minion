@@ -485,6 +485,7 @@
   #skillsView { gap: 10px; }
   .sk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sk-bar .pj-search { flex: 1 1 160px; width: auto; }
+  .sub-only { color: var(--text-2); font-size: 11px; margin-left: 6px; font-weight: 400; }
   .sk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .sk-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; border: 0.5px solid var(--sep); background: var(--surface); color: var(--text); font: 12px var(--font); cursor: pointer; }
   .sk-chip small { color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -4042,6 +4043,8 @@
           nm.append(a);
         } else nm.append(p.name);
       }
+      // SUBONLY (operator, 2026-12-15): this login was used here only by sub-agents (e.g. Claude Code handing work to MiniMax).
+      if (p.subOnly) { const st = el("small", "sub-only", " sub-agent only"); st.title = "This account was used here only by sub-agents, e.g. Claude Code handing work to MiniMax"; nm.append(st); }
       // No per-row footnote (operator, 2026-12-10: "I don't think we need the repeated note"); the footer says it once when it applies.
       const tk = p.tokens || {};
       tr.append(nm, el("td", null, p.last ? fmtAt(p.last) : "–"), el("td", null, String(p.sessions ?? 0)), el("td", null, fmtTok((tk.in || 0) + (tk.out || 0) + (tk.cw || 0))), el("td", null, fmtTok(tk.cr || 0)));

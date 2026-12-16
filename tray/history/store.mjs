@@ -309,13 +309,15 @@ export function usedRepos({ now = Date.now(), days = 30, home = os.homedir() } =
     const key = rp ? "p:" + rp : k.name.toLowerCase();
     const cur = m.get(key);
     const canonical = !!rp && rp === k.path;
-    if (!cur) m.set(key, { name: k.name, path: k.path ? tilde(rp || k.path, home) : "", last, canonical });
+    const all = spent(e), sub = subSpent(e);
+    if (!cur) m.set(key, { name: k.name, path: k.path ? tilde(rp || k.path, home) : "", last, canonical, all, sub });
     else {
       const win = canonical && !cur.canonical;
-      m.set(key, { name: win ? k.name : cur.name, path: cur.path, last: Math.max(last, cur.last), canonical: cur.canonical || canonical });
+      m.set(key, { name: win ? k.name : cur.name, path: cur.path, last: Math.max(last, cur.last), canonical: cur.canonical || canonical, all: cur.all + all, sub: cur.sub + sub });
     }
   }
-  return new Map([...per].map(([a, m]) => [a, [...m.values()].map(({ canonical, ...r }) => r)]));
+  // `subOnly`: the account's tokens in this repo all came from sub-agents (it only handed work to this account's models), set only when true.
+  return new Map([...per].map(([a, m]) => [a, [...m.values()].map(({ canonical, all, sub, ...r }) => (all > 0 && sub === all ? { ...r, subOnly: true } : r))]));
 }
 
 // Rows for the account ids given (E1: the caller adds every account with the same login; `group` names the others).
@@ -341,10 +343,11 @@ export function repos(range, accountIds, { now = Date.now(), group = [], home = 
     if (i === undefined || hs > now) continue;
     let row = rows.get(e.r);
     // R16: a bucket with no line is null, never 0, so a month without records draws as a gap.
-    if (!row) rows.set(e.r, (row = { r: e.r, sessions: new Set(), ns: 0, t: { in: 0, out: 0, cw: 0, cr: 0 }, last: 0, w: { o: 0, l: 0, k: 0 }, series: buckets.map(() => null) }));
+    if (!row) rows.set(e.r, (row = { r: e.r, sessions: new Set(), ns: 0, t: { in: 0, out: 0, cw: 0, cr: 0 }, last: 0, w: { o: 0, l: 0, k: 0 }, sub: 0, all: 0, series: buckets.map(() => null) }));
     // A day line carries its distinct sessions as a count (R12); hour lines name theirs.
     if (typeof e.h === "string") row.sessions.add(e.s); else row.ns += Number(e.ns) || 0;
     for (const k of ["in", "out", "cw", "cr"]) row.t[k] += e[k] || 0;
+    row.all += spent(e); row.sub += subSpent(e);
     row.last = Math.max(row.last, Date.parse(e.l) || hs);
     row.w[e.b] = (row.w[e.b] ?? 0) + (e.in || 0) + (e.out || 0) + (e.cw || 0) + (e.cr || 0);
     row.series[i] = (row.series[i] ?? 0) + (e.in || 0) + (e.out || 0) + (e.cw || 0);
@@ -355,7 +358,7 @@ export function repos(range, accountIds, { now = Date.now(), group = [], home = 
     // The basis is the weakest source that covers most of the tokens: owner records only when they are the majority.
     const sum = row.w.o + row.w.l + row.w.k;
     const basis = row.w.o * 2 > sum ? "o" : row.w.k > row.w.l ? "k" : row.w.o && !row.w.l && !row.w.k ? "o" : "l";
-    return { name: k?.name ?? "(unknown)", path: p ? tilde(p, home) : "", last: row.last, sessions: row.sessions.size + row.ns, tokens: row.t, basis, series: row.series };
+    return { name: k?.name ?? "(unknown)", path: p ? tilde(p, home) : "", last: row.last, sessions: row.sessions.size + row.ns, tokens: row.t, basis, series: row.series, ...(row.all > 0 && row.sub === row.all ? { subOnly: true } : {}) };
   });
   // E4: two rows with one name get their parent folder.
   const count = new Map();
@@ -370,6 +373,8 @@ export function repos(range, accountIds, { now = Date.now(), group = [], home = 
 const realPath = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 const repoPath = (k) => k?.main || k?.path || "";
 const spent = (e) => (e.in || 0) + (e.out || 0) + (e.cw || 0);
+// SUBONLY (operator, 2026-12-15): the tokens of a line that came from sub-agent logs. An hour line carries `sub: 1`; a day line (compactDays) the count in `subt`; a line from before this has neither.
+const subSpent = (e) => (e.subt != null ? Number(e.subt) || 0 : e.sub ? spent(e) : 0);
 
 // Every repo the logs charged tokens to in the last 13 months, one entry per recorded folder: [{path (absolute), name, tokens30,
 // accounts {id: tokens30}, last}]. Names and paths only (R14); the caller merges by real path.
@@ -504,7 +509,7 @@ function compact(file) {
     let e;
     try { e = JSON.parse(line); } catch { continue; }
     raw++;
-    const key = `${e.h}|${e.a}|${e.r}|${e.s}`;
+    const key = `${e.h}|${e.a}|${e.r}|${e.s}|${e.sub ? 1 : 0}`; // SUBONLY (operator, 2026-12-15): a sub-agent line stays its own line
     const m = merged.get(key);
     if (!m) { merged.set(key, { ...e }); continue; }
     for (const k of ["in", "out", "cw", "cr", "n"]) m[k] = (m[k] || 0) + (e[k] || 0);
@@ -541,8 +546,9 @@ export function compactDays(file) {
       if (typeof e.r !== "string") continue;
       const key = `${d}|${e.a}|${e.r}`;
       let m = days.get(key);
-      if (!m) days.set(key, (m = { d, a: e.a, r: e.r, b: e.b, l: e.l, ns: 0, sids: new Set(), in: 0, out: 0, cw: 0, cr: 0, n: 0 }));
+      if (!m) days.set(key, (m = { d, a: e.a, r: e.r, b: e.b, l: e.l, ns: 0, sids: new Set(), in: 0, out: 0, cw: 0, cr: 0, n: 0, subt: 0 }));
       for (const k of ["in", "out", "cw", "cr", "n"]) m[k] += Number(e[k]) || 0;
+      m.subt += subSpent(e);
       if ((rank[e.b] ?? 1) < (rank[m.b] ?? 1)) m.b = e.b;
       if (typeof e.l === "string" && !(e.l <= m.l)) m.l = e.l;
       if (typeof e.d === "string") m.ns += Number(e.ns) || 0; else m.sids.add(e.s);
@@ -566,7 +572,7 @@ export function compactDays(file) {
   }
   const out = [...days.values()].sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : x.a < y.a ? -1 : x.a > y.a ? 1 : (x.r ?? "") < (y.r ?? "") ? -1 : (x.r ?? "") > (y.r ?? "") ? 1 : 0)).map((m) => {
     if (!tokens) return { d: m.d, a: m.a, n: m.n, e: m.e, w: Object.fromEntries(Object.keys(m.w).sort().map((k) => [k, m.w[k]])) };
-    return { d: m.d, a: m.a, r: m.r, b: m.b, l: m.l, ns: m.ns + m.sids.size, in: m.in, out: m.out, cw: m.cw, cr: m.cr, n: m.n };
+    return { d: m.d, a: m.a, r: m.r, b: m.b, l: m.l, ns: m.ns + m.sids.size, in: m.in, out: m.out, cw: m.cw, cr: m.cr, n: m.n, ...(m.subt ? { subt: m.subt } : {}) };
   });
   const next = out.map((e) => JSON.stringify(e)).join("\n") + (out.length ? "\n" : "");
   if (next === text) return;

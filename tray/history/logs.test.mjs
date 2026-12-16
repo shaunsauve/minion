@@ -421,3 +421,22 @@ test("GEMINI-NAME-1: a Gemini folder named sha256(cwd) is charged to that folder
   const names = repos("30d", ["accE"], { now: NOW }).repos.map((r) => r.name).sort();
   assert.deepEqual(names, ["Gemini folder ffffff", "atlas"]);
 });
+
+// SUBONLY (operator, 2026-12-15): tokens read from <session>/subagents/*.jsonl are charged with sub: 1, and a repo only sub-agents used reads subOnly.
+test("claudeJob marks sub-agent log records: a repo used only by sub-agents is subOnly, one the main session also used is not", async () => {
+  fresh();
+  const cdir = path.join(scratch, "claude-sub");
+  const proj = (slug, file) => path.join(cdir, "projects", slug, file);
+  const mk = (name) => { const d = path.join(scratch, "work", name); fs.mkdirSync(d, { recursive: true }); git(d, "init", "-q"); git(d, "commit", "-q", "--allow-empty", "-m", `root ${name}`); return d; }; // distinct messages: one second apart or less, two roots would hash alike
+  const onlySub = mk("subonly"), both = mk("both");
+  write(proj("a", "s1.jsonl"), jl(asst({ s: "s1", cwd: path.join(scratch, "work", "elsewhere"), id: "x0" })));
+  write(proj("a", "s1/subagents/agent-1.jsonl"), jl({ ...asst({ s: "s1", cwd: onlySub, id: "x1", model: "MiniMax-M4" }), isSidechain: true }));
+  write(proj("b", "s2.jsonl"), jl(asst({ s: "s2", cwd: both, id: "x2" })));
+  write(proj("b", "s2/subagents/agent-1.jsonl"), jl({ ...asst({ s: "s2", cwd: both, id: "x3" }), isSidechain: true }));
+  const accounts = [{ id: "accM", provider: "minimax", name: "MiniMax" }, { id: "accA", provider: "claude", name: "Max" }];
+  await scanAll(accounts, [{ provider: "claude", label: "a", identity: "uuidA/orgA", dir: cdir }], { roots: { claude: [cdir] }, identityOf: async (a) => (a.id === "accA" ? "uuidA/orgA" : "") });
+  const m = repos("30d", ["accM"], { now: NOW });
+  assert.deepEqual(m.repos.map((p) => [p.name, !!p.subOnly]), [["subonly", true]]);
+  const a = repos("30d", ["accA"], { now: NOW });
+  assert.equal(a.repos.find((p) => p.name === "both").subOnly, undefined, "main session tokens too");
+});

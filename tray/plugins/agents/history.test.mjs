@@ -165,3 +165,34 @@ test("2 h range: 24 five-minute columns ending in the current slot", async () =>
   assert.equal(b.count, 24);
   assert.ok(b.from <= at - 115 * 60_000 && at < b.to && b.to - b.from === 2 * 3_600_000);
 });
+
+// DELEG (operator, 2026-12-15): rounds with a working MiniMax-* sub-agent are counted per slot, survive a restart, and old stored data restores with none.
+test("delegated to MiniMax: counted per slot, shown in views, restored; data saved before it restores fine", () => {
+  const h = createHistory();
+  remember(h, [row(1, "a", "working", { subagents: ["MiniMax-M4"] })], T0);
+  remember(h, [row(1, "a", "working", { subagents: ["claude-opus"] })], T0 + 60_000); // a Claude sub-agent is not delegation
+  remember(h, [row(1, "a", "working", { subagents: ["minimax-m3", "x"] })], T0 + 120_000); // case-insensitive
+  remember(h, [row(1, "a", "working")], T0 + S);
+  const slot = Math.floor(T0 / S) * S;
+  assert.equal(h.agents.get(K(1)).slots.get(slot).d, 2);
+  assert.equal(h.total.get(slot).d, 2);
+  assert.equal([...h.projects.values()][0].slots.get(slot).d, 2);
+  const at = T0 + 2 * S;
+  const v = agentView(h, { key: K(1), range: "2h", at });
+  assert.equal(v.delegatedMs, Math.round((2 / 3) * S), "2 of the slot's 3 rounds");
+  assert.ok(v.delegated.some((x) => x > 0));
+  assert.equal(overview(h, { range: "2h", at }).tiles.delegatedMs, Math.round((2 / 3) * S));
+  const raw = JSON.parse(JSON.stringify(serialize(h, at)));
+  const h2 = restore(createHistory(), raw, at);
+  assert.equal(h2.agents.get(K(1)).slots.get(slot).d, 2);
+  assert.equal(h2.total.get(slot).d, 2);
+  assert.equal(agentView(h2, { key: K(1), range: "2h", at }).delegatedMs, v.delegatedMs);
+  // old data: no trailing delegated number anywhere
+  for (const a of raw.agents) a.s = a.s.map((r) => r.slice(0, 4));
+  for (const p of raw.projects) p.s = p.s.map((r) => r.slice(0, 4));
+  raw.total = raw.total.map((r) => r.slice(0, 5));
+  const h3 = restore(createHistory(), raw, at);
+  assert.equal(h3.agents.get(K(1)).slots.get(slot).n, 3);
+  assert.equal(agentView(h3, { key: K(1), range: "2h", at }).delegatedMs, 0);
+  assert.equal(overview(h3, { range: "2h", at }).tiles.delegatedMs, 0);
+});

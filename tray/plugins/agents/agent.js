@@ -51,6 +51,7 @@ function draw() {
     $("tiles").append(
       tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `of the time it was sampled in the last ${rl}`),
       tile("Working time", view?.found ? fmtSpan(view.workingMs) : "–", `in the last ${rl}`),
+      ...(view?.delegatedMs ? [tile("Delegated to MiniMax", fmtSpan(view.delegatedMs), `in the last ${rl}; the grey bars in the chart`)] : []), // DELEG (operator, 2026-12-15)
       tile(rep ? "Running for" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–", rep?.started ? `since ${when(rep.started)}` : "its last run has ended"),
       tile("Idle for", g ? (g.state === "working" ? "working" : g.idleMs === null ? "–" : fmtSpan(g.idleMs)) : "–", g ? "since its last activity" : "it is not running"),
     );
@@ -60,7 +61,7 @@ function draw() {
       $("rangeBox").append(window.rangeControl(range, (x) => { range = x; load(); }));
       const c = $("chart");
       c.textContent = "";
-      c.append(window.stackChart({ groups: [{ key: "w", name: "Working", values: view.values }], sampled: null, from: view.from, bucketMs: view.bucketMs, max: 1, percent: true, unit: "not working", label: `Share of each ${view.bucketMs >= 3_600_000 ? "hour" : "5 minutes"} this agent was working, last ${rl}, across its runs` }));
+      c.append(window.stackChart({ groups: [{ key: "w", name: "Working", values: view.values }], sampled: null, from: view.from, bucketMs: view.bucketMs, max: 1, percent: true, unit: "not working", overlay: view.delegatedMs ? { name: "Delegated to MiniMax", values: view.delegated } : null, label: `Share of each ${view.bucketMs >= 3_600_000 ? "hour" : "5 minutes"} this agent was working, last ${rl}, across its runs` }));
       window.setNote($("chartH"), "Hatched columns: no sample of this agent (it was not running, or Minion was not). A restart continues the same chart.");
       if (view.runs?.length) {
         $("runsBox").hidden = false;

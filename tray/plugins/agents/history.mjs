@@ -50,6 +50,8 @@ export function groupRuns(rows) {
   return out; // in the order each agent first appears: rows arrive newest first, so each agent sits at its newest run
 }
 
+// A row delegating to MiniMax: at least one of its working in-process sub-agents runs a model named MiniMax-* (match.mjs lists the models of the working ones).
+export const delegated = (r) => (r.subagents ?? []).some((m) => /^minimax-/i.test(String(m)));
 const slotOf = (t) => Math.floor(t / SLOT_MS) * SLOT_MS;
 const cutoffOf = (t) => slotOf(t) - RETAIN_MS;
 
@@ -60,11 +62,13 @@ export function remember(h, rows, t) {
     live.add(g.aid);
     const a = h.agents.get(g.aid) ?? { id: null, top: true, slots: new Map(), runs: [] };
     a.id = identity(g.rep, g.aid); // refreshed each round: a tmux pane or worktree can appear later
-    const e = a.slots.get(slot) ?? { sum: 0, n: 0, w: 0 };
+    const e = a.slots.get(slot) ?? { sum: 0, n: 0, w: 0, d: 0 };
     const working = g.state === "working";
     e.sum += working ? Math.max(15, Math.min(100, Math.max(...g.runs.map((r) => r.cpu ?? 0)))) : 0;
     e.n += 1;
     e.w += working ? 1 : 0;
+    // DELEG (operator, 2026-12-15: "add time delegated to minimax to the activity history"): rounds this agent had a working sub-agent on a MiniMax model.
+    e.d = (e.d ?? 0) + (g.runs.some((r) => delegated(r)) ? 1 : 0);
     a.slots.set(slot, e);
     const seen = new Set();
     for (const r of g.runs) {
@@ -87,22 +91,23 @@ export function remember(h, rows, t) {
   }
   // Per project and overall, by agent (a restarted or doubled agent counts once).
   const by = new Map();
-  let working = 0;
+  let working = 0, deleg = 0;
   for (const g of groups) {
-    const r = g.rep, g2 = by.get(projectKey(r)) ?? { name: r.project, working: 0 };
+    const r = g.rep, g2 = by.get(projectKey(r)) ?? { name: r.project, working: 0, deleg: 0 };
     if (g.state === "working") { g2.working += 1; working += 1; }
+    if (g.runs.some((x) => delegated(x))) { g2.deleg = 1; deleg = 1; }
     by.set(projectKey(r), g2);
   }
   for (const [key, g] of by) {
     const p = h.projects.get(key) ?? { name: g.name, slots: new Map() };
     p.name = g.name;
-    const e = p.slots.get(slot) ?? { n: 0, any: 0, sum: 0 };
-    e.n += 1; e.sum += g.working; if (g.working) e.any += 1;
+    const e = p.slots.get(slot) ?? { n: 0, any: 0, sum: 0, d: 0 };
+    e.n += 1; e.sum += g.working; if (g.working) e.any += 1; e.d = (e.d ?? 0) + g.deleg;
     p.slots.set(slot, e);
     h.projects.set(key, p);
   }
-  const e = h.total.get(slot) ?? { n: 0, any: 0, sum: 0, peak: 0 };
-  e.n += 1; e.sum += working; if (working) e.any += 1; e.peak = Math.max(e.peak, working);
+  const e = h.total.get(slot) ?? { n: 0, any: 0, sum: 0, peak: 0, d: 0 };
+  e.n += 1; e.sum += working; if (working) e.any += 1; e.d = (e.d ?? 0) + deleg; e.peak = Math.max(e.peak, working);
   h.total.set(slot, e);
   prune(h, t);
 }
@@ -128,18 +133,19 @@ export function serialize(h, t) {
   const slots = (m, f) => [...m].map(([s, e]) => [s / SLOT_MS, ...f(e)]);
   return {
     v: 2, savedAt: t,
-    agents: [...h.agents].map(([k, a]) => ({ k, id: a.id, runs: a.runs, s: slots(a.slots, (e) => [Math.round(e.sum), e.n, e.w]) })),
-    projects: [...h.projects].map(([k, p]) => ({ k, name: p.name, s: slots(p.slots, (e) => [e.n, e.any, e.sum]) })),
-    total: slots(h.total, (e) => [e.n, e.any, e.sum, e.peak]),
+    agents: [...h.agents].map(([k, a]) => ({ k, id: a.id, runs: a.runs, s: slots(a.slots, (e) => [Math.round(e.sum), e.n, e.w, e.d ?? 0]) })),
+    projects: [...h.projects].map(([k, p]) => ({ k, name: p.name, s: slots(p.slots, (e) => [e.n, e.any, e.sum, e.d ?? 0]) })),
+    total: slots(h.total, (e) => [e.n, e.any, e.sum, e.peak, e.d ?? 0]),
   };
 }
 
-const nums = (row, n) => Array.isArray(row) && row.length === n && row.every((x) => Number.isFinite(x)) && row[0] > 0;
+// `n` numbers, plus an optional trailing delegated count (stored data from before 2026-12-15 has none).
+const nums = (row, n) => Array.isArray(row) && (row.length === n || row.length === n + 1) && row.every((x) => Number.isFinite(x)) && row[0] > 0;
 // Put a stored agent into `h` under `key`, merging with one already there (slots add; runs join by pid@started; the newer run's identity wins).
 function mergeAgent(h, key, id, slots, runs) {
   const cur = h.agents.get(key);
   if (!cur) { h.agents.set(key, { id, top: true, slots, runs }); return; }
-  for (const [s, e] of slots) { const c = cur.slots.get(s); if (c) { c.sum += e.sum; c.n += e.n; c.w += e.w; } else cur.slots.set(s, e); }
+  for (const [s, e] of slots) { const c = cur.slots.get(s); if (c) { c.sum += e.sum; c.n += e.n; c.w += e.w; c.d = (c.d ?? 0) + (e.d ?? 0); } else cur.slots.set(s, e); }
   for (const r of runs) if (!cur.runs.some((x) => runKey(x.pid, x.started) === runKey(r.pid, r.started))) cur.runs.push(r);
   cur.runs.sort((x, y) => y.started - x.started || y.pid - x.pid);
   if ((id.started || 0) >= (cur.id.started || 0)) cur.id = { ...id, ended: Math.max(id.ended ?? 0, cur.id.ended ?? 0) || undefined };
@@ -152,7 +158,7 @@ export function restore(h, raw, t) {
   const fill = (rows, width, make) => { const m = new Map(); for (const r of Array.isArray(rows) ? rows : []) if (nums(r, width) && r[0] * SLOT_MS >= cut) m.set(r[0] * SLOT_MS, make(r)); return m; };
   for (const a of Array.isArray(raw.agents) ? raw.agents : []) {
     if (typeof a?.k !== "string" || !a.id || typeof a.id !== "object") continue;
-    const slots = fill(a.s, 4, (r) => ({ sum: r[1], n: r[2], w: r[3] }));
+    const slots = fill(a.s, 4, (r) => ({ sum: r[1], n: r[2], w: r[3], d: r[4] ?? 0 }));
     if (!slots.size) continue;
     let key = a.k, runs = [];
     if (raw.v === 1) {
@@ -168,10 +174,10 @@ export function restore(h, raw, t) {
     mergeAgent(h, key, { ...a.id, aid: key, ended: a.id.ended ?? savedAt }, slots, runs);
   }
   for (const p of Array.isArray(raw.projects) ? raw.projects : []) {
-    const slots = fill(p?.s, 4, (r) => ({ n: r[1], any: r[2], sum: r[3] }));
+    const slots = fill(p?.s, 4, (r) => ({ n: r[1], any: r[2], sum: r[3], d: r[4] ?? 0 }));
     if (typeof p?.k === "string" && slots.size) h.projects.set(p.k, { name: String(p.name ?? p.k), slots });
   }
-  for (const [s, e] of fill(raw.total, 5, (r) => ({ n: r[1], any: r[2], sum: r[3], peak: r[4] }))) h.total.set(s, e);
+  for (const [s, e] of fill(raw.total, 5, (r) => ({ n: r[1], any: r[2], sum: r[3], peak: r[4], d: r[5] ?? 0 }))) h.total.set(s, e);
   prune(h, t);
   return h;
 }
@@ -213,11 +219,13 @@ export const TOP = 8, RUNS_SHOWN = 10;
 export function overview(h, { range = "24h", by = "project", states = new Map(), at }) {
   const b = span(range, at);
   const sampled = new Array(b.count).fill(0), sumAll = new Array(b.count).fill(0);
-  let rounds = 0, any = 0, peak = 0, agentSlots = 0;
+  let rounds = 0, any = 0, peak = 0, agentSlots = 0, delegSlots = 0;
+  const delegAll = new Array(b.count).fill(0);
   for (const [s, e] of h.total) {
     const i = inRange(b, s);
     if (i < 0 || !e.n) continue;
     sampled[i] += 1; sumAll[i] += e.sum / e.n;
+    delegAll[i] += (e.d ?? 0) / e.n; delegSlots += (e.d ?? 0) / e.n;
     rounds += e.n; any += e.any; peak = Math.max(peak, e.peak); agentSlots += e.sum / e.n;
   }
   const tops = [...h.agents];
@@ -265,8 +273,9 @@ export function overview(h, { range = "24h", by = "project", states = new Map(),
   projects.sort((x, y) => y.hours - x.hours || y.active - x.active || x.name.localeCompare(y.name));
   return {
     range, by, from: b.from, to: b.to, bucketMs: b.bucketMs, sampled: sampled.map((c) => c > 0),
+    delegated: delegAll.map((v, i) => (sampled[i] && v ? Math.round((1000 * v) / sampled[i]) / 1000 : sampled[i] ? 0 : null)),
     groups: list.map((g) => ({ key: g.key, name: g.name, hours: round1(g.hours), values: g.values })),
-    tiles: { hours: round1(hours(agentSlots)), active: rounds ? Math.round((100 * any) / rounds) : null, peak: rounds ? peak : null, sampledHours: round1(hours(sampled.reduce((x, c) => x + (c > 0 ? 1 : 0), 0))) },
+    tiles: { hours: round1(hours(agentSlots)), active: rounds ? Math.round((100 * any) / rounds) : null, peak: rounds ? peak : null, delegatedMs: Math.round(delegSlots * SLOT_MS), sampledHours: round1(hours(sampled.reduce((x, c) => x + (c > 0 ? 1 : 0), 0))) },
     projects: projects.slice(0, TOP), agents: agentRows.slice(0, TOP), projectCount: projects.length, agentCount: agentRows.length,
   };
 }
@@ -277,16 +286,19 @@ export function agentView(h, { key, range = "24h", at }) {
   const a = h.agents.get(key);
   if (!a) return { found: false };
   const b = span(range, at), sum = new Array(b.count).fill(0), cnt = new Array(b.count).fill(0);
-  let n = 0, w = 0, ws = 0;
+  const dl = new Array(b.count).fill(0);
+  let n = 0, w = 0, ws = 0, ds = 0;
   for (const [s, e] of a.slots) {
     const i = inRange(b, s);
     if (i < 0 || !e.n) continue;
+    dl[i] += (e.d ?? 0) / e.n; ds += (e.d ?? 0) / e.n;
     sum[i] += e.w / e.n; cnt[i] += 1; n += e.n; w += e.w; ws += e.w / e.n;
   }
   return {
     found: true, id: a.id, top: a.top, range, from: b.from, to: b.to, bucketMs: b.bucketMs,
     values: sum.map((v, i) => (cnt[i] ? Math.round((1000 * v) / cnt[i]) / 1000 : null)),
-    active: n ? Math.round((100 * w) / n) : null, workingMs: Math.round(ws * SLOT_MS),
+    active: n ? Math.round((100 * w) / n) : null, workingMs: Math.round(ws * SLOT_MS), delegatedMs: Math.round(ds * SLOT_MS),
+    delegated: dl.map((v, i) => (cnt[i] ? Math.round((1000 * v) / cnt[i]) / 1000 : null)), // share of each bucket with a MiniMax sub-agent working
     duty: dutyOf(new Map([[key, a.slots]]), at).get(key), // the last 2 h
     runs: a.runs.slice(0, RUNS_SHOWN).map((r) => ({ ...r })), // newest first
   };
