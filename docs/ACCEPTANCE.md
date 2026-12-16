@@ -4389,15 +4389,15 @@ Covers:    T-WELCOME · `docs/specs/minion-onboarding.md` § 1. Welcome (promise
 Method:    journey — isolated first launch of the tray app; Welcome window captured by id
 Check:     Launch with empty userData (`accounts.json` absent) per `harness.isolatedLaunch`. Do not click. Read the Set up Minion window's text/AX, then `screencapture -x -l <windowid>`.
 Evidence:  window title and h2 are `Set up Minion`. Body is two paragraphs in this order, exact: (1) `Minion aspires to be adaptable to many workflows, tooling, and approaches. If you're doing things differently, please provide feedback and we'll do our best to integrate it.` (2) `Minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once.` Then its own line, visible and selectable: `feedback@snowcreeksoftware.com`. Footer still has `Set up later` (secondary) and `Continue` (default, enabled). No feedback form, survey, don't-show-again, or later-screen link. The capture satisfies the directive "Welcome, those two paragraphs then the address, those two buttons."
-Red-proof: today's one-paragraph Welcome (setup sentence only, no address) reports DIVERGE. Shared with the spec's "test that fails today." Not yet run after the copy lands.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-16, not yet run
+Red-proof: pre-c2a68b7 `stepWelcome` was one setup `<p>` and no address (`git show c2a68b7^:tray/app.html`). This run's AX lists both paragraphs and the address button; that old tree would DIVERGE.
+Ran-on:    journey — isolated first launch of the tray app; Welcome window captured by id
+Verdict:   PASS — 2026-12-16 · isolated Electron 45.6.1, `MINION_USER_DATA=/tmp/wqa/ud`, `accounts.json` absent under `/tmp/wqa/root` · evidence:t-welcome-a210/welcome.png sha256:c5e866f6ff8e · window title and h2 are `Set up Minion`; both paragraphs exact then `feedback@snowcreeksoftware.com`; `Set up later` · `Continue`; no form, survey, or don't-show-again. AX agrees with the capture.
 
 ### A211 — `app-open-mailto` opens only `feedback@snowcreeksoftware.com`; the page sends no URL
 Covers:    T-WELCOME · `docs/specs/minion-onboarding.md` § 1. Welcome (promise 2; The mail click table; Bad scenarios on href / https-widen / URL-from-page) · journey J1 § Genesis
 Method:    read-back — same isolated process as A210; spy `shell.openExternal`; invoke the handler
 Check:     (a) Click the address control, or call preload `openMailto()` with no argument. (b) Invoke `app-open-mailto` with `https://example.com`, `mailto:other@example.com`, `file:///`, and empty.
 Evidence:  preload is `openMailto: () => ipcRenderer.invoke("app-open-mailto")` — no URL argument from the page. (a) `openExternal` is called once with exactly `mailto:feedback@snowcreeksoftware.com` (no subject, cc, or body). (b) after each refused invoke, `openExternal` is not called. The address control is not an `<a href="mailto:…">`. `app-open-https` still refuses non-https.
-Red-proof: a handler that `openExternal`s the string it is given, or a preload that forwards a URL from the page: (b) then opens `https://example.com` or `mailto:other@example.com` and this reports DIVERGE. Independent of A210 — copy can pass while this fails. Not yet run.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-16, not yet run
+Red-proof: invoked `app-open-mailto` with `https://example.com`, `mailto:other@example.com`, `file:///`, and empty — spy `added: []` each time. A handler that `openExternal`s the given string would have shown those URLs and this would DIVERGE.
+Ran-on:    read-back — same isolated process as A210; spy `shell.openExternal`
+Verdict:   PASS — 2026-12-16 · spy log evidence:t-welcome-a210/a211.json sha256:fb5fcd18c38d · preload `openMailto.length === 0`; no-arg invoke and `window.app.openMailto()` each called `openExternal` once with exactly `mailto:feedback@snowcreeksoftware.com`; page extra-arg `https://example.com` still that mailto, not the URL; AXButton not AXLink; `app-open-https` refused mailto/http/file/empty/ftp.
