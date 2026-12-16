@@ -1,7 +1,7 @@
 // minion: a menu-bar icon. One click shows the usage left for each registered agent.
 // The fetchers in ./usage/ came from the previous desktop app, promoted out of the
 // icebox — nothing here copies or restyles them.
-import { sparkWindows, windowClass } from "./sparkspan.mjs";
+import { shortUse, sparkWindows, windowClass } from "./sparkspan.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -330,7 +330,7 @@ async function cardPayload(id) {
     id, provider: account.provider, name: account.name, icon: iconSvg(account.provider), now: to,
     active: activeIds.has(id), // an AI session log of this account written in the last 30 s: the header says working, its icon green
     windows: row?.windows ?? [],
-    spark: { windows },
+    spark: { windows, short: shortUse(hist?.windows, row?.windows ?? [], to) },
     login,
     checkedAt: refresher.checkedAt(id),
     heldUntil: notBefore && notBefore > to ? notBefore : null,

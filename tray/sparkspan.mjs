@@ -204,4 +204,24 @@ export function sparkWindows(hist, to, wins = [], login = null) {
   return out;
 }
 
+// A login whose only windows are a week long still gets a look at the last few hours (operator 2026-12-16: "I want the sub window graph showed
+// just to viz usage over the shorter span, but without % so not indicating a sub window limit"). From the week meter's own samples: how much
+// of it was used in each of `n` buckets over the last `spanMs`. A drop in used (a reset) is not use. -> {from, to, values} or null.
+export function shortUse(hist, wins = [], to, spanMs = 5 * 3600e3, n = 20) {
+  if (!wins.length || wins.some((w) => windowClass(w.key, w.resetsAt, to) !== "week")) return null;
+  const key = wins[0].key, from = to - spanMs, step = spanMs / n;
+  const values = new Array(n).fill(0);
+  let seen = false;
+  for (const seg of hist?.[key] ?? []) {
+    for (let i = 1; i < seg.length; i++) {
+      const [t0, u0] = seg[i - 1], [t1, u1] = seg[i];
+      if (t1 < from || t1 > to) continue;
+      seen = true;
+      const d = u1 - u0;
+      if (d > 0) values[Math.min(n - 1, Math.max(0, Math.floor((t1 - from) / step)))] += d;
+    }
+  }
+  return seen ? { from, to, values: values.map((v) => Math.round(v * 100) / 100) } : null;
+}
+
 export { shortCycles, capShortSeries, pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, futureResets, resetPlan, expiryAt };

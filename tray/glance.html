@@ -149,7 +149,7 @@
       const core = base.length ? base : windows.slice(0, 2);
       return windows.filter((w) => core.includes(w) || w.level !== "ok");
     }
-    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week /, "");
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "week" : key.replace(/^week /, "");
     // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
     // compact I think". A window with a short name here joins the period's row (both Grok meters are long, as sparkspan.mjs windowClass says).
     const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
