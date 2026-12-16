@@ -106,7 +106,6 @@ E35.19 adds a grok.com web sign-in inside the app to read chat limits. That mean
 - (g) `records.mjs` `tabs`: a snapshot from `ext:brave` writes `tabs.json` with a `ext:brave` entry and no `records-` line; a second one replaces it and leaves `ext:chrome`'s untouched. Refused: from `mcp:`; a host not in `sites.json`; 41 tabs; a title of 121; a record over 16 KB. `queryRecords(dir, {kind:"tabs"})` returns one wrapped record per browser with `stale` set by `t`; with no `kind` it returns none.
 - (h) `sites.test.mjs`: `manifest.json` `host_permissions` equals `sites.json` mapped to `https://<host>/*`.
 - (i) `records.mjs` `usage` (H4): from `mcp:` refused; from `ext:` with subj `web:example.com` refused.
-Today `tray/hub/host.mjs`, `extension/` and `KINDS.page`/`tabs`/`usage` do not exist.
 
 ## Decisions
 | Decision | Why | The alternative |
@@ -153,10 +152,27 @@ Each slice is usable alone, in this order.
 4. **D (Proposed): notes in the app**, once the operator names a use.
 
 ## Where the code differs
-- Slices A and B are built (`tray/hub/`: `ops`, `mcp`, `socket`, `server`, `records`; `tray/bin/minion`). `tray/hub/host.mjs`, `links.mjs` and `extension/` do not exist.
-- `records.mjs` `KINDS` has only `note` and `event`; H7's `@` check, the URL checks, `tabs.json` and H13 are not there.
-- `history/store.mjs` plan lines have no `src`, `trim` knows no `records-` files, and `refresh.mjs` `glanceRows` has no `web` windows.
-- The extension is in the icebox, speaks HTTP to a server that no longer runs, and has no `key`, so its id changes on every unpacked load.
+Checked 2026-12-16 (architect and skeptic review). Slices A to C are built: `tray/hub/` (`ops`, `mcp`, `socket`, `server`, `records`, `host`), `tray/bin/minion`, and `extension/` (Chromium and Firefox packs). The gaps:
+- `tray/hub/mcp.mjs` speaks MCP `2025-06-18` and answers `initialize` without negotiating. The current revision is `2026-07-28` (no `initialize`, no session id, per-request `_meta`, `input_required` replies instead of mid-call elicitation).
+- The extension-to-host wire carries no version, so an old extension and a new app fail silently.
+- The `link` op from any same-user process replaces the browser's link and drops its pending opens (H9 makes this possible; it is a denial of service on `browser_open`, and the rogue link sees the URLs agents open).
+
+## Interface direction (2026-12-16)
+The operator asked whether Minion should be "MCP 2.0 through and through". The answer from both reviews: no. MCP is the outward door for agents. Everything else keeps the door that fits it, over one internal model.
+- **One internal model.** Every door maps to the record `{id, t, src, kind, subj, p}` as an observation (data in), or to an op `{op, args, src}` with a small reply. Doors are thin adapters. One error shape across them.
+- **Agents: MCP over stdio, relayed to the socket.** Not Streamable HTTP: that needs a TCP port a web page can probe (promise 3). Support `2026-07-28` beside `2025-06-18`. "MCP 2.0" is not a spec name; revisions are dated.
+- **Browser extension: native messaging.** The browser enforces which extension may connect, and nothing listens on a port. Add a version field and a `hello` that carries it.
+- **Phone: HTTPS `/v1` with pairing and catch-up from a sequence number**, as built.
+- **Plugins: their own RPC**, permissioned and per process, sharing the error shape.
+
+### Agents that manage schedules (operator, 2026-12-16: "allow agents to add schedules and manage them")
+A schedule runs a command later, unattended, so this changes promise 4 ("a write is data"). Decision: promise 4 becomes **"a write never makes Minion run anything until the operator approves it in Minion's own window."** Rules:
+- **S1.** Ops through the hub: `schedule_list`, `schedule_preview` (the exact command, folder and next runs; it never counts as approval), `schedule_add`, `schedule_update`, `schedule_remove`.
+- **S2.** An agent's schedule is created disabled and unapproved. The agent can never set `approved`, `enabled` or the permission mode, and never `bypassPermissions`. Approval stays the Scheduler's own: the hash of the exact command shown (`engine.mjs`); any edit changes the hash and needs approving again.
+- **S3.** An MCP confirmation (elicitation or `input_required`) is never the gate: the agent's own client answers it.
+- **S4.** Scope: only the Scheduler's `exec` allow list, only an existing Minion project, no environment overrides, a cap on count and frequency per source.
+- **S5.** Each schedule records `createdBy` (`mcp:<runtime>`, shown as a label, H9) and the account. Every agent write is an `event` record and a notification to the operator.
+- **S6.** Removal is soft for 7 days; one switch pauses every schedule.
 
 ## Proposed, not built
 Promote any of these only on the operator's say-so.
@@ -165,5 +181,5 @@ Promote any of these only on the operator's say-so.
 - More AI sites (perplexity.ai, chat.mistral.ai, aistudio.google.com, Grok inside x.com, which needs all of x.com) and a Gemini usage parser.
 - A history of open tabs.
 - A kernel-checked `src` through a native addon (H9).
-- MCP resources or notifications ("tell me when Max drops below 10%").
+- MCP resources or subscriptions ("tell me when Max drops below 10%"), via `subscriptions/listen` in `2026-07-28`.
 - Safari, which needs an app extension rather than native messaging.

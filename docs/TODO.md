@@ -4,6 +4,14 @@
 
 ## Queued Work
 
+- [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
+
+- [ ] **T-HUB-LINK — A `link` from another same-user process must not replace the browser's link.** § Where the code differs (H9 denial of service on `browser_open`).
+
+- [ ] **T-HUB-MCP-2026 — `tray/hub/mcp.mjs` speaks MCP `2026-07-28` beside `2025-06-18`** (per-request `_meta`, no `initialize` required).
+
+- [ ] **T-SCHED-AGENT — Agents add and manage schedules through the hub, S1–S6.** Done = `schedule_add` over the socket yields a disabled, unapproved schedule that does not run until approved in the app; `schedule_preview` never approves (test fails today).
+
 - [x] **T-E34-LAYOUT — `/architect`: name the minion folder and enumerate what moves out of the library (server, console, tray app).** E34.1. Blocks T-E33-ARCHIVE and T-E33-DOCS.
 
 - [x] **T-E34-MOVE — Move into `minion/` per `docs/specs/minion.md` § 5, steps 1–5; step 1 is T-E33-ARCHIVE.** E34.2.
