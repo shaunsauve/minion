@@ -2861,8 +2861,11 @@
     if (!s) { const l = el("div", "status-line"); l.append(el("span", "spin"), "Reading the folder…"); box.append(l); return; }
     if (s.error) { box.append(el("div", "pj-sub err", s.error)); $("pvCodeAct").append(rescan()); return; }
     const tiles = el("div", "pj-tiles three");
-    for (const [k, v, small] of [["Files", fmtTok(s.files)], ["Lines", fmtTok(s.lines), "non-blank"], ["Major language", s.major || "No recognised code"]]) {
-      const t = el("div", "av-tile"); const big = el("div", "big", v); if (small) big.append(el("small", null, small)); t.append(el("div", "k", k), big); tiles.append(t);
+    // A tile's footnote sits behind a ? after its label (operator 2026-12-15: "this should be in ?").
+    for (const [k, v, tip] of [["Files", fmtTok(s.files)], ["Lines", fmtTok(s.lines), "Non-blank lines of code. Blank lines are not counted."], ["Major language", s.major || "No recognised code"]]) {
+      const t = el("div", "av-tile"), key = el("div", "k", k);
+      if (tip) { const q = el("button", "qhelp", "?"); q.type = "button"; q.setAttribute("aria-label", "Help: " + tip); attachPop(q, tip); q.classList.remove("more"); q.addEventListener("click", () => openUsers(q, tip)); key.append(q); }
+      t.append(key, el("div", "big", v)); tiles.append(t);
     }
     box.append(tiles);
     if (s.langs.length) {
