@@ -21,6 +21,7 @@ import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
 import { repoOf } from "./projects/repos.mjs";
+import { highlight as highlightMd } from "./mdhl.mjs";
 import { addRoot as addSkillRoot, cleanSkillsRegistry, dropInjection, ignoreRoot as ignoreSkillRoot, recordInjection, removeRoot as removeSkillRoot, restoreRoot as restoreSkillRoot, setInjectOption } from "./skills/registry.mjs";
 import { MODELS } from "./skills/roots.mjs";
 import { detailShape, listShape } from "./skills/shape.mjs";
@@ -902,7 +903,8 @@ ipcMain.handle("app-skill", async (_event, id) => {
 ipcMain.handle("app-skill-reveal", (_event, id, i) => { const l = skillIndex.get(String(id))?.locations[Number(i)]; if (l) shell.showItemInFolder(l.path); });
 // The skill's SKILL.md as text, for the Preview sheet (operator 2026-12-15: "there should be a preview button here too to see the skill body").
 // Only a location the last listing named, only its SKILL.md, at most 256 KB; the page shows it with textContent.
-ipcMain.handle("app-skill-read", (_event, id, i) => {
+ipcMain.handle("app-skill-read", (_event, id, i) => readSkillFile(id, i));
+function readSkillFile(id, i) {
   const l = skillIndex.get(String(id))?.locations[Number(i)];
   if (!l) return { error: "That skill is no longer listed; rescan Skills." };
   const dir = fs.statSync(l.path, { throwIfNoEntry: false })?.isDirectory() ? l.path : path.dirname(l.path);
@@ -913,7 +915,23 @@ ipcMain.handle("app-skill-read", (_event, id, i) => {
     const fd = fs.openSync(f, "r");
     try { const buf = Buffer.alloc(Math.min(st.size, MAX)); fs.readSync(fd, buf, 0, buf.length, 0); return { path: tildePath(f, home), text: buf.toString("utf8"), cut: st.size > MAX }; } finally { fs.closeSync(fd); }
   } catch (e) { return { error: e.code === "ENOENT" ? "This folder has no SKILL.md." : `Could not read SKILL.md (${e.code ?? e.message}).` }; }
+}
+// Preview opens its own window (operator 2026-12-16: "the preview button should actually open with another simple view, preferably syntax
+// highlighted with only a search option, and esc dismisses"). Main reads and highlights; the window gets lines of [class, text] for its webContents only.
+const viewerDocs = new Map(); // webContents id -> the document that window shows
+ipcMain.handle("app-skill-view", (_event, id, i, name) => {
+  const r = readSkillFile(id, i);
+  const doc = r.error ? { title: String(name || "SKILL.md"), error: r.error } : { title: String(name || "SKILL.md"), path: r.path, cut: r.cut, lines: highlightMd(r.text) };
+  const w = new BrowserWindow({
+    width: 760, height: 720, minWidth: 420, minHeight: 300, title: `${doc.title} — SKILL.md`,
+    webPreferences: { preload: path.join(here, "viewer-preload.cjs"), contextIsolation: true, nodeIntegration: false },
+  });
+  const wid = w.webContents.id;
+  viewerDocs.set(wid, doc);
+  w.on("closed", () => viewerDocs.delete(wid));
+  w.loadFile(path.join(here, "viewer.html"));
 });
+ipcMain.handle("viewer-doc", (event) => viewerDocs.get(event.sender.id) ?? { error: "Nothing to show." });
 ipcMain.handle("app-skills-pick", async () => {
   const r = await dialog.showOpenDialog(appWindow && !appWindow.isDestroyed() ? appWindow : undefined, { properties: ["openDirectory", "multiSelections"], title: "Choose skills folders" });
   return r.canceled ? [] : r.filePaths.map((p) => ({ path: p, label: tildePath(p, home) }));

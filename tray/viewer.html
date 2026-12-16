@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKILL.md</title>
+<style>
+  /* The SKILL.md viewer (operator 2026-12-16): the text, highlighted, and one search box. Esc closes the window. Same variables as app.html. */
+  :root {
+    color-scheme: light dark;
+    --font: -apple-system, system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --bg: #ffffff; --bar: #f5f5f7; --text: #1d1d1f; --text-2: #6e6e73; --sep: rgba(0,0,0,.10);
+    --accent: #007aff; --code-bg: rgba(0,0,0,.04);
+    --h: #1d1d1f; --key: #a626a4; --str: #50a14f; --num: #986801; --kw: #a626a4; --cmt: #8e8e93; --link: #0b63c5; --fence: #8e8e93; --bullet: #c18401;
+    --mark: rgba(255, 204, 0, .45); --mark-on: rgba(255, 149, 0, .75);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --bar: #2a2a2a; --text: #e6e6e6; --text-2: #a1a1a6; --sep: rgba(255,255,255,.10);
+      --accent: #0a84ff; --code-bg: rgba(255,255,255,.05);
+      --h: #ffffff; --key: #c678dd; --str: #98c379; --num: #d19a66; --kw: #c678dd; --cmt: #7f848e; --link: #61afef; --fence: #7f848e; --bullet: #e5c07b;
+      --mark: rgba(255, 214, 10, .35); --mark-on: rgba(255, 159, 10, .75);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 13px/18px var(--font); display: flex; flex-direction: column; }
+  header { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bar); border-bottom: 0.5px solid var(--sep); }
+  .where { flex: 1; min-width: 0; color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .where b { color: var(--text); font-weight: 600; margin-right: 6px; }
+  input { width: 220px; height: 24px; padding: 0 8px; border-radius: 6px; border: 0.5px solid var(--sep); background: var(--bg); color: var(--text); font: 13px var(--font); }
+  input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .count { color: var(--text-2); font-size: 12px; min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+  main { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 24px; font: 12.5px/19px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  main .ln { min-height: 19px; }
+  main .ln.code { background: var(--code-bg); }
+  .fm, .fence { color: var(--fence); } .key { color: var(--key); } .str { color: var(--str); } .num { color: var(--num); } .kw { color: var(--kw); }
+  .cmt { color: var(--cmt); font-style: italic; } .h { color: var(--h); font-weight: 700; } .b { font-weight: 700; } .i { font-style: italic; }
+  .icode { background: var(--code-bg); border-radius: 3px; } .link, .url { color: var(--link); } .bullet { color: var(--bullet); } .quote { color: var(--text-2); }
+  mark { background: var(--mark); color: inherit; border-radius: 2px; } mark.on { background: var(--mark-on); }
+  .err { font-family: var(--font); color: var(--text-2); }
+</style>
+<header>
+  <div class="where" id="where">Loading…</div>
+  <input id="q" type="search" placeholder="Search" aria-label="Search this file" spellcheck="false">
+  <span class="count" id="count" aria-live="polite"></span>
+</header>
+<main id="doc" tabindex="0" aria-label="File contents"></main>
+<script>
+(async () => {
+  // Main highlights (tray/mdhl.mjs) and sends lines of [class, text]; this page only draws them and searches.
+  const findAll = (lines, q) => {
+    const needle = String(q).toLowerCase(), hits = [];
+    if (!needle) return hits;
+    lines.forEach((segs, line) => {
+      const t = segs.map((s) => s[1]).join("").toLowerCase();
+      for (let i = t.indexOf(needle); i !== -1; i = t.indexOf(needle, i + needle.length)) hits.push({ line, from: i, to: i + needle.length });
+    });
+    return hits;
+  };
+  const $ = (id) => document.getElementById(id);
+  const doc = $("doc"), q = $("q"), count = $("count");
+  let lines = [], hits = [], cur = -1, codeLines = new Set();
+
+  // Draw every line, splitting segments at search hits. textContent only.
+  function draw() {
+    const byLine = new Map();
+    hits.forEach((h, k) => (byLine.get(h.line) ?? byLine.set(h.line, []).get(h.line)).push({ ...h, k }));
+    const frag = document.createDocumentFragment();
+    lines.forEach((segs, n) => {
+      const row = document.createElement("div");
+      row.className = codeLines.has(n) ? "ln code" : "ln";
+      const marks = byLine.get(n) ?? [];
+      let pos = 0;
+      for (const [cls, text] of segs) {
+        const end = pos + text.length;
+        let at = pos;
+        const put = (to, mark) => {
+          if (to <= at) return;
+          const s = document.createElement(mark ? "mark" : "span");
+          if (cls) (mark ? s.classList.add(cls) : (s.className = cls));
+          if (mark) { s.dataset.k = mark.k; if (mark.k === cur) s.classList.add("on"); }
+          s.textContent = text.slice(at - pos, to - pos);
+          row.append(s);
+          at = to;
+        };
+        for (const m of marks) if (m.to > at && m.from < end) { put(Math.max(at, m.from), null); put(Math.min(end, m.to), m); }
+        put(end, null);
+        pos = end;
+      }
+      frag.append(row);
+    });
+    doc.replaceChildren(frag);
+  }
+
+  function search(step = 0) {
+    const fresh = step === 0;
+    if (fresh) { hits = findAll(lines, q.value); cur = hits.length ? 0 : -1; }
+    else if (hits.length) cur = (cur + step + hits.length) % hits.length;
+    draw();
+    count.textContent = !q.value ? "" : hits.length ? `${cur + 1} of ${hits.length}` : "None";
+    doc.querySelector("mark.on")?.scrollIntoView({ block: "center" });
+  }
+
+  q.addEventListener("input", () => search(0));
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(e.shiftKey ? -1 : 1); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); window.close(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); q.focus(); q.select(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "g") { e.preventDefault(); search(e.shiftKey ? -1 : 1); }
+  });
+
+  const r = await window.viewer.doc().catch((e) => ({ error: String(e?.message ?? e) }));
+  const where = $("where");
+  where.textContent = "";
+  if (r.title) { const b = document.createElement("b"); b.textContent = r.title; where.append(b); }
+  where.append(r.error ? "" : r.path + (r.cut ? " · first 256 KB" : ""));
+  if (r.title) document.title = `${r.title} — SKILL.md`;
+  if (r.error) { doc.className = "err"; doc.textContent = r.error; }
+  else {
+    lines = r.lines;
+    // A line inside a fence is drawn on the code background.
+    let inside = false;
+    lines.forEach((segs, n) => { const fence = segs.length === 1 && segs[0][0] === "fence"; if (fence) { codeLines.add(n); inside = !inside; } else if (inside) codeLines.add(n); });
+    draw();
+  }
+  q.focus();
+})();
+</script>
