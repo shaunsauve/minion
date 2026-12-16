@@ -2862,7 +2862,11 @@
     if (s.error) { box.append(el("div", "pj-sub err", s.error)); $("pvCodeAct").append(rescan()); return; }
     const tiles = el("div", "pj-tiles three");
     // A tile's footnote sits behind a ? after its label (operator 2026-12-15: "this should be in ?").
-    for (const [k, v, tip] of [["Files", fmtTok(s.files)], ["Lines", fmtTok(s.lines), "Non-blank lines of code. Blank lines are not counted."], ["Major language", s.major || "No recognised code"]]) {
+    // The footnotes about what was not counted go behind the Files ? (operator 2026-12-15: "this should be in ?").
+    const fileNotes = [];
+    if (s.partial) fileNotes.push("Only the first 50,000 files were read.");
+    if (s.skipped.binary || s.skipped.large) fileNotes.push(`${fmtN(s.skipped.binary + s.skipped.large)} binary or large files are not counted.`);
+    for (const [k, v, tip] of [["Files", fmtTok(s.files) + (s.partial ? "+" : ""), fileNotes.join(" ")], ["Lines", fmtTok(s.lines), "Non-blank lines of code. Blank lines are not counted."], ["Major language", s.major || "No recognised code"]]) {
       const t = el("div", "av-tile"), key = el("div", "k", k);
       if (tip) { const q = el("button", "qhelp", "?"); q.type = "button"; q.setAttribute("aria-label", "Help: " + tip); attachPop(q, tip); q.classList.remove("more"); q.addEventListener("click", () => openUsers(q, tip)); key.append(q); }
       t.append(key, el("div", "big", v)); tiles.append(t);
@@ -2890,10 +2894,6 @@
     const sub = el("div", "pj-sub");
     if (s.from) sub.append(el("span", null, `from ${s.from}`));
     sub.append(s.git?.isRepo ? el("span", null, `git repo · ${fmtN(s.git.commits)} commit${s.git.commits === 1 ? "" : "s"}${s.git.lastCommit ? ` · last commit ${relAgo(s.git.lastCommit)}` : ""}`) : el("span", null, "not a git repo"));
-    const notes = [];
-    if (s.partial) notes.push("first 50,000 files only");
-    if (s.skipped.binary || s.skipped.large) notes.push(`${fmtN(s.skipped.binary + s.skipped.large)} binary or large files not counted`);
-    if (notes.length) sub.append(el("span", null, notes.join(" · ")));
     sub.append(el("span", null, `scanned ${relAgo(s.at)}`));
     box.append(sub);
     $("pvCodeAct").append(rescan());
