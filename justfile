@@ -18,6 +18,7 @@ run:
         for _ in $(seq 50); do pgrep -f "{{app}}" >/dev/null || break; sleep 0.1; done
         pkill -9 -f "{{app}}" 2>/dev/null || true
     fi
+    node tray/scripts/sign-dev.mjs # macOS shows notifications only from a signed app; npm installs Electron unsigned
     nohup node tray/start.mjs >{{log}} 2>&1 &
     disown
     echo "minion started (log: {{log}})"
