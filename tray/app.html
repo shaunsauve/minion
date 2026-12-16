@@ -3233,9 +3233,9 @@
       read.textContent = `${i === peak ? "Busiest day, " : ""}${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
     };
     const sel = sv("rect", { width: step, height: step, rx: 3, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden", "pointer-events": "none" });
-    // One ring on the chart, the busiest day's (operator 2026-12-15: "why are there two outlines? just one"). Pointing at a day only reads it out below;
+    // One ring on the chart, the busiest day's (operator 2026-12-15: "why are there two outlines? just one"). Pointing at a day reads it out below under a faint ring;
     // the arrow keys draw a cursor ring, since a keyboard reader has no pointer to tell where it is.
-    const mark = (i, ring = false) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", ring ? "visible" : "hidden"); say(i); };
+    const mark = (i, ring = false) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", ring ? "visible" : "hidden"); sel.setAttribute("stroke-opacity", ring === "hover" ? ".45" : "1"); sel.setAttribute("stroke-width", ring === "hover" ? "1" : "1.5"); say(i); };
     days.forEach((d, i) => {
       const dt = new Date(d.t), c = Math.floor((lead + i) / 7), r = (lead + i) % 7;
       if (dt.getDate() <= 7 && r === 0 || i === 0) { if (dt.getMonth() !== lastMonth && Lm + c * step < w - 20) { svg.append(sv("text", { x: Lm + c * step, y: 9 }, MO[dt.getMonth()])); lastMonth = dt.getMonth(); } }
@@ -3248,7 +3248,9 @@
     });
     svg.append(sel);
     svg.tabIndex = 0;
-    svg.addEventListener("pointermove", (ev) => { const i = ev.target?.dataset?.i; if (i != null) mark(Number(i)); });
+    // Pointing draws a faint ring on the day read out (operator 2026-12-15: "a hover indicator ... just to subtly show which is pointed to").
+    svg.addEventListener("pointermove", (ev) => { const i = ev.target?.dataset?.i; if (i != null) mark(Number(i), "hover"); });
+    svg.addEventListener("pointerleave", () => { if (sel.getAttribute("stroke-opacity") === ".45") sel.setAttribute("visibility", "hidden"); });
     svg.addEventListener("blur", () => sel.setAttribute("visibility", "hidden"));
     svg.addEventListener("keydown", (ev) => {
       const k = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[ev.key];
