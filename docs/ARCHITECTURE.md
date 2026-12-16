@@ -5,7 +5,7 @@
 
 ## What it is
 
-A macOS menu-bar app (Electron) that shows how much of each agent plan is left, for any number of named logins per provider: Claude, Codex (the `chatgpt` provider id), Gemini, Grok and MiniMax (`PROVIDERS` in `tray/usage/sources.mjs`). The same process is also a local hub: agents reach it over MCP, and a browser extension reports to it through native messaging. The repo root is Minion; the folder map is `README.md` § Layout.
+A macOS menu-bar app (Electron) that shows how much of each agent plan is left, for any number of named logins per provider. Provider *types* (windows, periods, glance template) are the bundled catalog `tray/usage/providers.json`, specified in `docs/specs/minion-plans.md`. Named logins are instances in `accounts.json`. The same process is also a local hub: agents reach it over MCP, and a browser extension reports to it through native messaging. The repo root is Minion; the folder map is `README.md` § Layout.
 
 ## The process
 
@@ -25,7 +25,7 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 ## Usage fetching and refresh
 
-`tray/usage/` holds the fetchers, promoted out of the icebox: `fetch-usage.mjs` (`FETCHERS`, one per provider, and `snapshot()`, one round over every account), `sources.mjs` (accounts, per-account homes, credentials, CLI-login import) and `parse.mjs` (provider payloads into a line and plan windows). `signin.mjs` runs an account's own CLI sign-in as a child process and passes the page only a status word, one `https` URL and whether a code is wanted.
+`tray/usage/` holds the fetchers, promoted out of the icebox: `fetch-usage.mjs` (`FETCHERS`, one per provider, and `snapshot()`, one round over every account), `sources.mjs` (accounts, per-account homes, credentials, CLI-login import; loads the type catalog at boot), `providers.json` (the type cards: windows, periods, glance template), and `parse.mjs` (provider payloads into a line and plan windows). `signin.mjs` runs an account's own CLI sign-in as a child process and passes the page only a status word, one `https` URL and whether a code is wanted. Type catalog: `docs/specs/minion-plans.md`.
 
 `tray/refresh.mjs` decides when a provider is asked: one round at a time on a promise chain, a full round every 5 minutes (`REFRESH_MS`), a click answering with the rows held now and queuing a round behind them, `retry-after` honoured per account, and a new credential forgetting the held answer. It has no Electron, so it runs under plain node.
 
