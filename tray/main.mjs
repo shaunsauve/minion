@@ -1294,9 +1294,14 @@ function showPluginPage(id, rect, tid) {
   } else if (pluginTopicId !== topic.id) loadPluginTopic(id, topic);
   pluginView.setBounds(bounds);
 }
+// A topic opened at an item (#a-<hex>) keeps that item when its page is loaded again without a new open: a late placement of the previous topic,
+// or a plugin reload, reloads the page, and the pending open was already used (operator 2026-12-16: clicking an agent showed "Agent not found").
+const lastPluginHash = new Map(); // "<plugin>/<topic>" -> "#<open>"
 function loadPluginTopic(id, topic) {
-  const hash = pendingPluginOpen?.id === id && pendingPluginOpen.topic === topic.id ? "#" + pendingPluginOpen.open : "";
-  if (hash) pendingPluginOpen = null;
+  const k = `${id}/${topic.id}`;
+  let hash = pendingPluginOpen?.id === id && pendingPluginOpen.topic === topic.id ? "#" + pendingPluginOpen.open : "";
+  if (hash) { pendingPluginOpen = null; lastPluginHash.set(k, hash); }
+  else if (topic.sidebar === false) hash = lastPluginHash.get(k) ?? ""; // only a page reached by a link (the agent page); a sidebar topic opens plain
   pluginTopicId = topic.id;
   pluginView.webContents.loadURL(`minion-plugin://${id}/${String(topic.page).replace(/^\/+/, "")}${hash}`);
 }
