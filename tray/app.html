@@ -785,7 +785,7 @@
   <div class="pagehead"><h1>Notifications</h1></div>
   <div class="grouped flat" id="nMaster"></div>
   <h2 class="nhead">Low usage</h2>
-  <p class="nhint" data-help>Alerts use the yellow and red levels set in Appearance, so a bar, a chart band and an alert always agree. Change the levels there; these two switches only choose which crossings send a notification.</p>
+  <p class="nhint" data-help>Alerts use the low and very low levels set in Appearance, so a bar, a chart band and an alert always agree. Change the levels there; these two switches only choose which crossings send a notification.</p>
   <div class="grouped flat" id="nLevels"></div>
   <h2 class="nhead">Accounts</h2>
   <div class="grouped flat" id="nAccounts"></div>
@@ -797,9 +797,9 @@
   <h2 class="nhead">Usage lines</h2>
   <div class="grouped flat" id="apLines"></div>
   <p class="nhint" id="apLinesHint"></p>
-  <h2 class="nhead">Bar colours</h2>
+  <h2 class="nhead">Low levels</h2>
   <div class="grouped flat" id="apLevels"></div>
-  <p class="nhint" data-help>These set when a bar turns yellow or red and where the chart bands sit. Low-usage alerts fire at these same levels.</p>
+  <p class="nhint" data-help>These set when a bar is low (yellow) or very low (red) and where the chart bands sit. The colours only mark the status. Low-usage alerts fire at these same levels.</p>
   <h2 class="nhead">Repo colours</h2>
   <div class="grouped flat" id="apRepos"></div>
   <div class="nrow-foot" id="apFoot"></div>
@@ -3351,8 +3351,8 @@
     const week = resetSel("Week", "resetWeek"), short = resetSel("5h and other short windows", "resetShort");
     const resetHead = el("div", "nrow nsub" + (dim ? " dim" : ""), "Alert when usage resets");
     levels.replaceChildren(
-      toggle("Alert when a bar turns yellow", "yellow", "nYellow"),
-      toggle("Alert when a bar turns red", "red", "nRed"),
+      toggle("Alert when a bar is low", "yellow", "nYellow"),
+      toggle("Alert when a bar is very low", "red", "nRed"),
       resetHead,
       week.line,
       short.line,
@@ -3437,19 +3437,19 @@
 
     // Bar colours: validation lives here for the message; main cleans again.
     const num = (value, aria) => { const i = el("input", "field"); i.type = "number"; i.min = "1"; i.max = "99"; i.step = "1"; i.value = value; i.setAttribute("aria-label", aria); return i; };
-    const warn = num(AP.warn, "Yellow below, percent left"), bad = num(AP.bad, "Red below, percent left");
+    const warn = num(AP.warn, "Low below, percent left"), bad = num(AP.bad, "Very low below, percent left");
     const line = (head, input) => { const l = el("div", "nl"); l.append(head, input, el("span", "pct", "% left")); return l; };
     const commit = () => {
       const w = Number(warn.value), b = Number(bad.value);
       const whole = (n) => Number.isInteger(n) && n >= 1 && n <= 99;
       if (!whole(w) || !whole(b)) ap.err = "Use whole numbers from 1 to 99.";
-      else if (b >= w) ap.err = "Red must be lower than yellow.";
+      else if (b >= w) ap.err = "Very low must be lower than low.";
       else { ap.err = ""; saveAppearance({ warn: w, bad: b }); return; }
       paintAppearance();
     };
     warn.addEventListener("change", commit); bad.addEventListener("change", commit);
     const err = el("div", "nrow err", ap.err); err.hidden = !ap.err; err.setAttribute("role", "alert");
-    $("apLevels").replaceChildren(row(line("Yellow below", warn)), row(line("Red below", bad)), err);
+    $("apLevels").replaceChildren(row(line("Low below", warn)), row(line("Very low below", bad)), err);
 
     // Repo colours: one row per pinned repo (rows with no name yet are drafts and are not saved).
     const list = el("datalist"); list.id = "apSeen";
