@@ -46,14 +46,15 @@ function draw() {
     st.textContent = g ? stateText(g) + (g.running > 1 ? ` · ${g.running} running` : "") : `Not running · last run ended ${ago(at - (id.ended ?? at))}`;
     st.className = g ? g.state : "ended";
     $("sub").textContent = `${who.harnessName ?? who.provider ?? "agent"}` + (who.tmux ? ` · tmux ${who.tmux.session}:${who.tmux.window}.${who.tmux.pane}` : "") + (data.stale && g ? ` · as of ${hm(at)} (${data.error})` : "");
-    const rl = window.RANGE_WORDS[range][0];
+    const rl = window.RANGE_WORDS[range][0], rlN = rl.replace(/ /g, "\u00a0"); // the range never wraps mid-unit
     const live = g ? g.runs : [];
     $("tiles").append(
-      tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `spent working over the last ${rl.replace(/ /g, "\u00a0")}`), // operator 2026-12-16: simpler; the range never wraps mid-unit
-      tile("Working time", view?.found ? fmtSpan(view.workingMs) : "–", `in the last ${rl}`),
-      ...(view?.delegatedMs ? [tile("Delegated to MiniMax", fmtSpan(view.delegatedMs), `in the last ${rl}; the grey bars in the chart`)] : []), // DELEG (operator, 2026-12-15)
-      tile(rep ? "Running for" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–", rep?.started ? `since ${when(rep.started)}` : "its last run has ended"),
-      tile("Idle for", g ? (g.state === "working" ? "working" : g.idleMs === null ? "–" : fmtSpan(g.idleMs)) : "–", g ? "since its last activity" : "it is not running"),
+      // Two tiles, not four (operator 2026-12-16: "this could be consolidated"): how much it worked (time, and that as a share of the range: the
+      // duty cycle), and how long it has run (and how long it has been idle).
+      tile("Working", view?.found ? fmtSpan(view.workingMs) : "–", view?.active == null ? `in the last ${rlN}` : `${view.active}% of the last ${rlN}`),
+      ...(view?.delegatedMs ? [tile("Delegated to MiniMax", fmtSpan(view.delegatedMs), `in the last ${rlN}; the grey bars in the chart`)] : []), // DELEG (operator, 2026-12-15)
+      tile(rep ? "Running" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–",
+        !g ? "its last run has ended" : [rep?.started ? `since ${when(rep.started)}` : "", g.state === "working" ? "working now" : g.idleMs === null ? "" : `idle ${fmtSpan(g.idleMs)}`].filter(Boolean).join(" · ")),
     );
     if (view?.found) {
       $("chartSec").hidden = false;
