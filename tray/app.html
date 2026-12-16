@@ -380,7 +380,8 @@
   #accountsView > * { flex: none; }
   #accountsView .grouped { min-height: 40px; }
   #renewals { margin-bottom: var(--s5); }
-  .rn h2 { margin: 0 0 var(--s2); font-size: 13px; line-height: 18px; font-weight: 600; }
+  .rn .av-bh { margin-bottom: var(--s2); }
+  .rn h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
   .rn-note { color: var(--text-2); font-size: 12px; margin: 0 0 var(--s2); }
   .rn-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 0.5px solid var(--sep); border-radius: var(--r-box); background: var(--surface); overflow: hidden; }
   .rn-dow { font-size: 10px; line-height: 14px; color: var(--text-2); padding: 3px 4px; border-bottom: 0.5px solid var(--sep); }
@@ -747,7 +748,7 @@
     <div id="empty" hidden>No accounts yet. Press Add… or Import… to begin.</div>
   </div>
   <section id="renewals" class="rn" aria-labelledby="rnTitle" hidden>
-    <h2 id="rnTitle">Renewals</h2>
+    <div class="av-bh"><h2 id="rnTitle">Renewals</h2><span class="av-seg" id="rnMode" role="group" aria-label="Show on the calendar"></span></div>
     <p id="rnLine" class="rn-note" hidden></p>
     <div id="rnGrid" class="rn-grid" role="grid" aria-label="Next six weeks"></div>
     <div id="rnList" class="rn-list"></div>
@@ -4511,7 +4512,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   const dayName = (day, list) => `${shortDay(day)}: ` + list.map((e) => `${e.name} (${srcPlain(e)})`).join(", ");
   let rnHold = 0;
   // Hover or focus on a day opens the shared popover; its rows are live (click or Enter opens the editor). The popover stays while the pointer is on it or focus is inside it.
-  function attachDay(btn, day, list) {
+  function attachDay(btn, day, list, resets = false) {
     const spec = {
       head: longDay(day),
       rn: () => {
@@ -4519,15 +4520,15 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         box.append(el("div", "uhead", longDay(day)));
         const t = el("div", "utable");
         for (const e of list) {
-          const row = el("div", "urow act");
-          row.tabIndex = 0;
-          row.setAttribute("role", "button");
-          row.setAttribute("aria-label", `${e.name}, ${srcPlain(e)}. Edit renewal`);
+          const row = el("div", resets ? "urow" : "urow act");
+          if (!resets) { row.tabIndex = 0; row.setAttribute("role", "button"); }
+          row.setAttribute("aria-label", resets ? `${e.name}, weekly limit resets ${fmtHM(e.at)}` : `${e.name}, ${srcPlain(e)}. Edit renewal`);
           const who = el("span", "uname");
           const w = el("span", "uwho");
           w.append(iconEl(e.provider), el("span", null, e.name));
           who.append(w);
-          row.append(who, el("span", "usrc", srcWord(e)));
+          row.append(who, el("span", "usrc", resets ? `resets ${fmtHM(e.at)}` : srcWord(e)));
+          if (resets) { t.append(row); continue; }
           const go = () => { closeUsers(); openEditor(e.id); };
           row.addEventListener("click", go);
           row.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } else if (ev.key === "Escape") { closeUsers(); btn.focus(); ev.stopPropagation(); } });
@@ -4547,19 +4548,47 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     btn.addEventListener("blur", settle);
     btn.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
     btn.addEventListener("click", () => {
+      if (resets) { open(); return; }
       if (list.length === 1) { closeUsers(); openEditor(list[0].id); return; }
       open();
       usersPop.querySelector(".urow")?.focus();
     });
   }
 
+  // Two views of one calendar (operator 2026-12-15: "a toggle to show weekly reset and monthly account renewal"): subscription renewals,
+  // or each login's weekly-limit reset as its provider reports it, repeated every 7 days.
+  let rnMode = "renewals";
+  const RN_MODES = [["renewals", "Renewals", "Show when each subscription renews"], ["resets", "Weekly resets", "Show when each login's weekly limit resets"]];
+  for (const [id, text, hint] of RN_MODES) {
+    const b = el("button", null, text);
+    b.type = "button"; b.dataset.mode = id; b.setAttribute("aria-label", hint);
+    b.addEventListener("click", () => { if (rnMode !== id) { rnMode = id; if (rnEditing !== null) closeEditor(); else drawRenewals(); } });
+    $("rnMode").append(b);
+  }
+  const fmtHM = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // day -> [{id, provider, name, kind: "reset", at}] over the calendar's 42 days, local days.
+  function resetDays() {
+    const out = {}, end = Date.parse(rn.from + "T00:00:00") + 42 * 86_400_000;
+    for (const r of rn.resets || []) {
+      for (let t = Date.parse(r.at); t < end; t += 7 * 86_400_000) {
+        const d = new Date(t), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        (out[day] ||= []).push({ ...r, kind: "reset", at: t });
+      }
+    }
+    return out;
+  }
   function drawRenewals() {
     const sec = document.getElementById("renewals");
     sec.hidden = !(rn && lastRows.length);
     if (sec.hidden) return;
+    for (const b of $("rnMode").children) b.setAttribute("aria-pressed", String(b.dataset.mode === rnMode));
+    const resets = rnMode === "resets";
+    $("rnTitle").textContent = resets ? "Weekly resets" : "Renewals";
+    const days = resets ? resetDays() : rn.days;
     const line = document.getElementById("rnLine");
     const anyDate = Object.keys(rn.days).length + rn.later.length > 0;
-    say(line, !anyDate ? "No renewal dates yet. Set them below." : !Object.keys(rn.days).length ? "No renewals in the next 6 weeks." : "");
+    say(line, resets ? (Object.keys(days).length ? "When each login's weekly limit resets, as its provider reports it." : "No login reports a weekly reset.")
+      : !anyDate ? "No renewal dates yet. Set them below." : !Object.keys(rn.days).length ? "No renewals in the next 6 weeks." : "");
     const grid = document.getElementById("rnGrid");
     grid.textContent = "";
     for (const n of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) grid.append(el("div", "rn-dow", n));
@@ -4570,11 +4599,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       cell.setAttribute("role", "gridcell");
       cell.setAttribute("aria-label", `${longDay(day, true)}${day === rn.today ? " today" : ""}`);
       cell.append(el("span", "rn-num", i === 0 || d.getDate() === 1 ? `${d.getDate()} ${MONS[d.getMonth()]}` : String(d.getDate())));
-      const list = rn.days[day] || [];
+      const list = days[day] || [];
       if (list.length) {
         const hit = el("button", "rn-logos");
         hit.type = "button";
-        hit.setAttribute("aria-label", dayName(day, list));
+        hit.setAttribute("aria-label", resets ? `${shortDay(day)}: ` + list.map((e) => `${e.name} weekly limit resets ${fmtHM(e.at)}`).join(", ") : dayName(day, list));
         const by = new Map();
         for (const e of list) by.set(e.provider, (by.get(e.provider) || 0) + 1);
         for (const [prov, n] of by) {
@@ -4583,7 +4612,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
           if (n > 1) lg.append(el("span", "cnt", String(n)));
           hit.append(lg);
         }
-        attachDay(hit, day, list);
+        attachDay(hit, day, list, resets);
         cell.append(hit);
       }
       grid.append(cell);
@@ -4608,7 +4637,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       row.append(iconEl(r.provider), who, when, b);
       list.append(row);
     }
-    list.hidden = !rows.length || rnEditing !== null;
+    list.hidden = !rows.length || rnEditing !== null || resets;
     if (rnEditing !== null && !lastRows.some((r) => r.id === rnEditing)) closeEditor();
   }
 

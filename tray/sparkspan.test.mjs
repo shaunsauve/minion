@@ -298,3 +298,12 @@ test("shortCycles never runs away: ISO-string resets (as history stores them) ar
   assert.deepEqual(shortCycles(["junk", null, undefined], [NaN], 5 * H, to - 5 * H, to + 3 * H), { ends: [], resets: [] });
   assert.deepEqual(shortCycles([to], [], 0, to - H, to + H), { ends: [], resets: [] }, "no period: nothing");
 });
+
+test("R13a: a 5h window bound to a used-up week draws none of its own resets before the week's", () => {
+  const to = Date.parse("2026-12-15T19:04:00Z"), week = to + 52 * 3_600_000;
+  const wins = [{ key: "week", left: 0, resetsAt: week }, { key: "5h", left: 0, resetsAt: week, ownResetsAt: to + 2 * 3_600_000, weekBound: true }];
+  const H = 3_600_000; // a past 5h reset 3 h ago, so the cycle would project another 2 h ahead
+  const hist = { "5h": [[[to - 6 * H, 90], [to - 3.2 * H, 100], [to - 3 * H, 0], [to - 2 * H, 60], [to - H, 100], [to, 100]]], week: [[[to - 6 * H, 95], [to, 100]]] };
+  const s = sparkWindows(hist, to, wins)["5h"];
+  assert.ok(s.resets.every((t) => t >= week), `resets ${s.resets.map((t) => new Date(t).toISOString())}`);
+});

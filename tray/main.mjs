@@ -1,7 +1,7 @@
 // minion: a menu-bar icon. One click shows the usage left for each registered agent.
 // The fetchers in ./usage/ came from the previous desktop app, promoted out of the
 // icebox — nothing here copies or restyles them.
-import { sparkWindows } from "./sparkspan.mjs";
+import { sparkWindows, windowClass } from "./sparkspan.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -519,7 +519,18 @@ const mutate = (fn, fallback) => async (_event, ...args) => {
 const roundSoon = () => refresher.refresh(true).catch(() => {});
 
 // Main builds the calendar, the page draws it. A refusal comes back as `error`, never a throw.
-const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday(), signals.view()), error });
+// resets: each login's next weekly-limit reset as its provider reported it (operator 2026-12-15: "a toggle to show weekly reset and monthly
+// account renewal"). The earliest week-class window per login; the page repeats it every 7 days across the calendar.
+const weeklyResets = () => {
+  const now = Date.now(), out = [];
+  for (const r of glanceRows(refresher.rows() ?? [])) {
+    if (!r.ok) continue;
+    const at = r.windows.filter((w) => !w.web && w.resetsAt && windowClass(w.key, w.resetsAt, now) === "week").map((w) => w.resetsAt).filter((t) => t > now).sort((x, y) => x - y)[0];
+    if (at) out.push({ id: r.id, provider: r.provider, name: r.name, at: new Date(at).toISOString() });
+  }
+  return out;
+};
+const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday(), signals.view()), resets: weeklyResets(), error });
 const renewalMutate = (fn) => async (_event, ...args) => {
   let error = "";
   try { fn(...args.map(String)); } catch (e) { error = e?.refusal ? e.message : "Could not save the renewal date."; }
