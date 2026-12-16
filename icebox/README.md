@@ -8,3 +8,4 @@ Reference code cut from minion-watch because no requested feature uses it (opera
 - `tests/` — the server and console suites, plus the forwarders to `_shared/` helpers they used.
 - Why each item was cut: `docs/specs/desktop-icebox.md`.
 - `from-iahp/` — scripts and docs that served the desktop/server, moved out of the iahp skill library on 2026-12-10.
+- `extension-v0.4/` — the 0.4.0 single-overlay reporter (AI-hosts-only, toolbar click sends the page). Replaced by `extension/` packs 0.5.0.

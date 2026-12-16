@@ -108,7 +108,7 @@ would perform.
 | Path | What it is |
 |---|---|
 | `tray/` | The app: main process, local hub (socket, MCP, native-messaging host), history store, usage readers, skills scanner, and the `node:test` suite. |
-| `extension/` | The browser extension that reports AI-site usage to the app. |
+| `extension/` | Browser reporter: `lib/` plus Chromium and Firefox packs. Load `apps/chromium` or `apps/firefox` unpacked. |
 | `website/pages/` | The project page and screenshots. |
 | `docs/` | Specs, requirements, architecture and design notes. |
 

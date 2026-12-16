@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 
 const tray = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const bin = path.join(tray, "bin", "minion");
-const manifest = JSON.parse(fs.readFileSync(path.join(tray, "..", "extension", "manifest.json"), "utf8"));
+const manifest = JSON.parse(fs.readFileSync(path.join(tray, "..", "extension", "apps", "chromium", "manifest.json"), "utf8"));
+const gecko = JSON.parse(fs.readFileSync(path.join(tray, "..", "extension", "apps", "firefox", "manifest.json"), "utf8")).browser_specific_settings.gecko.id;
 // The Chromium id, derived here independently of host.mjs: first 32 hex of SHA-256(DER public key), 0-f -> a-p.
 const ID = [...crypto.createHash("sha256").update(Buffer.from(manifest.key, "base64")).digest("hex").slice(0, 32)]
   .map((c) => String.fromCharCode(97 + parseInt(c, 16))).join("");
@@ -75,7 +76,7 @@ test("a frame from the listed Chromium origin reaches the socket as ext:chrome, 
 
 test("Firefox: argv[1] is the manifest path and argv[2] the add-on id; it relays as ext:firefox (spec (e))", async () => {
   const s = await stub();
-  const { code } = await host(s.root, ["--browser", "firefox", "/Users/x/Library/Application Support/Mozilla/NativeMessagingHosts/com.iahp.minion.json", "minion@iahp"], frame(page));
+  const { code } = await host(s.root, ["--browser", "firefox", "/Users/x/Library/Application Support/Mozilla/NativeMessagingHosts/com.snowcreeksoftware.minion.json", gecko], frame(page));
   assert.equal(code, 0);
   assert.deepEqual(s.got.map((g) => g.src), ["ext:firefox"]);
   await s.close();

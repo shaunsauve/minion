@@ -53,7 +53,7 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 ## The extension
 
-`extension/` is one MV3 background script (`background.js`) for Chromium and Firefox. Through one native port to the host it reports plan usage from the AI sites (every 5 minutes), a snapshot of open AI-site tabs (on change and as a heartbeat), and a page, only when the operator clicks the toolbar button. `extension/sites.json` is the one list of AI sites; `tray/hub/records.mjs` reads the same file. The app reaches `extension/` through `../extension`, which is why it must stay beside `tray/`.
+`extension/` is one reporter with two engine packs (`lib/` source, `apps/chromium` and `apps/firefox` loadable roots). Through one native port (`com.snowcreeksoftware.minion`) it reports this profile's tabs, status, jar metadata (never values), plan usage, signed-in flags, and a page only from the toolbar card's Send button. `extension/lib/sites.json` is the one list of AI sites; `tray/hub/records.mjs` reads the same file. The app reaches `extension/` through `../extension`, which is why it must stay beside `tray/`. Load unpacked: `apps/chromium` or `apps/firefox`. After editing `lib/`, `bash extension/scripts/pack.sh`.
 
 ## The CLI
 
@@ -61,7 +61,7 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 ## Packaging
 
-`electron-builder` from `tray/package.json`: an unsigned `Minion.app` (target `dir`) in `tray/dist/`. Tests, `bin/`, `start.mjs` and the lockfile are excluded from the app; `extraResources` copies `extension/` to `Contents/Resources/extension/`, which `../../extension` from inside `app.asar` also reaches. Recipes: `justfile` (`just` lists them).
+`electron-builder` from `tray/package.json`: an unsigned `Minion.app` (target `dir`) in `tray/dist/`. Tests, `bin/`, `start.mjs` and the lockfile are excluded from the app; `extraResources` copies `extension/lib` and `extension/apps` to `Contents/Resources/extension/`, which `../../extension` from inside `app.asar` also reaches. Recipes: `justfile` (`just` lists them).
 
 ## Frozen names
 

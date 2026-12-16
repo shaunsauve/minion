@@ -18,8 +18,9 @@
   "main": "main.mjs",
   "scripts": {
     "start": "node start.mjs",
-    "build": "electron-builder --mac dir --publish never",
-    "dist": "electron-builder --mac dmg --arm64 --x64 --publish never"
+    "pack-extension": "bash ../extension/scripts/pack.sh",
+    "build": "npm run pack-extension && electron-builder --mac dir --publish never",
+    "dist": "npm run pack-extension && electron-builder --mac dmg --arm64 --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^45.2.1",
@@ -44,8 +45,12 @@
     ],
     "extraResources": [
       {
-        "from": "../extension",
-        "to": "extension"
+        "from": "../extension/lib",
+        "to": "extension/lib"
+      },
+      {
+        "from": "../extension/apps",
+        "to": "extension/apps"
       }
     ],
     "mac": {

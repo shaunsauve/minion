@@ -17,15 +17,15 @@ test("install --browser replaces a symlink at the manifest and at the wrapper in
   const mdir = path.join(home, "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts");
   const bdir = path.join(root, "hub", "bin");
   fs.mkdirSync(mdir, { recursive: true }); fs.mkdirSync(bdir, { recursive: true });
-  fs.symlinkSync(victim, path.join(mdir, "com.iahp.minion.json"));
+  fs.symlinkSync(victim, path.join(mdir, "com.snowcreeksoftware.minion.json"));
   fs.symlinkSync(victim, path.join(bdir, "host-chrome"));
   const r = spawnSync(process.execPath, [bin, "install", "--browser", "chrome"], { env: { ...process.env, HOME: home, IAHP_USAGE_ROOT: root }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
   assert.equal(fs.statSync(victim).mode & 0o777, 0o644, "the target was not chmodded");
-  for (const f of [path.join(mdir, "com.iahp.minion.json"), path.join(bdir, "host-chrome")]) assert.equal(fs.lstatSync(f).isSymbolicLink(), false, f);
+  for (const f of [path.join(mdir, "com.snowcreeksoftware.minion.json"), path.join(bdir, "host-chrome")]) assert.equal(fs.lstatSync(f).isSymbolicLink(), false, f);
   assert.equal(fs.statSync(path.join(bdir, "host-chrome")).mode & 0o777, 0o700);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(mdir, "com.iahp.minion.json"), "utf8")).path, path.join(bdir, "host-chrome"));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(mdir, "com.snowcreeksoftware.minion.json"), "utf8")).path, path.join(bdir, "host-chrome"));
 });
 
 test("install --agents and --browser refuse from a linked worktree, naming the primary checkout", () => {

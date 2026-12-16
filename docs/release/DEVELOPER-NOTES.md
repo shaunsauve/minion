@@ -11,7 +11,7 @@ Minion was extracted from an earlier desktop project, which is why some names ke
 | Path | What it is |
 |---|---|
 | `tray/` | The app: `main.mjs`, `hub/` (socket, MCP, native messaging host), `history/`, `usage/`, `bin/minion`, its `node:test` suite. |
-| `extension/` | The browser extension. Must stay beside `tray/`: the app reads `extension/sites.json` and `manifest.json` through `../extension`. |
+| `extension/` | The browser reporter (`lib/` + `apps/chromium` + `apps/firefox`). Must stay beside `tray/`: the app reads `extension/lib/sites.json` and the pack manifests through `../extension`. |
 | `docs/` | Specs, requirements, architecture, design notes. |
 
 ## Recipes
@@ -29,7 +29,7 @@ Without just: `cd tray && npm ci` (setup), `cd tray && node --test` (tests), `cd
 
 `npm run dist` builds `Minion-<version>-arm64.dmg` and `Minion-<version>-x64.dmg` (ad-hoc signed with `identity: "-"` and no hardened runtime, which needs a Developer ID entitlement setup; not notarized). appId `com.iahp.minion.app` is frozen with the other names below.
 
-`extraResources` copies `extension/` to `Contents/Resources/extension/`. The app code sits in `app.asar`, so `hub/records.mjs` and `hub/host.mjs` reach `../../extension` and land on the same folder in both layouts. No code change was needed. `bin/minion` (install, MCP, host) runs from a checkout with system node and is not packaged.
+`extraResources` copies `extension/lib` and `extension/apps` to `Contents/Resources/extension/`. The app code sits in `app.asar`, so `hub/records.mjs` and `hub/host.mjs` reach `../../extension` and land on the same folder in both layouts. `bin/minion` (install, MCP, host) runs from a checkout with system node and is not packaged. `npm run build` / `dist` run `pack.sh` first so packed copies match `lib/`.
 
 ## Frozen names
 
@@ -38,10 +38,10 @@ These keep their old `iahp` spelling on purpose. Renaming any of them orphans ex
 - `~/.config/iahp-usage` (accounts, plans, history, `hub.sock`)
 - every `IAHP_*` environment variable (`IAHP_USAGE_ROOT`, `IAHP_FAKE_USAGE`, ...)
 - the `iahp-plan` keychain service
-- the extension `key` in `extension/manifest.json` (fixes the Chromium extension id)
+- the extension `key` in `extension/apps/chromium/manifest.json` (fixes the Chromium extension id)
 - Electron userData at `~/Library/Application Support/minion-watch`
 
-The native messaging host name (`com.iahp.minion`) and the Firefox extension id (`minion@iahp`) were renamed 2026-12-09, before any install, so they are not frozen.
+The native messaging host name is `com.snowcreeksoftware.minion`; the Firefox add-on id is `minion@snowcreeksoftware.com`. They are not frozen `iahp` names.
 
 Test/isolation override, not a frozen name: `MINION_USER_DATA=<dir>` moves Electron's userData there; unset, it stays `~/Library/Application Support/minion-watch`. Pair it with a scratch `IAHP_USAGE_ROOT` for any launch that must not touch the operator's data.
 

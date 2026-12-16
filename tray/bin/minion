@@ -56,7 +56,7 @@ if (cmd === "mcp") {
   writeFileAtomic(wrapper, `#!/bin/sh\nexec ${q(node)} ${q(self)} host --browser ${browser} "$@"\n`, 0o700);
   const { origin, gecko } = callers();
   const manifest = {
-    name: "com.iahp.minion",
+    name: "com.snowcreeksoftware.minion",
     description: "Minion: the browser reports usage, AI tabs and clicked pages to the app on this Mac.",
     path: wrapper,
     type: "stdio",
@@ -64,13 +64,14 @@ if (cmd === "mcp") {
   };
   const dir = path.join(support, ...hostDirs[browser], "NativeMessagingHosts");
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, "com.iahp.minion.json");
+  const file = path.join(dir, "com.snowcreeksoftware.minion.json");
   writeFileAtomic(file, JSON.stringify(manifest, null, 2) + "\n", 0o644);
+  const pack = path.resolve(here, "..", "..", "extension", "apps", browser === "firefox" ? "firefox" : "chromium");
   process.stdout.write(`Minion host installed for ${browser}.
   host manifest: ${file}
   wrapper:       ${wrapper}
   extension id:  ${browser === "firefox" ? gecko : origin.slice("chrome-extension://".length, -1)}
-Load the extension from ${path.resolve(here, "..", "..", "extension")}${browser === "firefox" ? " (about:debugging, This Firefox, Load Temporary Add-on: pick manifest.json)" : " (extensions page, Developer mode, Load unpacked)"}.
+Load the extension from ${pack}${browser === "firefox" ? " (about:debugging, This Firefox, Load Temporary Add-on: pick manifest.json)" : " (extensions page, Developer mode, Load unpacked)"}.
 `);
 } else if (cmd === "install" && rest.includes("--agents")) {
   process.stdout.write(`Minion MCP: add it to each agent you want. Nothing below has been written for you.

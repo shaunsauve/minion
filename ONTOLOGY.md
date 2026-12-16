@@ -6,7 +6,7 @@ Status lives in `RESUME.md` and `docs/TODO.md`. How to run it lives in the READM
 
 ## Minion
 
-**Is.** The macOS menu-bar app in `tray/` (Electron), plus its browser extension in `extension/`.
+**Is.** The macOS menu-bar app in `tray/` (Electron), plus its browser reporter in `extension/` (Chromium and Firefox packs).
 
 **Is not.** The iahp skill library it was extracted from, or the library's HTTP server and console (those survive only as reference code in `icebox/`).
 

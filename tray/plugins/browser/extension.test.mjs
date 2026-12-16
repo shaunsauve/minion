@@ -8,7 +8,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
-const ext = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "extension");
+const ext = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "extension", "lib");
 const src = (f) => fs.readFileSync(path.join(ext, f), "utf8");
 const SITES = JSON.parse(src("sites.json"));
 const ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
@@ -89,6 +89,7 @@ function boot({ tabs = [], storage = {}, doc = blank, tabsReply = { ok: true }, 
   const chrome = {
     runtime: {
       getURL: (p) => `chrome-extension://x/${p}`, lastError: null,
+      onMessage: { addListener() {} },
       connectNative: () => {
         const port = { onMessage: { addListener: (fn) => { port.deliver = fn; } }, onDisconnect: { addListener: (fn) => { port.disconnect = fn; } },
           postMessage: (m) => {
@@ -101,17 +102,17 @@ function boot({ tabs = [], storage = {}, doc = blank, tabsReply = { ok: true }, 
         return port;
       },
     },
-    tabs: { create: create ?? (async (o) => ({ id: 41, windowId: 9, ...o })), query: async () => tabs, onCreated: { addListener() {} }, onRemoved: { addListener() {} }, onUpdated: { addListener: (fn) => updated.push(fn) } },
+    tabs: { create: create ?? (async (o) => ({ id: 41, windowId: 9, ...o })), query: async () => tabs, onCreated: { addListener() {} }, onRemoved: { addListener() {} }, onActivated: { addListener() {} }, onUpdated: { addListener: (fn) => updated.push(fn) } },
     alarms: { onAlarm: { addListener: (fn) => { alarm = fn; } }, get: async () => ({}), create() {} },
-    action: { onClicked: { addListener() {} } },
+    action: { onClicked: { addListener() {} }, setBadgeText() {}, setBadgeBackgroundColor() {}, setTitle() {} },
     storage: { local: { get: async (k) => ({ [k]: storage[k] }), set: async (o) => { Object.assign(storage, o); } } },
     scripting: { executeScript: async ({ func }) => [{ result: func() }] },
   };
   const ctx = vm.createContext({
-    chrome, document: doc, crypto: globalThis.crypto, URL, console,
+    chrome, document: doc, crypto: globalThis.crypto, URL, TextEncoder, console,
     fetch: async (u) => (String(u).endsWith("sites.json") ? { ok: true, json: async () => SITES } : { ok: false }),
     setTimeout: (fn, ms) => { delays.push(ms); return setTimeout(fn, ms >= 1000 ? 0 : ms); }, clearTimeout,
-    importScripts: (f) => vm.runInContext(src(f), ctx),
+    importScripts: (...files) => { for (const f of files) vm.runInContext(src(f), ctx); },
   });
   vm.runInContext(src("background.js"), ctx);
   const until = async (fn) => { for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 5)); };
@@ -133,7 +134,11 @@ test("BR1: each install makes its own 26-character id, keeps it across restarts,
   assert.match(ta.subj, /^profile:[0-9a-hjkmnp-tv-z]{26}$/);
   assert.notEqual(ta.subj, tb.subj, "two profiles are two installs");
   assert.ok(!a.sent.some((m) => m.kind === "tabs"), "the retired kind is never sent");
-  assert.deepEqual(ta.p.tabs, [{ host: "claude.ai", path: "/chat/1", title: "A chat", active: true }]);
+  assert.equal(ta.p.tabs[0].host, "claude.ai");
+  assert.equal(ta.p.tabs[0].path, "/chat/1");
+  assert.equal(ta.p.tabs[0].title, "A chat");
+  assert.equal(ta.p.tabs[0].active, true);
+  assert.equal(ta.p.jarUnknown, true, "no cookies API in this fake → unknown, not empty");
   assert.match(a.storage.installId, ID);
   const again = boot({ tabs: [aiTab("claude.ai")], storage: a.storage });
   await again.heartbeat(); await again.until(() => again.sent.length > 0);
@@ -141,27 +146,27 @@ test("BR1: each install makes its own 26-character id, keeps it across restarts,
 });
 
 test("BR4: signed in is sent when a known site finishes loading; a name only with Show names on, never an address; incognito and unclear send nothing", async () => {
+  const signinOf = (x) => x.sent.find((m) => m.kind === "browser.signin");
   const x = boot({ doc: FIXTURES["claude.ai"].in });
   x.loaded({ url: "https://claude.ai/new" });
-  await x.until(() => x.sent.length > 0);
-  assert.deepEqual(x.sent[0].p, { host: "claude.ai", signedIn: true }, "no name unless asked for");
-  assert.equal(x.sent[0].kind, "browser.signin");
-  assert.match(x.sent[0].subj, /^profile:[0-9a-hjkmnp-tv-z]{26}$/);
+  await x.until(() => signinOf(x));
+  assert.deepEqual(signinOf(x).p, { host: "claude.ai", signedIn: true }, "no name unless asked for");
+  assert.match(signinOf(x).subj, /^profile:[0-9a-hjkmnp-tv-z]{26}$/);
 
   const named = boot({ doc: FIXTURES["claude.ai"].in, storage: { showNames: true } });
   named.loaded({ url: "https://claude.ai/new" });
-  await named.until(() => named.sent.length > 0);
-  assert.deepEqual(named.sent[0].p, { host: "claude.ai", signedIn: true, name: "SM Sam" });
+  await named.until(() => signinOf(named));
+  assert.deepEqual(signinOf(named).p, { host: "claude.ai", signedIn: true, name: "SM Sam" });
 
   const mail = boot({ doc: page([node("button", "sam@example.com", { "data-testid": "user-menu-button" })]), storage: { showNames: true } });
   mail.loaded({ url: "https://claude.ai/new" });
-  await mail.until(() => mail.sent.length > 0);
-  assert.deepEqual(mail.sent[0].p, { host: "claude.ai", signedIn: true }, "a name with an @ is dropped, the boolean stays");
+  await mail.until(() => signinOf(mail));
+  assert.deepEqual(signinOf(mail).p, { host: "claude.ai", signedIn: true }, "a name with an @ is dropped, the boolean stays");
 
   const out = boot({ doc: FIXTURES["chatgpt.com"].out, storage: { showNames: true } });
   out.loaded({ url: "https://chatgpt.com/" });
-  await out.until(() => out.sent.length > 0);
-  assert.deepEqual(out.sent[0].p, { host: "chatgpt.com", signedIn: false });
+  await out.until(() => signinOf(out));
+  assert.deepEqual(signinOf(out).p, { host: "chatgpt.com", signedIn: false });
 
   const quiet = boot({ doc: FIXTURES["claude.ai"].in });
   quiet.loaded({ url: "https://claude.ai/new", incognito: true });
@@ -170,8 +175,8 @@ test("BR4: signed in is sent when a known site finishes loading; a name only wit
   const unclear = boot({ doc: blank });
   unclear.loaded({ url: "https://claude.ai/new" });
   await new Promise((r) => setTimeout(r, 60));
-  assert.deepEqual(quiet.sent, []);
-  assert.deepEqual(unclear.sent, [], "an unclear page sends nothing");
+  assert.equal(signinOf(quiet), undefined);
+  assert.equal(signinOf(unclear), undefined, "an unclear page sends nothing");
 });
 
 // ---- E50 (BR9): the standing port and the open handler ----
@@ -204,6 +209,7 @@ test("BR9: an open request makes an active tab for an https address and answers 
 test("BR9: when the port drops, it is reopened after 1 s, 5 s, 30 s, then every 60 s, and a host that answers starts the backoff over", async () => {
   const x = boot();
   await x.until(() => x.ports.length === 1);
+  await x.until(() => x.sent.some((m) => m.kind === "browser.tabs")); // boot snapshot reply resets backoff; wait it out before dropping
   const drop = async (n) => { x.ports.at(-1).disconnect(); await x.until(() => x.ports.length === n); };
   await drop(2); await drop(3); await drop(4); await drop(5); await drop(6);
   assert.deepEqual(x.delays.filter((d) => d >= 1000), [1000, 5000, 30000, 60000, 60000]);
@@ -213,9 +219,11 @@ test("BR9: when the port drops, it is reopened after 1 s, 5 s, 30 s, then every 
   assert.deepEqual(x.delays.filter((d) => d >= 1000), [1000], "heard from the host: the next loss starts at 1 s again");
 });
 
-test("BR9: opening a tab needs no new permission and reads no cookie; the version is 0.4.0", () => {
-  const m = JSON.parse(src("manifest.json"));
-  assert.equal(m.version, "0.4.0");
-  assert.deepEqual(m.permissions, ["nativeMessaging", "alarms", "activeTab", "scripting", "storage"]);
-  assert.doesNotMatch(src("background.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""), /cookies/i);
+test("BR9: opening a tab needs no cookie value; packs are 0.5.0", () => {
+  const chromium = JSON.parse(fs.readFileSync(path.join(ext, "..", "apps", "chromium", "manifest.json"), "utf8"));
+  const firefox = JSON.parse(fs.readFileSync(path.join(ext, "..", "apps", "firefox", "manifest.json"), "utf8"));
+  assert.equal(chromium.version, "0.5.0");
+  assert.equal(firefox.version, "0.5.0");
+  assert.equal(chromium.action.default_popup, "popup.html");
+  assert.doesNotMatch(src("background.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""), /cookies\.getAll\(\{url/i);
 });

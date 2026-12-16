@@ -37,7 +37,7 @@ key/token/secret/password/bearer/authorization/cookie assignments to a 16+ chara
 | S5 | JWT `eyJ` | `tray/hub/records.test.mjs` | 7239a51, 19b3902 | Synthetic: HS256 header, `sub` 1234, dummy signature, used to test redaction. |
 | S6 | secret-looking assignment | `tray/skills/*`, `tray/hub/*` tests | various | Fixture strings such as `operator-pasted-token`, `SUPERSECRET-TOKEN`: obviously fake. |
 | S7 | long base64/hex | `docs/captures/e242-marker-*`, `e26-ui*` | many | Hashes and ids in test-run JSON, not credentials. |
-| S8 | long base64 | `extension/manifest.json` | multiple | The extension `key` field is a **public** key (pins the Chromium extension id). Not secret. |
+| S8 | long base64 | `extension/apps/chromium/manifest.json` | multiple | The extension `key` field is a **public** key (pins the Chromium extension id). Not secret. |
 
 Credential-bearing paths: none ever committed. `.gitignore` already excludes `.env*`, keys,
 `.netrc`, `.npmrc`, `credentials.json` and `.freeloadr/`; no historical path matches any of
