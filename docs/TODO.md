@@ -92,7 +92,7 @@
 **Track:** start=2026-12-16T21:12:51Z sha=06ae78ff75bc2dc351d8180765f54ddeffb79cd1 end= fc= lc= tested=
 
 - [ ] **T-WELCOME — First-install Welcome copy (operator 2026-12-16).** Wizard step 1 already exists. Rewrite it: Minion aspires to be adaptable to many workflows, tooling, and approaches; if you're doing things differently, send feedback and we'll do our best to integrate it. Address `feedback@snowcreeksoftware.com` (click opens mail). Keep Set up later / Continue and the login-search status. Spec amends `docs/specs/minion-onboarding.md` § 1. Welcome. Coder waits until T-CHART-PACE leaves `tray/app.html`.
-**Track:** start=2026-12-16T21:17:08Z sha=0e901b0b7c5bd155150c0cc9790bb40e3a72a96c end= fc= lc= tested=
+**Track:** start=2026-12-16T21:17:08Z sha=0e901b0b7c5bd155150c0cc9790bb40e3a72a96c end=2026-12-16T21:30:53Z fc=8 lc=124 tested=isolated-l0
 
 - [ ] **T-ALERT-ISOLATE — A throwaway Minion must not post macOS banners.** Isolated launches (empty `MINION_USER_DATA`) treat every already-low window as first-sighting (alerts R3) and notify the operator. Done = scratch userData posts no Notification; the operator app is unchanged.
 
