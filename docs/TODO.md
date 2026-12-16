@@ -86,6 +86,10 @@
 
 ### Parked 2026-12-09
 - [ ] **T-CHART-PACE — Plan-left chart (operator 2026-12-16, 24 h view):** drop the ^ reset triangles and the future dotted/dashed reset lines (pace background is enough); join missing samples point-to-point (no gap bands / "no data"); 5h even-pace wedges must share x with the 5h remaining refill. Spec: glance "The plan chart" + history R2/R6/R19. Dashboard only (`tray/app.html` `drawChart`); glance card sparklines and E41 tiles stay. Login-expiry dotted line and the solid now line stay.
+**Track:** start=2026-12-16T21:09:24Z sha=97176cbe01fab62e0a6acccfa2c31b91faaaa987 end= fc= lc= tested=
+
+- [ ] **T-PLAN-CATALOG — Provider/plan types as a portable JSON catalog read at boot (operator 2026-12-16).** Logins (`accounts.json`) are already data. Provider cards, window keys/periods/class, glance-default keys, and glance **templates** are hardcoded (`PROVIDERS` in `tray/usage/sources.mjs`, `parse.mjs` maps, `sparkspan` `periodOf`/`LONG_KEYS`/`windowClass`, glance R3, skills `MODELS`). Done = bundled `.json` (same shape as `extension/lib/sites.json`) loaded once at boot; adding a window is editing that card. Parsers/OAuth stay code. Spec first (`docs/specs/minion-plans.md`). Coder waits until T-CHART-PACE leaves `sparkspan.mjs` / `app.html`.
+**Track:** start=2026-12-16T21:12:51Z sha=06ae78ff75bc2dc351d8180765f54ddeffb79cd1 end= fc= lc= tested=
 
 - [ ] **T-E41-BUILD — E41 build in ~/src/minion (main): only after the operator approves the mockup (docs/specs/minion-glance.md § The glance, as tiles (E41); mockup re-rendered 2026-12-09 from the spec as e41-mockup.html/.png in that session's scratchpad). Criteria: A187–A209 (A208 is DIVERGE until refresh R4 is restated). Also bring the glance spec's hover-card section's "320" up to E41's 400. Glance tiles + tray/refresh.mjs keeps last good windows on an error answer (T9) + restate refresh spec R4. Done = spec rules hold in an isolated launch, judged by an agent that did not build it.**
 - [x] **T-ACCEPTANCE-TITLE — /qa: docs/ACCEPTANCE.md title still reads "minion-watch"; project renamed Minion 2026-12-09 (50c3cd9, 90b6221). Done = title says Minion.**
