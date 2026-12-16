@@ -832,7 +832,7 @@
     <div id="pvCode"></div>
   </section>
   <section class="av-box" id="pvReposBox" aria-labelledby="pvReposTitle" hidden>
-    <div class="av-bh"><h2 id="pvReposTitle">Repos</h2></div>
+    <div class="av-bh"><h2 id="pvReposTitle">Git Repos</h2></div>
     <div id="pvRepos"></div>
   </section>
   <section class="av-box" aria-labelledby="pvAccTitle">
@@ -2839,7 +2839,7 @@
     $("pvReposBox").hidden = !repos.length;
     for (const r of repos) {
       const row = el("div", "pj-repo");
-      row.append(el("span", "pj-repo-path", r.path));
+      { const p = el("span", "pj-repo-path", r.path); p.title = r.path; row.append(p); } // cut short in a narrow window: the full path on hover
       if (r.branch) row.append(el("span", "pj-chip", r.branch));
       if (repos.length > 1 && r.primary) row.append(el("span", "pj-tag", "primary"));
       row.append(el("span", "pj-repo-meta", `${fmtN(r.commits)} commit${r.commits === 1 ? "" : "s"}${r.lastCommit ? ` · ${relAgo(r.lastCommit)}` : ""}`));
