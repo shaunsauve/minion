@@ -51,8 +51,7 @@ function draw() {
     $("tiles").append(
       // Two tiles, not four (operator 2026-12-16: "this could be consolidated"): how much it worked (time, and that as a share of the range: the
       // duty cycle), and how long it has run (and how long it has been idle).
-      // "19% (3 h)": the duty cycle and the working time it is (operator 2026-12-16: "Duty cycle could say 19% (3hrs) spent working over past xx hrs").
-      tile("Duty cycle", view?.active == null ? (view?.found ? fmtSpan(view.workingMs) : "–") : `${view.active}% (${fmtSpan(view.workingMs)})`, `spent working over the last ${rlN}`),
+      tile("Working", view?.found ? fmtSpan(view.workingMs) : "–", view?.active == null ? `in the last ${rlN}` : `${view.active}% of the last ${rlN}`),
       ...(view?.delegatedMs ? [tile("Delegated to MiniMax", fmtSpan(view.delegatedMs), `in the last ${rlN}; the grey bars in the chart`)] : []), // DELEG (operator, 2026-12-15)
       tile(rep ? "Running" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–",
         !g ? "its last run has ended" : [rep?.started ? `since ${when(rep.started)}` : "", g.state === "working" ? "working now" : g.idleMs === null ? "" : `idle ${fmtSpan(g.idleMs)}`].filter(Boolean).join(" · ")),
