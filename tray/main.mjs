@@ -531,7 +531,7 @@ const weeklyResets = () => {
   }
   return out;
 };
-const renewalState = (error = "") => ({ ...buildRenewals(readAccounts(), localToday(), signals.view()), resets: weeklyResets(), error });
+const renewalState = (error = "") => { const resets = weeklyResets(); return { ...buildRenewals(readAccounts(), localToday(), signals.view(), resets), resets, error }; };
 const renewalMutate = (fn) => async (_event, ...args) => {
   let error = "";
   try { fn(...args.map(String)); } catch (e) { error = e?.refusal ? e.message : "Could not save the renewal date."; }

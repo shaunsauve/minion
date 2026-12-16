@@ -74,7 +74,19 @@ function validEntry(stored) {
 // Every entry carries `kind` (spec "Source vocabulary"): set (operator entry), api (provider date as reported), inferred (projected from an API date by its interval),
 // estimated (Claude guess from subscription start), ends (cancelled subscription end). Fixed words only, so R8 holds.
 // R8: the answer the page draws, from the operator's own entries only (no provider supplies a date). accounts.json order is chip order.
-export function renewals(accounts, today, signals = {}) {
+// Operator 2026-12-15: "renewal estimates should consider the day of the week of the weekly reset, it likely coincides."
+// A weekly window repeats from one anchor moment; a subscription start on that anchor sits a whole number of weeks from the reset.
+// Within two hours of that (mod 7 days) the estimate agrees; otherwise the anchor moved (a plan change), so the billing day probably moved too.
+const WEEK_MS = 7 * 864e5, SLACK_MS = 2 * 3600e3;
+export function weekCheck(startIso, resetIso) {
+  const [a, b] = [Date.parse(startIso), Date.parse(resetIso)];
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const off = (((b - a) % WEEK_MS) + WEEK_MS) % WEEK_MS;
+  const r = new Date(b);
+  return { week: Math.min(off, WEEK_MS - off) <= SLACK_MS ? "agrees" : "differs", resetDay: r.getDay(), resetAt: `${pad(r.getHours())}:${pad(r.getMinutes())}` };
+}
+
+export function renewals(accounts, today, signals = {}, resets = []) {
   const { from, to } = spanOf(today);
   const out = { from, to, today, days: {}, later: [], unset: [], entries: {}, estimates: {}, fromApi: {} };
   // `entries` hands the editor each login's stored date and cycle (operator's own words, R8).
@@ -94,10 +106,13 @@ export function renewals(accounts, today, signals = {}) {
     const est = signals[id]?.source === "estimate" ? parseDay(signals[id].date) : null;
     if (est) {
       const guess = { date: fmt(est), cycle: "monthly" };
-      out.estimates[id] = { date: guess.date, source: "estimate" };
+      const reset = resets.find((r) => r.id === id)?.at;
+      const wk = signals[id].at && reset ? weekCheck(signals[id].at, reset) : null;
+      out.estimates[id] = { date: guess.date, source: "estimate", ...(wk || {}) };
+      const tag = wk ? { week: wk.week, resetDay: wk.resetDay } : {};
       const inSpan = occurrences(guess, from, to);
-      for (const day of inSpan) put(day, { ...who, cycle: "monthly", source: "estimate", kind: "estimated" });
-      if (!inSpan.length) out.later.push({ ...who, next: nextOn(guess, addDays(to, 1)), cycle: "monthly", source: "estimate", kind: "estimated" });
+      for (const day of inSpan) put(day, { ...who, cycle: "monthly", source: "estimate", kind: "estimated", ...tag });
+      if (!inSpan.length) out.later.push({ ...who, next: nextOn(guess, addDays(to, 1)), cycle: "monthly", source: "estimate", kind: "estimated", ...tag });
       continue;
     }
     // Grok's own period end of an active, uncancelled plan is the next renewal; only where there is no operator entry.

@@ -10,7 +10,7 @@ const acct = (id, provider, name, renewal) => ({ id, provider, name, ...(renewal
 const TODAY = "2026-12-09";
 
 test("estimate: local day of subscription_created_at, active only", () => {
-  assert.deepEqual(parseProfile(prof({ subscription_created_at: "2025-10-31T12:00:00Z", subscription_status: "active", billing_type: "stripe_subscription" })), { date: "2025-10-31", source: "estimate" });
+  assert.deepEqual(parseProfile(prof({ subscription_created_at: "2025-10-31T12:00:00Z", subscription_status: "active", billing_type: "stripe_subscription" })), { date: "2025-10-31", source: "estimate", at: "2025-10-31T12:00:00.000Z" });
   // 02:00Z is the previous evening in Toronto: the local day wins.
   assert.equal(parseProfile(prof({ subscription_created_at: "2025-10-31T02:00:00Z" })).date, "2025-10-30");
   assert.equal(parseProfile(prof({ subscription_created_at: "2025-10-31T12:00:00Z", subscription_status: "canceled" })), null);
@@ -44,7 +44,8 @@ test("estimate projects monthly from the stored day and shows only without an op
 
 test("R8: only {date, source} of an estimate reaches the answer", () => {
   const p = parseProfile(prof({ subscription_created_at: "2025-10-31T12:00:00Z", subscription_status: "active", billing_type: "stripe_subscription", name: "Secret Org", uuid: "u-1" }));
-  assert.deepEqual(Object.keys(p).sort(), ["date", "source"]);
+  // `at` (the start instant) is kept only to line up with the weekly reset; renewals() never passes it to the page.
+  assert.deepEqual(Object.keys(p).sort(), ["at", "date", "source"]);
 });
 
 test("Grok ends: only cancelAtPeriodEnd === true, either shape", () => {
@@ -75,7 +76,7 @@ test("cache: one request per account per 24 h, failures retried after an hour, n
   await s.claude("c1", "tok");
   await s.claude("c1", "tok");
   assert.equal(calls, 1);
-  assert.deepEqual(s.view(), { c1: { date: "2025-10-31", source: "estimate" } });
+  assert.deepEqual(s.view(), { c1: { date: "2025-10-31", source: "estimate", at: "2025-10-31T12:00:00.000Z" } });
   t += 23 * 3600e3; await s.claude("c1", "tok"); assert.equal(calls, 1);
   t += 2 * 3600e3; mode = "500"; await s.claude("c1", "tok"); assert.equal(calls, 2);
   assert.equal(s.view().c1.date, "2025-10-31"); // a failed ask keeps what was known

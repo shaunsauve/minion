@@ -380,11 +380,11 @@
   #accountsView > * { flex: none; }
   #accountsView .grouped { min-height: 40px; }
   #renewals { margin-bottom: var(--s5); }
-  .pj-repo { padding: 8px 0; border-top: 0.5px solid var(--sep); display: flex; flex-direction: column; gap: 4px; }
+  .pj-repo { padding: 6px 0; border-top: 0.5px solid var(--sep); display: flex; align-items: center; gap: 8px; min-width: 0; }
   .pj-repo:first-child { border-top: 0; padding-top: 0; }
-  .pj-repo-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .pj-repo-path { font: 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .pj-repo-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .pj-repo-path { font: 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+  .pj-repo-meta { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .pj-repo-links { margin-left: auto; display: flex; gap: 12px; white-space: nowrap; flex: none; }
   .pj-repo-links .lk { all: unset; color: var(--accent); cursor: pointer; font-size: 12px; border-radius: 3px; }
   .pj-repo-links .lk:hover { text-decoration: underline; } .pj-repo-links .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
   .rn .av-bh { margin-bottom: var(--s2); }
@@ -611,6 +611,7 @@
   .pj-barwrap i { display: block; height: 100%; border-radius: 3px; }
   .pj-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
   .pj-tiles.three { grid-template-columns: repeat(3, 1fr); }
+  .pj-tiles.two { grid-template-columns: repeat(2, 1fr); }
   .pj-tiles .av-tile .big { font-size: 18px; }
   .sk-tile { font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-start; }
   .sk-tile:hover { background: var(--hover); }
@@ -2856,31 +2857,32 @@
   }
 
   // Repos: one row per git copy (path, branch, commits, last commit) with each remote as a link that opens in the browser.
+  // One line per git copy (operator 2026-12-15: "condense this more into a horizontal line entry … two, we'd want them to be two rows").
   function paintRepos(repos) {
     const box = $("pvRepos");
     box.textContent = "";
     $("pvReposBox").hidden = !repos.length;
     for (const r of repos) {
       const row = el("div", "pj-repo");
-      const top = el("div", "pj-repo-top");
-      top.append(el("span", "pj-repo-path", r.path));
-      if (r.branch) top.append(el("span", "pj-chip", r.branch));
-      if (repos.length > 1 && r.primary) top.append(el("span", "pj-tag", "primary"));
-      const meta = el("div", "pj-sub", `${fmtN(r.commits)} commit${r.commits === 1 ? "" : "s"}${r.lastCommit ? ` · last commit ${relAgo(r.lastCommit)}` : ""}`);
-      row.append(top, meta);
-      if (r.remotes.length) {
-        const links = el("div", "pj-repo-links");
-        for (const m of r.remotes) {
-          const a = el("button", "lk", `${m.url.replace(/^https:\/\//, "")} ↗`);
-          a.type = "button"; a.title = `Open ${m.url} (${m.name})`; a.setAttribute("aria-label", `Open ${m.name} remote ${m.url} in the browser`);
-          a.addEventListener("click", () => window.app.openHttps(m.url));
-          links.append(a);
-        }
-        row.append(links);
-      } else row.append(el("div", "pj-sub", "no remote"));
+      row.append(el("span", "pj-repo-path", r.path));
+      if (r.branch) row.append(el("span", "pj-chip", r.branch));
+      if (repos.length > 1 && r.primary) row.append(el("span", "pj-tag", "primary"));
+      row.append(el("span", "pj-repo-meta", `${fmtN(r.commits)} commit${r.commits === 1 ? "" : "s"}${r.lastCommit ? ` · ${relAgo(r.lastCommit)}` : ""}`));
+      const links = el("span", "pj-repo-links");
+      for (const m of r.remotes) {
+        // The owner/repo part only; the host is in the tip.
+        const short = m.url.replace(/^https:\/\/[^/]+\//, "") || m.url.replace(/^https:\/\//, "");
+        const a = el("button", "lk", `${short} ↗`);
+        a.type = "button"; a.title = `Open ${m.url} (${m.name})`; a.setAttribute("aria-label", `Open ${m.name} remote ${m.url} in the browser`);
+        a.addEventListener("click", () => window.app.openHttps(m.url));
+        links.append(a);
+      }
+      if (!r.remotes.length) links.append(el("span", "pj-repo-meta", "no remote"));
+      row.append(links);
       box.append(row);
     }
   }
+
   function paintCode() {
     const box = $("pvCode");
     box.textContent = "";
@@ -2897,13 +2899,14 @@
     if (!p.exists || s?.missing) { box.append(el("div", "av-empty", "The folder is not there, so there is nothing to count.")); return; }
     if (!s) { const l = el("div", "status-line"); l.append(el("span", "spin"), "Reading the folder…"); box.append(l); return; }
     if (s.error) { box.append(el("div", "pj-sub err", s.error)); $("pvCodeAct").append(rescan()); return; }
-    const tiles = el("div", "pj-tiles three");
+    const tiles = el("div", "pj-tiles two");
     // A tile's footnote sits behind a ? after its label (operator 2026-12-15: "this should be in ?").
     // The footnotes about what was not counted go behind the Files ? (operator 2026-12-15: "this should be in ?").
     const fileNotes = [];
     if (s.partial) fileNotes.push("Only the first 50,000 files were read.");
     if (s.skipped.binary || s.skipped.large) fileNotes.push(`${fmtN(s.skipped.binary + s.skipped.large)} binary or large files are not counted.`);
-    for (const [k, v, tip] of [["Files", fmtTok(s.files) + (s.partial ? "+" : ""), fileNotes.join(" ")], ["Lines", fmtTok(s.lines), "Non-blank lines of code. Blank lines are not counted."], ["Major language", s.major || "No recognised code"]]) {
+    for (const [k, v, tip] of [["Files", fmtTok(s.files) + (s.partial ? "+" : ""), fileNotes.join(" ")], ["Lines", fmtTok(s.lines), "Non-blank lines of code. Blank lines are not counted."]]) {
+      // No Major language tile: the language bar below already shows it (operator 2026-12-15: "its obviousl from the graph").
       const t = el("div", "av-tile"), key = el("div", "k", k);
       if (tip) { const q = el("button", "qhelp", "?"); q.type = "button"; q.setAttribute("aria-label", "Help: " + tip); attachPop(q, tip); q.classList.remove("more"); q.addEventListener("click", () => openUsers(q, tip)); key.append(q); }
       t.append(key, el("div", "big", v)); tiles.append(t);
@@ -2921,11 +2924,11 @@
       const lg = el("div", "av-legend");
       for (const l of langs) { const sp = el("span"); const dot = el("span", "pj-sw"); dot.style.background = l.color; sp.append(dot, `${l.name} ${l.share < 0.01 ? "<1" : Math.round(l.share * 100)}%`); lg.append(sp); }
       box.append(bar, lg);
-    }
+    } else box.append(el("div", "pj-sub", "No recognised code."));
     if (s.frameworks.length) {
       const chips = el("div", "pj-chips");
       chips.setAttribute("aria-label", "Frameworks and tools");
-      for (const f of s.frameworks) { const c = el("span", "pj-chip", f.name); if (f.kind === "tool") c.append(el("small", null, "tool")); c.title = `from ${f.via}`; chips.append(c); }
+      for (const f of s.frameworks) { const c = el("span", "pj-chip", f.name); c.title = `from ${f.via}`; chips.append(c); }
       box.append(chips);
     }
     const sub = el("div", "pj-sub");
@@ -4548,11 +4551,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   const srcWord = (e) => e.kind === "ends" ? "ends · from Grok API"
     : e.kind === "api" ? "from Grok API"
     : e.kind === "inferred" ? `inferred · ${e.interval} from Grok API`
-    : e.kind === "estimated" ? "estimated · from subscription start"
+    : e.kind === "estimated" ? `estimated · from subscription start${e.week === "agrees" ? ", matches the weekly reset" : e.week === "differs" ? ", weekly reset differs" : ""}`
     : `set · ${e.cycle}`;
   const srcPlain = (e) => e.kind === "ends" ? "ends, from Grok API"
     : e.kind === "inferred" ? `inferred, ${e.interval} from Grok API`
-    : e.kind === "estimated" ? "estimated from subscription start"
+    : e.kind === "estimated" ? `estimated from subscription start${e.week === "agrees" ? ", matches the weekly reset" : e.week === "differs" ? ", weekly reset differs" : ""}`
     : e.kind === "api" ? "from Grok API"
     : `set, ${e.cycle}`;
   const shortDay = (s) => { const d = dateOf(s); return `${d.getDate()} ${MONS[d.getMonth()]}`; };
@@ -4727,7 +4730,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const line = el("div", "line");
     line.append(date, lm, ly);
     box.append(line);
-    if (guess) box.append(el("p", "rn-note", `Estimated from when the Claude subscription started (${guess.date}); a plan change moves the billing day. Set the real date to replace it.`));
+    // The weekly limit repeats from the same moment the billing cycle does, so its weekday and hour test the estimate (operator 2026-12-15).
+    const wk = guess?.week === "agrees" ? ` It starts on the same weekday and hour as the weekly limit reset (${DOWS[guess.resetDay]} ${guess.resetAt}), so it is likely right.`
+      : guess?.week === "differs" ? ` The weekly limit resets on ${DOWS[guess.resetDay]} at ${guess.resetAt}, not on the weekday the subscription started, so the plan was probably changed and the billing day moved to that day's date, on a ${DOWS[guess.resetDay]}.`
+      : "";
+    if (guess) box.append(el("p", "rn-note", `Estimated from when the Claude subscription started (${guess.date}); a plan change moves the billing day.${wk} Set the real date to replace it.`));
     const err = el("div", "err");
     err.setAttribute("role", "alert");
     err.hidden = true;
