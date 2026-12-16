@@ -1,7 +1,11 @@
 // PLUG-3 (docs/specs/minion-plugins.md SC5, SC7): when a schedule next runs, on the local calendar. Pure: no clock, no disk, no process.
 // Times are epoch ms; "local" is whatever zone the process runs in (TZ), so tests pin TZ.
+// `trigger` has no next clock time: the engine waits for fireTrigger. `once` is a single local instant.
 // See also:
 //   tray/plugins/scheduler/engine.mjs - decides run / missed / wait with decide() and keeps nextRun on disk.
+//   tray/plugins/scheduler/triggers.mjs - the trigger source registry.
+import { checkTrigger } from "./triggers.mjs";
+
 export const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 export const MIN_INTERVAL_MIN = 15;
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -39,6 +43,10 @@ export function checkWhen(w) {
       return Array.isArray(w.days) && w.days.length && w.days.every((d) => DAYS.includes(d)) ? null : "pick at least one day";
     case "dates":
       return Array.isArray(w.dates) && w.dates.length && w.dates.length <= 200 && w.dates.every((d) => parseLocalDate(d) !== null) ? null : "dates are local YYYY-MM-DDTHH:MM";
+    case "once":
+      return parseLocalDate(w.at) !== null ? null : "time is local YYYY-MM-DDTHH:MM";
+    case "trigger":
+      return checkTrigger(w);
     default: return `unknown kind "${String(w.kind).slice(0, 20)}"`;
   }
 }
@@ -53,6 +61,11 @@ export function nextRun(w, after, prev) {
     let t = prev + step;
     if (t <= after) t += Math.ceil((after - t + 1) / step) * step; // several missed steps collapse (SC7)
     return t;
+  }
+  if (w.kind === "trigger") return null;
+  if (w.kind === "once") {
+    const t = parseLocalDate(w.at);
+    return t !== null && t > after ? t : null;
   }
   if (w.kind === "dates") {
     const future = w.dates.map(parseLocalDate).filter((t) => t > after).sort((a, b) => a - b);
@@ -73,6 +86,19 @@ export function nextRun(w, after, prev) {
 export function decide(due, now, graceMs, slackMs = 5000) {
   if (!Number.isFinite(due) || due > now) return "wait";
   return now - due <= graceMs + slackMs ? "run" : "missed";
+}
+
+export function formatWhen(w) {
+  if (!w || typeof w !== "object") return "";
+  switch (w.kind) {
+    case "interval": return `every ${w.everyMin} min`;
+    case "daily": return `daily ${w.time}`;
+    case "weekly": return `${(w.days ?? []).join(", ")} ${w.time}`;
+    case "dates": return (w.dates?.length === 1 ? String(w.dates[0]) : `${w.dates?.length ?? 0} dates`).replace("T", " ");
+    case "once": return String(w.at ?? "").replace("T", " ");
+    case "trigger": return w.event && w.event !== "post" ? `on ${w.source} ${w.event}` : `on ${w.source}`;
+    default: return String(w.kind ?? "");
+  }
 }
 
 export function toLocalISO(ms) {

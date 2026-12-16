@@ -1,14 +1,20 @@
-body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 16px; }
-h1 { font-size: 16px; margin: 0 0 12px; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(128,128,128,.25); vertical-align: top; }
-th { font-weight: 600; opacity: .7; }
+/* Scheduler page: body.mp-page + .mp-box from tokens.css (same chrome as Activity). */
+.mp-page { padding: 16px 16px 20px; }
+.mp-box > table { width: 100%; border-collapse: collapse; }
+.mp-box th, .mp-box td { text-align: left; padding: 6px 8px; border-bottom: .5px solid var(--sep); vertical-align: top; }
+.mp-box th { font-weight: 600; color: var(--text-2); }
+.mp-box tr:last-child td { border-bottom: 0; }
 button { font: inherit; margin-right: 4px; }
 label { display: block; margin: 8px 0 2px; font-weight: 600; }
 input, select, textarea { font: inherit; width: 100%; box-sizing: border-box; }
 textarea { min-height: 90px; }
-.row { display: flex; gap: 12px; } .row > * { flex: 1; }
-pre { white-space: pre-wrap; word-break: break-all; background: rgba(128,128,128,.12); padding: 8px; border-radius: 6px; max-height: 300px; overflow: auto; }
-.warn { color: #c0392b; } .muted { opacity: .65; } .ok { color: #1e8e3e; }
-#editor, #history { margin-top: 18px; }
+.row { display: flex; gap: 12px; } .row > * { flex: 1; min-width: 0; }
+pre { white-space: pre-wrap; word-break: break-all; background: var(--hover); padding: 8px; border-radius: var(--r-ctl); max-height: 300px; overflow: auto; }
+.warn { color: #c0392b; } .muted { opacity: .65; }
 input[type=checkbox] { width: auto; }
+.mp-bh { margin-top: 14px; }
+.chip { display: inline-block; font-size: 11px; line-height: 16px; font-weight: 600; padding: 0 6px; border-radius: 999px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.chip.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.chip.down { background: color-mix(in srgb, #c0392b 16%, transparent); color: #c0392b; }
+.chip.run { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.chip.muted { color: var(--text-2); font-weight: 500; }

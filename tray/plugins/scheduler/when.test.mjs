@@ -2,7 +2,7 @@
 process.env.TZ = "America/Los_Angeles";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkWhen, decide, nextRun, parseLocalDate, toLocalISO } from "./when.mjs";
+import { checkWhen, decide, formatWhen, nextRun, parseLocalDate, toLocalISO } from "./when.mjs";
 
 const at = (y, m, d, h = 0, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
 const iso = (ms) => (ms === null ? null : toLocalISO(ms));
@@ -46,6 +46,12 @@ test("dates: a future date is next, a past date is none, each is listed once (SC
   assert.equal(iso(nextRun(w, at(2026, 12, 20, 9, 0))), "2026-12-25T10:15:00-08:00", "the one that just ran is not next again");
   assert.equal(nextRun(w, at(2026, 12, 26)), null);
   assert.equal(nextRun({ kind: "dates", dates: ["2026-12-01T09:00"] }, now), null, "a one-off in the past never runs");
+  const once = { kind: "once", at: "2026-12-20T09:00" };
+  assert.equal(iso(nextRun(once, now)), "2026-12-20T09:00:00-08:00");
+  assert.equal(nextRun(once, at(2026, 12, 20, 9, 0)), null);
+  assert.equal(nextRun({ kind: "trigger", source: "webhook", event: "post" }, now), null);
+  assert.equal(formatWhen(once), "2026-12-20 09:00");
+  assert.equal(formatWhen({ kind: "trigger", source: "webhook", event: "post" }), "on webhook");
 });
 
 test("missed runs: within grace runs once, outside grace is missed, early waits (SC7)", () => {
@@ -66,4 +72,8 @@ test("validation: interval floor, time shape, days, impossible dates", () => {
   assert.equal(parseLocalDate("2026-02-30T09:00"), null);
   assert.ok(checkWhen({ kind: "dates", dates: ["2026-13-01T09:00"] }));
   assert.ok(checkWhen({ kind: "yearly" }));
+  assert.equal(checkWhen({ kind: "once", at: "2026-12-20T09:00" }), null);
+  assert.ok(checkWhen({ kind: "once", at: "2026-02-30T09:00" }));
+  assert.equal(checkWhen({ kind: "trigger", source: "webhook", event: "post" }), null);
+  assert.match(checkWhen({ kind: "trigger", source: "github", event: "push" }), /source/);
 });

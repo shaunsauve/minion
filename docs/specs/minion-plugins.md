@@ -214,7 +214,7 @@ Fields: `id` (P1 pattern, unique in the file), `name` (≤ 40), `author` (≤ 60
   "when": { "kind": "weekly", "days": ["mon","tue","wed","thu","fri"], "time": "07:30" },
   "timeoutMin": 30, "nextRun": "2026-12-14T07:30:00-08:00", "lastRun": { "at": "…", "result": "ok" } }
 ```
-`when.kind` is `interval` (`everyMin` ≥ 15), `daily` (`time`), `weekly` (`days`, `time`) or `dates` (a list of local `YYYY-MM-DDTHH:MM`, each run once).
+`when.kind` is `interval` (`everyMin` ≥ 15), `daily` (`time`), `weekly` (`days`, `time`), `dates` (a list of local `YYYY-MM-DDTHH:MM`, each run once), `once` (a single local `at`), or `trigger` (`source`, `event`, optional `filter` object). A trigger has no `nextRun`: the engine waits for `fireTrigger`. Sources live in `tray/plugins/scheduler/triggers.mjs` and expand independently of the schedule record. A schedule is one firing — extra steps belong in the prompt's skill, not in this plugin.
 
 **Why Minion-side, not in the repo.** The icebox scheduler (`icebox/server/server_schedule.py`) wrote the schedule into the target project beside `.agents.json`, so it travelled with the project. That was right for a server whose schedules were part of a project's workflow. Here a schedule names a **login on this Mac** and spends that login's quota, and it is run by this Minion. In a repo it would be committed and pushed, so a teammate's checkout would carry a schedule naming a login id that means nothing to them, and the icebox needed a lock living outside the repo just to edit the file safely. In the plugin's folder it has one writer, no lock, and goes away with the plugin's data.
 
@@ -239,6 +239,8 @@ Fields: `id` (P1 pattern, unique in the file), `name` (≤ 40), `author` (≤ 60
 - **SC9. Output is kept, bounded.** stdout and stderr go to `plugin-data/scheduler/runs/<scheduleId>/<startISO>.log` (0600), capped at 5 MB (the rest dropped with a final `[truncated]` line). The last `keepRuns` (default 20) logs per schedule are kept, and none older than 30 days.
 - **SC10. Timeout and cancel.** A run is killed at `timeoutMin` (default 30, max 240): SIGTERM to its process group, SIGKILL 10 s later; recorded `timed out`. The page's Cancel does the same and records `cancelled`. Disabling the plugin or quitting Minion cancels running runs (P5) and records `cancelled: Minion quit`.
 - **SC11. Notified on finish and fail.** One notification per run: "nightly-review finished (4 min)" or "nightly-review failed: exit 1" / "timed out" / "project folder missing". A click opens that run's log. `skipped` and `missed` notify only once per day per schedule.
+- **SC12. Result file.** Every run's prompt (preview and exec, same hash) ends with an instruction to write `{ok, summary}` JSON to `.minion/schedule-results/<scheduleId>.json` in the project. After the process exits, the engine reads that file if present and stores `outcome` on the run and `lastRun.summary`. Missing or invalid JSON is not a failure; the process result still stands. `once` disables itself after a run or a miss.
+- **SC13. Triggers.** `when.kind: "trigger"` is a peer of the clock kinds. `fireTrigger({source, event, payload})` starts every matching enabled schedule (same skip-if-running rule as SC4). The payload is written to `.minion/schedule-trigger/<scheduleId>.json` so the prompt — and therefore the SC1 hash — does not change. The first source is `webhook`/`post`. New sources are a row in the registry, not a new schedule shape.
 
 ## Scenarios
 - **Good: an agent appears.** The operator runs `claude` in `~/src/iahp`. Within 10 s (glance open) the glance shows "Agents: 1 working", row "iahp · Max · opus · working". Ten minutes after the last reply it reads "idle 10 min".
@@ -302,7 +304,7 @@ Promote any of these only on the operator's say-so.
 - A real sandbox for user plugins (macOS seatbelt profile per `utilityProcess`, or `sandbox` once Electron supports it there).
 - Agents: stop or focus a session, show its current tool call, tmux panes (the icebox `server_sessions.py`).
 - Browser: Safari; a signed-in check that does not need an open tab; per-profile usage.
-- Scheduler: codex, gemini and MiniMax once verified (SC2); a schedule that runs only when a login has quota left; chaining one run into another; exporting a schedule into a repo for sharing.
+- Scheduler: codex, gemini and MiniMax once verified (SC2); a schedule that runs only when a login has quota left; exporting a schedule into a repo for sharing; further trigger sources (hub records, quota, GitHub) as rows in `triggers.mjs`.
 - Project-local plugins (pi's `.pi/extensions/`), which would run code from any cloned repo.
 
 

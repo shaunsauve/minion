@@ -8,7 +8,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { buildCommand, CLIS, cliTable } from "./command.mjs";
-import { checkWhen, nextRun, toLocalISO, decide } from "./when.mjs";
+import { parseResult, resultRelPath, triggerRelPath, withResultFooter } from "./result.mjs";
+import { sourceTable } from "./triggers.mjs";
+import { checkWhen, formatWhen, nextRun, toLocalISO, decide } from "./when.mjs";
 
 const MAX_CONCURRENT = 3;
 const LOG_CAP = 5 * 1024 * 1024;
@@ -78,7 +80,8 @@ export function createEngine(deps) {
   }
   async function commandFor(s) {
     const { project, account } = await resolve(s);
-    const spec = buildCommand({ agent: s.agent, prompt: s.prompt, project, account, home });
+    const prompt = withResultFooter(s.prompt, s.id, { trigger: s.when?.kind === "trigger" });
+    const spec = buildCommand({ agent: s.agent, prompt, project, account, home });
     return { ...spec, hash: sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd }) };
   }
   const approved = (s, hash) => s.approved === hash || previews.has(hash);
@@ -88,7 +91,7 @@ export function createEngine(deps) {
     const s = normalize(draft, find(draft?.id), { loose: true });
     const spec = await commandFor(s);
     previews.add(spec.hash);
-    return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash };
+    return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash, id: s.id };
   }
 
   // ---- schedules ----
@@ -162,6 +165,7 @@ export function createEngine(deps) {
         addRun(s.id, { start: toLocalISO(due), result: "missed", detail: `missed ${toLocalISO(due)}`, log: false }, keepRuns);
         s.lastRun = { at: toLocalISO(t), result: `missed ${toLocalISO(due)}` };
         noteOnce(s, "missed", `${s.name} missed ${toLocalISO(due).slice(11, 16)}`);
+        if (s.when?.kind === "once") { s.enabled = false; s.nextRun = null; dirty = true; continue; }
       } else if (running.has(s.id)) {
         addRun(s.id, { start: toLocalISO(t), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
         noteOnce(s, "skipped", `${s.name} skipped: still running`);
@@ -223,7 +227,16 @@ export function createEngine(deps) {
     writeRuns(sid, keep);
   }
 
-  async function startRun(s, { dueAt, manual = false }) {
+  function readOutcome(cwd, sid) {
+    try { return parseResult(fs.readFileSync(path.join(cwd, resultRelPath(sid)), "utf8")); } catch { return null; }
+  }
+  function writeTriggerPayload(cwd, sid, payload) {
+    const f = path.join(cwd, triggerRelPath(sid));
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+    writeAtomic(f, JSON.stringify({ at: toLocalISO(now()), payload: payload ?? {} }));
+  }
+
+  async function startRun(s, { dueAt, manual = false, payload } = {}) {
     const sid = s.id;
     if (running.has(sid)) throw new Error("already running");
     const startedAt = now();
@@ -240,10 +253,12 @@ export function createEngine(deps) {
       const ms = now() - startedAt;
       running.delete(sid);
       const text = detail ? `${result}: ${detail}` : result;
+      const outcome = r.cwd ? readOutcome(r.cwd, sid) : null;
       if (find(sid)) {
-        addRun(sid, { id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null, durationMs: ms, result, detail: detail ?? "", log: r.fd !== undefined, manual, ...extra }, keepRuns);
+        addRun(sid, { id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null, durationMs: ms, result, detail: detail ?? "", log: r.fd !== undefined, manual, outcome, ...extra }, keepRuns);
         const cur = find(sid);
-        cur.lastRun = { at: toLocalISO(now()), result: text };
+        cur.lastRun = { at: toLocalISO(now()), result: text, summary: outcome?.summary || null, ok: outcome ? outcome.ok : null };
+        if (cur.when?.kind === "once") { cur.enabled = false; cur.nextRun = null; }
         persist();
       }
       const body = result === "ok" ? `${s.name} finished (${fmtDuration(ms)})`
@@ -256,13 +271,13 @@ export function createEngine(deps) {
     };
     r.finish = finish;
     try {
-      const { project, account } = await resolve(s);
+      const spec = await commandFor(s);
       if (r.done) return;
-      const spec = buildCommand({ agent: s.agent, prompt: s.prompt, project, account, home });
-      const hash = sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd });
-      if (!approved(s, hash)) throw new Error("the command changed since it was shown; open the schedule and show it again");
+      if (!approved(s, spec.hash)) throw new Error("the command changed since it was shown; open the schedule and show it again");
       const bin = which(spec.cmd);
       if (!bin) throw new Error(`${spec.cmd} is not on PATH`);
+      r.cwd = spec.cwd;
+      if (s.when?.kind === "trigger") writeTriggerPayload(spec.cwd, sid, payload);
       fs.mkdirSync(runsDir(sid), { recursive: true, mode: 0o700 });
       r.fd = fs.openSync(path.join(runsDir(sid), `${runId}.log`), "w", 0o600);
       r.bytes = 0;
@@ -309,6 +324,24 @@ export function createEngine(deps) {
     return true;
   }
 
+  async function fireTrigger({ source, event, payload } = {}) {
+    if (!source || !event) throw new Error("source and event are required");
+    const hits = schedules.filter((s) => s.enabled && s.when?.kind === "trigger" && s.when.source === source && s.when.event === event);
+    const { keepRuns } = await prefs();
+    let started = 0;
+    for (const s of hits) {
+      if (running.has(s.id)) {
+        addRun(s.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
+        noteOnce(s, "skipped", `${s.name} skipped: still running`);
+        continue;
+      }
+      startRun(s, { dueAt: null, payload }).catch((e) => log("run threw", e?.message));
+      started += 1;
+    }
+    if (hits.length) onChange();
+    return { matched: hits.length, started, names: hits.map((s) => s.name) };
+  }
+
   async function runNow(id) {
     const s = find(id);
     if (!s) throw new Error("no such schedule");
@@ -347,7 +380,7 @@ export function createEngine(deps) {
 
   // ---- what the page and glance see ----
   function view(s) {
-    return { ...s, running: running.has(s.id), queued: queue.some((q) => q.sid === s.id), lastRun: s.lastRun };
+    return { ...s, running: running.has(s.id), queued: queue.some((q) => q.sid === s.id), lastRun: s.lastRun, whenLabel: formatWhen(s.when) };
   }
   async function list() {
     const ps = await projects().catch(() => []);
@@ -357,6 +390,7 @@ export function createEngine(deps) {
       projects: ps.map((p) => ({ id: p.id, name: p.name, path: p.path })),
       accounts: as.map((a) => ({ id: a.id, name: a.name, provider: a.provider })),
       clis: cliTable(),
+      sources: sourceTable(),
     };
   }
   const runsOf = (sid) => (find(sid) ? readRuns(sid) : []);
@@ -371,10 +405,14 @@ export function createEngine(deps) {
     for (const id of running.keys()) rows.push({ label: find(id)?.name ?? id, value: "running", level: "ok" });
     const next = on.filter((s) => s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
     if (next) rows.push({ label: "Next", value: `${next.name} in ${fmtIn(dueOf(next) - now())}` });
+    for (const s of on) {
+      if (s.when?.kind !== "trigger" || running.has(s.id)) continue;
+      rows.push({ label: s.name, value: formatWhen(s.when) });
+    }
     if (!rows.length) rows.push({ label: on.length ? "Nothing scheduled" : "No schedules", value: "" });
     return { rows: rows.slice(0, 8) };
   }
   const fmtIn = (ms) => (ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
 
-  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, cancel, glance, _running: running };
+  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, _running: running };
 }
