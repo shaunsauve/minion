@@ -29,3 +29,11 @@ dist:
     set -euo pipefail
     [ -d tray/node_modules ] || (cd tray && npm ci)
     cd tray && npm run dist
+
+# Electron 43 DMGs named macos12 (macOS 12). Side-installs 43; does not replace tray Electron 45.
+dist-macos12:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -d tray/node_modules ] || (cd tray && npm ci)
+    [ -d tray/packaging/macos12/node_modules ] || (cd tray/packaging/macos12 && npm ci)
+    cd tray && npm run dist:macos12

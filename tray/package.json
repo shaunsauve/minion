@@ -21,7 +21,8 @@
     "postinstall": "node scripts/sign-dev.mjs",
     "pack-extension": "bash ../extension/scripts/pack.sh",
     "build": "npm run pack-extension && electron-builder --mac dir --publish never",
-    "dist": "npm run pack-extension && electron-builder --mac dmg --arm64 --x64 --publish never"
+    "dist": "npm run pack-extension && electron-builder --mac dmg --arm64 --x64 --publish never",
+    "dist:macos12": "npm run pack-extension && node scripts/dist-macos12.mjs"
   },
   "devDependencies": {
     "electron": "^45.2.1",
@@ -43,6 +44,7 @@
       "!plugins/testkit.mjs",
       "!start.mjs",
       "!scripts/**",
+      "!packaging/**",
       "!package-lock.json"
     ],
     "extraResources": [
@@ -57,6 +59,7 @@
     ],
     "mac": {
       "target": "dmg",
+      "minimumSystemVersion": "13.0",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "identity": "-",
       "hardenedRuntime": false,

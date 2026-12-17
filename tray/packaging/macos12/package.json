@@ -1,0 +1,7 @@
+{
+  "name": "minion-electron-macos12",
+  "private": true,
+  "devDependencies": {
+    "electron": "43.10.0"
+  }
+}
