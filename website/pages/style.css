@@ -35,6 +35,8 @@ main{flex:1}
 .pf-ico svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pf-btns{display:flex;gap:.4rem}
 .pf-btns .cta{flex:1;text-align:center;white-space:nowrap;padding:.45rem .5rem;font-size:.85rem;border-radius:8px}
+.pf-os{font-size:.75rem;color:var(--text-muted);line-height:1.4}
+.pf-os a{color:var(--text)}
 .pf-tag{align-self:flex-start;white-space:nowrap;font-size:.75rem;color:var(--text-muted);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .6rem}
 .pf-soon .pf-head b{color:var(--text)}
 @media (max-width:860px){.platforms{grid-template-columns:repeat(2,minmax(0,1fr))}}
