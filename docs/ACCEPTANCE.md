@@ -4521,8 +4521,8 @@ Method:    coded — `decide` in `tray/alerts.mjs`; `node --test alerts.test.mjs
 Check:     Call `decide` with a 5h window already `sent: ["warn","bad"]`, `low: true`, stored `R` in the past, a later known `R`, `left` still 5%. Read `notes` and the returned window record (and the JSON round-trip if the suite writes `alert-state.json`).
 Evidence:  `notes` contain no `kind: "low"`. Returned `windows["<id>|5h"].sent` still includes `warn` and `bad`. A `kind: "reset"` may appear only when R6 allows. After `writeJson` / `readJson` of `alert-state.json`, `sent` is unchanged. Existing `"reset: a new period that is already low alerts low again"` currently sorts kinds to `["low","reset"]`; after, kinds are `["reset"]` only when R6 allows, never a second low.
 Red-proof: wipe `sent` on `wasReset` (today's `fresh` rebuild). That call then includes `kind: "low"` and `sent` is empty. Today's `"reset: a new period that is already low alerts low again"` is that red.
-Ran-on:    as declared
-Verdict:   PENDING
+Ran-on:    coded — `cd tray && node --test alerts.test.mjs` — as declared
+Verdict:   PASS — 2026-12-17 · still-low 5h rollover kinds `["reset"]`; sent warn+bad kept through JSON; 33/0
 
 ### A222 — Recover above the line, then drop, speaks again
 Covers:    E44 · T-ALERT-DEDUP · `minion-alerts.md` R2
@@ -4530,8 +4530,8 @@ Method:    coded — `decide` in `tray/alerts.mjs`; `node --test alerts.test.mjs
 Check:     Call `decide` three times on the same 5h window with a known `R`: yellow at 15%, then 50% same `R`, then 15% same `R`. Yellow-only (`red: false`) is enough. Existing `"no period end: a low alert re-arms only after recovery above the line"` stays green for `R === null`.
 Evidence:  First call: one `kind: "low"`, `sent` includes `warn`. Second: no notes; `sent` no longer holds `warn`. Third: one `kind: "low"` yellow again. The filter runs whether or not `R` is set.
 Red-proof: keep the recover filter behind `if (e.R === null)` (today). The third call with a known `R` is then quiet and `sent` still holds `warn`.
-Ran-on:    as declared
-Verdict:   PENDING
+Ran-on:    coded — `cd tray && node --test alerts.test.mjs` — as declared
+Verdict:   PASS — 2026-12-17 · recover-then-drop re-arms with known `R` and with `R === null`
 
 ### A223 — Unknown next end is not a reset banner
 Covers:    E44 · T-ALERT-DEDUP · `minion-alerts.md` R6
@@ -4539,8 +4539,8 @@ Method:    coded — `decide` in `tray/alerts.mjs`; `node --test alerts.test.mjs
 Check:     Drive the `decide` path that today pushes a reset with `body: "No reset time known yet"` (`R === null` after `wasReset`). Also drive a reset that carries a later known end.
 Evidence:  The unknown-end call's `notes` contain no `kind: "reset"` and no note body equals `No reset time known yet`. A later known end still matches existing `"reset: after a low alert it fires once…"`. A low with no `resetsAt` may still use body `No reset time known` (R5).
 Red-proof: emit a reset whose body is `No reset time known yet` when confirming `R` is null (today). That body, or any `kind: "reset"` on a null next end, DIVERGEs.
-Ran-on:    as declared
-Verdict:   PENDING
+Ran-on:    coded — `cd tray && node --test alerts.test.mjs` — as declared
+Verdict:   PASS — 2026-12-17 · null next end: no `kind: "reset"` and no `No reset time known yet`
 
 ### A224 — Isolated launches never `Notification.show`
 Covers:    E44 · T-ALERT-DEDUP · `minion-alerts.md` R7, R9
@@ -4548,8 +4548,8 @@ Method:    inspection — `tray/main.mjs` `showNote` (do not launch Electron)
 Check:     Read `showNote`. Confirm the first lines return when `MINION_USER_DATA` is set, before `new Notification` or `.show()`. Trace `runAlerts`, `app-alerts-test`, and plugin `notify` — all go through `showNote`. Operator path (env unset) still reaches `.show()`.
 Evidence:  With the env set, `showNote` returns before constructing or showing. The test button and plugin `notify` share that return. `decide` / `alert-state.json` in scratch userData may still run. Source is the check; do not post a banner.
 Red-proof: `showNote` with no env gate (today): `new Notification(…).show()` runs for scratch userData, including `app-alerts-test`. Gating only `runAlerts` leaves the test button and plugin `notify` posting.
-Ran-on:    as declared
-Verdict:   PENDING
+Ran-on:    inspection — `tray/main.mjs` `showNote` — as declared
+Verdict:   PASS — 2026-12-17 · first line `if (process.env.MINION_USER_DATA) return;` before `new Notification`; sole constructor; runAlerts / app-alerts-test / plugin notify all call it
 
 ### A225 — Notification constructor carries a stable `id`
 Covers:    E44 · T-ALERT-DEDUP · `minion-alerts.md` R10
@@ -4557,8 +4557,8 @@ Method:    inspection — `tray/main.mjs` `showNote` (do not launch Electron)
 Check:     Read the `Notification` constructor in `showNote`. Do not launch Electron; do not require the OS to replace.
 Evidence:  Decide notes pass `id: "minion:${note.id}|${note.key}|${note.kind}"` with `kind` `low` or `reset`. The test sample passes `id: "minion:test"`. Quiet from R2/R6 is the record if the OS will not replace.
 Red-proof: constructor `{ title, body }` with no `id` (today). Missing `id`, or an `id` that is not that shape, DIVERGEs.
-Ran-on:    as declared
-Verdict:   PENDING
+Ran-on:    inspection — `tray/main.mjs` `showNote` — as declared
+Verdict:   PASS — 2026-12-17 · decide `id` `minion:${id}|${key}|${kind}`; test `notifyId: "minion:test"`; plugin notify has no id
 
 ### A226 — A leftover `low` does not arm the next 5h reset
 Covers:    E44 · T-ALERT-DEDUP · `minion-alerts.md` R6
@@ -4566,6 +4566,6 @@ Method:    coded — `decide` in `tray/alerts.mjs`; `node --test alerts.test.mjs
 Check:     Two successive confirmed later ends with `left` remaining 5% and no recover in between. Default `resetShort: "low"`, then the same pair with `resetShort: "always"`.
 Evidence:  After the first confirmed reset while still below the line, returned `low` is false unless that reading sent a new low (A221: it must not). The second rollover: no `kind: "reset"` in `"low"` mode; one `kind: "reset"` in `"always"`.
 Red-proof: leave `low: true` on a still-low reset reading (today, `fresh` rebuild then the still-low pass sets `low` again). The second rollover in `"low"` mode then emits a reset.
-Ran-on:    as declared
-Verdict:   PENDING
+Ran-on:    coded — `cd tray && node --test alerts.test.mjs` — as declared
+Verdict:   PASS — 2026-12-17 · still-low reset clears `low`; second 5h rollover quiet in `low`, speaks in `always`
 
