@@ -5218,7 +5218,7 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Asked 2026-12-10:** *"can minion add system alert functionality. Alert when under x%"* and *"Alert when reset"* · **Status:** built · **Stream:** accounts.
 
-**Intent.** A macOS notification when a window's % left drops below two thresholds (default 20 and 10), once each per period, and optionally when a window resets after a low alert. A Notifications topic in Settings holds the master switch, thresholds, reset mode, per-account mute and a test button. Spec: `docs/specs/minion-alerts.md`.
+**Intent.** A macOS notification when a window's % left drops below Appearance's yellow then red lines, once per level until that bar recovers above the line (a short-window period rollover does not re-arm a still-low bar), and optionally when a window resets after a known next end. A Notifications topic in Settings holds the master switch, yellow/red toggles, reset mode, per-account mute and a test button. Spec: `docs/specs/minion-alerts.md`. Follow-up T-ALERT-DEDUP (operator 2026-12-17): record posted notes and do not restack.
 
 **Done means:** `cd tray && node --test alerts.test.mjs` passes: first crossing, second threshold, no repeat, re-arm after reset, restart persistence, muted account, master off, held/error rows, Grok's two meters, reset alerts (modes, week over 5h supersede). Not proven: the real notification and its click in Electron, the macOS permission prompt, dark mode of the pane.
 
