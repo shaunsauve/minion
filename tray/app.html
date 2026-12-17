@@ -251,6 +251,8 @@
   .plsheet-body .grouped > .nhint { padding: 8px 12px 4px; } /* the "Works better with" heading sits inside the box, so it takes the rows' side padding */
   .pagehead .plcog { width: 28px; height: 28px; }
   .pagehead .plcog svg { width: 17px; height: 17px; }
+  .pagehead #skRescan, .pagehead #pjRescan { width: 28px; height: 28px; }
+  .pagehead #skRescan svg, .pagehead #pjRescan svg { width: 17px; height: 17px; }
   .sk-acts { display: flex; gap: 6px; flex: none; }
   .sheet.leaving, .backdrop.leaving { animation: fadeout 140ms ease-in forwards; }
   @keyframes drop { from { transform: translateY(-24px); opacity: 0; } }
@@ -5397,7 +5399,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   function pageCog(headbtns, label, items) {
     const b = attachMenu(iconButton("settings", label), label, items);
     b.classList.add("plcog");
-    headbtns.closest(".pagehead").append(b);
+    headbtns.append(b);
   }
   pageCog($("skRescan").parentElement, "Skills settings", [["Skills folders…", () => $("skFolders").click()], ["Injections…", () => $("skInject").click()]]);
   pageCog($("pjRescan").parentElement, "Projects settings", [["Project folders…", () => $("pjFolders").click()]]);
