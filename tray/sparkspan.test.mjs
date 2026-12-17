@@ -16,7 +16,7 @@ test("each window gets its own from/to and is clipped to it, as % left", () => {
   const to = 100 * H;
   const pts = [[to - 10 * H, 10], [to - 4 * H, 20], [to - 1 * H, 30]];
   const w = sparkWindows({ "5h": [pts], week: [pts] }, to);
-  assert.deepEqual(w["5h"], { from: to - 5 * H, to: to + 2.5 * H, now: to, segs: [[[to - 4 * H, 80], [to - 1 * H, 70]]], cls: "short", resets: [], weekAt: null, fullAt: null, expiresAt: null, pace: [] });
+  assert.deepEqual(w["5h"], { from: to - 5 * H, to: to + 2.5 * H, now: to, segs: [[[to - 4 * H, 80], [to - 1 * H, 70]]], cls: "short", resets: [], weekAt: null, fullAt: null, expiresAt: null, pace: [], refills: [] });
   assert.equal(w.week.from, to - 24 * H);
   assert.equal(w.week.segs[0].length, 3);
 });

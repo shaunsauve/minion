@@ -160,9 +160,8 @@
       }
       return out;
     }
-    const GAP_MS = 3_600_000; // R6: an hour or more of nothing gets a band
-
-    // y: 0..100 % left; x: from..to, "now" two thirds across (the past on the left, the future on the right). Gaps are never joined (R6).
+    // y: 0..100 % left; x: from..to, "now" two thirds across (the past on the left, the future on the right).
+    // Sampling holes join slightly dotted (R6 exception); a remaining refill stays a break.
     const hoursOf = (ms) => String(Math.round(ms / 360000) / 10).replace(/\.0$/, "");
     // The window's colour: week or the sub-week window (sparkspan.mjs windowClass puts the class in the payload).
     const WIN = (cls) => "var(--win-" + (cls === "week" ? "week" : "short") + ")";
@@ -189,17 +188,19 @@
       const y = (v) => H - (v / 100) * H;
       svg.append(svgEl("rect", { x: 0, y: y(LV.warn), width: W, height: y(LV.bad) - y(LV.warn), fill: "var(--band-warn)" }));
       svg.append(svgEl("rect", { x: 0, y: y(LV.bad), width: W, height: H - y(LV.bad), fill: "var(--band-bad)" }));
-      const segs = sp.segs.filter((s) => s.length);
-      for (let i = 1; i < segs.length; i++) {
-        const a = segs[i - 1][segs[i - 1].length - 1][0], b = segs[i][0][0];
-        if (b - a >= GAP_MS) svg.append(svgEl("rect", { x: x(a), y: 0, width: Math.max(1, x(b) - x(a)), height: H, fill: "var(--gap)" }));
-      }
+      const refillBetween = (rs, a, b) => (rs || []).some((r) => r > a && r <= b);
+      const pathOf = (pts) => pts.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join("");
       sps.forEach((p, k) => {
         const op = OPA[Math.min(k, OPA.length - 1)];
-        for (const s of p.segs.filter((q) => q.length)) {
+        const segs = p.segs.filter((q) => q.length);
+        for (const s of segs) {
           if (s.length === 1) { svg.append(svgEl("circle", { cx: x(s[0][0]), cy: y(s[0][1]), r: 0.9, fill: WIN(p.cls), opacity: op })); continue; }
-          const d = s.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join("");
-          svg.append(svgEl("path", { d, fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
+          svg.append(svgEl("path", { d: pathOf(s), fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
+        }
+        for (let i = 0; i < segs.length - 1; i++) {
+          const a = segs[i][segs[i].length - 1], b = segs[i + 1][0];
+          if (!a || !b || refillBetween(p.refills, a[0], b[0])) continue;
+          svg.append(svgEl("path", { d: pathOf([a, b]), fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
         }
       });
       const nx = x(sp.now);

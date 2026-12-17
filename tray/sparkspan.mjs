@@ -172,7 +172,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
 // </win-class>
 
 // hist: { key: [[t, usedPct][]] } from a 24h query; wins: the card's windows ({ key, resetsAt }); login: { state, at }.
-// Returns { key: { from, to, now, segs: [[t, left][]], cls, resets, weekAt, fullAt, expiresAt } }, numbers only (R9), each series
+// Returns { key: { from, to, now, segs: [[t, left][]], cls, resets, weekAt, fullAt, expiresAt, refills } }, numbers only (R9), each series
 // clipped to its own past span (nothing is drawn in the future), empty segments dropped. resets are the times this window draws
 // (own class); pace is the even-pace line, [t0, left0, t1, left1] per cycle; weekAt is the week reset a short window also draws (null otherwise); fullAt starts the faint 100% line.
 export function sparkWindows(hist, to, wins = [], login = null) {
@@ -214,7 +214,7 @@ export function sparkWindows(hist, to, wins = [], login = null) {
     const { ts } = r;
     const fullAt = cls === "short" && weekEmpty ? (weekAt < Infinity ? weekAt : null) : r.fullAt;
     const pace = paceSegments(period, ends, from, end, stops);
-    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace };
+    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace, refills: pastResets(hist?.[key] ?? [], from, to) };
   }
   return out;
 }
