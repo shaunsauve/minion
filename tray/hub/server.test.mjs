@@ -28,6 +28,38 @@ async function boot() {
   return { fx, dir, sock, claim, hub };
 }
 
+test("activity and events over the socket: off/silent are not errors; events is the Phone log (A216, A217)", async () => {
+  const fx = makeFixture({ short: true });
+  process.env.IAHP_USAGE_ROOT = fx.root;
+  const userData = path.join(fx.base, "userData");
+  const services = {
+    has: async (name) => name === "activity.now" && services.present,
+    call: async () => services.raw,
+    present: false,
+    raw: null,
+  };
+  const hub = createHub({
+    records: createRecords({ dir: path.join(fx.root, "hub") }),
+    live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null },
+    env: { CLAUDE_CONFIG_DIR: fx.claudeDir },
+    services,
+    userData,
+  });
+  const sock = path.join(fx.root, "hub.sock");
+  const claim = await claimHub(sock, hub.handle);
+  const off = await askHub(sock, { op: "activity", args: {}, src: "mcp:claude" });
+  assert.equal(off.live, true);
+  assert.deepEqual(off.activity, { running: false });
+  services.present = true;
+  services.raw = null;
+  const silent = await askHub(sock, { op: "activity", args: {}, src: "mcp:claude" });
+  assert.equal(silent.activity, null);
+  const empty = await askHub(sock, { op: "events", args: { after: 0 }, src: "mcp:claude" });
+  assert.equal(empty.live, true);
+  assert.deepEqual({ events: empty.events, seq: empty.seq, gap: empty.gap }, { events: [], seq: 0, gap: false });
+  await claim.close();
+});
+
 test("socket is 0600; usage is live from the held answers; note then records round-trips wrapped (spec (b))", async () => {
   const { sock, claim, dir } = await boot();
   assert.equal(claim.role, "primary");

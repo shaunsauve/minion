@@ -1,6 +1,6 @@
 // E39 slice A: spawn the stdio server and speak JSON-RPC to it (spec test (a)).
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -14,7 +14,7 @@ const fxShort = makeFixture({ short: true }); // a socket path must stay under 1
 
 function session(f = fx) {
   const child = spawn(process.execPath, [path.join(here, "mcp.mjs")], {
-    env: { ...process.env, IAHP_USAGE_ROOT: f.root, CLAUDE_CONFIG_DIR: f.claudeDir },
+    env: { ...process.env, IAHP_USAGE_ROOT: f.root, CLAUDE_CONFIG_DIR: f.claudeDir, MINION_USER_DATA: path.join(f.base, "userData") },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let buf = "";
@@ -56,7 +56,12 @@ test("initialize, tools/list, tools/call usage over stdio", async () => {
 
   const list = await s.ask("tools/list");
   const names = list.result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["browser_open", "browser_profiles", "event", "history", "note", "records", "repos", "usage", "whoami"]);
+  assert.deepEqual(names, ["activity", "browser_open", "browser_profiles", "event", "events", "history", "note", "records", "repos", "usage", "whoami"]);
+  assert.ok(names.includes("event") && names.includes("events"), "write event stays; events is the Phone log");
+  const tcp = (() => {
+    try { return execFileSync("lsof", ["-nP", "-p", String(s.child.pid)], { encoding: "utf8" }); } catch { return ""; }
+  })();
+  assert.equal(tcp.split("\n").filter((l) => /\bTCP\b/.test(l) && /LISTEN/i.test(l)).length, 0, "A215: stdio MCP opens no TCP listener");
   for (const t of list.result.tools) {
     assert.equal(t.inputSchema.type, "object");
     assert.ok(t.description.length > 10);
@@ -72,6 +77,21 @@ test("initialize, tools/list, tools/call usage over stdio", async () => {
   assert.equal(body.live, false);
   assert.ok(body.asOf);
   assert.equal(body.accounts.find((a) => a.id === "a1").windows.find((w) => w.key === "5h").left, 12);
+
+  const act = await s.ask("tools/call", { name: "activity", arguments: {} });
+  assert.notEqual(act.result.isError, true);
+  const activity = JSON.parse(act.result.content[0].text);
+  assert.equal(activity.live, false);
+  assert.ok(activity.asOf);
+  assert.equal(activity.activity, null, "A216: app down is null, not isError and not agents:[]");
+  assert.notEqual(activity.activity && activity.activity.running === true && Array.isArray(activity.activity.agents) && activity.activity.agents.length === 0, true);
+
+  const ev = await s.ask("tools/call", { name: "events", arguments: { after: 0 } });
+  assert.notEqual(ev.result.isError, true);
+  const events = JSON.parse(ev.result.content[0].text);
+  assert.equal(events.live, false);
+  assert.ok(events.asOf);
+  assert.deepEqual({ events: events.events, seq: events.seq, gap: events.gap }, { events: [], seq: 0, gap: false });
   await s.end();
   assert.equal(s.seen.filter((m) => m.id === undefined).length, 0, "a notification gets no reply");
 });
