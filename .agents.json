@@ -140,5 +140,18 @@
         "docs/unversioned/"
       ]
     }
+  },
+  "qa": {
+    "last_invoked": "2026-12-17",
+    "init": {
+      "done": true,
+      "version": 1,
+      "at": "2026-12-17",
+      "projectMode": "existing",
+      "discovered": {
+        "acceptance": "docs/ACCEPTANCE.md already held A20–A229"
+      },
+      "created": []
+    }
   }
 }

@@ -4226,7 +4226,7 @@ Verdict:   PENDING — authored 2026-12-09, not yet run
 ### A193 — A chart line breaks at gaps, shades gaps of an hour or more, and is straight
 Covers:    `minion-glance.md` T7, R6 · scenario "the laptop slept 02:10–06:40"
 Method:    journey — seeded week and 24 h samples with a 4 h 30 m silence and an error sample
-Check:     Open the glance and read the line's path and bands, and capture the week tile.
+Check:     Open the glance and read the line's path and bands, and capture the week tile. This remainder is the E41 tile week/other-key line only; the hover-card sparkline is out of A193.
 Evidence:  the path is split into separate subpaths across the silence and at the error sample (no segment joins the two sides, no point at 0); a `--gap` band spans the 4 h 30 m; a 20 min silence breaks the line with no band (more than 15 min breaks, under 1 h has no band); time before the first sample is empty with no band; the path uses straight segments only (no curve commands).
 Red-proof: join across the gap; the path is one subpath and this reports DIVERGE. Not yet run.
 Ran-on:    not yet run — authored before dispatch
@@ -4603,5 +4603,42 @@ Evidence:  plugin pages stay title | cog through `paintPluginCog`. Hidden Inject
 Red-proof: retarget `paintPluginCog` through `pageCog`, drop `hidden` from those three buttons, or edit `#skSeg` / `#skTiles` / `#skList` — this reports DIVERGE. Plugin path is green on HEAD today; the mutant is the red.
 Ran-on:    coded — `cd tray && node --test pagehead.test.mjs` — as declared
 Verdict:   PASS — 2026-12-17 · plugin `.pagehead` has no `.headbtns`; `paintPluginCog` still `closest(".pagehead").append(b)`; 63d8a0e A229 green; mutant `pageCog(...)` red
+
+## Scope addendum 2026-12-17 — T-CARD-INFER, hover-card inferred joins (A230–A232)
+
+**What this covers.** Operator 2026-12-17: MiniMax default hover card, *"those line gaps should be interpolated and dotted"*. Spec `c3e70d9`: glance R6 (amended), Hover / Lines, laptop-sleep, **Where the code differs (T-CARD-INFER)**, **The test that fails today**, **Coder (T-CARD-INFER)**; history R2. Task T-CARD-INFER. Dashboard A218–A220 stay PASS on `drawChart` and are not re-opened. Glance row bars stay T6 / A192.
+
+**A193 is not rewritten.** Its remainder is the E41 **tile** week/other-key line (break at >15 min, `--gap` at ≥1 h). Tile join still DIVERGEs A193. Hover-card join is **not** A193 and **not** A218. One sentence on A193's Check names the card as out of that remainder.
+
+**How these are checked.** Architect-named `tray/card-spark.test.mjs`: parse/extract `function spark(` from `tray/card.html` (same shape as `tray/pagehead.test.mjs`; no Electron). Isolated card SVG inspection of that same `spark()` output is the same kind of evidence. Do not require a new unit suite beyond that named file. Keep-green of existing `tray/sparkspan.test.mjs` if `refills` is added is allowed, not a new A#. `cd tray && node --test card-spark.test.mjs` only — not the whole tray suite. Do not launch Electron for this pass. Isolated launch if later used: `IAHP_USAGE_ROOT` under 104 bytes, `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator `node tray/start.mjs` pid 10329 stays up. Never `pkill -f Electron` or `pkill -f start.mjs`. A green suite is not the evidence; the SVG `spark()` emits is.
+
+**Assumption (veto on review).** `refillBetween` is `r > a && r <= b` on `sparkWindows` `refills` (`pastResets`); `query` still splits at 15 min and the join is draw-time in `spark()` only. MiniMax 5h + week is the operator screenshot; other-key uses the same `spark()`. Card stroke stays 1.5. No sparkline tooltip on the card. Reset verticals stay `3 2`; login expiry stays `0.1 3`.
+
+### A230 — Card sampling holes join slightly dotted; measured stays solid; no `--gap` on the hole
+Covers:    T-CARD-INFER · `minion-glance.md` R6 exception, Hover Lines, laptop-sleep · `minion-history.md` R2 card exception · journey J2 S6
+Method:    coded — `tray/card-spark.test.mjs` extracts `spark()` from `tray/card.html`; no Electron
+Check:     Feed `spark()` two consecutive good query-segs of one window with a ≥1 h hole and no remaining refill (laptop-sleep 02:10–06:40). Repeat for `5h`, `week`, and one other-key. Inspect the returned SVG. Also a range whose first sample is after `from`.
+Evidence:  each key: one solid 1.5 pt path per query-seg in the window colour (`var(--win-short)` / `var(--win-week)`), no `stroke-dasharray` on those measured paths; one 2-point path across the hole with `stroke-dasharray: 1.6 3.2` in the same colour and opacity; no `rect` `fill="var(--gap)"` on that hole; time before the first sample is empty (no invented start, no `--gap` band); the SVG has no sparkline tooltip / hover readout. Not dashboard `drawChart` (A218).
+Red-proof: HEAD today (`c3e70d9` `spark()`): separate solid paths and a `--gap` rect when `b - a >= GAP_MS`; no along-the-line `1.6 3.2`. That source is this criterion's red. A solid join, a `--gap` band on the hole, or dasharray other than `1.6 3.2` on the join also DIVERGE.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
+### A231 — A remaining refill in a card sampling hole is still a break
+Covers:    T-CARD-INFER · `minion-glance.md` R6 Reset · `minion-history.md` R2 · laptop-sleep (refill in span)
+Method:    coded — same `card-spark.test.mjs` extract of `spark()`; no Electron
+Check:     Same two segs as A230 except `refills` holds a remaining refill in the hole (near-0% left then 100% left). Inspect paths through that instant.
+Evidence:  two unjoined measured paths; no 2-point `1.6 3.2` diagonal through the refill (no dotted near-0 → 100%). A sibling window with no refill in that span may still infer (A230).
+Red-proof: joining whenever consecutive segs exist (`!refillBetween` ignored). HEAD today already leaves a hole (never joins); after A230 lands, this is the red that keeps the refill a discontinuity.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
+### A232 — Card reset vertical `3 2` and login expiry `0.1 3` stay distinct from inferred dash
+Covers:    T-CARD-INFER · `minion-glance.md` R6, Hover Lines, Login expiry · `minion-history.md` R2
+Method:    coded — same `card-spark.test.mjs` extract of `spark()`; no Electron
+Check:     Drive `spark()` with an in-range remaining reset and an in-range login expiry, plus an A230 inferred join on the same SVG.
+Evidence:  reset `line` is vertical (`x1=x2`) with `stroke-dasharray: 3 2` in the window colour; expiry `line` is vertical with `stroke-dasharray: 0.1 3` and `stroke-linecap: round` in `var(--lvl-bad)`. Neither vertical uses `1.6 3.2`. Along-the-line inferred stays `1.6 3.2` on a path, not a vertical. Dashboard expiry `0.1 3.2` is A220, not this.
+Red-proof: applying `1.6 3.2` to a reset or expiry vertical, or changing `3 2` / `0.1 3`. HEAD today already draws those verticals correctly; the mutant is restyling them to the inferred dash.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
 
 
