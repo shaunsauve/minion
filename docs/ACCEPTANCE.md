@@ -4437,3 +4437,38 @@ Red-proof: a README that lists only `Minion-<ver>-<arch>.dmg`, or that omits `20
 Ran-on:    inspection — README Requirements / Install at `8e0fd75`
 Verdict:   PASS — 2026-12-16 · both DMG names and 2027-01-05 freeze present; no Big Sur
 
+## Scope addendum 2026-12-17 — T-MCP-SURFACE, stdio MCP activity and events (A215–A217)
+
+**What this covers.** Task T-MCP-SURFACE (operator 2026-12-17): one MCP for the facts Phone HTTP already returns, plus today's MCP reads. Spec: `docs/specs/minion-hub.md` T-MCP-SURFACE / What is read (`activity`, `events`); HEAD includes `b43713e`. Stdio `minion mcp` stays the agent door (H1). No hub TCP port. No Streamable HTTP (T-HUB-MCP-HTTP stays queued). Icebox HTTP is not the product. Phone pairing, device tokens, unpair, `mac.addresses`, and Phone's TCP port are not MCP tools.
+
+**How these are checked.** Read-back of the real stdio MCP surface (`tray/bin/minion mcp` / `tray/hub/mcp.mjs` JSON-RPC: `initialize`, `tools/list`, `tools/call`) plus the same `ops.mjs` / `server.mjs` handlers the socket uses. Existing files: `tray/hub/mcp.test.mjs`, `tray/hub/ops.test.mjs`, `tray/hub/server.test.mjs`. No Electron app. Do not start Phone's HTTP server. A green suite is not the evidence; the JSON-RPC bodies and the child's listen table are.
+
+**Assumption (veto on review).** Phone `GET /v1/events` kinds are `usage.level`, `usage.usedUp`, `agent.ended` (`docs/specs/minion-companion.md` Data that crosses). MCP `events` is that log, not hub `records {kind:"event"}`. Activity unknown is `null`; `{running: true, agents: []}` means a live probe saw nobody working.
+
+### A215 — `tools/list` over stdio names `activity` and `events`; the MCP process does not listen on TCP
+Covers:    T-MCP-SURFACE · hub H1 · `docs/specs/minion-hub.md` What is read (`activity`, `events`) · journey S11
+Method:    read-back — stdio `minion mcp` `tools/list`; no Electron
+Check:     Spawn `tray/bin/minion mcp` (or `tray/hub/mcp.mjs` as `mcp.test.mjs` does) against a throwaway `IAHP_USAGE_ROOT`. `initialize`, then `tools/list`. While that child is up, read its listen table (`lsof -nP -p <pid>` or equivalent). Do not launch the tray app. Do not start Phone HTTP.
+Evidence:  `tools/list` `result.tools` names include `activity` and `events` (plural). Write tool `event` (singular) is still listed. Stdio still answers. The child has no TCP LISTEN (not 4247, not any other). No hub Streamable HTTP listener. Phone's port is not opened by this process.
+Red-proof: at `b43713e`, `tray/hub/mcp.test.mjs` `tools/list` names are `browser_open`, `browser_profiles`, `event`, `history`, `note`, `records`, `repos`, `usage`, `whoami` — no `activity`, no `events`; that list is the red. A `listen` on a TCP port in the same child would DIVERGE the listen table. Not yet run on the product after the slice.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
+### A216 — `tools/call activity` with Activity off or silent is `{running: false}` or `null`, never an MCP error, never empty agents for unknown
+Covers:    T-MCP-SURFACE · `docs/specs/minion-hub.md` What is read `activity` · companion CP8 / unknown-is-a-state · journey S11
+Method:    read-back — stdio `tools/call activity` and `ops.mjs` with Activity off / silent stubs; no Electron
+Check:     Same stdio session as A215, plus `ops.test.mjs` / `server.test.mjs` driving the `activity` handler. (a) Activity off (`has('activity.now')` false, or the service says not running): `tools/call activity` with no args. (b) App down, timeout, or silent probe: same call. Parse the tool result body, not the RPC envelope alone.
+Evidence:  Neither call is a JSON-RPC `error` or `isError: true`. Body has `live` and `asOf`. (a) `activity` is `{running: false}` or `null`. (b) `activity` is `null`. `activity: {running: true, agents: []}` is absent in both — empty `agents` is "nobody working", not "the probe did not run".
+Red-proof: returning `isError` when Activity is off, or mapping unknown to `agents: []`, would DIVERGE. Spec decision table: "Activity unknown is `null`, not `[]`". Not yet run.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
+### A217 — `tools/call events` is Phone `/v1/events` kinds; empty log is an empty array; not hub `records` `event`
+Covers:    T-MCP-SURFACE · `docs/specs/minion-hub.md` What is read `events` · companion `GET /v1/events` · journey S11
+Method:    read-back — stdio `tools/call events` against Phone's event log and a hub `records-` fixture; no Electron
+Check:     Same stdio session. (a) No `plugin-data/phone/events.jsonl` (or empty): `tools/call events` with `after: 0`. (b) A log with Phone kinds (`usage.level`, `usage.usedUp`, `agent.ended`) and a hub `records-` line `{kind:"event"}` in the same root: same call. Compare kinds to Phone `/v1/events` (`allowEvent` / companion Data that crosses), not to hub `records`.
+Evidence:  Neither call is a JSON-RPC `error` or `isError: true`. (a) body is `{events: [], seq: 0, gap: false}` (plus `live` / `asOf`). (b) every `events[].kind` is one of `usage.level`, `usage.usedUp`, `agent.ended`; oldest first; at most 100; the hub `kind:"event"` record is not in `events[]`. Write tool `event` still writes hub records, not this log.
+Red-proof: treating a missing log as `isError`, or returning hub `records {kind:"event"}` as MCP `events`, would DIVERGE. Empty-array vs error is the named failing case in the spec's T-MCP-SURFACE test. Not yet run.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
