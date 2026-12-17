@@ -94,7 +94,10 @@
 - [ ] **T-WELCOME — First-install Welcome copy (operator 2026-12-16).** Wizard step 1 already exists. Rewrite it: Minion aspires to be adaptable to many workflows, tooling, and approaches; if you're doing things differently, send feedback and we'll do our best to integrate it. Address `feedback@snowcreeksoftware.com` (click opens mail). Keep Set up later / Continue and the login-search status. Spec amends `docs/specs/minion-onboarding.md` § 1. Welcome. Coder waits until T-CHART-PACE leaves `tray/app.html`.
 **Track:** start=2026-12-16T21:17:08Z sha=0e901b0b7c5bd155150c0cc9790bb40e3a72a96c end=2026-12-16T21:30:53Z fc=8 lc=124 tested=isolated-l0
 
+- [ ] **T-MAC-FLOOR — Support macOS as far back as Chromium still does, without pinning the modern DMG down (operator 2026-12-16).** Default dist stays Electron 45 (macOS 13+). A second artifact uses Electron 43.x (last line that runs on 12 Monterey). Same app code. Floor is 12.0; 11 is already gone from maintained Electron. Electron 43's own patches end 2027-01-05; after that the 12.x DMG is a freeze. README names both DMGs. Spec first.
+
 - [ ] **T-LAST-ACCOUNT — Activity popup usage is the account last used on that project (operator 2026-12-16).** A project can switch logins. AG-USE today only sends `account` when the log folder belongs to exactly one Minion account, so a switch blanks or sticks. Done = the popover hover usage viz and the agent's Account name the newest session's account for that place. Usage still lists every login. Spec amends `docs/specs/minion-plugins.md` AG-USE / AG4.
+**Track:** start=2026-12-17T04:43:12Z sha=4100fefc33145e07412464dda7e9189bbf4ba444 end= fc= lc= tested=
 
 - [ ] **T-ALERT-ISOLATE — A throwaway Minion must not post macOS banners.** Isolated launches (empty `MINION_USER_DATA`) treat every already-low window as first-sighting (alerts R3) and notify the operator. Done = scratch userData posts no Notification; the operator app is unchanged.
 
