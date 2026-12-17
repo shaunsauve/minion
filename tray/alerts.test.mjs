@@ -297,8 +297,29 @@ test("reset: a muted account or master off never announces a reset", () => {
 
 test("reset: a new period that is already low alerts low again, and announces the reset first", () => {
   const { first, R5b } = lowThenReset({});
-  const r = run(first.state, [row("a", "A", [win("5h", 4, R5b)])], R5 + 60_000);
-  assert.deepEqual(r.notes.map((n) => n.kind).sort(), ["low", "reset"]);
+  const r = run(first.state, [row("a", "A", [win("5h", 5, R5b)])], R5 + 60_000);
+  assert.deepEqual(r.notes.map((n) => n.kind), ["reset"]);
+  assert.ok(r.state.windows["a|5h"].sent.includes("warn") && r.state.windows["a|5h"].sent.includes("bad"));
+  assert.equal(r.state.windows["a|5h"].low, false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-alerts-"));
+  const file = path.join(dir, "alert-state.json");
+  writeJson(file, r.state);
+  assert.deepEqual(readJson(file, null).windows["a|5h"].sent, r.state.windows["a|5h"].sent);
+  const R5c = R5b + 5 * H;
+  const r2 = run(r.state, [row("a", "A", [win("5h", 5, R5c)])], R5b + 60_000);
+  assert.equal(r2.notes.filter((n) => n.kind === "low" || n.kind === "reset").length, 0);
+  const always = { resetShort: "always" };
+  const a0 = run(null, [row("a", "A", [win("5h", 5, R5)])], T0, always);
+  const a1 = run(a0.state, [row("a", "A", [win("5h", 5, R5b)])], R5 + 60_000, always);
+  assert.equal(a1.notes.filter((n) => n.kind === "reset").length, 1);
+  assert.equal(a1.notes.filter((n) => n.kind === "low").length, 0);
+  assert.equal(a1.state.windows["a|5h"].low, false);
+  const a2 = run(a1.state, [row("a", "A", [win("5h", 5, R5c)])], R5b + 60_000, always);
+  assert.equal(a2.notes.filter((n) => n.kind === "reset").length, 1);
+  assert.equal(a2.notes.filter((n) => n.kind === "low").length, 0);
+  const unknown = run(first.state, [row("a", "A", [win("5h", 50, null)])], R5 + 60_000);
+  assert.equal(unknown.notes.filter((n) => n.kind === "reset").length, 0);
+  assert.equal(unknown.notes.some((n) => n.body === "No reset time known yet"), false);
 });
 
 test("no period end: a low alert re-arms only after recovery above the line", () => {
@@ -310,6 +331,16 @@ test("no period end: a low alert re-arms only after recovery above the line", ()
   r = run(r.state, [row("a", "A", [win("5h", 50, null)])], T0 + 2, { red: false });
   r = run(r.state, [row("a", "A", [win("5h", 15, null)])], T0 + 3, { red: false });
   assert.equal(r.notes.length, 1);
+  // Same recover-then-drop with a known period end: re-arm is not gated on R === null.
+  let k = run(null, [row("a", "A", [win("5h", 15, R5)])], T0, { red: false });
+  assert.equal(k.notes.length, 1);
+  assert.ok(k.state.windows["a|5h"].sent.includes("warn"));
+  k = run(k.state, [row("a", "A", [win("5h", 50, R5)])], T0 + 1, { red: false });
+  assert.equal(k.notes.length, 0);
+  assert.ok(!k.state.windows["a|5h"].sent.includes("warn"));
+  k = run(k.state, [row("a", "A", [win("5h", 15, R5)])], T0 + 2, { red: false });
+  assert.equal(k.notes.length, 1);
+  assert.equal(k.notes[0].kind, "low");
 });
 
 test("cleanSettings: only known fields; the two alert switches default on", () => {

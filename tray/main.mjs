@@ -158,8 +158,11 @@ let alertState = null;
 const liveNotes = new Set(); // a Notification collected before the click would lose its handler
 const settingsNow = () => (alertSettings ??= cleanSettings(readJson(alertFile("alert-settings.json"), {})));
 function showNote(note, onClick) {
+  if (process.env.MINION_USER_DATA) return; // isolated userData shares the operator Notification Center; never post there
   if (!Notification.isSupported()) { dlog.info("notify", "unsupported"); return; }
-  const n = new Notification({ title: note.title, body: note.body }); // no sound option: the macOS default applies
+  // Stable id so a later show of the same (account, window, kind) replaces instead of stacking. Plugin notify has no key/kind.
+  const id = note.key != null && note.kind ? `minion:${note.id}|${note.key}|${note.kind}` : note.notifyId;
+  const n = new Notification({ title: note.title, body: note.body, ...(id ? { id } : {}) }); // no sound option: the macOS default applies
   liveNotes.add(n);
   n.on("click", onClick);
   n.on("close", () => liveNotes.delete(n));
@@ -570,7 +573,7 @@ ipcMain.handle("app-appearance-set", (_event, next) => {
   return { ...payload, seen: knownRepoNames() };
 });
 ipcMain.handle("app-alerts-test", () => {
-  showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion." }, () => showApp());
+  showNote({ title: "Minion: test alert", body: "This is how a low-usage alert looks. Click to open Minion.", notifyId: "minion:test" }, () => showApp());
 });
 
 // docs/specs/minion-projects.md: the Projects topic and the Project folders window. The registry (projects.json) holds approved
