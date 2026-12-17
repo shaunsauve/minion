@@ -43,13 +43,13 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 `tray/hub/` makes the app the one place agents and the browser meet (E39). The app is the only writer.
 
 - `socket.mjs` — one unix socket, `hub.sock` at the `IAHP_USAGE_ROOT`, speaking newline-delimited JSON request and reply. A second copy of the app finds it answering and runs without the hub. No TCP port.
-- `server.mjs` — handles each request line: reads (`usage`, `history`, `repos`, `whoami`, `records`) through `ops.mjs`, the one write through `records.mjs`, refusing any source not `mcp:` or `ext:`.
+- `server.mjs` — handles each request line: reads through `ops.mjs` (the list in `docs/specs/minion-hub.md` § What is read, including `activity` and `events` once T-MCP-SURFACE is built), the one write through `records.mjs`, refusing any source not `mcp:` or `ext:`.
 - `records.mjs` — checks each write by kind and door, rate-limits it, appends it under `<root>/hub/`, and replaces `tabs.json`.
-- `mcp.mjs` — a stdio MCP server written by hand. With the app running it relays each tool call to the socket; without it, reads answer from disk marked `live: false` and writes (`note`, `event`) fail.
+- `mcp.mjs` — a stdio MCP server written by hand. Stdio is the agent door, not a spare (hub H1); it is not a TCP port. With the app running it relays each tool call to the socket; without it, reads answer from disk marked `live: false` and writes (`note`, `event`) fail. The tool list is `TOOLS` in that file — same ops whether the app is up or down. Today it still lacks Phone's activity/events reads (T-MCP-SURFACE).
 - `host.mjs` — the native messaging host. It relays the browser's records to the socket as writes with `src` `ext:<browser>`, set by the wrapper rather than the message, and never writes a file or reads for the browser.
 - `links.mjs` — joins a browser usage report to an account; with several candidates the operator picks once on the dashboard.
 
-- `docs/specs/minion-hub.md` — the hub's rules H1–H13: the socket, the doors, record kinds and limits, links, retention.
+- `docs/specs/minion-hub.md` — the hub's rules H1–H13: the socket, the doors (stdio is required), record kinds and limits, links, retention, and the MCP tool list (T-MCP-SURFACE: `activity` and `events` beside the existing reads).
 
 ## The extension
 
