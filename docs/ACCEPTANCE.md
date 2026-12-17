@@ -4414,26 +4414,26 @@ Verdict:   PASS — 2026-12-16 · spy log evidence:t-welcome-a210/a211.json sha2
 Covers:    T-MAC-FLOOR · `docs/specs/minion-packaging.md` R1 R2 R8 · `docs/REQUIREMENTS.md` T-MAC-FLOOR decision
 Method:    read-back — `tray/package.json` and `justfile`, not a dist run
 Check:     Read `tray/package.json` `devDependencies.electron`, `scripts.dist`, `scripts.build`, `build.mac.minimumSystemVersion`, `build.mac.artifactName`. Read the `justfile` `dist` and `run` recipes.
-Evidence:  electron matches `/^[\^~]?45\./`. `scripts.dist` is electron-builder `--mac dmg --arm64 --x64` and does not mention 43 or macos12. `build.mac.minimumSystemVersion` is exactly `"13.0"`. Default `artifactName` is `${productName}-${version}-${arch}.${ext}` (no `macos12`). `just dist` is that 45 recipe. `just run` uses `tray/node_modules/electron`. `npm run build` stays the unpacked Electron 45 dir target.
-Red-proof: pin `devDependencies.electron` to 43, or set default `minimumSystemVersion` to `12.0`, or put `macos12` in default `artifactName` — this reports DIVERGE. `packaging.test.mjs` assertions 1, 2, 4, 6 are the same failure; a suite green without those fields is not this criterion.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING
+Evidence:  at `8e0fd75`, `devDependencies.electron` is `^45.2.1`; `scripts.dist` is `npm run pack-extension && electron-builder --mac dmg --arm64 --x64 --publish never` (no 43, no macos12); `scripts.build` is `--mac dir --publish never`; `build.mac.minimumSystemVersion` is `"13.0"`; `artifactName` is `${productName}-${version}-${arch}.${ext}`. `just dist` is `cd tray && npm run dist`. `just run` / `app :=` use `tray/node_modules/electron/dist/Electron.app`. Parent `8e0fd75^` had no `minimumSystemVersion` and no `dist:macos12`.
+Red-proof: pin `devDependencies.electron` to 43, or set default `minimumSystemVersion` to `12.0`, or put `macos12` in default `artifactName` — this reports DIVERGE. Shown on `8e0fd75^` vs `af5fad9` (`dist:macos12` absent, no floor). A suite green without those fields is not this criterion.
+Ran-on:    read-back — `tray/package.json` and `justfile` at `8e0fd75`, not a dist run
+Verdict:   PASS — 2026-12-16 · read-back of `8e0fd75`; default electron `^45.2.1`, dist/build unchanged, floor `13.0`, artifactName has no macos12
 
 ### A213 — macos12 recipe is Electron 43.10.x, named macos12, tray stays 45
 Covers:    T-MAC-FLOOR · `docs/specs/minion-packaging.md` R3 R4
 Method:    read-back — side package, dist:macos12 script, justfile; tray electron version after the recipe if it has been run
 Check:     Read `tray/package.json` `scripts["dist:macos12"]`, `tray/scripts/dist-macos12.mjs` (or equivalent), `tray/packaging/macos12/package.json` (and lockfile pin), `justfile` `dist-macos12`. If `tray/packaging/macos12/node_modules` exists or the recipe has been run, read `tray/node_modules/electron/package.json` `version` afterwards.
-Evidence:  `dist:macos12` exists and does not `npm i` into `tray/`. Side `devDependencies.electron` matches `/^43\.10\./` and is not a range that includes 44 (`^43`, `>=43`, `43`). Recipe sets `mac.minimumSystemVersion` `12.0` and `mac.artifactName` `${productName}-${version}-macos12-${arch}.${ext}`. `just dist-macos12` installs the side tree then that script. Guard refuses unless side electron is 43.x and tray electron is 45.x. After the recipe, `tray/node_modules/electron` version still starts with `45.`. Floor is 12.0, not 11.
-Red-proof: side pin `^43.10.0` or `44.x`, or `dist:macos12` running `npm i electron@43` in `tray/`, or `just run` pointing at `tray/packaging/macos12` — this reports DIVERGE. Shared with A212 on tray electron 45 after the recipe.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING
+Evidence:  `scripts["dist:macos12"]` is `npm run pack-extension && node scripts/dist-macos12.mjs` (no `npm i`). `dist-macos12.mjs` `npm ci`s only with `cwd` `packaging/macos12`; builder args set `electronVersion` from the side install, `electronDist` there, `mac.minimumSystemVersion=12.0`, `artifactName=${productName}-${version}-macos12-${arch}.${ext}`; dies unless tray electron is 45.x and side is 43.x (declared and installed). Side `package.json` and lockfile pin `electron` `43.10.0` exact. `just dist-macos12` side `npm ci` then that script. `just run` still `tray/node_modules/electron`. Installed `node_modules` absent here — recipe does not write into `tray/`. Floor is 12.0, not 11.
+Red-proof: side pin `^43.10.0` or `44.x`, or `dist:macos12` running `npm i electron@43` in `tray/`, or `just run` pointing at `tray/packaging/macos12` — this reports DIVERGE. Shared with A212 on tray electron 45. Shown on `8e0fd75^`: no side package, no `dist:macos12`.
+Ran-on:    read-back — side package, lockfile, `dist-macos12.mjs`, `justfile` at `8e0fd75`; no DMG
+Verdict:   PASS — 2026-12-16 · R3/R4 recipe and 43.10.0 pin match; tray stays `^45.2.1`; built DMG / 12.7.6 launch out of this criterion
 
 ### A214 — README names both DMGs and the 2027-01-05 freeze
 Covers:    T-MAC-FLOOR · `docs/specs/minion-packaging.md` R5 · `docs/TODO.md` T-MAC-FLOOR ("README names both DMGs")
 Method:    inspection — README Install / Requirements against the two artifact names and the freeze
 Check:     Read `README.md` Requirements and Install (and the from-source dist commands).
-Evidence:  README names `Minion-<version>-arm64.dmg` / `Minion-<version>-x64.dmg` for macOS 13+ and `Minion-<version>-macos12-arm64.dmg` / `Minion-<version>-macos12-x64.dmg` for macOS 12. It states the default DMGs will not launch on 12, that macos12 uses Electron 43, and that after 2027-01-05 those builds freeze on the last 43 patch. It does not document macOS 11 or Big Sur. From-source lists `npm run dist` (45 / 13+) and `npm run dist:macos12` (43 / macos12).
-Red-proof: a README that lists only `Minion-<ver>-<arch>.dmg`, or that omits `2027-01-05` / the freeze, or that claims Big Sur — this reports DIVERGE.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING
+Evidence:  Requirements names macOS 13+ for the default DMG and macOS 12 Monterey via `macos12`. Install table names `Minion-<version>-arm64.dmg` / `Minion-<version>-x64.dmg` and `Minion-<version>-macos12-arm64.dmg` / `Minion-<version>-macos12-x64.dmg`. Prose: default DMGs will not launch on 12; macos12 uses Electron 43; after 2027-01-05 those builds freeze on the last 43 patch. From-source lists `npm run dist` (45 / 13+) and `npm run dist:macos12` (43 / macos12). `rg` of README for `Big Sur|macOS 11|macos 11` is empty.
+Red-proof: a README that lists only `Minion-<ver>-<arch>.dmg`, or that omits `2027-01-05` / the freeze, or that claims Big Sur — this reports DIVERGE. Parent of `ff35d1f` (the README freeze commit) lacked those names and the date.
+Ran-on:    inspection — README Requirements / Install at `8e0fd75`
+Verdict:   PASS — 2026-12-16 · both DMG names and 2027-01-05 freeze present; no Big Sur
 
