@@ -4472,3 +4472,38 @@ Red-proof: treating a missing log as `isError`, or returning hub `records {kind:
 Ran-on:    read-back — stdio `tools/call events`; no Electron; HEAD `e4b49b9`
 Verdict:   PASS — 2026-12-17 · empty log `{events:[], seq:0, gap:false}`; populated kinds Phone-only oldest first; hub `kind:"event"` not in `events[]`; write `event` appended hub records, not the Phone log
 
+## Scope addendum 2026-12-17 — T-CHART-PACE, dashboard inferred joins (A218–A220)
+
+**What this covers.** Task T-CHART-PACE (operator 2026-12-16 / 2026-12-17): *"fill the gaps … slightly dotted line to indicate they are inferred."* Spec already committed (`270207c`): glance R6 exception, Lines, Gaps, legend, laptop-sleep scenario; history R2 dashboard exception. **A193 is unchanged:** glance card sparklines and E41 tiles still **break** at >15 min and shade ≥1 h. If those join, A193 DIVERGEs; these three do not rewrite it.
+
+**How these are checked.** Isolated dashboard render and SVG path inspection of `drawChart` in `tray/app.html` (`.agents.json` → `harness`). No unit suite required. Isolated launch if used: short `IAHP_USAGE_ROOT` under 104 bytes, `MINION_USER_DATA` scratch. Stop by this launch's binary path only. Never `pkill -f Electron` or `pkill -f start.mjs`. Operator `node tray/start.mjs` pid 10329 must stay up. Attaches to **J3 § Plan Left Over Time** — spec R6 exception supersedes that beat's `no data` band.
+
+**Assumption (veto on review).** The store still answers `"all"`; the page range control may stop at 3 mo. A218 does not require driving All. If All is drawn, missing calendar days/weeks may still band (history R17); that is not DIVERGE.
+
+### A218 — Dashboard sampling holes join slightly dotted; measured sides stay solid; no `--gap` / `no data` on 24 h–3 mo
+Covers:    T-CHART-PACE · `minion-glance.md` R6 exception, Lines, Gaps, laptop-sleep · `minion-history.md` R2 dashboard exception · journey J3 § Plan Left Over Time
+Method:    gesture — isolated dashboard render; SVG path inspection
+Check:     Seed one window with consecutive good samples, then a 4 h 30 m laptop-sleep hole (02:10–06:40) with no remaining refill, then more good samples. Open the account dashboard Plan left over time on 24 h; inspect the SVG. Repeat the hole on 7 d, 30 d and 3 mo.
+Evidence:  across the hole, one slightly dotted polyline `stroke-dasharray: 1.6 3.2` in that window's colour and opacity (`--win-short` / `--win-week`, not a level colour). Measured stretches on either side are solid 1.6 pt (no dasharray, or none that reads as inferred). No `--gap` rect and no `no data` label for the sampling hole on 24 h, 7 d, 30 d or 3 mo. Time before the first sample stays empty. All (if drawn) may still band missing calendar days/weeks — calendar buckets, not this hole.
+Red-proof: unmarked solid join through the hole (`polylinesOf` flattening query-segments into one undashed path), or a `--gap` rect on 24 h — this reports DIVERGE. Card/tile join is A193, not this. Not yet run.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
+### A219 — A remaining refill in a sampling hole is a break, not a join
+Covers:    T-CHART-PACE · `minion-glance.md` R6 Reset, Lines · `minion-history.md` R2 · laptop-sleep (refill in span)
+Method:    gesture — same isolated dashboard as A218; SVG path inspection
+Check:     Same seed as A218 except the hole contains a remaining refill (near-0% left then 100% left). Open 24 h and inspect paths through that instant.
+Evidence:  no solid and no dotted segment through the near-0 → 100% jump. Each side of the refill keeps its own value. Inferred dotted joins may still appear in holes that have no refill.
+Red-proof: a solid or dotted diagonal through the refill — this reports DIVERGE. Not yet run.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
+### A220 — Hover on an inferred join interpolates; legend `inferred` and login-expires stay distinct
+Covers:    T-CHART-PACE · `minion-glance.md` Hover readout, Legend · `minion-history.md` R2 hover
+Method:    gesture — same isolated dashboard as A218; pointer on the hole; legend SVG
+Check:     On the A218 24 h chart, hover the inferred span. Read the tooltip. Read legend keys and their sample strokes. Repeat with a login expiry in range, then with none and with no inferred join (dense samples only).
+Evidence:  hover on the hole interpolates along the drawn line (`n% left` per window), not `no data`. Across a refill (A219) each side keeps its own value. Legend shows a slightly dotted `inferred` sample (`1.6 3.2`) only while an inferred join is drawn; it is absent when none is. `login expires` is a dotted **vertical** `0.1 3.2` only while an expiry line is drawn — not the inferred dasharray, not along the window line.
+Red-proof: tooltip `no data` on the hole; `inferred` while no join is drawn, or missing while one is; `login expires` using `1.6 3.2` or shown with no expiry — this reports DIVERGE. Not yet run.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-17, not yet run
+
