@@ -16,7 +16,7 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 | Surface | Trigger | File | What it shows |
 |---|---|---|---|
 | The glance | one click on the icon | `tray/glance.html` | one row per account: usage bars (% left, reset, level), or a sign-in or error line |
-| The hover card | the pointer resting on a glance row | `tray/card.html` | its own unfocusable window beside the glance: that account's windows, a 24 h sparkline, the login, when it was last checked, and any hold-back |
+| The hover card | the pointer resting on a glance row | `tray/card.html` | its own unfocusable window beside the glance: that account's windows, sparklines (sampling holes slightly dotted like the dashboard; glance R6), the login, when it was last checked, and any hold-back |
 | The app window | a double click on the icon, or clicking a row | `tray/app.html` | Accounts (add, rename, remove, sign in, paste a key, Import…, Rescan), the per-account dashboard, and on first launch the wizard. Welcome (step 1) says Minion wants to fit how the operator works and names `feedback@snowcreeksoftware.com`; copy in `docs/specs/minion-onboarding.md` § 1. Welcome |
 
 - `docs/specs/minion-glance.md` — the glance's bars, the hover card and the dashboard (E37), and the IPC table of what may cross into a page.
