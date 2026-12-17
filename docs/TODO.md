@@ -95,7 +95,7 @@
 **Track:** start=2026-12-16T21:17:08Z sha=0e901b0b7c5bd155150c0cc9790bb40e3a72a96c end=2026-12-16T21:30:53Z fc=8 lc=124 tested=isolated-l0
 
 - [ ] **T-MAC-FLOOR — Support macOS as far back as Chromium still does, without pinning the modern DMG down (operator 2026-12-16).** Default dist stays Electron 45 (macOS 13+). A second artifact uses Electron 43.x (last line that runs on 12 Monterey). Same app code. Floor is 12.0; 11 is already gone from maintained Electron. Electron 43's own patches end 2027-01-05; after that the 12.x DMG is a freeze. README names both DMGs. Spec first.
-**Track:** start=2026-12-17T04:45:23Z sha=e74afa72f5bc4f943770a687af694d25711aed98 end= fc= lc= tested=
+**Track:** start=2026-12-17T04:45:23Z sha=e74afa72f5bc4f943770a687af694d25711aed98 end=2026-12-17T04:54:17Z fc=13 lc=453 tested=typecheck
 
 - [ ] **T-LAST-ACCOUNT — Activity popup usage is the account last used on that project (operator 2026-12-16).** A project can switch logins. AG-USE today only sends `account` when the log folder belongs to exactly one Minion account, so a switch blanks or sticks. Done = the popover hover usage viz and the agent's Account name the newest session's account for that place. Usage still lists every login. Spec amends `docs/specs/minion-plugins.md` AG-USE / AG4.
 **Track:** start=2026-12-17T04:43:12Z sha=4100fefc33145e07412464dda7e9189bbf4ba444 end= fc= lc= tested=
