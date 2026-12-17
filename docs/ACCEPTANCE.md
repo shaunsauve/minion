@@ -4484,26 +4484,26 @@ Verdict:   PASS — 2026-12-17 · empty log `{events:[], seq:0, gap:false}`; pop
 Covers:    T-CHART-PACE · `minion-glance.md` R6 exception, Lines, Gaps, laptop-sleep · `minion-history.md` R2 dashboard exception · journey J3 § Plan Left Over Time
 Method:    gesture — isolated dashboard render; SVG path inspection
 Check:     Seed one window with consecutive good samples, then a 4 h 30 m laptop-sleep hole (02:10–06:40) with no remaining refill, then more good samples. Open the account dashboard Plan left over time on 24 h; inspect the SVG. Repeat the hole on 7 d, 30 d and 3 mo.
-Evidence:  across the hole, one slightly dotted polyline `stroke-dasharray: 1.6 3.2` in that window's colour and opacity (`--win-short` / `--win-week`, not a level colour). Measured stretches on either side are solid 1.6 pt (no dasharray, or none that reads as inferred). No `--gap` rect and no `no data` label for the sampling hole on 24 h, 7 d, 30 d or 3 mo. Time before the first sample stays empty. All (if drawn) may still band missing calendar days/weeks — calendar buckets, not this hole.
-Red-proof: unmarked solid join through the hole (`polylinesOf` flattening query-segments into one undashed path), or a `--gap` rect on 24 h — this reports DIVERGE. Card/tile join is A193, not this. Not yet run.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Evidence:  isolated source Electron (not tray/dist), dashboard Hole 24 h: 5h and 7d each two undashed `<path>` (`stroke-width` 1.6, `var(--win-short)` / `var(--win-week)`) plus one `stroke-dasharray: 1.6 3.2` join (x 232.8–283.5). `rect.gap` 0; no `no data` text. 7 d / 30 d / 3 mo: week line same dotted join, no gap band (5h hidden on long ranges). evidence:t-chart-pace/svg-inspect.json sha256:0473e3e19c03 · live SVG, not a suite.
+Red-proof: `cc2ed28^` `tray/app.html` `polylinesOf` flattened query-segments into one undashed path; series paths had no `1.6 3.2` (only hover `2 2` and login `0.1 3.2`). That flattening is this criterion's red. Card/tile join is A193, not this.
+Ran-on:    gesture — isolated Electron 45 source `IAHP_USAGE_ROOT=/tmp/cj/root` `MINION_USER_DATA=/tmp/cj/ud` pid 64685 — as declared. `screencapture -l 21901` failed (`could not create image from window`); verdict is the live SVG, not a PNG.
+Verdict:   PASS — 2026-12-17 · Hole 24h–3mo dotted inferred join, solid measured, no `--gap` / `no data`
 
 ### A219 — A remaining refill in a sampling hole is a break, not a join
 Covers:    T-CHART-PACE · `minion-glance.md` R6 Reset, Lines · `minion-history.md` R2 · laptop-sleep (refill in span)
 Method:    gesture — same isolated dashboard as A218; SVG path inspection
 Check:     Same seed as A218 except the hole contains a remaining refill (near-0% left then 100% left). Open 24 h and inspect paths through that instant.
-Evidence:  no solid and no dotted segment through the near-0 → 100% jump. Each side of the refill keeps its own value. Inferred dotted joins may still appear in holes that have no refill.
-Red-proof: a solid or dotted diagonal through the refill — this reports DIVERGE. Not yet run.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Evidence:  Refill 24 h: 5h two solid paths (x 58.4–232.8 and 283.4–306), no 5h dotted segment across the hole. Hover in the hole: 5h `–`, not a blended %. 7d still has `1.6 3.2` (no week refill). evidence:t-chart-pace/svg-inspect.json sha256:0473e3e19c03
+Red-proof: shared — see A218 (`cc2ed28^` one undashed polyline through every hole, refill included).
+Ran-on:    gesture — same isolated dashboard as A218 — as declared
+Verdict:   PASS — 2026-12-17 · 5h breaks at refill; week may still infer
 
 ### A220 — Hover on an inferred join interpolates; legend `inferred` and login-expires stay distinct
 Covers:    T-CHART-PACE · `minion-glance.md` Hover readout, Legend · `minion-history.md` R2 hover
 Method:    gesture — same isolated dashboard as A218; pointer on the hole; legend SVG
 Check:     On the A218 24 h chart, hover the inferred span. Read the tooltip. Read legend keys and their sample strokes. Repeat with a login expiry in range, then with none and with no inferred join (dense samples only).
-Evidence:  hover on the hole interpolates along the drawn line (`n% left` per window), not `no data`. Across a refill (A219) each side keeps its own value. Legend shows a slightly dotted `inferred` sample (`1.6 3.2`) only while an inferred join is drawn; it is absent when none is. `login expires` is a dotted **vertical** `0.1 3.2` only while an expiry line is drawn — not the inferred dasharray, not along the window line.
-Red-proof: tooltip `no data` on the hole; `inferred` while no join is drawn, or missing while one is; `login expires` using `1.6 3.2` or shown with no expiry — this reports DIVERGE. Not yet run.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Evidence:  Hole 24 h hover on the 5h join: tooltip `5h 59% left` and `7d 72% left`, not `no data`. Refill hover: 5h `–`. Legend `inferred` `1.6 3.2` on Hole, absent on Dense (two undashed paths only). Expiry: vertical `line` `0.1 3.2` `var(--lvl-bad)` x1=x2; legend `login expires` `0.1 3.2`; Hole/Dense have neither. evidence:t-chart-pace/svg-inspect.json sha256:0473e3e19c03
+Red-proof: shared — see A218. Inverse on this run: Dense has no `inferred` key; Hole without gemini creds has no `login expires`.
+Ran-on:    gesture — same isolated dashboard as A218; pointer via CDP `pointermove` on the join — as declared
+Verdict:   PASS — 2026-12-17 · interpolate on join; `inferred` only while drawn; expiry `0.1 3.2`
 
