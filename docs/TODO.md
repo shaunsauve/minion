@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SHIP-040 — Cut 0.4.0: two DMG families, GitHub release, website.** Operator 2026-12-17: two DMGs (Electron 45 / macOS 13+ and Electron 43 / macos12), distribute, deploy, update website. Default hero stays 13+; Monterey is labeled and linked. Public export via `scripts/export-public.sh`. Do not pin tray electron to 43.
+**Track:** start=2026-12-17T22:06:55Z sha=cc094f27e8a5e15956b74c2e0cc2196d2795bef0 end= fc= lc= tested=
+
 - [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
 
 - [ ] **T-HUB-LINK — A `link` from another same-user process must not replace the browser's link.** § Where the code differs (H9 denial of service on `browser_open`).
