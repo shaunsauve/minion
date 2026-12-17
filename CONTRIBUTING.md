@@ -13,7 +13,9 @@ node --test        # the test suite
 npm start          # run the app from source
 ```
 
-Requires macOS and a current Node.js LTS.
+Requires macOS and a current Node.js LTS. `npm start` / `just run` use Electron 45
+(macOS 13+). The Monterey DMG is a separate recipe (`npm run dist:macos12`); do not
+install Electron 43 into `tray/node_modules`. Spec: `docs/specs/minion-packaging.md`.
 
 ## Pull requests
 
