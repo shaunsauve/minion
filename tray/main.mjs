@@ -1467,7 +1467,18 @@ let hubClaim = null;
 async function startHub() {
   shareLevels();
   try {
-    const hub = createHub({ records, live: refresher, levels: () => levelsOf(appearanceNow()), ops: hubOps, links: hubLinks });
+    const hub = createHub({
+      records,
+      live: refresher,
+      levels: () => levelsOf(appearanceNow()),
+      ops: hubOps,
+      links: hubLinks,
+      services: {
+        has: (name) => plugins.hasService(name),
+        call: (name, args) => plugins.callService(name, args),
+      },
+      userData: app.getPath("userData"),
+    });
     hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle, { onClose: hub.closed });
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
