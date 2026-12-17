@@ -4583,8 +4583,8 @@ Method:    coded — `tray/pagehead.test.mjs` parses `tray/app.html` and applies
 Check:     Parse `tray/app.html`. Apply `pageCog` as written to Skills and Projects (same call sites: `pageCog($("skRescan").parentElement, …)` and `pjRescan`). Count element children of `#skillsView > .pagehead` and `#projectsView > .pagehead`. Run `cd tray && node --test pagehead.test.mjs`.
 Evidence:  each of those `.pagehead` has exactly two element children, in order `h1` then `.headbtns`. Inside `.headbtns`, rescan then `.plcog` (hidden siblings may sit earlier). `pageCog` is `headbtns.append(b)`, never `headbtns.closest(".pagehead").append(b)`. No third toolbar wrapper. `.pagehead` keeps `justify-content: space-between; align-items: center`.
 Red-proof: HEAD today: `pageCog` does `headbtns.closest(".pagehead").append(b)`, so three children (h1 | .headbtns | .plcog) and space-between parks rescan in the gap. The named test is red on that source. A new wrapper around the cluster also DIVERGEs.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Ran-on:    coded — `cd tray && node --test pagehead.test.mjs` — as declared
+Verdict:   PASS — 2026-12-17 · HEAD a2354ab tests 3 / pass 3 / fail 0; git snapshot 63d8a0e A227 `3 !== 2` (skRescan children)
 
 ### A228 — Cluster rescan hit-target matches `.pagehead .plcog` (28×28, svg 17)
 Covers:    T-SKILLS-HEAD · `minion-skills.md` S21 (hit-target)
@@ -4592,8 +4592,8 @@ Method:    coded — same `pagehead.test.mjs` CSS parse; declared sizes, not ren
 Check:     From parsed `tray/app.html` style, read box and svg size of `#skRescan` and `#pjRescan` in `.pagehead .headbtns`, and of `.pagehead .plcog`.
 Evidence:  `#skRescan` and `#pjRescan` are 28×28px with svg 17×17, matching `.pagehead .plcog`. The 28px rule is scoped to this cluster, not a global `.ibtn` restyle. Other `.ibtn` stay 22×22 / svg 15 except pre-existing scoped rules (`.pj-root`, `.pj-sub`).
 Red-proof: HEAD today: both rescans are `.ibtn` 22×22 / svg 15. That source is this criterion's red. Widening every `.ibtn` to 28 also DIVERGEs.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Ran-on:    coded — `cd tray && node --test pagehead.test.mjs` — as declared
+Verdict:   PASS — 2026-12-17 · HEAD `#skRescan`/`#pjRescan` 28×28 svg 17; `.ibtn` 22/15; 63d8a0e A228 `#skRescan box` undefined vs 28px
 
 ### A229 — Plugin title|cog, hidden inject/folders, and Top skills stay as they are
 Covers:    T-SKILLS-HEAD · `minion-skills.md` S21 (plugin / hidden / Top skills) · `minion-projects.md` R19 (Folders… not a third column)
@@ -4601,7 +4601,7 @@ Method:    coded + inspection — same `pagehead.test.mjs` parse of `app.html` a
 Check:     In that run: `#pluginView .pagehead` has no `.headbtns`; `paintPluginCog` still appends `.plcog` to `#plpTitle`'s `.pagehead` (not via `pageCog`). `#skInject`, `#skFolders`, `#pjFolders` keep `hidden` inside `.headbtns`. `#skSeg`, `#skTiles`, `#skList` are untouched by the S21 edit.
 Evidence:  plugin pages stay title | cog through `paintPluginCog`. Hidden Injections/Folders take no space. Top skills range pills, tiles, and list markup/CSS are unchanged.
 Red-proof: retarget `paintPluginCog` through `pageCog`, drop `hidden` from those three buttons, or edit `#skSeg` / `#skTiles` / `#skList` — this reports DIVERGE. Plugin path is green on HEAD today; the mutant is the red.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Ran-on:    coded — `cd tray && node --test pagehead.test.mjs` — as declared
+Verdict:   PASS — 2026-12-17 · plugin `.pagehead` has no `.headbtns`; `paintPluginCog` still `closest(".pagehead").append(b)`; 63d8a0e A229 green; mutant `pageCog(...)` red
 
 
