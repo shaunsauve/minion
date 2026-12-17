@@ -4620,8 +4620,8 @@ Method:    coded — `tray/card-spark.test.mjs` extracts `spark()` from `tray/ca
 Check:     Feed `spark()` two consecutive good query-segs of one window with a ≥1 h hole and no remaining refill (laptop-sleep 02:10–06:40). Repeat for `5h`, `week`, and one other-key. Inspect the returned SVG. Also a range whose first sample is after `from`.
 Evidence:  each key: one solid 1.5 pt path per query-seg in the window colour (`var(--win-short)` / `var(--win-week)`), no `stroke-dasharray` on those measured paths; one 2-point path across the hole with `stroke-dasharray: 1.6 3.2` in the same colour and opacity; no `rect` `fill="var(--gap)"` on that hole; time before the first sample is empty (no invented start, no `--gap` band); the SVG has no sparkline tooltip / hover readout. Not dashboard `drawChart` (A218).
 Red-proof: HEAD today (`c3e70d9` `spark()`): separate solid paths and a `--gap` rect when `b - a >= GAP_MS`; no along-the-line `1.6 3.2`. That source is this criterion's red. A solid join, a `--gap` band on the hole, or dasharray other than `1.6 3.2` on the join also DIVERGE.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Ran-on:    coded — `tray/card-spark.test.mjs` extract of `tray/card.html` `spark()` — as declared
+Verdict:   PASS — 2026-12-17 · `spark()` SVG 5h/week/`week opus`: two undashed 1.5 paths in window colour + one 2-pt `1.6 3.2`; `fill="var(--gap)"` rects 0; no `<title>`; first-sample-after-from has no `--gap` and no path at `from`. e3728c3 red (`5h: no --gap rect` 1≠0); 0007c03 green. Suite 3/3/0 is not the evidence.
 
 ### A231 — A remaining refill in a card sampling hole is still a break
 Covers:    T-CARD-INFER · `minion-glance.md` R6 Reset · `minion-history.md` R2 · laptop-sleep (refill in span)
@@ -4629,8 +4629,8 @@ Method:    coded — same `card-spark.test.mjs` extract of `spark()`; no Electro
 Check:     Same two segs as A230 except `refills` holds a remaining refill in the hole (near-0% left then 100% left). Inspect paths through that instant.
 Evidence:  two unjoined measured paths; no 2-point `1.6 3.2` diagonal through the refill (no dotted near-0 → 100%). A sibling window with no refill in that span may still infer (A230).
 Red-proof: joining whenever consecutive segs exist (`!refillBetween` ignored). HEAD today already leaves a hole (never joins); after A230 lands, this is the red that keeps the refill a discontinuity.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Ran-on:    coded — `tray/card-spark.test.mjs` extract of `tray/card.html` `spark()` — as declared
+Verdict:   PASS — 2026-12-17 · refill in hole: two undashed paths, zero `1.6 3.2`; sibling week still one inferred join. `refillBetween` `r > a && r <= b` on `p.refills`. e3728c3 red then 0007c03 green.
 
 ### A232 — Card reset vertical `3 2` and login expiry `0.1 3` stay distinct from inferred dash
 Covers:    T-CARD-INFER · `minion-glance.md` R6, Hover Lines, Login expiry · `minion-history.md` R2
@@ -4638,7 +4638,7 @@ Method:    coded — same `card-spark.test.mjs` extract of `spark()`; no Electro
 Check:     Drive `spark()` with an in-range remaining reset and an in-range login expiry, plus an A230 inferred join on the same SVG.
 Evidence:  reset `line` is vertical (`x1=x2`) with `stroke-dasharray: 3 2` in the window colour; expiry `line` is vertical with `stroke-dasharray: 0.1 3` and `stroke-linecap: round` in `var(--lvl-bad)`. Neither vertical uses `1.6 3.2`. Along-the-line inferred stays `1.6 3.2` on a path, not a vertical. Dashboard expiry `0.1 3.2` is A220, not this.
 Red-proof: applying `1.6 3.2` to a reset or expiry vertical, or changing `3 2` / `0.1 3`. HEAD today already draws those verticals correctly; the mutant is restyling them to the inferred dash.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-17, not yet run
+Ran-on:    coded — `tray/card-spark.test.mjs` extract of `tray/card.html` `spark()` — as declared
+Verdict:   PASS — 2026-12-17 · same SVG: inferred path `1.6 3.2`; reset `line` x1=x2 `3 2` `var(--win-short)`; expiry x1=x2 `0.1 3` `stroke-linecap: round` `var(--lvl-bad)`. Neither vertical is `1.6 3.2`. e3728c3 red then 0007c03 green.
 
 
