@@ -4,7 +4,7 @@
 
 ## What it is
 
-A macOS menu-bar app (Electron) that shows how much of each agent plan is left, for any number of named logins per provider: Claude, Codex (the `chatgpt` provider id), Gemini, Grok and MiniMax (`PROVIDERS` in `tray/usage/sources.mjs`). The same process is also a local hub: agents reach it over MCP, and a browser extension reports to it through native messaging. The repo root is Minion; the folder map is `README.md` § Layout.
+A macOS menu-bar app (Electron) that shows how much of each agent plan is left, for any number of named logins per provider. Provider *types* (windows, periods, glance template) are the bundled catalog `tray/usage/providers.json`, specified in `docs/specs/minion-plans.md`. Named logins are instances in `accounts.json`. The same process is also a local hub: agents reach it over MCP, and a browser extension reports to it through native messaging. The repo root is Minion; the folder map is `README.md` § Layout.
 
 ## The process
 
@@ -15,16 +15,16 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 | Surface | Trigger | File | What it shows |
 |---|---|---|---|
 | The glance | one click on the icon | `tray/glance.html` | one row per account: usage bars (% left, reset, level), or a sign-in or error line |
-| The hover card | the pointer resting on a glance row | `tray/card.html` | its own unfocusable window beside the glance: that account's windows, a 24 h sparkline, the login, when it was last checked, and any hold-back |
-| The app window | a double click on the icon, or clicking a row | `tray/app.html` | Accounts (add, rename, remove, sign in, paste a key, Import…, Rescan), the per-account dashboard, and on first launch the wizard |
+| The hover card | the pointer resting on a glance row | `tray/card.html` | its own unfocusable window beside the glance: that account's windows, sparklines (sampling holes slightly dotted like the dashboard; glance R6), the login, when it was last checked, and any hold-back |
+| The app window | a double click on the icon, or clicking a row | `tray/app.html` | Accounts (add, rename, remove, sign in, paste a key, Import…, Rescan), the per-account dashboard, and on first launch the wizard. Welcome (step 1) says Minion wants to fit how the operator works and names `feedback@snowcreeksoftware.com`; copy in `docs/specs/minion-onboarding.md` § 1. Welcome |
 
 - `docs/specs/minion-glance.md` — the glance's bars, the hover card and the dashboard (E37), and the IPC table of what may cross into a page.
 - `docs/specs/minion-accounts.md` — named logins the app makes itself, any number per provider; it never uses or renews a CLI's own login (E35).
-- `docs/specs/minion-onboarding.md` — the Import screen and the first-launch wizard, which runs when `accounts.json` is absent (E35.6).
+- `docs/specs/minion-onboarding.md` — the Import screen and the first-launch wizard, which runs when `accounts.json` is absent (E35.6). Welcome is not only "own logins": it leads with adaptable/feedback copy and `feedback@snowcreeksoftware.com`.
 
 ## Usage fetching and refresh
 
-`tray/usage/` holds the fetchers, promoted out of the icebox: `fetch-usage.mjs` (`FETCHERS`, one per provider, and `snapshot()`, one round over every account), `sources.mjs` (accounts, per-account homes, credentials, CLI-login import) and `parse.mjs` (provider payloads into a line and plan windows). `signin.mjs` runs an account's own CLI sign-in as a child process and passes the page only a status word, one `https` URL and whether a code is wanted.
+`tray/usage/` holds the fetchers, promoted out of the icebox: `fetch-usage.mjs` (`FETCHERS`, one per provider, and `snapshot()`, one round over every account), `sources.mjs` (accounts, per-account homes, credentials, CLI-login import; loads the type catalog at boot), `providers.json` (the type cards: windows, periods, glance template), and `parse.mjs` (provider payloads into a line and plan windows). `signin.mjs` runs an account's own CLI sign-in as a child process and passes the page only a status word, one `https` URL and whether a code is wanted. Type catalog: `docs/specs/minion-plans.md`.
 
 `tray/refresh.mjs` decides when a provider is asked: one round at a time on a promise chain, a full round every 5 minutes (`REFRESH_MS`), a click answering with the rows held now and queuing a round behind them, `retry-after` honoured per account, and a new credential forgetting the held answer. It has no Electron, so it runs under plain node.
 
@@ -42,17 +42,17 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 `tray/hub/` makes the app the one place agents and the browser meet (E39). The app is the only writer.
 
 - `socket.mjs` — one unix socket, `hub.sock` at the `IAHP_USAGE_ROOT`, speaking newline-delimited JSON request and reply. A second copy of the app finds it answering and runs without the hub. No TCP port.
-- `server.mjs` — handles each request line: reads (`usage`, `history`, `repos`, `whoami`, `records`) through `ops.mjs`, the one write through `records.mjs`, refusing any source not `mcp:` or `ext:`.
+- `server.mjs` — handles each request line: reads through `ops.mjs` (the list in `docs/specs/minion-hub.md` § What is read, including `activity` and `events` once T-MCP-SURFACE is built), the one write through `records.mjs`, refusing any source not `mcp:` or `ext:`.
 - `records.mjs` — checks each write by kind and door, rate-limits it, appends it under `<root>/hub/`, and replaces `tabs.json`.
-- `mcp.mjs` — a stdio MCP server written by hand. With the app running it relays each tool call to the socket; without it, reads answer from disk marked `live: false` and writes (`note`, `event`) fail.
+- `mcp.mjs` — a stdio MCP server written by hand. Stdio is the agent door, not a spare (hub H1); it is not a TCP port. With the app running it relays each tool call to the socket; without it, reads answer from disk marked `live: false` and writes (`note`, `event`) fail. The tool list is `TOOLS` in that file — same ops whether the app is up or down. Today it still lacks Phone's activity/events reads (T-MCP-SURFACE).
 - `host.mjs` — the native messaging host. It relays the browser's records to the socket as writes with `src` `ext:<browser>`, set by the wrapper rather than the message, and never writes a file or reads for the browser.
 - `links.mjs` — joins a browser usage report to an account; with several candidates the operator picks once on the dashboard.
 
-- `docs/specs/minion-hub.md` — the hub's rules H1–H13: the socket, the doors, record kinds and limits, links, retention.
+- `docs/specs/minion-hub.md` — the hub's rules H1–H13: the socket, the doors (stdio is required), record kinds and limits, links, retention, and the MCP tool list (T-MCP-SURFACE: `activity` and `events` beside the existing reads).
 
 ## The extension
 
-`extension/` is one MV3 background script (`background.js`) for Chromium and Firefox. Through one native port to the host it reports plan usage from the AI sites (every 5 minutes), a snapshot of open AI-site tabs (on change and as a heartbeat), and a page, only when the operator clicks the toolbar button. `extension/sites.json` is the one list of AI sites; `tray/hub/records.mjs` reads the same file. The app reaches `extension/` through `../extension`, which is why it must stay beside `tray/`.
+`extension/` is one reporter with two engine packs (`lib/` source, `apps/chromium` and `apps/firefox` loadable roots). Through one native port (`com.snowcreeksoftware.minion`) it reports this profile's tabs, status, jar metadata (never values), plan usage, signed-in flags, and a page only from the toolbar card's Send button. `extension/lib/sites.json` is the one list of AI sites; `tray/hub/records.mjs` reads the same file. The app reaches `extension/` through `../extension`, which is why it must stay beside `tray/`. Load unpacked: `apps/chromium` or `apps/firefox`. After editing `lib/`, `bash extension/scripts/pack.sh`.
 
 ## The CLI
 
@@ -60,7 +60,11 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 ## Packaging
 
-`electron-builder` from `tray/package.json`: an unsigned `Minion.app` (target `dir`) in `tray/dist/`. Tests, `bin/`, `start.mjs` and the lockfile are excluded from the app; `extraResources` copies `extension/` to `Contents/Resources/extension/`, which `../../extension` from inside `app.asar` also reaches. Recipes: `justfile` (`just` lists them).
+<!-- VERIFIED: 2026-12-16 against tray/package.json + tray/main.mjs + justfile + docs/specs/minion-packaging.md -->
+
+`electron-builder` from `tray/package.json`: unsigned (`identity: "-"`). Tests, `bin/`, `start.mjs` and the lockfile are excluded; `extraResources` copies `extension/lib` and `extension/apps` to `Contents/Resources/extension/`. Recipes: `justfile`. Spec: `docs/specs/minion-packaging.md`.
+
+Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Electron 45, macOS 13+, names `Minion-<ver>-<arch>.dmg`. A second recipe (`just dist-macos12`) is Electron 43.10.x from a side install `tray/packaging/macos12/` (never replacing `tray/node_modules` electron 45), macOS 12.0, names `Minion-<ver>-macos12-<arch>.dmg`. Floor is 12.0; 11 is off maintained Electron. After 2027-01-05 the 12 artifact is a freeze on the last 43 patch. `just run` stays Electron 45. CI does not run 12.x.
 
 ## Frozen names
 

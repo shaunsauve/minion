@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terminal agent workflows</title>
+  <meta name="description" content="Terminal and tmux workflows for coding agents: what works, the tools people use, how it compares with desktop apps, and a setup to copy.">
+  <link rel="icon" type="image/svg+xml" href="assets/minion_logo.svg">
+  <link rel="stylesheet" href="style.css?v=2026-12-15k">
+</head>
+<body>
+  <nav class="topbar" aria-label="Site">
+    <div class="wrap"><a class="backlink" href="index.html"><span aria-hidden="true">&larr;</span> Minion</a></div>
+  </nav>
+  <main>
+    <header class="helphead">
+      <div class="wrap">
+        <h1>Terminal agent workflows</h1>
+        <p class="lede">Many developers now run several coding agents at once, each in its own terminal pane and its own copy of the repo. Here is what works, why it caught on, and how it compares with desktop apps.</p>
+        <ul class="toc">
+          <li><a href="#pattern">The pattern</a></li>
+          <li><a href="#tools">Tools</a></li>
+          <li><a href="#vs-desktop">Terminal or desktop</a></li>
+          <li><a href="#why">Why it is a trend</a></li>
+          <li><a href="#setup">A setup to copy</a></li>
+          <li><a href="#minion">Where Minion fits</a></li>
+        </ul>
+      </div>
+    </header>
+
+    <section class="topic" id="pattern" aria-labelledby="h-pattern">
+      <div class="wrap">
+        <h2 id="h-pattern">The pattern</h2>
+        <p><strong>One agent per task, one pane per agent, one git worktree per task.</strong> A tmux session holds a project; each window or pane runs an agent CLI (Claude Code, Codex, Gemini CLI, Grok Build, opencode and others) in its own worktree, so agents never edit the same files. You glance across panes, answer the one that is waiting, and review each branch when it is done.</p>
+        <p>The agents themselves now support it. Claude Code has <code>claude --worktree</code> (and <code>--tmux</code> to open it in its own tmux session), Codex has <code>--worktree</code>, and Grok Build isolates sub-agents in worktrees. Most agent CLIs also have a headless mode (<code>claude -p</code>, <code>codex exec</code>, <code>gemini -p</code>, <code>opencode run</code>) for scripts.</p>
+      </div>
+    </section>
+
+    <section class="topic" id="tools" aria-labelledby="h-tools">
+      <div class="wrap">
+        <h2 id="h-tools">Tools that work</h2>
+        <table class="cmp">
+          <thead><tr><th scope="col">Job</th><th scope="col">Popular choices</th></tr></thead>
+          <tbody>
+            <tr><td>Keep sessions alive</td><td><a href="https://github.com/tmux/tmux">tmux</a>, or <a href="https://zellij.dev">Zellij</a> for a friendlier start</td></tr>
+            <tr><td>Manage many agents</td><td><a href="https://github.com/smtg-ai/claude-squad">Claude Squad</a> (a TUI over tmux and worktrees, for Claude, Codex, opencode, Amp and Aider), <a href="https://dmux.ai">dmux</a></td></tr>
+            <tr><td>Reload a layout</td><td><a href="https://github.com/tmuxinator/tmuxinator">tmuxinator</a>, <a href="https://github.com/tmux-python/tmuxp">tmuxp</a></td></tr>
+            <tr><td>Survive a reboot</td><td><a href="https://github.com/tmux-plugins/tmux-resurrect">tmux-resurrect</a> and tmux-continuum restore the layout (not the running agents)</td></tr>
+            <tr><td>Reach it from a phone</td><td><a href="https://tailscale.com">Tailscale</a>, then <a href="https://mosh.org">mosh</a> or SSH, from Blink Shell, Termius or Termux</td></tr>
+            <tr><td>Review the work</td><td><code>git diff</code> or <a href="https://github.com/jesseduffield/lazygit">lazygit</a> in a spare pane</td></tr>
+            <tr><td>Contain risky runs</td><td>A dev container or Docker, for anything on auto-approve</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="topic" id="vs-desktop" aria-labelledby="h-vs">
+      <div class="wrap">
+        <h2 id="h-vs">Terminal or desktop</h2>
+        <p>Desktop tools have caught up on running agents in parallel: Cursor's Agents Window, the Codex mode of the ChatGPT app, and Antigravity's Agent Manager all run several agents in worktrees. The differences that remain:</p>
+        <table class="cmp">
+          <thead><tr><th scope="col"></th><th scope="col">Terminal and tmux</th><th scope="col">Desktop apps and IDEs</th></tr></thead>
+          <tbody>
+            <tr><td>Keeps running</td><td>When the window, the lid or the SSH link closes</td><td>While the app is open</td></tr>
+            <tr><td>Remote</td><td>SSH or mosh from any computer or phone</td><td>Vendor remote or web features</td></tr>
+            <tr><td>Mix of agents</td><td>Any CLI, side by side</td><td>Usually one vendor's agent</td></tr>
+            <tr><td>Scripting</td><td>Headless modes, JSON output, shell scripts</td><td>Little or none</td></tr>
+            <tr><td>Weight</td><td>Light processes</td><td>A full app per tool</td></tr>
+            <tr><td>Reviewing diffs</td><td>git and lazygit; plainer</td><td>Inline diffs, side-by-side; better</td></tr>
+            <tr><td>Knowing who is waiting</td><td>Not built in</td><td>Built in</td></tr>
+            <tr><td>Learning curve</td><td>Steeper</td><td>Gentler</td></tr>
+          </tbody>
+        </table>
+        <p>Many people use both: a desktop app for reviewing and an occasional chat, tmux for long-running and remote work.</p>
+      </div>
+    </section>
+
+    <section class="topic" id="why" aria-labelledby="h-why">
+      <div class="wrap">
+        <h2 id="h-why">Why it is a trend</h2>
+        <p>Agents got good enough to work for many minutes without help, so the bottleneck moved from typing to supervising. Running several at once, each isolated in a worktree, turns waiting time into parallel work. The terminal is where agent CLIs started, it composes with SSH and scripts, and tmux has solved persistence for decades.</p>
+        <p>Vendors now document the pattern: Anthropic, OpenAI, Cursor and xAI all describe worktree-isolated parallel agents, and practitioners such as <a href="https://simonwillison.net/2025/Oct/5/parallel-coding-agents/">Simon Willison</a> write about the &ldquo;parallel agent lifestyle&rdquo;. The cost they warn about is the same everywhere: it gets hard to keep track of which agent is doing what, and which branch holds what.</p>
+      </div>
+    </section>
+
+    <section class="topic" id="setup" aria-labelledby="h-setup">
+      <div class="wrap">
+        <h2 id="h-setup">A setup to copy</h2>
+        <ol class="steps">
+          <li>Install tmux (<code>brew install tmux</code>) and an agent CLI. Add <code>set -g mouse on</code> to <code>~/.tmux.conf</code>.</li>
+          <li>One session per project: <code>tmux new -A -s myproject</code>. One named window per task.</li>
+          <li>One worktree per task: <code>claude -w feature-x</code>, <code>codex --worktree</code>, or <code>git worktree add ../feature-x -b feature-x</code>.</li>
+          <li>Review in a spare pane with <code>git diff</code> or lazygit, merge or open a pull request, then remove the worktree.</li>
+          <li>Optional: Claude Squad for a dashboard, tmuxinator for layouts, tmux-resurrect for reboots.</li>
+          <li>Optional, away from the desk: Tailscale plus <code>mosh yourmac -- tmux new -A -s myproject</code> from your phone.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="topic" id="minion" aria-labelledby="h-minion">
+      <div class="wrap">
+        <h2 id="h-minion">Where Minion fits</h2>
+        <p>Minion covers the gap this workflow leaves: knowing which agent is working and which is waiting, across every harness and project. It shows each agent's tmux session, window and pane, names it after the window you chose, groups it under its repo or worktree, and reports how much of each account&rsquo;s plan is left. Its phone app shows the same away from the desk. Minion only reads tmux; it never types into it. <a href="help.html#tmux">More in Help &rsaquo;</a></p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="scs" href="https://snowcreeksoftware.com" aria-label="Snow Creek Software"><img src="assets/snowcreek.png" alt="" width="40" height="40"></a>
+      <p class="ethos">No ads. No logins. No cost. No traps.</p>
+      <a class="home" href="index.html">&larr; Back to Minion</a>
+      <p>A Snow Creek Software project &middot; <a href="help.html">Help</a> &middot; <a href="https://github.com/shaunsauve/minion">GitHub</a> &middot; <a href="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers</a></p>
+    </div>
+  </footer>
+</body>
+</html>

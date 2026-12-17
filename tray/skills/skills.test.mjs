@@ -424,3 +424,30 @@ test("skill-tally.ps1 (not executed here): no dynamic code or network, whole bod
   assert.match(ps, /^try \{/m); assert.match(ps, /\} catch \{ \}\s*\nexit 0\s*$/);
   assert.match(ps, /\$ErrorActionPreference = 'SilentlyContinue'/);
 });
+
+// T-SKILLS-MANAGED (operator 2026-12-16): claude.ai-synced skills are one skill per name, provided by the sync, loaded only by Claude Code and
+// MiniMax whatever link reaches them; two account buckets with different versions are copies that differ, not variants.
+test("SYNC-1: skills/synced/<org>_<account>/ is provided, folded across buckets, Claude and MiniMax only", async () => {
+  const d = fresh();
+  const lib = path.join(d, "lib"), b1 = "0487fbca-f71c-4ce8-8e52-2e26ebe67eb0_6a00a251-f8ce-45e2-a541-44271ba4ebd5", b2 = "bb1d62fa-5206-48e9-8d88-4c99b6a948e0_b124fb2e-5ba8-41de-ad6a-928b0dca680b";
+  skill(path.join(lib, "synced", b1), "pdf"); skill(path.join(lib, "synced", b2), "pdf", "---\nname: pdf\ndescription: newer\n---\n");
+  skill(lib, "mine");
+  const agents = path.join(d, "agents"); fs.symlinkSync(lib, agents);
+  const r = await scanSkills([root(lib, ["claude", "minimax", "grok"]), root(agents, ["chatgpt", "grok"])]);
+  const pdf = r.skills.filter((s) => s.name === "pdf");
+  assert.equal(pdf.length, 1, "one skill, not two variants");
+  assert.deepEqual([pdf[0].provided, pdf[0].differs, pdf[0].variants.length, pdf[0].folders.length], [true, true, 0, 2]);
+  assert.deepEqual(pdf[0].models, ["claude", "minimax"]);
+  assert.ok(pdf[0].locations.every((l) => l.source === "provided" && l.sourceName === "claude.ai"));
+  const mine = r.skills.find((s) => s.name === "mine");
+  assert.equal(mine.provided, undefined);
+  assert.deepEqual(mine.models.sort(), ["chatgpt", "claude", "grok", "minimax"]);
+});
+
+test("SYNC-2: plugins/cache keeps one version per plugin: orphaned versions dropped, newest of the rest", async () => {
+  const { latestVersions } = await import("./roots.mjs");
+  const d = fresh(), base = path.join(d, "cache", "mkt");
+  const mk = (plugin, ver, ageS, orphan = false) => { const v = path.join(base, plugin, ver); fs.mkdirSync(path.join(v, "skills"), { recursive: true }); if (orphan) fs.writeFileSync(path.join(v, ".orphaned_at"), "1"); const t = Date.now() / 1000 - ageS; fs.utimesSync(v, t, t); return path.join(v, "skills"); };
+  const old = mk("stripe", "0.15.0", 900), cur = mk("stripe", "0.16.9", 600), orph = mk("stripe", "0.17.0", 60, true), other = mk("other", "1.0.0", 3000);
+  assert.deepEqual(latestVersions([old, cur, orph, other]).sort(), [cur, other].sort());
+});

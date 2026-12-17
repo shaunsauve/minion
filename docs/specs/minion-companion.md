@@ -95,6 +95,8 @@ Addresses are the Mac's non-loopback IPv4 addresses and any Tailscale `100.x` ad
 
 Anything else: `404`. No CORS headers, so no web page can read an answer; a page cannot present a token anyway.
 
+**Agent peer.** `minion mcp` over stdio is the agent peer of `GET /v1/state` and `GET /v1/events` (hub spec T-MCP-SURFACE): the same facts, not a replacement for this plugin, and not a hub TCP port. Pairing, device tokens and unpair stay Phone-only.
+
 **What the security rests on.** The token (256 bits, only its hash on the Mac) and the pinned certificate (so a machine on the same Wi-Fi cannot pose as the Mac or read the traffic). It does not rest on the network being private. What it does not protect against: anyone who can run code as the operator on the Mac (they can read `plugin-data/phone/` as they can read everything else, plugin spec promise 6), or someone holding the unlocked phone.
 
 ## Data that crosses (the whole list)

@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Minion - reports on your agentic workflow</title>
-  <meta name="description" content="Minion reports on your agentic workflow: how much of each AI plan you have left across Claude, ChatGPT, Gemini, Grok, Antigravity and MiniMax, where the tokens go, and which agents are working, on your computer, in your browser and on your phone.">
+  <meta name="description" content="Minion reports on your agentic workflow: how much of each AI plan you have left across Claude, ChatGPT, Gemini, Grok and MiniMax, where the tokens go, and which agents are working, on your computer, in your browser and on your phone.">
   <link rel="icon" type="image/svg+xml" href="assets/minion_logo.svg">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2026-12-17">
 </head>
 <body>
   <nav class="topbar" aria-label="Site">
@@ -17,13 +17,28 @@
       <div class="wrap">
         <img class="hero-logo" src="assets/minion_logo.svg" alt="Minion logo: a tall rounded capsule with a single round eye">
         <h1>Minion reports on your agentic workflow.</h1>
-        <p class="lede">How much of each AI plan you have left, where your tokens go, and which of your agents are working, across Claude, ChatGPT, Gemini, Grok, Antigravity and MiniMax. Your data stays on your own computer, with no cloud account, and the browser extension and phone app connect to it directly.</p>
-        <div class="badges"><span class="badge">macOS</span><span class="badge">Browser extension</span><span class="badge">Android companion</span><span class="badge">Local-first</span><span class="badge">Plugins</span></div>
-        <div class="ctas">
-          <a class="cta" href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-arm64.dmg">Download for Apple silicon</a>
-          <a class="cta alt" href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-x64.dmg">Download for Intel</a>
+        <p class="lede">How much of each AI plan you have left, where your tokens go, and which of your agents are working, across Claude, ChatGPT, Gemini, Grok and MiniMax. Your data stays on your own computer, with no cloud account, and the browser extension and phone app connect to it directly.</p>
+                <!-- One tile per platform (operator 2026-12-15: "it's not just macos … make the different releases nicer. Maybe an icon for each … a spot for the windows one"). -->
+        <div class="platforms" aria-label="Get Minion">
+          <div class="pf pf-main">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span><div><b>macOS</b><span>Desktop app &middot; the hub</span></div></div>
+            <div class="pf-btns"><a class="cta" href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-arm64.dmg">Apple silicon</a><a class="cta alt" href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-x64.dmg">Intel</a></div>
+            <p class="pf-os">macOS 12 Monterey &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-macos12-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-macos12-x64.dmg">Intel</a></p>
+          </div>
+          <div class="pf pf-soon">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1"/><rect x="13" y="13" width="7.5" height="7.5" rx="1"/></svg></span><div><b>Windows</b><span>Desktop app</span></div></div>
+            <span class="pf-tag">Coming soon</span>
+          </div>
+          <div class="pf pf-soon">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18"/><path d="M12 3c-3 3-3 15 0 18"/></svg></span><div><b>Browser extension</b><span>Chrome and Chromium</span></div></div>
+            <span class="pf-tag">Chrome Web Store &middot; coming soon</span>
+          </div>
+          <div class="pf pf-soon">
+            <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg></span><div><b>Android</b><span>Phone companion</span></div></div>
+            <span class="pf-tag">Google Play &middot; coming soon</span>
+          </div>
         </div>
-        <p class="ctanote">Version 0.3.0 &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases</a> &middot; <a href="https://github.com/shaunsauve/minion">Source on GitHub</a></p>
+        <p class="ctanote">Version 0.4.0 &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases</a> &middot; <a href="help.html">Help</a> &middot; <a href="https://github.com/shaunsauve/minion">Source on GitHub</a></p>
       </div>
     </header>
 
@@ -32,9 +47,9 @@
         <div class="copy">
           <h2>One click, every plan</h2>
           <p>Click the menu-bar icon for a glance at what is left on every subscription you have registered: the 5-hour window, the weekly window, each as a bar and a percentage.</p>
-          <ul><li>Yellow and red lines are yours to set</li><li>Hover for resets and detail, click to open the account</li></ul>
+          <ul><li>You set where low and very low start</li><li>Hover for resets and detail, click to open the account</li></ul>
         </div>
-        <img class="shot" src="assets/minion-glance.png" alt="The Minion menu-bar popup with bars for Claude Max, ChatGPT Plus, Grok and MiniMax; two are flagged yellow and red" width="760" height="516" loading="lazy">
+        <img class="shot" src="assets/minion-glance.png" alt="The Minion popover on its Usage tab with bars for Claude Max, ChatGPT Plus, Grok and MiniMax, one low and one very low, and a hover card beside it showing Claude Max's 5 h and week charts, login, last check and the agents on this Mac" width="1440" height="912" loading="lazy">
       </div>
     </section>
 
@@ -66,6 +81,7 @@
           <h2>Project by project</h2>
           <p>Point Minion at your code folders. Each project gets its own page: which accounts it used, tokens over time, and what the code is, with files, lines, major language and frameworks.</p>
           <p>Copies of the same project on disk are combined into one.</p>
+          <p class="wflink">Juggling several projects and agents at once? <a href="workflows.html">Terminal and tmux workflows that work &rsaquo;</a></p>
         </div>
         <img class="shot" src="assets/minion-project.png" alt="A project page showing accounts used, token usage over 30 days, and code stats: 812 files, 64,230 lines, TypeScript" width="1400" height="1114" loading="lazy">
       </div>
@@ -81,6 +97,35 @@
       </div>
     </section>
 
+    <section class="feature flip">
+      <div class="wrap">
+        <div class="copy">
+          <h2>Every agent, at a glance</h2>
+          <p>The popover's Activity tab lists every coding agent running on your computer, across every harness: a green pulse while it works, how long it has been idle when it does not.</p>
+          <ul><li>Hover a row for a two-hour activity chart, its model, folder and tmux pane</li><li>The usage left on the account it runs as, right beside it</li></ul>
+        </div>
+        <img class="shot" src="assets/minion-activity.png" alt="The Minion popover on its Activity tab listing nine agents, some working and some idle, with a hover card beside it showing a two-hour activity chart, harness, model, folder and the account's weekly usage left" width="1440" height="820" loading="lazy">
+      </div>
+    </section>
+
+    <section class="tmux" id="tmux" aria-labelledby="tmux-title">
+      <div class="wrap tmux-wrap">
+        <span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M12 9v11"/><path d="M6.5 13l2 1.5-2 1.5"/></svg></span>
+        <div>
+          <h2 id="tmux-title">Works best with tmux</h2>
+          <p>If you run your agents in tmux, Minion knows more about them. It shows which session and pane each agent is in, names agents after the windows and sessions you chose, and keeps watching when you close the terminal, because tmux keeps the agent running.</p>
+          <ul class="tmux-why">
+            <li><b>Many agents at once.</b> One pane per agent, often each in its own git worktree, all visible side by side.</li>
+            <li><b>Nothing dies with the window.</b> Close the terminal, the lid or the SSH link; the agents keep working and you reattach later.</li>
+            <li><b>Reach them from anywhere.</b> SSH in from another computer or a phone and pick up the same session.</li>
+            <li><b>Scriptable and light.</b> No extra GUI: layouts, shortcuts and scripts start and arrange whole teams of agents.</li>
+          </ul>
+          <p class="tmux-fit">That is why agent workflows are moving to tmux, and why tools like Claude Squad and other agent managers build on it. Minion fits these setups, along with tmuxinator layouts and tmux-resurrect. It only reads tmux; it never types into it. <a href="workflows.html">Terminal workflows &rsaquo;</a> &middot; <a href="help.html#tmux">More on tmux &rsaquo;</a></p>
+
+        </div>
+      </div>
+    </section>
+
     <section class="surfaces" id="everywhere" aria-labelledby="everywhere-title">
       <div class="wrap">
         <h2 id="everywhere-title">One hub, two companions</h2>
@@ -90,19 +135,19 @@
             <div class="sf-top"><span class="sf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span><span class="sf-role">The hub</span></div>
             <h3>On your computer</h3>
             <p>The menu-bar glance, the Usage, Projects and Activity pages, renewals, low-plan alerts and plugins. Everything is kept on your computer.</p>
-            <span class="sf-plat">macOS &middot; Apple silicon and Intel</span>
+            <span class="sf-plat">macOS today &middot; Windows coming</span>
           </article>
           <article class="sf-card">
             <div class="sf-top"><span class="sf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18"/><path d="M12 3c-3 3-3 15 0 18"/></svg></span><span class="sf-role">Companion</span></div>
             <h3>In your browser</h3>
             <p>Tells agents which browser profile is signed in to a site and opens their tabs in that profile, so an agent uses your login without ever holding it.</p>
-            <span class="sf-plat">Chrome and Chromium browsers</span>
+            <span class="sf-plat">Chrome Web Store &middot; coming soon</span>
           </article>
           <article class="sf-card">
             <div class="sf-top"><span class="sf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg></span><span class="sf-role">Companion</span></div>
             <h3>On your phone</h3>
             <p>Pairs with the desktop app by QR code on your own Wi-Fi. Shows plan left and which agents are working, and tells you when a plan runs low or an agent finishes.</p>
-            <span class="sf-plat">Android &middot; early preview</span>
+            <span class="sf-plat">Google Play &middot; coming soon</span>
           </article>
         </div>
       </div>
@@ -111,27 +156,31 @@
     <section class="plugins" id="plugins" aria-labelledby="plugins-title">
       <div class="wrap">
         <h2 id="plugins-title">Plugins</h2>
-        <p class="intro">Minion grows with plugins. Each one is a folder that brings its own page, settings and menu items, and runs in its own process, so a plugin that misbehaves cannot freeze the app. Turning one on shows in plain words what it can see and do; turning it off removes everything it added. A plugin can add a tab to the menu-bar popover, a section to the hover card of an account, or a tool that agents can call. More come from a reviewed catalog, and anyone can write one from the <a href="https://github.com/shaunsauve/minion-plugin-template">plugin template</a>.</p>
-        <div class="cards">
-          <article class="card">
+        <p class="intro">Add pages, popover tabs and agent tools. Each plugin runs on its own, shows what it can access before you turn it on, and leaves nothing behind when you turn it off.</p>
+        <div class="pgrid">
+          <article class="pg">
+            <span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="3,12 7,12 9.5,6 13,18 15.5,12 21,12"/></svg></span>
             <h3>Activity</h3>
-            <p>See the AI agents running on your computer and what they are doing: Claude Code, Codex, Gemini CLI, Grok, Antigravity CLI, pi, opencode and more. An overview like Usage&rsquo;s shows agent-hours and duty cycle over 2 hours, 24 hours or 7 days, and the menu-bar icon turns green while any agent is working. Every agent has its own page: account, model, git worktree, tmux pane and each run, kept across restarts.</p>
-            <span class="tag">Built in &middot; on by default</span>
+            <p>Conveniently track agent activity across every harness, with a page for each agent.</p>
+            <span class="pg-tag">On by default</span>
           </article>
-          <article class="card">
+          <article class="pg">
+            <span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18"/><path d="M12 3c-3 3-3 15 0 18"/></svg></span>
             <h3>Browsers</h3>
-            <p>Helps agents work in the right browser profile. With the Minion browser extension, an agent can ask which profile is signed in to a site and have Minion open the tab there. Your cookies and logins never leave the browser; the work goes to the login, not the login to the agent.</p>
-            <span class="tag">Built in &middot; needs the browser extension</span>
+            <p>Shows your agents which browser profiles are signed in where, so they can work through your existing logins and open tabs.</p>
+            <span class="pg-tag">Needs the extension</span>
           </article>
-          <article class="card">
+          <article class="pg">
+            <span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><line x1="11" y1="18" x2="13" y2="18"/></svg></span>
             <h3>Phone</h3>
-            <p>Lets the Android companion see your plans and agents. It answers only on your local network, over an encrypted connection, to phones you paired with a one-time QR code, and you can remove a phone at any time.</p>
-            <span class="tag">Built in &middot; off until you turn it on</span>
+            <p>Monitor your agents and plans remotely from your phone, over your own Wi-Fi.</p>
+            <span class="pg-tag">Off until turned on</span>
           </article>
-          <article class="card">
+          <article class="pg">
+            <span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span>
             <h3>Scheduler</h3>
-            <p>Runs an agent on a project with a fixed prompt, on a timetable: every morning, on weekdays, or on chosen dates, with each run&rsquo;s result kept for you to read.</p>
-            <span class="tag">Built in &middot; off until you turn it on</span>
+            <p>Conveniently schedule agentic work on your projects, then monitor each run and its result.</p>
+            <span class="pg-tag">Off until turned on</span>
           </article>
         </div>
         <p class="devlink"><a class="cta alt" href="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers &rsaquo;</a><span>The guide, the manifest and API reference, and how to publish to the catalog.</span></p>
@@ -141,7 +190,20 @@
     <section class="works" aria-labelledby="works-title">
       <div class="wrap">
         <h2 id="works-title">Works with</h2>
-        <div class="chips"><span class="chip">Claude</span><span class="chip">ChatGPT</span><span class="chip">Gemini</span><span class="chip">Grok</span><span class="chip">Antigravity</span><span class="chip">MiniMax</span></div>
+        <div class="wgroup"><h3>Plans</h3><div class="chips"><span class="chip">Claude</span><span class="chip">ChatGPT</span><span class="chip">Gemini</span><span class="chip">Grok</span><span class="chip">MiniMax</span></div></div><div class="wgroup"><h3>Agents</h3><div class="chips"><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Gemini CLI</span><span class="chip">Antigravity</span><span class="chip">Grok Build</span><span class="chip">Cursor Agent</span><span class="chip">opencode</span><span class="chip">Aider</span><span class="chip">Amp</span><span class="chip">Goose</span><span class="chip">Qwen Code</span><span class="chip">Crush</span><span class="chip">pi</span></div></div>
+      </div>
+    </section>
+
+    <section class="light" id="light-touch" aria-labelledby="light-title">
+      <div class="wrap">
+        <h2 id="light-title">A light touch</h2>
+        <p class="light-lede">Minion is deliberately small. It watches and reports, and otherwise stays out of the way of you and your agents.</p>
+        <ul class="tmux-why">
+          <li><b>Watches, never steers.</b> It reads what is already there: the process list, when logs change, each provider&rsquo;s usage page. It never types into an agent, a terminal or tmux.</li>
+          <li><b>Changes nothing on its own.</b> The one thing that edits files, skill injections, is opt-in, shown before it is written and removed cleanly.</li>
+          <li><b>Out of the way.</b> A menu-bar icon and one glance. Alerts only at the levels you choose.</li>
+          <li><b>Small core, optional extras.</b> Anything that does more, like the Scheduler, is a plugin you turn on, and turn off without a trace.</li>
+        </ul>
       </div>
     </section>
 
@@ -154,16 +216,17 @@
     <section class="download" id="download" aria-labelledby="dl-title">
       <div class="wrap">
         <h2 id="dl-title">Download</h2>
-        <p class="latest"><strong>Minion 0.3.0</strong> &middot; 15 Dec 2026 &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.3.0/Minion-0.3.0-x64.dmg">Intel</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/tag/v0.3.0">What&rsquo;s new</a> &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases &rsaquo;</a></p>
-        <p class="dlnote">Requires macOS. Minion is not notarized yet, so the first time, right-click the app and choose Open. <a href="https://github.com/shaunsauve/minion">Source code</a> &middot; <a href="https://github.com/shaunsauve/minion/issues">Report a problem</a></p>
+        <p class="latest"><strong>Minion 0.4.0</strong> &middot; 17 Dec 2026 &middot; macOS 13+ <a href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-x64.dmg">Intel</a> &middot; macOS 12 Monterey <a href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-macos12-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/shaunsauve/minion/releases/download/v0.4.0/Minion-0.4.0-macos12-x64.dmg">Intel</a> &middot; Windows coming soon &middot; <a href="https://github.com/shaunsauve/minion/releases/tag/v0.4.0">What&rsquo;s new</a> &middot; <a href="https://github.com/shaunsauve/minion/releases">All releases &rsaquo;</a></p>
+        <p class="dlnote">The desktop app runs on macOS today; Windows is coming. Default DMGs need macOS 13+; Monterey uses the macos12 files. Minion is not notarized yet, so the first time, right-click the app and choose Open. <a href="https://github.com/shaunsauve/minion">Source code</a> &middot; <a href="https://github.com/shaunsauve/minion/issues">Report a problem</a></p>
       </div>
     </section>
   </main>
   <footer>
     <div class="wrap">
+      <a class="scs" href="https://snowcreeksoftware.com" aria-label="Snow Creek Software"><img src="assets/snowcreek.png" alt="" width="40" height="40"></a>
       <p class="ethos">No ads. No logins. No cost. No traps.</p>
       <a class="home" href="https://snowcreeksoftware.com">&larr; Back to Snow Creek Software</a>
-      <p>A Snow Creek Software project &middot; snowcreeksoftware.com/minion &middot; <a href="https://github.com/shaunsauve/minion">GitHub</a> &middot; <a href="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers</a></p>
+      <p>A Snow Creek Software project &middot; snowcreeksoftware.com/minion &middot; <a href="help.html">Help</a> &middot; <a href="https://github.com/shaunsauve/minion">GitHub</a> &middot; <a href="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers</a></p>
     </div>
   </footer>
 </body>

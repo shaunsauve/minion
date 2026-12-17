@@ -1,28 +1,37 @@
 {
   "manifest_version": 3,
   "name": "Minion",
-  "version": "0.4.0",
-  "description": "Reports AI-site usage, open AI tabs, whether you are signed in, and a page you click to send to Minion on this Mac.",
+  "version": "0.5.0",
+  "description": "Reports this profile's tabs, status, and cookie-jar metadata to Minion on this Mac. Never cookie values.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAysmM+LQw9KB2UE2a+6JhQTS+90dPOTLT3HODoJ8cfzC7/egB81kEdURK2VdAukjs8HWX6NImjF+sepetw0x4znYSJewGtIGEC385Srs9pwJfQ0orhckuETXSD9YpZRcKi7jKlVApnQH/Ix8iskerQrYmn5GumGqQHrQ+XPnYh6iGHao9pDcRjdTLuPEmyMjvQx+i06kQp2OaG/O+mM3KDgt8zQVFBfsNV7cE5d0WWcnNQUynf19CwMpx5DoMVPghDhd7/DJ4bciWkiLxBS3QP6xBNHmAivrgcZqGJCDpojEqAj2yYeDtsoQ6SZy7wwjZYgxuUGTW7DCs5h3Y5aomvwIDAQAB",
-  "browser_specific_settings": {
-    "gecko": { "id": "minion@iahp", "strict_min_version": "121.0" }
-  },
-  "permissions": ["nativeMessaging", "alarms", "activeTab", "scripting", "storage"],
+  "permissions": [
+    "nativeMessaging",
+    "alarms",
+    "storage",
+    "tabs",
+    "windows",
+    "cookies",
+    "debugger",
+    "activeTab",
+    "scripting"
+  ],
   "host_permissions": [
+    "http://*/*",
+    "https://*/*",
     "https://grok.com/*",
     "https://claude.ai/*",
     "https://chatgpt.com/*",
     "https://gemini.google.com/*"
   ],
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["signin.js", "background.js"]
+    "service_worker": "background.js"
   },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Send this page to Minion"
+    "default_title": "This profile",
+    "default_popup": "popup.html"
   }
 }

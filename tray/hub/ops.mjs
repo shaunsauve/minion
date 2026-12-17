@@ -8,6 +8,8 @@ import { historyDir, hubDir, newestWeb, query, repos as repoRows } from "../hist
 import { cleanAppearance, levelOf, levelsOf } from "../appearance.mjs";
 import { queryRecords } from "./records.mjs";
 import { identityFromFile, identityOf, readAccounts, usageRoot } from "../usage/sources.mjs";
+import { allowActivity, buildEvents, scrub } from "../plugins/phone/allow.mjs";
+import { createEventLog } from "../plugins/phone/events.mjs";
 
 export const RANGES = ["24h", "7d", "30d", "13mo", "all"];
 const iso = (ms) => new Date(ms).toISOString();
@@ -114,6 +116,24 @@ function fetchedUsageOf(accounts, live, now, levels) {
 
 const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
+// Phone's event log lives in Electron userData, not IAHP_USAGE_ROOT. MINION_USER_DATA is the test override (same as main.mjs).
+function userDataDir({ userData, env, home }) {
+  return userData || env?.MINION_USER_DATA || process.env.MINION_USER_DATA || path.join(home, "Library", "Application Support", "minion-watch");
+}
+
+// WHY: empty agents means a live probe saw nobody working; null means the probe did not run (CP8). has() false is Activity off.
+async function activityOf({ now, live, services }) {
+  const asOf = iso(now);
+  if (!live && !services) return { live: false, asOf, activity: null };
+  if (typeof services?.has !== "function" || typeof services?.call !== "function") return { live: true, asOf, activity: null };
+  let present = false;
+  try { present = await services.has("activity.now") === true; } catch { present = false; }
+  if (!present) return { live: true, asOf, activity: { running: false } };
+  let raw = null;
+  try { raw = await services.call("activity.now"); } catch { raw = null; }
+  return { live: true, asOf, activity: raw ? scrub(allowActivity(raw)) : null };
+}
+
 // Which login this process runs as: the agent's own config dir, from its inherited environment.
 function loginFiles(env, home) {
   return [
@@ -187,6 +207,17 @@ const OPS = {
       }
     }
     return { live: Boolean(live), asOf: iso(now), levels: lines, login, account: withLevels, repo };
+  },
+
+  async activity(_args = {}, ctx) {
+    return activityOf(ctx);
+  },
+
+  async events({ after } = {}, { now, live, userData, env, home }) {
+    if (after !== undefined && !Number.isInteger(after)) throw bad("after must be an integer");
+    const file = path.join(userDataDir({ userData, env, home }), "plugin-data", "phone", "events.jsonl");
+    const page = createEventLog({ file, now: () => now }).after(after ?? 0);
+    return { live: Boolean(live), asOf: iso(now), ...buildEvents(page) };
   },
 
   // Records are written only by the app (H2); here they are read from the same files, live when the app answers.

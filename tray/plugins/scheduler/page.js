@@ -1,7 +1,7 @@
 // PLUG-3: the Scheduler page. Everything is drawn with textContent (P11 spirit); nothing from a schedule or a log is ever HTML.
 const $ = (id) => document.getElementById(id);
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-let data = { schedules: [], projects: [], accounts: [], clis: [] };
+let data = { schedules: [], projects: [], accounts: [], clis: [], sources: [] };
 let editing = null; // the schedule being edited, or {} for a new one
 let shownHash = null; // hash of the command the operator was shown for the current values
 let viewing = null;
@@ -11,17 +11,33 @@ const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
 const call = (m, a) => window.minion.call(m, a);
 const say = (t) => { $("msg").textContent = t ?? ""; };
 
+function lastCell(s) {
+  if (s.running) return { cls: "chip run", text: "running" };
+  const r = s.lastRun;
+  if (!r) return { cls: "chip muted", text: "—" };
+  const failed = /^(failed|missed|timed out|cancelled)/.test(r.result);
+  const cls = r.ok === true ? "chip ok" : r.ok === false || failed ? "chip down" : r.result === "ok" ? "chip ok" : "chip down";
+  const text = r.summary || r.result;
+  return { cls, text };
+}
+
 async function refresh() {
   data = await call("list");
   const rows = $("rows"); rows.textContent = "";
   $("empty").hidden = data.schedules.length > 0;
   for (const s of data.schedules) {
     const tr = el("tr");
-    tr.append(el("td", s.name + (s.enabled ? "" : " (off)")),
+    const last = lastCell(s);
+    const chip = el("span", last.text); chip.className = last.cls;
+    const lastTd = el("td"); lastTd.append(chip);
+    tr.append(
+      el("td", s.name + (s.enabled ? "" : " (off)")),
+      el("td", s.whenLabel || ""),
       el("td", s.projectName ?? "project not found"),
       el("td", s.agent.cli + (s.accountName ? ` · ${s.accountName}` : "")),
-      el("td", s.running ? "running" : s.enabled ? fmt(s.nextRun) : ""),
-      el("td", s.lastRun ? `${fmt(s.lastRun.at)} ${s.lastRun.result}` : ""));
+      el("td", s.running ? "running" : s.when?.kind === "trigger" && s.enabled ? "on trigger" : s.enabled ? fmt(s.nextRun) : ""),
+      lastTd,
+    );
     const td = el("td");
     const btn = (t, fn) => { const b = el("button", t); b.onclick = fn; td.append(b); };
     btn("Edit", () => edit(s));
@@ -31,6 +47,9 @@ async function refresh() {
     btn("Delete", async () => { try { await call("remove", { id: s.id }); } catch (e) { alert_(e.message); } if (editing?.id === s.id) $("editor").hidden = true; refresh(); });
     tr.append(td); rows.append(tr);
   }
+  $("sub").textContent = data.schedules.length
+    ? `${data.schedules.filter((s) => s.enabled).length} on · ${data.schedules.length} total`
+    : "One prompt, one project, one harness. Extra steps belong in the skill the prompt names.";
   if (viewing) showRuns(data.schedules.find((s) => s.id === viewing.id) ?? null, true);
 }
 function alert_(t) { $("empty").hidden = false; $("empty").textContent = t; }
@@ -39,6 +58,17 @@ function fill(sel, items, val) {
   sel.textContent = "";
   for (const [v, label, disabled] of items) { const o = el("option", label); o.value = v; o.disabled = !!disabled; sel.append(o); }
   sel.value = val ?? items.find((i) => !i[2])?.[0] ?? "";
+}
+
+function fillSources(source, event) {
+  const srcs = data.sources?.length ? data.sources : [{ id: "webhook", label: "Webhook", events: [{ id: "post", label: "POST" }] }];
+  fill($("source"), srcs.map((s) => [s.id, s.label]), source ?? srcs[0]?.id);
+  fillEvents(event);
+}
+function fillEvents(event) {
+  const src = (data.sources ?? []).find((s) => s.id === $("source").value);
+  const evs = src?.events?.length ? src.events : [{ id: "post", label: "POST" }];
+  fill($("event"), evs.map((e) => [e.id, e.label]), event ?? evs[0]?.id);
 }
 
 function edit(s) {
@@ -53,6 +83,8 @@ function edit(s) {
   fillModes(s?.agent.permissionMode);
   const w = s?.when ?? { kind: "daily", time: "07:30" };
   $("kind").value = w.kind; $("every").value = w.everyMin ?? 60; $("time").value = w.time ?? "07:30"; $("dates").value = (w.dates ?? []).join("\n");
+  $("onceAt").value = w.at ?? w.dates?.[0] ?? "";
+  fillSources(w.source, w.event);
   $("wDays").textContent = "";
   for (const d of DAYS) { const l = el("label"); l.style.display = "inline-block"; l.style.marginRight = "8px"; const c = el("input"); c.type = "checkbox"; c.value = d; c.checked = (w.days ?? ["mon", "tue", "wed", "thu", "fri"]).includes(d); l.append(c, document.createTextNode(` ${d}`)); $("wDays").append(l); }
   $("enabled").checked = s?.enabled === true;
@@ -75,12 +107,15 @@ function syncWhen() {
   const k = $("kind").value;
   $("wEvery").hidden = k !== "interval"; $("wTime").hidden = !(k === "daily" || k === "weekly");
   $("wDays").hidden = k !== "weekly"; $("wDates").hidden = k !== "dates";
+  $("wOnce").hidden = k !== "once"; $("wTrigger").hidden = k !== "trigger";
 }
 function draft() {
   const k = $("kind").value;
   const when = k === "interval" ? { kind: k, everyMin: Number($("every").value) }
     : k === "daily" ? { kind: k, time: $("time").value }
     : k === "weekly" ? { kind: k, time: $("time").value, days: [...$("wDays").querySelectorAll("input:checked")].map((c) => c.value) }
+    : k === "once" ? { kind: k, at: $("onceAt").value }
+    : k === "trigger" ? { kind: k, source: $("source").value, event: $("event").value }
     : { kind: k, dates: $("dates").value.split("\n").map((x) => x.trim()).filter(Boolean) };
   return {
     id: editing?.id, name: $("name").value, project: $("project").value, enabled: $("enabled").checked, prompt: $("prompt").value, when,
@@ -96,6 +131,7 @@ function invalidate(note = "") {
 
 $("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
+$("source").onchange = () => { fillEvents(); invalidate(); };
 for (const id of ["project", "account", "model", "prompt"]) $(id).oninput = () => invalidate();
 $("kind").onchange = syncWhen;
 $("show").onclick = async () => {
@@ -103,6 +139,7 @@ $("show").onclick = async () => {
   try {
     const p = await call("preview", draft());
     shownHash = p.hash;
+    if (p.id) editing = { ...editing, id: p.id };
     $("cmd").textContent = p.text + (p.warning ? `\n\nWarning: ${p.warning}` : ""); $("cmd").hidden = false;
     $("enabled").disabled = false; $("cmdState").textContent = "shown";
   } catch (e) { say(e.message); }
@@ -121,7 +158,13 @@ async function showRuns(s, quiet = false) {
   const body = $("runs"); body.textContent = "";
   for (const r of runs) {
     const tr = el("tr");
-    tr.append(el("td", fmt(r.start)), el("td", r.durationMs ? `${Math.max(1, Math.round(r.durationMs / 1000))} s` : ""), el("td", r.detail && r.result !== "ok" ? `${r.result}: ${r.detail}` : r.result));
+    const result = r.detail && r.result !== "ok" ? `${r.result}: ${r.detail}` : r.result;
+    tr.append(
+      el("td", fmt(r.start)),
+      el("td", r.durationMs ? `${Math.max(1, Math.round(r.durationMs / 1000))} s` : ""),
+      el("td", result),
+      el("td", r.outcome?.summary ?? ""),
+    );
     const td = el("td");
     if (r.log) { const b = el("button", "Log"); b.onclick = async () => { $("log").hidden = false; $("log").textContent = await call("log", { id: s.id, run: r.id }); }; td.append(b); }
     tr.append(td); body.append(tr);

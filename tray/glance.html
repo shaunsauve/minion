@@ -90,10 +90,11 @@
     .pline .pv.ok { color: var(--lvl-ok-text, var(--text-2)); }
     .prich .nm .pend { font-weight: 400; font-size: 12px; }
     .plain { margin: 0; padding: 8px; color: var(--text-2); }
-    .bar-foot { flex: none; display: flex; justify-content: flex-end; padding: 2px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
-    #gear { all: unset; cursor: pointer; display: flex; padding: 2px; color: var(--text-2); }
-    #gear:hover, #gear:focus-visible { color: var(--text); }
-    #gear svg { width: 15px; height: 15px; }
+    .bar-foot { flex: none; display: flex; justify-content: flex-end; gap: 6px; padding: 3px 6px; border-top: .5px solid var(--sep); margin-top: 4px; }
+    .fbtn { all: unset; cursor: pointer; display: flex; padding: 3px; border-radius: 4px; color: var(--text-2); }
+    .fbtn:hover, .fbtn:focus-visible { color: var(--text); background: color-mix(in srgb, currentColor 10%, transparent); }
+    .fbtn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent, #0a84ff) 40%, transparent); }
+    .fbtn svg { width: 16px; height: 16px; }
     .link { all: unset; cursor: pointer; color: var(--accent, #0a84ff); } .link:hover, .link:focus-visible { text-decoration: underline; }
     @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
     /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
@@ -105,12 +106,16 @@
   <div id="glance" role="tabpanel"></div>
   <div id="sections"></div>
   <div class="bar-foot" id="foot">
-    <!-- Gear path: Lucide "settings" icon (ISC licence), https://lucide.dev/icons/settings -->
-    <button id="gear" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <!-- Lucide "app-window", "settings", "circle-help" and "power" icons (ISC licence), https://lucide.dev -->
+    <button class="fbtn" id="openApp" type="button" aria-label="Open Minion" title="Open Minion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg></button>
+    <button class="fbtn" id="fSettings" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button class="fbtn" id="fHelp" type="button" aria-label="Help" title="Help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
+    <button class="fbtn" id="fQuit" type="button" aria-label="Quit Minion" title="Quit Minion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg></button>
   </div>
   <script>
     const root = document.getElementById("glance");
-    document.getElementById("gear").addEventListener("click", () => window.glance.settings());
+    document.getElementById("openApp").addEventListener("click", () => window.glance.openApp());
+    for (const [id, what] of [["fSettings", "settings"], ["fHelp", "help"], ["fQuit", "quit"]]) document.getElementById(id).addEventListener("click", () => window.glance.action(what));
     const HOVER_MS = 400;
     const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -144,7 +149,7 @@
       const core = base.length ? base : windows.slice(0, 2);
       return windows.filter((w) => core.includes(w) || w.level !== "ok");
     }
-    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week /, "");
+    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "week" : key.replace(/^week /, "");
     // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
     // compact I think". A window with a short name here joins the period's row (both Grok meters are long, as sparkspan.mjs windowClass says).
     const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
@@ -284,11 +289,11 @@
 
     function draw(rows) {
       if (!rows.length) {
-        const open = el("button", "link", "Open Settings");
+        const open = el("button", "link", "Open Minion");
         open.type = "button";
-        open.addEventListener("click", () => window.glance.settings());
+        open.addEventListener("click", () => window.glance.openApp());
         root.replaceChildren(el("p", "plain", "No accounts yet. "));
-        root.firstChild.append(open, " to configure.");
+        root.firstChild.append(open, " to add one.");
         height();
         return;
       }

@@ -400,3 +400,43 @@ test("E40 upgrade phase: nothing is charged until every pre-E40 cursor is marked
     assert.equal(tokens("accA"), 30, "G: a and b once, c new");
   }
 });
+
+test("GEMINI-NAME-1: a Gemini folder named sha256(cwd) is charged to that folder's repo; an unmatched one gets a short label, never the hash", async () => {
+  fresh();
+  const { createHash } = await import("node:crypto");
+  const sha = (s) => createHash("sha256").update(s).digest("hex");
+  const known = path.join(scratch, "gn-plain", "billing"); // outside git: named by its folder
+  const sibling = path.join(scratch, "gn-plain", "atlas"); // never seen by any harness, found as a sibling
+  fs.mkdirSync(known, { recursive: true }); fs.mkdirSync(sibling, { recursive: true });
+  const roots = { gemini: path.join(scratch, "gn-gemini") };
+  write(path.join(roots.gemini, "projects.json"), JSON.stringify({ projects: {} }));
+  write(path.join(roots.gemini, "trustedFolders.json"), JSON.stringify({ [known]: "TRUST_FOLDER" }));
+  const gem = (id) => ({ sessionId: id, messages: [{ id: "m", timestamp: "2026-12-05T12:00:00Z", tokens: { input: 30, output: 8, cached: 10, thoughts: 2, tool: 0, total: 40 } }] });
+  const lost = "f".repeat(64);
+  write(path.join(roots.gemini, `tmp/${sha(sibling)}/chats/session-1.json`), JSON.stringify(gem("g1")));
+  write(path.join(roots.gemini, `tmp/${lost}/chats/session-1.json`), JSON.stringify(gem("g2")));
+  const accounts = [{ id: "accE", provider: "gemini", name: "E" }];
+  const logins = [{ provider: "gemini", label: "gemini", identity: "gm" }];
+  await scanAll(accounts, logins, { roots, identityOf: async () => "gm" });
+  const names = repos("30d", ["accE"], { now: NOW }).repos.map((r) => r.name).sort();
+  assert.deepEqual(names, ["Gemini folder ffffff", "atlas"]);
+});
+
+// SUBONLY (operator, 2026-12-15): tokens read from <session>/subagents/*.jsonl are charged with sub: 1, and a repo only sub-agents used reads subOnly.
+test("claudeJob marks sub-agent log records: a repo used only by sub-agents is subOnly, one the main session also used is not", async () => {
+  fresh();
+  const cdir = path.join(scratch, "claude-sub");
+  const proj = (slug, file) => path.join(cdir, "projects", slug, file);
+  const mk = (name) => { const d = path.join(scratch, "work", name); fs.mkdirSync(d, { recursive: true }); git(d, "init", "-q"); git(d, "commit", "-q", "--allow-empty", "-m", `root ${name}`); return d; }; // distinct messages: one second apart or less, two roots would hash alike
+  const onlySub = mk("subonly"), both = mk("both");
+  write(proj("a", "s1.jsonl"), jl(asst({ s: "s1", cwd: path.join(scratch, "work", "elsewhere"), id: "x0" })));
+  write(proj("a", "s1/subagents/agent-1.jsonl"), jl({ ...asst({ s: "s1", cwd: onlySub, id: "x1", model: "MiniMax-M4" }), isSidechain: true }));
+  write(proj("b", "s2.jsonl"), jl(asst({ s: "s2", cwd: both, id: "x2" })));
+  write(proj("b", "s2/subagents/agent-1.jsonl"), jl({ ...asst({ s: "s2", cwd: both, id: "x3" }), isSidechain: true }));
+  const accounts = [{ id: "accM", provider: "minimax", name: "MiniMax" }, { id: "accA", provider: "claude", name: "Max" }];
+  await scanAll(accounts, [{ provider: "claude", label: "a", identity: "uuidA/orgA", dir: cdir }], { roots: { claude: [cdir] }, identityOf: async (a) => (a.id === "accA" ? "uuidA/orgA" : "") });
+  const m = repos("30d", ["accM"], { now: NOW });
+  assert.deepEqual(m.repos.map((p) => [p.name, !!p.subOnly]), [["subonly", true]]);
+  const a = repos("30d", ["accA"], { now: NOW });
+  assert.equal(a.repos.find((p) => p.name === "both").subOnly, undefined, "main session tokens too");
+});

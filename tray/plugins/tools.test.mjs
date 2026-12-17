@@ -59,7 +59,7 @@ test("the bundled Activity and Browser manifests carry their tools", () => {
   assert.equal(b.ok, true, b.reason);
   assert.equal(b.manifest.tools[0].id, "extension");
   assert.equal(b.manifest.tools[0].check, undefined);
-  assert.ok(fs.existsSync(path.resolve(path.join(here, "browser"), b.manifest.tools[0].install.reveal)), "the reveal path is the repo's extension folder");
+  assert.ok(fs.existsSync(path.resolve(path.join(here, "browser"), b.manifest.tools[0].install.reveal)), "the reveal path is the Chromium pack root");
 });
 
 const plugin = (tools, extra = {}) => ({ id: "agents", bundled: true, tools, ...extra });

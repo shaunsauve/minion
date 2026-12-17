@@ -46,13 +46,15 @@ function draw() {
     st.textContent = g ? stateText(g) + (g.running > 1 ? ` · ${g.running} running` : "") : `Not running · last run ended ${ago(at - (id.ended ?? at))}`;
     st.className = g ? g.state : "ended";
     $("sub").textContent = `${who.harnessName ?? who.provider ?? "agent"}` + (who.tmux ? ` · tmux ${who.tmux.session}:${who.tmux.window}.${who.tmux.pane}` : "") + (data.stale && g ? ` · as of ${hm(at)} (${data.error})` : "");
-    const rl = window.RANGE_WORDS[range][0];
+    const rl = window.RANGE_WORDS[range][0], rlN = rl.replace(/ /g, "\u00a0"); // the range never wraps mid-unit
     const live = g ? g.runs : [];
     $("tiles").append(
-      tile("Duty cycle", view?.active == null ? "–" : `${view.active}%`, `of the time it was sampled in the last ${rl}`),
-      tile("Working time", view?.found ? fmtSpan(view.workingMs) : "–", `in the last ${rl}`),
-      tile(rep ? "Running for" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–", rep?.started ? `since ${when(rep.started)}` : "its last run has ended"),
-      tile("Idle for", g ? (g.state === "working" ? "working" : g.idleMs === null ? "–" : fmtSpan(g.idleMs)) : "–", g ? "since its last activity" : "it is not running"),
+      // Two tiles, not four (operator 2026-12-16: "this could be consolidated"): how much it worked (time, and that as a share of the range: the
+      // duty cycle), and how long it has run (and how long it has been idle).
+      tile("Working", view?.found ? fmtSpan(view.workingMs) : "–", view?.active == null ? `in the last ${rlN}` : `${view.active}% of the last ${rlN}`),
+      ...(view?.delegatedMs ? [tile("Delegated to MiniMax", fmtSpan(view.delegatedMs), `in the last ${rlN}; the grey bars in the chart`)] : []), // DELEG (operator, 2026-12-15)
+      tile(rep ? "Running" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–",
+        !g ? "its last run has ended" : [rep?.started ? `since ${when(rep.started)}` : "", g.state === "working" ? "working now" : g.idleMs === null ? "" : `idle ${fmtSpan(g.idleMs)}`].filter(Boolean).join(" · ")),
     );
     if (view?.found) {
       $("chartSec").hidden = false;
@@ -60,7 +62,7 @@ function draw() {
       $("rangeBox").append(window.rangeControl(range, (x) => { range = x; load(); }));
       const c = $("chart");
       c.textContent = "";
-      c.append(window.stackChart({ groups: [{ key: "w", name: "Working", values: view.values }], sampled: null, from: view.from, bucketMs: view.bucketMs, max: 1, percent: true, unit: "not working", label: `Share of each ${view.bucketMs >= 3_600_000 ? "hour" : "5 minutes"} this agent was working, last ${rl}, across its runs` }));
+      c.append(window.stackChart({ groups: [{ key: "w", name: "Working", values: view.values }], sampled: null, from: view.from, bucketMs: view.bucketMs, max: 1, percent: true, unit: "not working", overlay: view.delegatedMs ? { name: "Delegated to MiniMax", values: view.delegated } : null, label: `Share of each ${view.bucketMs >= 3_600_000 ? "hour" : "5 minutes"} this agent was working, last ${rl}, across its runs` }));
       window.setNote($("chartH"), "Hatched columns: no sample of this agent (it was not running, or Minion was not). A restart continues the same chart.");
       if (view.runs?.length) {
         $("runsBox").hidden = false;
@@ -93,7 +95,12 @@ function draw() {
       if (rep.worktree) item("Worktree", `${rep.worktree.name} (${rep.worktree.dir})`);
       item("Account", !rep.matched ? "unknown (no AI session log matched)" : rep.account, rep.accountId ? "" : "unk");
       item("Model", rep.matched ? rep.model : "unknown", rep.matched ? "" : "unk");
+      // In-process sub-agents working now, by model (operator 2026-12-16: the count belongs on the agent's details, not the popover row).
+      const sm = live.flatMap((r) => r.subagents ?? []), by = new Map();
+      for (const m of sm) by.set(m, (by.get(m) ?? 0) + 1);
+      if (sm.length) item("Sub-agents", `${sm.length} working · ${[...by].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)).join(", ")}`);
     } else if (who.worktree) item("Worktree", who.worktree.short);
+    if (g?.state === "working" && g.activeSince) item("Active", `${span(Math.max(0, at - g.activeSince))} without a break`); // apart from the duty cycle (operator 2026-12-16)
     if (view?.duty != null) item("Duty cycle", `${view.duty}% over the last 2 h`);
     if (rep) {
       item("Last log write", rep.lastActive ? `${when(rep.lastActive)} (${ago(at - rep.lastActive)})` : "");

@@ -1,13 +1,13 @@
 # Minion as a local hub: MCP for agents, a browser extension that reports in (E39)
 
-**What this is.** How Minion becomes the place on this Mac where agents and the operator's browser meet. Agents read usage, history and repos through MCP and leave notes. A browser extension reports facts that only the browser can see: usage shown on the AI sites, a page the operator clicks to send, and which AI-site tabs are open. Minion checks every write, keeps it, and joins it to the right account. Design only. It builds on `docs/specs/minion-history.md` (the plan and token files and `repos`) and `docs/specs/minion-accounts.md` (account ids and identity, and its R9). **seen** means read on this Mac on 2026-12-07 (code, docs or a config file's names). **unverified** means nobody has checked it.
+**What this is.** How Minion becomes the place on this Mac where agents and the operator's browser meet. Agents read usage, who is working, recent plan/agent events, history and repos through MCP and leave notes. A browser extension reports facts that only the browser can see: usage shown on the AI sites, a page the operator clicks to send, and which AI-site tabs are open. Minion checks every write, keeps it, and joins it to the right account. Design only. It builds on `docs/specs/minion-history.md` (the plan and token files and `repos`), `docs/specs/minion-accounts.md` (account ids and identity, and its R9), and `docs/specs/minion-companion.md` (Phone's `/v1/state` and `/v1/events` snapshot — MCP is the agent peer of those routes, not a copy of Phone's server). **seen** means read on this Mac on 2026-12-07 (code, docs or a config file's names). **unverified** means nobody has checked it.
 
 **Asked 2026-12-07.** *"can mw run an internal server with mcp that can be used to track information more broadly for agent use"*, then *"I want read and write, in particular I want a browser plugin to be able to report information to mw, and mw act as the intermediary"*.
 
 **Today.** The app has no way in from outside. It has no socket, no port and no MCP. Everything it knows comes from its own refresh round and the session logs. History is plain files under `~/.config/iahp-usage/history/` that `history/store.mjs` reads with plain node and no Electron. The icebox holds an MV3 Chrome extension (E27) whose only peer was the iceboxed HTTP server. There is no MCP code anywhere in the repo.
 
 ## The promises
-1. Any agent runtime on this Mac (Claude Code, Codex, Grok, Gemini) can add one MCP server, `minion mcp`, and ask it about usage, levels, history, repos and its own login.
+1. Any agent runtime on this Mac (Claude Code, Codex, Grok, Gemini) can add one MCP server, `minion mcp`, and ask it about usage, levels, who is working, recent plan/agent events, history, repos and its own login. Plan usage, activity and those events are the same facts Phone's `GET /v1/state` and `GET /v1/events` already carry; MCP does not invent a second snapshot.
 2. A browser extension can report what it sees to Minion, and Minion is the only thing that stores it.
 3. The hub listens on no TCP port, so no web page can reach it. The only TCP listener in Minion is the Phone plugin (`docs/specs/minion-companion.md`): off until the operator turns it on, in its own process, serving only paired phones over HTTPS with a pinned certificate, and closing its port when turned off or when it exits. The main process binds no port.
 4. A write is data. It never makes Minion or an agent do anything.
@@ -15,7 +15,7 @@
 6. Reads work when the app is not running. Writes need the app.
 
 ## Rules that must always hold
-- **H1. Two doors, no port.** Agents come in through a stdio MCP process. The browser comes in through a native messaging host. Both relay to one Unix domain socket, `~/.config/iahp-usage/hub.sock`, mode 0600, inside the existing 0700 folder. The hub never opens a TCP port, 4247 or any other (the opt-in Phone plugin's port is not the hub's; see promise 3).
+- **H1. Two doors, no port.** Agents come in through a stdio MCP process. The browser comes in through a native messaging host. Both relay to one Unix domain socket, `~/.config/iahp-usage/hub.sock`, mode 0600, inside the existing 0700 folder. The hub never opens a TCP port, 4247 or any other (the opt-in Phone plugin's port is not the hub's; see promise 3). **Stdio is the agent door, not a spare.** Claude Code, Grok, Codex and Gemini all launch MCP as a `command`. `whoami` needs that child process's cwd and `CLAUDE_CONFIG_DIR` / `CODEX_HOME`. Dropping stdio breaks every agent config on this Mac. Streamable HTTP on a hub TCP port stays T-HUB-MCP-HTTP (later, optional), not this slice.
 - **H2. The app is the only writer.** Every write goes over the socket to the app's main process. The app validates it, stamps the time, and appends it. Neither relay writes a file. When the socket does not answer, a write fails with "Minion is not running; nothing was recorded."
 - **H3. Reads never need the app.** When the socket does not answer, `minion mcp` answers the read tools from the files on disk with the same code (`history/store.mjs`, `usage/sources.mjs` `readAccounts`). Every answer carries `live: true|false` and `asOf`.
 - **H4. Kinds are an allow list, and each door has its own.** Agents (`mcp:`) may write `note` and `event`, and nothing else. Only the native host (`ext:`) may write `usage`, `page` and `tabs` (operator, 2026-12-07), and nothing else. An unknown kind, or a kind from the wrong door, is refused. So an agent **using the MCP door** can never write a usage level, a page or a tab list, and the browser cannot write notes. A process that opens the socket directly can claim any `src` (H9).
@@ -27,18 +27,18 @@
 - **H10. Reported usage never overwrites fetched usage.** A browser-reported window gets its own key with a `web ` prefix (`web chat`, `web 5h`). It is stored as a plan sample with `"src":"web"` and drawn as its own bar and line. History R3 still holds: different sources are never merged into one number.
 - **H11. Nothing written can change an account, a credential, a sign-in or the refresh.** No write op exists for them. The hub's only effects are appends to `hub/records-YYYY-MM.jsonl` and `plan-YYYY-MM.jsonl`, and replacing `hub/tabs.json`.
 - **H12. Retention is by whole month.** `note`, `event` and `page` records are kept 3 months. `usage` samples follow history R10 (13 months). The app's existing trim at the first round of a month removes them. `tabs` keeps no history: one snapshot per browser, replaced by the next.
-- **H13. One list of AI sites.** `extension/sites.json` is the only place the sites are named: `[{"host":"grok.com","usage":true},{"host":"claude.ai","usage":true},{"host":"chatgpt.com","usage":true},{"host":"gemini.google.com","usage":false}]`. The extension reads it for its usage parsers and its tabs filter. `records.mjs` imports it to refuse a `tabs` entry or a `usage` subject on any other host. `manifest.json` `host_permissions` must equal it (`https://<host>/*` each), which a test checks, because a manifest cannot import a file. Adding a site is one line here plus that manifest line.
+- **H13. One list of AI sites.** `extension/lib/sites.json` is the only place the sites are named: `[{"host":"grok.com","usage":true},{"host":"claude.ai","usage":true},{"host":"chatgpt.com","usage":true},{"host":"gemini.google.com","usage":false}]`. The reporter reads it for usage parsers and signed-in checks. `records.mjs` reads the same file. Each pack's `host_permissions` must include `https://<host>/*` for those hosts (plus the all-sites `http(s)://*/*` the live snapshot needs). Adding a site is one line in `lib/sites.json` plus that host in both pack manifests, then `bash extension/scripts/pack.sh`.
 
 ## The two doors
 ### Agents → hub: a stdio MCP command that relays to the socket (recommended)
 `minion mcp` is a small node process that an agent runtime launches. It speaks MCP over stdin and stdout: newline-delimited JSON-RPC, logs to stderr only ([MCP transports, 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)). It handles `initialize`, `notifications/initialized`, `ping`, `tools/list` and `tools/call`, by hand, in about 150 lines, with no SDK. For each tool call it sends one line to the socket (`{"id","op","args"}` → `{"id","ok","result"|"error"}`). When the socket is absent, it reads from disk (H3) or refuses the write (H2).
 
-It works for every runtime here, because all of them launch stdio servers. **seen**: Grok's `~/.grok/config.toml` has `[mcp_servers.<name>]` tables with a `command`. Claude Code (`claude mcp add`), Codex (`[mcp_servers]` in `config.toml`) and Gemini (`mcpServers` in `settings.json`) document the same (**unverified** on this Mac). Running as the agent's child gives it two facts for free: its cwd and its environment (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). That is how it can answer "which login am I".
+It works for every runtime here, because all of them launch stdio servers. **seen**: Grok's `~/.grok/config.toml` has `[mcp_servers.<name>]` tables with a `command`. Claude Code (`claude mcp add`), Codex (`[mcp_servers]` in `config.toml`) and Gemini (`mcpServers` in `settings.json`) document the same (**unverified** on this Mac). Running as the agent's child gives it two facts for free: its cwd and its environment (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). That is how it can answer "which login am I". Stdio is required (H1); it is not a second transport beside a hub HTTP port.
 
-**The alternative: MCP Streamable HTTP on localhost.** One long-lived endpoint in the app, with no relay process. It is rejected for three reasons. It needs a listening TCP port, which any web page in any browser can send requests to. The MCP spec itself requires Origin validation against DNS rebinding and recommends authentication (same link, "Security Warning"). And every runtime would need a token configured. Stdio has none of those problems, and the relay process costs about 50 ms to start.
+**The alternative: MCP Streamable HTTP on localhost.** One long-lived endpoint in the app, with no relay process. It is rejected for three reasons. It needs a listening TCP port, which any web page in any browser can send requests to. The MCP spec itself requires Origin validation against DNS rebinding and recommends authentication (same link, "Security Warning"). And every runtime would need a token configured. Stdio has none of those problems, and the relay process costs about 50 ms to start. T-HUB-MCP-HTTP may revisit this later for clients that cannot spawn `minion mcp`; it is not this task, and it does not retire stdio.
 
 ### Browser extension → hub: native messaging (recommended)
-The extension calls `chrome.runtime.connectNative("com.iahp.minion")`. The browser launches the host named in a manifest file, which on macOS is `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.iahp.minion.json`. The host process speaks length-prefixed JSON over stdio: 1 MB from the host to the browser, 64 MiB the other way. Only extension origins listed in `allowed_origins` may launch it, wildcards are not allowed, and the browser passes the caller's origin as `argv[1]` ([Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)). Firefox uses `~/Library/Application Support/Mozilla/NativeMessagingHosts/` and `allowed_extensions`, and passes the add-on id as `argv[2]` ([MDN native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)). The host is `minion host`. It checks that the origin it was given is in its own list, then relays each message to the socket with `src:"ext:<browser>"`. A web page cannot call `connectNative`. Content scripts cannot either; only the extension's service worker can.
+The extension calls `chrome.runtime.connectNative("com.snowcreeksoftware.minion")`. The browser launches the host named in a manifest file, which on macOS is `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.snowcreeksoftware.minion.json`. The host process speaks length-prefixed JSON over stdio: 1 MB from the host to the browser, 64 MiB the other way. Only extension origins listed in `allowed_origins` may launch it, wildcards are not allowed, and the browser passes the caller's origin as `argv[1]` ([Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)). Firefox uses `~/Library/Application Support/Mozilla/NativeMessagingHosts/` and `allowed_extensions`, and passes the add-on id as `argv[2]` ([MDN native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)). The host is `minion host`. It checks that the origin it was given is in its own list, then relays each message to the socket with `src:"ext:<browser>"`. A web page cannot call `connectNative`. Content scripts cannot either; only the extension's service worker can.
 
 **seen**: this is the same shape the Claude Code extension already uses here (`com.anthropic.claude_code_browser_extension.json`, one `chrome-extension://…/` origin). Chrome, Brave, Edge and Arc are installed. Each Chromium browser has its own `NativeMessagingHosts` folder, so `install` writes one manifest per browser the operator picks.
 
@@ -47,15 +47,29 @@ The extension calls `chrome.runtime.connectNative("com.iahp.minion")`. The brows
 The host manifest's `path` must be an absolute executable, and the browser starts it with a bare `PATH`. So `minion install` writes a two-line wrapper with the absolute path of the node that ran it (**seen**: `/usr/local/bin/node`, v26). The wrapper goes in `~/.config/iahp-usage/hub/bin/host-<browser>`, mode 0700, one per browser, and runs `minion host --browser <browser>`; that flag, not anything the extension says, sets `src: "ext:<browser>"`. The host takes the caller from `argv[1]` when it starts with `chrome-extension://` (Chromium), else from `argv[2]` (Firefox's add-on id), and refuses any other. The extension gets a fixed id from a `key` in its `manifest.json`, so loading it unpacked gives the same id on every load.
 
 ## What is read
+One `TOOLS` list in `tray/hub/mcp.mjs`, one handler set in `tray/hub/ops.mjs`, whether the app is up (socket) or down (disk). New reads follow H3: `live` / `asOf`. Writes stay `note` and `event` only.
+
 | Tool | Args | Answers | Source |
 |---|---|---|---|
 | `usage` | `account?` | per account: id, provider, name, each window as `{key, left, resetsAt, level}` (`refresh.mjs` `levelOf`: `bad` < 10, `warn` < 20), `checkedAt`, any hold until | live: the refresher's held answers; offline: the newest `plan-` line per account |
+| `activity` | (none) | `live`, `asOf`, and `activity` in Phone's `/v1/state` shape: `{running: false}` when Activity is off; `null` when it did not answer, timed out, or the app is down (**not an error**, companion CP8); else `{asOf, stale, running: true, agents[], ended[]}` with only the companion "Data that crosses" fields. **Never** turn unknown into `agents: []` — empty means nobody is working; `null` means the probe did not run | live: plugin host `services.has` / `services.call` on `activity.now`, then Phone's `allowActivity`; offline: `activity: null` |
+| `events` | `after?` (seq integer, default 0) | `live`, `asOf`, `seq`, `gap`, `events[]` as Phone `GET /v1/events`: oldest first, at most 100; kinds `usage.level`, `usage.usedUp`, `agent.ended` only. Empty log if Phone has never written one. **Not** hub `records {kind:"event"}` (those are agent-written notes) | Phone's `plugin-data/phone/events.jsonl` through `createEventLog.after`, then `allowEvent` / `buildEvents` |
 | `history` | `range` (24h, 7d, 30d, 13mo), `account?` | `store.mjs` `query`, at most ~300 points a line | disk |
 | `repos` | `range`, `account?` | `store.mjs` `repos` rows: name, ~-path, last used, sessions, tokens, cache reads, basis mark | disk |
 | `whoami` | `cwd?` (default: the relay's own cwd) | this agent's login, found from its inherited `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `~/.grok` through `cliLogins` and matched to an account, with that account's levels. Also this cwd's repo (root commit, through `repos.json`) and which accounts it was charged to in the last 7 days, newest first. | env + disk |
 | `records` | `kind?`, `subject?`, `since?`, `limit` ≤ 200 | records, wrapped per H8, newest first. `kind:"page"` returns pages like notes. `kind:"tabs"` returns one record per browser from `tabs.json`, each with `stale: true` when its `t` is over 15 minutes old (three missed heartbeats: that browser is likely closed). With no `kind`, tabs are left out. | live, or disk offline |
 
-Nothing read carries more than accounts R9 already allows on a page, plus repo names and paths (history R11).
+Nothing read carries more than accounts R9 already allows on a page, plus repo names and paths (history R11). `activity` and `events` follow companion CP7: no paths, prompts, tokens, emails, pids, cwd, resume commands, AI session ids. Phone pairing, device tokens, unpair, `mac.addresses`, and Phone's TCP port are not MCP tools. Projects and skills are not in `/v1/state`, so they are not MCP tools in this slice.
+
+**T-MCP-SURFACE.** Agents ask Minion one way and get the same live picture a paired phone gets over HTTPS, plus the reads MCP already has. Call the services Phone already uses (`activity.now`, the Phone event log). Do not start Phone's HTTP server, do not import icebox HTTP routes, do not add a hub TCP port.
+
+**The test that fails today (T-MCP-SURFACE).** `tray/hub/mcp.test.mjs` `tools/list` names are `browser_open`, `browser_profiles`, `event`, `history`, `note`, `records`, `repos`, `usage`, `whoami` — no `activity`, no `events`. Phone `GET /v1/state` already has `activity`; `GET /v1/events` already has the plan/agent log. After this slice: `tools/list` includes `activity` and `events`; `tools/call activity` with Activity off returns `activity: {running: false}` (or `null` when silent), never an MCP error; `tools/call events` with `after: 0` returns the same kinds as `/v1/events`; a missing or empty log is `{events: [], seq: 0, gap: false}`, not an error. Transport is stdio `minion mcp` only.
+
+**Coder handoff (no product code in this change).**
+- New tools: `activity` (no args), `events` (`after?` seq, default 0). Keep write `event` (singular) as it is.
+- `tray/hub/mcp.mjs` `TOOLS`; `tray/hub/ops.mjs` handlers; `tray/hub/server.mjs` `READS` plus live ctx that can `has`/`call` `activity.now` (same path Phone uses). Tests: `mcp.test.mjs` list, `ops.test.mjs`, `server.test.mjs`.
+- Reuse: `tray/plugins/agents/service.mjs` `activityNow` via the host service, not by importing Activity's rows; `tray/plugins/phone/events.mjs` `createEventLog.after`; `tray/plugins/phone/allow.mjs` `allowActivity` / `allowEvent` / `buildEvents` so CP7 is one list. Events file: `<userData>/plugin-data/phone/events.jsonl` (`MINION_USER_DATA` in tests, else the same `minion-watch` folder `main.mjs` sets).
+- Do not: Phone `server.mjs` listen, pair/unpair, device tokens, icebox routes, new write tools, Streamable HTTP, a second event decider (do not call `decideUsage` / `decideEndings` from the hub — Phone already appends; MCP only reads the log).
 
 ## What is written: one small record
 ```json
@@ -106,7 +120,6 @@ E35.19 adds a grok.com web sign-in inside the app to read chat limits. That mean
 - (g) `records.mjs` `tabs`: a snapshot from `ext:brave` writes `tabs.json` with a `ext:brave` entry and no `records-` line; a second one replaces it and leaves `ext:chrome`'s untouched. Refused: from `mcp:`; a host not in `sites.json`; 41 tabs; a title of 121; a record over 16 KB. `queryRecords(dir, {kind:"tabs"})` returns one wrapped record per browser with `stale` set by `t`; with no `kind` it returns none.
 - (h) `sites.test.mjs`: `manifest.json` `host_permissions` equals `sites.json` mapped to `https://<host>/*`.
 - (i) `records.mjs` `usage` (H4): from `mcp:` refused; from `ext:` with subj `web:example.com` refused.
-Today `tray/hub/host.mjs`, `extension/` and `KINDS.page`/`tabs`/`usage` do not exist.
 
 ## Decisions
 | Decision | Why | The alternative |
@@ -125,6 +138,9 @@ Today `tray/hub/host.mjs`, `extension/` and `KINDS.page`/`tabs`/`usage` do not e
 | `tabs` on change (5 s debounce) plus a 5-minute heartbeat | Fresh within seconds, quiet when nothing changes, and a missed heartbeat marks a closed browser `stale` | An alarm only: up to 5 minutes out of date |
 | `gemini.google.com` in `sites.json`, tabs only | The operator runs Gemini agents; its web usage has no known endpoint, so `usage: false` | Leave it out until a usage parser exists |
 | `src` browser from the wrapper, not the message | Each browser launches its own wrapper, so the label cannot be spoofed by the extension | Trust a `browser` field the extension sends |
+| Stdio stays the agent door (H1) | Every runtime here launches a `command`; `whoami` needs that child's cwd/env. Phone HTTPS is paired phones, not agents | Drop stdio, or add Streamable HTTP as a hub TCP port (T-HUB-MCP-HTTP, later) |
+| MCP `activity` / `events` call Phone's services, not Phone's HTTP | One fact set; agents need no TCP port and no pairing token | A second snapshot in the hub, or agents POSTing to `/v1` |
+| Activity unknown is `null`, not `[]` | Empty agents means nobody is working; a timeout is not that (unknown-is-a-state) | Error the tool, which would make MCP fail whenever Activity is off |
 
 ## Reuse from the icebox
 - The archived tray's `claimShell`: the listen, `EADDRINUSE`, ping, unlink-stale, listen-again sequence. Done in E39b: it was `git mv`ed to `tray/hub/socket.mjs` with the argv hand-off replaced by request and reply lines; the icebox no longer holds it.
@@ -132,6 +148,7 @@ Today `tray/hub/host.mjs`, `extension/` and `KINDS.page`/`tabs`/`usage` do not e
 - `icebox/server/server_browser.py` `remember()`: the idea only, which is to strip an extension's report to allow-listed fields. It is Python, so it is not moved.
 - `icebox/server/server_sendlog.py` `peer_from_unix_socket`: the kernel peer check. It is not ported (H9), and it is named here as the way to make `src` a fact later.
 - Nothing in the icebox speaks MCP or native messaging.
+- T-MCP-SURFACE does **not** lift icebox HTTP. Phone already has the allow list (`allow.mjs`) and `activity.now`; those are the sources. Icebox console/server routes are not the product.
 
 ## The build split
 Each slice is usable alone, in this order.
@@ -153,10 +170,28 @@ Each slice is usable alone, in this order.
 4. **D (Proposed): notes in the app**, once the operator names a use.
 
 ## Where the code differs
-- Slices A and B are built (`tray/hub/`: `ops`, `mcp`, `socket`, `server`, `records`; `tray/bin/minion`). `tray/hub/host.mjs`, `links.mjs` and `extension/` do not exist.
-- `records.mjs` `KINDS` has only `note` and `event`; H7's `@` check, the URL checks, `tabs.json` and H13 are not there.
-- `history/store.mjs` plan lines have no `src`, `trim` knows no `records-` files, and `refresh.mjs` `glanceRows` has no `web` windows.
-- The extension is in the icebox, speaks HTTP to a server that no longer runs, and has no `key`, so its id changes on every unpacked load.
+Checked 2026-12-16 (architect and skeptic review); T-MCP-SURFACE gap re-checked 2026-12-17 against `tray/hub/mcp.mjs` `TOOLS` and Phone `/v1/state`. Slices A to C are built: `tray/hub/` (`ops`, `mcp`, `socket`, `server`, `records`, `host`), `tray/bin/minion`, and `extension/` (Chromium and Firefox packs). The gaps:
+- **T-MCP-SURFACE (this slice, not built).** `TOOLS` has no `activity` or `events`. Phone `GET /v1/state` has `activity`; `GET /v1/events` has the plan/agent log. `server.mjs` `READS` is still `usage`, `history`, `repos`, `whoami`, `records`.
+- `tray/hub/mcp.mjs` speaks MCP `2025-06-18` and answers `initialize` without negotiating. The current revision is `2026-07-28` (no `initialize`, no session id, per-request `_meta`, `input_required` replies instead of mid-call elicitation).
+- The extension-to-host wire carries no version, so an old extension and a new app fail silently.
+- The `link` op from any same-user process replaces the browser's link and drops its pending opens (H9 makes this possible; it is a denial of service on `browser_open`, and the rogue link sees the URLs agents open).
+
+## Interface direction (2026-12-16)
+The operator asked whether Minion should be "MCP 2.0 through and through". The answer from both reviews: no. MCP is the outward door for agents. Everything else keeps the door that fits it, over one internal model.
+- **One internal model.** Every door maps to the record `{id, t, src, kind, subj, p}` as an observation (data in), or to an op `{op, args, src}` with a small reply. Doors are thin adapters. One error shape across them.
+- **Agents: MCP over stdio, relayed to the socket.** Not Streamable HTTP: that needs a TCP port a web page can probe (promise 3). Support `2026-07-28` beside `2025-06-18`. "MCP 2.0" is not a spec name; revisions are dated. Stdio is not optional (H1). The tool list includes Phone's snapshot facts (`usage` already, `activity` and `events` in T-MCP-SURFACE) so an agent does not need a TCP port or a pairing token.
+- **Browser extension: native messaging.** The browser enforces which extension may connect, and nothing listens on a port. Add a version field and a `hello` that carries it.
+- **Phone: HTTPS `/v1` with pairing and catch-up from a sequence number**, as built. MCP stdio is the agent peer of `/v1/state` and `/v1/events`, not a replacement for Phone and not a second snapshot.
+- **Plugins: their own RPC**, permissioned and per process, sharing the error shape.
+
+### Agents that manage schedules (operator, 2026-12-16: "allow agents to add schedules and manage them")
+A schedule runs a command later, unattended, so this changes promise 4 ("a write is data"). Decision: promise 4 becomes **"a write never makes Minion run anything until the operator approves it in Minion's own window."** Rules:
+- **S1.** Ops through the hub: `schedule_list`, `schedule_preview` (the exact command, folder and next runs; it never counts as approval), `schedule_add`, `schedule_update`, `schedule_remove`.
+- **S2.** An agent's schedule is created disabled and unapproved. The agent can never set `approved`, `enabled` or the permission mode, and never `bypassPermissions`. Approval stays the Scheduler's own: the hash of the exact command shown (`engine.mjs`); any edit changes the hash and needs approving again.
+- **S3.** An MCP confirmation (elicitation or `input_required`) is never the gate: the agent's own client answers it.
+- **S4.** Scope: only the Scheduler's `exec` allow list, only an existing Minion project, no environment overrides, a cap on count and frequency per source.
+- **S5.** Each schedule records `createdBy` (`mcp:<runtime>`, shown as a label, H9) and the account. Every agent write is an `event` record and a notification to the operator.
+- **S6.** Removal is soft for 7 days; one switch pauses every schedule.
 
 ## Proposed, not built
 Promote any of these only on the operator's say-so.
@@ -165,5 +200,5 @@ Promote any of these only on the operator's say-so.
 - More AI sites (perplexity.ai, chat.mistral.ai, aistudio.google.com, Grok inside x.com, which needs all of x.com) and a Gemini usage parser.
 - A history of open tabs.
 - A kernel-checked `src` through a native addon (H9).
-- MCP resources or notifications ("tell me when Max drops below 10%").
+- MCP resources or subscriptions ("tell me when Max drops below 10%"), via `subscriptions/listen` in `2026-07-28`.
 - Safari, which needs an app extension rather than native messaging.

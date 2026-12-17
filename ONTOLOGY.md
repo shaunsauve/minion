@@ -6,15 +6,15 @@ How to run it lives in the README. How it is built lives in `docs/ARCHITECTURE.m
 
 ## Minion
 
-**Is.** The macOS menu-bar app in `tray/` (Electron), plus its browser extension in `extension/`.
+**Is.** The macOS menu-bar app in `tray/` (Electron), plus its browser reporter in `extension/` (Chromium and Firefox packs).
 
 **Is not.** The iahp skill library it was extracted from, or the library's HTTP server and console (that reference code is not part of this repository).
 
 ## Provider
 
-**Is.** An AI company whose plan the app watches: Claude, ChatGPT, Gemini, Grok, MiniMax. Usage groups "by provider".
+**Is.** An AI company whose plan the app watches: Claude, ChatGPT, Gemini, Grok, MiniMax, Antigravity. Usage groups "by provider". Each provider is one type card in the bundled catalog (`docs/specs/minion-plans.md`).
 
-**Is not.** A program running on this Mac (that is an agent). Until 2026-12-13 this entry was called "Agent".
+**Is not.** A program running on this Mac (that is an agent). Not a named login (that is an account). Until 2026-12-13 this entry was called "Agent".
 
 ## Agent
 
@@ -36,9 +36,21 @@ How to run it lives in the README. How it is built lives in `docs/ARCHITECTURE.m
 
 ## Account
 
-**Is.** One registered login for a provider, set up in the settings pane. Credentials stay in the app process and the `iahp-plan` keychain service.
+**Is.** One registered login for a provider, set up in the settings pane. Credentials stay in the app process and the `iahp-plan` keychain service. An instance of a provider type (`accounts.json`).
 
-**Is not.** Shown in the glance until it is registered.
+**Is not.** Shown in the glance until it is registered. Not the provider type card (that is the plan catalog).
+
+## Plan window
+
+**Is.** One usage limit on a provider's plan, with its own key, reset, and % left: `5h`, `week`, Grok `included` / `bot` / `chat *`, a Gemini model id. Known windows live on the provider card; extras from a payload still count.
+
+**Is not.** An account, a billing tier (Max/Pro), or session spend.
+
+## Glance template
+
+**Is.** The named layout that draws one account's windows in the glance: `standard-bars`, `grok-split`, or `gemini-models`. The provider card names which one.
+
+**Is not.** A new visual system, and not a fourth layout. The hover card and the dashboard show every window regardless of template.
 
 ## Usage
 

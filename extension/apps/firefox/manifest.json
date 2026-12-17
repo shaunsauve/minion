@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Minion",
+  "version": "0.5.0",
+  "description": "Reports this profile's tabs, status, and cookie-jar metadata to Minion on this Mac. Never cookie values.",
+  "browser_specific_settings": {
+    "gecko": { "id": "minion@snowcreeksoftware.com", "strict_min_version": "121.0" }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "alarms",
+    "storage",
+    "tabs",
+    "windows",
+    "cookies",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*",
+    "https://grok.com/*",
+    "https://claude.ai/*",
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*"
+  ],
+  "background": {
+    "scripts": ["signin.js", "snapshot.js", "background.js"]
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "This profile",
+    "default_popup": "popup.html"
+  }
+}

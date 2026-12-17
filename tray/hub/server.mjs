@@ -9,7 +9,7 @@
 import { call } from "./ops.mjs";
 
 const SRC = /^(mcp|ext):[a-z0-9._-]{1,40}$/;
-const READS = new Set(["usage", "history", "repos", "whoami", "records"]);
+const READS = new Set(["usage", "history", "repos", "whoami", "records", "activity", "events"]);
 // The relay may lend its own login hints for whoami and nothing else from its environment.
 const ENV_HINTS = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"];
 
@@ -88,7 +88,7 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
   };
 }
 
-export function createHub({ records, live, env = {}, now = Date.now, levels, ops, links }) {
+export function createHub({ records, live, env = {}, now = Date.now, levels, ops, links, services, userData }) {
   async function dispatch({ op, args, src, env: relayEnv }, conn) {
     if (op === "ping") return { pong: true };
     if (typeof src !== "string" || !SRC.test(src)) throw refusal("Refused: unknown source.");
@@ -106,7 +106,7 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
       return { src: `plugin:${plugin}`, kind: op, untrusted: true, p: result }; // H8: reported by another process, so data
     }
     if (!READS.has(op)) throw Object.assign(new Error(`unknown op: ${String(op).slice(0, 40)}`), { refusal: true });
-    const ctx = { live, now: now(), levels: levels?.(), answer: records.answer };
+    const ctx = { live, now: now(), levels: levels?.(), answer: records.answer, services, userData, env };
     if (op === "whoami") {
       const hints = Object.fromEntries(ENV_HINTS.filter((k) => typeof relayEnv?.[k] === "string").map((k) => [k, relayEnv[k]]));
       ctx.env = { ...env, ...hints };

@@ -8,7 +8,8 @@ import { call } from "./ops.mjs";
 
 const fx = makeFixture();
 process.env.IAHP_USAGE_ROOT = fx.root;
-const ctx = { now: NOW, home: fx.base, env: { CLAUDE_CONFIG_DIR: fx.claudeDir }, cwd: fx.base };
+process.env.MINION_USER_DATA = path.join(fx.base, "userData");
+const ctx = { now: NOW, home: fx.base, env: { CLAUDE_CONFIG_DIR: fx.claudeDir, MINION_USER_DATA: process.env.MINION_USER_DATA }, cwd: fx.base, userData: process.env.MINION_USER_DATA };
 
 test("usage answers the newest plan line per account, with levels, offline", async () => {
   const r = await call("usage", {}, ctx);
@@ -73,6 +74,60 @@ test("records is empty until slice B", async () => {
 
 test("an unknown tool is an error", async () => {
   await assert.rejects(call("nope", {}, ctx), /unknown tool/i);
+});
+
+test("activity: off is {running:false}, silent/offline is null, never empty agents for unknown (A216)", async () => {
+  const off = await call("activity", {}, { ...ctx, live: {}, services: { has: async () => false, call: async () => ({ running: true, agents: [] }) } });
+  assert.equal(off.live, true);
+  assert.deepEqual(off.activity, { running: false });
+  const silent = await call("activity", {}, { ...ctx, live: {}, services: { has: async () => true, call: async () => null } });
+  assert.equal(silent.activity, null);
+  const down = await call("activity", {}, ctx);
+  assert.equal(down.live, false);
+  assert.equal(down.activity, null);
+  assert.ok(down.asOf);
+  const live = await call("activity", {}, {
+    ...ctx, live: {},
+    services: {
+      has: async () => true,
+      call: async () => ({
+        asOf: NOW, stale: false, running: true,
+        agents: [{ id: "a1b2c3d4", provider: "claude", harness: "Claude Code", project: "minion", worktree: "a7e7", state: "working", active: 41, startedAt: NOW, cwd: "/Users/x", pid: 4 }],
+        ended: [],
+      }),
+    },
+  });
+  assert.equal(live.activity.running, true);
+  assert.equal(live.activity.agents[0].id, "a1b2c3d4");
+  assert.equal(live.activity.agents[0].cwd, undefined);
+  assert.equal(live.activity.agents[0].pid, undefined);
+  assert.equal(JSON.stringify(live).includes("/Users/"), false);
+});
+
+test("events is Phone /v1/events kinds; empty log is []; hub records event is not included (A217)", async () => {
+  const empty = await call("events", { after: 0 }, ctx);
+  assert.deepEqual({ events: empty.events, seq: empty.seq, gap: empty.gap }, { events: [], seq: 0, gap: false });
+  assert.equal(empty.live, false);
+  const dir = path.join(ctx.userData, "plugin-data", "phone");
+  fs.mkdirSync(dir, { recursive: true });
+  const phone = [
+    { seq: 1, at: NOW, kind: "usage.level", account: "a1", provider: "claude", accountName: "Max", window: "5h", label: "5h", level: "warn", left: 12, resetsAt: NOW },
+    { seq: 2, at: NOW, kind: "usage.usedUp", account: "a1", provider: "claude", accountName: "Max", window: "5h", label: "5h", resetsAt: NOW },
+    { seq: 3, at: NOW, kind: "agent.ended", agent: "deadbeef", provider: "claude", harness: "Claude Code", project: "minion", worktree: "a7e7", class: "finished" },
+    { seq: 4, at: NOW, kind: "event", name: "hub-note", data: { x: 1 } },
+  ];
+  fs.writeFileSync(path.join(dir, "events.jsonl"), phone.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const hubDir = path.join(fx.root, "hub");
+  fs.mkdirSync(hubDir, { recursive: true });
+  fs.writeFileSync(path.join(hubDir, "records-2026-12.jsonl"), JSON.stringify({ id: "01HUBEVENTRECORD0000000000", t: "2026-12-07T12:00:00Z", src: "mcp:claude", kind: "event", subj: "topic:x", p: { name: "from-hub" } }) + "\n");
+  const r = await call("events", {}, ctx);
+  assert.deepEqual(r.events.map((e) => e.kind), ["usage.level", "usage.usedUp", "agent.ended"]);
+  assert.equal(r.seq, 4);
+  assert.equal(r.gap, false);
+  assert.equal(r.events.some((e) => e.kind === "event" || e.name === "from-hub" || e.name === "hub-note"), false);
+  const later = await call("events", { after: 2 }, ctx);
+  assert.deepEqual(later.events.map((e) => e.kind), ["agent.ended"]);
+  await assert.rejects(call("events", { after: 1.5 }, ctx), /after/);
 });
 
 // E39 slice C, H10: a newer browser-reported line never hides the fetched windows; it is added under its web key.

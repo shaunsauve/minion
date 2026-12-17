@@ -1,7 +1,7 @@
 {
   "name": "minion",
   "productName": "Minion",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Minion tracks your agentic workflow",
   "author": "Snow Creek Software",
   "license": "MIT",
@@ -18,8 +18,11 @@
   "main": "main.mjs",
   "scripts": {
     "start": "node start.mjs",
-    "build": "electron-builder --mac dir --publish never",
-    "dist": "electron-builder --mac dmg --arm64 --x64 --publish never"
+    "postinstall": "node scripts/sign-dev.mjs",
+    "pack-extension": "bash ../extension/scripts/pack.sh",
+    "build": "npm run pack-extension && electron-builder --mac dir --publish never",
+    "dist": "npm run pack-extension && electron-builder --mac dmg --arm64 --x64 --publish never",
+    "dist:macos12": "npm run pack-extension && node scripts/dist-macos12.mjs"
   },
   "devDependencies": {
     "electron": "^45.2.1",
@@ -40,16 +43,23 @@
       "!plugins/__fixtures__/**",
       "!plugins/testkit.mjs",
       "!start.mjs",
+      "!scripts/**",
+      "!packaging/**",
       "!package-lock.json"
     ],
     "extraResources": [
       {
-        "from": "../extension",
-        "to": "extension"
+        "from": "../extension/lib",
+        "to": "extension/lib"
+      },
+      {
+        "from": "../extension/apps",
+        "to": "extension/apps"
       }
     ],
     "mac": {
       "target": "dmg",
+      "minimumSystemVersion": "13.0",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "identity": "-",
       "hardenedRuntime": false,

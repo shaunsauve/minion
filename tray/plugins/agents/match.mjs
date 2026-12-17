@@ -175,6 +175,8 @@ export function buildRows(procs, cwds, opts) {
       root: log ? tilde(log.root, home) : null,
       children: [],
       parent: a.parent ?? null,
+      // In-process sub-agents writing now: their models only (a MiniMax-* model here is Claude delegating to MiniMax). Never their text.
+      subagents: (log?.subagents ?? []).filter((x) => now - x.mtime <= workingMs).map((x) => x.model || "unknown"),
     });
   }
   // A tmux name the operator chose is a better name than a folder (operator 2026-12-15: "if there's a tmux name thats a good hint for a good name").

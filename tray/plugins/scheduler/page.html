@@ -2,40 +2,71 @@
 <meta charset="utf-8"><title>Scheduler</title>
 <link rel="stylesheet" href="minion-plugin://minion.host/tokens.css">
 <link rel="stylesheet" href="page.css">
-<body>
-<div><button id="new">New schedule</button></div>
-<table><thead><tr><th>Name</th><th>Project</th><th>Agent</th><th>Next run</th><th>Last result</th><th></th></tr></thead><tbody id="rows"></tbody></table>
-<div id="empty" class="muted" hidden>No schedules yet.</div>
-<div id="editor" hidden>
-  <h1 id="edTitle">Schedule</h1>
+<body class="mp-page">
+<div class="mp-head">
+  <h1><img class="mp-ico" src="_topic/main.svg" alt="">Scheduler</h1>
+  <button id="new">New schedule</button>
+</div>
+<p class="mp-sub" id="sub">One prompt, one project, one harness. Extra steps belong in the skill the prompt names.</p>
+<section class="mp-box">
+  <table><thead><tr><th>Name</th><th>When</th><th>Project</th><th>Agent</th><th>Next</th><th>Last</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <div id="empty" class="muted">No schedules yet.</div>
+</section>
+<section id="editor" class="mp-box" hidden>
+  <div class="mp-bh"><h2 id="edTitle">Schedule</h2></div>
   <label for="name">Name</label><input id="name" maxlength="60">
+
+  <div class="mp-bh"><h2>1. When</h2></div>
   <div class="row">
-    <div><label for="project">Project</label><select id="project"></select></div>
+    <div><label for="kind">Timing</label><select id="kind">
+      <option value="interval">Every N minutes</option>
+      <option value="daily">Every day</option>
+      <option value="weekly">On weekdays</option>
+      <option value="once">Once</option>
+      <option value="dates">On dates</option>
+      <option value="trigger">On a trigger</option>
+    </select></div>
+    <div id="wEvery"><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
+    <div id="wTime"><label for="time">Time</label><input id="time" type="time" value="07:30"></div>
+    <div id="wOnce"><label for="onceAt">Date and time</label><input id="onceAt" type="datetime-local"></div>
+  </div>
+  <div id="wDays"></div>
+  <div id="wDates"><label for="dates">Dates, one per line (YYYY-MM-DDTHH:MM, local)</label><textarea id="dates"></textarea></div>
+  <div id="wTrigger">
+    <div class="row">
+      <div><label for="source">Source</label><select id="source"></select></div>
+      <div><label for="event">Event</label><select id="event"></select></div>
+    </div>
+    <p class="muted" id="trigHint">A trigger has no clock time. Minion starts the run when that source fires, or when you press Run now.</p>
+  </div>
+
+  <div class="mp-bh"><h2>2. Project</h2></div>
+  <label for="project">Repo / folder</label><select id="project"></select>
+
+  <div class="mp-bh"><h2>3. Harness</h2></div>
+  <div class="row">
     <div><label for="cli">Agent</label><select id="cli"></select></div>
     <div><label for="account">Login</label><select id="account"></select></div>
+    <div><label for="model">Model (optional)</label><input id="model"></div>
   </div>
   <div class="row">
-    <div><label for="model">Model (optional)</label><input id="model"></div>
     <div><label for="mode">Permission mode</label><select id="mode"></select></div>
     <div><label for="timeout">Timeout (minutes, up to 240)</label><input id="timeout" type="number" min="1" max="240" value="30"></div>
   </div>
   <div id="modeWarn" class="warn" hidden>This run can change any file and run any command without asking.</div>
+
+  <div class="mp-bh"><h2>4. Prompt</h2></div>
+  <p class="muted">Name the skill to run. Minion appends a short instruction to write a JSON result file it can pick up.</p>
   <label for="prompt">Prompt</label><textarea id="prompt"></textarea>
-  <div class="row">
-    <div><label for="kind">When</label><select id="kind"><option value="interval">Every N minutes</option><option value="daily">Every day</option><option value="weekly">On weekdays</option><option value="dates">On dates</option></select></div>
-    <div id="wEvery"><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
-    <div id="wTime"><label for="time">Time</label><input id="time" type="time" value="07:30"></div>
-  </div>
-  <div id="wDays"></div>
-  <div id="wDates"><label for="dates">Dates, one per line (YYYY-MM-DDTHH:MM, local)</label><textarea id="dates"></textarea></div>
+
   <p><button id="show">Show exact command</button> <span id="cmdState" class="muted"></span></p>
   <pre id="cmd" hidden></pre>
   <label><input id="enabled" type="checkbox" disabled> Enabled (greyed until the command has been shown)</label>
   <p><button id="save">Save</button><button id="cancelEdit">Close</button> <span id="msg" class="warn"></span></p>
-</div>
-<div id="history" hidden>
-  <h1 id="hTitle">Runs</h1>
-  <table><thead><tr><th>Start</th><th>Duration</th><th>Result</th><th></th></tr></thead><tbody id="runs"></tbody></table>
+</section>
+<section id="history" class="mp-box" hidden>
+  <div class="mp-bh"><h2 id="hTitle">Runs</h2></div>
+  <table><thead><tr><th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th></th></tr></thead><tbody id="runs"></tbody></table>
   <pre id="log" hidden></pre>
-</div>
+</section>
 <script src="page.js"></script>

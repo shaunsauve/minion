@@ -23,6 +23,24 @@ main{flex:1}
 .cta{display:inline-block;background:var(--accent);color:#000;text-decoration:none;font-weight:600;border-radius:10px;padding:.7rem 1.4rem}
 .cta:hover{filter:brightness(1.1)}
 .cta.alt{background:var(--bg-card);border:1px solid var(--border-accent);color:var(--text-bright)}
+/* Get Minion: four equal, compact cards in one row (operator 2026-12-15: "why the excessively large mac one. Smaller cards are ok"). */
+.platforms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;max-width:960px;margin:.5rem auto 1.1rem;text-align:left}
+.pf{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:1rem;display:flex;flex-direction:column;justify-content:space-between;gap:.8rem}
+.pf-main{border-color:rgba(52,199,89,.45)}
+.pf-head{display:flex;align-items:center;gap:.7rem;min-width:0}
+.pf-head b{display:block;color:var(--text-bright);font-size:1rem;line-height:1.25}
+.pf-head div span{display:block;color:var(--text-muted);font-size:.8rem;line-height:1.35}
+.pf-ico{width:36px;height:36px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);color:var(--text-bright)}
+.pf-main .pf-ico{background:rgba(52,199,89,.14);color:var(--accent)}
+.pf-ico svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pf-btns{display:flex;gap:.4rem}
+.pf-btns .cta{flex:1;text-align:center;white-space:nowrap;padding:.45rem .5rem;font-size:.85rem;border-radius:8px}
+.pf-os{font-size:.75rem;color:var(--text-muted);line-height:1.4}
+.pf-os a{color:var(--text)}
+.pf-tag{align-self:flex-start;white-space:nowrap;font-size:.75rem;color:var(--text-muted);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .6rem}
+.pf-soon .pf-head b{color:var(--text)}
+@media (max-width:860px){.platforms{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.platforms{grid-template-columns:minmax(0,1fr)}}
 .ctanote{font-size:.9rem;color:var(--text-muted)}
 .plugins{padding:3rem 0;border-top:1px solid var(--border)}
 .plugins h2,.download h2{font-size:1.6rem;color:var(--text-bright);margin-bottom:.75rem;text-align:center}
@@ -33,6 +51,18 @@ main{flex:1}
 .card p{font-size:.95rem;flex:1}
 .card .tag{font-size:.8rem;color:var(--accent-light)}
 /* One hub, two companions: the desktop app marked as the hub (green edge), each surface with its icon, role and platform up top. */
+/* Works best with tmux: one short block, icon left (operator 2026-12-15: "TLDR works best with tmux oriented workflows"). */
+.tmux{padding:3rem 0;border-top:1px solid var(--border)}
+.tmux-wrap{display:flex;gap:1.25rem;align-items:flex-start;max-width:52rem}
+.tmux-wrap>.pg-ico{flex:none;margin-top:.15rem}
+.tmux h2{font-size:1.4rem;color:var(--text-bright);margin-bottom:.5rem}
+.tmux p{margin-bottom:.6rem}
+.tmux-why{list-style:none;margin:.25rem 0 .9rem;display:grid;grid-template-columns:1fr 1fr;gap:.5rem 1.25rem;font-size:.95rem}
+.tmux-why li{padding-left:1rem;position:relative}.tmux-why li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.tmux-why b{color:var(--text-bright);font-weight:600}
+@media (max-width:700px){.tmux-why{grid-template-columns:1fr}}
+.tmux .tmux-fit{color:var(--text-muted);font-size:.95rem}
+@media (max-width:520px){.tmux-wrap{flex-direction:column}}
 .surfaces{padding:3.5rem 0;border-top:1px solid var(--border)}
 .surfaces h2{font-size:1.6rem;color:var(--text-bright);margin-bottom:.75rem;text-align:center}
 .surfaces .intro{max-width:40rem;margin:0 auto 2rem;text-align:center;color:var(--text)}
@@ -49,6 +79,16 @@ main{flex:1}
 .sf-card p{font-size:.95rem;line-height:1.6;flex:1}
 .sf-plat{align-self:flex-start;font-size:.8rem;color:var(--text);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .7rem}
 @media (max-width:860px){.sf-grid{grid-template-columns:minmax(0,1fr)}}
+/* Plugins: one short line per plugin under a coloured icon tile (operator 2026-12-15: "way too verbose, needs graphics"). */
+.pgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.pg{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:1.4rem;display:flex;flex-direction:column;gap:.55rem}
+.pg-ico{width:48px;height:48px;border-radius:13px;display:flex;align-items:center;justify-content:center;margin-bottom:.35rem;color:var(--accent);background:rgba(52,199,89,.14)}
+.pg-ico svg{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pg h3{color:var(--text-bright);font-size:1.1rem}
+.pg p{font-size:.95rem;line-height:1.5;color:var(--text);flex:1}
+.pg-tag{align-self:flex-start;font-size:.78rem;color:var(--text-muted);border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .7rem}
+@media (max-width:900px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.pgrid{grid-template-columns:minmax(0,1fr)}}
 .devlink{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem 1rem;margin-top:1.75rem;text-align:center}
 .devlink span{color:var(--text-muted);font-size:.9rem}
 .download{padding:3rem 0;border-top:1px solid var(--border)}
@@ -68,6 +108,7 @@ main{flex:1}
 .shot{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--border);box-shadow:0 10px 36px rgba(0,0,0,.4)}
 .works{padding:3rem 0;border-top:1px solid var(--border);text-align:center}
 .works h2,.privacy h2{font-size:1.5rem;color:var(--text-bright);margin-bottom:1rem}
+.wgroup{margin-top:1.25rem}.wgroup h3{text-align:center;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);font-weight:600;margin-bottom:.6rem}
 .chips{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}
 .chip{background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:.4rem 1rem;color:var(--text-bright)}
 .privacy{padding:3rem 0;border-top:1px solid var(--border)}
@@ -76,3 +117,31 @@ footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;color
 footer .ethos{color:var(--text);margin-bottom:.5rem}
 footer .home{display:inline-block;margin-bottom:.5rem}
 @media (max-width:760px){.releases thead{display:none}.releases tr{display:grid;gap:.2rem;padding:.6rem 0;border-bottom:1px solid var(--border)}.releases td{border:0;padding:0}.feature .wrap,.feature.flip .wrap{grid-template-columns:minmax(0,1fr);gap:1.25rem}.feature.flip .copy{order:0}.hero{padding-top:2.5rem}}
+/* Help page: a short section per topic; the one a link points at turns green. */
+.helphead{padding:3rem 0 1.5rem;text-align:center}
+.helphead h1{font-size:clamp(1.8rem,5vw,2.6rem);color:var(--text-bright);margin-bottom:.75rem}
+.toc{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-top:1rem}
+.toc a{display:inline-block;font-size:.85rem;text-decoration:none;border:1px solid var(--border-accent);border-radius:999px;padding:.15rem .8rem}
+.topic{padding:2rem 0;border-top:1px solid var(--border)}
+.topic .wrap{max-width:46rem}
+.topic h2{font-size:1.4rem;color:var(--text-bright);margin-bottom:.6rem}
+.topic h2::before{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:var(--accent);margin-right:.6rem;vertical-align:middle}
+.topic p{margin-bottom:.75rem}
+.topic:target h2{color:var(--accent-light)}
+code{background:var(--bg-card);border:1px solid var(--border);border-radius:5px;padding:.05rem .35rem;font-size:.9em}
+
+/* Snow Creek Software mark above the tagline (operator 2026-12-15). */
+.scs{display:inline-block;margin:0 auto .5rem;opacity:.85}.scs:hover{opacity:1}.scs img{display:block;width:40px;height:40px}
+/* Workflows page: plain comparison tables and numbered steps */
+.cmp{width:100%;border-collapse:collapse;margin:.5rem 0 1rem;font-size:.95rem}
+.cmp th,.cmp td{text-align:left;vertical-align:top;padding:.45rem .6rem;border-bottom:1px solid var(--border)}
+.cmp th{color:var(--text-bright);font-weight:600}
+.cmp td:first-child{color:var(--text-bright);white-space:nowrap}
+.steps{margin:.25rem 0 0 1.25rem}.steps li{margin-bottom:.45rem}.steps li::marker{color:var(--accent);font-weight:600}
+@media (max-width:600px){.cmp td:first-child{white-space:normal}}
+.wflink{font-size:.95rem}
+/* A light touch: the minimalist philosophy */
+.light{padding:3rem 0;border-top:1px solid var(--border)}
+.light .wrap{max-width:52rem}
+.light h2{font-size:1.4rem;color:var(--text-bright);margin-bottom:.5rem;text-align:center}
+.light-lede{text-align:center;color:var(--text-muted);margin-bottom:1.25rem}

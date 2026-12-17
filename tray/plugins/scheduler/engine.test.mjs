@@ -53,15 +53,20 @@ const draft = (o = {}) => ({
   prompt: "Review yesterday's commits", when: { kind: "interval", everyMin: 15 }, timeoutMin: 30, ...o,
 });
 // SC1: show the command, then enable.
-async function enable(eng, d = draft()) { await eng.preview(d); return eng.save({ ...d, enabled: true }); }
+async function enable(eng, d = draft()) {
+  const p = await eng.preview(d);
+  return eng.save({ ...d, id: p.id, enabled: true });
+}
 const runsOf = (w, id) => w.eng.runsOf(id);
 
 test("SC1: enabling needs the command to have been shown; the preview is exactly what exec receives", async () => {
   const w = world(); await w.eng.start();
   await assert.rejects(() => w.eng.save({ ...draft(), enabled: true }), /show the exact command/);
   const p = await w.eng.preview(draft());
-  assert.match(p.text, /^CLAUDE_CONFIG_DIR=\/h\/a1 claude -p .*--permission-prompts none --model sonnet in /);
-  const s = await w.eng.save({ ...draft(), enabled: true });
+  assert.match(p.text, /^CLAUDE_CONFIG_DIR=\/h\/a1 claude -p /);
+  assert.match(p.text, /--permission-prompts none --model sonnet in /);
+  assert.match(p.args[1], /\.minion\/schedule-results\//);
+  const s = await w.eng.save({ ...draft(), id: p.id, enabled: true });
   assert.equal(s.enabled, true);
   // changing a value that is part of the command takes the approval away
   await assert.rejects(() => w.eng.save({ ...draft({ prompt: "something else" }), id: s.id, enabled: true }), /show the exact command/);
@@ -297,6 +302,37 @@ test("SC6: one timer, never more than 60 s away", async () => {
   const eng = createEngine({ dataDir: w.dataDir, now: clock.now, setTimer: (fn, ms) => { timers.push(ms); return clock.setTimer(fn, ms); }, clearTimer: clock.clearTimer, exec: async () => assert.fail("no run"), projects: async () => w.projects, accounts: async () => w.accounts, getPrefs: async () => ({}), which: () => "/x" });
   await eng.start();
   const d = draft({ when: { kind: "daily", time: "09:00" } });
-  await eng.preview(d); await eng.save({ ...d, enabled: true });
+  const p = await eng.preview(d); await eng.save({ ...d, id: p.id, enabled: true });
   assert.ok(timers.length > 0 && timers.every((ms) => ms <= 60_000), timers.join());
+});
+
+test("result JSON, once, and trigger: footer in the prompt, pickup after exit, once disables, fireTrigger starts", async () => {
+  const w = world(); await w.eng.start();
+  const p = await w.eng.preview(draft());
+  assert.match(p.args[1], /\.minion\/schedule-results\//);
+  assert.ok(p.args[1].includes(p.id));
+
+  const once = await enable(w.eng, draft({ name: "once-job", when: { kind: "once", at: "2026-12-14T08:00" } }));
+  assert.equal(once.nextRun, "2026-12-14T08:00:00-08:00");
+  await w.eng.runNow(once.id); await settle();
+  fs.mkdirSync(path.join(w.projDir, ".minion", "schedule-results"), { recursive: true });
+  fs.writeFileSync(path.join(w.projDir, ".minion", "schedule-results", `${once.id}.json`), JSON.stringify({ ok: true, summary: "reviewed 3 files", data: { n: 3 } }));
+  w.execs[0].exit(0); await settle();
+  const r = w.eng.runsOf(once.id)[0];
+  assert.equal(r.outcome.summary, "reviewed 3 files");
+  assert.equal(r.outcome.ok, true);
+  const listed = (await w.eng.list()).schedules.find((s) => s.id === once.id);
+  assert.equal(listed.enabled, false);
+  assert.equal(listed.lastRun.summary, "reviewed 3 files");
+
+  const trig = await enable(w.eng, draft({ name: "on-hook", when: { kind: "trigger", source: "webhook", event: "post" } }));
+  assert.equal(trig.nextRun, null);
+  assert.ok(w.eng.glance().rows.some((row) => row.label === "on-hook" && /webhook/.test(row.value)));
+  const fired = await w.eng.fireTrigger({ source: "webhook", event: "post", payload: { issue: 12 } });
+  assert.equal(fired.started, 1);
+  await settle();
+  assert.equal(w.execs.length, 2);
+  const payload = JSON.parse(fs.readFileSync(path.join(w.projDir, ".minion", "schedule-trigger", `${trig.id}.json`), "utf8"));
+  assert.equal(payload.payload.issue, 12);
+  w.execs[1].exit(0); await settle();
 });

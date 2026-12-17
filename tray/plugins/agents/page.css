@@ -106,6 +106,7 @@ body.agentpage #page { gap: 14px; }
   svg.stack { display: block; width: 100%; height: 110px; }
   .stack .grid { stroke: rgba(128,128,128,.18); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 3; }
   .stack .base { stroke: rgba(128,128,128,.35); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .stack .deleg { fill: rgba(128,128,128,.85); }
   .stack .gap { fill: rgba(128,128,128,.12); }
   .stack .hit { fill: transparent; }
   .stack .hit:hover { fill: rgba(128,128,128,.14); }
@@ -139,8 +140,8 @@ body.agentpage #page { gap: 14px; }
   .mp-head h1 .qbtn { margin-left: -4px; align-self: center; }
   .mp-bh h2 .qbtn { vertical-align: 1px; }
 
-/* Settings card: one row per preference, label left, input right (as the host's form). */
-#settings .srow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(128,128,128,.2); }
-#settings .srow label { flex: 1; min-width: 0; }
-#settings .srow input[type="number"], #settings .srow input[type="text"], #settings .srow input[type="time"], #settings .srow select { width: 110px; text-align: right; font: inherit; color: inherit; background: transparent; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 3px 6px; }
-#settings .srow small { opacity: .6; }
+/* The title row's right end: the range switch, then the settings cog. */
+.mp-tools { display: flex; align-items: center; gap: 8px; }
+.mp-cog { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
+.mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
+.mp-cog[hidden] { display: none; }

@@ -3,7 +3,7 @@
 // See also:
 //   tray/plugins/browser/core.mjs - checks, state and views.
 //   tray/plugins/browser/page.html - the Browsers page, which calls the handlers below.
-//   extension/ - v0.4 of the extension, the only sender of these kinds.
+//   extension/ - the reporter packs (lib/ + apps/chromium + apps/firefox), the only sender of these kinds.
 import { createState } from "./core.mjs";
 
 export default async function (minion) {

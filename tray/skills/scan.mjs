@@ -12,6 +12,13 @@ import path from "node:path";
 import { MODEL_IDS, pluginName } from "./roots.mjs";
 
 export const LIMITS = { files: 2000, nestDepth: 3, headBytes: 4096, hashBytes: 2_000_000 };
+// Harness-managed copies (T-SKILLS-MANAGED, operator 2026-12-16): Claude Code's claude.ai sync writes skills/synced/<org>_<account>/<skill> and
+// plugins/synced/<bucket>/<plugin>~gN; it loads them (as anthropic-skills:<name> / <plugin>@synced) and overwrites any edit on the next sync
+// (code.claude.com/docs/en/skills). Only Claude Code (and MiniMax, which runs as it) loads them, whatever link reaches the folder.
+const BUCKET = /^[0-9a-f-]{36}_[0-9a-f-]{36}$/i;
+const SYNC_MODELS = ["claude", "minimax"];
+const isSyncedSkill = (rel) => { const g = rel.split(path.sep); return g[0] === "synced" && BUCKET.test(g[1] ?? ""); };
+const isSyncedPlugin = (dir) => dir.split(path.sep).join("/").includes("/plugins/synced/");
 const SKIP = (n) => n === ".git" || n === "node_modules" || n === ".staging" || n.startsWith(".bucket-");
 
 const unquote = (s) => {
@@ -123,16 +130,19 @@ export async function scanSkills(roots, { home = "" } = {}) {
         }
         set.add(rp);
         // DEDUP-1: one location per real skill folder, whichever roots and links reach it; models and sources union.
-        const source = c.rel.split(path.sep).includes(".system") ? "built-in" : root.source;
-        const sourceName = source === "plugin" ? pluginName(dir) : root.sourceName || "";
+        const synced = isSyncedSkill(c.rel), syncedPlugin = isSyncedPlugin(dir);
+        if (synced || syncedPlugin) info.provided = true;
+        const source = c.rel.split(path.sep).includes(".system") ? "built-in" : synced ? "provided" : root.source;
+        const sourceName = source === "plugin" ? pluginName(dir) : synced ? "claude.ai" : root.sourceName || "";
+        const models = synced || syncedPlugin ? root.models.filter((m) => SYNC_MODELS.includes(m)) : root.models;
         const prev = info.locs.get(rp);
         if (prev) {
           if (!prev.paths.includes(c.full)) prev.paths.push(c.full);
-          prev.models = [...new Set([...prev.models, ...root.models])];
+          prev.models = [...new Set([...prev.models, ...models])];
           if (!prev.srcs.some((x) => x.source === source && x.sourceName === sourceName)) prev.srcs.push({ source, sourceName });
           continue;
         }
-        info.locs.set(rp, { paths: [c.full], models: [...root.models], source, sourceName, srcs: [{ source, sourceName }], root: root.path });
+        info.locs.set(rp, { paths: [c.full], models: [...models], source, sourceName, srcs: [{ source, sourceName }], root: root.path });
       }
     }
   }
@@ -150,20 +160,23 @@ export async function scanSkills(roots, { home = "" } = {}) {
   for (const info of byReal.values()) {
     if (!byName.has(info.name)) byName.set(info.name, new Map());
     const byHash = byName.get(info.name);
-    if (!byHash.has(info.hash)) byHash.set(info.hash, []);
-    byHash.get(info.hash).push(info);
+    // Every synced copy of a name is one skill: each account's bucket may hold another version, which is the sync's, not a variant anyone made.
+    const key = info.provided ? "\0provided" : info.hash;
+    if (!byHash.has(key)) byHash.set(key, []);
+    byHash.get(key).push(info);
   }
   const skills = [];
   const idOfReal = new Map();
   for (const [name, byHash] of byName) {
     const group = [];
-    for (const [hash, folders] of byHash) {
-      folders.sort((a, b) => b.locs.size - a.locs.size || (a.real < b.real ? -1 : 1));
-      const prim = folders[0];
+    for (const [key, folders] of byHash) {
+      const provided = key === "\0provided";
+      folders.sort((a, b) => (provided ? b.mtime - a.mtime : 0) || b.locs.size - a.locs.size || (a.real < b.real ? -1 : 1));
+      const prim = folders[0], hash = prim.hash;
       const locations = folders.flatMap((f) => [...f.locs.values()].map((l) => ({ ...l, folder: f.real })));
       const models = MODEL_IDS.filter((m) => locations.some((l) => l.models.includes(m)));
       const id = crypto.createHash("sha1").update(name + "\0" + hash + "\0" + prim.real).digest("hex").slice(0, 12);
-      const s = { id, name, description: prim.description, hash, models, locations, folders: folders.map((f) => f.real), files: prim.files, bytes: prim.bytes, mtime: Math.max(...folders.map((f) => f.mtime)), truncated: prim.truncated, variants: [] };
+      const s = { id, name, description: prim.description, hash, models, locations, folders: folders.map((f) => f.real), files: prim.files, bytes: prim.bytes, mtime: Math.max(...folders.map((f) => f.mtime)), truncated: prim.truncated, variants: [], ...(provided ? { provided: true, differs: new Set(folders.map((f) => f.hash)).size > 1 } : {}) };
       for (const f of folders) idOfReal.set(f.real, id);
       group.push(s);
     }

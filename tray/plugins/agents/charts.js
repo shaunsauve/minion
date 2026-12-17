@@ -69,6 +69,9 @@ window.stackChart = (o) => {
       s.append(mk("rect", { x: i * bw + (n > 150 ? 0.2 : 0.6), width: Math.max(0.5, bw - (n > 150 ? 0.4 : 1.2)), y: y(acc + v), height: y(acc) - y(acc + v), fill: window.colorOf(g, j) }));
       acc += v; parts.push(`${g.name} ${Math.round(v * 100) / 100}`);
     });
+    // DELEG (operator, 2026-12-15): o.overlay {name, values} draws a slim muted bar over the column's foot: the share of the bucket the work was delegated.
+    const ov = o.overlay?.values[i];
+    if (ov) { s.append(mk("rect", { x: i * bw + bw * 0.3, width: Math.max(0.4, bw * 0.4), y: y(ov * (o.max || 1)), height: y(0) - y(ov * (o.max || 1)), class: "deleg" })); parts.push(`${o.overlay.name} ${Math.round(ov * 100)}%`); }
     const tip = mk("rect", { x: i * bw, width: bw, y: 0, height: H, class: "hit" });
     const t = mk("title", {}); t.textContent = `${when(i)} · ${parts.length ? parts.join(", ") : "none " + (o.unit ?? "working")}`;
     tip.append(t); s.append(tip);

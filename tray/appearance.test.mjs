@@ -200,7 +200,7 @@ test("glance.html carries the same levelOf as appearance.mjs", () => {
 test("every window that draws a level has Appearance's broadcast wired: glance, card and the app all subscribe", () => {
   for (const f of ["./glance.html", "./card.html", "./app.html"]) assert.match(here(f), /onAppearance\(/, f);
   for (const f of ["./glance-preload.cjs", "./card-preload.cjs", "./app-preload.cjs"]) assert.match(here(f), /onAppearance:/, f);
-  assert.match(here("./main.mjs"), /\[glance, card, appWindow\]\) if \(w && !w\.isDestroyed\(\)\) w\.webContents\.send\("appearance"/, "main sends it to all three windows");
+  assert.match(here("./main.mjs"), /\[glance, card, appWindow, settingsWindow\]\) if \(w && !w\.isDestroyed\(\)\) w\.webContents\.send\("appearance"/, "main sends it to every window that draws a level, the Settings window included");
 });
 test("card.html carries the same theme code as appearance.mjs", () => {
   for (const tag of ["appearance-theme", "appearance-level"]) assert.equal(dedent(blockOf(here("./card.html"), tag)), dedent(blockOf(here("./appearance.mjs"), tag)), tag);

@@ -26,7 +26,10 @@ export function parseProfile(body) {
   const status = org.subscription_status;
   if (status !== undefined && status !== null && !ACTIVE.has(String(status).toLowerCase())) return null;
   const date = dayOfInstant(org.subscription_created_at);
-  return date ? { date, source: "estimate" } : null;
+  if (!date) return null;
+  // `at`: the start as an instant, so renewals can line it up with the weekly-limit reset (same weekday and hour when the anchor never moved).
+  const v = org.subscription_created_at, ms = typeof v === "number" ? dayMs(v) : /^\d+$/.test(String(v).trim()) ? dayMs(Number(String(v).trim())) : Date.parse(v);
+  return Number.isFinite(ms) ? { date, source: "estimate", at: new Date(ms).toISOString() } : { date, source: "estimate" };
 }
 
 // Grok subscriptions body (an object, an array, or {subscriptions:[...]}) ->
@@ -116,7 +119,7 @@ export function createSignals({ fetch: fetchImpl = (...a) => globalThis.fetch(..
   return {
     claude: (id, token) => note(id, "https://api.anthropic.com/api/oauth/profile", { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", Accept: "application/json" }, parseProfile),
     grok: (id, token) => note(id, "https://grok.com/rest/subscriptions", { Authorization: `Bearer ${token}`, Accept: "application/json" }, parseSubscriptions, shapeLine),
-    // {id: {date, source:"estimate"} | {ends}} for renewals(); nothing else about a profile is kept.
+    // {id: {date, source:"estimate", at} | {ends}} for renewals(); nothing else about a profile is kept.
     view: () => Object.fromEntries([...held].filter(([, h]) => h.value).map(([id, h]) => [id, h.value])),
     forget: (id) => held.delete(id),
   };

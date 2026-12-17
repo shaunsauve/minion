@@ -176,3 +176,17 @@ test("source labelling: set, api, inferred, estimated, ends", () => {
   const words = new Set(["set", "api", "inferred", "estimated", "ends"]);
   for (const e of Object.values(r.days).flat()) assert.ok(words.has(e.kind));
 });
+
+test("WEEK-1: the estimate is checked against the weekly reset's weekday and hour", async () => {
+  const { weekCheck } = await import("./renewals.mjs");
+  // Start Fri 2025-10-17 14:00Z; a reset some whole weeks later at the same hour agrees, one a day later differs.
+  assert.equal(weekCheck("2025-10-17T14:00:00Z", "2026-12-18T14:30:00Z").week, "agrees");
+  assert.equal(weekCheck("2025-10-17T14:00:00Z", "2026-12-19T14:00:00Z").week, "differs");
+  assert.equal(weekCheck("nope", "2026-12-19T14:00:00Z"), null);
+  const sig = { c: { date: "2025-10-17", source: "estimate", at: "2025-10-17T14:00:00Z" } };
+  const r = renewals([acct("c", "claude", "Claude")], TODAY, sig, [{ id: "c", at: "2026-12-19T14:00:00Z" }]);
+  assert.equal(r.estimates.c.week, "differs");
+  assert.equal(r.days["2026-12-17"][0].week, "differs");
+  const plain = renewals([acct("c", "claude", "Claude")], TODAY, sig);
+  assert.equal(plain.estimates.c.week, undefined);
+});

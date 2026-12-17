@@ -334,3 +334,25 @@ test("usageOverview: totals, previous period, series, busiest day, day top accou
   assert.equal(m3.total, 1239, "3 mo reaches back to Sep 11, so the October line counts");
   assert.equal(m3.prevTotal, 0, "the 90 days before hold no lines");
 });
+
+// SUBONLY (operator, 2026-12-15): an account's tokens in a repo that all came from sub-agent lines mark the row; old lines (no `sub`) never do.
+test("sub flag: a repo whose tokens are all sub-agent lines is subOnly, mixed or old lines are not; a day compaction keeps it", () => {
+  const dir = fresh();
+  fs.mkdirSync(dir, { recursive: true });
+  const ln = (r, s, extra = {}) => JSON.stringify({ h: "2026-11-10T01Z", a: "acc", r, s, b: "k", l: "2026-11-10T01:30:00Z", in: 10, out: 1, cw: 0, cr: 5, n: 1, ...extra });
+  const file = path.join(dir, "tokens-2026-11.jsonl");
+  fs.writeFileSync(file, [ln("only", "s1", { sub: 1 }), ln("mixed", "s2", { sub: 1 }), ln("mixed", "s3"), ln("old", "s4")].join("\n") + "\n");
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { only: { name: "only", path: "/x/only" }, mixed: { name: "mixed", path: "/x/mixed" }, old: { name: "old", path: "/x/old" } } }));
+  const now = T("2026-11-20T00:00:00Z");
+  const flags = (res) => Object.fromEntries(res.repos.map((p) => [p.name, !!p.subOnly]));
+  assert.deepEqual(flags(repos("30d", ["acc"], { now })), { only: true, mixed: false, old: false });
+  assert.equal(usedRepos({ now }).get("acc").find((p) => p.name === "only").subOnly, true);
+  assert.equal(usedRepos({ now }).get("acc").find((p) => p.name === "mixed").subOnly, undefined);
+  trim(T("2028-01-01T00:00:00Z")); // past 13 months: the month becomes day lines
+  const days = lines(file);
+  assert.ok(days.every((d) => typeof d.d === "string"));
+  assert.equal(days.find((d) => d.r === "only").subt, 11);
+  assert.equal(days.find((d) => d.r === "mixed").subt, 11);
+  assert.equal(days.find((d) => d.r === "old").subt, undefined);
+  assert.deepEqual(flags(repos("all", ["acc"], { now: T("2028-01-01T00:00:00Z") })), { only: true, mixed: false, old: false });
+});

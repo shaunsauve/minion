@@ -497,6 +497,11 @@ export function createPluginHost({
     return null;
   }
 
+  // Host-level has: same predicate as RPC services.has, without a plugin permission check — the hub is the host.
+  function hasService(name) {
+    return [...plugins.values()].some((q) => running(q) && q.enabled && q.reg.serviceNames.has(name));
+  }
+
   // Main tells plugins that hold `usage: "read"` when a round finished; the data itself is asked for (usage.get) or carried here.
   function usageChanged(snapshot) {
     for (const p of plugins.values()) if (p.manifest?.permissions.usage === "read") emit(p, "usage.changed", snapshot);
@@ -578,7 +583,7 @@ export function createPluginHost({
 
   return {
     start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, setShowInPopover, install,
-    callPlugin, pagePrefs, pageSetPref, runCommand, onRecord, answer, op, callService, usageChanged, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
+    callPlugin, pagePrefs, pageSetPref, runCommand, onRecord, answer, op, callService, hasService, usageChanged, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
     menuItems, sections, filled, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },

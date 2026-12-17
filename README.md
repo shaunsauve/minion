@@ -31,7 +31,7 @@ The screenshots use sample data.
 
 ## Requirements
 
-- macOS
+- macOS 13 Ventura or later for the default DMG; macOS 12 Monterey via the `macos12` DMG (see Install)
 - Node.js, current LTS, to build or run from source
 - At least one of these agent CLIs, signed in. Minion reads the login each one already keeps:
   - Claude Code
@@ -43,8 +43,14 @@ The screenshots use sample data.
 ## Install
 
 **From a release:** download the DMG for your Mac from
-[Releases](https://github.com/shaunsauve/minion/releases): `Minion-<version>-arm64.dmg`
-for Apple silicon, `Minion-<version>-x64.dmg` for Intel. Open it and drag Minion to Applications.
+[Releases](https://github.com/shaunsauve/minion/releases).
+
+| Mac | Files |
+|---|---|
+| macOS 13 Ventura or later | `Minion-<version>-arm64.dmg` (Apple silicon) or `Minion-<version>-x64.dmg` (Intel) |
+| macOS 12 Monterey | `Minion-<version>-macos12-arm64.dmg` or `Minion-<version>-macos12-x64.dmg` |
+
+The default DMGs will not launch on 12. The `macos12` builds use an older Electron (43) so Monterey still runs; after 2027-01-05 those builds freeze on the last 43 patch (no further Chromium updates). Open the DMG and drag Minion to Applications.
 
 Builds are not yet signed or notarized, so macOS blocks the first launch. Either right-click
 Minion in Applications and choose **Open**, then **Open** again in the dialog; or try to open
@@ -59,7 +65,8 @@ cd minion/tray
 npm ci
 npm start          # run the app
 npm run build      # or build an unsigned .app into tray/dist/
-npm run dist       # or build DMGs (arm64 and x64) into tray/dist/
+npm run dist       # Electron 45 DMGs (macOS 13+; arm64 and x64) into tray/dist/
+npm run dist:macos12  # Electron 43 DMGs named macos12 (macOS 12; see docs/specs/minion-packaging.md)
 node --test        # run the tests
 ```
 
@@ -108,7 +115,7 @@ would perform.
 | Path | What it is |
 |---|---|
 | `tray/` | The app: main process, local hub (socket, MCP, native-messaging host), history store, usage readers, skills scanner, and the `node:test` suite. |
-| `extension/` | The browser extension that reports AI-site usage to the app. |
+| `extension/` | Browser reporter: `lib/` plus Chromium and Firefox packs. Load `apps/chromium` or `apps/firefox` unpacked. |
 | `website/pages/` | The project page and screenshots. |
 | `docs/` | Specs, requirements, architecture and design notes. |
 

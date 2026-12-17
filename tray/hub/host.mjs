@@ -9,7 +9,8 @@
 // See also:
 //   tray/hub/socket.mjs - askHub, the one request-and-reply on the hub socket.
 //   tray/hub/records.mjs - what the app checks on each relayed record.
-//   extension/manifest.json - the key (Chromium id) and gecko id this host lets in.
+//   extension/apps/chromium/manifest.json - the key (Chromium id).
+//   extension/apps/firefox/manifest.json - gecko id this host lets in.
 //   tray/bin/minion - `host --browser <name>` and `install --browser <name>`.
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -25,7 +26,9 @@ const INSTALL_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
 export const LINK_RETRY_MS = [1000, 5000, 30000, 60000];
 const NOT_RUNNING = "Minion is not running; nothing was recorded.";
 
-const manifestFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "manifest.json");
+const extRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension");
+const chromiumManifest = path.join(extRoot, "apps", "chromium", "manifest.json");
+const firefoxManifest = path.join(extRoot, "apps", "firefox", "manifest.json");
 
 // Chromium's id for an unpacked extension with a `key`: the first 32 hex of SHA-256 over the DER public key, 0-f -> a-p.
 export function extensionId(keyBase64) {
@@ -35,8 +38,9 @@ export function extensionId(keyBase64) {
 
 // The callers this host accepts, read from the extension's own manifest so there is one source for the id.
 export function callers() {
-  const m = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
-  return { origin: `chrome-extension://${extensionId(m.key)}/`, gecko: m.browser_specific_settings.gecko.id };
+  const chromium = JSON.parse(fs.readFileSync(chromiumManifest, "utf8"));
+  const firefox = JSON.parse(fs.readFileSync(firefoxManifest, "utf8"));
+  return { origin: `chrome-extension://${extensionId(chromium.key)}/`, gecko: firefox.browser_specific_settings.gecko.id };
 }
 
 // Chromium passes the caller's origin as argv[1]; Firefox passes its manifest path as argv[1] and the add-on id as argv[2].

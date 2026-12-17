@@ -13,4 +13,8 @@ These sentences are the requirements behind `docs/ARCHITECTURE.md` (rewritten 20
 
 **Decided (E33.4, E35).** Sign-in is per provider, as built in `tray/usage/signin.mjs` and specified in `docs/specs/desktop-agent-login.md` and `docs/specs/minion-accounts.md`.
 
+**Decided (T-PLAN-CATALOG, operator 2026-12-16).** Provider and plan *characteristics* are data: a bundled JSON catalog read once at boot (`tray/usage/providers.json`). Named logins stay instances in `accounts.json`. Adding a usage window is editing that card (keys, period, class, glance-default, glance template), not hunting parsers and glance code. Parsers, fetchers, sign-in, and OAuth stay code. A missing or invalid catalog is a boot failure. Spec: `docs/specs/minion-plans.md`. This file does not invent an F# for it.
+
+**Decided (T-MAC-FLOOR, operator 2026-12-16).** Two unsigned macOS DMGs, same app JS: default Electron 45 / macOS 13+; a second artifact Electron 43 / macOS 12.0. Do not pin the default down to 43. Floor is 12; 11 is already gone. Spec: `docs/specs/minion-packaging.md`. This file does not invent an F# for it.
+
 **Proposed, not built.** Promote any of these only on the operator's say-so: a Quit item on the icon menu · showing unregistered agents as `Not registered.` · one-instance-only launch (a second launch starting nothing) · registering an agent from the glance surface. Built since E33 on later asks: removing an account (E35), Rescan (E35.12), the card's `Checked` time (E37), the glance closing while the icon stays.

@@ -90,7 +90,7 @@ Any other key is refused as `unknown permission`. The catalog entry must repeat 
 
 ## `tools`
 
-Up to 6 helper programs, shown on the plugin's page as **Works better with**. Nothing installs without a click.
+Up to 6 helper programs. An installed helper is only information: it is a small **?** after the page title, whose hover text reads "Works better with <tool> (installed): <why>". A helper that is not installed (or failed, or has a Show in Finder button) is also named in that **?**, with where to fix it, and has a row with its button in the settings sheet under **Works better with**. If nothing needs doing, the sheet has no such block (and no cog, when the plugin has no preferences either). Nothing installs without a click.
 
 | Field | Meaning |
 |---|---|
@@ -129,7 +129,7 @@ With `topic` (one page) the topic's id is `main`. With `topics` every topic need
 | `color` | `#rrggbb`. The sidebar icon's background. |
 | `page` | The HTML file for this topic, in the folder. Without it the topic has no page. |
 | `header` | `"own"`: your page draws its own title row; Minion draws none. Absent: Minion draws the title. |
-| `prefs` | Where the settings form goes. `true`: Minion draws it above this topic's page. `"page"`: Minion draws nothing and your page draws settings with `window.minion.prefs`. `false`: not here. If no sidebar topic says `true` or `"page"`, the first topic carries the form. |
+| `prefs` | Where the settings go. `true` (the default choice): Minion draws a cog at the right of this topic's title row; it opens a sheet with your preference form and your `tools`. `"page"`: the sheet leaves the form out and your page draws settings itself with `window.minion.prefs` (discouraged on a dashboard page). `false`: not here. If no sidebar topic says `true` or `"page"`, the first topic carries the settings. A topic with `"header": "own"` has no host title row, so it draws its own cog and calls `window.minion.ui.openSettings()` ([page-api.md](page-api.md)). |
 | `sidebar` | `false` hides the topic from the sidebar. It is reached only by `minion.ui.openTopic`. A hidden topic does not count toward the 3, so you may have 4 when one is hidden. At least one topic must be in the sidebar. |
 | `parent` | For a hidden topic: the id of a sidebar topic of yours. The sidebar keeps that parent highlighted while the hidden topic is open. |
 

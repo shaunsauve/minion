@@ -40,6 +40,23 @@ export function readTail(file, size, max = TAIL) {
 }
 const parseLine = (l) => { try { return JSON.parse(l); } catch { return null; } };
 
+// When a Claude Code log last recorded work: the newest top-level `timestamp` in its tail. Not the file's mtime: Claude Code appends untimestamped
+// bookkeeping (last-prompt, ai-title, mode, permission-mode, session-owner, ...) to idle sessions, e.g. when the Mac wakes, which made agents idle since
+// last night read "idle 50 min" (operator 2026-12-16). An away_summary is written because the operator came back, not because the agent worked, so it
+// does not count either. No timestamp in the tail -> `fallback` (the mtime).
+export function claudeLastAt(tail, fallback) {
+  let last = 0;
+  for (const l of tail.split("\n")) {
+    const at = l.indexOf('"timestamp":"');
+    if (at === -1) continue;
+    const r = parseLine(l);
+    if (!r || typeof r.timestamp !== "string" || r.subtype === "away_summary") continue;
+    const t = Date.parse(r.timestamp);
+    if (t > last) last = t;
+  }
+  return last ? Math.min(last, fallback) : fallback;
+}
+
 // Every place a family's logs can be: [{family, dir, login}]. `accounts` is minion.accounts.list() ({id, name, provider, launchEnv}); a root belonging to
 // one of them is shown under its name, the way the Usage page names it. A home that is not an account's is shown by its folder name.
 export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = process.env } = {}) {
@@ -96,6 +113,7 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
 // Claude names a project folder after its cwd with every character outside [A-Za-z0-9] turned into "-".
 export const claudeDirName = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, "-");
 
+const SUB_RECENT_MS = 10 * 60_000; // sub-agent logs older than this are finished work: not read
 const lastModel = (tail, pick) => {
   let model = "";
   for (const l of tail.split("\n")) {
@@ -158,7 +176,8 @@ function agyModel(dir, proc) {
 export function candidates(root, cwds, sinceMs, proc = null) {
   const cwdSet = new Set(cwds);
   const out = [];
-  const keep = (c) => { if (c.mtime >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, accountId: root.accountId ?? null, ...c }); };
+  // `written` (when given) is the file's own mtime: whether the log was written since the process started. `mtime` is when it last recorded work.
+  const keep = (c) => { if ((c.written ?? c.mtime) >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, accountId: root.accountId ?? null, ...c }); };
   if (root.family === "claude") {
     for (const cwd of cwdSet) {
       const d = path.join(root.dir, "projects", claudeDirName(cwd));
@@ -176,7 +195,21 @@ export function candidates(root, cwds, sinceMs, proc = null) {
           if (logCwd && !Number.isNaN(startMs)) break;
         }
         if (!cwdSet.has(logCwd) || Number.isNaN(startMs)) continue;
-        keep({ file, mtime: st.mtimeMs, startMs, model: lastModel(readTail(file, st.size), claudePick) });
+        // In-process sub-agents (the Agent tool) write <session>/subagents/*.jsonl, not the session's own log: while they run the parent's
+        // log can sit still, so their newest write counts as the agent's (operator 2026-12-15: "how do we account for subagent activity?").
+        // Each recent one also gives its model, which is how Claude delegating to MiniMax shows (a MiniMax-* model under a Claude agent).
+        const subagents = [];
+        const sd = path.join(file.slice(0, -6), "subagents");
+        for (const sn of dirs(sd)) {
+          if (!sn.endsWith(".jsonl")) continue;
+          const sf = path.join(sd, sn), ss = stat(sf);
+          if (!ss?.isFile() || ss.mtimeMs < Date.now() - SUB_RECENT_MS) continue;
+          const stail = readTail(sf, ss.size);
+          subagents.push({ mtime: claudeLastAt(stail, ss.mtimeMs), model: lastModel(stail, claudePick) });
+        }
+        const tail = readTail(file, st.size);
+        const mtime = Math.max(claudeLastAt(tail, st.mtimeMs), ...subagents.map((x) => x.mtime));
+        keep({ file, mtime, written: Math.max(st.mtimeMs, ...subagents.map((x) => x.mtime)), startMs, model: lastModel(tail, claudePick), ...(subagents.length ? { subagents } : {}) });
       }
     }
   } else if (root.family === "codex") {

@@ -63,7 +63,30 @@
   .sb-item:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   .sb-ico { width: 20px; height: 20px; flex: none; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
   .sb-ico svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  #pane { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  #pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+  /* The Settings window (?mode=settings): the same page, a row of icon tabs across the top in place of the sidebar, one pane below. */
+  #tabbar { display: none; }
+  body.settings #shell { flex-direction: column; }
+  body.settings #sidebar { display: none; }
+  body.settings #tabbar { display: flex; flex: none; justify-content: center; gap: 2px; padding: var(--s2) var(--s3); background: var(--side); border-bottom: 0.5px solid var(--sep); }
+  .tab-item { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 76px; padding: 6px 10px 4px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 11px/14px var(--font); cursor: default; }
+  .tab-item .sb-ico { width: 28px; height: 28px; border-radius: 7px; } .tab-item .sb-ico svg { width: 18px; height: 18px; }
+  .tab-item:hover { background: var(--hover); }
+  .tab-item[aria-current="page"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .tab-item:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+  body.settings .pagehead h1 { display: none; } /* the window title and the selected tab already say which pane this is */
+  body.settings .pagehead:not(:has(.headbtns, .av-seg)) { display: none; }
+  #generalView .about { display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
+  #generalView .about .mark { width: 32px; height: auto; color: var(--text); }
+  /* Help: the last sidebar entry, set apart from the dashboards; a card per topic with a short answer and a link to the website. */
+  .sb-item[data-topic="settings"] { margin-top: auto; color: var(--text-2); }
+  .sb-item[data-topic="help"] { color: var(--text-2); }
+  .sb-item[data-topic="help"][aria-current="page"] { color: #fff; }
+  #helpCards { flex: none; display: flex; flex-direction: column; gap: var(--s3); max-width: 640px; }
+  .help-card { background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .help-card h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .help-card p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 18px; }
+  .help-card .linkbtn { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
 
   /* controls */
   .btn { height: 24px; padding: 0 12px; border-radius: var(--r-ctl); font: 13px/1 var(--font); color: var(--text); background: var(--surface); border: 0.5px solid var(--btn-border); box-shadow: 0 0.5px 1px rgba(0,0,0,.12); cursor: pointer; white-space: nowrap; }
@@ -79,7 +102,7 @@
   .pill.neutral { color: var(--neutral); background: var(--neutral-bg); }
   .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .25; } }
-  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin, #rescan.busy svg { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } #accountView * { transition: none !important; animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .pill .dot, .spin, #rescan.busy svg, .rsc.busy svg { animation: none !important; } .sheet, .sheet.leaving, .backdrop { animation: none !important; } #accountView * { transition: none !important; animation: none !important; } }
   .ico { width: 16px; height: 16px; flex: none; display: inline-flex; color: var(--text); }
   .ico svg { width: 100%; height: 100%; fill: currentColor; }
   code { font: 12px/16px var(--mono); user-select: all; background: var(--code-bg); border-radius: 4px; padding: 1px 4px; }
@@ -129,7 +152,7 @@
   .headbtns { display: flex; gap: var(--s2); }
   #rescan { display: inline-flex; align-items: center; gap: 6px; }
   #rescan svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  #rescan.busy svg { animation: rot .8s linear infinite; }
+  #rescan.busy svg, .rsc.busy svg { animation: rot .8s linear infinite; }
   .pagehead h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
   .pagehead h1 .sb-ico { width: 28px; height: 28px; border-radius: 7px; }
   .pagehead h1 .sb-ico svg { width: 18px; height: 18px; }
@@ -146,6 +169,7 @@
   .nrow.nsub { min-height: 30px; padding-top: 10px; color: var(--text-2); font-size: 12px; font-weight: 600; }
   /* E45: Appearance pane */
   #appearView { overflow-y: auto; }
+  #helpView { overflow-y: auto; } /* the help cards outgrow a short window */
   #appearView > * { flex: none; }
   .nrow input[type="color"] { width: 38px; height: 24px; padding: 1px 2px; border: 0.5px solid var(--btn-border); border-radius: var(--r-ctl); background: var(--surface); cursor: pointer; }
   .nrow input.field[type="text"] { flex: 1; }
@@ -220,6 +244,15 @@
   .skv-t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .skv-t b { font-size: 14px; } .skv-t .pj-dim { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .skv-body { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 12px; background: var(--code-bg); border-radius: var(--r-ctl); font: 12px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .skv-body.err { font-family: var(--font); color: var(--text-2); }
+  .sheet.plsheet { gap: var(--s3); }
+  .sheet.plsheet .skv-t b { font-size: 15px; }
+  .plsheet-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s3); }
+  .plsheet-body > * { flex: none; }
+  .plsheet-body .grouped > .nhint { padding: 8px 12px 4px; } /* the "Works better with" heading sits inside the box, so it takes the rows' side padding */
+  .pagehead .plcog { width: 28px; height: 28px; }
+  .pagehead .plcog svg { width: 17px; height: 17px; }
+  .pagehead #skRescan, .pagehead #pjRescan { width: 28px; height: 28px; }
+  .pagehead #skRescan svg, .pagehead #pjRescan svg { width: 17px; height: 17px; }
   .sk-acts { display: flex; gap: 6px; flex: none; }
   .sheet.leaving, .backdrop.leaving { animation: fadeout 140ms ease-in forwards; }
   @keyframes drop { from { transform: translateY(-24px); opacity: 0; } }
@@ -230,6 +263,8 @@
   .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--s3); padding: 0 var(--s4); }
   .hero h2 { font-size: 20px; line-height: 26px; margin: 0; font-weight: 600; }
   .hero p { margin: 0; color: var(--text-2); max-width: 34ch; }
+  .hero .mailto { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; user-select: text; -webkit-user-select: text; }
+  .hero .mailto:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
   .mark { display: block; flex: none; height: 20px; width: auto; color: var(--text); }
   .pagehead h1 { display: flex; align-items: center; gap: 8px; }
   .hero .mark { height: 48px; }
@@ -349,7 +384,15 @@
   #accountsView > * { flex: none; }
   #accountsView .grouped { min-height: 40px; }
   #renewals { margin-bottom: var(--s5); }
-  .rn h2 { margin: 0 0 var(--s2); font-size: 13px; line-height: 18px; font-weight: 600; }
+  .pj-repo { padding: 6px 0; border-top: 0.5px solid var(--sep); display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .pj-repo:first-child { border-top: 0; padding-top: 0; }
+  .pj-repo-path { font: 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+  .pj-repo-meta { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .pj-repo-links { margin-left: auto; display: flex; gap: 12px; white-space: nowrap; flex: none; }
+  .pj-repo-links .lk { all: unset; color: var(--accent); cursor: pointer; font-size: 12px; border-radius: 3px; }
+  .pj-repo-links .lk:hover { text-decoration: underline; } .pj-repo-links .lk:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .rn .av-bh { margin-bottom: var(--s2); }
+  .rn h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
   .rn-note { color: var(--text-2); font-size: 12px; margin: 0 0 var(--s2); }
   .rn-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 0.5px solid var(--sep); border-radius: var(--r-box); background: var(--surface); overflow: hidden; }
   .rn-dow { font-size: 10px; line-height: 14px; color: var(--text-2); padding: 3px 4px; border-bottom: 0.5px solid var(--sep); }
@@ -446,6 +489,7 @@
   #skillsView { gap: 10px; }
   .sk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sk-bar .pj-search { flex: 1 1 160px; width: auto; }
+  .sub-only { color: var(--text-2); font-size: 11px; margin-left: 6px; font-weight: 400; }
   .sk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .sk-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; border: 0.5px solid var(--sep); background: var(--surface); color: var(--text); font: 12px var(--font); cursor: pointer; }
   .sk-chip small { color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -572,6 +616,7 @@
   .pj-barwrap i { display: block; height: 100%; border-radius: 3px; }
   .pj-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
   .pj-tiles.three { grid-template-columns: repeat(3, 1fr); }
+  .pj-tiles.two { grid-template-columns: repeat(2, 1fr); }
   .pj-tiles .av-tile .big { font-size: 18px; }
   .sk-tile { font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-start; }
   .sk-tile:hover { background: var(--hover); }
@@ -663,7 +708,8 @@
 <template id="markTpl"><svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 636" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M0 237A226 237 0 0 1 452 237V387A226 249 0 0 1 0 387ZM134 261a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z"/></svg></template>
 
 <div id="shell" hidden>
-<nav id="sidebar" aria-label="Settings"></nav>
+<nav id="sidebar" aria-label="Topics"></nav>
+<nav id="tabbar" aria-label="Settings"></nav>
 <main id="pane">
 <div id="usageView" class="content" hidden>
   <div class="pagehead"><h1>Usage</h1><span class="av-seg" id="usSeg" role="group" aria-label="Range"></span></div>
@@ -715,18 +761,35 @@
     <div id="empty" hidden>No accounts yet. Press Add… or Import… to begin.</div>
   </div>
   <section id="renewals" class="rn" aria-labelledby="rnTitle" hidden>
-    <h2 id="rnTitle">Renewals</h2>
+    <div class="av-bh"><h2 id="rnTitle">Renewals</h2><span class="av-seg" id="rnMode" role="group" aria-label="Show on the calendar"></span></div>
     <p id="rnLine" class="rn-note" hidden></p>
     <div id="rnGrid" class="rn-grid" role="grid" aria-label="Next six weeks"></div>
     <div id="rnList" class="rn-list"></div>
     <div id="rnEdit" class="rn-edit" hidden></div>
   </section>
 </div>
+<div id="helpView" class="content" hidden>
+  <div class="pagehead"><h1>Help</h1></div>
+  <div id="helpCards"></div>
+</div>
+<div id="generalView" class="content" hidden>
+  <div class="pagehead"><h1>General</h1></div>
+  <div class="about">
+    <svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 636" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M0 237A226 237 0 0 1 452 237V387A226 249 0 0 1 0 387ZM134 261a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z"/></svg>
+    <div><b>Minion</b> <span id="gnVersion"></span></div>
+    <p class="nhint">Minion tracks your agentic workflow: usage across your subscriptions, your projects and skills, and the agents running now. Dashboards are in the main window; each section's own settings are behind the cog beside its title.</p>
+    <div class="headbtns">
+      <button type="button" class="btn" data-url="https://shaunsauve.github.io/minion/">Website</button>
+      <button type="button" class="btn" data-url="https://github.com/shaunsauve/minion">GitHub</button>
+      <button type="button" class="btn" data-url="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers</button>
+    </div>
+  </div>
+</div>
 <div id="notifView" class="content" hidden>
   <div class="pagehead"><h1>Notifications</h1></div>
   <div class="grouped flat" id="nMaster"></div>
   <h2 class="nhead">Low usage</h2>
-  <p class="nhint" data-help>Alerts use the yellow and red levels set in Appearance, so a bar, a chart band and an alert always agree. Change the levels there; these two switches only choose which crossings send a notification.</p>
+  <p class="nhint" data-help>Alerts use the low and very low levels set in Appearance, so a bar, a chart band and an alert always agree. Change the levels there; these two switches only choose which crossings send a notification.</p>
   <div class="grouped flat" id="nLevels"></div>
   <h2 class="nhead">Accounts</h2>
   <div class="grouped flat" id="nAccounts"></div>
@@ -738,9 +801,9 @@
   <h2 class="nhead">Usage lines</h2>
   <div class="grouped flat" id="apLines"></div>
   <p class="nhint" id="apLinesHint"></p>
-  <h2 class="nhead">Bar colours</h2>
+  <h2 class="nhead">Low levels</h2>
   <div class="grouped flat" id="apLevels"></div>
-  <p class="nhint" data-help>These set when a bar turns yellow or red and where the chart bands sit. Low-usage alerts fire at these same levels.</p>
+  <p class="nhint" data-help>These set when a bar is low (yellow) or very low (red) and where the chart bands sit. The colours only mark the status. Low-usage alerts fire at these same levels.</p>
   <h2 class="nhead">Repo colours</h2>
   <div class="grouped flat" id="apRepos"></div>
   <div class="nrow-foot" id="apFoot"></div>
@@ -750,8 +813,8 @@
   <div class="pagehead">
     <h1>Projects</h1>
     <span class="headbtns">
-      <button type="button" class="btn" id="pjFolders" aria-label="Open the Project folders window: approve or remove the folders searched for projects">Folders…</button>
-      <button type="button" class="btn" id="pjRescan" aria-label="Search every approved folder again for projects">Rescan</button>
+      <button type="button" class="btn" id="pjFolders" hidden aria-label="Open the Project folders window: approve or remove the folders searched for projects">Folders…</button>
+      <button type="button" class="ibtn rsc" id="pjRescan" aria-label="Search every approved folder again for projects" title="Search every approved folder again for projects"></button>
     </span>
   </div>
   <input class="field pj-search" id="pjSearch" type="search" placeholder="Filter projects" aria-label="Filter projects" hidden>
@@ -767,13 +830,22 @@
   <div class="pj-loc" id="pvLoc"></div>
   <div class="pj-loc pj-cplink" id="pvCopies" hidden></div>
   <div id="pvConfirm" class="pj-conf" hidden></div>
+  <!-- Code first (operator 2026-12-15: "put this near the top of the project"). -->
+  <section class="av-box" aria-labelledby="pvCodeTitle">
+    <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
+    <div id="pvCode"></div>
+  </section>
+  <section class="av-box" id="pvReposBox" aria-labelledby="pvReposTitle" hidden>
+    <div class="av-bh"><h2 id="pvReposTitle">Git Repos</h2></div>
+    <div id="pvRepos"></div>
+  </section>
   <section class="av-box" aria-labelledby="pvAccTitle">
     <div class="av-bh"><h2 id="pvAccTitle">Accounts used</h2></div>
     <div id="pvAcc"></div>
   </section>
-  <section class="av-box" aria-labelledby="pvSkillsTitle">
-    <div class="av-bh"><h2 id="pvSkillsTitle">Skills used</h2></div>
-    <div id="pvSkills"></div>
+  <section class="av-box" id="pvAgentsBox" aria-labelledby="pvAgentsTitle" hidden>
+    <div class="av-bh"><h2 id="pvAgentsTitle">Agents</h2></div>
+    <div id="pvAgents"></div>
   </section>
   <section class="av-box" aria-labelledby="pvTokTitle">
     <div class="av-bh"><h2 id="pvTokTitle">Token usage</h2><span class="av-seg" id="pvSeg" role="group" aria-label="Range"></span></div>
@@ -783,13 +855,9 @@
     <div class="av-foot" id="pvTokFoot"></div>
     <div class="av-empty" id="pvTokEmpty" hidden></div>
   </section>
-  <section class="av-box" aria-labelledby="pvCodeTitle">
-    <div class="av-bh"><h2 id="pvCodeTitle">Code</h2><span id="pvCodeAct"></span></div>
-    <div id="pvCode"></div>
-  </section>
-  <section class="av-box" id="pvAgentsBox" aria-labelledby="pvAgentsTitle" hidden>
-    <div class="av-bh"><h2 id="pvAgentsTitle">Agents</h2></div>
-    <div id="pvAgents"></div>
+  <section class="av-box" aria-labelledby="pvSkillsTitle">
+    <div class="av-bh"><h2 id="pvSkillsTitle">Skills used</h2></div>
+    <div id="pvSkills"></div>
   </section>
 </div>
 <div id="copiesView" class="content" hidden>
@@ -827,9 +895,9 @@
   <div class="pagehead">
     <h1>Skills</h1>
     <span class="headbtns">
-      <button type="button" class="btn" id="skInject" aria-label="Open Injections: add built-in skills, such as the skill tally, to the instructions files each model reads, and manage, track or remove them">Injections…</button>
-      <button type="button" class="btn" id="skFolders" aria-label="Open Skills folders: see where skills are found, add a folder, or ignore one">Skills folders…</button>
-      <button type="button" class="btn" id="skRescan" aria-label="Look for skills again and read the usage tally again">Rescan</button>
+      <button type="button" class="btn" id="skInject" hidden aria-label="Open Injections: add built-in skills, such as the skill tally, to the instructions files each model reads, and manage, track or remove them">Injections…</button>
+      <button type="button" class="btn" id="skFolders" hidden aria-label="Open Skills folders: see where skills are found, add a folder, or ignore one">Skills folders…</button>
+      <button type="button" class="ibtn rsc" id="skRescan" aria-label="Look for skills again and read the usage tally again" title="Look for skills again and read the usage tally again"></button>
     </span>
   </div>
   <div id="skMsg" class="nhint" hidden></div>
@@ -919,10 +987,7 @@
 </div>
 <div id="pluginView" class="content" hidden>
   <div class="pagehead"><h1 id="plpTitle"></h1></div>
-  <div class="grouped flat" id="plpTools" hidden></div>
-  <!-- The host's settings card sits ABOVE the page slot: the page is its own view with its own scroll, so a card under it was clipped by the slot's edge
-       (operator 2026-12-15: "there's a bug here with empty section"). A topic with prefs "page" draws its settings at the foot of its own page instead. -->
-  <div class="grouped flat" id="plpPrefs" hidden></div>
+  <!-- Settings are not on the page: a cog at the right of the title row opens them in a sheet (operator 2026-12-15: "the panel is treated more like the app, and config is separate"). -->
   <div id="plpSlot" style="flex:1;min-height:0"></div>
 </div>
 </main>
@@ -1180,6 +1245,7 @@
 
   // Lucide key-round, refresh-cw and trash-2 (ISC, lucide-static 0.544.0, lucide.dev). Static literals, parsed once.
   const ICONS = {
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     reauth: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
     rescan: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
@@ -1545,32 +1611,6 @@
   }
   importOpen.addEventListener("click", openSheet);
 
-  // The skill body, read-only, in a sheet over the page (operator 2026-12-15). Text only (textContent); Esc or Close returns focus to Preview.
-  async function previewSkill(s, l, opener) {
-    if (document.querySelector(".sheet")) return;
-    const view = opener.closest(".content") || $("pane");
-    const bd = el("div", "backdrop"), sh = el("div", "sheet skview");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", `SKILL.md of ${s.name}`);
-    const head = el("div", "skv-head");
-    const ttl = el("div", "skv-t"); ttl.append(el("b", null, s.name), el("span", "pj-dim", "Loading…"));
-    const close = btn("Close"); close.classList.add("small");
-    head.append(ttl, close);
-    const body = el("pre", "skv-body");
-    sh.append(head, body);
-    let done = false;
-    const shut = () => { if (done) return; done = true; view.inert = false; bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140); opener.focus(); };
-    close.addEventListener("click", shut); bd.addEventListener("click", shut);
-    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); shut(); } else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === close ? body : close).focus(); } });
-    body.tabIndex = 0;
-    view.inert = true;
-    $("pane").append(bd, sh);
-    close.focus();
-    const r = await window.app.readSkill(s.id, l.i).catch((e) => ({ error: String(e.message ?? e) }));
-    ttl.lastChild.textContent = r.error ? "" : r.path + (r.cut ? " · first 256 KB" : "");
-    body.textContent = r.error ?? r.text;
-    if (r.error) body.classList.add("err");
-  }
-
   // ---- The Add sheet over Accounts: provider picker + name, same sheet/backdrop pattern as Import ----
   const addOpen = document.getElementById("addOpen");
   function openAddSheet() {
@@ -1672,15 +1712,23 @@
     { id: "projects", label: "Projects", color: "#ff9500", icon: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' },
     // Lucide sparkles (ISC, lucide.dev), static literal.
     { id: "skills", label: "Skills", color: "#00b8a9", icon: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>' },
+    // Lucide settings (ISC, lucide.dev), static literal. Settings-window topics (settings: true) never show in the main sidebar, and the reverse.
+    { id: "general", settings: true, label: "General", color: "#636366", icon: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>' },
     // Lucide bell (ISC, lucide.dev), static literal.
-    { id: "notifications", label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
+    { id: "notifications", settings: true, label: "Notifications", color: "#ff3b30", icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' },
     // Lucide palette (ISC, lucide.dev), static literal.
-    { id: "appearance", label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
+    { id: "appearance", settings: true, label: "Appearance", color: "#af52de", icon: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>' },
     // Lucide puzzle (ISC, lucide.dev), static literal. Always last: plugin topics are inserted before it.
-    { id: "plugins", label: "Plugins", color: "#8e8e93", icon: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>' },
+    { id: "plugins", settings: true, label: "Plugins", color: "#8e8e93", icon: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>' },
+    // Lucide circle-help (ISC, lucide.dev), static literal: the same mark as the popover footer's Help. Help is not a setting: the main window's last sidebar entry.
+    { id: "help", label: "Help", color: "#8e8e93", icon: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>' },
   ];
   const $ = (id) => document.getElementById(id);
-  const sidebar = $("sidebar");
+  // Two windows run this page (tray/settingsroute.mjs): the app window with the dashboards in a sidebar, and the Settings window with the
+  // settings panes behind a row of tabs. `sidebar` is whichever nav this window uses; the other stays hidden by CSS.
+  const SETTINGS_MODE = new URLSearchParams(location.search).get("mode") === "settings";
+  if (SETTINGS_MODE) document.body.classList.add("settings");
+  const sidebar = $(SETTINGS_MODE ? "tabbar" : "sidebar");
   // The coloured rounded square of a topic: the sidebar entry and the heading of its pane draw the same one.
   const makeTopicIcon = (t) => {
     const ico = el("span", "sb-ico");
@@ -1690,10 +1738,22 @@
     return ico;
   };
   // Each topic pane's top-level heading carries its icon (decorative); a login's or project's own page has none.
-  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
+  const TOPIC_PANE = { usage: "usageView", accounts: "accountsView", projects: "projectsView", skills: "skillsView", general: "generalView", help: "helpView", notifications: "notifView", appearance: "appearView", plugins: "pluginsView" };
   for (const t of TOPICS) document.getElementById(TOPIC_PANE[t.id])?.querySelector(".pagehead h1")?.prepend(makeTopicIcon(t));
   for (const t of TOPICS) {
-    const b = el("button", "sb-item");
+    if (!!t.settings !== SETTINGS_MODE) continue;
+    // Settings (operator 2026-12-15: "just above the help button at bottom add settings button"): opens the Settings window, so it
+    // never marks itself current here. Same gear as General.
+    if (t.id === "help" && !SETTINGS_MODE) {
+      const g = TOPICS.find((x) => x.id === "general");
+      const sb = el("button", "sb-item sb-settings");
+      sb.type = "button";
+      sb.dataset.topic = "settings";
+      sb.append(makeTopicIcon({ ...g, color: "#8e8e93" }), el("span", null, "Settings"));
+      sb.addEventListener("click", () => window.app.openSettings("general"));
+      sidebar.append(sb);
+    }
+    const b = el("button", SETTINGS_MODE ? "tab-item" : "sb-item");
     b.type = "button";
     b.dataset.topic = t.id;
     b.append(makeTopicIcon(t), el("span", null, t.label));
@@ -1701,21 +1761,25 @@
     sidebar.append(b);
   }
   sidebar.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [...sidebar.querySelectorAll(".sb-item")];
+    const back = e.key === "ArrowUp" || e.key === "ArrowLeft", fwd = e.key === "ArrowDown" || e.key === "ArrowRight";
+    if (!back && !fwd) return;
+    const items = [...sidebar.querySelectorAll(".sb-item, .tab-item")];
     const i = items.indexOf(document.activeElement);
     if (i < 0) return;
     e.preventDefault();
-    items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))].focus();
+    items[Math.max(0, Math.min(items.length - 1, i + (fwd ? 1 : -1)))].focus();
   });
   // Choosing a topic shows its pane at its top level (from a login's dashboard it goes back to the list).
   let curTopic = null;
   function markTopic(id) {
     curTopic = id;
+    pl.sheet?.close(true); // a settings sheet belongs to the page it opened over
     usageView.hidden = id !== "usage"; // every other topic or page that marks itself hides Usage
+    $("generalView").hidden = id !== "general";
+    $("helpView").hidden = id !== "help";
     $("pluginsView").hidden = id !== "plugins"; // PLUG-1: the plugin panes are hidden here, and hide the others in showPlugins/showPluginTopic
     $("pluginView").hidden = !id.startsWith("plugin:");
-    if (!id.startsWith("plugin:")) window.app.hidePluginPage();
+    if (!id.startsWith("plugin:") && !SETTINGS_MODE) window.app.hidePluginPage(); // the Settings window has no plugin page to hide (main ignores it from there too)
     if (id !== "skills") { $("skillsView").hidden = true; $("skillView").hidden = true; $("injectView").hidden = true; }
     const mark = sidebarId(id); // a hidden plugin topic marks its parent's entry
     for (const b of sidebar.children) { if (b.dataset.topic === mark) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
@@ -1723,12 +1787,49 @@
   const sidebarId = (id) => TOPICS.find((x) => x.id === id)?.parent ?? id;
   function selectTopic(id) {
     // "plugin:<id>" alone means that plugin's first topic (the popover's More… and the row-open path name only the plugin).
-    const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || TOPICS[0];
+    const t = TOPICS.find((x) => x.id === id) || TOPICS.find((x) => x.plugin && "plugin:" + x.plugin === id) || (SETTINGS_MODE ? TOPICS.find((x) => x.settings) : TOPICS[0]);
+    // A pane belongs to one window: the dashboards here, notifications / appearance / plugins / general in Settings.
+    if (!!t.settings !== SETTINGS_MODE) { if (!SETTINGS_MODE) window.app.openSettings(t.id); return; }
     if (t.plugin) { showPluginTopic(t.plugin, t.topic); document.title = t.label; return; }
     markTopic(t.id);
-    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else showNotifications();
+    if (t.id === "plugins") showPlugins(); else if (t.id === "usage") showUsage(); else if (t.id === "accounts") showAccountsView(); else if (t.id === "projects") showProjects(); else if (t.id === "skills") showSkills(); else if (t.id === "appearance") showAppearance(); else if (t.id === "general") showGeneral(); else if (t.id === "help") showHelp(); else showNotifications();
     document.title = t.label;
   }
+
+  // Help (operator 2026-12-15: "a help section in the pane ... only TLDR with links to the website for more information"). One card per topic;
+  // the anchors are the ids on website/pages/help.html (helptopics.test.mjs keeps the two in step). Text by textContent only.
+  const HELP_BASE = "https://snowcreeksoftware.com/minion/help.html#";
+  const HELP_TOPICS = [
+    { id: "usage-vs-activity", title: "Usage and Activity", tldr: "An account is one login with a provider, on its plan (Claude Max, ChatGPT Plus). Usage is how much of each account's plan is left and where your tokens went. Activity is which agents are running and working right now on this computer." },
+    { id: "how-agents-are-tracked", title: "How agents are tracked", tldr: "An agent is a harness in a repo or worktree, found in the process list. It is working when its AI session log changed in the last 30 seconds or, if it has no log, its CPU use is above a threshold." },
+    { id: "tmux", title: "Why tmux helps", tldr: "tmux is a well-established tool that keeps terminal sessions running in the background and lets you reattach to them, even remotely. It adds to what Minion can report about activity: each agent's session, window and pane, and a name taken from the one you chose." },
+    { id: "plugins", title: "What plugins can do", tldr: "Plugins add pages, popover tabs, settings and agent tools. Each runs on its own, shows its permissions before you turn it on, and leaves nothing behind when removed." },
+    { id: "privacy", title: "Privacy", tldr: "Everything stays on this computer. Only provider usage services are asked, for the logins you registered." },
+  ];
+  function showHelp() {
+    showOnly($("helpView"));
+    $("helpView").hidden = false;
+    markTopic("help");
+    const box = $("helpCards");
+    if (box.childElementCount) return;
+    for (const h of HELP_TOPICS) {
+      const card = el("section", "help-card");
+      const more = el("button", "linkbtn", "Learn more ›");
+      more.type = "button";
+      more.addEventListener("click", () => window.app.openHttps(HELP_BASE + h.id));
+      card.append(el("h2", null, h.title), el("p", null, h.tldr), more);
+      box.append(card);
+    }
+  }
+
+  // General: the about card. Links go through main, which opens https only.
+  function showGeneral() {
+    showOnly($("generalView"));
+    $("generalView").hidden = false;
+    markTopic("general");
+    window.app.about().then((a) => { $("gnVersion").textContent = a?.version ? "v" + a.version : ""; }).catch(() => {});
+  }
+  for (const b of document.querySelectorAll("#generalView [data-url]")) b.addEventListener("click", () => window.app.openHttps(b.dataset.url));
 
   // ---- PLUG-1 (docs/specs/minion-plugins.md): the Plugins topic, plugin topics in the sidebar, and the generated preferences form.
   // Everything a plugin supplies is drawn with textContent (P11); its own page lives in a separate view that main lays over #plpSlot (P10).
@@ -1744,6 +1845,11 @@
     return (STATE[p.status] || p.status) + (why ? ": " + p.reason : "");
   };
 
+  // The Settings window can reload or reinstall plugins, which drops this window's page view; main keeps one that is already placed.
+  function replacePluginPage() {
+    const t = TOPICS.find((x) => x.id === curTopic), pt = pl.list.find((x) => x.id === t?.plugin)?.topics?.find((x) => x.id === t.topic), r = $("plpSlot").getBoundingClientRect();
+    if (pt?.page && r.width > 0 && r.height > 0) window.app.showPluginPage(t.plugin, { x: r.x, y: r.y, width: r.width, height: r.height }, pt.id);
+  }
   async function loadPlugins(fresh = false) {
     try { pl.list = await window.app.plugins(fresh); } catch { pl.list = []; }
     syncPluginTopics();
@@ -1751,14 +1857,16 @@
     else if (curTopic?.startsWith("plugin:")) {
       const t = TOPICS.find((x) => x.id === curTopic);
       const p = t && pl.list.find((x) => x.id === t.plugin);
-      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("plugins"); else paintPluginPrefs(p, !!p.topics.find((x) => x.id === t.topic)?.prefs, p.topics.find((x) => x.id === t.topic)?.prefs === "page");
+      if (!p || !p.enabled || !p.topics?.some((x) => x.id === t.topic)) selectTopic("usage"); else { paintPluginCog(p, p.topics.find((x) => x.id === t.topic)); replacePluginPage(); } // turned off in Settings while open here: back to Usage
     }
+    if (pl.sheet) { const sp = pl.list.find((x) => x.id === pl.sheet.id); if (!sp || !sp.enabled) pl.sheet.close(); else pl.sheet.paintTools(sp); }
   }
   // A topic per enabled plugin that has one; the sidebar entry is built by the same code as the built-in ones.
   function syncPluginTopics() {
+    if (SETTINGS_MODE) return; // plugin topics are dashboards: the sidebar of the app window only
     for (const b of [...sidebar.querySelectorAll("[data-plugin]")]) b.remove();
     for (let i = TOPICS.length - 1; i >= 0; i--) if (TOPICS[i].plugin) TOPICS.splice(i, 1);
-    const before = sidebar.querySelector('[data-topic="plugins"]');
+    const before = sidebar.querySelector('[data-topic="settings"]') || sidebar.querySelector('[data-topic="help"]'); // plugin entries sit above Settings and Help, which stay at the bottom
     for (const p of pl.list) {
       if (!p.enabled) continue;
       for (const pt of p.topics || []) { // one sidebar entry per topic, in manifest order
@@ -1978,23 +2086,17 @@
   $("plAdd").addEventListener("click", () => setPlugin(null, { add: true }));
   $("plReload").addEventListener("click", () => setPlugin(null, { reload: true }));
 
-  // The preferences form (P11): drawn from the manifest's preference list, saved on change, never HTML from the plugin.
-  // "Works better with": the helper programs the manifest lists, their status, and one button each. Nothing runs until the button is pressed.
-  function paintPluginTools(p, show = true) {
-    const box = $("plpTools");
+  // Settings live behind a cog at the right of the page title row, never on the dashboard page (operator 2026-12-15). The sheet holds the preferences form (P11:
+  // drawn from the manifest's preference list, saved on change, never HTML from the plugin) and "Works better with": the helper programs the manifest lists,
+  // their status, and one button each. Nothing runs until a button is pressed.
+  // A helper that is installed and offers nothing to press is only information: it lives behind the "?" after the page title (operator 2026-12-15:
+  // "this should be a top level help ? note or similar, not in the settings panel"). The sheet holds only a helper that needs something done:
+  // not installed, installing, failed, or one with a Reveal button.
+  const toolDone = (t) => t.installed === true && t.state !== "failed" && t.state !== "installing" && t.action !== "reveal";
+  const toolsToDo = (p) => (p.tools || []).filter((t) => !toolDone(t));
+  function paintToolRows(p, box) {
     box.replaceChildren();
-    const all = show ? p.tools || [] : [];
-    // A helper that is installed and offers nothing to press is only information: it goes behind a "?" after the page title (operator 2026-12-15).
-    // A helper still to install (or failed, or one with a Reveal button) keeps its row and button in the card.
-    const done = (t) => t.installed === true && t.state !== "failed" && t.state !== "installing" && t.action !== "reveal";
-    $("plpTitle").querySelector(".qbtn")?.remove();
-    const quiet = all.filter(done);
-    if (quiet.length) {
-      const q = el("button", "qbtn", "?"); q.type = "button";
-      q.setAttribute("aria-label", "Works better with " + quiet.map((t) => `${t.name} (installed): ${t.why}`).join(" "));
-      $("plpTitle").append(q);
-    }
-    const tools = all.filter((t) => !done(t));
+    const tools = toolsToDo(p);
     box.hidden = !tools.length;
     if (!tools.length) return;
     box.append(el("div", "nhint", "Works better with"));
@@ -2019,12 +2121,10 @@
       box.append(row);
     }
   }
-  function paintPluginPrefs(p, showPrefs = true, pagePrefs = false) {
-    paintPluginTools(p, showPrefs); // the form sits on the topic marked prefs, not on every topic of the plugin
-    const box = $("plpPrefs");
+  function paintPrefRows(p, box) {
     box.replaceChildren();
-    box.hidden = !p.preferences.length || !showPrefs || pagePrefs; // a topic whose page draws its own settings gets no host card
-    for (const d of pagePrefs ? [] : p.preferences) {
+    box.hidden = !p.preferences.length;
+    for (const d of p.preferences) {
       const row = el("div", "nrow");
       const nl = el("label");
       nl.append(el("span", null, d.title));
@@ -2041,6 +2141,78 @@
       box.append(row);
     }
   }
+  // The topic that carries a plugin's settings (manifest `prefs`), and whether the sheet has anything to hold. A topic whose prefs is "page" draws its own form, so the sheet then holds only the helpers.
+  const settingsTopic = (p) => p.topics?.find((t) => t.prefs);
+  const settingsHas = (p) => { const t = settingsTopic(p); return !!t && ((t.prefs === true && p.preferences.length > 0) || toolsToDo(p).length > 0); };
+  // The "?" after the page title: every helper the plugin works better with, installed ones as information and missing ones with where to fix it.
+  function paintToolsHint(p, pt) {
+    $("plpTitle").querySelector(".qbtn")?.remove();
+    const tools = pt?.ownHeader ? [] : p.tools || [];
+    if (!tools.length) return;
+    const ok = tools.filter((t) => t.installed === true && t.state !== "failed" && t.state !== "installing").map((t) => `${t.name} (installed): ${t.why}`).join(" ");
+    const todo = tools.filter((t) => !(t.installed === true && t.state !== "failed" && t.state !== "installing")).map((t) =>
+      t.state === "installing" ? `${t.name} is being installed.` : t.state === "failed" ? `${t.name} failed to install; try again from the settings (cog).` : t.installed === false ? `${t.name} is not installed; install it from the settings (cog). ${t.why}` : `${t.name}: ${t.why}`).join(" ");
+    const q = el("button", "qbtn", "?"); q.type = "button";
+    q.setAttribute("aria-label", [ok && "Works better with " + ok, todo].filter(Boolean).join(" "));
+    $("plpTitle").append(q);
+  }
+  const cogOf = () => $("plpTitle").closest(".pagehead").querySelector(".plcog");
+  function paintPluginCog(p, pt) {
+    paintToolsHint(p, pt);
+    cogOf()?.remove();
+    if (!pt?.prefs || pt.ownHeader || !settingsHas(p)) return; // a topic with its own header draws its own cog and asks for the sheet (minion.ui.openSettings)
+    const b = iconButton("settings", "Settings for " + p.title);
+    b.classList.add("plcog");
+    b.addEventListener("click", () => openPluginSettings(p.id));
+    $("plpTitle").closest(".pagehead").append(b);
+  }
+  // The sheet. The plugin's page is a native view laid over the pane, so it is parked (hidden) while the sheet is open and shown again on close.
+  function openPluginSettings(id) {
+    const p = pl.list.find((x) => x.id === id);
+    const st = p && p.enabled ? settingsTopic(p) : null;
+    if (!st || !settingsHas(p) || !curTopic?.startsWith(`plugin:${id}:`) || document.querySelector(".sheet")) return;
+    const view = $("pluginView");
+    const title = `${st.label} settings`;
+    const bd = el("div", "backdrop"), sh = el("div", "sheet plsheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", title);
+    const head = el("div", "skv-head");
+    const ttl = el("div", "skv-t"); ttl.append(el("b", null, title));
+    const close = btn("Close"); close.classList.add("small");
+    head.append(ttl, close);
+    const body = el("div", "plsheet-body");
+    const prefsBox = el("div", "grouped flat"), toolsBox = el("div", "grouped flat");
+    body.append(prefsBox, toolsBox);
+    sh.append(head, body);
+    paintPrefRows(p, prefsBox); prefsBox.hidden = st.prefs !== true || !p.preferences.length;
+    paintToolRows(p, toolsBox);
+    let done = false;
+    const shut = (quiet) => {
+      if (done) return; done = true;
+      pl.sheet = null; view.inert = false;
+      bd.classList.add("leaving"); sh.classList.add("leaving"); setTimeout(() => { bd.remove(); sh.remove(); }, 140);
+      window.app.parkPluginPage(false);
+      if (quiet !== true) { const c = cogOf(); if (c) c.focus(); }
+    };
+    pl.sheet = { id, close: shut, paintTools: (np) => paintToolRows(np, toolsBox) };
+    close.addEventListener("click", () => shut()); bd.addEventListener("click", () => shut());
+    sh.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); shut(); return; }
+      if (e.key === "Tab") { // focus stays inside the sheet
+        const items = [...sh.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled)")];
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+    view.inert = true;
+    window.app.parkPluginPage(true);
+    $("pane").append(bd, sh);
+    (prefsBox.querySelector("input,select") || close).focus();
+    if ((p.tools || []).length) loadPlugins(true); // re-check the helpers each time the sheet opens
+  }
+  // A page that draws its own title row asks for the sheet with minion.ui.openSettings(); main names the plugin from the sender.
+  window.app.onPluginSettings((id) => openPluginSettings(String(id)));
   function showPluginTopic(id, tid) {
     const p = pl.list.find((x) => x.id === id);
     const pt = p?.topics?.find((x) => x.id === tid) ?? p?.topics?.[0];
@@ -2052,8 +2224,7 @@
     $("plpTitle").replaceChildren(makeTopicIcon(TOPICS.find((t) => t.id === key) ?? { color: pt.color, icon: pt.icon }), pt.label); // the topic's icon, as every built-in pane heading has
     // A topic with header "own" draws its title row itself, so its controls (a range switch) sit beside the title as on Usage.
     $("plpTitle").closest(".pagehead").hidden = !!pt.ownHeader;
-    paintPluginPrefs(p, !!pt.prefs, pt.prefs === "page");
-    if (pt.prefs && (p.tools || []).length) loadPlugins(true); // re-check the tools each time the page opens
+    paintPluginCog(p, pt);
     const slot = $("plpSlot");
     slot.textContent = pt.page ? "" : "This plugin has no page.";
     pl.obs?.disconnect();
@@ -2103,10 +2274,15 @@
     ["claude", "chatgpt", "grok", "gemini", "minimax"].forEach((p) => row.append(iconEl(p)));
     const status = el("div", "status-line");
     status.append(el("span", "spin"), "Looking for logins on this Mac…");
+    const mail = el("button", "mailto", "feedback@snowcreeksoftware.com");
+    mail.type = "button";
+    mail.addEventListener("click", () => window.app.openMailto());
     hero.append(
       markEl(),
       el("h2", null, "Set up Minion"),
+      el("p", null, "Minion aspires to be adaptable to many workflows, tooling, and approaches. If you're doing things differently, please provide feedback and we'll do our best to integrate it."),
       el("p", null, "Minion shows how much of each AI plan you have left. It keeps its own logins, separate from your CLIs. Pick the logins to watch, then sign each one in once."),
+      mail,
       row,
       status,
     );
@@ -2369,8 +2545,8 @@
       const e = $("pjEmpty");
       e.textContent = "";
       if (all.length) e.append(el("b", null, "No project matches."), `Nothing matches “${pj.filter}”.`);
-      else if (!pj.folders) e.append(el("b", null, "No projects yet."), "Open Folders… and approve a folder; projects are found in its whole tree.");
-      else e.append(el("b", null, pj.searching ? "Searching your folders…" : "No projects found."), pj.searching ? "Projects appear here as soon as the search finishes." : "None of your approved folders holds a project yet. Folders… shows what is searched.");
+      else if (!pj.folders) e.append(el("b", null, "No projects yet."), "Open Project folders from the cog at the top right and approve a folder; projects are found in its whole tree.");
+      else e.append(el("b", null, pj.searching ? "Searching your folders…" : "No projects found."), pj.searching ? "Projects appear here as soon as the search finishes." : "None of your approved folders holds a project yet. Project folders, behind the cog, shows what is searched.");
     } else {
       const th = el("div", "pj-row th");
       th.append(el("span"), el("span", null, "Project"), el("span", null, "Accounts"), el("span", "pj-num", "30 d"), el("span", "pj-num", "Last used"));
@@ -2428,16 +2604,18 @@
   const paintMsg = () => { const t = pj.say || (pj.searching ? "Searching your folders for projects…" : ""); const m = $("pjMsg"); m.hidden = !t; m.textContent = t; };
   const pjSay = (text) => { pj.say = text || ""; paintMsg(); };
   $("pjFolders").addEventListener("click", () => window.app.openFolders());
+  // Rescan is an icon with a hover tip (operator 2026-12-15: "skill rescan should be an icon with hover tip"); it turns while busy.
+  for (const id of ["pjRescan", "skRescan"]) $(id).append(lu("rescan"));
   $("pjRescan").addEventListener("click", async () => {
     const b = $("pjRescan");
     if (b.disabled) return;
-    b.disabled = true; b.textContent = "Searching…"; pjSay("");
+    b.disabled = true; b.classList.add("busy"); pjSay("");
     try {
       const res = await window.app.rescanProjects();
       if (applyList(res)) drawProjects();
-      if (!pj.folders) pjSay("No folders are approved yet. Folders… is where they are added.");
+      if (!pj.folders) pjSay("No folders are approved yet. Add them in Project folders, behind the cog.");
     } catch { pjSay("Could not search."); }
-    b.disabled = false; b.textContent = "Rescan";
+    b.disabled = false; b.classList.remove("busy");
   });
   // The Folders window changed something, or a search started or finished (R19): the list follows.
   window.app.onProjectsChanged(() => { ensureProjects(); if (!projectView.hidden || !copiesView.hidden) loadProject(); });
@@ -2662,6 +2840,33 @@
     host.append(svg);
   }
 
+  // Repos: one row per git copy (path, branch, commits, last commit) with each remote as a link that opens in the browser.
+  // One line per git copy (operator 2026-12-15: "condense this more into a horizontal line entry … two, we'd want them to be two rows").
+  function paintRepos(repos) {
+    const box = $("pvRepos");
+    box.textContent = "";
+    $("pvReposBox").hidden = !repos.length;
+    for (const r of repos) {
+      const row = el("div", "pj-repo");
+      { const p = el("span", "pj-repo-path", r.path); p.title = r.path; row.append(p); } // cut short in a narrow window: the full path on hover
+      if (r.branch) row.append(el("span", "pj-chip", r.branch));
+      if (repos.length > 1 && r.primary) row.append(el("span", "pj-tag", "primary"));
+      row.append(el("span", "pj-repo-meta", `${fmtN(r.commits)} commit${r.commits === 1 ? "" : "s"}${r.lastCommit ? ` · ${relAgo(r.lastCommit)}` : ""}`));
+      const links = el("span", "pj-repo-links");
+      for (const m of r.remotes) {
+        // The owner/repo part only; the host is in the tip.
+        const short = m.url.replace(/^https:\/\/[^/]+\//, "") || m.url.replace(/^https:\/\//, "");
+        const a = el("button", "lk", `${short} ↗`);
+        a.type = "button"; a.title = `Open ${m.url} (${m.name})`; a.setAttribute("aria-label", `Open ${m.name} remote ${m.url} in the browser`);
+        a.addEventListener("click", () => window.app.openHttps(m.url));
+        links.append(a);
+      }
+      if (!r.remotes.length) links.append(el("span", "pj-repo-meta", "no remote"));
+      row.append(links);
+      box.append(row);
+    }
+  }
+
   function paintCode() {
     const box = $("pvCode");
     box.textContent = "";
@@ -2678,35 +2883,43 @@
     if (!p.exists || s?.missing) { box.append(el("div", "av-empty", "The folder is not there, so there is nothing to count.")); return; }
     if (!s) { const l = el("div", "status-line"); l.append(el("span", "spin"), "Reading the folder…"); box.append(l); return; }
     if (s.error) { box.append(el("div", "pj-sub err", s.error)); $("pvCodeAct").append(rescan()); return; }
-    const tiles = el("div", "pj-tiles three");
-    for (const [k, v, small] of [["Files", fmtN(s.files)], ["Lines", fmtN(s.lines), "non-blank"], ["Major language", s.major || "No recognised code"]]) {
-      const t = el("div", "av-tile"); const big = el("div", "big", v); if (small) big.append(el("small", null, small)); t.append(el("div", "k", k), big); tiles.append(t);
+    const tiles = el("div", "pj-tiles two");
+    // A tile's footnote sits behind a ? after its label (operator 2026-12-15: "this should be in ?").
+    // The footnotes about what was not counted go behind the Files ? (operator 2026-12-15: "this should be in ?").
+    const fileNotes = [];
+    if (s.partial) fileNotes.push("Only the first 50,000 files were read.");
+    if (s.skipped.binary || s.skipped.large) fileNotes.push(`${fmtN(s.skipped.binary + s.skipped.large)} binary or large files are not counted.`);
+    for (const [k, v, tip] of [["Files", fmtTok(s.files) + (s.partial ? "+" : ""), fileNotes.join(" ")], ["Lines", fmtTok(s.lines), "Non-blank lines of code. Blank lines are not counted."]]) {
+      // No Major language tile: the language bar below already shows it (operator 2026-12-15: "its obviousl from the graph").
+      const t = el("div", "av-tile"), key = el("div", "k", k);
+      if (tip) { const q = el("button", "qhelp", "?"); q.type = "button"; q.setAttribute("aria-label", "Help: " + tip); attachPop(q, tip); q.classList.remove("more"); q.addEventListener("click", () => openUsers(q, tip)); key.append(q); }
+      t.append(key, el("div", "big", v)); tiles.append(t);
     }
     box.append(tiles);
-    if (s.langs.length) {
+    // Languages under 1% fold into one Other (operator 2026-12-15: "anything less then 1% can just be grouped in other").
+    const langs = s.langs.filter((l) => l.share >= 0.01 && l.name !== "Other");
+    const small = s.langs.filter((l) => !langs.includes(l));
+    if (small.length) langs.push({ name: "Other", color: small.find((l) => l.name === "Other")?.color || "#8e8e93", share: small.reduce((n, l) => n + l.share, 0), lines: small.reduce((n, l) => n + l.lines, 0), files: small.reduce((n, l) => n + l.files, 0), of: small.filter((l) => l.name !== "Other").map((l) => l.name) });
+    if (langs.length) {
       const bar = el("div", "pj-langbar");
       bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", `Languages by lines: ${s.langs.map((l) => `${l.name} ${Math.round(l.share * 100)}%`).join(", ")}`);
-      for (const l of s.langs) { const i = el("i"); i.style.width = `${l.share * 100}%`; i.style.background = l.color; i.title = `${l.name}: ${fmtN(l.lines)} lines in ${fmtN(l.files)} files`; bar.append(i); }
+      bar.setAttribute("aria-label", `Languages by lines: ${langs.map((l) => `${l.name} ${Math.round(l.share * 100)}%`).join(", ")}`);
+      for (const l of langs) { const i = el("i"); i.style.width = `${l.share * 100}%`; i.style.background = l.color; i.title = `${l.name}${l.of?.length ? ` (${l.of.join(", ")})` : ""}: ${fmtN(l.lines)} lines in ${fmtN(l.files)} files`; bar.append(i); }
       const lg = el("div", "av-legend");
-      for (const l of s.langs) { const sp = el("span"); const dot = el("span", "pj-sw"); dot.style.background = l.color; sp.append(dot, `${l.name} ${l.share < 0.01 ? "<1" : Math.round(l.share * 100)}%`); lg.append(sp); }
+      for (const l of langs) { const sp = el("span"); const dot = el("span", "pj-sw"); dot.style.background = l.color; sp.append(dot, `${l.name} ${l.share < 0.01 ? "<1" : Math.round(l.share * 100)}%`); lg.append(sp); }
       box.append(bar, lg);
-    }
+    } else box.append(el("div", "pj-sub", "No recognised code."));
     if (s.frameworks.length) {
       const chips = el("div", "pj-chips");
       chips.setAttribute("aria-label", "Frameworks and tools");
-      for (const f of s.frameworks) { const c = el("span", "pj-chip", f.name); if (f.kind === "tool") c.append(el("small", null, "tool")); c.title = `from ${f.via}`; chips.append(c); }
+      for (const f of s.frameworks) { const c = el("span", "pj-chip", f.name); c.title = `from ${f.via}`; chips.append(c); }
       box.append(chips);
     }
     const sub = el("div", "pj-sub");
-    if (s.from) sub.append(el("span", null, `from ${s.from}`));
-    sub.append(s.git?.isRepo ? el("span", null, `git repo · ${fmtN(s.git.commits)} commit${s.git.commits === 1 ? "" : "s"}${s.git.lastCommit ? ` · last commit ${relAgo(s.git.lastCommit)}` : ""}`) : el("span", null, "not a git repo"));
-    const notes = [];
-    if (s.partial) notes.push("first 50,000 files only");
-    if (s.skipped.binary || s.skipped.large) notes.push(`${fmtN(s.skipped.binary + s.skipped.large)} binary or large files not counted`);
-    if (notes.length) sub.append(el("span", null, notes.join(" · ")));
+    if (!s.git?.isRepo) sub.append(el("span", null, "not a git repo"));
     sub.append(el("span", null, `scanned ${relAgo(s.at)}`));
     box.append(sub);
+    paintRepos(s.repos || []);
     $("pvCodeAct").append(rescan());
   }
   // ---- the copies screen (R25): every folder that is a copy of this project ----
@@ -3055,9 +3268,9 @@
       read.textContent = `${i === peak ? "Busiest day, " : ""}${WD[dt.getDay()]} ${dt.getDate()} ${MO[dt.getMonth()]}: ${d.n ? `${fmtTok(d.n)} tokens, most from ${nameOf(d.top.a)}` : "no tokens"}`;
     };
     const sel = sv("rect", { width: step, height: step, rx: 3, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden", "pointer-events": "none" });
-    // One ring on the chart, the busiest day's (operator 2026-12-15: "why are there two outlines? just one"). Pointing at a day only reads it out below;
+    // One ring on the chart, the busiest day's (operator 2026-12-15: "why are there two outlines? just one"). Pointing at a day reads it out below under a faint ring;
     // the arrow keys draw a cursor ring, since a keyboard reader has no pointer to tell where it is.
-    const mark = (i, ring = false) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", ring ? "visible" : "hidden"); say(i); };
+    const mark = (i, ring = false) => { us.heatCur = i; const c = Math.floor((lead + i) / 7), r = (lead + i) % 7; sel.setAttribute("x", Lm + c * step - 1); sel.setAttribute("y", T + r * step - 1); sel.setAttribute("visibility", ring ? "visible" : "hidden"); sel.setAttribute("stroke-opacity", ring === "hover" ? ".45" : "1"); sel.setAttribute("stroke-width", ring === "hover" ? "1" : "1.5"); say(i); };
     days.forEach((d, i) => {
       const dt = new Date(d.t), c = Math.floor((lead + i) / 7), r = (lead + i) % 7;
       if (dt.getDate() <= 7 && r === 0 || i === 0) { if (dt.getMonth() !== lastMonth && Lm + c * step < w - 20) { svg.append(sv("text", { x: Lm + c * step, y: 9 }, MO[dt.getMonth()])); lastMonth = dt.getMonth(); } }
@@ -3070,7 +3283,9 @@
     });
     svg.append(sel);
     svg.tabIndex = 0;
-    svg.addEventListener("pointermove", (ev) => { const i = ev.target?.dataset?.i; if (i != null) mark(Number(i)); });
+    // Pointing draws a faint ring on the day read out (operator 2026-12-15: "a hover indicator ... just to subtly show which is pointed to").
+    svg.addEventListener("pointermove", (ev) => { const i = ev.target?.dataset?.i; if (i != null) mark(Number(i), "hover"); });
+    svg.addEventListener("pointerleave", () => { if (sel.getAttribute("stroke-opacity") === ".45") sel.setAttribute("visibility", "hidden"); });
     svg.addEventListener("blur", () => sel.setAttribute("visibility", "hidden"));
     svg.addEventListener("keydown", (ev) => {
       const k = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[ev.key];
@@ -3145,8 +3360,8 @@
     const week = resetSel("Week", "resetWeek"), short = resetSel("5h and other short windows", "resetShort");
     const resetHead = el("div", "nrow nsub" + (dim ? " dim" : ""), "Alert when usage resets");
     levels.replaceChildren(
-      toggle("Alert when a bar turns yellow", "yellow", "nYellow"),
-      toggle("Alert when a bar turns red", "red", "nRed"),
+      toggle("Alert when a bar is low", "yellow", "nYellow"),
+      toggle("Alert when a bar is very low", "red", "nRed"),
       resetHead,
       week.line,
       short.line,
@@ -3231,19 +3446,19 @@
 
     // Bar colours: validation lives here for the message; main cleans again.
     const num = (value, aria) => { const i = el("input", "field"); i.type = "number"; i.min = "1"; i.max = "99"; i.step = "1"; i.value = value; i.setAttribute("aria-label", aria); return i; };
-    const warn = num(AP.warn, "Yellow below, percent left"), bad = num(AP.bad, "Red below, percent left");
+    const warn = num(AP.warn, "Low below, percent left"), bad = num(AP.bad, "Very low below, percent left");
     const line = (head, input) => { const l = el("div", "nl"); l.append(head, input, el("span", "pct", "% left")); return l; };
     const commit = () => {
       const w = Number(warn.value), b = Number(bad.value);
       const whole = (n) => Number.isInteger(n) && n >= 1 && n <= 99;
       if (!whole(w) || !whole(b)) ap.err = "Use whole numbers from 1 to 99.";
-      else if (b >= w) ap.err = "Red must be lower than yellow.";
+      else if (b >= w) ap.err = "Very low must be lower than low.";
       else { ap.err = ""; saveAppearance({ warn: w, bad: b }); return; }
       paintAppearance();
     };
     warn.addEventListener("change", commit); bad.addEventListener("change", commit);
     const err = el("div", "nrow err", ap.err); err.hidden = !ap.err; err.setAttribute("role", "alert");
-    $("apLevels").replaceChildren(row(line("Yellow below", warn)), row(line("Red below", bad)), err);
+    $("apLevels").replaceChildren(row(line("Low below", warn)), row(line("Very low below", bad)), err);
 
     // Repo colours: one row per pinned repo (rows with no name yet are drafts and are not saved).
     const list = el("datalist"); list.id = "apSeen";
@@ -3811,6 +4026,8 @@
           nm.append(a);
         } else nm.append(p.name);
       }
+      // SUBONLY (operator, 2026-12-15): this login was used here only by sub-agents (e.g. Claude Code handing work to MiniMax).
+      if (p.subOnly) { const st = el("small", "sub-only", " sub-agent only"); st.title = "This account was used here only by sub-agents, e.g. Claude Code handing work to MiniMax"; nm.append(st); }
       // No per-row footnote (operator, 2026-12-10: "I don't think we need the repeated note"); the footer says it once when it applies.
       const tk = p.tokens || {};
       tr.append(nm, el("td", null, p.last ? fmtAt(p.last) : "–"), el("td", null, String(p.sessions ?? 0)), el("td", null, fmtTok((tk.in || 0) + (tk.out || 0) + (tk.cw || 0))), el("td", null, fmtTok(tk.cr || 0)));
@@ -3933,11 +4150,12 @@ function paceSegments(period, ends, from, end, stop = Infinity) {
   });
   return out;
 }
-// Operator, 2026-12-13: "the 5h ... should sync up and repeat" (reverses 2026-12-10's "a short window draws nothing past its known next reset").
-// A short window's cycle repeats every period, anchored on its known resets (known: past ones and the next) and restarted by every week reset
-// (weeks): from each anchor the cycle steps forward until the next anchor, and back from the first to from; past end it runs to the first reset at or after end.
+// Operator, 2026-12-13: "the 5h ... should sync up and repeat". Glance R14 walk: between two consecutive 5h remaining-refill instants
+// (jitter within 10 min is one) there is exactly one cycle end — the later refill. Project ±period only from the first and last refill
+// in a stretch between week resets. Stepping +period from every known refill inserted a phantom 0% in idle (Claude 5h starts on first use)
+// that is not a remaining jump, so pace wedges overlapped and a 0% did not share x with the remaining drop.
 // ends close each cycle (a cycle cut by a week reset ends at its natural time past it; paceSegments cuts it at the week reset); resets are the ends
-// that are real resets to draw as markers (not the one a week reset cut).
+// that are real remaining-refills (not the one a week reset cut).
 const CYCLE_CLUSTER_MS = 10 * 60_000;
 // Never loops on bad input (2026-12-13: an ISO-string reset made `t + period` a growing string and the main process ran out of memory):
 // every time is made a number, non-numbers are dropped, and the walk stops after MAX_CYCLES whatever happens.
@@ -3946,23 +4164,37 @@ function shortCycles(known, weeks, period, from, end) {
   const empty = { ends: [], resets: [] };
   if (!(period > 0) || !Number.isFinite(from) || !Number.isFinite(end)) return empty;
   const fin = (ts) => ts.map(resetMs).filter(Number.isFinite);
-  const anchors = [...fin(known).map((t) => [t, false]), ...fin(weeks).map((t) => [t, true])].sort((a, b) => a[0] - b[0]);
-  if (!anchors.length) return empty;
+  const fills = [];
+  for (const t of fin(known).sort((a, b) => a - b)) {
+    if (fills.length && t - fills[fills.length - 1] < CYCLE_CLUSTER_MS) fills[fills.length - 1] = t;
+    else fills.push(t);
+  }
+  const weekTs = fin(weeks).sort((a, b) => a - b);
+  if (!fills.length && !weekTs.length) return empty;
   const ends = [], resets = [];
   const add = (t, real) => { if (ends.length >= MAX_CYCLES) throw new RangeError("too many cycles"); ends.push(t); if (real) resets.push(t); };
-  try {
-  if (!anchors[0][1]) for (let t = anchors[0][0] - period; t > from; t -= period) add(t, true);
-  anchors.forEach(([at, isWeek], i) => {
-    const nx = anchors[i + 1];
-    if (!isWeek) add(at, true);
-    for (let t = at + period; ; t += period) {
-      if (!nx) { add(t, true); if (t >= end) break; continue; }
-      if (!nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS) break;
-      const cut = nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS;
-      add(t, !cut);
-      if (cut) break;
+  const walkFwd = (start, hi) => {
+    for (let t = start + period; ; t += period) {
+      if (Number.isFinite(hi) && t >= hi - CYCLE_CLUSTER_MS) { add(t, false); break; }
+      add(t, true);
+      if (t >= end) break;
     }
-  });
+  };
+  try {
+    const bounds = [-Infinity, ...weekTs, Infinity];
+    for (let i = 0; i < bounds.length - 1; i++) {
+      const lo = bounds[i], hi = bounds[i + 1];
+      const inStretch = fills.filter((t) => t > lo && t < hi);
+      if (inStretch.length) {
+        const first = inStretch[0], last = inStretch[inStretch.length - 1];
+        const floor = Number.isFinite(lo) ? Math.max(from, lo) : from;
+        for (let t = first - period; t > floor; t -= period) add(t, true);
+        for (const t of inStretch) add(t, true);
+        walkFwd(last, hi);
+      } else if (Number.isFinite(lo)) {
+        walkFwd(lo, hi);
+      }
+    }
   } catch (e) { if (!(e instanceof RangeError)) throw e; }
   return { ends: ends.sort((a, b) => a - b), resets: resets.sort((a, b) => a - b) };
 }
@@ -4057,13 +4289,12 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const series = h?.series || {};
     const keys = keysOf();
     const total = Object.values(series).reduce((n, segs) => n + segs.reduce((m, s) => m + s.length, 0), 0);
-    // Gaps (R6): where no window has a sample for an hour or more; leading emptiness is not a gap.
-    if (total) {
+    // All (R17) still bands missing calendar days/weeks. 24h/7d/30d/3mo join sampling holes at draw time (history R2 exception) — no --gap band.
+    if (total && av.range === "all") {
       const iv = Object.values(series).flat().map((s) => [s[0][0], s[s.length - 1][0]]).sort((a, b) => a[0] - b[0]);
       const merged = [];
-      // All (R17) has one point per day, or per week past ~300 days: consecutive points are that far apart, not 15 min.
-      const unit = av.range === "all" ? ((to - from) / 86_400_000 > 300 ? 7 : 1) * 86_400_000 : 0;
-      const joinMs = unit || GAP_MS, bandMs = unit ? unit * 1.5 : GAP_BAND_MS;
+      const unit = ((to - from) / 86_400_000 > 300 ? 7 : 1) * 86_400_000;
+      const joinMs = unit, bandMs = unit * 1.5;
       for (const [a, b] of iv) { const last = merged[merged.length - 1]; if (last && a - last[1] <= joinMs) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
       const gaps = [];
       for (let i = 1; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] >= bandMs) gaps.push([merged[i - 1][1], merged[i][0]]);
@@ -4131,26 +4362,42 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         }
       }
     }
-    for (const ln of lines) {
-      let d = "";
-      for (const seg of ln.segs) {
-        if (seg.length === 1) { svg.append(sv("circle", { cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 1.6, fill: ln.color })); continue; }
-        seg.forEach(([t, v], j) => { d += `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`; });
+    // Join consecutive good samples of one window even when query split them at 15 min (R6 exception). A remaining refill is a
+    // discontinuity: do not L through near-0→100%. Time before the first sample stays empty.
+    // Measured = one query-segment, solid. Inferred = 2-point slightly dotted join when no refill sits between consecutive segs.
+    // ln.polys stays the hover geometry (joined across inferred, split at refill). Drawn as separate <path>s so dash marks inferred.
+    const refillBetween = (rs, a, b) => rs.some((r) => r > a && r <= b);
+    const polylinesOf = (segs, refills) => {
+      const polys = [];
+      for (const p of segs.flat().filter((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]))) {
+        const last = polys[polys.length - 1], prev = last && last[last.length - 1];
+        if (prev && !refillBetween(refills, prev[0], p[0])) last.push(p);
+        else polys.push([p]);
       }
-      if (d) svg.append(sv("path", { d, fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, "stroke-linejoin": "round" }));
-    }
-    // Reset markers: where a window's resetsAt passed (week* at every range, 5h at 24 h only).
-    const now = Date.now();
+      return polys;
+    };
+    const pathOf = (pts) => pts.map(([t, v], j) => `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join("");
+    const goodPts = (seg) => (seg || []).filter((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]));
+    let inferred = false;
     for (const ln of lines) {
-      if (noResets || (ln.key === "5h" && av.range !== "24h")) continue;
-      for (const r of resetsOf(ln)) {
-        svg.append(sv("path", { d: `M${X(r)} ${T + ph + 1} l-3.5 5h7z`, fill: ln.color }), hitOf(`${chartLabel(ln.key)} resets ${fmtAt(r)}`, X(r), T + ph, 10, 9));
+      const resets = resetsOf(ln);
+      ln.polys = polylinesOf(ln.segs, resets);
+      const segs = ln.segs.map(goodPts);
+      for (const poly of segs) {
+        if (!poly.length) continue;
+        if (poly.length === 1) { svg.append(sv("circle", { cx: X(poly[0][0]), cy: Y(poly[0][1]), r: 1.6, fill: ln.color, "fill-opacity": ln.op ?? 1 })); continue; }
+        svg.append(sv("path", { d: pathOf(poly), fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, "stroke-linejoin": "round" }));
+      }
+      for (let i = 0; i < segs.length - 1; i++) {
+        const a = segs[i][segs[i].length - 1], b = segs[i + 1][0];
+        if (!a || !b || refillBetween(resets, a[0], b[0])) continue;
+        inferred = true;
+        svg.append(sv("path", { d: pathOf([a, b]), fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round" }));
       }
     }
 
-    // The future third: the now line, then each visible window's next resets as dashed lines in its class colour, with a faint flat line
-    // at 100% from the first (the plan is full again). A week reset supersedes the short windows' resets at or after it, and resets
-    // everything. A login that expires in range gets a dotted red line and an "expires" label. Nothing else is drawn past now.
+    // The future third: the now line and a faint 100% from the first remaining refill. Pace wedges mark cycle ends (no ^, no dashed reset
+    // verticals). A login that expires in range still gets a dotted red line. Nothing else is drawn past now.
     svg.append(sv("line", { x1: nowX, x2: nowX, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-width": 1, opacity: 0.7 }));
     const weekAt = Math.min(Infinity, ...weekFuture);
     for (const ln of lines) {
@@ -4164,7 +4411,6 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       if (fullAt && !noResets) svg.append(sv("line", { x1: X(fullAt), x2: L + pw, y1: Y(100) + 0.75, y2: Y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, opacity: 0.35 }));
       if (!ts.length || noResets) continue;
       futures.push({ key: ln.key, ts });
-      for (const t of ts) svg.append(sv("line", { x1: X(t), x2: X(t), y1: T, y2: T + ph, stroke: ln.color, "stroke-width": 1, "stroke-dasharray": "3 2" }), hitOf(`${chartLabel(ln.key)} resets ${fmtAt(t)}`, X(t), T, 8, ph));
     }
     const expAt = expiryAt(av.acct?.login, to, end);
     if (expAt) {
@@ -4186,30 +4432,36 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const live = sv("g", { class: "live" });
     svg.append(live);
     const times = [...new Set(lines.flatMap((ln) => ln.segs.flat().map((p) => p[0])))].sort((a, b) => a - b);
-    const tol = Math.max(GAP_MS, 1.5 * Math.floor((to - from) / 300));
-    const nearest = (arr, t) => { let best = null; for (const p of arr) if (best === null || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; return best; };
     const nearestTime = (t) => { let b = null; for (const x of times) if (b === null || Math.abs(x - t) < Math.abs(b - t)) b = x; return b; };
+    const along = (polys, t) => {
+      for (const poly of polys || []) {
+        if (!poly.length) continue;
+        if (poly.length === 1) { if (poly[0][0] === t) return poly[0][1]; continue; }
+        if (t < poly[0][0] || t > poly[poly.length - 1][0]) continue;
+        for (let i = 1; i < poly.length; i++) {
+          const [t0, v0] = poly[i - 1], [t1, v1] = poly[i];
+          if (t <= t1) return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+        }
+      }
+      return null;
+    };
     const showAt = (t) => {
       live.textContent = "";
       if (!h || !times.length) return;
-      const snap = nearestTime(t);
-      const inGap = snap === null || Math.abs(snap - t) > tol;
-      const at = inGap ? t : snap;
+      const at = t;
       const x = X(at);
       live.append(sv("line", { x1: x, x2: x, y1: T, y2: T + ph, stroke: "var(--text-2)", "stroke-dasharray": "2 2" }));
       const rows = [];
       for (const ln of lines) {
-        const p = inGap ? null : nearest(ln.segs.flat(), at);
-        const ok = p && Math.abs(p[0] - at) <= tol;
-        if (ok) live.append(sv("circle", { cx: x, cy: Y(p[1]), r: 3, fill: ln.color, stroke: "var(--surface)", "stroke-width": 1.5 }));
-        rows.push([ln, ok ? Math.round(p[1]) : null]);
+        const v = along(ln.polys, at);
+        if (v != null) live.append(sv("circle", { cx: x, cy: Y(v), r: 3, fill: ln.color, stroke: "var(--surface)", "stroke-width": 1.5 }));
+        rows.push([ln, v == null ? null : Math.round(v)]);
       }
-      const tw = 150, th = 22 + (inGap ? 12 : rows.length * 12) + 4;
+      const tw = 150, th = 22 + rows.length * 12 + 4;
       const tx = x + 8 + tw > W - R ? x - 8 - tw : x + 8;
       const g = sv("g", { class: "tt", transform: `translate(${tx},${T + 4})` });
       g.append(sv("rect", { width: tw, height: th, rx: 6, fill: "var(--surface)", stroke: "var(--sep)" }), sv("text", { x: 8, y: 14, style: "font-weight:600" }, fmtPoint(at, av.range, from, to)));
-      if (inGap) g.append(sv("text", { x: 8, y: 27, class: "dim" }, "no data"));
-      else rows.forEach(([ln, v], j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: ln.color }), sv("text", { x: 18, y: 27 + j * 12 }, chartLabel(ln.key)), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, v == null ? "–" : `${v}% left`)));
+      rows.forEach(([ln, v], j) => g.append(sv("circle", { cx: 11, cy: 24 + j * 12, r: 2.5, fill: ln.color }), sv("text", { x: 18, y: 27 + j * 12 }, chartLabel(ln.key)), sv("text", { x: tw - 8, y: 27 + j * 12, "text-anchor": "end" }, v == null ? "–" : `${v}% left`)));
       live.append(g);
     };
     const hide = () => { live.textContent = ""; };
@@ -4234,7 +4486,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     }
     host.append(svg);
 
-    // Legend: one toggle per window, plus the reset marker.
+    // Legend: one toggle per window (solid). Slightly dotted `inferred` only while a join is drawn; dotted vertical is login expiring.
     const lg = $("avLegend");
     lg.textContent = "";
     keys.forEach((key, i) => {
@@ -4248,13 +4500,13 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       b.addEventListener("click", () => { av.over.set(`${key}|${av.range === "24h" ? "s" : "l"}`, !visibleKey(key)); drawChart(); $("avLegend").children[i]?.focus(); });
       lg.append(b);
     });
-    // Solid is a window's level over time, dashed is its reset (the triangle marks one that has passed), dotted is the login expiring.
-    const rk = el("span");
-    rk.hidden = noResets;
-    const ts = sv("svg", { width: 28, height: 8, "aria-hidden": "true" });
-    ts.append(sv("path", { d: "M4.5 1l-4.5 7h9z", fill: "var(--text-2)" }), sv("line", { x1: 12, x2: 28, y1: 4, y2: 4, stroke: "var(--text-2)", "stroke-width": 1.2, "stroke-dasharray": "3 2" }));
-    rk.append(ts, "reset");
-    if (!noResets) lg.append(rk);
+    if (inferred) {
+      const ik = el("span");
+      const isvg = sv("svg", { width: 18, height: 8, "aria-hidden": "true" });
+      isvg.append(sv("line", { x1: 0, x2: 18, y1: 4, y2: 4, stroke: "var(--text)", "stroke-width": 1.6, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round" }));
+      ik.append(isvg, "inferred");
+      lg.append(ik);
+    }
     if (expAt) {
       const ek = el("span");
       const es = sv("svg", { width: 18, height: 8, "aria-hidden": "true" });
@@ -4296,6 +4548,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   window.app.onShowPlugin((id, tid) => { if (!avReady) plPending = { id, tid }; else showPluginNow(id, tid); });
   // A plugin's ui.openProject: the Projects list, or one project's page.
   let pjPending;
+  window.app.onShowTopic((id) => { if (id === "help" && !wiz.active) selectTopic("help"); });
   window.app.onShowProjects((id) => { if (!avReady) pjPending = { id }; else if (id) showProject(id); else selectTopic("projects"); });
   window.app.onShowAccount((id) => { if (!avReady) avPending = id; else if (id) showAccount(id); else showAccountsView(); });
 
@@ -4319,18 +4572,18 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   const srcWord = (e) => e.kind === "ends" ? "ends · from Grok API"
     : e.kind === "api" ? "from Grok API"
     : e.kind === "inferred" ? `inferred · ${e.interval} from Grok API`
-    : e.kind === "estimated" ? "estimated · from subscription start"
+    : e.kind === "estimated" ? `estimated · from subscription start${e.week === "agrees" ? ", matches the weekly reset" : e.week === "differs" ? ", weekly reset differs" : ""}`
     : `set · ${e.cycle}`;
   const srcPlain = (e) => e.kind === "ends" ? "ends, from Grok API"
     : e.kind === "inferred" ? `inferred, ${e.interval} from Grok API`
-    : e.kind === "estimated" ? "estimated from subscription start"
+    : e.kind === "estimated" ? `estimated from subscription start${e.week === "agrees" ? ", matches the weekly reset" : e.week === "differs" ? ", weekly reset differs" : ""}`
     : e.kind === "api" ? "from Grok API"
     : `set, ${e.cycle}`;
   const shortDay = (s) => { const d = dateOf(s); return `${d.getDate()} ${MONS[d.getMonth()]}`; };
   const dayName = (day, list) => `${shortDay(day)}: ` + list.map((e) => `${e.name} (${srcPlain(e)})`).join(", ");
   let rnHold = 0;
   // Hover or focus on a day opens the shared popover; its rows are live (click or Enter opens the editor). The popover stays while the pointer is on it or focus is inside it.
-  function attachDay(btn, day, list) {
+  function attachDay(btn, day, list, resets = false) {
     const spec = {
       head: longDay(day),
       rn: () => {
@@ -4338,15 +4591,15 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         box.append(el("div", "uhead", longDay(day)));
         const t = el("div", "utable");
         for (const e of list) {
-          const row = el("div", "urow act");
-          row.tabIndex = 0;
-          row.setAttribute("role", "button");
-          row.setAttribute("aria-label", `${e.name}, ${srcPlain(e)}. Edit renewal`);
+          const row = el("div", resets ? "urow" : "urow act");
+          if (!resets) { row.tabIndex = 0; row.setAttribute("role", "button"); }
+          row.setAttribute("aria-label", resets ? `${e.name}, weekly limit resets ${fmtHM(e.at)}` : `${e.name}, ${srcPlain(e)}. Edit renewal`);
           const who = el("span", "uname");
           const w = el("span", "uwho");
           w.append(iconEl(e.provider), el("span", null, e.name));
           who.append(w);
-          row.append(who, el("span", "usrc", srcWord(e)));
+          row.append(who, el("span", "usrc", resets ? `resets ${fmtHM(e.at)}` : srcWord(e)));
+          if (resets) { t.append(row); continue; }
           const go = () => { closeUsers(); openEditor(e.id); };
           row.addEventListener("click", go);
           row.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } else if (ev.key === "Escape") { closeUsers(); btn.focus(); ev.stopPropagation(); } });
@@ -4366,19 +4619,47 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     btn.addEventListener("blur", settle);
     btn.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeUsers(); e.stopPropagation(); } });
     btn.addEventListener("click", () => {
+      if (resets) { open(); return; }
       if (list.length === 1) { closeUsers(); openEditor(list[0].id); return; }
       open();
       usersPop.querySelector(".urow")?.focus();
     });
   }
 
+  // Two views of one calendar (operator 2026-12-15: "a toggle to show weekly reset and monthly account renewal"): subscription renewals,
+  // or each login's weekly-limit reset as its provider reports it, repeated every 7 days.
+  let rnMode = "renewals";
+  const RN_MODES = [["renewals", "Renewals", "Show when each subscription renews"], ["resets", "Weekly resets", "Show when each login's weekly limit resets"]];
+  for (const [id, text, hint] of RN_MODES) {
+    const b = el("button", null, text);
+    b.type = "button"; b.dataset.mode = id; b.setAttribute("aria-label", hint);
+    b.addEventListener("click", () => { if (rnMode !== id) { rnMode = id; if (rnEditing !== null) closeEditor(); else drawRenewals(); } });
+    $("rnMode").append(b);
+  }
+  const fmtHM = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // day -> [{id, provider, name, kind: "reset", at}] over the calendar's 42 days, local days.
+  function resetDays() {
+    const out = {}, end = Date.parse(rn.from + "T00:00:00") + 42 * 86_400_000;
+    for (const r of rn.resets || []) {
+      for (let t = Date.parse(r.at); t < end; t += 7 * 86_400_000) {
+        const d = new Date(t), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        (out[day] ||= []).push({ ...r, kind: "reset", at: t });
+      }
+    }
+    return out;
+  }
   function drawRenewals() {
     const sec = document.getElementById("renewals");
     sec.hidden = !(rn && lastRows.length);
     if (sec.hidden) return;
+    for (const b of $("rnMode").children) b.setAttribute("aria-pressed", String(b.dataset.mode === rnMode));
+    const resets = rnMode === "resets";
+    $("rnTitle").textContent = resets ? "Weekly resets" : "Renewals";
+    const days = resets ? resetDays() : rn.days;
     const line = document.getElementById("rnLine");
     const anyDate = Object.keys(rn.days).length + rn.later.length > 0;
-    say(line, !anyDate ? "No renewal dates yet. Set them below." : !Object.keys(rn.days).length ? "No renewals in the next 6 weeks." : "");
+    say(line, resets ? (Object.keys(days).length ? "When each login's weekly limit resets, as its provider reports it." : "No login reports a weekly reset.")
+      : !anyDate ? "No renewal dates yet. Set them below." : !Object.keys(rn.days).length ? "No renewals in the next 6 weeks." : "");
     const grid = document.getElementById("rnGrid");
     grid.textContent = "";
     for (const n of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) grid.append(el("div", "rn-dow", n));
@@ -4389,11 +4670,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       cell.setAttribute("role", "gridcell");
       cell.setAttribute("aria-label", `${longDay(day, true)}${day === rn.today ? " today" : ""}`);
       cell.append(el("span", "rn-num", i === 0 || d.getDate() === 1 ? `${d.getDate()} ${MONS[d.getMonth()]}` : String(d.getDate())));
-      const list = rn.days[day] || [];
+      const list = days[day] || [];
       if (list.length) {
         const hit = el("button", "rn-logos");
         hit.type = "button";
-        hit.setAttribute("aria-label", dayName(day, list));
+        hit.setAttribute("aria-label", resets ? `${shortDay(day)}: ` + list.map((e) => `${e.name} weekly limit resets ${fmtHM(e.at)}`).join(", ") : dayName(day, list));
         const by = new Map();
         for (const e of list) by.set(e.provider, (by.get(e.provider) || 0) + 1);
         for (const [prov, n] of by) {
@@ -4402,7 +4683,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
           if (n > 1) lg.append(el("span", "cnt", String(n)));
           hit.append(lg);
         }
-        attachDay(hit, day, list);
+        attachDay(hit, day, list, resets);
         cell.append(hit);
       }
       grid.append(cell);
@@ -4427,7 +4708,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       row.append(iconEl(r.provider), who, when, b);
       list.append(row);
     }
-    list.hidden = !rows.length || rnEditing !== null;
+    list.hidden = !rows.length || rnEditing !== null || resets;
     if (rnEditing !== null && !lastRows.some((r) => r.id === rnEditing)) closeEditor();
   }
 
@@ -4470,7 +4751,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const line = el("div", "line");
     line.append(date, lm, ly);
     box.append(line);
-    if (guess) box.append(el("p", "rn-note", `Estimated from when the Claude subscription started (${guess.date}); a plan change moves the billing day. Set the real date to replace it.`));
+    // The weekly limit repeats from the same moment the billing cycle does, so its weekday and hour test the estimate (operator 2026-12-15).
+    const wk = guess?.week === "agrees" ? ` It starts on the same weekday and hour as the weekly limit reset (${DOWS[guess.resetDay]} ${guess.resetAt}), so it is likely right.`
+      : guess?.week === "differs" ? ` The weekly limit resets on ${DOWS[guess.resetDay]} at ${guess.resetAt}, not on the weekday the subscription started, so the plan was probably changed and the billing day moved to that day's date, on a ${DOWS[guess.resetDay]}.`
+      : "";
+    if (guess) box.append(el("p", "rn-note", `Estimated from when the Claude subscription started (${guess.date}); a plan change moves the billing day.${wk} Set the real date to replace it.`));
     const err = el("div", "err");
     err.setAttribute("role", "alert");
     err.hidden = true;
@@ -4719,7 +5004,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       empty.textContent = "";
       if (d.skills.length + d.missing.length) empty.append(el("b", null, "No skill matches."), filterNote() ? `Nothing for ${filterNote()} with these filters.` : "Nothing matches these filters.");
       else if (busy) empty.append(el("b", null, "Looking for skills…"), "They appear here when the search finishes.");
-      else empty.append(el("b", null, "No skills found."), "None of the known skills folders holds a skill. Skills folders… shows where Minion looks and lets you add a folder.");
+      else empty.append(el("b", null, "No skills found."), "None of the known skills folders holds a skill. The cog at the top right opens Skills folders, which shows where Minion looks and lets you add a folder.");
     } else {
       const th = el("div", "pj-row sk-row th");
       const hs = el("span", "sk-slots");
@@ -4791,9 +5076,9 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   $("skRescan").addEventListener("click", async () => {
     const b = $("skRescan");
     if (b.disabled) return;
-    b.disabled = true; b.textContent = "Scanning…"; sk.busy = true; sk.say = "";
+    b.disabled = true; b.classList.add("busy"); sk.busy = true; sk.say = "";
     try { await loadSkills(true); } catch { sk.say = "Could not scan."; }
-    sk.busy = false; b.disabled = false; b.textContent = "Rescan";
+    sk.busy = false; b.disabled = false; b.classList.remove("busy");
     if (!skillsView.hidden) drawSkills();
   });
 
@@ -4912,6 +5197,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const bd = $("svBadge"); bd.textContent = "";
     bd.append(el("span", "pj-tag", s.shared ? "Shared" : `Unique to ${modelName(s.only)}`));
     if (s.variant) bd.append(el("span", "pj-tag", "variant"));
+    // A claude.ai-synced skill (T-SKILLS-MANAGED): Claude Code writes and loads it; an edit is overwritten by the next sync, so change it on claude.ai.
+    if (s.provided) { const t = el("span", "pj-tag", "Provided by claude.ai"); t.title = "Synced by Claude Code from your claude.ai account. Edits here are overwritten on the next sync; change it on claude.ai."; bd.append(t); }
     $("svDesc").textContent = s.description || "No description in its SKILL.md.";
     const also = $("svAlso"); also.textContent = "";
     const shownSet = new Set(shownModels());
@@ -4935,14 +5222,14 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       const pl = el("div", "pj-path"); pl.append(pathEl(l.path, null, l.alsoPaths)); main.append(pl);
       const meta = el("div", "sk-src");
       meta.append(...l.models.flatMap((m) => [mIcon(m)]));
-      meta.append(el("span", null, [[...new Set((l.srcs || [l]).map((x) => (x.source === "plugin" ? `plugin ${x.sourceName}` : x.source === "project" ? `project ${x.sourceName}` : x.source)))].join(", "), l.link ? `symlink → ${l.link}` : "", l.also ? `also reached as ${l.also} other path${l.also === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")));
+      meta.append(el("span", null, [[...new Set((l.srcs || [l]).map((x) => (x.source === "provided" ? "claude.ai sync" : x.source === "plugin" ? `plugin ${x.sourceName}` : x.source === "project" ? `project ${x.sourceName}` : x.source)))].join(", "), l.link ? `symlink → ${l.link}` : "", l.also ? `also reached as ${l.also} other path${l.also === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")));
       main.append(meta);
       const rv = btn("Reveal in Finder"); rv.classList.add("small");
       rv.setAttribute("aria-label", "Show this skill folder in Finder");
       rv.addEventListener("click", () => window.app.revealSkill(s.id, l.i));
       const pv = btn("Preview"); pv.classList.add("small");
       pv.setAttribute("aria-label", "Read this skill's SKILL.md");
-      pv.addEventListener("click", () => previewSkill(s, l, pv));
+      pv.addEventListener("click", () => window.app.viewSkill(s.id, l.i, s.name)); // its own window: highlighted, search only, Esc closes (operator 2026-12-16)
       const acts = el("div", "sk-acts"); acts.append(pv, rv);
       row.append(main, acts);
       loc.append(row);
@@ -4952,7 +5239,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     kv("Files", `${fmtN(s.files)}${s.truncated ? "+" : ""}`);
     kv("Size", fmtBytes(s.bytes));
     kv("Last changed", s.mtime ? relAgo(s.mtime) : "–");
-    if (s.copies.length) { const w = el("div"); for (const c of s.copies) { const p = el("div", "pj-path"); p.append(pathEl(c)); w.append(p); } kv(`Copies (${s.copies.length}, identical SKILL.md)`, w); }
+    if (s.copies.length) { const w = el("div"); for (const c of s.copies) { const p = el("div", "pj-path"); p.append(pathEl(c)); w.append(p); } kv(s.differs ? `Copies (${s.copies.length}, one per account; their versions differ)` : `Copies (${s.copies.length}, identical SKILL.md)`, w); }
     if (s.variants.length) {
       const w = el("div");
       for (const v of s.variants) { const b = el("button", "lk", `${v.name}, used by ${v.models.map(modelName).join(", ") || "no model"}`); b.type = "button"; b.setAttribute("aria-label", `Open the variant used by ${v.models.map(modelName).join(", ")}`); b.addEventListener("click", () => showSkill(v.id)); w.append(b); }
@@ -5108,6 +5395,14 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     foot.append(ok, no); body.append(foot);
   }
   $("skFolders").addEventListener("click", foldersSheet);
+  // Page settings behind a cog at the right of the title row, as on plugin pages (operator 2026-12-15: "these feel like they should be in settings").
+  function pageCog(headbtns, label, items) {
+    const b = attachMenu(iconButton("settings", label), label, items);
+    b.classList.add("plcog");
+    headbtns.append(b);
+  }
+  pageCog($("skRescan").parentElement, "Skills settings", [["Skills folders…", () => $("skFolders").click()], ["Injections…", () => $("skInject").click()]]);
+  pageCog($("pjRescan").parentElement, "Projects settings", [["Project folders…", () => $("pjFolders").click()]]);
 
   // ---- E49 S32-S42: Injections, its own screen. Ids, `~` paths and words only; every write goes through the confirm sheet. ----
   const injectView = $("injectView");
@@ -5182,7 +5477,11 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   // A "⋯" button opening the shared popover as a menu: Enter/Space opens, arrows move, Esc or Tab closes and focus returns to the button.
   function ijMenu(label, items) {
     const b = el("button", "ij-more", "⋯");
-    b.type = "button"; b.setAttribute("aria-label", label); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
+    b.type = "button"; b.setAttribute("aria-label", label);
+    return attachMenu(b, label, items);
+  }
+  function attachMenu(b, label, items) {
+    b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
     const open = () => {
       openUsers(b, { head: label, rn: () => {
         const m = el("div", "ij-menu"); m.setAttribute("role", "menu");
@@ -5361,7 +5660,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     empty.hidden = d.targets.length > 0; list.hidden = !d.targets.length;
     if (!MODEL_ORDER.length) setSkModels(d.models);
     $("ijAllCb").hidden = !d.targets.length;
-    if (!d.targets.length) { empty.textContent = ""; empty.append(el("b", null, "No instruction files found."), "Minion lists the files each model reads once it finds a skills folder or a signed-in account. Skills folders… on the Skills page shows where it looks."); }
+    if (!d.targets.length) { empty.textContent = ""; empty.append(el("b", null, "No instruction files found."), "Minion lists the files each model reads once it finds a skills folder or a signed-in account. Skills folders, behind the cog on the Skills page, shows where it looks."); }
     for (const g of groupDefs(d)) {
       ij.groups.set(g.key, g.targets.map((t) => t.id));
       const gh = el("div", "sk-gh ij-gh");
@@ -5479,15 +5778,20 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       icons[provider] = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
     }
     await window.app.appearance().then(applyAppearance).catch(() => {});
-    const mode = await window.app.mode();
-    if (mode.wizard) {
+    const mode = SETTINGS_MODE ? { wizard: false } : await window.app.mode();
+    if (SETTINGS_MODE) {
+      $("shell").hidden = false;
+      const first = new URLSearchParams(location.search).get("tab");
+      selectTopic(TOPICS.some((t) => t.settings && t.id === first) ? first : "general");
+      window.app.onShowSettings((tab) => selectTopic(tab));
+    } else if (mode.wizard) {
       wiz.active = true;
       startOffer(); // starts while the operator reads Welcome
       wiz.body.hidden = false;
       showStep(0);
     } else {
       $("shell").hidden = false;
-      selectTopic("usage");
+      selectTopic(new URLSearchParams(location.search).get("topic") === "help" ? "help" : "usage");
     }
     avReady = true;
     if (plPending) { const { id, tid } = plPending; plPending = undefined; showPluginNow(id, tid); }

@@ -10,5 +10,9 @@ contextBridge.exposeInMainWorld("minion", {
     set: (id, value) => ipcRenderer.invoke("plugin-prefs-set", String(id), value),
     onChange: (fn) => { ipcRenderer.on("plugin-prefs", (_event, values) => fn(values)); },
   },
+  // Ask Minion to open this plugin's settings sheet (for a page that draws its own title row and its own cog). Which plugin is decided in main from the sender.
+  ui: {
+    openSettings: () => ipcRenderer.invoke("plugin-open-settings"),
+  },
   on: (topic, fn) => { ipcRenderer.on("plugin-post", (_event, t, data) => { if (t === topic) fn(data); }); },
 });

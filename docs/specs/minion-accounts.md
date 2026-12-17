@@ -2,6 +2,8 @@
 
 **What this is.** How minion holds its own logins, any number per provider, each one named by the operator ("Claude 1", "Claude 2"). It also covers how the pane says which sessions on this Mac use an account. This is design only. Read it beside `docs/specs/desktop-agent-login.md` and `docs/specs/minion-refresh.md`, which it amends. **seen** means a doc URL, code in `tray/`, or a field name read on this Mac on 2026-12-06 (names only, no values). **unverified** means nobody has tried it.
 
+**Accounts are instances; types are the catalog.** Each row in `accounts.json` is one named login (`id`, `provider`, `name`). What that `provider` id *means* — windows, periods, glance template — is the bundled type catalog, not this file (`docs/specs/minion-plans.md`, `tray/usage/providers.json`). This spec does not grow a second type list.
+
 **Today.** `sources.mjs` reads one login per provider, and it is the CLI's (`claudeLocal` reads the default `~/.claude` keychain item). This Mac has 16 Claude config dirs, and 4 of them hold valid logins. The one minion reads is an expired Pro login, so the glance says "expired" while the operator is signed in on Max.
 
 ## The promises

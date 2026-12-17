@@ -78,29 +78,30 @@ export function decide({ state, settings, rows, now, levels }) {
       const R = typeof w.resetsAt === "number" ? w.resetsAt : null;
       let e = next.windows[k];
 
-      // Has the period turned over? Its end passed and this reading carries a later end (or none, with usage back).
-      let fresh = !e;
-      if (e && e.R !== null && R !== e.R) {
+      // First sighting starts empty sent. A 5h rollover or a moved end must not wipe it — a still-low bar already said is not a new sighting.
+      if (!e) {
+        e = { R, left: w.left, sent: [], low: false };
+      } else if (e.R !== null && R !== e.R) {
         const moved = R !== null ? Math.abs(R - e.R) > SAME_PERIOD_MS : false;
-        const wasReset = now >= e.R && ((R !== null && R > e.R + SAME_PERIOD_MS) || (R === null && w.left > e.left));
+        // Confirm a reset only with a later known end. Unknown next end is not a reset (no "No reset time known yet").
+        const wasReset = now >= e.R && R !== null && R > e.R + SAME_PERIOD_MS;
         if (wasReset) {
-          fresh = true;
+          const oldLow = e.low;
           const cls = windowClass(w.key, R, now);
           const mode = cls === "week" ? s.resetWeek : s.resetShort;
-          if (mode === "always" || (mode === "low" && e.low)) resets.push({ row, w, R, cls });
+          if (mode === "always" || (mode === "low" && oldLow)) resets.push({ row, w, R, cls });
+          e.low = false; // leftover low must not arm the next rollover unless this reading sends a new one
+          e.R = R;
         } else if (moved) {
-          fresh = true; // the end moved without the old one passing: a new period, no reset to announce
+          e.R = R;
         }
       }
-      if (fresh) e = { R, left: w.left, sent: [], low: false };
       e.sent = sentNames(e.sent);
       // A bar's level is Appearance's (levelOf, strict on the unrounded number): yellow is crossed at "warn" and "bad", red at "bad".
       const at = levelOf(w.left, lines);
       const crossed = at === "bad" ? ["warn", "bad"] : at === "warn" ? ["warn"] : [];
-      if (e.R === null) {
-        e.sent = e.sent.filter((n) => crossed.includes(n)); // no period end known: recovering above a line re-arms it
-        if (R !== null) e.R = R;
-      }
+      e.sent = e.sent.filter((n) => crossed.includes(n)); // recover strictly above a line re-arms it, whether or not R is set
+      if (e.R === null && R !== null) e.R = R;
 
       const fresh_ = crossed.filter((n) => wanted[n] && !e.sent.includes(n));
       if (fresh_.length) {
@@ -136,7 +137,7 @@ export function decide({ state, settings, rows, now, levels }) {
     notes.push({
       kind: "reset", id: row.id, key: w.key,
       title: `${row.name}: ${labelOf(w.key)} reset — ${Math.round(w.left)}% left`,
-      body: R === null ? "No reset time known yet" : `Next reset ${when(R, now)}`,
+      body: `Next reset ${when(R, now)}`,
     });
   }
   return { notes, state: next };

@@ -41,13 +41,30 @@ const runFor = (r, at) => (r.started && at ? idleFor(Math.max(0, at - r.started)
 const tmuxText = (t) => `${t.session}:${t.window}.${t.pane}` + (t.windowName && t.windowName !== t.session ? ` · ${t.windowName}` : ""); // the window name only when it says something the session name does not
 const valueOf = (parts) => { const v = parts.filter(Boolean).join(" · "); return v ? { value: v } : {}; };
 const runningText = (g) => (g.runs.length > 1 ? `${g.runs.length} running` : "");
-const subCount = (g) => g.runs.reduce((n, r) => n + r.children.length, 0);
+// "(n)" on the popover row (operator, 2026-12-15): how many sub-agents are active now, in-process ones writing and child processes; nothing at 0.
+const subCount = (g) => g.runs.reduce((n, r) => n + r.children.length + (r.subagents?.length ?? 0), 0);
+// "2 working · MiniMax-M4 ×2": the in-process sub-agents writing now, by model, then any child-process agents.
+const subText = (g) => {
+  const models = g.runs.flatMap((r) => r.subagents ?? []), kids = g.runs.reduce((n, r) => n + r.children.length, 0);
+  const by = new Map();
+  for (const m of models) by.set(m, (by.get(m) ?? 0) + 1);
+  const parts = [];
+  if (models.length) parts.push(`${models.length} working · ${[...by].map(([m, n]) => n > 1 ? `${m} ×${n}` : m).join(", ")}`);
+  if (kids) parts.push(`${kids} process${kids === 1 ? "" : "es"}`);
+  return parts.join("; ");
+};
 // `history`/`duty`: agent id -> its timeline / duty cycle. One row per agent (harness + place), not per process: a restarted or doubled agent is one row.
-export function glanceRows(last, history = new Map(), duty = new Map(), since = 0) {
+export function glanceRows(last, history = new Map(), duty = new Map(), since = 0, workingSince = new Map()) {
   if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
   const rows = []; // no summary line (operator, 2026-12-13): the rows say it
-  // Most recently active first, the same order as the Activity page.
-  const recent = groupRuns(last.rows).sort((a, b) => (b.lastActive || b.rep.started || 0) - (a.lastActive || a.rep.started || 0));
+  // Working first, in the order they started working: the longest-working on top, a newly working one joins at the bottom of the working
+  // rows and leaves without reshuffling the rest (operator 2026-12-15: "the order these appear should remain consistent as long as they are all
+  // continuously working"). Then idle, most recently active first. Ties keep a stable order by agent id.
+  const streak = (g) => workingSince.get(g.aid) ?? Infinity;
+  const recent = groupRuns(last.rows).sort((a, b) =>
+    a.state === "working" && b.state === "working" ? streak(a) - streak(b) || String(a.aid).localeCompare(String(b.aid))
+      : a.state === "working" ? -1 : b.state === "working" ? 1
+        : (b.lastActive || b.rep.started || 0) - (a.lastActive || a.rep.started || 0) || String(a.aid).localeCompare(String(b.aid)));
   for (const g of recent) {
     const r = g.rep, subs = subCount(g);
     rows.push({
@@ -55,7 +72,7 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
       ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
       ...(r.accountId ? { account: r.accountId } : {}), // the account it runs as (log folder belongs to exactly one): main draws that account's usage at the bottom of the card
       status: g.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, runs, sub-agents and staleness
-      ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), subs ? `${subs} sub` : "", last.stale ? "stale" : ""]),
+      ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), last.stale ? "stale" : ""]),
       ...(g.state === "working" ? { level: "ok" } : {}),
       card: {
         sparkLabel: "Activity",
@@ -66,10 +83,12 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
           ["Account", !r.matched ? "unknown" : r.account],
           ["Model", r.matched ? r.model : "unknown"],
           ["Running", runFor(r, last.at)],
+          // How long it has been working without a break, apart from the duty cycle (operator 2026-12-16: "Active: <last x minutes/hours>").
+          ...(g.state === "working" && workingSince.has(g.aid) ? [["Active", idleFor(Math.max(0, (last.at || 0) - workingSince.get(g.aid)))]] : []),
           ...(duty.get(g.aid) != null ? [["Duty cycle", `${duty.get(g.aid)}% over the last ${dutySpan(r, last.at, since)}`]] : []),
           ...(r.worktree ? [["Worktree", r.worktree.name]] : []),
           ["Folder", r.cwd],
-          ...(subs ? [["Sub-agents", String(subs)]] : []),
+          ...(subs ? [["Sub-agents", subText(g)]] : []),
         ].map(([label, value]) => ({ label, value })),
       },
       open: g.aid,
@@ -131,8 +150,12 @@ export const listAgents = (rows) => groupRuns(rows).map((g) => ({ aid: g.aid, st
 // resume command when the agent's last run owned that AI session; otherwise the class is "ended".
 export function endedAgents(rows, hist, ended, at) {
   const live = new Set(rows.map(agentIdOf));
+  // An agent started in the same place (folder or worktree) after this one ended, under any harness, is that work running again: the ended
+  // entry goes (operator 2026-12-16: "remove recently ended items that are running again"). One that was already running beside it does not.
+  const again = new Map();
+  for (const r of rows) if (r.place) again.set(r.place, Math.max(again.get(r.place) ?? 0, r.started || 0));
   const bySession = new Map((ended ?? []).map((e) => [e.aiSession, e]));
-  return [...hist.agents].filter(([k, a]) => !live.has(k) && a.id.ended != null && at - a.id.ended <= ENDED_SHOWN_MS)
+  return [...hist.agents].filter(([k, a]) => !live.has(k) && !(a.id.place && (again.get(a.id.place) ?? 0) >= a.id.ended) && a.id.ended != null && at - a.id.ended <= ENDED_SHOWN_MS)
     .sort((x, y) => y[1].id.ended - x[1].id.ended).slice(0, 30)
     .map(([k, a]) => {
       const e = bySession.get(a.runs[0]?.aiSession);
@@ -179,7 +202,7 @@ export function createAgents(minion, deps = {}) {
   const snapshot = () => {
     const { rows, ended, ...rest } = last;
     const g = groups();
-    return { ...rest, agents: listAgents(rows), counts: { working: g.filter((x) => x.state === "working").length, idle: g.filter((x) => x.state !== "working").length }, ended: endedAgents(rows, hist, ended, last.at || now()), since: sinceNow() };
+    return { ...rest, agents: listAgents(rows).map((a) => (workingSince.has(a.aid) ? { ...a, activeSince: workingSince.get(a.aid) } : a)), counts: { working: g.filter((x) => x.state === "working").length, idle: g.filter((x) => x.state !== "working").length }, ended: endedAgents(rows, hist, ended, last.at || now()), since: sinceNow() };
   };
   // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
   // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
@@ -197,9 +220,21 @@ export function createAgents(minion, deps = {}) {
     for (const id of filledProjects) if (!byProject.has(id)) minion.ui.fill("project.page", id, []).catch(() => {});
     filledProjects = new Set(byProject.keys());
   };
+  // When each agent's current working streak began (agent id -> ms); cleared when it goes idle or ends.
+  const workingSince = new Map();
+  const markStreaks = () => {
+    const live = new Set();
+    for (const g of groupRuns(last.rows)) {
+      if (g.state !== "working") continue;
+      live.add(g.aid);
+      if (!workingSince.has(g.aid)) workingSince.set(g.aid, last.at || now());
+    }
+    for (const k of [...workingSince.keys()]) if (!live.has(k)) workingSince.delete(k);
+  };
   const publish = () => {
+    markStreaks(); // before the snapshot, so its activeSince is this round's
     minion.ui.post("rows", snapshot()).catch(() => {});
-    const glance = glanceRows(last, timelines(), dutyNow(), sinceNow());
+    const glance = glanceRows(last, timelines(), dutyNow(), sinceNow(), workingSince);
     minion.ui.setGlance({ rows: glance }).catch(() => {});
     fillAccounts(glance);
     fillProjects();

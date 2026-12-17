@@ -23,6 +23,7 @@ function drawTiles() {
   box.append(
     tile("Working now", String(ov.now.working), `of ${ov.now.running} running`),
     tile("Agent-hours", fmtHours(t.hours), `of work in the last ${rl}`),
+    ...(t.delegatedMs ? [tile("Delegated to MiniMax", fmtHours(t.delegatedMs / 3_600_000), `of sub-agent work in the last ${rl}; the grey bars`)] : []), // DELEG (operator, 2026-12-15)
     tile("Duty cycle", t.active == null ? "–" : `${t.active}%`, "of sampled time with an agent working"),
   );
 }
@@ -47,7 +48,7 @@ function drawChart() {
   const host = $("chart");
   host.textContent = "";
   const only = solo ? ov.groups.find((g) => g.key === solo)?.name : null;
-  host.append(window.stackChart({ groups: shown, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${window.RANGE_WORDS[st.range][1]}, by ${st.by}${only ? `, ${only} only` : ""}`, unit: "working" }));
+  host.append(window.stackChart({ overlay: ov.tiles.delegatedMs ? { name: "Delegated to MiniMax", values: ov.delegated } : null, groups: shown, sampled: ov.sampled, from: ov.from, bucketMs: ov.bucketMs, max, label: `Agents working over the last ${window.RANGE_WORDS[st.range][1]}, by ${st.by}${only ? `, ${only} only` : ""}`, unit: "working" }));
   const lg = $("legend");
   lg.textContent = "";
   ov.groups.forEach((g, j) => {
@@ -138,3 +139,14 @@ function load() {
 
 window.minion.on("rows", (d) => { snap = d; load(); });
 window.minion.call("refresh").then((d) => { snap = d; load(); }).catch((e) => { $("sub").textContent = String(e.message ?? e); $("sub").hidden = false; });
+
+// The settings cog sits after the range switch, at the right of the title row; the sheet it opens is the host's (minion.ui.openSettings), and the cog is drawn only when the plugin has preferences.
+{
+  const cog = $("cog");
+  const NS = "http://www.w3.org/2000/svg", mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const svg = mk("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+  svg.append(mk("path", { d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }), mk("circle", { cx: 12, cy: 12, r: 3 }));
+  cog.append(svg);
+  cog.addEventListener("click", () => window.minion.ui.openSettings());
+  window.minion.prefs.get().then((p) => { cog.hidden = !p.preferences.length; }, () => {});
+}

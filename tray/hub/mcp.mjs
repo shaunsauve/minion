@@ -33,6 +33,10 @@ const range = { type: "string", enum: RANGES, description: "How far back." };
 export const TOOLS = [
   { name: "usage", description: `Plan usage per account: each window with percent left, reset time and level (bad below the red line, warn below the yellow line, else ok). The lines are the user's Appearance settings (default: red under ${APPEARANCE.bad}, yellow under ${APPEARANCE.warn}); the answer's \`levels\` field gives the ones in force. The newest answer Minion recorded; live is false and asOf says how old it is.`,
     inputSchema: { type: "object", properties: { account }, additionalProperties: false } },
+  { name: "activity", description: "Who is working on this Mac, same shape as Phone GET /v1/state activity. {running: false} when Activity is off; null when the app is down, the probe timed out, or it did not answer; otherwise {asOf, stale, running: true, agents, ended}. Empty agents means nobody is working, not that the probe failed.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "events", description: "Recent plan and agent events as Phone GET /v1/events: usage.level, usage.usedUp, agent.ended, oldest first, at most 100. Pass after as the last seq seen (default 0). An empty or missing log is {events: [], seq: 0, gap: false}. Not the hub records event kind.",
+    inputSchema: { type: "object", properties: { after: { type: "integer", description: "Return events with seq greater than this. Defaults to 0." } }, additionalProperties: false } },
   { name: "history", description: "Plan-usage history as per-window series, at most about 300 points a line. Never joins samples more than 15 minutes apart.",
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
   { name: "repos", description: "Repos by token use over a range: name, ~-path, last used, AI sessions, tokens (in, out, cache write, cache read) and the basis mark of the count.",

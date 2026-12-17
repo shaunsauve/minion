@@ -60,7 +60,7 @@
           "icon": "icon.svg",
           "color": "#30b0c7",
           "page": "page.html",
-          "prefs": "page"
+          "prefs": true
         },
         {
           "id": "agent",

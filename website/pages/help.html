@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minion help</title>
+  <meta name="description" content="Short answers about Minion: usage versus activity, how agents are tracked, why tmux helps, what plugins can do, and where your data stays.">
+  <link rel="icon" type="image/svg+xml" href="assets/minion_logo.svg">
+  <link rel="stylesheet" href="style.css?v=2026-12-15k">
+</head>
+<body>
+  <nav class="topbar" aria-label="Site">
+    <div class="wrap"><a class="backlink" href="index.html"><span aria-hidden="true">&larr;</span> Minion</a></div>
+  </nav>
+  <main>
+    <header class="helphead">
+      <div class="wrap">
+        <h1>Minion help</h1>
+        <p class="lede">The short version of how Minion works. Each topic is a few lines.</p>
+        <ul class="toc">
+          <li><a href="#usage-vs-activity">Usage and Activity</a></li>
+          <li><a href="#how-agents-are-tracked">How agents are tracked</a></li>
+          <li><a href="#tmux">tmux</a></li>
+          <li><a href="#plugins">Plugins</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+        </ul>
+      </div>
+    </header>
+
+    <section class="topic" id="usage-vs-activity" aria-labelledby="h-usage">
+      <div class="wrap">
+        <h2 id="h-usage">Usage and Activity</h2>
+        <p>An <strong>account</strong> is one login with a provider, on its plan or subscription (Claude Max, ChatGPT Plus). <strong>Usage</strong> is how much of each account&rsquo;s plan is left, and where your tokens went. Minion asks each provider&rsquo;s own usage service, only for the logins you registered, and keeps the history so you can see it by account, by project and over time.</p>
+        <p><strong>Activity</strong> is which agents are running and working right now on this computer. Minion finds them from the process list and from their local AI session logs. It reads when a log changed and a little metadata about it, never the text of a conversation.</p>
+      </div>
+    </section>
+
+    <section class="topic" id="how-agents-are-tracked" aria-labelledby="h-agents">
+      <div class="wrap">
+        <h2 id="h-agents">How agents are tracked</h2>
+        <p>An agent is a harness (Claude Code, Codex, Gemini CLI, Antigravity, Grok Build and others) in a place: a repo or a git worktree. Minion finds them in the process list. The same harness in the same repo or worktree is the same agent, even after you quit it and start it again.</p>
+        <p>An agent is <strong>working</strong> when its AI session log changed in the last 30 seconds or, if it has no log, its CPU use is above a threshold. Both numbers can be changed in the Activity settings. CPU is not used when there is a log, because an idle agent&rsquo;s CPU blips up on a screen redraw. Sub-agents are shown under their parent, and a sub-agent writing its own log keeps its parent working. The agent&rsquo;s card names the models its sub-agents use, so Claude handing work to MiniMax shows as a MiniMax model, and those tokens count against the MiniMax account. Minion keeps 7 days of history, on this computer.</p>
+      </div>
+    </section>
+
+    <section class="topic" id="tmux" aria-labelledby="h-tmux">
+      <div class="wrap">
+        <h2 id="h-tmux">tmux</h2>
+        <p>tmux is a well-established terminal multiplexer. It keeps terminal sessions running in the background, splits them into windows and panes, and lets you reattach to them later, even remotely over SSH.</p>
+        <p>tmux adds to what Minion can report about activity. It can show which tmux session, window and pane each agent runs in, and it names an agent from the tmux window or session name you chose. The agent also keeps running when you close the terminal window. Install it with <code>brew install tmux</code>, or press Install in the Agents settings. Minion only reads tmux and never types into it. For the tools and setups people use, see <a href="workflows.html">Terminal agent workflows</a>.</p>
+      </div>
+    </section>
+
+    <section class="topic" id="plugins" aria-labelledby="h-plugins">
+      <div class="wrap">
+        <h2 id="h-plugins">Plugins</h2>
+        <p>A plugin can add sidebar pages, a tab in the menu-bar popover, sections on account and project pages, settings behind a cog, tools that agents can call, and background services. Each plugin runs in its own process, shows the permissions it needs before you turn it on, and is removed cleanly when you turn it off.</p>
+        <p>Minion ships four: Activity, Browsers, Phone and Scheduler. To write your own, see <a href="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers</a>.</p>
+      </div>
+    </section>
+
+    <section class="topic" id="privacy" aria-labelledby="h-privacy">
+      <div class="wrap">
+        <h2 id="h-privacy">Privacy</h2>
+        <p>Minion is local-first. Your history and project statistics stay on your computer. The only outside requests are to each provider&rsquo;s usage service, for the logins you registered. The phone app and the browser extension talk to the desktop app directly.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="scs" href="https://snowcreeksoftware.com" aria-label="Snow Creek Software"><img src="assets/snowcreek.png" alt="" width="40" height="40"></a>
+      <p class="ethos">No ads. No logins. No cost. No traps.</p>
+      <a class="home" href="index.html">&larr; Back to Minion</a>
+      <p>A Snow Creek Software project &middot; <a href="https://github.com/shaunsauve/minion">GitHub</a> &middot; <a href="https://github.com/shaunsauve/minion/tree/main/docs/plugins">Plugin developers</a></p>
+    </div>
+  </footer>
+</body>
+</html>

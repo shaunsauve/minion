@@ -54,3 +54,17 @@ test("scanEnded: a running agent's log, an old log and the 51st newest are left 
   assert.equal(reads, MAX_CANDIDATES + 1);
   fs.rmSync(dir, { recursive: true });
 });
+
+// ENDED-AGAIN (operator 2026-12-16: "remove recently ended items that are running again"): an ended agent whose place has an agent started since it
+// ended, under any harness, is not listed; one whose place only has an agent that was already running beside it still is.
+import { endedAgents } from "./index.mjs";
+test("ENDED-AGAIN: an ended agent whose folder is running again is not listed", () => {
+  const at = Date.now();
+  const hist = { agents: new Map([
+    ["a-grok-iahp", { id: { provider: "grok", project: "iahp", place: "/src/iahp", ended: at - 3600e3 }, runs: [] }],
+    ["a-grok-other", { id: { provider: "grok", project: "other", place: "/src/other", ended: at - 3600e3 }, runs: [] }],
+  ]) };
+  const rows = [{ aid: "a-claude-iahp", provider: "claude", place: "/src/iahp", started: at - 600e3, children: [] },
+    { aid: "a-claude-other", provider: "claude", place: "/src/other", started: at - 7200e3, children: [] }]; // already running when the Grok one ended: kept
+  assert.deepEqual(endedAgents(rows, hist, [], at).map((e) => e.aid), ["a-grok-other"]);
+});

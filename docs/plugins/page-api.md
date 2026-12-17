@@ -12,7 +12,8 @@ Which plugin a call is for is decided by Minion from the page that sent it, neve
 | `window.minion.on(topic, fn)` | Calls `fn(data)` each time the backend runs `minion.ui.post(topic, data)` with that topic. There is no way to unsubscribe, so subscribe once. |
 | `window.minion.prefs.get()` | Promise of `{ values, preferences }`: your current values, and the `preferences` list from your manifest. |
 | `window.minion.prefs.set(id, value)` | Change one preference. The value is cleaned to its declared type exactly as Minion's own form does. Resolves to all the stored values. Rejects for an id the manifest does not list or a value that does not fit. |
-| `window.minion.prefs.onChange(fn)` | Calls `fn(values)` whenever the values change, from the host's form or from `set`. |
+| `window.minion.prefs.onChange(fn)` | Calls `fn(values)` whenever the values change, from the host's settings sheet or from `set`. |
+| `window.minion.ui.openSettings()` | Opens your plugin's settings sheet in the app window (the same sheet the host's cog opens). For a page that draws its own title row (`"header": "own"`) and so its own cog. Minion decides which plugin from the page that called; there is no argument. Does nothing if the plugin has no settings. |
 
 ```js
 const data = await window.minion.call("range", 7, "claude");
@@ -23,7 +24,15 @@ await window.minion.prefs.set("days", 7);
 window.minion.prefs.onChange((v) => draw(v));
 ```
 
-Use `prefs` to draw settings in your own page. Set `"prefs": "page"` on the topic so Minion does not also draw its form. Without `"page"`, Minion draws the form above your page and you do not need these calls.
+**Settings do not belong on a dashboard page.** Minion puts them behind a cog at the right of the page's title row, which opens a sheet holding your preference form and any "works better with" helper that still needs installing (installed helpers are a "?" after the title). You write nothing for that on a topic where Minion draws the title.
+
+If your topic draws its own title row (`"header": "own"`), draw a cog at the right end of that row (after any range switch) and call `window.minion.ui.openSettings()` from its click handler. Show the cog only when `prefs.get()` lists preferences. Label it "Settings for <your plugin>".
+
+```js
+cog.addEventListener("click", () => window.minion.ui.openSettings());
+```
+
+Use `prefs.get`, `prefs.set` and `prefs.onChange` to draw settings inline in your own page only when the page is itself a settings or editing surface. Inline settings on a dashboard page are discouraged. Set `"prefs": "page"` on the topic so the cog sheet leaves the preference form out.
 
 A row in the popover with an `open` id loads your page with that id as its location hash (`#a-1f2e…`). Read `location.hash` on load and on `hashchange`. `minion.ui.openTopic({ topic, open })` does the same.
 

@@ -4,7 +4,7 @@
 //   tray/hub/server.mjs - dispatches the socket's write and records ops here.
 //   tray/hub/links.mjs - receives each accepted usage record (onUsage) and joins it to an account.
 //   tray/history/store.mjs - hubDir() and trim(), which deletes records- months past 3 (H12).
-//   extension/sites.json - the one list of AI sites (H13), read here.
+//   extension/lib/sites.json - the one list of AI sites (H13), read here.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { hubDir } from "../history/store.mjs";
 
 // H13: the extension's own list, so a site added there is accepted here without a second edit.
-export const SITES = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "sites.json"), "utf8"));
+export const SITES = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "lib", "sites.json"), "utf8"));
 const USAGE_HOSTS = new Set(SITES.filter((s) => s.usage).map((s) => s.host));
 
 // H4: one table, and each door has its own kinds; every kind here appends to records-. maxBytes: H5.

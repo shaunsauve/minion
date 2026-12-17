@@ -42,6 +42,7 @@ export default async function (minion) {
   minion.handle("save", (a) => engine.save(a));
   minion.handle("remove", (a) => engine.remove(a?.id));
   minion.handle("runNow", (a) => engine.runNow(a?.id));
+  minion.handle("fire", (a) => engine.fireTrigger(a));
   minion.handle("cancel", (a) => engine.cancel(a?.id));
   minion.commands.register("scheduler.runNext", () => engine.runNext());
 

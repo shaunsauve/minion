@@ -8,7 +8,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PAGES = ["app.html", "glance.html", "card.html", ...fs.readdirSync(path.join(here, "plugins")).flatMap((d) => {
+const PAGES = ["app.html", "glance.html", "card.html", "viewer.html", ...fs.readdirSync(path.join(here, "plugins")).flatMap((d) => {
   const dir = path.join(here, "plugins", d);
   return fs.statSync(dir).isDirectory() ? fs.readdirSync(dir).filter((f) => f.endsWith(".html")).map((f) => path.join("plugins", d, f)) : [];
 })];

@@ -4,7 +4,7 @@
 // this plugin by any other route still cannot put one in the store.
 // See also:
 //   tray/plugins/browser/index.mjs - the plugin entry.
-//   extension/background.js, extension/signin.js - what sends these records.
+//   extension/lib/background.js, extension/lib/signin.js - what sends these records.
 //   tray/hub/records.mjs - the hub's own checks, which run first.
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 const FALLBACK_SITES = ["grok.com", "claude.ai", "chatgpt.com", "gemini.google.com"];
 export function loadSites() {
   try {
-    const f = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "extension", "sites.json");
+    const f = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "extension", "lib", "sites.json");
     const hosts = JSON.parse(fs.readFileSync(f, "utf8")).map((s) => s.host).filter((h) => typeof h === "string");
     if (hosts.length) return hosts;
   } catch { /* fall through */ }

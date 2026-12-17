@@ -14,7 +14,7 @@ Minion draws everything except your page itself. What your plugin sends to those
 
 ## Sidebar topics
 
-Each topic is a sidebar entry with its own `page`. A plugin may have up to 3, plus one hidden topic that is only reached by a link (`minion.ui.openTopic`) and names a sidebar `parent`. Minion draws the title row unless the topic says `"header": "own"`. Settings go above your page, or in it (`"prefs": "page"`). See [manifest.md](manifest.md).
+Each topic is a sidebar entry with its own `page`. A plugin may have up to 3, plus one hidden topic that is only reached by a link (`minion.ui.openTopic`) and names a sidebar `parent`. Minion draws the title row unless the topic says `"header": "own"`. Settings are not on the page: they sit behind a cog at the right of the title row, which opens a sheet. See [manifest.md](manifest.md).
 
 ## The popover tab
 
@@ -96,7 +96,8 @@ These are the conventions Minion's own pages follow. Follow them and your plugin
 - **Lay a page out like Usage.** Use `body.mp-page`, a `.mp-head` title row, and one `.mp-box` card per section. See [page-api.md](page-api.md).
 - **Notes go behind a "?".** A footnote or explanation is a small **?** after the section's heading with the note as its hover text, not a paragraph under it. Keep visible text short.
 - **Truncated text shows in full on hover.** If a cell or a row is cut with an ellipsis, put the whole text in its `title` attribute.
-- **Settings in the page use the page's own form** when you set `"prefs": "page"`; otherwise leave them to Minion's form. Do not draw both.
+- **A dashboard page holds no settings.** Settings live behind a cog at the top right of the page's title row, in a sheet titled "<Topic> settings". Minion draws the cog and sheet (preferences, and the "works better with" helpers that still need action). Helpers already installed are not in the sheet: they are a small "?" after the page title, as notes are everywhere else. If your topic draws its own title row (`"header": "own"`), put your cog at the right end of it, after any range switch, label it "Settings for <plugin>", and call `window.minion.ui.openSettings()`. Inline settings (`"prefs": "page"`) are for a page that is itself a settings surface; do not draw both.
+- **The plugin list is in Settings.** Turning plugins on and off, Browse, Add from folder and Reload are in the Settings window (Plugins tab, ⌘, or the "…" menu in the popover), not in the main window, which holds dashboards only. A plugin topic page opens in the main window.
 - **Say what it is, in these words:**
   - **provider**: a company whose AI you use (Claude, Grok, …). Not "vendor" or "service".
   - **agent**: one running AI assistant doing work for the user.

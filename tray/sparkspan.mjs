@@ -73,11 +73,12 @@ function paceSegments(period, ends, from, end, stop = Infinity) {
   });
   return out;
 }
-// Operator, 2026-12-13: "the 5h ... should sync up and repeat" (reverses 2026-12-10's "a short window draws nothing past its known next reset").
-// A short window's cycle repeats every period, anchored on its known resets (known: past ones and the next) and restarted by every week reset
-// (weeks): from each anchor the cycle steps forward until the next anchor, and back from the first to from; past end it runs to the first reset at or after end.
+// Operator, 2026-12-13: "the 5h ... should sync up and repeat". Glance R14 walk: between two consecutive 5h remaining-refill instants
+// (jitter within 10 min is one) there is exactly one cycle end — the later refill. Project ±period only from the first and last refill
+// in a stretch between week resets. Stepping +period from every known refill inserted a phantom 0% in idle (Claude 5h starts on first use)
+// that is not a remaining jump, so pace wedges overlapped and a 0% did not share x with the remaining drop.
 // ends close each cycle (a cycle cut by a week reset ends at its natural time past it; paceSegments cuts it at the week reset); resets are the ends
-// that are real resets to draw as markers (not the one a week reset cut).
+// that are real remaining-refills (not the one a week reset cut).
 const CYCLE_CLUSTER_MS = 10 * 60_000;
 // Never loops on bad input (2026-12-13: an ISO-string reset made `t + period` a growing string and the main process ran out of memory):
 // every time is made a number, non-numbers are dropped, and the walk stops after MAX_CYCLES whatever happens.
@@ -86,23 +87,37 @@ function shortCycles(known, weeks, period, from, end) {
   const empty = { ends: [], resets: [] };
   if (!(period > 0) || !Number.isFinite(from) || !Number.isFinite(end)) return empty;
   const fin = (ts) => ts.map(resetMs).filter(Number.isFinite);
-  const anchors = [...fin(known).map((t) => [t, false]), ...fin(weeks).map((t) => [t, true])].sort((a, b) => a[0] - b[0]);
-  if (!anchors.length) return empty;
+  const fills = [];
+  for (const t of fin(known).sort((a, b) => a - b)) {
+    if (fills.length && t - fills[fills.length - 1] < CYCLE_CLUSTER_MS) fills[fills.length - 1] = t;
+    else fills.push(t);
+  }
+  const weekTs = fin(weeks).sort((a, b) => a - b);
+  if (!fills.length && !weekTs.length) return empty;
   const ends = [], resets = [];
   const add = (t, real) => { if (ends.length >= MAX_CYCLES) throw new RangeError("too many cycles"); ends.push(t); if (real) resets.push(t); };
-  try {
-  if (!anchors[0][1]) for (let t = anchors[0][0] - period; t > from; t -= period) add(t, true);
-  anchors.forEach(([at, isWeek], i) => {
-    const nx = anchors[i + 1];
-    if (!isWeek) add(at, true);
-    for (let t = at + period; ; t += period) {
-      if (!nx) { add(t, true); if (t >= end) break; continue; }
-      if (!nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS) break;
-      const cut = nx[1] && t >= nx[0] - CYCLE_CLUSTER_MS;
-      add(t, !cut);
-      if (cut) break;
+  const walkFwd = (start, hi) => {
+    for (let t = start + period; ; t += period) {
+      if (Number.isFinite(hi) && t >= hi - CYCLE_CLUSTER_MS) { add(t, false); break; }
+      add(t, true);
+      if (t >= end) break;
     }
-  });
+  };
+  try {
+    const bounds = [-Infinity, ...weekTs, Infinity];
+    for (let i = 0; i < bounds.length - 1; i++) {
+      const lo = bounds[i], hi = bounds[i + 1];
+      const inStretch = fills.filter((t) => t > lo && t < hi);
+      if (inStretch.length) {
+        const first = inStretch[0], last = inStretch[inStretch.length - 1];
+        const floor = Number.isFinite(lo) ? Math.max(from, lo) : from;
+        for (let t = first - period; t > floor; t -= period) add(t, true);
+        for (const t of inStretch) add(t, true);
+        walkFwd(last, hi);
+      } else if (Number.isFinite(lo)) {
+        walkFwd(lo, hi);
+      }
+    }
   } catch (e) { if (!(e instanceof RangeError)) throw e; }
   return { ends: ends.sort((a, b) => a - b), resets: resets.sort((a, b) => a - b) };
 }
@@ -157,7 +172,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
 // </win-class>
 
 // hist: { key: [[t, usedPct][]] } from a 24h query; wins: the card's windows ({ key, resetsAt }); login: { state, at }.
-// Returns { key: { from, to, now, segs: [[t, left][]], cls, resets, weekAt, fullAt, expiresAt } }, numbers only (R9), each series
+// Returns { key: { from, to, now, segs: [[t, left][]], cls, resets, weekAt, fullAt, expiresAt, refills } }, numbers only (R9), each series
 // clipped to its own past span (nothing is drawn in the future), empty segments dropped. resets are the times this window draws
 // (own class); pace is the even-pace line, [t0, left0, t1, left1] per cycle; weekAt is the week reset a short window also draws (null otherwise); fullAt starts the faint 100% line.
 export function sparkWindows(hist, to, wins = [], login = null) {
@@ -191,15 +206,44 @@ export function sparkWindows(hist, to, wins = [], login = null) {
       own = futureResets(next, period, to, end, true);
       ends = paceEnds(next, period, to, end, true);
     }
-    const r = resetPlan(cls, own, weekAt, true);
-    const { ts } = r;
     // R13: while the week is used up, a short window is not full again at its own reset, only at the week reset.
     const weekEmpty = wins.some((w) => w.key === key && w.capped); // toWindows marks a short window the used-up week capped
+    // R13a: so none of its own resets before the week's is drawn either (operator 2026-12-15: "why is there a dashed line on the right of 5h").
+    if (cls === "short" && wins.some((w) => w.key === key && (w.capped || w.weekBound))) own = own.filter((t) => t >= weekAt);
+    const r = resetPlan(cls, own, weekAt, true);
+    const { ts } = r;
     const fullAt = cls === "short" && weekEmpty ? (weekAt < Infinity ? weekAt : null) : r.fullAt;
     const pace = paceSegments(period, ends, from, end, stops);
-    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace };
+    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace, refills: pastResets(hist?.[key] ?? [], from, to) };
   }
   return out;
+}
+
+// A login whose only windows are a week long still gets a look at the last few hours (operator 2026-12-16: "I want the sub window graph showed
+// just to viz usage over the shorter span, but without % so not indicating a sub window limit"). From the week meter's own samples: how much
+// of it was used in each of `n` buckets over the last `spanMs`. A drop in used (a reset) is not use. -> {from, to, values} or null.
+// A week-only login's week window over the last 5 h, as points [t, used%] for a line scaled to its own range: a zoomed view, for reference
+// only (operator 2026-12-16: "still be a line graph, but maybe scaled within the 5h to give a 'zoomed' view"). Starts at the value in force at
+// `from` and carries the last value to `to`. `rise` is how much was used in the span (a reset is not use). null unless every window is week-class.
+export function shortUse(hist, wins = [], to, spanMs = 5 * 3600e3) {
+  if (!wins.length || wins.some((w) => windowClass(w.key, w.resetsAt, to) !== "week")) return null;
+  const key = wins[0].key, from = to - spanMs;
+  const pts = [];
+  let before = null, rise = 0;
+  for (const seg of hist?.[key] ?? []) {
+    for (let i = 0; i < seg.length; i++) {
+      const [t, u] = seg[i];
+      if (t < from) { before = u; continue; }
+      if (t > to) break;
+      const prev = pts.length ? pts[pts.length - 1][1] : before;
+      if (prev != null && u > prev) rise += u - prev;
+      pts.push([t, u]);
+    }
+  }
+  if (!pts.length && before == null) return null;
+  if (before != null) pts.unshift([from, before]);
+  pts.push([to, pts[pts.length - 1][1]]);
+  return { from, to, points: pts.map(([t, u]) => [t, Math.round(u * 100) / 100]), rise: Math.round(rise * 100) / 100 };
 }
 
 export { shortCycles, capShortSeries, pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, futureResets, resetPlan, expiryAt };

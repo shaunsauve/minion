@@ -53,7 +53,7 @@ function profile(pr, browser) {
 
 function draw(v) {
   root.replaceChildren();
-  if (!v.browsers.length) { root.append(el("p", "muted", "No browser has reported yet. Install the Minion extension (version 0.4 or later) and reload it.")); return; }
+  if (!v.browsers.length) { root.append(el("p", "muted", "No browser has reported yet. Install the Minion extension (version 0.5 or later) and reload it.")); return; }
   for (const b of v.browsers) {
     root.append(el("h2", "", b.name));
     for (const pr of b.profiles) root.append(profile(pr, b.browser));

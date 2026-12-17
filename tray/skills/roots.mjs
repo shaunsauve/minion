@@ -28,7 +28,7 @@ export const ROOTS = [
   { path: "~/.claude/skills", models: ["claude", "minimax", "grok"], source: "user", basis: "disk" },
   { path: "~/.claude-domains/*/skills", models: ["claude", "minimax"], source: "user", basis: "disk" },
   { path: "~/.claude/plugins/synced/*/*/skills", models: ["claude", "minimax"], source: "plugin", basis: "disk" },
-  { path: "~/.claude/plugins/cache/*/*/*/skills", models: ["claude", "minimax"], source: "plugin", basis: "documented" },
+  { path: "~/.claude/plugins/cache/*/*/*/skills", models: ["claude", "minimax"], source: "plugin", basis: "documented", latest: true },
   { path: "~/.codex/skills", models: ["chatgpt"], source: "user", basis: "disk" },
   { path: "~/.agents/skills", models: ["chatgpt", "grok"], source: "user", basis: "disk" },
   { path: "~/.gemini/skills", models: ["gemini"], source: "user", basis: "documented" },
@@ -72,12 +72,28 @@ export async function expandPattern(pattern) {
 // The plugin a `skills` folder belongs to: its parent's name without the "~g2" copy suffix.
 export const pluginName = (skillsDir) => path.basename(path.dirname(skillsDir)).replace(/~g\d+$/, "");
 
+// plugins/cache/<marketplace>/<plugin>/<version>/skills keeps every version an install or update wrote; Claude Code loads one and marks the others
+// with .orphaned_at, and does not always clean them up (anthropics/claude-code#61855, #93426). So per plugin: drop orphaned versions, keep the
+// newest of the rest (T-SKILLS-MANAGED, operator 2026-12-16 "also handle the plugins/cache old versions"). Sync, stat only.
+export function latestVersions(dirs) {
+  const best = new Map();
+  for (const d of dirs) {
+    const ver = path.dirname(d);
+    if (fs.existsSync(path.join(ver, ".orphaned_at"))) continue;
+    let mt = 0; try { mt = fs.statSync(ver).mtimeMs; } catch { continue; }
+    const k = path.dirname(ver);
+    if (!best.has(k) || mt > best.get(k).mt) best.set(k, { d, mt });
+  }
+  return dirs.filter((d) => [...best.values()].some((b) => b.d === d));
+}
+
 // Every automatic root, as {path (the pattern or folder, absolute), models, source, basis, dirs (existing concrete folders)}.
 export async function foundRoots({ home, projectPaths = [], table = ROOTS }) {
   const out = [];
   for (const r of table) {
     const p = expandHome(r.path, home);
-    out.push({ ...r, path: p, found: true, dirs: await expandPattern(p) });
+    const dirs = await expandPattern(p);
+    out.push({ ...r, path: p, found: true, dirs: r.latest ? latestVersions(dirs) : dirs });
   }
   for (const proj of projectPaths) {
     for (const r of PROJECT_ROOTS) {

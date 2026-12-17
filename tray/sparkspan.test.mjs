@@ -16,7 +16,7 @@ test("each window gets its own from/to and is clipped to it, as % left", () => {
   const to = 100 * H;
   const pts = [[to - 10 * H, 10], [to - 4 * H, 20], [to - 1 * H, 30]];
   const w = sparkWindows({ "5h": [pts], week: [pts] }, to);
-  assert.deepEqual(w["5h"], { from: to - 5 * H, to: to + 2.5 * H, now: to, segs: [[[to - 4 * H, 80], [to - 1 * H, 70]]], cls: "short", resets: [], weekAt: null, fullAt: null, expiresAt: null, pace: [] });
+  assert.deepEqual(w["5h"], { from: to - 5 * H, to: to + 2.5 * H, now: to, segs: [[[to - 4 * H, 80], [to - 1 * H, 70]]], cls: "short", resets: [], weekAt: null, fullAt: null, expiresAt: null, pace: [], refills: [] });
   assert.equal(w.week.from, to - 24 * H);
   assert.equal(w.week.segs[0].length, 3);
 });
@@ -297,4 +297,26 @@ test("shortCycles never runs away: ISO-string resets (as history stores them) ar
   assert.ok(out["5h"].pace.every(([a, , b]) => Number.isFinite(a) && Number.isFinite(b)), "numbers, never strings");
   assert.deepEqual(shortCycles(["junk", null, undefined], [NaN], 5 * H, to - 5 * H, to + 3 * H), { ends: [], resets: [] });
   assert.deepEqual(shortCycles([to], [], 0, to - H, to + H), { ends: [], resets: [] }, "no period: nothing");
+});
+
+test("R13a: a 5h window bound to a used-up week draws none of its own resets before the week's", () => {
+  const to = Date.parse("2026-12-15T19:04:00Z"), week = to + 52 * 3_600_000;
+  const wins = [{ key: "week", left: 0, resetsAt: week }, { key: "5h", left: 0, resetsAt: week, ownResetsAt: to + 2 * 3_600_000, weekBound: true }];
+  const H = 3_600_000; // a past 5h reset 3 h ago, so the cycle would project another 2 h ahead
+  const hist = { "5h": [[[to - 6 * H, 90], [to - 3.2 * H, 100], [to - 3 * H, 0], [to - 2 * H, 60], [to - H, 100], [to, 100]]], week: [[[to - 6 * H, 95], [to, 100]]] };
+  const s = sparkWindows(hist, to, wins)["5h"];
+  assert.ok(s.resets.every((t) => t >= week), `resets ${s.resets.map((t) => new Date(t).toISOString())}`);
+});
+
+test("SHORT-USE: a week-only login's week used % over the last 5 h as points, from the value in force 5 h ago to now; a reset is not use", async () => {
+  const { shortUse } = await import("./sparkspan.mjs");
+  const to = Date.parse("2026-12-16T12:00:00Z"), H = 3600e3;
+  const week = [{ key: "included", resetsAt: new Date(to + 60 * H).toISOString() }];
+  const hist = { included: [[[to - 6 * H, 10], [to - 4.9 * H, 12], [to - 2 * H, 20], [to - 1 * H, 5], [to - 0.1 * H, 9]]] };
+  const r = shortUse(hist, week, to);
+  assert.deepEqual(r.points.map((p) => p[1]), [10, 12, 20, 5, 9, 9]);
+  assert.deepEqual([r.points[0][0], r.points.at(-1)[0]], [to - 5 * H, to]);
+  assert.equal(r.rise, 2 + 8 + 4); // 10->12, 12->20, 20->5 is a reset (not use), 5->9
+  assert.equal(shortUse(hist, [...week, { key: "5h", resetsAt: new Date(to + 2 * H).toISOString() }], to), null); // a real short window: none
+  assert.equal(shortUse({}, week, to), null);
 });
