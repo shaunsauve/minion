@@ -4793,5 +4793,31 @@ Red-proof: dropping `partSegs` from dashboard `tileBars`, dropping a `partCaptio
 Ran-on:    coded — `0d198f8` `tray/glance-plain.test.mjs` source presence beside the A243 extract — as declared
 Verdict:   PASS — 2026-12-18 · `0d198f8` `tileBars` calls `partSegs(bar, w)` and the tile aria-label includes `partAria(w)`. `paintAcct` appends `partCaption` for the grouped row (`x.parts`) and the single tile (`w.parts`). `parseGrok` returns `included: split ? [used, end || null, { parts: split }]`. Glance `GROUP` is `included: ["week", "Grok"], bot: ["week", "Grok Bot"]`. `card.html` `show()` has no `segBar(` and no `partCaption(`. Same keep as the PASS at `c1d5ed8`. Suite count is not the evidence.
 
+## Scope addendum 2026-12-18 — T-CARD-INUSE, extras heading is In use on this Mac / this computer (A245–A246)
+
+**What this covers.** Operator 2026-12-18: *"change On this Mac to In use on this computer|Mac (depending on windows vs mac)"*. Spec `b04cea9`: `minion-modules.md` `account.card` heading, `minion-glance.md` idle line (the extras section's name; header words stay **working** / **idle**), `docs/plugins/ui.md` slot row. Task T-CARD-INUSE. Only the extras `.xh` on the account hover card. `darwin` → **In use on this Mac**. Every other `process.platform`, including `win32` and `linux`, → **In use on this computer**. One string for the process, the same on every extras section, not per row. The card page has no Node, so `tray/card-preload.cjs` exposes `process.platform` as `window.card.platform` and `show()` maps that. Not `navigator.platform`. Not a `card-show` field. No plugin fill still draws no section and no heading. Comments and every other "this Mac" string stay. **A193–A244 are not rewritten.**
+
+**How these are checked.** Coded extract of the extras heading from `tray/card.html` `show()` (same HTML-extract shape as `tray/card-graphs.test.mjs` / A233) plus source presence of `platform` in `tray/card-preload.cjs`. No Electron this pass. Not the whole tray suite. Do not launch Electron. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`. A green suite is not the evidence; the `.xh` text `show()` appends, and `platform` on the preload bridge, are. Coded is the declared first proof because Electron is out (operator; same rung as A233), not because the heading has no runtime surface.
+
+**Assumption (veto on review).** Two criteria. A wrong darwin heading and a missing `window.card.platform` are one Mac-side failure: without `process.platform` on the bridge the page cannot choose the Mac string, and today's literal `On this Mac` is that red — not a third A#. The non-darwin string fails independently: a hardcoded `In use on this Mac` satisfies a darwin-only read and still misses `In use on this computer`. Empty extras (no `.xh`) is an evidence line on A245, the same `show()` loop, not its own A#. Header `working` / `idle`, the `show()` comment that says "On this Mac", and any other "this Mac" string are out of scope: leaving them is not a DIVERGE, and changing only them does not PASS.
+
+### A245 — Darwin extras heading is In use on this Mac
+Covers:    T-CARD-INUSE · `minion-modules.md` account.card heading · `minion-glance.md` idle line (Mac extras name) · `docs/plugins/ui.md` account.card · journey J2 S6
+Method:    coded — extract extras `.xh` from `tray/card.html` `show()`; no Electron
+Check:     Drive that painter with `window.card.platform === "darwin"` and one extras plugin that has rows. Inspect every `.xh`. Repeat with two extras sections. Repeat with `extras` missing and with `extras: []`.
+Evidence:  each drawn `.xh` is exactly `In use on this Mac` — not `On this Mac`, not `In use on this computer`. Both sections use that same string. No extras rows → no `.xs` and no `.xh`. Header `.sub` (`working` / `idle`) is not this criterion. A comment that still says "On this Mac" still PASS. Not A246's other platforms.
+Red-proof: HEAD today (`b04cea9` `tray/card.html` `show()` ~423): `sec.append(el("div", "xh", "On this Mac"))`. That literal, on darwin, is this criterion's red. After: darwin painting `On this Mac` or `In use on this computer`, or an `.xh` when extras is empty, also DIVERGE.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-18
+
+### A246 — Other platforms say In use on this computer, from window.card.platform
+Covers:    T-CARD-INUSE · `minion-modules.md` account.card heading · `minion-glance.md` idle line (non-Mac extras name) · `docs/plugins/ui.md` account.card · journey J2 S6
+Method:    coded — same `show()` extract, plus source presence in `tray/card-preload.cjs`; no Electron
+Check:     In the same run as A245, drive the painter with `window.card.platform` set to `win32`, then `linux`, then one other non-darwin value (for example `freebsd`), each with extras rows. Read `exposeInMainWorld("card", …)` in `tray/card-preload.cjs`. Confirm `show()` does not read `navigator.platform` and does not take the heading from the card-show payload.
+Evidence:  every `.xh` is exactly `In use on this computer` for `win32`, `linux`, and that other value — not `On this Mac`, not `In use on this Mac`. The same string on every extras section. `card-preload.cjs` sets `platform` on `window.card` from `process.platform`; the page maps `window.card.platform`. Not `navigator.platform`. Not a `card-show` field. Header `working` / `idle` is not this criterion. Not A245's darwin string.
+Red-proof: HEAD today (`b04cea9`): `show()` has only the literal `On this Mac` (~423), so `win32` paints that, and `tray/card-preload.cjs` `exposeInMainWorld("card", …)` has no `platform`. That pair is this criterion's red. After: no `platform` on the bridge, a heading read from `navigator.platform` or the payload, or `win32` / `linux` / other still painting `On this Mac` or `In use on this Mac`, also DIVERGE.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-18
+
 
 
