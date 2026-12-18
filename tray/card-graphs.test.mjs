@@ -1,4 +1,4 @@
-// A233–A234: Grok hover week is graphs only; glance/dashboard split stays.
+// A233–A234: Grok hover week is graphs only; dashboard partCaption and parseGrok parts stay. Glance product segments are A243, not this keep.
 // NO-FOLD: extract show() window-block painter from card.html; no Electron.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -175,11 +175,9 @@ test("A233: grouped Grok week with parts is header + sparkline + axis; no remain
   assert.ok(walk(week).some((n) => cls(n, "axis")), "time axis");
 });
 
-test("A234: glance partSegs, dashboard partCaption, parseGrok parts stay", () => {
-  const glance = fs.readFileSync(path.join(here, "glance.html"), "utf8");
+test("A234: dashboard partCaption and parseGrok parts stay", () => {
   const app = fs.readFileSync(path.join(here, "app.html"), "utf8");
   const parse = fs.readFileSync(path.join(here, "usage/parse.mjs"), "utf8");
-  assert.match(glance, /partSegs\(/);
   assert.match(app, /if \(x\.parts\) row\.append\(el\("div", "parts", partCaption\(x\)\)\)/);
   const grok = parse.slice(parse.indexOf("export function parseGrok"), parse.indexOf("export function parseGemini"));
   assert.match(grok, /parts: split/);
