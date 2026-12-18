@@ -62,7 +62,7 @@ A **slot** is a place another module draws and lets you fill. A slot is pushed: 
 
 | Slot | Owner | Where it draws | Subject | Also needs |
 |---|---|---|---|---|
-| `account.card` | Usage | A quiet section headed **On this Mac** at the foot of an account's hover card, one per filling plugin. | an account id | `accounts: "read"` |
+| `account.card` | Usage | A quiet section at the foot of an account's hover card, one per filling plugin, headed **In use on this Mac** on darwin and **In use on this computer** otherwise. | an account id | `accounts: "read"` |
 | `project.page` | Projects | A quiet card after the other cards on a project's page, one per filling plugin. No rows, no card. | a project id | `projects: "read"` |
 | `glance.tab` | the popover | A tab after Usage. You do not call `fill` for it: it is `contributes.glance` plus the user's **Show in popover** switch. | none | |
 
