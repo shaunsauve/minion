@@ -562,7 +562,7 @@ export function createPluginHost({
       id: p.id, bundled: p.bundled, source: state[p.id]?.source ?? (p.bundled ? { kind: "bundled" } : { kind: "folder" }), title: m?.title ?? p.id, description: m?.description ?? "", version: m?.version ?? "",
       status, reason: p.needsConsent || p.status !== "disabled" ? p.reason : "", enabled: p.enabled, needsConsent: !!p.needsConsent,
       permissions: m ? describePermissions(m.permissions) : [], tools: m?.tools ?? [],
-      topics: ts.map((t) => ({ id: t.id, label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p, t), page: !!t.page, prefs: t.prefs, ownHeader: t.header === "own" && !t.prefs, sidebar: t.sidebar !== false, ...(t.parent ? { parent: t.parent } : {}) })),
+      topics: ts.map((t) => ({ id: t.id, label: t.label, color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : "#8e8e93", icon: iconOf(p, t), page: !!t.page, prefs: t.prefs, ownHeader: t.header === "own", sidebar: t.sidebar !== false, ...(t.parent ? { parent: t.parent } : {}) })),
       preferences: m?.contributes.preferences ?? [], prefs: m && p.enabled ? prefsOf(p) : {},
       glance: m?.contributes.glance ? { title: m.contributes.glance.title ?? "", topic: m.contributes.glance.topic ?? ts[0]?.id ?? "" } : null, showInPopover: state[p.id]?.showInPopover === true,
     };

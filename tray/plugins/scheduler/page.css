@@ -18,3 +18,9 @@ input[type=checkbox] { width: auto; }
 .chip.down { background: color-mix(in srgb, #c0392b 16%, transparent); color: #c0392b; }
 .chip.run { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .chip.muted { color: var(--text-2); font-weight: 500; }
+
+/* The title row's right end: New schedule, then the settings cog. */
+.mp-tools { display: flex; align-items: center; gap: 8px; }
+.mp-cog { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
+.mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
+.mp-cog[hidden] { display: none; }
