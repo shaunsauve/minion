@@ -212,6 +212,7 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
    - **X.** 5 h ago → now (`from` … `to`). Two labels: `5 h ago` at the left, `now` at the right. **No future third**, no now-vertical at two thirds, no reset dashed lines, no 100% refill line, no present-value dot. Those belong to `spark()`. Do not route this chart through `spark()`. Do not add inferred-dash, `--gap` bands, or a tooltip. Aria keeps "no 5-hour limit"; it may name the labelled range (`79% to 81% left`).
    - **Unchanged elsewhere.** Glance bars, E41 tiles, the week `spark()`, and the dashboard stay 0–100% left with their usual bands. Do not retouch `sparkspan.mjs` `sparkWindows` / T-CHART-PACE / `app.html`.
    - **Withdrawn: T-CARD-SHORT-SCALE (A235).** That rule mapped this chart **0–100% left** with full warn/bad bands so it matched the week spark. A 2-point week move in 5 hours is then a smear. The operator, 2026-12-17: *"can the sparkgraph for last sub-week window for those that don't have sub-week quota, be zoomed in vertical axis to see the changes in the window with top and bottom labelled"*. This later ask supersedes A235's 0–100% y. Height 30, header, and x stay. The week `spark()` stays 0–100% with bands.
+   - **Live gap (T-CARD-SHORT-LIVE).** The zoom above is **on disk** (`tray/card.html` `show()` ~344–374: `lefts`, `lo`/`hi`, pad ≥ 1, `.shortplot` + `.ylab`, path `fill: none`). The operator's 2026-12-18 hover is still A235: no left % labels, spark full width under `last 5 h` (not ylab | spark), cream 0–100 `--band-warn`/`--band-bad` (not a path fill; not a 10–20 strip on a zoomed axis), x `5 h ago`/`now`. `spark.short` is present (the block is on screen). `card-short.test.mjs` is green (extract of disk `show()`). The live Electron `loadFile`d `card.html` **once** at 2026-12-17 23:18:26; zoom landed `71e5418` at 23:43:25. Glance ⚠ 21% is remaining, not proof this process restarted. See Where the code differs (T-CARD-SHORT-LIVE).
 3. **One block per window**, every window, in `parse.mjs` order, separated by hairlines.
    - **Line 1.** The window's name (`5h`, `week`, `week · opus`), then % left right-aligned with R2's colour and glyph.
    - **Sparkline.** 30 pt tall, full width, y from 0 to 100% left, x over that window's own span, with "now" two thirds across: the left two thirds is the past (the last 5 h for `5h`, the last 24 h for `week*` and any other key), the right third is the future, half the past (2.5 h for `5h`, 12 h for the rest). A thin `--text-2` vertical line marks now, and the level-coloured present-value dot sits on it. If the window's `resetsAt` falls inside (now, end], a dashed vertical line in the window's colour marks it, with a faint flat line at 100% left from the first reset drawn. A `5h` sparkline also draws the week's reset when it falls in its range, in the week colour; a short window's resets at or after it are left out (see "Two window colours"). A login that expires inside the range gets a dotted `--lvl-bad` vertical line. Nothing else is drawn in the future. Hover hints on these lines are not built on the card (its window is non-focusable and mouse-only through its own page); the card's wrapping line `Grok resets Mon 10:12` already names each reset. The dashboard plan chart has no reset-line hints (no reset lines); it keeps expiry and even-pace hints.
@@ -454,30 +455,44 @@ Red today:
 
 No A# yet (QA after this amend).
 
-### Where the code differs (T-CARD-SHORT-ZOOM)
+### Where the code differs (T-CARD-SHORT-ZOOM) — closed on disk
 
-- `tray/card.html` `show()` ~340–348: `const W = 264, H = 30, y = (v) => H - (v / 100) * H;` then two `LV` band rects (`--band-warn` at `y(LV.warn)` height `y(LV.bad) - y(LV.warn)`, `--band-bad` at `y(LV.bad)` height `H - y(LV.bad)`). Path uses `y(100 - u)`. **No** `lo`/`hi`. **No** top/bottom % left labels. Header is `last 5 h` plus optional `none` (no remaining %). Axis `5 h ago` / `now`. Aria: "no 5-hour limit".
-- `tray/sparkspan.mjs` `shortUse` ~222–247: emits `{ from, to, points: [t, used%], rise }`. Keep that data shape; the painter converts to % left and zooms. Do not change glance bars, E41, `spark()`, or the dashboard.
+A236/A237 landed in `tray/card.html` (`71e5418`). Extract `cd tray && node --test card-short.test.mjs` is green. This block is the closed zoom, not the live gap (that is T-CARD-SHORT-LIVE below).
+
+- `tray/card.html` `show()` ~344–374: `lefts` from `100 − used`, `lo`/`hi` of those, pad `hi − lo ≥ 1`, `y(v) = H − ((v − lo) / (hi − lo)) × H`. Warn/bad rects only when they overlap `[lo, hi]`. Path `fill: none`, `y(100 − u)`. `.shortplot` grid is ylab | spark; `.ylab` is `yfmt(hiL, loL)` then `yfmt(loL, hiL)`. Header `last 5 h` plus optional `none`. Axis `5 h ago` / `now`. `H = 30`.
+- `tray/sparkspan.mjs` `shortUse` still `{ from, to, points: [t, used%], rise }`. `tray/main.mjs` ~339 still `spark: { windows, short: shortUse(...) }`. Do not reopen the painter.
 
 ### The test that fails today (T-CARD-SHORT-ZOOM)
 
-`tray/card-short.test.mjs` — rewrite A235's extract (same HTML-extract of `show()` from `tray/card.html`; no Electron; not the whole tray suite). `cd tray && node --test card-short.test.mjs` only. Keep-green of `spark()` and `shortUse` data tests is allowed, not a new A#.
-
-Red today (A235's extract, `show()` ~340–348):
-1. Path y is `H - (v / 100) * H` on % left (fixture used% 19→21 → 81/79% left sits near the top as a smear). After: `lo`/`hi` from those % left, pad `hi − lo ≥ 1`, `y(v) = H − ((v − lo) / (hi − lo)) × H`; the two points fill the plot.
-2. No top/bottom y labels. After: `81%` at top, `79%` at bottom (this fixture), left of the spark; integers unless they would round equal, then one decimal.
-3. Two full 0–100 band rects at `LV.warn`/`LV.bad`. After: omit both for this ~80% fixture (10 and 20 are off-plot). A second fixture whose `[lo, hi]` overlaps a band draws that band clipped to the overlap, not a 0–100 layout.
-4. Header still has no remaining % (`last 5 h` only; `none` when `rise` is 0 is allowed). After: still none — axis labels are not the header.
-5. `H === 30`; x still `5 h ago` / `now`; no future third, no reset vertical, no present-value ellipse.
-
-No A# yet (QA rewrites A235).
+Closed: `tray/card-short.test.mjs` A236/A237 extract of disk `show()`. Keep-green for T-CARD-SHORT-LIVE; it does not prove the live window.
 
 ### Coder (T-CARD-SHORT-ZOOM)
 
-- **`tray/card.html` `show()` last-5-h block only:** `lo`/`hi` from % left; pad ≥ 1; y as above; top/bottom labels; clip or omit `LV` bands. Keep `H = 30`. Keep header and x. Do not add a remaining % on the header. Do not add a future third, reset dashes, or a present-value dot.
-- **`tray/card-short.test.mjs`:** rewrite A235's extract as named above.
-- **`tray/sparkspan.mjs` `shortUse`:** keep `[t, used%]`. Do not retouch `sparkWindows` / T-CHART-PACE.
-- **Do not edit** `tray/glance.html`, `tray/app.html`, E41 tiles, `docs/ACCEPTANCE.md`, `docs/TODO.md`. Never `pkill` operator processes.
+Closed. Do not retouch the last-5-h painter for T-CARD-SHORT-LIVE.
+
+### Where the code differs (T-CARD-SHORT-LIVE)
+
+- **Live window is A235; disk is zoom.** Operator 2026-12-18 screenshot (Grok default hover + glance ⚠ 21%): last 5 h has **no** left % labels, spark **full width** under `last 5 h` (layout is not `.shortplot`), thin purple line on a **full-height cream** band, x `5 h ago`/`now`. That cream is A235's 0–100 `--band-warn`/`--band-bad` rects, not the current path (`fill: none`) and not a 10–20 strip clipped to `[lo, hi]`.
+- **`tray/main.mjs` `ensureCard()` ~276–297:** `new BrowserWindow` then `card.loadFile(path.join(here, "card.html"))` **once**. Later hovers only `webContents.send("card-show", payload)` (`~1177`). No mtime check, no `reload`, no second `loadFile`. The in-memory document stays the one from process start.
+- **Measured 2026-12-18:** live Electron is this checkout's `tray/node_modules/electron/dist/Electron.app` with argv `…/Electron /Users/user/src/minion/tray`, started **2026-12-17 23:18:26**. Zoom commit `71e5418` is **23:43:25** the same night. Not a packaged `Minion.app`. Glance ⚠ 21% is the week's remaining; it is not T-GROK-BARS-after-restart (`40a058f` is 2026-12-18 11:12, still after this process start).
+- **Not the payload.** `cardPayload` already sends `spark.short`. The last-5-h header is on screen, so `shortUse` returned points. **Not an extract miss in `show()`.** Disk `show()` already builds `.ylab`. CSS `.ylab` is 10px `--text-2` (same as `5 h ago`, which is visible); a 0-width ylab would still leave the spark inset if `.shortplot` were in the live DOM. The live layout has no ylab column, so the live document is the pre-zoom HTML.
+- **`tray/sparkspan.mjs` `shortUse`, `tray/card.html` painter, glance, E41, dashboard:** not this gap.
+
+### The test that fails today (T-CARD-SHORT-LIVE)
+
+`tray/card-live.test.mjs` — no Electron; not the whole tray suite. Read `tray/main.mjs` `ensureCard` (and the `card-show` send in `hoverCard.measure`). `cd tray && node --test card-live.test.mjs card-short.test.mjs`. Keep-green: `card-short.test.mjs` stays green (disk painter already zooms). No A# (QA next).
+
+Red today:
+1. `ensureCard` contains one `loadFile` of `card.html` and no `mtime` / `reload` / second load. After: when `card.html`'s mtime is newer than the last successful load, the next hover reloads that file from disk, **waits for `did-finish-load`**, then sends `card-show` (a send during reload paints the old document or a blank one). Disk `show()` already lacks A235's `y = (v) => H - (v / 100) * H`; do not assert that as red.
+
+Proof of this task is the live Grok hover after that reload (`.ylab` top/bottom % left, `.shortplot`, zoomed line, fill none), not the extract suite alone. Do not launch Electron in the test. Do not `pkill`.
+
+### Coder (T-CARD-SHORT-LIVE)
+
+- **`tray/main.mjs` `ensureCard` / hover `card-show` path:** reload `tray/card.html` from disk when its mtime is newer than the last load; wait until the document is ready; then send the payload. First create still `loadFile`s once. Do not destroy the window. Do not `pkill` Electron / `start.mjs`.
+- **`tray/card-live.test.mjs`:** the red test above.
+- **Do not edit** `tray/card.html` last-5-h `show()` (already A236/A237), `tray/sparkspan.mjs`, `tray/glance.html`, `tray/app.html`, E41, `docs/ACCEPTANCE.md`, `docs/TODO.md`.
+- **Coder check (not a kill):** `ps -o lstart,etime,args -p <Electron pid>` vs `git log -1 --format=%ci -- tray/card.html`; in the live card document, `.shortplot` / `.ylab` absent today, present after the reload.
 
 ### Where the code differs (T-GLANCE-PLAIN)
 
@@ -527,7 +542,8 @@ No A# yet (QA after this amend).
 | Thresholds are strict (`< 10`, `< 20`) | The operator said "below" | `≤`, which turns a window yellow at exactly 20 |
 | The light theme's yellow is a dark gold `#b58100` | A true yellow cannot reach 3:1 on white | `#ffcc00`, which nearly vanishes on white |
 | Series colours are never red, yellow or green | In the charts, colour names a window; red and yellow name a level | Level-coloured lines, which make two meanings of one colour |
-| Week-only last 5 h zooms y to the span and labels top/bottom | Operator 2026-12-17: *"can the sparkgraph for last sub-week window for those that don't have sub-week quota, be zoomed in vertical axis to see the changes in the window with top and bottom labelled"*. A 2-point week move on T-CARD-SHORT-SCALE / A235's **0–100% left** y is a smear. Still not a 5h limit (no remaining % on the header; x is 5 h ago → now). Warn/bad bands only when they fall in `[lo, hi]`. The week `spark()` stays 0–100%. | Keep A235 0–100% left y with full bands (today's code) |
+| Week-only last 5 h zooms y to the span and labels top/bottom | Operator 2026-12-17: *"can the sparkgraph for last sub-week window for those that don't have sub-week quota, be zoomed in vertical axis to see the changes in the window with top and bottom labelled"*. A 2-point week move on T-CARD-SHORT-SCALE / A235's **0–100% left** y is a smear. Still not a 5h limit (no remaining % on the header; x is 5 h ago → now). Warn/bad bands only when they fall in `[lo, hi]`. The week `spark()` stays 0–100%. Closed on disk (A236/A237). | Keep A235 0–100% left y with full bands |
+| The live card window reloads `card.html` when the file is newer than the last load | Operator 2026-12-18: T-CARD-SHORT-ZOOM is on disk, but the hover was still A235 (no ylab, full-width cream 0–100). `ensureCard` `loadFile`s once; this checkout's Electron started 2026-12-17 23:18:26, zoom `71e5418` at 23:43:25. Extract green is not live proof. | Keep one load for the process life (today's `ensureCard`); agent `pkill` of the operator Electron |
 | Glance remaining bars do not draw Chat/Build/Other segments | Operator 2026-12-18: summary lines show how much is left; product slices are account detail. A 24% remaining bar that also stacks used slices reads as a usage chart. The dashboard tile keeps the split and the caption. Hover stays graphs only. Two Grok/Bot meters on one `week` row stay; `parseGrok` still returns `parts`. | Keep `partSegs` on the glance bar, which is what made the 24% bar look stacked |
 | When Bot shares the allowance and billing is down, keep last-good week remaining on today's glance, including across `just run` | Operator 2026-12-18: Grok bars gone after restart, MiniMax still painted. In-process `held` is empty on first fetch. Last fetched `included` already lives on `plan-*.jsonl`. Caption-only only when that key was never stored. Not T9; a 429 still overwrites (R4). | Keep only this process (does not change the screenshot); invent a percent; treat this as a 429; or pull E41 T9 chrome |
 
