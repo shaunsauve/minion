@@ -274,26 +274,52 @@ function ensureGlance() {
 
 // The details card is its own window beside the glance, so a hover never grows the glance (spec R5).
 function ensureCard() {
-  if (card) return card;
-  card = new BrowserWindow({
-    width: 300,
-    height: 120,
-    show: false,
-    frame: false,
-    resizable: false,
-    focusable: false,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    hasShadow: true,
-    fullscreenable: false,
-    webPreferences: {
-      preload: path.join(here, "card-preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  card.loadFile(path.join(here, "card.html"));
+  const file = path.join(here, "card.html");
+  if (!card) {
+    card = new BrowserWindow({
+      width: 300,
+      height: 120,
+      show: false,
+      frame: false,
+      resizable: false,
+      focusable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: true,
+      fullscreenable: false,
+      webPreferences: {
+        preload: path.join(here, "card-preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    loadCardHtml(file);
+    return card;
+  }
+  if (card._cardReady) return card;
+  let mt = 0;
+  try { mt = fs.statSync(file).mtimeMs; } catch { return card; }
+  if (mt > (card._cardMtime || 0)) loadCardHtml(file);
   return card;
+}
+
+// WHY: the card window lives for the process; disk card.html can land after the first loadFile (T-CARD-SHORT-LIVE).
+function loadCardHtml(file) {
+  card.loadFile(file);
+  card._cardReady = new Promise((resolve) => {
+    card.webContents.once("did-finish-load", () => {
+      try { card._cardMtime = fs.statSync(file).mtimeMs; } catch { card._cardMtime = 0; }
+      card._cardReady = null;
+      resolve();
+    });
+  });
+}
+
+function sendCardShow(payload) {
+  const win = ensureCard();
+  const go = () => { if (win && !win.isDestroyed()) win.webContents.send("card-show", payload); };
+  if (win._cardReady) win._cardReady.then(go);
+  else go();
 }
 
 function hideCard() { hoverCard.hide(); }
@@ -1174,7 +1200,7 @@ const hoverCard = createHoverCard({
   measure: (payload) => new Promise((resolve) => {
     sizeWaiters.set(payload.id, (h) => { sizeWaiters.delete(payload.id); resolve(h); });
     cardShownId = payload.id;
-    ensureCard().webContents.send("card-show", payload);
+    sendCardShow(payload);
   }),
   show: (payload, height, rowTop) => {
     const win = ensureCard();
