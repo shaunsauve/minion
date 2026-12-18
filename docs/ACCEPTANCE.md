@@ -4682,7 +4682,7 @@ Verdict:   UNPROVEN — 2026-12-17 · SUPERSEDED by A236/A237 (spec `9433308`). 
 
 ## Scope addendum 2026-12-17 — T-CARD-SHORT-ZOOM, last 5 h zooms y and labels top/bottom (A236, A237)
 
-**What this covers.** Operator 2026-12-17: *"can the sparkgraph for last sub-week window for those that don't have sub-week quota, be zoomed in vertical axis to see the changes in the window with top and bottom labelled"*. Spec `9433308` Hover item 2. Task T-CARD-SHORT-ZOOM. Week-only `last 5 h` (`spark.short`; Grok) is the week meter on a 5 h x-axis, not a 5h window. y zooms to that span's min/max % left; top and bottom are labelled; warn/bad bands only if they intersect `[lo, hi]`. Header still `last 5 h` with no remaining %. H=30. Week `spark()`, glance, dashboard, E41 unchanged. `shortUse` may keep `[t, used%]`. **A235's 0–100% y is withdrawn.** **A193, A218–A234 are not rewritten.**
+**What this covers.** Operator 2026-12-17: *"can the sparkgraph for last sub-week window for those that don't have sub-week quota, be zoomed in vertical axis to see the changes in the window with top and bottom labelled"*. Spec `9433308` Hover item 2. Task T-CARD-SHORT-ZOOM. Week-only `last 5 h` (`spark.short`; Grok) is the week meter on a 5 h x-axis, not a 5h window. y zooms to that span's min/max % left; top and bottom are labelled; warn/bad bands only if they intersect `[lo, hi]`. Header still `last 5 h` with no remaining %. H=30. Week `spark()`, glance, dashboard, E41 unchanged. `shortUse` may keep `[t, used%]`. **A235's 0–100% y is withdrawn.** **A193, A218–A234 are not rewritten.** **T-CARD-SHORT-LIVE is A253–A255:** a coder who only reloads `card.html` in `ensureCard` does not DIVERGE A236/A237.
 
 **How these are checked.** Architect-named `tray/card-short.test.mjs`: parse/extract the last-5-h painter from `tray/card.html` `show()` (same HTML-extract as A235 / `card-spark.test.mjs`; no Electron). Keep-green of `spark()` and `shortUse` data tests is allowed, not a new A#. `cd tray && node --test card-short.test.mjs` only — not the whole tray suite. Do not launch Electron this pass. Isolated launch if later used: `IAHP_USAGE_ROOT` under 104 bytes, `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`. A green suite is not the evidence; the last-5-h SVG, y-labels, header, and band rects `show()` emits are.
 
@@ -4888,6 +4888,80 @@ Evidence:  Grok `windows()[id]` after the 429 is not the last-good `included` (o
 Red-proof: keep last-good `included` across a Grok 429 the way A249 keeps empty-ok, or stop overwriting MiniMax/Claude 429. That is T9, not this slice, and DIVERGEs this line. HEAD today (`40a058f`) already overwrites on 429; the red is that keep landing in this pass.
 Ran-on:    coded — `node --test usage/accounts.test.mjs` + extract of Grok/MiniMax/Claude 429 `windows()` / `glanceRows` — as declared
 Verdict:   PASS — 2026-12-18 · `2ef48c6` A252 TAP + extract: after good `included` then `HTTP 429`, Grok `windows()[id]` has no last-good `included`; `glanceRows` `line === "HTTP 429"`, `state === "error"`, not `held`. MiniMax and Claude 429 overwrite last-good windows and row line `HTTP 429` (extract); Claude retry-after still holds (test b). No `state: "held"`. Suite 16 pass / 0 fail.
+
+## Scope addendum 2026-12-18 — T-CARD-SHORT-LIVE, live card.html reload (A253–A255)
+
+**What this covers.** Operator 2026-12-18: *"was the change made to adjust the sub-week viz vertical axis such that it shows the range of values that the data spanned rather then the whole axis, so that it can feel more zoomed in?"* Live Grok hover last 5 h was still the full 0–100 smear (no left %, cream full-height band) after T-CARD-SHORT-ZOOM closed in git. Spec `7e7911f` Hover item 2 live gap. Disk `show()` already A236/A237 (`71e5418`). Live Electron `ensureCard` `loadFile`s `card.html` once; later hovers only `card-show`. This checkout's Electron started 2026-12-17 23:18:26; zoom landed `71e5418` 23:43:25. Glance ⚠ 21% is remaining, not a restart. **Do not retouch** `card.html` last-5-h `show()`, sparkspan, glance, dashboard, E41. **A235–A237 are not rewritten** except the A236 addendum pointer: changing `ensureCard` does not DIVERGE them. `card-short.test.mjs` keep-green is not this task's proof.
+
+**How these are checked.** Architect-named `tray/card-live.test.mjs`: extract `ensureCard` and the `card-show` send in `hoverCard.measure` from `tray/main.mjs`. `cd tray && node --test card-live.test.mjs card-short.test.mjs` only — not the whole tray suite. **Coded extract of `main.mjs` is the declared first proof this pass** because Electron launch is out (same rung as A233–A237). Live pixels after operator `just run` are later proof, not this commission. Do not launch Electron. Isolated launch if later used: `IAHP_USAGE_ROOT` under 104 bytes, `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`. A green suite is not the evidence; the extracted reload / wait / load-path are.
+
+**Assumption (veto on review).** Three criteria because reload, send-during-reload, and live ylab fail independently: a reload that `send`s `card-show` on the same tick paints the old document or a blank one (A254); waiting `did-finish-load` with no mtime check leaves the 23:18 process on A235 (A253); a reload of some other file, or a destroyed window, can still miss `.ylab` (A255). First create still `loadFile`s once is an evidence line on A253, not a fourth criterion. Destroy/`pkill` is red-proof on A253. A255 does not re-run the A236 painter extract as its proof. Glance ⚠ 21% is remaining, not a restart.
+
+### A253 — Next hover reloads card.html when its mtime is newer than last load
+Covers:    T-CARD-SHORT-LIVE · `minion-glance.md` Hover item 2 live gap · Where the code differs
+           (T-CARD-SHORT-LIVE) · Proposed, not built: keep one load for the process life ·
+           journey J2 S6
+Method:    coded — `tray/card-live.test.mjs` extract of `tray/main.mjs` `ensureCard` and hover
+           `card-show`; no Electron
+Check:     Extract `ensureCard` and `hoverCard.measure`. First create: one `loadFile` of
+           `path.join(here, "card.html")`. Existing window + `card.html` mtime newer than last
+           successful load: next hover reloads that file from disk. Existing window + mtime not
+           newer: no second load. Do not destroy the window. Do not launch Electron. Do not
+           `pkill`.
+Evidence:  first create still `loadFile`s once. When mtime is newer, the next hover reloads
+           `card.html` from disk (second `loadFile` or `reload` of that path). When mtime is
+           not newer, no reload. Same `BrowserWindow` — not destroyed, not a new window.
+           Last successful load is a finished load, not process start. Not A254's wait-then-send.
+           Not A255's ylab.
+Red-proof: HEAD today (`7e7911f` `ensureCard` ~276–297): `if (card) return card;` then one
+           `loadFile`; later hovers only `webContents.send("card-show", payload)` (~1177). No
+           mtime, no second load. That is this criterion's red. After: no reload when mtime is
+           newer, destroying the window to reload, or `pkill` of Electron/`start.mjs`, also
+           DIVERGE.
+Ran-on:    coded — extract of `tray/main.mjs` `ensureCard` / hover `card-show` — as declared
+Verdict:   PENDING
+
+### A254 — Reload waits did-finish-load, then sends card-show
+Covers:    T-CARD-SHORT-LIVE · `minion-glance.md` Hover item 2 live gap · The test that fails
+           today (T-CARD-SHORT-LIVE) · journey J2 S6
+Method:    coded — same `card-live.test.mjs` extract of `ensureCard` / `hoverCard.measure`; no
+           Electron
+Check:     Same mtime-newer hover as A253. Read the order of reload and
+           `webContents.send("card-show", payload)` on that hover. Drive a send that would fire
+           while the reload is in flight.
+Evidence:  after a reload, `card-show` is sent only after `did-finish-load` of that load. A send
+           during reload is not issued. First create still `loadFile`s once, then later
+           `card-show` once the document is ready. Not A253's mtime trigger. Not A255's ylab.
+Red-proof: `loadFile`/`reload` then immediate `send("card-show")` on the same tick (HEAD
+           `hoverCard.measure` always `ensureCard().webContents.send("card-show", payload)`).
+           That paints the old document or a blank one and is this criterion's red. After: send
+           before `did-finish-load` on a reload hover also DIVERGE.
+Ran-on:    coded — extract of `tray/main.mjs` `ensureCard` / hover `card-show` — as declared
+Verdict:   PENDING
+
+### A255 — After that reload, live last 5 h matches A236
+Covers:    T-CARD-SHORT-LIVE · `minion-glance.md` Hover item 2 Chart + Y labels + Header + X ·
+           A236 · journey J2 S6
+Method:    coded — same `card-live.test.mjs` extract of `main.mjs` (first proof this pass;
+           Electron out, same rung as A233–A237); live pixels after operator `just run` are
+           later proof, not this commission
+Check:     After A253's mtime-newer reload, the file loaded is still
+           `path.join(here, "card.html")` (disk, not an in-memory snapshot). Do not retouch or
+           re-extract `show()`. Do not treat `card-short.test.mjs` as this proof. Isolated
+           launch if later: `IAHP_USAGE_ROOT` under 104 bytes, `MINION_USER_DATA` scratch;
+           `screencapture -x -l <windowid>`. Never `pkill`.
+Evidence:  this pass (coded): the reload target is on-disk `tray/card.html`; `card-show` then
+           runs that document's `show()`. Disk `show()` already A236 (`71e5418`). Not a second
+           proof of the painter. Later (not this commission): live Grok hover last 5 h has ylab
+           top/bottom % left, `.shortplot`, zoomed y, path `fill: none`, header `last 5 h` with
+           no remaining %, x `5 h ago`/`now`. No cream 0–100 full-height band. Glance ⚠ 21% is
+           remaining, not this.
+Red-proof: live document still A235 after a successful A253/A254 (operator 2026-12-18: no ylab,
+           full-width spark, cream 0–100 bands). Reloading a copy other than disk `card.html`,
+           or sending `card-show` to a window that never finished the new load. `card-short.test.mjs`
+           green while live is A235 is not this criterion's green.
+Ran-on:    coded — extract of `tray/main.mjs` reload path to disk `card.html` — as declared
+Verdict:   PENDING
 
 
 
