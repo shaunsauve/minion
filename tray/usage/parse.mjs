@@ -215,7 +215,10 @@ export function parseGrokBot(result) {
   return { windows: { bot: [clamped, reset] }, line };
 }
 
-// Billing and bot are independent: either half can fail without hiding the other.
+// Billing and bot are independent: either half can fail without hiding the other *meter*.
+// When Bot shares the allowance there is no Bot meter, so billing-down + unified still
+// returns empty windows (do not invent included here). Last-good week remaining on the
+// glance is refresh R8 (`gate`), not this combine.
 // billing is parseGrok's answer or {error}; bot is parseGrokBot's answer or {error}.
 export function combineGrok(billing, bot) {
   const botOk = !bot?.error;

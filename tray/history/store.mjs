@@ -67,6 +67,33 @@ export function newestWeb() {
   return out;
 }
 
+// Newest fetched `included` pair for an account (refresh R8 / T-GROK-BARS). Same files as newestWeb.
+// Skip err, src web, and lines with no included so an empty-ok sample cannot hide last-good week remaining.
+export function newestFetchedIncluded(id) {
+  if (!id) return null;
+  const dir = historyDir();
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => /^plan-\d{4}-\d{2}\.jsonl$/.test(f)).sort().reverse().slice(0, 2); } catch { return null; }
+  let best = null;
+  for (const f of files) {
+    let text = "";
+    try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; }
+    for (const raw of text.split("\n")) {
+      if (!raw) continue;
+      let s;
+      try { s = JSON.parse(raw); } catch { continue; }
+      if (s.a !== id || typeof s.err === "string" || s.src === "web") continue;
+      const pair = s.w?.included;
+      if (!Array.isArray(pair) || pair.length < 1) continue;
+      const t = Date.parse(s.t);
+      if (Number.isNaN(t)) continue;
+      if (!best || t > best.t) best = { t, included: pair.slice(0, 2) };
+    }
+    if (best) break;
+  }
+  return best ? best.included : null;
+}
+
 // R4: names.json is account id -> {provider, name, removed?}. An id not in the current rows is marked removed, not dropped.
 export function recordNames(rows) {
   const dir = historyDir();
