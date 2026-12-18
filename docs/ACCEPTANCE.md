@@ -5015,4 +5015,39 @@ Red-proof: HEAD `9baeb51`: `sendGlance` is `glance && !glance.isDestroyed() && g
 Ran-on:    coded — `cd tray && node --test refresh.test.mjs` — as declared
 Verdict:   PASS — 2026-12-18 · `f14a830` this pass (coded): `shouldSendGlance({shown:true, destroyed:false, visible:false})` true; `{shown:false, destroyed:false, visible:true}` false; destroyed never sends. `sendGlance` is helper + `glanceShown`, not `isVisible()`. `showGlance` sets `glanceShown` then `openFromHidden`; `glance.on("hide")` sets `glanceShown` false. 10 s interval is `checkActivity`; usage cadence is `REFRESH_MS`. First paint is invoke `rows()` / `Checking usage…`. Red `a149874`: missing export `shouldSendGlance`; `sendGlance` still `isVisible()`. Suite 2/2/0 is not the evidence. Live 5-minute tick pixels later, not this commission. Electron not run.
 
+## Scope addendum 2026-12-18 — T-CHART-PACE, even-pace remaining refill (A260–A262)
+
+**What this covers.** Operator 2026-12-18, Accounts **Plan left over time**, **7 d**, Grok: *"this doesn't look right"*. Remaining ~100% last Saturday → ~12% at now and still falling; pale even-pace 100% Saturday → **0% at now**, then **100% at now** → ~50% next Monday. Spec `docs/specs/minion-history.md` R19 + **Even-pace remaining refill (T-CHART-PACE)** sha `6adf4a6`. A remaining refill is remaining jumping toward 100%, not another `resetsAt` plus another used%. Spend + jitter is not a refill. Until a real refill, the current wedge continues to the live next `resetsAt`. 2026-12-14 Grok (announced Mon 14 Dec 10:12; remaining jumped Fri 11 Dec 16:47) stays a refill because remaining jumped. 5h 0% x is the same remaining-refill instant; 5h pace stays 24 h only (R20). **A193 is not rewritten. A218–A220 stay PASS** (inferred dotted joins); do not re-prove them here.
+
+**How these are checked.** Highest rung is isolated dashboard SVG (A218 harness: short `IAHP_USAGE_ROOT`, `MINION_USER_DATA` scratch, source Electron, not tray/dist). First proof this pass may be coded: `pastResets` (`tray/sparkspan.mjs` and the copy in `tray/app.html`) plus week/5h `ends` / `paceSegments` 0% x vs the remaining-jump instant on the named seed. A green suite is not evidence. Live pixels after operator `just run` later, not this commission. Never `pkill`. Operator tray pids 67956/67958 stay up. Attaches to journey J3 § Plan Left Over Time.
+
+**Assumption (veto on review).** Three criteria because false refill on spend+jitter, dropping a true remaining jump, and 5h 0% x / 24 h-only can fail independently: a week-only `ends` patch can leave `shortCycles` on old `pastResets`; a `pastResets` that never refills except live next `resetsAt` greens A260 and DIVERGEs A261; 5h pace on 7 d can ship while 0% x is correct. `bot` is the same week-class rule as `included` (evidence line on A260, not a fourth A#). Remaining = `100 − used`; sparkspan hist is used%, `drawChart` segs are left% — judge remaining, not raw `v`. Cluster 10 min. No-^ / no future dashed reset verticals are an evidence line on A260 (same 7 d SVG). Inferred joins stay A218–A220.
+
+### A260 — Week-class spend + jitter is not a remaining refill
+Covers:    T-CHART-PACE · `minion-history.md` R19, Even-pace remaining refill · glance R14 (wedges, no ^) · journey J3 § Plan Left Over Time
+Method:    gesture — isolated dashboard SVG (A218); coded `pastResets` / week `ends` first this pass
+Check:     Seed Grok week-class `included` over ~6 days: remaining falls monotonically 100% → ~12%, `resetsAt` jitter (moves, in or out of the 10 min cluster), **no** sample whose remaining jumps toward 100%. Live next `resetsAt` is after now (next Monday). Open Plan left over time **7 d**, or extract `pastResets` and week-class `ends` / `paceSegments` on that seed. Read the pale even-pace polygons. Do not launch against the operator tray. Do not `pkill`.
+Evidence:  `pastResets` on the seed in [from, now] is **empty**. One pace wedge: 100% at cycle start → 0% at the **live next** `resetsAt` (~50% left at next Monday in the future third). Not a 0% vertex at now, not a second 100% wedge starting at now. Remaining at now still ~12% and falling. SVG: one week-colour `polygon` opacity 0.1; no second polygon whose left edge is nowX. No ^ triangles; no future dashed reset verticals. Solid now line and login-expiry `0.1 3.2` stay. `bot` same rule if seeded. Not A261's remaining jump. Not A262's 5h. Not A218–A220 joins. Later (not this commission): live 7 d Grok after `just run`.
+Red-proof: HEAD `6adf4a6` `pastResets`: next sample still before announced `resetsAt`, another `resetsAt` outside 10 min, and `|Δ| ≥ 1` on the series number records that sample as a refill. Spend + jitter is that pair. On this seed `pastResets` is non-empty near now; `drawChart` week `ends` = `[now, next Monday]` → two wedges (0% at now, 100% at now). Spec **The test that fails today**. Both `sparkspan.mjs` and the `app.html` copy. A suite green is not this red.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-18, not yet run
+
+### A261 — 2026-12-14 remaining jump is still a refill
+Covers:    T-CHART-PACE · `minion-history.md` R19 early remaining jump · Even-pace remaining refill
+Method:    gesture — same isolated SVG as A260; coded `pastResets` / wedge 0% x first this pass
+Check:     Seed the 2026-12-14 Grok week window: announced Mon 14 Dec 10:12; remaining actually jumped toward 100% Fri 11 Dec 16:47 (used dropped; same segment or after a sampling gap). Read `pastResets` and that cycle's even-pace 0% x. Do not `pkill`.
+Evidence:  `pastResets` contains Fri 11 Dec 16:47 (clustered within 10 min). That wedge's 0% x **is** that remaining-jump instant, not Mon 14 Dec 10:12, and not because `resetsAt` moved. Remaining did jump toward 100% — that is why it is a refill. Not A260's falling-only seed. Not A262.
+Red-proof: a `pastResets` that never emits a refill except announced / live `resetsAt` (the over-fix of A260) puts 0% at Mon 14 Dec 10:12. Inverse of A260. `sparkspan.test.mjs` "reset before its announced time" (used 25→0 at `seen`) is this shape; HEAD `6adf4a6` still lists `seen` because `|Δ| ≥ 1`, which is the wrong reason — after the fix it must still list `seen` because remaining jumped toward 100%.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-18, not yet run
+
+### A262 — 5h 0% x is the 5h remaining jump; 5h pace is 24 h only
+Covers:    T-CHART-PACE · `minion-history.md` R19, R20 · glance R14
+Method:    gesture — isolated dashboard SVG 24 h then 7 d; coded `shortCycles` / `paceSegments` 0% x first this pass
+Check:     On **24 h**, seed a `5h` window with a remaining jump at instant J (near-0% left then 100% left). Read that cycle's even-pace 0% x. Repeat 24 h with 5h remaining falling + jitter and no jump (A260's definition on 5h). Open **7 d** on an account that has 5h: no 5h pace polygon. Do not `pkill`.
+Evidence:  24 h: the 5h wedge that closes at J has 0% x = J (same millisecond as the 5h remaining jump). Adjoining 5h wedges, no overlap in time. 5h falling + jitter: no false 5h refill; current 5h wedge continues to the live next 5h `resetsAt`. 7 d: zero 5h `polygon` opacity 0.1 (5h pace 24 h only). Week-class pace on 7 d is A260. Not A218–A220. Not A193 tiles.
+Red-proof: shared — see A260 (`6adf4a6` `|Δ| ≥ 1` false refill feeds `shortCycles` ends). Inverse on 7 d: drop `ln.key === "5h" && av.range !== "24h"` and a 5h pace polygon appears at 7 d.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-18, not yet run
+
 
