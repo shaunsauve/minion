@@ -80,7 +80,7 @@ Link Minion's tokens first, then your own stylesheet:
 | `--r-ctl`, `--r-box` | Corner radius of a control, and of a card |
 | `--font` | The system font stack |
 
-Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pages (Usage): the window background, sections in cards, a title row. These classes come with it:
+Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pages (Usage): the window background, sections in cards, a title row. The page is shown in a view sized to the pane slot (`#plpSlot`); `body.mp-page` fills that height and scrolls inside it. The host does not grow the view to fit the page. A list taller than the slot scrolls inside the view; a row is not left cut in half at the bottom. These classes come with it:
 
 | Class | Use |
 |---|---|
@@ -101,7 +101,7 @@ Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pa
 
 ### Notes behind a "?"
 
-Minion's own pages keep long explanations out of the way: a short **?** button after a section's heading, with the note as its hover text. The `.qbtn` style that draws it is not in `tokens.css`; copy it from [the agents plugin](../../tray/plugins/agents/page.css) and the small helper in [charts.js](../../tray/plugins/agents/charts.js). See [ui.md](ui.md) for the conventions.
+Minion's own pages keep long explanations out of the way: a short **?** button after a section's heading, with the note as its hover text. That "?" never looks selected: muted `--text-2` glyph, `--text-3` ring; hover and keyboard focus may gray-darken to `--text` / `--text-2`; never `--accent` and never the macOS/Electron default-button highlight. The `.qbtn` style that draws it is not in `tokens.css`; copy it from [the agents plugin](../../tray/plugins/agents/page.css) and the small helper in [charts.js](../../tray/plugins/agents/charts.js) **only when that copy includes the U15 reset** (`appearance: none` and, if Electron still paints a system ring, `all: unset` as `.qhelp` does, keeping `type="button"`, `aria-label`, `cursor: help`). A copy without the reset is a bug. See [ui.md](ui.md) for the conventions.
 
 ### Your own title row
 
