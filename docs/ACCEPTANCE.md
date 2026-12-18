@@ -4919,7 +4919,7 @@ Red-proof: HEAD today (`7e7911f` `ensureCard` ~276–297): `if (card) return car
            newer, destroying the window to reload, or `pkill` of Electron/`start.mjs`, also
            DIVERGE.
 Ran-on:    coded — extract of `tray/main.mjs` `ensureCard` / hover `card-show` — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-18 · `fc6e7f9` `ensureCard`: first create one `loadFile` of `path.join(here, "card.html")` (harness: 1 window, `loads.length===1`, `op===loadFile`). Unchanged mtime: second `sendCardShow` leaves `loads.length===1`, same `BrowserWindow`, not destroyed. `mtime` 100→200: `loads.length===2`, still 1 window. Last successful load is `card._cardMtime` from `fs.statSync` on `did-finish-load`, not process start. Red `bec44c1`: `if (card) return card;` then one `loadFile`; extract fail 1 (`A253: last successful load is a file mtime`). Suite 2/2/0 is not the evidence.
 
 ### A254 — Reload waits did-finish-load, then sends card-show
 Covers:    T-CARD-SHORT-LIVE · `minion-glance.md` Hover item 2 live gap · The test that fails
@@ -4937,7 +4937,7 @@ Red-proof: `loadFile`/`reload` then immediate `send("card-show")` on the same ti
            That paints the old document or a blank one and is this criterion's red. After: send
            before `did-finish-load` on a reload hover also DIVERGE.
 Ran-on:    coded — extract of `tray/main.mjs` `ensureCard` / hover `card-show` — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-18 · `fc6e7f9` `sendCardShow`: first create `sends.length===0` until harness `did-finish-load`, then 1 `card-show`. Unchanged-mtime send is on the already-loaded document (`sends===2`, no extra load). Mtime-newer reload: `sends` stays 2 while in flight; after `did-finish-load`, `sends===3` channel `card-show`. `hoverCard.measure` calls `sendCardShow(payload)`, not same-tick `ensureCard().webContents.send("card-show")`. Red `bec44c1` measure is that immediate send; extract failed before the send-count (no `mtime`). Suite 2/2/0 is not the evidence.
 
 ### A255 — After that reload, live last 5 h matches A236
 Covers:    T-CARD-SHORT-LIVE · `minion-glance.md` Hover item 2 Chart + Y labels + Header + X ·
@@ -4961,7 +4961,7 @@ Red-proof: live document still A235 after a successful A253/A254 (operator 2026-
            or sending `card-show` to a window that never finished the new load. `card-short.test.mjs`
            green while live is A235 is not this criterion's green.
 Ran-on:    coded — extract of `tray/main.mjs` reload path to disk `card.html` — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-18 · `fc6e7f9` this pass (coded): `loadCardHtml` always `card.loadFile(file)` with `file = path.join(here, "card.html")`. First load and mtime-newer second load are both `HERE/card.html` (`loadFile`). Disk `show()` already A236 (`71e5418`; keep-green `card-short.test.mjs` 1 pass, not this proof). Live Grok hover ylab / `.shortplot` / zoomed y after operator `just run` is later, not this commission. Electron not run. Suite 2/2/0 is not the evidence.
 
 
 
