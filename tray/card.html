@@ -420,7 +420,7 @@
       // "indication, subdued, of activity (ON this machine)"); nothing at all when no plugin did.
       for (const x of c.extras || []) {
         const sec = el("div", "xs");
-        sec.append(el("div", "xh", "On this Mac"));
+        sec.append(el("div", "xh", window.card.platform === "darwin" ? "In use on this Mac" : "In use on this computer"));
         for (const r of x.rows) {
           const row = el(r.open ? "button" : "div", "xr");
           const ico = el("span", "ico" + (r.status === "working" ? " on" : ""));
