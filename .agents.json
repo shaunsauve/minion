@@ -149,9 +149,113 @@
       "at": "2026-12-17",
       "projectMode": "existing",
       "discovered": {
-        "acceptance": "docs/ACCEPTANCE.md already held A20–A229"
+        "acceptance": "docs/ACCEPTANCE.md already held A20\u2013A229"
       },
       "created": []
+    }
+  },
+  "journey": {
+    "init": {
+      "done": true,
+      "version": 1,
+      "at": "2026-12-17",
+      "projectMode": "existing",
+      "discovered": {
+        "catalog": "docs/USER-JOURNEY.md",
+        "journeys": [
+          "J1",
+          "J2",
+          "J3",
+          "J4",
+          "J5"
+        ],
+        "iceboxCatalog": "icebox/USER-JOURNEY-console.md",
+        "runHistory": "none"
+      },
+      "created": []
+    },
+    "last_invoked": "2026-12-17",
+    "sweep": {
+      "run": {
+        "id": "2026-12-17T22:20:00Z",
+        "scope": "all",
+        "status": "running",
+        "regime": {
+          "engineTier": "isolated-electron@43.10.0 (tray/dist/mac leftover macos12 pack; JS 0.4.0)",
+          "build": "0.4.0",
+          "baseUrl": "none (desktop)",
+          "seed": "/tmp/js (IAHP_USAGE_ROOT=/tmp/js/root MINION_USER_DATA=/tmp/js/ud)",
+          "startedAt": "2026-12-17T23:55:05Z"
+        },
+        "journeys": [
+          {
+            "id": "J1",
+            "status": "in-progress",
+            "lastBeat": "",
+            "classesWorked": [],
+            "outcomes": {
+              "pass": 0,
+              "broke": 0,
+              "blocked": 0
+            },
+            "findings": []
+          },
+          {
+            "id": "J2",
+            "status": "not-started",
+            "lastBeat": "",
+            "classesWorked": [],
+            "outcomes": {
+              "pass": 0,
+              "broke": 0,
+              "blocked": 0
+            },
+            "findings": []
+          },
+          {
+            "id": "J3",
+            "status": "not-started",
+            "lastBeat": "",
+            "classesWorked": [],
+            "outcomes": {
+              "pass": 0,
+              "broke": 0,
+              "blocked": 0
+            },
+            "findings": []
+          },
+          {
+            "id": "J4",
+            "status": "not-started",
+            "lastBeat": "",
+            "classesWorked": [],
+            "outcomes": {
+              "pass": 0,
+              "broke": 0,
+              "blocked": 0
+            },
+            "findings": []
+          },
+          {
+            "id": "J5",
+            "status": "not-started",
+            "lastBeat": "",
+            "classesWorked": [],
+            "outcomes": {
+              "pass": 0,
+              "broke": 0,
+              "blocked": 0
+            },
+            "findings": []
+          }
+        ],
+        "findings": [],
+        "calibration": {
+          "ran": false,
+          "defectInjected": null,
+          "detected": null
+        }
+      }
     }
   }
 }
