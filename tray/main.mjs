@@ -13,7 +13,7 @@ import { createDebugLog } from "./debuglog.mjs";
 import { routeOpen, cleanTab, appMenuTemplate, popoverMenuTemplate } from "./settingsroute.mjs";
 import { FETCHERS, snapshot } from "./usage/fetch-usage.mjs";
 import { usageSection } from "./usagecard.mjs";
-import { REFRESH_MS, createRefresher, glanceRows as buildRows } from "./refresh.mjs";
+import { REFRESH_MS, createRefresher, glanceRows as buildRows, shouldSendGlance } from "./refresh.mjs";
 import { createTabs } from "./glance/tabs.mjs";
 import { createUsageTab } from "./usage/glance-tab.mjs";
 import { createActivity } from "./usage/activity.mjs";
@@ -221,11 +221,16 @@ const usageSnapshot = () => { const rows = refresher.rows() ?? []; return usageF
 
 let tray = null;
 let glance = null;
+let glanceShown = false;
 
 // The popover's tabs (glance/tabs.mjs). Usage registers itself; plugins are synced from the operator's opt-ins (syncPluginTabs, below).
 // Every send to the popover about tabs goes through sendGlance so a hidden or closed window is never written to.
 const tabs = createTabs();
-const sendGlance = (channel, payload) => { if (glance && !glance.isDestroyed() && glance.isVisible()) glance.webContents.send(channel, payload); };
+const sendGlance = (channel, payload) => {
+  if (glance && !glance.isDestroyed() && shouldSendGlance({ shown: glanceShown, destroyed: glance.isDestroyed() })) {
+    glance.webContents.send(channel, payload);
+  }
+};
 const activity = createActivity({ accounts: () => readAccounts(), logins: () => cliLogins() });
 const usageTab = createUsageTab({ tabs, refresher, buildRows: glanceRows, send: sendGlance });
 let appWindow = null;
@@ -268,7 +273,7 @@ function ensureGlance() {
   });
   glance.loadFile(path.join(here, "glance.html"));
   glance.on("blur", () => { if (!glanceMenuOpen) glance.hide(); }); // a native menu from the footer takes key focus; the popover stays while it is up
-  glance.on("hide", () => { hideCard(); plugins.glanceClosed(); });
+  glance.on("hide", () => { glanceShown = false; hideCard(); plugins.glanceClosed(); });
   return glance;
 }
 
@@ -425,6 +430,10 @@ async function checkActivity(now) {
 }
 export function showGlance() {
   const win = ensureGlance();
+  if (!glanceShown) {
+    glanceShown = true;
+    refresher.openFromHidden();
+  }
   anchor(win);
   win.show();
   win.focus();

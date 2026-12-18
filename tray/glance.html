@@ -364,8 +364,8 @@
       // A row clicked last time keeps focus while hidden; reopening would draw its ring. Start clean.
       document.activeElement?.blur?.();
       document.body.classList.remove("kbd");
-      // The last rows stay (operator, 2026-12-13: "show the last results first, and then do a refresh shortly after open"): main keeps
-      // pushing them while the popover is hidden, so it opens drawn and sized; opening also wakes the plugins, whose fresh rows replace these.
+      // First paint is invoke of held rows (or Checking usage…). Main does not push while hidden; finished
+      // rounds are sent only while glanceShown. Opening also wakes plugins, whose fresh rows replace these.
       paint();
       window.glance.rows().then((rows) => (rows ? drawRows(rows) : plain("Checking usage…")));
       window.glance.tabs().then(drawTabs).catch(() => {});

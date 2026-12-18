@@ -4,6 +4,12 @@
 // last-good `included` from the newest fetched plan- sample.
 export const REFRESH_MS = 5 * 60_000;
 
+// R5: finished rounds go to the glance while it is shown, even if BrowserWindow.isVisible() is false
+// (a macOS frameless alwaysOnTop popover can look open and still skip IPC). Hidden or destroyed never send.
+export function shouldSendGlance({ shown, destroyed }) {
+  return Boolean(shown) && !destroyed;
+}
+
 // R1: the one level function (appearance.mjs). Strict, on the unrounded number: exactly the red line is warn, exactly the yellow line is ok.
 // The lines are the operator's (Settings, Appearance; 20 and 10 by default) and arrive as `levels` {warn, bad}.
 import { DEFAULTS as APPEARANCE, levelOf } from "./appearance.mjs";
@@ -118,10 +124,16 @@ export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = (
 
   return {
     refresh,
-    // A click: the rows held now (null before any round finished), and a round behind them.
+    // A click while already shown: held rows, then a stale-gated round (R3).
     click() {
       const rows = lastRows;
       refresh(stale());
+      return rows;
+    },
+    // Hidden→shown: held rows first, then a full round even when lastFullAt is seconds ago (R3).
+    openFromHidden() {
+      const rows = lastRows;
+      refresh(true);
       return rows;
     },
     // R7: a new credential is a new answer.
