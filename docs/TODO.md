@@ -123,6 +123,9 @@
 **CLOSED 2026-12-17.** A233–A234 PASS (`640c917` / `0f0c152`). Restart the tray to see it (`just run`).
 **Track:** start=2026-12-18T03:36:55Z sha=f2f17865ad229ff9605d743f7e0871543243189b end=2026-12-18T03:43:07Z fc=5 lc=277 tested=card-graphs.test
 
+- [ ] **T-GLANCE-PLAIN — Glance summary bars have no Chat/Build usage segments (operator 2026-12-18).** *"for the summary lines, no need for the segments showing usage, that can be in the details for the account."* Glance Grok `week` bar (`tray/glance.html` `winBar` `partSegs`) still paints Chat/Build/Other on the used side. Done = that bar is a plain remaining fill (level colour, `% left`), same shape as Claude/MiniMax; no product `<u>` segments; aria/describe is `% left` only. Account dashboard tile keeps the split + `Chat · Build · Other` caption. Hover card stays graphs-only (T-CARD-GRAPHS). Grok+Bot two-meter grouping stays. `parseGrok` `parts` stay. Spec first (`docs/specs/minion-glance.md` Drawing / Grok usage parts; `minion-plans.md` grok-split). Never kill operator processes; restart with `just run`.
+**Track:** start=2026-12-18T14:55:01Z sha=722f21eb22eeb2cea6936d5d98dd66f65aace0bf end= fc= lc= tested=
+
 - [ ] **T-PLAN-CATALOG — Provider/plan types as a portable JSON catalog read at boot (operator 2026-12-16).** Logins (`accounts.json`) are already data. Provider cards, window keys/periods/class, glance-default keys, and glance **templates** are hardcoded (`PROVIDERS` in `tray/usage/sources.mjs`, `parse.mjs` maps, `sparkspan` `periodOf`/`LONG_KEYS`/`windowClass`, glance R3, skills `MODELS`). Done = bundled `.json` (same shape as `extension/lib/sites.json`) loaded once at boot; adding a window is editing that card. Parsers/OAuth stay code. Spec first (`docs/specs/minion-plans.md`). Coder waits until T-CHART-PACE leaves `sparkspan.mjs` / `app.html`.
 **Track:** start=2026-12-16T21:12:51Z sha=06ae78ff75bc2dc351d8180765f54ddeffb79cd1 end= fc= lc= tested=
 
