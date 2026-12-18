@@ -4706,5 +4706,31 @@ Red-proof: shared subject — A235 HEAD (`704f6e0` / `9433308` `show()`): two fu
 Ran-on:    coded — `tray/card-short.test.mjs` extract of `tray/card.html` `show()` last-5-h painter — as declared
 Verdict:   PASS — 2026-12-17 · 71e5418 `band()`: ~80% left draws neither `--band-warn` nor `--band-bad`; 5–25% left clips warn to y(20) h=y(10)-y(20) and bad to y(10) h=y(5)-y(10); 2–4% omits warn and clips bad to the plot. Pre-zoom `show()` (dfce4bb parent) always paints full LV rects (warn y=24 h=3, bad y=27 h=3). Extract 1/1/0 is not the evidence.
 
+## Scope addendum 2026-12-17 — T-USAGE-FOOT, Usage heading "?" is the token definition only (A238, A239)
+
+**What this covers.** Operator 2026-12-17: *"the ignored cached reads and redundant note about 30days unecessary"*. Spec Words (`640f815`): Tokens are input + output + cache writes; cache reads summed apart, never added in. The Usage heading "?" is that definition in one sentence (`Tokens are input, output and cache writes from this Mac’s AI session logs.`) and does not name cache reads or the previous-period compare (tiles already say "vs prior 30 d"). Task T-USAGE-FOOT · U15. Totals still exclude cache reads. Project `#pvTokFoot` unchanged. U3 tiles unchanged. Other "?" copy unchanged. **A193, A218–A237 are not rewritten.**
+
+**How these are checked.** Inspection/read-back of the Usage heading "?" — the `.qbtn` the `.av-foot`→heading loop attaches from `#usFoot` onto Usage `h1`. The hover/`aria-label` string is the evidence. Do not judge the hidden `#usFoot` node as the surface. No unit suite. No Electron. Never `pkill`. Operator tray process stays up.
+
+**Assumption (veto on review).** Two criteria because exact definition and omitted junk fail independently: a one-sentence paraphrase without cache reads still DIVERGEs A238; the spec sentence plus a cache-read or previous-period clause DIVERGEs both. Apostrophe in `Mac’s` is U+2019 as the spec. `#pvTokFoot` may still name cache reads.
+
+### A238 — Usage heading "?" is exactly the token definition sentence
+Covers:    T-USAGE-FOOT · `docs/specs/minion-usage.md` Words · U15
+Method:    inspection — read-back of the Usage heading "?" string; the surface is copy
+Check:     After Usage has filled, read the "?" `.qbtn` on the Usage `h1` (the qbtn the footnote→heading loop copies from `#usFoot`). Do not treat the hidden `.av-foot` as the surface.
+Evidence:  that qbtn's `aria-label` (the hover hint) is exactly `Tokens are input, output and cache writes from this Mac’s AI session logs.` including U+2019 in `Mac’s`. Not `#pvTokFoot`. Not tile sub-lines.
+Red-proof: HEAD today (`640f815` `usFoot` ~3078): two sentences — definition plus `${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.` That string on the heading "?" is this criterion's red.
+Ran-on:    not yet run — authored before dispatch; inspection of the Usage heading "?" (qbtn from `#usFoot`)
+Verdict:   PENDING
+
+### A239 — Usage heading "?" does not name cache reads or the previous-period compare
+Covers:    T-USAGE-FOOT · `docs/specs/minion-usage.md` Words · U15
+Method:    inspection — same Usage heading "?" string as A238; the surface is copy
+Check:     Same Usage heading "?" `.qbtn` (from `#usFoot`) as A238. Do not treat the hidden `.av-foot` as the surface. Do not open `#pvTokFoot`.
+Evidence:  that qbtn's `aria-label` contains no cache-read count, no "not counted", no "cache reads", and no previous-period compare ("previous 30 days", "previous ${span}", "Changes compare"). Tiles may still say "vs prior 30 d".
+Red-proof: shared subject — HEAD `640f815` heading "?" still carries `fmtTok(u.cacheReads)`, "are not counted", and "Changes compare with the previous". That is this criterion's red.
+Ran-on:    not yet run — authored before dispatch; inspection of the Usage heading "?" (qbtn from `#usFoot`)
+Verdict:   PENDING
+
 
 
