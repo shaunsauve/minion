@@ -204,7 +204,12 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
 
 **Contents, top to bottom.**
 1. **Header.** Provider icon and name (13 semibold). Each block states its own span, on its time axis (below).
-2. **One block per window**, every window, in `parse.mjs` order, separated by hairlines.
+2. **Week-only "last 5 h"** (only when `spark.short` is present). Drawn **first**, above the week spark, so a login with no sub-week window still shows the last few hours (operator 2026-12-16: *"I'd put last 5h on top"*). Grok is the usual case: it has no `5h` window (`parse.mjs` / `fetch-usage.mjs` expose none). This block is **not** a 5-hour limit and **not** a 5h window. `shortUse` (`tray/sparkspan.mjs`) returns the payload only when **every** window is week-class; a login that already has a short window (`5h`) gets none.
+   - **Header.** The word `last 5 h` only. **No remaining %** on that line (operator 2026-12-16: *"without % so not indicating a sub window limit"*). If `rise` is 0 the right side may still say `none`, as the activity chart does — that is not a remaining %.
+   - **Chart.** 30 pt tall, same as `spark()` (drop the 22 px `.spark.short` height so the bands occupy the same fraction of the plot). Full width. **y is 0–100% left**, `y = (v) => H - (v / 100) * H` with `H = 30`, the same mapping as `spark()`. Faint bands at `LV.warn`–`LV.bad` (`--band-warn`, 10–20 unless Appearance moved the lines) and 0–`LV.bad` (`--band-bad`, 0–10), using `LV` like `spark()`. Line 1.5 pt in `--win-week`. The painter converts `shortUse` points `[t, used%]` to % left (`100 − used`); `shortUse` may keep emitting used %.
+   - **X.** 5 h ago → now (`from` … `to`). Two labels: `5 h ago` at the left, `now` at the right. **No future third**, no now-vertical at two thirds, no reset dashed lines, no 100% refill line, no present-value dot. Those belong to `spark()`. Do not route this chart through `spark()` unless that helper already omits them cheaply — prefer bands + scale only. One polyline of the converted points; do not add inferred-dash, `--gap` bands, or a tooltip.
+   - **Override of 2026-12-16 zoom.** That pass auto-zoomed y to the span's min/max at 22 px with no warn/bad bands so a small week move would show. The operator, 2026-12-17, looking at the Grok card vs its week spark: *"i want the sub-week graph to show the same yellow and red and scale as week"*. The zoom is withdrawn. Glance bars and the dashboard are unchanged.
+3. **One block per window**, every window, in `parse.mjs` order, separated by hairlines.
    - **Line 1.** The window's name (`5h`, `week`, `week · opus`), then % left right-aligned with R2's colour and glyph.
    - **Sparkline.** 30 pt tall, full width, y from 0 to 100% left, x over that window's own span, with "now" two thirds across: the left two thirds is the past (the last 5 h for `5h`, the last 24 h for `week*` and any other key), the right third is the future, half the past (2.5 h for `5h`, 12 h for the rest). A thin `--text-2` vertical line marks now, and the level-coloured present-value dot sits on it. If the window's `resetsAt` falls inside (now, end], a dashed vertical line in the window's colour marks it, with a faint flat line at 100% left from the first reset drawn. A `5h` sparkline also draws the week's reset when it falls in its range, in the week colour; a short window's resets at or after it are left out (see "Two window colours"). A login that expires inside the range gets a dotted `--lvl-bad` vertical line. Nothing else is drawn in the future. Hover hints on these lines are not built on the card (its window is non-focusable and mouse-only through its own page); the card's wrapping line `Grok resets Mon 10:12` already names each reset. The dashboard plan chart has no reset-line hints (no reset lines); it keeps expiry and even-pace hints.
      - The line is 1.5 pt in the window's colour (`--win-week` for `week*`, `--win-short` for every other key). **Measured** stretches (one `query` segment) are **solid**. **Inferred** joins (R6 exception) are **slightly dotted** (`stroke-dasharray: 1.6 3.2`) in the same colour and opacity. The level colour stays on the present-value dot. Do not add a tooltip; hover hints are not built on the card.
@@ -212,8 +217,8 @@ It is created with `focusable: false` and shown with `showInactive()`, so the gl
      - The last point is a 2.2 pt dot in the level colour.
      - Sampling holes and remaining refills are drawn as R6 says (join vs break).
    - **Line 2.** 11 pt `--text-2`: `resets 15:00` on the left and `in 1 h 12 m` on the right. When the provider sends no reset time (MiniMax today), line 2 is left out.
-3. **Time axis.** Under each sparkline, five labels across its whole span at 0, 1/3, 2/3 (exactly `now`), 5/6 and 1 of the width: start, mid-past, `now`, mid-future, end. A small `reset` label (in the line's window colour) sits under a reset line, and `expires` under the login's, when it clears every tick and the labels already placed. The sparkline's aria-label says `over the last 5 hours and the next 2.5 hours; resets at 15:10` (or 24 and 12 hours), with the reset clause only when the reset is in range (`the week resets at …` when it is the week's line on a short window's sparkline) and `; login expires at …` when the expiry is in range. Sampling holes and remaining refills follow R6 inside each span (dotted join vs break; no `--gap` band on the card).
-4. **Login and freshness**, separated by a hairline, 12 pt `--text-2`, each with a 13 pt Lucide glyph:
+4. **Time axis.** Under each **window** sparkline (`spark()`), five labels across its whole span at 0, 1/3, 2/3 (exactly `now`), 5/6 and 1 of the width: start, mid-past, `now`, mid-future, end. A small `reset` label (in the line's window colour) sits under a reset line, and `expires` under the login's, when it clears every tick and the labels already placed. The sparkline's aria-label says `over the last 5 hours and the next 2.5 hours; resets at 15:10` (or 24 and 12 hours), with the reset clause only when the reset is in range (`the week resets at …` when it is the week's line on a short window's sparkline) and `; login expires at …` when the expiry is in range. Sampling holes and remaining refills follow R6 inside each span (dotted join vs break; no `--gap` band on the card). The week-only last-5-h chart's axis is only `5 h ago` / `now` (item 2).
+5. **Login and freshness**, separated by a hairline, 12 pt `--text-2`, each with a 13 pt Lucide glyph:
 
 | Login state | Glyph | Text |
 |---|---|---|
@@ -310,6 +315,7 @@ The operator, 2026-12-10: "can you apply the same 'now' layout for the time grap
 The data side is `docs/specs/minion-accounts.md` "Grok chat limits (E35.19)". This section covers only how it shows.
 - **One row, more windows.** A Grok account stays one glance row. Its windows, in order, are `included` (the CLI pool), then `chat auto`, `chat fast`, `chat expert` and `chat heavy`, for whichever modes answered.
 - **Glance (R3, unchanged).** Grok has no `5h` or `week`, so the glance shows its first two windows: `included` and `chat auto`. Any other `chat *` window below 20% left adds a line, as Claude's Opus week does. When the CLI is not signed in, the first two are `chat auto` and `chat fast`.
+- **Week-only last 5 h.** Because Grok has no 5h window, the hover card still draws the week meter's last 5 hours above the week spark (Hover item 2). That chart is the week meter on a 5 h x-axis, not a 5h window.
 - **Labels.** The glance's 38 pt label column drops the `chat ` prefix: `included` stays as it is, and the chat lines read `auto`, `fast`, `expert`, `heavy`. The card and the dashboard tiles use the full name with a middle dot: `chat · expert`.
 - **Reset line.** When the reset came from `waitTimeSeconds`, line 2 reads `resets 15:40 · in 1 h 57 m` as usual. When it is the rolling upper bound, it reads `rolling 2 h · back by 15:40`. Nothing used gives `rolling 2 h · full`.
 - **Login block on the card.** It has two lines for Grok: the CLI line from the table above, then the grok.com line from the accounts spec's state table (`grok.com chat · expires 3 Jan`, `grok.com chat not signed in — Sign in`, `grok.com sign-in expired — Sign in`, `grok.com check needed — Open`). `Sign in` and `Open` open the dashboard, whose header carries both sign-in controls.
@@ -345,7 +351,7 @@ Everything below carries ids, fixed words, numbers and epoch-millisecond times o
 |---|---|---|
 | `glance` / `glance-rows` (changed) | invoke / push | each row gains `windows: [{ key, left, resetsAt }]` (`left` 0–100, unrounded; `resetsAt` ms or null), `state: "ok" \| "signin" \| "error" \| "checking"`. `line` stays, for the error text. |
 | `glance-hover` | send, glance → main | `(id, rowTop, rowHeight)` in glance coordinates. Main fetches the detail, positions the card and shows it inactive. `id` null means "pointer left": main starts the 200 ms close unless the card reports the pointer inside it. |
-| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { windows: { key: { from, to, segs: [[t, left], …][], refills: [ms] } } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark.windows[key]` is `query("24h", id)` mapped to % left and clipped to that window's own past span: `now − 5 h` for `5h`, `now − 24 h` for every other key, with `to = now + past / 2` (`sparkspan.mjs`). `refills` is `pastResets` on that window's samples in `[from, now]` — the same remaining-refill timestamps `drawChart` calls `resetsOf`. `query` still splits segs at 15 min; the join is at draw time. `heldWhy` is a status word like `HTTP 429`. |
+| `card-show` | push, main → card | `{ id, provider, name, windows: [{ key, left, resetsAt }], spark: { windows: { key: { from, to, segs: [[t, left], …][], refills: [ms] } }, short: { from, to, points: [[t, used%], …], rise } \| null } }, login: { state: "renews" \| "expires" \| "expired" \| "key" \| "unknown", at }, web: { state: "signedin" \| "expires" \| "expired" \| "check" \| "none", at } (Grok only, E35.19), checkedAt, heldUntil, heldWhy }`. `spark.windows[key]` is `query("24h", id)` mapped to % left and clipped to that window's own past span: `now − 5 h` for `5h`, `now − 24 h` for every other key, with `to = now + past / 2` (`sparkspan.mjs`). `refills` is `pastResets` on that window's samples in `[from, now]` — the same remaining-refill timestamps `drawChart` calls `resetsOf`. `query` still splits segs at 15 min; the join is at draw time. `spark.short` is `shortUse` on that history: week-class-only logins, last 5 h of the week meter as `[t, used%]`, `to = now` (no future third); null when any window is short-class. The card painter maps used → % left. `heldWhy` is a status word like `HTTP 429`. |
 | `card-pointer` | send, card → main | `(inside: boolean)`, which keeps the card open while the pointer is on it |
 | `card-signin` | send, card → main | `(id)`: the same as a click on the row |
 | `glance-open-account` | send, glance → main | `(id)`: hide the glance and the card, then `showApp({ view: "account", id })` |
@@ -384,7 +390,8 @@ The page never computes a level from text. It uses `windows[].left` and R1.
 - **Claude Max at 6% on 5h.** The glance shows a short red bar, `6%` in red semibold behind the `circle-alert` glyph, and the week bar green at 41%. The Opus week (72%) is not shown. The operator rests on the row. 400 ms later the card shows the 5h sawtooth with three resets today, the last point red, `resets 15:00 · in 1 h 12 m`, and `Login renews automatically · expires 22:32`.
 - **The Sonnet week drops to 18%.** The Claude row grows a third line, `sonnet`, in yellow with the `triangle-alert` glyph, because of R3. When the week resets, that line goes again.
 - **Grok is not signed in.** Its row reads `Not signed in · open to sign in`. A click opens its dashboard with the sign-in controls under the header and an empty plan chart (`No usage recorded …`).
-- **Grok with both sign-ins.** The glance row shows `included 82%` and `auto 64%`. After the operator spends Expert, a third line `expert 0%` appears in red, and the card's block reads `chat · expert` with `resets 15:40 · in 1 h 57 m` (E35.19).
+- **Grok with both sign-ins.** The glance row shows `included 82%` and `auto 64%`. After the operator spends Expert, a third line `expert 0%` appears in red, and the card's block reads `chat · expert` with `resets 15:40 · in 1 h 57 m` (E35.19). The card's **last 5 h** chart (above the week spark) uses the same 0–100% left y and warn/bad bands as the week spark; its header has no remaining %.
+- **Good: Grok last 5 h vs week.** The week spark sits at ~80% left with yellow 10–20 and red 0–10 visible at the bottom. The last 5 h line is the same week colour on the same y; a 2-point week move does not fill the plot. Claude (has `5h`) has no last-5-h block.
 - **Bad: the laptop slept 02:10–06:40.** E41 **tiles** still break across that span and show a faint `--gap` band; nothing is drawn as 0%, and nothing joins the two tile sides (T7; A193 DIVERGEs if they join). Glance **row bars** are unchanged. On the hover **card** sparklines (5h, week, other-key) and the dashboard plan chart (24 h / 7 d / 30 d / 3 mo) the two known samples join with a **slightly dotted** inferred segment in the window colour; measured stretches on either side stay solid; there is no `--gap` band (R6 exception). Dashboard hover on the span interpolates, not `no data`; the card has no sparkline tooltip. If a remaining refill sits in that span, there is no segment through it (no dotted diagonal near-0 → 100%).
 - **Bad: a 429.** Intended: the glance keeps showing the last good numbers, as E41's T9 specifies (not built; today the row becomes an error row reading `HTTP 429`). The card reads `Last checked 13:48 · held until 14:12 (HTTP 429)`, so a stale number is never mistaken for a fresh one.
 
@@ -427,6 +434,31 @@ Red today:
 
 No A# yet (QA after this amend).
 
+### Where the code differs (T-CARD-SHORT-SCALE)
+
+- `tray/card.html` `show()` ~332–355: `const W = 264, H = 22, ls = su.points.map((p) => 100 - p[1]), lo = Math.min(...ls), hi = Math.max(lo + 1, Math.max(...ls));` then `Y = (u) => H - 2 - ((100 - u - lo) / (hi - lo)) * (H - 4)`. One `--sep` baseline, one `--win-week` path. **No** `--band-warn` / `--band-bad` rects. Header is `last 5 h` plus optional `none` (no remaining %). Axis `5 h ago` / `now`. Aria still says "zoomed to that span".
+- CSS `.spark.short { height: 22px; }` (`.spark` is 30px).
+- `tray/sparkspan.mjs` `shortUse` ~222–247: comment still calls it a zoomed view scaled to its own range. Emits `{ from, to, points: [t, used%], rise }`. Keep that data shape; the painter converts to % left. Do not change glance bars or the dashboard.
+
+### The test that fails today (T-CARD-SHORT-SCALE)
+
+`tray/card-short.test.mjs` — parse/extract that painter from `tray/card.html` `show()` (same HTML-extract shape as `tray/card-spark.test.mjs` / `tray/card-graphs.test.mjs`; no Electron; not the whole tray suite). Keep-green of `spark()` and `shortUse` data tests is allowed, not a new A#. `cd tray && node --test card-short.test.mjs` only.
+
+Red today:
+1. `H === 22` and `Y` uses span `lo`/`hi` (auto-zoom). After: `H === 30` and `y = (v) => H - (v / 100) * H` (0–100% left).
+2. SVG has no `rect` with `fill: var(--band-warn)` or `var(--band-bad)`. After: two band rects at `LV.warn`/`LV.bad`, same as `spark()`.
+3. Header still has no remaining % (`last 5 h` only; `none` when `rise` is 0 is allowed). After: still none — do not add a %.
+4. x stays `from`→`to` (5 h ago → now); no future third, no reset vertical, no present-value ellipse unless already shared from `spark()` for free (prefer not).
+
+No A# yet (QA after this amend).
+
+### Coder (T-CARD-SHORT-SCALE)
+
+- **`tray/card.html` `show()` last-5-h block only:** `H = 30`; y like `spark()`; two `LV` band rects; drop `lo`/`hi` zoom. CSS `.spark.short` height 30px (or drop the override). Aria: drop "zoomed to that span"; keep "no 5-hour limit". Do not add a remaining % on the header. Do not add a future third, reset dashed lines, or a present-value dot unless `spark()` already shares that helper cheaply — bands + scale only.
+- **`tray/sparkspan.mjs` `shortUse`:** keep `[t, used%]`. Do not retouch `sparkWindows` / T-CHART-PACE.
+- **`tray/card-short.test.mjs`:** new, as named above.
+- **Do not edit** `tray/glance.html`, `tray/app.html`, E41 tiles, `docs/ACCEPTANCE.md`, `docs/TODO.md`. Never `pkill` operator processes.
+
 ## Decisions
 | Decision | Why | The alternative |
 |---|---|---|
@@ -439,6 +471,7 @@ No A# yet (QA after this amend).
 | Thresholds are strict (`< 10`, `< 20`) | The operator said "below" | `≤`, which turns a window yellow at exactly 20 |
 | The light theme's yellow is a dark gold `#b58100` | A true yellow cannot reach 3:1 on white | `#ffcc00`, which nearly vanishes on white |
 | Series colours are never red, yellow or green | In the charts, colour names a window; red and yellow name a level | Level-coloured lines, which make two meanings of one colour |
+| Week-only last 5 h uses the week spark's y and bands | Operator 2026-12-17: *"i want the sub-week graph to show the same yellow and red and scale as week"*. Grok has no 5h window; auto-zoom hid the warn/bad region that the week spark shows. Height 30 pt so the bands occupy the same fraction. Still not a 5h limit (no remaining %; x is 5 h ago → now). | Keep the 2026-12-16 zoom to the span's min/max at 22 px with no bands (today's code) |
 
 ## Proposed, not built
 Promote any of these only on the operator's say-so.
