@@ -3075,7 +3075,7 @@
     usLists(accs, projs);
     usHeadroom(u);
     usHeat();
-    $("usFoot").textContent = `Tokens are input, output and cache writes from this Mac’s AI session logs; ${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.`;
+    $("usFoot").textContent = "Tokens are input, output and cache writes from this Mac’s AI session logs.";
   }
 
   // Series for the chosen grouping: top 6 take the palette, the rest are Other (U4). Only accounts and projects open a page (U5).
