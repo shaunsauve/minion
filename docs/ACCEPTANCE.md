@@ -4641,4 +4641,30 @@ Red-proof: applying `1.6 3.2` to a reset or expiry vertical, or changing `3 2` /
 Ran-on:    coded — `tray/card-spark.test.mjs` extract of `tray/card.html` `spark()` — as declared
 Verdict:   PASS — 2026-12-17 · same SVG: inferred path `1.6 3.2`; reset `line` x1=x2 `3 2` `var(--win-short)`; expiry x1=x2 `0.1 3` `stroke-linecap: round` `var(--lvl-bad)`. Neither vertical is `1.6 3.2`. e3728c3 red then 0007c03 green.
 
+## Scope addendum 2026-12-17 — T-CARD-GRAPHS, hover card is graphs only (A233–A234)
+
+**What this covers.** Operator 2026-12-17: Grok default hover vs MiniMax/Claude: *"i want this to look like the others. Why is there a bar there, the popup should be graphs"*. Spec `9ccf67e`: glance Card (grouped week) + Drawing (remaining bar is glance row + dashboard tile, **not** the hover card). Task T-CARD-GRAPHS. Payload `parts` and `parseGrok` stay. Glance grok-split stacked bars stay. **A193, A218–A220, A230–A232 are not rewritten.**
+
+**How these are checked.** Architect-named `tray/card-graphs.test.mjs`: parse/extract the window-block painter from `tray/card.html` `show()` (same HTML-extract shape as `tray/card-spark.test.mjs`; no Electron). Keep-green of glance/dashboard split is source presence in that same file, not a new painter. `cd tray && node --test card-graphs.test.mjs` only — not the whole tray suite. Do not launch Electron for this pass. Isolated launch if later used: `IAHP_USAGE_ROOT` under 104 bytes, `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`. A green suite is not the evidence; the week-block DOM `show()` emits, plus the named source strings, is.
+
+**Assumption (veto on review).** Grouped Grok `week` with `parts` on `included` is the operator screenshot. Header stays `Grok % · Grok Bot %` (spec Card). Unused `segBar` / `partCaption` helpers may remain in `card.html`; only the `if (x.parts)` append in `show()` is gone. `parts` may still ride the card payload. MiniMax/Claude cards are already graphs-only and are not a new A#. Dashboard tile caption is `partCaption` under the bar; glance keeps `partSegs` in the bar and no caption under it.
+
+### A233 — Grok hover week block is graphs only; sparkline still draws
+Covers:    T-CARD-GRAPHS · `minion-glance.md` Card (grouped week, graphs only) · Drawing (hover card is header + sparkline + axis) · journey J2 S6
+Method:    coded — `tray/card-graphs.test.mjs` extracts the window-block painter from `tray/card.html` `show()`; no Electron
+Check:     Drive that painter with a grouped Grok `week` (`included` + `bot`) where `included` carries `parts` (`chat`/`build`/`other` finite). Inspect the week `.cw` block.
+Evidence:  no `.sbar` (`segBar`); no `.parts` caption (`partCaption` / `Chat … · Build …`); header `Grok <n>% · Grok Bot <n>%` plus sparkline SVG plus time axis. `spark()` still runs for that block (an SVG sparkline is in the block). Not glance bars (A234). Not dashboard `drawChart` (A218).
+Red-proof: HEAD today (`9ccf67e` `show()` ~409): `for (const x of ws) if (x.parts) b.append(segBar(x), el("div", "parts", partCaption(x)));` — that is this criterion's red. After the append is gone, putting `.sbar` / `.parts` back, or dropping `spark()` from that block, also DIVERGE.
+Ran-on:    coded — `tray/card-graphs.test.mjs` extract of `tray/card.html` `show()` — as declared
+Verdict:   PENDING
+
+### A234 — Glance grok-split bars and dashboard tile caption stay
+Covers:    T-CARD-GRAPHS · `minion-glance.md` Drawing (remaining bar split is glance row + dashboard tile) · glance Grok meters
+Method:    coded — same `card-graphs.test.mjs` source-presence keep-green; no Electron
+Check:     In the same run as A233, read `tray/glance.html`, `tray/app.html`, and `parseGrok`. Do not drive the glance or dashboard. Do not launch Electron.
+Evidence:  `glance.html` still calls `partSegs` on the grok-split bar; `app.html` still appends `partCaption` on the dashboard tile; `parseGrok` still returns `parts` on `included` when the split is valid. Card payload may still carry `parts`.
+Red-proof: dropping `partSegs(` from `glance.html`, dropping the `partCaption` append from `app.html`, or dropping `parts` from `parseGrok`.
+Ran-on:    coded — `tray/card-graphs.test.mjs` source presence — as declared
+Verdict:   PENDING
+
 
