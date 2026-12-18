@@ -144,6 +144,7 @@ test("A243: glance week bar is one % left fill; no Chat/Build/Other segments", (
     assert.equal(walk(bar).some((n) => cls(n, "parts")) || walk(pct).some((n) => cls(n, "parts")), false, "no .parts caption");
     const aria = bar.attrs["aria-label"] || "";
     assert.match(aria, /% left/);
+    assert.match(aria, phrase);
     assert.doesNotMatch(aria, USED);
     assert.doesNotMatch(visible(pct), /Chat|Build|Other/);
     assert.match(visible(pct), /Grok/);
