@@ -193,6 +193,17 @@ test("pastResets: jittery near-duplicate resetsAt samples are one reset, and the
   assert.equal(pace[0][2], r + 20_000);
   assert.equal(pace[0][3], 0);
   assert.equal(pace[1][2], r + 5 * H);
+  // A262: 5h remaining jump at J is that cycle's 0% x; 5h falling + jitter is not a false refill.
+  const J = 12 * H;
+  const jump = [[10 * H, 80, 15 * H], [11 * H, 95, 15 * H], [J, 0, 17 * H], [13 * H, 8, 17 * H]];
+  assert.deepEqual(pastResets([jump], 0, 14 * H), [J], "A262 5h remaining jump is the refill");
+  const fivePace = paceSegments(5 * H, [...pastResets([jump], 0, 14 * H), ...paceEnds(17 * H, 5 * H, 14 * H, 18 * H)], 9 * H, 18 * H);
+  assert.equal(fivePace.find((sg) => sg[2] === J)?.[3], 0, "A262 0% x is J");
+  const fall5 = [], n5 = r + 8 * H;
+  for (let i = 0, t = r + 3 * H; t <= r + 6 * H; t += 20 * M, i++) {
+    fall5.push([t, 10 + i * 2, n5 + (i % 3 === 0 ? 15 : i % 3 === 1 ? -12 : 2) * M]);
+  }
+  assert.deepEqual(pastResets([fall5], r + 3 * H, r + 6 * H), [], "A262 5h falling + jitter is not a refill");
 });
 
 test("pastResets: bounds, order and separate clusters", () => {
@@ -244,11 +255,13 @@ test("pastResets: an idle window's rolling resetsAt (sample time + 5 h) is never
 
 test("pastResets: a window that reset before its announced time, across a sampling gap, resets when the new value was seen", () => {
   const D = 24 * H, ann = 7 * D, seen = 4 * D;
-  // announced day 7; samples stop on day 3, resume on day 4 with a new reset (day 11) and the usage back to 0
+  // A261: announced Mon 14 Dec 10:12 (day 7); remaining jumped toward 100% Fri 11 Dec 16:47 (day 4, used 25→0), not because |Δ| ≥ 1 either way.
   const segs = [[[0, 10, ann], [3 * D, 25, ann]], [[seen, 0, 11 * D], [5 * D, 4, 11 * D]]];
   assert.deepEqual(pastResets(segs, 0, 8 * D), [seen], "the reset is day 4, not the stale day 7");
   // same thing inside one segment
   assert.deepEqual(pastResets([segs.flat()], 0, 8 * D), [seen]);
+  const left = segs.map((seg) => seg.map(([t, u, at]) => [t, 100 - u, at]));
+  assert.deepEqual(pastResets(left, 0, 8 * D), [seen], "A261 left% remaining jump is still seen");
 });
 
 // R13 and the repeating cycles (operator, 2026-12-13).

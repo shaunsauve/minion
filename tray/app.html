@@ -4221,12 +4221,21 @@ function paceEnds(next, period, now, end, project = true) {
 const RESET_CLUSTER_MS = 10 * 60_000;
 // A time as epoch ms, whatever form it was stored in (history keeps resets as ISO strings): a number, or NaN.
 const resetMs = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
-// A window can reset before the time it announced (operator, 2026-12-14: Grok announced Mon 10:12, reset Fri 16:47, and Minion's samples had a
-// gap across it): when the next sample, in this segment or after a gap, is before r yet carries another reset and another value, the window reset
-// early, and that sample is when it was seen. Same reset (within RESET_CLUSTER_MS) or same value (an idle window's rolling resetsAt): not a reset yet.
+// A window can refill remaining before the time it announced (operator, 2026-12-14: Grok announced Mon 10:12, remaining jumped Fri 16:47):
+// when the next sample, in this segment or after a gap, is before r yet carries another reset and remaining jumping toward 100%, that sample
+// is the remaining refill. Spend + resetsAt jitter is not one: |Δ| ≥ 1 on the series number fired on used% going up. Same reset (within
+// RESET_CLUSTER_MS) or remaining not increasing (idle rolling resetsAt): not a refill yet. Hist is used%; drawChart segs are left% — remaining
+// is 100−used when the series spends upward, else the stored left%.
 function pastResets(segs, from, to) {
   const rs = [];
   const all = segs.flat().filter((p) => Array.isArray(p) && Number.isFinite(p[0])).sort((a, b) => a[0] - b[0]);
+  let up = 0, down = 0;
+  for (let i = 1; i < all.length; i++) {
+    const d = (all[i][1] ?? 0) - (all[i - 1][1] ?? 0);
+    if (d >= 1) up++;
+    else if (d <= -1) down++;
+  }
+  const rem = (v) => (up >= down ? 100 - (v ?? 0) : (v ?? 0));
   all.forEach(([, v, raw], j) => {
     const r = resetMs(raw);
     if (!Number.isFinite(r)) return;
@@ -4234,7 +4243,7 @@ function pastResets(segs, from, to) {
     let at = r;
     if (nx && nx[0] < r) {
       const nr = resetMs(nx[2]);
-      if (!Number.isFinite(nr) || Math.abs(nr - r) < RESET_CLUSTER_MS || Math.abs((nx[1] ?? 0) - (v ?? 0)) < 1) return;
+      if (!Number.isFinite(nr) || Math.abs(nr - r) < RESET_CLUSTER_MS || rem(nx[1]) - rem(v) < 1) return;
       at = nx[0];
     }
     if (at >= from && at <= to) rs.push(at);
