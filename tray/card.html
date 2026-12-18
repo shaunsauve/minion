@@ -46,16 +46,9 @@
     .r1 { display: flex; align-items: baseline; gap: 6px; }
     .r1 .k { font-weight: 500; }
     .r1 .v { margin-left: auto; color: var(--text-2); }
-.sbar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
-    .sbar.warn { --lv: var(--lvl-warn); } .sbar.bad { --lv: var(--lvl-bad); }
-    .sbar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
-    .sbar u.b { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 32%, var(--track)); }
-    .sbar u.o { background: var(--text-2); opacity: .45; }
-    .parts { font-size: 11px; line-height: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
     .sbar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-top: 4px; }
     .sbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lvl-ok); }
     .sbar.warn i { background: var(--lvl-warn); } .sbar.bad i { background: var(--lvl-bad); }
-    .parts { margin-top: 3px; }
     .pct { margin-left: auto; display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
     .pct.warn { color: var(--lvl-warn-text); font-weight: 600; } .pct.bad { color: var(--lvl-bad-text); font-weight: 600; }
     .lu { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -245,38 +238,6 @@
       return axis;
     }
 
-    // The used part of a window, split by product (Grok: the shared pool's Chat and Build, anything else as Other). Numbers from main only.
-    const pctWords = (v) => (v > 0 && v < 1 ? "<1" : String(Math.round(v))) + "%";
-    function partList(w) {
-      if (!w.parts) return [];
-      const o = [["c", "Chat", w.parts.chat], ["b", "Build", w.parts.build]];
-      if (w.parts.other >= 0.5) o.push(["o", "Other", w.parts.other]);
-      return o;
-    }
-    function partSegs(bar, w) {
-      let at = Math.max(0, Math.min(100, w.left));
-      for (const [k, , v] of partList(w)) {
-        const u = document.createElement("u");
-        u.className = k;
-        const wd = Math.max(0, Math.min(v, 100 - at));
-        u.style.left = at + "%"; u.style.width = wd + "%";
-        bar.append(u);
-        at += wd;
-      }
-    }
-    const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
-    const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
-    function segBar(w) {
-      const bar = el("div", "sbar " + w.level);
-      const fill = document.createElement("i");
-      fill.style.width = w.left + "%";
-      bar.append(fill);
-      partSegs(bar, w);
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", LABEL(w.key) + " " + Math.round(w.left) + "% left; " + partAria(w));
-      return bar;
-    }
-
     function pct(w) {
       const p = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (w.level !== "ok") p.append(glyph(w.level));
@@ -406,7 +367,6 @@
           r1.append(el("span", "k", blk.group), p);
         }
         b.append(r1);
-        for (const x of ws) if (x.parts) b.append(segBar(x), el("div", "parts", partCaption(x)));
         b.append(spark(ws, c.spark), axisOf(ws.map((x) => c.spark.windows[x.key])));
         const rs = ws.filter((x) => x.resetsAt);
         if (ws.length === 1 && w.resetsAt) {
