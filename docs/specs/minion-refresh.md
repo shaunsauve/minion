@@ -4,6 +4,8 @@
 shows a number at most about five minutes old without sending extra requests to an endpoint that
 rate-limits. Design only. Read beside `docs/specs/desktop-agent-login.md`, whose part 4 promise it keeps.
 
+*Amendment 2026-12-18 (T-GLANCE-LIVE-OPEN, operator: "this should update live, even while the popover is open").* Draft in progress: hidden→shown is a full usage round after painting held rows; while shown, 5-minute ticks keep sending via `glanceShown` (not `isVisible()`). Cadence stays 5 min. No 10 s usage polls. Grok week-only ⚠ is R1/R2, not this.
+
 **Today.** Every click calls `snapshot()`, which sends one usage request per registered agent
 (`tray/main.mjs`, the `glance` handler). `glance.html` asks once when it loads and
 again on `glance-open`, so the first click can send two rounds. Nothing runs between clicks.
