@@ -5,7 +5,7 @@
 **Built in** `tray/history/store.mjs` (`usageOverview`), `tray/main.mjs` (`app-usage`), and the Usage topic of `tray/app.html`. It reads what E36/E40 already recorded (`minion-history.md`) and lists projects as the Projects topic does (`minion-projects.md`); the chart, range control, colours and pace helpers are the account page's and the project page's, not copies.
 
 ## Words
-- **Tokens** are input + output + cache writes, as on the account and project pages. Cache reads are summed apart and named in a note, never added in.
+- **Tokens** are input + output + cache writes, as on the account and project pages. Cache reads are summed apart, never added in. The Usage heading "?" is that definition in one sentence (`Tokens are input, output and cache writes from this Mac’s AI session logs.`) and does not name cache reads or the previous-period compare (tiles already say "vs prior 30 d").
 - **Previous period**: the span of equal length that ends where the range starts (30 d: the 30 days before the last 30).
 
 ## Rules
