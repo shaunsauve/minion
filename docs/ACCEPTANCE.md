@@ -4807,8 +4807,8 @@ Method:    coded — extract extras `.xh` from `tray/card.html` `show()`; no Ele
 Check:     Drive that painter with `window.card.platform === "darwin"` and one extras plugin that has rows. Inspect every `.xh`. Repeat with two extras sections. Repeat with `extras` missing and with `extras: []`.
 Evidence:  each drawn `.xh` is exactly `In use on this Mac` — not `On this Mac`, not `In use on this computer`. Both sections use that same string. No extras rows → no `.xs` and no `.xh`. Header `.sub` (`working` / `idle`) is not this criterion. A comment that still says "On this Mac" still PASS. Not A246's other platforms.
 Red-proof: HEAD today (`b04cea9` `tray/card.html` `show()` ~423): `sec.append(el("div", "xh", "On this Mac"))`. That literal, on darwin, is this criterion's red. After: darwin painting `On this Mac` or `In use on this computer`, or an `.xh` when extras is empty, also DIVERGE.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-18
+Ran-on:    coded — `a8937ce` extract of `tray/card.html` `show()` extras `.xh` — as declared
+Verdict:   PASS — 2026-12-18 · `a8937ce` `show()` appends `.xh` with `window.card.platform === "darwin" ? "In use on this Mac" : "In use on this computer"`. Darwin, two extras sections, payload title/label/`xh` left as `On this Mac`: painted `.xh` is `In use on this Mac` / `In use on this Mac`. `extras` missing and `extras: []` paint no `.xs` and no `.xh`. The header comment still says "On this Mac" (allowed). Red `2e0e092` painted `On this Mac` / `On this Mac`. Suite count is not the evidence.
 
 ### A246 — Other platforms say In use on this computer, from window.card.platform
 Covers:    T-CARD-INUSE · `minion-modules.md` account.card heading · `minion-glance.md` idle line (non-Mac extras name) · `docs/plugins/ui.md` account.card · journey J2 S6
@@ -4816,8 +4816,8 @@ Method:    coded — same `show()` extract, plus source presence in `tray/card-p
 Check:     In the same run as A245, drive the painter with `window.card.platform` set to `win32`, then `linux`, then one other non-darwin value (for example `freebsd`), each with extras rows. Read `exposeInMainWorld("card", …)` in `tray/card-preload.cjs`. Confirm `show()` does not read `navigator.platform` and does not take the heading from the card-show payload.
 Evidence:  every `.xh` is exactly `In use on this computer` for `win32`, `linux`, and that other value — not `On this Mac`, not `In use on this Mac`. The same string on every extras section. `card-preload.cjs` sets `platform` on `window.card` from `process.platform`; the page maps `window.card.platform`. Not `navigator.platform`. Not a `card-show` field. Header `working` / `idle` is not this criterion. Not A245's darwin string.
 Red-proof: HEAD today (`b04cea9`): `show()` has only the literal `On this Mac` (~423), so `win32` paints that, and `tray/card-preload.cjs` `exposeInMainWorld("card", …)` has no `platform`. That pair is this criterion's red. After: no `platform` on the bridge, a heading read from `navigator.platform` or the payload, or `win32` / `linux` / other still painting `On this Mac` or `In use on this Mac`, also DIVERGE.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING — authored 2026-12-18
+Ran-on:    coded — `a8937ce` same `show()` extract, plus `tray/card-preload.cjs` `platform: process.platform` — as declared
+Verdict:   PASS — 2026-12-18 · `a8937ce` `win32`, `linux`, and `freebsd` each paint `.xh` `In use on this computer` / `In use on this computer` (payload decoys `On this Mac` / `From payload` unused). `show()` has no `navigator.platform`; the `.xh` argument is `window.card.platform`, not a card-show field. `exposeInMainWorld("card", …)` sets `platform: process.platform`. Red `2e0e092`: `win32` painted `On this Mac` / `On this Mac`, and the bridge had no `platform`. Suite count is not the evidence.
 
 
 
