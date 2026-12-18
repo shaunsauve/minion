@@ -303,6 +303,7 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
     two: pkg("two", { contributes: { topics: [T("a", { header: "own" }), T("b", { prefs: true, header: "own" })], glance: { title: "T", topic: "b" } } }),
     hdr: pkg("hdr", { contributes: { topics: [T("a", { header: "mine" })] } }),
     one: pkg("one", { contributes: { topic: { label: "One" } } }),
+    sched: pkg("sched", { contributes: { topic: { label: "Scheduler", header: "own" }, preferences: [{ id: "graceHours", type: "number", title: "Grace", default: 2 }] } }),
     four: pkg("four", { contributes: { topics: [T("a"), T("b"), T("c"), T("d")] } }),
     dup: pkg("dup", { contributes: { topics: [T("a"), T("a")] } }),
     out: pkg("out", { contributes: { topics: [{ id: "a", label: "A", page: "../x.html" }] } }),
@@ -315,8 +316,23 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
   await host.start();
   const s = (id) => byId(host, id);
   assert.deepEqual(s("two").topics.map((t) => [t.id, t.prefs]), [["a", false], ["b", true]]);
-  assert.deepEqual(s("two").topics.map((t) => t.ownHeader), [true, false], "header own: the host draws no heading, except over a prefs form");
+  assert.equal(s("sched").topics[0].ownHeader, true, "one-topic + preferences: ownHeader follows header own");
+  assert.equal(s("sched").topics[0].prefs, true, "topicsOf still stamps prefs on the first sidebar topic");
+  assert.deepEqual(s("two").topics.map((t) => t.ownHeader), [true, true], "header own is the page's row, including the prefs topic");
   assert.match(s("hdr").reason, /header is "own"/);
+  {
+    const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
+    const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+    const i = html.indexOf('class="mp-head"');
+    const head = html.slice(i, html.indexOf('class="mp-sub"'));
+    assert.ok(i >= 0, "scheduler draws .mp-head");
+    assert.match(head, /<h1>[\s\S]*Scheduler<\/h1>/);
+    assert.match(head, /id="new"[^>]*>New schedule</);
+    assert.match(head, /id="cog"/);
+    assert.equal([...html.matchAll(/<h1\b[\s\S]*?Scheduler/g)].length, 1, "one Scheduler h1");
+    assert.match(html, /id="empty"[^>]*>No schedules yet\./);
+    assert.match(js, /window\.minion\.ui\.openSettings\(\)/);
+  }
   assert.deepEqual(s("one").topics.map((t) => t.id), ["main"], "singular topic is id main");
   assert.deepEqual(host.glanceTopic("two"), null, "disabled: nothing");
   assert.match(s("four").reason, /1 to 3/);
