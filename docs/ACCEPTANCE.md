@@ -4695,7 +4695,7 @@ Check:     Drive that painter with week-only `spark.short` (Grok-like: ≥2 poin
 Evidence:  convert points to % left (`100 − used`); `lo` = min, `hi` = max; if `hi − lo < 1`, `hi = lo + 1`; `y(v) = H − ((v − lo) / (hi − lo)) × H` with `H === 30`. On 81/79 the two points fill the plot (top and bottom), not a smear near y=`H-(v/100)*H` (5.7/6.3). Top label = `hi`, bottom = `lo`, **left of the spark**, as `% left` (`81%` / `79%`); whole numbers; one decimal when those integers would match (`80.4%` / `79.6%`). Header `.k` is `last 5 h` only — **no remaining %** on that line (`none` when `rise` is 0 is allowed; axis labels are not the header). Axis `5 h ago` / `now`. `.spark.short` height 30px or inherits `.spark`. Not `spark()` (A230). Not glance/dashboard (A234). Not bands (A237).
 Red-proof: HEAD today (`9433308` code still A235 `show()` ~340–348): `y = (v) => H - (v / 100) * H`, no `lo`/`hi`, no top/bottom % left labels; 81/79% left sit near the top as a smear. That source is this criterion's red. After: 0–100% y, missing either y-label, labels only on the header, a remaining % on `last 5 h`, `H ≠ 30`, or x other than `5 h ago`/`now`, also DIVERGE.
 Ran-on:    coded — `tray/card-short.test.mjs` extract of `tray/card.html` `show()` last-5-h painter — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-17 · 71e5418 `show()` last-5-h: `y(v)=H-((v-lo)/(hi-lo))*H` H=30; used 19→21 → path y 0 and 30 (not 5.7/6.3); `.ylab` `81%` then `79%` left of svg; decimal `80.4%` `79.6%` (unpadded loL/hiL; pad raises mapping `hi` only); header `.k` `last 5 h` with no remaining % (`none` on rise 0); axis `5 h ago`/`now`; `.spark.short` inherits `.spark` 30px; `.shortplot`/`.ylab` CSS present. dfce4bb red: `81% left is plot top` got 5.7 want 0. Suite 1/1/0 is not the evidence.
 
 ### A237 — Week-only last 5 h warn/bad bands only if they intersect [lo, hi]
 Covers:    T-CARD-SHORT-ZOOM · `minion-glance.md` Hover item 2 Bands · journey J2 S6
@@ -4704,7 +4704,7 @@ Check:     Same ~80% left fixture as A236 (used% 19→21). Inspect SVG band rect
 Evidence:  `--band-warn` (`LV.warn`–`LV.bad`) and `--band-bad` (0–`LV.bad`) only when that interval intersects `[lo, hi]`; each rect clipped to the overlap; omit a band entirely off-plot. The ~80% fixture draws **neither** rect (10 and 20 are off-plot). An overlapping fixture is not the week spark's 0–100 layout (`y(LV.warn)` height `y(LV.bad)-y(LV.warn)` on `H-(v/100)*H`). Defaults 10–20 and 0–10 unless Appearance moved `LV`. Not A236 zoom/labels. Not `spark()` (A230).
 Red-proof: shared subject — A235 HEAD (`704f6e0` / `9433308` `show()`): two full LV rects (`--band-warn` y=24 h=3, `--band-bad` y=27 h=3) on the ~80% fixture. That is this criterion's red. After: those unclipped 0–100 bands on a zoomed ~80% plot, or a band drawn when it does not intersect `[lo, hi]`, also DIVERGE.
 Ran-on:    coded — `tray/card-short.test.mjs` extract of `tray/card.html` `show()` last-5-h painter — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-17 · 71e5418 `band()`: ~80% left draws neither `--band-warn` nor `--band-bad`; 5–25% left clips warn to y(20) h=y(10)-y(20) and bad to y(10) h=y(5)-y(10); 2–4% omits warn and clips bad to the plot. Pre-zoom `show()` (dfce4bb parent) always paints full LV rects (warn y=24 h=3, bad y=27 h=3). Extract 1/1/0 is not the evidence.
 
 
 
