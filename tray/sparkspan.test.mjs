@@ -224,6 +224,22 @@ test("pastResets: an idle window's rolling resetsAt (sample time + 5 h) is never
   // a window that really reset: its value is stable, then moves on
   const real = [[10 * H, 5, 12 * H], [11 * H, 8, 12 * H], [12 * H + 5 * M, 0, 17 * H]];
   assert.deepEqual(pastResets([real], 0, 14 * H), [12 * H]);
+  // A260: week-class remaining 100% → ~12% over 6 d, resetsAt jitter in and out of 10 min, no jump toward 100%.
+  const D = 24 * H, from = 0, now = 6 * D, monday = 8 * D;
+  const spent = [], left = [];
+  for (let i = 0, t = from; t <= now; t += 3 * H, i++) {
+    const used = (88 * t) / now;
+    const jit = (i % 3 === 0 ? 15 : i % 3 === 1 ? -12 : 2) * M;
+    spent.push([t, used, monday + jit]);
+    left.push([t, 100 - used, monday + jit]);
+  }
+  assert.deepEqual(pastResets([spent], from, now), [], "A260 used%: spend + jitter is not a remaining refill");
+  assert.deepEqual(pastResets([left], from, now), [], "A260 left%: drawChart segs are remaining, same rule");
+  const ends = [...pastResets([spent], from, now), ...paceEnds(monday, 7 * D, now, now + 3.5 * D, true)];
+  const pace = paceSegments(7 * D, ends, from, now + 3.5 * D);
+  assert.ok(pace.every((sg) => sg[2] !== now && sg[0] !== now), "A260 not 0% at now / not 100% at now");
+  assert.equal(pace[0][2], monday, "A260 0% x is live next resetsAt");
+  assert.equal(pace[0][3], 0);
 });
 
 test("pastResets: a window that reset before its announced time, across a sampling gap, resets when the new value was seen", () => {
