@@ -4746,8 +4746,8 @@ Method:    inspection — `.qbtn` rules in `tray/app.html` (~356); no Electron t
 Check:     Read `.qbtn` and its `:focus`, `:active`, `:focus-visible` rules in `tray/app.html`. Do not judge `.qhelp`. Do not launch Electron.
 Evidence:  `.qbtn` kills native coloured chrome (`appearance`, or equivalent `all: unset` with `type=button` kept) and sets outline none on `:focus` / `:active` / `:focus-visible`. Those states do not set color, border, background or outline to `var(--accent)` or the system highlight. Resting glyph `--text-2`, resting ring `--text-3`. Every `.qbtn` in this file shares that rule. Not `.qhelp`. Not `.sb-ico`.
 Red-proof: HEAD today (`222ff7f` `.qbtn` ~356–357): no `appearance`, no outline reset; native `<button>` paints the system accent on click/focus. That source is this criterion's red. After: `:focus` or `:active` using `--accent`, or leaving UA button highlight, also DIVERGE.
-Ran-on:    not yet run — authored before dispatch; declared rung is inspection of `tray/app.html` `.qbtn` CSS
-Verdict:   PENDING
+Ran-on:    inspection — `3560687` `tray/app.html` `.qbtn` CSS (~356–358) — as declared
+Verdict:   PASS — 2026-12-17 · 3560687 `.qbtn` has `appearance:none; -webkit-appearance:none; outline:none; -webkit-tap-highlight-color:transparent`. `.qbtn:focus, .qbtn:active { outline: none; }`. Those states and hover/`focus-visible` set no `--accent`. Resting glyph `--text-2`, resting ring `--text-3`. Shared class for every `.qbtn` in this file. Red: `git show 222ff7f:tray/app.html` / `9e38035` parent — no appearance/outline reset. Electron not run.
 
 ### A241 — Heading "?" hover and keyboard focus-visible only gray-darken
 Covers:    T-QBTN-CHROME · `docs/specs/minion-usage.md` U15 (2026-12-17 amend)
@@ -4755,8 +4755,8 @@ Method:    inspection — same `.qbtn` rules as A240
 Check:     Read `.qbtn:hover` and `.qbtn:focus-visible` in `tray/app.html`. Do not judge `.qhelp:hover`.
 Evidence:  those states set at most `color: var(--text)` and `border-color: var(--text-2)` (or stay at rest `--text-2` / `--text-3`). No `--accent`. Spec "may darken" — rest colors on hover still PASS. Keyboard `:focus-visible` is this gray-darken, not a coloured ring.
 Red-proof: copy `.qhelp:hover, .qhelp:focus-visible { color: var(--accent); border-color: var(--accent) }` onto `.qbtn` — that is this criterion's red. HEAD `222ff7f` already gray-darkens (A240's native click chrome is not this line).
-Ran-on:    not yet run — authored before dispatch; same inspection as A240
-Verdict:   PENDING
+Ran-on:    inspection — same `3560687` `.qbtn` rules as A240 — as declared
+Verdict:   PASS — 2026-12-17 · 3560687 `.qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }`. No `--accent`. Keyboard `:focus-visible` is this gray-darken. Red: `.qhelp` hover still uses `--accent`; parent `222ff7f` already gray-darkened without `--accent`. Electron not run.
 
 ### A242 — Heading "?" stays a help button; hint still on hover and keyboard focus
 Covers:    T-QBTN-CHROME · `docs/specs/minion-usage.md` U15 (2026-12-17 amend)
@@ -4764,8 +4764,8 @@ Method:    inspection — `.qbtn` markup and the shared hint path in `tray/app.h
 Check:     Read a heading "?" (Usage `h1` `.qbtn` from the `.av-foot` loop, and one statically created `.qbtn`). Confirm tag, `type`, `aria-label`, `cursor`, and that the hint path still covers buttons.
 Evidence:  it is still `<button type="button" class="qbtn">` with `cursor: help` and an `aria-label` (the hint string). The shared hint (~5803: aria-label after hover or on keyboard focus) still covers buttons. Not a `<span>`. Not `cursor: default`. `#usFoot` copy is A238, not this.
 Red-proof: replace the "?" with a non-button, drop `aria-label`, or set `cursor` other than `help` — hint gone or not a help control, DIVERGE. `all: unset` that keeps `type="button"`, `cursor: help` and `aria-label` still PASS this line (chrome is A240).
-Ran-on:    not yet run — authored before dispatch; declared rung is inspection of `tray/app.html`
-Verdict:   PENDING
+Ran-on:    inspection — `3560687` `tray/app.html` `.qbtn` markup + hint path (~5804) — as declared
+Verdict:   PASS — 2026-12-17 · 3560687 `.qbtn` keeps `cursor: help`. Static `#skTrendQ` is `<button type="button" class="qbtn">` with `aria-label`. `.av-foot` loop (~5812) still `createElement("button")`, `type="button"`, `className="qbtn"`, `aria-label` from footnote text. Other constructors `el("button","qbtn","?")` + `q.type="button"` + `aria-label`. Hint SEL still includes `button` (hover and keyboard focus). Electron not run.
 
 
 
