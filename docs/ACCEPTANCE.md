@@ -4720,8 +4720,8 @@ Method:    inspection — read-back of the Usage heading "?" string; the surface
 Check:     After Usage has filled, read the "?" `.qbtn` on the Usage `h1` (the qbtn the footnote→heading loop copies from `#usFoot`). Do not treat the hidden `.av-foot` as the surface.
 Evidence:  that qbtn's `aria-label` (the hover hint) is exactly `Tokens are input, output and cache writes from this Mac’s AI session logs.` including U+2019 in `Mac’s`. Not `#pvTokFoot`. Not tile sub-lines.
 Red-proof: HEAD today (`640f815` `usFoot` ~3078): two sentences — definition plus `${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.` That string on the heading "?" is this criterion's red.
-Ran-on:    not yet run — authored before dispatch; inspection of the Usage heading "?" (qbtn from `#usFoot`)
-Verdict:   PENDING
+Ran-on:    inspection — `1f13ac5` `tray/app.html` `usFoot` assignment + `.av-foot`→heading qbtn copy (~5808) — as declared
+Verdict:   PASS — 2026-12-17 · 1f13ac5 `$("usFoot").textContent` is exactly `Tokens are input, output and cache writes from this Mac’s AI session logs.` (U+2019 at `Mac’s`). `#usFoot` is `.av-foot` under `#usageView.content` (not a section h2); copy loop `sync` sets the Usage `h1` `.qbtn` `aria-label` from `f.textContent` (whitespace-collapse/trim is a no-op on this sentence) and unhides when filled. MutationObserver still observes `#usFoot`. Red: `git show 640f815:tray/app.html` two-sentence template with `fmtTok(u.cacheReads)` and `Changes compare`. Electron not run.
 
 ### A239 — Usage heading "?" does not name cache reads or the previous-period compare
 Covers:    T-USAGE-FOOT · `docs/specs/minion-usage.md` Words · U15
@@ -4729,8 +4729,8 @@ Method:    inspection — same Usage heading "?" string as A238; the surface is 
 Check:     Same Usage heading "?" `.qbtn` (from `#usFoot`) as A238. Do not treat the hidden `.av-foot` as the surface. Do not open `#pvTokFoot`.
 Evidence:  that qbtn's `aria-label` contains no cache-read count, no "not counted", no "cache reads", and no previous-period compare ("previous 30 days", "previous ${span}", "Changes compare"). Tiles may still say "vs prior 30 d".
 Red-proof: shared subject — HEAD `640f815` heading "?" still carries `fmtTok(u.cacheReads)`, "are not counted", and "Changes compare with the previous". That is this criterion's red.
-Ran-on:    not yet run — authored before dispatch; inspection of the Usage heading "?" (qbtn from `#usFoot`)
-Verdict:   PENDING
+Ran-on:    inspection — same 1f13ac5 `usFoot` assignment + copy loop as A238 — as declared
+Verdict:   PASS — 2026-12-17 · same sentence as A238: no `cache reads`, no `not counted`, no `fmtTok(u.cacheReads)`, no `Changes compare` / previous-period span. Tiles still `vs prior ${pr}`. `#pvTokFoot` still names cache reads (out of scope). Red: 640f815 two-sentence `usFoot`. Electron not run.
 
 
 
