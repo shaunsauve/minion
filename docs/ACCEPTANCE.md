@@ -4667,4 +4667,21 @@ Red-proof: dropping `partSegs(` from `glance.html`, dropping the `partCaption` a
 Ran-on:    coded — `tray/card-graphs.test.mjs` source presence — as declared
 Verdict:   PASS — 2026-12-17 · same run: `glance.html` `partSegs(` in `winBar`; `app.html` `if (x.parts) row.append(el("div", "parts", partCaption(x)))`; `parseGrok` `included: split ? [used, end || null, { parts: split }]`. 32e1a10 already green on this keep-green; dropping any of those three strings is the red. 2/2 pass 0 fail.
 
+## Scope addendum 2026-12-17 — T-CARD-SHORT-SCALE, last 5 h matches week y and bands (A235)
+
+**What this covers.** Operator 2026-12-17, Grok hover last-5-h vs week: *"i want the sub-week graph to show the same yellow and red and scale as week"*. Spec `921bdd2` Hover item 2. Task T-CARD-SHORT-SCALE. The week-only `last 5 h` chart (Grok; `spark.short`) uses the week spark's y (0–100% left, H=30) and `LV` warn/bad bands. Still not a 5h limit: no remaining % on that header; x is 5 h ago → now. `shortUse` may keep `[t, used%]`. Glance bars, dashboard, `spark()`, and E41 tiles are unchanged. **A193, A218–A232, A233–A234 are not rewritten.**
+
+**How these are checked.** Architect-named `tray/card-short.test.mjs`: parse/extract the last-5-h painter from `tray/card.html` `show()` (same HTML-extract shape as `tray/card-spark.test.mjs` / `tray/card-graphs.test.mjs`; no Electron). Keep-green of `spark()` and `shortUse` data tests is allowed, not a new A#. `cd tray && node --test card-short.test.mjs` only — not the whole tray suite. Do not launch Electron for this pass. Isolated launch if later used: `IAHP_USAGE_ROOT` under 104 bytes, `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`. A green suite is not the evidence; the last-5-h SVG and header `show()` emits, plus the named CSS, is.
+
+**Assumption (veto on review).** One criterion: scale, bands, and no remaining % are the same last-5-h block and fail as one "same as week / still not a 5h limit" outcome. Default `LV.warn=20` `LV.bad=10`; Appearance `c.levels` still moves the bands. `none` when `rise` is 0 is not a remaining %. Painter converts used% → % left; `shortUse` data shape stays. CSS `.spark.short` is 30px or dropped (inherits `.spark` 30px). No future third, reset dashed lines, or present-value dot unless already shared from `spark()` for free — not a new A#. Coded extract is the declared first proof (same as A230/A233); Electron is out of this pass.
+
+### A235 — Week-only last 5 h uses week 0–100% y, H=30, and LV bands; header has no remaining %
+Covers:    T-CARD-SHORT-SCALE · `minion-glance.md` Hover item 2 week-only "last 5 h" · journey J2 S6
+Method:    coded — `tray/card-short.test.mjs` extracts the last-5-h painter from `tray/card.html` `show()`; no Electron
+Check:     Drive that painter with week-only `spark.short` (Grok-like: ≥2 points, used% clustered so % left is a 2-point week move around ~80, `rise > 0`). Inspect the last-5-h `.cw.first` header and SVG. Repeat with `rise` 0. Read `.spark.short` CSS in the same file.
+Evidence:  SVG `viewBox` height `H === 30`; y is `H - (v / 100) * H` on % left (`100 − used%`); no span `lo`/`hi` zoom. Two rects like `spark()`: `fill="var(--band-warn)"` at `y(LV.warn)` height `y(LV.bad) - y(LV.warn)`, `fill="var(--band-bad)"` at `y(LV.bad)` height `H - y(LV.bad)` (defaults 10–20 and 0–10). Header `.k` is `last 5 h` only; no remaining % on that line; `none` when `rise` is 0 is allowed. Axis labels `5 h ago` / `now`. `.spark.short` height is 30px or the override is gone. Not `spark()` (A230). Not glance/dashboard (A234).
+Red-proof: HEAD today (`921bdd2` `show()` ~332–355): `H = 22`, `lo`/`hi` zoom, `Y` from span min/max, no `--band-warn`/`--band-bad` rects, CSS `.spark.short { height: 22px; }`. That source is this criterion's red. After: H=22, lo/hi zoom, missing either band, a remaining % on the `last 5 h` header, or `.spark.short` still 22px, also DIVERGE.
+Ran-on:    coded — `tray/card-short.test.mjs` extract of `tray/card.html` `show()` last-5-h painter — as declared
+Verdict:   PENDING
+
 
