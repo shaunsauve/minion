@@ -4859,8 +4859,8 @@ Method:    coded — `tray/usage/accounts.test.mjs` `createRefresher` + stub sna
 Check:     Grok id. Round 1: `{ ok: true, line: "included 99% left", windows: { included: [1, null] } }`. Round 2: `combineGrok({ error: "HTTP 500" }, parseGrokBot({ isUnified: true }))`. Read `refresher.windows()[id]` and `glanceRows` for that row. On the same round, a MiniMax id still returns its own `5h` and `week`. Read `combineGrok` of that billing-down + unified pair on its own (not through `gate`).
 Evidence:  after round 2, `windows()[id].included` is still `[1, null]`. `glanceRows` for that row: `state === "ok"`, one window, `left === 99`, `line` may match `/shares this allowance/` and `/billing unavailable/`. Not noline. Not `state: "held"`. No `heldSince`. MiniMax windows on that round still have `5h` and `week`. `combineGrok` itself still has empty `windows`. Not A250's new-process `plan-` read. Not A252's 429.
 Red-proof: HEAD today (`40a058f`): `gate` always `held.set(id, usage)`, including this empty ok. Round 1 then that `combineGrok` leaves `windows()[id]` as `{}` (no `included`). That is this criterion's red. After: empty-ok after a stored `included` with no `included` in `windows()`, or `glanceRows` not `ok` with `left === 99`, also DIVERGE. Inventing `included` inside `combineGrok` DIVERGEs this line (keep is in `gate`).
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING
+Ran-on:    coded — `node --test usage/accounts.test.mjs` + extract of `windows()` / `glanceRows` / `combineGrok` — as declared
+Verdict:   PASS — 2026-12-18 · `2ef48c6` A249 TAP + extract: after empty-ok, `windows()[grok2490].included` is `[1, null]`; `glanceRows` `state === "ok"`, `windows.length === 1`, `left === 99`, `line` matches `/shares this allowance/` and `/billing unavailable/`; not `held`; no `heldSince`; MiniMax still `5h`+`week`; `combineGrok({error:"HTTP 500"}, parseGrokBot({isUnified:true})).windows` is `{}`. Red `5ab6e75` (parent of red has no R8 merge). `tray/glance.html` not in `2ef48c6`. Live glance after `just run` is operator-driven — not this pass.
 
 ### A250 — just run still has week remaining from newest fetched plan- included
 Covers:    T-GROK-BARS · glance remaining · refresh R8 · `minion-glance.md` Drawing Glance (T-GROK-BARS) rule 1 · scenario "`just run`, billing already down, history has `included`" · journey J2 S5
@@ -4868,8 +4868,8 @@ Method:    coded — same `accounts.test.mjs` harness, scratch `IAHP_USAGE_ROOT`
 Check:     Scratch usage root. `record(id, t, { included: [1, null] })` writes a fetched `plan-` line (no `src: "web"`, no `err`). **New** `createRefresher` (empty `held`). First Grok answer is the same empty-ok as A249. Read `windows()[id]` and `glanceRows`. Repeat with a newer empty-ok `record` after the stored `included` (the empty line must not hide the older key). Repeat with a `src: "web"` line that has `included` and no fetched line — that web line is not this source.
 Evidence:  `windows()[id].included` is still `[1, null]`; `glanceRows` `state === "ok"`, `left === 99`. Caption may mention billing. A later empty-ok `record` does not hide that `included`. A `src: "web"` sample is not used. `onAnswer` still sees the real fetch (empty windows); last-good is not written as a new `plan-` sample. Not A249's in-process `held`. Not A251's missing key.
 Red-proof: HEAD today (`40a058f`): after `record` of `included` and a **new** refresher whose first Grok answer is empty-ok, `windows()[id]` has no `included` (`held` starts empty; `gate` stores the empty ok). That is the operator's `just run` screenshot and this criterion's red. After: a stored fetched `included` still absent from `windows()` following empty-ok, or an empty-ok `record` hiding the older key, also DIVERGE.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING
+Ran-on:    coded — `node --test usage/accounts.test.mjs` + extract of `windows()` / `glanceRows` / `onAnswer` — as declared
+Verdict:   PASS — 2026-12-18 · `2ef48c6` A250 TAP + extract: new refresher after `record(id, t, {included:[1,null]})`, first empty-ok: `windows()[id].included` is `[1, null]`; `glanceRows` `state === "ok"`, `left === 99`, caption billing/shares; later empty-ok `record` still `[1, null]`; `src:"web"` sample not used; `onAnswer` saw `windows: {}`. Live glance after operator `just run` is the named later re-check — not this pass.
 
 ### A251 — No stored included invents no percent
 Covers:    T-GROK-BARS · glance remaining · refresh R8 · `minion-glance.md` Drawing Glance (T-GROK-BARS) rule 2 · scenario "no stored `included`" · journey J2 S5
@@ -4877,8 +4877,8 @@ Method:    coded — same `accounts.test.mjs` harness; no Electron
 Check:     New `createRefresher`, empty `held`, no `plan-` line with `included` for that account (never used, or history empty of that key). First Grok answer is the empty-ok. Read `windows()[id]` and `glanceRows`.
 Evidence:  `windows()[id]` has no `included` (windows length 0). `glanceRows` has no week bar (`windows.length === 0`); `line` matches `/shares this allowance/` and `/billing unavailable/`. No invented `included`, 0%, or 100%. Not A249/A250's stored key. Not a Bot meter.
 Red-proof: copy `planUsagePercent` into `included`, or gate-fill `[0, null]` / `[100, null]` when nothing was stored. HEAD today already leaves windows empty on this fixture; that invented pair is the red this line exists to catch. After: a percent on a cold start with no stored `included` DIVERGEs.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING
+Ran-on:    coded — `node --test usage/accounts.test.mjs` + extract of `windows()` / `glanceRows` — as declared
+Verdict:   PASS — 2026-12-18 · `2ef48c6` A251 TAP + extract: empty `held`, no `plan-` `included`, first empty-ok: `windows()[id]` has no `included` (keys `[]`); `glanceRows` `windows.length === 0`, `state === "ok"`, `line` matches `/shares this allowance/` and `/billing unavailable/`. No invented percent.
 
 ### A252 — A 429 still overwrites last-good; MiniMax and Claude unchanged
 Covers:    T-GROK-BARS · glance remaining · refresh R8 · `minion-glance.md` Drawing Glance (T-GROK-BARS) rule 4 · scenario "this is not T9 / not R4" · `minion-refresh.md` R4
@@ -4886,8 +4886,8 @@ Method:    coded — same `accounts.test.mjs` harness (existing 429 test b plus 
 Check:     After a good Grok `included`, the next answer is `ok: false` / `HTTP 429` with `retryAfter`. Read `windows()[id]` and the row `line`. Drive the existing MiniMax/Claude 429 hold-back (test b): last-good is overwritten, row line `HTTP 429`. Do not keep last-good bars for that HTTP error.
 Evidence:  Grok `windows()[id]` after the 429 is not the last-good `included` (overwritten as today). Row line is `HTTP 429` (error row). MiniMax and Claude 429 still overwrite and still honour `retry-after` (test b). Not T9: no `state: "held"`, no clock, no `held · 14m old`. Empty-ok keep (A249/A250) is not this path.
 Red-proof: keep last-good `included` across a Grok 429 the way A249 keeps empty-ok, or stop overwriting MiniMax/Claude 429. That is T9, not this slice, and DIVERGEs this line. HEAD today (`40a058f`) already overwrites on 429; the red is that keep landing in this pass.
-Ran-on:    not yet run — authored before dispatch
-Verdict:   PENDING
+Ran-on:    coded — `node --test usage/accounts.test.mjs` + extract of Grok/MiniMax/Claude 429 `windows()` / `glanceRows` — as declared
+Verdict:   PASS — 2026-12-18 · `2ef48c6` A252 TAP + extract: after good `included` then `HTTP 429`, Grok `windows()[id]` has no last-good `included`; `glanceRows` `line === "HTTP 429"`, `state === "error"`, not `held`. MiniMax and Claude 429 overwrite last-good windows and row line `HTTP 429` (extract); Claude retry-after still holds (test b). No `state: "held"`. Suite 16 pass / 0 fail.
 
 
 
