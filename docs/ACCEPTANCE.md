@@ -4989,6 +4989,30 @@ Red-proof: `db52349` `page.html` `.mp-head` has the h1 and **New schedule**, no 
 Ran-on:    coded — `tray/plugins/host.test.mjs` (l) + scheduler `page.html` / `page.js` — as declared
 Verdict:   PASS — 2026-12-18 · `11a737b` this pass (coded): one `.mp-head` with `.mp-ico` + **Scheduler** `h1`; `#new` **New schedule** and `#cog` on that row; Scheduler `h1` count 1; `#empty` `No schedules yet.`; `page.js` `window.minion.ui.openSettings()`. Red `db52349` as Red-proof. Suite 21/21/0 is not the evidence. Live one icon + Scheduler row after `just run` is later, not this commission. Electron not run.
 
+## Scope addendum 2026-12-18 — T-GLANCE-LIVE-OPEN, live usage while the glance stays open (A258–A259)
 
+**What this covers.** Operator 2026-12-18: *"my expercation is this should update live, even while the popover is open"*. Live Usage glance is a snapshot until close/reopen. Spec `docs/specs/minion-refresh.md` amendment T-GLANCE-LIVE-OPEN (sha `9baeb51`) R3 / R5. Task T-GLANCE-LIVE-OPEN. No new F#. Keeps E33.5 / promise 1. J2 S7 already says an open glance redraws — attach there; journey file not edited. Grok week-only ⚠ 12% is glance R1/R2, not this. **A193–A257 are not rewritten.**
+
+**How these are checked.** Coded first proof this pass: `cd tray && node --test refresh.test.mjs` (new; no Electron, no tray suite). Fake clock, stub fetchers that count calls. Never `pkill`. Operator tray (pids 67956/67958) stays up. Live pixels after operator `just run` are later proof, not this commission. A green suite is not the evidence; call counts and the send-flag helper are.
+
+**Assumption (veto on review).** Two criteria because the hidden→shown full-round seam and the `glanceShown` send gate fail independently: `openFromHidden()` can fetch while `sendGlance` still keys off `isVisible()`, and `shouldSendGlance` can send while hidden→shown is still `click()` → `refresh(stale())`. First paint (`lastRows` or `Checking usage…`), 5-minute `REFRESH_MS` while shown, and no 10 s usage poll are evidence / red-proof on A259 (same R5), not a third A#. Two fulls on one open is an evidence line on A258. `glance.html` comment ~367–368 is a coder fix, not an A#. Rapid tray clicks while already shown stay stale-gated (E33.5).
+
+### A258 — Hidden→shown is a full round; already-shown clicks stay stale-gated
+Covers:    T-GLANCE-LIVE-OPEN · `docs/specs/minion-refresh.md` R3 (amendment 2026-12-18, sha `9baeb51`) · E33.5 promise 1 · journey J2 S7 § The Wait
+Method:    coded — `tray/refresh.test.mjs` fake clock + stub fetchers; no Electron
+Check:     `cd tray && node --test refresh.test.mjs`. After `refresh(true)` at t=0 (one call per registered agent): at t=1 s, `click()` adds 0 calls (already shown, last full <5 min). At t=1 s, `openFromHidden()` adds 1 call per agent (what `showGlance` calls on hidden→shown). Two `click()` 1 s apart while already shown: ≤1 request per agent across both. One hidden→shown: one full, not two (`openFromHidden` then the invoke's `click()` is a no-op because `lastFullAt` is now). Do not launch Electron. Do not `pkill`.
+Evidence:  call counts on the stubs, not a suite status. `click()` still returns `lastRows` then `refresh(stale())`. `openFromHidden()` returns `lastRows` then `refresh(true)`. `showGlance` calls `openFromHidden` only when `glanceShown` was false. Not A259's send flag. Later (not this commission): live J2 S7 — close, reopen within 5 min, bars paint held then one new round. Not Grok week-only bars.
+Red-proof: HEAD `9baeb51`: no `openFromHidden`; `click()` is `refresh(stale())`; `showGlance` does not force `refresh(true)`. After `refresh(true)` at t=0, t=1 s open path adds 0 calls per agent, not 1. Spec names this red (`refresh.test.mjs` missing or that case fails). After: t=1 s `click()` adding a call, `openFromHidden` adding 0, or two fulls on one open, also DIVERGE.
+Ran-on:    coded — `cd tray && node --test refresh.test.mjs` — as declared
+Verdict:   PENDING
+
+### A259 — Send finished rounds on glanceShown, not isVisible
+Covers:    T-GLANCE-LIVE-OPEN · `docs/specs/minion-refresh.md` R5 (amendment 2026-12-18, sha `9baeb51`) · E33.5 promise 1 · journey J2 S7 § The Wait
+Method:    coded — same `tray/refresh.test.mjs` `shouldSendGlance`; no Electron
+Check:     Same command. `shouldSendGlance({ shown: true, destroyed: false })` is true (a `visible: false` argument, if passed, is ignored). `shouldSendGlance({ shown: false, destroyed: false })` is false even if `visible: true`. Destroyed never sends. Read `sendGlance`: helper, not `BrowserWindow.isVisible()`. `showGlance` sets `glanceShown` then `openFromHidden`; hide (`glance.on("hide")`) clears the flag. Cadence is `REFRESH_MS` (5 minutes); the 10 s interval is `checkActivity` only (glance R12), not usage fetchers. On hidden→shown, paint `lastRows` at once, or `Checking usage…` when no round has finished. Do not launch Electron. Do not `pkill`.
+Evidence:  helper true/false as Check, not `isVisible()`. Hide with `glanceShown` false: no `glance-rows` IPC (hidden or closed is never written). While shown, a finished 5-minute tick is sent. Usage fetchers are not on a 10 s timer. First paint is invoke `rows()` / `lastRows`, not a blank wait for `isVisible()`. This pass is the helper and the wiring, not pixels. Later (not this commission): live J2 S7 — leave glance open through one 5-minute tick; bars and % replace in place. Not A258's due-set.
+Red-proof: HEAD `9baeb51`: `sendGlance` is `glance && !glance.isDestroyed() && glance.isVisible()`; `shouldSendGlance` / `glanceShown` do not exist; hide does not clear a shown flag. Spec names this red (helper missing, or it still consults `visible`). After: send when `shown: false`, skip when `shown: true` because `visible` is false, a 10 s usage poll, or hide still IPC, also DIVERGE.
+Ran-on:    coded — `cd tray && node --test refresh.test.mjs` — as declared
+Verdict:   PENDING
 
 
