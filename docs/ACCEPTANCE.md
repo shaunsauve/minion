@@ -4656,7 +4656,7 @@ Check:     Drive that painter with a grouped Grok `week` (`included` + `bot`) wh
 Evidence:  no `.sbar` (`segBar`); no `.parts` caption (`partCaption` / `Chat … · Build …`); header `Grok <n>% · Grok Bot <n>%` plus sparkline SVG plus time axis. `spark()` still runs for that block (an SVG sparkline is in the block). Not glance bars (A234). Not dashboard `drawChart` (A218).
 Red-proof: HEAD today (`9ccf67e` `show()` ~409): `for (const x of ws) if (x.parts) b.append(segBar(x), el("div", "parts", partCaption(x)));` — that is this criterion's red. After the append is gone, putting `.sbar` / `.parts` back, or dropping `spark()` from that block, also DIVERGE.
 Ran-on:    coded — `tray/card-graphs.test.mjs` extract of `tray/card.html` `show()` — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-17 · `cd tray && node --test card-graphs.test.mjs`: week `.cw` 0 `.sbar` 0 `.parts`; r1 `Grok 96% · Grok Bot 80%`; SVG `.spark` + `.axis`. HEAD `640c917` `show()` appends `spark`+`axisOf` only (no `if (x.parts)`). Red: `git show 32e1a10:tray/card.html` still has `for (const x of ws) if (x.parts) b.append(segBar(x), el("div", "parts", partCaption(x)));` — that test would fail. 2/2 pass 0 fail.
 
 ### A234 — Glance grok-split bars and dashboard tile caption stay
 Covers:    T-CARD-GRAPHS · `minion-glance.md` Drawing (remaining bar split is glance row + dashboard tile) · glance Grok meters
@@ -4665,6 +4665,6 @@ Check:     In the same run as A233, read `tray/glance.html`, `tray/app.html`, an
 Evidence:  `glance.html` still calls `partSegs` on the grok-split bar; `app.html` still appends `partCaption` on the dashboard tile; `parseGrok` still returns `parts` on `included` when the split is valid. Card payload may still carry `parts`.
 Red-proof: dropping `partSegs(` from `glance.html`, dropping the `partCaption` append from `app.html`, or dropping `parts` from `parseGrok`.
 Ran-on:    coded — `tray/card-graphs.test.mjs` source presence — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-17 · same run: `glance.html` `partSegs(` in `winBar`; `app.html` `if (x.parts) row.append(el("div", "parts", partCaption(x)))`; `parseGrok` `included: split ? [used, end || null, { parts: split }]`. 32e1a10 already green on this keep-green; dropping any of those three strings is the red. 2/2 pass 0 fail.
 
 
