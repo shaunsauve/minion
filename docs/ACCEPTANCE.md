@@ -4963,6 +4963,32 @@ Red-proof: live document still A235 after a successful A253/A254 (operator 2026-
 Ran-on:    coded — extract of `tray/main.mjs` reload path to disk `card.html` — as declared
 Verdict:   PASS — 2026-12-18 · `fc6e7f9` this pass (coded): `loadCardHtml` always `card.loadFile(file)` with `file = path.join(here, "card.html")`. First load and mtime-newer second load are both `HERE/card.html` (`loadFile`). Disk `show()` already A236 (`71e5418`; keep-green `card-short.test.mjs` 1 pass, not this proof). Live Grok hover ylab / `.shortplot` / zoomed y after operator `just run` is later, not this commission. Electron not run. Suite 2/2/0 is not the evidence.
 
+## Scope addendum 2026-12-18 — T-SCHED-HEAD, one Scheduler title row (A256–A257)
+
+**What this covers.** Operator 2026-12-18: *"this doesn't look right"* — live Scheduler stacks two "Scheduler" headings (host `#plpTitle` icon+Scheduler+cog over plugin `.mp-head` icon+Scheduler+New schedule). Spec `docs/specs/minion-plugins.md` sha `f011b74` P10 / header own / amendment 2026-12-18 / test (l). Task T-SCHED-HEAD. Scheduler's singular topic is `"header": "own"` with `contributes.preferences` and no topic `prefs` field; `topicsOf` stamps `prefs: true` on the first sidebar topic; `describe` still sets `ownHeader: t.header === "own" && !t.prefs`, so the host draws `#plpTitle`. Agents list stays host heading; Activity is header own and not the prefs topic. T-SCHED-AGENT (hub API) is not this. **A227–A255 are not rewritten.**
+
+**How these are checked.** Coded first proof: `cd tray && node --test plugins/host.test.mjs` (test (l)) plus a parse of `tray/plugins/scheduler/page.html` / `page.js` that the same file may also assert (`#cog`). No Electron. Never `pkill`. Operator tray stays up. Live Scheduler after operator `just run` is later, not this commission. A green suite is not the evidence; `describe` topic fields and the page markup/handler are.
+
+**Assumption (veto on review).** Two criteria because host `ownHeader` and the page title row fail independently: `ownHeader: true` can still sit over a `.mp-head` with no cog / a second Scheduler h1, and a complete page row can still sit under a host `#plpTitle` while `ownHeader` stays `&& !t.prefs`. `topicsOf` still stamping `prefs: true` is an evidence line on A256 (same `describe` of the one-topic + preferences fixture), not a third A#. Hide of `.pagehead` / skip of host cog when `ownHeader` is already `app.html` `showPluginTopic` / `paintPluginCog` — not retouched; live hidden `#plpTitle` is the later re-check on A256. Empty "No schedules yet" is an evidence line on A257.
+
+### A256 — ownHeader is header === "own", including prefs: true
+Covers:    T-SCHED-HEAD · `docs/specs/minion-plugins.md` P10 header own (amendment 2026-12-18, sha `f011b74`) · test (l)
+Method:    coded — `tray/plugins/host.test.mjs` `describe` of fixture plugins; no Electron
+Check:     `cd tray && node --test plugins/host.test.mjs`. Fixture: one sidebar topic, `"header": "own"`, `contributes.preferences`, no topic `prefs` field (bundled scheduler shape). Read `topics[0].ownHeader` and `topics[0].prefs`. Same file's two-topic fixture (`header: "own"` on both, `prefs: true` on the second). Do not edit `tray/plugins/manifest.mjs` `topicsOf`. Do not launch Electron. Do not `pkill`.
+Evidence:  one-topic + preferences: `ownHeader === true` and `prefs === true` (sheet ownership stays). Two-topic: both `ownHeader === true` (not `[true, false]`). `topicsOf` still stamps `prefs: true` on the first sidebar topic when the topic has no `prefs` field. This pass is `describe`, not pixels. Later (not this commission): live Scheduler host `#plpTitle` / `.pagehead` hidden; `paintPluginCog` still skips the host cog when `ownHeader`. Not A257's page row. Not T-SCHED-AGENT.
+Red-proof: HEAD today (`f011b74` parent of coder work): `tray/plugins/host.mjs` `describe` `ownHeader: t.header === "own" && !t.prefs`; host.test `s("two").topics.map((t) => t.ownHeader)` is `[true, false]` with message "except over a prefs form". That pair is this criterion's red. After: one-topic + preferences with `ownHeader === false`, two-topic still `[true, false]`, or `topicsOf` no longer stamping `prefs: true` on that first topic, also DIVERGE.
+Ran-on:    coded — `cd tray && node --test plugins/host.test.mjs` — as declared
+Verdict:   PENDING
+
+### A257 — Scheduler page draws one .mp-head: icon + Scheduler, New schedule, #cog
+Covers:    T-SCHED-HEAD · `docs/specs/minion-plugins.md` Plugin: scheduler / test (l) page · amendment 2026-12-18 (sha `f011b74`)
+Method:    coded — same `host.test.mjs` (l) page assert and/or parse of `tray/plugins/scheduler/page.html` + `page.js`; no Electron
+Check:     Read `tray/plugins/scheduler/page.html` `.mp-head` and headings. Confirm `#new` **New schedule** and `#cog` sit on that row (`minion.ui.openSettings` from `page.js`, hide when `prefs.get()` has no preferences — same shape as `tray/plugins/agents/activity.html` `.mp-tools`). Count Scheduler `h1`s on the page. Read `#empty`. Do not launch Electron. Do not `pkill`.
+Evidence:  one `.mp-head`: `.mp-ico` + **Scheduler** `h1`; **New schedule** and Settings `#cog` on that row; `page.js` cog click is `window.minion.ui.openSettings()`. The page has no second Scheduler heading. `#empty` still `No schedules yet.` Not A256's `ownHeader`. Not T-SCHED-AGENT. Later (not this commission): live one icon + Scheduler row after `just run`.
+Red-proof: HEAD today: `.mp-head` has the h1 and **New schedule**, no `#cog`; `page.js` has no `openSettings`. That pair is this criterion's red. After: a second Scheduler h1, New schedule or `#cog` off `.mp-head`, cog not calling `minion.ui.openSettings()`, or `#empty` no longer "No schedules yet.", also DIVERGE.
+Ran-on:    coded — `tray/plugins/host.test.mjs` (l) + scheduler `page.html` / `page.js` — as declared
+Verdict:   PENDING
+
 
 
 
