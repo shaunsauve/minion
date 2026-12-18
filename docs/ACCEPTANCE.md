@@ -4732,5 +4732,40 @@ Red-proof: shared subject — HEAD `640f815` heading "?" still carries `fmtTok(u
 Ran-on:    inspection — same 1f13ac5 `usFoot` assignment + copy loop as A238 — as declared
 Verdict:   PASS — 2026-12-17 · same sentence as A238: no `cache reads`, no `not counted`, no `fmtTok(u.cacheReads)`, no `Changes compare` / previous-period span. Tiles still `vs prior ${pr}`. `#pvTokFoot` still names cache reads (out of scope). Red: 640f815 two-sentence `usFoot`. Electron not run.
 
+## Scope addendum 2026-12-17 — T-QBTN-CHROME, heading "?" stays muted on click and highlight (A240–A242)
+
+**What this covers.** Operator 2026-12-17: *"and why is icon colored when clicked or highlighted"*. Usage heading "?" (`.qbtn`) takes a coloured ring on click/focus because it is a native `<button>` without `appearance`/`outline` reset (`.qhelp` uses `all: unset`; `.qbtn` does not). Spec U15 amend 2026-12-17. Task T-QBTN-CHROME. `.qbtn` stays muted (`--text-2` glyph, `--text-3` ring). Hover and keyboard focus may darken to `--text` / `--text-2`. Click, `:focus` and `:active` never paint `--accent` or the system highlight. Hint still appears on hover and keyboard focus. All `.qbtn` in `tray/app.html`. **A193, A218–A239 are not rewritten.**
+
+**How these are checked.** Inspection of `.qbtn` CSS in `tray/app.html` (~356) and the heading "?" markup. No unit suite. No Electron. Never `pkill`. Operator tray process stays up.
+
+**Assumption (veto on review).** Three criteria because native chrome, hover/keyboard gray-darken, and hint-path fail independently. HEAD today already gray-darkens `.qbtn:hover, .qbtn:focus-visible` while click still paints UA accent — A240 red and A241 green on the same file; folding 1+2 would hide that. A chrome reset that drops `button` / `aria-label` / `cursor: help` DIVERGEs A242 only. Out of scope: `.qhelp` accent-on-hover, U13 `.sb-ico`, `usFoot` copy (A238), agents-plugin `.qbtn` copy, Electron.
+
+### A240 — Heading "?" never paints accent or system highlight on click, :focus or :active
+Covers:    T-QBTN-CHROME · `docs/specs/minion-usage.md` U15 (2026-12-17 amend)
+Method:    inspection — `.qbtn` rules in `tray/app.html` (~356); no Electron this pass
+Check:     Read `.qbtn` and its `:focus`, `:active`, `:focus-visible` rules in `tray/app.html`. Do not judge `.qhelp`. Do not launch Electron.
+Evidence:  `.qbtn` kills native coloured chrome (`appearance`, or equivalent `all: unset` with `type=button` kept) and sets outline none on `:focus` / `:active` / `:focus-visible`. Those states do not set color, border, background or outline to `var(--accent)` or the system highlight. Resting glyph `--text-2`, resting ring `--text-3`. Every `.qbtn` in this file shares that rule. Not `.qhelp`. Not `.sb-ico`.
+Red-proof: HEAD today (`222ff7f` `.qbtn` ~356–357): no `appearance`, no outline reset; native `<button>` paints the system accent on click/focus. That source is this criterion's red. After: `:focus` or `:active` using `--accent`, or leaving UA button highlight, also DIVERGE.
+Ran-on:    not yet run — authored before dispatch; declared rung is inspection of `tray/app.html` `.qbtn` CSS
+Verdict:   PENDING
+
+### A241 — Heading "?" hover and keyboard focus-visible only gray-darken
+Covers:    T-QBTN-CHROME · `docs/specs/minion-usage.md` U15 (2026-12-17 amend)
+Method:    inspection — same `.qbtn` rules as A240
+Check:     Read `.qbtn:hover` and `.qbtn:focus-visible` in `tray/app.html`. Do not judge `.qhelp:hover`.
+Evidence:  those states set at most `color: var(--text)` and `border-color: var(--text-2)` (or stay at rest `--text-2` / `--text-3`). No `--accent`. Spec "may darken" — rest colors on hover still PASS. Keyboard `:focus-visible` is this gray-darken, not a coloured ring.
+Red-proof: copy `.qhelp:hover, .qhelp:focus-visible { color: var(--accent); border-color: var(--accent) }` onto `.qbtn` — that is this criterion's red. HEAD `222ff7f` already gray-darkens (A240's native click chrome is not this line).
+Ran-on:    not yet run — authored before dispatch; same inspection as A240
+Verdict:   PENDING
+
+### A242 — Heading "?" stays a help button; hint still on hover and keyboard focus
+Covers:    T-QBTN-CHROME · `docs/specs/minion-usage.md` U15 (2026-12-17 amend)
+Method:    inspection — `.qbtn` markup and the shared hint path in `tray/app.html`
+Check:     Read a heading "?" (Usage `h1` `.qbtn` from the `.av-foot` loop, and one statically created `.qbtn`). Confirm tag, `type`, `aria-label`, `cursor`, and that the hint path still covers buttons.
+Evidence:  it is still `<button type="button" class="qbtn">` with `cursor: help` and an `aria-label` (the hint string). The shared hint (~5803: aria-label after hover or on keyboard focus) still covers buttons. Not a `<span>`. Not `cursor: default`. `#usFoot` copy is A238, not this.
+Red-proof: replace the "?" with a non-button, drop `aria-label`, or set `cursor` other than `help` — hint gone or not a help control, DIVERGE. `all: unset` that keeps `type="button"`, `cursor: help` and `aria-label` still PASS this line (chrome is A240).
+Ran-on:    not yet run — authored before dispatch; declared rung is inspection of `tray/app.html`
+Verdict:   PENDING
+
 
 
