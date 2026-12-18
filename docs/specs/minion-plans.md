@@ -26,10 +26,10 @@ A provider is a JSON card that says what windows it has, how long they last, and
 | id | Who uses it | What it draws |
 |---|---|---|
 | `standard-bars` | Claude, MiniMax, ChatGPT, Antigravity | One label / bar / % row per shown window. Labels from the card. |
-| `grok-split` | Grok | `included` and `bot` share one `week` period row (two bars: Grok and Bot). Chat/Build product segments on `included` when `parts` is present. Extra `chat *` windows are ordinary bars, shown by P4 when low. |
+| `grok-split` | Grok | `included` and `bot` share one `week` period row (two thin bars: Grok and Bot — two meters, not product slices). Each bar is a plain remaining fill. Chat/Build/Other segments are not drawn on the glance; they stay on the account dashboard tile. Extra `chat *` windows are ordinary bars, shown by P4 when low. |
 | `gemini-models` | Gemini | Same bar chrome as `standard-bars`. Labels are payload model ids. `glanceDefault` is empty, so P4's "first two windows" clause is the normal glance. |
 
-`GROUP` (`included`/`bot`) and `partSegs` in `glance.html` are the grok-split layout, not a fourth template. Checking-state skeleton rows must use that account's `glanceDefault`, not a hardcoded `5h`/`week`.
+`GROUP` (`included`/`bot`) in `glance.html` is the grok-split layout (two meters on one `week` row), not a fourth template. `partSegs` is not part of that template; product segments stay on the account dashboard tile. Checking-state skeleton rows must use that account's `glanceDefault`, not a hardcoded `5h`/`week`.
 
 ## Where the code differs (today)
 
