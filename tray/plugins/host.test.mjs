@@ -360,6 +360,52 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
   await host.stop();
 });
 
+test("scheduler New/Edit is a plugin sheet over the list and project is a combobox (spec n)", () => {
+  const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
+  const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+  // A266 — sheet, not #editor card
+  assert.doesNotMatch(html, /<section id="editor" class="mp-box"/);
+  assert.doesNotMatch(js, /\$\("editor"\)\.hidden = false/);
+  assert.doesNotMatch(js, /window\.confirm/);
+  assert.doesNotMatch(js, /minion\.ui\.openSheet|parkPluginPage/);
+  assert.match(html, /class="mp-backdrop"/);
+  assert.match(html, /class="mp-sheet"/);
+  assert.match(html, /role="dialog"/);
+  assert.match(html, /aria-modal="true"/);
+  assert.match(TOKENS_CSS, /\.mp-backdrop\s*\{/);
+  assert.match(TOKENS_CSS, /\.mp-sheet\s*\{/);
+  assert.match(html, /id="new"[^>]*>New schedule</);
+  assert.match(js, /Edit schedule/);
+  assert.match(html, />Save</);
+  assert.match(html, />Cancel</);
+  assert.match(js, /window\.minion\.ui\.openSettings\(\)/);
+  // A267 — combobox over name and path
+  assert.doesNotMatch(html, /<select id="project">/);
+  assert.doesNotMatch(js, /fill\(\$\("project"\),\s*data\.projects\.map\(\(p\) => \[p\.id, p\.name\]\)\)/);
+  assert.match(html, /role="combobox"/);
+  assert.match(html, /aria-expanded/);
+  assert.match(html, /aria-controls/);
+  assert.match(html, /aria-activedescendant/);
+  assert.match(html, /role="listbox"/);
+  assert.match(html, /Filter by name or path/);
+  assert.match(html + js, /No project matches\./);
+  assert.match(html + js, /No projects registered\. Add one in Projects, then come back\./);
+  assert.match(html, /for="project">Project</);
+  assert.doesNotMatch(html, /Repo \/ folder/);
+  assert.match(js, /localeCompare/);
+  assert.match(js, /p\.path|p\?\.path|\.path/);
+  // A268 — history stays a list card; Runs does not open the sheet
+  assert.match(html, /<section id="history" class="mp-box"/);
+  const histAt = html.indexOf('id="history"');
+  const sheetAt = html.indexOf('class="mp-sheet"');
+  const footAt = html.indexOf('class="mp-sheet-foot"');
+  assert.ok(histAt >= 0 && sheetAt >= 0);
+  assert.ok(histAt < sheetAt || (footAt >= 0 && histAt > footAt), "#history is not inside the sheet");
+  const showRuns = js.match(/async function showRuns[\s\S]*?\n\}/);
+  assert.ok(showRuns, "showRuns exists");
+  assert.doesNotMatch(showRuns[0], /\bedit\(/);
+});
+
 test("a hidden topic (sidebar false, parent): a fourth topic reached by ui.openTopic, not listed in the sidebar; the rules around it", async () => {
   const T = (id, extra = {}) => ({ id, label: id.toUpperCase(), page: `${id}.html`, ...extra });
   const tree = makeTree({

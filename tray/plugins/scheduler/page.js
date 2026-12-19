@@ -5,6 +5,12 @@ let data = { schedules: [], projects: [], accounts: [], clis: [], sources: [] };
 let editing = null; // the schedule being edited, or {} for a new one
 let shownHash = null; // hash of the command the operator was shown for the current values
 let viewing = null;
+let sheetOpen = false;
+let sheetOpener = null;
+let pickedProject = "";
+let comboHits = [];
+let comboActive = -1;
+let comboOpen = false;
 
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
@@ -27,6 +33,7 @@ async function refresh() {
   $("empty").hidden = data.schedules.length > 0;
   for (const s of data.schedules) {
     const tr = el("tr");
+    tr.dataset.id = s.id;
     const last = lastCell(s);
     const chip = el("span", last.text); chip.className = last.cls;
     const lastTd = el("td"); lastTd.append(chip);
@@ -40,11 +47,11 @@ async function refresh() {
     );
     const td = el("td");
     const btn = (t, fn) => { const b = el("button", t); b.onclick = fn; td.append(b); };
-    btn("Edit", () => edit(s));
+    btn("Edit", () => edit(s, td.querySelector("button")));
     btn("Runs", () => showRuns(s));
     if (s.running) btn("Cancel", async () => { await call("cancel", { id: s.id }); refresh(); });
     else btn("Run now", async () => { try { await call("runNow", { id: s.id }); } catch (e) { alert_(e.message); } refresh(); });
-    btn("Delete", async () => { try { await call("remove", { id: s.id }); } catch (e) { alert_(e.message); } if (editing?.id === s.id) $("editor").hidden = true; refresh(); });
+    btn("Delete", async () => { try { await call("remove", { id: s.id }); } catch (e) { alert_(e.message); } if (editing?.id === s.id) closeSheet(true); refresh(); });
     tr.append(td); rows.append(tr);
   }
   $("sub").textContent = data.schedules.length
@@ -71,13 +78,186 @@ function fillEvents(event) {
   fill($("event"), evs.map((e) => [e.id, e.label]), event ?? evs[0]?.id);
 }
 
-function edit(s) {
+function subsequence(hay, needle) {
+  const h = (hay || "").toLowerCase();
+  const n = needle.toLowerCase();
+  let from = 0, first = -1, last = -1;
+  for (const ch of n) {
+    const i = h.indexOf(ch, from);
+    if (i < 0) return null;
+    if (first < 0) first = i;
+    last = i;
+    from = i + 1;
+  }
+  return { first, span: last - first + 1 };
+}
+
+function rankProjects(query) {
+  const q = query.trim();
+  const items = data.projects.slice();
+  if (!q) return items.sort((a, b) => a.name.localeCompare(b.name));
+  const scored = [];
+  for (const p of items) {
+    const inName = subsequence(p.name, q);
+    const inPath = subsequence(p.path, q);
+    if (!inName && !inPath) continue;
+    const hit = inName || inPath;
+    scored.push({ p, where: inName ? 0 : 1, first: hit.first, span: hit.span });
+  }
+  scored.sort((a, b) => a.where - b.where || a.first - b.first || a.span - b.span || a.p.name.localeCompare(b.p.name));
+  return scored.map((x) => x.p);
+}
+
+function setComboExpanded(on) {
+  comboOpen = on;
+  $("project").setAttribute("aria-expanded", on ? "true" : "false");
+  if (!on) $("project").removeAttribute("aria-activedescendant");
+}
+
+function collapseCombo() {
+  $("projectList").hidden = true;
+  $("projectList").textContent = "";
+  comboHits = [];
+  comboActive = -1;
+  setComboExpanded(false);
+}
+
+function markActive() {
+  const list = $("projectList");
+  const opts = [...list.querySelectorAll('[role="option"]')];
+  opts.forEach((o, i) => {
+    o.setAttribute("aria-selected", i === comboActive ? "true" : "false");
+    if (i === comboActive) {
+      $("project").setAttribute("aria-activedescendant", o.id);
+      o.scrollIntoView({ block: "nearest" });
+    }
+  });
+  if (comboActive < 0) $("project").removeAttribute("aria-activedescendant");
+}
+
+function paintProjectList() {
+  const field = $("project");
+  const list = $("projectList");
+  const status = $("projectStatus");
+  const emptyCat = !data.projects.length;
+  list.textContent = "";
+  if (emptyCat) {
+    field.disabled = true;
+    field.placeholder = "Filter by name or path";
+    status.hidden = false;
+    status.textContent = "No projects registered. Add one in Projects, then come back.";
+    list.hidden = true;
+    setComboExpanded(false);
+    return;
+  }
+  field.disabled = false;
+  status.hidden = true;
+  status.textContent = "";
+  comboHits = rankProjects(field.value);
+  if (!comboHits.length) {
+    const st = el("div", "No project matches.");
+    st.id = "projectNoMatch";
+    st.setAttribute("role", "status");
+    list.append(st);
+    list.hidden = false;
+    comboActive = -1;
+    setComboExpanded(true);
+    field.removeAttribute("aria-activedescendant");
+    return;
+  }
+  comboHits.forEach((p, i) => {
+    const opt = el("div");
+    opt.setAttribute("role", "option");
+    opt.id = `projectOpt-${i}`;
+    opt.setAttribute("aria-selected", "false");
+    opt.append(el("span", p.name));
+    const path = el("span", p.path || "");
+    path.className = "mp-combo-path";
+    if (p.path) path.title = p.path;
+    opt.append(path);
+    opt.onmousedown = (e) => { e.preventDefault(); commitProject(p); };
+    list.append(opt);
+  });
+  if (comboActive >= comboHits.length) comboActive = comboHits.length - 1;
+  if (comboActive < 0) comboActive = 0;
+  list.hidden = false;
+  setComboExpanded(true);
+  markActive();
+}
+
+function commitProject(p) {
+  pickedProject = p.id;
+  $("project").value = p.name;
+  collapseCombo();
+  invalidate();
+}
+
+function syncPickedFromField() {
+  const p = data.projects.find((x) => x.id === pickedProject);
+  if (!p || $("project").value !== p.name) pickedProject = "";
+}
+
+function setPageInert(on) {
+  for (const n of document.body.children) {
+    if (n === $("edSheet") || n === $("edBackdrop")) continue;
+    n.inert = on;
+  }
+}
+
+function sheetItems() {
+  return [...$("edSheet").querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")].filter((n) => !n.closest("[hidden]"));
+}
+
+function closeSheet(quiet = false) {
+  if (!sheetOpen) return;
+  sheetOpen = false;
+  collapseCombo();
+  editing = null;
+  const bd = $("edBackdrop"), sh = $("edSheet");
+  const finish = () => {
+    bd.hidden = true; sh.hidden = true;
+    bd.classList.remove("leaving"); sh.classList.remove("leaving");
+    setPageInert(false);
+    if (!quiet) {
+      const op = sheetOpener;
+      (op && op.isConnected ? op : $("new")).focus();
+    }
+  };
+  if (quiet || matchMedia("(prefers-reduced-motion: reduce)").matches) { finish(); return; }
+  bd.classList.add("leaving"); sh.classList.add("leaving");
+  setTimeout(finish, 140);
+}
+
+function showEdSheet() {
+  const bd = $("edBackdrop"), sh = $("edSheet");
+  bd.classList.remove("leaving"); sh.classList.remove("leaving");
+  bd.hidden = false; sh.hidden = false;
+  sheetOpen = true;
+  setPageInert(true);
+  $("name").focus();
+}
+
+function edit(s, opener) {
   editing = s ?? {};
-  $("editor").hidden = false;
-  $("edTitle").textContent = s ? `Edit ${s.name}` : "New schedule";
+  sheetOpener = opener || $("new");
+  $("edTitle").textContent = s ? "Edit schedule" : "New schedule";
   $("name").value = s?.name ?? ""; $("prompt").value = s?.prompt ?? ""; $("model").value = s?.agent.model ?? "";
   $("timeout").value = s?.timeoutMin ?? 30;
-  fill($("project"), data.projects.map((p) => [p.id, p.name]), s?.project);
+  const proj = data.projects.find((p) => p.id === s?.project);
+  pickedProject = proj ? proj.id : "";
+  $("project").value = proj ? proj.name : "";
+  collapseCombo();
+  paintProjectList();
+  collapseCombo();
+  $("projectStatus").hidden = !!data.projects.length;
+  if (!data.projects.length) {
+    $("project").disabled = true;
+    $("projectStatus").hidden = false;
+    $("projectStatus").textContent = "No projects registered. Add one in Projects, then come back.";
+  } else {
+    $("project").disabled = false;
+    $("projectStatus").hidden = true;
+  }
   fill($("cli"), data.clis.map((c) => [c.cli, c.supported ? c.cli : `${c.cli} (unsupported: ${c.reason})`, !c.supported]), s?.agent.cli);
   fillAccounts(s?.agent.account);
   fillModes(s?.agent.permissionMode);
@@ -92,6 +272,7 @@ function edit(s) {
   invalidate(s?.approved ? "shown earlier" : "");
   $("enabled").disabled = !s?.approved;
   syncWhen(); say("");
+  showEdSheet();
 }
 function fillAccounts(val) {
   const cli = data.clis.find((c) => c.cli === $("cli").value);
@@ -118,7 +299,7 @@ function draft() {
     : k === "trigger" ? { kind: k, source: $("source").value, event: $("event").value }
     : { kind: k, dates: $("dates").value.split("\n").map((x) => x.trim()).filter(Boolean) };
   return {
-    id: editing?.id, name: $("name").value, project: $("project").value, enabled: $("enabled").checked, prompt: $("prompt").value, when,
+    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("enabled").checked, prompt: $("prompt").value, when,
     timeoutMin: Number($("timeout").value), agent: { cli: $("cli").value, account: $("account").value || null, model: $("model").value, permissionMode: $("mode").value },
   };
 }
@@ -132,8 +313,31 @@ function invalidate(note = "") {
 $("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
 $("source").onchange = () => { fillEvents(); invalidate(); };
-for (const id of ["project", "account", "model", "prompt"]) $(id).oninput = () => invalidate();
+for (const id of ["account", "model", "prompt"]) $(id).oninput = () => invalidate();
 $("kind").onchange = syncWhen;
+$("project").addEventListener("input", () => {
+  syncPickedFromField();
+  invalidate();
+  paintProjectList();
+});
+$("project").addEventListener("focus", () => { if (data.projects.length) paintProjectList(); });
+$("project").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!comboOpen) paintProjectList();
+    if (!comboHits.length) return;
+    if (e.key === "ArrowDown") comboActive = Math.min(comboHits.length - 1, comboActive + 1);
+    else comboActive = Math.max(0, comboActive < 0 ? comboHits.length - 1 : comboActive - 1);
+    markActive();
+    return;
+  }
+  if (e.key === "Enter") {
+    if (comboOpen && comboHits[comboActive]) { e.preventDefault(); commitProject(comboHits[comboActive]); }
+    return;
+  }
+  if (e.key === "Tab") collapseCombo();
+  if (e.key === "Escape" && comboOpen) { e.preventDefault(); e.stopPropagation(); collapseCombo(); }
+});
 $("show").onclick = async () => {
   say("");
   try {
@@ -146,10 +350,35 @@ $("show").onclick = async () => {
 };
 $("save").onclick = async () => {
   say("");
-  try { const s = await call("save", draft()); editing = s; $("enabled").checked = s.enabled; say("Saved."); await refresh(); } catch (e) { say(e.message); }
+  if (!pickedProject) { say("Pick a project."); return; }
+  try {
+    const s = await call("save", draft());
+    editing = s; $("enabled").checked = s.enabled;
+    const id = s.id;
+    closeSheet(true);
+    await refresh();
+    const rowBtn = $("rows")?.querySelector(`tr[data-id="${CSS.escape(id)}"]`)?.querySelector("button");
+    (rowBtn || $("new")).focus();
+  } catch (e) { say(e.message); }
 };
-$("cancelEdit").onclick = () => { $("editor").hidden = true; editing = null; };
-$("new").onclick = () => edit(null);
+$("cancelEdit").onclick = () => closeSheet();
+$("edBackdrop").onclick = () => closeSheet();
+$("new").onclick = (e) => edit(null, e.currentTarget);
+
+$("edSheet").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    if (comboOpen) { collapseCombo(); return; }
+    closeSheet();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const items = sheetItems();
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 async function showRuns(s, quiet = false) {
   if (!s) { $("history").hidden = true; viewing = null; return; }
@@ -182,6 +411,6 @@ refresh();
   const svg = mk("svg", { viewBox: "0 0 24 24", width: 17, height: 17, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
   svg.append(mk("path", { d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }), mk("circle", { cx: 12, cy: 12, r: 3 }));
   cog.append(svg);
-  cog.addEventListener("click", () => window.minion.ui.openSettings());
+  cog.addEventListener("click", () => { closeSheet(true); window.minion.ui.openSettings(); });
   window.minion.prefs.get().then((p) => { cog.hidden = !p.preferences.length; }, () => {});
 }

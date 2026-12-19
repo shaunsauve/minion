@@ -1,4 +1,4 @@
-/* Scheduler page: body.mp-page + .mp-box from tokens.css (same chrome as Activity). */
+/* Scheduler page: body.mp-page + .mp-box from tokens.css (same chrome as Activity). Sheet primitives are in TOKENS_CSS. */
 .mp-box > table { width: 100%; border-collapse: collapse; }
 .mp-box th, .mp-box td { text-align: left; padding: 6px 8px; border-bottom: .5px solid var(--sep); vertical-align: top; }
 .mp-box th { font-weight: 600; color: var(--text-2); }
@@ -7,14 +7,14 @@ button { font: inherit; margin-right: 4px; }
 label { display: block; margin: 8px 0 2px; font-weight: 600; }
 input, select, textarea { font: inherit; width: 100%; box-sizing: border-box; }
 textarea { min-height: 90px; }
-.row { display: flex; gap: 12px; } .row > * { flex: 1; min-width: 0; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; } .row > * { flex: 1; min-width: 0; }
 pre { white-space: pre-wrap; word-break: break-all; background: var(--hover); padding: 8px; border-radius: var(--r-ctl); max-height: 300px; overflow: auto; }
-.warn { color: #c0392b; } .muted { opacity: .65; }
+.warn { color: var(--bad); } .muted { color: var(--text-2); }
 input[type=checkbox] { width: auto; }
 .mp-bh { margin-top: 14px; }
 .chip { display: inline-block; font-size: 11px; line-height: 16px; font-weight: 600; padding: 0 6px; border-radius: 999px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .chip.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
-.chip.down { background: color-mix(in srgb, #c0392b 16%, transparent); color: #c0392b; }
+.chip.down { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
 .chip.run { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .chip.muted { color: var(--text-2); font-weight: 500; }
 
@@ -23,3 +23,17 @@ input[type=checkbox] { width: auto; }
 .mp-cog { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
 .mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
 .mp-cog[hidden] { display: none; }
+
+.mp-sheet-foot .mp-en { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; }
+.mp-sheet-foot #save { margin-left: auto; }
+.mp-sheet-foot #cmdState { flex: 1; min-width: 8ch; }
+.mp-combo { position: relative; }
+.mp-combo [role="listbox"] { position: absolute; left: 0; right: 0; z-index: 2; max-height: 192px; overflow-y: auto; background: var(--surface); border: .5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+.mp-combo [role="option"] { display: flex; flex-direction: column; min-height: 24px; padding: 6px 8px; cursor: pointer; }
+.mp-combo [role="option"][aria-selected="true"] { background: var(--hover); }
+.mp-combo-path { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-combo [role="status"] { padding: 8px; margin: 0; color: var(--text-2); }
+.qbtn { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; }
+.qbtn:focus, .qbtn:active { color: var(--text-2); border-color: var(--text-3, #aeaeb2); outline: none; background: none; }
+.qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }
+.mp-bh h2 .qbtn { vertical-align: 1px; }

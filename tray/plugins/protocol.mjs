@@ -13,8 +13,8 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
 // Light and dark tokens the app's own pages use, so a plugin page follows the system theme without asking the host for anything.
 // body.mp-page: a page laid out like the app's own topic pages (Usage): the window background, the page's title row and controls on it,
 // each section in its own card (.mp-box), tiles (.mp-tile) and segmented switches (.mp-seg) as Usage draws them.
-export const TOKENS_CSS = `:root{color-scheme:light dark;--text:#1d1d1f;--text-2:#6e6e73;--surface:#fff;--bg:#ececec;--sep:rgba(0,0,0,.1);--hover:rgba(0,0,0,.04);--accent:#007aff;--ok:#248a3d;--r-ctl:6px;--r-box:10px;--font:-apple-system,BlinkMacSystemFont,sans-serif}
-@media (prefers-color-scheme:dark){:root{--text:#f2f2f2;--text-2:#a1a1a6;--surface:#2a2a2a;--bg:#1e1e1e;--sep:rgba(255,255,255,.1);--hover:rgba(255,255,255,.05);--accent:#0a84ff;--ok:#30d158}}
+export const TOKENS_CSS = `:root{color-scheme:light dark;--text:#1d1d1f;--text-2:#6e6e73;--surface:#fff;--bg:#ececec;--sep:rgba(0,0,0,.1);--hover:rgba(0,0,0,.04);--accent:#007aff;--ok:#248a3d;--bad:#c62828;--bad-bg:#fde7e7;--r-ctl:6px;--r-box:10px;--font:-apple-system,BlinkMacSystemFont,sans-serif}
+@media (prefers-color-scheme:dark){:root{--text:#f2f2f2;--text-2:#a1a1a6;--surface:#2a2a2a;--bg:#1e1e1e;--sep:rgba(255,255,255,.1);--hover:rgba(255,255,255,.05);--accent:#0a84ff;--ok:#30d158;--bad:#ff7b72;--bad-bg:#3d2222}}
 html{height:100%}
 body{margin:0;padding:16px;background:var(--surface);color:var(--text);font:13px/18px var(--font)}
 body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:column;gap:16px;height:100%;box-sizing:border-box;overflow:auto;min-height:0}
@@ -34,7 +34,19 @@ body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:c
 .mp-seg button{border:0;background:none;font:12px/18px var(--font);color:var(--text);height:20px;padding:0 8px;border-radius:5px;cursor:pointer}
 .mp-seg button[aria-pressed="true"]{background:var(--surface);box-shadow:0 .5px 1.5px rgba(0,0,0,.25);font-weight:600}
 .mp-seg button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:1px}
-.mp-sub{color:var(--text-2);font-size:12px;margin-top:-10px}`;
+.mp-sub{color:var(--text-2);font-size:12px;margin-top:-10px}
+.mp-backdrop[hidden],.mp-sheet[hidden]{display:none!important}
+.mp-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.18);z-index:5;animation:mp-fadein 180ms ease-out}
+.mp-sheet{position:fixed;top:0;left:12px;right:12px;bottom:12px;z-index:6;background:var(--surface);border-radius:0 0 var(--r-box) var(--r-box);box-shadow:0 10px 30px rgba(0,0,0,.25);padding:16px;display:flex;flex-direction:column;gap:12px;min-height:0;animation:mp-drop 180ms ease-out}
+.mp-sheet-head,.mp-sheet-foot{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mp-sheet-head{justify-content:space-between}
+.mp-sheet-head h2{margin:0;font-size:15px;line-height:20px;font-weight:600}
+.mp-sheet-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scroll-padding:8px}
+.mp-sheet.leaving,.mp-backdrop.leaving{animation:mp-fadeout 140ms ease-in forwards}
+@keyframes mp-drop{from{transform:translateY(-24px);opacity:0}}
+@keyframes mp-fadein{from{opacity:0}}
+@keyframes mp-fadeout{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.mp-backdrop,.mp-sheet,.mp-sheet.leaving,.mp-backdrop.leaving{animation:none!important}}`;
 
 // A topic's icon exactly as the sidebar draws it (app.html makeTopicIcon: the topic colour in a rounded square, the manifest's icon shapes in
 // white), so a page that draws its own title row (header "own") shows the same icon from the same source instead of a copy of it.
