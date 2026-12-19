@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { cleanGlanceRows, createPluginHost } from "./host.mjs";
 import { nodeFork } from "./launch.mjs";
 import { readPlugin } from "./manifest.mjs";
-import { CSP, resolveRequest } from "./protocol.mjs";
+import { CSP, resolveRequest, TOKENS_CSS } from "./protocol.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -323,15 +323,24 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
   {
     const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
     const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+    const css = fs.readFileSync(path.join(here, "scheduler/page.css"), "utf8");
     const i = html.indexOf('class="mp-head"');
     const head = html.slice(i, html.indexOf('class="mp-sub"'));
     assert.ok(i >= 0, "scheduler draws .mp-head");
     assert.match(head, /<h1>[\s\S]*Scheduler<\/h1>/);
+    assert.match(head, /class="mp-ico"/);
     assert.match(head, /id="new"[^>]*>New schedule</);
     assert.match(head, /id="cog"/);
+    assert.ok(head.indexOf('id="new"') < head.indexOf('id="cog"'), "New schedule then cog");
     assert.equal([...html.matchAll(/<h1\b[\s\S]*?Scheduler/g)].length, 1, "one Scheduler h1");
     assert.match(html, /id="empty"[^>]*>No schedules yet\./);
+    assert.match(html, /class="mp-sub"[^>]*>One prompt, one project, one harness/);
     assert.match(js, /window\.minion\.ui\.openSettings\(\)/);
+    assert.doesNotMatch(css, /\.mp-page\s*\{[^}]*padding/, "inset is tokens body.mp-page, not a third pad");
+    assert.match(TOKENS_CSS, /body\.mp-page\{[^}]*padding:0 0 20px/);
+    assert.match(css, /\.mp-cog\s*\{[^}]*width:\s*28px/, "page cog 28 like host .plcog");
+    assert.match(css, /\.mp-cog\s*\{[^}]*height:\s*28px/);
+    assert.match(js, /width:\s*17,\s*height:\s*17/, "cog svg 17 like host .plcog svg");
   }
   assert.deepEqual(s("one").topics.map((t) => t.id), ["main"], "singular topic is id main");
   assert.deepEqual(host.glanceTopic("two"), null, "disabled: nothing");

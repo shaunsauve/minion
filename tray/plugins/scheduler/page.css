@@ -1,5 +1,4 @@
 /* Scheduler page: body.mp-page + .mp-box from tokens.css (same chrome as Activity). */
-.mp-page { padding: 16px 16px 20px; }
 .mp-box > table { width: 100%; border-collapse: collapse; }
 .mp-box th, .mp-box td { text-align: left; padding: 6px 8px; border-bottom: .5px solid var(--sep); vertical-align: top; }
 .mp-box th { font-weight: 600; color: var(--text-2); }
@@ -21,6 +20,6 @@ input[type=checkbox] { width: auto; }
 
 /* The title row's right end: New schedule, then the settings cog. */
 .mp-tools { display: flex; align-items: center; gap: 8px; }
-.mp-cog { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
+.mp-cog { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
 .mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
 .mp-cog[hidden] { display: none; }
