@@ -5064,8 +5064,8 @@ Method:    coded — parse `tray/plugins/scheduler/page.css` vs `tokens.css` `bo
 Check:     Read `tray/plugins/scheduler/page.css` for any `.mp-page` / `body.mp-page` padding. Read `tray/plugins/protocol.mjs` `TOKENS_CSS` `body.mp-page` (`padding: 0 0 20px`, `gap: 16`). Host `.content` stays `--s5`. Do not launch Electron. Do not `pkill`.
 Evidence:  scheduler `page.css` has no `.mp-page { padding: 16px 16px 20px }` and no other pad besides tokens `body.mp-page`. Inset is that token pad plus host `.content`, not a third pad. Not A264's cog. Not A265's tools order. Later (not this commission): live Scheduler heading sits at the same inward inset as Activity after `just run`.
 Red-proof: HEAD `ea8f126` `tray/plugins/scheduler/page.css` line 2 is `.mp-page { padding: 16px 16px 20px; }`. Spec test (m) names that red. After: any extra pad on `.mp-page` besides tokens `0 0 20px` also DIVERGEs.
-Ran-on:    coded — parse of scheduler `page.css` vs `TOKENS_CSS` `body.mp-page` — as declared first this pass
-Verdict:   PENDING
+Ran-on:    coded — parse of scheduler `page.css` vs `TOKENS_CSS` `body.mp-page`; `cd tray && node --test plugins/host.test.mjs` — as declared
+Verdict:   PASS — 2026-12-18 · `762cc17` this pass (coded): scheduler `page.css` has no `.mp-page { padding… }` (tokens `body.mp-page` still `padding:0 0 20px`; host `.content` still `padding: var(--s5)`). Red `ea8f126` line 2 `.mp-page { padding: 16px 16px 20px; }`. Suite 21 pass / 0 fail is not the evidence. Live inset vs Activity after `just run` later, not this commission. Electron not run.
 
 ### A264 — Scheduler page cog is 28×28, svg 17 like host .plcog
 Covers:    T-SCHED-LAYOUT · `docs/specs/minion-plugins.md` Plugin: scheduler / test (m) cog · `docs/research/scheduler-head.md` (`ac3ad25`) · `docs/plugins/ui.md` page cog
@@ -5073,8 +5073,8 @@ Method:    coded — parse scheduler `page.css` `.mp-cog` and `page.js` svg attr
 Check:     From `tray/plugins/scheduler/page.css` read `.mp-cog` width/height. From `tray/plugins/scheduler/page.js` (the `#cog` svg factory) read svg `width`/`height`. From `tray/app.html` read `.pagehead .plcog` (28×28) and `.pagehead .plcog svg` (17). Do not restyle host `.plcog`. Do not launch Electron. Do not `pkill`.
 Evidence:  page `.mp-cog` is `width: 28px; height: 28px`. Its svg is 17 (CSS or the attributes in `page.js`). Matches host `.pagehead .plcog` 28×28 / svg 17. Not 26×26 / svg 16. Not A263's pad. Not A265's tools order / host `.plcog` absence. Later (not this commission): live Scheduler cog box matches Skills/Projects cluster after `just run`.
 Red-proof: HEAD `ea8f126`: `.mp-cog` `width: 26px; height: 26px` and `page.js` svg `width: 16, height: 16`. Spec test (m) names that red. After: 28 box with svg still 16, or a 26 box, also DIVERGEs. Matching Activity `agents/page.css` `.mp-cog` 26 is not this green.
-Ran-on:    coded — parse of scheduler `page.css` / `page.js` vs `app.html` `.pagehead .plcog` — as declared first this pass
-Verdict:   PENDING
+Ran-on:    coded — parse of scheduler `page.css` / `page.js` vs `app.html` `.pagehead .plcog`; same `host.test.mjs` — as declared
+Verdict:   PASS — 2026-12-18 · `762cc17` this pass (coded): `.mp-cog` `width: 28px; height: 28px`; `#cog` svg `width: 17, height: 17`. Host `.pagehead .plcog` 28×28 / svg 17 unchanged. Red `ea8f126` 26×26 / svg 16. Suite 21/21/0 is not the evidence. Live cog vs Skills/Projects after `just run` later, not this commission. Electron not run.
 
 ### A265 — After hide: one Scheduler heading, New schedule then one cog
 Covers:    T-SCHED-LAYOUT · `docs/specs/minion-plugins.md` Plugin: scheduler / test (m) page · P10 one title row · `docs/research/scheduler-head.md` (`ac3ad25`)
@@ -5082,7 +5082,7 @@ Method:    coded — parse scheduler `page.html` `.mp-head` and `app.html` `pain
 Check:     Read `tray/plugins/scheduler/page.html` `.mp-head`: one `.mp-ico`, one **Scheduler** `h1`, `.mp-tools` children in order `#new` **New schedule** then `#cog`. Count Scheduler `h1`s and `.mp-cog` / `.plcog` on the page. Read `.mp-sub` and `#empty`. Read `tray/app.html` `paintPluginCog`: returns when `pt.ownHeader` (no host `.plcog` on this topic). Do not rewrite A256 `ownHeader` or A257's page-row assert. Do not launch Electron. Do not `pkill`.
 Evidence:  one `.mp-head`: clock `.mp-ico` + **Scheduler** `h1`; tools **New schedule** then one `#cog` (never cog then action; never two cogs). Host `.plcog` absent on this topic (`paintPluginCog` skip when `ownHeader`). Lede is `.mp-sub` (not a second h1). `#empty` still `No schedules yet.` Host `#plpTitle` hide stays A256 (do not re-prove `ownHeader` here). Not A263's pad. Not A264's 28/17. Later (not this commission): live one clock, one Scheduler h1, **New schedule**, one cog, lede, empty after `just run`.
 Red-proof: `#cog` before `#new`; a second cog (page plus host `.plcog` because `paintPluginCog` dropped `pt.ownHeader`); a second Scheduler `h1`; lede promoted off `.mp-sub`; `#empty` no longer `No schedules yet.` HEAD `ea8f126` page tools order is already `#new` then `#cog` and `paintPluginCog` already skips `ownHeader` — that is not this red; the live 17 Dec tray still stacking two rows is the later live red if `just run` has not happened. A page with cog-then-action or two cogs is this criterion's coded red.
-Ran-on:    coded — parse of scheduler `page.html` `.mp-head` + `app.html` `paintPluginCog` — as declared first this pass
-Verdict:   PENDING
+Ran-on:    coded — parse of scheduler `page.html` `.mp-head` + `app.html` `paintPluginCog`; same `host.test.mjs` — as declared
+Verdict:   PASS — 2026-12-18 · `762cc17` this pass (coded): one `.mp-head` `.mp-ico` + **Scheduler** `h1`; `.mp-tools` `#new` **New schedule** then `#cog` (1 `.mp-cog`, 0 `.plcog` on the page); `.mp-sub` lede; `#empty` `No schedules yet.`; `paintPluginCog` returns when `pt.ownHeader`. `page.html` / host hide untouched `ea8f126..762cc17`. `ea8f126` tools order already `#new` then `#cog` — not this red (A263–A264 hold that archive). Suite 21/21/0 is not the evidence. Live one heading after `just run` later, not this commission. Electron not run.
 
 
