@@ -32,7 +32,7 @@ Rules for every call:
 |---|---|---|
 | `start` | After your factory returns. Start timers and the first draw here. | none |
 | `stop` | Minion is stopping you (turned off, quit, reload). You have 5 seconds, then the process is killed. | none |
-| `sleep`, `wake` | The Mac suspends and resumes. | none |
+| `sleep`, `wake` | The Mac suspends and resumes (`powerMonitor` `suspend` / `resume`). Not display-only sleep (screens off, Mac still up). The host event set, including display on/off when a measured API exists, is `docs/specs/minion-live.md`. Pause work on `sleep`; one round on `wake`. Do not trust `setInterval` across sleep. | none |
 | `prefs` | The user (or your page) changed your preferences. | the values, like `minion.prefs.get()` |
 | `pageOpen`, `pageClose` | Your page is shown or hidden. | none |
 | `glanceOpen`, `glanceClose` | The menu-bar popover opens or closes. | none |

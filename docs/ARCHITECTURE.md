@@ -32,6 +32,12 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 - `docs/specs/minion-refresh.md` — the refresh rules: held answers, rounds, retry-after (E33.5). Grok Bot unified + billing-down keeps last-good week remaining on today's glance, including across restart from the newest fetched `plan-` `included` (R8, T-GROK-BARS in `docs/specs/minion-glance.md`); a 429 still overwrites (R4). E41 T9 is separate.
 - `docs/specs/desktop-agent-login.md` — per provider: the usage endpoint, the credential it takes, and how the app signs in (E33.4).
 
+## Live working and updates
+
+<!-- VERIFIED: 2026-12-18 against docs/specs/minion-live.md + tray/usage/activity.mjs + tray/plugins/agents/match.mjs -->
+
+Working-now is **one list** (account, harness, project/place, since). The menu-bar icon, a Usage row, an Activity row, and hover working/idle all read that list — not a second boolean. One event set (tick, Mac sleep/wake, display on/off, glance/page open/close, log-write, process-change) drives probes; cadence is derived, not four timers. Usage API refresh stays 5 minutes (`minion-refresh.md`). Spec: `docs/specs/minion-live.md` (T-LIVE-EVENTS). Today the icon still greens from log mtime alone while Activity needs a CLI process plus that log.
+
 ## History
 
 `tray/history/store.mjs` appends a line per real fetch (a held answer is never recorded) and reads them back as per-window series for ranges 24h to all; full detail is kept 13 months, then one line per UTC day. `tray/history/logs.mjs` scans Claude, MiniMax, Codex, Grok and Gemini session logs read-only after each round and keeps token counts per repo and account, never prompts or replies. Both are plain node.

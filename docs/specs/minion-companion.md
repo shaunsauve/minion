@@ -67,7 +67,7 @@
 - **Activity** (only when `activity` is not null): running agents, newest first: provider icon, project name and worktree short id (`minion · a7e7`), harness, **working** / **idle**, Active %. Under it, **Recently ended** (24 h): cut short first, then stopped, then "N finished" folded.
 - A header names the Mac and "as of" per CP12. Pull to refresh.
 
-**Freshness while open.** A request on open and every 10 s while the app is in the foreground (Activity's own cadence, AG6).
+**Freshness while open.** A request on open and every 10 s while the app is in the foreground (working-now cadence, `docs/specs/minion-live.md`; was AG6).
 
 **Notifications while closed: WorkManager, not a long-lived connection (decided here).** A `PeriodicWorkRequest` every 15 minutes with a "network connected" constraint fetches `/v1/events` and the snapshot, then posts a notification per new event (two channels: **Plan usage**, **Agents**; more than three at once collapse into one summary). Why not a connection held open: without a cloud push service, a connection that survives the app closing needs a foreground service with a permanent notification, a declared type Android 14+ will accept for this (`dataSync` is capped at 6 h a day on Android 15; `specialUse` needs a Play review justification), and the battery of a socket kept awake through Doze. For a read-only glance app that is the wrong trade.
 
