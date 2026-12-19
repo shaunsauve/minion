@@ -35,6 +35,26 @@ if (cmd === "mcp") {
     process.stderr.write(`usage: minion install --browser ${BROWSERS.join("|")}\n`);
     process.exit(2);
   }
+  const { origin, gecko } = callers();
+  if (process.platform === "win32") {
+    // The Library join below is the darwin manifest. Windows registers HKCU and compiles an exe.
+    const { installBrowserHost } = await import(pathToFileURL(path.join(here, "..", "platform.mjs")));
+    const installed = installBrowserHost({ browser, nodePath: process.execPath, scriptPath: self, origin, gecko });
+    if (installed.code !== 0) process.exit(installed.code);
+    const pack = path.resolve(here, "..", "..", "extension", "apps", browser === "firefox" ? "firefox" : "chromium");
+    process.stdout.write(`Minion host installed for ${browser}.
+  host manifest: ${installed.manifest}
+  host:          ${installed.exe}
+  extension id:  ${browser === "firefox" ? gecko : origin.slice("chrome-extension://".length, -1)}
+Load the extension from ${pack}${browser === "firefox" ? " (about:debugging, This Firefox, Load Temporary Add-on: pick manifest.json)" : " (extensions page, Developer mode, Load unpacked)"}.
+`);
+    process.exit(0);
+  }
+  if (process.platform !== "darwin") {
+    const err = new Error("platform not shipped");
+    err.code = "platform-not-shipped";
+    throw err;
+  }
   const support = path.join(os.homedir(), "Library", "Application Support");
   const hostDirs = {
     chrome: ["Google", "Chrome"],
@@ -54,7 +74,6 @@ if (cmd === "mcp") {
     .find((p) => { try { return fs.realpathSync(p) === fs.realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
   const { writeFileAtomic } = await import(pathToFileURL(path.join(here, "..", "hub", "records.mjs")));
   writeFileAtomic(wrapper, `#!/bin/sh\nexec ${q(node)} ${q(self)} host --browser ${browser} "$@"\n`, 0o700);
-  const { origin, gecko } = callers();
   const manifest = {
     name: "com.snowcreeksoftware.minion",
     description: "Minion: the browser reports usage, AI tabs and clicked pages to the app on this Mac.",
@@ -74,23 +93,28 @@ if (cmd === "mcp") {
 Load the extension from ${pack}${browser === "firefox" ? " (about:debugging, This Firefox, Load Temporary Add-on: pick manifest.json)" : " (extensions page, Developer mode, Load unpacked)"}.
 `);
 } else if (cmd === "install" && rest.includes("--agents")) {
+  // A shebang file is not a command on Windows. The line is node, this script's absolute path, and mcp.
+  const win = process.platform === "win32";
+  const invoke = win ? `node ${self}` : self;
+  const tomlCmd = win ? "node" : self;
+  const tomlArgs = win ? `["${self.replace(/\\/g, "\\\\")}", "mcp"]` : `["mcp"]`;
   process.stdout.write(`Minion MCP: add it to each agent you want. Nothing below has been written for you.
 
 Claude Code (run once):
-  claude mcp add minion -- ${self} mcp
+  claude mcp add minion -- ${invoke} mcp
 
 Codex (add to ~/.codex/config.toml):
   [mcp_servers.minion]
-  command = "${self}"
-  args = ["mcp"]
+  command = "${tomlCmd}"
+  args = ${tomlArgs}
 
 Grok (add to ~/.grok/config.toml):
   [mcp_servers.minion]
-  command = "${self}"
-  args = ["mcp"]
+  command = "${tomlCmd}"
+  args = ${tomlArgs}
 
 Gemini (add to the "mcpServers" object in ~/.gemini/settings.json):
-  "minion": { "command": "${self}", "args": ["mcp"] }
+  "minion": { "command": "${tomlCmd}", "args": ${tomlArgs} }
 `);
 } else {
   process.stderr.write("usage: minion mcp | minion host --browser <name> | minion install --agents | minion install --browser <name>\n");

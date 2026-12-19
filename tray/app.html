@@ -1015,6 +1015,7 @@
     b.type = "button";
     return b;
   };
+  const revealWord = () => window.app.revealLabel();
   const pill = (tone, text, dot) => {
     const p = el("span", "pill " + tone);
     if (dot) p.append(el("i", "dot"));
@@ -2462,7 +2463,7 @@
   $("avBack").append(lu("back"), "Accounts");
   $("avBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
   $("avBack").addEventListener("click", () => showAccountsView());
-  $("avTok").append(lu("bars"), el("b", null, "No AI sessions for this login on this Mac in this range."));
+  $("avTok").append(lu("bars"), el("b", null, "No AI sessions for this login on this computer in this range."));
   for (const [id, short, long] of RANGES) {
     const b = el("button", null, short);
     b.type = "button";
@@ -2689,9 +2690,9 @@
     loc.textContent = "";
     loc.append(pathEl(p.path));
     if (p.exists) {
-      const reveal = btn("Reveal in Finder");
+      const reveal = btn(revealWord());
       reveal.classList.add("small");
-      reveal.setAttribute("aria-label", "Show this folder in Finder");
+      reveal.setAttribute("aria-label", revealWord());
       reveal.addEventListener("click", () => window.app.revealProject(p.primaryId));
       loc.append(reveal);
     } else {
@@ -2965,7 +2966,7 @@
       const ac = el("div", "cp-act");
       const small = (label, hint, fn, disabled) => { const b = btn(label); b.classList.add("small"); b.setAttribute("aria-label", hint); b.dataset.hint = hint; b.disabled = !!disabled; b.addEventListener("click", fn); return b; };
       ac.append(
-        small("Reveal in Finder", `Show ${c.path} in Finder`, () => window.app.revealProject(c.id)),
+        small(revealWord(), `${revealWord()} (${c.path})`, () => window.app.revealProject(c.id)),
         small("Make primary", c.primary ? "This is already the primary copy" : "Use this copy for the Code card and the project's location", () => act(() => window.app.makePrimary(c.id)), c.primary),
         small("Not a copy", "Stop treating this folder as a copy; it becomes its own project", () => act(() => window.app.splitCopy(c.id))),
       );
@@ -5226,8 +5227,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       meta.append(...l.models.flatMap((m) => [mIcon(m)]));
       meta.append(el("span", null, [[...new Set((l.srcs || [l]).map((x) => (x.source === "provided" ? "claude.ai sync" : x.source === "plugin" ? `plugin ${x.sourceName}` : x.source === "project" ? `project ${x.sourceName}` : x.source)))].join(", "), l.link ? `symlink → ${l.link}` : "", l.also ? `also reached as ${l.also} other path${l.also === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")));
       main.append(meta);
-      const rv = btn("Reveal in Finder"); rv.classList.add("small");
-      rv.setAttribute("aria-label", "Show this skill folder in Finder");
+      const rv = btn(revealWord()); rv.classList.add("small");
+      rv.setAttribute("aria-label", revealWord());
       rv.addEventListener("click", () => window.app.revealSkill(s.id, l.i));
       const pv = btn("Preview"); pv.classList.add("small");
       pv.setAttribute("aria-label", "Read this skill's SKILL.md");
@@ -5651,7 +5652,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const items = [];
     if (pairsFor("remove", [t.id]).length) items.push(["Remove", () => confirmRun("remove", pairsFor("remove", [t.id]))]);
     if (canRestore(t)) items.push(["Restore backup", () => confirmRun("restore", pairsFor("restore", [t.id]))]);
-    items.push(["Reveal in Finder", () => window.app.revealInjection("target", t.id)]);
+    items.push([revealWord(), () => window.app.revealInjection("target", t.id)]);
     row.append(ijMenu(`More for ${t.path}: ${items.map((i) => i[0].toLowerCase()).join(", ")}`, items));
     return row;
   }

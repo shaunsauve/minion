@@ -7,6 +7,7 @@
 //   tray/history/logs.mjs - the token scan: the same log roots (defaultRoots) and the repo-name rules this borrows.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const CHUNK = 8 * 1024 * 1024;
@@ -235,7 +236,7 @@ export function projectOf(cwd, cache) {
     if (common) dir = path.basename(common) === ".git" ? path.dirname(common) : common;
   }
   name = path.basename(dir).toLowerCase() || "-";
-  if (name === path.basename(process.env.HOME || "").toLowerCase()) name = "-"; // sessions run in the home folder belong to no project
+  if (name === path.basename(os.homedir()).toLowerCase()) name = "-"; // sessions run in the home folder belong to no project
   cache[cwd] = name;
   return name;
 }
