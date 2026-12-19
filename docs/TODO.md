@@ -7,6 +7,9 @@
 - [x] **T-SHIP-040 — Cut 0.4.0: two DMG families, GitHub release, website.** Operator 2026-12-17: two DMGs (Electron 45 / macOS 13+ and Electron 43 / macos12), distribute, deploy, update website. Default hero stays 13+; Monterey is labeled and linked. Public export via `scripts/export-public.sh`. Do not pin tray electron to 43. Shipped: public `v0.4.0` four DMGs; site https://snowcreeksoftware.com/minion/ .
 **Track:** start=2026-12-17T22:06:55Z sha=cc094f27e8a5e15956b74c2e0cc2196d2795bef0 end=2026-12-17T22:14:06Z fc=4 lc=18 tested=shell-l0
 
+- [ ] **T-LIVE-EVENTS — One live model for working, idle, and updates (operator 2026-12-18).** Woke the display: menu-bar Minion green, Activity glance every row **Zzz** (shaun 1 h 32 min … iahp 60 h). Operator: *"I keep seeing inconsistencies. Take a step back use architect to make a more holistic approach to events, and updates."* Today: tray icon U16 is any session-log mtime < 30 s (`tray/usage/activity.mjs`); Activity working is a CLI process plus that log (AG3/AG5); cadences 15 s / 10 s / 60 s / 5 min; plugin `sleep`/`wake` is `powerMonitor` suspend/resume (display-only sleep may skip). Done = one spec: one working-now fact, one event set (tick, wake, display-on, glance open/close, log write, process change), every consumer (icon, Usage row, Activity row, hover working/idle) reads that fact. Architect first. Never `pkill`; restart with `just run`.
+**Track:** start=2026-12-19T03:16:35Z sha=ea411647248e9ff9f09e9b48301688e1709e0556 end= fc= lc= tested=
+
 - [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
 
 - [ ] **T-HUB-LINK — A `link` from another same-user process must not replace the browser's link.** § Where the code differs (H9 denial of service on `browser_open`).
