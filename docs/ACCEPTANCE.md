@@ -5085,4 +5085,39 @@ Red-proof: `#cog` before `#new`; a second cog (page plus host `.plcog` because `
 Ran-on:    coded — parse of scheduler `page.html` `.mp-head` + `app.html` `paintPluginCog`; same `host.test.mjs` — as declared
 Verdict:   PASS — 2026-12-18 · `762cc17` this pass (coded): one `.mp-head` `.mp-ico` + **Scheduler** `h1`; `.mp-tools` `#new` **New schedule** then `#cog` (1 `.mp-cog`, 0 `.plcog` on the page); `.mp-sub` lede; `#empty` `No schedules yet.`; `paintPluginCog` returns when `pt.ownHeader`. `page.html` / host hide untouched `ea8f126..762cc17`. `ea8f126` tools order already `#new` then `#cog` — not this red (A263–A264 hold that archive). Suite 21/21/0 is not the evidence. Live one heading after `just run` later, not this commission. Electron not run.
 
+## Scope addendum 2026-12-19 — T-SCHED-NEW, New/Edit sheet and project combobox (A266–A268)
+
+**What this covers.** Operator 2026-12-19: *"schedule project selection needs a filter fuzzy search. Also the whole new schedule option should be a seperate dialog that pops up, not embedded in the panel."* Today `#editor` is a second `.mp-box` on the Scheduler page; project is `<select id="project">` of names. Designer rec `docs/research/scheduler-new.md` (`b4ed3f0`). Architect spec `e92eb69` — `docs/specs/minion-plugins.md` SC14/SC15, `docs/plugins/ui.md`, `docs/plugins/page-api.md`, test (n). **A256–A265 stay. Do not rewrite them.** Live 17 Dec tray / double heading is not this. T-SCHED-AGENT, Run now cap, engine fields, host `openSheet`/park, window title **Accounts** are not this.
+
+**How these are checked.** First proof this pass: coded — `cd tray && node --test plugins/host.test.mjs` test (n) plus parse of `tray/plugins/scheduler/page.html` (and `page.js` / `TOKENS_CSS` the same file may also assert). No Electron. Never `pkill`. Operator tray stays up. A green suite is not the evidence; the markup, open path, filter, copy, and token rules are. Live after operator `just run` later, not this commission.
+
+**Assumption (veto on review).** Three criteria because sheet-vs-card, combobox-vs-select, and history/Runs isolation fail independently: a dialog can still sit under an `#editor` card or keep `<select id="project">`; a combobox in the sheet can still open from **Runs** or swallow `#history`. Dialog copy (titles, Save/Cancel) is an evidence line on A266; picker copy and subsequence rank are evidence on A267. Tokens `.mp-backdrop` / `.mp-sheet` are an evidence line on A266 (same sheet language, not a fourth A#). Title-row chrome stays A256–A265 (do not re-prove). Keyboard Tab-trap / live pixels later.
+
+### A266 — New/Edit is one plugin sheet over the list, not an #editor card
+Covers:    T-SCHED-NEW · `docs/specs/minion-plugins.md` SC14 / test (n) · `docs/research/scheduler-new.md` (`b4ed3f0`) · `docs/plugins/ui.md` create/edit sheet · `docs/plugins/page-api.md` `.mp-backdrop`/`.mp-sheet`
+Method:    coded — `tray/plugins/host.test.mjs` (n) + parse of scheduler `page.html` / `page.js` / `TOKENS_CSS`; no Electron
+Check:     Read `tray/plugins/scheduler/page.html`: no `<section id="editor" class="mp-box">`; one `.mp-sheet` `role="dialog"` (plus `aria-modal="true"`, labelled by the title) and `.mp-backdrop` over the list. `#new` **New schedule** and row **Edit** open that sheet (same sheet, empty vs filled). Read `page.js`: not `$("editor").hidden = false`; not `window.confirm`; not `minion.ui.openSheet`; do not park the plugin view. Cog still `minion.ui.openSettings()` (A257). Read `tray/plugins/protocol.mjs` `TOKENS_CSS` for `.mp-backdrop` and `.mp-sheet`. Titles **New schedule** / **Edit schedule**; primary **Save**; header secondary **Cancel**. Do not rewrite A256–A265. Do not launch Electron. Do not `pkill`.
+Evidence:  list is heading, **New schedule**, table, empty — no `#editor` card. One plugin-owned sheet over `#plpSlot` (not a second BrowserWindow, not host `.addsheet`). `TOKENS_CSS` carries `.mp-backdrop` and `.mp-sheet` (not only `page.css`). Copy: **New schedule** / **Edit schedule**; **Save** / **Cancel**. Not A267's combobox. Not A268's `#history` / **Runs**. Later (not this commission): live dialog over the table after `just run`.
+Red-proof: HEAD `e92eb69` `page.html` has `<section id="editor" class="mp-box"`; `page.js` `edit()` sets `$("editor").hidden = false`; `edTitle` is `Edit ${s.name}` / "New schedule"; `#cancelEdit` **Close**; `TOKENS_CSS` has no `.mp-backdrop` / `.mp-sheet`. Spec test (n) names that red. After: `#editor` still a list card, sheet missing `role="dialog"`, tokens still lacking the two classes, or New/Edit still unhiding a card, also DIVERGE.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-19 · T-SCHED-NEW criteria; not graded
+
+### A267 — Project is a combobox that type-filters name and path
+Covers:    T-SCHED-NEW · `docs/specs/minion-plugins.md` SC15 / test (n) · `docs/research/scheduler-new.md` (`b4ed3f0`) project combobox
+Method:    coded — same `host.test.mjs` (n) + parse of `page.html` / `page.js`; no Electron
+Check:     Read `page.html`: no `<select id="project">`. Project is a combobox (`aria-expanded`, `aria-controls`, `aria-activedescendant`; listbox `role="listbox"`; options `role="option"`; empty/no-match `role="status"`, not options). Read `page.js`: type-to-filter is case-insensitive subsequence on **name and path** (every typed character in order in either field); empty query shows all, name A–Z; rank (1) name over path, (2) earlier first match, (3) tighter span, (4) name localeCompare. Committed field shows the name; schedule still stores project **id**. Placeholder **Filter by name or path**. No-match **No project matches.** Empty catalog **No projects registered. Add one in Projects, then come back.** Label **Project**. Do not add a search library. Do not launch Electron. Do not `pkill`.
+Evidence:  no `select#project`. Filter uses `projects.list()` `{id, name, path}`, not names only. Copy as Check. Not A266's sheet chrome. Not A268's history. Later (not this commission): live type-to-filter after `just run`.
+Red-proof: HEAD `e92eb69` `page.html` `<select id="project">` / label "Repo / folder"; `page.js` `fill($("project"), data.projects.map((p) => [p.id, p.name]))` names only. Spec test (n) names that red. After: still a select, filter name-only, or the three picker strings missing, also DIVERGE.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-19 · T-SCHED-NEW criteria; not graded
+
+### A268 — History stays a list card; Runs does not open the sheet
+Covers:    T-SCHED-NEW · `docs/specs/minion-plugins.md` SC14 history / test (n) · `docs/research/scheduler-new.md` (`b4ed3f0`) History
+Method:    coded — same `host.test.mjs` (n) + parse of `page.html` / `page.js`; no Electron
+Check:     Read `page.html`: `#history` is a list `.mp-box` under the table, not a child of `.mp-sheet`. Read `page.js` `showRuns` / **Runs**: unhides `#history` only; does not call `edit()` and does not unhide the sheet. Sheet body has no run log / `#runs`. Do not launch Electron. Do not `pkill`.
+Evidence:  `#history` still a sibling of the list card. **Runs** paints that card and leaves the sheet closed. Not A266's editor-gone. Not A267's picker. Later (not this commission): live **Runs** under the table with the sheet closed after `just run`.
+Red-proof: `#history` inside `.mp-sheet`; **Runs** calling `edit()` / opening the dialog; `#history` removed. HEAD `e92eb69` already has `#history` as a list `.mp-box` and `showRuns` does not call `edit()` — that is not this red (keep). Spec test (n) names " `#history` stays a list card". Moving it into the sheet, or wiring **Runs** to the editor, is this criterion's coded red.
+Ran-on:    not yet run — authored before dispatch
+Verdict:   PENDING — authored 2026-12-19 · T-SCHED-NEW criteria; not graded
+
 
