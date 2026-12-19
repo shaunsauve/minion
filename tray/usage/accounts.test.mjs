@@ -5,8 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createRefresher } from "../refresh.mjs";
+import { createRefresher, glanceRows } from "../refresh.mjs";
+import { record } from "../history/store.mjs";
 import { snapshot } from "./fetch-usage.mjs";
+import { combineGrok, parseGrokBot } from "./parse.mjs";
 import * as sources from "./sources.mjs";
 
 const A = { id: "aaaa1111", provider: "claude", name: "Claude 1" };
@@ -239,3 +241,119 @@ test("saveKey refuses an unknown account", () =>
   inScratch(async () => {
     await assert.rejects(sources.saveKey("nosuchid", "k"), /No such account/);
   }));
+
+// T-GROK-BARS (A249–A252): last-good Grok week remaining when Bot is unified and billing is down.
+const GROK = { id: "grok2490", provider: "grok", name: "Grok" };
+const MM = { id: "mmmx2490", provider: "minimax", name: "MiniMax" };
+const emptyOkGrok = () => combineGrok({ error: "HTTP 500" }, parseGrokBot({ isUnified: true }));
+const mmWindows = { "5h": [0, null], week: [1, null] };
+
+function driveRefresher(accounts, grokAnswer, { onAnswer } = {}) {
+  let grok = grokAnswer;
+  const refresher = createRefresher({
+    fetchers: {
+      grok: async () => (typeof grok === "function" ? grok() : grok),
+      minimax: async () => ({ ok: true, line: "5h 100% left · week 99% left", windows: mmWindows }),
+    },
+    snapshot: async ({ fetchers }) => {
+      const rows = [];
+      for (const a of accounts) {
+        const usage = await fetchers[a.provider]({}, a);
+        rows.push({ id: a.id, provider: a.provider, name: a.name, ok: Boolean(usage.ok), line: usage.line || usage.error || "No usage." });
+      }
+      return rows;
+    },
+    onAnswer,
+  });
+  return {
+    refresher,
+    setGrok(next) { grok = next; },
+    async round(next) {
+      if (next !== undefined) grok = next;
+      return refresher.refresh(true);
+    },
+    glance() {
+      return glanceRows(refresher.rows() ?? [], refresher.windows(), () => "");
+    },
+  };
+}
+
+test("A249 empty-ok Grok keeps this process's last-good included", () =>
+  inScratch(async () => {
+    const good = { ok: true, line: "included 99% left", windows: { included: [1, null] } };
+    const { refresher, round, glance } = driveRefresher([GROK, MM], good);
+    await round();
+    const empty = emptyOkGrok();
+    assert.equal(empty.ok, true);
+    assert.deepEqual(empty.windows, {});
+    await round(empty);
+    assert.deepEqual(refresher.windows()[GROK.id].included, [1, null]);
+    const row = glance().find((r) => r.id === GROK.id);
+    assert.equal(row.state, "ok");
+    assert.notEqual(row.state, "held");
+    assert.equal("heldSince" in row, false);
+    assert.equal(row.windows.length, 1);
+    assert.equal(row.windows[0].left, 99);
+    assert.match(row.line, /shares this allowance/);
+    assert.match(row.line, /billing unavailable/);
+    const mm = refresher.windows()[MM.id];
+    assert.ok(mm["5h"]);
+    assert.ok(mm.week);
+    assert.deepEqual(combineGrok({ error: "HTTP 500" }, parseGrokBot({ isUnified: true })).windows, {});
+  }));
+
+test("A250 just run still has week remaining from newest fetched plan- included", () =>
+  inScratch(async () => {
+    const t0 = Date.parse("2026-12-18T10:00:00Z");
+    record(GROK.id, t0, { included: [1, null] });
+    const seen = [];
+    const { refresher, glance } = driveRefresher([GROK], emptyOkGrok(), {
+      onAnswer: (id, usage, at) => { seen.push({ id, windows: usage?.windows, at }); record(id, at, usage.windows ?? { err: usage.error }); },
+    });
+    await refresher.refresh(true);
+    assert.deepEqual(refresher.windows()[GROK.id].included, [1, null]);
+    const row = glance().find((r) => r.id === GROK.id);
+    assert.equal(row.state, "ok");
+    assert.equal(row.windows[0].left, 99);
+    assert.match(row.line ?? "", /billing unavailable|shares this allowance/);
+    assert.equal(seen.length, 1);
+    assert.deepEqual(seen[0].windows, {});
+    const afterEmpty = Date.parse("2026-12-18T11:00:00Z");
+    record(GROK.id, afterEmpty, {});
+    const again = driveRefresher([GROK], emptyOkGrok());
+    await again.round();
+    assert.deepEqual(again.refresher.windows()[GROK.id].included, [1, null], "empty-ok record must not hide older included");
+    await inScratch(async () => {
+      record(GROK.id, t0, { included: [1, null] }, { src: "web" });
+      const webOnly = driveRefresher([GROK], emptyOkGrok());
+      await webOnly.round();
+      assert.equal(webOnly.refresher.windows()[GROK.id]?.included, undefined, "src web is not this source");
+    });
+  }));
+
+test("A251 no stored included invents no percent", () =>
+  inScratch(async () => {
+    const { refresher, round, glance } = driveRefresher([GROK], emptyOkGrok());
+    await round();
+    assert.equal(refresher.windows()[GROK.id]?.included, undefined);
+    assert.deepEqual(Object.keys(refresher.windows()[GROK.id] ?? {}), []);
+    const row = glance().find((r) => r.id === GROK.id);
+    assert.equal(row.windows.length, 0);
+    assert.match(row.line, /shares this allowance/);
+    assert.match(row.line, /billing unavailable/);
+    assert.equal(row.state, "ok");
+  }));
+
+test("A252 a 429 still overwrites last-good; MiniMax and Claude unchanged", () =>
+  inScratch(async () => {
+    const good = { ok: true, line: "included 99% left", windows: { included: [1, null] } };
+    const { refresher, round, glance } = driveRefresher([GROK], good);
+    await round();
+    await round({ ok: false, error: "HTTP 429", retryAfter: 202_000 });
+    assert.notDeepEqual(refresher.windows()[GROK.id]?.included, [1, null]);
+    const row = glance().find((r) => r.id === GROK.id);
+    assert.equal(row.line, "HTTP 429");
+    assert.equal(row.state, "error");
+    assert.notEqual(row.state, "held");
+  }));
+

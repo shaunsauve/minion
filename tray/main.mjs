@@ -45,6 +45,7 @@ import { createBrowserLinks, createHub, createOpTable } from "./hub/server.mjs";
 // Plugins (the scheduler) and sign-in spawn agent CLIs; a Finder launch would not find them on its PATH.
 process.env.PATH = fullerPath(process.env.PATH, os.homedir());
 import { claimHub } from "./hub/socket.mjs";
+import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
 const require = createRequire(import.meta.url);
@@ -93,6 +94,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // productName ("Minion") would move Electron's userData; keep the folder named minion-watch, where existing installs keep the operator's app state.
 // MINION_USER_DATA is a test/isolation override so a scratch launch never writes the operator's real userData.
 app.setPath("userData", process.env.MINION_USER_DATA || path.join(app.getPath("appData"), "minion-watch"));
+prepareNotifier(app); // Windows: AppUserModel id and the toast shortcut, before any Notification
 if (process.env.IAHP_SHOW_USERDATA) console.log("userData:", app.getPath("userData"));
 
 // Icons are our own monochrome SVG files; markup crosses so the page can colour it with its text colour.
@@ -240,12 +242,10 @@ const SETTINGS_SIZE = { width: 680, height: 560 };
 
 function anchor(win) {
   const bounds = tray.getBounds();
-  const area = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y }).workArea;
+  const display = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
   const [width, height] = win.getSize();
-  const centred = bounds.x + bounds.width / 2 - width / 2;
-  const x = Math.round(Math.min(Math.max(centred, area.x), area.x + area.width - width));
-  const y = Math.round(bounds.y + bounds.height + 4);
-  win.setPosition(x, y);
+  const pos = placeNearTray(bounds, { width, height }, display.workArea, display.bounds);
+  win.setPosition(pos.x, pos.y);
 }
 
 let glanceMenuOpen = false;
@@ -353,10 +353,15 @@ async function cardPayload(id) {
 const TRAY_GREEN = [0x34, 0xc7, 0x59]; // the app's working green
 const trayImages = {};
 function trayImage(green) {
-  const key = green ? "green" : "plain";
+  const icon = trayIcon(here);
+  // A colour logo is the Windows tray image. Recolouring it would paint the mark green.
+  const key = icon.template && green ? "green" : "plain";
   if (trayImages[key]) return trayImages[key];
-  const base = nativeImage.createFromPath(path.join(here, "iconTemplate.png"));
-  if (!green) { base.setTemplateImage?.(true); return (trayImages[key] = base); }
+  const base = nativeImage.createFromPath(icon.file);
+  if (!icon.template || !green) {
+    if (icon.template) base.setTemplateImage?.(true);
+    return (trayImages[key] = base);
+  }
   const out = nativeImage.createEmpty();
   for (const scaleFactor of [1, 2]) {
     const { width, height } = base.getSize(); // points; the bitmap at this scale is width*scale by height*scale pixels
@@ -752,6 +757,7 @@ ipcMain.handle("app-project", async (_event, id, range) => {
 });
 ipcMain.handle("app-project-stats", (_event, id, force) => projectStats(id, force));
 ipcMain.handle("app-project-reveal", (_event, id) => { const c = copyIndex.get(String(id)); if (c) shell.showItemInFolder(c.path); });
+ipcMain.on("app-reveal-label", (event) => { event.returnValue = revealLabel(); });
 // R17: Rescan re-searches every approved folder; the logs are read afresh with each listing.
 ipcMain.handle("app-project-rescan", async () => { await searchFolders(null); return projectList(); });
 // R26: the trash ignores every copy of the group.
@@ -1466,6 +1472,46 @@ app.on("before-quit", (event) => {
   plugins.stop().catch(() => {}).finally(() => app.quit());
 });
 
+function editMenu(flags) {
+  const on = (name) => !flags || flags[name] !== false;
+  return Menu.buildFromTemplate([
+    { role: "undo", enabled: on("canUndo") },
+    { role: "redo", enabled: on("canRedo") },
+    { type: "separator" },
+    { role: "cut", enabled: on("canCut") },
+    { role: "copy", enabled: on("canCopy") },
+    { role: "paste", enabled: on("canPaste") },
+    { type: "separator" },
+    { role: "selectAll", enabled: on("canSelectAll") },
+  ]);
+}
+
+// Electron emits context-menu while the right button is still down and then closes the menu on button-up.
+// Remember the click and pop the menu only after the page has seen the button come up (or 400 ms).
+app.on("browser-window-created", (_event, win) => {
+  const watchButton = `(() => {
+    if (window.__minionRightUp !== undefined) return;
+    window.__minionRightUp = 0;
+    addEventListener("mouseup", (e) => { if (e.button === 2) window.__minionRightUp = Date.now(); }, true);
+  })()`;
+  const arm = () => { win.webContents.executeJavaScript(watchButton, true).catch(() => {}); };
+  win.webContents.on("dom-ready", arm);
+  win.webContents.on("context-menu", (_event, params) => {
+    if (!params.isEditable) return;
+    const menu = editMenu(params.editFlags);
+    const opened = Date.now();
+    const tick = () => {
+      if (win.isDestroyed()) return;
+      win.webContents.executeJavaScript("window.__minionRightUp >= " + (opened - 40), true).then((up) => {
+        if (win.isDestroyed()) return;
+        if (!up && Date.now() - opened < 400) { setTimeout(tick, 16); return; }
+        menu.popup({ window: win });
+      }).catch(() => { if (!win.isDestroyed()) menu.popup({ window: win }); });
+    };
+    setTimeout(tick, 0);
+  });
+});
+
 let hubClaim = null;
 async function startHub() {
   shareLevels();
@@ -1482,7 +1528,7 @@ async function startHub() {
       },
       userData: app.getPath("userData"),
     });
-    hubClaim = await claimHub(path.join(usageRoot(), "hub.sock"), hub.handle, { onClose: hub.closed });
+    hubClaim = await claimHub(hubAddress(usageRoot()), hub.handle, { onClose: hub.closed });
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
   } catch (e) {
@@ -1514,11 +1560,21 @@ app.whenReady().then(() => {
   tray = new Tray(trayImage(false));
   paintTrayIcon();
   tray.setToolTip?.("Minion tracks your agentic workflow");
-  tray.on("click", () => showGlance());
+  // Darwin opens the glance on click. Windows also emits click for a double-click, and
+  // setIgnoreDoubleClickEvents is macOS-only, so a single click waits out the system double-click time.
+  let glanceClick = null;
+  tray.on("click", () => {
+    if (!waitsForDoubleClick()) { showGlance(); return; }
+    clearTimeout(glanceClick);
+    glanceClick = setTimeout(() => { glanceClick = null; showGlance(); }, doubleClickWaitMs());
+  });
   // Build the popover hidden at start, so it gathers usage and plugin rows in the background and its first open is already drawn and
   // sized (operator, 2026-12-13: "can't it update that intermittently and low performance drag in background").
   setTimeout(() => { try { ensureGlance(); } catch { /* built on the first click instead */ } }, 2000).unref?.();
-  tray.on("double-click", () => showApp());
+  tray.on("double-click", () => {
+    if (glanceClick) { clearTimeout(glanceClick); glanceClick = null; }
+    showApp();
+  });
   // Built at each right-click, so a plugin's items (between Settings and the separator) are always the current ones.
   const trayMenu = () => Menu.buildFromTemplate([
     { label: "Open", click: () => showApp() },
@@ -1529,7 +1585,7 @@ app.whenReady().then(() => {
   ]);
   tray.on("right-click", () => tray.popUpContextMenu(trayMenu()));
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(app.name, () => showSettings(), () => showApp({ view: "help" })))); // ⌘, from any Minion window
-  app.dock?.hide?.();
+  hideDock(app);
   if (firstLaunch) showApp();
   setTimeout(searchIfStale, 4000);
 });

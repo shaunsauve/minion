@@ -1,13 +1,27 @@
 // When the menu-bar app asks each provider for usage (docs/specs/minion-refresh.md).
 // No Electron here, so it runs under plain node with stub fetchers and a settable clock.
-// Everything is in memory; a restart starts clean.
+// Held answers are in memory; a restart starts clean except R8, which may restore Grok
+// last-good `included` from the newest fetched plan- sample.
 export const REFRESH_MS = 5 * 60_000;
 
 // R1: the one level function (appearance.mjs). Strict, on the unrounded number: exactly the red line is warn, exactly the yellow line is ok.
 // The lines are the operator's (Settings, Appearance; 20 and 10 by default) and arrive as `levels` {warn, bad}.
 import { DEFAULTS as APPEARANCE, levelOf } from "./appearance.mjs";
+import { newestFetchedIncluded } from "./history/store.mjs";
 import { windowClass } from "./sparkspan.mjs";
 export { levelOf };
+
+// R8: empty-ok Grok (unified Bot + billing down) is not a new week measurement. Keep last-good
+// included on held only; onAnswer still sees the real fetch. Not for ok:false / 429, not MiniMax/Claude.
+function mergeGrokLastGood(provider, id, usage, prev) {
+  if (provider !== "grok" || usage?.ok !== true) return usage;
+  const w = usage.windows;
+  if (w && Object.keys(w).length) return usage;
+  if (Array.isArray(prev?.windows?.included)) return { ...usage, windows: prev.windows };
+  const included = newestFetchedIncluded(id);
+  if (Array.isArray(included)) return { ...usage, windows: { included } };
+  return usage;
+}
 
 const SIGNIN_LINE = /^(not signed in|login expired)/i;
 
@@ -79,7 +93,7 @@ export function createRefresher({ snapshot, fetchers, now = Date.now, onRows = (
     checked.set(id, now());
     try { onAnswer(account.id, usage, now()); } catch { /* history must not stop a round */ } // only a real fetch gets here (history R1)
     if ((forgot.get(id) ?? 0) === generation) {
-      held.set(id, usage);
+      held.set(id, mergeGrokLastGood(provider, id, usage, held.get(id)));
       if (usage?.retryAfter !== undefined) notBefore.set(id, now() + usage.retryAfter);
       else notBefore.delete(id);
     }

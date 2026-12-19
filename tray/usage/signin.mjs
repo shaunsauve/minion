@@ -9,6 +9,7 @@
 import { spawn as nodeSpawn, execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { signInChild } from "../platform.mjs";
 import { signInSpec } from "./sources.mjs";
 
 // First https URL, stopping at whitespace and at the escape bytes that wrap a terminal hyperlink.
@@ -45,7 +46,7 @@ function loginShellLookup(cmd, env) {
 }
 
 export const SIGNIN_ERRORS = {
-  notstarted: (cli) => `${cli} is not installed or does not start on this Mac.`,
+  notstarted: (cli) => `${cli} is not installed or does not start on this computer.`,
   exited: (cli) => `${cli} login exited before giving a sign-in link. Use the command instead.`,
   failed: () => "Sign-in did not finish. Try again, or use the command.",
 };
@@ -104,9 +105,17 @@ export function createSignIn({ spawn = nodeSpawn, resolve = resolveCli, specOf =
     };
     Promise.resolve().then(() => resolve(spec.cmd, env)).then((bin) => {
       if (run.cancelled) return settle(1, false);
-      if (!bin) return settle(1, true);
+      // Darwin keeps the resolved binary. Windows may only have a .cmd, which resolveCli's X_OK check misses;
+      // signInChild finds the exe or wraps the batch in cmd.exe so Node does not raise EINVAL.
+      const cmd = process.platform === "win32" ? (bin || spec.cmd) : bin;
+      if (!cmd) return settle(1, true);
       try {
-        run.child = spawn(bin, spec.args, { env, stdio: ["pipe", "pipe", "pipe"] });
+        const launched = process.platform === "win32" ? signInChild({ cmd, args: spec.args }) : { file: cmd, args: spec.args };
+        run.child = spawn(launched.file, launched.args, {
+          env,
+          stdio: ["pipe", "pipe", "pipe"],
+          ...(launched.verbatim ? { windowsVerbatimArguments: true } : {}),
+        });
       } catch {
         return settle(1, true);
       }

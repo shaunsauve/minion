@@ -188,8 +188,9 @@
       const tick = document.createElement("b");
       if (w.warnAt) tick.style.left = w.warnAt + "%"; // the yellow line when the operator moved it from 20
       bar.append(fill, tick);
-      partSegs(bar, w);
-      if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + left + "% left; " + partAria(w)); }
+      // Product slices (Chat/Build/Other) stay on the account tile. Glance is how much of the week is left.
+      // This name is not describe; a screen reader on the bar still needs the same level phrase.
+      if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + left + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "")); }
       const pct = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (name) pct.append(el("span", "pn", name));
       if (w.level !== "ok") pct.append(glyph(w.level));
@@ -238,7 +239,7 @@
       const now = row.active ? ", active now" : "";
       if (row.state === "signin") return row.name + ": not signed in" + now;
       if (row.state !== "ok") return row.name + ": " + (row.line || "no answer") + now;
-      return row.name + ": " + row.windows.map((w) => LABEL(w.key) + " " + Math.round(w.left) + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "") + (w.parts ? ", " + partAria(w) : "")).join("; ") + now;
+      return row.name + ": " + row.windows.map((w) => LABEL(w.key) + " " + Math.round(w.left) + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "")).join("; ") + now;
     }
 
     let timer = null;

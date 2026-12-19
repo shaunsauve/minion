@@ -353,8 +353,10 @@
   .av-note { font-size: 12px; line-height: 16px; color: var(--text-2); margin: -2px 0 6px; }
   /* Explanatory footnotes live behind a "?" by the section's heading (operator 2026-12-11); the text is the button's hover hint. */
   .av-foot { display: none; }
-  .qbtn { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: help; }
-  .qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); }
+  /* all:unset: appearance:none still paints Electron/macOS default-button orange on the live Agents heading. */
+  .qbtn { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: help; }
+  .qbtn:focus, .qbtn:active { color: var(--text-2); border-color: var(--text-3, #aeaeb2); outline: none; background: none; }
+  .qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }
   .qbtn[hidden] { display: none; }
   .av-rbar { display: block; width: 100%; height: 150px; touch-action: none; }
   .av-rbar text { font: 10px var(--font); fill: var(--text-2); }
@@ -1013,6 +1015,7 @@
     b.type = "button";
     return b;
   };
+  const revealWord = () => window.app.revealLabel();
   const pill = (tone, text, dot) => {
     const p = el("span", "pill " + tone);
     if (dot) p.append(el("i", "dot"));
@@ -2460,7 +2463,7 @@
   $("avBack").append(lu("back"), "Accounts");
   $("avBack").querySelector(".lu").style.cssText = "width:16px;height:16px";
   $("avBack").addEventListener("click", () => showAccountsView());
-  $("avTok").append(lu("bars"), el("b", null, "No AI sessions for this login on this Mac in this range."));
+  $("avTok").append(lu("bars"), el("b", null, "No AI sessions for this login on this computer in this range."));
   for (const [id, short, long] of RANGES) {
     const b = el("button", null, short);
     b.type = "button";
@@ -2687,9 +2690,9 @@
     loc.textContent = "";
     loc.append(pathEl(p.path));
     if (p.exists) {
-      const reveal = btn("Reveal in Finder");
+      const reveal = btn(revealWord());
       reveal.classList.add("small");
-      reveal.setAttribute("aria-label", "Show this folder in Finder");
+      reveal.setAttribute("aria-label", revealWord());
       reveal.addEventListener("click", () => window.app.revealProject(p.primaryId));
       loc.append(reveal);
     } else {
@@ -2963,7 +2966,7 @@
       const ac = el("div", "cp-act");
       const small = (label, hint, fn, disabled) => { const b = btn(label); b.classList.add("small"); b.setAttribute("aria-label", hint); b.dataset.hint = hint; b.disabled = !!disabled; b.addEventListener("click", fn); return b; };
       ac.append(
-        small("Reveal in Finder", `Show ${c.path} in Finder`, () => window.app.revealProject(c.id)),
+        small(revealWord(), `${revealWord()} (${c.path})`, () => window.app.revealProject(c.id)),
         small("Make primary", c.primary ? "This is already the primary copy" : "Use this copy for the Code card and the project's location", () => act(() => window.app.makePrimary(c.id)), c.primary),
         small("Not a copy", "Stop treating this folder as a copy; it becomes its own project", () => act(() => window.app.splitCopy(c.id))),
       );
@@ -3075,7 +3078,7 @@
     usLists(accs, projs);
     usHeadroom(u);
     usHeat();
-    $("usFoot").textContent = `Tokens are input, output and cache writes from this Mac’s AI session logs; ${fmtTok(u.cacheReads)} cache reads are not counted. Changes compare with the previous ${US_SPAN[u.range]}.`;
+    $("usFoot").textContent = "Tokens are input, output and cache writes from this Mac’s AI session logs.";
   }
 
   // Series for the chosen grouping: top 6 take the palette, the rest are Other (U4). Only accounts and projects open a page (U5).
@@ -5224,8 +5227,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       meta.append(...l.models.flatMap((m) => [mIcon(m)]));
       meta.append(el("span", null, [[...new Set((l.srcs || [l]).map((x) => (x.source === "provided" ? "claude.ai sync" : x.source === "plugin" ? `plugin ${x.sourceName}` : x.source === "project" ? `project ${x.sourceName}` : x.source)))].join(", "), l.link ? `symlink → ${l.link}` : "", l.also ? `also reached as ${l.also} other path${l.also === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")));
       main.append(meta);
-      const rv = btn("Reveal in Finder"); rv.classList.add("small");
-      rv.setAttribute("aria-label", "Show this skill folder in Finder");
+      const rv = btn(revealWord()); rv.classList.add("small");
+      rv.setAttribute("aria-label", revealWord());
       rv.addEventListener("click", () => window.app.revealSkill(s.id, l.i));
       const pv = btn("Preview"); pv.classList.add("small");
       pv.setAttribute("aria-label", "Read this skill's SKILL.md");
@@ -5649,7 +5652,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const items = [];
     if (pairsFor("remove", [t.id]).length) items.push(["Remove", () => confirmRun("remove", pairsFor("remove", [t.id]))]);
     if (canRestore(t)) items.push(["Restore backup", () => confirmRun("restore", pairsFor("restore", [t.id]))]);
-    items.push(["Reveal in Finder", () => window.app.revealInjection("target", t.id)]);
+    items.push([revealWord(), () => window.app.revealInjection("target", t.id)]);
     row.append(ijMenu(`More for ${t.path}: ${items.map((i) => i[0].toLowerCase()).join(", ")}`, items));
     return row;
   }

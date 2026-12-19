@@ -23,6 +23,12 @@ run:
     disown
     echo "minion started (log: {{log}})"
 
+# Windows has no Electron.app. The dev launch is this checkout's electron.exe; the log is %TEMP%\minion.log.
+[windows]
+run:
+    if not exist tray\node_modules (cd tray && npm ci)
+    node tray/start.mjs
+
 # Build the unsigned DMGs (arm64 and x64) into tray/dist/.
 dist:
     #!/usr/bin/env bash

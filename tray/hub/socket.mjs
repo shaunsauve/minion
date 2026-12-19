@@ -1,17 +1,29 @@
 // E39 slice B (docs/specs/minion-hub.md H1): the hub's one unix socket, newline-delimited JSON.
 // Request {"id","op","args","src"}, reply {"id","ok","result"|"error"}. Moved from icebox/tray.archive/instance.mjs;
 // the listen -> EADDRINUSE -> ping -> unlink-stale -> listen-again sequence is kept, the argv hand-off is replaced.
+// On Windows the address is a named pipe from tray/platform.mjs hubAddress. A pipe is not a file:
+// chmod is not mode 0600, and there is nothing to unlink. restrictHubPipe is that boundary.
+// A dead holder releases the name itself.
 // See also:
+//   tray/platform.mjs - hubAddress builds the pipe name. restrictHubPipe replaces the public pipe DACL.
 //   tray/hub/server.mjs - the handler this socket calls for each request line.
 //   tray/hub/mcp.mjs - the relay that calls askHub for each tool call.
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { restrictHubPipe } from "../platform.mjs";
 
 const MAX_SOCKET_PATH = 104; // macOS sun_path
 const MAX_LINE = 64 * 1024;  // a request is at most 4 KB of record; anything bigger is not ours
 
+// A \\.\pipe\ name is not a sun_path. The 104-byte check stays for every filesystem path,
+// including one the caller built by hand, so a long root still fails before listen.
+function pipeAddress(sock) {
+  return typeof sock === "string" && sock.startsWith("\\\\.\\pipe\\");
+}
+
 function checkPath(sock) {
+  if (pipeAddress(sock)) return;
   if (Buffer.byteLength(sock) > MAX_SOCKET_PATH) {
     throw new Error(`Minion hub socket path is over ${MAX_SOCKET_PATH} bytes (${sock}); use a shorter IAHP_USAGE_ROOT.`);
   }
@@ -73,18 +85,37 @@ function serveConn(conn, handler, onClose) {
 
 export async function claimHub(sock, handler, { onClose } = {}) {
   checkPath(sock);
-  fs.mkdirSync(path.dirname(sock), { recursive: true, mode: 0o700 });
+  const pipe = pipeAddress(sock);
+  // A pipe has no directory. mkdir on \\.\pipe would try to create a device path.
+  if (!pipe) fs.mkdirSync(path.dirname(sock), { recursive: true, mode: 0o700 });
 
   const listen = () => new Promise((resolve, reject) => {
     const conns = new Set(); // net.Server has no closeAllConnections: a standing link would hold close() open forever
-    const server = net.createServer((conn) => { conns.add(conn); conn.on("close", () => conns.delete(conn)); serveConn(conn, handler, onClose); });
+    const server = net.createServer((conn) => {
+      conns.add(conn);
+      conn.on("close", () => conns.delete(conn));
+      if (pipe) {
+        try { restrictHubPipe(sock); }
+        catch (e) { console.error("minion hub: " + (e?.message ?? e)); }
+      }
+      serveConn(conn, handler, onClose);
+    });
     server.once("error", reject);
     server.listen(sock, () => {
-      try { fs.chmodSync(sock, 0o600); } catch (e) { server.close(); reject(e); return; } // H1: this user only
+      // H1: darwin is mode 0600. A null pipe descriptor also grants Everyone and Anonymous.
+      if (!pipe) {
+        try { fs.chmodSync(sock, 0o600); } catch (e) { server.close(); reject(e); return; }
+      } else {
+        try { restrictHubPipe(sock); }
+        catch (e) { server.close(); reject(e); return; }
+      }
       resolve({
         role: "primary",
         async close() {
-          try { fs.unlinkSync(sock); } catch { /* already gone */ }
+          // Closing the server releases a pipe. Unlink does not, and must not be tried.
+          if (!pipe) {
+            try { fs.unlinkSync(sock); } catch { /* already gone */ }
+          }
           await new Promise((done) => { server.close(() => done()); for (const c of conns) c.destroy(); });
         },
       });
@@ -100,7 +131,11 @@ export async function claimHub(sock, handler, { onClose } = {}) {
   }
 
   if (await answering()) return { role: "second", async close() {} };
-  try { fs.unlinkSync(sock); } catch { /* stale socket already gone */ }
+  // EADDRINUSE with no ping on a pipe is still a live holder. A dead one has already
+  // released the name, so the retry below becomes the primary. There is no file to remove.
+  if (!pipe) {
+    try { fs.unlinkSync(sock); } catch { /* stale socket already gone */ }
+  }
 
   try {
     return await listen();

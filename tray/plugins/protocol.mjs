@@ -15,8 +15,9 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
 // each section in its own card (.mp-box), tiles (.mp-tile) and segmented switches (.mp-seg) as Usage draws them.
 export const TOKENS_CSS = `:root{color-scheme:light dark;--text:#1d1d1f;--text-2:#6e6e73;--surface:#fff;--bg:#ececec;--sep:rgba(0,0,0,.1);--hover:rgba(0,0,0,.04);--accent:#007aff;--ok:#248a3d;--r-ctl:6px;--r-box:10px;--font:-apple-system,BlinkMacSystemFont,sans-serif}
 @media (prefers-color-scheme:dark){:root{--text:#f2f2f2;--text-2:#a1a1a6;--surface:#2a2a2a;--bg:#1e1e1e;--sep:rgba(255,255,255,.1);--hover:rgba(255,255,255,.05);--accent:#0a84ff;--ok:#30d158}}
+html{height:100%}
 body{margin:0;padding:16px;background:var(--surface);color:var(--text);font:13px/18px var(--font)}
-body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:column;gap:16px}
+body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:column;gap:16px;height:100%;box-sizing:border-box;overflow:auto;min-height:0}
 .mp-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .mp-head h1{margin:0;font-size:20px;line-height:26px;font-weight:600;display:flex;align-items:center;gap:10px;min-width:0}
 .mp-ico{width:28px;height:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex:none}

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("app", {
   project: (id, range) => ipcRenderer.invoke("app-project", id, range),
   projectStats: (id, force) => ipcRenderer.invoke("app-project-stats", id, force),
   revealProject: (id) => ipcRenderer.invoke("app-project-reveal", id),
+  revealLabel: () => ipcRenderer.sendSync("app-reveal-label"),
   openFolders: () => ipcRenderer.invoke("app-project-folders"),
   rescanProjects: () => ipcRenderer.invoke("app-project-rescan"),
   makePrimary: (copyId) => ipcRenderer.invoke("app-project-make-primary", copyId),

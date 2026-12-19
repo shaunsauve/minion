@@ -24,6 +24,7 @@ again on `glance-open`, so the first click can send two rounds. Nothing runs bet
 - **R5 — What the glance shows.** On a click, the last rows at once, or `Checking usage…` when no round has finished yet. Every finished round redraws the glance if it is open.
 - **R6 — A request that threw holds nothing.** No response (for example the network is down after a wake) leaves the agent with nothing held, so the next click asks again. An HTTP error is an answer, and it is held.
 - **R7 — Saving a MiniMax key forgets MiniMax's held answer and hold-back.** A new key is a new credential, so the next click asks with it.
+- **R8 — Grok last-good week remaining when billing is down and Bot shares the allowance (T-GROK-BARS).** This is not T9 and does not change R4. A Grok answer that is `ok: true` with **no windows** because Bot is unified (`Grok Bot shares this allowance`) and billing failed (`· billing unavailable`) is not a new measurement of the week meter. `gate` must not let that empty `windows` object replace last-good `included`: first this process's `held`, else the newest **fetched** `plan-` sample for that account with `w.included` (`tray/history/store.mjs` `plan-YYYY-MM.jsonl` under `historyDir()`, same tree as `newestWeb`; skip `err`, `src: "web"`, lines with no `included`; not `query()`). The line may mention billing. **No stored `included`** (never used, or history empty of that key) keeps empty windows (caption only; no invented %). A `just run` whose first fetch is empty-ok still shows the week bar when history has `included`. MiniMax and Claude, and any `ok: false` / 429, still overwrite as today (R4). E41 `state: "held"`, clock, `held · 14m old`, and hollow points stay T-E41-BUILD. History still records the real fetch (`onAnswer` before the merge); do not write last-good as a fake sample.
 
 **State this adds, and why each piece exists** (all in memory, in `main.mjs`; a restart starts clean):
 
@@ -42,6 +43,10 @@ again on `glance-open`, so the first click can send two rounds. Nothing runs bet
 - **The laptop sleeps an hour, then wakes.** The timer is not trusted to fire promptly after sleep, so nothing depends on it. The first click sees `lastFullAt` is an hour old. It draws the hour-old rows at once, starts a full round, and redraws when that round lands. If Wi-Fi is not up yet, those requests throw, nothing is held (R6), and the next click asks again.
 - **Two clicks 1 s apart.** The first click draws held rows and queues a click round. The second click waits behind it (R1). When the second round runs, nothing is due, so each agent gets at most one request across both clicks. The same covers `glance.html`'s double ask on first load.
 - **Bad: a click during a slow 5-minute round.** The click draws held rows. Its round waits on the chain, and by then the full round has held every answer, so it sends nothing. The open glance redraws when the full round finishes.
+- **Good: Grok last-good `included`, then unified + billing down (T-GROK-BARS).** Round 1 holds `included` 1% used. Round 2 `combineGrok` is empty ok with `Grok Bot shares this allowance · billing unavailable`. `windows()` still has `included`. Glance draws the week remaining bar (plain fill). Not an error row. MiniMax on the same round is unchanged.
+- **Good: `just run`, first Grok answer empty-ok, history has `included` (T-GROK-BARS).** `held` is empty. Newest fetched `plan-` line for that account has `w.included`. Glance draws that week remaining bar. Caption may mention billing.
+- **Good: first Grok answer empty-ok, no stored `included` (T-GROK-BARS).** `windows()` has no `included`. Glance noline with that caption. No invented %.
+- **Bad: not R4.** Claude or MiniMax 429 still overwrites last-good and the row is `HTTP 429` (R4 / T-SPEC-HELD-429). This slice does not keep last-good bars for HTTP errors.
 
 ## The smallest build
 
@@ -53,6 +58,8 @@ again on `glance-open`, so the first click can send two rounds. Nothing runs bet
 
 **The test that fails today.** Drive `snapshot` through `refresh` with stub fetchers that count calls and a clock you can set. (a) Two click rounds 1 s apart make at most one call per agent; today they make two. (b) After a stub 429 with `retryAfter` 202 000, no round within 202 s calls Claude; today every click does. (c) A click round with `lastFullAt` an hour old calls every registered agent.
 
+**The test that fails today (T-GROK-BARS).** Named in `docs/specs/minion-glance.md`: `tray/usage/accounts.test.mjs` — last-good `included` survives a later `combineGrok` empty-ok (`Grok Bot shares this allowance · billing unavailable`); after a stored `plan-` `included`, a **new process** whose first Grok answer is empty-ok still has that week bar; no stored `included` invents no percent; a 429 still overwrites (R4).
+
 ## Decisions
 
 | Decision | Why | The alternative |
@@ -60,6 +67,7 @@ again on `glance-open`, so the first click can send two rounds. Nothing runs bet
 | A click shows held rows, not a fresh request | clicks were the multiplier on Claude's limit; the operator asked for an intermittent refresh | fetch on click: every glance spends Claude's few requests |
 | Gate only the request; re-read logins every round | keeps login spec part 4 with no new wiring, and local reads cost no quota | hold whole rows: a fresh sign-in stays "expired" for up to 5 minutes |
 | On 429, the held answer is the 429 answer, so the row shows the `HTTP 429` line instead of the last good number; the card's `Checked` and `held until` times say how old everything is (amended 2026-12-09, T-SPEC-HELD-429) | with no "last updated" time, an old number would read as current | keep the last good number: it looks live and is not |
+| Empty-ok Grok (unified + billing down) keeps last-good `included` from `held` or plan history; a 429 still overwrites (T-GROK-BARS) | The empty-ok is a successful Bot half, not an HTTP error row. In-process `held` is empty after `just run`. `plan-*.jsonl` already has the last fetched `included`. Treating every HTTP error as last-good bars is T9, not this slice. | Keep only this process (does not change the screenshot); overwrite like R4; or full T9 |
 | Wall-clock age check on click, not a wake event | covers sleep and any missed tick with one comparison, and asks when the user looks, when the network is likelier up | `powerMonitor` `resume`: fires before Wi-Fi returns, and its errors would stand for 5 minutes |
 | Chain rounds, do not join or drop them | a dropped timer tick would leave rows 10 minutes old; a chained no-op round costs nothing | join the running round: a click round could swallow a tick |
 | Hold-back lives in memory only | a restart is rare and the next round's 429 restores it | persist it: a file for a 3-minute window |

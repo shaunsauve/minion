@@ -17,6 +17,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hubAddress } from "../platform.mjs";
 import { usageRoot } from "../usage/sources.mjs";
 import { askHub } from "./socket.mjs";
 
@@ -78,7 +79,7 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
   const positional = args.filter((_, i) => bi < 0 || (i !== bi && i !== bi + 1));
   if (!BROWSERS.includes(browser)) { log(`minion host: --browser must be one of ${BROWSERS.join(", ")}`); return Promise.resolve(2); }
   if (!callerOk(browser, positional)) { log("minion host: refused, the caller is not the Minion extension."); return Promise.resolve(1); }
-  const sock = path.join(usageRoot(), "hub.sock");
+  const sock = hubAddress(usageRoot());
 
   return new Promise((resolve) => {
     let buf = Buffer.alloc(0);

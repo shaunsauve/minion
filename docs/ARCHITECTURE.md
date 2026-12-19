@@ -28,7 +28,7 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 `tray/refresh.mjs` decides when a provider is asked: one round at a time on a promise chain, a full round every 5 minutes (`REFRESH_MS`), a click answering with the rows held now and queuing a round behind them, `retry-after` honoured per account, and a new credential forgetting the held answer. It has no Electron, so it runs under plain node.
 
-- `docs/specs/minion-refresh.md` — the refresh rules: held answers, rounds, retry-after (E33.5).
+- `docs/specs/minion-refresh.md` — the refresh rules: held answers, rounds, retry-after (E33.5). Grok Bot unified + billing-down keeps last-good week remaining on today's glance, including across restart from the newest fetched `plan-` `included` (R8, T-GROK-BARS in `docs/specs/minion-glance.md`); a 429 still overwrites (R4). E41 T9 is separate.
 - `docs/specs/desktop-agent-login.md` — per provider: the usage endpoint, the credential it takes, and how the app signs in (E33.4).
 
 ## History

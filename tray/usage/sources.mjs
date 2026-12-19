@@ -1,11 +1,12 @@
 // Where an account's credential comes from. Secrets stay in this process.
 // An account reads only its own home, the keychain item hashed from it, or iahp-plan (spec R1).
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { credentialAdd, credentialDel, credentialGet, credentialSet, trashDirectory } from "../platform.mjs";
 import { checkRenewal } from "./renewals.mjs";
 import { usedRepos } from "../history/store.mjs";
 import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
@@ -165,17 +166,7 @@ async function clearAccount(account) {
   const home = homeOf(account);
   if (account.provider === "claude") await keychain.del(claudeService(home), "");
   await keychain.del(SERVICE, secretName(account));
-  if (fs.existsSync(home)) {
-    const trash = process.env.IAHP_USAGE_TRASH || path.join(os.homedir(), ".Trash");
-    fs.mkdirSync(trash, { recursive: true });
-    const to = path.join(trash, `iahp-usage-${account.id}-${Date.now()}`);
-    try {
-      fs.renameSync(home, to);
-    } catch {
-      fs.cpSync(home, to, { recursive: true });
-      fs.rmSync(home, { recursive: true, force: true });
-    }
-  }
+  if (fs.existsSync(home)) trashDirectory(home);
 }
 
 export async function removeAccount(id) {
@@ -195,40 +186,18 @@ export async function reauthAccount(id) {
 }
 
 // The keychain edge. Tests swap these methods; nothing else does.
+// Darwin stays `security`. Windows is a DPAPI file under the usage root (platform.mjs).
 export const keychain = {
-  get(service, account) {
-    return exec("security", ["find-generic-password", "-s", service, ...(account ? ["-a", account] : []), "-w"])
-      .then(({ stdout }) => stdout.trim())
-      .catch(() => "");
-  },
-  del(service, account) {
-    return exec("security", ["delete-generic-password", "-s", service, ...(account ? ["-a", account] : [])]).catch(() => {});
-  },
-  // Renewal write-back. The JSON goes in hex on `security -i` stdin: argv would show the token to `ps`,
-  // and keychainAdd refuses the quotes JSON holds. -U updates the item the CLI made in place.
-  set(service, json) {
-    const acct = os.userInfo().username;
-    const hex = Buffer.from(json, "utf8").toString("hex");
-    return new Promise((resolve, reject) => {
-      const child = spawn("security", ["-i"], { stdio: ["pipe", "ignore", "ignore"] });
-      child.on("error", reject);
-      child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("keychain refused"))));
-      child.stdin.on("error", () => {});
-      child.stdin.end(`add-generic-password -U -s "${service}" -a "${acct}" -X ${hex}\n`);
-    });
-  },
+  get: (service, account) => credentialGet(service, account),
+  del: (service, account) => credentialDel(service, account),
+  set: (service, json) => credentialSet(service, json),
 };
 
-// The secret goes to `security -i` on stdin, never into argv where `ps` would show it.
+// The secret never goes into argv where `ps` would show it. Quotes are refused: the darwin
+// stdin line wraps the secret in quotes.
 function keychainAdd(id, secret) {
   if (/["\r\n]/.test(secret)) return Promise.reject(new Error("unsupported character in key"));
-  return new Promise((resolve, reject) => {
-    const child = spawn("security", ["-i"], { stdio: ["pipe", "ignore", "ignore"] });
-    child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("keychain refused"))));
-    child.stdin.on("error", () => {});
-    child.stdin.end(`add-generic-password -U -s ${SERVICE} -a ${id} -w "${secret}"\n`);
-  });
+  return credentialAdd(SERVICE, id, secret);
 }
 
 export function saveKey(accountId, secret) {
@@ -612,7 +581,7 @@ export async function identityOf(account, deps = {}) {
 
 // Where the CLI logins live on this Mac. A parameter, so a test points it at a scratch folder.
 export function defaultCliRoots() {
-  const home = os.homedir();
+  const home = process.env.IAHP_CLI_HOME || os.homedir();
   return {
     claudeDefault: path.join(home, ".claude.json"), // the default ~/.claude keeps its file beside it, not inside
     claudeDomains: path.join(home, ".claude-domains"),
@@ -621,7 +590,8 @@ export function defaultCliRoots() {
     gemini: path.join(home, ".gemini"),
     antigravity: agyDir(home),
     agyVersion: () => agyVersion(),
-    minimaxKey: async () => (await minimaxLocal())?.token || "",
+    // A test home must not run the operator's minimax-key script.
+    minimaxKey: async () => (process.env.IAHP_CLI_HOME ? "" : (await minimaxLocal())?.token || ""),
   };
 }
 

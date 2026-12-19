@@ -46,16 +46,9 @@
     .r1 { display: flex; align-items: baseline; gap: 6px; }
     .r1 .k { font-weight: 500; }
     .r1 .v { margin-left: auto; color: var(--text-2); }
-.sbar u { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--surface); }
-    .sbar.warn { --lv: var(--lvl-warn); } .sbar.bad { --lv: var(--lvl-bad); }
-    .sbar u.c { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 62%, var(--track)); }
-    .sbar u.b { background: color-mix(in srgb, var(--lv, var(--lvl-ok)) 32%, var(--track)); }
-    .sbar u.o { background: var(--text-2); opacity: .45; }
-    .parts { font-size: 11px; line-height: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
     .sbar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-top: 4px; }
     .sbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lvl-ok); }
     .sbar.warn i { background: var(--lvl-warn); } .sbar.bad i { background: var(--lvl-bad); }
-    .parts { margin-top: 3px; }
     .pct { margin-left: auto; display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
     .pct.warn { color: var(--lvl-warn-text); font-weight: 600; } .pct.bad { color: var(--lvl-bad-text); font-weight: 600; }
     .lu { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -65,7 +58,10 @@
     .pct .pn { color: var(--text-2); font-weight: 400; }
     .r2 { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--text-2); margin-top: 1px; }
     .spark { display: block; width: 100%; height: 30px; margin-top: 4px; overflow: visible; }
-    .spark.short { height: 22px; }
+    .shortplot { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px; align-items: stretch; margin-top: 4px; }
+    .shortplot .spark { margin-top: 0; }
+    .shortplot .axis { grid-column: 2; }
+    .ylab { display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; line-height: 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
     .axis { position: relative; height: 12px; font-size: 10px; line-height: 12px; color: var(--text-2); margin-top: 2px; }
     .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .axis span.l { transform: none; } .axis span.r { transform: translateX(-100%); }
@@ -245,38 +241,6 @@
       return axis;
     }
 
-    // The used part of a window, split by product (Grok: the shared pool's Chat and Build, anything else as Other). Numbers from main only.
-    const pctWords = (v) => (v > 0 && v < 1 ? "<1" : String(Math.round(v))) + "%";
-    function partList(w) {
-      if (!w.parts) return [];
-      const o = [["c", "Chat", w.parts.chat], ["b", "Build", w.parts.build]];
-      if (w.parts.other >= 0.5) o.push(["o", "Other", w.parts.other]);
-      return o;
-    }
-    function partSegs(bar, w) {
-      let at = Math.max(0, Math.min(100, w.left));
-      for (const [k, , v] of partList(w)) {
-        const u = document.createElement("u");
-        u.className = k;
-        const wd = Math.max(0, Math.min(v, 100 - at));
-        u.style.left = at + "%"; u.style.width = wd + "%";
-        bar.append(u);
-        at += wd;
-      }
-    }
-    const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
-    const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
-    function segBar(w) {
-      const bar = el("div", "sbar " + w.level);
-      const fill = document.createElement("i");
-      fill.style.width = w.left + "%";
-      bar.append(fill);
-      partSegs(bar, w);
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", LABEL(w.key) + " " + Math.round(w.left) + "% left; " + partAria(w));
-      return bar;
-    }
-
     function pct(w) {
       const p = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (w.level !== "ok") p.append(glyph(w.level));
@@ -377,20 +341,36 @@
         r1.append(el("span", "k", "last 5 h"));
         if (!(su.rise > 0)) r1.append(el("span", "v", "none")); // no use: say so, as the activity chart does
         b.append(r1);
-        // Scaled to this span's own low and high (at least 1 point of range, so noise stays flat): a zoom on the week's line, no % and no limit.
-        // Drawn as % left, like the week's own line below, so both slope the same way.
-        const W = 264, H = 22, ls = su.points.map((p) => 100 - p[1]), lo = Math.min(...ls), hi = Math.max(lo + 1, Math.max(...ls));
-        const X = (t) => ((t - su.from) / (su.to - su.from)) * W, Y = (u) => H - 2 - ((100 - u - lo) / (hi - lo)) * (H - 4);
-        const svg = svgEl("svg", { class: "spark short", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": su.rise > 0 ? "The week's use over the last 5 hours, zoomed to that span; no 5-hour limit" : "No use in the last 5 hours" });
+        // Zoom y to this span's % left (operator 2026-12-17): a 2-point week move is unreadable on spark()'s 0–100 axis.
+        const W = 264, H = 30;
+        const lefts = su.points.map((p) => 100 - p[1]);
+        let lo = Math.min(...lefts), hi = Math.max(...lefts);
+        const loL = lo, hiL = hi;
+        if (hi - lo < 1) hi = lo + 1;
+        const y = (v) => H - ((v - lo) / (hi - lo)) * H;
+        const X = (t) => ((t - su.from) / (su.to - su.from)) * W;
+        const yfmt = (a, b) => Math.round(a) === Math.round(b) ? a.toFixed(1) + "%" : Math.round(a) + "%";
+        const svg = svgEl("svg", { class: "spark short", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": su.rise > 0 ? "The week's use over the last 5 hours; " + yfmt(loL, hiL) + " to " + yfmt(hiL, loL) + " left; no 5-hour limit" : "No use in the last 5 hours" });
+        const band = (fill, a, z) => {
+          const oLo = Math.max(lo, a), oHi = Math.min(hi, z);
+          if (!(oHi > oLo)) return;
+          svg.append(svgEl("rect", { x: 0, y: y(oHi), width: W, height: y(oLo) - y(oHi), fill }));
+        };
+        band("var(--band-warn)", LV.bad, LV.warn);
+        band("var(--band-bad)", 0, LV.bad);
         svg.append(svgEl("line", { x1: 0, y1: H - 0.5, x2: W, y2: H - 0.5, stroke: "var(--sep)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
-        const d = su.points.map(([t, u], i) => (i ? "L" : "M") + X(t).toFixed(1) + " " + Y(u).toFixed(1)).join("");
+        const d = su.points.map(([t, u], i) => (i ? "L" : "M") + X(t).toFixed(1) + " " + y(100 - u).toFixed(1)).join("");
         svg.append(svgEl("path", { d, fill: "none", stroke: WIN("week"), "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
-        b.append(svg);
+        const plot = el("div", "shortplot");
+        const ylab = el("div", "ylab");
+        ylab.append(el("span", "", yfmt(hiL, loL)), el("span", "", yfmt(loL, hiL)));
+        plot.append(ylab, svg);
         const ax = el("div", "axis");
         const l = el("span", "l", "5 h ago"), r = el("span", "r", "now");
         l.style.left = "0%"; r.style.left = "100%";
         ax.append(l, r);
-        b.append(ax);
+        plot.append(ax);
+        b.append(plot);
         root.append(b);
       }
       blocksOf(c.windows).forEach((blk, i) => {
@@ -406,7 +386,6 @@
           r1.append(el("span", "k", blk.group), p);
         }
         b.append(r1);
-        for (const x of ws) if (x.parts) b.append(segBar(x), el("div", "parts", partCaption(x)));
         b.append(spark(ws, c.spark), axisOf(ws.map((x) => c.spark.windows[x.key])));
         const rs = ws.filter((x) => x.resetsAt);
         if (ws.length === 1 && w.resetsAt) {
@@ -441,7 +420,7 @@
       // "indication, subdued, of activity (ON this machine)"); nothing at all when no plugin did.
       for (const x of c.extras || []) {
         const sec = el("div", "xs");
-        sec.append(el("div", "xh", "On this Mac"));
+        sec.append(el("div", "xh", window.card.platform === "darwin" ? "In use on this Mac" : "In use on this computer"));
         for (const r of x.rows) {
           const row = el(r.open ? "button" : "div", "xr");
           const ico = el("span", "ico" + (r.status === "working" ? " on" : ""));

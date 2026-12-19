@@ -62,7 +62,7 @@ A **slot** is a place another module draws and lets you fill. A slot is pushed: 
 
 | Slot | Owner | Where it draws | Subject | Also needs |
 |---|---|---|---|---|
-| `account.card` | Usage | A quiet section headed **On this Mac** at the foot of an account's hover card, one per filling plugin. | an account id | `accounts: "read"` |
+| `account.card` | Usage | A quiet section at the foot of an account's hover card, one per filling plugin, headed **In use on this Mac** on darwin and **In use on this computer** otherwise. | an account id | `accounts: "read"` |
 | `project.page` | Projects | A quiet card after the other cards on a project's page, one per filling plugin. No rows, no card. | a project id | `projects: "read"` |
 | `glance.tab` | the popover | A tab after Usage. You do not call `fill` for it: it is `contributes.glance` plus the user's **Show in popover** switch. | none | |
 
@@ -93,8 +93,8 @@ The rule: **no module imports another, every link goes through Minion as data, a
 
 These are the conventions Minion's own pages follow. Follow them and your plugin will feel like part of the app.
 
-- **Lay a page out like Usage.** Use `body.mp-page`, a `.mp-head` title row, and one `.mp-box` card per section. See [page-api.md](page-api.md).
-- **Notes go behind a "?".** A footnote or explanation is a small **?** after the section's heading with the note as its hover text, not a paragraph under it. Keep visible text short.
+- **Lay a page out like Usage.** Use `body.mp-page`, a `.mp-head` title row, and one `.mp-box` card per section. See [page-api.md](page-api.md). A page taller than the plugin slot scrolls inside the view; a working list is not left with a row cut in half at the bottom.
+- **Notes go behind a "?".** A footnote or explanation is a small **?** after the section's heading with the note as its hover text, not a paragraph under it. Keep visible text short. The "?" never looks selected (Usage U15: muted `--text-2` / `--text-3`; hover/keyboard may gray-darken; never `--accent` or the system highlight). The host helpers "?" after a plugin title is the same control.
 - **Truncated text shows in full on hover.** If a cell or a row is cut with an ellipsis, put the whole text in its `title` attribute.
 - **A dashboard page holds no settings.** Settings live behind a cog at the top right of the page's title row, in a sheet titled "<Topic> settings". Minion draws the cog and sheet (preferences, and the "works better with" helpers that still need action). Helpers already installed are not in the sheet: they are a small "?" after the page title, as notes are everywhere else. If your topic draws its own title row (`"header": "own"`), put your cog at the right end of it, after any range switch, label it "Settings for <plugin>", and call `window.minion.ui.openSettings()`. Inline settings (`"prefs": "page"`) are for a page that is itself a settings surface; do not draw both.
 - **The plugin list is in Settings.** Turning plugins on and off, Browse, Add from folder and Reload are in the Settings window (Plugins tab, ⌘, or the "…" menu in the popover), not in the main window, which holds dashboards only. A plugin topic page opens in the main window.

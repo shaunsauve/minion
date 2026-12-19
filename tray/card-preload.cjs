@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("card", {
   onShow: (fn) => ipcRenderer.on("card-show", (_event, payload) => fn(payload)),
+  // The page has no Node. The extras heading is this process's OS, not navigator.platform.
+  platform: process.platform,
   pointer: (inside) => ipcRenderer.send("card-pointer", Boolean(inside)),
   size: (id, height) => ipcRenderer.send("card-size", id, height),
   appearance: () => ipcRenderer.invoke("appearance"),
