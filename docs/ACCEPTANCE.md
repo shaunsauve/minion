@@ -5050,4 +5050,39 @@ Red-proof: shared — see A260 (`3d7c762` `|Δ| ≥ 1` false refill feeds `short
 Ran-on:    coded — extract of `pastResets` / `paceSegments` 0% x on the 5h jump and falling seeds; `drawChart` 5h/24 h skip still at `app.html` — as declared first this pass. Isolated 24 h / 7 d SVG later, not this commission.
 Verdict:   PASS — 2026-12-18 · `a495645` this pass (coded): 5h remaining jump at `J=12*H` `pastResets` `[J]`; that cycle 0% x is J (`fivePace` close at J, v=0). 5h falling + jitter `[]` (not a false refill); current 5h wedge continues to live next 5h `resetsAt`. `drawChart` still `ln.key === "5h" && av.range !== "24h"` (pace polygons and future short resets). Red falling 9 vs `[]`; jump `[J]` both sides (remaining did jump). Suite 29/0 is not the evidence. Live 24 h / 7 d SVG later. Electron not run.
 
+## Scope addendum 2026-12-18 — T-SCHED-LAYOUT, remaining Scheduler title-row chrome (A263–A265)
+
+**What this covers.** Operator 2026-12-18: *"There should not be two identical headers in the Scheduler section, use ui designer to suggest how to lay it out, trying to keep with the guidelines of other sections."* T-SCHED-HEAD hide is already PASS coded (A256–A257). This pass is the remaining row: inset, cog size, one heading after hide, tools order, one cog. Designer rec `docs/research/scheduler-head.md` (`ac3ad25`). Architect spec `ea8f126` — `docs/specs/minion-plugins.md` P10 / Plugin: scheduler / test (m) and `docs/plugins/ui.md`. Live tray is 17 Dec — first proof this pass may be inspection/coded of `page.css` / `.mp-head`; live after operator `just run` later. **A256–A262 stay. Do not rewrite A256–A257.** T-SCHED-AGENT, editor, history, sheet fields, window title **Accounts**, folding the lede into **?** are not this.
+
+**How these are checked.** Coded / inspection first: read `tray/plugins/scheduler/page.css`, `page.js` cog svg, `page.html` `.mp-head`, and host `.pagehead .plcog` / `paintPluginCog` skip. Spec test (m) (`plain node`, no Electron) may be the same parse. Never `pkill`. Operator tray stays up. A green suite is not the evidence; the CSS declarations, svg attributes, and `.mp-head` child order are. Electron not required this authoring.
+
+**Assumption (veto on review).** Three criteria because extra page pad, cog box/svg size, and remaining-row composition (tools order, host `.plcog` absent, one heading after hide, lede, empty) fail independently: dropping the pad can leave a 26×26 cog; a 28×28 cog can still sit after a second host cog or before **New schedule**. Host `#plpTitle` hide / `ownHeader` stay A256–A257. Empty string and one page `.mp-head` already on A257 — A265 re-reads them only as the composed remaining row after that hide, plus tools order, host `.plcog`, and `.mp-sub`.
+
+### A263 — Scheduler inset is body.mp-page, not a third pad
+Covers:    T-SCHED-LAYOUT · `docs/specs/minion-plugins.md` P10 / Plugin: scheduler (amendment 2026-12-18, sha `ea8f126`) · test (m) · `docs/research/scheduler-head.md` (`ac3ad25`) · `docs/plugins/ui.md` inset
+Method:    coded — parse `tray/plugins/scheduler/page.css` vs `tokens.css` `body.mp-page`; no Electron
+Check:     Read `tray/plugins/scheduler/page.css` for any `.mp-page` / `body.mp-page` padding. Read `tray/plugins/protocol.mjs` `TOKENS_CSS` `body.mp-page` (`padding: 0 0 20px`, `gap: 16`). Host `.content` stays `--s5`. Do not launch Electron. Do not `pkill`.
+Evidence:  scheduler `page.css` has no `.mp-page { padding: 16px 16px 20px }` and no other pad besides tokens `body.mp-page`. Inset is that token pad plus host `.content`, not a third pad. Not A264's cog. Not A265's tools order. Later (not this commission): live Scheduler heading sits at the same inward inset as Activity after `just run`.
+Red-proof: HEAD `ea8f126` `tray/plugins/scheduler/page.css` line 2 is `.mp-page { padding: 16px 16px 20px; }`. Spec test (m) names that red. After: any extra pad on `.mp-page` besides tokens `0 0 20px` also DIVERGEs.
+Ran-on:    coded — parse of scheduler `page.css` vs `TOKENS_CSS` `body.mp-page` — as declared first this pass
+Verdict:   PENDING
+
+### A264 — Scheduler page cog is 28×28, svg 17 like host .plcog
+Covers:    T-SCHED-LAYOUT · `docs/specs/minion-plugins.md` Plugin: scheduler / test (m) cog · `docs/research/scheduler-head.md` (`ac3ad25`) · `docs/plugins/ui.md` page cog
+Method:    coded — parse scheduler `page.css` `.mp-cog` and `page.js` svg attrs vs `tray/app.html` `.pagehead .plcog`; no Electron
+Check:     From `tray/plugins/scheduler/page.css` read `.mp-cog` width/height. From `tray/plugins/scheduler/page.js` (the `#cog` svg factory) read svg `width`/`height`. From `tray/app.html` read `.pagehead .plcog` (28×28) and `.pagehead .plcog svg` (17). Do not restyle host `.plcog`. Do not launch Electron. Do not `pkill`.
+Evidence:  page `.mp-cog` is `width: 28px; height: 28px`. Its svg is 17 (CSS or the attributes in `page.js`). Matches host `.pagehead .plcog` 28×28 / svg 17. Not 26×26 / svg 16. Not A263's pad. Not A265's tools order / host `.plcog` absence. Later (not this commission): live Scheduler cog box matches Skills/Projects cluster after `just run`.
+Red-proof: HEAD `ea8f126`: `.mp-cog` `width: 26px; height: 26px` and `page.js` svg `width: 16, height: 16`. Spec test (m) names that red. After: 28 box with svg still 16, or a 26 box, also DIVERGEs. Matching Activity `agents/page.css` `.mp-cog` 26 is not this green.
+Ran-on:    coded — parse of scheduler `page.css` / `page.js` vs `app.html` `.pagehead .plcog` — as declared first this pass
+Verdict:   PENDING
+
+### A265 — After hide: one Scheduler heading, New schedule then one cog
+Covers:    T-SCHED-LAYOUT · `docs/specs/minion-plugins.md` Plugin: scheduler / test (m) page · P10 one title row · `docs/research/scheduler-head.md` (`ac3ad25`)
+Method:    coded — parse scheduler `page.html` `.mp-head` and `app.html` `paintPluginCog` skip; no Electron
+Check:     Read `tray/plugins/scheduler/page.html` `.mp-head`: one `.mp-ico`, one **Scheduler** `h1`, `.mp-tools` children in order `#new` **New schedule** then `#cog`. Count Scheduler `h1`s and `.mp-cog` / `.plcog` on the page. Read `.mp-sub` and `#empty`. Read `tray/app.html` `paintPluginCog`: returns when `pt.ownHeader` (no host `.plcog` on this topic). Do not rewrite A256 `ownHeader` or A257's page-row assert. Do not launch Electron. Do not `pkill`.
+Evidence:  one `.mp-head`: clock `.mp-ico` + **Scheduler** `h1`; tools **New schedule** then one `#cog` (never cog then action; never two cogs). Host `.plcog` absent on this topic (`paintPluginCog` skip when `ownHeader`). Lede is `.mp-sub` (not a second h1). `#empty` still `No schedules yet.` Host `#plpTitle` hide stays A256 (do not re-prove `ownHeader` here). Not A263's pad. Not A264's 28/17. Later (not this commission): live one clock, one Scheduler h1, **New schedule**, one cog, lede, empty after `just run`.
+Red-proof: `#cog` before `#new`; a second cog (page plus host `.plcog` because `paintPluginCog` dropped `pt.ownHeader`); a second Scheduler `h1`; lede promoted off `.mp-sub`; `#empty` no longer `No schedules yet.` HEAD `ea8f126` page tools order is already `#new` then `#cog` and `paintPluginCog` already skips `ownHeader` — that is not this red; the live 17 Dec tray still stacking two rows is the later live red if `just run` has not happened. A page with cog-then-action or two cogs is this criterion's coded red.
+Ran-on:    coded — parse of scheduler `page.html` `.mp-head` + `app.html` `paintPluginCog` — as declared first this pass
+Verdict:   PENDING
+
 
