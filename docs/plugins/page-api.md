@@ -90,6 +90,7 @@ Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pa
 | `.mp-tiles`, `.mp-tile` | A responsive grid of figures. In a tile: `.k` the label, `.big` the value, `.rs` a small line under it. |
 | `.mp-seg` | A segmented switch of buttons. The selected one has `aria-pressed="true"`. |
 | `.mp-sub` | A quiet line of text under the title. |
+| `.mp-backdrop`, `.mp-sheet` | A dialog over the page (create/edit over a list). Covers `#plpSlot` only, not the sidebar. Match host Import: drop-in panel, `role="dialog"`, sticky title and footer when the form is long. Do not park the plugin view. |
 
 ```html
 <header class="mp-head"><h1>Standup</h1>
