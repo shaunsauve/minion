@@ -27,60 +27,84 @@
     <button type="button" id="cancelEdit">Cancel</button>
   </div>
   <div class="mp-sheet-body">
-    <label for="name">Name</label><input id="name" maxlength="60">
-
-    <div class="mp-bh"><h2>When</h2></div>
-    <div class="row">
-      <div><label for="kind">Timing</label><select id="kind">
-        <option value="interval">Every N minutes</option>
-        <option value="daily">Every day</option>
-        <option value="weekly">On weekdays</option>
-        <option value="once">Once</option>
-        <option value="dates">On dates</option>
-        <option value="trigger">On a trigger</option>
-      </select></div>
-      <div id="wEvery"><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
-      <div id="wTime"><label for="time">Time</label><input id="time" type="time" value="07:30"></div>
-      <div id="wOnce"><label for="onceAt">Date and time</label><input id="onceAt" type="datetime-local"></div>
+    <div class="stack">
+      <label for="name">Name</label>
+      <input id="name" maxlength="60">
     </div>
-    <div id="wDays"></div>
-    <div id="wDates"><label for="dates">Dates, one per line (YYYY-MM-DDTHH:MM, local)</label><textarea id="dates"></textarea></div>
-    <div id="wTrigger">
-      <div class="row">
-        <div><label for="source">Source</label><select id="source"></select></div>
-        <div><label for="event">Event</label><select id="event"></select></div>
+
+    <div class="stack" id="whenGroup">
+      <span class="when-lead" id="whenLabel">When</span>
+      <div id="whenSimple" class="when-line">
+        <span class="lead" id="whenLead">Every day at</span>
+        <div id="wTime"><label for="time" id="timeLab" hidden>Time</label><input id="time" type="time" value="07:30" aria-labelledby="whenLabel whenLead"></div>
       </div>
-      <p class="muted" id="trigHint">A trigger has no clock time. Minion starts the run when that source fires, or when you press Run now.</p>
+      <div id="whenAdvanced" hidden>
+        <div class="row" id="whenAdvRow">
+          <div id="kindWrap"><label for="kind">Timing</label><select id="kind">
+            <option value="interval">Every N minutes</option>
+            <option value="daily">Every day</option>
+            <option value="weekly">On weekdays</option>
+            <option value="once">Once</option>
+            <option value="dates">On dates</option>
+            <option value="trigger">On a trigger</option>
+          </select></div>
+        </div>
+        <div id="wEvery"><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
+        <div id="wOnce"><label for="onceAt">Date and time</label><input id="onceAt" type="datetime-local"></div>
+        <div id="wDays" class="days"></div>
+        <div id="wDates"><label for="dates">Dates, one per line (YYYY-MM-DDTHH:MM, local)</label><textarea id="dates"></textarea></div>
+        <div id="wTrigger">
+          <div class="row">
+            <div><label for="source">Source</label><select id="source"></select></div>
+            <div><label for="event">Event</label><select id="event"></select></div>
+          </div>
+          <p class="muted" id="trigHint">A trigger has no clock time. Minion starts the run when that source fires, or when you press Run now.</p>
+        </div>
+      </div>
     </div>
 
-    <div class="mp-bh"><h2>Project</h2></div>
-    <label for="project">Project</label>
-    <div class="mp-combo">
-      <input id="project" type="text" placeholder="Filter by name or path" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="projectList" aria-autocomplete="list" aria-activedescendant="">
-      <div id="projectList" role="listbox" hidden></div>
-      <p id="projectStatus" class="muted" role="status" hidden></p>
+    <div class="stack">
+      <label for="project">Project</label>
+      <div class="mp-combo">
+        <input id="project" type="text" placeholder="Filter by name or path" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="projectList" aria-autocomplete="list" aria-activedescendant="">
+        <div id="projectList" role="listbox" aria-label="Projects" hidden></div>
+        <p id="projectStatus" class="muted" role="status" hidden></p>
+      </div>
     </div>
 
-    <div class="mp-bh"><h2>Agent</h2></div>
-    <div class="row">
-      <div><label for="cli">Agent</label><select id="cli"></select></div>
-      <div><label for="account">Login</label><select id="account"></select></div>
-      <div><label for="model">Model (optional)</label><input id="model"></div>
+    <div class="stack">
+      <div class="lab-row">
+        <label for="prompt">Prompt</label>
+        <button type="button" class="qbtn" title="Name the skill to run. Minion appends a short instruction to write a JSON result file it can pick up." aria-label="About Prompt">?</button>
+      </div>
+      <textarea id="prompt"></textarea>
     </div>
-    <div class="row">
-      <div><label for="mode">Permission mode</label><select id="mode"></select></div>
-      <div><label for="timeout">Timeout (minutes, up to 240)</label><input id="timeout" type="number" min="1" max="240" value="30"></div>
-    </div>
-    <div id="modeWarn" class="warn" hidden>This run can change any file and run any command without asking.</div>
 
-    <label for="prompt">Prompt <button type="button" class="qbtn" title="Name the skill to run. Minion appends a short instruction to write a JSON result file it can pick up." aria-label="Name the skill to run. Minion appends a short instruction to write a JSON result file it can pick up.">?</button></label>
-    <textarea id="prompt"></textarea>
-    <pre id="cmd" hidden></pre>
+    <details class="adv" id="advanced">
+      <summary>Advanced</summary>
+      <div class="adv-well">
+        <div class="row">
+          <div><label for="cli">Agent</label><select id="cli"></select></div>
+          <div><label for="account">Login</label><select id="account"></select></div>
+        </div>
+        <div class="stack">
+          <label for="model">Model (optional)</label><input id="model">
+        </div>
+        <div class="row">
+          <div><label for="mode">Permission mode</label><select id="mode"></select></div>
+          <div><label for="timeout">Timeout (minutes, up to 240)</label><input id="timeout" type="number" min="1" max="240" value="30"></div>
+        </div>
+        <div id="modeWarn" class="warn" hidden>This run can change any file and run any command without asking.</div>
+        <div class="cmd-row">
+          <button type="button" id="show">Show command</button>
+          <span id="cmdState" class="muted">show the command to enable</span>
+        </div>
+        <label class="mp-en"><input id="enabled" type="checkbox" disabled aria-describedby="cmdState"> Enabled</label>
+        <pre id="cmd" hidden></pre>
+      </div>
+    </details>
   </div>
   <div class="mp-sheet-foot">
-    <button type="button" id="show">Show command</button>
-    <span id="cmdState" class="muted"></span>
-    <label class="mp-en"><input id="enabled" type="checkbox" disabled> Enabled</label>
     <button type="button" id="save">Save</button>
     <span id="msg" class="warn" role="alert"></span>
   </div>

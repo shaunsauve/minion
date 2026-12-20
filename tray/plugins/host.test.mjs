@@ -406,6 +406,102 @@ test("scheduler New/Edit is a plugin sheet over the list and project is a combob
   assert.doesNotMatch(showRuns[0], /\bedit\(/);
 });
 
+test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec o)", () => {
+  const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
+  const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+  const css = fs.readFileSync(path.join(here, "scheduler/page.css"), "utf8");
+  const sheetStart = html.indexOf('class="mp-sheet"');
+  const footAt = html.indexOf('class="mp-sheet-foot"');
+  const headAt = html.indexOf('class="mp-sheet-head"');
+  const detailsAt = html.indexOf("<details");
+  assert.ok(sheetStart >= 0 && footAt > sheetStart && headAt > sheetStart, "sheet chrome");
+  const head = html.slice(headAt, html.indexOf("mp-sheet-body"));
+  const foot = html.slice(footAt, html.indexOf("<script"));
+  const detailsEnd = html.indexOf("</details>");
+  assert.ok(detailsAt > sheetStart && detailsEnd > detailsAt, "Advanced is details/summary");
+  const first = html.slice(html.indexOf("mp-sheet-body"), detailsAt);
+  const well = html.slice(detailsAt, detailsEnd);
+  const whenAdvAt = html.indexOf('id="whenAdvanced"');
+  const kindAt = html.indexOf('<select id="kind">');
+
+  // A271 — first screen (Advanced closed)
+  assert.match(html, /<details(?![^>]*\sopen\b)[^>]*>/);
+  assert.match(html, /<summary[^>]*>\s*Advanced\s*<\/summary>/);
+  assert.doesNotMatch(html, /<details[^>]*\sopen\b/);
+  assert.match(first, /for="name">Name</);
+  assert.match(first, /Every day at/);
+  assert.match(html, /id="time"[^>]*type="time"|type="time"[^>]*id="time"/);
+  assert.match(html, /id="time"[^>]*value="07:30"|value="07:30"[^>]*id="time"/);
+  assert.match(first, /for="project">Project</);
+  assert.match(first, /role="combobox"/);
+  assert.match(first, /for="prompt">Prompt/);
+  assert.match(html, /aria-label="About Prompt"/);
+  assert.match(head, /id="cancelEdit"/);
+  assert.match(head, />Cancel</);
+  assert.match(foot, /id="save"/);
+  assert.match(foot, />Save</);
+  assert.doesNotMatch(foot, /id="show"/);
+  assert.doesNotMatch(foot, /id="enabled"/);
+  assert.doesNotMatch(foot, /id="cmdState"/);
+  assert.equal([...first.matchAll(/for="project">Project</g)].length, 1, "one Project label");
+  assert.doesNotMatch(first, /class="mp-bh"[^>]*>[\s\S]*Project/);
+  assert.doesNotMatch(first, /class="mp-bh"[^>]*>[\s\S]*Agent/);
+  assert.doesNotMatch(html.slice(html.indexOf("mp-sheet-body"), whenAdvAt), /<select id="kind">/);
+  assert.doesNotMatch(first, /id="cli"/);
+  assert.doesNotMatch(first, /id="account"/);
+  assert.doesNotMatch(first, /id="model"/);
+  assert.doesNotMatch(first, /id="show"/);
+  assert.doesNotMatch(html, /Show the command first/);
+  assert.doesNotMatch(js, /Show the command first/);
+
+  // A272 — Timing densifies in the When slot; well is Agent|Login, SC1
+  assert.ok(whenAdvAt >= 0, "When has an advanced slot");
+  assert.ok(kindAt > whenAdvAt && kindAt < detailsAt, "Timing lives in the When slot, not the well");
+  assert.match(html.slice(whenAdvAt, whenAdvAt + 120), /\bhidden\b/);
+  assert.doesNotMatch(well, /<select id="kind">/);
+  assert.doesNotMatch(well, />When</);
+  assert.match(well, /id="cli"/);
+  assert.match(well, /id="account"/);
+  assert.match(well, /id="model"/);
+  assert.match(well, /id="mode"/);
+  assert.match(well, /id="timeout"/);
+  assert.match(well, /id="show"/);
+  assert.match(well, />Show command</);
+  assert.match(well, /id="cmdState"/);
+  assert.match(html + js, /show the command to enable/);
+  assert.match(well, /id="enabled"/);
+  assert.match(well, /id="cmd"/);
+  const cliAt = well.indexOf('id="cli"');
+  const accAt = well.indexOf('id="account"');
+  const modelAt = well.indexOf('id="model"');
+  const rowOpen = well.lastIndexOf('class="row"', cliAt);
+  const rowClose = well.indexOf("</div>", well.indexOf("</div>", well.indexOf("</div>", rowOpen + 1) + 1) + 1);
+  const agentRow = well.slice(rowOpen, rowClose + 6);
+  assert.ok(cliAt >= 0 && accAt > cliAt && modelAt > accAt, "Agent, Login, then Model");
+  assert.match(agentRow, /id="cli"/);
+  assert.match(agentRow, /id="account"/);
+  assert.doesNotMatch(agentRow, /id="model"/, "Agent|Login is 2-col; Model is not a third cell");
+  assert.match(js, /enabled:\s*\$\("advanced"\)\.open\s*\?\s*\$\("enabled"\)\.checked\s*:\s*false/);
+  assert.match(js, /placeWhen|syncWhenLayout|\$\("advanced"\)\.open/);
+
+  // A273 — hug-then-grow; body scrolls; listbox in flow
+  const sheetRule = TOKENS_CSS.match(/\.mp-sheet\{[^}]+\}/)?.[0] ?? "";
+  assert.match(sheetRule, /bottom:\s*auto/);
+  assert.match(sheetRule, /max-height:\s*calc\(100%\s*-\s*12px\)/);
+  assert.doesNotMatch(sheetRule, /bottom:\s*12px/);
+  assert.match(TOKENS_CSS, /\.mp-sheet\.grow\{[^}]*bottom:\s*12px/);
+  const bodyRule = TOKENS_CSS.match(/\.mp-sheet-body\{[^}]+\}/)?.[0] ?? "";
+  assert.match(bodyRule, /flex:\s*1/);
+  assert.match(bodyRule, /min-height:\s*0/);
+  assert.match(bodyRule, /overflow-y:\s*auto/);
+  assert.match(bodyRule, /scroll-padding:\s*12px/);
+  const chrome = TOKENS_CSS.match(/\.mp-sheet-head,\s*\.mp-sheet-foot\{[^}]+\}/)?.[0] ?? "";
+  assert.match(chrome, /flex:\s*none/);
+  assert.doesNotMatch(css, /\[role="listbox"\]\s*\{[^}]*position:\s*absolute/);
+  assert.doesNotMatch(TOKENS_CSS, /\[role="listbox"\]\s*\{[^}]*position:\s*absolute/);
+  assert.match(js, /classList\.(add|toggle)\(\s*["']grow["']/);
+});
+
 test("a hidden topic (sidebar false, parent): a fourth topic reached by ui.openTopic, not listed in the sidebar; the rules around it", async () => {
   const T = (id, extra = {}) => ({ id, label: id.toUpperCase(), page: `${id}.html`, ...extra });
   const tree = makeTree({

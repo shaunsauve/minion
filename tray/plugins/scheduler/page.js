@@ -205,7 +205,12 @@ function setPageInert(on) {
 }
 
 function sheetItems() {
-  return [...$("edSheet").querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")].filter((n) => !n.closest("[hidden]"));
+  return [...$("edSheet").querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary")].filter((n) => {
+    if (n.closest("[hidden]")) return false;
+    const d = n.closest("details");
+    if (d && !d.open && n.tagName !== "SUMMARY") return false;
+    return true;
+  });
 }
 
 function closeSheet(quiet = false) {
@@ -240,6 +245,7 @@ function showEdSheet() {
 function edit(s, opener) {
   editing = s ?? {};
   sheetOpener = opener || $("new");
+  $("advanced").open = false;
   $("edTitle").textContent = s ? "Edit schedule" : "New schedule";
   $("name").value = s?.name ?? ""; $("prompt").value = s?.prompt ?? ""; $("model").value = s?.agent.model ?? "";
   $("timeout").value = s?.timeoutMin ?? 30;
@@ -271,7 +277,8 @@ function edit(s, opener) {
   shownHash = s?.approved ?? null; // the same values are still approved; any change below clears it
   invalidate(s?.approved ? "shown earlier" : "");
   $("enabled").disabled = !s?.approved;
-  syncWhen(); say("");
+  if (!s) $("enabled").checked = false;
+  placeWhen(); say("");
   showEdSheet();
 }
 function fillAccounts(val) {
@@ -290,6 +297,32 @@ function syncWhen() {
   $("wDays").hidden = k !== "weekly"; $("wDates").hidden = k !== "dates";
   $("wOnce").hidden = k !== "once"; $("wTrigger").hidden = k !== "trigger";
 }
+function placeWhen() {
+  const adv = $("advanced").open;
+  $("edSheet").classList.toggle("grow", adv);
+  $("whenAdvanced").hidden = !adv;
+  $("whenLead").hidden = adv;
+  const wTime = $("wTime");
+  if (adv) {
+    $("kindWrap").after(wTime);
+    $("timeLab").hidden = false;
+    $("time").removeAttribute("aria-labelledby");
+    syncWhen();
+  } else {
+    $("whenSimple").append(wTime);
+    $("timeLab").hidden = true;
+    $("time").setAttribute("aria-labelledby", "whenLabel whenLead");
+    const k = $("kind").value;
+    $("whenLead").textContent = k === "interval" ? `Every ${$("every").value || 60} minutes`
+      : k === "weekly" ? "On weekdays"
+      : k === "once" ? "Once"
+      : k === "dates" ? "On dates"
+      : k === "trigger" ? "On a trigger"
+      : "Every day at";
+    wTime.hidden = k !== "daily";
+    for (const id of ["wEvery", "wDays", "wDates", "wOnce", "wTrigger"]) $(id).hidden = true;
+  }
+}
 function draft() {
   const k = $("kind").value;
   const when = k === "interval" ? { kind: k, everyMin: Number($("every").value) }
@@ -299,7 +332,7 @@ function draft() {
     : k === "trigger" ? { kind: k, source: $("source").value, event: $("event").value }
     : { kind: k, dates: $("dates").value.split("\n").map((x) => x.trim()).filter(Boolean) };
   return {
-    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("enabled").checked, prompt: $("prompt").value, when,
+    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("advanced").open ? $("enabled").checked : false, prompt: $("prompt").value, when,
     timeoutMin: Number($("timeout").value), agent: { cli: $("cli").value, account: $("account").value || null, model: $("model").value, permissionMode: $("mode").value },
   };
 }
@@ -307,14 +340,17 @@ function draft() {
 function invalidate(note = "") {
   shownHash = null; $("enabled").disabled = true;
   if (!note) $("enabled").checked = false;
-  $("cmd").hidden = true; $("cmdState").textContent = note || "show the command to enable";
+  $("cmd").hidden = true; $("show").setAttribute("aria-expanded", "false"); $("cmdState").textContent = note || "show the command to enable";
 }
 
 $("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
 $("source").onchange = () => { fillEvents(); invalidate(); };
 for (const id of ["account", "model", "prompt"]) $(id).oninput = () => invalidate();
-$("kind").onchange = syncWhen;
+$("kind").onchange = () => { placeWhen(); invalidate(); };
+$("advanced").addEventListener("toggle", placeWhen);
+$("every").oninput = () => { if (!$("advanced").open) placeWhen(); invalidate(); };
+$("time").oninput = () => invalidate();
 $("project").addEventListener("input", () => {
   syncPickedFromField();
   invalidate();
@@ -345,6 +381,7 @@ $("show").onclick = async () => {
     shownHash = p.hash;
     if (p.id) editing = { ...editing, id: p.id };
     $("cmd").textContent = p.text + (p.warning ? `\n\nWarning: ${p.warning}` : ""); $("cmd").hidden = false;
+    $("show").setAttribute("aria-expanded", "true");
     $("enabled").disabled = false; $("cmdState").textContent = "shown";
   } catch (e) { say(e.message); }
 };
