@@ -405,7 +405,7 @@ test("scheduler New/Edit is a plugin sheet over the list and project is a combob
   assert.doesNotMatch(showRuns[0], /\bedit\(/);
 });
 
-test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec o)", () => {
+test("scheduler sheet first screen is simple; well is SC1; hug-then-grow (spec o)", () => {
   const html = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
   const js = fs.readFileSync(path.join(here, "scheduler/editor.js"), "utf8");
   const css = fs.readFileSync(path.join(here, "scheduler/page.css"), "utf8");
@@ -417,18 +417,14 @@ test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec
   const head = html.slice(headAt, html.indexOf("mp-sheet-body"));
   const foot = html.slice(footAt, html.indexOf("<script"));
   const detailsEnd = html.indexOf("</details>");
-  assert.ok(detailsAt > sheetStart && detailsEnd > detailsAt, "Advanced is details/summary");
+  assert.ok(detailsAt > sheetStart && detailsEnd > detailsAt, "extras well is details/summary");
   const first = html.slice(html.indexOf("mp-sheet-body"), detailsAt);
   const well = html.slice(detailsAt, detailsEnd);
-  const whenAdvAt = html.indexOf('id="whenAdvanced"');
-  const kindAt = html.indexOf('<select id="kind">');
 
-  // A271 — first screen (Advanced closed)
+  // A271 — first screen closed: Name, Project, Prompt, Save-only foot. Cadence chrome is (r).
   assert.match(html, /<details(?![^>]*\sopen\b)[^>]*>/);
-  assert.match(html, /<summary[^>]*>\s*Advanced\s*<\/summary>/);
   assert.doesNotMatch(html, /<details[^>]*\sopen\b/);
   assert.match(first, /for="name">Name</);
-  assert.match(first, /Every day at/);
   assert.match(html, /id="time"[^>]*type="time"|type="time"[^>]*id="time"/);
   assert.match(html, /id="time"[^>]*value="07:30"|value="07:30"[^>]*id="time"/);
   assert.match(first, /for="project">Project</);
@@ -445,7 +441,6 @@ test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec
   assert.equal([...first.matchAll(/for="project">Project</g)].length, 1, "one Project label");
   assert.doesNotMatch(first, /class="mp-bh"[^>]*>[\s\S]*Project/);
   assert.doesNotMatch(first, /class="mp-bh"[^>]*>[\s\S]*Agent/);
-  assert.doesNotMatch(html.slice(html.indexOf("mp-sheet-body"), whenAdvAt), /<select id="kind">/);
   assert.doesNotMatch(first, /id="cli"/);
   assert.doesNotMatch(first, /id="account"/);
   assert.doesNotMatch(first, /id="model"/);
@@ -453,12 +448,8 @@ test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec
   assert.doesNotMatch(html, /Show the command first/);
   assert.doesNotMatch(js, /Show the command first/);
 
-  // A272 — Timing densifies in the When slot; well is Agent|Login, SC1
-  assert.ok(whenAdvAt >= 0, "When has an advanced slot");
-  assert.ok(kindAt > whenAdvAt && kindAt < detailsAt, "Timing lives in the When slot, not the well");
-  assert.match(html.slice(whenAdvAt, whenAdvAt + 120), /\bhidden\b/);
+  // A272 — well is Agent|Login, SC1 (cadence densify superseded by (r))
   assert.doesNotMatch(well, /<select id="kind">/);
-  assert.doesNotMatch(well, />When</);
   assert.match(well, /id="cli"/);
   assert.match(well, /id="account"/);
   assert.match(well, /id="model"/);
@@ -480,8 +471,7 @@ test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec
   assert.match(agentRow, /id="cli"/);
   assert.match(agentRow, /id="account"/);
   assert.doesNotMatch(agentRow, /id="model"/, "Agent|Login is 2-col; Model is not a third cell");
-  assert.match(js, /enabled:\s*\$\("advanced"\)\.open\s*\?\s*\$\("enabled"\)\.checked\s*:\s*false/);
-  assert.match(js, /placeWhen|syncWhenLayout|\$\("advanced"\)\.open/);
+  assert.match(js, /enabled:\s*\$\("[^"]+"\)\.open\s*\?\s*\$\("enabled"\)\.checked\s*:\s*false/);
 
   // A273 — hug-then-grow; body scrolls; listbox in flow
   const sheetRule = TOKENS_CSS.match(/\.mp-sheet\{[^}]+\}/)?.[0] ?? "";
@@ -544,9 +534,10 @@ test("scheduler New/Edit covers the window with a centered card, not the pane sl
   assert.doesNotMatch(TOKENS_CSS, /\.mp-sheet\.grow\{[^}]*bottom:\s*12px/, "grow is a taller centered card, not pane fill");
   assert.match(html, /class="pair"/);
   const pairAt = html.indexOf('class="pair"');
-  const pair = html.slice(pairAt, html.indexOf('for="prompt"'));
-  assert.match(pair, /id="whenGroup"/);
-  assert.match(pair, /for="project">Project</);
+  const pair = html.slice(pairAt, html.indexOf('for="repeat"') >= 0 ? html.indexOf('for="repeat"') : html.indexOf('for="project"'));
+  assert.match(pair, /for="date">Date</);
+  assert.match(pair, /id="time"/);
+  assert.doesNotMatch(pair, /for="project">Project</);
   assert.match(css, /\.pair\s*\{[^}]*display:\s*flex/);
   assert.match(css, /@media\s*\(max-width:\s*320px\)[^{]*\{[^}]*\.pair[^}]*flex-direction:\s*column/);
   assert.match(css, /#prompt|textarea[^}]*min-height:\s*96px/);
@@ -567,8 +558,8 @@ test("scheduler New/Edit is a child dialog window, not coverWindow (spec q)", ()
   assert.match(pageJs, /minion\.ui\.openDialog/);
   assert.match(pageJs, /file:\s*["']editor\.html["']/);
   assert.match(pageJs, /title:\s*s\s*\?\s*["']Edit schedule["']\s*:\s*["']New schedule["']/);
-  assert.match(pageJs, /width:\s*640/);
-  assert.match(pageJs, /minHeight:\s*520/);
+  assert.match(pageJs, /width:\s*720/);
+  assert.match(pageJs, /minHeight:\s*560/);
   assert.doesNotMatch(pageJs, /coverWindow\(\s*true\s*\)/);
   assert.doesNotMatch(pageJs, /function showEdSheet/);
   const editFn = pageJs.match(/function edit[\s\S]*?\n\}/)?.[0] ?? "";
@@ -588,7 +579,7 @@ test("scheduler New/Edit is a child dialog window, not coverWindow (spec q)", ()
   assert.match(openFn, /\.focus\(\)/, "second open focuses the existing child");
   assert.doesNotMatch(openFn, /loadURL[\s\S]*focus/, "focus path does not reload");
   assert.match(editorHtml, /minion-plugin:\/\/scheduler\/editor\.html|editor\.js/);
-  assert.match(main, /minHeight:\s*.*520|DIALOG_MIN_HEIGHT|minHeight:\s*520/);
+  assert.match(main, /minHeight:\s*.*560|DIALOG_MIN_HEIGHT|minHeight:\s*560/);
 
   // A278 — list stays in the app window; dismiss is the child
   assert.match(pageHtml, /id="new"[^>]*>New schedule</);
@@ -604,6 +595,123 @@ test("scheduler New/Edit is a child dialog window, not coverWindow (spec q)", ()
   assert.equal(dialogFileRel("../secret.html"), null);
   assert.equal(dialogFileRel("foo/../../etc/passwd"), null);
   assert.equal(dialogUrl("scheduler", "editor.html", { id: "s1" }), "minion-plugin://scheduler/editor.html?id=s1");
+});
+
+test("scheduler first screen is Calendar Repeat; Custom nested; More options well (spec r)", () => {
+  const html = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
+  const js = fs.readFileSync(path.join(here, "scheduler/editor.js"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+  const detailsAt = html.indexOf("<details");
+  const detailsEnd = html.indexOf("</details>");
+  const footAt = html.indexOf('class="mp-sheet-foot"');
+  const headAt = html.indexOf('class="mp-sheet-head"');
+  assert.ok(detailsAt > 0 && detailsEnd > detailsAt && footAt > detailsAt && headAt > 0, "sheet chrome + well");
+  const first = html.slice(html.indexOf("mp-sheet-body"), detailsAt);
+  const well = html.slice(detailsAt, detailsEnd);
+  const head = html.slice(headAt, html.indexOf("mp-sheet-body"));
+  const foot = html.slice(footAt, html.indexOf("<script"));
+  const repeatBlock = html.match(/<select[^>]*id="repeat"[^>]*>[\s\S]*?<\/select>/)?.[0]
+    ?? html.match(/id="repeat"[\s\S]*?(Custom…|Custom\.\.\.)/)?.[0]
+    ?? "";
+
+  // A279 — first screen (More options closed)
+  assert.match(html, /<details(?![^>]*\sopen\b)[^>]*>/);
+  assert.doesNotMatch(html, /<details[^>]*\sopen\b/);
+  assert.match(html, /<summary[^>]*>\s*More options\s*<\/summary>/);
+  assert.doesNotMatch(html, /<summary[^>]*>\s*Advanced\s*<\/summary>/);
+  assert.match(first, /for="name">Name</);
+  assert.match(first, /for="date">Date</);
+  assert.match(html, /id="date"[^>]*type="date"|type="date"[^>]*id="date"/);
+  assert.match(first, /for="time"|id="time"/);
+  assert.match(html, /id="time"[^>]*type="time"|type="time"[^>]*id="time"/);
+  assert.match(html, /id="time"[^>]*value="07:30"|value="07:30"[^>]*id="time"/);
+  assert.match(first, /for="repeat">Repeat</);
+  assert.match(repeatBlock, /Does not repeat/);
+  assert.match(repeatBlock, />Daily</);
+  assert.match(repeatBlock, /Weekly on /);
+  assert.match(repeatBlock, /Every weekday/);
+  assert.match(repeatBlock, /Custom…|Custom\.\.\./);
+  assert.doesNotMatch(repeatBlock, /value="trigger"/);
+  assert.doesNotMatch(first, /<select id="kind">/);
+  assert.doesNotMatch(first, /Every day at/);
+  assert.doesNotMatch(first, /id="cli"/);
+  assert.doesNotMatch(first, /id="account"/);
+  assert.doesNotMatch(first, /id="model"/);
+  assert.doesNotMatch(first, /id="show"/);
+  assert.doesNotMatch(first, /id="enabled"/);
+  assert.match(first, /for="project">Project</);
+  assert.match(first, /role="combobox"/);
+  assert.match(first, /for="prompt">Prompt/);
+  assert.match(html, /aria-label="About Prompt"/);
+  assert.match(head, /id="cancelEdit"/);
+  assert.match(head, />Cancel</);
+  assert.match(foot, /id="save"/);
+  assert.match(foot, />Save</);
+  assert.doesNotMatch(foot, /id="show"/);
+  assert.doesNotMatch(foot, /id="enabled"/);
+  assert.doesNotMatch(foot, /id="cmdState"/);
+  assert.equal([...first.matchAll(/for="project">Project</g)].length, 1, "one Project label");
+  assert.match(js, /kind:\s*["']once["']/);
+  assert.match(js, /kind:\s*["']daily["']/);
+  assert.match(js, /\["mon",\s*"tue",\s*"wed",\s*"thu",\s*"fri"\]/);
+  assert.match(js, /kind:\s*["']weekly["']/);
+  assert.doesNotMatch(js, /kind:\s*["']daily["'],\s*time:\s*["']07:30["']/);
+  assert.match(pageJs, /width:\s*720/);
+  assert.match(pageJs, /minHeight:\s*560/);
+
+  // A280 — Custom nested in this window
+  assert.match(html, />Custom repeat</);
+  assert.match(html, /id="customDlg"|id="customRepeat"|role="dialog"[^>]*aria-labelledby="customTitle"/);
+  assert.match(html, /Every[\s\S]{0,80}minutes|everyMin/);
+  assert.match(html, /at least 15/);
+  assert.match(html, /Weekly on/);
+  assert.match(html, /On these dates/);
+  assert.match(html, /id="customDone"/);
+  assert.match(html, />Done</);
+  assert.match(js, /kind:\s*["']interval["']/);
+  assert.match(js, /kind:\s*["']dates["']/);
+  assert.match(js, /everyMin/);
+  assert.doesNotMatch(js, /minion\.ui\.openDialog|ui\.openDialog/);
+  assert.doesNotMatch(html + js, /\bUNTIL\b|\bCOUNT\b/);
+  assert.doesNotMatch(js, /when\.count|when\.until|\bcount:\s*|\buntil:\s*/);
+  assert.match(js, /customCancel|customDlg/);
+
+  // A281 — More options well: harness, trigger, SC1; no cadence
+  assert.doesNotMatch(well, /<select id="kind">/);
+  assert.doesNotMatch(well, /id="repeat"/);
+  assert.doesNotMatch(well, /Every day at/);
+  assert.match(well, /id="cli"/);
+  assert.match(well, /id="account"/);
+  assert.match(well, /id="model"/);
+  assert.match(well, /id="mode"/);
+  assert.match(well, /id="timeout"/);
+  assert.match(well, /id="source"/);
+  assert.match(well, /id="event"/);
+  assert.match(html + js, /\(none\)/);
+  assert.match(html + js, /A trigger replaces the clock/);
+  assert.match(well, /id="show"/);
+  assert.match(well, />Show command</);
+  assert.match(well, /id="cmdState"/);
+  assert.match(html + js, /show the command to enable/);
+  assert.match(well, /id="enabled"/);
+  assert.match(well, /id="cmd"/);
+  const cliAt = well.indexOf('id="cli"');
+  const accAt = well.indexOf('id="account"');
+  const modelAt = well.indexOf('id="model"');
+  const srcAt = well.indexOf('id="source"');
+  const showAt = well.indexOf('id="show"');
+  assert.ok(cliAt >= 0 && accAt > cliAt && modelAt > accAt, "Agent, Login, then Model");
+  assert.ok(srcAt > modelAt, "Trigger Source is in the well after Model");
+  assert.ok(showAt > srcAt, "Show command after Trigger");
+  const rowOpen = well.lastIndexOf('class="row"', cliAt);
+  const rowClose = well.indexOf("</div>", well.indexOf("</div>", well.indexOf("</div>", rowOpen + 1) + 1) + 1);
+  const agentRow = well.slice(rowOpen, rowClose + 6);
+  assert.match(agentRow, /id="cli"/);
+  assert.match(agentRow, /id="account"/);
+  assert.doesNotMatch(agentRow, /id="model"/, "Agent|Login is 2-col; Model is not a third cell");
+  assert.match(js, /enabled:\s*\$\("[^"]+"\)\.open\s*\?\s*\$\("enabled"\)\.checked\s*:\s*false/);
+  assert.match(js, /kind:\s*["']trigger["']/);
+  assert.match(js, /On a trigger/);
 });
 
 test("a hidden topic (sidebar false, parent): a fourth topic reached by ui.openTopic, not listed in the sidebar; the rules around it", async () => {

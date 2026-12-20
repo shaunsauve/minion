@@ -1,5 +1,5 @@
 /* Scheduler page: body.mp-page + .mp-box from tokens.css (same chrome as Activity). Sheet primitives are in TOKENS_CSS.
-   editor.html is the child dialog: the window is the 640 card, so .mp-sheet fills it (no overlay). */
+   editor.html is the child dialog: the window is the 720 card, so .mp-sheet fills it (no overlay). */
 html:has(body.mp-dialog), body.mp-dialog { height: 100%; margin: 0; }
 body.mp-dialog {
   background: var(--surface);
@@ -7,7 +7,7 @@ body.mp-dialog {
   overflow: hidden;
 }
 body.mp-dialog .mp-sheet {
-  position: static;
+  position: relative;
   transform: none;
   width: auto;
   max-width: none;
@@ -42,7 +42,7 @@ input[type=checkbox] { width: auto; }
 .mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
 .mp-cog[hidden] { display: none; }
 
-#whenAdvanced[hidden], #whenSimple[hidden], #whenExtras[hidden], #wDays[hidden], #wEvery[hidden], #wDates[hidden], #wOnce[hidden], #wTrigger[hidden], #whenLead[hidden], #wTime[hidden] { display: none !important; }
+#dateTime[hidden], #customDlg[hidden], #repeatHint[hidden], #wDays[hidden], #wTime[hidden] { display: none !important; }
 .mp-sheet button, .mp-sheet input:not([type=checkbox]), .mp-sheet select, .mp-sheet textarea { appearance: none; -webkit-appearance: none; height: 28px; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: 13px/18px var(--font); box-sizing: border-box; }
 .mp-sheet textarea { height: 96px; min-height: 96px; padding: 8px; resize: vertical; }
 .mp-sheet-body .pair { display: flex; gap: 16px; align-items: start; }
@@ -69,7 +69,14 @@ details.adv[open] summary::before { transform: rotate(45deg); margin-top: -4px; 
 .cmd-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cmd-row .muted, .cmd-row #cmdState { flex: 1; min-width: 12ch; }
 .mp-en { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; min-height: 28px; }
-.mp-sheet #save { margin-left: auto; background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; min-width: 72px; }
+.mp-sheet #save, .mp-sheet #customDone { margin-left: auto; background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; min-width: 72px; }
+.radio { display: flex; align-items: center; gap: 8px; min-height: 28px; flex-wrap: wrap; font-weight: 500; }
+.radio input[type=number] { width: 72px; flex: none; }
+.nest-dim { position: absolute; inset: 0; background: rgba(0,0,0,.18); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 2; }
+.nest-dim[hidden] { display: none !important; }
+.custom { width: 420px; max-width: 100%; background: var(--surface); border-radius: var(--r-box); box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.custom .mp-sheet-head { padding: 0; }
+.custom .mp-sheet-foot { padding: 0; border: 0; }
 .days { display: flex; flex-wrap: wrap; gap: 8px; }
 .days[hidden] { display: none !important; }
 .days label { position: relative; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 36px; margin: 0; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: 13px/18px var(--font); font-weight: 500; }

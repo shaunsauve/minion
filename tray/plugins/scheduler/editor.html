@@ -14,25 +14,27 @@
       <input id="name" maxlength="60">
     </div>
 
-    <div class="pair" id="whenProject">
-    <div class="stack" id="whenGroup">
-      <span class="when-lead" id="whenLabel">When</span>
-      <div id="whenSimple" class="when-line">
-        <span class="lead" id="whenLead">Every day at</span>
-        <div id="wTime"><label for="time" id="timeLab" hidden>Time</label><input id="time" type="time" value="07:30" aria-labelledby="whenLabel whenLead"></div>
+    <div class="pair" id="dateTime">
+      <div class="stack">
+        <label for="date">Date</label>
+        <input id="date" type="date">
       </div>
-      <div id="whenAdvanced" hidden>
-        <div class="row" id="whenAdvRow">
-          <div id="kindWrap"><label for="kind">Timing</label><select id="kind">
-            <option value="interval">Every N minutes</option>
-            <option value="daily">Every day</option>
-            <option value="weekly">On weekdays</option>
-            <option value="once">Once</option>
-            <option value="dates">On dates</option>
-            <option value="trigger">On a trigger</option>
-          </select></div>
-        </div>
+      <div class="stack" id="wTime">
+        <label for="time">Time</label>
+        <input id="time" type="time" value="07:30">
       </div>
+    </div>
+
+    <div class="stack">
+      <label for="repeat">Repeat</label>
+      <select id="repeat">
+        <option value="once" selected>Does not repeat</option>
+        <option value="daily">Daily</option>
+        <option value="weekly" id="repeatWeekly">Weekly on Thursday</option>
+        <option value="weekdays">Every weekday</option>
+        <option value="custom" id="repeatCustom">Custom…</option>
+      </select>
+      <p id="repeatHint" class="muted" hidden></p>
     </div>
 
     <div class="stack">
@@ -43,20 +45,6 @@
         <p id="projectStatus" class="muted" role="status" hidden></p>
       </div>
     </div>
-    </div>
-    <div id="whenExtras" hidden>
-        <div id="wEvery" hidden><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
-        <div id="wOnce" hidden><label for="onceAt">Date and time</label><input id="onceAt" type="datetime-local"></div>
-        <div id="wDays" class="days" hidden role="group" aria-label="Weekdays"></div>
-        <div id="wDates" hidden><label for="dates">Dates, one per line (YYYY-MM-DDTHH:MM, local)</label><textarea id="dates"></textarea></div>
-        <div id="wTrigger" hidden>
-          <div class="row">
-            <div><label for="source">Source</label><select id="source"></select></div>
-            <div><label for="event">Event</label><select id="event"></select></div>
-          </div>
-          <p class="muted" id="trigHint">A trigger has no clock time. Minion starts the run when that source fires, or when you press Run now.</p>
-        </div>
-    </div>
 
     <div class="stack">
       <div class="lab-row">
@@ -66,8 +54,8 @@
       <textarea id="prompt"></textarea>
     </div>
 
-    <details class="adv" id="advanced">
-      <summary>Advanced</summary>
+    <details class="adv" id="more">
+      <summary>More options</summary>
       <div class="adv-well">
         <div class="row">
           <div><label for="cli">Agent</label><select id="cli"></select></div>
@@ -81,6 +69,14 @@
           <div><label for="timeout">Timeout (minutes, up to 240)</label><input id="timeout" type="number" min="1" max="240" value="30"></div>
         </div>
         <div id="modeWarn" class="warn" hidden>This run can change any file and run any command without asking.</div>
+        <div class="stack">
+          <span class="when-lead">Trigger</span>
+          <div class="row">
+            <div><label for="source">Source</label><select id="source"></select></div>
+            <div><label for="event">Event</label><select id="event"></select></div>
+          </div>
+          <p class="muted" id="trigHint">A trigger replaces the clock. Minion starts the run when that source fires, or when you press Run now.</p>
+        </div>
         <div class="cmd-row">
           <button type="button" id="show">Show command</button>
           <span id="cmdState" class="muted">show the command to enable</span>
@@ -93,6 +89,24 @@
   <div class="mp-sheet-foot">
     <button type="button" id="save">Save</button>
     <span id="msg" class="warn" role="alert"></span>
+  </div>
+  <div id="customDlg" class="nest-dim" hidden>
+    <div class="custom" role="dialog" aria-modal="true" aria-labelledby="customTitle">
+      <div class="mp-sheet-head">
+        <h2 id="customTitle">Custom repeat</h2>
+        <button type="button" id="customCancel" class="ghost">Cancel</button>
+      </div>
+      <label class="radio"><input type="radio" name="customKind" id="ckInterval" value="interval" checked> Every <input id="every" type="number" min="15" value="60" aria-label="minutes"> minutes</label>
+      <p class="muted">at least 15</p>
+      <label class="radio"><input type="radio" name="customKind" id="ckWeekly" value="weekly"> Weekly on</label>
+      <div id="wDays" class="days" role="group" aria-label="Weekdays"></div>
+      <label class="radio"><input type="radio" name="customKind" id="ckDates" value="dates"> On these dates</label>
+      <textarea id="dates" aria-label="On these dates"></textarea>
+      <p class="muted">one local YYYY-MM-DDTHH:MM per line</p>
+      <div class="mp-sheet-foot">
+        <button type="button" id="customDone">Done</button>
+      </div>
+    </div>
   </div>
 </div>
 <script src="editor.js"></script>

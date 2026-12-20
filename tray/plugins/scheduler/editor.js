@@ -1,6 +1,8 @@
 // PLUG-3: Scheduler editor. Lives in a child BrowserWindow (openDialog); the list stays on page.js.
 const $ = (id) => document.getElementById(id);
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const DAY_NAME = { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" };
+const JS_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 let data = { schedules: [], projects: [], accounts: [], clis: [], sources: [] };
 let editing = null;
 let shownHash = null;
@@ -8,11 +10,31 @@ let pickedProject = "";
 let comboHits = [];
 let comboActive = -1;
 let comboOpen = false;
+let lastRepeat = "once";
+let customKind = "interval";
+let customCommitted = false;
+let customPrev = "once";
 
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const call = (m, a) => window.minion.call(m, a);
 const say = (t) => { $("msg").textContent = t ?? ""; };
 const closeEditor = () => { window.close(); };
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+function localYmd(d = new Date()) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+function weekdayOf(ymd) {
+  const [y, m, d] = String(ymd || localYmd()).split("-").map(Number);
+  return JS_DAYS[new Date(y, (m || 1) - 1, d || 1).getDay()];
+}
+function nextYmdFor(day) {
+  const want = JS_DAYS.indexOf(day);
+  const dt = new Date();
+  dt.setDate(dt.getDate() + ((want - dt.getDay() + 7) % 7));
+  return localYmd(dt);
+}
+function dayList(days) { return days.map((d) => d[0].toUpperCase() + d.slice(1, 3)).join(", "); }
+function daysEq(a, b) { return a.length === b.length && a.every((d) => b.includes(d)); }
+function selectedDays() { return [...$("wDays").querySelectorAll("input:checked")].map((c) => c.value); }
 
 function fill(sel, items, val) {
   sel.textContent = "";
@@ -22,13 +44,14 @@ function fill(sel, items, val) {
 
 function fillSources(source, event) {
   const srcs = data.sources?.length ? data.sources : [{ id: "webhook", label: "Webhook", events: [{ id: "post", label: "POST" }] }];
-  fill($("source"), srcs.map((s) => [s.id, s.label]), source ?? srcs[0]?.id);
+  fill($("source"), [["", "(none)"], ...srcs.map((s) => [s.id, s.label])], source ?? "");
   fillEvents(event);
 }
 function fillEvents(event) {
   const src = (data.sources ?? []).find((s) => s.id === $("source").value);
   const evs = src?.events?.length ? src.events : [{ id: "post", label: "POST" }];
   fill($("event"), evs.map((e) => [e.id, e.label]), event ?? evs[0]?.id);
+  $("event").disabled = !$("source").value;
 }
 
 function subsequence(hay, needle) {
@@ -150,8 +173,11 @@ function syncPickedFromField() {
   if (!p || $("project").value !== p.name) pickedProject = "";
 }
 
+function customOpen() { return !$("customDlg").hidden; }
+
 function sheetItems() {
-  return [...$("edSheet").querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary")].filter((n) => {
+  const root = customOpen() ? $("customDlg") : $("edSheet");
+  return [...root.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary")].filter((n) => {
     if (n.closest("[hidden]")) return false;
     const d = n.closest("details");
     if (d && !d.open && n.tagName !== "SUMMARY") return false;
@@ -159,9 +185,142 @@ function sheetItems() {
   });
 }
 
+function paintDays(picked) {
+  $("wDays").textContent = "";
+  $("wDays").setAttribute("role", "group");
+  $("wDays").setAttribute("aria-label", "Weekdays");
+  for (const d of DAYS) {
+    const l = el("label");
+    const c = el("input");
+    c.type = "checkbox";
+    c.value = d;
+    c.checked = picked.includes(d);
+    l.append(c, document.createTextNode(d[0].toUpperCase() + d.slice(1, 3)));
+    $("wDays").append(l);
+  }
+}
+
+function retitleWeekly() {
+  const name = DAY_NAME[weekdayOf($("date").value)] ?? "Thursday";
+  $("repeatWeekly").textContent = `Weekly on ${name}`;
+}
+
+function customSummaryText() {
+  if (customKind === "interval") return `Every ${Math.max(15, Number($("every").value) || 60)} minutes`;
+  if (customKind === "weekly") return `Weekly on ${dayList(selectedDays())}`;
+  const n = $("dates").value.split("\n").map((x) => x.trim()).filter(Boolean).length;
+  return `On ${n} date${n === 1 ? "" : "s"}`;
+}
+
+function commitCustom(kind, summary) {
+  customKind = kind;
+  customCommitted = true;
+  lastRepeat = "custom";
+  $("repeatCustom").textContent = summary;
+  $("repeat").value = "custom";
+  $("ckInterval").checked = kind === "interval";
+  $("ckWeekly").checked = kind === "weekly";
+  $("ckDates").checked = kind === "dates";
+}
+
+function setTriggerMode(on) {
+  const sel = $("repeat");
+  let opt = $("repeatTrigger");
+  if (on) {
+    if (!opt) {
+      opt = el("option", "On a trigger");
+      opt.id = "repeatTrigger";
+      opt.value = "on-trigger";
+      sel.append(opt);
+    }
+    sel.value = "on-trigger";
+    sel.disabled = true;
+  } else {
+    if (opt) opt.remove();
+    sel.disabled = false;
+    if (sel.value === "on-trigger" || !sel.value) sel.value = lastRepeat;
+  }
+}
+
+function placeWhen() {
+  const trigger = !!$("source").value;
+  $("edSheet").classList.toggle("grow", $("more").open || customOpen());
+  setTriggerMode(trigger);
+  if (trigger) {
+    $("dateTime").hidden = true;
+    $("repeatHint").hidden = true;
+    return;
+  }
+  $("dateTime").hidden = false;
+  const r = $("repeat").value;
+  $("wTime").hidden = r === "custom" && (customKind === "interval" || customKind === "dates");
+  const hint = r === "daily" ? "Every day at this time."
+    : r === "weekdays" ? "Every Monday–Friday at this time."
+    : "";
+  $("repeatHint").textContent = hint;
+  $("repeatHint").hidden = !hint;
+}
+
+function applyWhen(w) {
+  $("time").value = w?.time ?? "07:30";
+  $("every").value = w?.everyMin ?? 60;
+  $("dates").value = (w?.dates ?? []).join("\n");
+  const days = w?.days ?? ["mon", "tue", "wed", "thu", "fri"];
+  paintDays(days);
+  lastRepeat = "once";
+  customKind = "interval";
+  customCommitted = false;
+  $("repeatCustom").textContent = "Custom…";
+  $("date").value = localYmd();
+  $("more").open = false;
+  $("customDlg").hidden = true;
+  if (!w?.kind) {
+    fillSources("", "");
+    $("repeat").value = "once";
+    retitleWeekly();
+    return;
+  }
+  if (w.kind === "trigger") {
+    fillSources(w.source, w.event);
+    $("more").open = true;
+    lastRepeat = "once";
+    $("repeat").value = "once";
+    retitleWeekly();
+    return;
+  }
+  fillSources("", "");
+  if (w.kind === "once") {
+    const at = w.at || "";
+    if (at.length >= 16) { $("date").value = at.slice(0, 10); $("time").value = at.slice(11, 16); }
+    $("repeat").value = "once";
+    lastRepeat = "once";
+  } else if (w.kind === "daily") {
+    if (w.time) $("time").value = w.time;
+    $("repeat").value = "daily";
+    lastRepeat = "daily";
+  } else if (w.kind === "weekly" && daysEq(days, ["mon", "tue", "wed", "thu", "fri"])) {
+    if (w.time) $("time").value = w.time;
+    $("repeat").value = "weekdays";
+    lastRepeat = "weekdays";
+  } else if (w.kind === "weekly" && days.length === 1) {
+    $("date").value = nextYmdFor(days[0]);
+    if (w.time) $("time").value = w.time;
+    $("repeat").value = "weekly";
+    lastRepeat = "weekly";
+  } else if (w.kind === "weekly") {
+    if (w.time) $("time").value = w.time;
+    commitCustom("weekly", `Weekly on ${dayList(days)}`);
+  } else if (w.kind === "interval") {
+    commitCustom("interval", `Every ${w.everyMin ?? 60} minutes`);
+  } else if (w.kind === "dates") {
+    const n = (w.dates ?? []).length;
+    commitCustom("dates", `On ${n} date${n === 1 ? "" : "s"}`);
+  }
+  retitleWeekly();
+}
+
 function fillForm(s) {
   editing = s ?? {};
-  $("advanced").open = false;
   const title = s ? "Edit schedule" : "New schedule";
   $("edTitle").textContent = title;
   document.title = title;
@@ -185,23 +344,7 @@ function fillForm(s) {
   fill($("cli"), data.clis.map((c) => [c.cli, c.supported ? c.cli : `${c.cli} (unsupported: ${c.reason})`, !c.supported]), s?.agent.cli);
   fillAccounts(s?.agent.account);
   fillModes(s?.agent.permissionMode);
-  const w = s?.when ?? { kind: "daily", time: "07:30" };
-  $("kind").value = w.kind; $("every").value = w.everyMin ?? 60; $("time").value = w.time ?? "07:30"; $("dates").value = (w.dates ?? []).join("\n");
-  $("onceAt").value = w.at ?? w.dates?.[0] ?? "";
-  fillSources(w.source, w.event);
-  $("wDays").textContent = "";
-  $("wDays").setAttribute("role", "group");
-  $("wDays").setAttribute("aria-label", "Weekdays");
-  const picked = w.days ?? ["mon", "tue", "wed", "thu", "fri"];
-  for (const d of DAYS) {
-    const l = el("label");
-    const c = el("input");
-    c.type = "checkbox";
-    c.value = d;
-    c.checked = picked.includes(d);
-    l.append(c, document.createTextNode(d[0].toUpperCase() + d.slice(1, 3)));
-    $("wDays").append(l);
-  }
+  applyWhen(s?.when);
   $("enabled").checked = s?.enabled === true;
   shownHash = s?.approved ?? null;
   invalidate(s?.approved ? "shown earlier" : "");
@@ -220,50 +363,23 @@ function fillModes(val) {
   fill($("mode"), (c?.modes?.length ? c.modes : ["default"]).map((m) => [m, m]), val ?? "default");
   $("modeWarn").hidden = $("mode").value !== "bypassPermissions";
 }
-function syncWhen() {
-  const k = $("kind").value;
-  $("wEvery").hidden = k !== "interval"; $("wTime").hidden = !(k === "daily" || k === "weekly");
-  $("wDays").hidden = k !== "weekly"; $("wDates").hidden = k !== "dates";
-  $("wOnce").hidden = k !== "once"; $("wTrigger").hidden = k !== "trigger";
+
+function whenFromForm() {
+  if ($("source").value) return { kind: "trigger", source: $("source").value, event: $("event").value };
+  const r = $("repeat").value;
+  const time = $("time").value || "07:30";
+  if (r === "once") return { kind: "once", at: $("date").value ? `${$("date").value}T${time}` : "" };
+  if (r === "daily") return { kind: "daily", time };
+  if (r === "weekly") return { kind: "weekly", days: [weekdayOf($("date").value)], time };
+  if (r === "weekdays") return { kind: "weekly", days: ["mon", "tue", "wed", "thu", "fri"], time };
+  if (customKind === "interval") return { kind: "interval", everyMin: Math.max(15, Number($("every").value) || 60) };
+  if (customKind === "weekly") return { kind: "weekly", days: selectedDays(), time };
+  return { kind: "dates", dates: $("dates").value.split("\n").map((x) => x.trim()).filter(Boolean) };
 }
-function placeWhen() {
-  const adv = !!$("advanced").open;
-  $("edSheet").classList.toggle("grow", adv);
-  $("whenAdvanced").hidden = !adv;
-  $("whenExtras").hidden = !adv;
-  $("whenSimple").hidden = false;
-  $("whenLead").hidden = adv;
-  const wTime = $("wTime");
-  if (adv) {
-    $("kindWrap").after(wTime);
-    $("timeLab").hidden = false;
-    $("time").removeAttribute("aria-labelledby");
-    syncWhen();
-  } else {
-    $("whenSimple").append(wTime);
-    $("timeLab").hidden = true;
-    $("time").setAttribute("aria-labelledby", "whenLabel whenLead");
-    const k = $("kind").value;
-    $("whenLead").textContent = k === "interval" ? `Every ${$("every").value || 60} minutes`
-      : k === "weekly" ? "On weekdays"
-      : k === "once" ? "Once"
-      : k === "dates" ? "On dates"
-      : k === "trigger" ? "On a trigger"
-      : "Every day at";
-    wTime.hidden = k !== "daily";
-    for (const id of ["wEvery", "wDays", "wDates", "wOnce", "wTrigger"]) $(id).hidden = true;
-  }
-}
+
 function draft() {
-  const k = $("kind").value;
-  const when = k === "interval" ? { kind: k, everyMin: Number($("every").value) }
-    : k === "daily" ? { kind: k, time: $("time").value }
-    : k === "weekly" ? { kind: k, time: $("time").value, days: [...$("wDays").querySelectorAll("input:checked")].map((c) => c.value) }
-    : k === "once" ? { kind: k, at: $("onceAt").value }
-    : k === "trigger" ? { kind: k, source: $("source").value, event: $("event").value }
-    : { kind: k, dates: $("dates").value.split("\n").map((x) => x.trim()).filter(Boolean) };
   return {
-    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("advanced").open ? $("enabled").checked : false, prompt: $("prompt").value, when,
+    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("more").open ? $("enabled").checked : false, prompt: $("prompt").value, when: whenFromForm(),
     timeoutMin: Number($("timeout").value), agent: { cli: $("cli").value, account: $("account").value || null, model: $("model").value, permissionMode: $("mode").value },
   };
 }
@@ -273,14 +389,63 @@ function invalidate(note = "") {
   $("cmd").hidden = true; $("show").setAttribute("aria-expanded", "false"); $("cmdState").textContent = note || "show the command to enable";
 }
 
+function openCustom() {
+  customPrev = lastRepeat === "custom" ? "custom" : lastRepeat;
+  if (!customCommitted) {
+    $("ckInterval").checked = true;
+    $("ckWeekly").checked = false;
+    $("ckDates").checked = false;
+    customKind = "interval";
+  } else {
+    $("ckInterval").checked = customKind === "interval";
+    $("ckWeekly").checked = customKind === "weekly";
+    $("ckDates").checked = customKind === "dates";
+  }
+  $("customDlg").hidden = false;
+  placeWhen();
+}
+function closeCustom(commit) {
+  if (commit) {
+    if ($("ckInterval").checked) customKind = "interval";
+    else if ($("ckWeekly").checked) customKind = "weekly";
+    else customKind = "dates";
+    if (customKind === "weekly" && !selectedDays().length) { say("Pick at least one day."); return; }
+    if (customKind === "interval") $("every").value = String(Math.max(15, Number($("every").value) || 60));
+    commitCustom(customKind, customSummaryText());
+    invalidate();
+  } else {
+    $("repeat").value = customPrev;
+    if (customPrev !== "custom") {
+      customCommitted = false;
+      $("repeatCustom").textContent = "Custom…";
+      lastRepeat = customPrev;
+    }
+  }
+  $("customDlg").hidden = true;
+  say("");
+  placeWhen();
+}
+
 $("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
-$("source").onchange = () => { fillEvents(); invalidate(); };
+$("source").onchange = () => { fillEvents(); placeWhen(); invalidate(); };
 for (const id of ["account", "model", "prompt"]) $(id).oninput = () => invalidate();
-$("kind").onchange = () => { placeWhen(); invalidate(); };
-$("advanced").addEventListener("toggle", placeWhen);
-$("every").oninput = () => { if (!$("advanced").open) placeWhen(); invalidate(); };
+$("repeat").onchange = () => {
+  if ($("repeat").value === "custom") { openCustom(); return; }
+  lastRepeat = $("repeat").value;
+  customCommitted = false;
+  $("repeatCustom").textContent = "Custom…";
+  placeWhen();
+  invalidate();
+};
+$("more").addEventListener("toggle", placeWhen);
+$("every").oninput = () => invalidate();
 $("time").oninput = () => invalidate();
+$("date").oninput = () => { retitleWeekly(); invalidate(); };
+$("dates").oninput = () => invalidate();
+$("customDone").onclick = () => closeCustom(true);
+$("customCancel").onclick = () => closeCustom(false);
+$("customDlg").addEventListener("mousedown", (e) => { if (e.target === $("customDlg")) closeCustom(false); });
 $("project").addEventListener("input", () => {
   syncPickedFromField();
   invalidate();
@@ -318,8 +483,11 @@ $("show").onclick = async () => {
 $("save").onclick = async () => {
   say("");
   if (!pickedProject) { say("Pick a project."); return; }
+  const d = draft();
+  if (d.when.kind === "once" && !d.when.at) { say("Pick a date."); return; }
+  if (d.when.kind === "weekly" && !(d.when.days ?? []).length) { say("Pick at least one day."); return; }
   try {
-    await call("save", draft());
+    await call("save", d);
     closeEditor();
   } catch (e) { say(e.message); }
 };
@@ -328,6 +496,7 @@ $("cancelEdit").onclick = () => closeEditor();
 $("edSheet").addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     e.preventDefault();
+    if (customOpen()) { closeCustom(false); return; }
     if (comboOpen) { collapseCombo(); return; }
     closeEditor();
     return;

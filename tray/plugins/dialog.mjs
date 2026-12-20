@@ -3,8 +3,8 @@
 //   tray/main.mjs - openPluginDialog BrowserWindow (parent/modal) and pluginViews register.
 //   tray/plugins/page-preload.cjs - window.minion.ui.openDialog.
 
-export const DIALOG_WIDTH = 640;
-export const DIALOG_MIN_HEIGHT = 520;
+export const DIALOG_WIDTH = 720;
+export const DIALOG_MIN_HEIGHT = 560;
 
 export function dialogFileRel(file) {
   const raw = String(file ?? "");

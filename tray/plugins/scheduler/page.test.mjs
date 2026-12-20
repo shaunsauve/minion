@@ -1,5 +1,5 @@
-// T-SCHED-LOOK / SC16: New schedule first screen after fillForm/placeWhen, not HTML greps.
-// NO-FOLD: runs scheduler editor.js against a DOM; A271 host.test (o) stayed green while live still showed Timing.
+// T-SCHED-CAL / SC16: New schedule first screen after fillForm, not HTML greps.
+// NO-FOLD: runs scheduler editor.js against a DOM; Repeat default once, Custom nested hidden.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -333,69 +333,57 @@ function loadPage() {
   return { ctx, doc, byId, minion, cover, calls };
 }
 
-test("scheduler create: placeWhen hides Timing and weekday chips (T-SCHED-LOOK SC16)", async () => {
+test("scheduler create: Repeat default is Does not repeat; Custom nested hidden (T-SCHED-CAL SC16)", async () => {
   const { byId, cover, calls } = loadPage();
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
 
-  const advanced = byId.advanced;
-  const whenAdvanced = byId.whenAdvanced;
-  const whenSimple = byId.whenSimple;
+  const more = byId.more;
   const wDays = byId.wDays;
-  const kind = byId.kind;
   const prompt = byId.prompt;
   const save = byId.save;
   const show = byId.show;
 
-  assert.equal(advanced.open, false, "Advanced closed on create");
-  assert.equal(whenAdvanced.hidden, true, "placeWhen hides #whenAdvanced");
-  assert.equal(wDays.hidden, true, "placeWhen hides #wDays on daily create");
-  assert.equal(whenSimple.hidden, false);
-  assert.match(byId.whenLead.textContent, /Every day at/);
+  assert.equal(more.open, false, "More options closed on create");
+  assert.equal(byId.customDlg.hidden, true, "Custom nested is closed");
+  assert.equal(byId.repeat.value, "once");
+  assert.match(byId.repeat.textContent, /Does not repeat/);
   assert.equal(byId.time.value, "07:30");
-  assert.equal(kind.value, "daily");
+  assert.match(byId.date.value, /^\d{4}-\d{2}-\d{2}$/);
 
-  assert.equal(displayed(whenAdvanced), false, "#whenAdvanced must not paint when hidden (CSS [hidden] !important vs .days flex)");
-  assert.equal(displayed(kind), false, "Timing <select> is not on the first screen");
-  assert.equal(displayed(wDays), false, "weekday chips are not on the first screen");
-  assert.equal(displayed(whenSimple), true);
+  assert.equal(displayed(byId.customDlg), false);
   assert.equal(displayed(prompt), true, "hug includes Prompt");
-  assert.equal(displayed(advanced), true, "hug includes Advanced summary");
+  assert.equal(displayed(more), true, "hug includes More options summary");
   assert.equal(displayed(save), true);
   assert.equal(show.closest(".mp-sheet-foot"), null);
 
-  for (const lab of wDays.querySelectorAll("label")) {
-    assert.equal(lab.style.display, undefined);
-    assert.notEqual(lab.style.display, "inline-block");
-  }
-
-  assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#whenAdvanced[hidden]"), "[hidden]{display:none!important} covers #whenAdvanced");
-  assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#wDays[hidden]"), "[hidden]{display:none!important} covers #wDays");
+  assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#customDlg[hidden]"), "[hidden] covers Custom");
+  assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#wDays[hidden]"), "[hidden] covers #wDays");
 
   assert.match(css, /border:\s*\.5px\s+solid\s+var\(--sep\)/);
   assert.match(css, /border-radius:\s*var\(--r-ctl\)/);
   assert.match(css, /#cancelEdit|btn ghost|\.ghost/);
   assert.match(sheets, /\.mp-sheet:not\(\.grow\)[\s\S]*?\.mp-sheet-body\{[^}]*flex:\s*none|\.mp-sheet-body\{[^}]*flex:\s*1\s+1\s+auto/);
 
-  advanced.open = true;
-  for (const fn of advanced._listeners.toggle || []) fn();
-  assert.equal(whenAdvanced.hidden, false, "Advanced open densifies Timing in place");
-  assert.equal(displayed(kind), true);
+  more.open = true;
+  for (const fn of more._listeners.toggle || []) fn();
   assert.equal(byId.edSheet.classList.contains("grow"), true);
-  assert.equal(wDays.hidden, true, "daily still has no weekday chips");
-  assert.ok(byId.cli.closest("#advanced"));
+  assert.ok(byId.cli.closest("#more"));
   assert.ok(byId.show.closest(".adv-well"));
   assert.ok(byId.enabled.closest(".adv-well"));
+  assert.ok(byId.source.closest(".adv-well"));
 
   assert.deepEqual(cover, [], "editor does not coverWindow");
-  const pair = byId.whenGroup.closest(".pair");
-  assert.ok(pair, "When | Project is a pair");
-  assert.equal(byId.project.closest(".pair"), pair, "Project sits beside When");
+  const pair = byId.date.closest(".pair");
+  assert.ok(pair, "Date | Time is a pair");
+  assert.equal(byId.time.closest(".pair"), pair);
+  assert.equal(byId.project.closest(".pair"), null, "Project is not in the Date|Time pair");
   assert.equal(byId.name.closest(".pair"), null, "Name stays full width");
   assert.equal(byId.prompt.closest(".pair"), null, "Prompt stays full width");
   assert.match(css, /min-height:\s*96px/);
   assert.match(css, /@media\s*\(max-width:\s*320px\)/);
+  assert.ok(wDays.closest("#customDlg"), "weekday chips live in the Custom nested dialog");
 
   byId.cancelEdit.onclick();
   assert.ok(calls.includes("close"), "Cancel closes the child window");
