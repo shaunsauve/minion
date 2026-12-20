@@ -5314,6 +5314,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Done means.** Architect spec `docs/specs/agent-proxy.md` (T-ARCH-AGENT-PROXY), then QA criteria (T-QA-AGENT-PROXY), then thin RPC in `extension/lib/` plus toolbar grant and Minion MCP tools (T-AGENT-PROXY). Stdio `minion mcp` is the first agent door (H1); T-HUB-MCP-HTTP is a later transport, not a blocker.
 
 ### E53 — Release Minion on the Mac App Store
+**Track:** start=2026-12-20T23:23:11Z sha=0282777ae4fc148003822b4926d7371fa3889278 end= fc= lc= tested=
 
 **Asked 2026-12-20:** *"we need to proceed with a plan to release minion to appstore"*. · **Priority:** now · **Status:** planning · **Stream:** ship.
 
@@ -5326,7 +5327,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **pm assumptions (veto any):**
 - **Two channels, App Store is the named goal.** Website/GitHub DMGs stay. The Store does not replace Monterey `macos12` artifacts (MAS floor is whatever Apple currently ships; 12 is already a freeze path).
 - **Notarized Developer ID is the first technical slice**, because MAS and a Gatekeeper-clean website DMG both need a paid Apple Developer identity, hardened runtime, and notarize. Today `tray/package.json` is `identity: "-"`, `hardenedRuntime: false`.
-- **MAS App Sandbox is a product fork, not a packaging flag.** Minion reads session logs under `~/.claude` / `~/.codex` / `~/.grok` / `~/.gemini`, talks to keychain `iahp-plan`, spawns agent CLIs, listens on `hub.sock`, and installs a native-messaging host. Architect measures each against sandbox and says keep / entitlement / drop / MAS-incompatible. Quietly shipping a sandboxed empty glance is not this epic.
+- **MAS App Sandbox is a product fork, not a packaging flag.** Minion reads session logs under `~/.claude` / `~/.codex` / `~/.grok` / `~/.gemini`, talks to the keychain (service leftover `iahp-plan` → T-KEYCHAIN-NAME `minion-plan`), spawns agent CLIs, listens on `hub.sock`, and installs a native-messaging host. Architect measures each against sandbox and says keep / entitlement / drop / MAS-incompatible. Quietly shipping a sandboxed empty glance is not this epic.
 - **Bundle id stays `com.iahp.minion.app` until architect names a rename that does not orphan userData `minion-watch`.** Native host `com.snowcreeksoftware.minion` is a different string and stays.
 - **Operator owns Apple Developer Program + App Store Connect** (legal entity Snow Creek Software, screenshots of real data never). Agents write entitlements, recipes, listing copy, privacy nutrition draft.
 
