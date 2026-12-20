@@ -14,6 +14,7 @@ Which plugin a call is for is decided by Minion from the page that sent it, neve
 | `window.minion.prefs.set(id, value)` | Change one preference. The value is cleaned to its declared type exactly as Minion's own form does. Resolves to all the stored values. Rejects for an id the manifest does not list or a value that does not fit. |
 | `window.minion.prefs.onChange(fn)` | Calls `fn(values)` whenever the values change, from the host's settings sheet or from `set`. |
 | `window.minion.ui.openSettings()` | Opens your plugin's settings sheet in the app window (the same sheet the host's cog opens). For a page that draws its own title row (`"header": "own"`) and so its own cog. Minion decides which plugin from the page that called; there is no argument. Does nothing if the plugin has no settings. |
+| `window.minion.ui.coverWindow(on)` | While `on` is true, Minion sizes this page's `WebContentsView` to the BrowserWindow **content** bounds (sidebar included). While false, the view returns to `#plpSlot`. For a modal that must be larger than the pane. Close, Cancel, and Escape must pass false. Settings still parks the view; call `coverWindow(false)` first. One overlay at a time. Not a second BrowserWindow, not a host HTML form. |
 
 ```js
 const data = await window.minion.call("range", 7, "claude");
@@ -80,7 +81,7 @@ Link Minion's tokens first, then your own stylesheet:
 | `--r-ctl`, `--r-box` | Corner radius of a control, and of a card |
 | `--font` | The system font stack |
 
-Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pages (Usage): the window background, sections in cards, a title row. The page is shown in a view sized to the pane slot (`#plpSlot`); `body.mp-page` fills that height and scrolls inside it. The host does not grow the view to fit the page. A list taller than the slot scrolls inside the view; a row is not left cut in half at the bottom. These classes come with it:
+Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pages (Usage): the window background, sections in cards, a title row. The page is shown in a view sized to the pane slot (`#plpSlot`); `body.mp-page` fills that height and scrolls inside it. The host does not grow the view to fit the page. A list taller than the slot scrolls inside the view; a row is not left cut in half at the bottom. **Exception:** `coverWindow(true)` expands that same view to the window content bounds for a modal; `coverWindow(false)` puts it back. These classes come with it:
 
 | Class | Use |
 |---|---|
@@ -90,7 +91,7 @@ Add `class="mp-page"` to `<body>` to lay the page out like Minion's own topic pa
 | `.mp-tiles`, `.mp-tile` | A responsive grid of figures. In a tile: `.k` the label, `.big` the value, `.rs` a small line under it. |
 | `.mp-seg` | A segmented switch of buttons. The selected one has `aria-pressed="true"`. |
 | `.mp-sub` | A quiet line of text under the title. |
-| `.mp-backdrop`, `.mp-sheet` | A dialog over the page (create/edit over a list). Covers `#plpSlot` only, not the sidebar. Match host Import: drop-in panel, `role="dialog"`. Hug then grow (`bottom: auto`, `max-height: pane − 12`); body `flex:1; min-height:0; overflow-y`; head/foot `flex:none`. Foot never covers a field. Do not park the plugin view. |
+| `.mp-backdrop`, `.mp-sheet` | A dialog over the page (create/edit over a list). `role="dialog"`. Default coverage is the slot. A modal that needs room calls `coverWindow(true)` first: the view (and backdrop) cover the **window content**, sidebar dimmed; the sheet is a **centered card** sized for the form — not hug-to-`#plpSlot`, not a full-window cavern. Hug the fields; grow when the body is long; max size is the window content minus inset. Body `flex:1; min-height:0; overflow-y`; head/foot `flex:none`. Foot never covers a field. Close/Cancel/Escape: `coverWindow(false)`. Do not park the plugin view. |
 
 ```html
 <header class="mp-head"><h1>Standup</h1>
