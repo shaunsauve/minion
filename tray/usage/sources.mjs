@@ -207,9 +207,7 @@ export const keychain = {
   del(service, account) {
     return exec("security", ["delete-generic-password", "-s", service, ...(account ? ["-a", account] : [])]).catch(() => {});
   },
-  add(id, secret) {
-    return keychainAdd(id, secret);
-  },
+  add: keychainAdd,
   // Renewal write-back. The JSON goes in hex on `security -i` stdin: argv would show the token to `ps`,
   // and keychainAdd refuses the quotes JSON holds. -U updates the item the CLI made in place.
   set(service, json) {
