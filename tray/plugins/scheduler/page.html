@@ -32,6 +32,7 @@
       <input id="name" maxlength="60">
     </div>
 
+    <div class="pair" id="whenProject">
     <div class="stack" id="whenGroup">
       <span class="when-lead" id="whenLabel">When</span>
       <div id="whenSimple" class="when-line">
@@ -49,6 +50,19 @@
             <option value="trigger">On a trigger</option>
           </select></div>
         </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <label for="project">Project</label>
+      <div class="mp-combo">
+        <input id="project" type="text" placeholder="Filter by name or path" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="projectList" aria-autocomplete="list" aria-activedescendant="">
+        <div id="projectList" role="listbox" aria-label="Projects" hidden></div>
+        <p id="projectStatus" class="muted" role="status" hidden></p>
+      </div>
+    </div>
+    </div>
+    <div id="whenExtras" hidden>
         <div id="wEvery" hidden><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
         <div id="wOnce" hidden><label for="onceAt">Date and time</label><input id="onceAt" type="datetime-local"></div>
         <div id="wDays" class="days" hidden role="group" aria-label="Weekdays"></div>
@@ -60,16 +74,6 @@
           </div>
           <p class="muted" id="trigHint">A trigger has no clock time. Minion starts the run when that source fires, or when you press Run now.</p>
         </div>
-      </div>
-    </div>
-
-    <div class="stack">
-      <label for="project">Project</label>
-      <div class="mp-combo">
-        <input id="project" type="text" placeholder="Filter by name or path" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="projectList" aria-autocomplete="list" aria-activedescendant="">
-        <div id="projectList" role="listbox" aria-label="Projects" hidden></div>
-        <p id="projectStatus" class="muted" role="status" hidden></p>
-      </div>
     </div>
 
     <div class="stack">

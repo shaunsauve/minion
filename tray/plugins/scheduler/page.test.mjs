@@ -279,6 +279,7 @@ function displayed(el) {
 function loadPage() {
   const { doc, byId } = parseHtml(html);
   const calls = [];
+  const cover = [];
   const minion = {
     call: async (m) => {
       calls.push(m);
@@ -294,7 +295,10 @@ function loadPage() {
       return {};
     },
     on() {},
-    ui: { openSettings() {} },
+    ui: {
+      openSettings() { calls.push("openSettings"); },
+      coverWindow(on) { cover.push(on === true); },
+    },
     prefs: { get: async () => ({ preferences: [] }) },
   };
   const ctx = {
@@ -323,11 +327,11 @@ function loadPage() {
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(js, ctx, { filename: "page.js" });
-  return { ctx, doc, byId, minion };
+  return { ctx, doc, byId, minion, cover };
 }
 
 test("scheduler create: placeWhen hides Timing and weekday chips (T-SCHED-LOOK SC16)", async () => {
-  const { byId } = loadPage();
+  const { byId, cover } = loadPage();
   await Promise.resolve();
   await Promise.resolve();
   const neu = byId.new;
@@ -383,4 +387,16 @@ test("scheduler create: placeWhen hides Timing and weekday chips (T-SCHED-LOOK S
   assert.ok(byId.cli.closest("#advanced"));
   assert.ok(byId.show.closest(".adv-well"));
   assert.ok(byId.enabled.closest(".adv-well"));
+
+  assert.deepEqual(cover, [true], "edit() covers the window");
+  const pair = byId.whenGroup.closest(".pair");
+  assert.ok(pair, "When | Project is a pair");
+  assert.equal(byId.project.closest(".pair"), pair, "Project sits beside When");
+  assert.equal(byId.name.closest(".pair"), null, "Name stays full width");
+  assert.equal(byId.prompt.closest(".pair"), null, "Prompt stays full width");
+  assert.match(css, /min-height:\s*96px/);
+  assert.match(css, /@media\s*\(max-width:\s*320px\)/);
+
+  byId.cancelEdit.onclick();
+  assert.deepEqual(cover, [true, false], "Cancel restores the pane");
 });

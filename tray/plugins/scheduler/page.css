@@ -24,9 +24,11 @@ input[type=checkbox] { width: auto; }
 .mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
 .mp-cog[hidden] { display: none; }
 
-#whenAdvanced[hidden], #whenSimple[hidden], #wDays[hidden], #wEvery[hidden], #wDates[hidden], #wOnce[hidden], #wTrigger[hidden], #whenLead[hidden], #wTime[hidden] { display: none !important; }
+#whenAdvanced[hidden], #whenSimple[hidden], #whenExtras[hidden], #wDays[hidden], #wEvery[hidden], #wDates[hidden], #wOnce[hidden], #wTrigger[hidden], #whenLead[hidden], #wTime[hidden] { display: none !important; }
 .mp-sheet button, .mp-sheet input:not([type=checkbox]), .mp-sheet select, .mp-sheet textarea { appearance: none; -webkit-appearance: none; height: 28px; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: 13px/18px var(--font); box-sizing: border-box; }
-.mp-sheet textarea { height: 72px; min-height: 72px; padding: 8px; resize: vertical; }
+.mp-sheet textarea { height: 96px; min-height: 96px; padding: 8px; resize: vertical; }
+.mp-sheet-body .pair { display: flex; gap: 16px; align-items: start; }
+.mp-sheet-body .pair > * { flex: 1; min-width: 0; }
 .mp-sheet button { padding: 0 12px; box-shadow: 0 .5px 1px rgba(0,0,0,.12); cursor: default; white-space: nowrap; }
 .mp-sheet #cancelEdit, .mp-sheet button.ghost { background: var(--surface); }
 .mp-sheet button:focus-visible, .mp-sheet input:focus-visible, .mp-sheet select:focus-visible, .mp-sheet textarea:focus-visible, .mp-sheet summary:focus-visible, .mp-sheet [role="option"]:focus-visible, .mp-sheet .qbtn:focus-visible {
@@ -66,6 +68,9 @@ details.adv[open] summary::before { transform: rotate(45deg); margin-top: -4px; 
 @media (max-width: 420px) {
   .mp-sheet .row { flex-direction: column; }
   .when-line #wTime { width: 100%; }
+}
+@media (max-width: 320px) {
+  .mp-sheet-body .pair { flex-direction: column; }
 }
 .qbtn { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; }
 .qbtn:focus, .qbtn:active { color: var(--text-2); border-color: var(--text-3, #aeaeb2); outline: none; background: none; }

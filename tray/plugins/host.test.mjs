@@ -487,9 +487,9 @@ test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec
   // A273 — hug-then-grow; body scrolls; listbox in flow
   const sheetRule = TOKENS_CSS.match(/\.mp-sheet\{[^}]+\}/)?.[0] ?? "";
   assert.match(sheetRule, /bottom:\s*auto/);
-  assert.match(sheetRule, /max-height:\s*calc\(100%\s*-\s*12px\)/);
+  assert.match(sheetRule, /max-height:\s*calc\(100%\s*-\s*48px\)/);
   assert.doesNotMatch(sheetRule, /bottom:\s*12px/);
-  assert.match(TOKENS_CSS, /\.mp-sheet\.grow\{[^}]*bottom:\s*12px/);
+  assert.doesNotMatch(TOKENS_CSS, /\.mp-sheet\.grow\{[^}]*bottom:\s*12px/);
   const bodyRule = TOKENS_CSS.match(/\.mp-sheet-body\{[^}]+\}/)?.[0] ?? "";
   assert.match(bodyRule, /flex:\s*1/);
   assert.match(bodyRule, /min-height:\s*0/);
@@ -500,6 +500,64 @@ test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec
   assert.doesNotMatch(css, /\[role="listbox"\]\s*\{[^}]*position:\s*absolute/);
   assert.doesNotMatch(TOKENS_CSS, /\[role="listbox"\]\s*\{[^}]*position:\s*absolute/);
   assert.match(js, /classList\.(add|toggle)\(\s*["']grow["']/);
+});
+
+test("scheduler New/Edit covers the window with a centered card, not the pane slot (spec p)", async () => {
+  const preload = fs.readFileSync(path.join(here, "page-preload.cjs"), "utf8");
+  const api = fs.readFileSync(path.join(here, "../../docs/plugins/page-api.md"), "utf8");
+  const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
+  const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+  const css = fs.readFileSync(path.join(here, "scheduler/page.css"), "utf8");
+  const main = fs.readFileSync(path.join(here, "../main.mjs"), "utf8");
+  const sheetRule = TOKENS_CSS.match(/\.mp-sheet\{[^}]+\}/)?.[0] ?? "";
+
+  // A275 — coverWindow expands the same WebContentsView to window content; restore on dismiss
+  assert.match(preload, /coverWindow:\s*\([^)]*\)\s*=>\s*ipcRenderer\.invoke\(\s*["']plugin-cover-window["']/);
+  assert.match(api, /window\.minion\.ui\.coverWindow/);
+  assert.match(js, /coverWindow\(\s*true\s*\)/);
+  assert.match(js, /coverWindow\(\s*false\s*\)/);
+  const showFn = js.match(/function showEdSheet[\s\S]*?\n\}/)?.[0] ?? "";
+  const closeFn = js.match(/function closeSheet[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(showFn, /coverWindow\(\s*true\s*\)/, "New/Edit show covers the window");
+  assert.match(closeFn, /coverWindow\(\s*false\s*\)/, "Cancel / Escape / Save-close restores the pane");
+  const cogClick = js.match(/cog\.addEventListener\("click",[\s\S]*?\);\s*\n/)?.[0] ?? js;
+  assert.match(cogClick, /coverWindow\(\s*false\s*\)/, "settings parks: coverWindow(false) first");
+  assert.match(js, /openSettings\(\)/);
+  assert.doesNotMatch(js, /minion\.ui\.openSheet|new BrowserWindow|parkPluginPage/);
+  assert.match(main, /plugin-cover-window/);
+  assert.match(main, /getContentSize/);
+  assert.match(main, /pluginPageCover/);
+  assert.match(main, /hidePluginPage[\s\S]*pluginPageCover\s*=\s*false|pluginPageCover\s*=\s*false[\s\S]*hidePluginPage/);
+  assert.match(main, /showPluginPage[\s\S]*pluginPageCover/);
+  assert.doesNotMatch(main.match(/ipcMain\.handle\("plugin-cover-window"[\s\S]*?\n\}\);/)?.[0] ?? "", /new BrowserWindow/);
+
+  const { pluginViewBounds } = await import("./cover.mjs");
+  const slot = { x: 200, y: 38, width: 520, height: 700 };
+  const content = { width: 840, height: 738 };
+  assert.deepEqual(pluginViewBounds(true, slot, content), { x: 0, y: 0, width: 840, height: 738 }, "covering uses BrowserWindow content, sidebar included");
+  assert.deepEqual(pluginViewBounds(false, slot, content), slot, "false restores #plpSlot");
+  assert.ok(pluginViewBounds(true, slot, content).width > slot.width, "sheet width is not #plpSlot width");
+  assert.match(main, /pluginViewBounds/);
+
+  // A276 — centered ~640 card; When | Project
+  assert.doesNotMatch(sheetRule, /left:\s*12px/);
+  assert.doesNotMatch(sheetRule, /right:\s*12px/);
+  assert.match(sheetRule, /width:\s*640px/);
+  assert.match(sheetRule, /max-width:\s*calc\(100%\s*-\s*48px\)/);
+  assert.match(sheetRule, /max-height:\s*calc\(100%\s*-\s*48px\)/);
+  assert.match(sheetRule, /padding:\s*24px/);
+  assert.match(sheetRule, /border-radius:\s*var\(--r-box\)/);
+  assert.doesNotMatch(sheetRule, /border-radius:\s*0\s+0/);
+  assert.match(sheetRule, /bottom:\s*auto|height:\s*(fit-content|max-content)|top:\s*50%/);
+  assert.doesNotMatch(TOKENS_CSS, /\.mp-sheet\.grow\{[^}]*bottom:\s*12px/, "grow is a taller centered card, not pane fill");
+  assert.match(html, /class="pair"/);
+  const pairAt = html.indexOf('class="pair"');
+  const pair = html.slice(pairAt, html.indexOf('for="prompt"'));
+  assert.match(pair, /id="whenGroup"/);
+  assert.match(pair, /for="project">Project</);
+  assert.match(css, /\.pair\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /@media\s*\(max-width:\s*320px\)[^{]*\{[^}]*\.pair[^}]*flex-direction:\s*column/);
+  assert.match(css, /#prompt|textarea[^}]*min-height:\s*96px/);
 });
 
 test("a hidden topic (sidebar false, parent): a fourth topic reached by ui.openTopic, not listed in the sidebar; the rules around it", async () => {

@@ -1257,6 +1257,7 @@ ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
 // PLUG-1 (docs/specs/minion-plugins.md): the plugin framework's Electron glue. The logic is plugins/host.mjs; this only supplies the process
 // launcher, the page view, the tray menu, the hub's two hooks and the four calls app.html makes (app-plugins, app-plugin-set, page show/hide).
 import { createPluginHost } from "./plugins/host.mjs";
+import { pluginViewBounds } from "./plugins/cover.mjs";
 import { utilityFork } from "./plugins/launch.mjs";
 import { spawnProgram } from "./plugins/exec.mjs";
 import { CSP, resolveRequest } from "./plugins/protocol.mjs";
@@ -1278,6 +1279,8 @@ const pluginViews = new Map(); // webContents id -> plugin id: which plugin a pa
 let pluginView = null;
 let pluginViewId = null;
 let pluginTopicId = null;
+let pluginPageCover = false;
+let lastPluginSlot = null;
 
 const plugins = createPluginHost({
   bundledDir: path.join(here, "plugins"),
@@ -1316,6 +1319,21 @@ function pluginTopicOf(id, tid) {
   const ts = plugins.topicsOf(id);
   return ts.find((t) => t.id === tid) ?? ts[0] ?? null;
 }
+function pluginContentSize() {
+  if (!appWindow || appWindow.isDestroyed()) return { width: 0, height: 0 };
+  const [width, height] = appWindow.getContentSize();
+  return { width, height };
+}
+function placePluginView(slot) {
+  if (!pluginView) return;
+  if (slot) lastPluginSlot = slot;
+  const bounds = pluginViewBounds(pluginPageCover, lastPluginSlot, pluginContentSize());
+  if (bounds) pluginView.setBounds(bounds);
+}
+function coverPluginPage(on) {
+  pluginPageCover = on === true;
+  placePluginView();
+}
 function showPluginPage(id, rect, tid) {
   const topic = pluginTopicOf(id, tid);
   if (!appWindow || appWindow.isDestroyed() || !topic?.page || !rect) return;
@@ -1332,8 +1350,11 @@ function showPluginPage(id, rect, tid) {
     appWindow.contentView.addChildView(view);
     loadPluginTopic(id, topic);
     plugins.pageOpened(id);
-  } else if (pluginTopicId !== topic.id) loadPluginTopic(id, topic);
-  pluginView.setBounds(bounds);
+  } else if (pluginTopicId !== topic.id) {
+    pluginPageCover = false;
+    loadPluginTopic(id, topic);
+  }
+  placePluginView(bounds);
 }
 // A topic opened at an item (#a-<hex>) keeps that item when its page is loaded again without a new open: a late placement of the previous topic,
 // or a plugin reload, reloads the page, and the pending open was already used (operator 2026-12-16: clicking an agent showed "Agent not found").
@@ -1349,6 +1370,7 @@ function loadPluginTopic(id, topic) {
 function hidePluginPage() {
   if (!pluginView) return;
   const view = pluginView, id = pluginViewId;
+  pluginPageCover = false; lastPluginSlot = null;
   pluginView = null; pluginViewId = null; pluginTopicId = null;
   pluginViews.delete(view.webContents.id);
   try { appWindow?.contentView.removeChildView(view); view.webContents.close(); } catch { /* the window is closing */ }
@@ -1442,6 +1464,11 @@ const pluginOfSender = (event) => pluginIdOfSender(pluginViews, event.sender.id)
 ipcMain.handle("plugin-open-settings", (event) => {
   const id = pluginOfSender(event);
   if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send("app-plugin-settings", id);
+});
+ipcMain.handle("plugin-cover-window", (event, on) => {
+  const id = pluginOfSender(event);
+  if (!id || id !== pluginViewId) return;
+  coverPluginPage(on === true);
 });
 ipcMain.handle("plugin-prefs-get", (event) => plugins.pagePrefs(pluginOfSender(event)));
 ipcMain.handle("plugin-prefs-set", (event, prefId, value) => plugins.pageSetPref(pluginOfSender(event), String(prefId), value));

@@ -213,9 +213,12 @@ function sheetItems() {
   });
 }
 
+function coverWindow(on) { window.minion.ui.coverWindow?.(on); }
+
 function closeSheet(quiet = false) {
   if (!sheetOpen) return;
   sheetOpen = false;
+  coverWindow(false);
   collapseCombo();
   editing = null;
   const bd = $("edBackdrop"), sh = $("edSheet");
@@ -238,6 +241,7 @@ function showEdSheet() {
   bd.classList.remove("leaving"); sh.classList.remove("leaving");
   bd.hidden = false; sh.hidden = false;
   sheetOpen = true;
+  coverWindow(true);
   setPageInert(true);
   $("name").focus();
 }
@@ -312,6 +316,7 @@ function placeWhen() {
   const adv = !!$("advanced").open;
   $("edSheet").classList.toggle("grow", adv);
   $("whenAdvanced").hidden = !adv;
+  $("whenExtras").hidden = !adv;
   $("whenSimple").hidden = false;
   $("whenLead").hidden = adv;
   const wTime = $("wTime");
@@ -460,6 +465,6 @@ refresh();
   const svg = mk("svg", { viewBox: "0 0 24 24", width: 17, height: 17, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
   svg.append(mk("path", { d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }), mk("circle", { cx: 12, cy: 12, r: 3 }));
   cog.append(svg);
-  cog.addEventListener("click", () => { closeSheet(true); window.minion.ui.openSettings(); });
+  cog.addEventListener("click", () => { closeSheet(true); coverWindow(false); window.minion.ui.openSettings(); });
   window.minion.prefs.get().then((p) => { cog.hidden = !p.preferences.length; }, () => {});
 }

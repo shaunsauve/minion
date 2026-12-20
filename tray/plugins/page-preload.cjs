@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("minion", {
   // Ask Minion to open this plugin's settings sheet (for a page that draws its own title row and its own cog). Which plugin is decided in main from the sender.
   ui: {
     openSettings: () => ipcRenderer.invoke("plugin-open-settings"),
+    coverWindow: (on) => ipcRenderer.invoke("plugin-cover-window", on === true),
   },
   on: (topic, fn) => { ipcRenderer.on("plugin-post", (_event, t, data) => { if (t === topic) fn(data); }); },
 });
