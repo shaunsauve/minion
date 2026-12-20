@@ -4,7 +4,11 @@
 
 ## Queued Work
 
-- [ ] **T-SHIP-ARCH — Architect: Mac App Store vs notarized DMG (E53, operator 2026-12-20).** *"we need to proceed with a plan to release minion to appstore"*. Spec `docs/specs/minion-appstore.md`. Measure today's unsigned `just dist` (`identity: "-"`, no hardened runtime, not notarized, appId `com.iahp.minion.app`) against (1) Developer ID + notarize + hardened runtime for website/GitHub DMGs and (2) Mac App Store sandbox. For each product capability — session-log read, keychain `iahp-plan`, spawn CLI, `hub.sock`, native messaging host, scheduler, LAN Phone plugin — say keep / entitlement / user-prompt / drop / MAS-incompatible. Name the test that fails today. Sequence slices. Do not write product code. Do not silently gut the glance to fit sandbox.
+- [x] **T-SHIP-ARCH — Architect: Mac App Store vs notarized DMG (E53, operator 2026-12-20).** *"we need to proceed with a plan to release minion to appstore"*. Spec `docs/specs/minion-appstore.md`. Measure today's unsigned `just dist` (`identity: "-"`, no hardened runtime, not notarized, appId `com.iahp.minion.app`) against (1) Developer ID + notarize + hardened runtime for website/GitHub DMGs and (2) Mac App Store sandbox. For each product capability — session-log read, keychain `iahp-plan`, spawn CLI, `hub.sock`, native messaging host, scheduler, LAN Phone plugin — say keep / entitlement / user-prompt / drop / MAS-incompatible. Name the test that fails today. Sequence slices. Do not write product code. Do not silently gut the glance to fit sandbox.
+**Track:** start= sha= end=2026-12-20T23:25:59Z fc= lc= tested=untested
+**CLOSED 2026-12-20.** Spec `06f8853`. Verdict: notarize-first; MAS-incompatible-core (logs, keychain, spawn, hub.sock, native host, scheduler). Menu bar keep. Phone would be entitlement if MAS existed. Researcher agrees (Review 2.4.5, 2.5.2, 4.2.3(i)).
+
+**Track:** start=2026-12-20T23:23:11Z sha=0282777ae4fc148003822b4926d7371fa3889278 end= fc= lc= tested=
 
 - [ ] **T-SHIP-ACCT — Operator: Apple Developer Program for Snow Creek Software, App Store Connect access.** Paid membership, team id, signing identities (Developer ID Application, Apple Distribution), certificates on this Mac or CI. Agents cannot enroll. Done = team id written into the spec / packaging notes (not committed secrets).
 
