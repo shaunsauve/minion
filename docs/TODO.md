@@ -14,8 +14,9 @@
 **CLOSED 2026-12-19.** A269–A270 PASS (`31e9555` / `0b81042`). Idle >24 h omitted; at most 15. Live after `just run`.
 **Track:** start=2026-12-20T00:02:47Z sha=ec7a2981f7d29af3b8f4d93b61f0637f6b3bbae8 end=2026-12-20T00:09:29Z fc=5 lc=129 tested=agents.test
 
-- [ ] **T-SCHED-SHEET — New schedule dialog: three designers, then one agreed layout (operator 2026-12-20).** Live sheet is cramped (Agent row clipped, Project labelled twice, sticky footer over the form). Operator: recruit 3 independent UI designers with different skills; each mock an alternative; they examine all and agree. Done means: (1) aesthetically good and consistent with Minion tokens/sheets, (2) well laid out, (3) simple scheduling with advanced options not cluttering. Mockups in `/tmp`. Spec then implement. Never `pkill`.
-**Track:** start=2026-12-20T17:41:15Z sha=b43835e4c825ab05a6af971d2a2e5a25fb76526b end= fc= lc= tested=
+- [x] **T-SCHED-SHEET — New schedule dialog: three designers, then one agreed layout (operator 2026-12-20).** Live sheet is cramped (Agent row clipped, Project labelled twice, sticky footer over the form). Operator: recruit 3 independent UI designers with different skills; each mock an alternative; they examine all and agree. Done means: (1) aesthetically good and consistent with Minion tokens/sheets, (2) well laid out, (3) simple scheduling with advanced options not cluttering. Mockups in `/tmp`. Spec then implement. Never `pkill`.
+**CLOSED 2026-12-20.** Rec `ef52768`. Spec SC16 `ff83315`. A271–A273 PASS (`242e410` / `1d6eb7a`). Simple first screen; Advanced well; hug-then-grow. Live after `just run`.
+**Track:** start=2026-12-20T17:41:15Z sha=b43835e4c825ab05a6af971d2a2e5a25fb76526b end=2026-12-20T17:57:45Z fc=11 lc=635 tested=host.test
 
 - [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
 
