@@ -6,3 +6,8 @@ tray/dist/
 *.pem
 *.p12
 .DS_Store
+
+# Compiled Windows native-host stubs from `minion install --browser`.
+# The source is tray/bin/minion-host.cs. The json names this machine's path.
+tray/bin/host-*.exe
+tray/bin/host-*.json
