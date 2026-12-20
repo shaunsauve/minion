@@ -30,8 +30,9 @@
 **CLOSED 2026-12-20.** A277–A278 PASS (`9aff6f5` / `9930594`). Child `BrowserWindow` parent+modal. Live after `just run`.
 **Track:** start=2026-12-20T22:50:07Z sha=47fd1357caf504b8dc191dfee680cd8d5fd2c2c1 end=2026-12-20T22:59:07Z fc=15 lc=1293 tested=host.test
 
-- [ ] **T-SCHED-CAL — New schedule matches Calendar-style simple + more options (operator 2026-12-20).** Original: popup dialog, fuzzy project, well laid out, simple or more extensible. Operator now: look at Google Calendar and comparable schedulers. Pattern: first screen is title, time, **Does not repeat** presets (Daily / Weekly / Weekdays / Custom), calendar=project, description=prompt, **Save**; **More options** holds harness, trigger, command/enable. Child window stays. Map to existing `when.kind` (once, daily, weekly, interval, dates, trigger) — no new engine unless architect names a gap. Designer vs Calendar/Outlook/Apple. Never `pkill`.
-**Track:** start=2026-12-20T23:06:29Z sha=3ef0055260df3f85be57cc079c50cde981ece82a end= fc= lc= tested=
+- [x] **T-SCHED-CAL — New schedule matches Calendar-style simple + more options (operator 2026-12-20).** Original: popup dialog, fuzzy project, well laid out, simple or more extensible. Operator now: look at Google Calendar and comparable schedulers. Pattern: first screen is title, time, **Does not repeat** presets (Daily / Weekly / Weekdays / Custom), calendar=project, description=prompt, **Save**; **More options** holds harness, trigger, command/enable. Child window stays. Map to existing `when.kind` (once, daily, weekly, interval, dates, trigger) — no new engine unless architect names a gap. Designer vs Calendar/Outlook/Apple. Never `pkill`.
+**CLOSED 2026-12-20.** Rec `92f0173`. Spec SC16 `bf844ff`. A279–A281 PASS (`5f3eccd` / `b881445`). Live after `just run`.
+**Track:** start=2026-12-20T23:06:29Z sha=3ef0055260df3f85be57cc079c50cde981ece82a end=2026-12-20T23:20:37Z fc=14 lc=1239 tested=host.test
 
 - [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
 
