@@ -160,9 +160,9 @@ unknown, so the pane must not read a 429 as "signed in".
 
 - **The record:** `~/.config/iahp-usage/plans.json`, written mode 0600, shaped
   `{ "<agent id>": "local" | "keychain" }`. A missing key means `local`.
-- **The secret:** never in that file. Keys live in the macOS keychain under service `iahp-plan`,
+- **The secret:** never in that file. Keys live in the macOS keychain under service `minion-plan`,
   account = the agent id (`sources.mjs`, `SERVICE`).
-- **On this Mac today:** that file does not exist and no `iahp-plan` keychain item exists, so all
+- **On this Mac today:** that file does not exist and no `minion-plan` keychain item exists, so all
   five agents are read as `local`.
 - **For the four CLI-login agents**, "registered" is *a login exists on this Mac*. The pane writes
   nothing; signing in with the CLI is the registration.

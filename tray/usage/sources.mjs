@@ -1,5 +1,5 @@
 // Where an account's credential comes from. Secrets stay in this process.
-// An account reads only its own home, the keychain item hashed from it, or iahp-plan (spec R1).
+// An account reads only its own home, the keychain item hashed from it, or minion-plan (spec R1).
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -11,7 +11,8 @@ import { usedRepos } from "../history/store.mjs";
 import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
 
 const exec = promisify(execFile);
-const SERVICE = "iahp-plan";
+const SERVICE = "minion-plan";
+const LEGACY_SERVICE = "iahp-plan"; // leftover MiniMax items until remove/re-auth
 
 // icons/: claude and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok from @lobehub/icons-static-svg@1.107.0 (MIT); minimax from the same @lobehub/icons-static-svg@1.107.0 (MIT); codex (for the chatgpt id) from the same @lobehub/icons-static-svg@1.107.0 (MIT). openai is no longer used.
 export const PROVIDERS = [
@@ -164,7 +165,9 @@ function prepareHome(account) {
 async function clearAccount(account) {
   const home = homeOf(account);
   if (account.provider === "claude") await keychain.del(claudeService(home), "");
-  await keychain.del(SERVICE, secretName(account));
+  const name = secretName(account);
+  await keychain.del(SERVICE, name);
+  await keychain.del(LEGACY_SERVICE, name);
   if (fs.existsSync(home)) {
     const trash = process.env.IAHP_USAGE_TRASH || path.join(os.homedir(), ".Trash");
     fs.mkdirSync(trash, { recursive: true });
@@ -204,6 +207,9 @@ export const keychain = {
   del(service, account) {
     return exec("security", ["delete-generic-password", "-s", service, ...(account ? ["-a", account] : [])]).catch(() => {});
   },
+  add(id, secret) {
+    return keychainAdd(id, secret);
+  },
   // Renewal write-back. The JSON goes in hex on `security -i` stdin: argv would show the token to `ps`,
   // and keychainAdd refuses the quotes JSON holds. -U updates the item the CLI made in place.
   set(service, json) {
@@ -237,6 +243,21 @@ export function saveKey(accountId, secret) {
   const trimmed = String(secret || "").trim();
   if (!trimmed) return Promise.reject(new Error("empty key"));
   return keychainAdd(secretName(account), trimmed);
+}
+
+// MiniMax: live service first; leftover iahp-plan is copied, not deleted, until remove/re-auth.
+async function planKey(kc, account) {
+  const name = secretName(account);
+  const live = await kc.get(SERVICE, name);
+  if (live) return live;
+  const legacy = await kc.get(LEGACY_SERVICE, name);
+  if (!legacy) return "";
+  try {
+    if (typeof kc.add === "function") await kc.add(name, legacy);
+  } catch {
+    /* still return the found key */
+  }
+  return legacy;
 }
 
 // Vendors store expiry as ms, seconds or ISO text. 0 means unknown, which is never "expired".
@@ -447,7 +468,7 @@ export function refreshChatgpt(account) {
   });
 }
 
-// R1: an account's login lives in its own home, in the keychain item hashed from that home, or in iahp-plan.
+// R1: an account's login lives in its own home, in the keychain item hashed from that home, or in minion-plan.
 // Nothing here reads a CLI's own login. A deps.keychain lets a test stand in for the keychain.
 async function readLogin(account, deps = {}) {
   const kc = deps.keychain ?? keychain;
@@ -504,7 +525,7 @@ async function readLogin(account, deps = {}) {
       // The login is agy's own, in its folder; its token is never read here (usage comes from `agy usage --json`).
       return fs.existsSync(deps.agyDir ?? agyDir()) ? { token: "", expired: false } : null;
     case "minimax": {
-      const token = await kc.get(SERVICE, secretName(account));
+      const token = await planKey(kc, account);
       return token ? { token } : null;
     }
     default:
@@ -601,7 +622,7 @@ export function identityFromFile(provider, bag) {
 // Identity of one minion account. "" means unknown (not signed in yet).
 export async function identityOf(account, deps = {}) {
   if (account.provider === "minimax") {
-    const key = await (deps.keychain ?? keychain).get(SERVICE, secretName(account));
+    const key = await planKey(deps.keychain ?? keychain, account);
     return key ? keyHash(key) : "";
   }
   // Antigravity's identity cannot be read legitimately: the account is "the agy login", so its identity is that login's presence.

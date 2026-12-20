@@ -2,7 +2,7 @@
 
 **Asked (operator, 2026-12-20).** *"we need to proceed with a plan to release minion to appstore"*
 
-**Why.** Unsigned DMGs (`tray/package.json` `build.mac.identity: "-"`, `hardenedRuntime: false`) die in Gatekeeper. The named storefront is the Mac App Store. Minion's value is local: session logs, keychain `iahp-plan`, spawned CLIs, Unix hub, native messaging. A Store build that cannot do those is not Minion.
+**Why.** Unsigned DMGs (`tray/package.json` `build.mac.identity: "-"`, `hardenedRuntime: false`) die in Gatekeeper. The named storefront is the Mac App Store. Minion's value is local: session logs, keychain `minion-plan`, spawned CLIs, Unix hub, native messaging. A Store build that cannot do those is not Minion.
 
 **Verdict.** **Notarize-first. MAS-incompatible-core.** Website and GitHub stay the ship channel. Do not submit a sandboxed empty glance. A later MAS listing is a *reduced product* the operator would have to accept in writing (paste-only keys, no CLI sign-in, no hub, no native host, no scheduler spawn) — that is not this epic.
 
@@ -20,7 +20,7 @@ Website + GitHub remain a channel after any future Store listing (pm assumption,
 ## Promises
 
 1. A stranger who downloads the default DMG from the website or GitHub can open Minion without right-click Open / Open Anyway, once T-SHIP-SIGN has landed and the operator's Developer ID is in the keychain or CI.
-2. That notarized app still reads session logs, uses keychain `iahp-plan`, spawns agent CLIs, binds `hub.sock`, and can install the native host — the same product as today's unsigned build.
+2. That notarized app still reads session logs, uses keychain `minion-plan`, spawns agent CLIs, binds `hub.sock`, and can install the native host — the same product as today's unsigned build.
 3. The Mac App Store is not a packaging flag on the same binary. MAS requires `com.apple.security.app-sandbox` and the **MAS flavor of Electron**. The darwin Electron 45/43 DMGs cannot be submitted as-is.
 4. `macos12` (Electron 43) stays a website/GitHub artifact. MAS does not replace it; Apple's Store floor is the current shipping macOS, not Monterey.
 5. Bundle id stays `com.iahp.minion.app`. Electron userData is already pinned to `~/Library/Application Support/minion-watch` in `tray/main.mjs` and does not follow `appId`. Native host name `com.snowcreeksoftware.minion` is a different string and stays.
@@ -29,7 +29,7 @@ Website + GitHub remain a channel after any future Store listing (pm assumption,
 
 - **S1. Do not gut the glance to fit the sandbox.** If a capability the glance, accounts, scheduler, or hub needs is forbidden under App Sandbox, the MAS reading is *incompatible*, not "ship without it".
 - **S2. Two channels, two signatures.** Direct download: Developer ID Application, Hardened Runtime on, notarize, **no** App Sandbox. Mac App Store (if ever): Apple Distribution, App Sandbox on, MAS Electron, Hardened Runtime off (Store sandbox is the containment). Mixing those flags on one target is a launch crash or a Gatekeeper refusal.
-- **S3. Frozen paths stay outside the bundle.** `~/.config/iahp-usage`, `IAHP_*`, `iahp-plan`, `minion-watch`, host `com.snowcreeksoftware.minion`. A sandbox container is not a rename of those; it orphans them.
+- **S3. Frozen paths stay outside the bundle.** `~/.config/iahp-usage`, `IAHP_*`, `minion-watch`, host `com.snowcreeksoftware.minion`. A sandbox container is not a rename of those; it orphans them. Keychain service is `minion-plan` (not frozen).
 - **S4. Temporary-exception entitlements are not a plan.** `com.apple.security.temporary-exception.files.home-relative-path.read-only` can technically list `/.claude/` etc. App Review guideline **2.4.5(i)** wants apps sandboxed and not reaching into other apps' data. Quinn/DTS: Review takes a dim view of home-relative exceptions; file exceptions **do not apply to Unix domain sockets**. Do not design MAS around exceptions Apple will not grant.
 - **S5. `bin/minion` is not in the DMG today** (`tray/package.json` `files` excludes `bin/**`). Native-host install and MCP stdio still run from a checkout. SIGN does not have to package `bin/minion`; MAS **2.4.5(ii)** would anyway forbid writing host manifests into Chrome's shared folders.
 - **S6. Same JS on both DMG families.** SIGN and a later macos12 notarize change identity, hardened runtime, and notarize — not `tray/main.mjs`. No `process.mas` forks in product code unless a later reduced-MAS epic is explicitly accepted.
@@ -41,7 +41,7 @@ Each row: **keep** (works on notarized Developer ID, no extra entitlement beyond
 | # | Capability | Code | Notarized DMG (SIGN) | Mac App Store |
 |---|---|---|---|---|
 | 1 | Read session logs under `~/.claude`, `~/.codex`, `~/.grok`, `~/.gemini` (and `~/.claude-domains`) | `tray/history/logs.mjs` `defaultRoots` | **keep** | **MAS-incompatible**. Silent read of other tools' homes. Open-panel bookmarks cannot be the first-run path for hidden CLI dirs. Home-relative temp exceptions fail Review (2.4.5(i)). |
-| 2 | Keychain service `iahp-plan` | `tray/usage/sources.mjs` `SERVICE`, `keychainAdd` / `spawn("security", ["-i"])` | **keep** (spawn `/usr/bin/security`; Hardened Runtime still allows it) | **MAS-incompatible**. Sandbox keychain is the app's group, not the login items `security` already wrote. Spawning `security` inherits the sandbox. Existing `iahp-plan` items would be orphaned. |
+| 2 | Keychain service `minion-plan` | `tray/usage/sources.mjs` `SERVICE`, `keychainAdd` / `spawn("security", ["-i"])` | **keep** (spawn `/usr/bin/security`; Hardened Runtime still allows it) | **MAS-incompatible**. Sandbox keychain is the app's group, not the login items `security` already wrote. Spawning `security` inherits the sandbox. Existing `minion-plan` items would be orphaned. |
 | 3 | Spawn agent CLIs (`claude`, `codex`, `grok`, `gemini`, scheduled runs) | `tray/usage/signin.mjs` `spawn`; `tray/plugins/exec.mjs` `spawnProgram`; `tray/plugins/host.mjs`; `tray/main.mjs` `fullerPath` | **keep** | **MAS-incompatible**. Apple: a sandboxed app cannot run programs outside its bundle / container / app group, including user-selected folders, without `files.user-selected.executable` — and Review still rejects "run the user's `claude`". Guideline 2.4.5(iv). |
 | 4 | Unix socket `hub.sock` under `~/.config/iahp-usage` | `tray/hub/socket.mjs` `claimHub`; `tray/usage/sources.mjs` `usageRoot`; `tray/main.mjs` `claimHub(path.join(usageRoot(), "hub.sock"), …)` | **keep** | **MAS-incompatible**. Sandbox bind is the container. File temp exceptions do not cover Unix sockets (Apple DTS). MCP clients are configured for this path (H1). Moving the socket breaks every agent config on the Mac. |
 | 5 | Native messaging host `com.snowcreeksoftware.minion` written outside the app bundle | `tray/bin/minion` `install --browser` → `~/Library/Application Support/<Browser>/NativeMessagingHosts/com.snowcreeksoftware.minion.json` plus wrapper under `usageRoot()/hub/bin` | **keep** (operator still runs install from a checkout; S5) | **MAS-incompatible**. 2.4.5(ii): self-contained bundle; cannot install code or resources in shared locations. Chrome/Firefox host folders are shared locations. |
@@ -65,10 +65,10 @@ Each row: **keep** (works on notarized Developer ID, no extra entitlement beyond
 - **Good: stranger, default DMG.** Downloads `Minion-<ver>-arm64.dmg` from GitHub or snowcreeksoftware.com/minion/. Double-click, drag to Applications, open. Gatekeeper accepts (Developer ID + staple). Glance, accounts, scheduler, hub behave as on this Mac today.
 - **Good: Monterey.** Downloads the `macos12` DMG. Same after the macos12 SIGN slice. Not in the Store.
 - **Good: Phone off.** No TCP listen, as today (CP1). Turning Phone on may prompt the firewall / local network. That is not MAS.
-- **Bad: MAS binary that "just adds sandbox".** Darwin Electron + `com.apple.security.app-sandbox` fails to launch. Even with MAS Electron: `os.homedir()` is the container, so `usageRoot()` is not `~/.config/iahp-usage`; `hub.sock` cannot bind there; `security` cannot see `iahp-plan`; `spawn("claude")` is denied; history scan of `~/.claude` is empty. Glance of "No agents registered." is the gutted product S1 forbids.
+- **Bad: MAS binary that "just adds sandbox".** Darwin Electron + `com.apple.security.app-sandbox` fails to launch. Even with MAS Electron: `os.homedir()` is the container, so `usageRoot()` is not `~/.config/iahp-usage`; `hub.sock` cannot bind there; `security` cannot see `minion-plan`; `spawn("claude")` is denied; history scan of `~/.claude` is empty. Glance of "No agents registered." is the gutted product S1 forbids.
 - **Bad: home-relative temp exceptions for `/.claude/`, `/.codex/`, `/.config/iahp-usage/`.** Might work on a local `mas-dev` run. Review rejects 2.4.5(i). Unix socket still does not bind.
 - **Bad: packaging `bin/minion` into the Store app so `install --browser` writes Chrome's NativeMessagingHosts.** 2.4.5(ii).
-- **Bad: renaming `appId` to move off `iahp` without pinning userData.** Today `tray/main.mjs` already pins `minion-watch`. Do not *remove* that pin. Do not rename frozen `iahp-usage` / `iahp-plan`.
+- **Bad: renaming `appId` to move off `iahp` without pinning userData.** Today `tray/main.mjs` already pins `minion-watch`. Do not *remove* that pin. Do not rename frozen `iahp-usage`.
 
 ## Where the code differs today
 
@@ -109,7 +109,7 @@ Coder for SIGN: do not edit `tray/main.mjs` / plugin JS / HTML. Do not enable `a
 
 | Decision | Why | Rejected |
 |---|---|---|
-| Notarize-first; MAS-incompatible-core | Gatekeeper is the install bug. App Sandbox cannot keep logs, `iahp-plan`, CLI spawn, `hub.sock`, or native-host install. Local-first pattern: the CLI homes are the contract. | MAS-now (empty glance). One sandboxed binary for both channels. Temp-exception lottery. |
+| Notarize-first; MAS-incompatible-core | Gatekeeper is the install bug. App Sandbox cannot keep logs, `minion-plan`, CLI spawn, `hub.sock`, or native-host install. Local-first pattern: the CLI homes are the contract. | MAS-now (empty glance). One sandboxed binary for both channels. Temp-exception lottery. |
 | Keep `com.iahp.minion.app` | Already the `appId`. userData is `minion-watch` by explicit `setPath`, so a future cosmetic rename would not have to move it — and is still not required. Host id stays `com.snowcreeksoftware.minion`. | Rename now "for the Store". Colliding bundle id with the native host name. |
 | Website + GitHub stay | pm assumption; Monterey lives here; hub/CLI users need an unsandboxed binary even if a reduced MAS app appears later. | Store-only. |
 

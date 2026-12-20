@@ -11,7 +11,7 @@ Parked holding two operator decisions: the public push and the E41 design go-ahe
 
 ## Notes for Next Session
 - Project renamed Minion and moved to ~/src/minion 2026-12-09; launch sessions from there.
-- Frozen names (README): userData folder `minion-watch`, `~/.config/iahp-usage`, `IAHP_*`, keychain `iahp-plan`.
+- Frozen names (README): userData folder `minion-watch`, `~/.config/iahp-usage`, `IAHP_*`. Keychain service is `minion-plan`.
 - Library defect: `pm/track.py` resolves ROOT to the skill library, so goals here are untracked.
 
 ## Related

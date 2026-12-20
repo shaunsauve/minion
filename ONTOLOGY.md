@@ -36,7 +36,7 @@ Status lives in `RESUME.md` and `docs/TODO.md`. How to run it lives in the READM
 
 ## Account
 
-**Is.** One registered login for a provider, set up in the settings pane. Credentials stay in the app process and the `iahp-plan` keychain service. An instance of a provider type (`accounts.json`).
+**Is.** One registered login for a provider, set up in the settings pane. Credentials stay in the app process and the `minion-plan` keychain service. An instance of a provider type (`accounts.json`).
 
 **Is not.** Shown in the glance until it is registered. Not the provider type card (that is the plan catalog).
 

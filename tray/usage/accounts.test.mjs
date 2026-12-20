@@ -156,7 +156,7 @@ test("remove takes the record, the keychain items and the home, and nothing else
     assert.deepEqual(sources.readAccounts().map((a) => a.id), [keep.id]);
     assert.equal(fs.existsSync(home), false);
     assert.equal(fs.readdirSync(process.env.IAHP_USAGE_TRASH).length, 1);
-    assert.deepEqual(deleted, [[sources.claudeService(home), ""], ["iahp-plan", gone.id]]);
+    assert.deepEqual(deleted, [[sources.claudeService(home), ""], ["minion-plan", gone.id], ["iahp-plan", gone.id]]);
     assert.ok(fs.existsSync(sources.homeOf(keep)));
   }));
 
@@ -174,7 +174,7 @@ test("re-auth deletes exactly its two keychain items, trashes and remakes its ho
     } finally {
       sources.keychain.del = real;
     }
-    assert.deepEqual(deleted, [["iahp-plan", mine.id]]);
+    assert.deepEqual(deleted, [["minion-plan", mine.id], ["iahp-plan", mine.id]]);
     assert.deepEqual(fs.readdirSync(home), ["config.toml"]);
     assert.match(fs.readFileSync(path.join(home, "config.toml"), "utf8"), /cli_auth_credentials_store = "file"/);
     assert.equal(fs.statSync(home).mode & 0o777, 0o700);
@@ -192,7 +192,7 @@ test("re-auth deletes exactly its two keychain items, trashes and remakes its ho
     } finally {
       sources.keychain.del = real;
     }
-    assert.deepEqual(deleted, [[sources.claudeService(sources.homeOf(claude)), ""], ["iahp-plan", claude.id]]);
+    assert.deepEqual(deleted, [[sources.claudeService(sources.homeOf(claude)), ""], ["minion-plan", claude.id], ["iahp-plan", claude.id]]);
   }));
 
 test("migration: plans.json keychain entries become accounts, keeping their item; plans.json is untouched", () =>
@@ -217,7 +217,7 @@ test("migration with only local entries writes no accounts.json", () =>
     assert.equal(fs.existsSync(path.join(root, "accounts.json")), false);
   }));
 
-test("each provider reads its own home only; a MiniMax key comes from iahp-plan under its record", () =>
+test("each provider reads its own home only; a MiniMax key comes from minion-plan under its record", () =>
   inScratch(async () => {
     const grok = sources.addAccount("grok");
     fs.writeFileSync(
@@ -231,9 +231,9 @@ test("each provider reads its own home only; a MiniMax key comes from iahp-plan 
 
     const mm = sources.addAccount("minimax");
     const asked = [];
-    const keychain = { get: async (s, a) => { asked.push([s, a]); return "mm-key"; } };
+    const keychain = { get: async (s, a) => { asked.push([s, a]); return s === "minion-plan" ? "" : "mm-key"; } };
     assert.equal((await sources.credential(mm, { keychain })).token, "mm-key");
-    assert.deepEqual(asked, [["iahp-plan", mm.id]]);
+    assert.deepEqual(asked, [["minion-plan", mm.id], ["iahp-plan", mm.id]]);
     assert.equal(await sources.accountStatus(mm, { keychain: { get: async () => "" } }), "none");
   }));
 

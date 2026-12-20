@@ -102,7 +102,7 @@ Tokens are refreshed and used exactly as the CLI would; they are never sent anyw
 - `~/.config/iahp-usage/`: accounts, plans, per-account usage history and the local hub socket.
   (The `iahp` name is historical and kept so existing installs keep their data.)
 - `~/Library/Application Support/minion-watch/`: the app's own settings.
-- macOS Keychain, service `iahp-plan`: API keys you register in Minion (for example MiniMax).
+- macOS Keychain, service `minion-plan`: API keys you register in Minion (for example MiniMax).
 - `~/.minion/`, only when you click to inject the optional skill-use tally into an agent's skill
   library, and a `.minion-bak` backup beside anything it changes.
 - Browser native-messaging manifests, only when you run `tray/bin/minion install --browser <name>`.

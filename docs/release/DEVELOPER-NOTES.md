@@ -37,7 +37,6 @@ These keep their old `iahp` spelling on purpose. Renaming any of them orphans ex
 
 - `~/.config/iahp-usage` (accounts, plans, history, `hub.sock`)
 - every `IAHP_*` environment variable (`IAHP_USAGE_ROOT`, `IAHP_FAKE_USAGE`, ...)
-- the `iahp-plan` keychain service
 - the extension `key` in `extension/apps/chromium/manifest.json` (fixes the Chromium extension id)
 - Electron userData at `~/Library/Application Support/minion-watch`
 
