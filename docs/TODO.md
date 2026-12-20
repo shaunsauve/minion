@@ -18,6 +18,9 @@
 **CLOSED 2026-12-20.** Rec `ef52768`. Spec SC16 `ff83315`. A271–A273 PASS (`242e410` / `1d6eb7a`). Simple first screen; Advanced well; hug-then-grow. Live after `just run`.
 **Track:** start=2026-12-20T17:41:15Z sha=b43835e4c825ab05a6af971d2a2e5a25fb76526b end=2026-12-20T17:57:45Z fc=11 lc=635 tested=host.test
 
+- [ ] **T-SCHED-LOOK — New schedule first screen still the wall, not the agreed mockup (operator 2026-12-20).** *"the layout and style is still bad."* Live (8:08 PM, pids 6612/6615): Timing select + weekday chips on create; Prompt and Advanced missing; `appearance:none` fields with no Minion chrome. Agreed rec `docs/research/scheduler-sheet.md` / `/tmp/minion-sched-final/mockup.html`: Name, Every day at 07:30, Project, Prompt, ▸ Advanced, Save. Timing/days only inside Advanced. Field/button chrome from the mockup. Screenshot: `/var/folders/pp/81_7qjg56r5_v76bgxl1pvzh0000gn/T//screenshot-20u3m5s86j.png`. A271 coded PASS missed the rendered first screen. Never `pkill`.
+**Track:** start=2026-12-20T19:09:48Z sha=91086921de4cc4924cfd8edc2295e465db0f5eef end= fc= lc= tested=
+
 - [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
 
 - [ ] **T-HUB-LINK — A `link` from another same-user process must not replace the browser's link.** § Where the code differs (H9 denial of service on `browser_open`).
