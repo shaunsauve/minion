@@ -4,6 +4,16 @@
 
 ## Queued Work
 
+- [ ] **T-SHIP-ARCH — Architect: Mac App Store vs notarized DMG (E53, operator 2026-12-20).** *"we need to proceed with a plan to release minion to appstore"*. Spec `docs/specs/minion-appstore.md`. Measure today's unsigned `just dist` (`identity: "-"`, no hardened runtime, not notarized, appId `com.iahp.minion.app`) against (1) Developer ID + notarize + hardened runtime for website/GitHub DMGs and (2) Mac App Store sandbox. For each product capability — session-log read, keychain `iahp-plan`, spawn CLI, `hub.sock`, native messaging host, scheduler, LAN Phone plugin — say keep / entitlement / user-prompt / drop / MAS-incompatible. Name the test that fails today. Sequence slices. Do not write product code. Do not silently gut the glance to fit sandbox.
+
+- [ ] **T-SHIP-ACCT — Operator: Apple Developer Program for Snow Creek Software, App Store Connect access.** Paid membership, team id, signing identities (Developer ID Application, Apple Distribution), certificates on this Mac or CI. Agents cannot enroll. Done = team id written into the spec / packaging notes (not committed secrets).
+
+- [ ] **T-SHIP-SIGN — After T-SHIP-ARCH: Developer ID sign + notarize the default 13+ DMGs.** Hardened runtime on. Keep two-arch. `macos12` is a later slice unless the spec says same identity works. Never commit `.p12` or notary passwords. Website/GitHub still ship these DMGs.
+
+- [ ] **T-SHIP-MAS — After T-SHIP-ARCH says sandbox can keep glance/accounts/scheduler/hub, or names the dropped set the operator accepts:** MAS package (`mas` target), entitlements, App Privacy, screenshots (sample data only), review notes. Blocked if architect marks core capabilities MAS-incompatible until the operator picks a reduced product.
+
+- [ ] **T-SHIP-PRIVACY — Privacy nutrition labels + public privacy policy URL for App Store Connect.** Convene `/privacy-lawyer` after T-SHIP-ARCH lists what the app reads (logs, keychain, local network). Site already at snowcreeksoftware.com/minion/.
+
 - [x] **T-SHIP-040 — Cut 0.4.0: two DMG families, GitHub release, website.** Operator 2026-12-17: two DMGs (Electron 45 / macOS 13+ and Electron 43 / macos12), distribute, deploy, update website. Default hero stays 13+; Monterey is labeled and linked. Public export via `scripts/export-public.sh`. Do not pin tray electron to 43. Shipped: public `v0.4.0` four DMGs; site https://snowcreeksoftware.com/minion/ .
 **Track:** start=2026-12-17T22:06:55Z sha=cc094f27e8a5e15956b74c2e0cc2196d2795bef0 end=2026-12-17T22:14:06Z fc=4 lc=18 tested=shell-l0
 

@@ -5312,3 +5312,24 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Guardrails.** Default stays 100% passive. `chrome.debugger` attaches only for an explicitly granted tab and detaches cleanly (no persistent infobar, no stolen DevTools). Every page output returned to an agent is wrapped untrusted (H8). Destructive/write actions require host-side confirmation.
 
 **Done means.** Architect spec `docs/specs/agent-proxy.md` (T-ARCH-AGENT-PROXY), then QA criteria (T-QA-AGENT-PROXY), then thin RPC in `extension/lib/` plus toolbar grant and Minion MCP tools (T-AGENT-PROXY). Stdio `minion mcp` is the first agent door (H1); T-HUB-MCP-HTTP is a later transport, not a blocker.
+
+### E53 — Release Minion on the Mac App Store
+
+**Asked 2026-12-20:** *"we need to proceed with a plan to release minion to appstore"*. · **Priority:** now · **Status:** planning · **Stream:** ship.
+
+**Intent.** A stranger can install Minion from the Mac App Store the way they install any other Mac app: no right-click Open, no GitHub DMG, no unsigned warning. The product they get still does what Minion is for: glance remaining plan, accounts and history, skills, scheduler, local hub.
+
+**Why-chain.** Why: unsigned DMGs (`identity: "-"`, not notarized) are how first-run dies in Gatekeeper, and that is the install. Why App Store: that is the named storefront, not only a signed file. Why now: 0.4.0 already ships four unsigned DMGs and a website; the remaining gap is Apple trust, not features.
+
+**Done means:** a spec (`docs/specs/minion-appstore.md`) that names which capabilities survive App Sandbox; then signed + notarized artifacts; then an App Store listing that Review accepts. Criteria from `/qa` after the spec.
+
+**pm assumptions (veto any):**
+- **Two channels, App Store is the named goal.** Website/GitHub DMGs stay. The Store does not replace Monterey `macos12` artifacts (MAS floor is whatever Apple currently ships; 12 is already a freeze path).
+- **Notarized Developer ID is the first technical slice**, because MAS and a Gatekeeper-clean website DMG both need a paid Apple Developer identity, hardened runtime, and notarize. Today `tray/package.json` is `identity: "-"`, `hardenedRuntime: false`.
+- **MAS App Sandbox is a product fork, not a packaging flag.** Minion reads session logs under `~/.claude` / `~/.codex` / `~/.grok` / `~/.gemini`, talks to keychain `iahp-plan`, spawns agent CLIs, listens on `hub.sock`, and installs a native-messaging host. Architect measures each against sandbox and says keep / entitlement / drop / MAS-incompatible. Quietly shipping a sandboxed empty glance is not this epic.
+- **Bundle id stays `com.iahp.minion.app` until architect names a rename that does not orphan userData `minion-watch`.** Native host `com.snowcreeksoftware.minion` is a different string and stays.
+- **Operator owns Apple Developer Program + App Store Connect** (legal entity Snow Creek Software, screenshots of real data never). Agents write entitlements, recipes, listing copy, privacy nutrition draft.
+
+**Proposed, not built:** iOS App Store · MAS-only (drop website DMGs) · renaming frozen `iahp` paths · paying for a review that ships a gutted sandbox build.
+
+**Blocked on:** T-SHIP-ARCH (spec). Human: Apple Developer enrollment.
