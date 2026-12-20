@@ -22,8 +22,9 @@
 **CLOSED 2026-12-20.** A274 PASS (`e793815` / `43c25fc`). `.days{display:flex}` overrode `hidden`; `placeWhen` test; mockup field chrome. Live after `just run`.
 **Track:** start=2026-12-20T19:09:48Z sha=91086921de4cc4924cfd8edc2295e465db0f5eef end=2026-12-20T19:16:59Z fc=8 lc=454 tested=page.test
 
-- [ ] **T-SCHED-MODAL — New schedule is a window-sized modal, not clipped to the pane (operator 2026-12-20).** *"why is the schedule dialog only as big as the pane, its a modal dialog is can be larger and laid out optimally with more space"*. Today the sheet lives in the plugin `WebContentsView` sized to `#plpSlot`, so it cannot be larger than Scheduler's content pane. Done = dialog covers the window (sidebar dimmed), sized for the form (not hug-to-pane), layout uses the extra space. Spec first (page-api + SC16). Designer for the larger layout. Never `pkill`.
-**Track:** start=2026-12-20T22:12:56Z sha=ed10e64c34cb002f55b6473420834799818185e1 end= fc= lc= tested=
+- [x] **T-SCHED-MODAL — New schedule is a window-sized modal, not clipped to the pane (operator 2026-12-20).** *"why is the schedule dialog only as big as the pane, its a modal dialog is can be larger and laid out optimally with more space"*. Today the sheet lives in the plugin `WebContentsView` sized to `#plpSlot`, so it cannot be larger than Scheduler's content pane. Done = dialog covers the window (sidebar dimmed), sized for the form (not hug-to-pane), layout uses the extra space. Spec first (page-api + SC16). Designer for the larger layout. Never `pkill`.
+**CLOSED 2026-12-20.** A275–A276 PASS (`9c1b7cb` / `f228572`). `coverWindow` + 640 centered card, When|Project 2-col. Live after `just run`.
+**Track:** start=2026-12-20T22:12:56Z sha=ed10e64c34cb002f55b6473420834799818185e1 end=2026-12-20T22:23:29Z fc=15 lc=470 tested=host.test
 
 - [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
 
