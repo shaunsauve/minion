@@ -67,11 +67,11 @@ Working-now is **one list** (account, harness, project/place, since). The menu-b
 
 ## Packaging
 
-<!-- VERIFIED: 2026-12-16 against tray/package.json + tray/main.mjs + justfile + docs/specs/minion-packaging.md -->
+<!-- VERIFIED: 2026-12-20 against tray/package.json + tray/main.mjs + docs/specs/minion-packaging.md + docs/specs/minion-appstore.md -->
 
-`electron-builder` from `tray/package.json`: unsigned (`identity: "-"`). Tests, `bin/`, `start.mjs` and the lockfile are excluded; `extraResources` copies `extension/lib` and `extension/apps` to `Contents/Resources/extension/`. Recipes: `justfile`. Spec: `docs/specs/minion-packaging.md`.
+`electron-builder` from `tray/package.json`: still unsigned today (`identity: "-"`, `hardenedRuntime: false`). Tests, `bin/`, `start.mjs` and the lockfile are excluded; `extraResources` copies `extension/lib` and `extension/apps` to `Contents/Resources/extension/`. Recipes: `justfile`. Families: `docs/specs/minion-packaging.md`. **Ship path:** `docs/specs/minion-appstore.md` — notarize Developer ID DMGs first; Mac App Store is incompatible with glance/accounts/scheduler/hub as built.
 
-Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Electron 45, macOS 13+, names `Minion-<ver>-<arch>.dmg`. A second recipe (`just dist-macos12`) is Electron 43.10.x from a side install `tray/packaging/macos12/` (never replacing `tray/node_modules` electron 45), macOS 12.0, names `Minion-<ver>-macos12-<arch>.dmg`. Floor is 12.0; 11 is off maintained Electron. After 2027-01-05 the 12 artifact is a freeze on the last 43 patch. `just run` stays Electron 45. CI does not run 12.x.
+Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Electron 45, macOS 13+, names `Minion-<ver>-<arch>.dmg`. A second recipe (`just dist-macos12`) is Electron 43.10.x from a side install `tray/packaging/macos12/` (never replacing `tray/node_modules` electron 45), macOS 12.0, names `Minion-<ver>-macos12-<arch>.dmg`. Floor is 12.0; 11 is off maintained Electron. After 2027-01-05 the 12 artifact is a freeze on the last 43 patch. `just run` stays Electron 45. CI does not run 12.x. Website and GitHub stay a channel. `appId` stays `com.iahp.minion.app`; userData is `minion-watch`.
 
 ## Frozen names
 

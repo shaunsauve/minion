@@ -85,7 +85,7 @@ Confirmed against `tray/main.mjs` (2026-12-16): `WebContentsView` (30+), `utilit
 
 ### Out of scope
 
-A third Electron. Pinning default to 43. macOS 11. A 12.x GitHub runner. Product-feature shims. Changing `identity`. Notarizing.
+A third Electron. Pinning default to 43. macOS 11. A 12.x GitHub runner. Product-feature shims. Changing `identity` and notarizing (E53 ship path: `docs/specs/minion-appstore.md`).
 
 ## Design decision
 
