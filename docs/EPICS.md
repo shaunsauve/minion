@@ -5282,7 +5282,7 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Done means:** rules BR8-BR12 of `docs/specs/minion-plugins.md` (Plugin: browser): `browser_profiles` and `browser_open` MCP tools, the per-profile "Let agents open tabs here" switch, the extension opening the tab and answering with its id; `cd tray && node --test` passes with the hub, plugin and extension tests for each rule; one real run where an agent opens `claude.ai` in the profile signed in to it.
 
-**Proposed, not built:** Minion's own page actions (read text, click, type, screenshot) through the extension: a second browser-automation stack with the operator's sessions in reach, only if agents' own browser tools cannot target the opened tab · signed-in state for sites beyond `sites.json` (each needs its own check, BR6) · cookie or token export of any kind (rejected above).
+**Proposed, not built:** signed-in state for sites beyond `sites.json` (each needs its own check, BR6) · cookie or token export of any kind (rejected above). Opt-in page actions through the extension (read, click, type, screenshot, navigate, console) are **E52**, not this epic.
 
 ### E51 — An Android companion: plan headroom and agent alerts on the phone
 
@@ -5295,3 +5295,20 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 **Shape (spec: `docs/specs/minion-companion.md`, CP1–CP15).** Mac: a built-in **Phone** plugin, off by default, that serves a read-only HTTPS API on the local network after QR pairing (pinned self-signed certificate, per-device revocable token); new permissions `usage: "read"` and `serve: "lan"`; Activity answers the first plugin-to-plugin service, `activity.now`. Phone: `~/src/minion-mobile`, Kotlin + Compose, WorkManager polling (about 15 min closed, about 10 s open). Nothing private crosses: no text, paths, AI session ids, credentials.
 
 **Streams.** A: Mac side (framework: permissions, services; Phone plugin; Activity's `activity.now`). B: Android app against the spec's `/v1` API, with a fake server for its tests. Priority: after 0.2.0.
+
+### E52 — Dual-flow opt-in agent browser proxy
+
+**Asked 2026-12-17 (operator, from the retired chrome-extension checkout):** support **both** browser-interworking flows: the extension working natively in the browser, and acting as the vendor-neutral introspection and proxy point for external agents that need to interoperate with live browser logins. Replaces the earlier out-of-scope note for driving pages (E50 BR12 / "Proposed, not built" page actions). · **Priority:** post-v1 · **Status:** planned · **Stream:** reporter + hub.
+
+**Intent.** Two flows, one thin extension:
+
+1. **In-browser.** Passive reporting stays the default (profiles, tabs, status, jar metadata, toolbar glance, purpose page-send). An explicit operator handoff (toolbar grant/revoke this tab, or a domain allowlist) is what lets an agent act inside a live login.
+2. **External-agent proxy.** The extension is a gated RPC over the existing `com.snowcreeksoftware.minion` native port (`axSnapshot`, `screenshot`, `click`, `type`, `navigate`, `console`) using attach-on-demand `chrome.debugger` / `scripting` (never left globally attached). Minion owns policy, domain allowlist, write/submit approval, H8 untrusted wrapping, and MCP exposure so Grok Build, Claude Code, Codex, or any MCP-speaking agent can inspect and operate on **granted** tabs.
+
+Standing rule unchanged: *the work goes to the browser login; the login never goes to the agent.* Cookie values never leave the browser (BR4).
+
+**Why.** External agents need the operator's real signed-in profiles without cookie export and without locking to one vendor's in-browser agent. E50 already opens the right tab; this epic is the opt-in drive/introspect path when the agent's own browser tool cannot target that tab.
+
+**Guardrails.** Default stays 100% passive. `chrome.debugger` attaches only for an explicitly granted tab and detaches cleanly (no persistent infobar, no stolen DevTools). Every page output returned to an agent is wrapped untrusted (H8). Destructive/write actions require host-side confirmation.
+
+**Done means.** Architect spec `docs/specs/agent-proxy.md` (T-ARCH-AGENT-PROXY), then QA criteria (T-QA-AGENT-PROXY), then thin RPC in `extension/lib/` plus toolbar grant and Minion MCP tools (T-AGENT-PROXY). Stdio `minion mcp` is the first agent door (H1); T-HUB-MCP-HTTP is a later transport, not a blocker.
