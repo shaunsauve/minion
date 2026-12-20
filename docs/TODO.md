@@ -26,8 +26,9 @@
 **CLOSED 2026-12-20.** A275–A276 PASS (`9c1b7cb` / `f228572`). `coverWindow` + 640 centered card, When|Project 2-col. Live after `just run`.
 **Track:** start=2026-12-20T22:12:56Z sha=ed10e64c34cb002f55b6473420834799818185e1 end=2026-12-20T22:23:29Z fc=15 lc=470 tested=host.test
 
-- [ ] **T-SCHED-WIN — New schedule is a child dialog window, not clipped to the app window (operator 2026-12-20).** *"it can be its old child dialog window, doesn't have to be within bounds of the original electron app does it?"* Yes. Settings, Project folders, and SKILL preview already open their own `BrowserWindow`. Done = New/Edit opens `parent: appWindow`, `modal: true`, sized for the form (can exceed the parent). List stays in the app window. `coverWindow` is not this dialog. Spec first. Never `pkill`.
-**Track:** start=2026-12-20T22:50:07Z sha=47fd1357caf504b8dc191dfee680cd8d5fd2c2c1 end= fc= lc= tested=
+- [x] **T-SCHED-WIN — New schedule is a child dialog window, not clipped to the app window (operator 2026-12-20).** *"it can be its old child dialog window, doesn't have to be within bounds of the original electron app does it?"* Yes. Settings, Project folders, and SKILL preview already open their own `BrowserWindow`. Done = New/Edit opens `parent: appWindow`, `modal: true`, sized for the form (can exceed the parent). List stays in the app window. `coverWindow` is not this dialog. Spec first. Never `pkill`.
+**CLOSED 2026-12-20.** A277–A278 PASS (`9aff6f5` / `9930594`). Child `BrowserWindow` parent+modal. Live after `just run`.
+**Track:** start=2026-12-20T22:50:07Z sha=47fd1357caf504b8dc191dfee680cd8d5fd2c2c1 end=2026-12-20T22:59:07Z fc=15 lc=1293 tested=host.test
 
 - [ ] **T-HUB-VERSION — Version the extension wire: a `v` field and a `hello` handshake.** `docs/specs/minion-hub.md` § Interface direction. Done = an old-format record from the extension gets a clear "update the app" reply instead of failing silently (test fails today).
 
