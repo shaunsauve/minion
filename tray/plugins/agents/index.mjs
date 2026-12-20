@@ -15,6 +15,7 @@ export { dutyOf, timeline };
 
 const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
 const SLOTS = 24, ENDED_EVERY_MS = 30_000;
+const ENDED_SHOWN_MS = 24 * 3_600_000, PROJECT_ROWS = 10, GLANCE_MAX = 15;
 
 export { projectKey } from "./history.mjs";
 const SAVE_EVERY_MS = 60_000;
@@ -53,19 +54,18 @@ const subText = (g) => {
   if (kids) parts.push(`${kids} process${kids === 1 ? "" : "es"}`);
   return parts.join("; ");
 };
-// `history`/`duty`: agent id -> its timeline / duty cycle. One row per agent (harness + place), not per process: a restarted or doubled agent is one row.
-export function glanceRows(last, history = new Map(), duty = new Map(), since = 0, workingSince = new Map()) {
-  if (!last.rows.length) return [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
-  const rows = []; // no summary line (operator, 2026-12-13): the rows say it
-  // Working first, in the order they started working: the longest-working on top, a newly working one joins at the bottom of the working
-  // rows and leaves without reshuffling the rest (operator 2026-12-15: "the order these appear should remain consistent as long as they are all
-  // continuously working"). Then idle, most recently active first. Ties keep a stable order by agent id.
+const emptyGlance = (last) => [{ label: "None running", ...(last.stale ? { value: "stale" } : {}) }];
+// Working first, longest-working on top; then idle, most recently active. Ties keep a stable order by agent id.
+function glanceGroups(last, workingSince) {
   const streak = (g) => workingSince.get(g.aid) ?? Infinity;
-  const recent = groupRuns(last.rows).sort((a, b) =>
+  return groupRuns(last.rows).sort((a, b) =>
     a.state === "working" && b.state === "working" ? streak(a) - streak(b) || String(a.aid).localeCompare(String(b.aid))
       : a.state === "working" ? -1 : b.state === "working" ? 1
         : (b.lastActive || b.rep.started || 0) - (a.lastActive || a.rep.started || 0) || String(a.aid).localeCompare(String(b.aid)));
-  for (const g of recent) {
+}
+function renderGlance(last, groups, history, duty, since, workingSince) {
+  const rows = []; // no summary line (operator, 2026-12-13): the rows say it
+  for (const g of groups) {
     const r = g.rep, subs = subCount(g);
     rows.push({
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
@@ -96,6 +96,19 @@ export function glanceRows(last, history = new Map(), duty = new Map(), since = 
   }
   return rows;
 }
+// Unfiltered live list for account.card fills: hide/cap is glance-only (T-GLANCE-IDLE).
+function glanceRowsLive(last, history = new Map(), duty = new Map(), since = 0, workingSince = new Map()) {
+  if (!last.rows.length) return emptyGlance(last);
+  return renderGlance(last, glanceGroups(last, workingSince), history, duty, since, workingSince);
+}
+// `history`/`duty`: agent id -> its timeline / duty cycle. One row per agent (harness + place), not per process: a restarted or doubled agent is one row.
+export function glanceRows(last, history = new Map(), duty = new Map(), since = 0, workingSince = new Map()) {
+  if (!last.rows.length) return emptyGlance(last);
+  // Idle longer than 24 h (ENDED_SHOWN_MS) is omitted; working and idleMs null stay. Then at most 15: working first, idle never displaces working.
+  const shown = glanceGroups(last, workingSince).filter((g) => g.state === "working" || g.idleMs == null || g.idleMs <= ENDED_SHOWN_MS);
+  if (!shown.length) return emptyGlance(last);
+  return renderGlance(last, shown.slice(0, GLANCE_MAX), history, duty, since, workingSince);
+}
 
 // account id -> its agents' popover rows without their hover card (the card is the account's own). Agents with no account id (on their newest run) are left out.
 export function accountRows(rows, glance) {
@@ -112,7 +125,6 @@ export function accountRows(rows, glance) {
 
 // The project.page slot (docs/specs/minion-modules.md): project id -> that project's agents, running ones first and then those that ended in the last
 // 24 h (most recent first), at most 10. Only agents in a folder Minion lists as a project have an id to be shown under.
-const ENDED_SHOWN_MS = 24 * 3_600_000, PROJECT_ROWS = 10;
 export function projectRows(last, hist, at) {
   const out = new Map(), add = (id, row) => out.set(id, [...(out.get(id) ?? []), row]);
   const label = (worktree, r) => worktree ?? r.harnessName ?? r.provider ?? "agent";
@@ -234,9 +246,9 @@ export function createAgents(minion, deps = {}) {
   const publish = () => {
     markStreaks(); // before the snapshot, so its activeSince is this round's
     minion.ui.post("rows", snapshot()).catch(() => {});
-    const glance = glanceRows(last, timelines(), dutyNow(), sinceNow(), workingSince);
-    minion.ui.setGlance({ rows: glance }).catch(() => {});
-    fillAccounts(glance);
+    const history = timelines(), duty = dutyNow(), since = sinceNow();
+    minion.ui.setGlance({ rows: glanceRows(last, history, duty, since, workingSince) }).catch(() => {});
+    fillAccounts(glanceRowsLive(last, history, duty, since, workingSince));
     fillProjects();
   };
 

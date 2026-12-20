@@ -207,6 +207,62 @@ test("glance rows: working agents keep their order, longest-working on top; a ne
   assert.deepEqual(glanceRows(last, new Map(), new Map(), 0, since).map((x) => x.label), ["p2", "p1", "p4", "p3"], "by when each started working, not by its last log write");
 });
 
+test("glance rows: idle longer than 24 h is omitted; at most 15, working never dropped for idle", () => {
+  const H = 3_600_000;
+  const row = (pid, extra) => ({
+    pid, provider: "claude", harness: "claude", project: "p" + pid, place: "/x/p" + pid, state: extra.state,
+    idleMs: extra.idleMs, cpu: 0, children: [], started: 1, lastActive: extra.lastActive ?? pid, ...extra,
+  });
+  const lastOf = (rows, extra = {}) => ({ rows: rows.map((x) => ({ ...x, aid: agentIdOf(x) })), counts: {}, stale: false, ...extra });
+  const labelsOf = (...a) => glanceRows(...a).map((x) => x.label);
+
+  const sixty = glanceRows(lastOf([row(1, { state: "idle", idleMs: 60 * H })]));
+  assert.deepEqual(sixty, [{ label: "None running" }]);
+  assert.equal(JSON.stringify(sixty).includes("60 h"), false);
+
+  const day = glanceRows(lastOf([row(2, { state: "idle", idleMs: 24 * H })]));
+  assert.equal(day.length, 1);
+  assert.equal(day[0].label, "p2");
+  assert.equal(day[0].status, "idle");
+  assert.equal(day[0].value, "24 h");
+
+  assert.equal(glanceRows(lastOf([row(3, { state: "idle", idleMs: null })]))[0].label, "p3");
+  const workingOld = glanceRows(lastOf([row(4, { state: "working", idleMs: 0, lastActive: 1 })]));
+  assert.equal(workingOld[0].status, "working");
+  assert.equal(workingOld[0].label, "p4");
+
+  assert.deepEqual(glanceRows(lastOf([row(5, { state: "idle", idleMs: 60 * H })], { stale: true })), [{ label: "None running", value: "stale" }]);
+  assert.deepEqual(glanceRows({ rows: [], counts: {}, stale: false }), [{ label: "None running" }]);
+
+  const idle16 = Array.from({ length: 16 }, (_, i) => row(100 + i, { state: "idle", idleMs: (i + 1) * 60_000, lastActive: 1000 + i }));
+  const idleRows = glanceRows(lastOf(idle16));
+  assert.equal(idleRows.length, 15);
+  assert.deepEqual(idleRows.map((x) => x.label), Array.from({ length: 15 }, (_, i) => "p" + (115 - i)));
+  assert.equal(idleRows.some((x) => x.label === "p100"), false, "least-recent lastActive is dropped");
+
+  const work16 = Array.from({ length: 16 }, (_, i) => row(200 + i, { state: "working", idleMs: 0, lastActive: 1 }));
+  const since = new Map(work16.map((r, i) => [agentIdOf(r), i]));
+  const workRows = glanceRows(lastOf(work16), new Map(), new Map(), 0, since);
+  assert.equal(workRows.length, 15);
+  assert.ok(workRows.every((x) => x.status === "working"));
+  assert.deepEqual(workRows.map((x) => x.label), work16.slice(0, 15).map((r) => r.project));
+  assert.equal(workRows.some((x) => x.label === "p215"), false, "newest-working (bottom of working) is dropped");
+
+  const tenW = Array.from({ length: 10 }, (_, i) => row(300 + i, { state: "working", idleMs: 0, lastActive: 1 }));
+  const tenI = Array.from({ length: 10 }, (_, i) => row(400 + i, { state: "idle", idleMs: 60_000, lastActive: 5000 + i }));
+  const mixSince = new Map(tenW.map((r, i) => [agentIdOf(r), i]));
+  const mix = glanceRows(lastOf([...tenI, ...tenW]), new Map(), new Map(), 0, mixSince);
+  assert.equal(mix.length, 15);
+  assert.deepEqual(mix.slice(0, 10).map((x) => x.status), Array(10).fill("working"));
+  assert.deepEqual(mix.slice(0, 10).map((x) => x.label), tenW.map((r) => r.project));
+  assert.deepEqual(mix.slice(10).map((x) => x.label), ["p409", "p408", "p407", "p406", "p405"]);
+  assert.ok(mix.slice(10).every((x) => x.status === "idle"));
+
+  const w = row(500, { state: "working", idleMs: 0, lastActive: 1 });
+  const idleNew = row(501, { state: "idle", idleMs: 60_000, lastActive: 9999 });
+  assert.deepEqual(labelsOf(lastOf([idleNew, w])), ["p500", "p501"], "idle lastActive newer than a working streak still sits after working");
+});
+
 test("ACTIVE-1: a working agent's card says how long it has worked without a break, above the duty cycle", () => {
   const r = (pid, state) => ({ pid, provider: "claude", harnessName: "Claude Code", project: "p" + pid, state, idleMs: state === "working" ? 0 : 120_000, cpu: 0, children: [] });
   const at = Date.parse("16 Dec 2026 12:00:00");
