@@ -24,7 +24,7 @@
 <div id="edSheet" class="mp-sheet" role="dialog" aria-modal="true" aria-labelledby="edTitle" hidden>
   <div class="mp-sheet-head">
     <h2 id="edTitle">New schedule</h2>
-    <button type="button" id="cancelEdit">Cancel</button>
+    <button type="button" id="cancelEdit" class="ghost">Cancel</button>
   </div>
   <div class="mp-sheet-body">
     <div class="stack">
@@ -49,11 +49,11 @@
             <option value="trigger">On a trigger</option>
           </select></div>
         </div>
-        <div id="wEvery"><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
-        <div id="wOnce"><label for="onceAt">Date and time</label><input id="onceAt" type="datetime-local"></div>
-        <div id="wDays" class="days"></div>
-        <div id="wDates"><label for="dates">Dates, one per line (YYYY-MM-DDTHH:MM, local)</label><textarea id="dates"></textarea></div>
-        <div id="wTrigger">
+        <div id="wEvery" hidden><label for="every">Minutes (at least 15)</label><input id="every" type="number" min="15" value="60"></div>
+        <div id="wOnce" hidden><label for="onceAt">Date and time</label><input id="onceAt" type="datetime-local"></div>
+        <div id="wDays" class="days" hidden role="group" aria-label="Weekdays"></div>
+        <div id="wDates" hidden><label for="dates">Dates, one per line (YYYY-MM-DDTHH:MM, local)</label><textarea id="dates"></textarea></div>
+        <div id="wTrigger" hidden>
           <div class="row">
             <div><label for="source">Source</label><select id="source"></select></div>
             <div><label for="event">Event</label><select id="event"></select></div>

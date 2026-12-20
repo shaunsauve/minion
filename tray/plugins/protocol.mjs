@@ -35,6 +35,7 @@ body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:c
 .mp-seg button[aria-pressed="true"]{background:var(--surface);box-shadow:0 .5px 1.5px rgba(0,0,0,.25);font-weight:600}
 .mp-seg button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:1px}
 .mp-sub{color:var(--text-2);font-size:12px;margin-top:-10px}
+[hidden]{display:none!important}
 .mp-backdrop[hidden],.mp-sheet[hidden]{display:none!important}
 .mp-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.18);z-index:5;animation:mp-fadein 180ms ease-out}
 .mp-sheet{position:fixed;top:0;left:12px;right:12px;bottom:auto;max-height:calc(100% - 12px);z-index:6;background:var(--surface);border-radius:0 0 var(--r-box) var(--r-box);box-shadow:0 10px 30px rgba(0,0,0,.25);padding:16px;display:flex;flex-direction:column;gap:0;min-height:0;animation:mp-drop 180ms ease-out}
@@ -42,7 +43,8 @@ body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:c
 .mp-sheet-head,.mp-sheet-foot{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .mp-sheet-head{justify-content:space-between;padding-bottom:12px}
 .mp-sheet-head h2{margin:0;font-size:15px;line-height:20px;font-weight:600}
-.mp-sheet-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:16px;scroll-padding:12px;padding-bottom:16px}
+.mp-sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:16px;scroll-padding:12px;padding-bottom:16px}
+.mp-sheet:not(.grow) .mp-sheet-body{flex:none;overflow-y:visible}
 .mp-sheet-foot{justify-content:flex-end;padding-top:12px;border-top:.5px solid var(--sep)}
 .mp-sheet.leaving,.mp-backdrop.leaving{animation:mp-fadeout 140ms ease-in forwards}
 @keyframes mp-drop{from{transform:translateY(-24px);opacity:0}}

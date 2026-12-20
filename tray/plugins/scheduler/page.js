@@ -272,7 +272,18 @@ function edit(s, opener) {
   $("onceAt").value = w.at ?? w.dates?.[0] ?? "";
   fillSources(w.source, w.event);
   $("wDays").textContent = "";
-  for (const d of DAYS) { const l = el("label"); l.style.display = "inline-block"; l.style.marginRight = "8px"; const c = el("input"); c.type = "checkbox"; c.value = d; c.checked = (w.days ?? ["mon", "tue", "wed", "thu", "fri"]).includes(d); l.append(c, document.createTextNode(` ${d}`)); $("wDays").append(l); }
+  $("wDays").setAttribute("role", "group");
+  $("wDays").setAttribute("aria-label", "Weekdays");
+  const picked = w.days ?? ["mon", "tue", "wed", "thu", "fri"];
+  for (const d of DAYS) {
+    const l = el("label");
+    const c = el("input");
+    c.type = "checkbox";
+    c.value = d;
+    c.checked = picked.includes(d);
+    l.append(c, document.createTextNode(d[0].toUpperCase() + d.slice(1, 3)));
+    $("wDays").append(l);
+  }
   $("enabled").checked = s?.enabled === true;
   shownHash = s?.approved ?? null; // the same values are still approved; any change below clears it
   invalidate(s?.approved ? "shown earlier" : "");
@@ -298,9 +309,10 @@ function syncWhen() {
   $("wOnce").hidden = k !== "once"; $("wTrigger").hidden = k !== "trigger";
 }
 function placeWhen() {
-  const adv = $("advanced").open;
+  const adv = !!$("advanced").open;
   $("edSheet").classList.toggle("grow", adv);
   $("whenAdvanced").hidden = !adv;
+  $("whenSimple").hidden = false;
   $("whenLead").hidden = adv;
   const wTime = $("wTime");
   if (adv) {

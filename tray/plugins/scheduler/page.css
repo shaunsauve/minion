@@ -24,14 +24,17 @@ input[type=checkbox] { width: auto; }
 .mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
 .mp-cog[hidden] { display: none; }
 
-.mp-sheet button, .mp-sheet input:not([type=checkbox]), .mp-sheet select, .mp-sheet textarea { appearance: none; -webkit-appearance: none; }
+#whenAdvanced[hidden], #whenSimple[hidden], #wDays[hidden], #wEvery[hidden], #wDates[hidden], #wOnce[hidden], #wTrigger[hidden], #whenLead[hidden], #wTime[hidden] { display: none !important; }
+.mp-sheet button, .mp-sheet input:not([type=checkbox]), .mp-sheet select, .mp-sheet textarea { appearance: none; -webkit-appearance: none; height: 28px; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: 13px/18px var(--font); box-sizing: border-box; }
+.mp-sheet textarea { height: 72px; min-height: 72px; padding: 8px; resize: vertical; }
+.mp-sheet button { padding: 0 12px; box-shadow: 0 .5px 1px rgba(0,0,0,.12); cursor: default; white-space: nowrap; }
+.mp-sheet #cancelEdit, .mp-sheet button.ghost { background: var(--surface); }
 .mp-sheet button:focus-visible, .mp-sheet input:focus-visible, .mp-sheet select:focus-visible, .mp-sheet textarea:focus-visible, .mp-sheet summary:focus-visible, .mp-sheet [role="option"]:focus-visible, .mp-sheet .qbtn:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px;
 }
 .mp-sheet-body .stack { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .mp-sheet-body .stack > label, .mp-sheet-body .when-lead { margin: 0; font-weight: 600; }
 .mp-sheet-body input, .mp-sheet-body select { height: 28px; }
-.mp-sheet-body textarea { min-height: 72px; }
 .when-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .when-line .lead { color: var(--text); font-size: 13px; line-height: 18px; white-space: nowrap; }
 .when-line #wTime { width: 128px; flex: none; }
@@ -48,7 +51,10 @@ details.adv[open] summary::before { transform: rotate(45deg); margin-top: -4px; 
 .mp-en { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; min-height: 28px; }
 .mp-sheet #save { margin-left: auto; background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; min-width: 72px; }
 .days { display: flex; flex-wrap: wrap; gap: 8px; }
-.days label { display: inline-flex; align-items: center; height: 28px; min-width: 36px; margin: 0; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); font-weight: 500; }
+.days[hidden] { display: none !important; }
+.days label { position: relative; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 36px; margin: 0; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: 13px/18px var(--font); font-weight: 500; }
+.days label:has(:checked) { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+.days input[type=checkbox] { appearance: none; -webkit-appearance: none; position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; }
 .mp-combo [role="listbox"] { margin-top: 4px; max-height: 192px; overflow-y: auto; background: var(--surface); border: .5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 4px 16px rgba(0,0,0,.18); }
 .mp-combo [role="option"] { display: grid; grid-template-columns: 10px 1fr; column-gap: 6px; align-items: start; min-height: 24px; padding: 6px 8px; cursor: pointer; }
 .mp-combo [role="option"]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; background: transparent; grid-column: 1; grid-row: 1 / span 2; }

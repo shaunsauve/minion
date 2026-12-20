@@ -1,0 +1,386 @@
+// T-SCHED-LOOK / SC16: New schedule first screen after edit()/placeWhen, not HTML greps.
+// NO-FOLD: runs scheduler page.js against a DOM; A271 host.test (o) stayed green while live still showed Timing.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import { TOKENS_CSS } from "../protocol.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const html = fs.readFileSync(path.join(here, "page.html"), "utf8");
+const js = fs.readFileSync(path.join(here, "page.js"), "utf8");
+const css = fs.readFileSync(path.join(here, "page.css"), "utf8");
+const sheets = TOKENS_CSS + "\n" + css;
+
+const VOID = new Set(["meta", "link", "input", "img", "br", "hr", "area", "col", "embed", "source", "track", "wbr"]);
+
+function parseAttrs(raw) {
+  const a = {};
+  for (const m of raw.matchAll(/([:@?a-zA-Z_][\w:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+)))?/g)) {
+    a[m[1]] = m[2] ?? m[3] ?? m[4] ?? "";
+  }
+  return a;
+}
+
+function node(tag, attrs = {}) {
+  const n = {
+    tagName: String(tag).toUpperCase(),
+    nodeName: String(tag).toUpperCase(),
+    nodeType: tag === "#text" ? 3 : tag === "#document" ? 9 : 1,
+    attrs: { ...attrs },
+    childNodes: [],
+    parentNode: null,
+    style: {},
+    className: attrs.class ?? "",
+    hidden: Object.prototype.hasOwnProperty.call(attrs, "hidden"),
+    disabled: Object.prototype.hasOwnProperty.call(attrs, "disabled"),
+    checked: Object.prototype.hasOwnProperty.call(attrs, "checked"),
+    value: attrs.value ?? "",
+    type: attrs.type ?? "",
+    id: attrs.id ?? "",
+    text: "",
+    open: Object.prototype.hasOwnProperty.call(attrs, "open"),
+    isConnected: true,
+    inert: false,
+    onclick: null,
+    oninput: null,
+    onchange: null,
+    onmousedown: null,
+    dataset: {},
+    _listeners: {},
+    get children() { return this.childNodes.filter((c) => c.nodeType === 1); },
+    get textContent() {
+      if (this.nodeType === 3) return this.text;
+      return this.childNodes.map((c) => c.textContent).join("");
+    },
+    set textContent(v) {
+      this.childNodes = [];
+      if (v !== "" && v != null) this.appendChild(textNode(String(v)));
+    },
+    get classList() {
+      const self = this;
+      const set = () => new Set(String(self.className || "").split(/\s+/).filter(Boolean));
+      return {
+        contains: (c) => set().has(c),
+        add: (...cs) => { const s = set(); cs.forEach((c) => s.add(c)); self.className = [...s].join(" "); self.attrs.class = self.className; },
+        remove: (...cs) => { const s = set(); cs.forEach((c) => s.delete(c)); self.className = [...s].join(" "); self.attrs.class = self.className; },
+        toggle: (c, force) => {
+          const s = set();
+          const on = force === undefined ? !s.has(c) : !!force;
+          if (on) s.add(c); else s.delete(c);
+          self.className = [...s].join(" ");
+          self.attrs.class = self.className;
+          return on;
+        },
+      };
+    },
+    setAttribute(k, v) {
+      this.attrs[k] = String(v);
+      if (k === "id") this.id = String(v);
+      if (k === "class") this.className = String(v);
+      if (k === "hidden") this.hidden = true;
+      if (k === "value") this.value = String(v);
+      if (k === "type") this.type = String(v);
+    },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    removeAttribute(k) {
+      delete this.attrs[k];
+      if (k === "hidden") this.hidden = false;
+      if (k === "aria-activedescendant" || k === "aria-labelledby") return;
+    },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); },
+    appendChild(c) {
+      if (c.parentNode) c.parentNode.removeChild(c);
+      c.parentNode = this;
+      this.childNodes.push(c);
+      return c;
+    },
+    append(...cs) { for (const c of cs) this.appendChild(typeof c === "string" ? textNode(c) : c); },
+    removeChild(c) {
+      const i = this.childNodes.indexOf(c);
+      if (i >= 0) { this.childNodes.splice(i, 1); c.parentNode = null; }
+      return c;
+    },
+    after(c) {
+      const p = this.parentNode;
+      if (!p) return;
+      if (c.parentNode) c.parentNode.removeChild(c);
+      const i = p.childNodes.indexOf(this);
+      p.childNodes.splice(i + 1, 0, c);
+      c.parentNode = p;
+    },
+    querySelector(sel) { return walk(this).find((x) => match(x, sel)) || null; },
+    querySelectorAll(sel) { return walk(this).filter((x) => match(x, sel)); },
+    closest(sel) {
+      let p = this;
+      while (p && p.nodeType === 1) { if (match(p, sel)) return p; p = p.parentNode; }
+      return null;
+    },
+    focus() { if (n.ownerDocument) n.ownerDocument.activeElement = n; },
+    scrollIntoView() {},
+    addEventListener(type, fn) { (this._listeners[type] ??= []).push(fn); },
+    removeEventListener() {},
+    createElement() {},
+  };
+  if (attrs["aria-label"]) n.attrs["aria-label"] = attrs["aria-label"];
+  return n;
+}
+
+function textNode(t) {
+  return { nodeType: 3, nodeName: "#text", tagName: "#TEXT", text: t, childNodes: [], parentNode: null, textContent: t, hidden: false };
+}
+
+function walk(n) {
+  const out = [];
+  (function rec(x) {
+    if (x.nodeType === 1 && x !== n) out.push(x);
+    for (const c of x.childNodes || []) rec(c);
+  })(n);
+  return out;
+}
+
+function match(n, sel) {
+  if (n.nodeType !== 1) return false;
+  if (sel === "*") return true;
+  if (sel.startsWith("#")) return n.id === sel.slice(1);
+  for (const part of sel.split(",").map((s) => s.trim()).filter(Boolean)) {
+    if (matchOne(n, part)) return true;
+  }
+  return false;
+}
+
+function matchOne(n, sel) {
+  if (sel.endsWith(":checked")) return matchOne(n, sel.slice(0, -8)) && n.checked;
+  if (sel.endsWith(":disabled")) return matchOne(n, sel.slice(0, -9)) && n.disabled;
+  if (sel.endsWith(":not(:disabled)")) return matchOne(n, sel.slice(0, -15)) && !n.disabled;
+  if (sel.startsWith(".")) return String(n.className).split(/\s+/).includes(sel.slice(1));
+  if (sel.startsWith("[")) {
+    const m = sel.match(/^\[([^\]]+)\]$/);
+    if (!m) return false;
+    const body = m[1];
+    if (body.startsWith("role=")) return n.attrs.role === body.slice(6).replace(/"/g, "");
+    if (body.startsWith("data-id=")) return n.dataset.id === body.slice(9).replace(/"/g, "");
+    return n.hasAttribute(body) || (body === "hidden" && n.hidden);
+  }
+  const tag = sel.replace(/\.[^[\:]+/g, "").replace(/\[.*|\(.*|:.*$/g, "");
+  if (tag && n.tagName !== tag.toUpperCase()) return false;
+  if (sel.includes("[role=")) {
+    const r = sel.match(/\[role="([^"]+)"\]/);
+    if (r && n.attrs.role !== r[1]) return false;
+  }
+  return true;
+}
+
+function parseHtml(src) {
+  const bodySrc = src.replace(/<script[\s\S]*?<\/script>/gi, "");
+  const doc = node("#document");
+  doc.nodeType = 9;
+  const htmlEl = node("html");
+  const body = node("body", { class: "mp-page" });
+  doc.appendChild(htmlEl);
+  htmlEl.appendChild(body);
+  doc.body = body;
+  doc.documentElement = htmlEl;
+  const stack = [body];
+  const re = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)\b([^>]*)\/?>|([^<]+)/g;
+  let m;
+  while ((m = re.exec(bodySrc))) {
+    if (m[0].startsWith("<!--") || m[0].startsWith("<!")) continue;
+    if (m[1]) {
+      const want = m[1].toUpperCase();
+      for (let i = stack.length - 1; i >= 1; i--) {
+        if (stack[i].tagName === want) { stack.length = i; break; }
+      }
+      continue;
+    }
+    if (m[2]) {
+      const tag = m[2].toLowerCase();
+      if (tag === "html" || tag === "head" || tag === "body" || tag === "title" || tag === "doctype") continue;
+      const attrs = parseAttrs(m[3] || "");
+      const el = node(tag, attrs);
+      if (attrs.id) el.id = attrs.id;
+      stack[stack.length - 1].appendChild(el);
+      if (!VOID.has(tag) && !String(m[0]).endsWith("/>")) stack.push(el);
+      continue;
+    }
+    if (m[4] && m[4].trim()) stack[stack.length - 1].appendChild(textNode(m[4]));
+  }
+  const byId = {};
+  for (const el of [body, ...walk(doc)]) {
+    el.ownerDocument = doc;
+    if (el.id) byId[el.id] = el;
+  }
+  doc.getElementById = (id) => byId[id] || null;
+  doc.createElement = (tag) => {
+    const el = node(tag);
+    el.ownerDocument = doc;
+    return new Proxy(el, {
+      set(t, k, v) {
+        t[k] = v;
+        if (k === "id" && v) byId[v] = t;
+        if (k === "className") t.attrs.class = v;
+        return true;
+      },
+    });
+  };
+  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.createTextNode = (t) => textNode(t);
+  doc.querySelector = (sel) => body.querySelector(sel);
+  doc.querySelectorAll = (sel) => body.querySelectorAll(sel);
+  doc.activeElement = null;
+  // Keep getElementById current after createElement + id assign
+  const origCreate = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = origCreate(tag);
+    return el;
+  };
+  return { doc, byId, body };
+}
+
+function cssRuleHidesHidden(selector) {
+  for (const block of sheets.matchAll(/([^{}]+)\{([^}]+)\}/g)) {
+    const sels = block[1].split(",").map((s) => s.replace(/\s+/g, ""));
+    const body = block[2].replace(/\s+/g, "");
+    if (!/display:none!important/i.test(body)) continue;
+    if (sels.includes("[hidden]") || sels.includes(selector)) return true;
+  }
+  return false;
+}
+
+function ancestorHidden(el) {
+  let p = el;
+  while (p && p.nodeType === 1) {
+    if (p.hidden) return p;
+    p = p.parentNode;
+  }
+  return null;
+}
+
+function displayed(el) {
+  const hid = ancestorHidden(el);
+  if (!hid) return true;
+  const idSel = hid.id ? `#${hid.id}[hidden]` : null;
+  const classFlex = /\.days\s*\{[^}]*display:\s*flex/.test(sheets) && String(hid.className).split(/\s+/).includes("days");
+  const hideWins = cssRuleHidesHidden("[hidden]") || (idSel && cssRuleHidesHidden(idSel));
+  if (classFlex && !hideWins) return true;
+  if (!hideWins && hid.className && /\.[a-z-]+\s*\{[^}]*display:\s*(flex|block|grid)/.test(sheets)) {
+    // a class display on this node without [hidden]!important leaks it
+    const cls = String(hid.className).split(/\s+/).filter(Boolean);
+    for (const c of cls) {
+      const re = new RegExp(`\\.${c}\\s*\\{[^}]*display:\\s*(flex|block|grid)`);
+      if (re.test(sheets) && !cssRuleHidesHidden(`#${hid.id}[hidden]`) && !cssRuleHidesHidden("[hidden]")) return true;
+    }
+  }
+  return false;
+}
+
+function loadPage() {
+  const { doc, byId } = parseHtml(html);
+  const calls = [];
+  const minion = {
+    call: async (m) => {
+      calls.push(m);
+      if (m === "list") {
+        return {
+          schedules: [],
+          projects: [{ id: "p1", name: "wikinaut", path: "~/src/wikinaut" }],
+          accounts: [],
+          clis: [{ cli: "claude", supported: true, modes: ["default"] }],
+          sources: [{ id: "webhook", label: "Webhook", events: [{ id: "post", label: "POST" }] }],
+        };
+      }
+      return {};
+    },
+    on() {},
+    ui: { openSettings() {} },
+    prefs: { get: async () => ({ preferences: [] }) },
+  };
+  const ctx = {
+    document: doc,
+    window: { minion, matchMedia: () => ({ matches: true }) },
+    matchMedia: () => ({ matches: true }),
+    CSS: { escape: (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "\\$&") },
+    setTimeout: (fn) => fn(),
+    alert: () => {},
+    console,
+    Object,
+    Array,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Math,
+    Date,
+    Error,
+    Map,
+    Set,
+    Promise,
+    Symbol,
+  };
+  ctx.window.minion = minion;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(js, ctx, { filename: "page.js" });
+  return { ctx, doc, byId, minion };
+}
+
+test("scheduler create: placeWhen hides Timing and weekday chips (T-SCHED-LOOK SC16)", async () => {
+  const { byId } = loadPage();
+  await Promise.resolve();
+  await Promise.resolve();
+  const neu = byId.new;
+  assert.ok(neu && typeof neu.onclick === "function", "New schedule is wired");
+  neu.onclick({ currentTarget: neu });
+  await Promise.resolve();
+
+  const advanced = byId.advanced;
+  const whenAdvanced = byId.whenAdvanced;
+  const whenSimple = byId.whenSimple;
+  const wDays = byId.wDays;
+  const kind = byId.kind;
+  const prompt = byId.prompt;
+  const save = byId.save;
+  const show = byId.show;
+
+  assert.equal(advanced.open, false, "Advanced closed on create");
+  assert.equal(whenAdvanced.hidden, true, "placeWhen hides #whenAdvanced");
+  assert.equal(wDays.hidden, true, "placeWhen hides #wDays on daily create");
+  assert.equal(whenSimple.hidden, false);
+  assert.match(byId.whenLead.textContent, /Every day at/);
+  assert.equal(byId.time.value, "07:30");
+  assert.equal(kind.value, "daily");
+
+  assert.equal(displayed(whenAdvanced), false, "#whenAdvanced must not paint when hidden (CSS [hidden] !important vs .days flex)");
+  assert.equal(displayed(kind), false, "Timing <select> is not on the first screen");
+  assert.equal(displayed(wDays), false, "weekday chips are not on the first screen");
+  assert.equal(displayed(whenSimple), true);
+  assert.equal(displayed(prompt), true, "hug includes Prompt");
+  assert.equal(displayed(advanced), true, "hug includes Advanced summary");
+  assert.equal(displayed(save), true);
+  assert.equal(show.closest(".mp-sheet-foot"), null);
+
+  for (const lab of wDays.querySelectorAll("label")) {
+    assert.equal(lab.style.display, undefined);
+    assert.notEqual(lab.style.display, "inline-block");
+  }
+
+  assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#whenAdvanced[hidden]"), "[hidden]{display:none!important} covers #whenAdvanced");
+  assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#wDays[hidden]"), "[hidden]{display:none!important} covers #wDays");
+
+  assert.match(css, /border:\s*\.5px\s+solid\s+var\(--sep\)/);
+  assert.match(css, /border-radius:\s*var\(--r-ctl\)/);
+  assert.match(css, /#cancelEdit|btn ghost|\.ghost/);
+  assert.match(sheets, /\.mp-sheet:not\(\.grow\)[\s\S]*?\.mp-sheet-body\{[^}]*flex:\s*none|\.mp-sheet-body\{[^}]*flex:\s*1\s+1\s+auto/);
+
+  advanced.open = true;
+  for (const fn of advanced._listeners.toggle || []) fn();
+  assert.equal(whenAdvanced.hidden, false, "Advanced open densifies Timing in place");
+  assert.equal(displayed(kind), true);
+  assert.equal(byId.edSheet.classList.contains("grow"), true);
+  assert.equal(wDays.hidden, true, "daily still has no weekday chips");
+  assert.ok(byId.cli.closest("#advanced"));
+  assert.ok(byId.show.closest(".adv-well"));
+  assert.ok(byId.enabled.closest(".adv-well"));
+});

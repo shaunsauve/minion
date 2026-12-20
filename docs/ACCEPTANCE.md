@@ -5181,4 +5181,13 @@ Red-proof: HEAD `ff83315` `TOKENS_CSS` `.mp-sheet{…bottom:12px}` fills the pan
 Ran-on:    coded — same `host.test.mjs` (o) + parse of `page.html` / `TOKENS_CSS` / `page.css` — as declared
 Verdict:   PASS — 2026-12-20 · `242e410` this pass (coded): `TOKENS_CSS` `.mp-sheet` `bottom:auto` `max-height:calc(100% - 12px)` (not `bottom:12px` fill); `.mp-sheet.grow{bottom:12px}`; `.mp-sheet-body` `flex:1` `min-height:0` `overflow-y:auto` `scroll-padding:12px`; `.mp-sheet-head,.mp-sheet-foot` `flex:none`. `page.css` listbox is not `position:absolute`. Red `ff83315` as Red-proof: `.mp-sheet{…bottom:12px}` fill; `.mp-combo [role="listbox"] { position: absolute; … }`. Suite 23/0 is not the evidence. Live foot not parked on Agent after `just run` later, not this commission. Electron not run.
 
+### A274 — Create first screen after edit()/placeWhen matches the agreed mockup (no Timing, no weekday chips)
+Covers:    T-SCHED-LOOK · `docs/specs/minion-plugins.md` SC16 · `docs/research/scheduler-sheet.md` simple first screen
+Method:    coded — `tray/plugins/scheduler/page.test.mjs` runs `page.js` `edit()` / `placeWhen()` on a DOM; no Electron
+Check:     Open New schedule (Advanced closed, daily). `#whenSimple` is visible (“Every day at” + time 07:30). `#whenAdvanced` and `#wDays` are not visible. Prompt and Advanced summary are in the hug. Timing densifies only after Advanced opens. Field chrome is mockup (28px, `.5px solid var(--sep)`, `border-radius var(--r-ctl)`); Cancel ghost; day chips are `.days` labels, not inline-block checkboxes. `[hidden]{display:none!important}` beats `.days{display:flex}`. Do not launch Electron. Do not `pkill`.
+Evidence:  `page.test.mjs` create: Timing select and weekday chips not displayed; Every day at + 07:30; Prompt + Advanced present; Advanced open shows Timing in the When slot, still no chips for daily.
+Red-proof: Current `page.js` before this pass: `l.style.display = "inline-block"` on day labels; `.days{display:flex}` overrode `[hidden]` so `displayed(#wDays)` was true on daily create. host.test (o) HTML greps stayed green (A271).
+Ran-on:    coded — `cd tray && node --test plugins/scheduler/page.test.mjs`
+Verdict:   PASS — 2026-12-20 this pass (coded): `edit(null)` then `placeWhen` hides `#whenAdvanced`/`#wDays`; CSS `[hidden]{display:none!important}`; hug `flex:none` when not grow; field/button chrome from mockup. Live after operator `just run`. Electron not run.
+
 

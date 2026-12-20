@@ -65,9 +65,9 @@ children:
           #msg                # role=alert on error (e.g. Pick a project.)
 ```
 
-**Height.** Simple hugs the four fields (`bottom: auto`, `max-height: pane − 12`). Advanced grows; the **body** scrolls before the footer. Do not fill the pane for four fields — that parked the live footer on Agent.
+**Height.** Simple hugs Name, When, Project, Prompt, and the Advanced summary (`bottom: auto`, `max-height: pane − 12`). `.mp-sheet:not(.grow) .mp-sheet-body` is `flex: none` so Prompt is not collapsed under a `flex: 1` basis of 0. Advanced grows; the **body** scrolls before the footer. Do not fill the pane for four fields — that parked the live footer on Agent.
 
-**When.** Opening Advanced upgrades the When group in place. If the committed kind is not daily, the collapsed line stays true (“Every 60 minutes”, “On weekdays”) — never a time picker that would lie.
+**When.** Opening Advanced upgrades the When group in place. If the committed kind is not daily, the collapsed line stays true (“Every 60 minutes”, “On weekdays”) — never a time picker that would lie. `edit()` / `placeWhen()` hide `#whenAdvanced` and `#wDays` while Advanced is closed; `#whenSimple` (“Every day at” + time) stays. `[hidden]{display:none!important}` on those blocks so `.days{display:flex}` cannot paint weekday chips on create. Day chips are `.days` labels (Mon…Sun), not inline-block checkboxes.
 
 **Simple Save** writes a **disabled** schedule. Enable only after Show command (SC1), inside Advanced.
 
