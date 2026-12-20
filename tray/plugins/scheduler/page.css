@@ -1,4 +1,22 @@
-/* Scheduler page: body.mp-page + .mp-box from tokens.css (same chrome as Activity). Sheet primitives are in TOKENS_CSS. */
+/* Scheduler page: body.mp-page + .mp-box from tokens.css (same chrome as Activity). Sheet primitives are in TOKENS_CSS.
+   editor.html is the child dialog: the window is the 640 card, so .mp-sheet fills it (no overlay). */
+html:has(body.mp-dialog), body.mp-dialog { height: 100%; margin: 0; }
+body.mp-dialog {
+  background: var(--surface);
+  padding: 0;
+  overflow: hidden;
+}
+body.mp-dialog .mp-sheet {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  height: 100%;
+  box-shadow: none;
+  animation: none;
+  border-radius: 0;
+}
 .mp-box > table { width: 100%; border-collapse: collapse; }
 .mp-box th, .mp-box td { text-align: left; padding: 6px 8px; border-bottom: .5px solid var(--sep); vertical-align: top; }
 .mp-box th { font-weight: 600; color: var(--text-2); }

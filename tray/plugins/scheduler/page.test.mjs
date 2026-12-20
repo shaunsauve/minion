@@ -1,5 +1,5 @@
-// T-SCHED-LOOK / SC16: New schedule first screen after edit()/placeWhen, not HTML greps.
-// NO-FOLD: runs scheduler page.js against a DOM; A271 host.test (o) stayed green while live still showed Timing.
+// T-SCHED-LOOK / SC16: New schedule first screen after fillForm/placeWhen, not HTML greps.
+// NO-FOLD: runs scheduler editor.js against a DOM; A271 host.test (o) stayed green while live still showed Timing.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import { TOKENS_CSS } from "../protocol.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = fs.readFileSync(path.join(here, "page.html"), "utf8");
-const js = fs.readFileSync(path.join(here, "page.js"), "utf8");
+const html = fs.readFileSync(path.join(here, "editor.html"), "utf8");
+const js = fs.readFileSync(path.join(here, "editor.js"), "utf8");
 const css = fs.readFileSync(path.join(here, "page.css"), "utf8");
 const sheets = TOKENS_CSS + "\n" + css;
 
@@ -298,12 +298,14 @@ function loadPage() {
     ui: {
       openSettings() { calls.push("openSettings"); },
       coverWindow(on) { cover.push(on === true); },
+      openDialog() { calls.push("openDialog"); },
     },
     prefs: { get: async () => ({ preferences: [] }) },
   };
   const ctx = {
     document: doc,
-    window: { minion, matchMedia: () => ({ matches: true }) },
+    location: { search: "" },
+    window: { minion, matchMedia: () => ({ matches: true }), close() { calls.push("close"); }, location: { search: "" } },
     matchMedia: () => ({ matches: true }),
     CSS: { escape: (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "\\$&") },
     setTimeout: (fn) => fn(),
@@ -322,21 +324,19 @@ function loadPage() {
     Set,
     Promise,
     Symbol,
+    URLSearchParams,
   };
   ctx.window.minion = minion;
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  vm.runInContext(js, ctx, { filename: "page.js" });
-  return { ctx, doc, byId, minion, cover };
+  vm.runInContext(js, ctx, { filename: "editor.js" });
+  return { ctx, doc, byId, minion, cover, calls };
 }
 
 test("scheduler create: placeWhen hides Timing and weekday chips (T-SCHED-LOOK SC16)", async () => {
-  const { byId, cover } = loadPage();
+  const { byId, cover, calls } = loadPage();
   await Promise.resolve();
   await Promise.resolve();
-  const neu = byId.new;
-  assert.ok(neu && typeof neu.onclick === "function", "New schedule is wired");
-  neu.onclick({ currentTarget: neu });
   await Promise.resolve();
 
   const advanced = byId.advanced;
@@ -388,7 +388,7 @@ test("scheduler create: placeWhen hides Timing and weekday chips (T-SCHED-LOOK S
   assert.ok(byId.show.closest(".adv-well"));
   assert.ok(byId.enabled.closest(".adv-well"));
 
-  assert.deepEqual(cover, [true], "edit() covers the window");
+  assert.deepEqual(cover, [], "editor does not coverWindow");
   const pair = byId.whenGroup.closest(".pair");
   assert.ok(pair, "When | Project is a pair");
   assert.equal(byId.project.closest(".pair"), pair, "Project sits beside When");
@@ -398,5 +398,5 @@ test("scheduler create: placeWhen hides Timing and weekday chips (T-SCHED-LOOK S
   assert.match(css, /@media\s*\(max-width:\s*320px\)/);
 
   byId.cancelEdit.onclick();
-  assert.deepEqual(cover, [true, false], "Cancel restores the pane");
+  assert.ok(calls.includes("close"), "Cancel closes the child window");
 });

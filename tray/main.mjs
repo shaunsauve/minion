@@ -1258,6 +1258,7 @@ ipcMain.handle("app-link", (_event, subj, acct, accountId) => {
 // launcher, the page view, the tray menu, the hub's two hooks and the four calls app.html makes (app-plugins, app-plugin-set, page show/hide).
 import { createPluginHost } from "./plugins/host.mjs";
 import { pluginViewBounds } from "./plugins/cover.mjs";
+import { dialogUrl, DIALOG_WIDTH, DIALOG_MIN_HEIGHT } from "./plugins/dialog.mjs";
 import { utilityFork } from "./plugins/launch.mjs";
 import { spawnProgram } from "./plugins/exec.mjs";
 import { CSP, resolveRequest } from "./plugins/protocol.mjs";
@@ -1276,6 +1277,7 @@ const records = createRecords({
 const hubOps = createOpTable({ call: (plugin, name, args, ctx) => plugins.op(plugin, name, args, ctx) });
 const hubLinks = createBrowserLinks();
 const pluginViews = new Map(); // webContents id -> plugin id: which plugin a page call is for comes from here, never from the page
+const pluginDialogs = new Map(); // plugin id -> child BrowserWindow (one editor at a time)
 let pluginView = null;
 let pluginViewId = null;
 let pluginTopicId = null;
@@ -1310,7 +1312,11 @@ const plugins = createPluginHost({
     openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
     openProject: (id) => showApp({ view: "projects", id }),
     prefsChanged: (id, values) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-prefs", values); },
-    post: (id, topic, data) => { if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data); },
+    post: (id, topic, data) => {
+      if (pluginView && pluginViewId === id) pluginView.webContents.send("plugin-post", topic, data);
+      const d = pluginDialogs.get(id);
+      if (d && !d.isDestroyed()) d.webContents.send("plugin-post", topic, data);
+    },
   },
 });
 
@@ -1333,6 +1339,53 @@ function placePluginView(slot) {
 function coverPluginPage(on) {
   pluginPageCover = on === true;
   placePluginView();
+}
+function closePluginDialog(id) {
+  const w = pluginDialogs.get(id);
+  if (w && !w.isDestroyed()) w.close();
+}
+function openPluginDialog(id, opts = {}) {
+  if (!appWindow || appWindow.isDestroyed()) return;
+  const existing = pluginDialogs.get(id);
+  if (existing && !existing.isDestroyed()) {
+    existing.show();
+    existing.focus();
+    return;
+  }
+  const url = dialogUrl(id, opts.file, opts.query);
+  if (!url || !plugins.dirOf(id)) return;
+  const title = String(opts.title ?? "");
+  const width = Math.max(320, Number(opts.width) || DIALOG_WIDTH);
+  const height = Math.max(DIALOG_MIN_HEIGHT, Number(opts.height) || DIALOG_MIN_HEIGHT);
+  const minHeight = Math.max(320, Number(opts.minHeight) || DIALOG_MIN_HEIGHT);
+  const w = new BrowserWindow({
+    parent: appWindow,
+    modal: true,
+    title,
+    width,
+    height,
+    minWidth: 320,
+    minHeight,
+    useContentSize: true,
+    fullscreenable: false,
+    maximizable: false,
+    webPreferences: {
+      preload: path.join(here, "plugins", "page-preload.cjs"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  const origin = `minion-plugin://${id}/`;
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.webContents.on("will-navigate", (e, nav) => { if (!nav.startsWith(origin)) e.preventDefault(); });
+  pluginViews.set(w.webContents.id, id);
+  pluginDialogs.set(id, w);
+  w.on("closed", () => {
+    pluginViews.delete(w.webContents.id);
+    if (pluginDialogs.get(id) === w) pluginDialogs.delete(id);
+  });
+  w.loadURL(url);
 }
 function showPluginPage(id, rect, tid) {
   const topic = pluginTopicOf(id, tid);
@@ -1370,6 +1423,7 @@ function loadPluginTopic(id, topic) {
 function hidePluginPage() {
   if (!pluginView) return;
   const view = pluginView, id = pluginViewId;
+  closePluginDialog(id);
   pluginPageCover = false; lastPluginSlot = null;
   pluginView = null; pluginViewId = null; pluginTopicId = null;
   pluginViews.delete(view.webContents.id);
@@ -1469,6 +1523,9 @@ ipcMain.handle("plugin-cover-window", (event, on) => {
   const id = pluginOfSender(event);
   if (!id || id !== pluginViewId) return;
   coverPluginPage(on === true);
+});
+ipcMain.handle("plugin-open-dialog", (event, opts) => {
+  openPluginDialog(pluginOfSender(event), opts && typeof opts === "object" ? opts : {});
 });
 ipcMain.handle("plugin-prefs-get", (event) => plugins.pagePrefs(pluginOfSender(event)));
 ipcMain.handle("plugin-prefs-set", (event, prefId, value) => plugins.pageSetPref(pluginOfSender(event), String(prefId), value));

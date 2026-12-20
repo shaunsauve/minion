@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld("minion", {
   ui: {
     openSettings: () => ipcRenderer.invoke("plugin-open-settings"),
     coverWindow: (on) => ipcRenderer.invoke("plugin-cover-window", on === true),
+    openDialog: (opts) => ipcRenderer.invoke("plugin-open-dialog", opts),
   },
   on: (topic, fn) => { ipcRenderer.on("plugin-post", (_event, t, data) => { if (t === topic) fn(data); }); },
 });

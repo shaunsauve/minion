@@ -10,6 +10,7 @@ import { cleanGlanceRows, createPluginHost } from "./host.mjs";
 import { nodeFork } from "./launch.mjs";
 import { readPlugin } from "./manifest.mjs";
 import { CSP, resolveRequest, TOKENS_CSS } from "./protocol.mjs";
+import { dialogFileRel, dialogUrl } from "./dialog.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -363,52 +364,50 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
 test("scheduler New/Edit is a plugin sheet over the list and project is a combobox (spec n)", () => {
   const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
   const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
-  // A266 — sheet, not #editor card
+  const editorHtml = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
+  const editorJs = fs.readFileSync(path.join(here, "scheduler/editor.js"), "utf8");
+  const form = editorHtml + editorJs;
+  // A266 — not #editor card; form is the child window (T-SCHED-WIN), not an in-page second card
   assert.doesNotMatch(html, /<section id="editor" class="mp-box"/);
   assert.doesNotMatch(js, /\$\("editor"\)\.hidden = false/);
-  assert.doesNotMatch(js, /window\.confirm/);
-  assert.doesNotMatch(js, /minion\.ui\.openSheet|parkPluginPage/);
-  assert.match(html, /class="mp-backdrop"/);
-  assert.match(html, /class="mp-sheet"/);
-  assert.match(html, /role="dialog"/);
-  assert.match(html, /aria-modal="true"/);
+  assert.doesNotMatch(js + editorJs, /window\.confirm/);
+  assert.doesNotMatch(js + editorJs, /minion\.ui\.openSheet|parkPluginPage/);
+  assert.match(editorHtml, /class="mp-sheet"/);
+  assert.match(editorHtml, /role="dialog"/);
+  assert.match(editorHtml, /aria-modal="true"/);
   assert.match(TOKENS_CSS, /\.mp-backdrop\s*\{/);
   assert.match(TOKENS_CSS, /\.mp-sheet\s*\{/);
   assert.match(html, /id="new"[^>]*>New schedule</);
-  assert.match(js, /Edit schedule/);
-  assert.match(html, />Save</);
-  assert.match(html, />Cancel</);
+  assert.match(js + editorJs, /Edit schedule/);
+  assert.match(editorHtml, />Save</);
+  assert.match(editorHtml, />Cancel</);
   assert.match(js, /window\.minion\.ui\.openSettings\(\)/);
   // A267 — combobox over name and path
-  assert.doesNotMatch(html, /<select id="project">/);
-  assert.doesNotMatch(js, /fill\(\$\("project"\),\s*data\.projects\.map\(\(p\) => \[p\.id, p\.name\]\)\)/);
-  assert.match(html, /role="combobox"/);
-  assert.match(html, /aria-expanded/);
-  assert.match(html, /aria-controls/);
-  assert.match(html, /aria-activedescendant/);
-  assert.match(html, /role="listbox"/);
-  assert.match(html, /Filter by name or path/);
-  assert.match(html + js, /No project matches\./);
-  assert.match(html + js, /No projects registered\. Add one in Projects, then come back\./);
-  assert.match(html, /for="project">Project</);
-  assert.doesNotMatch(html, /Repo \/ folder/);
-  assert.match(js, /localeCompare/);
-  assert.match(js, /p\.path|p\?\.path|\.path/);
-  // A268 — history stays a list card; Runs does not open the sheet
+  assert.doesNotMatch(editorHtml, /<select id="project">/);
+  assert.doesNotMatch(editorJs, /fill\(\$\("project"\),\s*data\.projects\.map\(\(p\) => \[p\.id, p\.name\]\)\)/);
+  assert.match(editorHtml, /role="combobox"/);
+  assert.match(editorHtml, /aria-expanded/);
+  assert.match(editorHtml, /aria-controls/);
+  assert.match(editorHtml, /aria-activedescendant/);
+  assert.match(editorHtml, /role="listbox"/);
+  assert.match(editorHtml, /Filter by name or path/);
+  assert.match(form, /No project matches\./);
+  assert.match(form, /No projects registered\. Add one in Projects, then come back\./);
+  assert.match(editorHtml, /for="project">Project</);
+  assert.doesNotMatch(editorHtml, /Repo \/ folder/);
+  assert.match(editorJs, /localeCompare/);
+  assert.match(editorJs, /p\.path|p\?\.path|\.path/);
+  // A268 — history stays a list card; Runs does not open the editor
   assert.match(html, /<section id="history" class="mp-box"/);
-  const histAt = html.indexOf('id="history"');
-  const sheetAt = html.indexOf('class="mp-sheet"');
-  const footAt = html.indexOf('class="mp-sheet-foot"');
-  assert.ok(histAt >= 0 && sheetAt >= 0);
-  assert.ok(histAt < sheetAt || (footAt >= 0 && histAt > footAt), "#history is not inside the sheet");
+  assert.doesNotMatch(html, /class="mp-sheet"/);
   const showRuns = js.match(/async function showRuns[\s\S]*?\n\}/);
   assert.ok(showRuns, "showRuns exists");
   assert.doesNotMatch(showRuns[0], /\bedit\(/);
 });
 
 test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec o)", () => {
-  const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
-  const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+  const html = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
+  const js = fs.readFileSync(path.join(here, "scheduler/editor.js"), "utf8");
   const css = fs.readFileSync(path.join(here, "scheduler/page.css"), "utf8");
   const sheetStart = html.indexOf('class="mp-sheet"');
   const footAt = html.indexOf('class="mp-sheet-foot"');
@@ -505,25 +504,18 @@ test("scheduler sheet first screen is simple; Advanced well; hug-then-grow (spec
 test("scheduler New/Edit covers the window with a centered card, not the pane slot (spec p)", async () => {
   const preload = fs.readFileSync(path.join(here, "page-preload.cjs"), "utf8");
   const api = fs.readFileSync(path.join(here, "../../docs/plugins/page-api.md"), "utf8");
-  const html = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
+  const html = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
   const js = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
   const css = fs.readFileSync(path.join(here, "scheduler/page.css"), "utf8");
   const main = fs.readFileSync(path.join(here, "../main.mjs"), "utf8");
   const sheetRule = TOKENS_CSS.match(/\.mp-sheet\{[^}]+\}/)?.[0] ?? "";
 
-  // A275 — coverWindow expands the same WebContentsView to window content; restore on dismiss
+  // A275 — coverWindow stays in the API for other in-window modals; Scheduler New/Edit is openDialog (q)
   assert.match(preload, /coverWindow:\s*\([^)]*\)\s*=>\s*ipcRenderer\.invoke\(\s*["']plugin-cover-window["']/);
   assert.match(api, /window\.minion\.ui\.coverWindow/);
-  assert.match(js, /coverWindow\(\s*true\s*\)/);
-  assert.match(js, /coverWindow\(\s*false\s*\)/);
-  const showFn = js.match(/function showEdSheet[\s\S]*?\n\}/)?.[0] ?? "";
-  const closeFn = js.match(/function closeSheet[\s\S]*?\n\}/)?.[0] ?? "";
-  assert.match(showFn, /coverWindow\(\s*true\s*\)/, "New/Edit show covers the window");
-  assert.match(closeFn, /coverWindow\(\s*false\s*\)/, "Cancel / Escape / Save-close restores the pane");
-  const cogClick = js.match(/cog\.addEventListener\("click",[\s\S]*?\);\s*\n/)?.[0] ?? js;
-  assert.match(cogClick, /coverWindow\(\s*false\s*\)/, "settings parks: coverWindow(false) first");
+  assert.doesNotMatch(js, /coverWindow\(\s*true\s*\)/);
   assert.match(js, /openSettings\(\)/);
-  assert.doesNotMatch(js, /minion\.ui\.openSheet|new BrowserWindow|parkPluginPage/);
+  assert.doesNotMatch(js, /minion\.ui\.openSheet|parkPluginPage/);
   assert.match(main, /plugin-cover-window/);
   assert.match(main, /getContentSize/);
   assert.match(main, /pluginPageCover/);
@@ -558,6 +550,60 @@ test("scheduler New/Edit covers the window with a centered card, not the pane sl
   assert.match(css, /\.pair\s*\{[^}]*display:\s*flex/);
   assert.match(css, /@media\s*\(max-width:\s*320px\)[^{]*\{[^}]*\.pair[^}]*flex-direction:\s*column/);
   assert.match(css, /#prompt|textarea[^}]*min-height:\s*96px/);
+});
+
+test("scheduler New/Edit is a child dialog window, not coverWindow (spec q)", () => {
+  const preload = fs.readFileSync(path.join(here, "page-preload.cjs"), "utf8");
+  const api = fs.readFileSync(path.join(here, "../../docs/plugins/page-api.md"), "utf8");
+  const pageHtml = fs.readFileSync(path.join(here, "scheduler/page.html"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "scheduler/page.js"), "utf8");
+  const editorHtml = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
+  const editorJs = fs.readFileSync(path.join(here, "scheduler/editor.js"), "utf8");
+  const main = fs.readFileSync(path.join(here, "../main.mjs"), "utf8");
+
+  // A277 — child BrowserWindow via openDialog; New/Edit must not coverWindow
+  assert.match(preload, /openDialog:\s*\([^)]*\)\s*=>\s*ipcRenderer\.invoke\(\s*["']plugin-open-dialog["']/);
+  assert.match(api, /window\.minion\.ui\.openDialog/);
+  assert.match(pageJs, /minion\.ui\.openDialog/);
+  assert.match(pageJs, /file:\s*["']editor\.html["']/);
+  assert.match(pageJs, /title:\s*s\s*\?\s*["']Edit schedule["']\s*:\s*["']New schedule["']/);
+  assert.match(pageJs, /width:\s*640/);
+  assert.match(pageJs, /minHeight:\s*520/);
+  assert.doesNotMatch(pageJs, /coverWindow\(\s*true\s*\)/);
+  assert.doesNotMatch(pageJs, /function showEdSheet/);
+  const editFn = pageJs.match(/function edit[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(editFn, /openDialog/, "New/Edit opens the child dialog");
+  assert.doesNotMatch(editFn, /coverWindow/);
+  assert.doesNotMatch(pageJs, /minion\.ui\.openSheet|parkPluginPage|window\.open\s*\(/);
+
+  assert.match(main, /plugin-open-dialog/);
+  const openAt = main.indexOf("function openPluginDialog");
+  assert.ok(openAt >= 0, "openPluginDialog exists");
+  const openFn = main.slice(openAt, openAt + 2200);
+  assert.match(openFn, /new BrowserWindow/);
+  assert.match(openFn, /parent:\s*appWindow/);
+  assert.match(openFn, /modal:\s*true/);
+  assert.match(openFn, /minion-plugin:\/\//);
+  assert.match(openFn, /pluginViews\.set/);
+  assert.match(openFn, /\.focus\(\)/, "second open focuses the existing child");
+  assert.doesNotMatch(openFn, /loadURL[\s\S]*focus/, "focus path does not reload");
+  assert.match(editorHtml, /minion-plugin:\/\/scheduler\/editor\.html|editor\.js/);
+  assert.match(main, /minHeight:\s*.*520|DIALOG_MIN_HEIGHT|minHeight:\s*520/);
+
+  // A278 — list stays in the app window; dismiss is the child
+  assert.match(pageHtml, /id="new"[^>]*>New schedule</);
+  assert.match(pageHtml, /<section id="history" class="mp-box"/);
+  assert.doesNotMatch(pageHtml, /id="edSheet"|class="mp-sheet"|id="edBackdrop"/);
+  assert.doesNotMatch(pageJs, /coverWindow\(/);
+  assert.match(editorHtml, /id="cancelEdit"/);
+  assert.match(editorJs, /window\.close\s*\(/);
+  assert.match(editorJs, /Escape/);
+  assert.match(editorJs, /save/);
+  assert.match(main, /hidePluginPage[\s\S]{0,400}closePluginDialog|closePluginDialog[\s\S]{0,200}hidePluginPage/);
+  assert.equal(dialogFileRel("editor.html"), "editor.html");
+  assert.equal(dialogFileRel("../secret.html"), null);
+  assert.equal(dialogFileRel("foo/../../etc/passwd"), null);
+  assert.equal(dialogUrl("scheduler", "editor.html", { id: "s1" }), "minion-plugin://scheduler/editor.html?id=s1");
 });
 
 test("a hidden topic (sidebar false, parent): a fourth topic reached by ui.openTopic, not listed in the sidebar; the rules around it", async () => {
