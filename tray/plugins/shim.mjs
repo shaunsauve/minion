@@ -104,6 +104,8 @@ async function init({ id, version, dataDir, main }) {
     accounts: { list: () => ask("accounts.list") },
     // usage: "read": the rows main worked out; `usage.changed` (minion.on) carries the same after each round.
     usage: { get: () => ask("usage.get") },
+    // Host AG5 working pids. No extra permission; empty when Activity is off.
+    live: { workingPids: () => ask("live.workingPids") },
     // docs/specs/minion-modules.md: answer(name, fn) provides a declared service; call(name, args) asks one (permissions.services) and
     // gets an object or null, never a rejection for an absent provider, a timeout or a provider's error.
     services: {

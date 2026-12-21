@@ -27,6 +27,8 @@ export default async function (minion) {
     accounts: () => minion.accounts.list(),
     notify: (n) => minion.notify(n).catch(() => {}),
     getPrefs: () => minion.prefs.get(),
+    // Host AG5 working pids (not Phone activity.now; scheduler has no services permission).
+    workingNow: () => minion.live.workingPids(),
     which,
     log: (...a) => minion.log(...a),
     onChange: () => {

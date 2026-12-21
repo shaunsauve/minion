@@ -108,6 +108,14 @@ Registers that directory as a listed project (same ids `list()` returns). Resolv
 
 Resolves to `[{ id, provider, name, launchEnv, dirs }]`. `launchEnv` is the environment a CLI is started with for that account (like `{ CLAUDE_CONFIG_DIR: "…" }`, or `{}` for a default login). `dirs` lists the CLI login folders on this Mac that belong to the account. Never a key or a token. Needs `accounts: "read"`.
 
+## `minion.live`
+
+Host-internal live facts. No extra permission.
+
+| Call | Does | Needs |
+|---|---|---|
+| `minion.live.workingPids()` | Pids of AG5 working rows (Activity). Empty when Activity is off. | none |
+
 ## `minion.usage.get()`
 
 Resolves to the user's plan usage: `{ asOf, minion, levels: { warn, bad }, accounts: [{ id, provider, name, state, windows: [{ window, label, left, resetsAt, level, class, paceLeft, pace }] }] }`. `left` is percent remaining. `state` is one of `fresh`, `held`, `signedOut`, `error`, `checking`. `pace` is `usedUp`, `usingFast`, `onTrack`, `roomToSpare` or `null`. Numbers and the user's own account names only. Needs `usage: "read"`. See `tray/plugins/usage.mjs`.

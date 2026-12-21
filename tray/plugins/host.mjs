@@ -290,6 +290,8 @@ export function createPluginHost({
       }
       case "exec": return execFor(p, a, perms);
       case "exec.kill": p.reg.execs.get(a.execId)?.kill(a.signal === "SIGKILL" ? "SIGKILL" : "SIGTERM"); return null;
+      // Core: AG5 working pids from Activity. No permissions.services; empty when Activity is off.
+      case "live.workingPids": return liveWorkingPids();
       default: throw new Error(`unknown call ${m}`);
     }
   }
@@ -450,6 +452,20 @@ export function createPluginHost({
     if (v === undefined) throw new Error(`that is not a valid value for "${d.id}"`);
     setPrefs(id, { [d.id]: v });
     return prefsOf(p);
+  }
+
+  // Host-internal AG5 pids for scheduler busy-skip. Not a services permission (not P7).
+  async function liveWorkingPids() {
+    try {
+      const p = plugins.get("agents");
+      if (!p || !running(p) || !p.reg.handles.has("workingPids")) return [];
+      const r = await callPlugin("agents", "workingPids");
+      return Array.isArray(r) ? r : [];
+    } catch (e) {
+      const msg = String(e?.message ?? e);
+      if (/is off|not running|has no/.test(msg)) return [];
+      throw e;
+    }
   }
 
   // P9: a page's call. 10 s and an error, never an unbounded wait.

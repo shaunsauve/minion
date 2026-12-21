@@ -168,8 +168,9 @@ export function createEngine(deps) {
   function projectCwd(project) {
     return realpath(expandHome(project.path, home));
   }
-  function workingPids() {
-    return new Set((workingNow() ?? []).map((x) => Number(x?.pid ?? x)).filter(Number.isFinite));
+  async function workingPids() {
+    const list = await Promise.resolve(workingNow());
+    return new Set((list ?? []).map((x) => Number(x?.pid ?? x)).filter(Number.isFinite));
   }
   function capture(cmd, args, opts = {}) {
     const ms = opts.timeoutMs ?? 5_000;
@@ -654,22 +655,22 @@ export function createEngine(deps) {
       try { return realpath(p.cwd) === storedReal; } catch { return false; }
     });
     if (!matching.length) throw new Error("pane cwd mismatch");
-    const busy = () => {
-      const pids = workingPids();
+    const busy = async () => {
+      const pids = await workingPids();
       return matching.filter((p) => paneIsWorking(p, pids));
     };
-    const idleOf = () => {
-      const pids = workingPids();
+    const idleOf = async () => {
+      const pids = await workingPids();
       return matching.filter((p) => !paneIsWorking(p, pids)).sort((a, b) => a.paneId.localeCompare(b.paneId, undefined, { numeric: true }));
     };
     const deadline = now() + BUSY_WAIT_MS;
     while (now() < deadline && !r.cancelled && !r.done) {
-      if (idleOf().length) break;
+      if ((await idleOf()).length) break;
       await sleep(1000);
     }
     if (r.done) return;
     if (r.cancelled) { finish("cancelled", r.cancelled); return; }
-    const idle = idleOf();
+    const idle = await idleOf();
     if (!idle.length) { finish("skipped", "session busy"); return; }
     const pane = idle[0];
     openLog(`# ${s.name}\n# ${toLocalISO(startedAt)}${manual ? " (run now)" : ""}\n# ${spec.text}\n# inject ${pane.paneId} session ${rh.tmuxSessionId} in ${spec.cwd}\n\n`);
@@ -679,7 +680,7 @@ export function createEngine(deps) {
     }
     r.timer = setTimer(() => { r.timedOut = true; }, s.timeoutMin * 60_000);
     while (!r.done && !r.cancelled && !r.timedOut) {
-      const pids = workingPids();
+      const pids = await workingPids();
       if (!paneIsWorking(pane, pids)) break;
       await sleep(1000);
     }

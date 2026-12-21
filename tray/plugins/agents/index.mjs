@@ -299,6 +299,8 @@ export function createAgents(minion, deps = {}) {
   const wake = async () => { asleep = false; await round(); schedule(); };
 
   minion.handle("rows", snapshot);
+  // Host-internal AG5 pids for scheduler busy-skip. Not on activity.now (CP8).
+  minion.handle("workingPids", () => last.rows.filter((r) => r.state === "working").map((r) => r.pid).filter(Number.isFinite));
   minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
   // The Activity page opens one agent's page on the Agents topic (the hidden `agent` topic, agent.js reads #a-<hex>). `key` is the agent's id.
   minion.handle("openAgent", async (key) => { if (isAgentId(key)) await minion.ui.openTopic({ topic: "agent", open: String(key) }); return null; });
