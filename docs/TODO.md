@@ -5,6 +5,7 @@
 ## Queued Work
 
 - [ ] **T-SCHED-JOBS — Jobs topic on the scheduler plugin (operator 2026-12-21).** *"Adding a jobs section that is also registered as part of the scheduler plugin, the jobs acts like the accounts part of usage. So scheduler sets jobs up at times, jobs have properties such as the prompt and history of execution with results/logs"* plus history table and MCP reports available for reporting. Spec first (`minion-plugins.md` topics + SC18 UI). Done = sidebar **Jobs** (plugin `contributes.topics`); one job per schedule; hidden job page with operator prompt + history table (MCP outcome, progress, log); Scheduler list no longer owns a second Runs card. Designer rec from Usage Accounts, not from today’s `#history`. T-SCHED-AGENT stays out. No TCP. Never `pkill`.
+**Track:** start=2026-12-21T18:38:57Z sha=bb24ab5d2f015edbd9582f876680800d745d0c77 end= fc= lc= tested=
 
 - [ ] **T-SCHED-LIVE — Live pass of COMBO, WHERE, RUNHOW, REPORT, Jobs (operator 2026-12-21).** *"once completed drive the full test workflow for all of them, seeing the jobs run, see the results being submitted back to the minion mcp endpoints and available for reporting"*. After T-SCHED-JOBS lands: `just run` (Electron.app only), re-consent Scheduler if asked, New schedule (click-away, four Project sources), Run now New session, watch `schedule_progress`/`schedule_result` (or SC12 fallback) on Jobs history. Never `pkill` except that `just run`. Do not attach into an operator pane.
 
