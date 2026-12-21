@@ -55,3 +55,7 @@ service-account*.json
 
 # Published copy of the plugin catalog (source: shaunsauve/minion-plugins); see docs/release/PLUGIN-CATALOG.md
 website/pages/plugins/
+
+# Compiled Windows native-host stubs (minion install --browser). Source is tray/bin/minion-host.cs.
+tray/bin/host-*.exe
+tray/bin/host-*.json

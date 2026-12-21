@@ -2,9 +2,9 @@
 // Newline-delimited JSON-RPC 2.0 on stdin and stdout; logs to stderr only.
 // E39 slice B: when the app's socket answers, each tool call is relayed to it (live:true, and the only way to write);
 // otherwise reads answer from disk (live:false, H3) and writes fail (H2).
-import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import { hubAddress } from "../platform.mjs";
 import { usageRoot } from "../usage/sources.mjs";
 import { DEFAULTS as APPEARANCE } from "../appearance.mjs";
 import { call, RANGES } from "./ops.mjs";
@@ -60,7 +60,7 @@ const send = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m
 
 // The app first; null when it does not answer, so a read can fall back to disk.
 async function viaHub(name, args, ctx) {
-  const sock = ctx.sock ?? path.join(usageRoot(), "hub.sock");
+  const sock = ctx.sock ?? hubAddress(usageRoot());
   const src = `mcp:${runtimeOf(ctx.env)}`;
   const own = ctx.env ?? process.env;
   let op = name;
