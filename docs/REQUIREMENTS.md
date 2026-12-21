@@ -18,6 +18,8 @@ These sentences are the requirements behind `docs/ARCHITECTURE.md` (rewritten 20
 
 **Decided (T-MAC-FLOOR, operator 2026-12-16).** Two macOS DMGs, same app JS: default Electron 45 / macOS 13+; a second artifact Electron 43 / macOS 12.0. Do not pin the default down to 43. Floor is 12; 11 is already gone. Spec: `docs/specs/minion-packaging.md`. This file does not invent an F# for it.
 
+**Decided (schedule maker, operator 2026-12-21).** New/Edit schedule is one child window: name, date/time, Repeat (Calendar presets + Custom recurrence), project, prompt, Save. Simple Save is disabled. Enable only after Show command. Short fields hug. Spec: `docs/specs/minion-schedule-maker.md`. Engine SC1–SC13 stay in `docs/specs/minion-plugins.md`. This file does not invent an F# for it.
+
 **Decided (E53 / T-SHIP-ARCH, 2026-12-20).** Direct download (website + GitHub) is the ship channel. Mac App Store sandbox cannot keep session-log read, keychain, CLI spawn, `hub.sock`, native-host install, or scheduler spawn — MAS-incompatible-core. **Operator 2026-12-20:** abandon App Store; GitHub releases for now (unsigned DMGs as 0.4.0). Do not implement MAS. Bundle id stays `com.iahp.minion.app`. Spec: `docs/specs/minion-appstore.md`. This file does not invent an F# or N# for it.
 
 **Proposed, not built.** Promote any of these only on the operator's say-so: a Quit item on the icon menu · showing unregistered agents as `Not registered.` · one-instance-only launch (a second launch starting nothing) · registering an agent from the glance surface. Built since E33 on later asks: removing an account (E35), Rescan (E35.12), the card's `Checked` time (E37), the glance closing while the icon stays.

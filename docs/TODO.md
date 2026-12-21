@@ -4,6 +4,8 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-MAKER — Rebuild New schedule from `docs/specs/minion-schedule-maker.md` (operator 2026-12-21).** *"clean up requirements, consolidate and record them clearly. Then build the new schedule section again from scratch. Do not let the old layout influence you."* Designer rec from that spec + Calendar Custom screenshot only — do not copy `editor.html` / `page.css` / old `scheduler-*.md` layout. Then replace `tray/plugins/scheduler/editor.html` + `editor.js` + dialog CSS. Engine `when.mjs` / list page stay. Hug short fields. Never `pkill`.
+
 - [x] **T-SCHED-NOTELOG — Log every scheduler notification and why (operator 2026-12-20).** *"can you have it log every notification it sends and why"*. Each `notify` from the engine (finish, fail, timeout, cancel, missed, skipped, SC8) appends one JSONL line to `plugin-data/scheduler/notify.jsonl` `{at, why, sent, scheduleId, name, body, detail?}` and `minion.log`. SC11 once-per-day skip is logged `sent:false` with why `already-notified-today`. Do not log usage-alert notes. Never `pkill`.
 **CLOSED 2026-12-20.** `09e7d16`. Live after `just run`.
 **Track:** start=2026-12-21T04:06:55Z sha=e41774ef505bcbb434c74d5ededc67c7af0492ce end=2026-12-21T04:08:41Z fc=3 lc=63 tested=untested
