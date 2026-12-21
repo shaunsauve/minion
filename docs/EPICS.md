@@ -5337,7 +5337,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 ### E54 — Jobs: Scheduler’s execution history, like Accounts under Usage
 
-**Asked 2026-12-21:** *"once completed drive the full test workflow for all of them, seeing the jobs run, see the results being submitted back to the minion mcp endpoints and available for reporting, adding a history table to review jobs. Adding a jobs section that is also registered as part of the scheduler plugin, the jobs acts like the accounts part of usage. So scheduler sets jobs up at times, jobs have properties such as the prompt and history of execution with results/logs"* · **Priority:** now · **Status:** driving · **Stream:** scheduler.
+**Asked 2026-12-21:** *"once completed drive the full test workflow for all of them, seeing the jobs run, see the results being submitted back to the minion mcp endpoints and available for reporting, adding a history table to review jobs. Adding a jobs section that is also registered as part of the scheduler plugin, the jobs acts like the accounts part of usage. So scheduler sets jobs up at times, jobs have properties such as the prompt and history of execution with results/logs"* · **Priority:** now · **Status:** done · **Stream:** scheduler.
 
 **Intent.** Scheduler stays the timetable (create/edit when a prompt runs). **Jobs** is a second sidebar topic on the same plugin: one durable job per schedule, click-in like an account, showing the operator prompt and a history of executions (MCP `schedule_progress` / `schedule_result`, SC12 file fallback, process log). Then a live pass: create, fire, watch MCP land, read it on Jobs.
 
