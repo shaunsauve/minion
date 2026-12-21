@@ -45,7 +45,7 @@ Checked 2026-12-20: Google Help “Create a recurring event”; desktop Create �
 | First screen | Name; Date \| Time; Repeat; Project (fuzzy); Prompt; ▸ More options; Save | Calendar spine. Project is Minion’s calendar picker. |
 | Repeat presets | Does not repeat; Daily; Weekly on [weekday]; Every weekday; Custom… | Three clocks we can store + Custom for the rest. No Monthly/Yearly. |
 | Custom | Nested dialog in the same window (not a third `BrowserWindow`) | Google Custom. Done returns to the form. |
-| Custom contents | Every N minutes (≥15); Weekly on chips; On these dates | The three kinds presets do not cover. No Ends on/after (gap). |
+| Custom contents | **Superseded by** `docs/research/scheduler-custom.md` (T-SCHED-CUSTOM). Calendar screenshot: Repeat every N + unit, Repeat on (week only), Ends Never / On / After, Cancel \| Done. Minutes remain a Minion-only unit (≥15). | Operator lifted the three-radio Custom (minutes / weekly / dates) and the “no Ends” gap. |
 | More options | Native `details`/`summary`, closed first, label **More options** | Operator asked for Calendar’s words. Replaces **Advanced**. |
 | Trigger | Inside More options; if set, Repeat is inert | Operator: trigger is extra, not a first-screen preset. |
 | Footer | Save only (filled `--accent`). Cancel in the head | Unchanged. |
@@ -98,10 +98,10 @@ children:
       - region: foot              # hug, flex: none, border-top --sep
           Save
           #msg                    # role=alert
-      - region: custom-dialog     # nested, only while Custom is open
-          title Custom repeat
-          radios: minutes | weekly chips | dates
-          Done | Cancel
+      - region: custom-dialog     # nested, only while Custom is open — see scheduler-custom.md
+          title Custom recurrence
+          Repeat every N + unit; Repeat on (week); Ends Never|On|After
+          Cancel | Done
 ```
 
 **Date.** Shown always for clock kinds. Written to `when` only for `once` (`at` = date+time) and as each line of `dates`. Daily / Weekly / Weekdays: date is **not stored**; it only picks the weekday for the “Weekly on Thursday” preset. Helper under Repeat when Daily: “Every day at this time.” Do not show a start date the engine will ignore as if it were a series start.
@@ -166,6 +166,8 @@ Narrow (~320): Date stacks over Time. Project listbox opens down in the body, ne
 ---
 
 ### Custom — nested dialog over the same child window
+
+**Chrome for this nested dialog is `docs/research/scheduler-custom.md`.** The three-radio sketch below is historical (T-SCHED-CAL). Do not implement it.
 
 ```
 | #### dim the form; click outside Custom = Cancel Custom (not the window) ####
