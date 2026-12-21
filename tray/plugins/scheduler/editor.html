@@ -92,18 +92,36 @@
   </div>
   <div id="customDlg" class="nest-dim" hidden>
     <div class="custom" role="dialog" aria-modal="true" aria-labelledby="customTitle">
-      <div class="mp-sheet-head">
-        <h2 id="customTitle">Custom repeat</h2>
-        <button type="button" id="customCancel" class="ghost">Cancel</button>
+      <h2 id="customTitle">Custom recurrence</h2>
+      <div class="custom-body">
+        <div class="stack">
+          <label for="everyN">Repeat every</label>
+          <div class="every-row">
+            <input id="everyN" type="number" min="1" value="1" aria-label="Repeat every">
+            <select id="everyUnit" aria-label="Repeat every unit">
+              <option value="minutes">minutes</option>
+              <option value="day">day</option>
+              <option value="week" selected>week</option>
+              <option value="month">month</option>
+              <option value="year">year</option>
+            </select>
+          </div>
+          <p id="everyMinHint" class="muted" hidden>at least 15</p>
+        </div>
+        <div class="stack" id="repeatOnBlock">
+          <span id="repeatOnLabel">Repeat on</span>
+          <div id="wDays" class="days" role="group" aria-label="Repeat on"></div>
+        </div>
+        <fieldset class="ends">
+          <legend>Ends</legend>
+          <label class="radio"><input type="radio" name="ends" id="endsNever" value="never" checked> Never</label>
+          <label class="radio"><input type="radio" name="ends" id="endsOn" value="on"> On <input id="untilDate" type="date" aria-label="On" disabled></label>
+          <label class="radio"><input type="radio" name="ends" id="endsAfter" value="after"> After <input id="countN" type="number" min="1" value="13" aria-label="After" disabled> occurrences</label>
+        </fieldset>
       </div>
-      <label class="radio"><input type="radio" name="customKind" id="ckInterval" value="interval" checked> Every <input id="every" type="number" min="15" value="60" aria-label="minutes"> minutes</label>
-      <p class="muted">at least 15</p>
-      <label class="radio"><input type="radio" name="customKind" id="ckWeekly" value="weekly"> Weekly on</label>
-      <div id="wDays" class="days" role="group" aria-label="Weekdays"></div>
-      <label class="radio"><input type="radio" name="customKind" id="ckDates" value="dates"> On these dates</label>
-      <textarea id="dates" aria-label="On these dates"></textarea>
-      <p class="muted">one local YYYY-MM-DDTHH:MM per line</p>
-      <div class="mp-sheet-foot">
+      <p id="customMsg" class="warn" role="alert"></p>
+      <div class="custom-foot">
+        <button type="button" id="customCancel" class="ghost">Cancel</button>
         <button type="button" id="customDone">Done</button>
       </div>
     </div>

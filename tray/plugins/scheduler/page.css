@@ -42,7 +42,7 @@ input[type=checkbox] { width: auto; }
 .mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
 .mp-cog[hidden] { display: none; }
 
-#dateTime[hidden], #customDlg[hidden], #repeatHint[hidden], #wDays[hidden], #wTime[hidden] { display: none !important; }
+#dateTime[hidden], #customDlg[hidden], #repeatHint[hidden], #wDays[hidden], #wTime[hidden], #repeatOnBlock[hidden], #everyMinHint[hidden] { display: none !important; }
 .mp-sheet button, .mp-sheet input:not([type=checkbox]), .mp-sheet select, .mp-sheet textarea { appearance: none; -webkit-appearance: none; height: 28px; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: 13px/18px var(--font); box-sizing: border-box; }
 .mp-sheet textarea { height: 96px; min-height: 96px; padding: 8px; resize: vertical; }
 .mp-sheet-body .pair { display: flex; gap: 16px; align-items: start; }
@@ -71,17 +71,27 @@ details.adv[open] summary::before { transform: rotate(45deg); margin-top: -4px; 
 .mp-en { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; min-height: 28px; }
 .mp-sheet #save, .mp-sheet #customDone { margin-left: auto; background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; min-width: 72px; }
 .radio { display: flex; align-items: center; gap: 8px; min-height: 28px; flex-wrap: wrap; font-weight: 500; }
+.radio input[type=number], .radio input[type=date] { width: auto; flex: 1; min-width: 10ch; }
 .radio input[type=number] { width: 72px; flex: none; }
 .nest-dim { position: absolute; inset: 0; background: rgba(0,0,0,.18); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 2; }
 .nest-dim[hidden] { display: none !important; }
-.custom { width: 420px; max-width: 100%; background: var(--surface); border-radius: var(--r-box); box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
-.custom .mp-sheet-head { padding: 0; }
-.custom .mp-sheet-foot { padding: 0; border: 0; }
+.custom { width: 420px; max-width: 100%; background: var(--surface); border-radius: var(--r-box); box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+.custom > h2 { margin: 0; font: 600 16px/22px var(--font); }
+.custom-body { display: flex; flex-direction: column; gap: 24px; min-height: 0; overflow-y: auto; scroll-padding: 12px; }
+.custom-foot { display: flex; justify-content: flex-end; gap: 8px; flex: none; }
+.custom-foot #customCancel { color: var(--accent); background: none; border-color: transparent; box-shadow: none; }
+.custom #customMsg { margin: 0; min-height: 0; }
+.custom #customMsg:empty { display: none; }
+.custom .every-row { display: flex; gap: 8px; align-items: center; }
+.custom .every-row #everyN { width: 72px; flex: none; }
+.custom .every-row #everyUnit { flex: 1; min-width: 0; }
+.custom fieldset.ends { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.custom fieldset.ends legend { padding: 0; font-weight: 600; }
+.custom input:disabled, .custom select:disabled { color: var(--text-2); background: var(--hover); }
 .days { display: flex; flex-wrap: wrap; gap: 8px; }
 .days[hidden] { display: none !important; }
-.days label { position: relative; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 36px; margin: 0; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: 13px/18px var(--font); font-weight: 500; }
-.days label:has(:checked) { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
-.days input[type=checkbox] { appearance: none; -webkit-appearance: none; position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; }
+.days button { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; margin: 0; padding: 0 8px; border: .5px solid var(--sep); border-radius: var(--r-ctl); background: var(--surface); color: var(--text-2); font: 13px/18px var(--font); font-weight: 500; }
+.days button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
 .mp-combo [role="listbox"] { margin-top: 4px; max-height: 192px; overflow-y: auto; background: var(--surface); border: .5px solid var(--sep); border-radius: var(--r-ctl); box-shadow: 0 4px 16px rgba(0,0,0,.18); }
 .mp-combo [role="option"] { display: grid; grid-template-columns: 10px 1fr; column-gap: 6px; align-items: start; min-height: 24px; padding: 6px 8px; cursor: pointer; }
 .mp-combo [role="option"]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; background: transparent; grid-column: 1; grid-row: 1 / span 2; }
@@ -96,6 +106,10 @@ details.adv[open] summary::before { transform: rotate(45deg); margin-top: -4px; 
 }
 @media (max-width: 320px) {
   .mp-sheet-body .pair { flex-direction: column; }
+  .custom .every-row { flex-direction: column; align-items: stretch; }
+  .custom .every-row #everyN { width: 100%; }
+  .custom .radio { flex-wrap: wrap; }
+  .custom-foot { flex-wrap: wrap; }
 }
 .qbtn { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; }
 .qbtn:focus, .qbtn:active { color: var(--text-2); border-color: var(--text-3, #aeaeb2); outline: none; background: none; }

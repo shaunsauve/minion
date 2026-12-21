@@ -77,3 +77,23 @@ test("validation: interval floor, time shape, days, impossible dates", () => {
   assert.equal(checkWhen({ kind: "trigger", source: "webhook", event: "post" }), null);
   assert.match(checkWhen({ kind: "trigger", source: "github", event: "push" }), /source/);
 });
+
+test("custom: yearly, until inclusive, count vs occurred (T-SCHED-CUSTOM)", () => {
+  const y = { kind: "yearly", time: "07:30", from: "2026-12-20" };
+  assert.equal(checkWhen(y), null);
+  assert.equal(iso(nextRun(y, at(2026, 12, 12, 12))), "2026-12-20T07:30:00-08:00");
+  assert.equal(iso(nextRun(y, at(2026, 12, 20, 7, 30))), "2027-12-20T07:30:00-08:00");
+  const until = { kind: "daily", time: "07:30", until: "2026-12-14" };
+  assert.equal(iso(nextRun(until, at(2026, 12, 14, 7, 30))), null);
+  const counted = { kind: "daily", time: "07:30", count: 2 };
+  assert.equal(iso(nextRun(counted, at(2026, 12, 13, 12), undefined, 0)), "2026-12-14T07:30:00-08:00");
+  assert.equal(nextRun(counted, at(2026, 12, 14, 7, 30), undefined, 2), null);
+  const m = { kind: "monthly", time: "07:30", from: "2026-01-31" };
+  assert.equal(iso(nextRun(m, at(2026, 1, 31, 7, 30))), "2026-02-28T07:30:00-08:00");
+  const d3 = { kind: "daily", time: "07:30", every: 3, from: "2026-12-14" };
+  assert.equal(iso(nextRun(d3, at(2026, 12, 14, 7, 30))), "2026-12-17T07:30:00-08:00");
+  assert.ok(checkWhen({ kind: "daily", time: "07:30", until: "2026-12-14", count: 2 }));
+  assert.ok(checkWhen({ kind: "once", at: "2026-12-20T09:00", until: "2026-12-21" }));
+  assert.ok(checkWhen({ kind: "dates", dates: ["2026-12-20T09:00"], count: 1 }));
+  assert.ok(checkWhen({ kind: "trigger", source: "webhook", event: "post", until: "2026-12-21" }));
+});

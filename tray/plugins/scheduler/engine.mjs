@@ -107,18 +107,38 @@ export function createEngine(deps) {
     const timeoutMin = d.timeoutMin === undefined || d.timeoutMin === "" ? 30 : Number(d.timeoutMin);
     if (!Number.isFinite(timeoutMin) || timeoutMin < 1 || timeoutMin > MAX_TIMEOUT_MIN) throw new Error(`timeout is 1 to ${MAX_TIMEOUT_MIN} minutes`);
     const a = d.agent ?? {};
+    const whenChanged = existing && JSON.stringify(existing.when) !== JSON.stringify(d.when);
+    const occurred = whenChanged ? 0
+      : (Number.isInteger(existing?.occurred) && existing.occurred >= 0 ? existing.occurred
+        : (Number.isInteger(d.occurred) && d.occurred >= 0 ? d.occurred : 0));
     return {
       id: existing?.id ?? (typeof d.id === "string" && /^[0-9a-f]{16}$/.test(d.id) ? d.id : crypto.randomBytes(8).toString("hex")),
       name, enabled: d.enabled === true, project: String(d.project ?? ""),
       agent: { cli: String(a.cli ?? ""), account: a.account ? String(a.account) : null, model: a.model ? String(a.model) : "", permissionMode: a.permissionMode || "default" },
-      prompt, when: d.when, timeoutMin: Math.round(timeoutMin),
+      prompt, when: d.when, timeoutMin: Math.round(timeoutMin), occurred,
       approved: existing?.approved ?? null, nextRun: existing?.nextRun ?? null, lastRun: existing?.lastRun ?? null,
     };
   }
 
   function computeNext(s, after, prev) {
-    const t = s.enabled ? nextRun(s.when, after, prev) : null;
+    const t = s.enabled ? nextRun(s.when, after, prev, s.occurred ?? 0) : null;
     s.nextRun = t === null ? null : toLocalISO(t);
+  }
+  function seriesExhausted(s) {
+    const w = s.when;
+    if (!w || w.kind === "trigger") return false;
+    if (Number.isInteger(w.count) && (s.occurred ?? 0) >= w.count) return true;
+    return !!(w.until && s.nextRun === null);
+  }
+  function disableIfExhausted(s) {
+    if (!s.enabled || !seriesExhausted(s)) return;
+    s.enabled = false;
+    s.nextRun = null;
+  }
+  function consumeDue(s, after, prev) {
+    if (Number.isInteger(s.when?.count)) s.occurred = (s.occurred ?? 0) + 1;
+    computeNext(s, after, prev);
+    disableIfExhausted(s);
   }
   const dueOf = (s) => (s.nextRun ? Date.parse(s.nextRun) : NaN);
 
@@ -134,7 +154,10 @@ export function createEngine(deps) {
     if (existing) Object.assign(existing, s); else schedules.push(s);
     const t = existing ?? s;
     if (!t.enabled) t.nextRun = null;
-    else if (!existing || !existing.enabled || whenChanged || !t.nextRun) computeNext(t, now());
+    else if (!existing || !existing.enabled || whenChanged || !t.nextRun) {
+      computeNext(t, now());
+      disableIfExhausted(t);
+    }
     persist(); arm(); onChange();
     return view(t);
   }
@@ -174,7 +197,7 @@ export function createEngine(deps) {
       } else {
         startRun(s, { dueAt: due }).catch((e) => log("run threw", e?.message));
       }
-      computeNext(s, t, due);
+      consumeDue(s, t, due);
       dirty = true;
     }
     if (dirty) { persist(); onChange(); }
@@ -366,7 +389,11 @@ export function createEngine(deps) {
     stopped = false;
     const data = readJson(file, { schedules: [] });
     schedules = Array.isArray(data.schedules) ? data.schedules : [];
-    for (const s of schedules) if (s.enabled && !s.nextRun) computeNext(s, now());
+    for (const s of schedules) {
+      if (!s.enabled) continue;
+      if (!s.nextRun) computeNext(s, now());
+      disableIfExhausted(s);
+    }
     await tick(); // SC7: a nextRun in the past runs once within grace, or is recorded missed
     onChange();
   }
