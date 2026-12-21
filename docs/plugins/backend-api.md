@@ -53,9 +53,10 @@ Answers `window.minion.call("range", 7, "claude")` from your page. The arguments
 | `minion.ui.post(topic, data)` | Push `data` to your open page. The page hears it with `window.minion.on(topic, fn)`. `topic` here is just a message name you choose. | a `topic` or `topics` contribution |
 | `minion.ui.setGlance({ rows })` | Replace your section of the popover. Up to 50 rows. Row fields are in [ui.md](ui.md). | `contributes.glance` |
 | `minion.ui.setMenu(items)` | Replace your menu items: `[{ command, title, enabled? }]`. `command` must be one of your declared commands. Up to 6; `title` is cut at 60 characters. Before you call it, the menu shows the items from the manifest. | `contributes.menu` |
-| `minion.ui.fill(slot, subject, rows)` | Fill a slot in another module's UI for one subject. `rows` is up to 10 glance rows; an empty list clears it. Minion drops your fills when you stop. | `contributes.fills` naming the slot, plus `accounts: "read"` for `account.card` or `projects: "read"` for `project.page` |
+| `minion.ui.fill(slot, subject, rows)` | Fill a slot in another module's UI for one subject. `rows` is up to 10 glance rows; an empty list clears it. Minion drops your fills when you stop. | `contributes.fills` naming the slot, plus `accounts: "read"` for `account.card` or `projects: "read"` or `"write"` for `project.page` |
 | `minion.ui.openTopic({ topic, open? })` | Open one of your own topics in the app window. `open` is an id (`A-Z a-z 0-9 _ . : -`, 1 to 64) that your page reads as its location hash. An unknown topic rejects. | none |
-| `minion.ui.openProject(id = null)` | Open Minion's Projects page: the list (`null`) or one project's page. | `projects: "read"` |
+| `minion.ui.openProject(id = null)` | Open Minion's Projects page: the list (`null`) or one project's page. | `projects: "read"` or `"write"` |
+| `minion.ui.pickFolder({ create? })` | Native directory picker in the host. Resolves to the chosen absolute path, or `null` if they cancel. `{ create: true }` adds `createDirectory` (Scheduler **New**). Omit it for an existing directory only (Scheduler **Folder**). One folder; not `multiSelections`. The plugin does not create the window. | `projects: "write"` |
 
 ## `minion.commands.register(id, fn)`
 
@@ -97,7 +98,11 @@ Needs `exec` listing `cmd`. With `processes: "read"`, `ps` and `lsof` are allowe
 
 ## `minion.projects.list()`
 
-Resolves to `[{ id, name, path }]`, the user's projects. Needs `projects: "read"`.
+Resolves to `[{ id, name, path }]`, the user's projects. Needs `projects: "read"` or `"write"`.
+
+## `minion.projects.add({ path, create? })`
+
+Registers that directory as a listed project (same ids `list()` returns). Resolves to `{ id, name, path }`. Rejects with a sentence when the path is not a folder, is the home folder, mkdir failed, or a cap is hit (`docs/specs/minion-projects.md` R19/R28). `{ create: true }`: if the path does not exist, Minion creates **one** directory (not a tree) and then registers it. The plugin must not `mkdir` outside `minion.dataDir`. Needs `projects: "write"`.
 
 ## `minion.accounts.list()`
 

@@ -27,7 +27,7 @@ Modules cross-reference only through ids that both sides already have. The host 
 | Subject | Id | Who knows it |
 |---|---|---|
 | account | the account id in `accounts.json` | Usage; plugins with `accounts: "read"` |
-| project | the project id in `projects.json` | Projects; plugins with `projects: "read"` |
+| project | the project id in `projects.json` | Projects; plugins with `projects: "read"` or `"write"` (`write` includes `read`) |
 | browser profile | `profile:<installId>` | Browser |
 | agent | `a-<hex>` (the `open` id: `a-` + 12 hex of sha256(harness, place); an agent is its harness and place, not its process, AG-PLACE 2026-12-14) | Activity |
 
@@ -41,7 +41,7 @@ A slot is filled per subject: Activity fills `account.card` for account `k3f9a2c
 | `account.card` | Usage | a quiet section at the foot of an account's hover card headed **In use on this Mac** when Electron `process.platform` is `darwin`, and **In use on this computer** otherwise (one string for the process; small grey text; a working agent only tints its icon green), one per filling plugin; a row with `open` opens that plugin's page at that id (its `glance.topic`) | account |
 | `project.page` | Projects | a quiet **Agents** card after the other cards on a project's page, one per filling plugin; no rows, no card; a row with `open` opens that plugin's page at that id (its `glance.topic`). Up to 10 rows. The filler needs `projects: "read"` | project |
 
-*Cross-module navigation (2026-12-14):* a plugin with `projects: "read"` opens the core Projects topic with `minion.ui.openProject(id|null)` (the list, or one project's page); the host refuses without the permission and ids that are not `[A-Za-z0-9_.:-]{1,64}`. Plugin to its own topics stays `ui.openTopic`.
+*Cross-module navigation (2026-12-14):* a plugin with `projects: "read"` or `"write"` opens the core Projects topic with `minion.ui.openProject(id|null)` (the list, or one project's page); the host refuses without the permission and ids that are not `[A-Za-z0-9_.:-]{1,64}`. Plugin to its own topics stays `ui.openTopic`.
 
 *account.card heading (operator, 2026-12-18: "change On this Mac to In use on this computer|Mac (depending on windows vs mac)").* Only the extras `.xh`. `darwin` → **In use on this Mac**. Every other `process.platform`, including `win32` and `linux`, → **In use on this computer**. One string for the process, the same on every extras section, not per row. The card page has no Node, so `tray/card-preload.cjs` exposes `process.platform` as `window.card.platform` and the page maps that; the heading is not a `card-show` field and not `navigator.platform`. No plugin fill still draws no section and no heading. **In use** names this section (agents on this machine). The card header still says **working** or **idle**. Comments and every other "this Mac" string stay.
 

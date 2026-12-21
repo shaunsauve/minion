@@ -77,7 +77,7 @@ Each key is a grant. Minion refuses a call whose permission was not agreed to (`
 |---|---|---|
 | `exec` | list of bare program names, like `["git", "claude"]` | `minion.exec` may run those programs, with no shell. A program that is not installed fails only that call. |
 | `processes` | `"read"` | `minion.exec` may also run `ps` and `lsof`. |
-| `projects` | `"read"` | `minion.projects.list`, `minion.ui.openProject`, and filling the `project.page` slot. |
+| `projects` | `"read"` or `"write"` | `"read"`: `minion.projects.list`, `minion.ui.openProject`, and filling the `project.page` slot. `"write"` includes `"read"`, plus `minion.projects.add` and `minion.ui.pickFolder`. Consent for write: **Read and add to your projects list**. Changing `read` to `write` is a new permission set (the plugin is asked again). |
 | `accounts` | `"read"` | `minion.accounts.list` (names and ids, never keys), filling the `account.card` slot, and the `account` field on glance rows. |
 | `usage` | `"read"` | `minion.usage.get` and the `usage.changed` event: the user's plan usage. |
 | `notify` | `true` | `minion.notify`. |

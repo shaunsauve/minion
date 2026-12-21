@@ -23,7 +23,7 @@ A named schedule then exists. It is **turned off** until they open More options,
 3. **SC1.** Enable is allowed only after **Show command** for the *current* draft. Changing name, when, project, prompt, agent, login, model, mode, timeout, trigger, Run in, or the picked tmux session invalidates the preview. New session preview is the spawn line; Existing session preview is the inject line (SC17).
 4. **One firing.** Extra steps live in the prompt (or its skill), not as a chain of schedules.
 5. **Local calendar.** Date and time are local. DST: 07:30 stays 07:30 (SC5).
-6. **Project is an id.** The field shows the project **name**. The record stores `projects.list()` **id**. Filter is subsequence on name and path (SC15).
+6. **Project is an id.** The field shows the project **name**. The record stores `projects.list()` **id**, never a raw path (SC8, SC15). Four flip-able sources on this one field (Agents, Projects, New, Folder). Filter on the open list is subsequence on name and path (SC15).
 7. **Short values hug.** Date, time, Repeat, numbers, and short selects are as wide as their content. Name, Project, Prompt, and the command preview use the full row.
 8. **Same window for Custom.** Custom recurrence is nested in this window. Not a third OS window.
 9. **Harness is not the first step.** Agent, login, model, mode, Run in, timeout, Show command, and Enabled are not on the first screen.
@@ -41,13 +41,42 @@ Required unless noted. Defaults are for create.
 | **Date** | with Time, unless trigger | today, local | Hidden when Repeat is On a trigger, or Custom unit is minutes |
 | **Time** | with Date, unless trigger / minutes | 07:30 | Same hide rules as Date |
 | **Repeat** | yes | Does not repeat | Closed list (table below). Not a Timing wall of engine kinds |
-| **Project** | yes | empty | Combobox, SC15 |
+| **Project** | yes | empty | One combobox, four sources (next section). SC15 |
 | **Prompt** | yes | empty | Every step of the run goes here. **Operator copy only** — Minion appends a hidden instruction (SC18) that is not a field and is not editable here; it appears in Show command because that is what runs. |
 | **More options** | no | closed | Open when editing a trigger |
 | **Cancel** | | | Discards. Escape: close the project list first, then Custom if open, then the window |
 | **Save** | | | Only primary action |
 
 No Agent, Login, Model, mode, Run in, timeout, Show command, or Enabled on this screen.
+
+---
+
+## Project sources
+
+One **Project** label. A source switch (segmented, four values) sits in that field, then the combobox. The switch is **form chrome, not stored**. Stored: project **id** + `runHow` (SC8, SC17).
+
+| Source | List / action | Disk | Run in |
+|---|---|---|---|
+| **Agents** | Live agent CLIs that occupy a tmux pane (AG3 command set ∩ scheduler `tmux list-panes`: `#{session_id}`, cwd realpath, session name). One row per session. | If that cwd is not already a listed project, host `projects.add({ path: cwd })` then pick its id. | **Sets** More-options **Run in** to Existing session and the attach pick to that `#{session_id}` + cwd (SC17). Does not wait for More options to be opened. |
+| **Projects** | Today’s combobox: `projects.list()` name + path, subsequence rank (SC15). | None. Id already in `projects.json`. | **Does not** change `runHow`. |
+| **New** | Action, not a list. Host native directory picker **with** `createDirectory`, title **New project folder**, one folder. Then host `projects.add({ path })` (mkdir only if the path is still missing — host, never the plugin). | New directory (if created) + listed project (R28). | **Does not** change `runHow`. |
+| **Folder** | Action, not a list. Host native directory picker of an **existing** directory (`openDirectory` only, no `createDirectory`), title **Choose project folder**, one folder. Then host `projects.add({ path })`. | Listed project (R28). No mkdir. | **Does not** change `runHow`. |
+
+**Click-away.** Pointerdown whose target is outside the Project field (source switch + `#project` + `#projectList` + the New/Folder controls in that field) collapses the open list **without committing**. Tab, Escape, and a committed option still collapse. Option `mousedown` still `preventDefault` so the field keeps focus. Holds when the list shows agent rows, project rows, mixed rows, or a status line. (T-SCHED-COMBO implements; this clause keeps the rule for four sources.)
+
+**Empty / cancel / refuse** (status `role="status"`, not an option):
+
+| Case | Copy |
+|---|---|
+| Agents, no tmux-backed live agent (tmux missing, no server, no agent pane) | No live agents in tmux. |
+| Projects, `list()` empty | No projects yet. New or Folder, or add one in Projects. |
+| Typed filter, no hit | No matching project (Projects) / No matching agent (Agents) |
+| Picker **Cancel** | No change to the pick, `runHow`, or the list. |
+| Create/add refused (home folder, not a directory, mkdir failed, already a file, caps) | The host sentence in the Project status (R19/R28). Pick unchanged. |
+
+**Load (edit).** Source switch defaults to **Projects**. Field shows the stored project’s name. If `runHow.kind` is `attach`, More options **Run in** is Existing session and the session pick is restored against the live list (SC17). Do not auto-flip the switch to Agents.
+
+**Changing source or pick.** Agents → implies attach as above. Projects / New / Folder → leave `runHow.kind` as-is. If it is attach, refresh the session list for the **new** project; if the previous session’s cwd is not that project, clear the session pick (cannot Save attach without a live pick). Invalidates Show command (SC1).
 
 ---
 
@@ -151,7 +180,7 @@ Create default for Permission mode is **bypassPermissions** (SC3). A loaded reco
 
 `bypassPermissions` still also shows: this run can change any file and run any command without asking.
 
-**Run in.** **New session** (default): today's headless spawn (`-p`, print and exit). Not a new tmux session. **Existing session**: pick a **live** tmux session whose pane cwd realpath is this draft's project. Sessions whose cwd is not that project are not listed. Picker shows the session **name**; the record stores `#{session_id}` + cwd realpath (SC17). Empty list: **No tmux session in this project.** Attach uses that session's own permission mode; the Permission mode field is for New session. Changing Run in or the pick invalidates Show command.
+**Run in.** **New session** (default): today's headless spawn (`-p`, print and exit). Not a new tmux session. **Existing session**: pick a **live** tmux session whose pane cwd realpath is this draft's project. Sessions whose cwd is not that project are not listed. Picker shows the session **name**; the record stores `#{session_id}` + cwd realpath (SC17). Empty list: **No tmux session in this project.** Attach uses that session's own permission mode; the Permission mode field is for New session. Changing Run in or the pick invalidates Show command. A first-screen **Agents** pick sets Existing session and that session (Project sources); Projects / New / Folder do not.
 
 ---
 
@@ -177,7 +206,11 @@ Sentence case. Product words: schedule, project, agent, login.
 | Enabled | Enabled |
 | Foot, off | Saves turned off. It will not run yet. |
 | Foot, on | Will run on schedule. |
-| Empty projects | No matching project |
+| Project sources | Agents · Projects · New · Folder |
+| Empty projects (typed) | No matching project |
+| Empty agents (typed) | No matching agent |
+| Empty projects catalog | No projects yet. New or Folder, or add one in Projects. |
+| Empty agents catalog | No live agents in tmux. |
 | Prompt help | Usage `.qbtn` (U15). `aria-label` is the hover string: **Every step of the run goes here.** Hover or keyboard focus shows that copy in Usage `.hint`. Escape dismisses. Click does not change the form. No extra sentence about MCP or a hidden footer on the form. |
 | Mode warn | this run can change any file and run any command without asking |
 | Mode caveat | A scheduled run has no one to approve tools. Bypass permissions (or this agent's equivalent) is what actually works; anything that would have asked is denied. |
@@ -215,6 +248,10 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 - Listing tmux sessions whose pane cwd is not this project
 - Icebox `server_schedule.py` / `server_sessions.py` as the attach engine
 - A form field, toggle, or Words row for the hidden SC18 instruction (Prompt stays operator copy; Show command is where the appended text is visible)
+- A raw filesystem path stored as `project` (SC8: id from `projects.list()` only)
+- The plugin `mkdir` / writing a folder outside `minion.dataDir` (P6) — New/Folder/agent-cwd go through the host
+- Importing Activity / unstripping `activity.now` (Phone) to fill Agents
+- T-SCHED-AGENT (`schedule_add`)
 
 ---
 
@@ -225,6 +262,6 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 | Engine, list, SC1–SC18, Custom nextRun | `docs/specs/minion-plugins.md` Plugin: scheduler |
 | Run in New / Existing | SC17 there |
 | Hidden progress/result MCP instruction | SC18 there — not a field on this form |
-| Project combobox | SC15 there |
+| Project combobox, four sources, click-away | SC15 there; host `projects.add` / `ui.pickFolder`; R28 in `minion-projects.md` |
 | Child window host | SC14 there; this file owns the **form** |
 | Historical layout recs | `docs/research/scheduler-*.md` — **not requirements** |
