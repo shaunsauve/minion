@@ -5334,3 +5334,23 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** iOS App Store · MAS-only (drop website DMGs) · renaming frozen `iahp` paths · paying for a review that ships a gutted sandbox build.
 
 **Closed 2026-12-20, not done.** Spec landed (`docs/specs/minion-appstore.md`): MAS-incompatible-core. Operator then dropped the Store. Ship channel is GitHub (+ website) unsigned DMGs as 0.4.0. Notarize is not this epic; park it if Gatekeeper becomes the ask. Do not start T-SHIP-MAS / Connect / sandbox entitlements.
+
+### E54 — Jobs: Scheduler’s execution history, like Accounts under Usage
+
+**Asked 2026-12-21:** *"once completed drive the full test workflow for all of them, seeing the jobs run, see the results being submitted back to the minion mcp endpoints and available for reporting, adding a history table to review jobs. Adding a jobs section that is also registered as part of the scheduler plugin, the jobs acts like the accounts part of usage. So scheduler sets jobs up at times, jobs have properties such as the prompt and history of execution with results/logs"* · **Priority:** now · **Status:** driving · **Stream:** scheduler.
+
+**Intent.** Scheduler stays the timetable (create/edit when a prompt runs). **Jobs** is a second sidebar topic on the same plugin: one durable job per schedule, click-in like an account, showing the operator prompt and a history of executions (MCP `schedule_progress` / `schedule_result`, SC12 file fallback, process log). Then a live pass: create, fire, watch MCP land, read it on Jobs.
+
+**Why-chain.** Why: SC18 already accepts reports, but the only review surface is a Runs card on the schedule list. Why a topic: Usage/Accounts is the pattern the operator named — setup vs the things that accumulate history. Why now: COMBO, WHERE, RUNHOW, REPORT are in git and still unproven live.
+
+**Done means:** spec T-SCHED-JOBS, then designer rec, then code, then live T-SCHED-LIVE (Run now + MCP on Jobs). Criteria after the spec (`/qa criteria`).
+
+**pm assumptions (veto any):**
+- **Job 1:1 with schedule**, same id. Jobs lists every schedule, including never-run (empty history), the way Accounts lists unused logins.
+- **Hidden job page** (`sidebar: false`, `parent: jobs`) like the account dashboard. Jobs list is the sidebar topic.
+- Scheduler list keeps New schedule / enable / when. History table **moves** to the job page (the list `#history` card is not a second source of truth).
+- Prompt on the job page is operator copy (no SC18 footer). Reports are stored `outcome` / progress already on the run.
+- T-SCHED-AGENT (`schedule_add`) stays out. No TCP. Never `pkill` except `just run`’s Electron.app restart.
+- Live test uses **Run now** on a New-session claude schedule in a scratch or registered project, not a production attach unless the operator is in that pane.
+
+**Proposed, not built:** agents creating schedules · Grok New-session `--mcp-config` (named SC18 fork) · busy-skip wiring Activity pids.
