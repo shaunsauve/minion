@@ -1,129 +1,142 @@
 <!doctype html>
 <meta charset="utf-8"><title>New schedule</title>
 <link rel="stylesheet" href="minion-plugin://minion.host/tokens.css">
-<link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="editor.css">
 <body class="mp-dialog">
 <div id="edSheet" class="mp-sheet" role="dialog" aria-modal="true" aria-labelledby="edTitle">
   <div class="mp-sheet-head">
     <h2 id="edTitle">New schedule</h2>
-    <button type="button" id="cancelEdit" class="ghost">Cancel</button>
   </div>
-  <div class="mp-sheet-body">
-    <div class="stack">
+  <div class="mp-sheet-body" id="makerBody">
+    <div class="field">
       <label for="name">Name</label>
-      <input id="name" maxlength="60">
+      <input id="name" class="fill" maxlength="60">
+      <p id="nameErr" class="err" hidden></p>
     </div>
 
-    <div class="pair" id="dateTime">
-      <div class="stack">
+    <div class="clock" id="dateTime">
+      <div class="field">
         <label for="date">Date</label>
-        <input id="date" type="date">
+        <input id="date" class="hug" type="date">
       </div>
-      <div class="stack" id="wTime">
+      <div class="field" id="wTime">
         <label for="time">Time</label>
-        <input id="time" type="time" value="07:30">
+        <input id="time" class="hug" type="time" value="07:30">
       </div>
     </div>
+    <p id="whenErr" class="err" hidden></p>
 
-    <div class="stack">
+    <div class="field">
       <label for="repeat">Repeat</label>
-      <select id="repeat">
+      <select id="repeat" class="hug">
         <option value="once" selected>Does not repeat</option>
         <option value="daily">Daily</option>
         <option value="weekly" id="repeatWeekly">Weekly on Thursday</option>
         <option value="weekdays">Every weekday</option>
         <option value="custom" id="repeatCustom">Custom…</option>
       </select>
-      <p id="repeatHint" class="muted" hidden></p>
+      <p id="repeatHint" class="hint"></p>
     </div>
 
-    <div class="stack">
+    <div class="field">
       <label for="project">Project</label>
-      <div class="mp-combo">
-        <input id="project" type="text" placeholder="Filter by name or path" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="projectList" aria-autocomplete="list" aria-activedescendant="">
+      <div class="combo">
+        <input id="project" class="fill" type="text" placeholder="Filter by name or path" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="projectList" aria-autocomplete="list" aria-activedescendant="">
         <div id="projectList" role="listbox" aria-label="Projects" hidden></div>
         <p id="projectStatus" class="muted" role="status" hidden></p>
       </div>
+      <p id="projectErr" class="err" hidden></p>
     </div>
 
-    <div class="stack">
+    <div class="field">
       <div class="lab-row">
         <label for="prompt">Prompt</label>
-        <button type="button" class="qbtn" title="Name the skill to run. Minion appends a short instruction to write a JSON result file it can pick up." aria-label="About Prompt">?</button>
+        <button type="button" class="helpbtn" id="promptAbout" aria-label="About Prompt" aria-expanded="false" aria-controls="promptHelp">?</button>
       </div>
-      <textarea id="prompt"></textarea>
+      <p id="promptHelp" hidden>Every step of the run goes here.</p>
+      <textarea id="prompt" class="fill"></textarea>
+      <p id="promptErr" class="err" hidden></p>
     </div>
 
-    <details class="adv" id="more">
+    <details id="details">
       <summary>More options</summary>
-      <div class="adv-well">
-        <div class="row">
-          <div><label for="cli">Agent</label><select id="cli"></select></div>
-          <div><label for="account">Login</label><select id="account"></select></div>
+      <div class="more-body">
+        <div class="field">
+          <label for="cli">Agent</label>
+          <select id="cli" class="hug"></select>
         </div>
-        <div class="stack">
-          <label for="model">Model (optional)</label><input id="model">
+        <div class="field">
+          <label for="account">Login</label>
+          <select id="account" class="hug"></select>
         </div>
-        <div class="row">
-          <div><label for="mode">Permission mode</label><select id="mode"></select></div>
-          <div><label for="timeout">Timeout (minutes, up to 240)</label><input id="timeout" type="number" min="1" max="240" value="30"></div>
+        <div class="field">
+          <label for="model">Model (optional)</label>
+          <input id="model" class="hug">
         </div>
-        <div id="modeWarn" class="warn" hidden>This run can change any file and run any command without asking.</div>
-        <div class="stack">
-          <span class="when-lead">Trigger</span>
-          <div class="row">
-            <div><label for="source">Source</label><select id="source"></select></div>
-            <div><label for="event">Event</label><select id="event"></select></div>
-          </div>
-          <p class="muted" id="trigHint">A trigger replaces the clock. Minion starts the run when that source fires, or when you press Run now.</p>
+        <div class="field">
+          <label for="mode">Permission mode</label>
+          <select id="mode" class="hug"></select>
+        </div>
+        <div id="modeWarn" class="hint" hidden>this run can change any file and run any command without asking</div>
+        <div class="field">
+          <label for="timeout">Timeout (minutes)</label>
+          <input id="timeout" class="hug" type="number" min="1" max="240" value="30">
+        </div>
+        <div class="field">
+          <label for="source">Source</label>
+          <select id="source" class="hug"></select>
+        </div>
+        <div class="field">
+          <label for="event">Event</label>
+          <select id="event" class="hug"></select>
         </div>
         <div class="cmd-row">
           <button type="button" id="show">Show command</button>
           <span id="cmdState" class="muted">show the command to enable</span>
         </div>
-        <label class="mp-en"><input id="enabled" type="checkbox" disabled aria-describedby="cmdState"> Enabled</label>
+        <label class="en"><input id="enabled" type="checkbox" disabled aria-describedby="cmdState"> Enabled</label>
         <pre id="cmd" hidden></pre>
       </div>
     </details>
   </div>
-  <div class="mp-sheet-foot">
+  <div class="mp-sheet-foot" id="makerFoot">
+    <p id="footStatus" class="status">Saves turned off. It will not run yet.</p>
+    <button type="button" id="cancelEdit">Cancel</button>
     <button type="button" id="save">Save</button>
     <span id="msg" class="warn" role="alert"></span>
   </div>
-  <div id="customDlg" class="nest-dim" hidden>
-    <div class="custom" role="dialog" aria-modal="true" aria-labelledby="customTitle">
+  <div id="customDlg" hidden>
+    <div class="mp-sheet-body">
       <h2 id="customTitle">Custom recurrence</h2>
-      <div class="custom-body">
-        <div class="stack">
-          <label for="everyN">Repeat every</label>
-          <div class="every-row">
-            <input id="everyN" type="number" min="1" value="1" aria-label="Repeat every">
-            <select id="everyUnit" aria-label="Repeat every unit">
-              <option value="minutes">minutes</option>
-              <option value="day">day</option>
-              <option value="week" selected>week</option>
-              <option value="month">month</option>
-              <option value="year">year</option>
-            </select>
-          </div>
-          <p id="everyMinHint" class="muted" hidden>at least 15</p>
+      <div class="field">
+        <label for="everyN">Repeat every</label>
+        <div class="every-row">
+          <input id="everyN" type="number" min="1" value="1" aria-label="Repeat every">
+          <select id="everyUnit" aria-label="Repeat every unit">
+            <option value="minutes">minutes</option>
+            <option value="day">day</option>
+            <option value="week" selected>week</option>
+            <option value="month">month</option>
+            <option value="year">year</option>
+          </select>
         </div>
-        <div class="stack" id="repeatOnBlock">
-          <span id="repeatOnLabel">Repeat on</span>
-          <div id="wDays" class="days" role="group" aria-label="Repeat on"></div>
-        </div>
-        <fieldset class="ends">
-          <legend>Ends</legend>
-          <label class="radio"><input type="radio" name="ends" id="endsNever" value="never" checked> Never</label>
-          <label class="radio"><input type="radio" name="ends" id="endsOn" value="on"> On <input id="untilDate" type="date" aria-label="On" disabled></label>
-          <label class="radio"><input type="radio" name="ends" id="endsAfter" value="after"> After <input id="countN" type="number" min="1" value="13" aria-label="After" disabled> occurrences</label>
-        </fieldset>
+        <p id="everyMinHint" class="hint" hidden>at least 15</p>
       </div>
-      <p id="customMsg" class="warn" role="alert"></p>
-      <div class="custom-foot">
-        <button type="button" id="customCancel" class="ghost">Cancel</button>
-        <button type="button" id="customDone">Done</button>
+      <div class="field" id="repeatOnBlock">
+        <span id="repeatOnLabel">Repeat on</span>
+        <div id="wDays" class="days" role="group" aria-label="Repeat on"></div>
       </div>
+      <fieldset class="ends">
+        <legend>Ends</legend>
+        <label class="radio"><input type="radio" name="ends" id="endsNever" value="never" checked> Never</label>
+        <label class="radio"><input type="radio" name="ends" id="endsOn" value="on"> On <input id="untilDate" type="date" aria-label="On" disabled></label>
+        <label class="radio"><input type="radio" name="ends" id="endsAfter" value="after"> After <input id="countN" type="number" min="1" value="13" aria-label="After" disabled> occurrences</label>
+      </fieldset>
+    </div>
+    <p id="customMsg" class="warn" role="alert"></p>
+    <div class="mp-sheet-foot">
+      <button type="button" id="customCancel">Cancel</button>
+      <button type="button" id="customDone">Done</button>
     </div>
   </div>
 </div>
