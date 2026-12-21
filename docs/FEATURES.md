@@ -12,3 +12,4 @@ file. The MCP hub has no screen and so no row; it is J4. The iceboxed console's 
 - Repos using this login — journey: J3 · concept: History
 - Browser extension (web usage, page on click, tabs) — journey: J5 · concept: Hub
 - Scheduler list and New schedule (Agents / Projects / New / Folder) — journey: none · concept: Project
+- Jobs (scheduler plugin; prompt + run history) — journey: none · concept: Project
