@@ -5353,4 +5353,4 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - T-SCHED-AGENT (`schedule_add`) stays out. No TCP. Never `pkill` except `just run`’s Electron.app restart.
 - Live test uses **Run now** on a New-session claude schedule in a scratch or registered project, not a production attach unless the operator is in that pane.
 
-**Proposed, not built:** agents creating schedules · Grok New-session `--mcp-config` (named SC18 fork) · busy-skip wiring Activity pids.
+**Proposed, not built:** agents creating schedules · Grok New-session `--mcp-config` (named SC18 fork). Busy-skip live wiring is T-SCHED-BUSY (host-internal AG5 pids; not `activity.now`; not P7).
