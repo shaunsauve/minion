@@ -15,7 +15,8 @@
         { "id": "graceHours", "type": "number", "title": "Run a missed schedule if Minion wakes within", "unit": "hours", "default": 2, "min": 0, "max": 24 },
         { "id": "keepRuns", "type": "number", "title": "Keep logs of the last", "unit": "runs per schedule", "default": 20, "min": 1, "max": 200 }
       ],
-      "hubKinds": []
+      "hubKinds": [],
+      "hubOps": ["schedule_progress", "schedule_result"]
     }
   }
 }

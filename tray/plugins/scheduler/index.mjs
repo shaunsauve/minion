@@ -46,6 +46,8 @@ export default async function (minion) {
   minion.handle("fire", (a) => engine.fireTrigger(a));
   minion.handle("cancel", (a) => engine.cancel(a?.id));
   minion.commands.register("scheduler.runNext", () => engine.runNext());
+  minion.hub.op("schedule_progress", (args, ctx) => engine.scheduleProgress(args, ctx));
+  minion.hub.op("schedule_result", (args, ctx) => engine.scheduleResult(args, ctx));
 
   minion.on("start", async () => {
     minion.ui.setMenu([{ command: "scheduler.runNext", title: "Run next schedule now" }]);

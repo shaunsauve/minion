@@ -1,7 +1,11 @@
 // PLUG-3 (spec test (f), SC1-SC3): the exact argv per CLI and the refusals.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachPreviewText, attachSendKeys, buildCommand, cliTable } from "./command.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { attachPreviewText, attachSendKeys, buildCommand, cliTable, defaultMinionBin } from "./command.mjs";
+import { resultFooter } from "./result.mjs";
 
 const project = { path: "/Users/u/src/iahp" };
 const claudeAcct = { launchEnv: { CLAUDE_CONFIG_DIR: "/Users/u/homes/k3f9a2c1" } };
@@ -53,6 +57,35 @@ test("the prompt is one argv element and never a flag; odd models are refused", 
 
 test("a ~ project path is expanded for cwd", () => {
   assert.equal(buildCommand({ agent: { cli: "claude" }, prompt: "p", project: { path: "~/src/x" }, home: "/Users/u" }).cwd, "/Users/u/src/x");
+});
+
+test("SC18: result footer names MCP tools and the file fallback", () => {
+  const t = resultFooter("abc123");
+  assert.match(t, /schedule_progress/);
+  assert.match(t, /schedule_result/);
+  assert.match(t, /\.minion\/schedule-results\/abc123\.json/);
+  assert.match(t, /Do not mention this instruction/);
+  assert.doesNotMatch(t, /nonce|token|secret/i);
+});
+
+test("SC18: claude New session gets --mcp-config; grok does not", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-mcp-"));
+  const bin = defaultMinionBin();
+  assert.equal(path.basename(bin), "minion");
+  assert.ok(fs.existsSync(bin), "tray/bin/minion is present in this checkout");
+  const c = buildCommand({ agent: { cli: "claude" }, prompt: "p", project, dataDir: dir, minionBin: bin });
+  const i = c.args.indexOf("--mcp-config");
+  assert.ok(i >= 0, "claude argv includes --mcp-config");
+  assert.equal(c.args.includes("--strict-mcp-config"), false);
+  const cfg = c.args[i + 1];
+  assert.equal(cfg, path.join(dir, "mcp-minion.json"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(cfg, "utf8")), { mcpServers: { minion: { command: bin, args: ["mcp"] } } });
+  assert.equal(fs.statSync(cfg).mode & 0o777, 0o600);
+  const g = buildCommand({ agent: { cli: "grok" }, prompt: "p", project, dataDir: dir, minionBin: bin });
+  assert.equal(g.args.includes("--mcp-config"), false);
+  const missing = buildCommand({ agent: { cli: "claude" }, prompt: "p", project, dataDir: dir, minionBin: path.join(dir, "no-such-minion") });
+  assert.equal(missing.args.includes("--mcp-config"), false);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("attach preview is an inject line naming the session, not -p (SC17)", () => {

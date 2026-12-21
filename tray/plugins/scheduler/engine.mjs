@@ -19,6 +19,10 @@ const MAX_TIMEOUT_MIN = 240;
 const KILL_GRACE_MS = 10_000;
 const TICK_CAP_MS = 60_000;
 const BUSY_WAIT_MS = 15_000;
+const FINISH_WINDOW_MS = 60_000;
+const PROGRESS_PER_MIN = 12;
+const SECRET_KEY = /cookie|token|secret|password|authorization|bearer|session|key/i;
+const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]*/;
 const RUN_ID = /^[0-9TZ.-]+$/;
 const TMUX_PANE_FORMAT = "#{session_id}\t#{session_name}\t#{pane_id}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}";
 const AGENT_CMDS = new Set(["claude", "grok", "codex", "gemini", "minimax", "pi", "opencode", "cursor-agent", "aider", "amp", "goose", "qwen", "crush", "agy"]);
@@ -105,7 +109,8 @@ export function createEngine(deps) {
   const runsDir = (sid) => path.join(dataDir, "runs", sid);
 
   let schedules = [];
-  const running = new Map(); // sid -> {runId, kill, startedAt, cancelled, timedOut, finish}
+  const running = new Map(); // sid -> {runId, kill, startedAt, cancelled, timedOut, finish, cwd, progress, mcpOutcome}
+  const finishing = new Map(); // sid -> same run, kept FINISH_WINDOW_MS after exit so schedule_result can land
   const queue = []; // {sid, dueAt}: due while all slots were taken
   const previews = new Set(); // hashes of commands the operator was shown this session (SC1)
   const noted = new Set(); // "sid:day:kind" skipped/missed notifications already sent today
@@ -190,7 +195,7 @@ export function createEngine(deps) {
         hash: sha({ runHow: { kind: "attach", tmuxSessionId: rh.tmuxSessionId, cwd }, prompt, project: s.project, agent: s.agent }),
       };
     }
-    const spec = buildCommand({ agent: s.agent, prompt, project, account, home });
+    const spec = buildCommand({ agent: s.agent, prompt, project, account, home, dataDir });
     return { kind: "new", ...spec, prompt, hash: sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd }) };
   }
   async function tmuxSessions(projectPath) {
@@ -410,6 +415,84 @@ export function createEngine(deps) {
   function readOutcome(cwd, sid) {
     try { return parseResult(fs.readFileSync(path.join(cwd, resultRelPath(sid)), "utf8")); } catch { return null; }
   }
+  function refuse(message) {
+    throw Object.assign(new Error(message), { refusal: true });
+  }
+  function clipSummary(v) {
+    return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  }
+  function noSecrets(v) {
+    if (typeof v === "string") { if (JWT.test(v)) refuse("Refused: a value looks like a credential (secret shaped)."); return; }
+    if (Array.isArray(v)) { v.forEach(noSecrets); return; }
+    if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        if (SECRET_KEY.test(k)) refuse(`Refused: the key "${k}" looks like a credential (secret shaped).`);
+        noSecrets(x);
+      }
+    }
+  }
+  function callerCwd(args, ctx) {
+    const c = (typeof ctx?.cwd === "string" && ctx.cwd) || (typeof args?.cwd === "string" && args.cwd) || "";
+    return c;
+  }
+  function liveRun(sid, cwd) {
+    if (!cwd) refuse("Refused: missing cwd.");
+    const run = running.get(sid) || finishing.get(sid);
+    if (!run || (run.until && now() > run.until)) refuse("Refused: that schedule is not running.");
+    let cwdReal, projReal;
+    try { cwdReal = realpath(cwd); projReal = realpath(run.cwd); } catch { refuse("Refused: cwd mismatch."); }
+    if (!projReal || cwdReal !== projReal) refuse("Refused: cwd mismatch.");
+    return run;
+  }
+  function rateProgress(run) {
+    const t = now();
+    run.progressAt = (run.progressAt ?? []).filter((x) => t - x < 60_000);
+    if (run.progressAt.length >= PROGRESS_PER_MIN) refuse("Refused: too many progress reports.");
+    run.progressAt.push(t);
+  }
+  function enterFinishWindow(sid, r) {
+    clearTimer(r.finishTimer);
+    r.until = now() + FINISH_WINDOW_MS;
+    finishing.set(sid, r);
+    r.finishTimer = setTimer(() => { if (finishing.get(sid) === r) finishing.delete(sid); }, FINISH_WINDOW_MS);
+  }
+  function storeMcpOutcome(sid, run, outcome) {
+    run.mcpOutcome = outcome;
+    const cur = find(sid);
+    if (!cur) return;
+    if (run.done) {
+      const list = readRuns(sid);
+      const rec = list.find((x) => x.id === run.runId) ?? list[0];
+      if (rec) { rec.outcome = outcome; writeRuns(sid, list); }
+      cur.lastRun = { ...(cur.lastRun ?? {}), summary: outcome.summary || null, ok: outcome.ok };
+      persist();
+    }
+    onChange();
+  }
+  function scheduleProgress(args = {}, ctx = {}) {
+    const sid = typeof args.scheduleId === "string" ? args.scheduleId : "";
+    if (!sid) refuse("Refused: scheduleId is required.");
+    const run = liveRun(sid, callerCwd(args, ctx));
+    rateProgress(run);
+    run.progress = clipSummary(args.summary);
+    onChange();
+    return { ok: true };
+  }
+  function scheduleResult(args = {}, ctx = {}) {
+    const sid = typeof args.scheduleId === "string" ? args.scheduleId : "";
+    if (!sid) refuse("Refused: scheduleId is required.");
+    if (typeof args.ok !== "boolean") refuse("Refused: ok must be a boolean.");
+    const run = liveRun(sid, callerCwd(args, ctx));
+    const summary = clipSummary(args.summary);
+    const outcome = { ok: args.ok, summary };
+    if (args.data !== undefined) {
+      if (!args.data || typeof args.data !== "object" || Array.isArray(args.data)) refuse("Refused: data must be an object.");
+      noSecrets(args.data);
+      outcome.data = args.data;
+    }
+    storeMcpOutcome(sid, run, outcome);
+    return { ok: true };
+  }
   function writeTriggerPayload(cwd, sid, payload) {
     const f = path.join(cwd, triggerRelPath(sid));
     fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
@@ -419,6 +502,8 @@ export function createEngine(deps) {
   async function startRun(s, { dueAt, manual = false, payload } = {}) {
     const sid = s.id;
     if (running.has(sid)) throw new Error("already running");
+    const prevFin = finishing.get(sid);
+    if (prevFin) { clearTimer(prevFin.finishTimer); finishing.delete(sid); }
     const startedAt = now();
     const runId = runIdOf(startedAt);
     const r = { runId, startedAt, cancelled: null, timedOut: false, kill: null, done: false };
@@ -432,8 +517,9 @@ export function createEngine(deps) {
       if (r.fd !== undefined) { try { fs.writeSync(r.fd, `\n[${result}${detail ? `: ${detail}` : ""}]\n`); fs.closeSync(r.fd); } catch { /* disk gone */ } }
       const ms = now() - startedAt;
       running.delete(sid);
+      enterFinishWindow(sid, r);
       const text = detail ? `${result}: ${detail}` : result;
-      const outcome = r.cwd ? readOutcome(r.cwd, sid) : null;
+      const outcome = r.mcpOutcome ?? (r.cwd ? readOutcome(r.cwd, sid) : null);
       if (find(sid)) {
         addRun(sid, { id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null, durationMs: ms, result, detail: detail ?? "", log: r.fd !== undefined, manual, outcome, ...extra }, keepRuns);
         const cur = find(sid);
@@ -632,7 +718,8 @@ export function createEngine(deps) {
 
   // ---- what the page and glance see ----
   function view(s) {
-    return { ...s, running: running.has(s.id), queued: queue.some((q) => q.sid === s.id), lastRun: s.lastRun, whenLabel: formatWhen(s.when) };
+    const run = running.get(s.id);
+    return { ...s, running: !!run, progress: run?.progress ?? null, queued: queue.some((q) => q.sid === s.id), lastRun: s.lastRun, whenLabel: formatWhen(s.when) };
   }
   async function list() {
     const ps = await projects().catch(() => []);
@@ -654,7 +741,10 @@ export function createEngine(deps) {
   function glance() {
     const rows = [];
     const on = schedules.filter((s) => s.enabled);
-    for (const id of running.keys()) rows.push({ label: find(id)?.name ?? id, value: "running", level: "ok" });
+    for (const id of running.keys()) {
+      const summary = (running.get(id)?.progress ?? "").trim();
+      rows.push({ label: find(id)?.name ?? id, value: summary || "working", level: "ok" });
+    }
     const next = on.filter((s) => s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
     if (next) rows.push({ label: "Next", value: `${next.name} in ${fmtIn(dueOf(next) - now())}` });
     for (const s of on) {
@@ -666,5 +756,5 @@ export function createEngine(deps) {
   }
   const fmtIn = (ms) => (ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
 
-  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, _running: running };
+  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, scheduleProgress, scheduleResult, _running: running, _finishing: finishing };
 }

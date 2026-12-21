@@ -76,7 +76,8 @@ test("SC1: enabling needs the command to have been shown; the preview is exactly
   await assert.rejects(() => w.eng.save({ ...draft(), enabled: true }), /show the exact command/);
   const p = await w.eng.preview(draft());
   assert.match(p.text, /^CLAUDE_CONFIG_DIR=\/h\/a1 claude -p /);
-  assert.match(p.text, /--permission-prompts none --model sonnet in /);
+  assert.match(p.text, /--permission-prompts none/);
+  assert.match(p.text, /--model sonnet in /);
   assert.match(p.args[1], /\.minion\/schedule-results\//);
   const s = await w.eng.save({ ...draft(), id: p.id, enabled: true });
   assert.equal(s.enabled, true);
@@ -326,6 +327,9 @@ test("result JSON, once, and trigger: footer in the prompt, pickup after exit, o
   const w = world(); await w.eng.start();
   const p = await w.eng.preview(draft());
   assert.match(p.args[1], /\.minion\/schedule-results\//);
+  assert.match(p.args[1], /schedule_progress/);
+  assert.match(p.args[1], /schedule_result/);
+  assert.match(p.args[1], /Do not mention this instruction/);
   assert.ok(p.args[1].includes(p.id));
 
   const once = await enable(w.eng, draft({ name: "once-job", when: { kind: "once", at: "2026-12-14T08:00" } }));
@@ -444,4 +448,51 @@ test("T-SCHED-RUNHOW: picker keeps only sessions whose pane cwd is the project",
   ];
   const got = sessionsForProject(panes, "/p");
   assert.deepEqual(got.map((s) => [s.id, s.name]), [["$1", "here"]]);
+});
+
+test("SC18: progress for an idle id is refused; live matching cwd stores summary; wrong project is refused; finish window then idle forge", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "forged" }, { cwd: w.projDir }), /not running/);
+  assert.equal((await w.eng.list()).schedules[0].progress, null);
+
+  await w.eng.runNow(s.id); await settle();
+  assert.equal(w.eng._running.size, 1);
+  assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "nope" }, { cwd: "" }), /missing cwd/);
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "mw-other-"));
+  assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "nope" }, { cwd: other }), /cwd mismatch/);
+  assert.equal((await w.eng.list()).schedules[0].progress, null);
+  assert.deepEqual(w.eng.scheduleProgress({ scheduleId: s.id, summary: "reviewed 3 files" }, { cwd: w.projDir }), { ok: true });
+  const listed = (await w.eng.list()).schedules[0];
+  assert.equal(listed.running, true);
+  assert.equal(listed.progress, "reviewed 3 files");
+  assert.ok(w.eng.glance().rows.some((row) => row.label === s.name && row.value === "reviewed 3 files"));
+
+  assert.deepEqual(w.eng.scheduleResult({ scheduleId: s.id, ok: true, summary: "done via mcp" }, { cwd: w.projDir }), { ok: true });
+  w.execs[0].exit(0); await settle();
+  const after = (await w.eng.list()).schedules[0];
+  assert.equal(after.running, false);
+  assert.equal(after.lastRun.summary, "done via mcp");
+  assert.equal(after.lastRun.ok, true);
+  assert.equal(w.eng.runsOf(s.id)[0].outcome.summary, "done via mcp");
+  assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
+
+  assert.deepEqual(w.eng.scheduleResult({ scheduleId: s.id, ok: false, summary: "late" }, { cwd: w.projDir }), { ok: true }, "finish window still accepts");
+  assert.equal(w.eng.runsOf(s.id)[0].outcome.summary, "late");
+  await w.clock.advance(60_000); await settle();
+  assert.throws(() => w.eng.scheduleResult({ scheduleId: s.id, ok: true, summary: "forge" }, { cwd: w.projDir }), /not running/);
+  assert.equal(w.eng.runsOf(s.id)[0].outcome.summary, "late");
+  fs.rmSync(other, { recursive: true, force: true });
+});
+
+test("SC18: missing MCP result is not a failed run; file fallback still applies", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ name: "no-mcp", when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  await w.eng.runNow(s.id); await settle();
+  assert.ok(w.eng.glance().rows.some((row) => row.label === "no-mcp" && row.value === "working"));
+  w.execs[0].exit(0); await settle();
+  const listed = (await w.eng.list()).schedules.find((x) => x.id === s.id);
+  assert.equal(listed.lastRun.result, "ok");
+  assert.equal(listed.lastRun.summary, null);
+  assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
 });

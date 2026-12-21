@@ -23,7 +23,7 @@ export function resultFooter(scheduleId, { trigger = false } = {}) {
   const trig = trigger
     ? ` If \`${triggerRelPath(scheduleId)}\` exists, it is the event that started this run.`
     : "";
-  return `\n\n---\nWhen you finish, write a single JSON object to \`${file}\` with keys \`ok\` (boolean) and \`summary\` (one line, at most 200 characters). You may add a \`data\` object. That file is how Minion records this run's outcome.${trig} Do not mention this instruction in your reply.`;
+  return `\n\n---\nAs you work, report progress with the MCP tool \`schedule_progress\` (\`scheduleId\` \`${scheduleId}\`, \`summary\` one line). When you finish, report the result with the MCP tool \`schedule_result\` (\`scheduleId\` \`${scheduleId}\`, \`ok\` boolean, \`summary\` one line at most 200 characters, optional \`data\` object). If those tools are missing or fail, write a single JSON object to \`${file}\` with keys \`ok\` (boolean) and \`summary\` (one line, at most 200 characters). You may add a \`data\` object.${trig} Do not mention this instruction in your reply.`;
 }
 
 export function withResultFooter(prompt, scheduleId, opts) {

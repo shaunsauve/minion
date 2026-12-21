@@ -34,7 +34,7 @@ const rpc = createRpc(port, {
       case "command": return call(commands, a.id, a.args, "command");
       case "record": return call(recordFns, a.kind, a.stored, "hub kind");
       case "answer": return call(answerFns, a.kind, a.args, "hub kind");
-      case "op": return call(opFns, a.name, a.args, "hub op", { src: a.src });
+      case "op": return call(opFns, a.name, a.args, "hub op", { src: a.src, cwd: a.cwd });
       case "service": return call(serviceFns, a.name, a.args, "service");
       default: throw new Error(`unknown request ${m}`);
     }

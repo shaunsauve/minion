@@ -8,7 +8,7 @@ const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
 const call = (m, a) => window.minion.call(m, a);
 
 function lastCell(s) {
-  if (s.running) return { cls: "chip run", text: "running" };
+  if (s.running) return { cls: "chip run", text: (s.progress && String(s.progress).trim()) ? s.progress : "running" };
   const r = s.lastRun;
   if (!r) return { cls: "chip muted", text: "—" };
   const failed = /^(failed|missed|timed out|cancelled)/.test(r.result);

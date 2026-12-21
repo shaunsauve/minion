@@ -56,7 +56,7 @@ test("initialize, tools/list, tools/call usage over stdio", async () => {
 
   const list = await s.ask("tools/list");
   const names = list.result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["activity", "browser_open", "browser_profiles", "event", "events", "history", "note", "records", "repos", "usage", "whoami"]);
+  assert.deepEqual(names, ["activity", "browser_open", "browser_profiles", "event", "events", "history", "note", "records", "repos", "schedule_progress", "schedule_result", "usage", "whoami"]);
   assert.ok(names.includes("event") && names.includes("events"), "write event stays; events is the Phone log");
   const tcp = (() => {
     try { return execFileSync("lsof", ["-nP", "-p", String(s.child.pid)], { encoding: "utf8" }); } catch { return ""; }
@@ -151,7 +151,7 @@ test("note relays one socket line (src mcp:claude) and returns the app's id; wit
   assert.match(bad.result.content[0].text, /Minion is not running; nothing was recorded\./);
   const ev = await s2.ask("tools/call", { name: "event", arguments: { name: "x" } });
   assert.equal(ev.result.isError, true);
-  for (const [name, args] of [["browser_profiles", {}], ["browser_open", { profile: "x", url: "https://claude.ai/" }]]) {
+  for (const [name, args] of [["browser_profiles", {}], ["browser_open", { profile: "x", url: "https://claude.ai/" }], ["schedule_progress", { scheduleId: "x", summary: "s" }], ["schedule_result", { scheduleId: "x", ok: true, summary: "s" }]]) {
     const r = await s2.ask("tools/call", { name, arguments: args });
     assert.equal(r.result.isError, true, name);
     assert.match(r.result.content[0].text, /^Minion is not running/, `E50 BR8, BR9: ${name} with the app off`);

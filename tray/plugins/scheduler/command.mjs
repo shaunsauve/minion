@@ -1,8 +1,11 @@
-// PLUG-3 (docs/specs/minion-plugins.md SC1-SC3): the one place that turns a schedule into {cmd, args, env, cwd}. The preview and the run both
+// PLUG-3 (docs/specs/minion-plugins.md SC1-SC3, SC18): the one place that turns a schedule into {cmd, args, env, cwd}. The preview and the run both
 // call buildCommand, so what the operator sees is what exec receives. The prompt is always one argv element; nothing goes through a shell.
 // See also:
 //   tray/plugins/scheduler/engine.mjs - previews with this and runs with this.
 //   tray/usage/sources.mjs signInSpec - the same {cmd, args, env, text} shape, and where a login's home env comes from.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 const MODES_CLAUDE = ["default", "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
 const MODES_GROK = MODES_CLAUDE.filter((m) => m !== "manual");
 const SAFE = /^[A-Za-z0-9_\/.:=@%+,-]+$/;
@@ -21,9 +24,24 @@ export const cliTable = () => Object.entries(CLIS).map(([cli, c]) => ({ cli, sup
 
 const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
 
+export function defaultMinionBin() {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../bin/minion");
+}
+
+// SC18: Claude New session loads Minion MCP from this file. Omit the flag when the binary is not on disk (a DMG).
+export function writeMcpMinionJson(dir, command) {
+  if (!dir || !command) return null;
+  try { if (!fs.existsSync(command) || !fs.statSync(command).isFile()) return null; } catch { return null; }
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, "mcp-minion.json");
+  fs.writeFileSync(file, JSON.stringify({ mcpServers: { minion: { command, args: ["mcp"] } } }), { mode: 0o600 });
+  try { fs.chmodSync(file, 0o600); } catch { /* windows */ }
+  return file;
+}
+
 // agent = {cli, account, model, permissionMode}; project = {path}; account = {launchEnv} or null for the default login.
 // Throws Error(reason) for anything that must not run. Returns {cmd, args, env, cwd, text, warning}.
-export function buildCommand({ agent, prompt, project, account, home = process.env.HOME ?? "" }) {
+export function buildCommand({ agent, prompt, project, account, home = process.env.HOME ?? "", dataDir, minionBin } = {}) {
   const c = CLIS[agent?.cli];
   if (!c) throw new Error(`unknown agent "${String(agent?.cli).slice(0, 30)}"`);
   if (!c.supported) throw new Error(c.reason);
@@ -38,6 +56,9 @@ export function buildCommand({ agent, prompt, project, account, home = process.e
   let args;
   if (agent.cli === "claude") {
     args = ["-p", prompt, "--output-format", "text", "--permission-prompts", "none"];
+    const bin = minionBin === undefined ? defaultMinionBin() : minionBin;
+    const mcp = writeMcpMinionJson(dataDir, bin);
+    if (mcp) args.push("--mcp-config", mcp);
     if (mode !== "default") args.push("--permission-mode", mode);
     if (model) args.push("--model", model);
   } else {

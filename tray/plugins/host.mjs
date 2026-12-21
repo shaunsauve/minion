@@ -474,10 +474,10 @@ export function createPluginHost({
   }
 
   // E50 (BR9, BR11): the hub's call to a plugin's declared op. The answer is an object; 8 s is the whole budget (the browser link inside it waits 5).
-  async function op(id, name, args, { src } = {}) {
+  async function op(id, name, args, { src, cwd } = {}) {
     const p = plugins.get(id);
     if (!p || !running(p) || !p.reg.opNames.has(name)) throw new Error(`the ${p?.manifest?.title ?? id} plugin is not running`);
-    const r = await p.rpc.call("op", { name, args, src }, { timeoutMs: T.opMs, message: "the plugin did not answer in time" });
+    const r = await p.rpc.call("op", { name, args, src, cwd }, { timeoutMs: T.opMs, message: "the plugin did not answer in time" });
     if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error("the plugin gave no answer");
     return r;
   }

@@ -19,7 +19,7 @@ const PROFILE_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
 const refusal = (message) => Object.assign(new Error(message), { refusal: true });
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 
-// BR11: the op names plugins declared, each owned by one plugin. `call(plugin, name, args, {src})` asks that plugin; whatever it says is for the caller.
+// BR11: the op names plugins declared, each owned by one plugin. `call(plugin, name, args, {src, cwd?})` asks that plugin; whatever it says is for the caller.
 export function createOpTable({ call: ask = async () => { throw new Error("no plugin host"); } } = {}) {
   const owners = new Map();
   return {
@@ -89,7 +89,7 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
 }
 
 export function createHub({ records, live, env = {}, now = Date.now, levels, ops, links, services, userData }) {
-  async function dispatch({ op, args, src, env: relayEnv }, conn) {
+  async function dispatch({ op, args, src, env: relayEnv, cwd: reqCwd }, conn) {
     if (op === "ping") return { pong: true };
     if (typeof src !== "string" || !SRC.test(src)) throw refusal("Refused: unknown source.");
     if (op === "write") return records.write(src, args);
@@ -102,7 +102,9 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
     }
     if (ops?.owner(op) !== undefined) {
       if (!src.startsWith("mcp:")) throw refusal("Refused: that op is for agents.");
-      const { plugin, result } = await ops.call(op, isObj(args) ? args : {}, { src });
+      const cwd = typeof reqCwd === "string" ? reqCwd : (isObj(args) && typeof args.cwd === "string" ? args.cwd : undefined);
+      const ctx = cwd ? { src, cwd } : { src };
+      const { plugin, result } = await ops.call(op, isObj(args) ? args : {}, ctx);
       return { src: `plugin:${plugin}`, kind: op, untrusted: true, p: result }; // H8: reported by another process, so data
     }
     if (!READS.has(op)) throw Object.assign(new Error(`unknown op: ${String(op).slice(0, 40)}`), { refusal: true });
