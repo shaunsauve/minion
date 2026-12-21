@@ -1,221 +1,220 @@
-> **Historical. Not requirements.** Canonical form: `docs/specs/minion-schedule-maker.md`. Do not copy layout from this file.
+# Handoff: New schedule / Edit schedule
 
-# New schedule — design rec (from scratch)
+**Source:** `docs/specs/minion-schedule-maker.md` only. Not a previous editor, not a historical rec.
 
-**Date:** 2026-12-21  
-**Sources:** `docs/specs/minion-schedule-maker.md` (canonical); Calendar Custom recurrence screenshot (structure, not branding); plugin tokens `--text --text-2 --surface --bg --sep --hover --accent --ok --bad --r-ctl --r-box --font` (names only). Historical `docs/research/scheduler-*.md` and the previous editor layout were not read.
+**One task:** name a run, say when it fires, pick a project, write the prompt, Save.
 
-**Unit system:** logical pixels, 1 = 1 CSS px at 1×. Semantic tokens only. No second palette.
+**Unit system:** logical units = CSS px at 1×. Type 13 / 18 from the plugin token sheet. No new tokens.
 
----
-
-## One task
-
-Name a run, say when it fires, pick a project, write the prompt, Save.
-
-Done, from their side: a named schedule exists. Simple Save writes it **turned off**. It will not run until they open More options, Show command, and turn Enabled on.
-
-Everything on the first screen serves that task. Harness, trigger, command preview, and Enabled support it quietly behind More options.
-
----
-
-## Evidence → implication
-
-| Observation | Pattern | Implication |
-|---|---|---|
-| Operator: one create task is name / when / project / prompt / Save | First screen is the run, not the engine | Agent, login, model, mode, timeout, Show command, Enabled stay off this screen |
-| Operator: field options must not sit in space much larger than they need | Short values hug | Date, time, Repeat, N, unit, timeout size to content. Name, Project, Prompt, command preview fill the row |
-| Date, Time, Repeat belong together as “when” | One wrapping when-row | Share a row when they fit; wrap when they do not. Do not stretch them to fill |
-| Calendar Custom: Repeat every / Repeat on / Ends / Cancel+Done | Nested recurrence, not a third window | Custom is a layer in this child window. Minutes is Minion-only |
-| SC1: Enable only after Show command for the *current* draft | Preview is a beat, not a footer duty | Show command + status + Enabled live in More options as one beat |
-| Simple Save is off | Create must not surprise-run | Foot states that. Enabled is not on the first screen |
+**Platform mapping (named, not coded):** one modal child OS window (`parent` + `modal`) via host `openDialog`. In-window: native labels, native disclosure, native date/time, native select. Stop.
 
 ---
 
 ## Tokens (existing only)
 
+From `tray/plugins/protocol.mjs` `TOKENS_CSS`. No second palette.
+
 | Token | Light | Dark | Role here |
 |---|---|---|---|
-| `--text` | `#1d1d1f` | `#f2f2f2` | Body, labels, primary fill (Save / Done / selected chip) |
-| `--text-2` | `#6e6e73` | `#a1a1a6` | Hints, paths, foot status, unselected chip letters |
-| `--surface` | `#fff` | `#2a2a2a` | Window fill, control fill, inverted label on primary |
-| `--bg` | `#ececec` | `#1e1e1e` | Not used inside this dialog (list page chrome) |
-| `--sep` | `rgba(0,0,0,.1)` | `rgba(255,255,255,.1)` | Field border, foot rule |
-| `--hover` | `rgba(0,0,0,.04)` | `rgba(255,255,255,.05)` | Control hover, unselected chip fill |
-| `--accent` | `#007aff` | `#0a84ff` | Focus ring, selected radio, links — **not** 13px filled-button text |
-| `--ok` | `#248a3d` | `#30d158` | Enabled-on / will-run status |
-| `--bad` | `#c62828` | `#ff7b72` | Field error text |
-| `--bad-bg` | `#fde7e7` | `#3d2222` | Error field wash |
-| `--r-ctl` | 6 | 6 | Controls, chips |
-| `--r-box` | 10 | 10 | Window corners |
-| `--font` | system UI | system UI | 13 / 18 body; 15 / 20 window title (600) |
+| `--text` | `#1d1d1f` | `#f2f2f2` | Body, labels, primary Save fill |
+| `--text-2` | `#6e6e73` | `#a1a1a6` | Hint, foot off-state, field border (1.4.11) |
+| `--surface` | `#fff` | `#2a2a2a` | Window fill, Save label |
+| `--bg` | `#ececec` | `#1e1e1e` | Unused in this window (muted on `--bg` light fails 1.4.3) |
+| `--sep` | `rgba(0,0,0,.1)` | `rgba(255,255,255,.1)` | Foot rule only — **not** control bounds (1.25:1 / 1.36:1) |
+| `--hover` | `rgba(0,0,0,.04)` | `rgba(255,255,255,.05)` | Field fill, chip idle, row hover |
+| `--accent` | `#007aff` | `#0a84ff` | Focus ring only. **Not** 13px filled-button text |
+| `--ok` | `#248a3d` | `#30d158` | Not 13px sentence text (light 4.40:1) |
+| `--bad` | `#c62828` | `#ff7b72` | Error text |
+| `--bad-bg` | `#fde7e7` | `#3d2222` | Error field fill |
+| `--r-ctl` | 6 | 6 | Fields, chips, buttons |
+| `--r-box` | 10 | 10 | Unused (no nested card) |
+| `--font` | system UI | system UI | All type |
 
-**Why primary is `--text` fill, not `--accent` fill.** `--accent` on `--surface` is ~3.9:1 light / ~3.8:1 dark — enough for 1.4.11 (non-text, 3:1) and for a focus ring, not for 13px button copy (1.4.3 wants 4.5:1). Inverted `--text` / `--surface` is ~17:1 light / ~12:1 dark. Accent stays the one signature: focus and selected radios.
+Type: 13 / 18. Headings 15 / 20, weight 600. No 13px `--accent` fill.
 
-**Contrast (computed from token hex, both themes):**
+---
 
-| Pair | Light | Dark | Bar |
-|---|---|---|---|
-| `--text` on `--surface` | ~17:1 | ~12:1 | 1.4.3 pass |
-| `--text-2` on `--surface` | ~5.0:1 | ~5.4:1 | 1.4.3 pass |
-| `--surface` on `--text` (primary label) | ~17:1 | ~12:1 | 1.4.3 pass |
-| `--bad` on `--surface` | ~5.5:1 | ~4.6:1 | 1.4.3 pass |
-| `--ok` on `--surface` | ~4.6:1 | ~8:1 | 1.4.3 pass |
-| `--accent` on `--surface` | ~3.9:1 | ~3.8:1 | 1.4.11 pass; **not** body text |
-| `--accent` ring 2px on `--surface` | ~3.9:1 | ~3.8:1 | 1.4.11 pass |
+## Contrast (computed from those hexes)
 
-`--bad-bg` is a wash behind `--bad` text, not a text colour.
+| Pair | Light | Dark | 1.4.3 13px | 1.4.11 3:1 |
+|---|---|---|---|---|
+| `--text` on `--surface` | 16.83 | 12.82 | pass | pass |
+| `--text-2` on `--surface` | 5.07 | 5.58 | pass | pass |
+| `--surface` on `--text` (Save) | 16.83 | 12.82 | pass | pass |
+| `--bad` on `--surface` | 5.62 | 5.69 | pass | pass |
+| `--bad` on `--bad-bg` | 4.75 | 5.74 | pass | pass |
+| `--accent` on `--surface` | 4.02 | 3.94 | **fail 13px** | pass |
+| white/`--surface` on `--accent` | 4.02 | 3.94 | **fail 13px** | pass |
+| `--ok` on `--surface` | 4.40 | 7.10 | **fail light 13px** | pass |
+| `--text-2` on `--bg` | 4.29 | 6.48 | **fail light 13px** | — |
+| `--sep` on `--surface` | 1.25 | 1.36 | n/a | **fail** — do not use as control edge |
+| `--accent` ring on `--hover` fill | 3.68 | 3.36 | n/a | pass |
+
+**Save:** fill `--text`, label `--surface`. Never `--accent` fill at 13px.
+
+**Enabled on:** sentence uses `--text` (copy is the signal). `--ok` is not the 13px color.
 
 ---
 
 ## Layout tree
 
-Host: one modal child OS window (`openDialog` → this plugin’s `editor.html`). List stays in the app. One editor at a time; a second New/Edit focuses this window. May sit outside the parent.
-
-Width: enough that **Date, Time, and a hugging Repeat** sit on one row in the default size. Height hugs the simple form. Body scrolls; head and foot do not. The foot never covers a field (2.4.11).
+Preferred width hugs the simple form (~36ch of Prompt plus 16 padding each side). Height hugs first screen with More options closed. Body scrolls; head and foot do not. Foot never covers a field (`scroll-padding` 12). Window may sit outside the parent.
 
 ```
-layout: new-schedule
+layout: schedule-maker
 direction: vertical
-sizing: hug (height) / fill (width of the window)
+sizing: hug
 children:
+  - region: chrome-title
+    sizing: hug
+    notes: OS title bar. String = New schedule | Edit schedule
   - region: head
     sizing: hug
-    direction: horizontal
+    scroll: none
     children:
-      - heading: New schedule | Edit schedule   # fill, 15/20/600
-      - control: Cancel                         # hug, text button
+      - heading: same string as OS title, 15/20/600, --text
   - region: body
     sizing: fill
     scroll: vertical
-    direction: vertical
-    gap: field
     children:
-      - field: Name          # fill row; label above
-      - region: when-row     # wrap; see hug rules
-        direction: horizontal
+      - region: identity
+        direction: vertical
+        children: [label Name, field Name fill]
+      - region: when
+        direction: vertical
         children:
-          - field: Date      # hug; hidden on trigger / minutes
-          - field: Time      # hug; same hide
-          - field: Repeat    # hug; closed list
-        - hint: Repeat       # fill; under the row
-      - field: Project       # fill row; combobox + listbox in flow
-      - field: Prompt        # fill row; grows
-      - disclosure: More options   # hug width, fill row
-        children: (see More options)
+          - row: Date hug + Time hug (one local clock)
+          - field Repeat hug
+          - hint --text-2
+      - region: work
+        direction: vertical
+        children:
+          - label Project + combobox fill
+          - label Prompt + ? + textarea fill
+      - region: more
+        notes: native disclosure, closed on create
   - region: foot
     sizing: hug
-    direction: vertical
+    scroll: none
     children:
-      - control: Save        # hug, trailing, only primary
-      - status: save-hint    # fill, --text-2 (or --ok when Enabled)
-
-narrow (320):
-  head stays one row (title truncates; Cancel hug)
-  when-row stacks Date, Time, Repeat (each still hug, not stretch-to-full unless the control itself is a fill field)
-  Name, Project, Prompt, command preview still fill
-  More options stacks its pairs
-  foot: Save trailing; hint wraps under it
-  no two-axis scroll (1.4.10)
+      - status --text-2 (off) or --text (on)
+      - Cancel hug
+      - Save hug (primary)
 ```
 
-### First screen (create, More options closed)
+### Narrow (320)
 
 ```
-+----------------------------------------------------------+
-| New schedule                                  [Cancel]   |
-+----------------------------------------------------------+
-| Name                                                     |
-| [ ________________________________________________ ]     |
-|                                                          |
-| Date            Time           Repeat                    |
-| [ 21 Dec 2026 ] [ 07:30 ]      [ Does not repeat ▾ ]     |
-| Runs once on 21 Dec 2026 at 07:30.                       |
-|                                                          |
-| Project                                                  |
-| [ ________________________________________________ ]     |
-|                                                          |
-| Prompt  (?)                                              |
-| [                                                  ]     |
-| [                                                  ]     |
-|                                                          |
-| ▸ More options                                           |
-+----------------------------------------------------------+
-|                              [ Save ]                    |
-| Saves turned off. It will not run yet.                   |
-+----------------------------------------------------------+
+layout: schedule-maker-320
+direction: vertical
+sizing: fill
+notes: no two-axis scroll. Date then Time stack. Repeat still hug. Name/Project/Prompt fill. Foot wraps status above Cancel+Save. Custom chips wrap, stay 24×24.
 ```
-
-No Agent, Login, Model, mode, timeout, Show command, or Enabled on this screen.
 
 ### Hug rules
 
-| Control | Sizing | Why |
-|---|---|---|
-| Date, Time | hug content (+ native stepper) | Short values. Do not grow with the window |
-| Repeat | hug the **closed** label + chevron | Closed list, not a Timing wall. Long Custom labels wrap the when-row instead of stretching Date/Time |
-| N (every, After, timeout) | hug 2–3 digits + stepper | A 40-wide number in a 200-wide box is empty theatre |
-| Unit (minutes/day/week/month/year) | hug longest option + chevron | |
-| Name, Project, Prompt, command `<pre>` | fill the row | These are the content |
-
-When-row: Date, Time, Repeat in that order, wrapping as a group. Gap between them is one field-gap. They share a row when the window is wide enough for three hugs; Repeat drops first; at 320 all three stack.
-
-### Custom nested (same window, not a third BrowserWindow)
-
-Replaces the body+foot of this window. First-screen fields are not interactive underneath. Title becomes **Custom recurrence**. Cancel/Done are this layer’s foot — New schedule Save is gone until Done or Cancel.
-
-```
-layout: custom-recurrence
-direction: vertical
-children:
-  - region: head
-    heading: Custom recurrence
-  - region: body
-    scroll: vertical
-    children:
-      - block: Repeat every     # never hidden
-          [N hug] [unit hug]
-          helper: “at least 15” when unit is minutes
-      - block: Repeat on        # hidden unless unit is week
-          seven chips S–S, Sunday first, ≥1 selected
-      - block: Ends             # clock series only; never hidden in Custom
-          radio Never
-          radio On  + date hug (enabled only when On)
-          radio After + N hug + “occurrences” (enabled only when After)
-  - region: foot
-    [Cancel] [Done]             # Done is primary; both hug, trailing
-```
-
-Open from Repeat **Custom…**: unit **week**, N **1**, Repeat on = first-screen Date’s weekday, Ends **Never**.
-
-**Cancel** restores Repeat as it was (including a previous Custom). **Done** writes Repeat’s closed label and `when`.
-
-Minutes: N ≥ 15. Parent Date/Time hide; the interval is the clock. Ends still apply.
-
-Inspiration (Calendar screenshot): labelled blocks, hugging N+unit, circular weekday chips, Ends as three radios with companion fields disabled until chosen, Cancel text + Done primary. Not Calendar colour, type, or copy.
-
-### More options
-
-Native disclosure, closed on create. Open when **editing a trigger**. Label **More options**. Opening does not change context (3.2.2).
-
-Order, always this:
-
-1. Agent (fill; unsupported CLIs disabled with the SC2 reason)
-2. Login (fill)
-3. Model (optional, fill)
-4. Permission mode (hug)
-5. Timeout (minutes, hug, default 30, max 240)
-6. Trigger source + event. Source **(none)** restores clock Repeat. Source set → Repeat disabled, closed label **On a trigger**, Date/Time hidden, stored `when.kind:"trigger"`
-7. **Show command** + status + **Enabled** (SC1, one beat)
-8. Command `<pre>` after Show command (fill row)
-
-`bypassPermissions` is offered only with: this run can change any file and run any command without asking.
-
-Agent | Login may share a wrapping row of two fill fields. Model is never a third cell on that row.
+| Control | Width |
+|---|---|
+| Date, Time, Repeat, N, unit, Ends date, timeout, short selects | hug content |
+| Name, Project, Prompt, command preview | fill the row |
+| Cancel, Save, Done, weekday chips | hug, min 24×24 target |
 
 ---
 
-## Copy (from the spec — do not invent)
+## First-screen ASCII (create, More options closed)
+
+```
++-- New schedule --------------------------------------+
+| New schedule                                         |
++------------------------------------------------------+
+| Name                                                 |
+| [________________________________________________]   |
+|                                                      |
+| Date              Time                               |
+| [2026-12-21]      [07:30]                            |
+|                                                      |
+| Repeat                                               |
+| [Does not repeat ▼]                                  |
+| First run 21 Dec 2026, 07:30                         |
+|                                                      |
+| Project                                              |
+| [________________________________________________]   |
+|                                                      |
+| Prompt                                            ?  |
+| [                                                ]   |
+| [                                                ]   |
+| [                                                ]   |
+|                                                      |
+| ▸ More options                                       |
++------------------------------------------------------+
+| Saves turned off. It will not run yet.  Cancel  Save |
++------------------------------------------------------+
+```
+
+Fields on this screen, and only these: **Name, Date, Time, Repeat, Project, Prompt, More options, Cancel, Save**. No Agent, Login, Model, mode, timeout, Show command, Enabled.
+
+---
+
+## Custom nested layer (same window)
+
+Not a third OS window. Repeat → Custom… replaces **body** with this layer. Head (New/Edit schedule) and the OS title stay. Foot of the parent is hidden while Custom is open; Custom carries Cancel | Done.
+
+```
++-- New schedule --------------------------------------+
+| New schedule                                         |
++------------------------------------------------------+
+| Custom recurrence                                    |
+|                                                      |
+| Repeat every                                         |
+| [1]  [week ▼]                                        |
+|                                                      |
+| Repeat on                                            |
+| [S] [M] [T] [W] [T] [F] [S]                          |
+|                                                      |
+| Ends                                                 |
+| (•) Never                                            |
+| ( ) On     [date]                                    |
+| ( ) After  [N] occurrences                           |
++------------------------------------------------------+
+|                              Cancel            Done  |
++------------------------------------------------------+
+```
+
+**Structure** (Calendar Custom recurrence, not branding): Repeat every N + unit, Repeat on weekday chips, Ends Never / On / After. Minutes is Minion-only.
+
+| Block | Show |
+|---|---|
+| Repeat every | always. N hug + unit hug: minutes · day · week · month · year |
+| Repeat on | unit = week only. Seven chips S–S, Sunday first, ≥1 on |
+| Ends | always on this layer. Never / On {date hug} / After {N hug} occurrences |
+| Minutes helper | unit = minutes: **at least 15**. Parent Date/Time hide |
+
+Open from Custom…: unit week, N 1, Repeat on = Date’s weekday, Ends Never.
+
+**Cancel** restores Repeat as it was (and the clock fields). **Done** writes Repeat’s closed label and `when`, then returns to the first screen. Escape: project list first, then this layer, then the window.
+
+---
+
+## More options
+
+Native disclosure. Closed on create. Open when editing a trigger. Opening does not change context.
+
+Order inside, each labelled:
+
+1. Agent (hug select)
+2. Login (hug select)
+3. Model (optional, hug)
+4. Permission mode (hug). `bypassPermissions` shows: *this run can change any file and run any command without asking*
+5. Timeout (minutes, hug, default 30, max 240)
+6. Trigger source + event. Source (none) restores clock Repeat. Source set → `when.kind:"trigger"`, Repeat disabled, Date/Time hidden
+7. **Show command** + status + **Enabled** (SC1, one beat)
+8. Command preview (fill) after Show command
+
+Unsupported CLIs: disabled, SC2 reason in text beside the control.
+
+---
+
+## Copy (spec Words table — do not invent)
 
 Sentence case. Product words: schedule, project, agent, login.
 
@@ -226,237 +225,262 @@ Sentence case. Product words: schedule, project, agent, login.
 | Save | Save |
 | Name, Date, Time, Repeat, Project, Prompt | as named |
 | Repeat options | Does not repeat · Daily · Weekly on {weekday} · Every weekday · Custom… |
-| Repeat load-only | On these dates (existing `dates` records only) |
-| Repeat when trigger | On a trigger (not in the closed list; set from Source) |
-| Repeat hint (clock) | First run in local time, e.g. Runs 21 Dec 2026 at 07:30 · then daily |
-| Repeat hint (trigger) | Runs only when you start it |
 | Custom title | Custom recurrence |
 | Repeat every / Repeat on / Ends | as named |
 | Unit | minutes · day · week · month · year |
 | Ends | Never · On · After · occurrences |
 | Minutes helper | at least 15 |
-| Custom Done | Done |
+| Custom primary | Done |
 | More options | More options |
 | Show command | Show command |
 | Enabled | Enabled |
-| Foot, Enabled off | Saves turned off. It will not run yet. |
-| Foot, Enabled on | Will run on schedule. |
+| Foot, off | Saves turned off. It will not run yet. |
+| Foot, on | Will run on schedule. |
 | Empty projects | No matching project |
-| Prompt help control | accessible name **About Prompt** (visible `?`) |
+| Prompt help | accessible name **About Prompt** (visible `?`) |
 | Mode warn | this run can change any file and run any command without asking |
+
+**Not on screen:** Submit, OK, Advanced, Timing.
+
+Prompt `?` body (spec first-screen note, not a new product word): every step of the run goes here.
+
+**Repeat hint** (spec, not Words table): first run in local time; or **Runs only when you start it** when On a trigger.
 
 **Closed Repeat after Custom Done:** Every {N} minutes · Daily · Every {N} days · Weekly on {days} · Every {N} weeks · Monthly / Every {N} months · Yearly / Every {N} years · plus “until {date}” or “N times” when Ends is not Never.
 
-**Not on screen:** Submit, OK, Advanced, Timing, “Show the command first.”
+Load-only Repeat values (not in the create list): On these dates; On a trigger (from More options).
 
 ---
 
-## Components and states
-
-### Window
-- **role:** container (dialog)
-- **states:** create (More options closed, Enabled off); edit clock; edit trigger (More options open, Repeat disabled); Custom layer; error (invalid field, Save no-op until fixed); long name (60 chars, extra discarded or blocked); many projects; 200% text; 320 width
-- **accessible_name:** window title
-
-### Cancel (head)
-- **role:** interactive
-- **states:** default, hover, focused
-- **interactions:** click / Enter / Space → discard and close. Escape: close project listbox first, then Custom (as Cancel), then the window
-- **accessible_name:** Cancel
-
-### Save (foot, only primary)
-- **role:** interactive
-- **states:** default, hover, focused, disabled (required missing or Custom still open)
-- **result:** write schedule. More options closed → `enabled: false`
-- **accessible_name:** Save
-- **visual:** fill `--text`, label `--surface`, radius `--r-ctl`, min 24×24
+## Components
 
 ### Name
-- **role:** input · required · max 60
-- **states:** empty, filled, focused, error (empty on Save)
-- **accessible_name:** Name (visible label)
+
+```
+component: name
+role: input
+states: [empty, typing, 60 chars, error-empty, error-long, focused, disabled]
+slots: [visible label Name, value]
+interactions:
+  - trigger: key
+    effect: edit; >60 rejected or error-long
+accessible_name: Name
+```
+
+Fill. Required. Create default empty.
 
 ### Date / Time
-- **role:** input · local calendar (DST: 07:30 stays 07:30)
-- **defaults (create):** today local, 07:30
-- **states:** default, focused, hidden (Repeat is On a trigger, or Custom unit is minutes), error (missing when required)
-- **sizing:** hug
-- **accessible_name:** Date / Time
 
-Required together unless trigger (or minutes, where both hide).
+```
+component: date
+role: input
+states: [default today, picked, hidden-trigger, hidden-minutes, error-missing, focused]
+accessible_name: Date
+
+component: time
+role: input
+states: [default 07:30, picked, hidden-trigger, hidden-minutes, error-missing, focused]
+accessible_name: Time
+```
+
+Hug. Hidden when Repeat is On a trigger, or Custom unit is minutes. Local calendar. DST: 07:30 stays 07:30.
 
 ### Repeat
-- **role:** input (closed list)
-- **states:** default, open, focused, disabled (Source ≠ none → On a trigger)
-- **options (create):** Does not repeat (default) · Daily · Weekly on {weekday from Date} · Every weekday · Custom…
-- **load only:** On these dates — existing `dates` records. Custom Done replaces them. New Custom never writes `dates`
-- **not in the list:** On a trigger
-- **sizing:** hug closed label
-- **accessible_name:** Repeat
-- **hint:** `aria-describedby` the hint under the when-row
 
-Changing Date updates “Weekly on {weekday}” if that option is selected.
+```
+component: repeat
+role: input
+states: [closed, open, disabled-trigger, custom-selected, load-dates, focused]
+slots: [label Repeat, closed value, list]
+accessible_name: Repeat
+```
+
+Hug to the closed label. Create default: Does not repeat.
+
+List (create): Does not repeat · Daily · Weekly on {weekday} · Every weekday · Custom…
+
+Choosing Custom… opens the nested layer; Repeat stays on Custom… until Done or Cancel.
+
+On a trigger: not in this list; disabled closed label **On a trigger**.
+
+On these dates: load only.
 
 ### Project
-- **role:** input (combobox, SC15)
-- **shows** name; **stores** `projects.list()` id
-- **states:** empty, filtering, list open, committed, no-match (`No matching project`, `role="status"`), focused, error (empty on Save)
-- **sizing:** fill
-- **accessible_name:** Project (one visible label, `for` the input)
-- **a11y:** `aria-expanded`, `aria-controls`, `aria-activedescendant`; listbox in **body flow** (not overlaying Prompt)
+
+```
+component: project
+role: input
+states: [empty, typing, list-open, match, empty-list, selected, error-missing, focused]
+slots: [label Project, name shown, id stored]
+accessible_name: Project
+```
+
+Fill. Combobox, SC15 subsequence on name and path. Empty list: **No matching project**. Shows name, stores `projects.list()` id.
 
 ### Prompt
-- **role:** input · required · every step of the run
-- **states:** empty, filled, focused, error, long text (scroll inside)
-- **sizing:** fill, min ~4 lines, then grow
-- **accessible_name:** Prompt
-- **help:** `?` control, accessible name **About Prompt**
 
-### Weekday chips (Custom)
-- **role:** interactive (toggle group, ≥1 on)
-- **states:** unselected (`--text-2` on `--hover`), selected (`--surface` on `--text`), focused, hover
-- **letters:** S M T W T F S, Sunday first
-- **accessible_name:** Sunday … Saturday (visible letter is in the name — 2.5.3)
-- **target:** ≥24×24
-- **non-pointer:** arrow between chips, Space toggles; cannot toggle the last selected off
+```
+component: prompt
+role: input
+states: [empty, typing, long, error-missing, focused]
+slots: [label Prompt, help ?, value]
+accessible_name: Prompt
+help_control_name: About Prompt
+```
 
-### Ends radios
-- **role:** input
-- **states:** Never (default) / On / After; companion date and N **disabled** until their radio is on (Calendar pattern)
-- **accessible_name:** Ends, with option names Never / On / After
+Fill. ~4 lines, grows then scrolls in-field. `?` is a control, not a tooltip-only.
 
-### Show command + Enabled (one beat)
-- **role:** interactive + input
-- **states:** preview stale (Enabled disabled); preview current (Enabled available); Enabled on; Enabled off
-- Invalidation: name, when, project, prompt, agent, login, model, mode, timeout, or trigger change
-- **accessible_name:** Show command · Enabled
-- Status: announced (4.1.3) when preview appears or Enable becomes available
+### More options
 
-### Save hint
-- **role:** display / status
-- Off: Saves turned off. It will not run yet.
-- On: Will run on schedule. (`--ok`)
-- Announced on change (4.1.3)
+```
+component: more-options
+role: interactive
+states: [closed, open, open-trigger-edit, focused]
+accessible_name: More options
+```
+
+Native disclosure. Does not submit. Does not jump focus into the first inner field (3.2.1).
+
+### Save / Cancel / Done
+
+```
+component: save
+role: interactive
+states: [default, hover, focused, busy]
+accessible_name: Save
+notes: only primary. Simple Save writes enabled false.
+
+component: cancel
+role: interactive
+states: [default, hover, focused]
+accessible_name: Cancel
+notes: discards. In Custom, restores Repeat.
+
+component: done
+role: interactive
+states: [default, hover, focused, error-custom]
+accessible_name: Done
+```
+
+Pointer: action on release (2.5.2). Busy: second press is not a second save.
+
+### Weekday chips
+
+```
+component: weekday-chip
+role: interactive
+states: [off, on, focused, wrap-320]
+accessible_name: Sunday … Saturday (visible S–S)
+notes: 24×24 min. Color is not the only on-state — selected uses weight + --text fill + --surface letter, unselected --hover + --text.
+```
+
+### Ends
+
+Three radios, names Never / On / After. On reveals date (hug). After reveals N (hug) + **occurrences**. Never hides both.
 
 ---
 
-## Interaction model
+## Interaction
 
 ```
-interaction: save-simple
-trigger: Save with More options closed
-feedback: window closes
-result: schedule written, enabled: false
-```
+interaction: save-create
+trigger: Save
+feedback: busy on Save
+result: schedule exists, enabled false, window closes
+reduced_motion: no motion
 
-```
-interaction: sc1-enable
-trigger: Show command, then Enabled
-feedback: command <pre> appears; Enabled becomes available
-result: enabled may be true; foot hint switches
-reduced_motion: no motion required
-```
-
-```
 interaction: open-custom
-trigger: Repeat → Custom…
-feedback: Custom layer fills this window
-result: first screen inert; focus to Repeat every N
-```
+trigger: Repeat = Custom…
+feedback: body replaced by Custom recurrence
+result: nested layer; parent foot hidden
+non_pointer: keyboard on Repeat list
+reduced_motion: instant swap, no slide
 
-```
+interaction: custom-cancel
+trigger: Cancel or Escape (after lists closed)
+feedback: layer gone
+result: Repeat restored as before Custom…
+
 interaction: custom-done
 trigger: Done
-feedback: layer closes
-result: Repeat closed label + when written; focus back to Repeat
+feedback: layer gone
+result: Repeat closed label + when written; first screen
+
+interaction: enable
+trigger: Enabled on, only after Show command for current draft
+feedback: foot = Will run on schedule.
+result: invalidating any of name, when, project, prompt, agent, login, model, mode, timeout, trigger clears preview and Enabled
+non_pointer: checkbox + Show command button
+
+interaction: escape
+trigger: Escape
+result: close project list → else close Custom → else close window
 ```
 
-```
-interaction: custom-cancel
-trigger: Cancel or Escape (listbox already closed)
-feedback: layer closes
-result: Repeat restored as before Custom; focus to Repeat
-```
-
-```
-interaction: trigger-source
-trigger: Source ≠ none
-feedback: Repeat disabled, label On a trigger; Date/Time hidden
-result: when.kind trigger
-non-pointer: Source is a select, not a drag
-```
-
-No drag, no path gesture, no single-key shortcut. Pointer actions fire on release (2.5.2).
-
-**Reduced motion:** honour `prefers-reduced-motion` — no enter/leave animation on the window or Custom layer (already in `TOKENS_CSS`). Not an AA criterion; recommended.
-
-**Focus order:** Cancel → Name → Date → Time → Repeat → Project → Prompt → About Prompt → More options → (well, in listed order) → Save. Custom: Repeat every N → unit → Repeat on chips → Ends → Cancel → Done. Opening More options or Custom does not throw focus to the foot.
+No drag. No character-key shortcuts. No timeout on the form. No motion past 5s.
 
 ---
 
-## Accessibility (WCAG 2.2 AA)
+## States
 
-| Criterion | Verdict | Note |
-|---|---|---|
-| 1.1.1 | pass | `?` has a name; chips use letters not icons-only; decorative none |
-| 1.3.1 | pass | One heading; labels; Repeat / Ends groups; listbox structure |
-| 1.3.4 | pass | No orientation lock |
-| 1.3.5 | n/a | No personal name/email/login-as-user fields in the autocomplete sense; Login is an agent account pick |
-| 1.4.1 | pass | Selected chip is fill + letter, not colour alone; error is text |
-| 1.4.3 | pass | Pairs in the token table. Accent is not 13px text |
-| 1.4.4 | pass | Hug + wrap; 200% reflow is the narrow form |
-| 1.4.5 | pass | Text is text |
-| 1.4.10 | pass | Narrow tree, 320, vertical scroll only |
-| 1.4.11 | pass | Borders `--sep` may be <3:1 — **focus ring is `--accent` 2px solid**, not the 40% mix, so the indicator meets 3:1 |
-| 1.4.12 | pass | Labels above controls; no fixed control height that clips |
-| 1.4.13 | pass | No hover-only content; project list is in flow |
-| 2.1.1 | pass | Every action has a key path |
-| 2.1.2 | pass | Escape peels listbox → Custom → window |
-| 2.1.4 | n/a | No character-key shortcuts |
-| 2.2.1 | n/a | No UI timeout |
-| 2.2.2 | n/a | Nothing auto-plays |
-| 2.3.1 | pass | No flash |
-| 2.4.3 | pass | Task order above |
-| 2.4.4 | n/a | No standalone links |
-| 2.4.5 | n/a | Single dialog, not a site |
-| 2.4.6 | pass | Labels as named |
-| 2.4.7 | pass | Accent ring, 2px, offset 2, 3:1 |
-| 2.4.11 | pass | Head/foot hug; body scrolls; foot does not cover fields; Custom foot same |
-| 2.5.1 | n/a | No multipoint gesture |
-| 2.5.2 | pass | Activation on release |
-| 2.5.3 | pass | Visible label is in the accessible name |
-| 2.5.4 | n/a | |
-| 2.5.7 | n/a | No drag |
-| 2.5.8 | pass | Controls and chips ≥24×24 (or spacing equivalent) |
-| 3.1.1 | pass | Page language from the app |
-| 3.2.1 / 3.2.2 | pass | Changing Repeat may hide Date/Time (same task, not a new context). Do not auto-submit |
-| 3.2.6 | n/a | No help widget to place |
-| 3.3.1 | pass | Error names the field in text |
-| 3.3.2 | pass | Minutes helper **at least 15** before failure; timeout max 240 known up front |
-| 3.3.3 | pass | Minutes <15: suggest 15 |
-| 3.3.4 | n/a | Save is not a destructive legal/financial act; Cancel discards |
-| 3.3.7 | pass | Date’s weekday seeds Repeat on; not re-asked as text |
-| 3.3.8 | n/a | No auth puzzle |
-| 4.1.2 | pass | Roles and names in component specs |
-| 4.1.3 | pass | Save hint, no-match projects, SC1 status announced without moving focus |
+### Create
 
-Rendered contrast, real tab order, and what a screen reader announces are **not** claimed from this spec.
+Name empty. Date = today local. Time = 07:30. Repeat = Does not repeat. Project empty. Prompt empty. More options closed. Foot: **Saves turned off. It will not run yet.** Hint: first run from Date+Time.
 
----
+### Edit clock
 
-## Repeat → `when` (storage, not layout)
+Window **Edit schedule**. Fields from reverse map (`once` → Does not repeat, `daily` plain → Daily, Mon–Fri → Every weekday, one weekday → Weekly on {day}, else Custom with fields filled, `dates` → On these dates). More options closed unless trigger. Enabled reflects the record; foot matches.
 
-| Repeat | `when` |
+### Edit trigger
+
+More options **open**. Source/Event filled. Repeat disabled, **On a trigger**. Date/Time hidden. Hint: **Runs only when you start it**.
+
+### Custom
+
+Nested layer as ASCII. Cancel restores. Done commits. Minutes: helper **at least 15**; Date/Time on the parent hide after Done.
+
+### Error
+
+Error in **text** on the field, `--bad` on `--surface` (or `--bad-bg` fill). Focus stays. Save does not close.
+
+| Condition | Text (field name from spec) |
 |---|---|
-| Does not repeat | `{kind:"once", at}` from Date+Time local `YYYY-MM-DDTHH:MM` |
-| Daily | `{kind:"daily", time}` — Date is not a series start |
-| Weekly on {weekday} | `{kind:"weekly", days:[that weekday], time}` |
-| Every weekday | `{kind:"weekly", days:["mon","tue","wed","thu","fri"], time}` |
-| Custom… | nested; tables below |
-| On these dates | load only |
-| On a trigger | from More options Source ≠ none |
+| Name empty | Name is required. |
+| Name > 60 | Name must be 60 characters or fewer. |
+| Date/Time required but empty | Date and time are required. |
+| Project empty | Project is required. |
+| Prompt empty | Prompt is required. |
+| Minutes N < 15 | at least 15 |
+| Repeat on none | Repeat on needs at least one day. |
+| After N < 1 | occurrences must be at least 1. |
 
-**Custom storage** (no `unit` field; unit picks `kind`):
+Empty projects list: **No matching project** (not an error on Save).
+
+### 320 width
+
+Vertical stack. Hug fields stay hug. Fill fields fill. Chips wrap. Foot stacks. No horizontal page scroll.
+
+### 200% text
+
+13 → 26, 18 → 36. Labels wrap. Hug fields grow with glyphs. Fill fields wrap. Head and foot still pinned; body scrolls. Nothing clipped. Save remains reachable.
+
+---
+
+## Repeat → storage (for the implementer)
+
+From the spec; engine nextRun stays in SC16.
+
+| Closed Repeat | `when` |
+|---|---|
+| Does not repeat | `{kind:"once", at}` Date+Time `YYYY-MM-DDTHH:MM` local |
+| Daily | `{kind:"daily", time}` |
+| Weekly on {weekday} | `{kind:"weekly", days:[that day], time}` weekday from Date |
+| Every weekday | `{kind:"weekly", days:["mon","tue","wed","thu","fri"], time}` |
+| Custom Done | unit table below |
+| On these dates | load only; Custom Done replaces |
+| On a trigger | from More options; not in Repeat list |
+
+Custom unit → kind (no `unit` field):
 
 | Unit | N | `when` |
 |---|---|---|
@@ -468,44 +492,91 @@ Rendered contrast, real tab order, and what a screen reader announces are **not*
 | month | ≥1 | `{kind:"monthly", time, from, every:N}` (`every` omitted if 1) |
 | year | ≥1 | `{kind:"yearly", time, from, every:N}` (`every` omitted if 1) |
 
-`from` is first-screen Date (`YYYY-MM-DD`). Required when `every` > 1, and always for month/year.
+`from` = first-screen Date. Required when `every`>1 and always for month/year.
 
-**Ends** (clock kinds only; never on `once` / `dates` / `trigger`; never both): Never → neither; On → `until:"YYYY-MM-DD"` inclusive; After N → `count:N` ≥ 1 series total (`occurred` on the schedule, reset when `when` changes).
-
-`nextRun` is `when.mjs`. Exhausted until/count disables like `once`.
-
-**Not in Custom:** trigger, “on these dates”, nth-weekday monthly, a third window.
+Ends: Never = neither; On = `until:"YYYY-MM-DD"` inclusive; After = `count:N` ≥1. Never both. Not on `once` / `dates` / `trigger`.
 
 ---
 
-## Not this
+## Accessibility (WCAG 2.2 AA)
 
-- Layout copied from a previous editor or `scheduler-*.md` rec
-- Timing `<select>` of six engine kinds on the first screen
-- Custom as three radios (minutes / weekly / dates)
-- `coverWindow` / pane-clipped sheet
-- Monthly/Yearly as first-screen Repeat presets
-- nth-weekday monthly
-- New `dates` from Custom
-- Enable on simple Save
-- Usage-plan alerts in `notify.jsonl`
-- A second colour palette or `--accent` filled 13px buttons
-- Agent / Show command / Enabled on the first screen
+| Criterion | Verdict |
+|---|---|
+| 1.1.1 | pass — `?` named About Prompt; chips named Sunday–Saturday; no images |
+| 1.3.1 | pass — heading, labels, Ends radios grouped, Custom title |
+| 1.3.4 | pass — no orientation lock |
+| 1.3.5 | not evaluated — Name is schedule name, not personal-name autofill |
+| 1.4.1 | pass — selected chip uses fill+weight; error uses text; Enabled uses label |
+| 1.4.3 | pass **if** Save is `--text` fill / `--surface` text; `--accent` 13px fill **fails** — do not |
+| 1.4.4 | pass at spec — 200% state above; measure on render |
+| 1.4.5 | pass — no images of text |
+| 1.4.10 | pass at spec — 320 tree; measure on render |
+| 1.4.11 | pass if field/chip/button edges use `--text-2` (5.07 / 5.58) and focus uses `--accent` (3.68 / 3.36 on `--hover`). `--sep` as field border **fails** |
+| 1.4.12 | pass at spec — wrapping labels, hug grows; measure on render |
+| 1.4.13 | pass — Prompt help is a control, not hover-only |
+| 2.1.1 | pass — every action has a key path (tab, list, space/enter, escape) |
+| 2.1.2 | pass — Escape leaves Custom and the window |
+| 2.1.4 | n/a — no character-key shortcuts |
+| 2.2.1 | n/a — no timeout |
+| 2.2.2 | n/a — nothing auto-updates past 5s |
+| 2.3.1 | pass — no flash |
+| 2.4.3 | pass — Name → Date → Time → Repeat → Project → Prompt → More options → (inner) → Cancel → Save. Custom: Repeat every → Repeat on → Ends → Cancel → Done |
+| 2.4.4 | n/a — no standalone links |
+| 2.4.5 | not evaluated — one dialog, not a site map |
+| 2.4.6 | pass — labels from Words table |
+| 2.4.7 | pass — `--accent` ring, 2px, offset 2 |
+| 2.4.11 | pass — no sticky over focused fields; foot is below, body `scroll-padding` 12 |
+| 2.5.1 | n/a — no path gesture |
+| 2.5.2 | pass — activate on release |
+| 2.5.3 | pass — visible label is in the accessible name |
+| 2.5.4 | n/a |
+| 2.5.7 | n/a — no drag |
+| 2.5.8 | pass — 24×24 min (or spacing) on chips, Cancel, Save, Done, `?`, disclosure |
+| 3.1.1 | pass — window lang from app |
+| 3.2.1 / 3.2.2 | pass — focus/input do not swap windows; Custom is explicit Repeat choice |
+| 3.2.3 / 3.2.4 | pass — Cancel/Save names match the product |
+| 3.2.6 | n/a — no help widget on other screens in this rec |
+| 3.3.1 | pass — errors name the field in text |
+| 3.3.2 | pass — labels always visible; minutes helper before fail |
+| 3.3.3 | pass — minutes helper is the suggestion |
+| 3.3.4 | n/a — Save is not a legal/financial delete; Cancel discards |
+| 3.3.7 | pass — Date weekday feeds Repeat on; not re-asked as text |
+| 3.3.8 | n/a |
+| 4.1.2 | pass — roles/names/states in component specs |
+| 4.1.3 | pass — foot status and Show command result are status text |
+
+Rendered contrast, real tab order, AT announcement: **not claimed** — perceptual channel after build.
 
 ---
 
-## Handoff
+## Decisions
 
-**Build:** the form in the scheduler child window, from this file + `docs/specs/minion-schedule-maker.md`. Engine, list, SC1–SC16 stay in `docs/specs/minion-plugins.md`.
+1. **One column, when-block then work-block.** The task is linear. Date+Time share a row because they are one local clock; Repeat sits under them hugging so it is not a stretched “kind” wall.
+2. **Custom replaces the body, same window.** Calendar structure (Repeat every / Repeat on / Ends) without Calendar chrome. Cancel restores, Done commits.
+3. **Primary is inverted `--text` fill**, not `--accent`, because `--accent` at 13px fails 1.4.3 in both themes (4.02 / 3.94).
+4. **Field edges `--text-2`**, not `--sep` (1.25:1).
+5. **No `--bg` canvas** in this window so `--text-2` hints stay ≥4.5.
+6. **More options stays a disclosure**, closed until trigger-edit, so harness is not the first step.
 
-**Platform mapping (named, not performed):** logical px → CSS px; tokens → `minion.host/tokens.css`; child window → host `openDialog`; combobox → SC15; Custom → nested layer in the same `BrowserWindow`.
+---
 
-**Open questions (who decides):**
-- Prompt `?` body copy — not in the maker spec. Product (`/pm` or operator), not invented here.
-- Unsupported-CLI SC2 string — already in minion-plugins.md; do not rewrite.
+## Deliberately unspecified
 
-**Deliberately unspecified:** exact window chrome (OS title bar vs in-page heading — host already titles **New schedule** / **Edit schedule**; in-page heading may match). Native vs styled date/time pickers, as long as they hug and stay local. Animation beyond reduced-motion: none.
+- Exact pixel window size (hug the simple form).
+- Native vs styled date picker internals (native is enough).
+- Animation (none required; reduced motion = instant).
+- List page, engine, SC16 nextRun, Monthly/Yearly first-screen presets, nth-weekday, Enable on simple Save.
 
-**Check:** `/reviewer` against this spec (structure, tokens, states). Perceptual channel for contrast, tab order, 320 and default widths, keyboard. `/qa` owns `A#` — do not write them here.
+---
 
-**Next:** `/coder` implements the editor from this rec. Designer does not edit `tray/`.
+## Open questions
+
+None that block build. Who decides remaining engine edge cases: existing SC16, not this rec.
+
+---
+
+## What `/coder` builds
+
+Replace the New/Edit form to match this rec. Do not copy a previous layout. Verify by reading this file against `docs/specs/minion-schedule-maker.md`: every first-screen field, hug vs fill, Custom nested, Words table, token pairs.
+
+**Next check:** `/reviewer` against this rec; perceptual channel at 320 and preferred width, keyboard only, both themes.
