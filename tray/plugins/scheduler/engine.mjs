@@ -127,7 +127,7 @@ export function createEngine(deps) {
   let schedules = [];
   const running = new Map(); // sid -> {runId, kill, startedAt, cancelled, timedOut, finish, cwd, progress, mcpOutcome}
   const finishing = new Map(); // sid -> same run, kept FINISH_WINDOW_MS after exit so schedule_result can land
-  const queue = []; // {sid, dueAt}: due while all slots were taken
+  const queue = []; // {sid, dueAt, manual}: due (or Run now) while all slots were taken
   const previews = new Set(); // hashes of commands the operator was shown this session (SC1)
   const noted = new Set(); // "sid:day:kind" skipped/missed notifications already sent today
   let timer = null, stopped = false;
@@ -360,7 +360,8 @@ export function createEngine(deps) {
         noteOnce(s, "missed", `${s.name} missed ${toLocalISO(q.dueAt).slice(11, 16)}`, { send: false });
         continue;
       }
-      startRun(s, { dueAt: q.dueAt }).catch((e) => log("run threw", e?.message));
+      // Run now: dueAt was now() at enqueue so grace does not fire; start as a manual with no due.
+      startRun(s, q.manual ? { dueAt: null, manual: true } : { dueAt: q.dueAt }).catch((e) => log("run threw", e?.message));
     }
   }
 
@@ -728,6 +729,12 @@ export function createEngine(deps) {
     // A schedule that cannot be resolved (project gone, CLI unsupported) still starts so the failure is recorded and notified (SC8).
     const c = await commandFor(s).catch(() => null);
     if (c && !approved(s, c.hash)) throw new Error("show the exact command before running this schedule");
+    if (queue.some((q) => q.sid === id)) return true;
+    if (running.size >= MAX_CONCURRENT) {
+      queue.push({ sid: id, dueAt: now(), manual: true });
+      onChange();
+      return true;
+    }
     startRun(s, { dueAt: null, manual: true }).catch((e) => log("run threw", e?.message));
     return true;
   }
