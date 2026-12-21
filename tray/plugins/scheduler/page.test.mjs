@@ -538,3 +538,28 @@ test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder regist
   assert.equal(byId.projectList.hidden, true, "click-away collapses Agents list");
   assert.doesNotMatch(js, /from ["'].*plugins\/agents/);
 });
+
+test("T-SCHED-JOBS: Jobs pages; Scheduler list has no #history (w)", () => {
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
+  assert.doesNotMatch(pageHtml, /id=["']history["']/);
+  assert.doesNotMatch(pageJs, /showRuns/);
+  assert.doesNotMatch(pageJs, /\$\(["']history["']\)/);
+  assert.ok(fs.existsSync(path.join(here, "jobs.html")), "jobs.html exists");
+  assert.ok(fs.existsSync(path.join(here, "job.html")), "job.html exists");
+  const jobsHtml = fs.readFileSync(path.join(here, "jobs.html"), "utf8");
+  const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
+  const jobJs = fs.existsSync(path.join(here, "job.js")) ? fs.readFileSync(path.join(here, "job.js"), "utf8") : "";
+  const jobsJs = fs.existsSync(path.join(here, "jobs.js")) ? fs.readFileSync(path.join(here, "jobs.js"), "utf8") : "";
+  assert.match(jobsHtml, /<h1>[\s\S]*Jobs<\/h1>/);
+  assert.match(jobsHtml, /No jobs yet\./);
+  assert.doesNotMatch(jobsHtml + jobsJs, /New schedule|#cog|showRuns/);
+  const hist = jobHtml + jobJs;
+  assert.match(hist, /Prompt/);
+  for (const col of ["Start", "Duration", "Result", "Summary", "Progress", "Log"]) {
+    assert.match(hist, new RegExp(col));
+  }
+  assert.match(hist, /No runs yet\./);
+  assert.match(pageJs + jobsJs + jobJs, /topic:\s*["']job["']/);
+  assert.doesNotMatch(jobsHtml + jobsJs + jobHtml + jobJs, /schedule_add/);
+});

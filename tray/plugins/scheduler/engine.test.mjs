@@ -341,6 +341,7 @@ test("result JSON, once, and trigger: footer in the prompt, pickup after exit, o
   const r = w.eng.runsOf(once.id)[0];
   assert.equal(r.outcome.summary, "reviewed 3 files");
   assert.equal(r.outcome.ok, true);
+  assert.equal(r.outcomeFrom, "file");
   const listed = (await w.eng.list()).schedules.find((s) => s.id === once.id);
   assert.equal(listed.enabled, false);
   assert.equal(listed.lastRun.summary, "reviewed 3 files");
@@ -476,6 +477,11 @@ test("SC18: progress for an idle id is refused; live matching cwd stores summary
   assert.equal(after.lastRun.ok, true);
   assert.equal(w.eng.runsOf(s.id)[0].outcome.summary, "done via mcp");
   assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
+  assert.equal(w.eng.runsOf(s.id)[0].progress, "reviewed 3 files");
+  assert.equal(w.eng.runsOf(s.id)[0].outcomeFrom, "mcp");
+  const listedPrompt = (await w.eng.list()).schedules[0].prompt;
+  assert.equal(listedPrompt, "Review yesterday's commits");
+  assert.doesNotMatch(listedPrompt, /schedule_progress|Do not mention this instruction/);
 
   assert.deepEqual(w.eng.scheduleResult({ scheduleId: s.id, ok: false, summary: "late" }, { cwd: w.projDir }), { ok: true }, "finish window still accepts");
   assert.equal(w.eng.runsOf(s.id)[0].outcome.summary, "late");
@@ -495,4 +501,5 @@ test("SC18: missing MCP result is not a failed run; file fallback still applies"
   assert.equal(listed.lastRun.result, "ok");
   assert.equal(listed.lastRun.summary, null);
   assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
+  assert.equal(w.eng.runsOf(s.id)[0].outcomeFrom, undefined);
 });
