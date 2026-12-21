@@ -5313,10 +5313,10 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Done means.** Architect spec `docs/specs/agent-proxy.md` (T-ARCH-AGENT-PROXY), then QA criteria (T-QA-AGENT-PROXY), then thin RPC in `extension/lib/` plus toolbar grant and Minion MCP tools (T-AGENT-PROXY). Stdio `minion mcp` is the first agent door (H1); T-HUB-MCP-HTTP is a later transport, not a blocker.
 
-### E53 — Release Minion on the Mac App Store
-**Track:** start=2026-12-20T23:23:11Z sha=0282777ae4fc148003822b4926d7371fa3889278 end= fc= lc= tested=
+### E53 — Release Minion on the Mac App Store · **CLOSED 2026-12-20 — not done; operator abandoned MAS, GitHub releases for now**
+**Track:** start=2026-12-20T23:23:11Z sha=0282777ae4fc148003822b4926d7371fa3889278 end=2026-12-21T00:28:52Z fc=15 lc=217 tested=untested
 
-**Asked 2026-12-20:** *"we need to proceed with a plan to release minion to appstore"*. · **Priority:** now · **Status:** planning · **Stream:** ship.
+**Asked 2026-12-20:** *"we need to proceed with a plan to release minion to appstore"*. · **Abandoned 2026-12-20:** *"ok abandon the apple store initiative, it will be github releases for now"*. · **Priority:** none · **Status:** closed, not done · **Stream:** ship.
 
 **Intent.** A stranger can install Minion from the Mac App Store the way they install any other Mac app: no right-click Open, no GitHub DMG, no unsigned warning. The product they get still does what Minion is for: glance remaining plan, accounts and history, skills, scheduler, local hub.
 
@@ -5333,4 +5333,4 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Proposed, not built:** iOS App Store · MAS-only (drop website DMGs) · renaming frozen `iahp` paths · paying for a review that ships a gutted sandbox build.
 
-**Blocked on:** T-SHIP-ARCH (spec). Human: Apple Developer enrollment.
+**Closed 2026-12-20, not done.** Spec landed (`docs/specs/minion-appstore.md`): MAS-incompatible-core. Operator then dropped the Store. Ship channel is GitHub (+ website) unsigned DMGs as 0.4.0. Notarize is not this epic; park it if Gatekeeper becomes the ask. Do not start T-SHIP-MAS / Connect / sandbox entitlements.

@@ -6,6 +6,8 @@
 
 **Verdict.** **Notarize-first. MAS-incompatible-core.** Website and GitHub stay the ship channel. Do not submit a sandboxed empty glance. A later MAS listing is a *reduced product* the operator would have to accept in writing (paste-only keys, no CLI sign-in, no hub, no native host, no scheduler spawn) — that is not this epic.
 
+**Operator 2026-12-20.** *"ok abandon the apple store initiative, it will be github releases for now."* E53 closed, not done. Do not implement MAS, Connect, or sandbox entitlements. GitHub (+ website) unsigned DMGs remain the ship. Spec kept as the record of why Store was dropped.
+
 **Builds on.** `docs/specs/minion-packaging.md` (two DMG families, Electron 45 / 43). Frozen names: `docs/release/DEVELOPER-NOTES.md`. Hub: `docs/specs/minion-hub.md`. Phone: `docs/specs/minion-companion.md`. Pattern: local-first (`~/.claude/skills/_patterns/local-first.md`) — the operator's CLI homes *are* the local contract; App Sandbox's container is a different machine.
 
 ## Recommendation (channel order)
