@@ -4,7 +4,9 @@
 
 ## Queued Work
 
-- [ ] **T-SCHED-NOTELOG — Log every scheduler notification and why (operator 2026-12-20).** *"can you have it log every notification it sends and why"*. Each `notify` from the engine (finish, fail, timeout, cancel, missed, skipped, SC8) appends one JSONL line to `plugin-data/scheduler/notify.jsonl` `{at, why, sent, scheduleId, name, body, detail?}` and `minion.log`. SC11 once-per-day skip is logged `sent:false` with why `already-notified-today`. Do not log usage-alert notes. Never `pkill`.
+- [x] **T-SCHED-NOTELOG — Log every scheduler notification and why (operator 2026-12-20).** *"can you have it log every notification it sends and why"*. Each `notify` from the engine (finish, fail, timeout, cancel, missed, skipped, SC8) appends one JSONL line to `plugin-data/scheduler/notify.jsonl` `{at, why, sent, scheduleId, name, body, detail?}` and `minion.log`. SC11 once-per-day skip is logged `sent:false` with why `already-notified-today`. Do not log usage-alert notes. Never `pkill`.
+**CLOSED 2026-12-20.** `09e7d16`. Live after `just run`.
+**Track:** start=2026-12-21T04:06:55Z sha=e41774ef505bcbb434c74d5ededc67c7af0492ce end=2026-12-21T04:08:41Z fc=3 lc=63 tested=untested
 
 - [ ] **T-SCHED-CUSTOM — Custom recurrence matches Calendar (operator 2026-12-20).** Screenshot `docs/research` reference: Google Calendar Custom recurrence — Repeat every N + unit, Repeat on weekday chips, Ends Never / On date / After N occurrences, Cancel | Done. Today Custom is Every N minutes / Weekly chips / On these dates; SC16 fork forbade Ends, monthly, yearly, every-N-days. Operator: *"this is what you should be pulling inspiration from"*. Designer rec first (`docs/research/scheduler-custom.md`) against that screenshot + Minion tokens; then architect amends SC16 / `when.mjs` so Custom can store it (every N {minutes,day,week,month,year}, until, count). First-screen Repeat presets stay. Minutes stay as a unit (≥15). Nested in the same child window. Never `pkill`.
 **Track:** start=2026-12-21T03:29:11Z sha=a58890cbd9b10e1b00b817552575482b736af3fb end= fc= lc= tested=
