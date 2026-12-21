@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-QBTN-ONE — One `?` (Usage `.qbtn`) on every page, including New schedule (operator 2026-12-21).** *"can you standardize our styles and adhere to it across pages and screens. The ? hint should be smaller, this is an example. Why did we diverge"* — screenshot is Usage `h1` `.qbtn` (15×15, muted `--text-2` / `--text-3` ring, U15). Live Prompt `?` is `.helpbtn` 24×24 filled `--surface`. Cause: maker rec invented a new control; `.qbtn` is copied in `app.html` / `agents/page.css` / `scheduler/page.css` and is **not** in `TOKENS_CSS`, so the child editor never inherited it. Done = Prompt `?` is `.qbtn` (U15); help copy on `aria-label`; popup chrome matches Usage `.hint` (dark 11px, no layout change); `.qbtn` lives in `TOKENS_CSS`; plugin copies deleted; `.helpbtn` gone. Spec Prompt-help row + Always 10. `page-api.md` stops saying copy from agents. Never `pkill`.
+**Track:** start=2026-12-21T15:41:19Z sha=5d656bd37fc4f094abbe33c94f6cde19744d4b96 end= fc= lc= tested=
+
 - [x] **T-SCHED-HELP — Schedule `?` is hover popup help, never a layout change (operator 2026-12-21).** *"the ? icons are not supposed to change the ui, they are for hover popup help content about the items or sections they are next to"*. Live Prompt `?` toggles `#promptHelp` in the flow (`editor.js` onclick, `aria-expanded`). Done = hover or keyboard focus shows an overlay popup; the form does not grow, hide, or move; Escape dismisses; click does not insert inline copy. Same pattern for every `?` on New/Edit. Spec: Prompt help row in `docs/specs/minion-schedule-maker.md`. Rec line “control, not a tooltip-only” is superseded. Never `pkill`.
 **CLOSED 2026-12-21.** `7c01d67`. Hover/focus overlay; pin 27/0. Live after `just run`.
 **Track:** start=2026-12-21T15:32:51Z sha=79ba2e204a4e749242f92610c12eae0e9e5f3698 end=2026-12-21T15:35:26Z fc=7 lc=74 tested=host.test
