@@ -122,6 +122,7 @@ function node(tag, attrs = {}) {
     scrollIntoView() {},
     addEventListener(type, fn) { (this._listeners[type] ??= []).push(fn); },
     removeEventListener() {},
+    dispatchEvent(ev) { for (const fn of this._listeners[ev.type] || []) fn(ev); },
     createElement() {},
   };
   if (attrs["aria-label"]) n.attrs["aria-label"] = attrs["aria-label"];
@@ -432,6 +433,22 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
   assert.match(css, /min-height:\s*96px/);
   assert.match(css, /@media\s*\(max-width:\s*320px\)/);
   assert.ok(wDays.closest("#customDlg"), "weekday chips live in the Custom nested dialog");
+
+  // T-SCHED-COMBO — pointerdown outside #project / #projectList collapses without committing
+  for (const fn of byId.project._listeners.focus || []) fn({ type: "focus" });
+  assert.equal(byId.projectList.hidden, false, "focus opens project list");
+  const beforePick = byId.project.value;
+  doc.dispatchEvent({ type: "pointerdown", target: byId.name, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId.projectList.hidden, true, "click-away collapses combo");
+  assert.equal(byId.project.value, beforePick, "click-away does not commit a pick");
+  for (const fn of byId.project._listeners.focus || []) fn({ type: "focus" });
+  assert.equal(byId.projectList.hidden, false);
+  doc.dispatchEvent({ type: "pointerdown", target: byId.project, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId.projectList.hidden, false, "pointerdown on #project does not collapse");
+  const opt = byId.projectList.querySelector('[role="option"]');
+  assert.ok(opt, "open list has an option");
+  doc.dispatchEvent({ type: "pointerdown", target: opt, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId.projectList.hidden, false, "pointerdown inside #projectList does not collapse");
 
   byId.cancelEdit.onclick();
   assert.ok(calls.includes("close"), "Cancel closes the child window");
