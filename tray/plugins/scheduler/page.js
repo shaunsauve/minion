@@ -1,7 +1,6 @@
 // PLUG-3: the Scheduler list page. New/Edit open a child dialog (editor.html); this page stays in #plpSlot.
 const $ = (id) => document.getElementById(id);
 let data = { schedules: [], projects: [], accounts: [], clis: [], sources: [] };
-let viewing = null;
 
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
@@ -49,7 +48,7 @@ async function refresh() {
     const td = el("td");
     const btn = (t, fn) => { const b = el("button", t); b.onclick = fn; td.append(b); };
     btn("Edit", () => edit(s));
-    btn("Runs", () => showRuns(s));
+    btn("Job", () => call("openJob", { id: s.id }));
     if (s.running) btn("Cancel", async () => { await call("cancel", { id: s.id }); refresh(); });
     else btn("Run now", async () => { try { await call("runNow", { id: s.id }); } catch (e) { alert_(e.message); } refresh(); });
     btn("Delete", async () => { try { await call("remove", { id: s.id }); } catch (e) { alert_(e.message); } refresh(); });
@@ -58,32 +57,10 @@ async function refresh() {
   $("sub").textContent = data.schedules.length
     ? `${data.schedules.filter((s) => s.enabled).length} on · ${data.schedules.length} total`
     : "One prompt, one project, one harness. Extra steps belong in the skill the prompt names.";
-  if (viewing) showRuns(data.schedules.find((s) => s.id === viewing.id) ?? null, true);
 }
 function alert_(t) { $("empty").hidden = false; $("empty").textContent = t; }
 
 $("new").onclick = () => edit(null);
-
-async function showRuns(s, quiet = false) {
-  if (!s) { $("history").hidden = true; viewing = null; return; }
-  viewing = s; $("history").hidden = false; $("hTitle").textContent = `Runs of ${s.name}`;
-  const runs = await call("runs", { id: s.id });
-  const body = $("runs"); body.textContent = "";
-  for (const r of runs) {
-    const tr = el("tr");
-    const result = r.detail && r.result !== "ok" ? `${r.result}: ${r.detail}` : r.result;
-    tr.append(
-      el("td", fmt(r.start)),
-      el("td", r.durationMs ? `${Math.max(1, Math.round(r.durationMs / 1000))} s` : ""),
-      el("td", result),
-      el("td", r.outcome?.summary ?? ""),
-    );
-    const td = el("td");
-    if (r.log) { const b = el("button", "Log"); b.onclick = async () => { $("log").hidden = false; $("log").textContent = await call("log", { id: s.id, run: r.id }); }; td.append(b); }
-    tr.append(td); body.append(tr);
-  }
-  if (!quiet) $("log").hidden = true;
-}
 
 window.minion.on("changed", () => refresh());
 refresh();

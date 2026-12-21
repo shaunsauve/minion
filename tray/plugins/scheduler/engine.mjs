@@ -476,16 +476,34 @@ export function createEngine(deps) {
     finishing.set(sid, r);
     r.finishTimer = setTimer(() => { if (finishing.get(sid) === r) finishing.delete(sid); }, FINISH_WINDOW_MS);
   }
+  function patchStoredRun(sid, run, extra) {
+    if (!run?.runId) return;
+    fs.mkdirSync(runsDir(sid), { recursive: true, mode: 0o700 });
+    const list = readRuns(sid);
+    const at = list.findIndex((x) => x.id === run.runId);
+    const rec = at >= 0 ? list[at] : { id: run.runId, start: toLocalISO(run.startedAt), result: "running", log: run.fd !== undefined };
+    Object.assign(rec, extra);
+    if (at >= 0) list[at] = rec; else list.unshift(rec);
+    writeRuns(sid, list);
+  }
   function storeMcpOutcome(sid, run, outcome) {
     run.mcpOutcome = outcome;
+    run.outcomeFrom = "mcp";
     const cur = find(sid);
     if (!cur) return;
     if (run.done) {
       const list = readRuns(sid);
       const rec = list.find((x) => x.id === run.runId) ?? list[0];
-      if (rec) { rec.outcome = outcome; writeRuns(sid, list); }
+      if (rec) {
+        rec.outcome = outcome;
+        rec.outcomeFrom = "mcp";
+        if (run.progress) rec.progress = run.progress;
+        writeRuns(sid, list);
+      }
       cur.lastRun = { ...(cur.lastRun ?? {}), summary: outcome.summary || null, ok: outcome.ok };
       persist();
+    } else {
+      patchStoredRun(sid, run, { outcome, outcomeFrom: "mcp", ...(run.progress ? { progress: run.progress } : {}) });
     }
     onChange();
   }
@@ -495,6 +513,7 @@ export function createEngine(deps) {
     const run = liveRun(sid, callerCwd(args, ctx));
     rateProgress(run);
     run.progress = clipSummary(args.summary);
+    patchStoredRun(sid, run, { progress: run.progress });
     onChange();
     return { ok: true };
   }
@@ -540,8 +559,14 @@ export function createEngine(deps) {
       enterFinishWindow(sid, r);
       const text = detail ? `${result}: ${detail}` : result;
       const outcome = r.mcpOutcome ?? (r.cwd ? readOutcome(r.cwd, sid) : null);
+      const outcomeFrom = r.mcpOutcome ? "mcp" : outcome ? "file" : undefined;
       if (find(sid)) {
-        addRun(sid, { id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null, durationMs: ms, result, detail: detail ?? "", log: r.fd !== undefined, manual, outcome, ...extra }, keepRuns);
+        addRun(sid, {
+          id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null, durationMs: ms,
+          result, detail: detail ?? "", log: r.fd !== undefined, manual, outcome, ...extra,
+          ...(r.progress ? { progress: r.progress } : {}),
+          ...(outcomeFrom ? { outcomeFrom } : {}),
+        }, keepRuns);
         const cur = find(sid);
         cur.lastRun = { at: toLocalISO(now()), result: text, summary: outcome?.summary || null, ok: outcome ? outcome.ok : null };
         if (cur.when?.kind === "once") { cur.enabled = false; cur.nextRun = null; }
@@ -763,7 +788,7 @@ export function createEngine(deps) {
     const on = schedules.filter((s) => s.enabled);
     for (const id of running.keys()) {
       const summary = (running.get(id)?.progress ?? "").trim();
-      rows.push({ label: find(id)?.name ?? id, value: summary || "working", level: "ok" });
+      rows.push({ label: find(id)?.name ?? id, value: summary || "working", level: "ok", open: id });
     }
     const next = on.filter((s) => s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
     if (next) rows.push({ label: "Next", value: `${next.name} in ${fmtIn(dueOf(next) - now())}` });

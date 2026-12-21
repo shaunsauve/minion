@@ -405,12 +405,11 @@ test("scheduler New/Edit is a plugin sheet over the list and project is a combob
   assert.doesNotMatch(editorHtml, /Repo \/ folder/);
   assert.match(editorJs, /localeCompare/);
   assert.match(editorJs, /p\.path|p\?\.path|\.path/);
-  // A268 — history stays a list card; Runs does not open the editor
-  assert.match(html, /<section id="history" class="mp-box"/);
+  // SC19 — run history is the Jobs topic, not a list card
+  assert.doesNotMatch(html, /id=["']history["']/);
   assert.doesNotMatch(html, /class="mp-sheet"/);
-  const showRuns = js.match(/async function showRuns[\s\S]*?\n\}/);
-  assert.ok(showRuns, "showRuns exists");
-  assert.doesNotMatch(showRuns[0], /\bedit\(/);
+  assert.doesNotMatch(js, /showRuns/);
+  assert.match(js, /openJob/);
 });
 
 test("scheduler sheet first screen is simple; well is SC1; hug-then-grow (spec o)", () => {
@@ -593,7 +592,7 @@ test("scheduler New/Edit is a child dialog window, not coverWindow (spec q)", ()
 
   // A278 — list stays in the app window; dismiss is the child
   assert.match(pageHtml, /id="new"[^>]*>New schedule</);
-  assert.match(pageHtml, /<section id="history" class="mp-box"/);
+  assert.doesNotMatch(pageHtml, /id=["']history["']/);
   assert.doesNotMatch(pageHtml, /id="edSheet"|class="mp-sheet"|id="edBackdrop"/);
   assert.doesNotMatch(pageJs, /coverWindow\(/);
   assert.match(editorHtml, /id="cancelEdit"/);

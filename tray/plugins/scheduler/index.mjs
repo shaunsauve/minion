@@ -38,6 +38,12 @@ export default async function (minion) {
   minion.handle("list", () => engine.list());
   minion.handle("runs", (a) => engine.runsOf(a?.id));
   minion.handle("log", (a) => engine.logOf(a?.id, a?.run));
+  minion.handle("openJob", (a) => {
+    const id = typeof a === "string" ? a : a?.id;
+    if (id) minion.ui.openTopic({ topic: "job", open: String(id) });
+    return null;
+  });
+  minion.handle("openJobs", () => { minion.ui.openTopic({ topic: "jobs" }); return null; });
   minion.handle("preview", (a) => engine.preview(a));
   minion.handle("tmuxSessions", (a) => engine.tmuxSessions(a?.path));
   minion.handle("tmuxAgents", () => engine.tmuxAgents());
