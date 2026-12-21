@@ -606,11 +606,21 @@ $("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
 $("source").onchange = () => { fillEvents(); placeWhen(); invalidate(); };
 $("enabled").onchange = () => paintFoot();
-$("promptAbout").onclick = () => {
-  const on = $("promptHelp").hidden;
-  $("promptHelp").hidden = !on;
-  $("promptAbout").setAttribute("aria-expanded", on ? "true" : "false");
-};
+function bindHelpTips() {
+  for (const btn of document.querySelectorAll(".helpbtn")) {
+    const tip = document.getElementById(btn.getAttribute("aria-describedby") || "");
+    if (!tip) continue;
+    const show = () => { tip.hidden = false; };
+    const hide = () => { tip.hidden = true; };
+    btn.addEventListener("mouseenter", show);
+    btn.addEventListener("focus", show);
+    btn.addEventListener("mouseleave", (e) => { if (e.relatedTarget !== tip) hide(); });
+    btn.addEventListener("blur", (e) => { if (e.relatedTarget !== tip) hide(); });
+    tip.addEventListener("mouseenter", show);
+    tip.addEventListener("mouseleave", (e) => { if (e.relatedTarget !== btn) hide(); });
+  }
+}
+bindHelpTips();
 for (const id of ["account", "model", "prompt"]) $(id).oninput = () => invalidate();
 $("repeat").onchange = () => {
   if ($("repeat").value === "custom") { openCustom(); return; }
@@ -697,6 +707,8 @@ $("edSheet").addEventListener("keydown", (e) => {
     e.preventDefault();
     if (comboOpen) { collapseCombo(); return; }
     if (customOpen()) { closeCustom(false); return; }
+    const openTip = [...document.querySelectorAll('[role="tooltip"]')].find((n) => !n.hidden);
+    if (openTip) { openTip.hidden = true; return; }
     closeEditor();
     return;
   }

@@ -76,7 +76,7 @@ body.mp-dialog {
   font-weight: 600;
   color: var(--text);
 }
-.lab-row { display: flex; align-items: center; gap: 6px; }
+.lab-row { display: flex; align-items: center; gap: 6px; position: relative; }
 .lab-row label { margin: 0; }
 
 .clock {
@@ -157,7 +157,20 @@ button {
   background: var(--surface);
   color: var(--text);
 }
-#promptHelp { margin: 0; color: var(--text-2); }
+#promptHelp {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: calc(100% + 2px);
+  margin: 0;
+  max-width: min(280px, calc(100vw - 32px));
+  padding: 8px 10px;
+  background: var(--text);
+  color: var(--surface);
+  border-radius: var(--r-ctl);
+  font-weight: 400;
+  white-space: normal;
+}
 
 .hint, .muted { margin: 0; color: var(--text-2); }
 .err, .warn { margin: 0; color: var(--bad); }

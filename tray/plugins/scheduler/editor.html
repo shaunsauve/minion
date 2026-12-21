@@ -51,9 +51,9 @@
     <div class="field">
       <div class="lab-row">
         <label for="prompt">Prompt</label>
-        <button type="button" class="helpbtn" id="promptAbout" aria-label="About Prompt" aria-expanded="false" aria-controls="promptHelp">?</button>
+        <button type="button" class="helpbtn" id="promptAbout" aria-label="About Prompt" aria-describedby="promptHelp">?</button>
+        <span id="promptHelp" role="tooltip" hidden>Every step of the run goes here.</span>
       </div>
-      <p id="promptHelp" hidden>Every step of the run goes here.</p>
       <textarea id="prompt" class="fill"></textarea>
       <p id="promptErr" class="err" hidden></p>
     </div>
