@@ -5,8 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { createEngine, sessionsForProject } from "./engine.mjs";
 import { makeClock } from "../testkit.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 const T0 = new Date(2026, 11, 14, 7, 0).getTime(); // Mon 2026-12-14 07:00 local
 const MIN = 60_000;
@@ -521,4 +524,57 @@ test("SC18: missing MCP result is not a failed run; file fallback still applies"
   assert.equal(listed.lastRun.summary, null);
   assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
   assert.equal(w.eng.runsOf(s.id)[0].outcomeFrom, undefined);
+});
+
+function balancedObject(src, from) {
+  const start = src.indexOf("{", from);
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") { depth--; if (depth === 0) return src.slice(start, i + 1); }
+  }
+  return "";
+}
+function propValue(objLit, name) {
+  const m = objLit.match(new RegExp(`\\b${name}\\s*:`));
+  if (!m) return null;
+  let i = m.index + m[0].length;
+  while (i < objLit.length && /\s/.test(objLit[i])) i++;
+  const begin = i;
+  let depth = 0;
+  for (; i < objLit.length; i++) {
+    const c = objLit[i];
+    if ("{[(".includes(c)) depth++;
+    else if (")]}".includes(c)) { if (depth === 0) break; depth--; }
+    else if (c === "," && depth === 0) break;
+  }
+  return objLit.slice(begin, i).trim();
+}
+
+test("T-SCHED-BUSY: live createEngine passes host workingNow (NO-FOLD: live-wiring)", () => {
+  const indexSrc = fs.readFileSync(path.join(here, "index.mjs"), "utf8");
+  const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
+  const serviceSrc = fs.readFileSync(path.join(here, "../agents/service.mjs"), "utf8");
+
+  const callAt = indexSrc.indexOf("createEngine(");
+  assert.ok(callAt >= 0, "live index.mjs calls createEngine");
+  const deps = balancedObject(indexSrc, callAt);
+  const wn = propValue(deps, "workingNow");
+  assert.ok(wn, "live createEngine must pass workingNow");
+  assert.match(wn, /\bminion\b/, "workingNow is a host-injected callback on the minion object");
+  assert.doesNotMatch(wn, /services\.call/);
+  assert.doesNotMatch(wn, /activity\.now/);
+  assert.doesNotMatch(indexSrc, /activity\.now/);
+  assert.doesNotMatch(indexSrc, /plugins\/agents/);
+  assert.doesNotMatch(indexSrc, /from\s+["'][^"']*\/agents(?:\/|["'])/);
+
+  assert.ok(!("services" in (pkg.minion?.permissions ?? {})), "scheduler manifest has no permissions.services");
+  assert.deepEqual(pkg.minion.permissions.exec, ["claude", "grok", "tmux"]);
+
+  const actAt = serviceSrc.indexOf("export function activityNow");
+  assert.ok(actAt >= 0, "activityNow");
+  const actFn = serviceSrc.slice(actAt, serviceSrc.indexOf("\nexport ", actAt + 1) === -1 ? serviceSrc.length : serviceSrc.indexOf("\nexport ", actAt + 1));
+  const agentsMap = actFn.indexOf("agents:");
+  const agentRow = balancedObject(actFn, actFn.indexOf("return", agentsMap));
+  assert.doesNotMatch(agentRow, /\bpid\s*:/, "activityNow agents omit pid");
 });
