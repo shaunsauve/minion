@@ -46,7 +46,8 @@ export function entryProblem(e) {
   for (const [k, v] of Object.entries(e.permissions)) {
     if (!known.has(k)) return `unknown permission "${k}"`;
     if (k === "exec" && !(Array.isArray(v) && v.every((x) => typeof x === "string" && /^[A-Za-z0-9._+-]+$/.test(x)))) return "exec lists bare program names";
-    if (["projects", "accounts", "processes"].includes(k) && v !== "read") return `${k} is "read"`;
+    if (k === "projects" && v !== "read" && v !== "write") return 'projects is "read" or "write"';
+    if (["accounts", "processes"].includes(k) && v !== "read") return `${k} is "read"`;
     if (k === "notify" && v !== true) return "notify is true";
     if (k === "files" && !(isObj(v) && Array.isArray(v.read) && v.read.every((x) => typeof x === "string"))) return "files is {read: [paths]}";
   }

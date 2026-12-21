@@ -49,6 +49,22 @@ export function parseTmuxPanes(text) {
   return out;
 }
 
+const AG3_CMDS = new Set(["claude", "codex", "gemini", "grok"]);
+
+export function agentsFromPanes(panes, realpath = (p) => p) {
+  const seen = new Map();
+  for (const p of panes ?? []) {
+    const base = String(p.command || "").trim().split(/\s+/)[0].split("/").pop();
+    if (!AG3_CMDS.has(base)) continue;
+    if (seen.has(p.sessionId)) continue;
+    let cwd;
+    try { cwd = realpath(p.cwd); } catch { continue; }
+    if (!cwd) continue;
+    seen.set(p.sessionId, { sessionId: p.sessionId, sessionName: p.sessionName || p.sessionId, cwd });
+  }
+  return [...seen.values()];
+}
+
 export function sessionsForProject(panes, projectRealpath, realpath = (p) => p) {
   let want;
   try { want = realpath(projectRealpath); } catch { return []; }
@@ -204,6 +220,10 @@ export function createEngine(deps) {
     try {
       return sessionsForProject(await listPanes(), realpath(expandHome(projectPath, home)), realpath);
     } catch { return []; }
+  }
+  async function tmuxAgents() {
+    if (!which("tmux")) return [];
+    try { return agentsFromPanes(await listPanes(), realpath); } catch { return []; }
   }
   const approved = (s, hash) => s.approved === hash || previews.has(hash);
 
@@ -756,5 +776,5 @@ export function createEngine(deps) {
   }
   const fmtIn = (ms) => (ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
 
-  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, scheduleProgress, scheduleResult, _running: running, _finishing: finishing };
+  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, tmuxAgents, scheduleProgress, scheduleResult, _running: running, _finishing: finishing };
 }

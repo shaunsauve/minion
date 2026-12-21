@@ -43,7 +43,8 @@ function checkPermissions(perms) {
   for (const [k, v] of Object.entries(perms)) {
     if (!PERMISSIONS.has(k)) return `unknown permission "${k}"`;
     if (k === "exec" && !(Array.isArray(v) && v.every((x) => typeof x === "string" && /^[A-Za-z0-9._+-]+$/.test(x)))) return "exec lists bare program names";
-    if ((k === "projects" || k === "accounts" || k === "processes" || k === "usage") && v !== "read") return `${k} is "read"`;
+    if (k === "projects" && v !== "read" && v !== "write") return 'projects is "read" or "write"';
+    if ((k === "accounts" || k === "processes" || k === "usage") && v !== "read") return `${k} is "read"`;
     if (k === "serve" && v !== "lan") return 'serve is "lan"';
     if (k === "services" && !(Array.isArray(v) && v.length <= 8 && v.every((x, i) => typeof x === "string" && SERVICE_NAME.test(x) && v.indexOf(x) === i))) return "services lists at most 8 distinct service names, like activity.now";
     if (k === "notify" && v !== true) return "notify is true";
@@ -201,7 +202,8 @@ export function describePermissions(perms = {}) {
   const out = [];
   if (perms.exec?.length) out.push(`Run these programs if installed: ${perms.exec.join(", ")}`);
   if (perms.processes === "read") out.push("See which programs are running (ps and lsof)");
-  if (perms.projects === "read") out.push("Read your projects list");
+  if (perms.projects === "write") out.push("Read and add to your projects list");
+  else if (perms.projects === "read") out.push("Read your projects list");
   if (perms.accounts === "read") out.push("Read your logins (names and folders, never keys)");
   if (perms.usage === "read") out.push("Read your plan usage");
   for (const n of perms.services ?? []) out.push(SERVICE_WORDS[n] ?? `Ask another plugin: ${n}`);

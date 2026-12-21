@@ -57,6 +57,61 @@ export function cleanRegistry(raw) {
 
 // R19: approve folders. A refused one comes back with a sentence. Approving a suggestion that was ignored restores it.
 // Returns {reg, added:[path], refused:[{path, why}]}.
+const HOME_WHY = "the home folder is too big to search; pick a folder inside it";
+function kindOf(p) {
+  try {
+    const st = fs.statSync(p);
+    return st.isDirectory() ? "dir" : "file";
+  } catch { return "missing"; }
+}
+
+// R28: register one directory so scheduler Save can store a project id (SC8).
+export function addProject(reg, raw, { create = false, now = Date.now(), home, isDir = isDirSync, real = realOrSame, mkdir = (p) => fs.mkdirSync(p) } = {}) {
+  if (!abs(raw)) return { ok: false, path: String(raw ?? ""), why: "not a folder path" };
+  let p = raw;
+  let kind = kindOf(p);
+  if (kind === "missing") {
+    try { kind = kindOf(real(p)); } catch { /* keep missing */ }
+  }
+  if (kind === "missing") {
+    if (!create) return { ok: false, path: p, why: "not a folder" };
+    const parent = path.dirname(p);
+    if (!isDir(parent) && !isDir(real(parent))) return { ok: false, path: p, why: "parent folder is missing" };
+    if (kindOf(p) === "file" || kindOf(real(p)) === "file") return { ok: false, path: p, why: "a file is in the way" };
+    try { mkdir(p); } catch (e) {
+      return { ok: false, path: p, why: e?.code === "EEXIST" ? "a file is in the way" : (e?.message || "could not create the folder") };
+    }
+  }
+  p = real(p);
+  if (!isDir(p)) return { ok: false, path: p, why: "not a folder" };
+  if (home && p === real(home)) return { ok: false, path: p, why: HOME_WHY };
+  const next = cleanRegistry(reg);
+  for (const f of Object.values(next.found)) {
+    for (const proj of f.projects ?? []) {
+      if (real(proj) === p) return { ok: true, reg: next, path: p };
+    }
+  }
+  const cover = next.folders.find((f) => { const d = real(f.path); return d !== p && inside(p, d); });
+  if (cover) {
+    const cur = next.found[cover.path] ?? { at: now, partial: false, projects: [] };
+    if (!cur.projects.some((x) => real(x) === p)) {
+      if (cur.projects.length >= LIMITS.foundProjects) return { ok: false, path: p, why: `at most ${LIMITS.foundProjects} folders` };
+      cur.projects = [...cur.projects, p];
+    }
+    next.found[cover.path] = { at: cur.at || now, partial: !!cur.partial, projects: cur.projects };
+    return { ok: true, reg: next, path: p };
+  }
+  const r = addFolders(next, [p], { now, home, isDir, real });
+  if (r.refused.length && !r.added.length && !r.reg.folders.some((f) => real(f.path) === p)) {
+    return { ok: false, path: p, why: r.refused[0].why };
+  }
+  const key = r.reg.folders.find((f) => real(f.path) === p)?.path ?? p;
+  const cur = r.reg.found[key] ?? { at: now, partial: false, projects: [] };
+  if (!cur.projects.some((x) => real(x) === p)) cur.projects = [...cur.projects, p];
+  r.reg.found[key] = { at: cur.at || now, partial: !!cur.partial, projects: cur.projects };
+  return { ok: true, reg: r.reg, path: p };
+}
+
 export function addFolders(reg, paths, { now = Date.now(), home, isDir = isDirSync, real = realOrSame } = {}) {
   const next = cleanRegistry(reg);
   const refused = [], added = [];

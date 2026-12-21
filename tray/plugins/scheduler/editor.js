@@ -10,6 +10,7 @@ let data = { schedules: [], projects: [], accounts: [], clis: [], sources: [] };
 let editing = null;
 let shownHash = null;
 let pickedProject = "";
+let projectSource = "projects";
 let comboHits = [];
 let comboActive = -1;
 let comboOpen = false;
@@ -73,12 +74,12 @@ function subsequence(hay, needle) {
   return { first, span: last - first + 1 };
 }
 
-function rankProjects(query) {
+function rankItems(items, query) {
   const q = query.trim();
-  const items = data.projects.slice();
-  if (!q) return items.sort((a, b) => a.name.localeCompare(b.name));
+  const list = items.slice();
+  if (!q) return list.sort((a, b) => a.name.localeCompare(b.name));
   const scored = [];
-  for (const p of items) {
+  for (const p of list) {
     const inName = subsequence(p.name, q);
     const inPath = subsequence(p.path, q);
     if (!inName && !inPath) continue;
@@ -88,6 +89,7 @@ function rankProjects(query) {
   scored.sort((a, b) => a.where - b.where || a.first - b.first || a.span - b.span || a.p.name.localeCompare(b.p.name));
   return scored.map((x) => x.p);
 }
+function rankProjects(query) { return rankItems(data.projects, query); }
 
 function setComboExpanded(on) {
   comboOpen = on;
@@ -116,27 +118,28 @@ function markActive() {
   if (comboActive < 0) $("project").removeAttribute("aria-activedescendant");
 }
 
-function paintProjectList() {
+function setProjectStatus(text) {
+  const status = $("projectStatus");
+  status.textContent = text ?? "";
+  status.hidden = !text;
+}
+function sourceButtons() { return [...$("projectSource").querySelectorAll('[role="radio"]')]; }
+function setSourceChrome(src) {
+  projectSource = src;
+  for (const b of sourceButtons()) b.setAttribute("aria-checked", b.getAttribute("data-source") === src ? "true" : "false");
+}
+function upsertProject(p) {
+  if (!p?.id) return;
+  const i = data.projects.findIndex((x) => x.id === p.id);
+  if (i >= 0) data.projects[i] = p; else data.projects.push(p);
+}
+function paintOptions(hits, onPick, emptyCopy) {
   const field = $("project");
   const list = $("projectList");
-  const status = $("projectStatus");
-  const emptyCat = !data.projects.length;
   list.textContent = "";
-  if (emptyCat) {
-    field.disabled = true;
-    field.placeholder = "Filter by name or path";
-    status.hidden = false;
-    status.textContent = "No projects registered. Add one in Projects, then come back.";
-    list.hidden = true;
-    setComboExpanded(false);
-    return;
-  }
-  field.disabled = false;
-  status.hidden = true;
-  status.textContent = "";
-  comboHits = rankProjects(field.value);
+  comboHits = hits;
   if (!comboHits.length) {
-    const st = el("div", "No matching project");
+    const st = el("div", emptyCopy);
     st.id = "projectNoMatch";
     st.setAttribute("role", "status");
     list.append(st);
@@ -152,11 +155,11 @@ function paintProjectList() {
     opt.id = `projectOpt-${i}`;
     opt.setAttribute("aria-selected", "false");
     opt.append(el("span", p.name));
-    const path = el("span", p.path || "");
-    path.className = "combo-path";
-    if (p.path) path.title = p.path;
-    opt.append(path);
-    opt.onmousedown = (e) => { e.preventDefault(); commitProject(p); };
+    const pathEl = el("span", p.path || "");
+    pathEl.className = "combo-path";
+    if (p.path) pathEl.title = p.path;
+    opt.append(pathEl);
+    opt.onmousedown = (e) => { e.preventDefault(); onPick(p); };
     list.append(opt);
   });
   if (comboActive >= comboHits.length) comboActive = comboHits.length - 1;
@@ -165,6 +168,41 @@ function paintProjectList() {
   setComboExpanded(true);
   markActive();
 }
+async function paintProjectList() {
+  const field = $("project");
+  const list = $("projectList");
+  list.textContent = "";
+  field.disabled = false;
+  if (projectSource === "new" || projectSource === "folder") {
+    list.hidden = true;
+    setComboExpanded(false);
+    return;
+  }
+  if (projectSource === "agents") {
+    let rows = [];
+    try { rows = await call("tmuxAgents") ?? []; } catch { rows = []; }
+    if (!rows.length) {
+      setProjectStatus("No live agents in tmux.");
+      list.hidden = true;
+      setComboExpanded(false);
+      comboHits = [];
+      return;
+    }
+    setProjectStatus("");
+    const items = rows.map((a) => ({ id: a.sessionId, name: a.sessionName || a.sessionId, path: a.cwd, agent: a }));
+    paintOptions(rankItems(items, field.value), (p) => commitAgent(p.agent), "No matching agent");
+    return;
+  }
+  if (!data.projects.length) {
+    setProjectStatus("No projects yet. New or Folder, or add one in Projects.");
+    list.hidden = true;
+    setComboExpanded(false);
+    comboHits = [];
+    return;
+  }
+  setProjectStatus("");
+  paintOptions(rankProjects(field.value), commitProject, "No matching project");
+}
 
 function commitProject(p) {
   pickedProject = p.id;
@@ -172,6 +210,52 @@ function commitProject(p) {
   collapseCombo();
   if ($("runHow").value === "attach") refreshTmux();
   invalidate();
+}
+async function commitAgent(a) {
+  const prevHow = $("runHow").value;
+  const prevAttach = attachPick;
+  $("runHow").value = "attach";
+  attachPick = { id: a.sessionId, cwd: a.cwd };
+  try {
+    const p = await call("projectsAdd", { path: a.cwd });
+    upsertProject(p);
+    pickedProject = p.id;
+    $("project").value = p.name;
+    collapseCombo();
+    placeRunHow();
+    invalidate();
+    setProjectStatus("");
+  } catch (e) {
+    $("runHow").value = prevHow;
+    attachPick = prevAttach;
+    setProjectStatus(e.message);
+  }
+}
+async function pickAndAdd({ create }) {
+  let folder;
+  try { folder = await call("pickFolder", create ? { create: true } : {}); } catch (e) { setProjectStatus(e.message); return false; }
+  if (folder == null) return false;
+  try {
+    const p = await call("projectsAdd", create ? { path: folder, create: true } : { path: folder });
+    upsertProject(p);
+    pickedProject = p.id;
+    $("project").value = p.name;
+    collapseCombo();
+    if ($("runHow").value === "attach") refreshTmux();
+    invalidate();
+    setProjectStatus("");
+    return true;
+  } catch (e) { setProjectStatus(e.message); return false; }
+}
+async function chooseSource(src) {
+  const prev = projectSource;
+  setSourceChrome(src);
+  if (src === "new" || src === "folder") {
+    const ok = await pickAndAdd({ create: src === "new" });
+    if (!ok) setSourceChrome(prev);
+    return;
+  }
+  await paintProjectList();
 }
 
 function syncPickedFromField() {
@@ -442,18 +526,13 @@ function fillForm(s) {
   const proj = data.projects.find((p) => p.id === s?.project);
   pickedProject = proj ? proj.id : "";
   $("project").value = proj ? proj.name : "";
+  $("project").disabled = false;
+  setSourceChrome("projects");
   collapseCombo();
   paintProjectList();
   collapseCombo();
-  $("projectStatus").hidden = !!data.projects.length;
-  if (!data.projects.length) {
-    $("project").disabled = true;
-    $("projectStatus").hidden = false;
-    $("projectStatus").textContent = "No projects registered. Add one in Projects, then come back.";
-  } else {
-    $("project").disabled = false;
-    $("projectStatus").hidden = true;
-  }
+  if (data.projects.length) setProjectStatus("");
+  else setProjectStatus("No projects yet. New or Folder, or add one in Projects.");
   fill($("cli"), data.clis.map((c) => [c.cli, c.supported ? c.cli : `${c.cli} (unsupported: ${c.reason})`, !c.supported]), s?.agent.cli);
   fillAccounts(s?.agent.account);
   fillModes(s?.agent?.permissionMode, { create: !s });
@@ -713,12 +792,15 @@ $("project").addEventListener("input", () => {
   invalidate();
   paintProjectList();
 });
-$("project").addEventListener("focus", () => { if (data.projects.length) paintProjectList(); });
+$("project").addEventListener("focus", () => { paintProjectList(); });
 document.addEventListener("pointerdown", (e) => {
   const t = e.target;
-  if (t && typeof t.closest === "function" && (t.closest("#project") || t.closest("#projectList"))) return;
+  if (t && typeof t.closest === "function" && (t.closest("#project") || t.closest("#projectList") || t.closest("#projectSource") || t.closest("#projectField"))) return;
   collapseCombo();
 });
+for (const b of sourceButtons()) {
+  b.addEventListener("click", () => { chooseSource(b.getAttribute("data-source")); });
+}
 $("project").addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
@@ -730,7 +812,11 @@ $("project").addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Enter") {
-    if (comboOpen && comboHits[comboActive]) { e.preventDefault(); commitProject(comboHits[comboActive]); }
+    if (comboOpen && comboHits[comboActive]) {
+      e.preventDefault();
+      const hit = comboHits[comboActive];
+      if (hit.agent) commitAgent(hit.agent); else commitProject(hit);
+    }
     return;
   }
   if (e.key === "Tab") collapseCombo();

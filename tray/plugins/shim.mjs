@@ -88,6 +88,7 @@ async function init({ id, version, dataDir, main }) {
       fill: (slot, subject, rows) => ask("ui.fill", { slot, subject, rows }),
       openTopic: (v) => ask("ui.openTopic", v),
       openProject: (id = null) => ask("ui.openProject", { id }),
+      pickFolder: (v) => ask("ui.pickFolder", v),
     },
     commands: { register: (cid, fn) => register("command", cid, commands, fn) },
     prefs: { get: () => ask("prefs.get") },
@@ -99,7 +100,7 @@ async function init({ id, version, dataDir, main }) {
       execs.set(execId, e);
       return { pid, onOutput: (fn) => { e.out.add(fn); }, onExit: (fn) => { e.exit.add(fn); }, kill: (signal) => ask("exec.kill", { execId, signal }) };
     },
-    projects: { list: () => ask("projects.list") },
+    projects: { list: () => ask("projects.list"), add: (v) => ask("projects.add", v) },
     accounts: { list: () => ask("accounts.list") },
     // usage: "read": the rows main worked out; `usage.changed` (minion.on) carries the same after each round.
     usage: { get: () => ask("usage.get") },

@@ -40,6 +40,9 @@ export default async function (minion) {
   minion.handle("log", (a) => engine.logOf(a?.id, a?.run));
   minion.handle("preview", (a) => engine.preview(a));
   minion.handle("tmuxSessions", (a) => engine.tmuxSessions(a?.path));
+  minion.handle("tmuxAgents", () => engine.tmuxAgents());
+  minion.handle("pickFolder", (a) => minion.ui.pickFolder(a));
+  minion.handle("projectsAdd", (a) => minion.projects.add(a));
   minion.handle("save", (a) => engine.save(a));
   minion.handle("remove", (a) => engine.remove(a?.id));
   minion.handle("runNow", (a) => engine.runNow(a?.id));

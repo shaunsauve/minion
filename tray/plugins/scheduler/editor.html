@@ -38,9 +38,15 @@
       <p id="repeatHint" class="muted"></p>
     </div>
 
-    <div class="field">
+    <div class="field" id="projectField">
       <label for="project">Project</label>
       <div class="combo">
+        <div id="projectSource" class="seg" role="radiogroup" aria-label="Project source">
+          <button type="button" role="radio" aria-checked="false" data-source="agents" id="srcAgents">Agents</button>
+          <button type="button" role="radio" aria-checked="true" data-source="projects" id="srcProjects">Projects</button>
+          <button type="button" role="radio" aria-checked="false" data-source="new" id="srcNew">New</button>
+          <button type="button" role="radio" aria-checked="false" data-source="folder" id="srcFolder">Folder</button>
+        </div>
         <input id="project" class="fill" type="text" placeholder="Filter by name or path" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="projectList" aria-autocomplete="list" aria-activedescendant="">
         <div id="projectList" role="listbox" aria-label="Projects" hidden></div>
         <p id="projectStatus" class="muted" role="status" hidden></p>

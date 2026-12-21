@@ -18,7 +18,7 @@ import { createTabs } from "./glance/tabs.mjs";
 import { createUsageTab } from "./usage/glance-tab.mjs";
 import { createActivity } from "./usage/activity.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
-import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
+import { addFolders, addProject, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
 import { repoOf } from "./projects/repos.mjs";
 import { highlight as highlightMd } from "./mdhl.mjs";
@@ -722,6 +722,28 @@ const foldersState = () => {
   };
 };
 const folderPath = (id) => { if (!folderIndex.has(String(id))) foldersState(); return folderIndex.get(String(id)) ?? null; };
+function listedProjectAdd(a = {}) {
+  const raw = a?.path;
+  const r = addProject(registryNow(), raw, { create: a?.create === true, home, mkdir: (p) => fs.mkdirSync(p) });
+  if (!r.ok) throw new Error(r.why);
+  saveRegistry(r.reg);
+  notifyProjects();
+  projectList();
+  const want = realCached(r.path);
+  const p = [...projectIndex.values()].find((x) => realCached(x.path) === want || (x.copies ?? []).some((c) => realCached(c.path) === want));
+  if (!p) throw new Error("not a folder");
+  return { id: p.id, name: p.name, path: p.path };
+}
+async function pluginPickFolder(a = {}) {
+  const create = a?.create === true;
+  const dlg = [...pluginDialogs.values()].find((w) => w && !w.isDestroyed());
+  const parent = dlg ?? (appWindow && !appWindow.isDestroyed() ? appWindow : undefined);
+  const res = await dialog.showOpenDialog(parent, {
+    properties: create ? ["openDirectory", "createDirectory"] : ["openDirectory"],
+    title: create ? "New project folder" : "Choose project folder",
+  });
+  return res.canceled || !res.filePaths.length ? null : res.filePaths[0];
+}
 const approveFolders = (paths) => {
   const r = addFolders(registryNow(), paths, { home });
   saveRegistry(r.reg);
@@ -1312,6 +1334,8 @@ const plugins = createPluginHost({
     linkOpen: (profile, url) => hubLinks.open(profile, url),
     notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
     projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
+    projectsAdd: (a) => listedProjectAdd(a),
+    pickFolder: (a) => pluginPickFolder(a),
     accounts: () => accountsForPlugins(),
     usage: () => usageSnapshot(),
     spawn: spawnProgram(childProcess),

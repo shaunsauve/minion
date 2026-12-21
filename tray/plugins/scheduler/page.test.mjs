@@ -460,10 +460,11 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
 });
 
 test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder register; cancel unchanged (v)", async () => {
+  const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
   const added = [];
   const picked = [];
   let pickResult = "/Users/me/src/newone";
-  const { byId, doc, ctx } = loadPage({
+  const { byId, doc } = loadPage({
     tmuxAgents: () => [{ sessionId: "$3", sessionName: "iahp", cwd: "/Users/me/src/iahp" }],
     pickFolder: (a) => { picked.push(a ?? {}); return pickResult; },
     projectsAdd: (a) => {
@@ -481,22 +482,24 @@ test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder regist
   assert.equal(byId.runHow.value, "new");
 
   for (const fn of byId.srcAgents._listeners.click || []) fn({ type: "click", preventDefault() {} });
-  await Promise.resolve();
-  await Promise.resolve();
+  await flush();
   const agentOpt = byId.projectList.querySelector('[role="option"]');
   assert.ok(agentOpt, "Agents list is tmux rows, not only data.projects");
   assert.match(byId.projectList.textContent, /iahp/);
   agentOpt.onmousedown({ preventDefault() {} });
-  await Promise.resolve();
-  await Promise.resolve();
+  await flush();
   assert.equal(byId.runHow.value, "attach", "Agents pick sets Run in Existing");
   assert.ok(added.some((a) => a.path === "/Users/me/src/iahp"), "Agents cwd is registered if needed");
 
   for (const fn of byId.srcProjects._listeners.click || []) fn({ type: "click", preventDefault() {} });
-  await Promise.resolve();
+  await flush();
+  byId.project.value = "";
+  for (const fn of byId.project._listeners.input || []) fn({ type: "input" });
+  await flush();
   for (const fn of byId.project._listeners.focus || []) fn({ type: "focus" });
-  const projOpt = byId.projectList.querySelector('[role="option"]');
-  assert.ok(projOpt);
+  await flush();
+  const projOpt = [...byId.projectList.querySelectorAll('[role="option"]')].find((o) => /wikinaut/.test(o.textContent));
+  assert.ok(projOpt, "Projects list still includes registered names");
   const runHowBeforeProject = byId.runHow.value;
   projOpt.onmousedown({ preventDefault() {} });
   assert.equal(byId.runHow.value, runHowBeforeProject, "Projects pick does not write runHow");
@@ -505,8 +508,7 @@ test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder regist
   const runHowBeforeNew = byId.runHow.value;
   const pickBeforeNew = byId.project.value;
   for (const fn of byId.srcNew._listeners.click || []) fn({ type: "click", preventDefault() {} });
-  await Promise.resolve();
-  await Promise.resolve();
+  await flush();
   assert.ok(picked.some((p) => p && p.create === true), "New uses pickFolder({ create: true })");
   assert.equal(byId.runHow.value, runHowBeforeNew, "New does not write runHow");
   assert.equal(byId.project.value, "newone");
@@ -518,22 +520,19 @@ test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder regist
   const runHowBeforeCancel = byId.runHow.value;
   const addedLen = added.length;
   for (const fn of byId.srcFolder._listeners.click || []) fn({ type: "click", preventDefault() {} });
-  await Promise.resolve();
-  await Promise.resolve();
+  await flush();
   assert.equal(byId.project.value, pickBeforeCancel, "picker Cancel leaves the pick unchanged");
   assert.equal(byId.runHow.value, runHowBeforeCancel);
   assert.equal(added.length, addedLen);
 
   pickResult = process.env.HOME;
   for (const fn of byId.srcFolder._listeners.click || []) fn({ type: "click", preventDefault() {} });
-  await Promise.resolve();
-  await Promise.resolve();
+  await flush();
   assert.match(byId.projectStatus.textContent, /the home folder is too big to search; pick a folder inside it/);
   assert.equal(byId.project.value, pickBeforeCancel, "home refused leaves pick unchanged");
 
   for (const fn of byId.srcAgents._listeners.click || []) fn({ type: "click", preventDefault() {} });
-  await Promise.resolve();
-  await Promise.resolve();
+  await flush();
   assert.equal(byId.projectList.hidden, false);
   doc.dispatchEvent({ type: "pointerdown", target: byId.name, preventDefault() {}, stopPropagation() {} });
   assert.equal(byId.projectList.hidden, true, "click-away collapses Agents list");

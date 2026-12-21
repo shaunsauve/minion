@@ -207,6 +207,7 @@ export function createPluginHost({
 
   // ---- what a plugin may ask of the host (P7, P13) ----
   const deny = (what) => { throw new Error(`permission denied: ${what}`); };
+  const projectsRead = (perms) => perms.projects === "read" || perms.projects === "write";
   function onRequest(p, m, a = {}) {
     const c = p.manifest.contributes, perms = p.manifest.permissions;
     switch (m) {
@@ -223,7 +224,7 @@ export function createPluginHost({
       }
       // The core Projects topic: its list (id null) or one project's page. Needs projects:"read", the same right that lets a plugin name a project id.
       case "ui.openProject": {
-        if (perms.projects !== "read") deny("projects");
+        if (!projectsRead(perms)) deny("projects");
         const id = a?.id ?? null;
         if (id !== null && !(typeof id === "string" && OPEN_ID.test(id))) throw new Error("project id is 1 to 64 of A-Z a-z 0-9 _ . : -");
         services.openProject?.(id);
@@ -239,7 +240,7 @@ export function createPluginHost({
       case "ui.fill": {
         if (!(c.fills ?? []).includes(a?.slot)) deny("fills");
         if (a.slot === "account.card" && perms.accounts !== "read") deny("accounts"); // a filler names only subjects it can read (minion-modules.md)
-        if (a.slot === "project.page" && perms.projects !== "read") deny("projects");
+        if (a.slot === "project.page" && !projectsRead(perms)) deny("projects");
         if (typeof a.subject !== "string" || !OPEN_ID.test(a.subject)) throw new Error("fill needs a subject id");
         const rows = cleanGlanceRows(a.rows).slice(0, 10);
         const m = p.reg.fills.get(a.slot) ?? new Map();
@@ -267,7 +268,17 @@ export function createPluginHost({
       case "services.call": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return callService(a.name, a.args);
       // Is a provider running right now? Lets a caller tell "turned off" (say so) from "slow" (say nothing), which `call` deliberately cannot.
       case "services.has": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return [...plugins.values()].some((q) => running(q) && q.enabled && q.reg.serviceNames.has(a.name));
-      case "projects.list": if (perms.projects !== "read") deny("projects"); return services.projects?.() ?? [];
+      case "projects.list": if (!projectsRead(perms)) deny("projects"); return services.projects?.() ?? [];
+      case "projects.add": {
+        if (perms.projects !== "write") deny("projects");
+        if (!services.projectsAdd) throw new Error("projects.add is not available");
+        return services.projectsAdd(a);
+      }
+      case "ui.pickFolder": {
+        if (perms.projects !== "write") deny("projects");
+        if (!services.pickFolder) return null;
+        return services.pickFolder(a);
+      }
       case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
       // E50 (BR9): a plugin that declared hub ops may ask the hub to open an https address in a browser profile's own window.
       case "hub.open": {

@@ -400,7 +400,7 @@ test("scheduler New/Edit is a plugin sheet over the list and project is a combob
   assert.match(editorHtml, /role="listbox"/);
   assert.match(editorHtml, /Filter by name or path/);
   assert.match(form, /No matching project/);
-  assert.match(form, /No projects registered\. Add one in Projects, then come back\./);
+  assert.match(form, /No projects yet\. New or Folder, or add one in Projects\./);
   assert.match(editorHtml, /for="project">Project</);
   assert.doesNotMatch(editorHtml, /Repo \/ folder/);
   assert.match(editorJs, /localeCompare/);
