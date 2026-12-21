@@ -407,9 +407,11 @@ Fields: `id` (P1 pattern, unique in the file), `name` (≤ 40), `author` (≤ 60
 
   **Job page** (`job.html`). Reached only by `openTopic` / hash `#<scheduleId>` (Usage account / Activity agent shape). Sidebar marks **Jobs**. "‹ Jobs" back. Heading: name + project (agent · login muted). **Prompt** card: `schedules.json` `prompt` text, never the SC18 footer (`withResultFooter` is exec-only; do not strip by showing `commandFor` text). **History** table, newest first, of `runsOf(id)`: start, duration, result (process `result` / `detail`), MCP/file summary (`outcome.summary`; muted **MCP** or **file** from `outcomeFrom` on that run; blank if neither), progress (last accepted `schedule_progress` for that run), log (existing `log` handle). Never-run: "No runs yet." While `running`, the live row's progress cell is `list()`/`view()` `progress` and redraws on `changed`. Persist last `progress` and `outcomeFrom` (`"mcp"` | `"file"`) onto that run in `runs.json` when progress/result is accepted and at finish so a later open still shows them — still SC9's file, not a new store. Unknown id: Jobs list, not a blank page.
 
+  **Layout (T-SCHED-JOBS).** Hierarchy, empty/error/live states, and accessible names live in `docs/research/scheduler-jobs.md`. This clause still owns the copy and columns. Do not copy `page.html` `#history`.
+
   **Pages.** New `jobs.html` / `job.html` (and their js/css) in the plugin folder; host already loads the chosen topic's `page`. Reuse `list` / `runs` / `log` / `cancel` / `runNow` handles; do not add a host API. Icon may reuse `icon.svg`.
 
-  **Not this.** Designer rec. T-SCHED-AGENT. TCP / Streamable HTTP. Busy-skip Activity pids. Grok `--mcp-config`. Re-consent. Maker form on Jobs.
+  **Not this.** T-SCHED-AGENT. TCP / Streamable HTTP. Busy-skip Activity pids. Grok `--mcp-config`. Re-consent. Maker form on Jobs. Rec: `docs/research/scheduler-jobs.md`.
 
 ## Scenarios
 - **Good: an agent appears.** The operator runs `claude` in `~/src/iahp`. Within 10 s (glance open) the glance shows "Agents: 1 working", row "iahp · Max · opus · working". Ten minutes after the last reply it reads "idle 10 min".
