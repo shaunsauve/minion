@@ -77,12 +77,19 @@ Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Ele
 
 The config root `~/.config/iahp-usage`, the `IAHP_*` variables, the native host name, the extension ids and Electron's userData path keep their old spelling: renaming one orphans the operator's logins, history or browser pairing. The list is `README.md` § Frozen names. The keychain service is `minion-plan` (leftover `iahp-plan` items are copied on MiniMax read, then deleted on remove/re-auth). Tests point `IAHP_USAGE_ROOT` (and `MINION_USER_DATA`) at a scratch folder and never swap `HOME`.
 
+## Scheduler (plugin)
+
+<!-- VERIFIED: 2026-12-21 against docs/specs/minion-plugins.md SC3 SC17 + tray/plugins/scheduler/command.mjs -->
+
+Unattended runs live in `tray/plugins/scheduler/`. **New session** is headless `-p` (print and exit). **Existing session** injects into a live tmux pane whose cwd realpath is the schedule's project; the agents plugin (AG1) stays read-only. Contract: `docs/specs/minion-plugins.md` SC3 / SC17 and `docs/specs/minion-schedule-maker.md`.
+
 ## Boundaries
 
 - **Credentials stay in the app process and the keychain.** They are never drawn on screen and never cross into a page: the IPC answers with ids, names, numbers, times and fixed sentences, and a failed key save says "Could not save the key." rather than an error that could carry it.
 - **Hub data is data.** Everything read through `records` is wrapped `untrusted: true`; the extension sends numbers only for usage.
 - **The glance is plan remaining.** It is not session spend.
 - **The app is its own process.** It starts no other server.
+- **tmux write is the scheduler's.** Agents lists panes; it does not `send-keys`. Icebox session servers are not the engine.
 
 ## The icebox
 

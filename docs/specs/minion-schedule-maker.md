@@ -4,7 +4,7 @@ Canonical requirements for **New schedule** and **Edit schedule**.
 
 This file is the form: what the person must be able to do, what is stored, and the words on the screen. Layout, spacing, and chrome are **not** in this file — those come from a design rec written from this spec, with no previous editor as a source.
 
-Engine, list, runs, and SC1–SC13 stay in `docs/specs/minion-plugins.md`. Custom **storage and nextRun** stay in SC16 there. This file owns what the form promises.
+Engine, list, runs, and SC1–SC17 stay in `docs/specs/minion-plugins.md`. Custom **storage and nextRun** stay in SC16 there. **Run in** storage and fire-time stay in SC17. This file owns what the form promises.
 
 ---
 
@@ -20,13 +20,13 @@ A named schedule then exists. It is **turned off** until they open More options,
 
 1. **Child OS window.** New and Edit open one modal child window of the app (`parent` + `modal`). The list stays in the app. Not a pane sheet. Not `coverWindow`. One editor at a time: a second New or Edit focuses the open one.
 2. **Simple Save is off.** Save with More options closed writes `enabled: false`. It does not run until Enabled is on.
-3. **SC1.** Enable is allowed only after **Show command** for the *current* draft. Changing name, when, project, prompt, agent, login, model, mode, timeout, or trigger invalidates the preview.
+3. **SC1.** Enable is allowed only after **Show command** for the *current* draft. Changing name, when, project, prompt, agent, login, model, mode, timeout, trigger, Run in, or the picked tmux session invalidates the preview. New session preview is the spawn line; Existing session preview is the inject line (SC17).
 4. **One firing.** Extra steps live in the prompt (or its skill), not as a chain of schedules.
 5. **Local calendar.** Date and time are local. DST: 07:30 stays 07:30 (SC5).
 6. **Project is an id.** The field shows the project **name**. The record stores `projects.list()` **id**. Filter is subsequence on name and path (SC15).
 7. **Short values hug.** Date, time, Repeat, numbers, and short selects are as wide as their content. Name, Project, Prompt, and the command preview use the full row.
 8. **Same window for Custom.** Custom recurrence is nested in this window. Not a third OS window.
-9. **Harness is not the first step.** Agent, login, model, mode, timeout, Show command, and Enabled are not on the first screen.
+9. **Harness is not the first step.** Agent, login, model, mode, Run in, timeout, Show command, and Enabled are not on the first screen.
 10. **Help is overlay.** The Usage `.qbtn` (U15, 15×15 muted ring) next to a field shows that field’s copy as a popup on hover or keyboard focus. Chrome is Usage `.hint` (fixed, dark 11px). Escape dismisses it. Click does not grow, hide, or move the form. Not a new control.
 
 ---
@@ -47,7 +47,7 @@ Required unless noted. Defaults are for create.
 | **Cancel** | | | Discards. Escape: close the project list first, then Custom if open, then the window |
 | **Save** | | | Only primary action |
 
-No Agent, Login, Model, mode, timeout, Show command, or Enabled on this screen.
+No Agent, Login, Model, mode, Run in, timeout, Show command, or Enabled on this screen.
 
 ---
 
@@ -136,15 +136,22 @@ Order:
 1. Agent
 2. Login
 3. Model (optional)
-4. Permission mode
-5. Timeout (minutes, default 30, max 240)
-6. Trigger source + event — Source (none) restores clock Repeat. Source set → `when.kind:"trigger"`
-7. **Show command** + status + **Enabled** (SC1, one beat)
-8. Command preview after Show command
+4. Permission mode — caveat always visible (not only when bypass is selected)
+5. **Run in** — New session (default) or Existing session
+6. Timeout (minutes, default 30, max 240)
+7. Trigger source + event — Source (none) restores clock Repeat. Source set → `when.kind:"trigger"`
+8. **Show command** + status + **Enabled** (SC1, one beat)
+9. Command preview after Show command
 
 Unsupported CLIs appear disabled with the SC2 reason.
 
-`bypassPermissions` is offered only with: this run can change any file and run any command without asking.
+Create default for Permission mode is **bypassPermissions** (SC3). A loaded record keeps its stored mode.
+
+**Permission mode caveat** (always visible): A scheduled run has no one to approve tools. Bypass permissions (or this agent's equivalent) is what actually works; anything that would have asked is denied.
+
+`bypassPermissions` still also shows: this run can change any file and run any command without asking.
+
+**Run in.** **New session** (default): today's headless spawn (`-p`, print and exit). Not a new tmux session. **Existing session**: pick a **live** tmux session whose pane cwd realpath is this draft's project. Sessions whose cwd is not that project are not listed. Picker shows the session **name**; the record stores `#{session_id}` + cwd realpath (SC17). Empty list: **No tmux session in this project.** Attach uses that session's own permission mode; the Permission mode field is for New session. Changing Run in or the pick invalidates Show command.
 
 ---
 
@@ -173,6 +180,11 @@ Sentence case. Product words: schedule, project, agent, login.
 | Empty projects | No matching project |
 | Prompt help | Usage `.qbtn` (U15). `aria-label` is the hover string: **Every step of the run goes here.** Hover or keyboard focus shows that copy in Usage `.hint`. Escape dismisses. Click does not change the form. |
 | Mode warn | this run can change any file and run any command without asking |
+| Mode caveat | A scheduled run has no one to approve tools. Bypass permissions (or this agent's equivalent) is what actually works; anything that would have asked is denied. |
+| Run in | Run in |
+| Run in options | New session · Existing session |
+| Attach empty | No tmux session in this project |
+| Attach hint | Uses the session's own permission mode |
 
 **Not on screen:** Submit, OK, Advanced, Timing, “Show the command first.”, “Every day at” as the only When, a six-kind Timing select.
 
@@ -199,6 +211,9 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 - New `dates` from Custom
 - Enable on simple Save
 - Usage-plan alerts in `notify.jsonl` (scheduler notifies only)
+- A new tmux session for **New session**
+- Listing tmux sessions whose pane cwd is not this project
+- Icebox `server_schedule.py` / `server_sessions.py` as the attach engine
 
 ---
 
@@ -206,7 +221,8 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 
 | What | Where |
 |---|---|
-| Engine, list, SC1–SC13, Custom nextRun | `docs/specs/minion-plugins.md` Plugin: scheduler |
+| Engine, list, SC1–SC17, Custom nextRun | `docs/specs/minion-plugins.md` Plugin: scheduler |
+| Run in New / Existing | SC17 there |
 | Project combobox | SC15 there |
 | Child window host | SC14 there; this file owns the **form** |
 | Historical layout recs | `docs/research/scheduler-*.md` — **not requirements** |
