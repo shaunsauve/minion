@@ -30,24 +30,24 @@ function qbtnRules(css) {
     .map((m) => ({ sel: m[1].replace(/\s+/g, " ").trim(), body: m[2].replace(/\s+/g, " ").trim() }));
 }
 
-test("A247 heading ? kills UA chrome on both copies; no accent on click or focus", () => {
+test("A247 heading ? kills UA chrome on host and TOKENS; no accent on click or focus", () => {
   const host = rule(appHtml, ".qbtn");
-  const plugin = rule(pageCss, ".qbtn");
+  const plugin = rule(TOKENS_CSS, ".qbtn");
   assert.ok(killsUaChrome(host), `host .qbtn must all:unset (appearance:none still paints orange): ${host}`);
-  assert.ok(killsUaChrome(plugin), `plugin .qbtn must all:unset: ${plugin}`);
+  assert.ok(killsUaChrome(plugin), `TOKENS .qbtn must all:unset: ${plugin}`);
   for (const body of [host, plugin]) {
     assert.match(body, /color\s*:\s*var\(--text-2\)/);
     assert.match(body, /(?:--text-3|#aeaeb2)/);
     assert.match(body, /cursor\s*:\s*help/);
   }
-  for (const { sel, body } of [...qbtnRules(appHtml), ...qbtnRules(pageCss)]) {
+  for (const { sel, body } of [...qbtnRules(appHtml), ...qbtnRules(TOKENS_CSS)]) {
     assert.doesNotMatch(body, /--accent|#007aff|#0a84ff|Highlight|orange|-apple-system-control/, `${sel} paints accent/system highlight`);
     if (/:(?:focus|active)(?!-visible)/.test(sel) && !/:focus-visible/.test(sel)) {
       assert.doesNotMatch(body, /var\(--text\)(?!-)/, `${sel} must not gray-darken on :focus/:active`);
     }
   }
   const hoverHost = rule(appHtml, ".qbtn:hover, .qbtn:focus-visible");
-  const hoverPlugin = rule(pageCss, ".qbtn:hover, .qbtn:focus-visible");
+  const hoverPlugin = rule(TOKENS_CSS, ".qbtn:hover, .qbtn:focus-visible");
   for (const body of [hoverHost, hoverPlugin]) {
     assert.match(body, /color\s*:\s*var\(--text\)/);
     assert.match(body, /border-color\s*:\s*var\(--text-2\)/);
