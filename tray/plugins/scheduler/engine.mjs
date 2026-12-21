@@ -1,4 +1,4 @@
-// PLUG-3 (docs/specs/minion-plugins.md SC1, SC4-SC11): the scheduler's whole behaviour with every outside thing injected (exec, projects, accounts,
+// PLUG-3 (docs/specs/minion-plugins.md SC1, SC4-SC11, SC17): the scheduler's whole behaviour with every outside thing injected (exec, projects, accounts,
 // notify, a clock), so tests run it with a fake exec and a fake clock and never start a real agent.
 // See also:
 //   tray/plugins/scheduler/when.mjs - next-run arithmetic and the run/missed decision.
@@ -7,7 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { buildCommand, CLIS, cliTable } from "./command.mjs";
+import { attachPreviewText, attachSendKeys, buildCommand, CLIS, cliTable } from "./command.mjs";
 import { parseResult, resultRelPath, triggerRelPath, withResultFooter } from "./result.mjs";
 import { sourceTable } from "./triggers.mjs";
 import { checkWhen, formatWhen, nextRun, toLocalISO, decide } from "./when.mjs";
@@ -18,7 +18,71 @@ const KEEP_DAYS = 30;
 const MAX_TIMEOUT_MIN = 240;
 const KILL_GRACE_MS = 10_000;
 const TICK_CAP_MS = 60_000;
+const BUSY_WAIT_MS = 15_000;
 const RUN_ID = /^[0-9TZ.-]+$/;
+const TMUX_PANE_FORMAT = "#{session_id}\t#{session_name}\t#{pane_id}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}";
+const AGENT_CMDS = new Set(["claude", "grok", "codex", "gemini", "minimax", "pi", "opencode", "cursor-agent", "aider", "amp", "goose", "qwen", "crush", "agy"]);
+
+const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
+const runHowOf = (s) => (s?.runHow?.kind === "attach" ? s.runHow : { kind: "new" });
+
+// Listing helper the editor calls (via tmuxSessions). Two panes, project `/p`: keep the session whose cwd is `/p`.
+export function parseTmuxPanes(text) {
+  const out = [];
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line) continue;
+    const [sessionId, sessionName, paneId, cwd, command, pid] = line.split("\t");
+    if (!sessionId || !paneId) continue;
+    out.push({
+      sessionId: sessionId.trim(),
+      sessionName: sessionName ?? "",
+      paneId: paneId.trim(),
+      cwd: cwd ?? "",
+      command: command ?? "",
+      pid: Number(pid) || 0,
+    });
+  }
+  return out;
+}
+
+export function sessionsForProject(panes, projectRealpath, realpath = (p) => p) {
+  let want;
+  try { want = realpath(projectRealpath); } catch { return []; }
+  const seen = new Map();
+  for (const p of panes ?? []) {
+    let cwd;
+    try { cwd = realpath(p.cwd); } catch { continue; }
+    if (cwd !== want) continue;
+    if (!seen.has(p.sessionId)) seen.set(p.sessionId, { id: p.sessionId, name: p.sessionName || p.sessionId, cwd: want });
+  }
+  return [...seen.values()];
+}
+
+function paneCommandIsAgent(command) {
+  const base = String(command || "").trim().split(/\s+/)[0].split("/").pop();
+  return AGENT_CMDS.has(base);
+}
+
+function paneIsWorking(pane, workingPids) {
+  if (workingPids.has(Number(pane.pid))) return true;
+  if (paneCommandIsAgent(pane.command) && workingPids.has(Number(pane.pid))) return true;
+  return false;
+}
+
+function checkRunHow(r, { loose = false } = {}) {
+  if (!r || r.kind === "new" || r.kind == null) return { kind: "new" };
+  if (r.kind !== "attach") {
+    if (loose) return { kind: "new" };
+    throw new Error(`unknown runHow "${String(r.kind).slice(0, 30)}"`);
+  }
+  const tmuxSessionId = String(r.tmuxSessionId ?? "").trim();
+  const cwd = String(r.cwd ?? "").trim();
+  if (!tmuxSessionId || !cwd) {
+    if (loose) return { kind: "attach", tmuxSessionId, cwd };
+    throw new Error("pick a tmux session in this project");
+  }
+  return { kind: "attach", tmuxSessionId, cwd };
+}
 
 const sha = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, 16);
 const runIdOf = (ms) => new Date(ms).toISOString().replace(/:/g, "-");
@@ -34,6 +98,8 @@ export function createEngine(deps) {
     dataDir, now, setTimer, clearTimer, exec, projects, accounts, notify, getPrefs,
     which = () => null, dirExists = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
     onChange = () => {}, log = () => {}, home = process.env.HOME ?? "",
+    realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } },
+    workingNow = () => [],
   } = deps;
   const file = path.join(dataDir, "schedules.json");
   const runsDir = (sid) => path.join(dataDir, "runs", sid);
@@ -78,11 +144,61 @@ export function createEngine(deps) {
     }
     return { project, account };
   }
+  function projectCwd(project) {
+    return realpath(expandHome(project.path, home));
+  }
+  function workingPids() {
+    return new Set((workingNow() ?? []).map((x) => Number(x?.pid ?? x)).filter(Number.isFinite));
+  }
+  function capture(cmd, args, opts = {}) {
+    const ms = opts.timeoutMs ?? 5_000;
+    return new Promise((resolve, reject) => {
+      let out = "", done = false;
+      const end = (fn, v) => { if (!done) { done = true; clearTimer(t); fn(v); } };
+      const t = setTimer(() => end(reject, new Error(`${cmd} did not finish`)), ms);
+      exec(cmd, args, opts).then((h) => {
+        h.onOutput((d) => {
+          const stream = typeof d === "object" ? d.stream : undefined;
+          const data = typeof d === "object" && d && "data" in d ? d.data : d;
+          if (stream !== "stderr") out += data ?? "";
+        });
+        h.onExit((e) => end(resolve, { code: e?.code ?? null, out }));
+      }, (e) => end(reject, e));
+    });
+  }
+  async function listPanes() {
+    const r = await capture("tmux", ["list-panes", "-a", "-F", TMUX_PANE_FORMAT]);
+    return parseTmuxPanes(r.out);
+  }
   async function commandFor(s) {
     const { project, account } = await resolve(s);
     const prompt = withResultFooter(s.prompt, s.id, { trigger: s.when?.kind === "trigger" });
+    const rh = runHowOf(s);
+    if (rh.kind === "attach") {
+      const cwd = rh.cwd || projectCwd(project);
+      let sessionName = "";
+      if (which("tmux")) {
+        try {
+          const hit = (await listPanes()).find((p) => p.sessionId === rh.tmuxSessionId);
+          sessionName = hit?.sessionName ?? "";
+        } catch { /* preview still shows the stored id */ }
+      }
+      const text = attachPreviewText({ sessionName, sessionId: rh.tmuxSessionId, cwd });
+      return {
+        kind: "attach", cmd: "tmux", args: ["send-keys", "-t", sessionName || rh.tmuxSessionId, "-l", "--", prompt],
+        env: {}, cwd, prompt, text, warning: null,
+        hash: sha({ runHow: { kind: "attach", tmuxSessionId: rh.tmuxSessionId, cwd }, prompt, project: s.project, agent: s.agent }),
+      };
+    }
     const spec = buildCommand({ agent: s.agent, prompt, project, account, home });
-    return { ...spec, hash: sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd }) };
+    return { kind: "new", ...spec, prompt, hash: sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd }) };
+  }
+  async function tmuxSessions(projectPath) {
+    if (!projectPath) return [];
+    if (!which("tmux")) return [];
+    try {
+      return sessionsForProject(await listPanes(), realpath(expandHome(projectPath, home)), realpath);
+    } catch { return []; }
   }
   const approved = (s, hash) => s.approved === hash || previews.has(hash);
 
@@ -115,7 +231,7 @@ export function createEngine(deps) {
       id: existing?.id ?? (typeof d.id === "string" && /^[0-9a-f]{16}$/.test(d.id) ? d.id : crypto.randomBytes(8).toString("hex")),
       name, enabled: d.enabled === true, project: String(d.project ?? ""),
       agent: { cli: String(a.cli ?? ""), account: a.account ? String(a.account) : null, model: a.model ? String(a.model) : "", permissionMode: a.permissionMode || "default" },
-      prompt, when: d.when, timeoutMin: Math.round(timeoutMin), occurred,
+      prompt, when: d.when, timeoutMin: Math.round(timeoutMin), occurred, runHow: checkRunHow(d.runHow, { loose }),
       approved: existing?.approved ?? null, nextRun: existing?.nextRun ?? null, lastRun: existing?.lastRun ?? null,
     };
   }
@@ -328,27 +444,40 @@ export function createEngine(deps) {
       const body = result === "ok" ? `${s.name} finished (${fmtDuration(ms)})`
         : result === "timed out" ? `${s.name} failed: timed out`
         : result === "cancelled" ? `${s.name} cancelled${detail ? `: ${detail}` : ""}`
+        : result === "skipped" ? `${s.name} ${text}`
         : `${s.name} failed: ${detail}`;
       const why = whyOf(result, detail);
-      recordNotify(s, why, true, body);
-      notify?.({ title: "Scheduler", body, open: true, why });
+      if (result === "skipped") noteOnce(s, "skipped", body);
+      else {
+        recordNotify(s, why, true, body);
+        notify?.({ title: "Scheduler", body, open: true, why });
+      }
       onChange();
       if (!stopped) drain().catch(() => {});
     };
     r.finish = finish;
+    const sleep = (ms) => new Promise((resolve) => setTimer(resolve, ms));
+    const openLog = (header) => {
+      fs.mkdirSync(runsDir(sid), { recursive: true, mode: 0o700 });
+      r.fd = fs.openSync(path.join(runsDir(sid), `${runId}.log`), "w", 0o600);
+      r.bytes = 0;
+      fs.writeSync(r.fd, header);
+    };
     try {
       const spec = await commandFor(s);
       if (r.done) return;
       if (!approved(s, spec.hash)) throw new Error("the command changed since it was shown; open the schedule and show it again");
-      const bin = which(spec.cmd);
-      if (!bin) throw new Error(`${spec.cmd} is not on PATH`);
+      const cliBin = which(s.agent.cli);
+      if (!cliBin) throw new Error(`${s.agent.cli} is not on PATH`);
       r.cwd = spec.cwd;
       if (s.when?.kind === "trigger") writeTriggerPayload(spec.cwd, sid, payload);
-      fs.mkdirSync(runsDir(sid), { recursive: true, mode: 0o700 });
-      r.fd = fs.openSync(path.join(runsDir(sid), `${runId}.log`), "w", 0o600);
-      r.bytes = 0;
+      if (spec.kind === "attach") {
+        await runAttach(s, r, spec, { finish, sleep, openLog, startedAt, manual, cliBin });
+        return;
+      }
+      const bin = which(spec.cmd) || cliBin;
       const shown = spec.args.map((a, i) => (spec.args[i - 1] === "-p" ? `<prompt, ${a.length} characters>` : a));
-      fs.writeSync(r.fd, `# ${s.name}\n# ${toLocalISO(startedAt)}${manual ? " (run now)" : ""}\n# ${bin} ${shown.join(" ")}\n# env: ${Object.keys(spec.env).join(", ") || "(none)"}\n# in ${spec.cwd}\n\n`);
+      openLog(`# ${s.name}\n# ${toLocalISO(startedAt)}${manual ? " (run now)" : ""}\n# ${bin} ${shown.join(" ")}\n# env: ${Object.keys(spec.env).join(", ") || "(none)"}\n# in ${spec.cwd}\n\n`);
       const child = await exec(spec.cmd, spec.args, { cwd: spec.cwd, env: spec.env });
       if (r.done) { try { child.kill("SIGKILL"); } catch { /* gone */ } return; }
       r.kill = (sig) => { try { return child.kill(sig); } catch { return null; } };
@@ -369,14 +498,66 @@ export function createEngine(deps) {
         else if (signal) finish("failed", `killed by ${signal}`);
         else finish("failed", code === null || code === -1 ? "could not start" : `exit ${code}`);
       });
-      if (r.cancelled) killRun(r); // cancelled while exec was starting
+      if (r.cancelled) killRun(r);
       else r.timer = setTimer(() => { r.timedOut = true; killRun(r); }, s.timeoutMin * 60_000);
     } catch (e) {
       finish("failed", String(e?.message ?? e).slice(0, 160));
     }
   }
 
-  // SC10: SIGTERM, then SIGKILL 10 s later.
+  async function runAttach(s, r, spec, { finish, sleep, openLog, startedAt, manual }) {
+    // SC17: never fall back to `-p`. Timeout/Cancel stop waiting only — no SIGTERM/C-c/pkill of the pane.
+    if (!which("tmux")) throw new Error("tmux is not on PATH");
+    const rh = runHowOf(s);
+    let panes;
+    try { panes = await listPanes(); }
+    catch { throw new Error("session gone"); }
+    if (!panes.some((p) => p.sessionId === rh.tmuxSessionId)) throw new Error("session gone");
+    let projectReal;
+    try { projectReal = realpath(spec.cwd); } catch { throw new Error("pane cwd mismatch"); }
+    let storedReal;
+    try { storedReal = realpath(rh.cwd); } catch { throw new Error("pane cwd mismatch"); }
+    if (storedReal !== projectReal) throw new Error("pane cwd mismatch");
+    const matching = panes.filter((p) => {
+      try { return realpath(p.cwd) === storedReal; } catch { return false; }
+    });
+    if (!matching.length) throw new Error("pane cwd mismatch");
+    const busy = () => {
+      const pids = workingPids();
+      return matching.filter((p) => paneIsWorking(p, pids));
+    };
+    const idleOf = () => {
+      const pids = workingPids();
+      return matching.filter((p) => !paneIsWorking(p, pids)).sort((a, b) => a.paneId.localeCompare(b.paneId, undefined, { numeric: true }));
+    };
+    const deadline = now() + BUSY_WAIT_MS;
+    while (now() < deadline && !r.cancelled && !r.done) {
+      if (idleOf().length) break;
+      await sleep(1000);
+    }
+    if (r.done) return;
+    if (r.cancelled) { finish("cancelled", r.cancelled); return; }
+    const idle = idleOf();
+    if (!idle.length) { finish("skipped", "session busy"); return; }
+    const pane = idle[0];
+    openLog(`# ${s.name}\n# ${toLocalISO(startedAt)}${manual ? " (run now)" : ""}\n# ${spec.text}\n# inject ${pane.paneId} session ${rh.tmuxSessionId} in ${spec.cwd}\n\n`);
+    for (const args of attachSendKeys(pane.paneId, spec.prompt)) {
+      const sent = await capture("tmux", args);
+      if (sent.code) throw new Error("session gone");
+    }
+    r.timer = setTimer(() => { r.timedOut = true; }, s.timeoutMin * 60_000);
+    while (!r.done && !r.cancelled && !r.timedOut) {
+      const pids = workingPids();
+      if (!paneIsWorking(pane, pids)) break;
+      await sleep(1000);
+    }
+    if (r.done) return;
+    if (r.cancelled) finish("cancelled", r.cancelled);
+    else if (r.timedOut) finish("timed out", `after ${s.timeoutMin} min`);
+    else finish("ok", "");
+  }
+
+  // SC10: New session SIGTERM then SIGKILL 10 s later. Attach: stop waiting only.
   function killRun(r) {
     r.kill?.("SIGTERM");
     clearTimer(r.killTimer);
@@ -387,6 +568,7 @@ export function createEngine(deps) {
     if (!r) return false;
     r.cancelled = why;
     if (r.kill) killRun(r);
+    else if (typeof r.finish === "function" && !r.done) r.finish("cancelled", why);
     return true;
   }
 
@@ -484,5 +666,5 @@ export function createEngine(deps) {
   }
   const fmtIn = (ms) => (ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
 
-  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, _running: running };
+  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, _running: running };
 }

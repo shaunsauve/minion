@@ -118,7 +118,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 input:disabled, select:disabled { color: var(--text-2); }
 
 #name, #project, #prompt, #cmd { width: 100%; }
-#date, #time, #repeat, #everyN, #everyUnit, #untilDate, #countN, #timeout, #cli, #account, #model, #mode, #source, #event {
+#date, #time, #repeat, #everyN, #everyUnit, #untilDate, #countN, #timeout, #cli, #account, #model, #mode, #runHow, #tmuxSession, #source, #event {
   width: max-content;
   max-width: 100%;
 }

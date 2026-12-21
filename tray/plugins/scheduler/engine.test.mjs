@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createEngine } from "./engine.mjs";
+import { createEngine, sessionsForProject } from "./engine.mjs";
 import { makeClock } from "../testkit.mjs";
 
 const T0 = new Date(2026, 11, 14, 7, 0).getTime(); // Mon 2026-12-14 07:00 local
@@ -13,13 +13,25 @@ const MIN = 60_000;
 const settle = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 // A fake exec: each call is recorded and returns a child the test drives. `stubborn` ignores SIGTERM.
-function fakeExec() {
+function fakeExec(state) {
   const calls = [];
   const exec = async (cmd, args, opts) => {
     const c = { cmd, args, opts, kills: [], out: new Set(), exits: new Set(), stubborn: false, done: false };
     c.emit = (data, stream = "stdout") => c.out.forEach((f) => f({ stream, data }));
     c.exit = (code = 0, signal = null) => { if (c.done) return; c.done = true; c.exits.forEach((f) => f({ code, signal })); };
     calls.push(c);
+    if (cmd === "tmux") {
+      setImmediate(() => {
+        if (c.done) return;
+        if (args[0] === "list-panes" || args[0] === "list-sessions") {
+          const text = typeof state?.tmuxText === "function" ? state.tmuxText() : (state?.tmuxText ?? "");
+          if (text) c.emit(text);
+          c.exit(0);
+        } else {
+          c.exit(0);
+        }
+      });
+    }
     return {
       pid: 1000 + calls.length,
       onOutput: (f) => c.out.add(f), onExit: (f) => c.exits.add(f),
@@ -33,17 +45,17 @@ function world({ dir, clock, prefs = {}, projectsList, accountsList, which = (c)
   const dataDir = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "mw-sched-"));
   const projDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-proj-"));
   clock ??= makeClock(T0);
-  const fx = fakeExec();
-  const notes = [];
   const w = {
-    dataDir, clock, projDir, notes, execs: fx.calls, prefs,
+    dataDir, clock, projDir, notes: [], prefs, tmuxText: "", workingPids: [],
     projects: projectsList ?? [{ id: "p1", name: "iahp", path: projDir }],
     accounts: accountsList ?? [{ id: "a1", provider: "claude", name: "Max", launchEnv: { CLAUDE_CONFIG_DIR: "/h/a1" } }],
   };
+  const fx = fakeExec(w);
+  w.execs = fx.calls;
   w.make = () => createEngine({
     dataDir, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, exec: fx.exec,
-    projects: async () => w.projects, accounts: async () => w.accounts, notify: (n) => { notes.push(n.body); notes.last = n; },
-    getPrefs: async () => w.prefs, which,
+    projects: async () => w.projects, accounts: async () => w.accounts, notify: (n) => { w.notes.push(n.body); w.notes.last = n; },
+    getPrefs: async () => w.prefs, which, workingNow: () => w.workingPids,
   });
   w.eng = w.make();
   return w;
@@ -339,4 +351,97 @@ test("result JSON, once, and trigger: footer in the prompt, pickup after exit, o
   const payload = JSON.parse(fs.readFileSync(path.join(w.projDir, ".minion", "schedule-trigger", `${trig.id}.json`), "utf8"));
   assert.equal(payload.payload.issue, 12);
   w.execs[1].exit(0); await settle();
+});
+
+const paneLine = ({ sessionId = "$3", sessionName = "iahp", paneId = "%1", cwd, command = "claude", pid = 4242 } = {}) =>
+  [sessionId, sessionName, paneId, cwd, command, pid].join("\t");
+const spawnCalls = (w) => w.execs.filter((c) => c.cmd === "claude" || (c.args ?? []).includes("-p"));
+const sendKeys = (w) => w.execs.filter((c) => c.cmd === "tmux" && c.args[0] === "send-keys");
+const attachOf = (w, extra = {}) => draft({ runHow: { kind: "attach", tmuxSessionId: "$3", cwd: w.projDir }, ...extra });
+
+test("T-SCHED-RUNHOW: stored default + missing runHow stay default and New (SC3)", async () => {
+  const w = world(); await w.eng.start();
+  const s = await w.eng.save(draft());
+  assert.equal(s.agent.permissionMode, "default");
+  assert.equal(s.runHow.kind, "new");
+  const disk = JSON.parse(fs.readFileSync(path.join(w.dataDir, "schedules.json"), "utf8")).schedules[0];
+  assert.equal(disk.agent.permissionMode, "default");
+  assert.equal(disk.runHow.kind, "new");
+});
+
+test("T-SCHED-RUNHOW: attach preview is inject, not -p; hash includes runHow (SC1, SC17)", async () => {
+  const w = world(); await w.eng.start();
+  w.tmuxText = paneLine({ cwd: w.projDir, sessionName: "iahp" });
+  const d = attachOf(w);
+  const p = await w.eng.preview(d);
+  assert.match(p.text, /inject|send-keys/);
+  assert.match(p.text, /\$3/);
+  assert.match(p.text, /iahp/);
+  assert.doesNotMatch(p.text, /(^|\s)-p(\s|$)/);
+  const s = await w.eng.save({ ...d, id: p.id, enabled: true });
+  assert.equal(s.enabled, true);
+  await assert.rejects(() => w.eng.save({ ...d, id: s.id, enabled: true, runHow: { kind: "new" } }), /show the exact command/);
+});
+
+test("T-SCHED-RUNHOW: session gone records failed and never spawns -p (SC17)", async () => {
+  const w = world(); await w.eng.start();
+  w.tmuxText = "";
+  const s = await enable(w.eng, attachOf(w));
+  await w.eng.runNow(s.id); await settle(); await settle();
+  const run = w.eng.runsOf(s.id)[0];
+  assert.equal(run.detail, "session gone");
+  assert.equal(run.result, "failed");
+  assert.equal(spawnCalls(w).length, 0);
+  assert.equal(sendKeys(w).length, 0);
+});
+
+test("T-SCHED-RUNHOW: pane cwd mismatch does not inject (SC17)", async () => {
+  const w = world(); await w.eng.start();
+  w.tmuxText = paneLine({ cwd: path.join(os.tmpdir(), "mw-other-cwd"), sessionId: "$3" });
+  const s = await enable(w.eng, attachOf(w));
+  await w.eng.runNow(s.id); await settle(); await settle();
+  const run = w.eng.runsOf(s.id)[0];
+  assert.equal(run.detail, "pane cwd mismatch");
+  assert.equal(spawnCalls(w).length, 0);
+  assert.equal(sendKeys(w).length, 0);
+});
+
+test("T-SCHED-RUNHOW: still working after 15s is skipped: session busy, no C-c (SC17)", async () => {
+  const w = world(); await w.eng.start();
+  w.tmuxText = paneLine({ cwd: w.projDir, command: "claude", pid: 4242 });
+  w.workingPids = [4242];
+  const s = await enable(w.eng, attachOf(w));
+  await w.eng.runNow(s.id); await settle();
+  await w.clock.advance(15_000); await settle();
+  const run = w.eng.runsOf(s.id)[0];
+  assert.equal(run.result, "skipped");
+  assert.equal(run.detail, "session busy");
+  assert.equal(sendKeys(w).length, 0);
+  assert.equal(spawnCalls(w).length, 0);
+  assert.ok(!w.execs.some((c) => (c.args ?? []).some((a) => a === "C-c" || a === "C-c")));
+});
+
+test("T-SCHED-RUNHOW: idle attach send-keys -l to pane_id, never -p (SC17)", async () => {
+  const w = world(); await w.eng.start();
+  w.tmuxText = paneLine({ cwd: w.projDir, paneId: "%4", command: "claude", pid: 99 });
+  const s = await enable(w.eng, attachOf(w));
+  await w.eng.runNow(s.id); await settle(); await w.clock.advance(1000); await settle();
+  const keys = sendKeys(w);
+  assert.ok(keys.length >= 2, "literal prompt then Enter");
+  assert.deepEqual(keys[0].args.slice(0, 4), ["send-keys", "-t", "%4", "-l"]);
+  assert.equal(keys[0].args[4], "--");
+  assert.match(keys[0].args[5], /Review yesterday/);
+  assert.deepEqual(keys[1].args, ["send-keys", "-t", "%4", "Enter"]);
+  assert.equal(spawnCalls(w).length, 0);
+  assert.ok(!w.execs.some((c) => (c.args ?? []).includes("C-c")));
+  assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
+});
+
+test("T-SCHED-RUNHOW: picker keeps only sessions whose pane cwd is the project", () => {
+  const panes = [
+    { sessionId: "$1", sessionName: "here", cwd: "/p", paneId: "%0" },
+    { sessionId: "$2", sessionName: "other", cwd: "/q", paneId: "%1" },
+  ];
+  const got = sessionsForProject(panes, "/p");
+  assert.deepEqual(got.map((s) => [s.id, s.name]), [["$1", "here"]]);
 });

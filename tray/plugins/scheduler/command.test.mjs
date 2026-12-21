@@ -1,7 +1,7 @@
 // PLUG-3 (spec test (f), SC1-SC3): the exact argv per CLI and the refusals.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildCommand, cliTable } from "./command.mjs";
+import { attachPreviewText, attachSendKeys, buildCommand, cliTable } from "./command.mjs";
 
 const project = { path: "/Users/u/src/iahp" };
 const claudeAcct = { launchEnv: { CLAUDE_CONFIG_DIR: "/Users/u/homes/k3f9a2c1" } };
@@ -53,4 +53,16 @@ test("the prompt is one argv element and never a flag; odd models are refused", 
 
 test("a ~ project path is expanded for cwd", () => {
   assert.equal(buildCommand({ agent: { cli: "claude" }, prompt: "p", project: { path: "~/src/x" }, home: "/Users/u" }).cwd, "/Users/u/src/x");
+});
+
+test("attach preview is an inject line naming the session, not -p (SC17)", () => {
+  const t = attachPreviewText({ sessionName: "iahp", sessionId: "$3", cwd: "/Users/u/src/iahp" });
+  assert.match(t, /send-keys/);
+  assert.match(t, /inject/);
+  assert.match(t, /\$3/);
+  assert.match(t, /iahp/);
+  assert.doesNotMatch(t, /(^|\s)-p(\s|$)/);
+  const keys = attachSendKeys("%1", "do the thing");
+  assert.deepEqual(keys[0], ["send-keys", "-t", "%1", "-l", "--", "do the thing"]);
+  assert.deepEqual(keys[1], ["send-keys", "-t", "%1", "Enter"]);
 });

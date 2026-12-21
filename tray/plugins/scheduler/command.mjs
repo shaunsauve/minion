@@ -51,3 +51,17 @@ export function buildCommand({ agent, prompt, project, account, home = process.e
   const warning = mode === "bypassPermissions" ? "this run can change any file and run any command without asking" : null;
   return { cmd: agent.cli, args, env, cwd, text, warning };
 }
+
+// SC17 / SC1: attach preview is an inject line (session name shown, #{session_id} stored), never the New-session `-p` argv.
+export function attachPreviewText({ sessionName, sessionId, cwd }) {
+  const name = sessionName || sessionId || "?";
+  const id = sessionId || "?";
+  return `tmux send-keys -t ${quote(name)} -l -- <prompt> # inject into ${name} (${id}) in ${cwd}`;
+}
+
+export function attachSendKeys(paneId, prompt) {
+  return [
+    ["send-keys", "-t", paneId, "-l", "--", prompt],
+    ["send-keys", "-t", paneId, "Enter"],
+  ];
+}

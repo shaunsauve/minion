@@ -170,6 +170,7 @@ function commitProject(p) {
   pickedProject = p.id;
   $("project").value = p.name;
   collapseCombo();
+  if ($("runHow").value === "attach") refreshTmux();
   invalidate();
 }
 
@@ -455,7 +456,10 @@ function fillForm(s) {
   }
   fill($("cli"), data.clis.map((c) => [c.cli, c.supported ? c.cli : `${c.cli} (unsupported: ${c.reason})`, !c.supported]), s?.agent.cli);
   fillAccounts(s?.agent.account);
-  fillModes(s?.agent.permissionMode);
+  fillModes(s?.agent?.permissionMode, { create: !s });
+  $("runHow").value = s?.runHow?.kind === "attach" ? "attach" : "new";
+  attachPick = s?.runHow?.kind === "attach" ? { id: s.runHow.tmuxSessionId, cwd: s.runHow.cwd } : null;
+  placeRunHow();
   applyWhen(s?.when);
   $("enabled").checked = s?.enabled === true;
   shownHash = s?.approved ?? null;
@@ -472,10 +476,53 @@ function fillAccounts(val) {
   const want = { claude: "claude", grok: "grok" }[cli?.cli];
   fill($("account"), [["", "default login"], ...data.accounts.filter((a) => !want || a.provider === want).map((a) => [a.id, a.name])], val ?? "");
 }
-function fillModes(val) {
+function fillModes(val, { create = false } = {}) {
   const c = data.clis.find((x) => x.cli === $("cli").value);
-  fill($("mode"), (c?.modes?.length ? c.modes : ["default"]).map((m) => [m, m]), val ?? "default");
+  const modes = c?.modes?.length ? c.modes : ["default"];
+  const want = val || (create ? "bypassPermissions" : "default");
+  fill($("mode"), modes.map((m) => [m, m]), want);
   $("modeWarn").hidden = $("mode").value !== "bypassPermissions";
+}
+
+let attachPick = null;
+function placeRunHow() {
+  const attach = $("runHow").value === "attach";
+  $("attachPick").hidden = !attach;
+  if (attach) refreshTmux();
+}
+async function refreshTmux() {
+  const proj = data.projects.find((p) => p.id === pickedProject);
+  const list = $("tmuxSession");
+  const empty = $("tmuxEmpty");
+  list.textContent = "";
+  if (!proj) {
+    empty.hidden = false;
+    empty.textContent = "No tmux session in this project.";
+    list.hidden = true;
+    attachPick = null;
+    return;
+  }
+  let sessions = [];
+  try { sessions = await call("tmuxSessions", { path: proj.path }) ?? []; } catch { sessions = []; }
+  if (!sessions.length) {
+    empty.hidden = false;
+    empty.textContent = "No tmux session in this project.";
+    list.hidden = true;
+    attachPick = null;
+    return;
+  }
+  empty.hidden = true;
+  list.hidden = false;
+  const keep = attachPick && sessions.some((s) => s.id === attachPick.id);
+  if (!keep) attachPick = null;
+  fill(list, sessions.map((s) => [s.id, s.name || s.id]), keep ? attachPick.id : sessions[0].id);
+  const cur = sessions.find((s) => s.id === list.value) ?? sessions[0];
+  attachPick = { id: cur.id, cwd: cur.cwd };
+  list.onchange = () => {
+    const s = sessions.find((x) => x.id === list.value);
+    attachPick = s ? { id: s.id, cwd: s.cwd } : null;
+    invalidate();
+  };
 }
 
 function endsFields() {
@@ -524,9 +571,13 @@ function whenFromForm() {
 }
 
 function draft() {
+  const attach = $("runHow").value === "attach";
   return {
     id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("details").open ? $("enabled").checked : false, prompt: $("prompt").value, when: whenFromForm(),
     timeoutMin: Number($("timeout").value), agent: { cli: $("cli").value, account: $("account").value || null, model: $("model").value, permissionMode: $("mode").value },
+    runHow: attach && attachPick?.id && attachPick?.cwd
+      ? { kind: "attach", tmuxSessionId: attachPick.id, cwd: attachPick.cwd }
+      : { kind: "new" },
   };
 }
 function invalidate(note = "") {
@@ -602,8 +653,9 @@ function clearFieldErrs() {
   for (const id of ["nameErr", "whenErr", "projectErr", "promptErr"]) fieldErr(id, "");
 }
 
-$("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
+$("cli").onchange = () => { fillAccounts(); fillModes($("mode").value, { create: !editing?.id }); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
+$("runHow").onchange = () => { placeRunHow(); invalidate(); };
 $("source").onchange = () => { fillEvents(); placeWhen(); invalidate(); };
 $("enabled").onchange = () => paintFoot();
 function bindQbtnHints() {
@@ -698,6 +750,11 @@ $("save").onclick = async () => {
   if (name.length > 60) { fieldErr("nameErr", "Name must be 60 characters or fewer."); $("name").focus(); return; }
   if (!pickedProject) { fieldErr("projectErr", "Project is required."); $("project").focus(); return; }
   if (!$("prompt").value.trim()) { fieldErr("promptErr", "Prompt is required."); $("prompt").focus(); return; }
+  if ($("runHow").value === "attach" && !(attachPick?.id && attachPick?.cwd)) {
+    say("No tmux session in this project.");
+    $("runHow").focus();
+    return;
+  }
   const d = draft();
   d.name = name;
   const needsClock = d.when.kind !== "trigger" && d.when.kind !== "interval" && d.when.kind !== "dates";

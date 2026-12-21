@@ -72,14 +72,30 @@
           <label for="model">Model (optional)</label>
           <input id="model" class="hug">
         </div>
-        <div class="field">
-          <label for="mode">Permission mode</label>
-          <select id="mode" class="hug"></select>
+        <div class="clock">
+          <div class="field">
+            <label for="mode">Permission mode</label>
+            <select id="mode" class="hug"></select>
+            <p id="modeCaveat" class="muted">A scheduled run has no one to approve tools. Bypass permissions (or this agent's equivalent) is what actually works; anything that would have asked is denied.</p>
+            <div id="modeWarn" class="muted" hidden>this run can change any file and run any command without asking</div>
+          </div>
+          <div class="field">
+            <label for="timeout">Timeout (minutes)</label>
+            <input id="timeout" class="hug" type="number" min="1" max="240" value="30">
+          </div>
         </div>
-        <div id="modeWarn" class="muted" hidden>this run can change any file and run any command without asking</div>
         <div class="field">
-          <label for="timeout">Timeout (minutes)</label>
-          <input id="timeout" class="hug" type="number" min="1" max="240" value="30">
+          <label for="runHow">Run in</label>
+          <select id="runHow" class="hug">
+            <option value="new" selected>New session</option>
+            <option value="attach">Existing session</option>
+          </select>
+        </div>
+        <div class="field" id="attachPick" hidden>
+          <label for="tmuxSession">Session</label>
+          <select id="tmuxSession" class="hug"></select>
+          <p id="tmuxEmpty" class="muted" hidden>No tmux session in this project.</p>
+          <p class="muted">Uses the session's own permission mode</p>
         </div>
         <div class="field">
           <label for="source">Source</label>

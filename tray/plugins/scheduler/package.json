@@ -5,7 +5,7 @@
     "description": "Runs an agent on a project with a fixed prompt, on a timetable or a trigger.",
     "defaultEnabled": false,
     "activation": ["onStartup"],
-    "permissions": { "exec": ["claude", "grok"], "projects": "read", "accounts": "read", "notify": true },
+    "permissions": { "exec": ["claude", "grok", "tmux"], "projects": "read", "accounts": "read", "notify": true },
     "contributes": {
       "topic": { "label": "Scheduler", "icon": "icon.svg", "color": "#5856d6", "page": "page.html", "header": "own" },
       "glance": { "title": "Scheduled" },

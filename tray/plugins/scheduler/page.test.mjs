@@ -288,10 +288,11 @@ function loadPage() {
           schedules: [],
           projects: [{ id: "p1", name: "wikinaut", path: "~/src/wikinaut" }],
           accounts: [],
-          clis: [{ cli: "claude", supported: true, modes: ["default"] }],
+          clis: [{ cli: "claude", supported: true, modes: ["default", "bypassPermissions"] }],
           sources: [{ id: "webhook", label: "Webhook", events: [{ id: "post", label: "POST" }] }],
         };
       }
+      if (m === "tmuxSessions") return [];
       return {};
     },
     on() {},
@@ -405,6 +406,21 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
   assert.ok(byId.show.closest(".more-body"));
   assert.ok(byId.enabled.closest(".more-body"));
   assert.ok(byId.source.closest(".more-body"));
+
+  // T-SCHED-RUNHOW — caveat always visible; create default bypass; Run in New session
+  assert.match(html, /A scheduled run has no one to approve tools/);
+  assert.ok(byId.modeCaveat, "caveat sits next to Permission mode");
+  assert.equal(byId.modeCaveat.hidden, false, "caveat is not hidden with #modeWarn");
+  assert.doesNotMatch(html, /id="modeCaveat"[^>]*hidden/);
+  assert.match(html, /id="modeWarn"[^>]*hidden|hidden[^>]*id="modeWarn"/);
+  assert.equal(byId.mode.value, "bypassPermissions", "create draft default is bypassPermissions");
+  assert.equal(byId.modeWarn.hidden, false, "#modeWarn still for bypass");
+  assert.equal(byId.runHow.value, "new");
+  assert.match(byId.runHow.textContent, /New session/);
+  assert.match(byId.runHow.textContent, /Existing session/);
+  assert.match(html, /No tmux session in this project/);
+  assert.equal(byId.attachPick.hidden, true);
+  assert.doesNotMatch(html, /helpbtn|promptHelp|About Prompt/);
 
   assert.deepEqual(cover, [], "editor does not coverWindow");
   const clock = byId.date.closest(".clock");

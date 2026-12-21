@@ -12,7 +12,7 @@ test("scheduler manifest is valid, off by default, and its consent sheet matches
   assert.equal(r.ok, true, r.reason);
   assert.equal(r.manifest.defaultEnabled, false);
   assert.deepEqual(describePermissions(r.manifest.permissions), [
-    "Run these programs if installed: claude, grok", "Read your projects list", "Read your logins (names and folders, never keys)", "Show notifications",
+    "Run these programs if installed: claude, grok, tmux", "Read your projects list", "Read your logins (names and folders, never keys)", "Show notifications",
   ]);
-  assert.deepEqual(r.manifest.permissions.exec, ["claude", "grok"], "codex, gemini and minimax are not runnable (SC2)");
+  assert.deepEqual(r.manifest.permissions.exec, ["claude", "grok", "tmux"], "codex, gemini and minimax are not runnable (SC2); tmux is attach (SC17)");
 });

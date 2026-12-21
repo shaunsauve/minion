@@ -465,6 +465,11 @@ test("scheduler sheet first screen is simple; well is SC1; hug-then-grow (spec o
   assert.match(well, /id="model"/);
   assert.match(well, /id="mode"/);
   assert.match(well, /id="timeout"/);
+  assert.match(well, /A scheduled run has no one to approve tools/);
+  assert.match(well, /id="runHow"/);
+  assert.match(well, /New session/);
+  assert.match(well, /Existing session/);
+  assert.match(well, /No tmux session in this project/);
   assert.match(well, /id="show"/);
   assert.match(well, />Show command</);
   assert.match(well, /id="cmdState"/);
@@ -641,6 +646,7 @@ test("scheduler first screen is Calendar Repeat; Custom nested; More options wel
   assert.doesNotMatch(first, /id="cli"/);
   assert.doesNotMatch(first, /id="account"/);
   assert.doesNotMatch(first, /id="model"/);
+  assert.doesNotMatch(first, /id="runHow"/);
   assert.doesNotMatch(first, /id="show"/);
   assert.doesNotMatch(first, /id="enabled"/);
   assert.match(first, /for="project">Project</);
@@ -699,6 +705,12 @@ test("scheduler first screen is Calendar Repeat; Custom nested; More options wel
   assert.match(well, /id="model"/);
   assert.match(well, /id="mode"/);
   assert.match(well, /id="timeout"/);
+  assert.match(well, /A scheduled run has no one to approve tools/);
+  assert.doesNotMatch(well, /id="modeCaveat"[^>]*\bhidden\b/);
+  assert.match(well, /id="runHow"/);
+  assert.match(well, />New session</);
+  assert.match(well, />Existing session</);
+  assert.match(well, /No tmux session in this project/);
   assert.match(well, /id="source"/);
   assert.match(well, /id="event"/);
   assert.match(html + js, /\(none\)/);
@@ -714,8 +726,13 @@ test("scheduler first screen is Calendar Repeat; Custom nested; More options wel
   const modelAt = well.indexOf('id="model"');
   const srcAt = well.indexOf('id="source"');
   const showAt = well.indexOf('id="show"');
+  const runAt = well.indexOf('id="runHow"');
+  const modeAt = well.indexOf('id="mode"');
+  const timeoutAt = well.indexOf('id="timeout"');
   assert.ok(cliAt >= 0 && accAt > cliAt && modelAt > accAt, "Agent, Login, then Model");
-  assert.ok(srcAt > modelAt, "Trigger Source is in the well after Model");
+  assert.ok(modeAt > modelAt && timeoutAt > modeAt, "Permission mode then Timeout");
+  assert.ok(runAt > timeoutAt, "Run in after Timeout");
+  assert.ok(srcAt > runAt, "Trigger Source is in the well after Run in");
   assert.ok(showAt > srcAt, "Show command after Trigger");
   assert.match(js, /enabled:\s*\$\("[^"]+"\)\.open\s*\?\s*\$\("enabled"\)\.checked\s*:\s*false/);
   assert.match(js, /kind:\s*["']trigger["']/);
