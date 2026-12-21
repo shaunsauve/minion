@@ -1,39 +1,50 @@
 # Schedule maker
 
-**Canonical for New schedule / Edit schedule.** Engine, list, runs, SC2–SC13 stay in `docs/specs/minion-plugins.md`. This file is the form: what it must do, not how the last editor was laid out.
+Canonical requirements for **New schedule** and **Edit schedule**.
 
-**Operator 2026-12-21:** *"clean up requirements, consolidate and record them clearly. Then build the new schedule section again from scratch. Do not let the old layout influence you."*
+This file is the form: what the person must be able to do, what is stored, and the words on the screen. Layout, spacing, and chrome are **not** in this file — those come from a design rec written from this spec, with no previous editor as a source.
 
-**One task.** Name a run, say when it fires, pick a project, write the prompt, Save.
+Engine, list, runs, and SC1–SC13 stay in `docs/specs/minion-plugins.md`. Custom **storage and nextRun** stay in SC16 there. This file owns what the form promises.
 
 ---
 
-## Rules that always hold
+## One task
 
-1. **Child OS window.** New and Edit open one modal child `BrowserWindow`. The list stays in the app. Not a pane sheet. Not `coverWindow`. One editor at a time: a second New/Edit focuses the open one.
-2. **Simple Save is off.** Save with More options closed writes `enabled: false`. It will not run until Enabled is on.
+Name a run, say when it fires, pick a project, write the prompt, Save.
+
+A named schedule then exists. It is **turned off** until they open More options, show the command, and turn Enabled on.
+
+---
+
+## Always
+
+1. **Child OS window.** New and Edit open one modal child window of the app (`parent` + `modal`). The list stays in the app. Not a pane sheet. Not `coverWindow`. One editor at a time: a second New or Edit focuses the open one.
+2. **Simple Save is off.** Save with More options closed writes `enabled: false`. It does not run until Enabled is on.
 3. **SC1.** Enable is allowed only after **Show command** for the *current* draft. Changing name, when, project, prompt, agent, login, model, mode, timeout, or trigger invalidates the preview.
 4. **One firing.** Extra steps live in the prompt (or its skill), not as a chain of schedules.
 5. **Local calendar.** Date and time are local. DST: 07:30 stays 07:30 (SC5).
-6. **Project is an id.** The field shows the project **name**; the record stores `projects.list()` **id**. Filter is subsequence on name and path (SC15).
-7. **Short values hug.** Date, time, Repeat, numbers, and short selects are as wide as their content. Name, Project, Prompt, and the command preview use the full row. (Operator 2026-12-21: field options must not sit in space much larger than they need.)
-8. **Same window for Custom.** Custom recurrence is nested in this window. Not a third BrowserWindow.
+6. **Project is an id.** The field shows the project **name**. The record stores `projects.list()` **id**. Filter is subsequence on name and path (SC15).
+7. **Short values hug.** Date, time, Repeat, numbers, and short selects are as wide as their content. Name, Project, Prompt, and the command preview use the full row.
+8. **Same window for Custom.** Custom recurrence is nested in this window. Not a third OS window.
+9. **Harness is not the first step.** Agent, login, model, mode, timeout, Show command, and Enabled are not on the first screen.
 
 ---
 
-## First screen
+## First screen (create, More options closed)
 
-| Field | Required | Default (create) | Notes |
+Required unless noted. Defaults are for create.
+
+| Field | Required | Default | Notes |
 |---|---|---|---|
 | **Name** | yes | empty | ≤ 60 characters |
-| **Date** | with Time, unless trigger | today local | Hidden when Repeat is On a trigger, or Custom unit is minutes |
+| **Date** | with Time, unless trigger | today, local | Hidden when Repeat is On a trigger, or Custom unit is minutes |
 | **Time** | with Date, unless trigger / minutes | 07:30 | Same hide rules as Date |
-| **Repeat** | yes | Does not repeat | Closed list, not a Timing wall |
+| **Repeat** | yes | Does not repeat | Closed list (table below). Not a Timing wall of engine kinds |
 | **Project** | yes | empty | Combobox, SC15 |
 | **Prompt** | yes | empty | Every step of the run goes here |
 | **More options** | no | closed | Open when editing a trigger |
-| **Cancel** | | | Head. Discards. Escape: close project list first, then the window |
-| **Save** | | | Foot. Only primary |
+| **Cancel** | | | Discards. Escape: close the project list first, then Custom if open, then the window |
+| **Save** | | | Only primary action |
 
 No Agent, Login, Model, mode, timeout, Show command, or Enabled on this screen.
 
@@ -41,7 +52,7 @@ No Agent, Login, Model, mode, timeout, Show command, or Enabled on this screen.
 
 ## Repeat
 
-Closed options:
+Closed options on the first screen:
 
 | Label | Stored `when` |
 |---|---|
@@ -49,17 +60,29 @@ Closed options:
 | Daily | `{kind:"daily", time}` — Date is not a series start |
 | Weekly on {weekday} | `{kind:"weekly", days:[that weekday], time}` — weekday comes from Date |
 | Every weekday | `{kind:"weekly", days:["mon","tue","wed","thu","fri"], time}` |
-| Custom… | nested Custom; see below |
-| On these dates | **load only** for existing `dates` records. Custom Done replaces them. New Custom never writes `dates`. |
-| On a trigger | **not in this list.** Set from More options Source ≠ none. Repeat disabled, Date/Time hidden |
+| Custom… | nested Custom (next section) |
+| On these dates | **load only** for existing `dates` records. Custom Done replaces them. New Custom never writes `dates` |
+| On a trigger | **not in this list.** Set from More options when Source ≠ none. Repeat is then disabled; Date/Time hidden |
 
-**Hint under Repeat:** first run in local time, or “Runs only when you start it” if trigger is Manual only (if that exists) / On a trigger.
+**Hint under Repeat:** first run in local time, or “Runs only when you start it” if the schedule is On a trigger.
+
+**Load (edit) reverse map**
+
+- `once` → Does not repeat; Date+Time from `at`
+- `daily` with no `every`>1 and no Ends → Daily
+- `weekly` whose days are exactly Mon–Fri, every 1, no Ends → Every weekday
+- `weekly` with exactly one day, every 1, no Ends → Weekly on {day} (Date set to the next that weekday)
+- any other clock (`every`>1, Ends, monthly, yearly, interval, other weekday sets) → Custom, fields filled
+- `dates` → On these dates
+- `trigger` → On a trigger; More options open; Source/Event filled
+
+Done that equals a first-screen preset may show that preset. Custom… stays selected when N≠1, unit is minutes/month/year, weekdays are a non-preset set, or Ends is not Never.
 
 ---
 
 ## Custom recurrence
 
-Inspiration: Google Calendar Custom recurrence (operator screenshot 2026-12-20). Structure, not branding.
+Inspiration: Google Calendar Custom recurrence — Repeat every N + unit, Repeat on weekday chips, Ends Never / On / After. Structure, not branding. Minutes is Minion-only.
 
 Title **Custom recurrence**. **Cancel** restores Repeat as it was. **Done** writes Repeat’s closed label and `when`.
 
@@ -71,9 +94,9 @@ Title **Custom recurrence**. **Cancel** restores Repeat as it was. **Done** writ
 
 Open from Custom…: unit **week**, N **1**, Repeat on = Date’s weekday, Ends **Never**.
 
-**Minutes** is Minion-only. N ≥ 15. Helper “at least 15”. Parent Date/Time hide; interval is the clock.
+**Minutes:** N ≥ 15. Helper “at least 15”. Parent Date/Time hide; the interval is the clock. Ends still apply.
 
-**Storage** (no `unit` field; unit picks `kind`):
+**Storage** (no `unit` field; unit picks `kind`). Full nextRun rules: SC16.
 
 | Unit | N | `when` |
 |---|---|---|
@@ -95,17 +118,19 @@ Open from Custom…: unit **week**, N **1**, Repeat on = Date’s weekday, Ends 
 | On | `until:"YYYY-MM-DD"` inclusive last day |
 | After N | `count:N` ≥ 1, series **total**. `occurred` on the schedule, reset when `when` changes |
 
-**nextRun** is `when.mjs` (SC16 tables in minion-plugins.md). Exhausted until/count disables like `once`.
+Exhausted until/count disables like `once`.
 
 **Closed Repeat label after Done:** Every {N} minutes · Daily · Every {N} days · Weekly on {days} · Every {N} weeks · Monthly / Every {N} months · Yearly / Every {N} years · plus “until {date}” or “N times” when Ends is not Never.
 
-**Not in Custom:** trigger, “on these dates”, nth-weekday monthly, a third window.
+**Not in Custom:** trigger, “on these dates” as a unit, nth-weekday monthly, a third window.
 
 ---
 
 ## More options
 
-Closed first. Native disclosure. Order:
+Closed first. Native disclosure. Open when editing a trigger. Opening does not change context.
+
+Order:
 
 1. Agent
 2. Login
@@ -114,7 +139,7 @@ Closed first. Native disclosure. Order:
 5. Timeout (minutes, default 30, max 240)
 6. Trigger source + event — Source (none) restores clock Repeat. Source set → `when.kind:"trigger"`
 7. **Show command** + status + **Enabled** (SC1, one beat)
-8. Command `<pre>` after Show command
+8. Command preview after Show command
 
 Unsupported CLIs appear disabled with the SC2 reason.
 
@@ -122,7 +147,7 @@ Unsupported CLIs appear disabled with the SC2 reason.
 
 ---
 
-## Copy
+## Words
 
 Sentence case. Product words: schedule, project, agent, login.
 
@@ -135,30 +160,40 @@ Sentence case. Product words: schedule, project, agent, login.
 | Repeat options | Does not repeat · Daily · Weekly on {weekday} · Every weekday · Custom… |
 | Custom title | Custom recurrence |
 | Repeat every / Repeat on / Ends | as named |
+| Unit | minutes · day · week · month · year |
 | Ends | Never · On · After · occurrences |
 | Minutes helper | at least 15 |
+| Custom primary | Done |
 | More options | More options |
 | Show command | Show command |
 | Enabled | Enabled |
 | Foot, off | Saves turned off. It will not run yet. |
 | Foot, on | Will run on schedule. |
 | Empty projects | No matching project |
+| Prompt help | accessible name **About Prompt** (visible `?`) |
+| Mode warn | this run can change any file and run any command without asking |
+
+**Not on screen:** Submit, OK, Advanced, Timing, “Show the command first.”, “Every day at” as the only When, a six-kind Timing select.
 
 ---
 
 ## Window
 
-Host `openDialog`: this plugin’s `editor.html`. Width enough for Date, Time, and a hugging Repeat on one row when the window is wide; they wrap when it is not. Height hugs the simple form; body scrolls; foot never covers a field. May sit outside the parent. Tokens: existing plugin `--text --text-2 --surface --bg --sep --hover --accent --ok --bad --r-ctl --r-box --font`. No second palette.
+Host `openDialog` loads this plugin’s `editor.html`. Height hugs the simple form; the body scrolls; head and foot stay put; the foot never covers a field. The window may sit outside the parent.
+
+Tokens: existing plugin `--text --text-2 --surface --bg --sep --hover --accent --ok --bad --r-ctl --r-box --font`. No second palette.
+
+Exact size, grouping, and chrome: the current design rec written from **this** file.
 
 ---
 
 ## Not this
 
-- Layout copied from a previous editor.html / page.css / scheduler-*.md rec
+- Any layout copied from a previous `editor.html`, `page.css`, or `docs/research/scheduler-*.md`
 - Timing `<select>` of six engine kinds on the first screen
 - Custom as three radios (minutes / weekly / dates)
 - `coverWindow` / pane-clipped sheet
-- Monthly/Yearly as first-screen Repeat presets
+- Monthly / Yearly as first-screen Repeat presets
 - nth-weekday monthly
 - New `dates` from Custom
 - Enable on simple Save
@@ -168,7 +203,9 @@ Host `openDialog`: this plugin’s `editor.html`. Width enough for Date, Time, a
 
 ## Pointers
 
-- Engine, list, SC1–SC13, `when` nextRun: `docs/specs/minion-plugins.md` Plugin: scheduler
-- Project combobox behaviour: SC15 there
-- Child window host: SC14 there; this file owns the **form**
-- Historical layout recs (`docs/research/scheduler-*.md`) are not requirements
+| What | Where |
+|---|---|
+| Engine, list, SC1–SC13, Custom nextRun | `docs/specs/minion-plugins.md` Plugin: scheduler |
+| Project combobox | SC15 there |
+| Child window host | SC14 there; this file owns the **form** |
+| Historical layout recs | `docs/research/scheduler-*.md` — **not requirements** |

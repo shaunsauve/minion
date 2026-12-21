@@ -1,3 +1,5 @@
+> **Historical. Not requirements.** Canonical form: `docs/specs/minion-schedule-maker.md`. Do not copy layout from this file.
+
 # New schedule — design rec (from scratch)
 
 **Date:** 2026-12-21  

@@ -1,3 +1,5 @@
+> **Historical. Not requirements.** Canonical form: `docs/specs/minion-schedule-maker.md`. Do not copy layout from this file.
+
 # Scheduler title row (T-SCHED-LAYOUT)
 
 **Asked (operator, 2026-12-18).** *"There should not be two identical headers in the Scheduler section, use ui designer to suggest how to lay it out, trying to keep with the guidelines of other sections."*

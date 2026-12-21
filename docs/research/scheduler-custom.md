@@ -1,3 +1,5 @@
+> **Historical. Not requirements.** Canonical form: `docs/specs/minion-schedule-maker.md`. Do not copy layout from this file.
+
 # Custom recurrence — Calendar Custom nested in New schedule (T-SCHED-CUSTOM)
 
 Designer. Isolation: none. Did not edit `tray/` or `docs/DESIGN.md`. Did not complete the claim.

@@ -1,3 +1,5 @@
+> **Historical. Not requirements.** Canonical form: `docs/specs/minion-schedule-maker.md`. Do not copy layout from this file.
+
 # New schedule sheet — agreed layout (T-SCHED-SHEET)
 
 Chair of A (IA), B (spacing / hierarchy), C (chrome / a11y). Isolation: none. Did not edit `tray/` or `docs/DESIGN.md`. Did not complete the claim.

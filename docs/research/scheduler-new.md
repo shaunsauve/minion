@@ -1,3 +1,5 @@
+> **Historical. Not requirements.** Canonical form: `docs/specs/minion-schedule-maker.md`. Do not copy layout from this file.
+
 # Scheduler New / Edit sheet (T-SCHED-NEW)
 
 **Asked (operator, 2026-12-19).** *"schedule project selection needs a filter fuzzy search. Also the whole new schedule option should be a seperate dialog that pops up, not embedded in the panel. It should use ui designer to come up with well laid out solution."*

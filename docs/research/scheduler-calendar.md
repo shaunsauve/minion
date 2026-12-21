@@ -1,3 +1,5 @@
+> **Historical. Not requirements.** Canonical form: `docs/specs/minion-schedule-maker.md`. Do not copy layout from this file.
+
 # New schedule as Calendar-style simple + more options (T-SCHED-CAL)
 
 Designer. Isolation: none. Did not edit `tray/` or `docs/DESIGN.md`. Did not complete the claim.
