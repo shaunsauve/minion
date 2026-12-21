@@ -209,17 +209,58 @@ export function createEngine(deps) {
     while (queue.length && running.size < MAX_CONCURRENT && !stopped) {
       const q = queue.shift(), s = find(q.sid);
       if (!s) continue;
-      if (running.has(s.id)) { addRun(s.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns); continue; }
-      if (now() - q.dueAt > graceMs) { addRun(s.id, { start: toLocalISO(q.dueAt), result: "missed", detail: `missed ${toLocalISO(q.dueAt)}: no free slot in time`, log: false }, keepRuns); continue; }
+      if (running.has(s.id)) {
+        addRun(s.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
+        noteOnce(s, "skipped", `${s.name} skipped: still running`, { send: false });
+        continue;
+      }
+      if (now() - q.dueAt > graceMs) {
+        addRun(s.id, { start: toLocalISO(q.dueAt), result: "missed", detail: `missed ${toLocalISO(q.dueAt)}: no free slot in time`, log: false }, keepRuns);
+        noteOnce(s, "missed", `${s.name} missed ${toLocalISO(q.dueAt).slice(11, 16)}`, { send: false });
+        continue;
+      }
       startRun(s, { dueAt: q.dueAt }).catch((e) => log("run threw", e?.message));
     }
   }
 
-  function noteOnce(s, kind, body) {
+  // SC11: every notify attempt is one jsonl line + log(), even when we do not send (once-per-day or drain).
+  const WHY = ["finished", "failed", "timed_out", "cancelled", "missed", "skipped", "command_changed", "not_on_path", "project_missing", "login_missing", "other"];
+  function whyOf(result, detail) {
+    if (result === "ok") return "finished";
+    if (result === "timed out") return "timed_out";
+    if (result === "cancelled") return "cancelled";
+    const d = String(detail ?? "");
+    if (d.includes("command changed")) return "command_changed";
+    if (d.includes("is not on PATH")) return "not_on_path";
+    if (d === "project not found" || d === "project folder missing") return "project_missing";
+    if (d === "login not found" || / is not a .+ login$/.test(d)) return "login_missing";
+    return result === "failed" ? "failed" : "other";
+  }
+  function recordNotify(s, why, sent, body, detail) {
+    const rec = { at: toLocalISO(now()), why: WHY.includes(why) ? why : "other", sent: !!sent, scheduleId: s.id, name: s.name, body };
+    if (detail) rec.detail = detail;
+    try {
+      const f = path.join(dataDir, "notify.jsonl");
+      fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+      const fd = fs.openSync(f, "a", 0o600);
+      try { fs.writeSync(fd, `${JSON.stringify(rec)}\n`); } finally { fs.closeSync(fd); }
+      fs.chmodSync(f, 0o600);
+    } catch { /* notify still goes out */ }
+    log("notify", rec.why, rec.sent, s.id, body);
+  }
+  function noteOnce(s, kind, body, { send = true } = {}) {
     const k = `${s.id}:${dayKey(now())}:${kind}`;
-    if (noted.has(k)) return;
+    if (noted.has(k)) {
+      recordNotify(s, kind, false, body, "already-notified-today");
+      return;
+    }
+    if (!send) {
+      recordNotify(s, kind, false, body);
+      return;
+    }
     noted.add(k);
-    notify?.({ title: "Scheduler", body, open: true });
+    recordNotify(s, kind, true, body);
+    notify?.({ title: "Scheduler", body, open: true, why: kind });
   }
 
   // SC6: one timer to the earliest nextRun, never more than 60 s away, re-armed after every tick.
@@ -288,7 +329,9 @@ export function createEngine(deps) {
         : result === "timed out" ? `${s.name} failed: timed out`
         : result === "cancelled" ? `${s.name} cancelled${detail ? `: ${detail}` : ""}`
         : `${s.name} failed: ${detail}`;
-      notify?.({ title: "Scheduler", body, open: true });
+      const why = whyOf(result, detail);
+      recordNotify(s, why, true, body);
+      notify?.({ title: "Scheduler", body, open: true, why });
       onChange();
       if (!stopped) drain().catch(() => {});
     };

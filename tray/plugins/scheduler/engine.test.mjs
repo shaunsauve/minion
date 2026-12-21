@@ -42,7 +42,7 @@ function world({ dir, clock, prefs = {}, projectsList, accountsList, which = (c)
   };
   w.make = () => createEngine({
     dataDir, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, exec: fx.exec,
-    projects: async () => w.projects, accounts: async () => w.accounts, notify: (n) => notes.push(n.body),
+    projects: async () => w.projects, accounts: async () => w.accounts, notify: (n) => { notes.push(n.body); notes.last = n; },
     getPrefs: async () => w.prefs, which,
   });
   w.eng = w.make();
@@ -262,6 +262,10 @@ test("SC8: a missing project, a removed login, a CLI off PATH each record failed
   assert.equal(w.eng.runsOf(s.id)[0].detail, "login not found");
   assert.equal(w.execs.length, 0);
   assert.ok(w.notes.includes("nightly-review failed: project folder missing"));
+  assert.equal(w.notes.last.why, "login_missing");
+  const logged = fs.readFileSync(path.join(w.dataDir, "notify.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+  assert.equal(logged.at(-1).why, "login_missing");
+  assert.equal(logged.at(-1).sent, true);
 
   const nopath = world({ which: () => null }); await nopath.eng.start();
   const s2 = await enable(nopath.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
