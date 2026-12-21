@@ -358,6 +358,29 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
   assert.equal(displayed(save), true);
   assert.equal(show.closest(".mp-sheet-foot"), null);
 
+  // T-SCHED-HELP — ? is overlay tooltip; click must not insert in-flow copy
+  const about = byId.promptAbout;
+  const help = byId.promptHelp;
+  assert.equal(about.getAttribute("aria-label"), "About Prompt");
+  assert.equal(help.getAttribute("role"), "tooltip");
+  assert.match(help.textContent, /Every step of the run goes here/);
+  assert.equal(help.hidden, true);
+  assert.match(css, /#promptHelp[^{]*\{[^}]*position:\s*absolute/);
+  if (typeof about.onclick === "function") about.onclick();
+  assert.equal(help.hidden, true, "click does not unhide in-flow help");
+  for (const fn of about._listeners.mouseenter || []) fn({ type: "mouseenter", relatedTarget: null, preventDefault() {} });
+  assert.equal(help.hidden, false, "hover shows overlay");
+  for (const fn of about._listeners.mouseleave || []) fn({ type: "mouseleave", relatedTarget: null, preventDefault() {} });
+  assert.equal(help.hidden, true, "leave hides overlay");
+  for (const fn of about._listeners.focus || []) fn({ type: "focus", preventDefault() {} });
+  assert.equal(help.hidden, false, "keyboard focus shows overlay");
+  const closeBeforeEsc = calls.filter((c) => c === "close").length;
+  for (const fn of byId.edSheet._listeners.keydown || []) {
+    fn({ key: "Escape", preventDefault() {}, stopPropagation() {} });
+  }
+  assert.equal(help.hidden, true, "Escape dismisses overlay");
+  assert.equal(calls.filter((c) => c === "close").length, closeBeforeEsc, "Escape on help does not close the window");
+
   assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#customDlg[hidden]"), "[hidden] covers Custom");
   assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#wDays[hidden]"), "[hidden] covers #wDays");
 

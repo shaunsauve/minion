@@ -638,6 +638,8 @@ test("scheduler first screen is Calendar Repeat; Custom nested; More options wel
   assert.match(first, /role="combobox"/);
   assert.match(first, /for="prompt">Prompt/);
   assert.match(html, /aria-label="About Prompt"/);
+  assert.match(html, /id="promptHelp"[^>]*role="tooltip"|role="tooltip"[^>]*id="promptHelp"/);
+  assert.doesNotMatch(js, /\$\("promptAbout"\)\.onclick/);
   assert.doesNotMatch(head, /id="cancelEdit"/);
   assert.match(foot, /id="cancelEdit"/);
   assert.match(foot, />Cancel</);
