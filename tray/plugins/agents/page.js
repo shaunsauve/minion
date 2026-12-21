@@ -39,11 +39,22 @@ function line(g) {
 
 const ago = (ms) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`; };
 
+// How the session ended (ended.mjs classifyTail). Hover on the class label.
+const CLASS_WHY = {
+  "cut short": "Ended in the middle of a turn — a tool was running or waiting, then the process stopped.",
+  stopped: "Last thing in the log is a prompt with no reply — interrupted or quit.",
+  finished: "The agent ended its turn normally.",
+  unknown: "The log tail does not show how this session ended.",
+};
+
 function endedRow(e, at) {
   const r = el("div", "end");
   r.append(window.providerIcon(e.provider, "ended"), el("span", "en", e.project));
   if (e.worktree) r.lastChild.append(el("small", null, e.worktree));
-  r.append(el("span", "ec" + (e.class === "cut short" ? " cut" : ""), e.class), el("span", "ew", ago(at - e.endedAt)));
+  const klass = el("span", "ec" + (e.class === "cut short" ? " cut" : ""), e.class);
+  const why = CLASS_WHY[e.class];
+  if (why) { klass.title = why; klass.setAttribute("aria-label", `${e.class}: ${why}`); }
+  r.append(klass, el("span", "ew", ago(at - e.endedAt)));
   r.tabIndex = 0;
   r.setAttribute("role", "link");
   r.setAttribute("aria-label", `${e.project}${e.worktree ? ", worktree " + e.worktree : ""}, ended ${ago(at - e.endedAt)}. Open its page`);

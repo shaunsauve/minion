@@ -87,6 +87,7 @@ body.agentpage #page { gap: 14px; }
   .end .en small { font-size: 11px; opacity: .6; margin-left: 8px; }
   .end .ec { margin-left: auto; padding: 0 12px; opacity: .6; white-space: nowrap; }
   .end .ec.cut { color: #ff9f0a; opacity: 1; font-weight: 600; }
+  .end .ec[title] { cursor: help; }
   .end .ew { width: 6em; text-align: right; opacity: .55; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .end button { margin-left: 10px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid rgba(128,128,128,.35); background: none; color: inherit; border-radius: 5px; padding: 2px 8px; }
   .end button:hover, .end button:focus-visible { background: rgba(128,128,128,.14); outline: none; }
