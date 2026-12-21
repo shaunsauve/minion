@@ -35,7 +35,7 @@
         <option value="weekdays">Every weekday</option>
         <option value="custom" id="repeatCustom">Custom…</option>
       </select>
-      <p id="repeatHint" class="hint"></p>
+      <p id="repeatHint" class="muted"></p>
     </div>
 
     <div class="field">
@@ -51,8 +51,7 @@
     <div class="field">
       <div class="lab-row">
         <label for="prompt">Prompt</label>
-        <button type="button" class="helpbtn" id="promptAbout" aria-label="About Prompt" aria-describedby="promptHelp">?</button>
-        <span id="promptHelp" role="tooltip" hidden>Every step of the run goes here.</span>
+        <button type="button" class="qbtn" id="promptAbout" aria-label="Every step of the run goes here.">?</button>
       </div>
       <textarea id="prompt" class="fill"></textarea>
       <p id="promptErr" class="err" hidden></p>
@@ -77,7 +76,7 @@
           <label for="mode">Permission mode</label>
           <select id="mode" class="hug"></select>
         </div>
-        <div id="modeWarn" class="hint" hidden>this run can change any file and run any command without asking</div>
+        <div id="modeWarn" class="muted" hidden>this run can change any file and run any command without asking</div>
         <div class="field">
           <label for="timeout">Timeout (minutes)</label>
           <input id="timeout" class="hug" type="number" min="1" max="240" value="30">
@@ -120,7 +119,7 @@
             <option value="year">year</option>
           </select>
         </div>
-        <p id="everyMinHint" class="hint" hidden>at least 15</p>
+        <p id="everyMinHint" class="muted" hidden>at least 15</p>
       </div>
       <div class="field" id="repeatOnBlock">
         <span id="repeatOnLabel">Repeat on</span>

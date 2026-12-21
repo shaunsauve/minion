@@ -606,21 +606,37 @@ $("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
 $("source").onchange = () => { fillEvents(); placeWhen(); invalidate(); };
 $("enabled").onchange = () => paintFoot();
-function bindHelpTips() {
-  for (const btn of document.querySelectorAll(".helpbtn")) {
-    const tip = document.getElementById(btn.getAttribute("aria-describedby") || "");
-    if (!tip) continue;
-    const show = () => { tip.hidden = false; };
-    const hide = () => { tip.hidden = true; };
-    btn.addEventListener("mouseenter", show);
-    btn.addEventListener("focus", show);
-    btn.addEventListener("mouseleave", (e) => { if (e.relatedTarget !== tip) hide(); });
-    btn.addEventListener("blur", (e) => { if (e.relatedTarget !== tip) hide(); });
-    tip.addEventListener("mouseenter", show);
-    tip.addEventListener("mouseleave", (e) => { if (e.relatedTarget !== btn) hide(); });
+function bindQbtnHints() {
+  const tip = document.createElement("div");
+  tip.className = "hint";
+  tip.setAttribute("role", "tooltip");
+  tip.hidden = true;
+  document.body.append(tip);
+  const hide = () => { tip.hidden = true; };
+  const show = (btn) => {
+    const text = (btn.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    tip.textContent = text;
+    tip.hidden = false;
+    if (typeof btn.getBoundingClientRect !== "function") return;
+    const r = btn.getBoundingClientRect();
+    const t = typeof tip.getBoundingClientRect === "function" ? tip.getBoundingClientRect() : { height: 0, width: 0 };
+    const m = 6;
+    const vh = window.innerHeight || 0, vw = window.innerWidth || 0;
+    let top = r.bottom + 6;
+    if (vh && top + t.height > vh - m) top = r.top - 6 - t.height;
+    const left = vw ? Math.min(Math.max(m, r.left + (r.width || 0) / 2 - t.width / 2), vw - t.width - m) : r.left;
+    tip.style.top = Math.max(m, top) + "px";
+    tip.style.left = left + "px";
+  };
+  for (const btn of document.querySelectorAll(".qbtn")) {
+    btn.addEventListener("mouseenter", () => show(btn));
+    btn.addEventListener("focus", () => show(btn));
+    btn.addEventListener("mouseleave", hide);
+    btn.addEventListener("blur", hide);
   }
 }
-bindHelpTips();
+bindQbtnHints();
 for (const id of ["account", "model", "prompt"]) $(id).oninput = () => invalidate();
 $("repeat").onchange = () => {
   if ($("repeat").value === "custom") { openCustom(); return; }

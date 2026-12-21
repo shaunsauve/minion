@@ -76,7 +76,7 @@ body.mp-dialog {
   font-weight: 600;
   color: var(--text);
 }
-.lab-row { display: flex; align-items: center; gap: 6px; position: relative; }
+.lab-row { display: flex; align-items: center; gap: 6px; }
 .lab-row label { margin: 0; }
 
 .clock {
@@ -145,34 +145,7 @@ button {
 }
 #save:disabled, #customDone:disabled { opacity: .45; }
 
-.helpbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--text);
-}
-#promptHelp {
-  position: absolute;
-  z-index: 2;
-  left: 0;
-  top: calc(100% + 2px);
-  margin: 0;
-  max-width: min(280px, calc(100vw - 32px));
-  padding: 8px 10px;
-  background: var(--text);
-  color: var(--surface);
-  border-radius: var(--r-ctl);
-  font-weight: 400;
-  white-space: normal;
-}
-
-.hint, .muted { margin: 0; color: var(--text-2); }
+.muted { margin: 0; color: var(--text-2); }
 .err, .warn { margin: 0; color: var(--bad); }
 .err-field { background: var(--bad-bg); }
 #msg:empty, #customMsg:empty { display: none; }

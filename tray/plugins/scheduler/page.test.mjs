@@ -334,7 +334,7 @@ function loadPage() {
 }
 
 test("scheduler create: Repeat default is Does not repeat; Custom nested hidden (T-SCHED-CAL SC16)", async () => {
-  const { byId, cover, calls } = loadPage();
+  const { byId, cover, calls, doc } = loadPage();
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
@@ -358,18 +358,27 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
   assert.equal(displayed(save), true);
   assert.equal(show.closest(".mp-sheet-foot"), null);
 
-  // T-SCHED-HELP — ? is overlay tooltip; click must not insert in-flow copy
+  // T-QBTN-ONE — Prompt ? is Usage .qbtn (15px), not a 24px filled control; overlay is TOKENS .hint
   const about = byId.promptAbout;
-  const help = byId.promptHelp;
-  assert.equal(about.getAttribute("aria-label"), "About Prompt");
-  assert.equal(help.getAttribute("role"), "tooltip");
-  assert.match(help.textContent, /Every step of the run goes here/);
+  assert.ok(about.classList.contains("qbtn"), "Prompt ? is class qbtn");
+  assert.equal(about.getAttribute("aria-label"), "Every step of the run goes here.");
+  assert.doesNotMatch(html, /promptHelp/);
+  assert.doesNotMatch(css, /#promptHelp/);
+  assert.doesNotMatch(css, /\.qbtn[^{]*\{[^}]*width:\s*24px/);
+  assert.match(TOKENS_CSS, /\.qbtn[^{]*\{[^}]*width:\s*15px/);
+  assert.match(TOKENS_CSS, /\.qbtn[^{]*\{[^}]*all:\s*unset/);
+  assert.match(TOKENS_CSS, /\.qbtn[^{]*\{[^}]*cursor:\s*help/);
+  assert.match(TOKENS_CSS, /\.hint[^{]*\{[^}]*position:\s*fixed/);
+  assert.match(TOKENS_CSS, /\.hint[^{]*\{[^}]*background:\s*rgba\(40,\s*40,\s*40,\s*\.92\)/);
+  const help = doc.querySelector('[role="tooltip"]');
+  assert.ok(help, "shared hint popup exists");
+  assert.ok(String(help.className).split(/\s+/).includes("hint"));
   assert.equal(help.hidden, true);
-  assert.match(css, /#promptHelp[^{]*\{[^}]*position:\s*absolute/);
   if (typeof about.onclick === "function") about.onclick();
   assert.equal(help.hidden, true, "click does not unhide in-flow help");
   for (const fn of about._listeners.mouseenter || []) fn({ type: "mouseenter", relatedTarget: null, preventDefault() {} });
   assert.equal(help.hidden, false, "hover shows overlay");
+  assert.match(help.textContent, /Every step of the run goes here/);
   for (const fn of about._listeners.mouseleave || []) fn({ type: "mouseleave", relatedTarget: null, preventDefault() {} });
   assert.equal(help.hidden, true, "leave hides overlay");
   for (const fn of about._listeners.focus || []) fn({ type: "focus", preventDefault() {} });

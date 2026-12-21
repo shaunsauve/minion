@@ -339,6 +339,13 @@ test("several topics per plugin: the manifest rules, the singular topic as `main
     assert.match(js, /window\.minion\.ui\.openSettings\(\)/);
     assert.doesNotMatch(css, /\.mp-page\s*\{[^}]*padding/, "inset is tokens body.mp-page, not a third pad");
     assert.match(TOKENS_CSS, /body\.mp-page\{[^}]*padding:0 0 20px/);
+    assert.match(TOKENS_CSS, /\.qbtn[^{]*\{[^}]*all:\s*unset/);
+    assert.match(TOKENS_CSS, /\.qbtn[^{]*\{[^}]*width:\s*15px/);
+    assert.match(TOKENS_CSS, /\.qbtn[^{]*\{[^}]*cursor:\s*help/);
+    assert.match(TOKENS_CSS, /\.hint[^{]*\{[^}]*position:\s*fixed/);
+    assert.match(TOKENS_CSS, /\.hint[^{]*\{[^}]*z-index:\s*1100/);
+    assert.match(TOKENS_CSS, /\.hint[^{]*\{[^}]*max-width:\s*260px/);
+    assert.match(TOKENS_CSS, /\.hint[^{]*\{[^}]*font:\s*11px\/15px/);
     assert.match(css, /\.mp-cog\s*\{[^}]*width:\s*28px/, "page cog 28 like host .plcog");
     assert.match(css, /\.mp-cog\s*\{[^}]*height:\s*28px/);
     assert.match(js, /width:\s*17,\s*height:\s*17/, "cog svg 17 like host .plcog svg");
@@ -430,7 +437,9 @@ test("scheduler sheet first screen is simple; well is SC1; hug-then-grow (spec o
   assert.match(first, /for="project">Project</);
   assert.match(first, /role="combobox"/);
   assert.match(first, /for="prompt">Prompt/);
-  assert.match(html, /aria-label="About Prompt"/);
+  assert.match(html, /id="promptAbout"[^>]*class="qbtn"|class="qbtn"[^>]*id="promptAbout"/);
+  assert.match(html, /aria-label="Every step of the run goes here\."/);
+  assert.doesNotMatch(html, /helpbtn|promptHelp|About Prompt/);
   assert.doesNotMatch(head, /id="cancelEdit"/);
   assert.match(foot, /id="cancelEdit"/);
   assert.match(foot, />Cancel</);
@@ -637,9 +646,10 @@ test("scheduler first screen is Calendar Repeat; Custom nested; More options wel
   assert.match(first, /for="project">Project</);
   assert.match(first, /role="combobox"/);
   assert.match(first, /for="prompt">Prompt/);
-  assert.match(html, /aria-label="About Prompt"/);
-  assert.match(html, /id="promptHelp"[^>]*role="tooltip"|role="tooltip"[^>]*id="promptHelp"/);
-  assert.doesNotMatch(js, /\$\("promptAbout"\)\.onclick/);
+  assert.match(html, /id="promptAbout"[^>]*class="qbtn"|class="qbtn"[^>]*id="promptAbout"/);
+  assert.match(html, /aria-label="Every step of the run goes here\."/);
+  assert.doesNotMatch(html, /helpbtn|promptHelp|About Prompt/);
+  assert.doesNotMatch(js, /helpbtn|promptHelp|\$\("promptAbout"\)\.onclick/);
   assert.doesNotMatch(head, /id="cancelEdit"/);
   assert.match(foot, /id="cancelEdit"/);
   assert.match(foot, />Cancel</);

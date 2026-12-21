@@ -49,7 +49,12 @@ body.mp-page{background:var(--bg);padding:0 0 20px;display:flex;flex-direction:c
 @keyframes mp-drop{from{transform:translate(-50%,calc(-50% - 24px));opacity:0}}
 @keyframes mp-fadein{from{opacity:0}}
 @keyframes mp-fadeout{to{opacity:0}}
-@media (prefers-reduced-motion:reduce){.mp-backdrop,.mp-sheet,.mp-sheet.leaving,.mp-backdrop.leaving{animation:none!important}}`;
+@media (prefers-reduced-motion:reduce){.mp-backdrop,.mp-sheet,.mp-sheet.leaving,.mp-backdrop.leaving{animation:none!important}}
+.qbtn { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: help; }
+.qbtn:focus, .qbtn:active { color: var(--text-2); border-color: var(--text-3, #aeaeb2); outline: none; background: none; }
+.qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }
+.qbtn[hidden] { display: none; }
+.hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }`;
 
 // A topic's icon exactly as the sidebar draws it (app.html makeTopicIcon: the topic colour in a rounded square, the manifest's icon shapes in
 // white), so a page that draws its own title row (header "own") shows the same icon from the same source instead of a copy of it.

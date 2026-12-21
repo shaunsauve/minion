@@ -27,7 +27,7 @@ A named schedule then exists. It is **turned off** until they open More options,
 7. **Short values hug.** Date, time, Repeat, numbers, and short selects are as wide as their content. Name, Project, Prompt, and the command preview use the full row.
 8. **Same window for Custom.** Custom recurrence is nested in this window. Not a third OS window.
 9. **Harness is not the first step.** Agent, login, model, mode, timeout, Show command, and Enabled are not on the first screen.
-10. **Help is overlay.** A `?` next to a field shows that field’s copy as a popup on hover or keyboard focus. Escape dismisses it. Click does not grow, hide, or move the form.
+10. **Help is overlay.** The Usage `.qbtn` (U15, 15×15 muted ring) next to a field shows that field’s copy as a popup on hover or keyboard focus. Chrome is Usage `.hint` (fixed, dark 11px). Escape dismisses it. Click does not grow, hide, or move the form. Not a new control.
 
 ---
 
@@ -171,7 +171,7 @@ Sentence case. Product words: schedule, project, agent, login.
 | Foot, off | Saves turned off. It will not run yet. |
 | Foot, on | Will run on schedule. |
 | Empty projects | No matching project |
-| Prompt help | accessible name **About Prompt** (visible `?`). Hover or keyboard focus shows overlay **Every step of the run goes here.** Escape dismisses. Click does not change the form. |
+| Prompt help | Usage `.qbtn` (U15). `aria-label` is the hover string: **Every step of the run goes here.** Hover or keyboard focus shows that copy in Usage `.hint`. Escape dismisses. Click does not change the form. |
 | Mode warn | this run can change any file and run any command without asking |
 
 **Not on screen:** Submit, OK, Advanced, Timing, “Show the command first.”, “Every day at” as the only When, a six-kind Timing select.

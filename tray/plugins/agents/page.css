@@ -120,10 +120,6 @@ body.agentpage #page { gap: 14px; }
   .legend .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   .legend .key small { font-size: 11px; opacity: .65; margin-left: 2px; font-variant-numeric: tabular-nums; }
   .legend .none, #cover { opacity: .6; font-size: 11px; }
-  .qbtn { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; padding: 0; vertical-align: 2px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--text-3, #aeaeb2); background: none; color: var(--text-2); font: 600 10px/1 var(--font); cursor: help; }
-  .qbtn:focus, .qbtn:active { color: var(--text-2); border-color: var(--text-3, #aeaeb2); outline: none; background: none; }
-  .qbtn:hover, .qbtn:focus-visible { color: var(--text); border-color: var(--text-2); outline: none; }
-  .qbtn[hidden] { display: none; }
   /* Legend keys are toggles: click one to show only it, click it again for all (operator 2026-12-15). */
   .legend button.key { all: unset; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border-radius: 4px; padding: 0 3px; margin: 0 -3px; }
   .legend button.key:hover { background: var(--hover); }
