@@ -4,7 +4,7 @@ Canonical requirements for **New schedule** and **Edit schedule**.
 
 This file is the form: what the person must be able to do, what is stored, and the words on the screen. Layout, spacing, and chrome are **not** in this file — those come from a design rec written from this spec, with no previous editor as a source.
 
-Engine, list, runs, and SC1–SC17 stay in `docs/specs/minion-plugins.md`. Custom **storage and nextRun** stay in SC16 there. **Run in** storage and fire-time stay in SC17. This file owns what the form promises.
+Engine, list, runs, and SC1–SC18 stay in `docs/specs/minion-plugins.md`. Custom **storage and nextRun** stay in SC16 there. **Run in** storage and fire-time stay in SC17. Hidden progress/result instruction is SC18 — **not a form field**. This file owns what the form promises.
 
 ---
 
@@ -42,7 +42,7 @@ Required unless noted. Defaults are for create.
 | **Time** | with Date, unless trigger / minutes | 07:30 | Same hide rules as Date |
 | **Repeat** | yes | Does not repeat | Closed list (table below). Not a Timing wall of engine kinds |
 | **Project** | yes | empty | Combobox, SC15 |
-| **Prompt** | yes | empty | Every step of the run goes here |
+| **Prompt** | yes | empty | Every step of the run goes here. **Operator copy only** — Minion appends a hidden instruction (SC18) that is not a field and is not editable here; it appears in Show command because that is what runs. |
 | **More options** | no | closed | Open when editing a trigger |
 | **Cancel** | | | Discards. Escape: close the project list first, then Custom if open, then the window |
 | **Save** | | | Only primary action |
@@ -178,7 +178,7 @@ Sentence case. Product words: schedule, project, agent, login.
 | Foot, off | Saves turned off. It will not run yet. |
 | Foot, on | Will run on schedule. |
 | Empty projects | No matching project |
-| Prompt help | Usage `.qbtn` (U15). `aria-label` is the hover string: **Every step of the run goes here.** Hover or keyboard focus shows that copy in Usage `.hint`. Escape dismisses. Click does not change the form. |
+| Prompt help | Usage `.qbtn` (U15). `aria-label` is the hover string: **Every step of the run goes here.** Hover or keyboard focus shows that copy in Usage `.hint`. Escape dismisses. Click does not change the form. No extra sentence about MCP or a hidden footer on the form. |
 | Mode warn | this run can change any file and run any command without asking |
 | Mode caveat | A scheduled run has no one to approve tools. Bypass permissions (or this agent's equivalent) is what actually works; anything that would have asked is denied. |
 | Run in | Run in |
@@ -214,6 +214,7 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 - A new tmux session for **New session**
 - Listing tmux sessions whose pane cwd is not this project
 - Icebox `server_schedule.py` / `server_sessions.py` as the attach engine
+- A form field, toggle, or Words row for the hidden SC18 instruction (Prompt stays operator copy; Show command is where the appended text is visible)
 
 ---
 
@@ -221,8 +222,9 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 
 | What | Where |
 |---|---|
-| Engine, list, SC1–SC17, Custom nextRun | `docs/specs/minion-plugins.md` Plugin: scheduler |
+| Engine, list, SC1–SC18, Custom nextRun | `docs/specs/minion-plugins.md` Plugin: scheduler |
 | Run in New / Existing | SC17 there |
+| Hidden progress/result MCP instruction | SC18 there — not a field on this form |
 | Project combobox | SC15 there |
 | Child window host | SC14 there; this file owns the **form** |
 | Historical layout recs | `docs/research/scheduler-*.md` — **not requirements** |

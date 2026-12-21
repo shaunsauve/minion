@@ -47,7 +47,7 @@ The extension calls `chrome.runtime.connectNative("com.snowcreeksoftware.minion"
 The host manifest's `path` must be an absolute executable, and the browser starts it with a bare `PATH`. So `minion install` writes a two-line wrapper with the absolute path of the node that ran it (**seen**: `/usr/local/bin/node`, v26). The wrapper goes in `~/.config/iahp-usage/hub/bin/host-<browser>`, mode 0700, one per browser, and runs `minion host --browser <browser>`; that flag, not anything the extension says, sets `src: "ext:<browser>"`. The host takes the caller from `argv[1]` when it starts with `chrome-extension://` (Chromium), else from `argv[2]` (Firefox's add-on id), and refuses any other. The extension gets a fixed id from a `key` in its `manifest.json`, so loading it unpacked gives the same id on every load.
 
 ## What is read
-One `TOOLS` list in `tray/hub/mcp.mjs`, one handler set in `tray/hub/ops.mjs`, whether the app is up (socket) or down (disk). New reads follow H3: `live` / `asOf`. Writes stay `note` and `event` only.
+One `TOOLS` list in `tray/hub/mcp.mjs`, one handler set in `tray/hub/ops.mjs`, whether the app is up (socket) or down (disk). New reads follow H3: `live` / `asOf`. **Record** writes stay `note` and `event` only (H4). Plugin **ops** (`contributes.hubOps`, e.g. `browser_open`, `schedule_progress`) are not record kinds: they are routed by `createOpTable` when the socket answers, and they fail when it does not. **`TOOLS` is static — a plugin op is not an MCP tool until someone adds it to that list.** Do not auto-advertise every `hubOps` name (T-SCHED-AGENT's `schedule_add` must not appear just because the scheduler plugin declares other ops).
 
 | Tool | Args | Answers | Source |
 |---|---|---|---|
@@ -60,6 +60,19 @@ One `TOOLS` list in `tray/hub/mcp.mjs`, one handler set in `tray/hub/ops.mjs`, w
 | `records` | `kind?`, `subject?`, `since?`, `limit` ≤ 200 | records, wrapped per H8, newest first. `kind:"page"` returns pages like notes. `kind:"tabs"` returns one record per browser from `tabs.json`, each with `stale: true` when its `t` is over 15 minutes old (three missed heartbeats: that browser is likely closed). With no `kind`, tabs are left out. | live, or disk offline |
 
 Nothing read carries more than accounts R9 already allows on a page, plus repo names and paths (history R11). `activity` and `events` follow companion CP7: no paths, prompts, tokens, emails, pids, cwd, resume commands, AI session ids. Phone pairing, device tokens, unpair, `mac.addresses`, and Phone's TCP port are not MCP tools. Projects and skills are not in `/v1/state`, so they are not MCP tools in this slice.
+
+### Scheduled job reports (T-SCHED-REPORT / SC18 — not T-SCHED-AGENT)
+
+A running scheduled job reports progress and a final result through the same stdio door. These are plugin ops the Scheduler answers (`hub.op`), wrapped per H8, **not** `note`/`event` records and **not** S1 `schedule_add`.
+
+| Tool | Args | Answers | Source |
+|---|---|---|---|
+| `schedule_progress` | `scheduleId`, `summary` (≤ 200 chars) | `{ok: true}` or a refusal | live Scheduler only; refused unless that id is running or in the 60 s finish window **and** the MCP child's cwd realpath is that schedule's project |
+| `schedule_result` | `scheduleId`, `ok` (boolean), `summary` (≤ 200), `data?` (object) | `{ok: true}` or a refusal | same gate; last accepted result in the window wins; H7 on `data` |
+
+The MCP relay must send the child's **cwd** on these ops (today `viaHub` / `createHub` plugin `call` passes `{src}` only). Rate: 12 progress calls a minute per `scheduleId`; over → refuse. App down → fail like `note` (H2). No TCP. No token in the prompt (it would leak into Show command and logs). Missing reports are not a failed run; the SC12 file is fallback (`docs/specs/minion-plugins.md` SC18).
+
+**How `-p` reaches this list (seen 2026-12-21).** Claude: `--mcp-config` JSON/file (`mcpServers.minion` → absolute `tray/bin/minion mcp`). Grok: no `--mcp-config` in `grok --help`; user/project `config.toml` only. `TOOLS` must name both tools or `tools/list` will not show them even if `hubOps` is declared.
 
 **T-MCP-SURFACE.** Agents ask Minion one way and get the same live picture a paired phone gets over HTTPS, plus the reads MCP already has. Call the services Phone already uses (`activity.now`, the Phone event log). Do not start Phone's HTTP server, do not import icebox HTTP routes, do not add a hub TCP port.
 
@@ -141,6 +154,9 @@ E35.19 adds a grok.com web sign-in inside the app to read chat limits. That mean
 | Stdio stays the agent door (H1) | Every runtime here launches a `command`; `whoami` needs that child's cwd/env. Phone HTTPS is paired phones, not agents | Drop stdio, or add Streamable HTTP as a hub TCP port (T-HUB-MCP-HTTP, later) |
 | MCP `activity` / `events` call Phone's services, not Phone's HTTP | One fact set; agents need no TCP port and no pairing token | A second snapshot in the hub, or agents POSTing to `/v1` |
 | Activity unknown is `null`, not `[]` | Empty agents means nobody is working; a timeout is not that (unknown-is-a-state) | Error the tool, which would make MCP fail whenever Activity is off |
+| Plugin hubOps are not auto-MCP tools | `TOOLS` is static; auto-list would advertise T-SCHED-AGENT `schedule_add` the moment the plugin declared it | Generate `tools/list` from `contributes.hubOps` |
+| Live-run + cwd gate, no nonce | A token in the hidden prompt leaks into Show command, argv, and run logs (H8 / Promise 4) | Run-scoped secret in the footer |
+| Claude `-p` gets `--mcp-config`; Grok does not | seen 2026-12-21: `claude --help` has `--mcp-config`; `grok --help` does not | Mutate `config.toml` at fire, or a hub TCP port |
 
 ## Reuse from the icebox
 - The archived tray's `claimShell`: the listen, `EADDRINUSE`, ping, unlink-stale, listen-again sequence. Done in E39b: it was `git mv`ed to `tray/hub/socket.mjs` with the argv hand-off replaced by request and reply lines; the icebox no longer holds it.
@@ -171,7 +187,8 @@ Each slice is usable alone, in this order.
 
 ## Where the code differs
 Checked 2026-12-16 (architect and skeptic review); T-MCP-SURFACE gap re-checked 2026-12-17 against `tray/hub/mcp.mjs` `TOOLS` and Phone `/v1/state`. Slices A to C are built: `tray/hub/` (`ops`, `mcp`, `socket`, `server`, `records`, `host`), `tray/bin/minion`, and `extension/` (Chromium and Firefox packs). The gaps:
-- **T-MCP-SURFACE (this slice, not built).** `TOOLS` has no `activity` or `events`. Phone `GET /v1/state` has `activity`; `GET /v1/events` has the plan/agent log. `server.mjs` `READS` is still `usage`, `history`, `repos`, `whoami`, `records`.
+- **T-MCP-SURFACE (this slice, not built).** `TOOLS` has no `activity` or `events`. Phone `GET /v1/state` has `activity`; `GET /v1/events` has the plan/agent log. `server.mjs` `READS` is still `usage`, `history`, `repos`, `whoami`, `records`. *(Built later; list now includes `activity` and `events`. Leave this bullet as history.)*
+- **T-SCHED-REPORT (2026-12-21, not built).** `TOOLS` has no `schedule_progress` or `schedule_result`. Scheduler has no `hubOps`. `command.mjs` does not pass `--mcp-config`. Plugin op `call` ctx is `{src}` only. After SC18: both names in `TOOLS`; live-run + cwd gate; Claude New session `--mcp-config` → `tray/bin/minion mcp`. Test: `docs/specs/minion-plugins.md` (u).
 - `tray/hub/mcp.mjs` speaks MCP `2025-06-18` and answers `initialize` without negotiating. The current revision is `2026-07-28` (no `initialize`, no session id, per-request `_meta`, `input_required` replies instead of mid-call elicitation).
 - The extension-to-host wire carries no version, so an old extension and a new app fail silently.
 - The `link` op from any same-user process replaces the browser's link and drops its pending opens (H9 makes this possible; it is a denial of service on `browser_open`, and the rogue link sees the URLs agents open).
@@ -192,6 +209,8 @@ A schedule runs a command later, unattended, so this changes promise 4 ("a write
 - **S4.** Scope: only the Scheduler's `exec` allow list, only an existing Minion project, no environment overrides, a cap on count and frequency per source.
 - **S5.** Each schedule records `createdBy` (`mcp:<runtime>`, shown as a label, H9) and the account. Every agent write is an `event` record and a notification to the operator.
 - **S6.** Removal is soft for 7 days; one switch pauses every schedule.
+
+S1–S6 are **T-SCHED-AGENT** (creating and managing schedules). They are not the running-job report tools above. Do not merge the two.
 
 ## Proposed, not built
 Promote any of these only on the operator's say-so.

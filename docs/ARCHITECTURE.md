@@ -79,9 +79,9 @@ The config root `~/.config/iahp-usage`, the `IAHP_*` variables, the native host 
 
 ## Scheduler (plugin)
 
-<!-- VERIFIED: 2026-12-21 against docs/specs/minion-plugins.md SC3 SC17 + tray/plugins/scheduler/command.mjs -->
+<!-- VERIFIED: 2026-12-21 against docs/specs/minion-plugins.md SC3 SC17 SC18 + tray/plugins/scheduler/command.mjs + tray/hub/mcp.mjs TOOLS -->
 
-Unattended runs live in `tray/plugins/scheduler/`. **New session** is headless `-p` (print and exit). **Existing session** injects into a live tmux pane whose cwd realpath is the schedule's project; the agents plugin (AG1) stays read-only. Contract: `docs/specs/minion-plugins.md` SC3 / SC17 and `docs/specs/minion-schedule-maker.md`.
+Unattended runs live in `tray/plugins/scheduler/`. **New session** is headless `-p` (print and exit). **Existing session** injects into a live tmux pane whose cwd realpath is the schedule's project; the agents plugin (AG1) stays read-only. A running job reports progress/result over stdio MCP (`schedule_progress`, `schedule_result`) when the spawn can reach `minion mcp` (Claude: `--mcp-config`; Grok `-p` has no flag); the SC12 file is fallback. Hub accepts those ops only for a live (or just-finishing) run of that schedule. Contract: `docs/specs/minion-plugins.md` SC3 / SC17 / SC18 and `docs/specs/minion-schedule-maker.md`.
 
 ## Boundaries
 
@@ -90,6 +90,7 @@ Unattended runs live in `tray/plugins/scheduler/`. **New session** is headless `
 - **The glance is plan remaining.** It is not session spend.
 - **The app is its own process.** It starts no other server.
 - **tmux write is the scheduler's.** Agents lists panes; it does not `send-keys`. Icebox session servers are not the engine.
+- **A scheduled job reports in over stdio MCP, not a port.** Tools `schedule_progress` / `schedule_result` are live-run-gated hubOps (no token in the prompt). Plugin hubOps are not auto-listed as MCP tools (`TOOLS` is static). SC12 file is fallback. Spec: `docs/specs/minion-plugins.md` SC18.
 
 ## The icebox
 
