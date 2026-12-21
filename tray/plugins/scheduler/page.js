@@ -21,9 +21,9 @@ function edit(s) {
   window.minion.ui.openDialog({
     file: "editor.html",
     title: s ? "Edit schedule" : "New schedule",
-    width: 720,
-    height: 560,
-    minHeight: 560,
+    width: 400,
+    height: 520,
+    minHeight: 400,
     query: s?.id ? { id: s.id } : {},
   });
 }

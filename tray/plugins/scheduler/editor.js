@@ -1,4 +1,4 @@
-// PLUG-3: Scheduler editor. Lives in a child BrowserWindow (openDialog); the list stays on page.js.
+// Scheduler New/Edit. Child window (openDialog). Layout: docs/research/scheduler-maker.md.
 const $ = (id) => document.getElementById(id);
 const DAY_CHIPS = [
   ["sun", "S", "Sunday"], ["mon", "M", "Monday"], ["tue", "T", "Tuesday"],
@@ -39,6 +39,7 @@ function nextYmdFor(day) {
 function daysEq(a, b) { return a.length === b.length && a.every((d) => b.includes(d)); }
 function selectedDays() { return [...$("wDays").querySelectorAll('button[aria-pressed="true"]')].map((b) => b.dataset.day); }
 function hasEnds(w) { return !!(w?.until || w?.count); }
+function customOpen() { return !$("customDlg").hidden; }
 
 function fill(sel, items, val) {
   sel.textContent = "";
@@ -135,7 +136,7 @@ function paintProjectList() {
   status.textContent = "";
   comboHits = rankProjects(field.value);
   if (!comboHits.length) {
-    const st = el("div", "No project matches.");
+    const st = el("div", "No matching project");
     st.id = "projectNoMatch";
     st.setAttribute("role", "status");
     list.append(st);
@@ -152,7 +153,7 @@ function paintProjectList() {
     opt.setAttribute("aria-selected", "false");
     opt.append(el("span", p.name));
     const path = el("span", p.path || "");
-    path.className = "mp-combo-path";
+    path.className = "combo-path";
     if (p.path) path.title = p.path;
     opt.append(path);
     opt.onmousedown = (e) => { e.preventDefault(); commitProject(p); };
@@ -177,12 +178,11 @@ function syncPickedFromField() {
   if (!p || $("project").value !== p.name) pickedProject = "";
 }
 
-function customOpen() { return !$("customDlg").hidden; }
-
 function sheetItems() {
   const root = customOpen() ? $("customDlg") : $("edSheet");
   return [...root.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary")].filter((n) => {
     if (n.closest("[hidden]")) return false;
+    if (customOpen() && $("makerBody").contains(n)) return false;
     const d = n.closest("details");
     if (d && !d.open && n.tagName !== "SUMMARY") return false;
     return true;
@@ -341,23 +341,35 @@ function setTriggerMode(on) {
   }
 }
 
+function firstRunHint() {
+  const ymd = $("date").value || localYmd();
+  const t = $("time").value || "07:30";
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  const mon = dt.toLocaleString("en-GB", { month: "short" });
+  return `First run ${dt.getDate()} ${mon} ${y}, ${t}`;
+}
+
+function paintFoot() {
+  const on = $("details").open && $("enabled").checked;
+  $("footStatus").textContent = on ? "Will run on schedule." : "Saves turned off. It will not run yet.";
+  $("footStatus").classList.toggle("on", on);
+}
+
 function placeWhen() {
   const trigger = !!$("source").value;
-  $("edSheet").classList.toggle("grow", $("more").open || customOpen());
+  const minutes = $("repeat").value === "custom" && $("everyUnit").value === "minutes";
+  $("edSheet").classList.toggle("grow", $("details").open || customOpen());
   setTriggerMode(trigger);
   if (trigger) {
     $("dateTime").hidden = true;
-    $("repeatHint").hidden = true;
+    $("repeatHint").textContent = "Runs only when you start it";
+    $("repeatHint").hidden = false;
     return;
   }
-  $("dateTime").hidden = false;
-  const r = $("repeat").value;
-  $("wTime").hidden = (r === "custom" && $("everyUnit").value === "minutes") || r === "dates";
-  const hint = r === "daily" ? "Every day at this time."
-    : r === "weekdays" ? "Every Monday–Friday at this time."
-    : "";
-  $("repeatHint").textContent = hint;
-  $("repeatHint").hidden = !hint;
+  $("dateTime").hidden = minutes;
+  $("repeatHint").textContent = firstRunHint();
+  $("repeatHint").hidden = minutes;
 }
 
 function applyWhen(w) {
@@ -371,8 +383,10 @@ function applyWhen(w) {
   $("everyUnit").value = "week";
   $("everyN").value = "1";
   fillEnds({});
-  $("more").open = false;
+  $("details").open = false;
   $("customDlg").hidden = true;
+  $("makerBody").hidden = false;
+  $("makerFoot").hidden = false;
   dropDatesOpt();
   if (!w?.kind) {
     fillSources("", "");
@@ -382,7 +396,7 @@ function applyWhen(w) {
   }
   if (w.kind === "trigger") {
     fillSources(w.source, w.event);
-    $("more").open = true;
+    $("details").open = true;
     lastRepeat = "once";
     $("repeat").value = "once";
     retitleWeekly();
@@ -448,7 +462,9 @@ function fillForm(s) {
   invalidate(s?.approved ? "shown earlier" : "");
   $("enabled").disabled = !s?.approved;
   if (!s) $("enabled").checked = false;
-  placeWhen(); say("");
+  placeWhen();
+  paintFoot();
+  say("");
   $("name").focus();
 }
 function fillAccounts(val) {
@@ -509,7 +525,7 @@ function whenFromForm() {
 
 function draft() {
   return {
-    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("more").open ? $("enabled").checked : false, prompt: $("prompt").value, when: whenFromForm(),
+    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("details").open ? $("enabled").checked : false, prompt: $("prompt").value, when: whenFromForm(),
     timeoutMin: Number($("timeout").value), agent: { cli: $("cli").value, account: $("account").value || null, model: $("model").value, permissionMode: $("mode").value },
   };
 }
@@ -517,9 +533,17 @@ function invalidate(note = "") {
   shownHash = null; $("enabled").disabled = true;
   if (!note) $("enabled").checked = false;
   $("cmd").hidden = true; $("show").setAttribute("aria-expanded", "false"); $("cmdState").textContent = note || "show the command to enable";
+  paintFoot();
 }
 
 function customSay(t) { $("customMsg").textContent = t ?? ""; }
+
+function setLayer(custom) {
+  $("makerBody").hidden = custom;
+  $("makerFoot").hidden = custom;
+  $("customDlg").hidden = !custom;
+  $("edSheet").classList.toggle("grow", custom || $("details").open);
+}
 
 function openCustom() {
   customPrev = lastRepeat === "custom" ? "custom" : lastRepeat;
@@ -533,18 +557,17 @@ function openCustom() {
   syncCustomChrome();
   syncEndsEnabled();
   customSay("");
-  $("customDlg").hidden = false;
-  placeWhen();
+  setLayer(true);
   $("everyN").focus();
 }
 function closeCustom(commit) {
   if (commit) {
     const unit = $("everyUnit").value;
     const n = Number($("everyN").value);
-    if (unit === "minutes" && !(n >= 15)) { customSay("Use at least 15 minutes."); $("everyN").focus(); return; }
-    if (unit === "week" && !selectedDays().length) { customSay("Pick at least one day."); return; }
-    if ($("endsOn").checked && !$("untilDate").value) { customSay("Pick an end date."); $("untilDate").focus(); return; }
-    if ($("endsAfter").checked && !(Number($("countN").value) >= 1)) { customSay("Use at least 1 occurrence."); $("countN").focus(); return; }
+    if (unit === "minutes" && !(n >= 15)) { customSay("at least 15"); $("everyN").focus(); return; }
+    if (unit === "week" && !selectedDays().length) { customSay("Repeat on needs at least one day."); return; }
+    if ($("endsOn").checked && !$("untilDate").value) { customSay("Date and time are required."); $("untilDate").focus(); return; }
+    if ($("endsAfter").checked && !(Number($("countN").value) >= 1)) { customSay("occurrences must be at least 1."); $("countN").focus(); return; }
     if (unit === "minutes") $("everyN").value = String(Math.max(15, n || 60));
     const w = customWhen();
     loadedDates = null;
@@ -562,15 +585,32 @@ function closeCustom(commit) {
       }
     }
   }
-  $("customDlg").hidden = true;
+  setLayer(false);
   customSay("");
   say("");
   placeWhen();
 }
 
+function fieldErr(id, text) {
+  const n = $(id);
+  if (!n) return;
+  n.textContent = text ?? "";
+  n.hidden = !text;
+}
+
+function clearFieldErrs() {
+  for (const id of ["nameErr", "whenErr", "projectErr", "promptErr"]) fieldErr(id, "");
+}
+
 $("cli").onchange = () => { fillAccounts(); fillModes(); invalidate(); };
 $("mode").onchange = () => { $("modeWarn").hidden = $("mode").value !== "bypassPermissions"; invalidate(); };
 $("source").onchange = () => { fillEvents(); placeWhen(); invalidate(); };
+$("enabled").onchange = () => paintFoot();
+$("promptAbout").onclick = () => {
+  const on = $("promptHelp").hidden;
+  $("promptHelp").hidden = !on;
+  $("promptAbout").setAttribute("aria-expanded", on ? "true" : "false");
+};
 for (const id of ["account", "model", "prompt"]) $(id).oninput = () => invalidate();
 $("repeat").onchange = () => {
   if ($("repeat").value === "custom") { openCustom(); return; }
@@ -583,14 +623,13 @@ $("repeat").onchange = () => {
 $("repeat").addEventListener("click", () => {
   if ($("repeat").value === "custom" && !customOpen()) openCustom();
 });
-$("more").addEventListener("toggle", placeWhen);
+$("details").addEventListener("toggle", () => { placeWhen(); paintFoot(); });
 $("everyUnit").onchange = () => syncCustomChrome();
 for (const id of ["endsNever", "endsOn", "endsAfter"]) $(id).onchange = syncEndsEnabled;
-$("time").oninput = () => invalidate();
-$("date").oninput = () => { retitleWeekly(); invalidate(); };
+$("time").oninput = () => { placeWhen(); invalidate(); };
+$("date").oninput = () => { retitleWeekly(); placeWhen(); invalidate(); };
 $("customDone").onclick = () => closeCustom(true);
 $("customCancel").onclick = () => closeCustom(false);
-$("customDlg").addEventListener("mousedown", (e) => { if (e.target === $("customDlg")) closeCustom(false); });
 $("project").addEventListener("input", () => {
   syncPickedFromField();
   invalidate();
@@ -627,22 +666,37 @@ $("show").onclick = async () => {
 };
 $("save").onclick = async () => {
   say("");
-  if (!pickedProject) { say("Pick a project."); return; }
+  clearFieldErrs();
+  const name = $("name").value.trim();
+  if (!name) { fieldErr("nameErr", "Name is required."); $("name").focus(); return; }
+  if (name.length > 60) { fieldErr("nameErr", "Name must be 60 characters or fewer."); $("name").focus(); return; }
+  if (!pickedProject) { fieldErr("projectErr", "Project is required."); $("project").focus(); return; }
+  if (!$("prompt").value.trim()) { fieldErr("promptErr", "Prompt is required."); $("prompt").focus(); return; }
   const d = draft();
-  if (d.when.kind === "once" && !d.when.at) { say("Pick a date."); return; }
-  if (d.when.kind === "weekly" && !(d.when.days ?? []).length) { say("Pick at least one day."); return; }
+  d.name = name;
+  const needsClock = d.when.kind !== "trigger" && d.when.kind !== "interval" && d.when.kind !== "dates";
+  if (needsClock && ((d.when.kind === "once" && !d.when.at) || !$("date").value || !$("time").value)) {
+    fieldErr("whenErr", "Date and time are required.");
+    $("date").focus();
+    return;
+  }
+  if (d.when.kind === "weekly" && !(d.when.days ?? []).length) { fieldErr("whenErr", "Repeat on needs at least one day."); return; }
+  $("save").disabled = true;
   try {
     await call("save", d);
     closeEditor();
-  } catch (e) { say(e.message); }
+  } catch (e) {
+    $("save").disabled = false;
+    say(e.message);
+  }
 };
 $("cancelEdit").onclick = () => closeEditor();
 
 $("edSheet").addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     e.preventDefault();
-    if (customOpen()) { closeCustom(false); return; }
     if (comboOpen) { collapseCombo(); return; }
+    if (customOpen()) { closeCustom(false); return; }
     closeEditor();
     return;
   }

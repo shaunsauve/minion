@@ -11,7 +11,7 @@ import { TOKENS_CSS } from "../protocol.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const html = fs.readFileSync(path.join(here, "editor.html"), "utf8");
 const js = fs.readFileSync(path.join(here, "editor.js"), "utf8");
-const css = fs.readFileSync(path.join(here, "page.css"), "utf8");
+const css = fs.readFileSync(path.join(here, "editor.css"), "utf8");
 const sheets = TOKENS_CSS + "\n" + css;
 
 const VOID = new Set(["meta", "link", "input", "img", "br", "hr", "area", "col", "embed", "source", "track", "wbr"]);
@@ -339,7 +339,7 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
   await Promise.resolve();
   await Promise.resolve();
 
-  const more = byId.more;
+  const more = byId.details;
   const wDays = byId.wDays;
   const prompt = byId.prompt;
   const save = byId.save;
@@ -361,26 +361,26 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
   assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#customDlg[hidden]"), "[hidden] covers Custom");
   assert.ok(cssRuleHidesHidden("[hidden]") || cssRuleHidesHidden("#wDays[hidden]"), "[hidden] covers #wDays");
 
-  assert.match(css, /border:\s*\.5px\s+solid\s+var\(--sep\)/);
+  assert.match(css, /border:\s*\.5px\s+solid\s+var\(--text-2\)/);
   assert.match(css, /border-radius:\s*var\(--r-ctl\)/);
-  assert.match(css, /#cancelEdit|btn ghost|\.ghost/);
+  assert.match(css, /#cancelEdit/);
   assert.match(sheets, /\.mp-sheet:not\(\.grow\)[\s\S]*?\.mp-sheet-body\{[^}]*flex:\s*none|\.mp-sheet-body\{[^}]*flex:\s*1\s+1\s+auto/);
 
   more.open = true;
   for (const fn of more._listeners.toggle || []) fn();
   assert.equal(byId.edSheet.classList.contains("grow"), true);
-  assert.ok(byId.cli.closest("#more"));
-  assert.ok(byId.show.closest(".adv-well"));
-  assert.ok(byId.enabled.closest(".adv-well"));
-  assert.ok(byId.source.closest(".adv-well"));
+  assert.ok(byId.cli.closest("#details"));
+  assert.ok(byId.show.closest(".more-body"));
+  assert.ok(byId.enabled.closest(".more-body"));
+  assert.ok(byId.source.closest(".more-body"));
 
   assert.deepEqual(cover, [], "editor does not coverWindow");
-  const pair = byId.date.closest(".pair");
-  assert.ok(pair, "Date | Time is a pair");
-  assert.equal(byId.time.closest(".pair"), pair);
-  assert.equal(byId.project.closest(".pair"), null, "Project is not in the Date|Time pair");
-  assert.equal(byId.name.closest(".pair"), null, "Name stays full width");
-  assert.equal(byId.prompt.closest(".pair"), null, "Prompt stays full width");
+  const clock = byId.date.closest(".clock");
+  assert.ok(clock, "Date + Time hug on one row");
+  assert.equal(byId.time.closest(".clock"), clock);
+  assert.equal(byId.project.closest(".clock"), null, "Project is not in the Date+Time row");
+  assert.equal(byId.name.closest(".clock"), null, "Name stays full width");
+  assert.equal(byId.prompt.closest(".clock"), null, "Prompt stays full width");
   assert.match(css, /min-height:\s*96px/);
   assert.match(css, /@media\s*\(max-width:\s*320px\)/);
   assert.ok(wDays.closest("#customDlg"), "weekday chips live in the Custom nested dialog");
