@@ -714,6 +714,11 @@ $("project").addEventListener("input", () => {
   paintProjectList();
 });
 $("project").addEventListener("focus", () => { if (data.projects.length) paintProjectList(); });
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target;
+  if (t && typeof t.closest === "function" && (t.closest("#project") || t.closest("#projectList"))) return;
+  collapseCombo();
+});
 $("project").addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
