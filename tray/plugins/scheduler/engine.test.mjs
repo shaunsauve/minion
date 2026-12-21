@@ -136,6 +136,25 @@ test("SC4: at most 3 runs at once; a fourth waits for a slot", async () => {
   await settle();
 });
 
+test("SC4: four concurrent runNow leave one waiting for a slot (NO-FOLD: engine-cap)", async () => {
+  const w = world(); await w.eng.start();
+  const saved = [];
+  for (const n of ["a", "b", "c", "d"]) saved.push(await enable(w.eng, draft({ name: n })));
+  for (const s of saved) await w.eng.runNow(s.id);
+  await settle();
+  assert.equal(w.execs.length, 3, "four runNow must leave only 3 live");
+  assert.equal(w.eng._running.size, 3);
+  const waiting = saved.find((s) => !w.eng._running.has(s.id));
+  assert.ok(waiting, "fourth schedule is not running");
+  const listed = await w.eng.list();
+  assert.equal(listed.schedules.find((s) => s.id === waiting.id)?.running, false);
+  w.execs[0].exit(0); await settle();
+  assert.equal(w.execs.length, 4);
+  assert.ok(w.eng._running.has(waiting.id), "queued schedule starts after a slot frees");
+  for (const c of w.execs) c.exit(0);
+  await settle();
+});
+
 test("SC7: Minion starts 40 min after a due time: one run. Several missed steps collapse to one run (SC7)", async () => {
   const w = world({ prefs: { graceHours: 2 } }); await w.eng.start();
   const s = await enable(w.eng, draft({ when: { kind: "daily", time: "07:30" } }));
