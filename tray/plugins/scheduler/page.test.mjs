@@ -277,13 +277,14 @@ function displayed(el) {
   return false;
 }
 
-function loadPage() {
+function loadPage(handlers = {}) {
   const { doc, byId } = parseHtml(html);
   const calls = [];
   const cover = [];
   const minion = {
-    call: async (m) => {
+    call: async (m, a) => {
       calls.push(m);
+      if (typeof handlers[m] === "function") return handlers[m](a);
       if (m === "list") {
         return {
           schedules: [],
@@ -294,6 +295,7 @@ function loadPage() {
         };
       }
       if (m === "tmuxSessions") return [];
+      if (m === "tmuxAgents") return [];
       return {};
     },
     on() {},
@@ -450,6 +452,90 @@ test("scheduler create: Repeat default is Does not repeat; Custom nested hidden 
   doc.dispatchEvent({ type: "pointerdown", target: opt, preventDefault() {}, stopPropagation() {} });
   assert.equal(byId.projectList.hidden, false, "pointerdown inside #projectList does not collapse");
 
+  doc.dispatchEvent({ type: "pointerdown", target: byId.projectSource, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId.projectList.hidden, false, "pointerdown on source switch does not collapse");
+
   byId.cancelEdit.onclick();
   assert.ok(calls.includes("close"), "Cancel closes the child window");
+});
+
+test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder register; cancel unchanged (v)", async () => {
+  const added = [];
+  const picked = [];
+  let pickResult = "/Users/me/src/newone";
+  const { byId, doc, ctx } = loadPage({
+    tmuxAgents: () => [{ sessionId: "$3", sessionName: "iahp", cwd: "/Users/me/src/iahp" }],
+    pickFolder: (a) => { picked.push(a ?? {}); return pickResult; },
+    projectsAdd: (a) => {
+      added.push(a);
+      if (a.path === process.env.HOME) throw new Error("the home folder is too big to search; pick a folder inside it");
+      return { id: "id-" + path.basename(a.path), name: path.basename(a.path), path: a.path };
+    },
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.ok(byId.srcAgents && byId.srcProjects && byId.srcNew && byId.srcFolder, "four-way source switch");
+  assert.equal(byId.srcProjects.getAttribute("aria-checked"), "true", "load defaults to Projects");
+  assert.equal(byId.runHow.value, "new");
+
+  for (const fn of byId.srcAgents._listeners.click || []) fn({ type: "click", preventDefault() {} });
+  await Promise.resolve();
+  await Promise.resolve();
+  const agentOpt = byId.projectList.querySelector('[role="option"]');
+  assert.ok(agentOpt, "Agents list is tmux rows, not only data.projects");
+  assert.match(byId.projectList.textContent, /iahp/);
+  agentOpt.onmousedown({ preventDefault() {} });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(byId.runHow.value, "attach", "Agents pick sets Run in Existing");
+  assert.ok(added.some((a) => a.path === "/Users/me/src/iahp"), "Agents cwd is registered if needed");
+
+  for (const fn of byId.srcProjects._listeners.click || []) fn({ type: "click", preventDefault() {} });
+  await Promise.resolve();
+  for (const fn of byId.project._listeners.focus || []) fn({ type: "focus" });
+  const projOpt = byId.projectList.querySelector('[role="option"]');
+  assert.ok(projOpt);
+  const runHowBeforeProject = byId.runHow.value;
+  projOpt.onmousedown({ preventDefault() {} });
+  assert.equal(byId.runHow.value, runHowBeforeProject, "Projects pick does not write runHow");
+  assert.equal(byId.project.value, "wikinaut");
+
+  const runHowBeforeNew = byId.runHow.value;
+  const pickBeforeNew = byId.project.value;
+  for (const fn of byId.srcNew._listeners.click || []) fn({ type: "click", preventDefault() {} });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.ok(picked.some((p) => p && p.create === true), "New uses pickFolder({ create: true })");
+  assert.equal(byId.runHow.value, runHowBeforeNew, "New does not write runHow");
+  assert.equal(byId.project.value, "newone");
+  assert.ok(added.some((a) => a.path === "/Users/me/src/newone"));
+  assert.doesNotMatch(byId.project.value, /^\//, "SC8: field shows name, not a raw path");
+
+  pickResult = null;
+  const pickBeforeCancel = byId.project.value;
+  const runHowBeforeCancel = byId.runHow.value;
+  const addedLen = added.length;
+  for (const fn of byId.srcFolder._listeners.click || []) fn({ type: "click", preventDefault() {} });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(byId.project.value, pickBeforeCancel, "picker Cancel leaves the pick unchanged");
+  assert.equal(byId.runHow.value, runHowBeforeCancel);
+  assert.equal(added.length, addedLen);
+
+  pickResult = process.env.HOME;
+  for (const fn of byId.srcFolder._listeners.click || []) fn({ type: "click", preventDefault() {} });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.match(byId.projectStatus.textContent, /the home folder is too big to search; pick a folder inside it/);
+  assert.equal(byId.project.value, pickBeforeCancel, "home refused leaves pick unchanged");
+
+  for (const fn of byId.srcAgents._listeners.click || []) fn({ type: "click", preventDefault() {} });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(byId.projectList.hidden, false);
+  doc.dispatchEvent({ type: "pointerdown", target: byId.name, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId.projectList.hidden, true, "click-away collapses Agents list");
+  assert.doesNotMatch(js, /from ["'].*plugins\/agents/);
 });

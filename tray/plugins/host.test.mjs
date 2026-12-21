@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import child_process from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleanGlanceRows, createPluginHost } from "./host.mjs";
 import { nodeFork } from "./launch.mjs";
-import { readPlugin } from "./manifest.mjs";
+import { describePermissions, readPlugin } from "./manifest.mjs";
 import { CSP, resolveRequest, TOKENS_CSS } from "./protocol.mjs";
 import { dialogFileRel, dialogUrl } from "./dialog.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
@@ -926,4 +927,77 @@ test("glance row account: a valid id kept only with accounts:read, garbage dropp
   const rows = [{ label: "a", account: "k3f9a2c1" }, { label: "b", account: "<x>" }, { label: "c", account: 5 }, { label: "d", account: "x".repeat(65) }];
   assert.deepEqual(cleanGlanceRows(rows, { accounts: true }).map((r) => r.account), ["k3f9a2c1", undefined, undefined, undefined]);
   assert.deepEqual(cleanGlanceRows(rows).map((r) => r.account), [undefined, undefined, undefined, undefined], "no accounts:read, no account");
+});
+
+test("T-SCHED-WHERE: projects.add / ui.pickFolder; write includes list (v)", async () => {
+  const hostSrc = fs.readFileSync(path.join(here, "host.mjs"), "utf8");
+  const shimSrc = fs.readFileSync(path.join(here, "shim.mjs"), "utf8");
+  const manSrc = fs.readFileSync(path.join(here, "manifest.mjs"), "utf8");
+  const schedPkg = JSON.parse(fs.readFileSync(path.join(here, "scheduler/package.json"), "utf8"));
+  const editorHtml = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
+  const editorJs = fs.readFileSync(path.join(here, "scheduler/editor.js"), "utf8");
+  assert.match(hostSrc, /case "projects\.add"/);
+  assert.match(hostSrc, /case "ui\.pickFolder"/);
+  assert.match(shimSrc, /add:\s*\(/);
+  assert.match(shimSrc, /pickFolder/);
+  assert.match(manSrc, /"write"/);
+  assert.equal(schedPkg.minion.permissions.projects, "write");
+  assert.deepEqual(describePermissions({ projects: "write" }), ["Read and add to your projects list"]);
+  assert.deepEqual(describePermissions({ projects: "read" }), ["Read your projects list"]);
+  assert.match(editorHtml, />Agents</);
+  assert.match(editorHtml, />Projects</);
+  assert.match(editorHtml, />New</);
+  assert.match(editorHtml, />Folder</);
+  assert.match(editorJs, /tmuxAgents/);
+  assert.doesNotMatch(editorJs, /fs\.mkdir|mkdirSync/);
+  assert.match(editorJs, /No projects yet\. New or Folder, or add one in Projects\./);
+  assert.match(editorJs, /No live agents in tmux\./);
+  assert.match(editorJs, /pointerdown/);
+  const listed = [{ id: "p1", name: "iahp", path: "/src/iahp" }];
+  const added = [];
+  const picked = [];
+  const write = await running({
+    projects: () => listed,
+    projectsAdd: (a) => {
+      if (String(a?.path) === process.env.HOME) throw new Error("the home folder is too big to search; pick a folder inside it");
+      added.push(a);
+      return { id: "p2", name: path.basename(a.path), path: a.path };
+    },
+    pickFolder: (a) => { picked.push(a); return a?.create ? "/tmp/new-proj" : "/tmp/exist-proj"; },
+  }, { permissions: { projects: "write" } });
+  assert.deepEqual(await write.proc.plugin.call("projects.list"), listed, "write still lists");
+  assert.deepEqual(await write.proc.plugin.call("projects.add", { path: "/tmp/exist-proj" }), { id: "p2", name: "exist-proj", path: "/tmp/exist-proj" });
+  assert.equal(await write.proc.plugin.call("ui.pickFolder", { create: true }), "/tmp/new-proj");
+  await assert.rejects(write.proc.plugin.call("projects.add", { path: process.env.HOME }), /the home folder is too big to search; pick a folder inside it/);
+  const read = await running({
+    projects: () => listed,
+    projectsAdd: () => assert.fail("read must not add"),
+    pickFolder: () => assert.fail("read must not pick"),
+  }, { permissions: { projects: "read" } });
+  assert.deepEqual(await read.proc.plugin.call("projects.list"), listed, "read still lists");
+  await assert.rejects(read.proc.plugin.call("projects.add", { path: "/x" }), /permission denied: projects/);
+  await assert.rejects(read.proc.plugin.call("ui.pickFolder", {}), /permission denied: projects/);
+  const none = await running({ projects: () => listed }, { permissions: { notify: true } });
+  await assert.rejects(none.proc.plugin.call("projects.list"), /permission denied: projects/);
+});
+
+test("T-SCHED-WHERE: R28 addProject lists an unmarked dir and refuses home", async () => {
+  const { addProject } = await import("../projects/registry.mjs");
+  const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "mw-r28-home-"));
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "mw-r28-"));
+  const unmarked = path.join(dir, "plain");
+  fs.mkdirSync(unmarked);
+  const r = addProject({ version: 2, folders: [], ignored: [], ignoredSuggestions: [], primary: {}, splits: [], found: {} }, unmarked, { home });
+  assert.equal(r.ok, true, r.why);
+  assert.deepEqual(r.reg.found[unmarked].projects, [unmarked]);
+  const homeHit = addProject(r.reg, home, { home });
+  assert.equal(homeHit.ok, false);
+  assert.match(homeHit.why, /the home folder is too big to search; pick a folder inside it/);
+  const missing = path.join(dir, "new-one");
+  const made = addProject(r.reg, missing, { home, create: true, mkdir: (p) => fs.mkdirSync(p) });
+  assert.equal(made.ok, true, made.why);
+  assert.equal(fs.statSync(missing).isDirectory(), true);
+  const deep = path.join(dir, "nope", "nested");
+  const deepHit = addProject(r.reg, deep, { home, create: true, mkdir: (p) => fs.mkdirSync(p) });
+  assert.equal(deepHit.ok, false);
 });
