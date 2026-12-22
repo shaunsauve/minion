@@ -42,8 +42,8 @@ input[type=checkbox] { width: auto; }
 .chip.run { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .chip.muted { color: var(--text-2); font-weight: 500; }
 
-/* The title row's right end: New schedule, then the settings cog. */
-.mp-tools { display: flex; align-items: center; gap: 8px; }
+/* Title row: tools in the middle (may wrap); #cog is last on .mp-head. */
+.mp-tools { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
 .mp-cog { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
 .mp-cog:hover, .mp-cog:focus-visible { color: var(--text); background: rgba(128,128,128,.15); }
 .mp-cog[hidden] { display: none; }
@@ -120,8 +120,7 @@ details.adv[open] summary::before { transform: rotate(45deg); margin-top: -4px; 
 .mp-bh h2 .qbtn { vertical-align: 1px; }
 
 /* Calendar (T-SCHED-CALVIEW): layout only, tokens from TOKENS_CSS. Packed cells scroll; never +N more.
-   The 720×480 window includes the sidebar, so the plugin slot is narrower than 720; wrap tools rather than overlap h1. */
-.mp-head { flex-wrap: wrap; }
+   The 720×480 window includes the sidebar, so the plugin slot is narrower than 720; wrap tools rather than overlap h1. #cog stays last on the first line. */
 .mp-tools { flex-wrap: wrap; }
 .cal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 #grid { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
