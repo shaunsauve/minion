@@ -620,6 +620,23 @@ test("scheduler New/Edit is a child dialog window, not coverWindow (spec q)", ()
   assert.equal(dialogUrl("scheduler", "editor.html", { id: "s1" }), "minion-plugin://scheduler/editor.html?id=s1");
 });
 
+test("openPluginDialog child sender closes then creates; topic page still focuses (an)", () => {
+  const main = fs.readFileSync(path.join(here, "../main.mjs"), "utf8");
+  const ipc = main.match(/ipcMain\.handle\("plugin-open-dialog"[\s\S]*?\n\}\);/)?.[0] ?? "";
+  assert.match(ipc, /openPluginDialog\([\s\S]*event\.sender/, "plugin-open-dialog passes event.sender");
+  const openAt = main.indexOf("function openPluginDialog");
+  assert.ok(openAt >= 0);
+  const openFn = main.slice(openAt, openAt + 2800);
+  assert.match(openFn, /existing\.webContents/, "existing branch names the child's webContents");
+  assert.match(openFn, /sender/, "openPluginDialog distinguishes the sender");
+  const childClose = openFn.search(/sender[\s\S]{0,240}\.close\s*\(/);
+  assert.ok(childClose >= 0, "child sender closes the live dialog");
+  assert.match(openFn, /\.show\(\)\s*;\s*existing\.focus\(\)|existing\.show\(\)[\s\S]{0,80}existing\.focus\(\)/, "topic-page second open still show+focus");
+  assert.doesNotMatch(openFn, /loadURL[\s\S]*focus/, "focus path does not reload");
+  assert.match(openFn, /new BrowserWindow/, "after close, host still creates");
+  assert.match(openFn, /pluginDialogs\.set/, "new window is the one stored");
+});
+
 test("scheduler first screen is Calendar Repeat; Custom nested; More options well (spec r)", () => {
   const html = fs.readFileSync(path.join(here, "scheduler/editor.html"), "utf8");
   const js = fs.readFileSync(path.join(here, "scheduler/editor.js"), "utf8");

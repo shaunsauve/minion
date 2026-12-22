@@ -281,6 +281,7 @@ function loadPage(handlers = {}, opts = {}) {
   const { doc, byId } = parseHtml(html);
   const calls = [];
   const cover = [];
+  const dialogs = [];
   const search = opts.search ?? "";
   const minion = {
     call: async (m, a) => {
@@ -303,7 +304,7 @@ function loadPage(handlers = {}, opts = {}) {
     ui: {
       openSettings() { calls.push("openSettings"); },
       coverWindow(on) { cover.push(on === true); },
-      openDialog() { calls.push("openDialog"); },
+      openDialog(o) { calls.push("openDialog"); dialogs.push(o); },
     },
     prefs: { get: async () => ({ preferences: [] }) },
   };
@@ -335,7 +336,7 @@ function loadPage(handlers = {}, opts = {}) {
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(js, ctx, { filename: "editor.js" });
-  return { ctx, doc, byId, minion, cover, calls };
+  return { ctx, doc, byId, minion, cover, calls, dialogs };
 }
 
 test("scheduler create: Repeat default is Does not repeat; Custom nested hidden (T-SCHED-CAL SC16)", async () => {
@@ -767,6 +768,79 @@ test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", async () => {
   }
   assert.equal(displayed(sched.byId.enabled), true, "schedule mode keeps Enabled");
   assert.equal(displayed(sched.byId.show), true, "schedule mode keeps Show command");
+});
+
+test("T-SCHED-SCHEDJOBNEW: Schedule… Job field New job jumps to New job (an)", async () => {
+  const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  const jobPick = html.match(/<div class="field" id="jobPick"[\s\S]*?(?=<div class="field" id="nameField")/)?.[0] ?? "";
+  const jobSelBlock = html.match(/<select[^>]*id="jobSel"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? "";
+  assert.match(jobPick, /for="jobSel">Job</);
+  assert.match(html, /id="jobNew"[^>]*>New job</);
+  assert.doesNotMatch(jobSelBlock, /New job/);
+  assert.match(html, /id="jobPickEmpty"[^>]*>No jobs yet\.</);
+  assert.doesNotMatch(html, /Create one with New job on the Jobs page/);
+  assert.doesNotMatch(js, /Create one with New job on the Jobs page/);
+  assert.match(html, /id="jobPickErr"/);
+
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  assert.match(pageHtml, /id="new"[^>]*class="ibtn"|class="ibtn"[^>]*id="new"/);
+  assert.doesNotMatch(pageHtml, /id="new"[^>]*>New schedule</);
+
+  const list = () => ({
+    jobs: [{ id: "j1", name: "nightly", project: "p1", prompt: "p", agent: { cli: "claude" } }],
+    schedules: [{ id: "s1", jobId: "j1", when: { kind: "once", at: "2026-12-22T07:30:00" }, enabled: false }],
+    projects: [{ id: "p1", name: "wikinaut", path: "~/src/wikinaut" }],
+    accounts: [],
+    clis: [{ cli: "claude", supported: true, modes: ["default", "bypassPermissions"] }],
+    sources: [],
+  });
+
+  const sched = loadPage({ list }, { search: "?mode=schedule" });
+  await flush();
+  assert.equal(sched.byId.jobPick.hidden, false, "Schedule… shows job picker");
+  assert.equal(sched.byId.jobSel.hidden, false, "select stays visible with jobs");
+  assert.equal(sched.byId.jobSel.disabled, false);
+  assert.equal(sched.byId.jobPickEmpty.hidden, true);
+  assert.equal(sched.byId.jobNew.disabled, false);
+  const closesBefore = sched.calls.filter((c) => c === "close").length;
+  sched.byId.jobNew.onclick();
+  assert.ok(sched.calls.includes("openDialog"));
+  const opts = sched.dialogs[0];
+  assert.equal(opts.file, "editor.html");
+  assert.equal(opts.title, "New job");
+  assert.equal(opts.query.mode, "job");
+  for (const k of ["date", "time", "repeat", "when", "jobId", "id"]) {
+    assert.equal(opts.query[k], undefined, `jump query has no ${k}`);
+  }
+  assert.equal(sched.calls.filter((c) => c === "close").length, closesBefore, "child does not window.close on jump");
+
+  const empty = loadPage({}, { search: "?mode=schedule" });
+  await flush();
+  assert.equal(empty.byId.jobPick.hidden, false);
+  assert.equal(empty.byId.jobSel.hidden, false, "empty select stays visible");
+  assert.equal(empty.byId.jobSel.disabled, true, "empty select is disabled");
+  assert.equal(empty.byId.jobNew.disabled, false);
+  assert.equal(empty.byId.save.disabled, true);
+  assert.equal(empty.byId.jobPickEmpty.hidden, false);
+  assert.equal(empty.byId.jobPickEmpty.textContent.trim(), "No jobs yet.");
+  await empty.byId.save.onclick();
+  await flush();
+  assert.equal(empty.byId.jobPickErr.hidden, false);
+  assert.equal(empty.byId.jobPickErr.textContent, "Job is required.");
+  assert.equal(empty.doc.activeElement, empty.byId.jobNew);
+  assert.doesNotMatch(empty.byId.msg.textContent, /Jobs page/);
+
+  const add = loadPage({ list }, { search: "?mode=schedule&jobId=j1" });
+  await flush();
+  assert.equal(add.byId.jobPick.hidden, true, "Add schedule hides job picker");
+
+  const editSched = loadPage({ list }, { search: "?mode=schedule&id=s1&jobId=j1" });
+  await flush();
+  assert.equal(editSched.byId.jobPick.hidden, true, "Edit schedule hides job picker");
+
+  const editJob = loadPage({ list }, { search: "?id=j1" });
+  await flush();
+  assert.equal(editJob.byId.jobPick.hidden, true, "Edit job hides job picker");
 });
 
 test("T-SCHED-CALICON: Scheduler calendar vs Jobs clock (ac)", () => {
