@@ -64,8 +64,9 @@ const OPA = [1, 0.45];
 const GAP_MS = 3_600_000;
 
 function spark() {
+  const helpers = ["snapYRange"].filter((n) => html.includes(`function ${n}(`)).map(extractFn).join("\n");
   const src = extractFn("spark");
-  return new Function("svgEl", "el", "WIN", "LV", "LABEL", "hm", "hoursOf", "futureOf", "OPA", "GAP_MS", `${src}; return spark;`)(
+  return new Function("svgEl", "el", "WIN", "LV", "LABEL", "hm", "hoursOf", "futureOf", "OPA", "GAP_MS", `${helpers}; ${src}; return spark;`)(
     svgEl, el, WIN, LV, LABEL, hm, hoursOf, futureOf, OPA, GAP_MS,
   );
 }
@@ -248,15 +249,10 @@ test("A299: short-class spark() zooms y to [lo, hi] with ylab; week-class stays 
   const svg = walk(short).find((n) => n.tag === "svg");
   const pts = dPoints(ofTag(svg, "path")[0].attrs.d);
   assert.equal(pts.length, 2);
-  assertNear(pts[0][1], 0, "81% left fills plot top, not H-(v/100)*H smear");
-  assertNear(pts[1][1], PLOT_H, "79% left fills plot bottom");
+  // sample min/max ylab and 81/79 fill-the-plot folded into pin (ao)
   assert.ok(cls(short, "shortplot") || walk(short).some((n) => cls(n, "shortplot")), "wrap .shortplot");
   const ylab = walk(short).find((n) => cls(n, "ylab"));
   assert.ok(ylab, "ylab left of spark");
-  assert.equal(visible(ylab).replace(/\s+/g, " ").trim(), "81% 79%");
-  const kids = (ylab.children || []).filter((n) => n.tag !== "#text" || String(n.text || "").trim());
-  assert.equal(visible(kids[0]).trim(), "81%");
-  assert.equal(visible(kids[kids.length - 1]).trim(), "79%");
   assert.equal(ofTag(svg, "rect").filter((n) => n.attrs.fill === "var(--band-warn)").length, 0, "warn off-plot at ~80%");
   assert.equal(ofTag(svg, "rect").filter((n) => n.attrs.fill === "var(--band-bad)").length, 0, "bad off-plot at ~80%");
 
@@ -273,15 +269,90 @@ test("A299: short-class spark() zooms y to [lo, hi] with ylab; week-class stays 
   assert.equal(Number(wBad.attrs.y), 27);
   assert.equal(Number(wBad.attrs.height), 3);
 
-  const dec = spark()([{ key: "5h", left: 79.6, level: "ok" }], {
-    windows: { "5h": zoomWin("short", [[[a0, 80.4], [a1, 79.6]]]).win },
-  });
-  assert.equal(visible(walk(dec).find((n) => cls(n, "ylab"))).replace(/\s+/g, " ").trim(), "80.4% 79.6%");
-
   const empty = spark()([{ key: "5h" }], { windows: { "5h": zoomWin("short", []).win } });
   assert.equal(walk(empty).find((n) => cls(n, "ylab")), undefined, "empty segs and no present left: no ylab");
   const eWarn = ofTag(empty, "rect").find((n) => n.attrs.fill === "var(--band-warn)");
   assert.equal(Number(eWarn.attrs.y), 24, "empty short stays 0–100 bands");
+});
+
+function snapRange(min, max) {
+  min = Math.max(0, Math.min(100, min));
+  max = Math.max(0, Math.min(100, max));
+  let lo = 20 * Math.floor(min / 20);
+  let hi = 20 * Math.ceil(max / 20);
+  if (lo === hi) { if (lo === 100) lo = 80; else hi = lo + 20; }
+  return { lo, hi, y: (v) => PLOT_H - ((v - lo) / (hi - lo)) * PLOT_H };
+}
+
+function ylabOf(root) {
+  return visible(walk(root).find((n) => cls(n, "ylab"))).replace(/\s+/g, " ").trim();
+}
+
+function shortDraw(lefts) {
+  const now = Date.parse("2026-12-17T08:00:00Z");
+  const from = now - 5 * H;
+  const a0 = from + H, a1 = now - H;
+  const pts = lefts.length === 1
+    ? [[a0, lefts[0]]]
+    : lefts.map((v, i) => [i ? a1 : a0, v]);
+  return spark()([{ key: "5h", left: lefts[lefts.length - 1], level: "ok" }], {
+    windows: { "5h": zoomWin("short", [pts]).win },
+  });
+}
+
+test("(ao): sub-week sparks snap y to 20% bands; ylab is 20% ticks", () => {
+  const now = Date.parse("2026-12-17T08:00:00Z");
+  const from = now - 5 * H;
+  const a0 = from + H, a1 = now - H;
+
+  const f12 = shortDraw([12, 18]);
+  const svg12 = walk(f12).find((n) => n.tag === "svg");
+  assert.equal(Number(String(svg12.attrs.viewBox).trim().split(/\s+/)[3]), 30, "H === 30");
+  assert.equal(ylabOf(f12), "20% 0%");
+  const y12 = snapRange(12, 18);
+  const p12 = dPoints(ofTag(svg12, "path")[0].attrs.d);
+  assertNear(p12[0][1], y12.y(12), "12% on 0–20");
+  assertNear(p12[1][1], y12.y(18), "18% on 0–20");
+  assert.match(String(svg12.attrs["aria-label"] || ""), /0% to 20% left/);
+
+  const f81 = shortDraw([81, 79]);
+  const svg81 = walk(f81).find((n) => n.tag === "svg");
+  assert.equal(ylabOf(f81), "100% 80% 60%");
+  const y81 = snapRange(79, 81);
+  assert.equal(y81.lo, 60);
+  assert.equal(y81.hi, 100);
+  const p81 = dPoints(ofTag(svg81, "path")[0].attrs.d);
+  assertNear(p81[0][1], y81.y(81), "81% on 60–100");
+  assertNear(p81[1][1], y81.y(79), "79% on 60–100");
+  assert.ok(Math.abs(p81[0][1]) > 0.5 && Math.abs(p81[1][1] - PLOT_H) > 0.5, "81/79 path does not fill the plot");
+  assert.match(String(svg81.attrs["aria-label"] || ""), /60% to 100% left/);
+  assert.equal(ofTag(svg81, "rect").filter((n) => n.attrs.fill === "var(--band-warn)").length, 0, "60–100 omits warn");
+  assert.equal(ofTag(svg81, "rect").filter((n) => n.attrs.fill === "var(--band-bad)").length, 0, "60–100 omits bad");
+
+  const f22 = shortDraw([22, 58]);
+  assert.equal(ylabOf(f22), "60% 40% 20%");
+  const y22 = snapRange(22, 58);
+  const p22 = dPoints(ofTag(walk(f22).find((n) => n.tag === "svg"), "path")[0].attrs.d);
+  assertNear(p22[0][1], y22.y(22), "22% on 20–60");
+  assertNear(p22[1][1], y22.y(58), "58% on 20–60");
+
+  const f5 = shortDraw([5, 95]);
+  assert.equal(ylabOf(f5), "100% 40% 0%");
+  assert.doesNotMatch(ylabOf(f5), /50%/);
+
+  const fFlat = shortDraw([81]);
+  assert.equal(ylabOf(fFlat), "100% 80%");
+  const yFlat = snapRange(81, 81);
+  assert.equal(yFlat.lo, 80);
+  assert.equal(yFlat.hi, 100);
+
+  const week = spark()([{ key: "week", left: 79, level: "ok" }], {
+    windows: { week: zoomWin("week", [[[a0, 81], [a1, 79]]]).win },
+  });
+  assert.equal(walk(week).find((n) => cls(n, "ylab")), undefined, "week-class has no ylab");
+  const wpts = dPoints(ofTag(week, "path")[0].attrs.d);
+  assertNear(wpts[0][1], PLOT_H - (81 / 100) * PLOT_H, "week 81% still 0–100");
+  assertNear(wpts[1][1], PLOT_H - (79 / 100) * PLOT_H, "week 79% still 0–100");
 });
 
 function extractConst(name) {
@@ -352,7 +423,7 @@ function painter() {
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
     return e;
   };
-  const bits = ["blocksOf", "futureOf", "spark", "axisOf", "pct"]
+  const bits = ["snapYRange", "blocksOf", "futureOf", "spark", "axisOf", "pct"]
     .filter((name) => html.includes(`function ${name}(`))
     .map(extractFn);
   return new Function(

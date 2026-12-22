@@ -128,7 +128,7 @@ function painter() {
     createElementNS: (_ns, tag) => node(tag),
     importNode: (n) => n,
   };
-  const bits = ["blocksOf", "futureOf", "spark", "axisOf", "pct", "partList", "partSegs", "segBar"]
+  const bits = ["snapYRange", "blocksOf", "futureOf", "spark", "axisOf", "pct", "partList", "partSegs", "segBar"]
     .filter((name) => html.includes(`function ${name}(`))
     .map(extractFn);
   for (const name of ["pctWords", "partCaption", "partAria"]) {
@@ -199,20 +199,12 @@ test("A236/A237: last 5 h zooms y to the span, labels top/bottom % left, clips b
   assert.ok(svg, "last-5-h svg");
   const vb = String(svg.attrs.viewBox || "").trim().split(/\s+/);
   assert.equal(Number(vb[3]), 30, "viewBox H === 30");
-  const { y } = yZoom([81, 79]);
   const pts = dPoints(walk(svg).find((n) => n.tag === "path")?.attrs.d);
   assert.equal(pts.length, 2);
-  assertNear(pts[0][1], y(81), "81% left is plot top, not 0–100 smear");
-  assertNear(pts[1][1], y(79), "79% left is plot bottom");
-  assertNear(pts[0][1], 0, "hi fills top");
-  assertNear(pts[1][1], PLOT_H, "lo fills bottom");
+  // sample min/max ylab and 81/79 fill-the-plot folded into pin (ao)
 
   const ylab = walk(b).find((n) => cls(n, "ylab"));
   assert.ok(ylab, "y labels left of the spark");
-  assert.equal(visible(ylab).replace(/\s+/g, " ").trim(), "81% 79%");
-  const kids = (ylab.children || []).filter((n) => n.tag !== "#text" || String(n.text || "").trim());
-  assert.equal(kids[0].textContent, "81%");
-  assert.equal(kids[kids.length - 1].textContent, "79%");
   assert.ok(walk(b).indexOf(ylab) < walk(b).indexOf(svg), "labels precede spark");
 
   const { warn, bad } = bands(svg);
@@ -247,10 +239,6 @@ test("A236/A237: last 5 h zooms y to the span, labels top/bottom % left, clips b
   assertNear(Number(lBands.bad.attrs.y), yL(4), "bad covers plot top");
   assertNear(Number(lBands.bad.attrs.height), yL(2) - yL(4), "bad covers plot");
 
-  show(grokShort(2, [19.6, 20.4]));
-  const dec = walk(shortBlock(root)).find((n) => cls(n, "ylab"));
-  assert.equal(visible(dec).replace(/\s+/g, " ").trim(), "80.4% 79.6%", "one decimal when integers would match");
-
   show(grokShort(0));
   const none = shortBlock(root);
   const nr1 = walk(none).find((n) => cls(n, "r1"));
@@ -261,4 +249,54 @@ test("A236/A237: last 5 h zooms y to the span, labels top/bottom % left, clips b
   const shortCss = html.match(/\.spark\.short\s*\{([^}]*)\}/);
   if (shortCss) assert.match(shortCss[1], /height:\s*30px/, ".spark.short is 30px");
   else assert.match(html, /\.spark\s*\{[^}]*height:\s*30px/, ".spark.short gone; .spark is 30px");
+});
+
+function snapRange(min, max) {
+  min = Math.max(0, Math.min(100, min));
+  max = Math.max(0, Math.min(100, max));
+  let lo = 20 * Math.floor(min / 20);
+  let hi = 20 * Math.ceil(max / 20);
+  if (lo === hi) { if (lo === 100) lo = 80; else hi = lo + 20; }
+  return { lo, hi, y: (v) => PLOT_H - ((v - lo) / (hi - lo)) * PLOT_H };
+}
+
+test("(ao): sub-week sparks snap y to 20% bands; ylab is 20% ticks", () => {
+  const { show, root } = painter();
+  const ylabText = () => visible(walk(shortBlock(root)).find((n) => cls(n, "ylab"))).replace(/\s+/g, " ").trim();
+  const svgOf = () => walk(shortBlock(root)).find((n) => n.tag === "svg");
+  const header = () => walk(shortBlock(root)).find((n) => cls(n, "r1"));
+
+  show(grokShort(2, [88, 82]));
+  assert.equal(ylabText(), "20% 0%");
+  const y12 = snapRange(12, 18);
+  const p12 = dPoints(walk(svgOf()).find((n) => n.tag === "path")?.attrs.d);
+  assertNear(p12[0][1], y12.y(12), "12% on 0–20");
+  assertNear(p12[1][1], y12.y(18), "18% on 0–20");
+  assert.equal(walk(header()).find((n) => cls(n, "k")).textContent, "last 5 h");
+  assert.doesNotMatch(visible(header()), /\d+\s*%/, "no remaining % on last 5 h");
+  const ax12 = walk(shortBlock(root)).find((n) => cls(n, "axis"));
+  assert.match(visible(ax12), /5 h ago/);
+  assert.match(visible(ax12), /now/);
+  assert.match(String(svgOf().attrs["aria-label"] || ""), /0% to 20% left/);
+
+  show(grokShort(2, [19, 21]));
+  assert.equal(ylabText(), "100% 80% 60%");
+  const y81 = snapRange(79, 81);
+  const p81 = dPoints(walk(svgOf()).find((n) => n.tag === "path")?.attrs.d);
+  assertNear(p81[0][1], y81.y(81), "81% on 60–100");
+  assertNear(p81[1][1], y81.y(79), "79% on 60–100");
+  assert.ok(Math.abs(p81[0][1]) > 0.5 && Math.abs(p81[1][1] - PLOT_H) > 0.5, "81/79 path does not fill the plot");
+  assert.match(String(svgOf().attrs["aria-label"] || ""), /60% to 100% left/);
+  assert.match(String(svgOf().attrs["aria-label"] || ""), /no 5-hour limit/i);
+  assert.doesNotMatch(visible(header()), /\d+\s*%/);
+
+  show(grokShort(2, [78, 42]));
+  assert.equal(ylabText(), "60% 40% 20%");
+
+  show(grokShort(2, [95, 5]));
+  assert.equal(ylabText(), "100% 40% 0%");
+  assert.doesNotMatch(ylabText(), /50%/);
+
+  show(grokShort(2, [19, 19]));
+  assert.equal(ylabText(), "100% 80%");
 });
