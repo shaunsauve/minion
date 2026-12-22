@@ -119,7 +119,10 @@ details.adv[open] summary::before { transform: rotate(45deg); margin-top: -4px; 
 }
 .mp-bh h2 .qbtn { vertical-align: 1px; }
 
-/* Calendar (T-SCHED-CALVIEW): layout only, tokens from TOKENS_CSS. Packed cells scroll; never +N more. */
+/* Calendar (T-SCHED-CALVIEW): layout only, tokens from TOKENS_CSS. Packed cells scroll; never +N more.
+   The 720×480 window includes the sidebar, so the plugin slot is narrower than 720; wrap tools rather than overlap h1. */
+.mp-head { flex-wrap: wrap; }
+.mp-tools { flex-wrap: wrap; }
 .cal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 #grid { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 #triggers { flex: none; padding-top: 8px; border-top: .5px solid var(--sep); margin-top: 8px; }
@@ -153,8 +156,6 @@ button.occ .t { flex: none; font-variant-numeric: tabular-nums; }
 button.occ .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.occ .r { flex: none; }
 @media (max-width: 320px) {
-  .mp-head { flex-wrap: wrap; }
-  .mp-tools { flex-wrap: wrap; }
   .week { grid-template-columns: 1fr; }
   .day-col { flex-direction: row; align-items: stretch; border-right: 0; border-bottom: .5px solid var(--sep); }
   .day-col:last-child { border-bottom: 0; }
