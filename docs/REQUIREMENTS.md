@@ -36,6 +36,8 @@ These sentences are the requirements behind `docs/ARCHITECTURE.md` (rewritten 20
 
 **Decided (T-SCHED-CALICON, operator 2026-12-22).** Scheduler’s sidebar (and that topic’s heading) uses a calendar-like Lucide mark. Jobs stays the clock. Canonical: `docs/specs/minion-plugins.md` SC19 topic icons. This file does not invent an F# for it.
 
+**Decided (T-SCHED-JOBMARK, operator 2026-12-22).** Jobs’ sidebar (and that topic’s heading) is a work mark, not a clock, and its tile color is not Scheduler’s. Glyph: Lucide **briefcase**. Color: `#af52de` vs Scheduler `#5856d6`. Shovel / hammer / same-hue-only contrast out. Canonical: `docs/specs/minion-plugins.md` SC19. This file does not invent an F# for it.
+
 **Decided (T-SCHED-JOBENT, operator 2026-12-22).** Jobs are what you schedule. You do not create a schedule in isolation: you create a job and schedule it, or you schedule a pre-existing job. A job contains project, agent, prompt, and history. A job can have multiple active schedules. A schedule is only *when*. Canonical spec to write: `docs/specs/minion-jobs.md` (plus SC19/SC20/maker). This file does not invent an F# for it.
 
 **Decided (E53 / T-SHIP-ARCH, 2026-12-20).** Direct download (website + GitHub) is the ship channel. Mac App Store sandbox cannot keep session-log read, keychain, CLI spawn, `hub.sock`, native-host install, or scheduler spawn — MAS-incompatible-core. **Operator 2026-12-20:** abandon App Store; GitHub releases for now (unsigned DMGs as 0.4.0). Do not implement MAS. Bundle id stays `com.iahp.minion.app`. Spec: `docs/specs/minion-appstore.md`. This file does not invent an F# or N# for it.

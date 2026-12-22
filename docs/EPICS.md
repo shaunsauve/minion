@@ -5454,3 +5454,24 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. Display Shield: do not `just run` for live.
 
 **Proposed, not built:** custom calendar-days at 16px · glance Scheduled chip using the calendar mark.
+
+**Follow-on 2026-12-22.** Operator: Jobs should not stay the clock — color/contrast vs Scheduler, and a work mark (“maybe a shovel or something typical of a job”). Jobs mark + hue are **E60**. Scheduler calendar (E59) stays.
+
+### E60 — Jobs is a work mark in a different color from Scheduler
+
+**Asked 2026-12-22:** *"can you use a color variation between job and scheduler, or a contrast variation and make job a different icon, maybe a shovel or something typical of a job"* (sidebar still two clocks in the running window) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** **Jobs** in the left nav is a work glyph, not a clock, and its tile color is not Scheduler’s indigo. Scheduler stays the calendar (E59). You tell timetable from work list by **shape and color**.
+
+**Why-chain.** Why: E59 split the SVG but left both topics `#5856d6`, and Jobs kept the clock — two purple tiles still rhyme. Why a work mark: Jobs is the work (prompt + history); a clock still says “timer.” Why now: operator saw the pair and asked for both a hue split and a Jobs glyph.
+
+**Done means:** architect pins Lucide glyph + hex (SC19); A#; then Jobs/job topic `icon` + `color`. Live after `just run`. Criteria after the pin.
+
+**pm assumptions (veto any):**
+- **Jobs (and hidden job):** Lucide **briefcase** (typical-of-a-job; 24 viewBox, stroke 2, `currentColor`) in `briefcase.svg`. Color **`#af52de`** (iOS purple already in Appearance; not on the main sidebar today). Same family as the rest of the nav.
+- **Scheduler stays** Lucide calendar + `#5856d6`. Do not retouch `calendar.svg`.
+- **Discarded:** shovel (operator “maybe”) — construction tool, diagonal 16px blob, not this product’s “job”; hammer looks like a tool/settings. Contrast-only (same indigo, different lightness) is weaker than the Activity green / Agents teal split.
+- Glance Scheduled, chips, T-SCHED-OPS, engine, T-SCHED-AGENT, new tokens: out. Leave unused `icon.svg` (old clock) in place; do not delete it this pass.
+- Never `pkill` except `just run`. Display Shield: do not `just run` for live.
+
+**Proposed, not built:** shovel · hammer · Jobs orange (collides with Projects `#ff9500`).

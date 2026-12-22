@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-JOBMARK — Jobs nav is a briefcase in a different color from Scheduler (operator 2026-12-22).** *"can you use a color variation between job and scheduler, or a contrast variation and make job a different icon, maybe a shovel or something typical of a job"*. Today Jobs + hidden job are still `icon.svg` clock at `#5856d6` (same hex as Scheduler). Done = Jobs/job Lucide **briefcase** (`briefcase.svg`) + `#af52de`; Scheduler calendar + `#5856d6` unchanged. Glance, shovel, hammer, engine out. Spec pin SC19; A#; then `package.json` + `briefcase.svg`. Never `pkill` except `just run`.
+**Track:** start= sha= end= fc= lc= tested=
+
 - [ ] **T-SCHED-CALICON — Scheduler nav uses a calendar icon (operator 2026-12-22).** *"scheduler should use a calendar like icon"*. Today Scheduler and Jobs both load `tray/plugins/scheduler/icon.svg` (Lucide clock). Done = Scheduler topic is Lucide **calendar**; Jobs (and hidden job) stay the clock. Page heading for Scheduler follows that topic SVG. Glance Scheduled, chips, Jobs icon, T-SCHED-AGENT out. Spec pin SC19 topic icons; A#; then `package.json` + calendar SVG. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T06:37:16Z sha=9f8831066c120515321030c7b353d95979be0df1 end= fc= lc= tested=
 
