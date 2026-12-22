@@ -249,8 +249,8 @@ function paint() {
     const wrap = el("div"); wrap.className = "week";
     for (let i = 0; i < 7; i++) {
       const day = addDays(from, i);
-      const col = el("div"); col.className = "day-col";
-      const head = el("div"); head.className = "day-head" + (ymd(day) === ymd(today) ? " today" : "");
+      const col = el("div"); col.className = "day-col" + (ymd(day) === ymd(today) ? " today" : "");
+      const head = el("div"); head.className = "day-head";
       head.append(el("span", `${wdShort(day)} `), el("span", String(new Date(day).getDate()), { className: "num" }));
       const chips = el("div"); chips.className = "day-chips";
       for (const hit of (byDay.get(day) || [])) chips.append(occBtn(hit.s, hit.t, runOf(hit.s) === hit.t));
@@ -267,7 +267,7 @@ function paint() {
     for (let t = from; t < to; t = addDays(t, 1)) {
       const cell = el("div");
       const other = new Date(t).getMonth() !== curM;
-      cell.className = "month-cell" + (ymd(t) === ymd(today) ? " today" : "") + (other ? " other" : "");
+      cell.className = "month-cell" + (!other && ymd(t) === ymd(today) ? " today" : "") + (other ? " other" : "");
       cell.append(el("div", String(new Date(t).getDate()), { className: "num" }));
       const chips = el("div"); chips.className = "month-chips";
       for (const hit of (byDay.get(t) || [])) chips.append(occBtn(hit.s, hit.t, runOf(hit.s) === hit.t));
