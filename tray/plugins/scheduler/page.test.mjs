@@ -7,6 +7,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { TOKENS_CSS } from "../protocol.mjs";
+import { occurrences, parseLocalDate } from "./when.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const html = fs.readFileSync(path.join(here, "editor.html"), "utf8");
@@ -337,6 +338,108 @@ function loadPage(handlers = {}, opts = {}) {
   vm.createContext(ctx);
   vm.runInContext(js, ctx, { filename: "editor.js" });
   return { ctx, doc, byId, minion, cover, calls, dialogs };
+}
+
+function frozenDate(ms) {
+  function FrozenDate(...args) {
+    if (new.target) {
+      if (args.length === 0) return Reflect.construct(Date, [ms]);
+      return Reflect.construct(Date, args);
+    }
+    return args.length === 0 ? Date(ms) : Date(...args);
+  }
+  FrozenDate.now = () => ms;
+  FrozenDate.parse = Date.parse;
+  FrozenDate.UTC = Date.UTC;
+  Object.defineProperty(FrozenDate, "prototype", { value: Date.prototype });
+  return FrozenDate;
+}
+
+function cssSubject(src, subject) {
+  const bodies = [];
+  for (const m of src.matchAll(/([^{}@]+)\{([^{}]+)\}/g)) {
+    const sels = m[1].split(",").map((s) => s.trim()).filter(Boolean);
+    if (sels.some((s) => s === subject)) bodies.push(m[2]);
+  }
+  return bodies.join("\n");
+}
+
+function classed(root, cls) {
+  return (root.querySelectorAll("." + cls.split(/\s+/)[0]) || []).filter((n) =>
+    cls.split(/\s+/).every((c) => n.classList.contains(c)),
+  );
+}
+
+async function loadCal(opts = {}) {
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8")
+    .replace(/^import \{ occurrences, parseLocalDate \} from "\.\/when\.mjs";\s*/m, "");
+  const { doc, byId } = parseHtml(pageHtml);
+  const now = opts.now ?? Date.now();
+  const FrozenDate = frozenDate(now);
+  const calls = [];
+  const minion = {
+    call: async (m, a) => {
+      calls.push(m);
+      if (m === "list") {
+        return {
+          schedules: opts.schedules ?? [{
+            id: "s1",
+            jobId: "j1",
+            name: "nightly",
+            enabled: true,
+            when: { kind: "once", at: "2026-01-01T07:30" },
+          }],
+          projects: [],
+          accounts: [],
+          clis: [],
+          sources: [],
+        };
+      }
+      return {};
+    },
+    on() {},
+    ui: {
+      openSettings() {},
+      coverWindow() {},
+      openDialog() {},
+    },
+    prefs: { get: async () => ({ preferences: [] }) },
+  };
+  const win = { minion, matchMedia: () => ({ matches: true }), close() {}, location: { search: "" }, document: doc, Date: FrozenDate, navigator: { language: "en-US" }, Intl };
+  const ctx = {
+    document: doc,
+    window: win,
+    location: { search: "" },
+    navigator: { language: "en-US" },
+    matchMedia: () => ({ matches: true }),
+    Date: FrozenDate,
+    Intl,
+    occurrences,
+    parseLocalDate,
+    setTimeout: (fn) => fn(),
+    alert: () => {},
+    console,
+    Object,
+    Array,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Math,
+    Error,
+    Map,
+    Set,
+    Promise,
+    Symbol,
+    URLSearchParams,
+    CSS: { escape: (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "\\$&") },
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(pageJs, ctx, { filename: "page.js" });
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+  return { doc, byId, ctx, calls };
 }
 
 test("scheduler create: Repeat default is Does not repeat; Custom nested hidden (T-SCHED-CAL SC16)", async () => {
@@ -1002,4 +1105,73 @@ test("T-SCHED-RANGECOPY: #sub Week of x–y; n pending of y total (al)", () => {
     /\$\("sub"\)\.textContent = list\.length \? `\$\{rangeCopy\(from, to\)\}\. \$\{n === 1 \? "1 job invocation" : n \+ " job invocations"\} pending of \$\{y\} total\.` : rangeCopy\(from, to\)/,
     "pending clause only when schedules exist; period after range",
   );
+});
+
+test("T-SCHED-TODAYBOX: Week column / Month cell 2px --accent inset; Day and .other unboxed (aq)", async () => {
+  // Fail today HEAD 0408dd6: week `.today` on `.day-head`; CSS `.num` colour only — no box on `.day-col.today` / `.month-cell.today`.
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
+  const pageCss = fs.readFileSync(path.join(here, "page.css"), "utf8");
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+
+  assert.match(pageHtml, /id="today"[^>]*>Today</, "#today still labeled Today");
+  assert.doesNotMatch(pageCss, /#today\s*\{/, "#today is not restyled");
+
+  assert.match(pageJs, /col\.className = "day-col"/, "week column class starts day-col");
+  assert.match(pageJs, /col\.className = "day-col".*today/, "week .today is on .day-col");
+  assert.doesNotMatch(pageJs, /head\.className = "day-head" \+ \(ymd\(day\) === ymd\(today\) \? " today" : ""\)/, "week .today is not on .day-head");
+  assert.match(pageJs, /!other && ymd\(t\) === ymd\(today\)|other \? " other"[^;]*today|if \(other\).*month-cell other/, ".other never takes .today");
+
+  const colBox = cssSubject(pageCss, ".day-col.today");
+  const cellBox = cssSubject(pageCss, ".month-cell.today");
+  assert.ok(colBox, ".day-col.today has a rule");
+  assert.ok(cellBox, ".month-cell.today has a rule");
+  for (const [name, body] of [[".day-col.today", colBox], [".month-cell.today", cellBox]]) {
+    assert.match(body, /box-shadow/, `${name} uses inset box-shadow not outline`);
+    assert.match(body, /inset/, `${name} ring is inset`);
+    assert.match(body, /2px/, `${name} stroke is 2 CSS px`);
+    assert.match(body, /1px/, `${name} inset 1 px inside --sep`);
+    assert.match(body, /var\(--accent\)/, `${name} stroke is --accent`);
+    assert.match(body, /var\(--r-ctl\)/, `${name} radius --r-ctl`);
+    assert.doesNotMatch(body, /outline\s*:/, `${name} does not use outline`);
+    assert.doesNotMatch(body, /color-mix/, `${name} does not reuse focus color-mix`);
+    assert.doesNotMatch(body, /background\s*:/, `${name} fill none`);
+  }
+
+  const numCol = cssSubject(pageCss, ".day-col.today .num") || pageCss;
+  const numCell = cssSubject(pageCss, ".month-cell.today .num");
+  assert.match(pageCss, /\.day-col\.today \.num/, ".day-col.today .num keeps 600 + --accent");
+  assert.match(numCol, /font-weight:\s*600/);
+  assert.match(numCol, /var\(--accent\)/);
+  assert.match(numCell, /font-weight:\s*600/);
+  assert.match(numCell, /var\(--accent\)/);
+  assert.doesNotMatch(pageCss, /\.day-head\.today/, "product CSS has no .day-head.today");
+  assert.doesNotMatch(pageCss, /\.day-agenda\.today|\.day-agenda[^{]*today/, "Day agenda has no today ring");
+  assert.match(pageCss, /@media \(max-width:\s*320px\)[\s\S]*\.day-col \{[^}]*flex-direction:\s*row/, "320 stacks .day-col as a row — same .today class");
+
+  const now = new Date(2026, 0, 1, 12, 0, 0).getTime();
+  const { doc, byId } = await loadCal({ now });
+  const weekToday = classed(doc, "day-col").filter((n) => n.classList.contains("today"));
+  assert.equal(weekToday.length, 1, "Week paints one .day-col.today");
+  assert.equal(classed(weekToday[0], "day-head").some((h) => h.classList.contains("today")), false, "Week .today is not on .day-head");
+  const weekNum = classed(weekToday[0], "num")[0];
+  assert.ok(weekNum, "Week today has .num");
+
+  byId.viewMonth.onclick();
+  const monthToday = classed(doc, "month-cell").filter((n) => n.classList.contains("today"));
+  assert.equal(monthToday.length, 1, "Month paints one .month-cell.today");
+  assert.equal(monthToday[0].classList.contains("other"), false, "in-month today is not .other");
+
+  byId.prev.onclick();
+  const others = classed(doc, "month-cell").filter((n) => n.classList.contains("other"));
+  assert.ok(others.length > 0, "prev month has .other cells");
+  assert.equal(others.filter((n) => n.classList.contains("today")).length, 0, ".other has no .today");
+
+  byId.viewDay.onclick();
+  byId.today.onclick();
+  assert.ok(doc.querySelector(".day-agenda"), "Day paints .day-agenda");
+  assert.equal(classed(doc, "day-col").length, 0, "Day has no week columns");
+  const agendaToday = classed(doc, "day-agenda").filter((n) => n.classList.contains("today"));
+  assert.equal(agendaToday.length, 0, "Day view has no today box class");
+  const gridToday = (byId.grid.querySelectorAll("*") || []).filter((n) => String(n.className || "").split(/\s+/).includes("today"));
+  assert.equal(gridToday.length, 0, "Day grid has no .today");
 });
