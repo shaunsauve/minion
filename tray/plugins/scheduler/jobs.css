@@ -10,6 +10,7 @@ tr.go:hover td, tr.go:focus-visible td { background: var(--hover); }
 tr.go:focus-visible { outline: none; }
 tr.go:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
 td.name { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.jobid { color: var(--text-2); width: 1%; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.at, td.status { white-space: nowrap; }
 @media (max-width: 320px) {
   .mp-box > table thead { display: none; }
@@ -17,5 +18,12 @@ td.at, td.status { white-space: nowrap; }
   .mp-box > table tr { padding: 8px; border-bottom: .5px solid var(--sep); }
   .mp-box > table td { border-bottom: 0; padding: 0 8px; white-space: normal; }
   .mp-box > table td.name { font-weight: 600; }
-  .mp-box > table td.at, .mp-box > table td.status { white-space: nowrap; }
+  .mp-box > table td.name::before { content: "Name"; }
+  .mp-box > table td.jobid::before { content: "Job Id"; }
+  .mp-box > table td.at::before { content: "Last run"; }
+  .mp-box > table td.status::before { content: "Status"; }
+  .mp-box > table td.name::before, .mp-box > table td.jobid::before, .mp-box > table td.at::before, .mp-box > table td.status::before {
+    display: block; color: var(--text-2); font: 600 12px/16px var(--font);
+  }
+  .mp-box > table td.jobid, .mp-box > table td.at, .mp-box > table td.status { white-space: nowrap; }
 }
