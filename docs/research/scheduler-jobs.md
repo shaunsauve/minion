@@ -1,6 +1,6 @@
 # Jobs list and job page (T-SCHED-JOBS)
 
-**Asked (operator, 2026-12-21).** Jobs section of the scheduler plugin, like Accounts: prompt plus execution history. History table to review jobs. **No Log** (operator after click-for-details): History is Start, Duration, Result, Summary, Progress. Engine logs exist; this rec does not surface them.
+**Asked (operator, 2026-12-21).** Jobs section of the scheduler plugin, like Accounts: prompt plus execution history. History table to review jobs. **No Log column** (operator after click-for-details): History is Start, Duration, Result, Summary, Progress. Then *"log button in job details"*: one labeled **Log** on the History card header — not a sixth column, not heading `#ops`. Engine `log` `{ id, run }` still exists; click loads the latest run that has a log.
 
 **One task.** Open **Jobs**, pick a job, read the operator prompt and every run. Done is review, not create.
 
@@ -39,7 +39,7 @@ Unit system: tray / plugin tokens. Colours, type, radius, and gaps from `minion-
 
 **Contrast (design-time, from token hex; both themes).** Body `--text` on `--bg`/`--surface` > 4.5:1. Muted `--text-2` `#6e6e73` on `--surface` `#fff` ≈ 4.8:1; dark `--text-2` `#a1a1a6` on `#2a2a2a` > 4.5:1. Chip text uses `--ok` / `--bad` / `--accent` on a tint of the same hue, **plus** the word (1.4.1). Do not invent a pulse on the running row (2.2.2).
 
-**Page CSS only (not new tokens):** copy Agents `#back` / Usage `.av-back` for the job back control (accent, hug, 24 CSS px min hit — AA 2.5.8; Agents today is 22 — new screen uses 24). Table rules may match `scheduler/page.css` `.mp-box > table` (collapse, 6 8 pad, `--sep` row lines). Result chips may reuse `.chip` / `.ok` / `.down` / `.run` / `.muted` already on Scheduler.
+**Page CSS only (not new tokens):** copy Agents `#back` / Usage `.av-back` for the job back control (accent, hug, 24 CSS px min hit — AA 2.5.8; Agents today is 22 — new screen uses 24). Table rules may match `scheduler/page.css` `.mp-box > table` (collapse, 6 8 pad, `--sep` row lines). Result chips may reuse `.chip` / `.ok` / `.down` / `.run` / `.muted` already on Scheduler. History log panel: restore `#histBox #log { margin-top: 8px }`; existing `pre` wrap/scroll. `.mp-bh` already `display:flex; justify-content:space-between` (TOKENS_CSS) — **Log** sits in that row, no new header token.
 
 ---
 
@@ -119,11 +119,18 @@ children:
       - prompt-body                   # operator prompt only (schedules.json)
   - region: history-card              # .mp-box fill
     children:
-      - card-title                    # h2 "History"
-      - table or empty                # empty: "No runs yet."
+      - region: history-title         # .mp-bh hug; existing flex space-between
+        direction: horizontal
+        children:
+          - card-title                # h2 "History"
+          - log-button                # labeled "Log"; hug right; hidden when no run has a log
+      - table or empty                # empty: "No runs yet." Five columns. No Log column.
+      - log-panel                     # <pre id="log">; hidden until Log click
 ```
 
-**Narrow form (320).** Back stays first. Heading wraps under the chip. Identity wraps. Prompt card full width; long prompt wraps (no horizontal scroll). History: each run is a stacked block — **Start** as the block title, then labelled Duration, Result, Summary, Progress. No Log line. No log panel.
+**Narrow form (320).** Back stays first. Heading wraps under the chip. Identity wraps. Prompt card full width; long prompt wraps (no horizontal scroll). History: each run is a stacked block — **Start** as the block title, then labelled Duration, Result, Summary, Progress. No Log line in the block (not a sixth field). **Log** stays in the History `.mp-bh`, hugging the h2 — do not drop it behind a menu. `#log` wraps and scrolls inside the card; no page-level horizontal scroll (1.4.10).
+
+**720 pane (job).** History table five columns on one row. **Log** hugs in `.mp-bh` (same as Phone **Pair a phone**). Do not move it to `#ops`. `#log` uses existing `pre` wrap/scroll; restore `#histBox #log { margin-top: 8px }` — not a new token.
 
 **ASCII — never run**
 
@@ -143,6 +150,8 @@ iahp · claude · work
 +----------------------------------------------+
 ```
 
+Never-run (and any job whose runs have no log): no **Log** button, no visible `#log`.
+
 **ASCII — running (live progress cell)**
 
 ```
@@ -156,6 +165,7 @@ iahp · claude · work
 | Review the open PRs and summarise.           |
 +----------------------------------------------+
 +-- History -----------------------------------+
+| History                                  Log |
 | Start      Dur  Result  Summary  Progress    |
 | 21 Dec 07:30  —   running  —    step 2/4     |
 | 20 Dec 07:30  3 min ok  3 files  done        |
@@ -181,7 +191,7 @@ iahp · claude · work
 | Last run | `lastRun.at` as readable local time, same format as History Start (`YYYY-MM-DD HH:MM`). Never-run or missing `at`: em dash **—** (not blank, not “never run” here — that phrase is the Status chip). Running: keep prior `at` if any, else **—**. Do not wrap. No live progress in this cell. |
 | Status | Existing last-result chip: `running` / `ok` / `failed:…` / `missed` / `timed out` / `cancelled` / `never run`. Do not also print summary or progress on the list. Do not wrap. |
 
-Row order: same as `list()` (do not invent a sort). Newest-run is a job-page rule, not this list. Job page History columns stay Start, Duration, Result, Summary, Progress. No Log.
+Row order: same as `list()` (do not invent a sort). Newest-run is a job-page rule, not this list. Job page History columns stay Start, Duration, Result, Summary, Progress. No Log column. **Log** is a History-header button (job page only; not this list).
 
 **Row is the only control.** Whole row opens `ui.openTopic({ topic: "job", open: id })` (or hash). No Edit / Run now / Cancel / Delete / Runs on this page. Those stay on Scheduler.
 
@@ -197,7 +207,7 @@ Row order: same as `list()` (do not invent a sort). Newest-run is a job-page rul
 
 **Prompt card.** h2 **Prompt**. Body is stored `prompt` from `list()` / schedules.json. Never `commandFor`, never the SC18 footer, never Show command. Whitespace preserved; wrap. Empty stored prompt: **No prompt.** Long prompt: page scrolls; do not collapse, do not max-height a second inner scroller unless the prompt is taller than the slot — then the card may scroll internally so History stays reachable (2.4.11).
 
-**History card.** h2 **History**. Table, **newest first**, `runs` / `runsOf(id)`.
+**History card.** `.mp-bh`: h2 **History**, then one labeled **Log** button (visible word **Log** — not an icon-only `ibtn`). Not in heading `#ops` (those stay Edit / Run now / Cancel / Delete). Table, **newest first**, `runs` / `runsOf(id)`.
 
 | Column | Content |
 |---|---|
@@ -207,7 +217,7 @@ Row order: same as `list()` (do not invent a sort). Newest-run is a job-page rul
 | Summary | `outcome.summary`. After the text, muted **MCP** or **file** from `outcomeFrom`. Blank if neither (missing MCP is not a failed run) |
 | Progress | Last accepted `schedule_progress` for that run. **Live row:** `list()`/`view()` `progress`; redraw on `changed`. Finished: persisted last progress. Blank if none |
 
-**No Log.** No Log column, no Log button, no log panel, no `<pre>` for run text. Engine `log` `{ id, run }` exists; this rec does not surface it. Do not keep the old list `#log` on `page.html`. Do not add a second `.mp-box` for logs.
+**Log (header, not a column).** No Log `th`. One **Log** control on this card’s `.mp-bh`, right of **History**. Hidden when no run has a log (`r.log` and `r.id`, same as the old per-row gate). Click shows `<pre id="log">` **below the table** (inside `#histBox`, not a second `.mp-box`) with that job’s **latest** run that has a log: `call("log", { id, run })`. Hidden until click. After a successful load, `aria-label` may include that run’s Start (`Log for run started YYYY-MM-DD HH:MM`). Visible name stays **Log** (2.5.3). Do not use “View log”, “Output”, “Transcript”. Do not keep the old list `#log` on `page.html`. Do not paint a Log cell per row. Tokens: existing only; restore `#histBox #log { margin-top: 8px }`. Existing `pre` wrap/scroll (`white-space: pre-wrap`, overflow inside the card) is enough.
 
 **Live.** Subscribe `changed`. While `running`, the newest row stays first; its Progress cell is the live summary (else the word **running** already in Result). Do not move focus. Do not animate the cell.
 
@@ -250,7 +260,18 @@ component: history-table
 role: display
 states: [empty, populated, live-run]
 slots: caption/h2 "History", column headers, rows
-accessible_name: table headers are Start, Duration, Result, Summary, Progress (1.3.1). No Log header, no Log control.
+accessible_name: table headers are Start, Duration, Result, Summary, Progress (1.3.1). No Log header.
+```
+
+```
+component: history-log-button
+role: interactive
+states: [hidden-no-log, default, hover, focused, log-open]
+slots: text "Log"
+interactions:
+  - trigger: click | key(Enter) | key(Space)
+    effect: unhide <pre id="log"> below the table; fill with log { id, run } for the newest run that has a log
+accessible_name: "Log". When a run is loaded, aria-label may be "Log for run started {Start time}" — must still contain Log (2.5.3). Not an icon-only control.
 ```
 
 ```
@@ -283,10 +304,11 @@ accessible_name: the text itself. Colour is not the only signal.
 | Disabled name suffix | (off) |
 | Duration live | — |
 | Plugin call fail | the plugin did not answer (existing P9 sentence, in the list empty line — do not invent a toast) |
+| History header control | Log |
 
-Do not use: Runs, No data, No jobs, never, Job not found (as a staying page), New schedule, Settings, Show command, Harness, Log (as a History control or column). Do not put “never run” in the Last run cell (Status chip already says it). Em dash **—** is the Last run empty, not a banned word.
+Do not use: Runs, No data, No jobs, never, Job not found (as a staying page), New schedule, Settings, Show command, Harness, View log, Output, Transcript. **Log** is the History `.mp-bh` button only — not a column header, not an `#ops` icon. Do not put “never run” in the Last run cell (Status chip already says it). Em dash **—** is the Last run empty, not a banned word.
 
-**Long text.** List Name: ellipsis + `title` = full string. List Last run and Status: no wrap, no ellipsis into the other column. Job-page summary still ellipsis if needed. Prompt wraps. Result `failed: {detail}` wraps in the History cell.
+**Long text.** List Name: ellipsis + `title` = full string. List Last run and Status: no wrap, no ellipsis into the other column. Job-page summary still ellipsis if needed. Prompt wraps. Result `failed: {detail}` wraps in the History cell. `#log` wraps inside the card and scrolls vertically; never a page-level horizontal bar. **Log** stays one word; do not truncate the label.
 
 ---
 
@@ -298,9 +320,11 @@ Do not use: Runs, No data, No jobs, never, Job not found (as a staying page), Ne
 | Jobs | Populated | Rows; each opens the job |
 | Jobs | One running | That row Status **running**; Last run keeps prior `at` or **—**. No progress text on the list |
 | Jobs | Load/error | Empty line holds P9 sentence if `list` fails; previous rows stay until then |
-| Job | Never-run | Prompt card + “No runs yet.” |
-| Job | History | Table newest first. No Log column, no log panel |
-| Job | Live | Newest row Result **running**; Progress cell updates on `changed` |
+| Job | Never-run | Prompt card + “No runs yet.” No **Log** button. |
+| Job | History | Table newest first. Five columns. **Log** in `.mp-bh` when any run has a log; `#log` hidden until click |
+| Job | History, no log files | Same table; **Log** hidden; `#log` stays hidden |
+| Job | Log open | `#log` below the table; text of the newest run with a log |
+| Job | Live | Newest row Result **running**; Progress cell updates on `changed`. **Log** still targets the newest run that has a log |
 | Job | Unknown / no hash | Jobs list immediately |
 | Job | Looking | Optional muted “Looking…” in identity line only until first `list`/`runs`; then replace. Do not flash a blank h1 |
 
@@ -324,7 +348,15 @@ result: same row; focus stays
 reduced_motion: still replace text; no pulse
 ```
 
-Keyboard: title (if any) → rows (tab stop per row) on the list. Job: Back (prompt and History are text; no Log control). Focus not obscured (no sticky chrome).
+```
+interaction: open-run-log
+trigger: History **Log** activate (click | Enter | Space)
+feedback: button focus/hover wash (--hover); `#log` unhides below the table
+result: `<pre id="log">` shows `log` `{ id, run }` for the newest run that has a log. Button stays. `#ops` unchanged.
+reduced_motion: no sheet animation; text appears in place
+```
+
+Keyboard: title (if any) → rows (tab stop per row) on the list. Job: Back, then **Log** when visible (prompt and History table are text). Focus not obscured (no sticky chrome).
 
 ---
 
@@ -337,6 +369,7 @@ Keyboard: title (if any) → rows (tab stop per row) on the list. Job: Back (pro
 | Back | button | Jobs |
 | Prompt h2 | heading | Prompt |
 | History h2 | heading | History |
+| History Log | button | Log (visible). After load may be Log for run started {Start} |
 | History table | table | headers Start, Duration, Result, Summary, Progress |
 | Result chip | text | the visible word |
 | Topic icon | img | decorative, alt="" |
@@ -346,7 +379,7 @@ Live Progress: `aria-live="polite"` `aria-atomic="true"` on the **job-page** Pro
 | Criterion | Verdict |
 |---|---|
 | 1.1.1 | Pass — icon decorative; chips are text |
-| 1.3.1 | Pass — h1/h2, table headers, Prompt/History regions |
+| 1.3.1 | Pass — h1/h2, table headers, Prompt/History regions, Log as a named button in `.mp-bh` |
 | 1.3.4 | Pass — no orientation lock |
 | 1.3.5 | N/A — no input |
 | 1.4.1 | Pass — result/running always a word |
@@ -354,19 +387,19 @@ Live Progress: `aria-live="polite"` `aria-atomic="true"` on the **job-page** Pro
 | 1.4.4 / 1.4.10 / 1.4.12 | Pass if narrow stacked form is built; 320 tree is required |
 | 1.4.11 | Pass — focus ring token 3:1 vs surface (asserted; measure later) |
 | 1.4.13 | N/A — no hover tooltip required (`title` on truncate is native) |
-| 2.1.1 / 2.1.2 | Pass — row, back, Escape; no trap |
+| 2.1.1 / 2.1.2 | Pass — row, back, Escape, Log; no trap |
 | 2.2.2 | Pass — live text, no motion past 5 s |
 | 2.3.1 | Pass |
 | 2.4.3 / 2.4.7 / 2.4.11 | Pass — back first; no sticky chrome |
-| 2.4.4 / 2.4.6 | Pass — names in the table |
+| 2.4.4 / 2.4.6 | Pass — names in the table; Log is named |
 | 2.4.5 | Pass — sidebar Jobs + glance `open` + back |
-| 2.5.3 | Pass — Back name contains Jobs |
+| 2.5.3 | Pass — Back name contains Jobs; Log name contains Log |
 | 2.5.7 | N/A — no drag |
-| 2.5.8 | Pass — 24×24 min on back; row height ≥ 24 |
+| 2.5.8 | Pass — 24×24 min on back and on **Log** (`#histBox button` already 24); row height ≥ 24 |
 | 3.2.3 / 3.2.4 | Pass — same back pattern as Accounts/Agents |
 | 3.2.6 | N/A — no help control on these pages (no cog, no ?) |
 | 3.3.x | N/A — no forms |
-| 4.1.2 | Pass — names/roles above |
+| 4.1.2 | Pass — names/roles above (Log is a named button, not icon-only) |
 | 4.1.3 | Pass — job-page Progress polite; list has no live Summary |
 | 1.2.x | N/A — no media |
 | 2.1.4 / 2.2.1 / 2.5.1 / 2.5.2 / 2.5.4 | N/A or Pass (click on release for buttons) |
@@ -378,14 +411,14 @@ Not evaluated on a running window: real contrast, real tab order, SR announcemen
 
 ## 9. Handoff
 
-**Build.** `tray/plugins/scheduler/jobs.html` + `jobs.js` + css; `job.html` + `job.js` + css (page.css may be shared with Scheduler table/chip rules). Manifest topics already specified in SC19. `page.html` drops `#history`. Reuse `list` / `runs`. Engine `log` exists; do not call it for this UI. No new host API. Hug like other plugin pages.
+**Build.** `tray/plugins/scheduler/jobs.html` + `jobs.js` + css; `job.html` + `job.js` + css (page.css may be shared with Scheduler table/chip rules). Manifest topics already specified in SC19. `page.html` drops `#history`. Reuse `list` / `runs`. Engine `log` `{ id, run }` — call it from the History **Log** button for the newest run that has a log; do not call it from the list or `#ops`. Restore `#histBox #log { margin-top: 8px }`. No new host API. Hug like other plugin pages. Phone `.mp-bh` + labeled button is the chrome pattern.
 
 **Map.** Logical 1 = 1 CSS px as the rest of the tray. Semantic colours = `tokens.css` light/dark. Do not write a second sheet language.
 
-**Check.** `/reviewer` against this rec + SC19. Perceptual: empty Jobs, never-run job (Last run **—**, Status **never run**), 720 three-column fit, live job-page Progress cell, unknown hash → list. `/qa` owns A# if commissioned.
+**Check.** `/reviewer` against this rec + SC19. Perceptual: empty Jobs, never-run job (Last run **—**, Status **never run**, no **Log**), job with a log (**Log** in History header, five `th`, `#log` after click), 720 three-column list fit, live job-page Progress cell, unknown hash → list. `/qa` owns A# if commissioned.
 
-**Open.** None that block. History does not surface logs (operator: no log).
+**Open.** None that block. Spec (SC19) still says no Log until architect amends; this rec is the layout source for the History header button.
 
 **Deliberately unspecified.** Scheduler list Last-chip / Job control on the timetable (SC19 allows Last chip or a Job control to `openTopic` — coder’s; not a Jobs-page question). List Last run format is locked: History Start `YYYY-MM-DD HH:MM`.
 
-**Do not.** Rebuild `#history` on `page.html`. Put New schedule or a cog on Jobs. Show the SC18 footer in Prompt. Stay on a blank job page for a bad id.
+**Do not.** Rebuild `#history` on `page.html`. Put New schedule or a cog on Jobs. Show the SC18 footer in Prompt. Stay on a blank job page for a bad id. Add a Log column. Put **Log** in `#ops`. Use an icon-only `ibtn` for Log. Hide Log behind a 320 menu.
