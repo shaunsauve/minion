@@ -23,6 +23,7 @@ Open Scheduler and see **when** jobs will fire this day, week, or month. Click a
 5. **Trigger-only** (`when.kind === "trigger"`): **On trigger** strip under the grid, not a fake time slot. Enabled or off (muted). Click → same job page (`jobId`).
 6. **Table gone.** No Name / When / Project / Agent / Next / Last / ops table. Card-chrome `#new` is Lucide **plus** `ibtn` (hint **Create new schedule**); click opens the Schedule… editor (pick an existing job, then when) — not isolated **New schedule** (SC14 / `docs/specs/minion-jobs.md`). Visible **Schedule…** is not on that button. Settings cog stays on the title. Edit job / Run now / Cancel / Delete job live on the **job page** as T-SCHED-OPS icon buttons (`ibtn` + Lucide pencil / play / square / trash; hover `title` + `aria-label`; Delete `.danger-ico`). Prompt + **Schedules** + History stay on that page.
 7. **Firing unchanged.** SC1–SC18, busy-skip, MCP, glance Scheduled, Jobs list, T-SCHED-AGENT: not this. No drag-to-reschedule. No new tokens. No glance calendar. No TCP. Never `pkill`.
+8. **Today box (T-SCHED-TODAYBOX).** Week today’s **column** and Month today’s **cell** have a **2 CSS px solid `--accent`** stroke, inset **1 px** inside the `--sep` hairline, radius `--r-ctl`. Date number stays 600 + `--accent`. Day view: no today box. `.other` never. Fill none. Labeled **Today** button unchanged. Rec: `docs/research/scheduler-calview.md` §11 (`0408dd6`).
 
 ---
 
@@ -46,6 +47,21 @@ One `.mp-head` (T-SCHED-HEAD / LAYOUT / T-SCHED-COGRIGHT / T-SCHED-CALCHROME): i
 Empty list copy **No schedules yet.** stays when there are zero schedules. Do not move `#sub` into the card.
 
 A range with schedules but no clock chips and no trigger-only rows: **Nothing planned this day.** / **this week.** / **this month.**
+
+---
+
+## Grid
+
+Week is seven `.day-col` (at 320 they stack as rows). Month is `.month-cell` in a 7-col grid; leading/trailing days of adjacent months are `.other` (muted date). Rec layout: `docs/research/scheduler-calview.md`.
+
+**Today (T-SCHED-TODAYBOX).** Local today is a **box outline** on Week and Month, not only a 600 `--accent` number. Rec stroke: `docs/research/scheduler-calview.md` §11 (`0408dd6`).
+
+- Stroke: **2 CSS px solid `--accent`**, inset **1 px** inside the `--sep` hairline, radius `--r-ctl`. Ring only — no fill, no `--hover` / `--sep` wash. Do not use `outline` (that token is focus). Do not use `color-mix(--accent 40%)`. Existing tokens only.
+- Week: `.day-col.today` — **move** `.today` from `.day-head` onto `.day-col`. Number: `.day-col.today .num` still 600 + `--accent`. At 320, outline the stacked **row** (same `.day-col.today`).
+- Month: `.month-cell.today` (class already on the cell). Number: `.month-cell.today .num` still 600 + `--accent`.
+- Day view: no today box. `.day-agenda` has no such ring.
+- `.other` never has `.today` (no ring even if that date number equals local today while viewing another month).
+- Labeled **Today** (`#today`) unchanged.
 
 ---
 
@@ -131,7 +147,7 @@ On the heading tools (not a table column): **Edit job** (pencil → job form), *
 
 ## Out
 
-Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker form. Engine SC1–SC18. T-SCHED-AGENT. Drag. New colour tokens. Timezone picker. TCP. Counting distinct jobs. Counting triggers in n/y. Moving `#sub` into the card.
+Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker form. Engine SC1–SC18. T-SCHED-AGENT. Drag. New colour tokens. Timezone picker. TCP. Counting distinct jobs. Counting triggers in n/y. Moving `#sub` into the card. Fill the today cell. Circle the number. Stroke Day view. `.other.today`. Sit the stroke on `--sep`. Reuse the chip focus mix for today. Restyle `#today`.
 
 ---
 
@@ -148,6 +164,7 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 - **Empty.** No schedules: **No schedules yet.** One future-only `once` next month, this week: **Nothing planned this week.** Plus `#new` still on the card chrome. Unscheduled jobs do not chip.
 - **Today.** In Month, cursor on November, **Today** shows this local month.
 - **Week of / pending of total.** Open Scheduler Week for 21–27 Dec 2026 with schedules: `#sub` starts `Week of 21–27 Dec 2026.` then `N job invocation(s) pending of Y total.` **n** is enabled clock ticks ≥ now; **y** is every clock tick in the span. Not `21–27 Dec 2026 · N on · M total`. Triggers are not n or y. Zero schedules: `Week of 21–27 Dec 2026.` only.
+- **Today box.** Month: today’s cell has a 2 px `--accent` inset ring, not only a 600 `--accent` 22. Week: today’s column (or 320 stacked row) has the same ring. Day view: no ring. `.other` unboxed. **Today** still the labeled button.
 
 ## Bad
 
@@ -159,12 +176,13 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 - **Ops only on the table.** Job page still Prompt + History only, while the calendar has no Edit/Run/Delete.
 - **Drag.** Moving a chip writes `when`. Not this.
 - **On · total.** `#sub` still `rangeCopy · N on · M total` with N = chips+triggers and M = `list.length` (schedule rows). Week `rangeCopy` with no **Week of**.
+- **Number only.** `.day-head.today .num` / `.month-cell.today .num` colour; no 2 px `--accent` inset box on `.day-col.today` / `.month-cell.today`. `.today` still on `.day-head`. `.other` also `.today`.
 
 ---
 
 ## Where the code differs
 
-- **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** Schedule… editor from `#new`; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays. **T-SCHED-CALCHROME:** `#viewDay` / `#viewWeek` / `#viewMonth` / `#prev` / `#next` / `#today` / `#new` still live in `.mp-head` `.mp-tools` (E62 / A306 then-true). **Fix:** those ids on `#card` chrome; `#new` sibling of `.mp-seg`; `.mp-head` is h1 + `#cog` last direct child. Bindings in `page.js` stay; only the DOM parent moves. **T-SCHED-NEWPLUS:** `#new` is still labeled **Schedule…** (`<button id="new">Schedule…</button>`). **Fix:** `class="ibtn"` Lucide plus; `title` + `aria-label` **Create new schedule**; no visible **Schedule…** on that button. Click/id/sibling-of-seg stay. **T-SCHED-RANGECOPY:** `#sub` is still `${rangeCopy(from, to)} · ${nOn} on · ${list.length} total` with `nOn = clock.length + triggers.length` and week `rangeCopy` without **Week of**. **Fix:** prefix **Week of** / **Day of** / **Month of** onto today’s `rangeCopy`; period; then `{n} job invocation(s) pending of {y} total.` **n** = enabled clock ticks in range with `t >= now`; **y** = `clock.length` (not `list.length`); triggers out of n/y; omit the clause when `list.length === 0`.
+- **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** Schedule… editor from `#new`; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays. **T-SCHED-CALCHROME:** `#viewDay` / `#viewWeek` / `#viewMonth` / `#prev` / `#next` / `#today` / `#new` still live in `.mp-head` `.mp-tools` (E62 / A306 then-true). **Fix:** those ids on `#card` chrome; `#new` sibling of `.mp-seg`; `.mp-head` is h1 + `#cog` last direct child. Bindings in `page.js` stay; only the DOM parent moves. **T-SCHED-NEWPLUS:** `#new` is still labeled **Schedule…** (`<button id="new">Schedule…</button>`). **Fix:** `class="ibtn"` Lucide plus; `title` + `aria-label` **Create new schedule**; no visible **Schedule…** on that button. Click/id/sibling-of-seg stay. **T-SCHED-RANGECOPY:** `#sub` is still `${rangeCopy(from, to)} · ${nOn} on · ${list.length} total` with `nOn = clock.length + triggers.length` and week `rangeCopy` without **Week of**. **Fix:** prefix **Week of** / **Day of** / **Month of** onto today’s `rangeCopy`; period; then `{n} job invocation(s) pending of {y} total.` **n** = enabled clock ticks in range with `t >= now`; **y** = `clock.length` (not `list.length`); triggers out of n/y; omit the clause when `list.length === 0`. **T-SCHED-TODAYBOX:** week `head.className = "day-head" + (ymd(day) === ymd(today) ? " today" : "")` — `.today` on `.day-head`, not `.day-col`; `page.css` `.day-head.today .num` / `.month-cell.today .num` colour only. **Fix:** `.today` on `.day-col`; `.month-cell.today` keeps the class and gains the rec box; never `.other.today`; Day view no box.
 - **`when.mjs`.** Exports `nextRun` (one instant). No range expand. **Fix:** `occurrences(w, from, to, prev, occurred)` as above. Do not change `nextRun` arithmetic (SC5 / SC7 / SC16).
 - **`job.html` / `job.js`.** Prompt + History. No Edit / Run now / Cancel / Delete. **Fix:** T-SCHED-OPS icons on that heading, same handles.
 - **Not:** `engine.mjs` fire path, `command.mjs`, hub/MCP, `jobs.html` list, glance payload, maker `editor.html`, tokens.css new colours, T-SCHED-AGENT. Restart with `just run`; never `pkill`.
@@ -176,3 +194,5 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 **The test that fails today (plus `#new` / Create new schedule):** (ak) in `docs/specs/minion-plugins.md` (T-SCHED-NEWPLUS). Living (x)/(ab) drop the `#new` visible-label line only. Do not rewrite A296/A308.
 
 **The test that fails today (Week of / pending of total):** (al) in `docs/specs/minion-plugins.md` (T-SCHED-RANGECOPY). Fail today HEAD `1a9664d` `page.js` `paint`: `$("sub").textContent` is `` `${rangeCopy(from, to)} · ${nOn} on · ${list.length} total` `` when `list.length` else `rangeCopy(from, to)` — week has no **Week of**; `nOn = clock.length + triggers.length`; total is schedule rows. Do not rewrite A308/A312.
+
+**The test that fails today (today box outline):** (aq) in `docs/specs/minion-plugins.md` (T-SCHED-TODAYBOX). Fail today HEAD `0408dd6`: week `.today` on `.day-head`; CSS colour only on `.num`. Do not rewrite (al). Coder later; **do not add the test file**.
