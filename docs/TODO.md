@@ -5,7 +5,7 @@
 ## Queued Work
 
 - [ ] **T-SCHED-TODAYBOX — Outline today’s cell on Week and Month (operator 2026-12-22).** *"highlight the box outline for current day of month or of week"* (screenshot: Month, 22 accent number, no cell stroke). Today `.day-head.today` / `.month-cell.today` only colour the `.num`. Done = Week today’s column and Month today’s cell have a box outline; accent number stays; Day view unchanged. Spec calendar grid + pin (aq); rec stroke; A#; then `page.css`. SHORTID / SPARK20 / plus / RANGECOPY out. Never `pkill` except `just run`.
-**Track:** start= end= fc= lc= tested=
+**Track:** start=2026-12-22T21:47:03Z sha=c5ce591dab60eae982fbd433129f4d5682907bb5 end= fc= lc= tested=
 
 - [ ] **T-SCHED-SHORTID — Job ids are short sequential handles (operator 2026-12-22).** *"I want job id's much much shorter. There are not a lot of them, they don't have to be unguessable, they can be tracked in minion's metadata. Short, easy to display"*. Today job `id` is a name slug (`nightly-review`, ≤16 + `-2`); runs are `{jobId}###` (`nightly-review001`). Done = new job id `j1`/`j2`/… from store metadata; name stays the title; run id `{jobId}-###` (`j1-001`); migrate slug/ULID jobs to `jN` (move `runs/`, rewrite run ids); Job Id column / heading / History Run show the short handle. Spec Ids + pin (ap); A#; then engine. Display chrome unchanged. SPARK20 / SCHEDJOBNEW / RANGECOPY / PLUGIN-NOSTORE out. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T21:30:22Z sha=fa0e1e86267e9293e406c89b31461997dd175d4d end= fc= lc= tested=
