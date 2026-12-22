@@ -12,9 +12,174 @@
 
 **One task on this control:** attach a when to a job — pick an existing one, or leave this dialog and create the work in New job.
 
-**Stub (2026-12-22).** Control chosen: labeled **New job** button on `#jobPick`, not an option in the Job select. Visible with jobs and without. Click closes Schedule… then opens New job. Full ASCII, copy, a11y, Do not: this section, completing next.
+**Scope.** `#jobPick` on **Schedule…** only (`editorMode` schedule and `jobId` not already known). Not Add schedule, Edit schedule, Edit job. Isolated New schedule stays gone.
 
-**Pick (rank).** Labeled **New job** beside the Job select (labeled-tool weight: words, hug, Cancel chrome). Not a “New job” option inside the native select — that option is not a job, and choosing it would change context on input (3.2.2). Calendar.app “create instead of pick” is a reference, not a template.
+### Ranked pick
+
+1. **Chosen.** A labeled **New job** control on the Job row, after the native select. Same words as the Jobs heading tool. Hug. Visible with jobs and without. Native Job label + native select stay.
+2. **Rejected.** Stuffing **New job** into the Job select. An option is a job; this is not a job. Choosing it would change context on input (3.2.2). Empty has no jobs to list, so the create path would vanish into a disabled select. Calendar.app / macOS “create instead of pick” is a reference, not a template — they keep create off the pick list.
+
+**Weight.** Labeled-tool *words*, not an `ibtn` plus. In this window, chrome matches **Cancel**: hug, `--text` on `--surface`, hover `--hover`. Do **not** paint 13px `--accent` fill or 13px `--accent` text here — `--accent` on `--surface` is 4.02 / 3.94 and fails 1.4.3 at 13px (existing contrast table). Jobs-page heading **New job** may stay `--accent` on the page; this dialog is a different surface.
+
+**Why not under the select as the only placement.** Same-row keeps pick and create in one glance (task: attach a when *or* go make the work). 320 stacks **New job** under the select; do not drop it into a menu.
+
+### Layout (`#jobPick`)
+
+Shown only when Schedule… and `jobId` is not already known. Hidden on Add schedule (job already known), Edit schedule, New job, Edit job.
+
+```
+layout: job-pick
+direction: vertical
+sizing: fill
+children:
+  - label: Job (native; for the select)
+  - region: job-row
+    direction: horizontal
+    children:
+      - select: Job (native, fill remaining; hug min)
+      - control: New job (hug, min 24×24)
+  - helper: empty copy (--text-2) — only when jobs.length = 0
+```
+
+**Narrow (320).** Job label. Select fill. **New job** wraps under the select, still labeled, still a tab stop. No two-axis scroll. Hug **New job** stays hug.
+
+### ASCII — jobs exist
+
+```
++-- Schedule… -----------------------------------------+
+| Schedule…                                            |
++------------------------------------------------------+
+| Job                                                  |
+| [ live-ok                                    ▼ ] New job |
+|                                                      |
+| Date              Time                               |
+| [2026-12-22]      [07:30]                            |
+|                                                      |
+| Repeat                                               |
+| [Does not repeat ▼]                                  |
++------------------------------------------------------+
+| …                                       Cancel  Save |
++------------------------------------------------------+
+```
+
+Select lists existing job **names** (store `job.id`). Native. No **New job** option. Helper hidden. Save enabled once a job is selected (default first job is fine).
+
+### ASCII — empty (no jobs)
+
+```
++-- Schedule… -----------------------------------------+
+| Schedule…                                            |
++------------------------------------------------------+
+| Job                                                  |
+| [                                            ▼ ] New job |
+| No jobs yet.                                         |
+|                                                      |
+| Date              Time                               |
+| [2026-12-22]      [07:30]                            |
++------------------------------------------------------+
+| …                                       Cancel  Save |
++------------------------------------------------------+
+```
+
+Native select stays **visible and disabled** (nothing to pick). **New job** stays enabled — it is the create path. Save refused. Empty copy is **not** the only path and does **not** send them to the Jobs page.
+
+### Copy (ships)
+
+| Element | String |
+|---|---|
+| Control (visible + accessible name) | New job |
+| Job label | Job |
+| Empty helper | No jobs yet. |
+| Save refused, no job | Job is required. |
+
+**Do not ship:** “Create one with New job on the Jobs page.” “Create a new job instead.” “Add job.” “New schedule.” Isolated New schedule copy.
+
+**Why “New job” not a longer name.** Same words as the Jobs heading (3.2.4). Visible label is the accessible name (2.5.3). A longer name would be a second word for the same dialog.
+
+**Empty helper.** Names what is missing. The control next to it is the action. Do not restate the button. Do not mention the Jobs page — that sentence is no longer the path.
+
+**Save.** Field error **Job is required.** on `#jobPick` (`--bad` on `--surface`). Focus the **New job** control when empty (that is the way out), else the Job select. Do not use the status line as the only error.
+
+### Component
+
+```
+component: job-select
+role: input
+states: [jobs, empty-disabled, focused, error-required]
+slots: [visible label Job, options = existing job names]
+accessible_name: Job
+notes: native select. Hidden with the rest of #jobPick when jobId already known. Never contains New job.
+```
+
+```
+component: new-job-from-schedule
+role: interactive
+states: [default, hover, focused, busy]
+slots: text "New job"
+interactions:
+  - trigger: click | key(Enter) | key(Space)
+    effect: close Schedule… then open New job (job mode). Same openDialog singleton. One editor.
+accessible_name: New job
+notes: visible whenever #jobPick is shown — jobs exist and empty. Not on Add/Edit schedule, Edit job.
+```
+
+### Interaction
+
+```
+interaction: jump-new-job
+trigger: New job (pointer release or Enter/Space)
+feedback: Schedule… window closes
+result: New job dialog opens (editor.html job mode, title New job). Date, Time, Repeat from Schedule… are discarded — do not pass them as query or draft. New job may offer its own optional first when at that dialog’s defaults.
+non_pointer: the button is the path (no drag)
+reduced_motion: instant close then open; no stack, no slide of two sheets
+```
+
+Always 1: `openDialog` singleton. Close first, then open. Do not nest. Do not keep Schedule… behind New job.
+
+Keyboard (Schedule… with `#jobPick`): Job select (skipped when disabled) → **New job** → Date → Time → Repeat → … → Cancel → Save.
+
+### Contrast
+
+Existing pairs only. **New job** label: `--text` on `--surface` (16.83 / 12.82). Hover fill `--hover`. Focus `--accent` ring (3.68 / 3.36 on `--hover`). Empty helper `--text-2` on `--surface` (5.07 / 5.58). Error **Job is required.** `--bad` on `--surface` (5.62 / 5.69). No new tokens.
+
+### Accessibility (this control)
+
+| Criterion | Verdict |
+|---|---|
+| 1.3.1 | pass — Job labels the select; New job is its own control |
+| 1.4.1 | pass — empty is text, not colour-only |
+| 1.4.3 | pass **if** New job is `--text` on `--surface`; 13px `--accent` text **fails** |
+| 1.4.10 | pass at spec — 320 stacks New job under the select |
+| 1.4.11 | pass — `--text-2` field edge; `--accent` focus ring |
+| 2.1.1 | pass — tab to New job; Enter/Space |
+| 2.4.3 | pass — Job then New job then when-fields |
+| 2.4.6 | pass — Job / New job |
+| 2.4.7 | pass — `--accent` ring |
+| 2.5.3 | pass — visible **New job** is the name |
+| 2.5.8 | pass — hug, min 24×24 |
+| 3.2.2 | pass — picking a job does not jump; only the New job control jumps |
+| 3.2.4 | pass — same name as Jobs heading |
+| 3.3.1 / 3.3.2 | pass — Job is required in text; label always visible |
+| 4.1.2 | pass — button name New job; select name Job |
+
+Rendered contrast, tab order, AT: not claimed from this spec.
+
+### Do not
+
+- Stack two editors (Schedule… open behind New job).
+- Isolated **New schedule** (when+prompt with no job).
+- Carry Date / Time / Repeat from Schedule… into New job.
+- Put **New job** inside the Job select.
+- Add this control to Add schedule, Edit schedule, or Edit job.
+- Hide **New job** when jobs exist, or hide it when empty.
+- Make empty copy the only create path, or send them to the Jobs page.
+- 13px `--accent` fill or 13px `--accent` text on this control.
+- New colour tokens.
+- RANGECOPY `#sub`, PLUGIN-NOSTORE, calendar plus, `#cog`, Jobs list, engine, History.
+
+### What `/coder` builds (this delta)
+
+`#jobPick` on Schedule…: native Job label, native select, labeled **New job** hug on the same row. Empty: select disabled, helper **No jobs yet.**, Save refused with **Job is required.** Click **New job**: close this window, `openDialog` job mode. Do not pass when. Add/Edit schedule unchanged. Verify against this section, not against today’s Jobs-page sentence.
 
 **Unit system:** logical units = CSS px at 1×. Type 13 / 18 from the plugin token sheet. No new tokens.
 
@@ -129,7 +294,8 @@ notes: no two-axis scroll. Date then Time stack. Repeat still hug. Name/Project/
 |---|---|
 | Date, Time, Repeat, N, unit, Ends date, timeout, short selects | hug content |
 | Name, Project, Prompt, command preview | fill the row |
-| Cancel, Save, Done, weekday chips | hug, min 24×24 target |
+| Job select (Schedule… `#jobPick`) | fill remaining of the row |
+| Cancel, Save, Done, weekday chips, **New job** on `#jobPick` | hug, min 24×24 target |
 
 ---
 
@@ -233,9 +399,11 @@ Sentence case. Product words: schedule, project, agent, login.
 | Element | String |
 |---|---|
 | Window (new / edit) | New schedule / Edit schedule |
+| Schedule… Job control | **New job** (see T-SCHED-SCHEDJOBNEW delta) |
+| Schedule… empty jobs | **No jobs yet.** |
 | Cancel | Cancel |
 | Save | Save |
-| Name, Date, Time, Repeat, Project, Prompt | as named |
+| Name, Date, Time, Repeat, Project, Prompt, Job | as named |
 | Repeat options | Does not repeat · Daily · Weekly on {weekday} · Every weekday · Custom… |
 | Custom title | Custom recurrence |
 | Repeat every / Repeat on / Ends | as named |
@@ -459,6 +627,7 @@ Error in **text** on the field, `--bad` on `--surface` (or `--bad-bg` fill). Foc
 |---|---|
 | Name empty | Name is required. |
 | Name > 60 | Name must be 60 characters or fewer. |
+| Schedule… no job | Job is required. |
 | Date/Time required but empty | Date and time are required. |
 | Project empty | Project is required. |
 | Prompt empty | Prompt is required. |
@@ -532,7 +701,7 @@ Ends: Never = neither; On = `until:"YYYY-MM-DD"` inclusive; After = `count:N` �
 | 2.2.1 | n/a — no timeout |
 | 2.2.2 | n/a — nothing auto-updates past 5s |
 | 2.3.1 | pass — no flash |
-| 2.4.3 | pass — Name → Date → Time → Repeat → Project → Prompt → More options → (inner) → Cancel → Save. Custom: Repeat every → Repeat on → Ends → Cancel → Done |
+| 2.4.3 | pass — Name → Date → Time → Repeat → Project → Prompt → More options → (inner) → Cancel → Save. Schedule… `#jobPick`: Job select → **New job** → Date → Time → Repeat → … → Cancel → Save. Custom: Repeat every → Repeat on → Ends → Cancel → Done |
 | 2.4.4 | n/a — no standalone links |
 | 2.4.5 | not evaluated — one dialog, not a site map |
 | 2.4.6 | pass — labels from Words table |
@@ -543,7 +712,7 @@ Ends: Never = neither; On = `until:"YYYY-MM-DD"` inclusive; After = `count:N` �
 | 2.5.3 | pass — visible label is in the accessible name |
 | 2.5.4 | n/a |
 | 2.5.7 | n/a — no drag |
-| 2.5.8 | pass — 24×24 min (or spacing) on chips, Cancel, Save, Done, `?`, disclosure |
+| 2.5.8 | pass — 24×24 min (or spacing) on chips, Cancel, Save, Done, `?`, disclosure, Schedule… **New job** |
 | 3.1.1 | pass — window lang from app |
 | 3.2.1 / 3.2.2 | pass — focus/input do not swap windows; Custom is explicit Repeat choice |
 | 3.2.3 / 3.2.4 | pass — Cancel/Save names match the product |
@@ -589,6 +758,6 @@ None that block build. Who decides remaining engine edge cases: existing SC16, n
 
 ## What `/coder` builds
 
-Replace the New/Edit form to match this rec. Do not copy a previous layout. Verify by reading this file against `docs/specs/minion-schedule-maker.md`: every first-screen field, hug vs fill, Custom nested, Words table, token pairs.
+Replace the New/Edit form to match this rec. Do not copy a previous layout. Verify by reading this file against `docs/specs/minion-schedule-maker.md`: every first-screen field, hug vs fill, Custom nested, Words table, token pairs. Schedule… `#jobPick` **New job**: T-SCHED-SCHEDJOBNEW delta in this file.
 
 **Next check:** `/reviewer` against this rec; perceptual channel at 320 and preferred width, keyboard only, both themes.
