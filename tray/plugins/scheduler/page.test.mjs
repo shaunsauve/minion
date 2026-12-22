@@ -908,3 +908,24 @@ test("T-SCHED-NEWPLUS: #new is plus ibtn; Create new schedule (ak)", () => {
   assert.match(pageJs, /\$\("new"\)\.append\(ICONS\.plus\(\)\)/);
   assert.match(pageJs, /\$\("new"\)\.onclick\s*=\s*\(\)\s*=>\s*edit\(null\)/);
 });
+
+test("T-SCHED-RANGECOPY: #sub Week of x–y; n pending of y total (al)", () => {
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
+  const rangeFn = pageJs.match(/function rangeCopy\(from, to\) \{[\s\S]*?\n\}/);
+  assert.ok(rangeFn, "rangeCopy exists");
+  assert.match(rangeFn[0], /Week of /, "week rangeCopy prefixes Week of");
+  assert.match(rangeFn[0], /Day of /, "day rangeCopy prefixes Day of");
+  assert.match(rangeFn[0], /Month of /, "month rangeCopy prefixes Month of");
+  assert.doesNotMatch(pageJs, / on · /, "#sub does not concatenate on ·");
+  assert.doesNotMatch(pageJs, /nOn = clock\.length \+ triggers\.length/, "n/y do not add triggers.length");
+  assert.doesNotMatch(pageJs, /\$\{nOn\} on · \$\{list\.length\} total/, "total is not list.length schedule rows");
+  assert.match(pageJs, /y = clock\.length/, "y is clock occurrence count");
+  assert.match(pageJs, /clock\.filter\(c => c\.s\.enabled !== false && c\.t >= now\)/, "n is enabled clock ticks >= now");
+  assert.match(pageJs, /1 job invocation/, "singular job invocation");
+  assert.match(pageJs, /job invocations pending of/, "plural job invocations pending of");
+  assert.match(
+    pageJs,
+    /\$\("sub"\)\.textContent = list\.length \? `\$\{rangeCopy\(from, to\)\}\. \$\{n === 1 \? "1 job invocation" : n \+ " job invocations"\} pending of \$\{y\} total\.` : rangeCopy\(from, to\)/,
+    "pending clause only when schedules exist; period after range",
+  );
+});
