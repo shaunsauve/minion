@@ -829,3 +829,35 @@ test("T-SCHED-COGRIGHT: Scheduler #cog last direct child of .mp-head (af)", () =
   }
   assert.doesNotMatch(pageCss, /\.mp-head\s*\{[^}]*flex-wrap:\s*wrap/, ".mp-head does not flex-wrap: wrap");
 });
+
+test("T-SCHED-CALCHROME: Scheduler view chrome on #card; Schedule… sibling of .mp-seg (ah)", () => {
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
+  const { doc } = parseHtml(pageHtml);
+  const head = doc.querySelector(".mp-head");
+  const card = doc.getElementById("card");
+  const cog = doc.getElementById("cog");
+  const neu = doc.getElementById("new");
+  const sub = doc.getElementById("sub");
+  assert.ok(head && card && cog && neu && sub, ".mp-head, #card, #cog, #new, #sub exist");
+  const last = head.children[head.children.length - 1];
+  assert.equal(last && last.id, "cog", "last direct child of .mp-head is #cog");
+  for (const id of ["viewDay", "viewWeek", "viewMonth", "prev", "next", "today", "new"]) {
+    const el = doc.getElementById(id);
+    assert.ok(el, `#${id} exists`);
+    assert.equal(el.closest("#card")?.id ?? null, "card", `#${id} is inside #card`);
+  }
+  assert.equal(neu.closest(".mp-seg")?.id ?? neu.closest(".mp-seg")?.className ?? null, null, "#new is not a descendant of .mp-seg");
+  for (const id of ["viewDay", "today", "new"]) {
+    assert.equal(doc.getElementById(id).closest(".mp-head")?.className ?? null, null, `#${id} is not in .mp-head`);
+  }
+  const kids = [...head.parentNode.children].map((el) => el.id || el.className);
+  const iHead = kids.indexOf("mp-head");
+  const iSub = kids.indexOf("sub");
+  const iCard = kids.indexOf("card");
+  assert.ok(iHead >= 0 && iSub >= 0 && iCard >= 0 && iHead < iSub && iSub < iCard, ".mp-sub sits between .mp-head and #card");
+  assert.match(sub.className, /\bmp-sub\b/, "#sub is .mp-sub");
+  assert.match(pageJs, /\$\("viewDay"\)/);
+  assert.match(pageJs, /\$\("new"\)/);
+  assert.match(pageJs, /\$\("cog"\)/);
+});
