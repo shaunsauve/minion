@@ -5,6 +5,7 @@
 ## Queued Work
 
 - [ ] **T-PLUGIN-NOSTORE — minion-plugin:// responses are Cache-Control: no-store (operator screenshot 2026-12-22).** Live Scheduler `#sub` still `20–26 Dec 2026 · 1 on · 1 total` after E68 `page.js` + `just run`. Cause: `protocol.handle` sends `content-type` + CSP only; scheme is `standard`+`secure`. Done = every 200 from `minion-plugin://` includes `Cache-Control: no-store` (phone HTTP already does); P10 pin; A314; then `tray/main.mjs` (and a shared header constant if architect names one). Do not rewrite RANGECOPY copy. Never `pkill` except `just run`.
+**Track:** start=2026-12-22T19:43:21Z sha=9ed054ea74bb9f248da3700652cd71f8095b513f end= fc= lc= tested=
 
 - [ ] **T-SCHED-RANGECOPY — Range line is Week of x–y; n job invocations pending of y total (operator 2026-12-22).** *"this shoudl say week of x-y. n jobs invocations pending of y total."* Today `#sub` is `rangeCopy · N on · M total` (N = chips+triggers, M = schedule rows). Done = Week `Week of {x}–{y}. {n} job invocation(s) pending of {y} total.`; Day/Month `Day of` / `Month of`; n = enabled clock ticks ≥ now; y = all clock ticks in view; triggers out of n/y; omit pending/total when zero schedules. Spec Heading; rec copy; A313; then `page.js` / pin (al). Plus, cog, Jobs out. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T19:33:44Z sha=0168cf53963c7e712eb2c19d4a95cb6bdef637fa end= fc= lc= tested=
