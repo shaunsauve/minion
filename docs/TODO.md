@@ -4,6 +4,8 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-CLOCKBACK — Scheduler nav is the clock again (operator 2026-12-22).** *"schedule can go back to the clock icon"*. Today Scheduler is `calendar.svg` at `#5856d6`. Done = Scheduler topic `"icon": "icon.svg"` (existing Lucide clock); Jobs/job stay briefcase + `#af52de`. Leave `calendar.svg` on disk. Glance, engine, host `iconOf` out. Spec pin SC19; A#; then `package.json` + pin (ae). Never `pkill` except `just run`.
+
 - [ ] **T-SCHED-JOBMARK — Jobs nav is a briefcase in a different color from Scheduler (operator 2026-12-22).** *"can you use a color variation between job and scheduler, or a contrast variation and make job a different icon, maybe a shovel or something typical of a job"*. Today Jobs + hidden job are still `icon.svg` clock at `#5856d6` (same hex as Scheduler). Done = Jobs/job Lucide **briefcase** (`briefcase.svg`) + `#af52de`; Scheduler calendar + `#5856d6` unchanged. Glance, shovel, hammer, engine out. Spec pin SC19; A#; then `package.json` + `briefcase.svg`. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T15:21:28Z sha=a74ae55da8d52d156daf1876536d538af2246ca8 end= fc= lc= tested=
 

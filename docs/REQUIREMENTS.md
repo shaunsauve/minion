@@ -34,9 +34,11 @@ These sentences are the requirements behind `docs/ARCHITECTURE.md` (rewritten 20
 
 **Decided (T-CARD-ZOOM-SHORT, operator 2026-12-22).** Every hover-card sub-week sparkline zooms its y-axis to the values in that span (min/max % left, top and bottom labelled), the same way week-only Grok last 5 h already does. Consumption indications (remaining % on the header, even-pace as a quota, a 5h limit) stay only on accounts that have a real sub-week window. Week-only last 5 h still has none. Week sparklines stay 0–100%. Canonical: `docs/specs/minion-glance.md` Hover. This file does not invent an F# for it.
 
-**Decided (T-SCHED-CALICON, operator 2026-12-22).** Scheduler’s sidebar (and that topic’s heading) uses a calendar-like Lucide mark. Jobs stays the clock. Canonical: `docs/specs/minion-plugins.md` SC19 topic icons. This file does not invent an F# for it.
+**Decided (T-SCHED-CALICON, operator 2026-12-22).** Scheduler’s sidebar (and that topic’s heading) uses a calendar-like Lucide mark. Jobs stays the clock. Canonical: `docs/specs/minion-plugins.md` SC19 topic icons. This file does not invent an F# for it. **Superseded for the Scheduler glyph by T-SCHED-CLOCKBACK** (clock again); Jobs clock half already superseded by T-SCHED-JOBMARK.
 
 **Decided (T-SCHED-JOBMARK, operator 2026-12-22).** Jobs’ sidebar (and that topic’s heading) is a work mark, not a clock, and its tile color is not Scheduler’s. Glyph: Lucide **briefcase**. Color: `#af52de` vs Scheduler `#5856d6`. Shovel / hammer / same-hue-only contrast out. Canonical: `docs/specs/minion-plugins.md` SC19. This file does not invent an F# for it.
+
+**Decided (T-SCHED-CLOCKBACK, operator 2026-12-22).** *"schedule can go back to the clock icon"*. Scheduler’s sidebar (and that topic’s heading) is the existing Lucide clock (`icon.svg`) at `#5856d6`. Jobs stays briefcase + `#af52de`. Leave unused `calendar.svg` on disk. Canonical: `docs/specs/minion-plugins.md` SC19 topic icons. This file does not invent an F# for it.
 
 **Decided (T-SCHED-JOBENT, operator 2026-12-22).** Jobs are what you schedule. You do not create a schedule in isolation: you create a job and schedule it, or you schedule a pre-existing job. A job contains project, agent, prompt, and history. A job can have multiple active schedules. A schedule is only *when*. Canonical spec to write: `docs/specs/minion-jobs.md` (plus SC19/SC20/maker). This file does not invent an F# for it.
 

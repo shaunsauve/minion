@@ -5455,7 +5455,9 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Proposed, not built:** custom calendar-days at 16px · glance Scheduled chip using the calendar mark.
 
-**Follow-on 2026-12-22.** Operator: Jobs should not stay the clock — color/contrast vs Scheduler, and a work mark (“maybe a shovel or something typical of a job”). Jobs mark + hue are **E60**. Scheduler calendar (E59) stays.
+**Follow-on 2026-12-22.** Operator: Jobs should not stay the clock — color/contrast vs Scheduler, and a work mark (“maybe a shovel or something typical of a job”). Jobs mark + hue are **E60**.
+
+**Follow-on 2026-12-22 (later).** Operator: *"schedule can go back to the clock icon"*. Calendar mark for Scheduler is **E61**. E59’s calendar glyph is superseded; heading `_topic/scheduler.svg` stays.
 
 ### E60 — Jobs is a work mark in a different color from Scheduler
 
@@ -5469,9 +5471,28 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **pm assumptions (veto any):**
 - **Jobs (and hidden job):** Lucide **briefcase** (typical-of-a-job; 24 viewBox, stroke 2, `currentColor`) in `briefcase.svg`. Color **`#af52de`** (iOS purple already in Appearance; not on the main sidebar today). Same family as the rest of the nav.
-- **Scheduler stays** Lucide calendar + `#5856d6`. Do not retouch `calendar.svg`.
+- **Scheduler hue stays** `#5856d6`. Glyph is **E61** (clock). Do not retouch `briefcase.svg`.
 - **Discarded:** shovel (operator “maybe”) — construction tool, diagonal 16px blob, not this product’s “job”; hammer looks like a tool/settings. Contrast-only (same indigo, different lightness) is weaker than the Activity green / Agents teal split.
 - Glance Scheduled, chips, T-SCHED-OPS, engine, T-SCHED-AGENT, new tokens: out. Leave unused `icon.svg` (old clock) in place; do not delete it this pass.
 - Never `pkill` except `just run`. Display Shield: do not `just run` for live.
 
 **Proposed, not built:** shovel · hammer · Jobs orange (collides with Projects `#ff9500`).
+
+### E61 — Scheduler’s sidebar mark is the clock again
+
+**Asked 2026-12-22:** *"schedule can go back to the clock icon"* (after E59 calendar + E60 Jobs briefcase) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** The **Scheduler** row in the left nav is the clock again. **Jobs** stays the briefcase at `#af52de`. You still tell timetable from work list by **shape and color**.
+
+**Why-chain.** Why: operator vetoed the calendar glyph after seeing the pair. Why keep the hue split: E60’s `#5856d6` vs `#af52de` still separates the tiles. Why now: they said it while looking at the live sidebar.
+
+**Done means:** architect amends SC19 topic icons; A#; then Scheduler topic `icon` is `icon.svg`. Live after `just run`. Criteria after the pin.
+
+**pm assumptions (veto any):**
+- **Scheduler:** existing Lucide **clock** in `icon.svg` (`circle` r=9 + polyline `12 7 12 12 15 14`). Color **`#5856d6`**. Heading already `_topic/scheduler.svg` (follows topic icon).
+- **Jobs (and hidden job) stay** briefcase + `#af52de`. Do not retouch `briefcase.svg`.
+- Leave unused `calendar.svg` on disk; do not delete. Do not rewrite `icon.svg`. Do not edit `host.mjs`.
+- Glance Scheduled, chips, T-SCHED-OPS, engine, T-SCHED-AGENT: out.
+- Never `pkill` except `just run`. After coded PASS, restart with `just run` so the live sidebar loads it.
+
+**Proposed, not built:** keeping the calendar file as the topic icon.
