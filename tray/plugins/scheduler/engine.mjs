@@ -775,6 +775,10 @@ export function createEngine(deps) {
     running.set(sid, r); // marked before any await: nothing else may start this job (SC4)
     onChange();
     const { keepRuns } = await prefs();
+    addRun(sid, {
+      id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null,
+      result: "running", log: false, manual,
+    }, keepRuns);
     const finish = (result, detail, extra = {}) => {
       if (r.done) return;
       r.done = true;
