@@ -5374,3 +5374,22 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Occurrence walk from existing `nextRun` (cap so a 15-minute Custom cannot explode a month). No drag-to-reschedule, no new tokens, no timezone picker.
 
 **Proposed, not built:** glance calendar · drag occurrence to a new time.
+
+### E56 — Jobs list is last run and status, not the MCP summary
+
+**Asked 2026-12-21:** *"job summary doesn't fit, just last run and status"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** Jobs is still the Accounts analog. The **list** is a scan: which job, when it last ran, whether that run is ok / failed / running / never run. The MCP/progress sentence stays on the **job page** History (same split as E55: details live on the job page).
+
+**Why-chain.** Why: at 720 the Summary cell wraps the last `outcome.summary` (or live progress) and the row no longer fits. Why last run + status: that is what you glance for; the sentence is a report, not a list column. Why now: E54 shipped the four-column list; the operator saw it overflow.
+
+**Done means:** architect pins SC19 list columns; designer rec table; A#; then `jobs.html` / `jobs.js` / `jobs.css`. Live after the operator can see the pane (Display Shield is not this epic’s blocker to code). Criteria after the spec pin.
+
+**pm assumptions (veto any):**
+- List columns: **Name | Last run | Status**. Drop **Summary** from the list. Drop **Project** from the list (already on the job page `.mp-sub`).
+- **Last run** = local readable `lastRun.at` (same `YYYY-MM-DD HH:MM` as History Start). Never-run: em dash **—**, not a fake time. Running: keep prior `lastRun.at` if any, else **—**.
+- **Status** = today’s `lastOf` chip (`running` / `ok` / `failed:…` / `missed` / `timed out` / `cancelled` / `never run`). Do not print `outcome.summary` or live `progress` on the list.
+- Job page History still has Start, Duration, Result, **Summary**, Progress, Log. Glance Scheduled, engine fire, SC1–SC18, T-SCHED-AGENT, E55 calendar: unchanged.
+- `engine.list()` already returns `lastRun.at`. No new host API. No new tokens. Never `pkill` except `just run`.
+
+**Proposed, not built:** last-run relative “3 min ago” · filtering/sorting the Jobs list.

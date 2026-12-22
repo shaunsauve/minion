@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-JOBLIST — Jobs list is last run and status; drop Summary (operator 2026-12-21).** *"job summary doesn't fit, just last run and status"*. Today Jobs table is Name / Project / Last (result chip) / Summary (`lastRun.summary` or live progress) and the sentence overflows the 720 pane. Done = **Name | Last run | Status**; no Project column; no MCP/progress sentence on the list. Last run = `lastRun.at` local `YYYY-MM-DD HH:MM` (History Start fmt); never-run / no `at` = **—**. Status = existing `lastOf` chip. Job page History keeps Summary. Spec pin SC19 Jobs topic; rec `docs/research/scheduler-jobs.md` column table; A# then `jobs.html` / `jobs.js` / `jobs.css` only. Glance, calendar, fire, T-SCHED-AGENT stay out. Never `pkill` except `just run`.
+**Track:** start=2026-12-22T03:28:37Z sha=b42181d89133c48dec7e20547b14595d2231e661 end= fc= lc= tested=
+
 - [ ] **T-SCHED-CALVIEW — Scheduler shows Day / Week / Month of jobs; details on the job page (operator 2026-12-21).** *"schedule show daily, weekly, monthly schedule of jobs. Details can be in the job page"*. Today Scheduler is a table of records (Name / When / Project / Agent / Next / Last / ops). Done = Day | Week | Month (default Week, local calendar) of planned occurrences (time + name; off muted; running chip); click → job page; trigger-only in an On trigger strip; New schedule stays; table gone; Edit / Run now / Cancel / Delete on the job page (T-SCHED-OPS icons). Spec first `docs/specs/minion-schedule-views.md`. Designer rec from that spec only (Calendar.app chrome, 720 pane, existing tokens) — do not open today’s table first. Engine: occurrence walk from `nextRun`, cap the window; firing unchanged. Glance, Jobs list, T-SCHED-AGENT stay out. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T02:53:16Z sha=fd4ef62978896347f8aab998cf887f1e25aa1e33 end= fc= lc= tested=
 
