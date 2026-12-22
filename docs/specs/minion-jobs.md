@@ -91,7 +91,7 @@ A row that cannot split (missing id) is skipped and logged; the rest migrate.
 | Jobs heading **New job** | A job. Optional **one** first schedule in that same flow. | Job fields (name, project, prompt, More options: agent, login, model, mode, Run in, timeout, Show command). Optional Repeat / Date / Time as today’s first-screen when chrome. Save without a when is a valid unscheduled job. |
 | Job page **Edit job** | Updates job fields only. Does not create or edit a `when`. | Same job fields. Title **Edit job**. |
 | Job page **Add schedule** | A schedule with `jobId` already known. | When + Enabled + SC1 Show command (preview is the **job** command). No prompt, project, or agent fields. Title **Add schedule**. |
-| Scheduler heading **Schedule…** | A schedule of an **existing** job. Replaces isolated **New schedule**. | Pick a job, then when. Empty jobs: copy that sends them to **New job**; Save is refused. Title **Schedule…**. |
+| Scheduler card chrome **Schedule…** | A schedule of an **existing** job. Replaces isolated **New schedule**. | Pick a job, then when. Empty jobs: copy that sends them to **New job**; Save is refused. Title **Schedule…**. |
 | Job page Schedules row **edit when** | Updates that schedule’s `when` / enabled. | When only. Title **Edit schedule**. |
 | Job page **Delete job** | Job + all its schedules + `runs/<jobId>/`. | Confirm stays today’s delete. |
 | Schedules row delete | That schedule only. | Job remains, including zero schedules. |
@@ -120,7 +120,7 @@ Notify `name` is the job name. `notify.jsonl` keeps `scheduleId` as the job id (
 
 **Job page.** Hash / `open` is `jobId`. Unknown id → Jobs list. Sidebar marks Jobs. Back **Jobs**. `.mp-sub` still project · agent · login. **Schedules** card between Prompt and History: one row per schedule of this job; empty: **No schedules.** (Run now still on the heading). Enable is a per-row control, not More options only — More options Enabled remains for the schedule editor. Designer rec owns row chrome.
 
-**Scheduler.** Heading tool **Schedule…** (not **New schedule**). Empty copy **No schedules yet.** still means zero when-rows (unscheduled jobs do not fill the calendar). Chip name is job `name`.
+**Scheduler.** Card chrome **Schedule…** (not **New schedule**; not on the title). Empty copy **No schedules yet.** still means zero when-rows (unscheduled jobs do not fill the calendar). Chip name is job `name`.
 
 **Glance.** Title **Scheduled**. Live row `open` is `jobId`. **Next** value still `jobName in …` from the soonest enabled schedule.
 

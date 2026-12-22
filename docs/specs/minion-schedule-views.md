@@ -151,9 +151,11 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 
 ## Where the code differs
 
-- **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** **Schedule…**; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays.
+- **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** **Schedule…**; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays. **T-SCHED-CALCHROME:** `#viewDay` / `#viewWeek` / `#viewMonth` / `#prev` / `#next` / `#today` / `#new` still live in `.mp-head` `.mp-tools` (E62 / A306 then-true). **Fix:** those ids on `#card` chrome; `#new` sibling of `.mp-seg`; `.mp-head` is h1 + `#cog` last direct child. Bindings in `page.js` stay; only the DOM parent moves.
 - **`when.mjs`.** Exports `nextRun` (one instant). No range expand. **Fix:** `occurrences(w, from, to, prev, occurred)` as above. Do not change `nextRun` arithmetic (SC5 / SC7 / SC16).
 - **`job.html` / `job.js`.** Prompt + History. No Edit / Run now / Cancel / Delete. **Fix:** T-SCHED-OPS icons on that heading, same handles.
 - **Not:** `engine.mjs` fire path, `command.mjs`, hub/MCP, `jobs.html` list, glance payload, maker `editor.html`, tokens.css new colours, T-SCHED-AGENT. Restart with `just run`; never `pkill`.
 
 **The test that fails today (calendar 1:1 / New schedule):** (ab) in `docs/specs/minion-plugins.md` (T-SCHED-JOBENT). Pin (x) was the table→calendar land; do not rewrite it.
+
+**The test that fails today (timescale / Schedule… on `#card`):** (ah) in `docs/specs/minion-plugins.md` (T-SCHED-CALCHROME). Pin (af) last-child stays. Do not rewrite A306.
