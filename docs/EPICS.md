@@ -5436,3 +5436,21 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - **Out:** week `spark()` 0–100%; glance row bars; dashboard Plan left; E41 tiles; rewriting A236/A237/A193. T-SCHED-*. Never `pkill` except `just run`.
 
 **Proposed, not built:** zooming the dashboard 24 h 5h line.
+
+### E59 — Scheduler’s sidebar mark is a calendar
+
+**Asked 2026-12-22:** *"scheduler should use a calendar like icon"* (sidebar screenshot: Scheduler and Jobs both the same clock) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** The **Scheduler** row in the left nav reads as a calendar. **Jobs** stays the clock. You can tell the timetable from the work list without reading the labels.
+
+**Why-chain.** Why: both topics currently share one clock SVG (`icon.svg`), so the nav shows two identical purple clocks. Why a calendar: Scheduler is Day / Week / Month of when jobs fire (E55). Why now: that calendar shipped; the mark still says “timer.”
+
+**Done means:** architect pins the Lucide glyph and which topic files carry it; A#; then the Scheduler topic icon. Live after `just run`. Criteria after the pin.
+
+**pm assumptions (veto any):**
+- **Surface:** Scheduler **sidebar topic** (and the same topic’s page heading icon, which is that topic’s SVG). Lucide **calendar** (24 viewBox, stroke 2, `currentColor`), same family as Usage / Activity.
+- **Jobs** (and hidden job) keep today’s clock. Glance title **Scheduled**, chips, T-SCHED-OPS, engine, T-SCHED-AGENT: out.
+- Host already loads `t.icon` per topic (`iconOf`). Scheduler’s `icon` field is a calendar file; Jobs keeps `icon.svg`. Do not invent a second icon family.
+- Never `pkill` except `just run`. Display Shield: do not `just run` for live.
+
+**Proposed, not built:** custom calendar-days at 16px · glance Scheduled chip using the calendar mark.

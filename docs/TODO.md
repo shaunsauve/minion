@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-CALICON — Scheduler nav uses a calendar icon (operator 2026-12-22).** *"scheduler should use a calendar like icon"*. Today Scheduler and Jobs both load `tray/plugins/scheduler/icon.svg` (Lucide clock). Done = Scheduler topic is Lucide **calendar**; Jobs (and hidden job) stay the clock. Page heading for Scheduler follows that topic SVG. Glance Scheduled, chips, Jobs icon, T-SCHED-AGENT out. Spec pin SC19 topic icons; A#; then `package.json` + calendar SVG. Never `pkill` except `just run`.
+**Track:** start= sha= end= fc= lc= tested=
+
 - [ ] **T-CARD-ZOOM-SHORT — All sub-week hover sparklines zoom y like Grok last 5 h (operator 2026-12-22).** *"for all sub-week sparklines can you 'zoom' them in like you do the grok one. make it universal. The only difference would be that there's no consumption indications for the accounts that don't have sub-week windoes."* Today only week-only `spark.short` zooms (`tray/card.html` `show()`); short-class `spark()` is still `y = H - (v/100)*H` (0–100%). Done = hover-card short windows zoom to span min/max % left with top/bottom labels; real 5h keeps remaining % / even-pace / reset; Grok last 5 h stays no remaining %. Week spark, glance bars, dashboard, E41 out. Spec glance Hover; rec ylab on 5h block; A#; `card.html` `spark()`. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T06:27:59Z sha=cd10855189be008fd25cd006c24919f84a50a88f end= fc= lc= tested=
 
