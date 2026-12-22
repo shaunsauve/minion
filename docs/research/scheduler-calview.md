@@ -6,6 +6,8 @@
 
 **Canonical behaviour.** `docs/specs/minion-schedule-views.md` Always 1–7, Heading, Chip, Job page ops. Job vs schedule split: `docs/specs/minion-jobs.md` Always 8 and Surfaces — heading **Schedule…**, chip time + **job** name, N chips same job, click → `jobId`. Jobs list / Prompt / **Schedules** / History layout: `docs/research/scheduler-jobs.md`. Do not reopen product locks. E55 in `docs/EPICS.md`. Occurrence walk is SC20 — this rec does not redesign `occurrences`.
 
+**E64 / T-SCHED-CALCHROME (operator 2026-12-22).** Timescale and **Schedule…** belong with the calendar widget, not the page title. **Schedule…** is its own control, not a fourth timescale. Title-row tools wrapping over `.mp-sub` is the defect. Rec stub: layout tree, ASCII, and 320 form will match E64 (chrome on `#card`; title is h1 + `#cog` only).
+
 **Not this rec.** Engine firing, SC1–SC18, Custom `nextRun` arithmetic, Jobs list, glance Scheduled, maker form, a second palette, drag, timezone picker, Year view, click-empty-to-create.
 
 **Evidence.** Spec (calendar chrome, 720 pane, tokens only). Calendar.app Mac Help: Day / Week / Month at the top; **Today** top-right; arrows beside Today step one unit of the current view (Apple Support icl1010, 2026). Untimed / all-day sits in a strip, not a fake hour. Channel: spec + public Help, not a live Calendar.app window and not today’s Scheduler table. `job.html` heading read for ops placement only: `.mp-head` is `h1#title` + `#state`; Prompt + History cards stay. Tokens: `minion-plugin://minion.host/tokens.css` as in T-SCHED-JOBS.
