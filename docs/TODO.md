@@ -5,6 +5,7 @@
 ## Queued Work
 
 - [ ] **T-SCHED-COGRIGHT — Scheduler settings cog is top-right on the title line (operator 2026-12-22).** *"the settings cog for schedule should be placed top right on header line like the other sections"*. Today `#cog` is last inside wrapping `.mp-tools` (Day/Week/Month, nav, Schedule…). Done = `#cog` last **direct** child of `.mp-head` (not inside `.mp-tools`); head does not wrap the cog off the first line; tools may wrap in the middle. Click / 28×28 / svg 17 unchanged. Spec pin SC20 + schedule-views Heading; A#; then `page.html` / `page.css` + pin (af). Never `pkill` except `just run`.
+**Track:** start=2026-12-22T18:18:07Z sha=3a3111aa67c65c7f1d9f761a46a1cfa26050f55e end= fc= lc= tested=
 
 - [ ] **T-SCHED-CLOCKBACK — Scheduler nav is the clock again (operator 2026-12-22).** *"schedule can go back to the clock icon"*. Today Scheduler is `calendar.svg` at `#5856d6`. Done = Scheduler topic `"icon": "icon.svg"` (existing Lucide clock); Jobs/job stay briefcase + `#af52de`. Leave `calendar.svg` on disk. Glance, engine, host `iconOf` out. Spec pin SC19; A#; then `package.json` + pin (ae). Never `pkill` except `just run`.
 **Track:** start=2026-12-22T15:53:32Z sha=a80edc3fd094d489c696f0dfd428d99c33facb1f end= fc= lc= tested=
