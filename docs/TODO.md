@@ -5,7 +5,7 @@
 ## Queued Work
 
 - [ ] **T-SCHED-CALCHROME — Timescale on the calendar card; Schedule… its own on that chrome (operator 2026-12-22).** *"the buttons saying timescale and new schedule should be connected to the schedule viewer widget. The button for a new schedule should be its own. clean this up"*. Today Day|Week|Month, prev, next, Today, and **Schedule…** all live in `.mp-head` `.mp-tools` and wrap over `.mp-sub`. Done = those view controls + **Schedule…** on `#card` chrome (**Schedule…** not inside `.mp-seg`); title is h1 | `#cog` last direct child; range stays between head and card. Spec pin Heading; A#; then `page.html` / `page.css` / `page.js` / pin (ah). Never `pkill` except `just run`.
-**Track:** start= sha= end= fc= lc= tested=
+**Track:** start=2026-12-22T18:35:48Z sha=3378e12fb899a83ab16a63b65e7235356273fc60 end= fc= lc= tested=
 
 - [ ] **T-SCHED-LASTREL — Jobs Last run appends (N min ago) / (N h ago) (operator 2026-12-22).** *"use more convenient readable dates for last run with (5 hrs ago), (4mins ago) appended to datetime"*. Today Last run is `fmt(lastRun.at)` only (`YYYY-MM-DD HH:MM`) or **—**. Done = datetime + ` (relAgo)` using app/folders buckets (`just now` / `min ago` / `h ago` / yesterday / `d ago`); never-run stays **—**. History Start unchanged. Spec pin SC19 Jobs Last run; A#; then `jobs.js` + pin (ag). Never `pkill` except `just run`.
 **Track:** start=2026-12-22T18:23:13Z sha=2b578afa3836ba86a102f7e8d9e92a033e3248bd end= fc= lc= tested=
