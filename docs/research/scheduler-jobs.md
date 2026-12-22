@@ -1,12 +1,16 @@
-# Jobs list and job page (T-SCHED-JOBENT)
+# Jobs list and job page (T-SCHED-JOBENT + T-SCHED-JOBSLUG)
 
 **Asked (operator, 2026-12-22).** Jobs are what you schedule. No isolated New schedule. A job has project, agent, prompt, history. A job can have multiple active schedules.
 
-**One task.** Create a job (project, agent, prompt, …) and optionally give it a first time, or attach another time to a job that already exists. Review **one** history for that work. Never make a schedule with no job.
+**Asked (T-SCHED-JOBSLUG).** Record whether a run belongs to a job. Identify each run as `{jobId}###`. Keep job ids short in the interface. Operator must **see and say** a short job id and a run id like `nightly-review003`.
 
-**Canonical behaviour.** `docs/specs/minion-jobs.md` Always 1–10 and Surfaces. This rec is the **layout source** for Jobs list, the job page (Prompt / **Schedules** / History + **Log**), and the heading tools **New job** / **Edit job** / **Add schedule**. Calendar heading **Schedule…** and chip `jobId` are a delta on `docs/research/scheduler-calview.md`. Do not reopen product locks. Do not invent tokens. Do not use today’s 1:1 list or `job.html` as a source.
+**One task.** Create a job (project, agent, prompt, …) and optionally give it a first time, or attach another time to a job that already exists. Review **one** history for that work. Never make a schedule with no job. On that History, name the run.
 
-**Not this rec.** Engine kinds, fire arithmetic, MCP `scheduleId` alias, migrate internals, T-SCHED-AGENT, TCP, glance chrome (title **Scheduled** stays SC18), maker field layout (job vs schedule modes — titles and “no prompt on schedule” lock here; field chrome stays the maker rec), new colour tokens, drag, timezone picker, per-schedule prompt, schedule nicknames.
+**Canonical behaviour.** `docs/specs/minion-jobs.md` Always 1–10, Surfaces, and Ids. This rec is the **layout source** for Jobs list, the job page (Prompt / **Schedules** / History + **Log**), and the heading tools **New job** / **Edit job** / **Add schedule**. Calendar heading **Schedule…** and chip `jobId` are a delta on `docs/research/scheduler-calview.md`. Do not reopen product locks. Do not invent tokens. Do not use today’s 1:1 list or `job.html` as a source.
+
+**Job slug / run id (paint stored values).** Architect owns the slug algorithm, pad, `runSeq`, migrate, and log path. This rec paints `job.id` and each run’s `id` as stored. Rename does **not** change the id — the heading still shows the stored slug next to the (possibly new) name. Do not derive a second display abbreviation in the UI.
+
+**Not this rec.** Engine kinds, fire arithmetic, MCP `scheduleId` alias, migrate internals, slug/collision/`runSeq` rules, T-SCHED-AGENT, TCP, glance chrome (title **Scheduled** stays SC18), maker field layout (job vs schedule modes — titles and “no prompt on schedule” lock here; field chrome stays the maker rec), new colour tokens, drag, timezone picker, per-schedule prompt, schedule nicknames, Activity chips, calendar chip text (still job **name**), spark, icons, calendar chrome, LASTREL, Log button location (stays History `.mp-bh`), Schedules card chrome.
 
 **Evidence.** Spec only (`minion-jobs.md`). Tokens: `TOKENS_CSS` / `body.mp-page` / `.mp-*` as on T-SCHED-JOBS. Channel: spec, not a live tray and not today’s 1:1 markup.
 
@@ -27,7 +31,7 @@ Unit system: tray / plugin tokens. Colours, type, radius, and gaps from `minion-
 
 | Token | Use |
 |---|---|
-| `--text` / `--text-2` | Body and muted (project · agent · login, **never run**, **MCP**/**file**, empty, off when-label) |
+| `--text` / `--text-2` | Body and muted (project · agent · login, **job slug on the heading**, **never run**, **MCP**/**file**, empty, off when-label). History **Run** cell is body `--text`, not muted — it is the row’s speakable id |
 | `--bg` / `--surface` / `--sep` / `--hover` | Page, cards, hairlines, row hover |
 | `--accent` | Back control; **running** chip (with the word **running**); New job / Add schedule / Schedule… labels as existing labeled heading tools |
 | `--ok` / `--bad` | Result chips **ok** / fail family (with the result word) |
@@ -38,7 +42,7 @@ Unit system: tray / plugin tokens. Colours, type, radius, and gaps from `minion-
 | `.ibtn` | Job heading Edit job / Run now / Cancel / Delete job; schedule-row edit when / delete. 22×22, svg 15, hover `--hover`; hit ≥ 24 CSS px via padding or gap (2.5.8). Delete `.danger-ico` |
 | Focus | `outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px` |
 
-**Contrast (design-time, from token hex; both themes).** Body `--text` on `--bg`/`--surface` > 4.5:1. Muted `--text-2` `#6e6e73` on `--surface` `#fff` ≈ 4.8:1; dark `--text-2` `#a1a1a6` on `#2a2a2a` > 4.5:1. Chip text uses `--ok` / `--bad` / `--accent` on a tint of the same hue, **plus** the word (1.4.1). Do not mute `--text-2` with extra opacity (drops below 4.5:1). Do not invent a pulse on the running row (2.2.2). Off on a schedule row is muted **and** still shows the when label.
+**Contrast (design-time, from token hex; both themes).** Body `--text` on `--bg`/`--surface` > 4.5:1. Muted `--text-2` `#6e6e73` on `--surface` `#fff` ≈ 4.8:1; dark `--text-2` `#a1a1a6` on `#2a2a2a` > 4.5:1. Heading slug and empty copy use that pair as-is. Chip text uses `--ok` / `--bad` / `--accent` on a tint of the same hue, **plus** the word (1.4.1). Do not mute `--text-2` with extra opacity (drops below 4.5:1). Do not invent a pulse on the running row (2.2.2). Off on a schedule row is muted **and** still shows the when label.
 
 **Page CSS only (not new tokens):** copy Agents `#back` / Usage `.av-back` for the job back control (accent, hug, 24 CSS px min hit — AA 2.5.8). Table rules may match Scheduler `.mp-box > table` (collapse, 6 8 pad, `--sep` row lines). Result chips reuse `.chip` / `.ok` / `.down` / `.run` / `.muted`. History log panel: `#histBox #log { margin-top: 8px }`; existing `pre` wrap/scroll. `.mp-bh` already `display:flex; justify-content:space-between` — **Log** and **Add schedule** sit in that row, no new header token. Enable is a native checkbox (existing control chrome), not a new switch token.
 
@@ -119,7 +123,11 @@ children:
     sizing: hug
     direction: horizontal
     children:
-      - region: heading               # hug; h1 = job name (truncate + title)
+      - region: heading               # hug
+        direction: horizontal
+        children:
+          - text                      # h1 = job name (truncate + title = full name)
+          - job-id                    # stored job.id; --text-2; existing 13/18 --font; not a chip; not a copy button
       - region: status                # hug; last result chip or "running" (across all schedules + Run now)
       - region: ops                   # hug; T-SCHED-OPS ibtn
         children:
@@ -146,7 +154,7 @@ children:
         children:
           - card-title                # h2 "History"
           - log-button                # labeled "Log"; hug right; hidden when no run has a log
-      - table or empty                # empty: "No runs yet." Five columns. No Log column.
+      - table or empty                # empty: "No runs yet." Six columns: Run | Start | Duration | Result | Summary | Progress. No Log column.
       - log-panel                     # <pre id="log">; hidden until Log click
 ```
 
@@ -163,16 +171,16 @@ children:
   - delete-schedule                   # ibtn trash .danger-ico; deletes that schedule only
 ```
 
-**Narrow form (320).** Back first. h1 wraps under the chip; ops wrap under the chip, still trailing, still Edit job → Run now/Cancel → Delete job. Identity wraps. Prompt, Schedules, History full width. Long prompt wraps (no horizontal scroll). Each schedule row stacks: **when label** on line 1; Enable + Edit schedule + Delete on line 2, trailing. History: each run is a stacked block — **Start** as the block title, then labelled Duration, Result, Summary, Progress. No Log line in the block. **Log** stays in the History `.mp-bh`. **Add schedule** stays in the Schedules `.mp-bh` — do not drop either behind a menu. `#log` wraps and scrolls inside the card; no page-level horizontal scroll (1.4.10).
+**Narrow form (320).** Back first. h1 then muted job id wrap under the chip; ops wrap under the chip, still trailing, still Edit job → Run now/Cancel → Delete job. Identity wraps. Prompt, Schedules, History full width. Long prompt wraps (no horizontal scroll). Each schedule row stacks: **when label** on line 1; Enable + Edit schedule + Delete on line 2, trailing. History: each run is a stacked block — labelled **Run** first (the run id), then labelled **Start**, then labelled Duration, Result, Summary, Progress. No Log line in the block. **Log** stays in the History `.mp-bh`. **Add schedule** stays in the Schedules `.mp-bh` — do not drop either behind a menu. `#log` wraps and scrolls inside the card; no page-level horizontal scroll (1.4.10).
 
-**720 pane (job).** History table five columns on one row. Schedule rows one line: when label | Enable | edit | delete. **Log** and **Add schedule** hug in `.mp-bh`. Do not move Log to `#ops`. `#log` uses existing `pre` wrap/scroll; restore `#histBox #log { margin-top: 8px }` — not a new token.
+**720 pane (job).** History table **six** columns on one row: **Run | Start | Duration | Result | Summary | Progress**. Run and Start are hug, nowrap; Run truncates with ellipsis + `title` = full run id if a rare long id would wrap. Duration hug, nowrap. Result may wrap (same as today). Summary and Progress fill; ellipsis + `title` when long. No page-level horizontal scroll. Do **not** fold Run into the Start cell — the speakable id leads. Schedule rows one line: when label | Enable | edit | delete. **Log** and **Add schedule** hug in `.mp-bh`. Do not move Log to `#ops`. `#log` uses existing `pre` wrap/scroll; restore `#histBox #log { margin-top: 8px }` — not a new token.
 
 **ASCII — unscheduled, never run**
 
 ```
 ‹ Jobs
 
-nightly-review                    never run   [pencil] [play] [trash]
+nightly-review  nightly-review    never run   [pencil] [play] [trash]
 iahp · claude · work
 
 +-- Prompt ------------------------------------+
@@ -196,7 +204,7 @@ Never-run (and any job whose runs have no log): no **Log** button, no visible `#
 ```
 ‹ Jobs
 
-nightly-review                         ok     [pencil] [play] [trash]
+nightly-review  nightly-review         ok     [pencil] [play] [trash]
 iahp · claude · work
 
 +-- Prompt ------------------------------------+
@@ -210,12 +218,14 @@ iahp · claude · work
 +----------------------------------------------+
 +-- History -----------------------------------+
 | History                                  Log |
-| Start      Dur  Result  Summary  Progress    |
-| 21 Dec 19:00  4 min ok  3 files  done        |
-| 21 Dec 07:30  3 min ok  3 files  done        |
-|                         MCP                  |
+| Run                 Start       Dur Result Summary Progress |
+| nightly-review003   2026-12-21 19:00 4 min ok 3 files done |
+| nightly-review002   2026-12-21 07:30 3 min ok 3 files done |
+|                                              MCP           |
 +----------------------------------------------+
 ```
+
+h1 is the **name**; the muted word after it is stored **`job.id`**. They match on this job because the name was already short. After a rename, h1 changes and the muted slug does not. History **Run** is `{jobId}` + padded increment (`nightly-review003`), not the ISO timestamp.
 
 While `running`, play is replaced by square (**Cancel**). Both when-rows stay. History is every run of the job (clock, trigger, or Run now). Skip of 19:00 while 07:30 is live is a History row `skipped: still running` on this same table — not a second job.
 
@@ -224,6 +234,7 @@ While `running`, play is replaced by square (**Cancel**). Both when-rows stay. H
 ```
 ‹ Jobs
 
+nightly-review
 nightly-review
 ok
 [pencil] [play] [trash]
@@ -242,7 +253,8 @@ iahp · claude · work
 +-------------------------------+
 +-- History --------------------+
 | History                   Log |
-| 21 Dec 19:00                  |
+| Run       nightly-review003   |
+| Start     2026-12-21 19:00    |
 | Duration  4 min               |
 | Result    ok                  |
 | Summary   3 files  MCP        |
@@ -262,7 +274,7 @@ iahp · claude · work
 
 **New job.** Opens the job-mode editor (SC14 child, one editor at a time). Title **New job**. Job fields (name, project, prompt, More options: agent, login, model, mode, Run in, timeout, Show command). Optional Repeat / Date / Time as today’s first-screen when chrome — one first schedule in that same flow. Save without a when is a valid unscheduled job. Isolated **New schedule** (when+prompt+project with no job) is gone.
 
-**Table columns.** Name | Last run | Status. Paint `data.jobs`, never one row per `data.schedules`. Last run and Status are across **all** schedules of that job (and Run now).
+**Table columns.** Name | Last run | Status. **No** job-id column; Name is the human title (not the slug). Paint `data.jobs`, never one row per `data.schedules`. Last run and Status are across **all** schedules of that job (and Run now).
 
 | Column | Content |
 |---|---|
@@ -282,7 +294,7 @@ Row order: same as `list().jobs` (do not invent a sort). Newest-run is a job-pag
 
 **Back.** Visible: chevron + **Jobs** (the ‹ is the chevron, not a typed character). Activating it opens the Jobs topic (no hash). Escape does the same. After open, focus the back control.
 
-**Heading.** h1 = job **name** (not editable here — **Edit job** opens the job-mode editor). Right of the row: same Last chip as the list (across all schedules + Run now). Then ops: **Edit job** / **Run now** or **Cancel** / **Delete job**. `.mp-sub`: **project** · **agent** · **login** (login omitted if none), all muted. `project not found` if the id is gone.
+**Heading.** h1 = job **name** (not editable here — **Edit job** opens the job-mode editor). Immediately after the h1, same `.mp-head` heading cluster: stored **`job.id`** as visible muted text (`--text-2`, existing 13/18 `--font`). Not a chip. Not a copy button this pass. `title` on that text may be the id. The id is **visible text**, never icon-only, never `aria-hidden`. Rename does not change what this text shows. When name and id are the same string, still show both (name is the title; id is the handle). Truncate the **name** first if the row is tight; the slug is already short — do not drop it. Right of the row: same Last chip as the list (across all schedules + Run now). Then ops: **Edit job** / **Run now** or **Cancel** / **Delete job**. `.mp-sub`: **project** · **agent** · **login** (login omitted if none), all muted. `project not found` if the id is gone. Looking: optional muted “Looking…” in identity only — do not flash a blank h1 or a blank slug.
 
 **Edit job.** Job fields only. Does not create or edit a `when`. Title **Edit job**. Same job fields as New job.
 
@@ -303,17 +315,22 @@ Row order: same as `list().jobs` (do not invent a sort). Newest-run is a job-pag
 
 **Add schedule.** `jobId` already known. When + Enabled + SC1 Show command (preview is the **job** command). No prompt, project, or agent fields. Title **Add schedule**. SC14 child; one editor at a time.
 
-**History card.** `.mp-bh`: h2 **History**, then one labeled **Log** button (visible word **Log** — not an icon-only `ibtn`). Not in heading `#ops`. Table, **newest first**, `runsOf(jobId)` — all runs of the job (every schedule + Run now). Five columns. No Log column.
+**History card.** `.mp-bh`: h2 **History**, then one labeled **Log** button (visible word **Log** — not an icon-only `ibtn`). Not in heading `#ops`. Table, **newest first**, `runsOf(jobId)` — all runs of the job (every schedule + Run now). **Six** columns. No Log column.
 
 | Column | Content |
 |---|---|
-| Start | Local date-time (`YYYY-MM-DD HH:MM`) |
+| Run | Stored run `id` (`{jobId}` + padded increment, e.g. `nightly-review003`). Body `--text`, existing `--font`. Hug, nowrap. Truncate + `title` = full id if it would wrap. Missing `id`: em dash **—**. Live row shows the id as soon as the run exists. |
+| Start | Local date-time (`YYYY-MM-DD HH:MM`). Own column — do not drop; do not nest Run inside this cell. Hug, nowrap. |
 | Duration | Finished: `N s` under 60 s, else `N min` (round). Live row: em dash **—** until finish |
 | Result | Process `result`, with `detail` when result is not `ok`. Live: **running**. Skip: `skipped: still running` |
 | Summary | `outcome.summary`. After the text, muted **MCP** or **file** from `outcomeFrom`. Blank if neither |
 | Progress | Last accepted `schedule_progress` for that run. **Live row:** `list()`/`view()` `progress`; redraw on `changed`. Finished: persisted last progress. Blank if none |
 
-**Log (header, not a column).** Hidden when no run has a log (`r.log` and `r.id`). Click shows `<pre id="log">` **below the table** (inside `#histBox`) with that job’s **latest** run that has a log: `call("log", { id: jobId, run })`. Hidden until click. After a successful load, `aria-label` may include that run’s Start (`Log for run started YYYY-MM-DD HH:MM`). Visible name stays **Log** (2.5.3). Do not use “View log”, “Output”, “Transcript”. Do not paint a Log cell per row.
+**Why Run leads.** The operator must say `nightly-review003`. Putting Run first makes the speakable id the first cell. Start stays a full column (datetime is still how you scan *when*). Six `th` at 720 stay one row because Run and Start hug/nowrap, Summary/Progress ellipsis, Result may wrap as today. Folding Run into Start as muted monospace would hide the id inside the datetime — that fights this task. Do not restore a Log column.
+
+**Jobs list** stays **Name | Last run | Status**. Name is the human title. The slug is **not** a fourth column and is not a suffix on Name.
+
+**Log (header, not a column).** Hidden when no run has a log (`r.log` and `r.id`). Click shows `<pre id="log">` **below the table** (inside `#histBox`) with that job’s **latest** run that has a log: `call("log", { id: jobId, run })`. Hidden until click. After a successful load, `aria-label` may include that run’s **Run** id (`Log for nightly-review003`) and/or Start; visible name stays **Log** (2.5.3). Do not use “View log”, “Output”, “Transcript”. Do not paint a Log cell per row.
 
 **Live.** Subscribe `changed`. While `running`, the newest row stays first; its Progress cell is the live summary (else the word **running** already in Result). Do not move focus. Do not animate the cell.
 
@@ -364,6 +381,22 @@ interactions:
   - trigger: click | key(Enter) | key(Space) | key(Escape on page)
     effect: Jobs list
 accessible_name: "Jobs" (visible "Jobs" is in the name — 2.5.3). Do not name it "Back" only.
+```
+
+```
+component: job-heading
+role: display
+states: [default, looking, renamed]
+slots: h1 name, job-id (stored job.id)
+accessible_name: h1 is the job **name** only. The slug is adjacent visible text (not inside the h1, not aria-hidden). When looking, do not announce an empty name.
+```
+
+```
+component: job-slug
+role: display
+states: [default]
+slots: text = stored job.id
+accessible_name: the visible slug string. Colour `--text-2` is not the only signal — the glyphs are the name. Not a control this pass (no copy button).
 ```
 
 ```
@@ -444,7 +477,7 @@ component: history-table
 role: display
 states: [empty, populated, live-run]
 slots: caption/h2 "History", column headers, rows
-accessible_name: table headers are Start, Duration, Result, Summary, Progress (1.3.1). No Log header.
+accessible_name: table headers are Run, Start, Duration, Result, Summary, Progress (1.3.1). No Log header. Empty state is the sentence "No runs yet." — no table, so no headers.
 ```
 
 ```
@@ -479,6 +512,8 @@ accessible_name: the text itself. Colour is not the only signal.
 | List heading tool | New job |
 | List empty | No jobs yet. |
 | History empty | No runs yet. |
+| History column 1 | Run |
+| Job heading slug | stored job.id (visible, muted). Not a chip label. |
 | Schedules empty | No schedules. |
 | Schedules h2 | Schedules |
 | Schedules heading control | Add schedule |
@@ -499,9 +534,9 @@ accessible_name: the text itself. Colour is not the only signal.
 | Schedule… empty jobs | copy that sends them to **New job** (Save refused) |
 | Editor titles | New job · Edit job · Add schedule · Edit schedule · Schedule… |
 
-Do not use: Runs, No data, No jobs, never, Job not found (as a staying page), **New schedule**, Settings (on Jobs), Show command (in Prompt), Harness, View log, Output, Transcript, `(off)` on the Jobs list name, schedule nicknames, a second Prompt on a when-row. **Log** is the History `.mp-bh` button only. Do not put “never run” in the Last run cell. Em dash **—** is the Last run empty, not a banned word.
+Do not use: Runs (as a page or card title — the History column is **Run**), No data, No jobs, never, Job not found (as a staying page), **New schedule**, Settings (on Jobs), Show command (in Prompt), Harness, View log, Output, Transcript, `(off)` on the Jobs list name, schedule nicknames, a second Prompt on a when-row, **Run id** as a fourth Jobs-list column. **Log** is the History `.mp-bh` button only. Do not put “never run” in the Last run cell. Em dash **—** is the Last run empty, not a banned word. Empty History copy stays **No runs yet.**
 
-**Long text.** List Name: ellipsis + `title` = full string. List Last run and Status: no wrap. Job-page summary still ellipsis if needed. Prompt wraps. When label ellipsis + `title`. Result `failed: {detail}` wraps in the History cell. `#log` wraps inside the card and scrolls vertically; never a page-level horizontal bar. **Log**, **New job**, **Add schedule**, **Schedule…** stay untruncated.
+**Long text.** List Name: ellipsis + `title` = full string. List Last run and Status: no wrap. Job-page h1 name: ellipsis + `title` = full name; heading slug stays fully visible (already short). History **Run**: ellipsis + `title` = full run id if it would wrap. Job-page summary still ellipsis if needed. Prompt wraps. When label ellipsis + `title`. Result `failed: {detail}` wraps in the History cell. `#log` wraps inside the card and scrolls vertically; never a page-level horizontal bar. **Log**, **New job**, **Add schedule**, **Schedule…** stay untruncated.
 
 ---
 
@@ -517,13 +552,13 @@ Do not use: Runs, No data, No jobs, never, Job not found (as a staying page), **
 | Job | Never-run, unscheduled | Prompt + **No schedules.** + **No runs yet.** No **Log**. **Add schedule** and **Run now** present |
 | Job | Two enabled schedules | Two rows, both Enable checked; one History |
 | Job | Zero schedules after delete | **No schedules.** Job and History remain |
-| Job | History | Table newest first. Five columns. **Log** in `.mp-bh` when any run has a log; `#log` hidden until click |
+| Job | History | Table newest first. Six columns **Run \| Start \| Duration \| Result \| Summary \| Progress**. **Log** in `.mp-bh` when any run has a log; `#log` hidden until click |
 | Job | History, no log files | Same table; **Log** hidden; `#log` stays hidden |
 | Job | Log open | `#log` below the table; text of the newest run with a log |
 | Job | Live | Newest row Result **running**; Progress cell updates on `changed`. **Log** still targets the newest run that has a log |
 | Job | Skip still running | History row `skipped: still running`; still one job |
 | Job | Unknown / no hash | Jobs list immediately |
-| Job | Looking | Optional muted “Looking…” in identity line only until first `list`/`runs`; then replace. Do not flash a blank h1 |
+| Job | Looking | Optional muted “Looking…” in identity line only until first `list`/`runs`; then replace. Do not flash a blank h1 or a blank slug |
 | Schedule… | No jobs | Copy sending them to **New job**; Save refused |
 
 ---
@@ -591,6 +626,7 @@ Keyboard: Jobs h1 → **New job** → rows (tab stop per row). Job: Back → Edi
 | Job row | row + button/link | `{name}, {last run time or never run}, {status text}` |
 | Back | button | Jobs |
 | Job h1 | heading | job name |
+| Job slug | text | stored job.id (visible `--text-2`) |
 | Edit job / Run now / Cancel / Delete job | button | Edit job / Run now / Cancel / Delete job |
 | Prompt h2 | heading | Prompt |
 | Schedules h2 | heading | Schedules |
@@ -600,7 +636,7 @@ Keyboard: Jobs h1 → **New job** → rows (tab stop per row). Job: Back → Edi
 | Delete schedule | button | Delete schedule |
 | History h2 | heading | History |
 | History Log | button | Log (visible). After load may be Log for run started {Start} |
-| History table | table | headers Start, Duration, Result, Summary, Progress |
+| History table | table | headers Run, Start, Duration, Result, Summary, Progress |
 | Result chip | text | the visible word |
 | Topic icon | img | decorative, alt="" |
 
@@ -609,11 +645,11 @@ Live Progress: `aria-live="polite"` `aria-atomic="true"` on the **job-page** Pro
 | Criterion | Verdict |
 |---|---|
 | 1.1.1 | Pass — icon decorative; chips are text |
-| 1.3.1 | Pass — h1/h2, table headers, Prompt/Schedules/History regions, named buttons in `.mp-bh` |
+| 1.3.1 | Pass — h1/h2, table headers **Run**, Start, Duration, Result, Summary, Progress; Prompt/Schedules/History regions; named buttons in `.mp-bh`. Heading slug is text, not colour-only. 320 History uses visible **Run** / **Start** labels, not order-alone |
 | 1.3.4 | Pass — no orientation lock |
 | 1.3.5 | N/A — no input on list/page (editors are maker rec) |
 | 1.4.1 | Pass — result/running/off always a word or mute+label |
-| 1.4.3 | Pass at design time from token pairs above; measure on pixels later |
+| 1.4.3 | Pass at design time from token pairs above (`--text-2` on `--surface` ≈ 4.8:1 light; > 4.5:1 dark). Heading slug uses that pair with **no extra opacity**. History **Run** is `--text` on `--surface`. Measure on pixels later |
 | 1.4.4 / 1.4.10 / 1.4.12 | Pass if 320 stacked form is built; 320 tree is required |
 | 1.4.11 | Pass — focus ring token 3:1 vs surface (asserted; measure later) |
 | 1.4.13 | N/A — `title` on truncate is native; ibtn `title` is the accessible name |
@@ -621,7 +657,7 @@ Live Progress: `aria-live="polite"` `aria-atomic="true"` on the **job-page** Pro
 | 2.2.2 | Pass — live text, no motion past 5 s |
 | 2.3.1 | Pass |
 | 2.4.3 / 2.4.7 / 2.4.11 | Pass — back first; no sticky chrome |
-| 2.4.4 / 2.4.6 | Pass — names in the table |
+| 2.4.4 / 2.4.6 | Pass — names in the table; History **Run** header names the run-id column (not “Run now”); h1 is the job name; slug is labelled by being the visible stored id |
 | 2.4.5 | Pass — sidebar Jobs + glance `open` + chip + back |
 | 2.5.3 | Pass — Back contains Jobs; Log contains Log; New job / Add schedule / Edit job / Delete job visible names match |
 | 2.5.7 | N/A — no drag |
@@ -642,17 +678,17 @@ Not evaluated on a running window: real contrast, real tab order, SR announcemen
 
 ## 9. Handoff
 
-**Build.** `tray/plugins/scheduler/jobs.html` + `jobs.js` + css; `job.html` + `job.js` + css. `list().jobs` for the table; `open` / hash is `jobId`. Heading **New job**. Job page: Prompt, **Schedules** card, History **Log**. Ops: Edit job / Run now or Cancel / Delete job. Reuse `runsOf(jobId)` / `log { id: jobId, run }` / `runNow` / `cancel` / `removeJob` / `saveSchedule` / `removeSchedule`. Restore `#histBox #log { margin-top: 8px }`. No new host API. Hug like other plugin pages. Scheduler **Schedule…** + chip `jobId`: `docs/research/scheduler-calview.md` delta. Maker field chrome: existing maker rec, titles and no-prompt-on-schedule lock from this rec + `minion-jobs.md`.
+**Build.** `tray/plugins/scheduler/jobs.html` + `jobs.js` + css; `job.html` + `job.js` + css. `list().jobs` for the table; `open` / hash is `jobId`. Heading **New job**. Job page: Prompt, **Schedules** card, History **Log**. Heading: name + muted stored `job.id`. History thead **Run \| Start \| Duration \| Result \| Summary \| Progress**. Ops: Edit job / Run now or Cancel / Delete job. Reuse `runsOf(jobId)` / `log { id: jobId, run }` / `runNow` / `cancel` / `removeJob` / `saveSchedule` / `removeSchedule`. Restore `#histBox #log { margin-top: 8px }`. No new host API. Hug like other plugin pages. Scheduler **Schedule…** + chip `jobId`: `docs/research/scheduler-calview.md` delta. Maker field chrome: existing maker rec, titles and no-prompt-on-schedule lock from this rec + `minion-jobs.md`. Slug algorithm and run-id minting: architect / engine, not this rec.
 
 **Map.** Logical 1 = 1 CSS px. Semantic colours = `tokens.css` light/dark. `.mp-head` / `.mp-box` / `.mp-bh` / `.ibtn` as they already exist. Do not write a second sheet language. Do not extend the palette.
 
-**Check.** `/reviewer` against this rec + `docs/specs/minion-jobs.md`. Perceptual: empty Jobs with **New job**; two enabled clocks → one list row and one History; Last run **—** / Status **never run** / **No schedules.** / no **Log** on unscheduled never-run; **Log** in History header; 720 three-column list; 320 stacked schedule rows; unknown hash → list; Scheduler heading **Schedule…**; two chips same job name both open the same `jobId`. `/qa` owns A#.
+**Check.** `/reviewer` against this rec + `docs/specs/minion-jobs.md`. Perceptual: empty Jobs with **New job**; two enabled clocks → one list row and one History; Last run **—** / Status **never run** / **No schedules.** / no **Log** on unscheduled never-run; **Log** in History header; History **Run** cell `{jobId}###` and Start datetime both present; job heading muted slug; Jobs list still three columns (no id column); 720 six-column History one row; 320 stacked **Run** then **Start**; unknown hash → list; Scheduler heading **Schedule…**; two chips same job name both open the same `jobId`. `/qa` owns A#.
 
 **Open.** None that block. Schedule… empty-jobs sentence: send them to **New job**; exact wording may match existing P9/empty voice — do not invent a toast.
 
 **Deliberately unspecified.** Exact Lucide paths (same as T-SCHED-OPS). Native checkbox vs existing plugin checkbox class. Confirm copy for Delete schedule (job delete stays today’s). Maker window size. Whether **N on** on the calendar counts chips or jobs (calview: chips + trigger rows).
 
-**Do not.** Isolated **New schedule**. Two Jobs rows for two clocks. `(off)` on the list name. Paint `data.schedules` as the Jobs list. Put prompt on a schedule row or schedule editor. Chip-open a schedule id. New colour tokens. Cog on Jobs. SC18 footer in Prompt. Log column. Log in `#ops`. Icon-only Log or Add schedule. Hide Add schedule / New job / Log behind a 320 menu. Concurrent runs of the same job. `pkill`. Rewrite A256–A293.
+**Do not.** Isolated **New schedule**. Two Jobs rows for two clocks. `(off)` on the list name. Paint `data.schedules` as the Jobs list. Put prompt on a schedule row or schedule editor. Chip-open a schedule id. New colour tokens. Extra opacity on `--text-2`. Cog on Jobs. SC18 footer in Prompt. Log column. Log in `#ops`. Icon-only Log or Add schedule. Hide Add schedule / New job / Log behind a 320 menu. Fourth Jobs-list column for the slug. Drop History Start. Fold Run into the Start cell. Copy-button on the slug this pass. Concurrent runs of the same job. `pkill`. Rewrite A256–A293. Invent the slug algorithm in the UI.
 
 **Decisions (ranked).**
 
@@ -660,3 +696,4 @@ Not evaluated on a running window: real contrast, real tab order, SR announcemen
 2. **Schedules card between Prompt and History.** Spec Surfaces. Enable is per-row so two active clocks are visible without opening More options.
 3. **Add schedule in the Schedules `.mp-bh`, not a fourth heading ibtn.** Heading already holds Edit job / Run now / Delete job (T-SCHED-OPS). **New job** stays on the list heading; **Schedule…** stays on Scheduler.
 4. **No `(off)` on the list name.** Enabled is per schedule. Mute the when-label on the job page instead.
+5. **History Run column leads; Start stays.** Speakable `{jobId}###` is the first cell so the operator can say it. Datetime stays its own column. Jobs list Name stays the human title — id is not a fourth column. Heading shows stored slug muted (`--text-2`, existing type, visible text).
