@@ -1,4 +1,4 @@
-// Hidden job page (SC19): operator prompt from schedules.json, history from runs.json.
+// Hidden job page (SC19): operator prompt from schedules.json, history from runs.json / *.log.
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const call = (m, a) => window.minion.call(m, a);
@@ -95,6 +95,10 @@ function paint(s, runs) {
   const prompt = (s.prompt && String(s.prompt)) || "";
   $("prompt").textContent = prompt.trim() ? prompt : "No prompt.";
   const body = $("runs"); body.textContent = "";
+  $("log").hidden = true;
+  $("log").textContent = "";
+  const histBh = $("histBox").querySelector(".mp-bh");
+  for (const b of [...histBh.querySelectorAll("button")]) b.remove();
   let rows = Array.isArray(runs) ? [...runs] : [];
   if (s.running) {
     const live = rows.find((r) => r.result === "running") || {
@@ -127,6 +131,17 @@ function paint(s, runs) {
     if (live) { prog.setAttribute("aria-live", "polite"); prog.setAttribute("aria-atomic", "true"); }
     tr.append(el("td", fmt(r.start)), el("td", dur(r.durationMs, live)), result, sum, prog);
     body.append(tr);
+  }
+  const logged = rows.find((r) => r.log && r.id);
+  if (logged) {
+    const b = el("button", "Log");
+    b.type = "button";
+    b.setAttribute("aria-label", `Log for run started ${fmt(logged.start)}`);
+    b.onclick = async () => {
+      $("log").hidden = false;
+      $("log").textContent = await call("log", { id: s.id, run: logged.id });
+    };
+    histBh.append(b);
   }
 }
 

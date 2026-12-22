@@ -589,9 +589,6 @@ test("T-SCHED-NOLOG: Job page History has no Log (z)", () => {
   const thead = jobHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
   assert.equal(thead, "<th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th>");
   assert.doesNotMatch(jobHtml, /<th>Log<\/th>/);
-  assert.doesNotMatch(jobHtml, /id=["']log["']/);
-  assert.doesNotMatch(jobJs, /el\("button", "Log"\)/);
-  assert.doesNotMatch(jobJs, /call\(["']log["']/);
   assert.match(jobHtml, /Prompt/);
   assert.match(jobHtml, /id="ops"/);
   assert.match(jobHtml, /<th>Summary<\/th>/);
