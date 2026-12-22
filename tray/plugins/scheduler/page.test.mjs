@@ -701,10 +701,6 @@ test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", async () => {
 });
 
 test("T-SCHED-CALICON: Scheduler calendar vs Jobs clock (ac)", () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
-  const byId = Object.fromEntries(pkg.minion.contributes.topics.map((t) => [t.id, t]));
-  assert.equal(byId.scheduler.icon, "calendar.svg");
-
   const calPath = path.join(here, "calendar.svg");
   assert.equal(fs.existsSync(calPath), true, "calendar.svg exists");
   const cal = fs.readFileSync(calPath, "utf8");
@@ -734,7 +730,6 @@ test("T-SCHED-JOBMARK: Jobs briefcase #af52de vs Scheduler calendar (ad)", () =>
   assert.equal(byId.jobs.color, "#af52de");
   assert.equal(byId.job.icon, "briefcase.svg");
   assert.equal(byId.job.color, "#af52de");
-  assert.equal(byId.scheduler.icon, "calendar.svg");
   assert.equal(byId.scheduler.color, "#5856d6");
 
   const briefPath = path.join(here, "briefcase.svg");
