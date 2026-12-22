@@ -757,3 +757,20 @@ test("T-SCHED-JOBMARK: Jobs briefcase #af52de vs Scheduler calendar (ad)", () =>
   assert.match(clock, /<circle/);
   assert.match(clock, /<polyline points="12 7 12 12 15 14"/);
 });
+
+test("T-SCHED-CLOCKBACK: Scheduler clock vs Jobs briefcase (ae)", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
+  const byId = Object.fromEntries(pkg.minion.contributes.topics.map((t) => [t.id, t]));
+  assert.equal(byId.scheduler.icon, "icon.svg");
+  assert.equal(byId.scheduler.color, "#5856d6");
+  assert.equal(byId.jobs.icon, "briefcase.svg");
+  assert.equal(byId.jobs.color, "#af52de");
+  assert.equal(byId.job.icon, "briefcase.svg");
+  assert.equal(byId.job.color, "#af52de");
+
+  const clock = fs.readFileSync(path.join(here, "icon.svg"), "utf8");
+  assert.match(clock, /<circle[^>]*\br="9"/);
+  assert.match(clock, /<polyline points="12 7 12 12 15 14"/);
+
+  assert.equal(fs.existsSync(path.join(here, "calendar.svg")), true, "calendar.svg still exists");
+});
