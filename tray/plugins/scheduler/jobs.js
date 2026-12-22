@@ -4,6 +4,7 @@ let data = { schedules: [] };
 
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const call = (m, a) => window.minion.call(m, a);
+const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
 
 function lastOf(s) {
   if (s.running) return { cls: "chip run", text: "running" };
@@ -13,11 +14,6 @@ function lastOf(s) {
   const cls = r.ok === true ? "chip ok" : r.ok === false || failed ? "chip down" : r.result === "ok" ? "chip ok" : "chip down";
   const text = r.result || "never run";
   return { cls, text };
-}
-
-function summaryOf(s) {
-  if (s.running) return (s.progress && String(s.progress).trim()) || "";
-  return s.lastRun?.summary ?? "";
 }
 
 async function refresh() {
@@ -41,22 +37,22 @@ async function refresh() {
     tr.className = "go";
     tr.dataset.id = s.id;
     const last = lastOf(s);
-    const project = s.projectName ?? "project not found";
-    const summary = summaryOf(s);
+    const atText = fmt(s.lastRun?.at) || "—";
     const chip = el("span", last.text); chip.className = last.cls;
-    const lastTd = el("td"); lastTd.append(chip);
+    const lastTd = el("td"); lastTd.className = "status"; lastTd.append(chip);
     const nameTd = el("td", s.name + (s.enabled ? "" : " (off)"));
     nameTd.className = "name";
+    nameTd.title = s.name;
     if (!s.enabled) {
       nameTd.textContent = "";
       nameTd.append(s.name, el("span", " (off)", { className: "muted" }));
+      nameTd.title = s.name;
     }
-    const sumTd = el("td", summary);
-    sumTd.className = "sum";
-    if (summary) sumTd.title = summary;
-    if (s.running) { sumTd.setAttribute("aria-live", "polite"); sumTd.setAttribute("aria-atomic", "true"); }
-    tr.append(nameTd, el("td", project), lastTd, sumTd);
-    const label = `${s.name}, ${project}, ${last.text}, ${summary || "no summary"}`;
+    const atTd = el("td", atText);
+    atTd.className = "at";
+    tr.append(nameTd, atTd, lastTd);
+    const whenLabel = atText === "—" ? "never run" : atText;
+    const label = `${s.name}, ${whenLabel}, ${last.text}`;
     tr.setAttribute("role", "link");
     tr.setAttribute("aria-label", label);
     const go = () => call("openJob", { topic: "job", id: s.id });
