@@ -5665,3 +5665,24 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** `?v=` bust · clearing userData Cache on launch · service workers.
+
+### E70 — Schedule… Job field can open New job
+
+**Asked 2026-12-22:** *"there needs to be a way, within the new schedule dialog to create a new job instead of selecting existing. It should jump to a new job dialog instead"* (screenshot: Schedule… Job select `live-ok`, Date 2026-12-22, Time 07:30 AM) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** On **Schedule…**, the Job field can create a job, not only pick one. That control **jumps** to the **New job** dialog. It is not a second stacked editor, and it is not an isolated New schedule (when + prompt with no job).
+
+**Why-chain.** Why: Schedule… today is pick-existing-only (`#jobSel`); empty copy sends them to **New job on the Jobs page**; Save is refused. The operator opened Schedule… from the calendar plus and needs to make the work here. Why jump to New job: JOBENT — create work is New job (name, project, prompt; optional first when). Why not nest: Always 1, one editor at a time; a second open focuses the open one. Why now: they pasted the Job picker.
+
+**Done means:** designer rec for the Job-field New job control; architect amends maker Job row + pin **(an)**; A315; then `editor.html` / `editor.js` / host jump. Live after `just run`.
+
+**pm assumptions (veto any):**
+- Control lives on **Schedule…** `#jobPick` only (`isSched && !knownJobId`). Visible when jobs exist **and** when empty.
+- Click **closes** Schedule… then opens **New job** (`editor.html` job mode). Same `openDialog` singleton. Do not stack two editors.
+- Do not pass Schedule… Date / Time / Repeat into New job. New job keeps its own optional first when.
+- **Add schedule** / **Edit schedule** / **Edit job** unchanged (no picker). Isolated **New schedule** stays gone. Jobs heading **New job** stays.
+- Empty copy must not be the only path (Jobs page). Designer names the in-dialog control and the empty-state words.
+- New job Save stays job fields + optional first when. Engine, History, RANGECOPY, PLUGIN-NOSTORE, plus, `#cog`, Jobs list: out.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** carrying Schedule… date/time into New job · New job as an option inside the select · restoring isolated New schedule.

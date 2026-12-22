@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-SCHEDJOBNEW — Schedule… Job field jumps to New job (operator 2026-12-22).** *"there needs to be a way, within the new schedule dialog to create a new job instead of selecting existing. It should jump to a new job dialog instead"* (screenshot: Job `live-ok`). Today `#jobPick` is existing-only; empty copy points at Jobs page; Save refused. Done = in-dialog **New job** on Schedule… Job field (jobs exist and empty); click closes Schedule… and opens New job; one editor; no date/time carry; Add/Edit schedule unchanged. Spec maker Job row + pin (an); rec; A315; then `editor.html` / `editor.js`. RANGECOPY / PLUGIN-NOSTORE / plus / cog / Jobs list / engine out. Never `pkill` except `just run`.
+**Track:** start= sha= end= fc= lc= tested=
+
 - [ ] **T-PLUGIN-NOSTORE — minion-plugin:// responses are Cache-Control: no-store (operator screenshot 2026-12-22).** Live Scheduler `#sub` still `20–26 Dec 2026 · 1 on · 1 total` after E68 `page.js` + `just run`. Cause: `protocol.handle` sends `content-type` + CSP only; scheme is `standard`+`secure`. Done = every 200 from `minion-plugin://` includes `Cache-Control: no-store` (phone HTTP already does); P10 pin; A314; then `tray/main.mjs` (and a shared header constant if architect names one). Do not rewrite RANGECOPY copy. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T19:43:21Z sha=9ed054ea74bb9f248da3700652cd71f8095b513f end= fc= lc= tested=
 
