@@ -136,7 +136,21 @@ button {
   cursor: default;
   white-space: nowrap;
 }
-#cancelEdit, #customCancel { background: var(--surface); }
+#cancelEdit, #customCancel, #jobNew { background: var(--surface); }
+#jobNew:hover { background: var(--hover); }
+
+.job-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: start;
+}
+.job-row #jobSel {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.job-row #jobNew { width: max-content; }
 #save, #customDone {
   background: var(--text);
   color: var(--surface);
@@ -263,4 +277,6 @@ fieldset.ends legend { padding: 0; }
   .clock .field, #repeat, #everyN, #everyUnit { width: max-content; max-width: 100%; }
   .mp-sheet-foot .status { flex: 1 1 100%; }
   .every-row { flex-direction: column; align-items: flex-start; }
+  .job-row { flex-direction: column; align-items: stretch; }
+  .job-row #jobNew { width: max-content; }
 }

@@ -547,7 +547,9 @@ function fillForm(s) {
     const jobs = data.jobs || [];
     fill($("jobSel"), jobs.length ? jobs.map((j) => [j.id, j.name]) : [["", ""]], jobs[0]?.id ?? "");
     $("jobPickEmpty").hidden = jobs.length > 0;
-    $("jobSel").hidden = jobs.length === 0;
+    $("jobSel").hidden = false;
+    $("jobSel").disabled = jobs.length === 0;
+    $("jobNew").disabled = false;
     $("save").disabled = jobs.length === 0;
   }
   const job = isSched ? (data.jobs || []).find((j) => j.id === (knownJobId || s?.jobId)) : s;
@@ -762,7 +764,7 @@ function fieldErr(id, text) {
 }
 
 function clearFieldErrs() {
-  for (const id of ["nameErr", "whenErr", "projectErr", "promptErr"]) fieldErr(id, "");
+  for (const id of ["nameErr", "whenErr", "projectErr", "promptErr", "jobPickErr"]) fieldErr(id, "");
 }
 
 $("cli").onchange = () => { fillAccounts(); fillModes($("mode").value, { create: !editing?.id }); invalidate(); };
@@ -873,7 +875,11 @@ $("save").onclick = async () => {
   const isEditJob = editorMode === "job" && !!editing?.id;
   if (isSched) {
     const jobId = knownJobId || $("jobSel")?.value;
-    if (!jobId) { say("No jobs yet. Create one with New job on the Jobs page."); return; }
+    if (!jobId) {
+      fieldErr("jobPickErr", "Job is required.");
+      $("jobNew").focus();
+      return;
+    }
   } else {
     const name = $("name").value.trim();
     if (!name) { fieldErr("nameErr", "Name is required."); $("name").focus(); return; }
@@ -913,6 +919,16 @@ $("save").onclick = async () => {
     $("save").disabled = false;
     say(e.message);
   }
+};
+$("jobNew").onclick = () => {
+  window.minion.ui.openDialog({
+    file: "editor.html",
+    title: "New job",
+    width: 400,
+    height: 520,
+    minHeight: 400,
+    query: { mode: "job" },
+  });
 };
 $("cancelEdit").onclick = () => closeEditor();
 

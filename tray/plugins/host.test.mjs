@@ -724,7 +724,8 @@ test("scheduler first screen is Calendar Repeat; Custom nested; More options wel
   assert.match(js, /everyMin/);
   assert.match(js, /\buntil:\s*/);
   assert.match(js, /\bcount:\s*/);
-  assert.doesNotMatch(js, /minion\.ui\.openDialog|ui\.openDialog/);
+  const withoutJobNew = js.replace(/\$\("jobNew"\)\.onclick[\s\S]*?\n\};\n/, "");
+  assert.doesNotMatch(withoutJobNew, /minion\.ui\.openDialog|ui\.openDialog/, "Custom stays nested; only #jobNew jumps");
   assert.match(js, /customCancel|customDlg/);
 
   // A281 — More options well: harness, trigger, SC1; no cadence

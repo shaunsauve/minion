@@ -1374,13 +1374,19 @@ function closePluginDialog(id) {
   const w = pluginDialogs.get(id);
   if (w && !w.isDestroyed()) w.close();
 }
-function openPluginDialog(id, opts = {}) {
+function openPluginDialog(id, opts = {}, sender) {
   if (!appWindow || appWindow.isDestroyed()) return;
   const existing = pluginDialogs.get(id);
   if (existing && !existing.isDestroyed()) {
-    existing.show();
-    existing.focus();
-    return;
+    if (sender && sender === existing.webContents) {
+      pluginViews.delete(existing.webContents.id);
+      pluginDialogs.delete(id);
+      existing.close();
+    } else {
+      existing.show();
+      existing.focus();
+      return;
+    }
   }
   const url = dialogUrl(id, opts.file, opts.query);
   if (!url || !plugins.dirOf(id)) return;
@@ -1555,7 +1561,7 @@ ipcMain.handle("plugin-cover-window", (event, on) => {
   coverPluginPage(on === true);
 });
 ipcMain.handle("plugin-open-dialog", (event, opts) => {
-  openPluginDialog(pluginOfSender(event), opts && typeof opts === "object" ? opts : {});
+  openPluginDialog(pluginOfSender(event), opts && typeof opts === "object" ? opts : {}, event.sender);
 });
 ipcMain.handle("plugin-prefs-get", (event) => plugins.pagePrefs(pluginOfSender(event)));
 ipcMain.handle("plugin-prefs-set", (event, prefId, value) => plugins.pageSetPref(pluginOfSender(event), String(prefId), value));

@@ -10,8 +10,12 @@
   <div class="mp-sheet-body" id="makerBody">
     <div class="field" id="jobPick" hidden>
       <label for="jobSel">Job</label>
-      <select id="jobSel" class="fill"></select>
-      <p id="jobPickEmpty" class="muted" hidden>No jobs yet. Create one with New job on the Jobs page.</p>
+      <div class="job-row">
+        <select id="jobSel" class="fill"></select>
+        <button type="button" id="jobNew">New job</button>
+      </div>
+      <p id="jobPickEmpty" class="muted" hidden>No jobs yet.</p>
+      <p id="jobPickErr" class="err" hidden></p>
     </div>
     <div class="field" id="nameField">
       <label for="name">Name</label>
