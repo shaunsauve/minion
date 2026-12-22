@@ -5560,6 +5560,8 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Follow-on 2026-12-22.** Operator: make that control a **+** icon; hint **create new schedule**. E64’s labeled **Schedule…** on `#card` is **E67**. Location and sibling-of-seg stay.
 
+**Follow-on 2026-12-22.** Operator: the subtitle should say **week of x-y** and **n job invocations pending of y total**. E64’s `Tuesday 22 Dec 2026 · 0 on · 1 total` copy is **E68**. Location of `#sub` stays.
+
 ### E65 — Short job ids; run ids are jobid###; the run records its job
 
 **Asked 2026-12-22:** *"can this be augmented to record whether a job is associated with the run. Also for jobs, each run can be identified as <jobid>### where ### is just a incrementing number. job ids should be kept short in the interface. So if the job name is short, then it can be = jobname, but with '-' to replace whitespace. If the job name is long, amn abbr"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
@@ -5624,3 +5626,25 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** plus on the title · calendar-plus glyph · changing the editor window title.
+
+### E68 — Range line is Week of x–y; n job invocations pending of y total
+
+**Asked 2026-12-22:** *"this shoudl say week of x-y. n jobs invocations pending of y total."* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** The Scheduler subtitle (`#sub`) names the visible span as **Week of** start–end (when Week is pressed), then how many **job invocations** in that span are still pending, of how many total in the span.
+
+**Why-chain.** Why: today’s line is a bare date plus `N on · M total`, where N is chips+triggers and M is schedule rows — not invocations. Why **Week of x–y**: the operator is on Week and wants the unit named, then the two ends. Why **pending of total**: they want remaining firings versus every firing in view, not “on” versus schedule count. Why now: they said the line should say that.
+
+**Done means:** architect pins Heading `#sub` + pin **(al)**; designer rec copy + ASCII; A313; then `page.js` / pin (al). Live after `just run`.
+
+**pm assumptions (veto any):**
+- **Week:** `Week of {x}–{y}.` Existing week date fmt (`21–27 Dec 2026`; spans months/years as today). En dash.
+- **Day / Month** (same pattern so the line matches the pressed segment): `Day of {weekday d Mon year}.` / `Month of {Month year}.`
+- Then `{n} job invocation(s) pending of {y} total.` Period after the range, not ` · `. **1 job invocation**; otherwise **job invocations**.
+- **n** = enabled clock occurrences in the visible range with time ≥ now. **y** = all clock occurrences in that range (past + future, enabled + muted). Trigger-only rows are not invocations; they do not count in n or y. Unscheduled jobs do not count.
+- Omit the pending/total clause when there are zero schedules (empty page keeps range only). When schedules exist and y is 0: still `0 job invocations pending of 0 total`.
+- Location stays `.mp-sub` between `.mp-head` and `#card`. Do not move into card chrome. Do not retouch plus, `#cog`, Jobs, engine, History, spark.
+- Living rec/spec that still show `N on · M total` are then-true; (al) supersedes. Do not rewrite A308/A312.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** counting distinct jobs instead of occurrences · including trigger rows in n/y · putting the range inside the card.
