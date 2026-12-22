@@ -627,7 +627,7 @@ test("T-SCHED-NOLOG: Job page History has no Log (z)", () => {
   const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
   const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
   const thead = jobHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
-  assert.equal(thead, "<th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th>");
+  assert.equal(thead, "<th>Run</th><th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th>");
   assert.doesNotMatch(jobHtml, /<th>Log<\/th>/);
   assert.match(jobHtml, /Prompt/);
   assert.match(jobHtml, /id="ops"/);
@@ -639,7 +639,7 @@ test("T-SCHED-LOGBTN: Job page History Log button (aa)", () => {
   const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
   const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
   const thead = jobHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
-  assert.equal(thead, "<th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th>");
+  assert.equal(thead, "<th>Run</th><th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th>");
   assert.doesNotMatch(jobHtml, /<th>Log<\/th>/);
   assert.match(jobHtml, /id=["']log["']/);
   assert.match(jobHtml, /<pre id="log"/);
@@ -648,6 +648,26 @@ test("T-SCHED-LOGBTN: Job page History Log button (aa)", () => {
   assert.doesNotMatch(jobJs, /logTd/);
   assert.match(jobHtml, /id="ops"/);
   assert.match(jobJs, /ibtn\("Edit job"/);
+});
+
+test("T-SCHED-JOBSLUG: History Run column; muted job slug (A310)", () => {
+  const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
+  const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
+  const jobCss = fs.readFileSync(path.join(here, "job.css"), "utf8");
+  const jobsHtml = fs.readFileSync(path.join(here, "jobs.html"), "utf8");
+  const thead = jobHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
+  assert.equal(thead, "<th>Run</th><th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th>");
+  assert.doesNotMatch(jobHtml, /<th>Log<\/th>/);
+  const head = jobHtml.match(/<div class="mp-head">([\s\S]*?)<\/div>/)?.[1] ?? "";
+  assert.match(head, /<h1 id="title"><\/h1>\s*<span id="jobId"><\/span>/);
+  assert.doesNotMatch(jobHtml, /id="jobId"[^>]*aria-hidden/);
+  assert.match(jobJs, /\$\("jobId"\)\.textContent = s\.id/);
+  assert.match(jobJs, /const runTd = el\("td", r\.id \|\| "—"\)/);
+  assert.match(jobJs, /tr\.append\(runTd, el\("td", fmt\(r\.start\)\)/);
+  assert.match(jobCss, /#jobId\s*\{[^}]*--text-2/);
+  assert.doesNotMatch(jobCss, /#jobId[^}]*chip/);
+  const jobsThead = jobsHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
+  assert.equal(jobsThead, "<th>Name</th><th>Last run</th><th>Status</th>");
 });
 
 test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {

@@ -85,6 +85,8 @@ function goJobs() {
 function paint(s, runs) {
   $("title").textContent = s.name;
   $("title").title = s.name;
+  $("jobId").textContent = s.id;
+  $("jobId").title = s.id;
   const last = lastOf(s);
   const st = $("state");
   st.textContent = "";
@@ -165,7 +167,9 @@ function paint(s, runs) {
     }
     const prog = el("td", live ? (s.progress || r.progress || "") : (r.progress || ""));
     if (live) { prog.setAttribute("aria-live", "polite"); prog.setAttribute("aria-atomic", "true"); }
-    tr.append(el("td", fmt(r.start)), el("td", dur(r.durationMs, live)), result, sum, prog);
+    const runTd = el("td", r.id || "—");
+    runTd.title = r.id || "—";
+    tr.append(runTd, el("td", fmt(r.start)), el("td", dur(r.durationMs, live)), result, sum, prog);
     body.append(tr);
   }
   const logged = rows.find((r) => r.log && r.id);

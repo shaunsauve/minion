@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="job.css">
 <body class="mp-page jobpage">
 <button type="button" id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Jobs</button>
-<div class="mp-head"><h1 id="title"></h1><div id="state"></div><div id="ops"></div></div>
+<div class="mp-head"><h1 id="title"></h1><span id="jobId"></span><div id="state"></div><div id="ops"></div></div>
 <div id="sub" class="mp-sub"></div>
 <section class="mp-box" id="promptBox">
   <div class="mp-bh"><h2>Prompt</h2></div>
@@ -18,7 +18,7 @@
 </section>
 <section class="mp-box" id="histBox">
   <div class="mp-bh"><h2>History</h2></div>
-  <table id="histTable" hidden><thead><tr><th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th></tr></thead><tbody id="runs"></tbody></table>
+  <table id="histTable" hidden><thead><tr><th>Run</th><th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th></tr></thead><tbody id="runs"></tbody></table>
   <div id="histEmpty" class="muted">No runs yet.</div>
   <pre id="log" hidden></pre>
 </section>
