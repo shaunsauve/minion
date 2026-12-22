@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { cleanGlanceRows, createPluginHost } from "./host.mjs";
 import { nodeFork } from "./launch.mjs";
 import { describePermissions, readPlugin, topicsOf } from "./manifest.mjs";
-import { CSP, resolveRequest, TOKENS_CSS } from "./protocol.mjs";
+import { CSP, resolveRequest, responseHeaders, TOKENS_CSS } from "./protocol.mjs";
 import { dialogFileRel, dialogUrl } from "./dialog.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
 
@@ -283,6 +283,20 @@ test("the plugin scheme serves only the plugin's own folder (P10)", () => {
   assert.equal(resolveRequest("minion-plugin://other/_topic/main.svg", dirOf, icon).status, 404, "a plugin that is not enabled");
   assert.match(CSP, /style-src 'self' minion-plugin:\/\/minion\.host;/, "the CSP names a host Chromium accepts (no underscore)");
   assert.equal(get("minion-plugin://_host/secret").status, 404);
+});
+
+test("minion-plugin 200 responses are Cache-Control no-store (P10 am)", () => {
+  for (const type of ["text/javascript", "text/html", "text/css", "image/svg+xml"]) {
+    const h = responseHeaders(type);
+    assert.equal(h["cache-control"], "no-store");
+    assert.equal(h["content-type"], type);
+    assert.equal(h["content-security-policy"], CSP);
+  }
+  const main = fs.readFileSync(path.join(here, "../main.mjs"), "utf8");
+  const handle = main.match(/protocol\.handle\("minion-plugin"[\s\S]*?\n  \}\);/)?.[0] ?? "";
+  assert.match(handle, /new Response\(body, \{ headers: responseHeaders\(r\.type\) \}\)/);
+  assert.match(handle, /new Response\("not found"/);
+  assert.doesNotMatch(handle, /"cache-control"/);
 });
 
 test("Add plugin from a folder: validated before copying, copied beside the others, recorded as a folder source, off until consent (Install)", async () => {
