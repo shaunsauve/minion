@@ -889,3 +889,24 @@ test("T-SCHED-CALCHROME: Scheduler view chrome on #card; Schedule… sibling of 
   assert.match(pageJs, /\$\("new"\)/);
   assert.match(pageJs, /\$\("cog"\)/);
 });
+
+test("T-SCHED-NEWPLUS: #new is plus ibtn; Create new schedule (ak)", () => {
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
+  const { doc } = parseHtml(pageHtml);
+  const neu = doc.getElementById("new");
+  const card = doc.getElementById("card");
+  assert.ok(neu && card, "#new and #card exist");
+  assert.equal(neu.id, "new");
+  assert.ok(neu.classList.contains("ibtn"), "#new is class ibtn");
+  assert.equal(neu.getAttribute("aria-label"), "Create new schedule");
+  assert.equal(neu.getAttribute("title"), "Create new schedule");
+  assert.doesNotMatch(pageHtml, /id="new"[^>]*>Schedule…</);
+  assert.equal(neu.closest("#card")?.id ?? null, "card", "#new is inside #card");
+  assert.equal(neu.closest(".mp-seg")?.id ?? neu.closest(".mp-seg")?.className ?? null, null, "#new is not a descendant of .mp-seg");
+  assert.match(pageJs, /ICONS\.plus/);
+  assert.match(pageJs, /d:\s*"M5 12h14"/);
+  assert.match(pageJs, /d:\s*"M12 5v14"/);
+  assert.match(pageJs, /\$\("new"\)\.append\(ICONS\.plus\(\)\)/);
+  assert.match(pageJs, /\$\("new"\)\.onclick\s*=\s*\(\)\s*=>\s*edit\(null\)/);
+});
