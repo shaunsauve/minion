@@ -5706,3 +5706,25 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** snapping week sparks · 10% bands · growing H so six ticks fit.
+
+### E72 — Job ids are short sequential handles
+
+**Asked 2026-12-22:** *"I want job id's much much shorter. There are not a lot of them, they don't have to be unguessable, they can be tracked in minion's metadata. Short, easy to display"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** A job’s stored id is a **short sequential handle** (`j1`, `j2`, …) kept in Minion metadata. It is not a slug of the name, not a ULID, and not unguessable. Name stays the title. The Jobs **Job Id** column, job heading, History **Run**, and MCP `scheduleId` **value** show that short handle.
+
+**Why-chain.** Why: E65 made the id a name slug (`nightly-review`, up to 16 chars + collision `-2`). That is still long in the Job Id column, heading, and History `nightly-review001`. Why sequential: few jobs, no need to guess-proof them, and the store can track the next number. Why not the name: Name is already the speakable title; id only has to be short and unique. Why now: they asked after seeing those slugs.
+
+**Done means:** architect amends `docs/specs/minion-jobs.md` Ids + migrate + pin **(ap)** (and SC9 `RUN_ID` if the run-id shape changes); A#; then engine + migrate + extract. Display chrome (Job Id column, muted heading id, History Run) stays; values get shorter. Live after `just run`.
+
+**pm assumptions (veto any):**
+- **New job `id`** = `j` + decimal, 1-based, no padding: `j1`, `j2`, … `j10`. Persist the next sequence in `jobs.json` metadata (architect names the field). Do not reuse a deleted id.
+- **Not from the name.** Name may equal anything; id is never slugged from it. Rename still does not rewrite `id`.
+- **Run id** = `{jobId}-` + 3-digit `runSeq` (`j1-001`, `j1-012`, `j2-001`). After 999, extra digits (`j1-1000`). Persist `runSeq` on the job; prune does not reuse numbers. Dash so `j1-001` is not soup with `j10`. (E65’s no-separator `nightly-review001` stays then-true.)
+- **Run record** still stores `jobId` + `id`. Logs `runs/<jobId>/<runId>.log`. MCP `scheduleId` arg **name** stays; **value** is the short handle.
+- **Migrate** every existing slug or leftover ULID job to the next free `jN` (stable order: current `jobs[]` order). Point schedules at the new id; **schedule `id` stays ULID**. Move `runs/<oldId>/` to `runs/<jN>/`; rewrite each run `id` to `{jN}-###` in start order; stamp `jobId`; rename log files. Set `runSeq`. Idempotent: a job whose id already matches `^j[1-9][0-9]*$` is left alone.
+- **Surfaces:** same Job Id column / heading / History Run — shorter stored values. No new column. Do not rewrite A309–A311 as if slugs never shipped.
+- Glance, spark, calendar chrome, plus, New job jump, RANGECOPY, PLUGIN-NOSTORE, T-SCHED-AGENT: out.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** unguessable ids · reusing deleted numbers · renaming rewriting id · MCP run-id field · Activity `jobId` chip (T-LIVE-EVENTS).
