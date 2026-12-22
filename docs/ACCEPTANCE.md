@@ -5692,4 +5692,23 @@ Red-proof: independently re-run HEAD A310 pin against `c1c1289` `job.html`/`job.
 Ran-on:    coded — `page.test.mjs` parse of `job.html` / `job.js` — as declared
 Verdict:   PASS — 2026-12-22 · `f6ecadf` this pass (coded): History six `th` starting **Run**; first cell `r.id`; muted `#jobId` is stored `s.id`; Jobs list three columns. Page 15/15 including A310. Red `c1c1289` overlay 11/4 line 659. Live History/heading pixels after `just run` UNPROVEN (Display Shield). Electron not run. A292/A307/A308 blocks not rewritten.
 
+## Scope addendum 2026-12-22 — E66 / T-SCHED-SHOWJOBID, Jobs list shows Job Id (A311)
+
+**What this covers.** Operator 2026-12-22: *"show Job Id"* (screenshot: Jobs table Name | Last run | Status, row `live-ok`). Epic E66. Task T-SCHED-SHOWJOBID. Why: E65 put the slug on the job heading and History Run and kept the list three columns; the operator is looking at Jobs and cannot see the handle. Spec `docs/specs/minion-jobs.md` Always 6 + SC19 Jobs topic; rec `docs/research/scheduler-jobs.md` list table; pin **(aj)**. **Do not rewrite A290, A307, A308, A309, A310.** A290’s three-column Check is then-true. A310’s “no id column” evidence line is then-true; A311 supersedes it going forward — do not edit A310’s Check. Engine, History, job heading slug, calendar, glance, spark, LASTREL copy, T-SCHED-AGENT: out. No F#. Never `pkill`. Never Electron this commission (Display Shield).
+
+**Spec.** Jobs list columns **Name | Job Id | Last run | Status**. Job Id cell is stored `job.id` (muted `--text-2`, existing type, not a chip). Name stays the title. When name equals id, still show both. Do not drop Name, Last run, or Status. Do not restore Project or Summary.
+
+**How these are checked.** Pin **(aj)** in `tray/plugins/scheduler/page.test.mjs` (plain node, no Electron) is the first proof of A311. A green (aj) while `jobs.html` still three `th` or `jobs.js` still `tr.append(nameTd, atTd, lastTd)` with no stored-id td is not PASS. A green suite is not the evidence. Living (y) / A310 still asserting three-column thead is E56/E65-era; E66 overrules — coder folds (aj) and must not rewrite those then-true blocks. Live Jobs-list pixels after operator `just run` later, not this commission — Display Shield forbids Electron here; coded PASS allowed; live pixels UNPROVEN until then. Isolated launch if later used: `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`.
+
+**Assumption (veto on review).** One criterion because thead order, Job Id = stored `job.id`, and no Project/Summary are one table (they cannot fail independently without the list being the wrong list). Muted type, name===id still both, keep Last run/Status, 320 stack are evidence lines, not extra A#s. Do not rewrite A290/A307–A310. Do not re-prove A307 relAgo or A310 heading slug.
+
+### A311 — Jobs list is Name | Job Id | Last run | Status; Job Id is stored job.id
+Covers:    E66 · T-SCHED-SHOWJOBID · `docs/specs/minion-jobs.md` Always 6 · `docs/REQUIREMENTS.md` T-SCHED-SHOWJOBID · rec `docs/research/scheduler-jobs.md` · pin (aj)
+Method:    coded — pin (aj) `tray/plugins/scheduler/page.test.mjs` (read `jobs.html` / `jobs.js`); no Electron
+Check:     Read `tray/plugins/scheduler/jobs.html` thead: **Name | Job Id | Last run | Status** — those four, in that order. No **Project**. No **Summary**. Read `jobs.js`: the Job Id cell is stored `job.id` (`s.id`); when name equals id, still both cells. Do not drop Name, Last run, or Status. Fold into `page.test.mjs` pin (aj) next to (y). Do not rewrite A290 / pin (y). Do not edit A310’s Check. Do not rewrite A307 Last run. Do not rewrite A308/A309. Do not change engine, History, or job heading. Do not launch Electron. Do not `pkill`. Later (not this commission): live Jobs list after `just run` — UNPROVEN until then (Display Shield).
+Evidence:  `jobs.html` four `th` in that order; `jobs.js` Job Id `td` from stored `s.id` (not a derived display abbr). Not A310 heading `#jobId`. Not A307 `atText`. Not A290’s then-true three-column Check. Not a suite pass count. Not live pixels.
+Red-proof: fail-today HEAD `74c590d`: `jobs.html` `<th>Name</th><th>Last run</th><th>Status</th>` (three `th`); `jobs.js` `tr.append(nameTd, atTd, lastTd)` — no Job Id `td`. Same three-column HTML at `f6ecadf` (A310 keep). Pin (aj) fail on Job Id `th` / stored-id cell is this red. After: still three `th`, Job Id not stored `job.id`, Project/Summary restored, or Name/Last run/Status dropped, also DIVERGE.
+Ran-on:    coded — pin (aj) `tray/plugins/scheduler/page.test.mjs` — as declared
+Verdict:   PENDING
+
 
