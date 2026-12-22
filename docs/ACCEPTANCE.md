@@ -5539,4 +5539,32 @@ Red-proof: HEAD today already has no remaining % on last 5 h (`71e5418` / A236 P
 Ran-on:    coded — extract of `tray/card.html` `show()` last-5-h header at `d7c92d3` vs `54e2376` — as declared
 Verdict:   PASS — 2026-12-22 · `d7c92d3` Grok-like `spark.short`: `.cw.first` `.k` `last 5 h`; `.r1` has no `\d+%`; axis `5 h ago` / `now`; aria keeps `no 5-hour limit`. Same header on `54e2376`. Not A236 zoom re-proof. Suite 8/0 is not the evidence. Live hover after `just run` later. Electron not run.
 
+## Scope addendum 2026-12-22 — E59 / T-SCHED-CALICON, Scheduler nav is a calendar (A302–A303)
+
+**What this covers.** Operator 2026-12-22: *"scheduler should use a calendar like icon"* (sidebar: Scheduler and Jobs both the same clock). Epic E59. Task T-SCHED-CALICON. Why: Scheduler is the calendar of when jobs fire; Jobs is the work list; two identical clocks force reading the labels. Spec `docs/specs/minion-plugins.md` SC19 topic icons + fail-today **(ac)** at `4d41966`. **Do not rewrite A1–A301.** A257/A265 named a clock `.mp-ico` as then-true — leave those blocks. Glance Scheduled chip, calendar-days / calendar-range, a custom mark, T-SCHED-OPS, engine, T-SCHED-AGENT (`schedule_add` / S1–S6) are not this. Host `iconOf` already per-topic — do not require rewriting `host.mjs`. No F# — none exists for this ask. Never `pkill`. Never Electron this commission (Display Shield).
+
+**Spec.** Scheduler topic `"icon": "calendar.svg"` — Lucide **calendar**: hangers `M8 2v4` / `M16 2v4`, rect 18×18 at (3,4) `rx=2`, header `M3 10h18`. 24 viewBox, fill none, stroke 2, round, `currentColor`. Jobs + hidden job stay `"icon": "icon.svg"` (today’s clock: `circle` + `polyline` `12 7 12 12 15 14`). Heading `.mp-ico` `src="_topic/scheduler.svg"` (today `_topic/main.svg`).
+
+**How these are checked.** Pin **(ac)** in `tray/plugins/scheduler/page.test.mjs` (plain node, no Electron) is the first proof of A302–A303. A green (ac) while `package.json` still has three `"icon": "icon.svg"`, `calendar.svg` is missing or not Lucide calendar, `icon.svg` is no longer the clock, or `page.html` still `_topic/main.svg`, is not PASS. A green suite is not the evidence. Live sidebar pixels after operator `just run` later, not this commission — no journey invented; Display Shield forbids Electron here. Isolated launch if later used: `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`.
+
+**Assumption (veto on review).** Two criteria because the topic-file split and the heading `src` can fail independently: `calendar.svg` + Jobs still `icon.svg` can ship while `.mp-ico` stays `_topic/main.svg`; heading `src="_topic/scheduler.svg"` can ship while the scheduler topic still points at the clock. Jobs (and hidden job) still using the clock file folds into A302 (same split; rewriting `icon.svg` into a calendar, or pointing jobs/job at `calendar.svg`, is that criterion’s red — two identical calendars still force reading the labels). Pin (ac) is the coded method, not a third A#. Do not one-A# per SVG path. Do not rewrite A257/A265. Do not re-prove A282 topics or A286 calendar grid.
+
+### A302 — Scheduler topic is Lucide calendar; Jobs and hidden job stay the clock
+Covers:    E59 · T-SCHED-CALICON · SC19 topic icons · `docs/REQUIREMENTS.md` T-SCHED-CALICON decided · pin (ac) package.json + `calendar.svg` + `icon.svg`
+Method:    coded — pin (ac) `tray/plugins/scheduler/page.test.mjs` (read `package.json` / `calendar.svg` / `icon.svg`); no Electron
+Check:     Read `tray/plugins/scheduler/package.json` `contributes.topics`: scheduler `"icon": "calendar.svg"`; jobs and job `"icon": "icon.svg"`. `calendar.svg` exists and is Lucide **calendar** (`viewBox="0 0 24 24"`, fill none, stroke 2, round caps/joins, `currentColor`): hanger `path` `M8 2v4` and `M16 2v4`, `rect` 18×18 at (3,4) `rx="2"`, header `path` `M3 10h18`. `icon.svg` is still today’s clock: `circle` `cx="12" cy="12" r="9"` + `polyline` `12 7 12 12 15 14`. Do not duplicate the clock into a second file. Do not rewrite `icon.svg`. Do not edit `host.mjs` `iconOf`. Fold into `page.test.mjs` pin (ac). Do not launch Electron. Do not `pkill`. Later (not this commission): live sidebar after `just run` — Scheduler row calendar, Jobs row clock; pixels UNPROVEN until then.
+Evidence:  parsed topics `icon` fields; `calendar.svg` markup is those four Lucide calendar shapes (not calendar-days, not calendar-range, not a custom mark); `icon.svg` still the clock polyline. Not A303’s heading `src`. Not A282’s topic ids. Not glance Scheduled.
+Red-proof: `4d41966`: all three topics `"icon": "icon.svg"`; no `calendar.svg`; `icon.svg` is the clock (`circle` + `polyline` `12 7 12 12 15 14`). Pin (ac) fail on scheduler `calendar.svg` / hangers / Jobs still `icon.svg` is this red. After: scheduler still `icon.svg`, `calendar.svg` missing or those hangers/rect/header absent, jobs or job pointing at `calendar.svg`, or `icon.svg` rewritten to a calendar, also DIVERGE.
+Ran-on:    coded — pin (ac) `tray/plugins/scheduler/page.test.mjs` — as declared
+Verdict:   PENDING
+
+### A303 — Scheduler heading .mp-ico is _topic/scheduler.svg (same calendar shapes)
+Covers:    E59 · T-SCHED-CALICON · SC19 topic icons · `docs/REQUIREMENTS.md` T-SCHED-CALICON decided · pin (ac) `page.html` `.mp-ico`
+Method:    coded — pin (ac) `tray/plugins/scheduler/page.test.mjs` (read `page.html`); no Electron
+Check:     Read `tray/plugins/scheduler/page.html` `.mp-head` `.mp-ico` `src="_topic/scheduler.svg"` (not `_topic/main.svg`). That topic SVG is the same Lucide calendar shapes as A302’s `calendar.svg` (host `iconOf` / `minion-plugin://scheduler/_topic/scheduler.svg` from the scheduler topic’s `icon`). Jobs heading stays `_topic/jobs.svg`. Do not rewrite `host.mjs`. Fold into pin (ac). Do not launch Electron. Do not `pkill`. Later (not this commission): live Scheduler heading after `just run`; pixels UNPROVEN until then.
+Evidence:  `page.html` img `.mp-ico` `src="_topic/scheduler.svg"`. Not A302’s `package.json` `icon` fields. Not A257/A265 title-row tools. Not Jobs heading.
+Red-proof: `4d41966` `page.html` `src="_topic/main.svg"`. Pin (ac) fail on `.mp-ico` src is this red. After: heading still `_topic/main.svg`, or `_topic/scheduler.svg` while the scheduler topic icon is still the clock (A302 DIVERGE then; this line is the `src` only), also DIVERGE.
+Ran-on:    coded — pin (ac) `tray/plugins/scheduler/page.test.mjs` — as declared
+Verdict:   PENDING
+
 
