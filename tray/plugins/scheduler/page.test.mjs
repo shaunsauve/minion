@@ -769,3 +769,24 @@ test("T-SCHED-CLOCKBACK: Scheduler clock vs Jobs briefcase (ae)", () => {
 
   assert.equal(fs.existsSync(path.join(here, "calendar.svg")), true, "calendar.svg still exists");
 });
+
+test("T-SCHED-COGRIGHT: Scheduler #cog last direct child of .mp-head (af)", () => {
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  const pageCss = fs.readFileSync(path.join(here, "page.css"), "utf8");
+  const { doc } = parseHtml(pageHtml);
+  const head = doc.querySelector(".mp-head");
+  const cog = doc.getElementById("cog");
+  const tools = doc.querySelector(".mp-tools");
+  assert.ok(head && cog && tools, ".mp-head, #cog, .mp-tools exist");
+  const last = head.children[head.children.length - 1];
+  assert.equal(last && last.id, "cog", "last direct child of .mp-head is #cog");
+  assert.equal(cog.parentNode, head, "cog.parent is .mp-head");
+  assert.notEqual(cog.parentNode, tools, "cog.parent is not .mp-tools");
+  assert.equal(cog.closest(".mp-tools"), null, "#cog is not inside .mp-tools");
+  for (const id of ["viewDay", "viewWeek", "viewMonth", "prev", "next", "today", "new"]) {
+    const el = doc.getElementById(id);
+    assert.ok(el, `#${id} exists`);
+    assert.equal(el.closest(".mp-tools"), tools, `#${id} stays in .mp-tools`);
+  }
+  assert.doesNotMatch(pageCss, /\.mp-head\s*\{[^}]*flex-wrap:\s*wrap/, ".mp-head does not flex-wrap: wrap");
+});
