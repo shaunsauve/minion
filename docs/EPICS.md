@@ -5417,3 +5417,22 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`.
 
 **Proposed, not built:** per-schedule prompt · schedule nicknames · concurrent runs of the same job.
+
+### E58 — Sub-week hover sparklines zoom y like Grok’s last 5 h
+
+**Asked 2026-12-22:** *"for all sub-week sparklines can you 'zoom' them in like you do the grok one. make it universal. The only difference would be that there's no consumption indications for the accounts that don't have sub-week windoes"* · **Priority:** now · **Status:** open · **Stream:** accounts.
+
+**Intent.** Every hover-card **sub-week** sparkline zooms its vertical axis to the values in that span (min/max % left, top and bottom labelled), the same way week-only Grok **last 5 h** already does. Week sparklines stay 0–100%. Accounts **with** a real sub-week window still show consumption (remaining %, even-pace, reset, present-value). Accounts **without** one (Grok last 5 h) still do not.
+
+**Why-chain.** Why: a 5h spark on 0–100% hides a small move the same way Grok’s last 5 h did before T-CARD-SHORT-ZOOM. Why universal: the zoom is about the short span, not about lacking a quota. Why the consumption split: remaining % on last 5 h would fake a 5h limit Grok does not have (already locked 2026-12-16).
+
+**Done means:** spec (`docs/specs/minion-glance.md` Hover: short-class `spark()` y-zoom); designer rec for ylab on the 5h block that still has a future third; A#; then `tray/card.html` `spark()`. Live: Claude/MiniMax 5h hover is zoomed with remaining %; Grok last 5 h stays zoomed with no remaining %.
+
+**pm assumptions (veto any):**
+- **Surface:** glance hover card only. Short-class windows in `spark()` (period ≤ 1 day, usually `5h`). Week-only `spark.short` already zooms (A236/A237) — keep that; do not add remaining % there.
+- **y:** `lo`/`hi` of that spark’s % left in the drawn past; pad range ≥ 1; top/bottom ylab as A236. Warn/bad bands only if they intersect `[lo, hi]`, clipped.
+- **Keep on real short windows:** header remaining %, even-pace shade (clip to the plot), present-value dot, now-line, future third, reset dashes, time axis with future. Those are the consumption indications.
+- **Keep off week-only last 5 h:** remaining % on the header, even-pace, future third, present-value as a quota, “5h limit” copy. Already the rule.
+- **Out:** week `spark()` 0–100%; glance row bars; dashboard Plan left; E41 tiles; rewriting A236/A237/A193. T-SCHED-*. Never `pkill` except `just run`.
+
+**Proposed, not built:** zooming the dashboard 24 h 5h line.

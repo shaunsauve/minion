@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-CARD-ZOOM-SHORT — All sub-week hover sparklines zoom y like Grok last 5 h (operator 2026-12-22).** *"for all sub-week sparklines can you 'zoom' them in like you do the grok one. make it universal. The only difference would be that there's no consumption indications for the accounts that don't have sub-week windoes."* Today only week-only `spark.short` zooms (`tray/card.html` `show()`); short-class `spark()` is still `y = H - (v/100)*H` (0–100%). Done = hover-card short windows zoom to span min/max % left with top/bottom labels; real 5h keeps remaining % / even-pace / reset; Grok last 5 h stays no remaining %. Week spark, glance bars, dashboard, E41 out. Spec glance Hover; rec ylab on 5h block; A#; `card.html` `spark()`. Never `pkill` except `just run`.
+**Track:** start=2026-12-22T06:27:59Z sha=cd10855189be008fd25cd006c24919f84a50a88f end= fc= lc= tested=
+
 - [ ] **T-SCHED-JOBENT — Job is the scheduled thing; a schedule is only when (operator 2026-12-22).** *"jobs to be the think that you schedule… create a job and schedule it, or you schedule a pre-existing job. A job contains the project, the agent, the prmpt etc, and its the job that has a history. A job can have multiple active schedules."* Today one `schedules.json` row is when+prompt+project and Jobs is 1:1 with it (SC19 always-hold 2). Done = spec `docs/specs/minion-jobs.md` + SC19/SC20/maker amendments (job owns work + history; 0..N schedules; no schedule without a job; migrate existing 1:1). Designer rec from that spec; A#; then code. T-SCHED-AGENT stays out. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T05:56:10Z sha=ffa9418538b8cec53f2f70c876a727e4618e783b end= fc= lc= tested=
 
