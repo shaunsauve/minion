@@ -4,6 +4,10 @@
 
 ## Queued Work
 
+- [x] **T-SCHED-OPS — Scheduler list row ops are icon buttons, not labeled (operator 2026-12-21).** *"use icons for ops"* (screenshot of stacked Edit / Job / Run now / Delete). Today `page.js` `btn("Edit"|…)` text buttons wrap in the last column. Done = one horizontal row of Lucide stroke icons; hover `title` + `aria-label` keep the words; clicks unchanged. Copy app `.ibtn` (22×22, svg 15, hover `--hover`); Delete `.danger-ico`. Glyphs: Edit pencil, Job list, Run now play, Cancel square, Delete trash-2 — paths from `tray/app.html` `ICONS` where they exist. **New schedule** stays labeled. Jobs list has no row ops. Never `pkill` except `just run`. T-SCHED-AGENT stays out.
+**CLOSED 2026-12-21.** Code `a4e1978`. Live after `just run`: Scheduler row `live-ok (off)` shows pencil / list / play / red trash in one row; **New schedule** labeled; Jobs list has no row ops. Evidence `evidence:t-sched-ops/scheduler.png sha256:ac833e40be9b`.
+**Track:** start=2026-12-22T02:42:59Z sha=3d3cfb2a81ee90fc8a39422a9df4ea41e152dc7f end=2026-12-22T02:51:50Z fc=2 lc=53 tested=live-screenshot
+
 - [x] **T-SCHED-JOBS — Jobs topic on the scheduler plugin (operator 2026-12-21).** *"Adding a jobs section that is also registered as part of the scheduler plugin, the jobs acts like the accounts part of usage. So scheduler sets jobs up at times, jobs have properties such as the prompt and history of execution with results/logs"* plus history table and MCP reports available for reporting. Spec first (`minion-plugins.md` topics + SC18 UI). Done = sidebar **Jobs** (plugin `contributes.topics`); one job per schedule; hidden job page with operator prompt + history table (MCP outcome, progress, log); Scheduler list no longer owns a second Runs card. Designer rec from Usage Accounts, not from today’s `#history`. T-SCHED-AGENT stays out. No TCP. Never `pkill`.
 **CLOSED 2026-12-21.** Spec `9995e9f`. Rec `acfca93`. Code `86dff4f`/`1f04b1e`. Pin host+page+engine+manifest 59/0. Live is T-SCHED-LIVE (`just run` + P7 re-consent).
 **Track:** start=2026-12-21T18:38:57Z sha=bb24ab5d2f015edbd9582f876680800d745d0c77 end=2026-12-21T18:50:41Z fc=19 lc=894 tested=page.test
