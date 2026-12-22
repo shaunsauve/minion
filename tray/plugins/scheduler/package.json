@@ -9,8 +9,8 @@
     "contributes": {
       "topics": [
         { "id": "scheduler", "label": "Scheduler", "icon": "calendar.svg", "color": "#5856d6", "page": "page.html", "header": "own", "prefs": true },
-        { "id": "jobs", "label": "Jobs", "icon": "icon.svg", "color": "#5856d6", "page": "jobs.html", "header": "own" },
-        { "id": "job", "label": "Job", "icon": "icon.svg", "color": "#5856d6", "page": "job.html", "header": "own", "sidebar": false, "parent": "jobs" }
+        { "id": "jobs", "label": "Jobs", "icon": "briefcase.svg", "color": "#af52de", "page": "jobs.html", "header": "own" },
+        { "id": "job", "label": "Job", "icon": "briefcase.svg", "color": "#af52de", "page": "job.html", "header": "own", "sidebar": false, "parent": "jobs" }
       ],
       "glance": { "title": "Scheduled", "topic": "jobs" },
       "menu": [{ "command": "scheduler.runNext", "title": "Run next schedule now" }],
