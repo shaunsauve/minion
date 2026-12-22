@@ -5392,7 +5392,27 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Job page History: Start, Duration, Result, **Summary**, Progress. **No Log column** (operator *"no log"*). Job details has one labeled **Log** button (operator *"log button in job details"*) on the History card header; it opens the latest run’s log via existing `log` `{ id, run }` into `<pre id="log">`. Not a sixth History column. Not an `#ops` icon. Hidden when no run has a log. Engine still writes `*.log`. Glance Scheduled, engine fire, SC1–SC18, T-SCHED-AGENT, E55 calendar: unchanged.
 - `engine.list()` already returns `lastRun.at`. Host `log` already exists. No new host API. No new tokens. Never `pkill` except `just run`.
 
-**Proposed, not built:** last-run relative “3 min ago” · filtering/sorting the Jobs list.
+**Proposed, not built:** filtering/sorting the Jobs list.
+
+**Follow-on 2026-12-22.** Operator: Last run should append a relative time. That is **E63**.
+
+### E63 — Jobs Last run appends a relative time
+
+**Asked 2026-12-22:** *"use more convenient readable dates for last run with (5 hrs ago), (4mins ago) appended to datetime. Or that already being done?"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** The Jobs **Last run** cell is still the datetime, plus a relative in parentheses, so you can glance “how long ago” without parsing `YYYY-MM-DD`.
+
+**Why-chain.** Why: E56 locked Last run as History Start `YYYY-MM-DD HH:MM` only; relative was Proposed, not built. Why now: operator asked; it is not already painted.
+
+**Done means:** architect amends SC19 Jobs topic Last run; A#; then `jobs.js`. Live after `just run`.
+
+**pm assumptions (veto any):**
+- **Last run** with an `at`: `YYYY-MM-DD HH:MM (5 h ago)` — datetime stays History Start `fmt`; relative in parentheses, same buckets as `tray/app.html` / `folders.html` `relAgo`: just now (<90s), `N min ago`, `N h ago`, yesterday, `N d ago`, `N mo ago`, `N y ago`. Words are `min` / `h` (existing app), not `mins` / `hrs`.
+- Never-run / missing `at`: still **—** (no relative). Running: still prior `at` + relative, or **—**.
+- Jobs **list** only. History Start column stays `YYYY-MM-DD HH:MM`. Glance, engine, calendar: out. Do not extract a shared module this pass (copy the 8-line helper into `jobs.js`).
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** ticking every second · changing History Start.
 
 ### E57 — A job is what you schedule; a schedule is only when it runs
 
