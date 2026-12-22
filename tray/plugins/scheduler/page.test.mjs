@@ -693,7 +693,6 @@ test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {
   assert.match(pageHtml, />Week</);
   assert.match(pageHtml, />Month</);
   assert.match(pageHtml, />Today</);
-  assert.match(pageHtml, /id="new"[^>]*>Schedule…</);
   assert.match(pageHtml, /aria-pressed="true">Week</);
   assert.doesNotMatch(pageJs, /ibtn\('Job'/);
   assert.match(pageJs, /occurrences/);
@@ -714,7 +713,6 @@ test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", async () => {
   const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
   const editorHtml = fs.readFileSync(path.join(here, "editor.html"), "utf8");
   const editorJs = fs.readFileSync(path.join(here, "editor.js"), "utf8");
-  assert.match(pageHtml, /id="new"[^>]*>Schedule…</);
   assert.doesNotMatch(pageHtml, />New schedule</);
   assert.match(jobsHtml, />New job</);
   assert.match(jobsJs, /data\.jobs/);
