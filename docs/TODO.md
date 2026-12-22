@@ -5,6 +5,7 @@
 ## Queued Work
 
 - [ ] **T-SCHED-LASTREL — Jobs Last run appends (N min ago) / (N h ago) (operator 2026-12-22).** *"use more convenient readable dates for last run with (5 hrs ago), (4mins ago) appended to datetime"*. Today Last run is `fmt(lastRun.at)` only (`YYYY-MM-DD HH:MM`) or **—**. Done = datetime + ` (relAgo)` using app/folders buckets (`just now` / `min ago` / `h ago` / yesterday / `d ago`); never-run stays **—**. History Start unchanged. Spec pin SC19 Jobs Last run; A#; then `jobs.js` + pin (ag). Never `pkill` except `just run`.
+**Track:** start=2026-12-22T18:23:13Z sha=2b578afa3836ba86a102f7e8d9e92a033e3248bd end= fc= lc= tested=
 
 - [ ] **T-SCHED-COGRIGHT — Scheduler settings cog is top-right on the title line (operator 2026-12-22).** *"the settings cog for schedule should be placed top right on header line like the other sections"*. Today `#cog` is last inside wrapping `.mp-tools` (Day/Week/Month, nav, Schedule…). Done = `#cog` last **direct** child of `.mp-head` (not inside `.mp-tools`); head does not wrap the cog off the first line; tools may wrap in the middle. Click / 28×28 / svg 17 unchanged. Spec pin SC20 + schedule-views Heading; A#; then `page.html` / `page.css` + pin (af). Never `pkill` except `just run`.
 **Track:** start=2026-12-22T18:18:07Z sha=3a3111aa67c65c7f1d9f761a46a1cfa26050f55e end= fc= lc= tested=
