@@ -243,3 +243,5 @@ T-SCHED-AGENT (`schedule_add`). TCP. New colour tokens. Drag. Timezone picker. P
 **Migrate ULID + ISO.** Fixture: v2 `jobs.json` with a 26-char Crockford job id + `runs/<ulid>/runs.json` one ISO `id` + matching `.log`. After `start`: job id is the slug of `name`; folder moved; run `id` is `{slug}001`; `jobId` set; `runSeq === 1`; schedule `id` still ULID.
 
 Do not rewrite (z) as if Log never shipped or Start went away. Do not rewrite (ah). Do not rewrite (ab) as if JOBENT never shipped. A# is QA. Never `pkill`.
+
+**(ap) T-SCHED-SHORTID** (plain node, no Electron; never `pkill`). Fold into `tray/plugins/scheduler/engine.test.mjs`. **Coder later; this spec does not add those files.** Sequential `j1`/`j2` job ids; run ids `j1-001`; migrate slug/ULID to `jN`. (ai) stays then-true.
