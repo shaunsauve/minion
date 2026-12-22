@@ -39,7 +39,7 @@ Unit system: tray / plugin tokens. Colours, type, radius, and gaps from `minion-
 |---|---|
 | `--text` / `--text-2` | Body; muted (off chips, trailing-month dates, empty, **On trigger** label) |
 | `--bg` / `--surface` / `--sep` / `--hover` | Page, calendar card, cell hairlines, chip hover |
-| `--accent` | Pressed `.mp-seg`; **today** date number (plus weight — 1.4.1); **running** via existing `chip run`; back control on the job page |
+| `--accent` | Pressed `.mp-seg`; **today** date number (plus weight — 1.4.1) **and today cell/column stroke** (T-SCHED-TODAYBOX, §11); **running** via existing `chip run`; back control on the job page |
 | `--ok` / `--bad` | Not on calendar chips. Job-page result chip only (T-SCHED-JOBS) |
 | `--r-box` / `--r-ctl` | Calendar card; labeled **Today**; chip corners |
 | `--font` | 13/18 body; h1 20/26/600; weekday labels 12/16 `--text-2`; chip 12/16 |
@@ -346,7 +346,7 @@ Then `{n} job invocations pending of {y} total.` **1 job invocation** when n is 
 
 **Several chips in one cell.** Stack, 4 px gap, cell `overflow-y: auto`. **Never** “+2 more”, never drop, never paginate the cell. Tab order = visual order (left-to-right days, top-to-bottom chips).
 
-**Today in the grid.** Date number `--text` 600 and `--accent`. Other dates `--text`. Trailing/leading month dates `--text-2`. Today column/cell may use a `--sep` inner wash; colour is not the only mark.
+**Today in the grid.** Date number 600 and `--accent` (keep). **Week and Month also stroke the box** — §11. No `--sep` wash. No cell fill. Day view: number is N/A (one agenda); no extra box. Trailing/leading month dates `--text-2`; `.other` never takes the today stroke.
 
 **On trigger.** Under the grid, inside the same `.mp-box`, `flex: none` so it does not scroll away with the month. Label **On trigger** (`.mp-bh` h2 or a 12 px `--text-2` label — one heading if it is a region). Rows: **job** `name` only (no fake `00:00`). Enabled default; off muted. Click → same job page (`jobId`). Sort = `list().schedules` order. Omit the whole strip when no trigger-only schedules.
 
@@ -515,7 +515,7 @@ Do not use: Calendar, Agenda, Events, +N more, All day, midnight, on trigger as 
 | Scheduler | Packed cell | Cell scrolls; every returned tick is a chip |
 | Scheduler | Trigger only in range | Strip listed; grid may be nothing-planned **only if** there are no trigger rows either |
 | Scheduler | Trailing month cell | Muted date; chips still if in the visible grid query |
-| Scheduler | Today | Date 600 + `--accent`; **Today** does not look like a fourth segment |
+| Scheduler | Today | Date 600 + `--accent`; Week **column** / Month **cell** 2 px `--accent` inset stroke (§11); **Today** button unchanged |
 | Scheduler | Load/error | P9 sentence in the empty line; previous grid stays until then |
 | Job | Idle | Edit job, Run now, Delete job |
 | Job | Running | Edit job, Cancel, Delete job (`#state` **running**) |
@@ -586,10 +586,10 @@ Keyboard: h1 → cog → Day → Week → Month → Prev → Next → Today → 
 | 1.3.1 | Pass — one h1, range is text, view chrome is inside the calendar card (programmatic grouping matches visual grouping), On trigger is a heading, grid is not a data table of records |
 | 1.3.4 | Pass — no orientation lock |
 | 1.3.5 | N/A — no input on these screens |
-| 1.4.1 | Pass — today = weight + colour; off = mute + still HH:MM name; running = word |
+| 1.4.1 | Pass — today = weight + colour + inset box (§11); off = mute + still HH:MM name; running = word |
 | 1.4.3 | Pass at design time from token pairs above; measure on pixels later |
 | 1.4.4 / 1.4.10 / 1.4.12 | Pass if 320 tree is built (title stays h1 \| cog; chrome wraps **on the card**; Week stacks to rows; Month keeps 7 columns with cell scroll) |
-| 1.4.11 | Pass — focus ring token 3:1 vs surface (asserted; measure later) |
+| 1.4.11 | Pass — focus ring token 3:1 vs surface (asserted; measure later). Today box: inset `--accent` on `--surface` 4.02 / 3.94 (§11); not on `--sep` |
 | 1.4.13 | N/A — `title` on truncate is native; ibtn `title` is the accessible name, not a hover-only extra |
 | 2.1.1 / 2.1.2 | Pass — every control is a button; no trap |
 | 2.2.2 | Pass — live text, no motion past 5 s |
@@ -637,3 +637,143 @@ Not evaluated on a running window: real contrast, real tab order, SR announcemen
 5. **Calendar chrome (seg, arrows, Today, `#new`) lives on `#card`, not the title (E64).** Those controls change this viewer. `#new` is a sibling of `.mp-seg`, not a fourth timescale. Title is h1 | `#cog` (E62). Range stays between them so it cannot wrap under the tools. Accept the ~32 px grid shrink; do not recover it by putting chrome back on the title.
 6. **`#new` is Lucide plus `ibtn`, not a labeled Schedule… (E67).** Create-another-when is the same weight as prev/next; the words live in **Create new schedule**. Not calendar-plus (E61). Today / **New job** / **Add schedule** stay labeled.
 7. **Range line is Week of x–y. n job invocations pending of y total (E68).** The operator asked for the unit named and remaining firings versus every firing in view — not “on” versus schedule-row count. Triggers stay out of n and y. Location stays `.mp-sub`.
+
+---
+
+## 11. Delta — today box outline (T-SCHED-TODAYBOX / E73)
+
+**Asked (operator, 2026-12-22).** Screenshot of Scheduler **Month**: 22 is accent blue, 21 has a chip, **no stroke around the 22 cell.** *"highlight the box outline for current day of month or of week"*
+
+**One task.** See **which box is today** at a glance. The accent number stays; it is not enough.
+
+**Locks (already decided).** Week: outline today’s **column**. Month: outline today’s **cell**. Day view: **no** extra box. Keep the accent number. Do not fill the cell. Do not change the labeled **Today** button. Reuse `.today`. No new hue. `.other` never gets the today outline. Chips, plus, `#sub`, Day pane, Today button: unchanged.
+
+### Stroke (pin this)
+
+| | |
+|---|---|
+| Token | `--accent` (`#007aff` light / `#0a84ff` dark) — same as the today number |
+| Width | **2** CSS px, solid |
+| Radius | `--r-ctl` (6) |
+| Placement | **Inset 1 CSS px** from the node’s outer edge. **Inside** the cell/column, **not on** the 0.5 `--sep` hairline |
+| Node, Week | `.day-col.today` — **move** `.today` from `.day-head` onto `.day-col`. Number: `.day-col.today .num` still 600 + `--accent` |
+| Node, Month | `.month-cell.today` (class already here). Number: `.month-cell.today .num` still 600 + `--accent` |
+| Paint | Ring only. No fill, no `--hover` / `--sep` wash |
+| Focus | Unrelated. Chips keep the existing 3 px `color-mix(--accent 40%)` ring. Do **not** reuse that mix for today — 40% mix on `--surface` is ~1.7:1 (fails 1.4.11) |
+
+**Why inset, not on `--sep`.** Hairline `--sep` vs `--accent` is **3.22:1 light / 2.89:1 dark** — dark fails 1.4.11 (3:1) if the stroke *replaces* the grid. Inset 1 px leaves the 0.5 `--sep` grid outside the ring; the ring sits on `--surface` (**4.02:1 / 3.94:1**, both ≥ 3:1). The box still reads as a box *in* the grid, not a second grid.
+
+**Why 2 px, not 0.5 / 1.** 0.5 is the hairline and would vanish. 1 is easy to lose next to `--sep`. 2 is thinner than the 3 px focus mix so a focused chip inside today is still a different ring.
+
+**Why `--r-ctl`, not `--r-box`.** `--r-box` (10) is the calendar **card**. The cell is a control-sized region (~98 px in Month); 6 matches chips / `.mp-seg`.
+
+The ring is paint on the node, not a second inner box that steals chip width. Cell scroll stays inside the same chips region.
+
+### ASCII — Month (today = 22)
+
+```
+  Mon    Tue    Wed    Thu    Fri    Sat    Sun
+  15     16     17     18     19     20     21
+  07:30                                   07:30 l…
++------+
+| 22   | 23     24     25     26     27     28
+| 07:30|
++------+
+  29     30     31      1      2      3      4
+                         (muted .other — no today ring)
+```
+
+`+--+` is the 2 px `--accent` inset ring on `.month-cell.today`. Number 22 stays 600 + `--accent`. No fill inside the ring. Chip in the cell is unchanged.
+
+### ASCII — Week (today = Tue 22)
+
+```
+ Mon 21      +-- Tue 22 --+  Wed 23      Thu 24
+ 07:30 ni…   | 07:30 ni…  |  07:30 ni…
+             | 07:30 we…  |
+             | (muted)    |
+             +------------+
+```
+
+Ring on the whole **column** (head + chips), not the number alone.
+
+### ASCII — Week at 320 (stacked rows)
+
+```
+ Mon 21   07:30 ni…
++----------------------------------+
+| Tue 22  07:30 ni…                |
+|         07:30 we…                |
++----------------------------------+
+ Wed 23   07:30 ni…
+```
+
+Same node `.day-col.today`. At 320 the column **is** the row (head left, chips right). Outline that row, not a 7-col ghost.
+
+Day view: no ring (the pane is already that day).
+
+### Contrast (1.4.1 + 1.4.11)
+
+**1.4.1.** Today is three marks, never colour alone: (1) 600 weight on the number, (2) `--accent` on the number, (3) 2 px `--accent` **shape** around the box. Off chips and `.other` dates stay mute + text, unchanged.
+
+**1.4.3 (number).** `--accent` on `--surface` at 12 px is **4.02:1 / 3.94:1** — below 4.5:1 (same pair as the already-shipped today number and as T-SCHED-MAKER). Do **not** “fix” it by filling the cell or by a new hue. Weight + the new ring carry 1.4.1; 12 px accent text stays the known pair.
+
+**1.4.11 (the ring).** Graphical object vs adjacent `--surface`: **4.02:1 light / 3.94:1 dark** — pass (≥ 3:1). Ring vs `--sep` is **not** the adjacent pair because the ring does not sit on the hairline. If implementation paints the stroke *on* the hairline, dark **fails** (2.89:1) — that is a coder miss of the inset, not a token change.
+
+Chip `--text` / `--text-2` on `--surface` inside the ring: unchanged (body / mute pairs already pass).
+
+Not evaluated on pixels: whether a 2 px inset still clears a 0.5 hairline after Chromium snaps; measure on a running window.
+
+### What does **not** change
+
+- Occurrence chips (paint, stack, click, mute, running).
+- `#new` plus, `.mp-seg`, prev/next.
+- `#sub` range copy.
+- Day agenda pane (no today box).
+- Labeled **Today** button (still words, still not a fourth segment).
+- `.other` cells (muted date; **no** today ring even if that date number equals local today while viewing another month).
+- Job page, On trigger strip, empty copies.
+
+### Layout / class (narrow form)
+
+Week 720: 7 columns; ring on today’s column.
+
+Week **320:** 7 **rows**; ring on today’s **row** (same `.day-col.today`).
+
+Month 720 and 320: stay 7 columns; ring on today’s cell only.
+
+```
+component: today-box
+role: display
+states: [week-column, month-cell, week-narrow-row, absent]
+# absent = Day view, empty grid, or .other
+slots: none (paint on existing day-col / month-cell)
+accessible_name: N/A — not a control; today is already in the date number
+```
+
+No new interaction. Reduced motion: the ring is static paint.
+
+### WCAG (this delta only)
+
+| Criterion | Verdict |
+|---|---|
+| 1.4.1 | Pass — weight + accent number + inset box (shape) |
+| 1.4.3 | Number pair unchanged (4.02 / 3.94 at 12 px); ring is not text |
+| 1.4.11 | Pass **if** inset on `--surface` (4.02 / 3.94). Fail if stroke sits on `--sep` in dark (2.89) |
+| 1.4.10 | Pass — 320 Week ring is the stacked row; Month stays 7-col cell ring |
+| 2.4.7 | Pass — today ring is not the focus ring; chips keep the 3 px mix |
+| 1.3.1 | Pass — `.today` on the column/cell matches the visual box |
+
+### Handoff (coder)
+
+**Build.** `page.css` (+ class move in `page.js` if `.today` is today on `.day-head`): Week `.today` on `.day-col`; Month keep `.month-cell.today`; never `.other.today` for the ring. Inset 2 px `--accent` stroke, 1 px in, radius `--r-ctl`. Keep `.num` 600 + `--accent`. Day view: no ring. Do not fill. Do not restyle `#today`.
+
+**Map.** Logical 1 = 1 CSS px. Inset ring → whatever keeps the `--sep` hairline **outside** the accent (inset shadow, inner border on padded content — coder’s mapping). Do not use `outline` (that token is focus). Do not use `color-mix(--accent 40%)`.
+
+**Check.** Perceptual: Month 22 has a 2 px accent **box**, not only a blue 22; Week Tuesday column boxed; Day view no box; 320 Week the **row** boxed; `.other` 1–4 in the trailing week unboxed; Today button still the word **Today**; chips unchanged. Contrast: ring vs cell `--surface` ≥ 3:1 both themes.
+
+**Open.** None.
+
+**Do not.** Fill the cell. Circle the number. Stroke Day view. Stroke `.other`. New colour token. Change `#today`, chips, plus, `#sub`. Sit the stroke on `--sep`. Reuse the focus mix. Touch specs, EPICS, TODO, REQUIREMENTS, ACCEPTANCE, or production files from this rec.
+
+**Decision.** Inset 2 px solid `--accent` on `.day-col.today` / `.month-cell.today`, radius `--r-ctl`, 1 px inside the `--sep` grid — because the operator named **box outline**, colour-alone already failed that screenshot, and an on-hairline stroke fails 1.4.11 in dark.
