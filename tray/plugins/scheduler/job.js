@@ -28,14 +28,24 @@ function ibtn(label, icon, fn, extraClass) {
   b.onclick = fn;
   return b;
 }
-function openDialog(s) {
+function openJobEditor(job) {
   window.minion.ui.openDialog({
     file: "editor.html",
-    title: s ? "Edit schedule" : "New schedule",
+    title: job ? "Edit job" : "New job",
     width: 400,
     height: 520,
     minHeight: 400,
-    query: s?.id ? { id: s.id } : {},
+    query: job?.id ? { mode: "job", id: job.id } : { mode: "job" },
+  });
+}
+function openScheduleEditor(job, sched) {
+  window.minion.ui.openDialog({
+    file: "editor.html",
+    title: sched ? "Edit schedule" : "Add schedule",
+    width: 400,
+    height: 520,
+    minHeight: 400,
+    query: sched?.id ? { mode: "schedule", id: sched.id, jobId: job.id } : { mode: "schedule", jobId: job.id },
   });
 }
 async function runNow(s) {
@@ -45,7 +55,7 @@ async function cancel(s) {
   await call("cancel", { id: s.id });
 }
 async function remove(s) {
-  try { await call("remove", { id: s.id }); goJobs(); } catch (e) { $("sub").textContent = e.message || "the plugin did not answer"; }
+  try { await call("removeJob", { id: s.id }); goJobs(); } catch (e) { $("sub").textContent = e.message || "the plugin did not answer"; }
 }
 const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
 const dur = (ms, live) => {
@@ -83,17 +93,43 @@ function paint(s, runs) {
   const ops = $("ops");
   ops.textContent = "";
   ops.append(
-    ibtn("Edit", ICONS.edit, () => openDialog(s)),
+    ibtn("Edit job", ICONS.edit, () => openJobEditor(s)),
     s.running
       ? ibtn("Cancel", ICONS.square, () => cancel(s))
       : ibtn("Run now", ICONS.play, () => runNow(s)),
-    ibtn("Delete", ICONS.trash, () => remove(s), "danger-ico"),
+    ibtn("Delete job", ICONS.trash, () => remove(s), "danger-ico"),
   );
   const bits = [s.projectName ?? "project not found", s.agent?.cli].filter(Boolean);
   if (s.accountName) bits.push(s.accountName);
   $("sub").textContent = bits.join(" · ");
   const prompt = (s.prompt && String(s.prompt)) || "";
   $("prompt").textContent = prompt.trim() ? prompt : "No prompt.";
+  const ofJob = (s.schedules || []).filter((x) => x.jobId === s.id);
+  const schedRows = $("schedRows");
+  schedRows.textContent = "";
+  $("schedEmpty").hidden = ofJob.length > 0;
+  for (const sch of ofJob) {
+    const row = el("div");
+    row.className = "sched-row" + (sch.enabled ? "" : " off");
+    const lab = el("span", sch.whenLabel || "On trigger");
+    lab.className = "when";
+    lab.title = sch.whenLabel || "On trigger";
+    const en = el("input");
+    en.type = "checkbox";
+    en.checked = sch.enabled === true;
+    en.setAttribute("aria-label", `Enable, ${sch.whenLabel || "On trigger"}`);
+    en.onchange = async () => {
+      try { await call("saveSchedule", { ...sch, jobId: s.id, enabled: en.checked }); }
+      catch (e) { $("sub").textContent = e.message || "the plugin did not answer"; en.checked = sch.enabled === true; }
+    };
+    const edit = ibtn("Edit schedule", ICONS.edit, () => openScheduleEditor(s, sch));
+    const del = ibtn("Delete schedule", ICONS.trash, async () => {
+      try { await call("removeSchedule", { id: sch.id }); } catch (e) { $("sub").textContent = e.message || "the plugin did not answer"; }
+    }, "danger-ico");
+    row.append(lab, en, edit, del);
+    schedRows.append(row);
+  }
+  $("addSched").onclick = () => openScheduleEditor(s, null);
   const body = $("runs"); body.textContent = "";
   $("log").hidden = true;
   $("log").textContent = "";
@@ -154,8 +190,9 @@ async function load() {
     $("sub").textContent = e.message || "the plugin did not answer";
     return;
   }
-  const s = (data.schedules || []).find((x) => x.id === id);
+  const s = (data.jobs || []).find((x) => x.id === id);
   if (!s) { goJobs(); return; }
+  s.schedules = (data.schedules || []).filter((x) => x.jobId === id);
   let runs = [];
   try { runs = await call("runs", { id }); } catch { runs = []; }
   paint(s, runs);

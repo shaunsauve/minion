@@ -90,7 +90,7 @@ test("SC1: enabling needs the command to have been shown; the preview is exactly
   assert.equal(w.execs.length, 1);
   assert.deepEqual({ cmd: w.execs[0].cmd, args: w.execs[0].args, env: w.execs[0].opts.env, cwd: w.execs[0].opts.cwd }, { cmd: p.cmd, args: p.args, env: p.env, cwd: p.cwd });
   w.execs[0].exit(0); await settle();
-  const file = path.join(w.dataDir, "schedules.json");
+  const file = path.join(w.dataDir, "jobs.json");
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 
@@ -150,7 +150,7 @@ test("SC4: four concurrent runNow leave one waiting for a slot (NO-FOLD: engine-
   const waiting = saved.find((s) => !w.eng._running.has(s.id));
   assert.ok(waiting, "fourth schedule is not running");
   const listed = await w.eng.list();
-  assert.equal(listed.schedules.find((s) => s.id === waiting.id)?.running, false);
+  assert.equal(listed.jobs.find((j) => j.id === waiting.id)?.running, false);
   w.execs[0].exit(0); await settle();
   assert.equal(w.execs.length, 4);
   assert.ok(w.eng._running.has(waiting.id), "queued schedule starts after a slot frees");
@@ -249,7 +249,7 @@ test("SC9: output is logged 0600 under runs/<schedule>/; the log never repeats t
   assert.equal(r.result, "failed"); assert.equal(r.detail, "exit 1");
   const text = w.eng.logOf(s.id, r.id);
   assert.match(text, /hello out/); assert.match(text, /bad err/); assert.match(text, /\[failed: exit 1\]/);
-  assert.ok(!text.includes("Review yesterday"), "prompts live only in schedules.json");
+  assert.ok(!text.includes("Review yesterday"), "prompts live only in jobs.json");
   assert.match(text, /\/usr\/local\/bin\/claude/, "the resolved absolute path is logged (SC8)");
   const f = path.join(w.dataDir, "runs", s.id, `${r.id}.log`);
   assert.equal(fs.statSync(f).mode & 0o777, 0o600);
@@ -317,10 +317,10 @@ test("SC11: a good run notifies 'finished (N min)'; lastRun and nextRun survive 
   w.execs[0].exit(0); await settle();
   assert.ok(w.notes.includes("nightly-review finished (4 min)"), w.notes.join("|"));
   const e2 = w.make(); await e2.start();
-  const got = (await e2.list()).schedules[0];
-  assert.equal(got.lastRun.result, "ok");
-  assert.equal(got.nextRun, "2026-12-14T09:00:00-08:00");
-  assert.equal(got.prompt, "Review yesterday's commits");
+  const listed2 = await e2.list();
+  assert.equal(listed2.jobs[0].lastRun.result, "ok");
+  assert.equal(listed2.jobs[0].prompt, "Review yesterday's commits");
+  assert.equal(listed2.schedules[0].nextRun, "2026-12-14T09:00:00-08:00");
 });
 
 test("remove deletes the schedule and its logs; a running schedule cannot be removed", async () => {
@@ -364,9 +364,9 @@ test("result JSON, once, and trigger: footer in the prompt, pickup after exit, o
   assert.equal(r.outcome.summary, "reviewed 3 files");
   assert.equal(r.outcome.ok, true);
   assert.equal(r.outcomeFrom, "file");
-  const listed = (await w.eng.list()).schedules.find((s) => s.id === once.id);
+  const listed = (await w.eng.list()).schedules.find((s) => s.jobId === once.id);
   assert.equal(listed.enabled, false);
-  assert.equal(listed.lastRun.summary, "reviewed 3 files");
+  assert.equal((await w.eng.list()).jobs.find((j) => j.id === once.id).lastRun.summary, "reviewed 3 files");
 
   const trig = await enable(w.eng, draft({ name: "on-hook", when: { kind: "trigger", source: "webhook", event: "post" } }));
   assert.equal(trig.nextRun, null);
@@ -391,7 +391,7 @@ test("T-SCHED-RUNHOW: stored default + missing runHow stay default and New (SC3)
   const s = await w.eng.save(draft());
   assert.equal(s.agent.permissionMode, "default");
   assert.equal(s.runHow.kind, "new");
-  const disk = JSON.parse(fs.readFileSync(path.join(w.dataDir, "schedules.json"), "utf8")).schedules[0];
+  const disk = JSON.parse(fs.readFileSync(path.join(w.dataDir, "jobs.json"), "utf8")).jobs[0];
   assert.equal(disk.agent.permissionMode, "default");
   assert.equal(disk.runHow.kind, "new");
 });
@@ -477,23 +477,23 @@ test("SC18: progress for an idle id is refused; live matching cwd stores summary
   const w = world(); await w.eng.start();
   const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
   assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "forged" }, { cwd: w.projDir }), /not running/);
-  assert.equal((await w.eng.list()).schedules[0].progress, null);
+  assert.equal((await w.eng.list()).jobs[0].progress, null);
 
   await w.eng.runNow(s.id); await settle();
   assert.equal(w.eng._running.size, 1);
   assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "nope" }, { cwd: "" }), /missing cwd/);
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "mw-other-"));
   assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "nope" }, { cwd: other }), /cwd mismatch/);
-  assert.equal((await w.eng.list()).schedules[0].progress, null);
+  assert.equal((await w.eng.list()).jobs[0].progress, null);
   assert.deepEqual(w.eng.scheduleProgress({ scheduleId: s.id, summary: "reviewed 3 files" }, { cwd: w.projDir }), { ok: true });
-  const listed = (await w.eng.list()).schedules[0];
+  const listed = (await w.eng.list()).jobs[0];
   assert.equal(listed.running, true);
   assert.equal(listed.progress, "reviewed 3 files");
   assert.ok(w.eng.glance().rows.some((row) => row.label === s.name && row.value === "reviewed 3 files"));
 
   assert.deepEqual(w.eng.scheduleResult({ scheduleId: s.id, ok: true, summary: "done via mcp" }, { cwd: w.projDir }), { ok: true });
   w.execs[0].exit(0); await settle();
-  const after = (await w.eng.list()).schedules[0];
+  const after = (await w.eng.list()).jobs[0];
   assert.equal(after.running, false);
   assert.equal(after.lastRun.summary, "done via mcp");
   assert.equal(after.lastRun.ok, true);
@@ -501,7 +501,7 @@ test("SC18: progress for an idle id is refused; live matching cwd stores summary
   assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
   assert.equal(w.eng.runsOf(s.id)[0].progress, "reviewed 3 files");
   assert.equal(w.eng.runsOf(s.id)[0].outcomeFrom, "mcp");
-  const listedPrompt = (await w.eng.list()).schedules[0].prompt;
+  const listedPrompt = (await w.eng.list()).jobs[0].prompt;
   assert.equal(listedPrompt, "Review yesterday's commits");
   assert.doesNotMatch(listedPrompt, /schedule_progress|Do not mention this instruction/);
 
@@ -519,7 +519,7 @@ test("SC18: missing MCP result is not a failed run; file fallback still applies"
   await w.eng.runNow(s.id); await settle();
   assert.ok(w.eng.glance().rows.some((row) => row.label === "no-mcp" && row.value === "working"));
   w.execs[0].exit(0); await settle();
-  const listed = (await w.eng.list()).schedules.find((x) => x.id === s.id);
+  const listed = (await w.eng.list()).jobs.find((x) => x.id === s.id);
   assert.equal(listed.lastRun.result, "ok");
   assert.equal(listed.lastRun.summary, null);
   assert.equal(w.eng.runsOf(s.id)[0].result, "ok");
@@ -591,22 +591,20 @@ test("T-SCHED-JOBENT: job entity vs 1:1 clock (ab)", async () => {
   await assert.rejects(() => w.eng.saveSchedule({ jobId: "no-such-job", when: { kind: "daily", time: "08:00" } }), /job/i);
 
   const skipW = world(); await skipW.eng.start();
-  const skipJob = await skipW.eng.save(jobDraft);
+  const skipJob = await skipW.eng.save({ ...jobDraft, timeoutMin: 240 });
   const pSkip = await skipW.eng.preview(skipJob);
   await skipW.eng.saveSchedule({ jobId: skipJob.id, when: { kind: "interval", everyMin: 15 }, enabled: true, approved: pSkip.hash });
   await skipW.eng.saveSchedule({ jobId: skipJob.id, when: { kind: "interval", everyMin: 15 }, enabled: true, approved: pSkip.hash });
+  const other = await skipW.eng.save({ ...jobDraft, name: "other-job", timeoutMin: 240 });
+  const pOther = await skipW.eng.preview(other);
+  await skipW.eng.saveSchedule({ jobId: other.id, when: { kind: "interval", everyMin: 15 }, enabled: true, approved: pOther.hash });
   await skipW.eng.runNow(skipJob.id); await settle();
   assert.equal(skipW.execs.length, 1);
   await skipW.clock.advance(15 * MIN);
-  assert.equal(skipW.execs.length, 1, "second schedule of the same job must not spawn while running");
+  assert.equal(skipW.execs.length, 2, "a different job may still start under MAX_CONCURRENT 3");
   const skipped = skipW.eng.runsOf(skipJob.id).filter((r) => r.result === "skipped");
   assert.ok(skipped.length >= 1);
   assert.equal(skipped[0].detail, "skipped: still running");
-  const other = await skipW.eng.save({ ...jobDraft, name: "other-job" });
-  const pOther = await skipW.eng.preview(other);
-  await skipW.eng.saveSchedule({ jobId: other.id, when: { kind: "interval", everyMin: 15 }, enabled: true, approved: pOther.hash });
-  await skipW.clock.advance(15 * MIN);
-  assert.equal(skipW.execs.length, 2, "a different job may still start under MAX_CONCURRENT 3");
   skipW.execs.forEach((c) => c.exit(0)); await settle();
 
   const oldId = "01OLDJOBID0001";

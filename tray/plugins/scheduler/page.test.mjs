@@ -607,7 +607,7 @@ test("T-SCHED-LOGBTN: Job page History Log button (aa)", () => {
   assert.match(jobJs, /call\(["']log["']/);
   assert.doesNotMatch(jobJs, /logTd/);
   assert.match(jobHtml, /id="ops"/);
-  assert.match(jobJs, /ibtn\("Edit"/);
+  assert.match(jobJs, /ibtn\("Edit job"/);
 });
 
 test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {

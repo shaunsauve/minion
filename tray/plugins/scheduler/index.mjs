@@ -52,7 +52,10 @@ export default async function (minion) {
   minion.handle("pickFolder", (a) => minion.ui.pickFolder(a));
   minion.handle("projectsAdd", (a) => minion.projects.add(a));
   minion.handle("save", (a) => engine.save(a));
+  minion.handle("saveSchedule", (a) => engine.saveSchedule(a));
   minion.handle("remove", (a) => engine.remove(a?.id));
+  minion.handle("removeJob", (a) => engine.removeJob(a?.id));
+  minion.handle("removeSchedule", (a) => engine.removeSchedule(a?.id));
   minion.handle("runNow", (a) => engine.runNow(a?.id));
   minion.handle("fire", (a) => engine.fireTrigger(a));
   minion.handle("cancel", (a) => engine.cancel(a?.id));

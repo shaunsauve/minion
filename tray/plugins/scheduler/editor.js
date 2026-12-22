@@ -6,8 +6,10 @@ const DAY_CHIPS = [
 ];
 const DAY_NAME = { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" };
 const JS_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-let data = { schedules: [], projects: [], accounts: [], clis: [], sources: [] };
+let data = { jobs: [], schedules: [], projects: [], accounts: [], clis: [], sources: [] };
 let editing = null;
+let editorMode = "job";
+let knownJobId = "";
 let shownHash = null;
 let pickedProject = "";
 let projectSource = "projects";
@@ -518,12 +520,36 @@ function applyWhen(w) {
 
 function fillForm(s) {
   editing = s ?? {};
-  const title = s ? "Edit schedule" : "New schedule";
+  const q = new URLSearchParams(location.search);
+  editorMode = q.get("mode") || "job";
+  knownJobId = q.get("jobId") || s?.jobId || (editorMode === "job" ? (s?.id || "") : "");
+  const isSched = editorMode === "schedule";
+  const isEditJob = editorMode === "job" && !!s?.id;
+  let title = "New job";
+  if (isSched && s?.id) title = "Edit schedule";
+  else if (isSched && knownJobId) title = "Add schedule";
+  else if (isSched) title = "Schedule…";
+  else if (isEditJob) title = "Edit job";
   $("edTitle").textContent = title;
   document.title = title;
-  $("name").value = s?.name ?? ""; $("prompt").value = s?.prompt ?? ""; $("model").value = s?.agent.model ?? "";
-  $("timeout").value = s?.timeoutMin ?? 30;
-  const proj = data.projects.find((p) => p.id === s?.project);
+  $("jobPick").hidden = !(isSched && !knownJobId);
+  $("nameField").hidden = isSched;
+  $("projectField").hidden = isSched;
+  $("prompt").closest(".field").hidden = isSched;
+  $("dateTime").hidden = isEditJob;
+  $("repeat").closest(".field").hidden = isEditJob;
+  if (isSched && !knownJobId) {
+    const jobs = data.jobs || [];
+    fill($("jobSel"), jobs.length ? jobs.map((j) => [j.id, j.name]) : [["", ""]], jobs[0]?.id ?? "");
+    $("jobPickEmpty").hidden = jobs.length > 0;
+    $("jobSel").hidden = jobs.length === 0;
+    $("save").disabled = jobs.length === 0;
+  }
+  const job = isSched ? (data.jobs || []).find((j) => j.id === (knownJobId || s?.jobId)) : s;
+  const src = job ?? s ?? {};
+  $("name").value = src.name ?? ""; $("prompt").value = src.prompt ?? ""; $("model").value = src.agent?.model ?? "";
+  $("timeout").value = src.timeoutMin ?? 30;
+  const proj = data.projects.find((p) => p.id === src.project);
   pickedProject = proj ? proj.id : "";
   $("project").value = proj ? proj.name : "";
   $("project").disabled = false;
@@ -533,11 +559,11 @@ function fillForm(s) {
   collapseCombo();
   if (data.projects.length) setProjectStatus("");
   else setProjectStatus("No projects yet. New or Folder, or add one in Projects.");
-  fill($("cli"), data.clis.map((c) => [c.cli, c.supported ? c.cli : `${c.cli} (unsupported: ${c.reason})`, !c.supported]), s?.agent.cli);
-  fillAccounts(s?.agent.account);
-  fillModes(s?.agent?.permissionMode, { create: !s });
-  $("runHow").value = s?.runHow?.kind === "attach" ? "attach" : "new";
-  attachPick = s?.runHow?.kind === "attach" ? { id: s.runHow.tmuxSessionId, cwd: s.runHow.cwd } : null;
+  fill($("cli"), data.clis.map((c) => [c.cli, c.supported ? c.cli : `${c.cli} (unsupported: ${c.reason})`, !c.supported]), src.agent?.cli);
+  fillAccounts(src.agent?.account);
+  fillModes(src.agent?.permissionMode, { create: !s });
+  $("runHow").value = src.runHow?.kind === "attach" ? "attach" : "new";
+  attachPick = src.runHow?.kind === "attach" ? { id: src.runHow.tmuxSessionId, cwd: src.runHow.cwd } : null;
   placeRunHow();
   applyWhen(s?.when);
   $("enabled").checked = s?.enabled === true;
@@ -652,7 +678,8 @@ function whenFromForm() {
 function draft() {
   const attach = $("runHow").value === "attach";
   return {
-    id: editing?.id, name: $("name").value, project: pickedProject, enabled: $("details").open ? $("enabled").checked : false, prompt: $("prompt").value, when: whenFromForm(),
+    id: editing?.id, jobId: knownJobId || $("jobSel")?.value || undefined,
+    name: $("name").value, project: pickedProject, enabled: $("details").open ? $("enabled").checked : false, prompt: $("prompt").value, when: whenFromForm(),
     timeoutMin: Number($("timeout").value), agent: { cli: $("cli").value, account: $("account").value || null, model: $("model").value, permissionMode: $("mode").value },
     runHow: attach && attachPick?.id && attachPick?.cwd
       ? { kind: "attach", tmuxSessionId: attachPick.id, cwd: attachPick.cwd }
@@ -836,28 +863,45 @@ $("show").onclick = async () => {
 $("save").onclick = async () => {
   say("");
   clearFieldErrs();
-  const name = $("name").value.trim();
-  if (!name) { fieldErr("nameErr", "Name is required."); $("name").focus(); return; }
-  if (name.length > 60) { fieldErr("nameErr", "Name must be 60 characters or fewer."); $("name").focus(); return; }
-  if (!pickedProject) { fieldErr("projectErr", "Project is required."); $("project").focus(); return; }
-  if (!$("prompt").value.trim()) { fieldErr("promptErr", "Prompt is required."); $("prompt").focus(); return; }
-  if ($("runHow").value === "attach" && !(attachPick?.id && attachPick?.cwd)) {
-    say("No tmux session in this project.");
-    $("runHow").focus();
-    return;
+  const isSched = editorMode === "schedule";
+  const isEditJob = editorMode === "job" && !!editing?.id;
+  if (isSched) {
+    const jobId = knownJobId || $("jobSel")?.value;
+    if (!jobId) { say("No jobs yet. Create one with New job on the Jobs page."); return; }
+  } else {
+    const name = $("name").value.trim();
+    if (!name) { fieldErr("nameErr", "Name is required."); $("name").focus(); return; }
+    if (name.length > 60) { fieldErr("nameErr", "Name must be 60 characters or fewer."); $("name").focus(); return; }
+    if (!pickedProject) { fieldErr("projectErr", "Project is required."); $("project").focus(); return; }
+    if (!$("prompt").value.trim()) { fieldErr("promptErr", "Prompt is required."); $("prompt").focus(); return; }
+    if ($("runHow").value === "attach" && !(attachPick?.id && attachPick?.cwd)) {
+      say("No tmux session in this project.");
+      $("runHow").focus();
+      return;
+    }
   }
   const d = draft();
-  d.name = name;
-  const needsClock = d.when.kind !== "trigger" && d.when.kind !== "interval" && d.when.kind !== "dates";
-  if (needsClock && ((d.when.kind === "once" && !d.when.at) || !$("date").value || !$("time").value)) {
-    fieldErr("whenErr", "Date and time are required.");
-    $("date").focus();
-    return;
+  d.name = $("name").value.trim();
+  const needsWhen = isSched || !isEditJob;
+  if (needsWhen) {
+    const needsClock = d.when.kind !== "trigger" && d.when.kind !== "interval" && d.when.kind !== "dates";
+    if (needsClock && ((d.when.kind === "once" && !d.when.at) || !$("date").value || !$("time").value)) {
+      fieldErr("whenErr", "Date and time are required.");
+      $("date").focus();
+      return;
+    }
+    if (d.when.kind === "weekly" && !(d.when.days ?? []).length) { fieldErr("whenErr", "Repeat on needs at least one day."); return; }
+  } else {
+    delete d.when;
   }
-  if (d.when.kind === "weekly" && !(d.when.days ?? []).length) { fieldErr("whenErr", "Repeat on needs at least one day."); return; }
   $("save").disabled = true;
   try {
-    await call("save", d);
+    if (isSched) {
+      const jobId = knownJobId || $("jobSel").value;
+      await call("saveSchedule", { id: editing?.id, jobId, when: d.when, enabled: d.enabled });
+    } else {
+      await call("save", d);
+    }
     closeEditor();
   } catch (e) {
     $("save").disabled = false;
@@ -887,13 +931,19 @@ $("edSheet").addEventListener("keydown", (e) => {
 window.minion.on("changed", async () => {
   if (!editing?.id) return;
   data = await call("list");
-  if (!data.schedules.some((s) => s.id === editing.id)) closeEditor();
+  const still = (data.jobs || []).some((j) => j.id === editing.id)
+    || (data.schedules || []).some((s) => s.id === editing.id);
+  if (!still) closeEditor();
 });
 
 (async () => {
   data = await call("list");
-  const id = new URLSearchParams(location.search).get("id");
-  const s = id ? data.schedules.find((x) => x.id === id) : null;
+  const q = new URLSearchParams(location.search);
+  const mode = q.get("mode") || "job";
+  const id = q.get("id");
+  let s = null;
+  if (id && mode === "schedule") s = (data.schedules || []).find((x) => x.id === id);
+  else if (id) s = (data.jobs || []).find((x) => x.id === id);
   if (id && !s) { closeEditor(); return; }
   fillForm(s);
 })();

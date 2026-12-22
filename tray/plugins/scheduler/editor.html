@@ -1,14 +1,19 @@
 <!doctype html>
-<meta charset="utf-8"><title>New schedule</title>
+<meta charset="utf-8"><title>New job</title>
 <link rel="stylesheet" href="minion-plugin://minion.host/tokens.css">
 <link rel="stylesheet" href="editor.css">
 <body class="mp-dialog">
 <div id="edSheet" class="mp-sheet" role="dialog" aria-modal="true" aria-labelledby="edTitle">
   <div class="mp-sheet-head">
-    <h2 id="edTitle">New schedule</h2>
+    <h2 id="edTitle">New job</h2>
   </div>
   <div class="mp-sheet-body" id="makerBody">
-    <div class="field">
+    <div class="field" id="jobPick" hidden>
+      <label for="jobSel">Job</label>
+      <select id="jobSel" class="fill"></select>
+      <p id="jobPickEmpty" class="muted" hidden>No jobs yet. Create one with New job on the Jobs page.</p>
+    </div>
+    <div class="field" id="nameField">
       <label for="name">Name</label>
       <input id="name" class="fill" maxlength="60">
       <p id="nameErr" class="err" hidden></p>

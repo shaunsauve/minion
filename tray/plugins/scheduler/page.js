@@ -149,7 +149,7 @@ function occBtn(s, t, running) {
   const nm = el("span", name); nm.className = "n";
   b.append(tm, nm);
   if (runText) { const r = el("span", runText); r.className = "r"; b.append(r); }
-  b.onclick = () => call("openJob", { id: s.id });
+  b.onclick = () => call("openJob", { id: s.jobId || s.id });
   return b;
 }
 
@@ -162,18 +162,18 @@ function trigBtn(s) {
   b.setAttribute("aria-label", bits.join(", "));
   b.title = s.name || "";
   b.append(el("span", s.name || ""));
-  b.onclick = () => call("openJob", { id: s.id });
+  b.onclick = () => call("openJob", { id: s.jobId || s.id });
   return b;
 }
 
 function edit(s) {
   window.minion.ui.openDialog({
     file: "editor.html",
-    title: s ? "Edit schedule" : "New schedule",
+    title: s ? "Edit schedule" : "Schedule…",
     width: 400,
     height: 520,
     minHeight: 400,
-    query: s?.id ? { id: s.id } : {},
+    query: s?.id ? { mode: "schedule", id: s.id, jobId: s.jobId } : { mode: "schedule" },
   });
 }
 

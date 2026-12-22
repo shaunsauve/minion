@@ -121,16 +121,34 @@ export function createEngine(deps) {
     realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } },
     workingNow = () => [],
   } = deps;
-  const file = path.join(dataDir, "schedules.json");
-  const runsDir = (sid) => path.join(dataDir, "runs", sid);
+  const jobsFile = path.join(dataDir, "jobs.json");
+  const legacyFile = path.join(dataDir, "schedules.json");
+  const runsDir = (id) => path.join(dataDir, "runs", id);
 
+  let jobs = [];
   let schedules = [];
-  const running = new Map(); // sid -> {runId, kill, startedAt, cancelled, timedOut, finish, cwd, progress, mcpOutcome}
-  const finishing = new Map(); // sid -> same run, kept FINISH_WINDOW_MS after exit so schedule_result can land
-  const queue = []; // {sid, dueAt, manual}: due (or Run now) while all slots were taken
+  const running = new Map(); // jobId -> {runId, kill, startedAt, cancelled, timedOut, finish, cwd, progress, mcpOutcome}
+  const finishing = new Map(); // jobId -> same run, kept FINISH_WINDOW_MS after exit so schedule_result can land
+  const queue = []; // {jobId, sid, dueAt, manual}: due (or Run now) while all slots were taken
   const previews = new Set(); // hashes of commands the operator was shown this session (SC1)
-  const noted = new Set(); // "sid:day:kind" skipped/missed notifications already sent today
+  const noted = new Set(); // "jobId:day:kind" skipped/missed notifications already sent today
   let timer = null, stopped = false;
+
+  const CROCK = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  function newId() {
+    let n = BigInt(now());
+    let time = "";
+    for (let i = 0; i < 10; i++) { time = CROCK[Number(n % 32n)] + time; n /= 32n; }
+    const b = crypto.randomBytes(10);
+    let rest = "";
+    for (let i = 0; i < 16; i++) rest += CROCK[b[i % 10] % 32];
+    return time + rest;
+  }
+  function takeId(d, existing) {
+    if (existing?.id) return existing.id;
+    if (typeof d?.id === "string" && d.id) return d.id;
+    return newId();
+  }
 
   // ---- storage: one writer, atomic, 0600 ----
   function writeAtomic(f, text) {
@@ -140,11 +158,52 @@ export function createEngine(deps) {
     fs.renameSync(tmp, f);
   }
   const readJson = (f, dflt) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return dflt; } };
-  const persist = () => writeAtomic(file, JSON.stringify({ version: 1, schedules }, null, 1));
-  const runsFile = (sid) => path.join(runsDir(sid), "runs.json");
-  const readRuns = (sid) => readJson(runsFile(sid), []);
-  const writeRuns = (sid, list) => writeAtomic(runsFile(sid), JSON.stringify(list));
-  const find = (id) => schedules.find((s) => s.id === id);
+  const persist = () => writeAtomic(jobsFile, JSON.stringify({ version: 2, jobs, schedules }, null, 1));
+  const runsFile = (id) => path.join(runsDir(id), "runs.json");
+  const readRuns = (id) => readJson(runsFile(id), []);
+  const writeRuns = (id, list) => writeAtomic(runsFile(id), JSON.stringify(list));
+  const findJob = (id) => jobs.find((j) => j.id === id);
+  const findSchedule = (id) => schedules.find((s) => s.id === id);
+  const find = (id) => findJob(id) || findSchedule(id);
+  function migrateV1(data) {
+    const rows = Array.isArray(data?.schedules) ? data.schedules : [];
+    const nextJobs = [];
+    const nextSchedules = [];
+    for (const row of rows) {
+      if (!row?.id) { log("migrate skip missing id"); continue; }
+      nextJobs.push({
+        id: row.id, name: row.name ?? "", project: String(row.project ?? ""),
+        agent: row.agent ?? { cli: "", account: null, model: "", permissionMode: "default" },
+        prompt: row.prompt ?? "", runHow: checkRunHow(row.runHow, { loose: true }),
+        timeoutMin: Number.isFinite(Number(row.timeoutMin)) ? Math.round(Number(row.timeoutMin)) : 30,
+        lastRun: row.lastRun ?? null, approved: row.approved ?? null,
+      });
+      nextSchedules.push({
+        id: newId(), jobId: row.id, enabled: row.enabled === true, when: row.when,
+        nextRun: row.nextRun ?? null, occurred: Number.isInteger(row.occurred) ? row.occurred : 0,
+      });
+    }
+    jobs = nextJobs;
+    schedules = nextSchedules;
+    persist();
+  }
+  function loadStore() {
+    if (fs.existsSync(jobsFile)) {
+      const data = readJson(jobsFile, { jobs: [], schedules: [] });
+      jobs = Array.isArray(data.jobs) ? data.jobs : [];
+      schedules = Array.isArray(data.schedules) ? data.schedules : [];
+      return;
+    }
+    if (fs.existsSync(legacyFile)) {
+      const data = readJson(legacyFile, null);
+      if (data && Array.isArray(data.schedules) && data.schedules.some((r) => r && ("prompt" in r || "project" in r) && "when" in r)) {
+        migrateV1(data);
+        return;
+      }
+    }
+    jobs = [];
+    schedules = [];
+  }
   const prefs = async () => {
     const p = (await getPrefs?.()) ?? {};
     const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
@@ -192,10 +251,10 @@ export function createEngine(deps) {
     const r = await capture("tmux", ["list-panes", "-a", "-F", TMUX_PANE_FORMAT]);
     return parseTmuxPanes(r.out);
   }
-  async function commandFor(s) {
-    const { project, account } = await resolve(s);
-    const prompt = withResultFooter(s.prompt, s.id, { trigger: s.when?.kind === "trigger" });
-    const rh = runHowOf(s);
+  async function commandFor(job, schedule) {
+    const { project, account } = await resolve(job);
+    const prompt = withResultFooter(job.prompt, job.id, { trigger: schedule?.when?.kind === "trigger" });
+    const rh = runHowOf(job);
     if (rh.kind === "attach") {
       const cwd = rh.cwd || projectCwd(project);
       let sessionName = "";
@@ -209,10 +268,10 @@ export function createEngine(deps) {
       return {
         kind: "attach", cmd: "tmux", args: ["send-keys", "-t", sessionName || rh.tmuxSessionId, "-l", "--", prompt],
         env: {}, cwd, prompt, text, warning: null,
-        hash: sha({ runHow: { kind: "attach", tmuxSessionId: rh.tmuxSessionId, cwd }, prompt, project: s.project, agent: s.agent }),
+        hash: sha({ runHow: { kind: "attach", tmuxSessionId: rh.tmuxSessionId, cwd }, prompt, project: job.project, agent: job.agent }),
       };
     }
-    const spec = buildCommand({ agent: s.agent, prompt, project, account, home, dataDir });
+    const spec = buildCommand({ agent: job.agent, prompt, project, account, home, dataDir });
     return { kind: "new", ...spec, prompt, hash: sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd }) };
   }
   async function tmuxSessions(projectPath) {
@@ -226,39 +285,54 @@ export function createEngine(deps) {
     if (!which("tmux")) return [];
     try { return agentsFromPanes(await listPanes(), realpath); } catch { return []; }
   }
-  const approved = (s, hash) => s.approved === hash || previews.has(hash);
+  const approved = (job, hash) => job.approved === hash || previews.has(hash);
 
   // SC1: the command as data and as one line. Showing it is what allows enabling it.
   async function preview(draft) {
-    const s = normalize(draft, find(draft?.id), { loose: true });
-    const spec = await commandFor(s);
+    const jobId = draft?.jobId || (findSchedule(draft?.id) ? findSchedule(draft.id).jobId : draft?.id);
+    const job = normalizeJob(draft?.prompt != null || draft?.name != null || draft?.project != null || draft?.agent
+      ? draft
+      : { ...(findJob(jobId) ?? {}), ...draft }, findJob(jobId), { loose: true });
+    const spec = await commandFor(job, draft?.when ? { when: draft.when } : null);
     previews.add(spec.hash);
-    return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash, id: s.id };
+    return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash, id: job.id };
   }
 
-  // ---- schedules ----
-  function normalize(d, existing, { loose = false } = {}) {
-    if (!d || typeof d !== "object") throw new Error("no schedule");
-    const name = String(d.name ?? "").trim();
-    if (!loose && !name) throw new Error("give the schedule a name");
+  // ---- jobs and schedules ----
+  function normalizeJob(d, existing, { loose = false } = {}) {
+    if (!d || typeof d !== "object") throw new Error("no job");
+    const name = String(d.name ?? existing?.name ?? "").trim();
+    if (!loose && !name) throw new Error("give the job a name");
     if (name.length > 60) throw new Error("the name is at most 60 characters");
-    const prompt = String(d.prompt ?? "");
+    const prompt = String(d.prompt ?? existing?.prompt ?? "");
     if (prompt.length > 20_000) throw new Error("the prompt is at most 20000 characters");
-    const bad = checkWhen(d.when);
-    if (bad && !loose) throw new Error(bad);
-    const timeoutMin = d.timeoutMin === undefined || d.timeoutMin === "" ? 30 : Number(d.timeoutMin);
+    const timeoutMin = d.timeoutMin === undefined || d.timeoutMin === ""
+      ? (existing?.timeoutMin ?? 30) : Number(d.timeoutMin);
     if (!Number.isFinite(timeoutMin) || timeoutMin < 1 || timeoutMin > MAX_TIMEOUT_MIN) throw new Error(`timeout is 1 to ${MAX_TIMEOUT_MIN} minutes`);
-    const a = d.agent ?? {};
-    const whenChanged = existing && JSON.stringify(existing.when) !== JSON.stringify(d.when);
+    const a = d.agent ?? existing?.agent ?? {};
+    return {
+      id: takeId(d, existing),
+      name, project: String(d.project ?? existing?.project ?? ""),
+      agent: { cli: String(a.cli ?? ""), account: a.account ? String(a.account) : null, model: a.model ? String(a.model) : "", permissionMode: a.permissionMode || "default" },
+      prompt, timeoutMin: Math.round(timeoutMin), runHow: checkRunHow(d.runHow ?? existing?.runHow, { loose }),
+      approved: existing?.approved ?? null, lastRun: existing?.lastRun ?? null,
+    };
+  }
+  function normalizeSchedule(d, existing) {
+    if (!d || typeof d !== "object") throw new Error("no schedule");
+    const jobId = String(d.jobId ?? existing?.jobId ?? "");
+    if (!jobId || !findJob(jobId)) throw new Error("a schedule needs a job");
+    const bad = checkWhen(d.when ?? existing?.when);
+    if (bad) throw new Error(bad);
+    const when = d.when ?? existing.when;
+    const whenChanged = existing && JSON.stringify(existing.when) !== JSON.stringify(when);
     const occurred = whenChanged ? 0
       : (Number.isInteger(existing?.occurred) && existing.occurred >= 0 ? existing.occurred
         : (Number.isInteger(d.occurred) && d.occurred >= 0 ? d.occurred : 0));
     return {
-      id: existing?.id ?? (typeof d.id === "string" && /^[0-9a-f]{16}$/.test(d.id) ? d.id : crypto.randomBytes(8).toString("hex")),
-      name, enabled: d.enabled === true, project: String(d.project ?? ""),
-      agent: { cli: String(a.cli ?? ""), account: a.account ? String(a.account) : null, model: a.model ? String(a.model) : "", permissionMode: a.permissionMode || "default" },
-      prompt, when: d.when, timeoutMin: Math.round(timeoutMin), occurred, runHow: checkRunHow(d.runHow, { loose }),
-      approved: existing?.approved ?? null, nextRun: existing?.nextRun ?? null, lastRun: existing?.lastRun ?? null,
+      id: takeId(d, existing),
+      jobId, enabled: d.enabled === true, when, occurred,
+      nextRun: existing?.nextRun ?? null,
     };
   }
 
@@ -284,38 +358,88 @@ export function createEngine(deps) {
   }
   const dueOf = (s) => (s.nextRun ? Date.parse(s.nextRun) : NaN);
 
-  async function save(draft) {
-    const existing = find(draft?.id);
-    const s = normalize(draft, existing);
-    if (s.enabled) {
-      const spec = await commandFor(s); // a schedule that cannot be built cannot be enabled
-      if (!approved(s, spec.hash)) throw new Error("show the exact command before enabling this schedule");
-      s.approved = spec.hash;
-    }
+  async function requireJobCommand(job, schedule) {
+    const spec = await commandFor(job, schedule);
+    if (!approved(job, spec.hash)) throw new Error("show the exact command before enabling this schedule");
+    job.approved = spec.hash;
+    return spec;
+  }
+  function armSchedule(s, existing) {
     const whenChanged = existing && JSON.stringify(existing.when) !== JSON.stringify(s.when);
-    if (existing) Object.assign(existing, s); else schedules.push(s);
-    const t = existing ?? s;
-    if (!t.enabled) t.nextRun = null;
-    else if (!existing || !existing.enabled || whenChanged || !t.nextRun) {
-      computeNext(t, now());
-      disableIfExhausted(t);
+    if (!s.enabled) s.nextRun = null;
+    else if (!existing || !existing.enabled || whenChanged || !s.nextRun) {
+      computeNext(s, now());
+      disableIfExhausted(s);
     }
-    persist(); arm(); onChange();
-    return view(t);
   }
 
-  function remove(id) {
-    const s = find(id);
-    if (!s) return false;
+  async function save(draft) {
+    const existing = findJob(draft?.id);
+    const job = normalizeJob(draft, existing);
+    const creating = !existing && draft?.when != null;
+    const anyOn = draft?.enabled === true || (existing && schedules.some((s) => s.jobId === existing.id && s.enabled));
+    if (anyOn || (creating && draft.enabled === true)) {
+      await requireJobCommand(job, creating ? { when: draft.when } : schedules.find((s) => s.jobId === job.id));
+    }
+    if (existing) Object.assign(existing, job); else jobs.push(job);
+    const t = existing ?? job;
+    let created = null;
+    if (creating) {
+      created = normalizeSchedule({ ...draft, jobId: t.id, id: undefined }, null);
+      schedules.push(created);
+      armSchedule(created, null);
+    }
+    persist(); arm(); onChange();
+    const v = viewJob(t);
+    if (created) Object.assign(v, { enabled: created.enabled, nextRun: created.nextRun, when: created.when, whenLabel: formatWhen(created.when) });
+    else {
+      const one = schedules.filter((s) => s.jobId === t.id);
+      if (one.length === 1) Object.assign(v, { enabled: one[0].enabled, nextRun: one[0].nextRun, when: one[0].when, whenLabel: formatWhen(one[0].when) });
+    }
+    return v;
+  }
+
+  async function saveSchedule(draft) {
+    const jobId = draft?.jobId;
+    if (!jobId || !findJob(jobId)) throw new Error("a schedule needs a job");
+    const existing = draft?.id ? findSchedule(draft.id) : null;
+    const s = normalizeSchedule(draft, existing);
+    if (s.enabled) await requireJobCommand(findJob(jobId));
+    if (existing) Object.assign(existing, s); else schedules.push(s);
+    const t = existing ?? s;
+    armSchedule(t, existing);
+    persist(); arm(); onChange();
+    return viewSchedule(t);
+  }
+
+  function removeJob(id) {
+    const job = findJob(id);
+    if (!job) return false;
     if (running.has(id)) throw new Error("cancel the running run first");
-    schedules = schedules.filter((x) => x.id !== id);
-    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].sid === id) queue.splice(i, 1);
+    jobs = jobs.filter((j) => j.id !== id);
+    schedules = schedules.filter((s) => s.jobId !== id);
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].jobId === id) queue.splice(i, 1);
     fs.rmSync(runsDir(id), { recursive: true, force: true });
     persist(); arm(); onChange();
     return true;
   }
+  function removeSchedule(id) {
+    const s = findSchedule(id);
+    if (!s) return false;
+    schedules = schedules.filter((x) => x.id !== id);
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].sid === id) queue.splice(i, 1);
+    persist(); arm(); onChange();
+    return true;
+  }
+  function remove(id) {
+    if (findJob(id)) return removeJob(id);
+    return false;
+  }
 
   // ---- the due check (SC4-SC7) ----
+  function jobOfSchedule(s) {
+    return findJob(s.jobId);
+  }
   async function tick() {
     if (stopped) return;
     const { graceMs, keepRuns } = await prefs();
@@ -323,21 +447,23 @@ export function createEngine(deps) {
     let dirty = false;
     for (const s of schedules) {
       if (!s.enabled) continue;
+      const job = jobOfSchedule(s);
+      if (!job) continue;
       const due = dueOf(s);
       const what = decide(due, t, graceMs);
       if (what === "wait") continue;
       if (what === "missed") {
-        addRun(s.id, { start: toLocalISO(due), result: "missed", detail: `missed ${toLocalISO(due)}`, log: false }, keepRuns);
-        s.lastRun = { at: toLocalISO(t), result: `missed ${toLocalISO(due)}` };
-        noteOnce(s, "missed", `${s.name} missed ${toLocalISO(due).slice(11, 16)}`);
+        addRun(job.id, { start: toLocalISO(due), result: "missed", detail: `missed ${toLocalISO(due)}`, log: false }, keepRuns);
+        job.lastRun = { at: toLocalISO(t), result: `missed ${toLocalISO(due)}` };
+        noteOnce(job, "missed", `${job.name} missed ${toLocalISO(due).slice(11, 16)}`);
         if (s.when?.kind === "once") { s.enabled = false; s.nextRun = null; dirty = true; continue; }
-      } else if (running.has(s.id)) {
-        addRun(s.id, { start: toLocalISO(t), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
-        noteOnce(s, "skipped", `${s.name} skipped: still running`);
+      } else if (running.has(job.id)) {
+        addRun(job.id, { start: toLocalISO(t), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
+        noteOnce(job, "skipped", `${job.name} skipped: still running`);
       } else if (running.size >= MAX_CONCURRENT) {
-        queue.push({ sid: s.id, dueAt: due });
+        queue.push({ jobId: job.id, sid: s.id, dueAt: due });
       } else {
-        startRun(s, { dueAt: due }).catch((e) => log("run threw", e?.message));
+        startRun(job, { dueAt: due, schedule: s }).catch((e) => log("run threw", e?.message));
       }
       consumeDue(s, t, due);
       dirty = true;
@@ -349,20 +475,21 @@ export function createEngine(deps) {
   async function drain() {
     const { graceMs, keepRuns } = await prefs();
     while (queue.length && running.size < MAX_CONCURRENT && !stopped) {
-      const q = queue.shift(), s = find(q.sid);
-      if (!s) continue;
-      if (running.has(s.id)) {
-        addRun(s.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
-        noteOnce(s, "skipped", `${s.name} skipped: still running`, { send: false });
+      const q = queue.shift();
+      const job = findJob(q.jobId);
+      const s = q.sid ? findSchedule(q.sid) : null;
+      if (!job) continue;
+      if (running.has(job.id)) {
+        addRun(job.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
+        noteOnce(job, "skipped", `${job.name} skipped: still running`, { send: false });
         continue;
       }
       if (now() - q.dueAt > graceMs) {
-        addRun(s.id, { start: toLocalISO(q.dueAt), result: "missed", detail: `missed ${toLocalISO(q.dueAt)}: no free slot in time`, log: false }, keepRuns);
-        noteOnce(s, "missed", `${s.name} missed ${toLocalISO(q.dueAt).slice(11, 16)}`, { send: false });
+        addRun(job.id, { start: toLocalISO(q.dueAt), result: "missed", detail: `missed ${toLocalISO(q.dueAt)}: no free slot in time`, log: false }, keepRuns);
+        noteOnce(job, "missed", `${job.name} missed ${toLocalISO(q.dueAt).slice(11, 16)}`, { send: false });
         continue;
       }
-      // Run now: dueAt was now() at enqueue so grace does not fire; start as a manual with no due.
-      startRun(s, q.manual ? { dueAt: null, manual: true } : { dueAt: q.dueAt }).catch((e) => log("run threw", e?.message));
+      startRun(job, q.manual ? { dueAt: null, manual: true } : { dueAt: q.dueAt, schedule: s }).catch((e) => log("run threw", e?.message));
     }
   }
 
@@ -380,7 +507,7 @@ export function createEngine(deps) {
     return result === "failed" ? "failed" : "other";
   }
   function recordNotify(s, why, sent, body, detail) {
-    const rec = { at: toLocalISO(now()), why: WHY.includes(why) ? why : "other", sent: !!sent, scheduleId: s.id, name: s.name, body };
+    const rec = { at: toLocalISO(now()), why: WHY.includes(why) ? why : "other", sent: !!sent, scheduleId: s.id, jobId: s.id, name: s.name, body };
     if (detail) rec.detail = detail;
     try {
       const f = path.join(dataDir, "notify.jsonl");
@@ -491,7 +618,7 @@ export function createEngine(deps) {
   function storeMcpOutcome(sid, run, outcome) {
     run.mcpOutcome = outcome;
     run.outcomeFrom = "mcp";
-    const cur = find(sid);
+    const cur = findJob(sid);
     if (!cur) return;
     if (run.done) {
       const list = readRuns(sid);
@@ -540,15 +667,27 @@ export function createEngine(deps) {
     writeAtomic(f, JSON.stringify({ at: toLocalISO(now()), payload: payload ?? {} }));
   }
 
-  async function startRun(s, { dueAt, manual = false, payload } = {}) {
-    const sid = s.id;
+  function disableOnce(job, schedule, manual) {
+    if (schedule?.when?.kind === "once") {
+      schedule.enabled = false;
+      schedule.nextRun = null;
+      return;
+    }
+    if (!manual) return;
+    for (const s of schedules) {
+      if (s.jobId === job.id && s.when?.kind === "once") { s.enabled = false; s.nextRun = null; }
+    }
+  }
+
+  async function startRun(job, { dueAt, manual = false, payload, schedule } = {}) {
+    const sid = job.id;
     if (running.has(sid)) throw new Error("already running");
     const prevFin = finishing.get(sid);
     if (prevFin) { clearTimer(prevFin.finishTimer); finishing.delete(sid); }
     const startedAt = now();
     const runId = runIdOf(startedAt);
     const r = { runId, startedAt, cancelled: null, timedOut: false, kill: null, done: false };
-    running.set(sid, r); // marked before any await: nothing else may start this schedule (SC4)
+    running.set(sid, r); // marked before any await: nothing else may start this job (SC4)
     onChange();
     const { keepRuns } = await prefs();
     const finish = (result, detail, extra = {}) => {
@@ -562,27 +701,27 @@ export function createEngine(deps) {
       const text = detail ? `${result}: ${detail}` : result;
       const outcome = r.mcpOutcome ?? (r.cwd ? readOutcome(r.cwd, sid) : null);
       const outcomeFrom = r.mcpOutcome ? "mcp" : outcome ? "file" : undefined;
-      if (find(sid)) {
+      if (findJob(sid)) {
         addRun(sid, {
           id: runId, start: toLocalISO(startedAt), dueAt: dueAt ? toLocalISO(dueAt) : null, durationMs: ms,
           result, detail: detail ?? "", log: r.fd !== undefined, manual, outcome, ...extra,
           ...(r.progress ? { progress: r.progress } : {}),
           ...(outcomeFrom ? { outcomeFrom } : {}),
         }, keepRuns);
-        const cur = find(sid);
+        const cur = findJob(sid);
         cur.lastRun = { at: toLocalISO(now()), result: text, summary: outcome?.summary || null, ok: outcome ? outcome.ok : null };
-        if (cur.when?.kind === "once") { cur.enabled = false; cur.nextRun = null; }
+        disableOnce(cur, schedule, manual);
         persist();
       }
-      const body = result === "ok" ? `${s.name} finished (${fmtDuration(ms)})`
-        : result === "timed out" ? `${s.name} failed: timed out`
-        : result === "cancelled" ? `${s.name} cancelled${detail ? `: ${detail}` : ""}`
-        : result === "skipped" ? `${s.name} ${text}`
-        : `${s.name} failed: ${detail}`;
+      const body = result === "ok" ? `${job.name} finished (${fmtDuration(ms)})`
+        : result === "timed out" ? `${job.name} failed: timed out`
+        : result === "cancelled" ? `${job.name} cancelled${detail ? `: ${detail}` : ""}`
+        : result === "skipped" ? `${job.name} ${text}`
+        : `${job.name} failed: ${detail}`;
       const why = whyOf(result, detail);
-      if (result === "skipped") noteOnce(s, "skipped", body);
+      if (result === "skipped") noteOnce(job, "skipped", body);
       else {
-        recordNotify(s, why, true, body);
+        recordNotify(job, why, true, body);
         notify?.({ title: "Scheduler", body, open: true, why });
       }
       onChange();
@@ -597,20 +736,20 @@ export function createEngine(deps) {
       fs.writeSync(r.fd, header);
     };
     try {
-      const spec = await commandFor(s);
+      const spec = await commandFor(job, schedule);
       if (r.done) return;
-      if (!approved(s, spec.hash)) throw new Error("the command changed since it was shown; open the schedule and show it again");
-      const cliBin = which(s.agent.cli);
-      if (!cliBin) throw new Error(`${s.agent.cli} is not on PATH`);
+      if (!approved(job, spec.hash)) throw new Error("the command changed since it was shown; open the schedule and show it again");
+      const cliBin = which(job.agent.cli);
+      if (!cliBin) throw new Error(`${job.agent.cli} is not on PATH`);
       r.cwd = spec.cwd;
-      if (s.when?.kind === "trigger") writeTriggerPayload(spec.cwd, sid, payload);
+      if (schedule?.when?.kind === "trigger") writeTriggerPayload(spec.cwd, sid, payload);
       if (spec.kind === "attach") {
-        await runAttach(s, r, spec, { finish, sleep, openLog, startedAt, manual, cliBin });
+        await runAttach(job, r, spec, { finish, sleep, openLog, startedAt, manual, cliBin });
         return;
       }
       const bin = which(spec.cmd) || cliBin;
       const shown = spec.args.map((a, i) => (spec.args[i - 1] === "-p" ? `<prompt, ${a.length} characters>` : a));
-      openLog(`# ${s.name}\n# ${toLocalISO(startedAt)}${manual ? " (run now)" : ""}\n# ${bin} ${shown.join(" ")}\n# env: ${Object.keys(spec.env).join(", ") || "(none)"}\n# in ${spec.cwd}\n\n`);
+      openLog(`# ${job.name}\n# ${toLocalISO(startedAt)}${manual ? " (run now)" : ""}\n# ${bin} ${shown.join(" ")}\n# env: ${Object.keys(spec.env).join(", ") || "(none)"}\n# in ${spec.cwd}\n\n`);
       const child = await exec(spec.cmd, spec.args, { cwd: spec.cwd, env: spec.env });
       if (r.done) { try { child.kill("SIGKILL"); } catch { /* gone */ } return; }
       r.kill = (sig) => { try { return child.kill(sig); } catch { return null; } };
@@ -626,13 +765,13 @@ export function createEngine(deps) {
       child.onExit((e) => {
         const code = e?.code ?? null, signal = e?.signal ?? null;
         if (r.cancelled) finish("cancelled", r.cancelled);
-        else if (r.timedOut) finish("timed out", `after ${s.timeoutMin} min`);
+        else if (r.timedOut) finish("timed out", `after ${job.timeoutMin} min`);
         else if (code === 0) finish("ok", "");
         else if (signal) finish("failed", `killed by ${signal}`);
         else finish("failed", code === null || code === -1 ? "could not start" : `exit ${code}`);
       });
       if (r.cancelled) killRun(r);
-      else r.timer = setTimer(() => { r.timedOut = true; killRun(r); }, s.timeoutMin * 60_000);
+      else r.timer = setTimer(() => { r.timedOut = true; killRun(r); }, job.timeoutMin * 60_000);
     } catch (e) {
       finish("failed", String(e?.message ?? e).slice(0, 160));
     }
@@ -710,49 +849,56 @@ export function createEngine(deps) {
     const hits = schedules.filter((s) => s.enabled && s.when?.kind === "trigger" && s.when.source === source && s.when.event === event);
     const { keepRuns } = await prefs();
     let started = 0;
+    const names = [];
+    const skippedJobs = new Set();
     for (const s of hits) {
-      if (running.has(s.id)) {
-        addRun(s.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
-        noteOnce(s, "skipped", `${s.name} skipped: still running`);
+      const job = jobOfSchedule(s);
+      if (!job) continue;
+      names.push(job.name);
+      if (running.has(job.id) || skippedJobs.has(job.id)) {
+        addRun(job.id, { start: toLocalISO(now()), result: "skipped", detail: "skipped: still running", log: false }, keepRuns);
+        noteOnce(job, "skipped", `${job.name} skipped: still running`);
+        skippedJobs.add(job.id);
         continue;
       }
-      startRun(s, { dueAt: null, payload }).catch((e) => log("run threw", e?.message));
+      startRun(job, { dueAt: null, payload, schedule: s }).catch((e) => log("run threw", e?.message));
+      skippedJobs.add(job.id);
       started += 1;
     }
     if (hits.length) onChange();
-    return { matched: hits.length, started, names: hits.map((s) => s.name) };
+    return { matched: hits.length, started, names };
   }
 
   async function runNow(id) {
-    const s = find(id);
-    if (!s) throw new Error("no such schedule");
+    const job = findJob(id);
+    if (!job) throw new Error("no such schedule");
     if (running.has(id)) throw new Error("already running");
-    // A schedule that cannot be resolved (project gone, CLI unsupported) still starts so the failure is recorded and notified (SC8).
-    const c = await commandFor(s).catch(() => null);
-    if (c && !approved(s, c.hash)) throw new Error("show the exact command before running this schedule");
-    if (queue.some((q) => q.sid === id)) return true;
+    const c = await commandFor(job).catch(() => null);
+    if (c && !approved(job, c.hash)) throw new Error("show the exact command before running this schedule");
+    if (queue.some((q) => q.jobId === id)) return true;
     if (running.size >= MAX_CONCURRENT) {
-      queue.push({ sid: id, dueAt: now(), manual: true });
+      queue.push({ jobId: id, sid: null, dueAt: now(), manual: true });
       onChange();
       return true;
     }
-    startRun(s, { dueAt: null, manual: true }).catch((e) => log("run threw", e?.message));
+    startRun(job, { dueAt: null, manual: true }).catch((e) => log("run threw", e?.message));
     return true;
   }
 
   // The "Run next schedule now" menu item: the enabled schedule due soonest that is not already running.
   async function runNext() {
-    const next = schedules.filter((s) => s.enabled && !running.has(s.id) && s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
+    const next = schedules.filter((s) => s.enabled && !running.has(s.jobId) && s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
     if (!next) return null;
-    await runNow(next.id);
-    return next.name;
+    const job = jobOfSchedule(next);
+    if (!job) return null;
+    await runNow(job.id);
+    return job.name;
   }
 
   // ---- lifecycle ----
   async function start() {
     stopped = false;
-    const data = readJson(file, { schedules: [] });
-    schedules = Array.isArray(data.schedules) ? data.schedules : [];
+    loadStore();
     for (const s of schedules) {
       if (!s.enabled) continue;
       if (!s.nextRun) computeNext(s, now());
@@ -770,25 +916,42 @@ export function createEngine(deps) {
   }
 
   // ---- what the page and glance see ----
-  function view(s) {
-    const run = running.get(s.id);
-    return { ...s, running: !!run, progress: run?.progress ?? null, queued: queue.some((q) => q.sid === s.id), lastRun: s.lastRun, whenLabel: formatWhen(s.when) };
+  function viewJob(j) {
+    const run = running.get(j.id);
+    return {
+      ...j, running: !!run, progress: run?.progress ?? null,
+      queued: queue.some((q) => q.jobId === j.id), lastRun: j.lastRun,
+    };
+  }
+  function viewSchedule(s) {
+    const job = findJob(s.jobId);
+    const run = job ? running.get(job.id) : null;
+    return {
+      id: s.id, jobId: s.jobId, enabled: s.enabled, when: s.when, whenLabel: formatWhen(s.when),
+      nextRun: s.nextRun, occurred: s.occurred ?? 0, name: job?.name ?? "",
+      running: !!run, progress: run?.progress ?? null, queued: job ? queue.some((q) => q.jobId === job.id) : false,
+    };
   }
   async function list() {
     const ps = await projects().catch(() => []);
     const as = await accounts().catch(() => []);
     return {
-      schedules: schedules.map((s) => ({ ...view(s), projectName: ps.find((p) => p.id === s.project)?.name ?? null, accountName: as.find((a) => a.id === s.agent.account)?.name ?? null })),
+      jobs: jobs.map((j) => ({
+        ...viewJob(j),
+        projectName: ps.find((p) => p.id === j.project)?.name ?? null,
+        accountName: as.find((a) => a.id === j.agent.account)?.name ?? null,
+      })),
+      schedules: schedules.map(viewSchedule),
       projects: ps.map((p) => ({ id: p.id, name: p.name, path: p.path })),
       accounts: as.map((a) => ({ id: a.id, name: a.name, provider: a.provider })),
       clis: cliTable(),
       sources: sourceTable(),
     };
   }
-  const runsOf = (sid) => (find(sid) ? readRuns(sid) : []);
-  function logOf(sid, runId) {
-    if (!find(sid) || !RUN_ID.test(String(runId))) throw new Error("no such run");
-    const f = path.join(runsDir(sid), `${runId}.log`);
+  const runsOf = (id) => (findJob(id) ? readRuns(id) : []);
+  function logOf(id, runId) {
+    if (!findJob(id) || !RUN_ID.test(String(runId))) throw new Error("no such run");
+    const f = path.join(runsDir(id), `${runId}.log`);
     try { const b = fs.readFileSync(f); return b.length > 200_000 ? `[showing the last 200 KB]\n${b.subarray(b.length - 200_000).toString()}` : b.toString(); } catch { return ""; }
   }
   function glance() {
@@ -796,18 +959,22 @@ export function createEngine(deps) {
     const on = schedules.filter((s) => s.enabled);
     for (const id of running.keys()) {
       const summary = (running.get(id)?.progress ?? "").trim();
-      rows.push({ label: find(id)?.name ?? id, value: summary || "working", level: "ok", open: id });
+      rows.push({ label: findJob(id)?.name ?? id, value: summary || "working", level: "ok", open: id });
     }
     const next = on.filter((s) => s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
-    if (next) rows.push({ label: "Next", value: `${next.name} in ${fmtIn(dueOf(next) - now())}` });
+    if (next) {
+      const job = jobOfSchedule(next);
+      rows.push({ label: "Next", value: `${job?.name ?? next.jobId} in ${fmtIn(dueOf(next) - now())}` });
+    }
     for (const s of on) {
-      if (s.when?.kind !== "trigger" || running.has(s.id)) continue;
-      rows.push({ label: s.name, value: formatWhen(s.when) });
+      if (s.when?.kind !== "trigger" || running.has(s.jobId)) continue;
+      const job = jobOfSchedule(s);
+      rows.push({ label: job?.name ?? s.jobId, value: formatWhen(s.when) });
     }
     if (!rows.length) rows.push({ label: on.length ? "Nothing scheduled" : "No schedules", value: "" });
     return { rows: rows.slice(0, 8) };
   }
   const fmtIn = (ms) => (ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
 
-  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, remove, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, tmuxAgents, scheduleProgress, scheduleResult, _running: running, _finishing: finishing };
+  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, saveSchedule, remove, removeJob, removeSchedule, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, tmuxAgents, scheduleProgress, scheduleResult, _running: running, _finishing: finishing };
 }

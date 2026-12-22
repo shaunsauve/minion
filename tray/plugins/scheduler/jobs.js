@@ -1,6 +1,6 @@
 // Jobs list (SC19): every schedule, including never-run. A row opens the hidden job topic.
 const $ = (id) => document.getElementById(id);
-let data = { schedules: [] };
+let data = { jobs: [], schedules: [] };
 
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const call = (m, a) => window.minion.call(m, a);
@@ -27,7 +27,7 @@ async function refresh() {
   const rows = $("rows"); rows.textContent = "";
   const empty = $("empty");
   const tbl = $("tbl");
-  const list = data.schedules || [];
+  const list = data.jobs || [];
   empty.hidden = list.length > 0;
   empty.textContent = "No jobs yet.";
   tbl.hidden = list.length === 0;
@@ -40,14 +40,9 @@ async function refresh() {
     const atText = fmt(s.lastRun?.at) || "—";
     const chip = el("span", last.text); chip.className = last.cls;
     const lastTd = el("td"); lastTd.className = "status"; lastTd.append(chip);
-    const nameTd = el("td", s.name + (s.enabled ? "" : " (off)"));
+    const nameTd = el("td", s.name);
     nameTd.className = "name";
     nameTd.title = s.name;
-    if (!s.enabled) {
-      nameTd.textContent = "";
-      nameTd.append(s.name, el("span", " (off)", { className: "muted" }));
-      nameTd.title = s.name;
-    }
     const atTd = el("td", atText);
     atTd.className = "at";
     tr.append(nameTd, atTd, lastTd);
@@ -62,5 +57,16 @@ async function refresh() {
   }
 }
 
+function openNew() {
+  window.minion.ui.openDialog({
+    file: "editor.html",
+    title: "New job",
+    width: 400,
+    height: 520,
+    minHeight: 400,
+    query: { mode: "job" },
+  });
+}
+$("new").onclick = openNew;
 window.minion.on("changed", () => refresh());
 refresh().catch((e) => { $("empty").hidden = false; $("empty").textContent = e.message || "the plugin did not answer"; });

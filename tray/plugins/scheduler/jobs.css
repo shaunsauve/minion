@@ -1,4 +1,8 @@
-/* Jobs list: Accounts-shaped table; no New schedule, no cog. Table/chip rules come from page.css. */
+/* Jobs list: Accounts-shaped table; New job heading; no cog. Table/chip rules come from page.css. */
+.mp-tools { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 320px) {
+  .mp-head { flex-wrap: wrap; }
+}
 .mp-box.tbl { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 #empty { padding: 12px 8px; }
 tr.go { cursor: pointer; }
