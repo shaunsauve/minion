@@ -1,0 +1,156 @@
+# Schedule views
+
+Canonical requirements for the **Scheduler** topic: a timetable of **when jobs fire**.
+
+This file is the calendar: views, chips, the occurrence walk, and where details live. Layout, spacing, and chrome are **not** in this file — those come from a design rec written from this spec only (Calendar.app chrome, 720 pane, existing tokens). Do not open today’s table as a source.
+
+Engine firing, SC1–SC18, Custom `nextRun`, Jobs list, glance **Scheduled**, and the maker form stay in `docs/specs/minion-plugins.md` and `docs/specs/minion-schedule-maker.md`. This file owns the Scheduler **page** and the `occurrences` contract. SC19 stays the Jobs analog.
+
+---
+
+## One task
+
+Open Scheduler and see **when** jobs will fire this day, week, or month. Click a chip to open that job. Details (prompt, project, agent, history, edit, run, delete) are on the **job page**.
+
+---
+
+## Always
+
+1. **Three views.** Segmented **Day | Week | Month**. Default **Week**. Prev / next move one unit of the current view. **Today** jumps the cursor to local today in that view.
+2. **Local calendar.** Same zone as the maker (SC5). No timezone picker. Day is local midnight → next midnight `[from, to)`. Week is seven local days from the locale’s first weekday (`Intl` weekInfo, else Sunday) → +7 days. Month is that calendar month; the grid may show leading/trailing days of adjacent months (muted cells) and the query range is the **visible grid** `[first cell midnight, last cell next midnight)`.
+3. **Plan, not history.** Each chip is a **planned** occurrence in the visible range. Last result stays on the job page. Past planned times in range still appear. Disabled schedules still appear (**muted**). The engine’s stored `nextRun` is one future instant for firing; the calendar does not read only that field.
+4. **Chip is time + name.** Off is muted. A live run uses existing `chip run` (progress text if SC18 has one, else **running**) on the matching occurrence in view. Click → job page, same id as the schedule (`ui.openTopic({ topic: "job", open: id })`).
+5. **Trigger-only** (`when.kind === "trigger"`): **On trigger** strip under the grid, not a fake time slot. Enabled or off (muted). Click → same job page.
+6. **Table gone.** No Name / When / Project / Agent / Next / Last / ops table. **New schedule** stays on the heading (SC14 child window). Settings cog stays. Edit / Run now / Cancel / Delete live on the **job page** as T-SCHED-OPS icon buttons (`ibtn` + Lucide pencil / play / square / trash; hover `title` + `aria-label`; Delete `.danger-ico`). Prompt + History stay on that page.
+7. **Firing unchanged.** SC1–SC18, busy-skip, MCP, glance Scheduled, Jobs list, T-SCHED-AGENT: not this. No drag-to-reschedule. No new tokens. No glance calendar. No TCP. Never `pkill`.
+
+---
+
+## Heading
+
+One `.mp-head` (T-SCHED-HEAD / LAYOUT): icon + **Scheduler**. Tools, right: segmented **Day | Week | Month** (existing `.mp-seg`), prev, next, **Today**, **New schedule**, cog.
+
+`.mp-sub` names the visible local range (and may still say `N on · M total`). Empty list copy **No schedules yet.** stays when there are zero schedules.
+
+A range with schedules but no clock chips and no trigger-only rows: **Nothing planned this day.** / **this week.** / **this month.**
+
+---
+
+## Chip
+
+| State | Paint |
+|---|---|
+| Enabled, not running | time + name |
+| Disabled (`enabled: false`) | time + name, muted |
+| Running, occurrence is this run’s due time | existing `chip run` (progress or **running**) |
+| Run now with no due occurrence in view | no extra chip; job page shows running |
+
+Time is local `HH:MM`. Name is `schedules.json` `name`. Project, agent, last result are **not** on the chip.
+
+Chips are buttons. Keyboard: focus + Enter/Space opens the job. Several chips in one cell stack (designer rec: scroll in the cell; do not drop occurrences).
+
+---
+
+## `occurrences` (the walk)
+
+Pure helper in `tray/plugins/scheduler/when.mjs` beside `nextRun`. No clock, no disk. The page (or a thin list helper) calls it per schedule for the visible `[from, to)`.
+
+### Inputs
+
+| Arg | Meaning |
+|---|---|
+| `w` | The schedule’s `when` object (same as `nextRun`) |
+| `from` | Inclusive start, epoch ms (local midnight of the first visible cell) |
+| `to` | Exclusive end, epoch ms |
+| `prev` | Optional. Last scheduled instant **strictly before** `from`. Same meaning as `nextRun`’s `prev` (interval grid). Omit when unknown — do not invent a midnight grid. |
+| `occurred` | Ticks of this series **strictly before** `from` (for `when.count`). Not the live `schedule.occurred` while `now` sits inside the window — that would hide past-in-range planned times. |
+
+`trigger` is not expanded: return `[]`. The strip lists those schedules from `list()`, not from this function.
+
+Disabled still calls this with `w`. Do not skip because `schedule.nextRun` is null.
+
+### Output
+
+Strictly increasing `number[]` of epoch ms, each `from <= t < to`.
+
+### Walk
+
+Reuse `nextRun`. Do not re-derive daily/weekly/DST/Ends.
+
+```
+cap = max(1, ceil((to - from) / (MIN_INTERVAL_MIN * 60_000)))
+after = from - 1
+p     = (finite prev && prev < from) ? prev : undefined
+n     = occurred (integer ≥ 0, else 0)
+out   = []
+loop:
+  t = nextRun(w, after, p, n)
+  if t is null or t >= to or out.length >= cap: stop
+  if t >= from: out.push(t)
+  after = t; p = t; n = n + 1
+return out
+```
+
+`MIN_INTERVAL_MIN` is 15 (already exported). A 15-minute Custom over a 31-day month is at most `ceil(monthMs / 15min)` chips. The cap is that formula so a 1 ms step cannot explode a month. Hitting the cap is a truncated plan, not a second firing rule.
+
+`until` is applied inside `nextRun`. For `count`, pass `occurred` as ticks before `from`:
+
+| `w` | ticks before `from` |
+|---|---|
+| `once` | 1 if `at` < `from`, else 0 |
+| `dates` | how many dates parse to `< from` |
+| clock with `from` / interval with a known grid instant | closed form from that origin to `from` (calendar steps or `floor` of interval steps). **Do not** walk from epoch. |
+| no origin (`daily` every 1 with no `from`, never-run interval) | `0` — every in-window tick of an unbounded series shows |
+
+### Not this function
+
+Firing, grace, missed, skip-if-running, `decide()`. Those stay the engine. Calendar never starts a run.
+
+---
+
+## Job page ops
+
+Reached as today (chip, Jobs row, glance `open`). Heading keeps name + project. **Prompt** and **History** stay (SC19).
+
+On the heading tools (not a table column): **Edit** (pencil → same `openDialog` as New/Edit), **Run now** (play) or **Cancel** (square) while `running`, **Delete** (trash, `.danger-ico`). Same handles (`runNow` / `cancel` / `remove`). No **Job** list icon (already on the job). Jobs **list** still has no row ops.
+
+---
+
+## Out
+
+Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker form. Engine SC1–SC18. T-SCHED-AGENT. Drag. New colour tokens. Timezone picker. TCP.
+
+---
+
+## Good
+
+- **Week default.** Open Scheduler: **Week** is pressed; local week containing today; daily 07:30 shows seven chips Mon–Sun (or the locale week) at 07:30 + name.
+- **Past in range.** Wednesday, Week view: Monday’s 07:30 chip is still there (plan).
+- **Off muted.** Disabled daily still chips; muted. Enable is still More options, not a calendar toggle.
+- **Month cap.** Custom every 15 minutes, February 2026: at most `ceil(monthGridMs / 15min)` chips, never tens of thousands.
+- **Trigger strip.** `when.kind === "trigger"` does not sit at 00:00. It is named in **On trigger**. Click opens the job.
+- **Click → job.** Chip of `nightly-review` opens the hidden job with that id; Edit / Run now / Delete are on that page; Scheduler has no ops column.
+- **Running.** Due tick that started a run: that chip is `chip run`. Glance Scheduled still shows progress. Jobs history unchanged.
+- **Empty.** No schedules: **No schedules yet.** One future-only `once` next month, this week: **Nothing planned this week.** **New schedule** still on the heading.
+- **Today.** In Month, cursor on November, **Today** shows this local month.
+
+## Bad
+
+- **Table still there.** Name / When / Project / Agent / Next / Last is not a calendar.
+- **Fake slot.** Trigger-only painted at midnight or “on trigger” in a day cell.
+- **History on the grid.** Last result / MCP summary on a chip.
+- **Walk from now.** Recurring expansion that starts at `now` and drops Monday when today is Wednesday.
+- **Uncapped interval.** 15-minute Custom, Month view, process hangs or paints > cap chips.
+- **Ops only on the table.** Job page still Prompt + History only, while the calendar has no Edit/Run/Delete.
+- **Drag.** Moving a chip writes `when`. Not this.
+
+---
+
+## Where the code differs
+
+- **`page.html` / `page.js`.** The Scheduler topic is a `<table>` of records (Name / When / Project / Agent / Next / Last) plus row `ibtn` ops. **Fix:** Day | Week | Month grid of chips from `occurrences`; New schedule stays; row ops and the table go. Empty copy stays.
+- **`when.mjs`.** Exports `nextRun` (one instant). No range expand. **Fix:** `occurrences(w, from, to, prev, occurred)` as above. Do not change `nextRun` arithmetic (SC5 / SC7 / SC16).
+- **`job.html` / `job.js`.** Prompt + History. No Edit / Run now / Cancel / Delete. **Fix:** T-SCHED-OPS icons on that heading, same handles.
+- **Not:** `engine.mjs` fire path, `command.mjs`, hub/MCP, `jobs.html` list, glance payload, maker `editor.html`, tokens.css new colours, T-SCHED-AGENT. Restart with `just run`; never `pkill`.
+
+**The test that fails today:** (x) in `docs/specs/minion-plugins.md`.
