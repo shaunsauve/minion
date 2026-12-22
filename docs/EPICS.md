@@ -5558,6 +5558,8 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Proposed, not built:** range line inside the card chrome · **Schedule…** on the title like Jobs **New job**.
 
+**Follow-on 2026-12-22.** Operator: make that control a **+** icon; hint **create new schedule**. E64’s labeled **Schedule…** on `#card` is **E67**. Location and sibling-of-seg stay.
+
 ### E65 — Short job ids; run ids are jobid###; the run records its job
 
 **Asked 2026-12-22:** *"can this be augmented to record whether a job is associated with the run. Also for jobs, each run can be identified as <jobid>### where ### is just a incrementing number. job ids should be kept short in the interface. So if the job name is short, then it can be = jobname, but with '-' to replace whitespace. If the job name is long, amn abbr"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
@@ -5602,3 +5604,23 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** Job Id as a suffix inside the Name cell · copy-to-clipboard on the id.
+
+### E67 — Calendar Schedule… is a plus icon; hint Create new schedule
+
+**Asked 2026-12-22:** *"make the schedule a icon with + and the hint should say create new schedule"* (screenshot: Day | Week | Month, arrows, Today, labeled **Schedule…** on `#card`) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** The calendar chrome control that opens Schedule… is a **plus** icon button. Hover and accessible name say **Create new schedule**. The word **Schedule…** is gone from that button. It stays on the card chrome, its own control.
+
+**Why-chain.** Why: E64 put a labeled **Schedule…** on `#card`; the operator is looking at that chrome and wants a **+**, not a word. Why plus: they said “an icon with +”. Why the hint: they named it **create new schedule**. Why stay on the card: they did not ask to move it, and E64 already placed it as its own control beside the viewer. Why now: they pasted the labeled button.
+
+**Done means:** architect pins Heading + pin **(ak)**; designer rec plus ibtn + hint; A312; then `page.html` / `page.js` / living (ab)/(ah) visible-label drop / pin (ak). Live after `just run`.
+
+**pm assumptions (veto any):**
+- `#new` is `class="ibtn"` Lucide **plus** (two-stroke cross; same 22×22, svg 15 as `#prev` / `#next`). Not calendar-plus. Visible text empty (svg only).
+- `title` and `aria-label` both **Create new schedule** (sentence case). Click still opens the Schedule… editor (pick existing job, then when). Id `#new` unchanged. Sibling of `.mp-seg`, not inside it, not on the title.
+- **Today** stays labeled. Jobs **New job** stays labeled. Job **Add schedule** stays labeled. Editor window title may stay **Schedule…**.
+- Living (ab)/(ah) that assert `#new` text `Schedule…` drop the *visible-label* line only; click/id/sibling-of-seg stay. Do not rewrite A296/A308 as if labeled Schedule… never shipped.
+- Calendar glyph restore, `#cog` move, Jobs heading, spark, LASTREL, JOBSLUG, SHOWJOBID, T-SCHED-AGENT, engine, History: out.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** plus on the title · calendar-plus glyph · changing the editor window title.
