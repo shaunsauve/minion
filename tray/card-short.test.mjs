@@ -170,9 +170,7 @@ function grokShort(rise, usedPts = [19, 21]) {
 }
 
 function yZoom(lefts) {
-  let lo = Math.min(...lefts), hi = Math.max(...lefts);
-  if (hi - lo < 1) hi = lo + 1;
-  return { lo, hi, y: (v) => PLOT_H - ((v - lo) / (hi - lo)) * PLOT_H };
+  return snapRange(Math.min(...lefts), Math.max(...lefts));
 }
 
 function bands(svg) {
@@ -227,17 +225,16 @@ test("A236/A237: last 5 h zooms y to the span, labels top/bottom % left, clips b
   assertNear(Number(oBands.warn.attrs.y), yO(20), "warn clipped top");
   assertNear(Number(oBands.warn.attrs.height), yO(10) - yO(20), "warn clipped height");
   assertNear(Number(oBands.bad.attrs.y), yO(10), "bad clipped top");
-  assertNear(Number(oBands.bad.attrs.height), yO(5) - yO(10), "bad clipped height");
+  assertNear(Number(oBands.bad.attrs.height), yO(0) - yO(10), "bad clipped height");
 
   show(grokShort(2, [98, 96]));
   const low = shortBlock(root);
   const lowSvg = walk(low).find((n) => n.tag === "svg");
   const yL = yZoom([2, 4]).y;
   const lBands = bands(lowSvg);
-  assert.equal(lBands.warn, undefined, "entirely in bad: warn off-plot");
-  assert.ok(lBands.bad, "entirely in bad: bad clipped to [lo, hi]");
-  assertNear(Number(lBands.bad.attrs.y), yL(4), "bad covers plot top");
-  assertNear(Number(lBands.bad.attrs.height), yL(2) - yL(4), "bad covers plot");
+  assert.ok(lBands.warn && lBands.bad, "2–4% snaps to 0–20: warn and bad both in view");
+  assertNear(Number(lBands.warn.attrs.y), yL(20), "warn at 20%");
+  assertNear(Number(lBands.bad.attrs.y), yL(10), "bad at 10%");
 
   show(grokShort(0));
   const none = shortBlock(root);

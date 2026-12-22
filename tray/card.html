@@ -172,6 +172,34 @@
     // ws: the meters of one period block (one for most windows; Grok's two weekly meters share one sparkline). The first is solid in the
     // class colour, a second is the same colour at reduced opacity (never dashed: dashed means a reset).
     const OPA = [1, 0.45];
+    // Short-class y: 20% bands closed at the floor (100 sits in 80–100). Ticks every 20% if ≤3, else ends + middle (tie floor).
+    function snapYRange(vals) {
+      let min = Infinity, max = -Infinity;
+      for (const v of vals) {
+        if (!Number.isFinite(v)) continue;
+        const c = v < 0 ? 0 : v > 100 ? 100 : v;
+        if (c < min) min = c;
+        if (c > max) max = c;
+      }
+      if (min === Infinity) return { lo: 0, hi: 100, ticks: [] };
+      let lo = 20 * Math.floor(min / 20);
+      let hi = 20 * Math.ceil(max / 20);
+      if (lo === hi) { if (lo === 100) lo = 80; else hi = lo + 20; }
+      const ticks = [];
+      const n = (hi - lo) / 20 + 1;
+      if (n <= 3) {
+        for (let t = hi; t >= lo - 1e-9; t -= 20) ticks.push(Math.round(t) + "%");
+      } else {
+        const mid = (lo + hi) / 2;
+        const down = 20 * Math.floor(mid / 20);
+        const up = down + 20;
+        let interior = (mid - down <= up - mid) ? down : up;
+        if (interior <= lo) interior = lo + 20;
+        if (interior >= hi) interior = hi - 20;
+        ticks.push(hi + "%", interior + "%", lo + "%");
+      }
+      return { lo, hi, ticks };
+    }
     function spark(ws, data) {
       const sps = ws.map((w) => data.windows[w.key] || { from: 0, to: 3, now: 2, segs: [], cls: "short" });
       const sp = sps[0];
@@ -188,12 +216,10 @@
       }
       for (const w of ws) if (Number.isFinite(w.left)) vals.push(w.left);
       const zoom = sp.cls === "short" && vals.length > 0;
-      let lo = 0, hi = 100;
-      const loL = zoom ? Math.min(...vals) : 0, hiL = zoom ? Math.max(...vals) : 100;
-      if (zoom) { lo = loL; hi = hiL; if (hi - lo < 1) hi = lo + 1; }
+      let lo = 0, hi = 100, yTicks = [];
+      if (zoom) { const s = snapYRange(vals); lo = s.lo; hi = s.hi; yTicks = s.ticks; }
       const y = zoom ? (v) => H - ((v - lo) / (hi - lo)) * H : (v) => H - (v / 100) * H;
-      const yfmt = (a, b) => Math.round(a) === Math.round(b) ? a.toFixed(1) + "%" : Math.round(a) + "%";
-      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label + (zoom ? "; " + yfmt(loL, hiL) + " to " + yfmt(hiL, loL) + " left" : "") });
+      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label + (zoom ? "; " + lo + "% to " + hi + "% left" : "") });
       const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
       if (zoom) {
         const band = (fill, a, z) => {
@@ -241,7 +267,7 @@
       if (!zoom) return svg;
       const plot = el("div", "shortplot");
       const ylab = el("div", "ylab");
-      ylab.append(el("span", "", yfmt(hiL, loL)), el("span", "", yfmt(loL, hiL)));
+      for (const t of yTicks) ylab.append(el("span", "", t));
       plot.append(ylab, svg);
       return plot;
     }
@@ -372,13 +398,10 @@
         // Zoom y to this span's % left (operator 2026-12-17): a 2-point week move is unreadable on spark()'s 0–100 axis.
         const W = 264, H = 30;
         const lefts = su.points.map((p) => 100 - p[1]);
-        let lo = Math.min(...lefts), hi = Math.max(...lefts);
-        const loL = lo, hiL = hi;
-        if (hi - lo < 1) hi = lo + 1;
+        const { lo, hi, ticks } = snapYRange(lefts);
         const y = (v) => H - ((v - lo) / (hi - lo)) * H;
         const X = (t) => ((t - su.from) / (su.to - su.from)) * W;
-        const yfmt = (a, b) => Math.round(a) === Math.round(b) ? a.toFixed(1) + "%" : Math.round(a) + "%";
-        const svg = svgEl("svg", { class: "spark short", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": su.rise > 0 ? "The week's use over the last 5 hours; " + yfmt(loL, hiL) + " to " + yfmt(hiL, loL) + " left; no 5-hour limit" : "No use in the last 5 hours" });
+        const svg = svgEl("svg", { class: "spark short", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": su.rise > 0 ? "The week's use over the last 5 hours; " + lo + "% to " + hi + "% left; no 5-hour limit" : "No use in the last 5 hours" });
         const band = (fill, a, z) => {
           const oLo = Math.max(lo, a), oHi = Math.min(hi, z);
           if (!(oHi > oLo)) return;
@@ -391,7 +414,7 @@
         svg.append(svgEl("path", { d, fill: "none", stroke: WIN("week"), "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
         const plot = el("div", "shortplot");
         const ylab = el("div", "ylab");
-        ylab.append(el("span", "", yfmt(hiL, loL)), el("span", "", yfmt(loL, hiL)));
+        for (const t of ticks) ylab.append(el("span", "", t));
         plot.append(ylab, svg);
         const ax = el("div", "axis");
         const l = el("span", "l", "5 h ago"), r = el("span", "r", "now");

@@ -473,7 +473,8 @@ test("A300: real 5h spark keeps remaining %, now-line, present-value, future thi
   const dot = ofTag(svg, "ellipse")[0];
   assert.ok(dot, "present-value on the now line");
   assertNear(Number(dot.attrs.cx), nx, "dot on now");
-  assertNear(Number(dot.attrs.cy), PLOT_H, "dot at zoomed y(left)");
+  const yLeft = snapRange(79, 81).y(79);
+  assertNear(Number(dot.attrs.cy), yLeft, "dot at snapped y(left)");
   const ax = walk(block).find((n) => cls(n, "axis"));
   const ticks = walk(ax).filter((n) => n.tag === "span");
   assert.ok(ticks.length >= 5, "five-tick axis");
@@ -483,5 +484,5 @@ test("A300: real 5h spark keeps remaining %, now-line, present-value, future thi
   assert.ok(plot, "axis sits in .shortplot column 2");
   assert.ok(walk(plot).includes(ax), "axis under the plot, not under ylab");
   const refill = ofTag(svg, "line").find((l) => l.attrs.stroke === "var(--lvl-ok)");
-  assert.equal(refill, undefined, "100% refill omitted when 100 is off-plot");
+  assert.ok(refill, "100% refill on-plot when snap includes 100");
 });
