@@ -922,7 +922,7 @@ test("T-SCHED-RANGECOPY: #sub Week of x–y; n pending of y total (al)", () => {
   assert.match(pageJs, /y = clock\.length/, "y is clock occurrence count");
   assert.match(pageJs, /clock\.filter\(c => c\.s\.enabled !== false && c\.t >= now\)/, "n is enabled clock ticks >= now");
   assert.match(pageJs, /1 job invocation/, "singular job invocation");
-  assert.match(pageJs, /job invocations pending of/, "plural job invocations pending of");
+  assert.match(pageJs, /" job invocations"\} pending of/, "plural job invocations pending of");
   assert.match(
     pageJs,
     /\$\("sub"\)\.textContent = list\.length \? `\$\{rangeCopy\(from, to\)\}\. \$\{n === 1 \? "1 job invocation" : n \+ " job invocations"\} pending of \$\{y\} total\.` : rangeCopy\(from, to\)/,

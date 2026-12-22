@@ -85,17 +85,17 @@ function visibleRange() {
 }
 
 function rangeCopy(from, to) {
-  if (view === "day") return `${wdLong(from)} ${new Date(from).getDate()} ${monShort(from)} ${new Date(from).getFullYear()}`;
-  if (view === "month") return `${monLong(cursor)} ${new Date(cursor).getFullYear()}`;
+  if (view === "day") return `Day of ${wdLong(from)} ${new Date(from).getDate()} ${monShort(from)} ${new Date(from).getFullYear()}`;
+  if (view === "month") return `Month of ${monLong(cursor)} ${new Date(cursor).getFullYear()}`;
   const a = new Date(from), b = new Date(to - 1);
   const da = a.getDate(), db = b.getDate();
   if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
-    return `${da}–${db} ${monShort(from)} ${a.getFullYear()}`;
+    return `Week of ${da}–${db} ${monShort(from)} ${a.getFullYear()}`;
   }
   if (a.getFullYear() === b.getFullYear()) {
-    return `${da} ${monShort(from)} – ${db} ${monShort(to - 1)} ${a.getFullYear()}`;
+    return `Week of ${da} ${monShort(from)} – ${db} ${monShort(to - 1)} ${a.getFullYear()}`;
   }
-  return `${da} ${monShort(from)} ${a.getFullYear()} – ${db} ${monShort(to - 1)} ${b.getFullYear()}`;
+  return `Week of ${da} ${monShort(from)} ${a.getFullYear()} – ${db} ${monShort(to - 1)} ${b.getFullYear()}`;
 }
 
 function ticksBefore(w, from) {
@@ -204,8 +204,10 @@ function paint() {
   const { from, to } = visibleRange();
   const { clock, triggers } = plan(from, to);
   const list = data.schedules || [];
-  const nOn = clock.length + triggers.length;
-  $("sub").textContent = list.length ? `${rangeCopy(from, to)} · ${nOn} on · ${list.length} total` : rangeCopy(from, to);
+  const now = Date.now();
+  const y = clock.length;
+  const n = clock.filter(c => c.s.enabled !== false && c.t >= now).length;
+  $("sub").textContent = list.length ? `${rangeCopy(from, to)}. ${n === 1 ? "1 job invocation" : n + " job invocations"} pending of ${y} total.` : rangeCopy(from, to);
 
   const empty = $("empty");
   const grid = $("grid");
@@ -227,7 +229,6 @@ function paint() {
   empty.textContent = nothing ? `Nothing planned this ${unitWord()}.` : "No schedules yet.";
   grid.hidden = false;
 
-  const now = Date.now();
   const today = startOfLocalDay(now);
   const byDay = new Map();
   const timesById = new Map();
