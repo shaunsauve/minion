@@ -5,7 +5,7 @@
 ## Queued Work
 
 - [ ] **T-SCHED-RANGECOPY — Range line is Week of x–y; n job invocations pending of y total (operator 2026-12-22).** *"this shoudl say week of x-y. n jobs invocations pending of y total."* Today `#sub` is `rangeCopy · N on · M total` (N = chips+triggers, M = schedule rows). Done = Week `Week of {x}–{y}. {n} job invocation(s) pending of {y} total.`; Day/Month `Day of` / `Month of`; n = enabled clock ticks ≥ now; y = all clock ticks in view; triggers out of n/y; omit pending/total when zero schedules. Spec Heading; rec copy; A313; then `page.js` / pin (al). Plus, cog, Jobs out. Never `pkill` except `just run`.
-**Track:** start= sha= end= fc= lc= tested=
+**Track:** start=2026-12-22T19:33:44Z sha=0168cf53963c7e712eb2c19d4a95cb6bdef637fa end= fc= lc= tested=
 
 - [ ] **T-SCHED-NEWPLUS — Calendar Schedule… is a plus icon; hint Create new schedule (operator 2026-12-22).** *"make the schedule a icon with + and the hint should say create new schedule"* (screenshot: labeled **Schedule…** on `#card`). Today `#new` is a labeled button. Done = Lucide **plus** `ibtn` (`#new`); `title` + `aria-label` **Create new schedule**; no visible **Schedule…** on that button; still sibling of `.mp-seg` on `#card`; click still opens Schedule… editor. Spec Heading + pin (ak); rec plus ibtn; A312; then `page.html` / `page.js` / living (ab)/(ah) visible-label drop. Do not rewrite A296/A308. Today / New job / Add schedule stay labeled. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T19:17:59Z sha=9d4714fadec884e74ba80113fdf41e48923c659b end= fc= lc= tested=
