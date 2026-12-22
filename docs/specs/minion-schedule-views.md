@@ -21,16 +21,16 @@ Open Scheduler and see **when** jobs will fire this day, week, or month. Click a
 3. **Plan, not history.** Each chip is a **planned** occurrence in the visible range. Last result stays on the job page. Past planned times in range still appear. Disabled schedules still appear (**muted**). The engine’s stored `nextRun` is one future instant for firing; the calendar does not read only that field.
 4. **Chip is time + job name.** Off is muted. A live run uses existing `chip run` (progress text if SC18 has one, else **running**) on the matching occurrence in view. Click → job page, **job id** (`ui.openTopic({ topic: "job", open: jobId })`). The same job may appear N times in a range.
 5. **Trigger-only** (`when.kind === "trigger"`): **On trigger** strip under the grid, not a fake time slot. Enabled or off (muted). Click → same job page (`jobId`).
-6. **Table gone.** No Name / When / Project / Agent / Next / Last / ops table. Card-chrome action is **Schedule…** (pick an existing job, then when) — not isolated **New schedule** (SC14 / `docs/specs/minion-jobs.md`). Settings cog stays on the title. Edit job / Run now / Cancel / Delete job live on the **job page** as T-SCHED-OPS icon buttons (`ibtn` + Lucide pencil / play / square / trash; hover `title` + `aria-label`; Delete `.danger-ico`). Prompt + **Schedules** + History stay on that page.
+6. **Table gone.** No Name / When / Project / Agent / Next / Last / ops table. Card-chrome `#new` is Lucide **plus** `ibtn` (hint **Create new schedule**); click opens the Schedule… editor (pick an existing job, then when) — not isolated **New schedule** (SC14 / `docs/specs/minion-jobs.md`). Visible **Schedule…** is not on that button. Settings cog stays on the title. Edit job / Run now / Cancel / Delete job live on the **job page** as T-SCHED-OPS icon buttons (`ibtn` + Lucide pencil / play / square / trash; hover `title` + `aria-label`; Delete `.danger-ico`). Prompt + **Schedules** + History stay on that page.
 7. **Firing unchanged.** SC1–SC18, busy-skip, MCP, glance Scheduled, Jobs list, T-SCHED-AGENT: not this. No drag-to-reschedule. No new tokens. No glance calendar. No TCP. Never `pkill`.
 
 ---
 
 ## Heading
 
-One `.mp-head` (T-SCHED-HEAD / LAYOUT / T-SCHED-COGRIGHT / T-SCHED-CALCHROME): icon + **Scheduler**. `#cog` is the last **direct** child of `.mp-head`, not inside `.mp-tools`; it stays on the first line, right. Click still `window.minion.ui.openSettings()`. Size 28×28 / svg 17. Jobs has no cog. No view tools and no **Schedule…** in the title. Do not copy Jobs `h1 | New job` onto this title.
+One `.mp-head` (T-SCHED-HEAD / LAYOUT / T-SCHED-COGRIGHT / T-SCHED-CALCHROME): icon + **Scheduler**. `#cog` is the last **direct** child of `.mp-head`, not inside `.mp-tools`; it stays on the first line, right. Click still `window.minion.ui.openSettings()`. Size 28×28 / svg 17. Jobs has no cog. No view tools and no `#new` in the title. Do not copy Jobs `h1 | New job` onto this title.
 
-`#card` first child is calendar chrome: `.mp-seg` **Day | Week | Month** (`#viewDay` `#viewWeek` `#viewMonth`), `#prev`, `#next`, `#today`, then `#new` Lucide **plus** `ibtn` (T-SCHED-NEWPLUS; hint **Create new schedule**) as a **sibling of the seg, not a child**. Then `#grid`. Keep Today and arrows. Do not restore a calendar glyph. Visible **Schedule…** is not on `#new`. Ids unchanged: `#viewDay` `#viewWeek` `#viewMonth` `#prev` `#next` `#today` `#new` `#cog` `#card` `#grid` `#sub`. Reuse `.mp-tools` **inside `#card`** for gap / wrap if that class already does the row; do not leave a `.mp-tools` in `.mp-head`. Rec: `docs/research/scheduler-calview.md` layout tree.
+`#card` first child is calendar chrome: `.mp-seg` **Day | Week | Month** (`#viewDay` `#viewWeek` `#viewMonth`), `#prev`, `#next`, `#today`, then `#new` as a **sibling of the seg, not a child**. `#new` is `class="ibtn"` Lucide **plus** (T-SCHED-NEWPLUS; two-stroke cross: paths `M5 12h14` and `M12 5v14`; same 22×22 / svg 15 as `#prev` / `#next`). Visible text empty (svg only). `title` and `aria-label` both **Create new schedule**. Click still `$("new")` opens the Schedule… editor (pick existing job, then when). Id `#new` unchanged. Not calendar-plus. Then `#grid`. Keep **Today** labeled and the arrows. Do not restore a calendar glyph. Ids unchanged: `#viewDay` `#viewWeek` `#viewMonth` `#prev` `#next` `#today` `#new` `#cog` `#card` `#grid` `#sub`. Reuse `.mp-tools` **inside `#card`** for gap / wrap if that class already does the row; do not leave a `.mp-tools` in `.mp-head`. Rec: `docs/research/scheduler-calview.md` layout tree. Plus may follow `page.js` `ICONS.prev`/`next` (`append` ~308–309) or live in HTML.
 
 `.mp-sub` sits between `.mp-head` and `#card` and must not overlap chrome. It names the visible local range (and may still say `N on · M total`). Empty list copy **No schedules yet.** stays when there are zero schedules.
 
@@ -132,9 +132,9 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 - **Month cap.** Custom every 15 minutes, February 2026: at most `ceil(monthGridMs / 15min)` chips, never tens of thousands.
 - **Trigger strip.** `when.kind === "trigger"` does not sit at 00:00. It is named in **On trigger**. Click opens the job.
 - **Click → job.** Chip of `nightly-review` opens the hidden job (`jobId`); Edit job / Run now / Delete job are on that page; Scheduler has no ops column. Two chips of the same job (07:30 and 19:00) open the same page.
-- **Schedule…** Card-chrome action picks an existing job then when. It does not open a form that creates a job.
+- **Create new schedule.** Plus `#new` on the card chrome opens the Schedule… editor (pick an existing job, then when). It does not open a form that creates a job. Visible **Schedule…** is not on that button.
 - **Running.** Due tick that started a run: that chip is `chip run`. Glance Scheduled still shows progress. Jobs history unchanged.
-- **Empty.** No schedules: **No schedules yet.** One future-only `once` next month, this week: **Nothing planned this week.** **Schedule…** still on the card chrome. Unscheduled jobs do not chip.
+- **Empty.** No schedules: **No schedules yet.** One future-only `once` next month, this week: **Nothing planned this week.** Plus `#new` still on the card chrome. Unscheduled jobs do not chip.
 - **Today.** In Month, cursor on November, **Today** shows this local month.
 
 ## Bad
@@ -151,7 +151,7 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 
 ## Where the code differs
 
-- **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** **Schedule…**; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays. **T-SCHED-CALCHROME:** `#viewDay` / `#viewWeek` / `#viewMonth` / `#prev` / `#next` / `#today` / `#new` still live in `.mp-head` `.mp-tools` (E62 / A306 then-true). **Fix:** those ids on `#card` chrome; `#new` sibling of `.mp-seg`; `.mp-head` is h1 + `#cog` last direct child. Bindings in `page.js` stay; only the DOM parent moves.
+- **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** Schedule… editor from `#new`; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays. **T-SCHED-CALCHROME:** `#viewDay` / `#viewWeek` / `#viewMonth` / `#prev` / `#next` / `#today` / `#new` still live in `.mp-head` `.mp-tools` (E62 / A306 then-true). **Fix:** those ids on `#card` chrome; `#new` sibling of `.mp-seg`; `.mp-head` is h1 + `#cog` last direct child. Bindings in `page.js` stay; only the DOM parent moves. **T-SCHED-NEWPLUS:** `#new` is still labeled **Schedule…** (`<button id="new">Schedule…</button>`). **Fix:** `class="ibtn"` Lucide plus; `title` + `aria-label` **Create new schedule**; no visible **Schedule…** on that button. Click/id/sibling-of-seg stay.
 - **`when.mjs`.** Exports `nextRun` (one instant). No range expand. **Fix:** `occurrences(w, from, to, prev, occurred)` as above. Do not change `nextRun` arithmetic (SC5 / SC7 / SC16).
 - **`job.html` / `job.js`.** Prompt + History. No Edit / Run now / Cancel / Delete. **Fix:** T-SCHED-OPS icons on that heading, same handles.
 - **Not:** `engine.mjs` fire path, `command.mjs`, hub/MCP, `jobs.html` list, glance payload, maker `editor.html`, tokens.css new colours, T-SCHED-AGENT. Restart with `just run`; never `pkill`.
@@ -159,3 +159,5 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 **The test that fails today (calendar 1:1 / New schedule):** (ab) in `docs/specs/minion-plugins.md` (T-SCHED-JOBENT). Pin (x) was the table→calendar land; do not rewrite it.
 
 **The test that fails today (timescale / Schedule… on `#card`):** (ah) in `docs/specs/minion-plugins.md` (T-SCHED-CALCHROME). Pin (af) last-child stays. Do not rewrite A306.
+
+**The test that fails today (plus `#new` / Create new schedule):** (ak) in `docs/specs/minion-plugins.md` (T-SCHED-NEWPLUS). Living (x)/(ab) drop the `#new` visible-label line only. Do not rewrite A296/A308.
