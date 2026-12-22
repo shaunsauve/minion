@@ -21,7 +21,7 @@ Create a job (project, agent, prompt, …) and optionally give it a first time, 
 3. **0..N schedules per job.** Zero is allowed (unscheduled; **Run now** still works). Several may be **enabled** together.
 4. **No schedule without a job.** Save of a schedule with a missing or unknown `jobId` is refused. Isolated **New schedule** (a form that creates when+prompt+project with no job) is gone.
 5. **At most one live run per job.** A fire (clock, trigger, or Run now) while that job is running is `skipped: still running`. Global `MAX_CONCURRENT` 3 is unchanged and still counts **jobs**. Different jobs may run together up to 3.
-6. **Jobs list is one row per job.** Columns **Name | Last run | Status**. Last run and Status are across **all** schedules of that job (and Run now). Last run with `at`: History Start `YYYY-MM-DD HH:MM` plus ` (relAgo)` (SC19 Jobs topic). Never-run / missing `at`: Last run **—**. Status **never run**. No Project, no Summary on the list. No “(off)” on the name (enabled lives on each schedule).
+6. **Jobs list is one row per job.** Columns **Name | Job Id | Last run | Status**. Job Id is stored `job.id` (muted `--text-2`, not a chip; still shown when name equals id). Last run and Status are across **all** schedules of that job (and Run now). Last run with `at`: History Start `YYYY-MM-DD HH:MM` plus ` (relAgo)` (SC19 Jobs topic). Never-run / missing `at`: Last run **—**. Status **never run**. No Project, no Summary on the list. No “(off)” on the name (enabled lives on each schedule).
 7. **Job page is the work.** Prompt (operator copy, no SC18 footer). **Schedules** (each row: when label, enable, edit when, delete that schedule). History (all runs of the job). History **Log** button (SC19). Heading: **Edit job** / **Run now** or **Cancel** / **Delete job**. **Add schedule** on this page.
 8. **Calendar chips the job.** Time + **job** name. Same job may appear N times in a range (one chip per enabled occurrence). Click → that **job** (`openTopic` `job` + `jobId`). Trigger-only still **On trigger**. Disabled schedules still chip muted.
 9. **MCP `scheduleId` is the job.** Tools `schedule_progress` / `schedule_result` keep the argument name `scheduleId`; the value is the **short job id** of the live run. Footer, SC12 file `.minion/schedule-results/<jobId>.json`, trigger file, and `runs/<jobId>/` all use that **job id**. Do not add a second MCP field this pass (no run-id argument).
@@ -163,7 +163,7 @@ Notify `name` is the job name. `notify.jsonl` keeps `scheduleId` as the job id (
 
 ## Surfaces
 
-**Jobs topic.** Heading: icon + Jobs + **New job** (no cog; prefs stay on Scheduler). Empty: **No jobs yet.** Row click → job page.
+**Jobs topic.** Heading: icon + Jobs + **New job** (no cog; prefs stay on Scheduler). Empty: **No jobs yet.** List **Name | Job Id | Last run | Status**. Job Id is stored `job.id` (muted, same as the job heading slug). Row click → job page.
 
 **Job page.** Hash / `open` is `jobId`. Unknown id → Jobs list. Sidebar marks Jobs. Back **Jobs**. `.mp-sub` still project · agent · login. **Schedules** card between Prompt and History: one row per schedule of this job; empty: **No schedules.** (Run now still on the heading). Enable is a per-row control, not More options only — More options Enabled remains for the schedule editor. Designer rec owns row chrome.
 
