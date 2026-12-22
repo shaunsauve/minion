@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-JOBSLUG — Short job ids; run ids jobid###; run records its job (operator 2026-12-22).** *"can this be augmented to record whether a job is associated with the run. Also for jobs, each run can be identified as <jobid>### where ### is just a incrementing number. job ids should be kept short in the interface. So if the job name is short, then it can be = jobname, but with '-' to replace whitespace. If the job name is long, amn abbr"*. Today job `id` is ULID `newId()`; run id is ISO `runIdOf`; History has no run-id column; run association is the folder only. Done = slug job id at create (short name with `-` for whitespace; long name abbreviated); run id `{jobId}` + incrementing padded number; each run record stores `jobId`; History shows the run id; migrate ULID/ISO. Spec `docs/specs/minion-jobs.md` Ids; rec History + muted job id; A#; then engine + `job.html`/`job.js` + pin (ai). Activity job chip out (T-LIVE-EVENTS). Never `pkill` except `just run`.
+**Track:** start=2026-12-22T18:56:23Z sha=6b51d6fa17f708839bef29811ae42793c97a24cf end= fc= lc= tested=
+
 - [ ] **T-SCHED-CALCHROME — Timescale on the calendar card; Schedule… its own on that chrome (operator 2026-12-22).** *"the buttons saying timescale and new schedule should be connected to the schedule viewer widget. The button for a new schedule should be its own. clean this up"*. Today Day|Week|Month, prev, next, Today, and **Schedule…** all live in `.mp-head` `.mp-tools` and wrap over `.mp-sub`. Done = those view controls + **Schedule…** on `#card` chrome (**Schedule…** not inside `.mp-seg`); title is h1 | `#cog` last direct child; range stays between head and card. Spec pin Heading; A#; then `page.html` / `page.css` / `page.js` / pin (ah). Never `pkill` except `just run`.
 **Track:** start=2026-12-22T18:35:48Z sha=3378e12fb899a83ab16a63b65e7235356273fc60 end= fc= lc= tested=
 

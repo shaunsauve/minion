@@ -5557,3 +5557,26 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** range line inside the card chrome · **Schedule…** on the title like Jobs **New job**.
+
+### E65 — Short job ids; run ids are jobid###; the run records its job
+
+**Asked 2026-12-22:** *"can this be augmented to record whether a job is associated with the run. Also for jobs, each run can be identified as <jobid>### where ### is just a incrementing number. job ids should be kept short in the interface. So if the job name is short, then it can be = jobname, but with '-' to replace whitespace. If the job name is long, amn abbr"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** A job’s id in the interface is a short slug from its name. Each run of that job is that slug plus an incrementing number. The run record stores which job it belongs to.
+
+**Why-chain.** Why: today’s job id is a ULID and each run is an ISO timestamp — neither is speakable, History has no run id, and association is only implied by the folder. Why a slug: operator wants the id to *be* the short name (dashes for spaces) or an abbreviation when long. Why increment: you can say `nightly-review003` and mean one firing. Why store `jobId` on the run: association is a field, not only a path. Why now: operator asked to augment jobs/history after calendar chrome.
+
+**Done means:** architect amends `docs/specs/minion-jobs.md` (ids, `runSeq`, run record `jobId`, migrate, log path); designer rec History Run column + short id on job surfaces; A#; then engine + History + migrate + pin (ai). Live after `just run`.
+
+**pm assumptions (veto any):**
+- **Job id at create** = slug of name: lowercase; whitespace and non `[a-z0-9]` → `-`; collapse and trim dashes.
+- **Short:** slug length ≤ 16 → id = slug. **Long:** if the name has ≥ 3 words, id = lowercase initials of those words (same dash rules); else first 16 of the slug. Empty slug → `job`. Collision with an existing job id → `-2`, `-3`, …
+- **Rename does not change id** (stable for `runs/`, MCP, hashes).
+- **Run id** = `{jobId}` + increment, 3-digit pad (`nightly-review001`); after 999, extra digits (`nightly-review1000`). Persist `runSeq` on the job so `keepRuns` prune does not reuse numbers.
+- **Run record** stores `jobId` + `id`. Logs `runs/<jobId>/<runId>.log`. MCP `scheduleId` arg name stays; value is the short job id (not the run id) this pass.
+- **History:** keep Start; show the run id (designer). Job page heading shows the short id muted. Jobs list Name stays the name; id is not a fourth column.
+- **Migrate:** existing ULID jobs become a slug from current name; move `runs/<ulid>/` to `runs/<slug>/`; old ISO run ids become `{slug}###` in chronological order; set `runSeq` to the count. Schedule ids stay ULID (not shown).
+- Glance, spark, calendar chrome, icons, LASTREL copy, T-SCHED-AGENT: out. Do not restore a calendar glyph. Do not move `#cog`.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** tagging Activity `pid@started` rows with optional `jobId` (T-LIVE-EVENTS) · MCP reporting the run id as a separate field · renaming a job rewriting its id.
