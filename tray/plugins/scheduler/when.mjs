@@ -244,6 +244,25 @@ export function nextRun(w, after, prev, occurred = 0) {
   return CLOCK.has(w.kind) ? applyEnds(w, t) : t;
 }
 
+// Planned instants in [from, to). Reuses nextRun; trigger-only is never a clock slot.
+export function occurrences(w, from, to, prev, occurred) {
+  if (w?.kind === "trigger") return [];
+  const cap = Math.max(1, Math.ceil((to - from) / (MIN_INTERVAL_MIN * 60_000)));
+  let after = from - 1;
+  let p = Number.isFinite(prev) && prev < from ? prev : undefined;
+  let n = Number.isInteger(occurred) && occurred >= 0 ? occurred : 0;
+  const out = [];
+  for (;;) {
+    const t = nextRun(w, after, p, n);
+    if (t == null || t >= to || out.length >= cap) break;
+    if (t >= from) out.push(t);
+    after = t;
+    p = t;
+    n = n + 1;
+  }
+  return out;
+}
+
 // SC7: what to do with a schedule whose nextRun is `due` at `now`. `slackMs` absorbs timer jitter so an on-time run is never "missed" at grace 0.
 export function decide(due, now, graceMs, slackMs = 5000) {
   if (!Number.isFinite(due) || due > now) return "wait";
