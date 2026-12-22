@@ -584,6 +584,20 @@ test("T-SCHED-JOBLIST: Jobs list Name | Last run | Status (y)", () => {
   assert.match(jobHtml, /<th>Summary<\/th>/);
 });
 
+test("T-SCHED-SHOWJOBID: Jobs list Name | Job Id | Last run | Status (aj)", () => {
+  const jobsHtml = fs.readFileSync(path.join(here, "jobs.html"), "utf8");
+  const jobsJs = fs.readFileSync(path.join(here, "jobs.js"), "utf8");
+  const thead = jobsHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
+  assert.equal(thead, "<th>Name</th><th>Job Id</th><th>Last run</th><th>Status</th>");
+  assert.doesNotMatch(jobsHtml, /<th>Project<\/th>/);
+  assert.doesNotMatch(jobsHtml, /<th>Summary<\/th>/);
+  assert.match(jobsJs, /el\("td", s\.id\)/);
+  assert.match(jobsJs, /tr\.append\(nameTd, idTd, atTd, lastTd\)/);
+  assert.match(jobsJs, /idTd\.title = s\.id/);
+  assert.doesNotMatch(jobsJs, /s\.name\s*===\s*s\.id|nameTd\.textContent\s*===\s*s\.id/);
+  assert.doesNotMatch(jobsJs, /idTd\.className = "chip/);
+});
+
 test("T-SCHED-LASTREL: Jobs Last run appends relAgo (ag)", () => {
   const jobsJs = fs.readFileSync(path.join(here, "jobs.js"), "utf8");
   const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
