@@ -38,6 +38,8 @@ These sentences are the requirements behind `docs/ARCHITECTURE.md` (rewritten 20
 
 **Decided (T-SCHED-JOBMARK, operator 2026-12-22).** Jobs’ sidebar (and that topic’s heading) is a work mark, not a clock, and its tile color is not Scheduler’s. Glyph: Lucide **briefcase**. Color: `#af52de` vs Scheduler `#5856d6`. Shovel / hammer / same-hue-only contrast out. Canonical: `docs/specs/minion-plugins.md` SC19. This file does not invent an F# for it.
 
+**Decided (T-SCHED-COGRIGHT, operator 2026-12-22).** *"the settings cog for schedule should be placed top right on header line like the other sections"*. Scheduler `#cog` is the last direct child of `.mp-head` (not inside `.mp-tools`), pinned to the title line’s right end like host `.plcog`. Day | Week | Month, nav, and **Schedule…** stay in `.mp-tools` and may wrap. Canonical: `docs/specs/minion-schedule-views.md` Heading + SC20. This file does not invent an F# for it.
+
 **Decided (T-SCHED-CLOCKBACK, operator 2026-12-22).** *"schedule can go back to the clock icon"*. Scheduler’s sidebar (and that topic’s heading) is the existing Lucide clock (`icon.svg`) at `#5856d6`. Jobs stays briefcase + `#af52de`. Leave unused `calendar.svg` on disk. Canonical: `docs/specs/minion-plugins.md` SC19 topic icons. This file does not invent an F# for it.
 
 **Decided (T-SCHED-JOBENT, operator 2026-12-22).** Jobs are what you schedule. You do not create a schedule in isolation: you create a job and schedule it, or you schedule a pre-existing job. A job contains project, agent, prompt, and history. A job can have multiple active schedules. A schedule is only *when*. Canonical spec to write: `docs/specs/minion-jobs.md` (plus SC19/SC20/maker). This file does not invent an F# for it.

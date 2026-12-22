@@ -5496,3 +5496,22 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, restart with `just run` so the live sidebar loads it.
 
 **Proposed, not built:** keeping the calendar file as the topic icon.
+
+### E62 — Scheduler settings cog is top-right on the title line
+
+**Asked 2026-12-22:** *"the settings cog for schedule should be placed top right on header line like the other sections"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** The Scheduler **settings cog** sits at the **top right of the title line**, the same slot as Usage / Skills / Projects / Activity (host `.plcog` / Activity `#cog` after the range). Day | Week | Month, nav, and **Schedule…** stay on that heading; they wrap in the middle. The cog does not wrap with them.
+
+**Why-chain.** Why: `tokens.css` `.mp-head` is already `space-between`, but `#cog` lives *inside* `.mp-tools` with `flex-wrap`, so it is the last tool, not the right end of the title. Why now: operator asked after seeing the live header.
+
+**Done means:** architect pins heading DOM + CSS (SC20 / schedule-views Heading); A#; then `page.html` / `page.css`. Live after `just run`.
+
+**pm assumptions (veto any):**
+- `#cog` is a **direct child** of `.mp-head`, last, **not** inside `.mp-tools`. Click still `minion.ui.openSettings()`. Size stays 28×28 / svg 17 (A264).
+- `.mp-head` does not wrap the cog off the first line (`flex-wrap: nowrap` on the head, or equivalent grid). `.mp-tools` may still wrap.
+- Tools stay: Day | Week | Month, prev, next, Today, **Schedule…**. Jobs has no cog.
+- Glance, engine, T-SCHED-AGENT, host `paintPluginCog`: out. Do not rewrite A257/A265 verdicts (then-true tools order).
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** moving **Schedule…** off the heading · a second host cog.
