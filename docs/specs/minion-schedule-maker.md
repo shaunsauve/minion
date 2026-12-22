@@ -1,37 +1,39 @@
 # Schedule maker
 
-Canonical requirements for **New schedule** and **Edit schedule**.
+Canonical requirements for **New job**, **Edit job**, **Schedule…**, **Add schedule**, and **Edit schedule**. Isolated **New schedule** (when + prompt + project with no job) is gone — `docs/specs/minion-jobs.md`.
 
 This file is the form: what the person must be able to do, what is stored, and the words on the screen. Layout, spacing, and chrome are **not** in this file — those come from a design rec written from this spec, with no previous editor as a source.
 
-Engine, list, runs, and SC1–SC18 stay in `docs/specs/minion-plugins.md`. Custom **storage and nextRun** stay in SC16 there. **Run in** storage and fire-time stay in SC17. Hidden progress/result instruction is SC18 — **not a form field**. This file owns what the form promises.
+Engine, list, runs, and SC1–SC18 stay in `docs/specs/minion-plugins.md`. Job vs schedule split stays in `docs/specs/minion-jobs.md`. Custom **storage and nextRun** stay in SC16 there. **Run in** storage and fire-time stay in SC17. Hidden progress/result instruction is SC18 — **not a form field**. This file owns what the form promises.
 
 ---
 
 ## One task
 
-Name a run, say when it fires, pick a project, write the prompt, Save.
+**New job:** name the work, pick a project, write the prompt, Save. Optionally attach **one** first when in that same flow. A job then exists. A first schedule, if any, is **turned off** until they show the command and turn Enabled on.
 
-A named schedule then exists. It is **turned off** until they open More options, show the command, and turn Enabled on.
+**Schedule an existing job:** pick the job (Scheduler **Schedule…**) or arrive with `jobId` (job page **Add schedule**), say when, Save. No prompt of its own. No schedule without a job.
 
 ---
 
 ## Always
 
-1. **Child OS window.** New and Edit open one modal child window of the app (`parent` + `modal`). The list stays in the app. Not a pane sheet. Not `coverWindow`. One editor at a time: a second New or Edit focuses the open one.
-2. **Simple Save is off.** Save with More options closed writes `enabled: false`. It does not run until Enabled is on.
-3. **SC1.** Enable is allowed only after **Show command** for the *current* draft. Changing name, when, project, prompt, agent, login, model, mode, timeout, trigger, Run in, or the picked tmux session invalidates the preview. New session preview is the spawn line; Existing session preview is the inject line (SC17).
-4. **One firing.** Extra steps live in the prompt (or its skill), not as a chain of schedules.
-5. **Local calendar.** Date and time are local. DST: 07:30 stays 07:30 (SC5).
-6. **Project is an id.** The field shows the project **name**. The record stores `projects.list()` **id**, never a raw path (SC8, SC15). Four flip-able sources on this one field (Agents, Projects, New, Folder). Filter on the open list is subsequence on name and path (SC15).
-7. **Short values hug.** Date, time, Repeat, numbers, and short selects are as wide as their content. Name, Project, Prompt, and the command preview use the full row.
-8. **Same window for Custom.** Custom recurrence is nested in this window. Not a third OS window.
-9. **Harness is not the first step.** Agent, login, model, mode, Run in, timeout, Show command, and Enabled are not on the first screen.
-10. **Help is overlay.** The Usage `.qbtn` (U15, 15×15 muted ring) next to a field shows that field’s copy as a popup on hover or keyboard focus. Chrome is Usage `.hint` (fixed, dark 11px). Escape dismisses it. Click does not grow, hide, or move the form. Not a new control.
+1. **Child OS window.** New job, Edit job, Schedule…, Add schedule, and Edit schedule open one modal child window of the app (`parent` + `modal`). The list stays in the app. Not a pane sheet. Not `coverWindow`. One editor at a time: a second open focuses the open one.
+2. **No isolated New schedule.** A form must not save `when` + `prompt` + `project` without a job. Scheduler heading is **Schedule…** (pick existing job, then when). Create work is Jobs **New job**.
+3. **Job vs schedule fields.** Job form: name, project, prompt, More options (agent, login, model, mode, Run in, timeout, Show command). Optional first when on **create** only. Schedule form: `when` + Enabled + SC1; **Schedule…** also has a job picker. Schedule form has no prompt, project, or agent.
+4. **Simple Save is off.** Saving a schedule with More options closed writes `enabled: false`. It does not run until Enabled is on. Saving a job with no when is an unscheduled job (**Run now** still works).
+5. **SC1.** Enable of a **schedule** is allowed only after **Show command** for the *current* **job** command. Changing name, project, prompt, agent, login, model, mode, timeout, trigger, Run in, or the picked tmux session invalidates previews of every schedule of that job. Changing `when` invalidates that schedule’s enable preview. New session preview is the spawn line; Existing session preview is the inject line (SC17).
+6. **One firing per job at a time.** Extra steps live in the prompt (or its skill), not as a chain of jobs. Several schedules of one job are several *whens* of the same prompt (`docs/specs/minion-jobs.md`).
+7. **Local calendar.** Date and time are local. DST: 07:30 stays 07:30 (SC5).
+8. **Project is an id.** The field shows the project **name**. The **job** stores `projects.list()` **id**, never a raw path (SC8, SC15). Four flip-able sources on this one field (Agents, Projects, New, Folder). Filter on the open list is subsequence on name and path (SC15).
+9. **Short values hug.** Date, time, Repeat, numbers, and short selects are as wide as their content. Name, Project, Prompt, and the command preview use the full row.
+10. **Same window for Custom.** Custom recurrence is nested in this window. Not a third OS window.
+11. **Harness is not the first step.** Agent, login, model, mode, Run in, timeout, Show command, and Enabled are not on the first screen of New job.
+12. **Help is overlay.** The Usage `.qbtn` (U15, 15×15 muted ring) next to a field shows that field’s copy as a popup on hover or keyboard focus. Chrome is Usage `.hint` (fixed, dark 11px). Escape dismisses it. Click does not grow, hide, or move the form. Not a new control.
 
 ---
 
-## First screen (create, More options closed)
+## First screen (New job, More options closed)
 
 Required unless noted. Defaults are for create.
 
@@ -40,7 +42,7 @@ Required unless noted. Defaults are for create.
 | **Name** | yes | empty | ≤ 60 characters |
 | **Date** | with Time, unless trigger | today, local | Hidden when Repeat is On a trigger, or Custom unit is minutes |
 | **Time** | with Date, unless trigger / minutes | 07:30 | Same hide rules as Date |
-| **Repeat** | yes | Does not repeat | Closed list (table below). Not a Timing wall of engine kinds |
+| **Repeat** | no | none (unscheduled) | Optional first when. Omit = no schedule. Closed list (table below) when present. Not a Timing wall of engine kinds |
 | **Project** | yes | empty | One combobox, four sources (next section). SC15 |
 | **Prompt** | yes | empty | Every step of the run goes here. **Operator copy only** — Minion appends a hidden instruction (SC18) that is not a field and is not editable here; it appears in Show command because that is what runs. |
 | **More options** | no | closed | Open when editing a trigger |
@@ -48,6 +50,19 @@ Required unless noted. Defaults are for create.
 | **Save** | | | Only primary action |
 
 No Agent, Login, Model, mode, Run in, timeout, Show command, or Enabled on this screen.
+
+**Edit job** is the same fields without Repeat / Date / Time (when is **Add schedule** / **Edit schedule**).
+
+## Schedule form (Schedule… / Add schedule / Edit schedule)
+
+Required unless noted.
+
+| Field | Required | Notes |
+|---|---|---|
+| **Job** | yes on **Schedule…** | Picker of existing jobs (name). Hidden on **Add schedule** / **Edit schedule** (`jobId` already known). Empty jobs: copy that sends them to **New job**; Save refused. |
+| **Date** / **Time** / **Repeat** | as New job | Same Repeat table and Custom nested. Stored on the **schedule**, not the job. |
+| **More options** | no | Trigger, Show command, Enabled. No Agent / Project / Prompt. |
+| **Save** | | Writes `jobId` + `when` + `enabled`. |
 
 ---
 
@@ -190,7 +205,7 @@ Sentence case. Product words: schedule, project, agent, login.
 
 | Element | String |
 |---|---|
-| Window (new / edit) | New schedule / Edit schedule |
+| Window | New job / Edit job / Schedule… / Add schedule / Edit schedule |
 | Cancel | Cancel |
 | Save | Save |
 | Name, Date, Time, Repeat, Project, Prompt | as named |
@@ -251,6 +266,8 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 - A raw filesystem path stored as `project` (SC8: id from `projects.list()` only)
 - The plugin `mkdir` / writing a folder outside `minion.dataDir` (P6) — New/Folder/agent-cwd go through the host
 - Importing Activity / unstripping `activity.now` (Phone) to fill Agents
+- Isolated **New schedule** (when + prompt + project, no job)
+- Per-schedule prompt or schedule nicknames
 - T-SCHED-AGENT (`schedule_add`)
 
 ---
@@ -259,6 +276,7 @@ Exact size, grouping, and chrome: the current design rec written from **this** f
 
 | What | Where |
 |---|---|
+| Job vs schedule, 0..N, migration | `docs/specs/minion-jobs.md` |
 | Engine, list, SC1–SC18, Custom nextRun | `docs/specs/minion-plugins.md` Plugin: scheduler |
 | Run in New / Existing | SC17 there |
 | Hidden progress/result MCP instruction | SC18 there — not a field on this form |

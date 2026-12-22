@@ -74,7 +74,19 @@ Status lives in `RESUME.md` and `docs/TODO.md`. How to run it lives in the READM
 
 **Is.** Usage kept over time, per account (`tray/history/`).
 
-**Is not.** A log of agent activity.
+**Is not.** A log of agent activity. Not scheduler job-run History (that is the job page).
+
+## Job
+
+**Is.** The work the scheduler runs: name, project, agent, login, prompt, model, permission mode, Run in, timeout, and the history of every run of that work. Jobs is the sidebar topic that lists them (one row per job). You create a job and may attach times to it.
+
+**Is not.** A clock. Two times of day are not two jobs. Not an AI session (one job run is one AI session). Not the Scheduler calendar.
+
+## Schedule
+
+**Is.** *When* a job fires: `when` + enabled + next / occurred, always with a `jobId`. Zero or more per job; several may be enabled together. The calendar chips occurrences of enabled schedules.
+
+**Is not.** A prompt, a project, or a history. You do not create a schedule in isolation. MCP `scheduleId` is a compatibility name for the **job** id of the live run.
 
 ## Icebox
 

@@ -171,7 +171,7 @@ T-SCHED-AGENT (`schedule_add`). TCP. New colour tokens. Drag. Timezone picker. P
 
 **(ab) T-SCHED-JOBENT** (plain node, no Electron; never `pkill`). Pin in `tray/plugins/scheduler/page.test.mjs` and `engine.test.mjs` — **coder later; this spec does not add those files.**
 
-**1:1 store and list.** `engine.list()` after two saved rows that share one prompt/project/agent and differ only in `when` returns `jobs.length === 1` and `schedules.length === 2` with the same `jobId`. Fail today: `createEngine` persist is `schedules.json` one object per row (`when` + `prompt` + `project`); `list()` has `schedules` and no `jobs`; `jobs.js` is `const list = data.schedules || []`. `rg "One job per schedule" docs/specs/minion-plugins.md` matches SC19 always-hold 2.
+**1:1 store and list.** `engine.list()` after two saved rows that share one prompt/project/agent and differ only in `when` returns `jobs.length === 1` and `schedules.length === 2` with the same `jobId`. Fail today: `createEngine` persist is `schedules.json` one object per row (`when` + `prompt` + `project`); `list()` has `schedules` and no `jobs`; `jobs.js` is `const list = data.schedules || []`. Spec SC19 always-hold 2 no longer says 1:1 (this file); the **code** still is.
 
 **Skip is per job.** `engine.test.mjs`: job with two enabled schedules; start run from schedule A; due tick of schedule B records `skipped: still running` on `runsOf(jobId)` and does not spawn a second process. Fail today: `running.has(s.id)` in `engine.mjs` — two ids means two live runs.
 

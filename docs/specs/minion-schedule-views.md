@@ -4,7 +4,7 @@ Canonical requirements for the **Scheduler** topic: a timetable of **when jobs f
 
 This file is the calendar: views, chips, the occurrence walk, and where details live. Layout, spacing, and chrome are **not** in this file — those come from a design rec written from this spec only (Calendar.app chrome, 720 pane, existing tokens). Do not open today’s table as a source.
 
-Engine firing, SC1–SC18, Custom `nextRun`, Jobs list, glance **Scheduled**, and the maker form stay in `docs/specs/minion-plugins.md` and `docs/specs/minion-schedule-maker.md`. This file owns the Scheduler **page** and the `occurrences` contract. SC19 stays the Jobs analog.
+Engine firing, SC1–SC18, Custom `nextRun`, Jobs list, glance **Scheduled**, and the maker form stay in `docs/specs/minion-plugins.md`, `docs/specs/minion-schedule-maker.md`, and `docs/specs/minion-jobs.md`. This file owns the Scheduler **page** and the `occurrences` contract. SC19 stays the Jobs analog. A chip is an occurrence of a **job**; click opens that job (`jobId`), not a schedule row.
 
 ---
 
@@ -19,16 +19,16 @@ Open Scheduler and see **when** jobs will fire this day, week, or month. Click a
 1. **Three views.** Segmented **Day | Week | Month**. Default **Week**. Prev / next move one unit of the current view. **Today** jumps the cursor to local today in that view.
 2. **Local calendar.** Same zone as the maker (SC5). No timezone picker. Day is local midnight → next midnight `[from, to)`. Week is seven local days from the locale’s first weekday (`Intl` weekInfo, else Sunday) → +7 days. Month is that calendar month; the grid may show leading/trailing days of adjacent months (muted cells) and the query range is the **visible grid** `[first cell midnight, last cell next midnight)`.
 3. **Plan, not history.** Each chip is a **planned** occurrence in the visible range. Last result stays on the job page. Past planned times in range still appear. Disabled schedules still appear (**muted**). The engine’s stored `nextRun` is one future instant for firing; the calendar does not read only that field.
-4. **Chip is time + name.** Off is muted. A live run uses existing `chip run` (progress text if SC18 has one, else **running**) on the matching occurrence in view. Click → job page, same id as the schedule (`ui.openTopic({ topic: "job", open: id })`).
-5. **Trigger-only** (`when.kind === "trigger"`): **On trigger** strip under the grid, not a fake time slot. Enabled or off (muted). Click → same job page.
-6. **Table gone.** No Name / When / Project / Agent / Next / Last / ops table. **New schedule** stays on the heading (SC14 child window). Settings cog stays. Edit / Run now / Cancel / Delete live on the **job page** as T-SCHED-OPS icon buttons (`ibtn` + Lucide pencil / play / square / trash; hover `title` + `aria-label`; Delete `.danger-ico`). Prompt + History stay on that page.
+4. **Chip is time + job name.** Off is muted. A live run uses existing `chip run` (progress text if SC18 has one, else **running**) on the matching occurrence in view. Click → job page, **job id** (`ui.openTopic({ topic: "job", open: jobId })`). The same job may appear N times in a range.
+5. **Trigger-only** (`when.kind === "trigger"`): **On trigger** strip under the grid, not a fake time slot. Enabled or off (muted). Click → same job page (`jobId`).
+6. **Table gone.** No Name / When / Project / Agent / Next / Last / ops table. Heading action is **Schedule…** (pick an existing job, then when) — not isolated **New schedule** (SC14 / `docs/specs/minion-jobs.md`). Settings cog stays. Edit job / Run now / Cancel / Delete job live on the **job page** as T-SCHED-OPS icon buttons (`ibtn` + Lucide pencil / play / square / trash; hover `title` + `aria-label`; Delete `.danger-ico`). Prompt + **Schedules** + History stay on that page.
 7. **Firing unchanged.** SC1–SC18, busy-skip, MCP, glance Scheduled, Jobs list, T-SCHED-AGENT: not this. No drag-to-reschedule. No new tokens. No glance calendar. No TCP. Never `pkill`.
 
 ---
 
 ## Heading
 
-One `.mp-head` (T-SCHED-HEAD / LAYOUT): icon + **Scheduler**. Tools, right: segmented **Day | Week | Month** (existing `.mp-seg`), prev, next, **Today**, **New schedule**, cog.
+One `.mp-head` (T-SCHED-HEAD / LAYOUT): icon + **Scheduler**. Tools, right: segmented **Day | Week | Month** (existing `.mp-seg`), prev, next, **Today**, **Schedule…**, cog.
 
 `.mp-sub` names the visible local range (and may still say `N on · M total`). Empty list copy **No schedules yet.** stays when there are zero schedules.
 
@@ -45,7 +45,7 @@ A range with schedules but no clock chips and no trigger-only rows: **Nothing pl
 | Running, occurrence is this run’s due time | existing `chip run` (progress or **running**) |
 | Run now with no due occurrence in view | no extra chip; job page shows running |
 
-Time is local `HH:MM`. Name is `schedules.json` `name`. Project, agent, last result are **not** on the chip.
+Time is local `HH:MM`. Name is the **job** `name`. Project, agent, last result, and schedule id are **not** on the chip.
 
 Chips are buttons. Keyboard: focus + Enter/Space opens the job. Several chips in one cell stack (designer rec: scroll in the cell; do not drop occurrences).
 
@@ -110,9 +110,9 @@ Firing, grace, missed, skip-if-running, `decide()`. Those stay the engine. Calen
 
 ## Job page ops
 
-Reached as today (chip, Jobs row, glance `open`). Heading keeps name + project. **Prompt** and **History** stay (SC19).
+Reached as today (chip, Jobs row, glance `open` = **jobId**). Heading keeps name + project. **Prompt**, **Schedules**, and **History** stay (SC19 / `docs/specs/minion-jobs.md`).
 
-On the heading tools (not a table column): **Edit** (pencil → same `openDialog` as New/Edit), **Run now** (play) or **Cancel** (square) while `running`, **Delete** (trash, `.danger-ico`). Same handles (`runNow` / `cancel` / `remove`). No **Job** list icon (already on the job). Jobs **list** still has no row ops.
+On the heading tools (not a table column): **Edit job** (pencil → job form), **Run now** (play) or **Cancel** (square) while `running`, **Delete job** (trash, `.danger-ico`). Same handles (`runNow` / `cancel` / `removeJob`). **Add schedule** is on the Schedules card. No **Job** list icon (already on the job). Jobs **list** still has no row ops.
 
 ---
 
@@ -129,9 +129,10 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 - **Off muted.** Disabled daily still chips; muted. Enable is still More options, not a calendar toggle.
 - **Month cap.** Custom every 15 minutes, February 2026: at most `ceil(monthGridMs / 15min)` chips, never tens of thousands.
 - **Trigger strip.** `when.kind === "trigger"` does not sit at 00:00. It is named in **On trigger**. Click opens the job.
-- **Click → job.** Chip of `nightly-review` opens the hidden job with that id; Edit / Run now / Delete are on that page; Scheduler has no ops column.
+- **Click → job.** Chip of `nightly-review` opens the hidden job (`jobId`); Edit job / Run now / Delete job are on that page; Scheduler has no ops column. Two chips of the same job (07:30 and 19:00) open the same page.
+- **Schedule…** Heading action picks an existing job then when. It does not open a form that creates a job.
 - **Running.** Due tick that started a run: that chip is `chip run`. Glance Scheduled still shows progress. Jobs history unchanged.
-- **Empty.** No schedules: **No schedules yet.** One future-only `once` next month, this week: **Nothing planned this week.** **New schedule** still on the heading.
+- **Empty.** No schedules: **No schedules yet.** One future-only `once` next month, this week: **Nothing planned this week.** **Schedule…** still on the heading. Unscheduled jobs do not chip.
 - **Today.** In Month, cursor on November, **Today** shows this local month.
 
 ## Bad
@@ -148,9 +149,9 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 
 ## Where the code differs
 
-- **`page.html` / `page.js`.** The Scheduler topic is a `<table>` of records (Name / When / Project / Agent / Next / Last) plus row `ibtn` ops. **Fix:** Day | Week | Month grid of chips from `occurrences`; New schedule stays; row ops and the table go. Empty copy stays.
+- **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** **Schedule…**; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays.
 - **`when.mjs`.** Exports `nextRun` (one instant). No range expand. **Fix:** `occurrences(w, from, to, prev, occurred)` as above. Do not change `nextRun` arithmetic (SC5 / SC7 / SC16).
 - **`job.html` / `job.js`.** Prompt + History. No Edit / Run now / Cancel / Delete. **Fix:** T-SCHED-OPS icons on that heading, same handles.
 - **Not:** `engine.mjs` fire path, `command.mjs`, hub/MCP, `jobs.html` list, glance payload, maker `editor.html`, tokens.css new colours, T-SCHED-AGENT. Restart with `just run`; never `pkill`.
 
-**The test that fails today:** (x) in `docs/specs/minion-plugins.md`.
+**The test that fails today (calendar 1:1 / New schedule):** (ab) in `docs/specs/minion-plugins.md` (T-SCHED-JOBENT). Pin (x) was the table→calendar land; do not rewrite it.
