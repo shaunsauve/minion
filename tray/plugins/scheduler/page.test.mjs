@@ -704,8 +704,6 @@ test("T-SCHED-CALICON: Scheduler calendar vs Jobs clock (ac)", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
   const byId = Object.fromEntries(pkg.minion.contributes.topics.map((t) => [t.id, t]));
   assert.equal(byId.scheduler.icon, "calendar.svg");
-  assert.equal(byId.jobs.icon, "icon.svg");
-  assert.equal(byId.job.icon, "icon.svg");
 
   const calPath = path.join(here, "calendar.svg");
   assert.equal(fs.existsSync(calPath), true, "calendar.svg exists");
@@ -727,4 +725,35 @@ test("T-SCHED-CALICON: Scheduler calendar vs Jobs clock (ac)", () => {
   const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
   assert.match(pageHtml, /class="mp-ico"[^>]*src="_topic\/scheduler\.svg"/);
   assert.doesNotMatch(pageHtml, /src="_topic\/main\.svg"/);
+});
+
+test("T-SCHED-JOBMARK: Jobs briefcase #af52de vs Scheduler calendar (ad)", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
+  const byId = Object.fromEntries(pkg.minion.contributes.topics.map((t) => [t.id, t]));
+  assert.equal(byId.jobs.icon, "briefcase.svg");
+  assert.equal(byId.jobs.color, "#af52de");
+  assert.equal(byId.job.icon, "briefcase.svg");
+  assert.equal(byId.job.color, "#af52de");
+  assert.equal(byId.scheduler.icon, "calendar.svg");
+  assert.equal(byId.scheduler.color, "#5856d6");
+
+  const briefPath = path.join(here, "briefcase.svg");
+  assert.equal(fs.existsSync(briefPath), true, "briefcase.svg exists");
+  const brief = fs.readFileSync(briefPath, "utf8");
+  assert.match(brief, /viewBox="0 0 24 24"/);
+  assert.match(brief, /fill="none"/);
+  assert.match(brief, /stroke-width="2"/);
+  assert.match(brief, /stroke-linecap="round"/);
+  assert.match(brief, /stroke-linejoin="round"/);
+  assert.match(brief, /M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16/);
+  assert.match(brief, /width="20"/);
+  assert.match(brief, /height="14"/);
+  assert.match(brief, /x="2"/);
+  assert.match(brief, /y="6"/);
+  assert.match(brief, /rx="2"/);
+  assert.match(brief, /stroke="currentColor"/);
+
+  const clock = fs.readFileSync(path.join(here, "icon.svg"), "utf8");
+  assert.match(clock, /<circle/);
+  assert.match(clock, /<polyline points="12 7 12 12 15 14"/);
 });
