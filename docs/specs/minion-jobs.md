@@ -136,7 +136,7 @@ Idempotent: a job whose id is already a slug is left alone. Empty name / empty s
 | Jobs heading **New job** | A job. Optional **one** first schedule in that same flow. | Job fields (name, project, prompt, More options: agent, login, model, mode, Run in, timeout, Show command). Optional Repeat / Date / Time as today’s first-screen when chrome. Save without a when is a valid unscheduled job. |
 | Job page **Edit job** | Updates job fields only. Does not create or edit a `when`. | Same job fields. Title **Edit job**. |
 | Job page **Add schedule** | A schedule with `jobId` already known. | When + Enabled + SC1 Show command (preview is the **job** command). No prompt, project, or agent fields. Title **Add schedule**. |
-| Scheduler card chrome **Schedule…** | A schedule of an **existing** job. Replaces isolated **New schedule**. | Pick a job, then when. Empty jobs: copy that sends them to **New job**; Save is refused. Title **Schedule…**. |
+| Scheduler card chrome **Schedule…** | A schedule of an **existing** job, or jump to create work in **New job**. Replaces isolated **New schedule**. | Pick a job, then when. Job row has labeled **New job** (jobs exist and empty). Click closes Schedule… then opens New job; Date / Time / Repeat are not carried. Empty: **No jobs yet.**; select disabled; Save **Job is required.** Title **Schedule…**. |
 | Job page Schedules row **edit when** | Updates that schedule’s `when` / enabled. | When only. Title **Edit schedule**. |
 | Job page **Delete job** | Job + all its schedules + `runs/<jobId>/`. | Confirm stays today’s delete. |
 | Schedules row delete | That schedule only. | Job remains, including zero schedules. |

@@ -12,14 +12,14 @@ Engine, list, runs, and SC1–SC18 stay in `docs/specs/minion-plugins.md`. Job v
 
 **New job:** name the work, pick a project, write the prompt, Save. Optionally attach **one** first when in that same flow. A job then exists. A first schedule, if any, is **turned off** until they show the command and turn Enabled on.
 
-**Schedule an existing job:** pick the job (Scheduler **Schedule…**) or arrive with `jobId` (job page **Add schedule**), say when, Save. No prompt of its own. No schedule without a job.
+**Schedule an existing job:** pick the job (Scheduler **Schedule…**) or arrive with `jobId` (job page **Add schedule**), say when, Save. No prompt of its own. No schedule without a job. On **Schedule…** only, **New job** leaves this dialog and opens New job (does not save a job here).
 
 ---
 
 ## Always
 
-1. **Child OS window.** New job, Edit job, Schedule…, Add schedule, and Edit schedule open one modal child window of the app (`parent` + `modal`). The list stays in the app. Not a pane sheet. Not `coverWindow`. One editor at a time: a second open focuses the open one.
-2. **No isolated New schedule.** A form must not save `when` + `prompt` + `project` without a job. Scheduler heading is **Schedule…** (pick existing job, then when). Create work is Jobs **New job**.
+1. **Child OS window.** New job, Edit job, Schedule…, Add schedule, and Edit schedule open one modal child window of the app (`parent` + `modal`). The list stays in the app. Not a pane sheet. Not `coverWindow`. One editor at a time: a second `openDialog` from a topic page focuses the open child and does not reload. Schedule… **New job** is not a second stack: the child calls the same `window.minion.ui.openDialog`; host `openPluginDialog` (`tray/main.mjs`, IPC `plugin-open-dialog`, preload `page-preload.cjs`) closes that child because `event.sender` is its `webContents`, then creates `editor.html` `query: { mode: "job" }`. Do not nest. Do not `loadURL` the live Schedule… window.
+2. **No isolated New schedule.** A form must not save `when` + `prompt` + `project` without a job. Scheduler heading is **Schedule…** (pick an existing job, then when — or **New job** on that Job row, which leaves this dialog and opens New job). Create work is still New job (Jobs heading or that jump). Isolated **New schedule** stays gone.
 3. **Job vs schedule fields.** Job form: name, project, prompt, More options (agent, login, model, mode, Run in, timeout, Show command). Optional first when on **create** only. Schedule form: `when` + Enabled + SC1; **Schedule…** also has a job picker. Schedule form has no prompt, project, or agent.
 4. **Simple Save is off.** Saving a schedule with More options closed writes `enabled: false`. It does not run until Enabled is on. Saving a job with no when is an unscheduled job (**Run now** still works).
 5. **SC1.** Enable of a **schedule** is allowed only after **Show command** for the *current* **job** command. Changing name, project, prompt, agent, login, model, mode, timeout, trigger, Run in, or the picked tmux session invalidates previews of every schedule of that job. Changing `when` invalidates that schedule’s enable preview. New session preview is the spawn line; Existing session preview is the inject line (SC17).
@@ -59,7 +59,7 @@ Required unless noted.
 
 | Field | Required | Notes |
 |---|---|---|
-| **Job** | yes on **Schedule…** | Picker of existing jobs (name). Hidden on **Add schedule** / **Edit schedule** (`jobId` already known). Empty jobs: copy that sends them to **New job**; Save refused. |
+| **Job** | yes on **Schedule…** | Native select of existing job names (store `job.id`). Shown only when Schedule… and `jobId` is not already known. Hidden on **Add schedule** / **Edit schedule**. Labeled **New job** after the select — visible with jobs and without; not an option inside the select. Empty: select stays visible and **disabled**; helper **No jobs yet.**; Save refused with field error **Job is required.** (focus **New job**). Click **New job**: close Schedule… then open New job (`query: { mode: "job" }` only — do not pass Date / Time / Repeat). Rec: `docs/research/scheduler-maker.md` delta T-SCHED-SCHEDJOBNEW. |
 | **Date** / **Time** / **Repeat** | as New job | Same Repeat table and Custom nested. Stored on the **schedule**, not the job. |
 | **More options** | no | Trigger, Show command, Enabled. No Agent / Project / Prompt. |
 | **Save** | | Writes `jobId` + `when` + `enabled`. |
@@ -208,6 +208,10 @@ Sentence case. Product words: schedule, project, agent, login.
 | Window | New job / Edit job / Schedule… / Add schedule / Edit schedule |
 | Cancel | Cancel |
 | Save | Save |
+| Job (Schedule… picker) | Job |
+| New job (Schedule… Job row) | New job |
+| Empty jobs (Schedule… helper) | No jobs yet. |
+| Save refused, no job | Job is required. |
 | Name, Date, Time, Repeat, Project, Prompt | as named |
 | Repeat options | Does not repeat · Daily · Weekly on {weekday} · Every weekday · Custom… |
 | Custom title | Custom recurrence |
