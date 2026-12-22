@@ -5626,4 +5626,23 @@ Red-proof: independently re-run `git archive 3993477` (`T-SCHED-COGRIGHT: pin (a
 Ran-on:    coded — pin (af) `tray/plugins/scheduler/page.test.mjs` — as declared
 Verdict:   PASS — 2026-12-22 · `b2763f5` this pass (coded): `#cog` last direct child of `.mp-head`; parent not `.mp-tools`; tools still view/nav/**Schedule…**; `.mp-head` no `flex-wrap: wrap`. Pin (af) 12 pass / 0 fail. Red `3993477` archive 11/1. `git diff 9bc44fe -- page.js host.mjs app.html` empty. Live title-line pixels after `just run` PENDING (Display Shield). Electron not run. A257/A265 not rewritten.
 
+## Scope addendum 2026-12-22 — E63 / T-SCHED-LASTREL, Jobs Last run appends relAgo (A307)
+
+**What this covers.** Operator 2026-12-22: *"use more convenient readable dates for last run with (5 hrs ago), (4mins ago) appended to datetime. Or that already being done?"* Epic E63. Task T-SCHED-LASTREL. Why: E56/A290 locked Last run as History Start `fmt` only; relative was Proposed, not built; it is not already painted. Spec `docs/specs/minion-plugins.md` SC19 Jobs Last run + fail-today **(ag)** at `9d87f85`. **Do not rewrite A290.** A290’s Last run Check (`fmt` only / **—**) is then-true; A307 is the append going forward. Do not require History Start in `job.js` to change. Do not require live ticking. Glance, engine, calendar, T-SCHED-AGENT (`schedule_add` / S1–S6) are not this. No F# — none exists for this ask. Never `pkill`. Never Electron this commission (Display Shield).
+
+**Spec.** Jobs list Last run with `lastRun.at`: `fmt(at) + " (" + relAgo(Date.parse(at)) + ")"` — `YYYY-MM-DD HH:MM (5 h ago)`. Copy `relAgo` into `jobs.js` (do not import `app.html`; do not extract a shared module). Buckets identical to `tray/app.html` / `tray/folders.html`. Missing `at` / never-run: **—** only. Running: prior `at` + relative, or **—**. History Start stays `fmt`. Do not rewrite pin (y) thead.
+
+**How these are checked.** Pin **(ag)** in `tray/plugins/scheduler/page.test.mjs` (plain node, no Electron) is the first proof of A307. A green (ag) while `jobs.js` still `const atText = fmt(s.lastRun?.at) || "—"` with no `relAgo`, or buckets that say `mins`/`hrs`, is not PASS. A green suite is not the evidence. Live Last run pixels after operator `just run` later, not this commission. Isolated launch if later used: `MINION_USER_DATA` scratch; `screencapture -x -l <windowid>`. Operator tray process stays up. Never `pkill -f Electron` or `pkill -f start.mjs`.
+
+**Assumption (veto on review).** One criterion because datetime+relAgo and missing-`at` **—** are one Last run cell (same `atText`). History Start unchanged is an evidence line, not a second A#. Live ticking is Proposed, not built — do not require it. Do not rewrite A290. Do not one-A# per bucket.
+
+### A307 — Jobs Last run with at is fmt plus (relAgo); missing at is —
+Covers:    E63 · T-SCHED-LASTREL · SC19 Jobs Last run · `docs/REQUIREMENTS.md` T-SCHED-LASTREL decided · pin (ag) `jobs.js`
+Method:    coded — pin (ag) `tray/plugins/scheduler/page.test.mjs` (read `jobs.js`; buckets vs `tray/app.html` / `tray/folders.html`); no Electron
+Check:     Read `tray/plugins/scheduler/jobs.js`: Last run with `at` is `fmt(at) + " (" + relAgo(Date.parse(at)) + ")"`; missing `at` is `"—"`. `relAgo` buckets match `tray/app.html` / `tray/folders.html` (`just now` / `min ago` / `h ago` / `yesterday` / `d ago` / `mo ago` / `y ago`; words `min` / `h`). Fold into `page.test.mjs` pin (ag) next to (y) or (af). Do not rewrite A290. Do not change History Start `fmt` in `job.js`. Do not require live ticking. Do not import `app.html` or extract a shared module. Do not rewrite (y) thead. Do not edit engine. Do not launch Electron. Do not `pkill`. Later (not this commission): live Last run after `just run` — PENDING until then.
+Evidence:  `jobs.js` `atText` source (not a painted cell); pin (ag) asserts that concatenation and `relAgo` buckets against the app/folders copies. Not A290 thead/fmt-only Check (then-true). Not History Start. Not a suite pass count. Not live ticking.
+Red-proof: fail today `9d87f85`: `const atText = fmt(s.lastRun?.at) || "—"` with no `relAgo`; pin (ag) absent. Pin (ag) fail on that `atText` / missing buckets is this red. After: still fmt-only, missing `at` not `"—"`, buckets `mins`/`hrs` or not matching app/folders, History Start rewritten, or a shared module extracted, also DIVERGE.
+Ran-on:    coded — pin (ag) `tray/plugins/scheduler/page.test.mjs` — as declared
+Verdict:   PENDING
+
 
