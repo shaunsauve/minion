@@ -28,7 +28,7 @@ Open Scheduler and see **when** jobs will fire this day, week, or month. Click a
 
 ## Heading
 
-One `.mp-head` (T-SCHED-HEAD / LAYOUT): icon + **Scheduler**. Tools, right: segmented **Day | Week | Month** (existing `.mp-seg`), prev, next, **Today**, **Schedule…**, cog.
+One `.mp-head` (T-SCHED-HEAD / LAYOUT / T-SCHED-COGRIGHT): icon + **Scheduler**. Tools in `.mp-tools` (may wrap): segmented **Day | Week | Month** (existing `.mp-seg`), prev, next, **Today**, **Schedule…**. `#cog` is the last **direct** child of `.mp-head`, not inside `.mp-tools`; it stays on the first line, right (do not wrap the cog off that line: drop `flex-wrap: wrap` on `.mp-head`, or a 3-column grid `h1 | tools | cog` with cog column 3 row 1). Click still `window.minion.ui.openSettings()`. Size 28×28 / svg 17. Jobs has no cog.
 
 `.mp-sub` names the visible local range (and may still say `N on · M total`). Empty list copy **No schedules yet.** stays when there are zero schedules.
 
