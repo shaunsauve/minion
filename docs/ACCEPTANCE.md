@@ -5556,7 +5556,7 @@ Check:     Read `tray/plugins/scheduler/package.json` `contributes.topics`: sche
 Evidence:  parsed topics `icon` fields; `calendar.svg` markup is those four Lucide calendar shapes (not calendar-days, not calendar-range, not a custom mark); `icon.svg` still the clock polyline. Not A303’s heading `src`. Not A282’s topic ids. Not glance Scheduled.
 Red-proof: `4d41966`: all three topics `"icon": "icon.svg"`; no `calendar.svg`; `icon.svg` is the clock (`circle` + `polyline` `12 7 12 12 15 14`). Pin (ac) fail on scheduler `calendar.svg` / hangers / Jobs still `icon.svg` is this red. After: scheduler still `icon.svg`, `calendar.svg` missing or those hangers/rect/header absent, jobs or job pointing at `calendar.svg`, or `icon.svg` rewritten to a calendar, also DIVERGE.
 Ran-on:    coded — pin (ac) `tray/plugins/scheduler/page.test.mjs` — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-22 · `6ea73de` this pass (coded): scheduler `"icon": "calendar.svg"`; jobs + job `"icon": "icon.svg"`. `calendar.svg` Lucide hangers `M8 2v4` / `M16 2v4`, rect 18×18 at (3,4) `rx=2`, header `M3 10h18`. `icon.svg` still clock `circle` r=9 + polyline `12 7 12 12 15 14`. `git diff 589b75e -- tray/plugins/scheduler/icon.svg tray/plugins/host.mjs` empty. Pin (ac) re-run `cd tray/plugins/scheduler && node --test page.test.mjs` 9 pass / 0 fail. Red `42bb2e2` 8 pass / 1 fail (scheduler still `icon.svg`). Suite 9/0 is not the evidence. Live sidebar pixels after `just run` UNPROVEN (Display Shield). Electron not run.
 
 ### A303 — Scheduler heading .mp-ico is _topic/scheduler.svg (same calendar shapes)
 Covers:    E59 · T-SCHED-CALICON · SC19 topic icons · `docs/REQUIREMENTS.md` T-SCHED-CALICON decided · pin (ac) `page.html` `.mp-ico`
@@ -5565,6 +5565,6 @@ Check:     Read `tray/plugins/scheduler/page.html` `.mp-head` `.mp-ico` `src="_t
 Evidence:  `page.html` img `.mp-ico` `src="_topic/scheduler.svg"`. Not A302’s `package.json` `icon` fields. Not A257/A265 title-row tools. Not Jobs heading.
 Red-proof: `4d41966` `page.html` `src="_topic/main.svg"`. Pin (ac) fail on `.mp-ico` src is this red. After: heading still `_topic/main.svg`, or `_topic/scheduler.svg` while the scheduler topic icon is still the clock (A302 DIVERGE then; this line is the `src` only), also DIVERGE.
 Ran-on:    coded — pin (ac) `tray/plugins/scheduler/page.test.mjs` — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-22 · `6ea73de` this pass (coded): `page.html` `.mp-ico` `src="_topic/scheduler.svg"` (not `_topic/main.svg`). Jobs heading still `_topic/jobs.svg`. Glance title still `Scheduled`. Same pin (ac) 9/0. Red `42bb2e2` heading `_topic/main.svg` (same 1 fail). Live heading pixels UNPROVEN (Display Shield). Electron not run.
 
 
