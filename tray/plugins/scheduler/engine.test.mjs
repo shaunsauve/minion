@@ -750,6 +750,126 @@ test("T-SCHED-JOBSLUG: slug job id, {jobId}### run, run.jobId (ai)", async () =>
   assert.match(fs.readFileSync(path.join(newRunDir, "nightly-review001.log"), "utf8"), /iso log/);
 });
 
+test("T-SCHED-SHORTID: sequential jN job id, {jobId}-### run (ap)", async () => {
+  const ULID = /^[0-9A-HJKMNPQRSTVWXYZ]{26}$/;
+  const JOB_ID = /^j[1-9][0-9]*$/;
+  const jobFields = {
+    project: "p1",
+    agent: { cli: "claude", account: "a1", model: "sonnet", permissionMode: "default" },
+    prompt: "Review yesterday's commits",
+    timeoutMin: 30,
+  };
+  const w = world(); await w.eng.start();
+  const peek = await w.eng.preview({ name: "Nightly Review", ...jobFields });
+  assert.equal(peek.id, "j1");
+  assert.equal(fs.existsSync(path.join(w.dataDir, "jobs.json")), false, "preview must not persist");
+  const job = await w.eng.save({ name: "Nightly Review", ...jobFields, id: peek.id });
+  assert.equal(job.id, "j1");
+  assert.match(job.id, JOB_ID);
+  assert.doesNotMatch(job.id, ULID);
+  const disk1 = JSON.parse(fs.readFileSync(path.join(w.dataDir, "jobs.json"), "utf8"));
+  assert.equal(disk1.nextJobSeq, 2);
+  assert.equal(disk1.version, 2);
+
+  const second = await w.eng.save({ name: "Daily backup jobs", ...jobFields });
+  assert.equal(second.id, "j2");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(w.dataDir, "jobs.json"), "utf8")).nextJobSeq, 3);
+
+  const renamed = await w.eng.save({ ...job, name: "Evening Review" });
+  assert.equal(renamed.id, "j1");
+  assert.equal(renamed.name, "Evening Review");
+
+  const pKeep = await w.eng.preview({ ...job, name: "Evening Review" });
+  await w.eng.save({ ...job, name: "Evening Review", id: pKeep.id, enabled: false });
+  await w.eng.runNow(job.id); await settle();
+  w.execs[0].exit(0); await settle();
+  const row = w.eng.runsOf("j1")[0];
+  assert.equal(row.id, "j1-001");
+  assert.equal(row.jobId, "j1");
+  const logPath = path.join(w.dataDir, "runs", "j1", "j1-001.log");
+  assert.ok(fs.existsSync(logPath), logPath);
+  assert.ok(w.eng.logOf("j1", "j1-001").length >= 0);
+  assert.doesNotThrow(() => w.eng.logOf("j1", "j1-1000"));
+  assert.throws(() => w.eng.logOf("j1", "nightly-review001"), /no such run/);
+
+  const src = fs.readFileSync(path.join(here, "engine.mjs"), "utf8");
+  assert.match(src, /args\.scheduleId/);
+  assert.match(src, /scheduleId is required/);
+
+  const pruneW = world({ prefs: { keepRuns: 1 } }); await pruneW.eng.start();
+  const pruneJob = await pruneW.eng.save({ name: "Nightly Review", ...jobFields });
+  assert.equal(pruneJob.id, "j1");
+  const pPrune = await pruneW.eng.preview(pruneJob);
+  await pruneW.eng.save({ ...pruneJob, id: pPrune.id, enabled: false });
+  await pruneW.eng.runNow(pruneJob.id); await settle();
+  pruneW.execs[0].exit(0); await settle();
+  await pruneW.clock.advance(MIN);
+  await pruneW.eng.runNow(pruneJob.id); await settle();
+  pruneW.execs[1].exit(0); await settle();
+  const kept = pruneW.eng.runsOf(pruneJob.id);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].id, "j1-002");
+  await pruneW.clock.advance(MIN);
+  await pruneW.eng.runNow(pruneJob.id); await settle();
+  pruneW.execs[2].exit(0); await settle();
+  assert.equal(pruneW.eng.runsOf(pruneJob.id)[0].id, "j1-003");
+
+  const oldSchedId = "01B2C3D4E5F6G7H8J9K0MNPQRS";
+  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-shortid-"));
+  const v2 = {
+    version: 2,
+    jobs: [{
+      id: "nightly-review", name: "Nightly Review", ...jobFields,
+      agent: { cli: "claude", account: "a1", model: "sonnet", permissionMode: "default" },
+      runHow: { kind: "new" }, lastRun: null, approved: null, runSeq: 1,
+    }],
+    schedules: [{
+      id: oldSchedId, jobId: "nightly-review", enabled: false,
+      when: { kind: "daily", time: "07:30" }, nextRun: null, occurred: 0,
+    }],
+  };
+  fs.writeFileSync(path.join(migDir, "jobs.json"), JSON.stringify(v2, null, 1));
+  const oldRunDir = path.join(migDir, "runs", "nightly-review");
+  fs.mkdirSync(oldRunDir, { recursive: true });
+  fs.writeFileSync(path.join(oldRunDir, "runs.json"), JSON.stringify([{
+    id: "nightly-review001", start: "2026-12-22T18:30:00.000Z", result: "ok", log: true, jobId: "nightly-review",
+  }]));
+  fs.writeFileSync(path.join(oldRunDir, "nightly-review001.log"), Buffer.from("# slug log\n"));
+  const mig = world({ dir: migDir });
+  await mig.eng.start();
+  const migList = await mig.eng.list();
+  assert.equal(migList.jobs.length, 1);
+  assert.equal(migList.jobs[0].id, "j1");
+  assert.equal(migList.jobs[0].runSeq, 1);
+  assert.equal(migList.schedules.length, 1);
+  assert.equal(migList.schedules[0].id, oldSchedId);
+  assert.equal(migList.schedules[0].jobId, "j1");
+  const newRunDir = path.join(migDir, "runs", "j1");
+  assert.ok(fs.existsSync(newRunDir));
+  assert.equal(fs.existsSync(oldRunDir), false);
+  const migRuns = mig.eng.runsOf("j1");
+  assert.equal(migRuns[0].id, "j1-001");
+  assert.equal(migRuns[0].jobId, "j1");
+  assert.ok(fs.existsSync(path.join(newRunDir, "j1-001.log")));
+  assert.match(fs.readFileSync(path.join(newRunDir, "j1-001.log"), "utf8"), /slug log/);
+  const migDisk = JSON.parse(fs.readFileSync(path.join(migDir, "jobs.json"), "utf8"));
+  assert.equal(migDisk.nextJobSeq, 2);
+  assert.equal(migDisk.jobs[0].id, "j1");
+
+  const already = world();
+  const alreadyDir = already.dataDir;
+  fs.writeFileSync(path.join(alreadyDir, "jobs.json"), JSON.stringify({
+    version: 2, nextJobSeq: 2,
+    jobs: [{ id: "j1", name: "Already", ...jobFields, runHow: { kind: "new" }, lastRun: null, approved: null, runSeq: 0 }],
+    schedules: [],
+  }, null, 1));
+  already.eng = already.make();
+  await already.eng.start();
+  const stay = await already.eng.list();
+  assert.equal(stay.jobs[0].id, "j1");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(alreadyDir, "jobs.json"), "utf8")).nextJobSeq, 2);
+});
+
 test("T-SCHED-BUSY: live createEngine passes host workingNow (NO-FOLD: live-wiring)", () => {
   const indexSrc = fs.readFileSync(path.join(here, "index.mjs"), "utf8");
   const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
