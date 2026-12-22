@@ -649,6 +649,107 @@ test("T-SCHED-JOBENT: job entity vs 1:1 clock (ab)", async () => {
   assert.ok(logs.some((l) => /skip|missing/i.test(l)));
 });
 
+test("T-SCHED-JOBSLUG: slug job id, {jobId}### run, run.jobId (ai)", async () => {
+  const ULID = /^[0-9A-HJKMNPQRSTVWXYZ]{26}$/;
+  const jobFields = {
+    project: "p1",
+    agent: { cli: "claude", account: "a1", model: "sonnet", permissionMode: "default" },
+    prompt: "Review yesterday's commits",
+    timeoutMin: 30,
+  };
+  const w = world(); await w.eng.start();
+  const job = await w.eng.save({ name: "Nightly Review", ...jobFields });
+  assert.equal(job.id, "nightly-review");
+  assert.doesNotMatch(job.id, ULID);
+
+  const long = await w.eng.save({ name: "Daily backup jobs", ...jobFields });
+  assert.equal(long.id, "dbj");
+
+  const renamed = await w.eng.save({ ...job, name: "Evening Review" });
+  assert.equal(renamed.id, "nightly-review");
+  assert.equal(renamed.name, "Evening Review");
+
+  const collide = await w.eng.save({ name: "Nightly Review", ...jobFields });
+  assert.equal(collide.id, "nightly-review-2");
+
+  const p = await w.eng.preview({ ...job, name: "Evening Review" });
+  await w.eng.save({ ...job, name: "Evening Review", id: p.id, enabled: false });
+  await w.eng.runNow(job.id); await settle();
+  w.execs[0].exit(0); await settle();
+  const row = w.eng.runsOf(job.id)[0];
+  assert.equal(row.id, "nightly-review001");
+  assert.equal(row.jobId, job.id);
+  const logPath = path.join(w.dataDir, "runs", job.id, `${row.id}.log`);
+  assert.ok(fs.existsSync(logPath), logPath);
+  assert.ok(w.eng.logOf(job.id, "nightly-review001").length >= 0);
+  assert.doesNotMatch(w.eng.logOf(job.id, "nightly-review001"), /no such run/);
+
+  const src = fs.readFileSync(path.join(here, "engine.mjs"), "utf8");
+  assert.match(src, /args\.scheduleId/);
+  assert.match(src, /scheduleId is required/);
+  await w.eng.runNow(job.id); await settle();
+  assert.deepEqual(w.eng.scheduleProgress({ scheduleId: job.id, summary: "slug mcp" }, { cwd: w.projDir }), { ok: true });
+  w.execs[1].exit(0); await settle();
+
+  const pruneW = world({ prefs: { keepRuns: 1 } }); await pruneW.eng.start();
+  const pruneJob = await pruneW.eng.save({ name: "Nightly Review", ...jobFields });
+  const pPrune = await pruneW.eng.preview(pruneJob);
+  await pruneW.eng.save({ ...pruneJob, id: pPrune.id, enabled: false });
+  await pruneW.eng.runNow(pruneJob.id); await settle();
+  pruneW.execs[0].exit(0); await settle();
+  await pruneW.clock.advance(MIN);
+  await pruneW.eng.runNow(pruneJob.id); await settle();
+  pruneW.execs[1].exit(0); await settle();
+  const kept = pruneW.eng.runsOf(pruneJob.id);
+  assert.equal(kept.length, 1);
+  assert.match(kept[0].id, /002$/);
+  await pruneW.clock.advance(MIN);
+  await pruneW.eng.runNow(pruneJob.id); await settle();
+  pruneW.execs[2].exit(0); await settle();
+  assert.match(pruneW.eng.runsOf(pruneJob.id)[0].id, /003$/);
+
+  const oldJobId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const oldSchedId = "01B2C3D4E5F6G7H8J9K0MNPQRS";
+  const isoRun = "2026-12-22T18-30-00.000Z";
+  assert.equal(oldJobId.length, 26);
+  assert.match(oldJobId, ULID);
+  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-slug-"));
+  const v2 = {
+    version: 2,
+    jobs: [{
+      id: oldJobId, name: "Nightly Review", ...jobFields,
+      agent: { cli: "claude", account: "a1", model: "sonnet", permissionMode: "default" },
+      runHow: { kind: "new" }, lastRun: null, approved: null,
+    }],
+    schedules: [{
+      id: oldSchedId, jobId: oldJobId, enabled: false,
+      when: { kind: "daily", time: "07:30" }, nextRun: null, occurred: 0,
+    }],
+  };
+  fs.writeFileSync(path.join(migDir, "jobs.json"), JSON.stringify(v2, null, 1));
+  const oldRunDir = path.join(migDir, "runs", oldJobId);
+  fs.mkdirSync(oldRunDir, { recursive: true });
+  fs.writeFileSync(path.join(oldRunDir, "runs.json"), JSON.stringify([{ id: isoRun, start: "2026-12-22T18:30:00.000Z", result: "ok", log: true }]));
+  fs.writeFileSync(path.join(oldRunDir, `${isoRun}.log`), Buffer.from("# iso log\n"));
+  const mig = world({ dir: migDir });
+  await mig.eng.start();
+  const migList = await mig.eng.list();
+  assert.equal(migList.jobs.length, 1);
+  assert.equal(migList.jobs[0].id, "nightly-review");
+  assert.equal(migList.jobs[0].runSeq, 1);
+  assert.equal(migList.schedules.length, 1);
+  assert.equal(migList.schedules[0].id, oldSchedId);
+  assert.equal(migList.schedules[0].jobId, "nightly-review");
+  const newRunDir = path.join(migDir, "runs", "nightly-review");
+  assert.ok(fs.existsSync(newRunDir));
+  assert.equal(fs.existsSync(oldRunDir), false);
+  const migRuns = mig.eng.runsOf("nightly-review");
+  assert.equal(migRuns[0].id, "nightly-review001");
+  assert.equal(migRuns[0].jobId, "nightly-review");
+  assert.ok(fs.existsSync(path.join(newRunDir, "nightly-review001.log")));
+  assert.match(fs.readFileSync(path.join(newRunDir, "nightly-review001.log"), "utf8"), /iso log/);
+});
+
 test("T-SCHED-BUSY: live createEngine passes host workingNow (NO-FOLD: live-wiring)", () => {
   const indexSrc = fs.readFileSync(path.join(here, "index.mjs"), "utf8");
   const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
