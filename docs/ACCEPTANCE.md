@@ -5449,4 +5449,57 @@ Red-proof: current HEAD after NOLOG (`c384fff` pin (z)): `job.html` History `.mp
 Ran-on:    journey — live job page History. Not `job.html` parse alone for the visual half
 Verdict:   PENDING
 
+## Scope addendum 2026-12-22 — E57 / T-SCHED-JOBENT, a job is what you schedule (A294–A298)
+
+**What this covers.** Operator 2026-12-22: jobs are what you schedule; create a job and schedule it or schedule a pre-existing job; a job has project/agent/prompt/history; a job can have multiple active schedules. Why: 1:1 schedule=job makes two clocks two histories. Epic E57. Canonical `docs/specs/minion-jobs.md`; SC19/SC20 pin **(ab)**. **Do not rewrite A256–A293.** A257 **New schedule**, A282 1:1 same id, A289/A290 list wording stay as then-true; these A# are the job entity going forward. Glance title **Scheduled**, engine kinds, SC12/SC18 reports, T-SCHED-AGENT (`schedule_add`), TCP, new tokens, drag, timezone picker, per-schedule prompt, concurrent runs of the same job are not this. No F# — none exists for this ask. Never `pkill`. Do not attach into an operator pane.
+
+**How these are checked.** Pin (ab) in `tray/plugins/scheduler/engine.test.mjs` and `page.test.mjs` (plain node, no Electron) is the first proof of A294–A298. Live Jobs / job page / calendar after operator `just run` is later, not this commission. A green (ab) while `list()` still has no `jobs`, heading still **New schedule**, chip `open` still a schedule id, or `runs/<old id>/` moved, is not PASS. A green suite is not the evidence.
+
+**Assumption (veto on review).** Five criteria because store/list 1-job-2-schedules, skip keyed on `jobId`, create chrome (no isolated New schedule), chip `open` = `jobId`, and migrate-without-moving-runs fail independently: `list().jobs.length === 1` can still skip on `s.id`; skip-per-job can still ship **New schedule**; **Schedule…** chrome can still open a schedule id; chip `jobId` can still rewrite `runs/<old id>/` on migrate. Zero-schedule (unscheduled) jobs, Jobs painting `data.jobs`, and `saveSchedule` refuse of missing/unknown `jobId` fold into A294 / A296 (same store vs same create-path). MCP `scheduleId` argument name stays; its value = job id folds into A298 (same id-stability as migrate). Do not one-A# per heading string. Do not rewrite A256–A293. Do not re-prove A290 columns, A286 calendar grid, or A293 Log button.
+
+### A294 — Store and list: one job, two schedules, same jobId
+Covers:    E57 · T-SCHED-JOBENT · `docs/specs/minion-jobs.md` store + Jobs list · SC19 · pin (ab) 1:1 store and list
+Method:    coded — pin (ab) `tray/plugins/scheduler/engine.test.mjs` (+ `jobs.js` paints `data.jobs`); no Electron
+Check:     Against a throwaway `plugin-data` dir, save two when-rows that share name/prompt/project/agent and differ only in `when` (e.g. 07:30 and 19:00). Read `engine.list()`: `jobs.length === 1`, `schedules.length === 2`, both schedules' `jobId` equal that job's `id`. Persist is `jobs.json` `{ version: 2, jobs, schedules }`. Schedule objects have `when`/`enabled`/`jobId` and no `prompt`/`project`/`agent`. `jobs.js` paints `data.jobs`, never one row per `data.schedules`. Unscheduled (save job with no when) still appears in `jobs[]` with zero schedules. Coder: `engine.mjs` / `engine.test.mjs` / `jobs.js`. Do not launch Electron. Do not `pkill`.
+Evidence:  `list().jobs` one view (name, `lastRun` on the job, `running`/`progress` job-keyed); `list().schedules` two when-rows, same `jobId`; on-disk `jobs.json` version 2. `jobs.js` `const list = data.jobs`. Not A290's Name/Last run/Status cells. Not A295's skip. Not A298's migrate of an old `schedules.json`.
+Red-proof: current HEAD `1c86836`: `engine.mjs` persist `{ version: 1, schedules }` one object per row (`when` + `prompt` + `project`); `list()` has `schedules` and no `jobs`; `jobs.js` `const list = data.schedules || []`. After: two saves still `jobs.length === 2` or `schedules` carrying `prompt`, or Jobs still walking `data.schedules`, also DIVERGE. Pin (ab) fail on `jobs.length === 1` is this red.
+Ran-on:    coded — pin (ab) `engine.test.mjs` + `jobs.js` list source — as declared
+Verdict:   PENDING
+
+### A295 — Skip-if-running is per job
+Covers:    E57 · T-SCHED-JOBENT · `docs/specs/minion-jobs.md` fire · pin (ab) skip is per job
+Method:    coded — pin (ab) `tray/plugins/scheduler/engine.test.mjs`; no Electron
+Check:     One job, two enabled schedules A and B. Start a live run from A (`runNow` or due tick) so `running` holds that `jobId`. Due tick of B records `skipped: still running` on `runsOf(jobId)` and does not spawn a second process. A different job due in the same tick may still start (`MAX_CONCURRENT` 3 still counts jobs). Live maps / queue / `runs/<jobId>/` key `jobId`. Coder: `engine.mjs` / `engine.test.mjs`. Do not launch Electron. Do not `pkill`.
+Evidence:  `runsOf(jobId)` has the skip row; process count for that job stays 1. A second job's spawn is allowed under the global 3. Not A294's list shape. Not A298's migrate.
+Red-proof: current HEAD: `running.has(s.id)` in `engine.mjs` — two schedule ids means two live runs. After: B still spawns while A is live, or skip is written on a different id than `runsOf(jobId)`, also DIVERGE. Pin (ab) fail on skip is this red.
+Ran-on:    coded — pin (ab) `engine.test.mjs` skip — as declared
+Verdict:   PENDING
+
+### A296 — No isolated New schedule
+Covers:    E57 · T-SCHED-JOBENT · `docs/specs/minion-jobs.md` create · SC19 Jobs **New job** · pin (ab) no isolated New schedule
+Method:    coded — pin (ab) `tray/plugins/scheduler/page.test.mjs` parse of `page.html` / `jobs.html` / `job.html` (+ engine refuse); no Electron
+Check:     `page.html` heading tool is **Schedule…** (not **New schedule**). `jobs.html` heading **New job**. `job.html` has a **Schedules** region (empty: **No schedules.**) and **Add schedule**. Schedule editor has when + enabled, no prompt/project/agent fields; Scheduler **Schedule…** picks an existing job (empty jobs: copy that sends them to **New job**; Save refused). `saveSchedule` / persist of a when-row with missing or unknown `jobId` is refused. Coder: `page.html` / `jobs.html` / `job.html` / `editor.html` + pin (ab). Do not launch Electron. Do not `pkill`. Later (not this commission): live those labels after `just run`.
+Evidence:  markup/handler: **Schedule…**, **New job**, job-page Schedules + **Add schedule**; engine reject of orphan `jobId`. Not A257's then-true **New schedule**. Not A294's `list().jobs`. Not A297's chip `open`.
+Red-proof: current HEAD: `page.html` `>New schedule<` (`page.test.mjs` already asserts that); `jobs.html` has no **New job**; `job.html` is Prompt + History only; persist still accepts a row with `when`+`prompt` and no `jobId`. After: those still true, also DIVERGE. Pin (ab) fail on heading text is this red.
+Ran-on:    coded — pin (ab) page/jobs/job html + save refuse — as declared
+Verdict:   PENDING
+
+### A297 — Calendar chip opens the job id
+Covers:    E57 · T-SCHED-JOBENT · `docs/specs/minion-jobs.md` calendar · SC20 · pin (ab) chip / open is job id
+Method:    coded — pin (ab) `tray/plugins/scheduler/page.test.mjs` (`page.js` / `job.js` open); no Electron
+Check:     With `jobId` ≠ `scheduleId`, a calendar occurrence chip's `openTopic` / `openJob` / hash is the **job** id, not the schedule id. Chip label is time + job `name`. Same job may appear N times in a range (one chip per enabled occurrence); each click opens the same job topic. Trigger-only still **On trigger**. Disabled still chip muted. Glance live-row `open` is `jobId`. Coder: `page.js` / `job.js` + pin (ab). Do not launch Electron. Do not `pkill`. Later (not this commission): live Week chips after `just run`.
+Evidence:  chip `open` / `dataset` / hash equals `jobId` when the two ids differ; name from the job. Not A286's Day/Week/Month grid. Not A294's list row count. Not A298's migrate.
+Red-proof: current HEAD: one id for both (`job.js` `dataset.id = s.id` from `list().schedules`; calendar `open` is that id). After: `jobId` ≠ `scheduleId` and chip still opens the schedule id, also DIVERGE. Pin (ab) fail on open job id is this red.
+Ran-on:    coded — pin (ab) chip/open job id — as declared
+Verdict:   PENDING
+
+### A298 — Migrate keeps the old id and run files
+Covers:    E57 · T-SCHED-JOBENT · `docs/specs/minion-jobs.md` migration · pin (ab) migrate · SC19 MCP `scheduleId` alias
+Method:    coded — pin (ab) `tray/plugins/scheduler/engine.test.mjs` load of a v1 `schedules.json`; no Electron
+Check:     Fixture: `jobs.json` absent, `schedules.json` version-1 rows (each has `prompt` or `project` next to `when`) plus existing `runs/<old id>/runs.json` + `*.log`. On load: each old row → one job whose `id` is the old `id`; one schedule with a **new** ULID, `jobId` = old id, `when`/`enabled`/`nextRun`/`occurred` copied. Write `jobs.json` version 2. Do not move or rewrite run files. Leave `schedules.json` unread after a successful write (do not delete this pass; do not merge again). A row missing `id` is skipped and logged; the rest migrate. After migrate, `runNow(jobId)` / MCP `schedule_progress`/`schedule_result` argument name stays `scheduleId` and the value is the **job** id. Coder: `engine.mjs` / `engine.test.mjs` / `result.mjs`. Do not launch Electron. Do not `pkill`.
+Evidence:  job `id` === old schedule `id`; new schedule `id` ≠ `jobId`; `runs/<old id>/` bytes unchanged; `list().jobs` one row for that old id. New run footer / `.minion/schedule-results/<id>.json` / `runs/<id>/` use job id. Not A294's fresh two-when save. Not A295's skip.
+Red-proof: current HEAD: no `jobs.json` migrate; persist still v1 `schedules.json`. After: job id is a new ULID, schedule id stays equal to job id, run folder moved or rewritten, or MCP `scheduleId` of a new run is the new schedule id, also DIVERGE. Pin (ab) fail on kept `runs/<old id>/` is this red.
+Ran-on:    coded — pin (ab) `engine.test.mjs` migrate — as declared
+Verdict:   PENDING
+
 
