@@ -4,9 +4,11 @@
 
 **One task.** Open **Scheduler** and see when jobs fire this day, week, or month. Click a chip (or an **On trigger** row) to open that job. Done is the occurrence found; prompt, history, and ops live on the **job page**.
 
-**Canonical behaviour.** `docs/specs/minion-schedule-views.md` Always 1–7, Heading, Chip, Job page ops. Job vs schedule split: `docs/specs/minion-jobs.md` Always 8 and Surfaces — action **Schedule…** (picks existing job then when; lives on **card chrome** after E64, not the title), chip time + **job** name, N chips same job, click → `jobId`. Jobs list / Prompt / **Schedules** / History layout: `docs/research/scheduler-jobs.md`. Do not reopen product locks. E55 / E64 in `docs/EPICS.md`. Occurrence walk is SC20 — this rec does not redesign `occurrences`.
+**Canonical behaviour.** `docs/specs/minion-schedule-views.md` Always 1–7, Heading, Chip, Job page ops. Job vs schedule split: `docs/specs/minion-jobs.md` Always 8 and Surfaces — action **Schedule…** (picks existing job then when; lives on **card chrome** after E64, not the title), chip time + **job** name, N chips same job, click → `jobId`. Jobs list / Prompt / **Schedules** / History layout: `docs/research/scheduler-jobs.md`. Do not reopen product locks. E55 / E64 / E67 in `docs/EPICS.md`. Occurrence walk is SC20 — this rec does not redesign `occurrences`.
 
-**E64 / T-SCHED-CALCHROME (operator 2026-12-22).** Timescale and **Schedule…** sit on the calendar card, not the page title. **Schedule…** is its own control, not a fourth timescale. Title is h1 + `#cog` last direct child (E62). `.mp-sub` stays between `.mp-head` and `#card` and must not overlap chrome.
+**E64 / T-SCHED-CALCHROME (operator 2026-12-22).** Timescale and `#new` sit on the calendar card, not the page title. `#new` is its own control, not a fourth timescale. Title is h1 + `#cog` last direct child (E62). `.mp-sub` stays between `.mp-head` and `#card` and must not overlap chrome.
+
+**E67 / T-SCHED-NEWPLUS (operator 2026-12-22, lock `9d4714f`).** `#new` is Lucide **plus** (two-stroke cross) `ibtn` — 22×22, svg 15, hover `--hover`, same as prev/next. Visible **Schedule…** is gone from that button. Hover `title` and `aria-label` **Create new schedule**. Still sibling of `.mp-seg` on `#card` chrome, not inside the segment, not on the title. Not calendar-plus (E61). Not a filled plus. Today stays a labeled button. Jobs **New job** and job **Add schedule** stay labeled words. Editor window title may stay **Schedule…**. Click still opens the Schedule… editor.
 
 **Not this rec.** Engine firing, SC1–SC18, Custom `nextRun` arithmetic, Jobs list, glance Scheduled, maker form, a second palette, drag, timezone picker, Year view, click-empty-to-create.
 
@@ -17,7 +19,7 @@
 | Calendar.app | Pattern | Minion |
 |---|---|---|
 | Day / Week / Month / Year in the toolbar | View switch is chrome, not inside the grid | `.mp-seg` **Day \| Week \| Month** on **`#card` chrome**. No Year. Not in `.mp-head` |
-| Arrows + **Today** | Prev / next = one unit of the pressed view; Today jumps to local today | Same chrome row: `ibtn` prev / next, labeled **Today**. **Schedule…** (`#new`) sibling of the seg, **not** inside `.mp-seg`. Cog stays on the title (E62) |
+| Arrows + **Today** | Prev / next = one unit of the pressed view; Today jumps to local today | Same chrome row: `ibtn` prev / next, labeled **Today**. `#new` Lucide **plus** `ibtn` sibling of the seg, **not** inside `.mp-seg`; hint **Create new schedule**. Cog stays on the title (E62) |
 | Week default for “what’s this week” | One default | **Week** pressed on open |
 | Month = 7 weekday columns | Grid must work in the pane | 7 columns in the **720×480** plugin slot |
 | All-day band above timed events | Untimed is not 00:00 | **On trigger** strip under the grid |
@@ -37,11 +39,11 @@ Unit system: tray / plugin tokens. Colours, type, radius, and gaps from `minion-
 | `--bg` / `--surface` / `--sep` / `--hover` | Page, calendar card, cell hairlines, chip hover |
 | `--accent` | Pressed `.mp-seg`; **today** date number (plus weight — 1.4.1); **running** via existing `chip run`; back control on the job page |
 | `--ok` / `--bad` | Not on calendar chips. Job-page result chip only (T-SCHED-JOBS) |
-| `--r-box` / `--r-ctl` | Calendar card; **Today** / **Schedule…**; chip corners |
+| `--r-box` / `--r-ctl` | Calendar card; labeled **Today**; chip corners |
 | `--font` | 13/18 body; h1 20/26/600; weekday labels 12/16 `--text-2`; chip 12/16 |
 | `body.mp-page` | Fill `#plpSlot`, column, gap 16, pad `0 0 20px`, overflow inside the view |
 | `.mp-head` / `.mp-ico` / `.mp-box` / `.mp-sub` / `.mp-seg` | Title row (h1 + `#cog` only), topic icon 28×28, calendar card, range line, Day/Week/Month on **card chrome** |
-| `.ibtn` | Prev, next, job-page Edit / Run now / Cancel / Delete. 22×22, svg 15, hover `--hover`; hit ≥ 24 CSS px via padding or gap (2.5.8). Delete `.danger-ico` |
+| `.ibtn` | Prev, next, `#new` Lucide **plus**, job-page Edit / Run now / Cancel / Delete. 22×22, svg 15, hover `--hover`; hit ≥ 24 CSS px via padding or gap (2.5.8). Delete `.danger-ico` |
 | Focus | `outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px` |
 
 **Contrast (design-time, from token hex already computed on T-SCHED-JOBS; both themes).** Body `--text` on `--bg`/`--surface` > 4.5:1. Muted `--text-2` `#6e6e73` on `--surface` `#fff` ≈ 4.8:1; dark `--text-2` `#a1a1a6` on `#2a2a2a` > 4.5:1. Do not mute with extra opacity on `--text-2` (drops below 4.5:1). Today is **600 weight** plus `--accent` on the date number, never colour alone. Off is muted **and** still shows HH:MM + name. Running uses existing `chip run` **plus** the word **running** or the progress text.
@@ -71,7 +73,7 @@ children:
           - icon                           # .mp-ico, clock _topic/scheduler.svg, decorative (alt="")
           - text                           # "Scheduler"
       - region: settings-cog               # #cog last direct child of .mp-head; 28×28, svg 17
-        # not inside .mp-tools; no Day|Week|Month, prev, next, Today, or Schedule… here
+        # not inside .mp-tools; no Day|Week|Month, prev, next, Today, or #new here
   - region: range                          # .mp-sub hug  #sub
     # visible local range; may append " · N on · M total"
     # between title-row and calendar-card; must not overlap chrome
@@ -86,7 +88,7 @@ children:
           - prev                           # ibtn chevron left  #prev
           - next                           # ibtn chevron right  #next
           - today                          # labeled "Today"  #today
-          - schedule-ellipsis              # labeled "Schedule…"  #new — sibling of .mp-seg, not a child
+          - new                            # ibtn Lucide plus  #new — sibling of .mp-seg, not a child; title+aria-label "Create new schedule"
       - region: grid                       # fill; min-height 0; overflow auto  #grid
         # Day | Week | Month body (below)
       - region: empty                      # shown instead of grid when copy applies
@@ -94,7 +96,7 @@ children:
         # omitted when list() has no when.kind === "trigger"
 ```
 
-**Narrow form (320 CSS px).** Title does **not** wrap tools over the range: icon + **Scheduler** and `#cog` stay one line (h1 | cog). Range wraps on its own line, fully visible. Chrome wraps **on the card**: first wrap line typically `.mp-seg` + prev + next + **Today**; **Schedule…** may drop to the next chrome line, still a sibling of the seg, still not inside `.mp-seg`. Do not drop a control into a menu. Do not move `#cog` onto the card. Month stays **7 columns** (cells shrink; chips ellipsis + cell scroll). Day is one column. Week stacks as 7 **rows** (one day per row, chips to the right of the day label) so a day is not a 40-px-wide column. No page-level horizontal scroll. Trigger strip full width under the grid, still `flex: none` (2.4.11 — not a sticky overlay that hides focus).
+**Narrow form (320 CSS px).** Title does **not** wrap tools over the range: icon + **Scheduler** and `#cog` stay one line (h1 | cog). Range wraps on its own line, fully visible. Chrome wraps **on the card**: first wrap line typically `.mp-seg` + prev + next + **Today**; `#new` plus may drop to the next chrome line, still a sibling of the seg, still not inside `.mp-seg`. Do not drop a control into a menu. Do not move `#cog` onto the card. Month stays **7 columns** (cells shrink; chips ellipsis + cell scroll). Day is one column. Week stacks as 7 **rows** (one day per row, chips to the right of the day label) so a day is not a 40-px-wide column. No page-level horizontal scroll. Trigger strip full width under the grid, still `flex: none` (2.4.11 — not a sticky overlay that hides focus).
 
 **Why not Calendar.app hour lanes.** Jobs are instants (`HH:MM`), not duration blocks. A 24-hour lane in a 480-tall pane hides 07:30 below the fold of “now”. Spec forbids dropping occurrences; stacked chips in the day cell (Day/Week) or month cell keep every tick reachable by scrolling **that cell**, not by hunting an hour gutter.
 
@@ -180,7 +182,7 @@ children:
 +------------------------------------------------------------------+
 | 21–27 Dec 2026 · 7 on · 4 total                                  |
 +-- #card ---------------------------------------------------------+
-| [Day|Week|Month]  ‹  ›  Today                      Schedule…     |
+| [Day|Week|Month]  ‹  ›  Today                                 [+] |
 | Mon 21    Tue 22    Wed 23    Thu 24    Fri 25    Sat 26  Sun 27 |
 | 07:30 ni… 07:30 ni… 07:30 ni… 07:30 ni… 07:30 ni…                |
 | 12:00 st… 07:30 we…           12:00 st…                          |
@@ -199,7 +201,7 @@ children:
 +------------------------------------------------------------------+
 | Monday 21 Dec 2026 · 2 on · 4 total                              |
 +-- #card ---------------------------------------------------------+
-| [Day|Week|Month]  ‹  ›  Today                      Schedule…     |
+| [Day|Week|Month]  ‹  ›  Today                                 [+] |
 | 07:30  nightly-review                                            |
 | 12:00  standup                                          running  |
 | On trigger                                                       |
@@ -215,7 +217,7 @@ children:
 +------------------------------------------------------------------+
 | December 2026 · 31 on · 4 total                                  |
 +-- #card ---------------------------------------------------------+
-| [Day|Week|Month]  ‹  ›  Today                      Schedule…     |
+| [Day|Week|Month]  ‹  ›  Today                                 [+] |
 |  Mon    Tue    Wed    Thu    Fri    Sat    Sun                   |
 |  1      2      3      4      5      6      7                     |
 |  07:30  07:30  07:30  07:30  07:30                               |
@@ -237,12 +239,12 @@ children:
 +------------------------------------------------------------------+
 | 21–27 Dec 2026                                                   |
 +-- #card ---------------------------------------------------------+
-| [Day|Week|Month]  ‹  ›  Today                      Schedule…     |
+| [Day|Week|Month]  ‹  ›  Today                                 [+] |
 |  No schedules yet.                                               |
 +------------------------------------------------------------------+
 ```
 
-No **On trigger** strip. Grid hidden. **Schedule…** stays on the **card chrome**, not the title.
+No **On trigger** strip. Grid hidden. `#new` plus stays on the **card chrome**, not the title.
 
 **Empty range — schedules exist, nothing in this unit**
 
@@ -252,7 +254,7 @@ No **On trigger** strip. Grid hidden. **Schedule…** stays on the **card chrome
 +------------------------------------------------------------------+
 | 21–27 Dec 2026 · 0 on · 2 total                                  |
 +-- #card ---------------------------------------------------------+
-| [Day|Week|Month]  ‹  ›  Today                      Schedule…     |
+| [Day|Week|Month]  ‹  ›  Today                                 [+] |
 |  Nothing planned this week.                                      |
 | On trigger                                                       |
 | webhook-sync                                                     |
@@ -269,7 +271,7 @@ No **On trigger** strip. Grid hidden. **Schedule…** stays on the **card chrome
 | · 0 on · 1 total              |
 +-- #card ----------------------+
 | [Day|Week|Month]  ‹  ›  Today |
-| Schedule…                     |
+| [+]                           |
 | (grid / empty / On trigger)   |
 +-------------------------------+
 ```
@@ -307,7 +309,7 @@ While `running`, play is replaced by square (**Cancel**). No list-icon. No h1 **
 
 **One task.** See when jobs fire in the visible unit; open one.
 
-**Title.** `"header": "own"`. One `.mp-head`: topic icon + **Scheduler** (h1), then `#cog` last **direct** child. Host `#plpTitle` hidden. No `.mp-tools` on the title. No Day | Week | Month, prev, next, Today, or **Schedule…** in `.mp-head`. Jobs analog is h1 | **New job** with no cog — do not copy **New job** onto this title; **Schedule…** is the viewer’s create action and lives on the card.
+**Title.** `"header": "own"`. One `.mp-head`: topic icon + **Scheduler** (h1), then `#cog` last **direct** child. Host `#plpTitle` hidden. No `.mp-tools` on the title. No Day | Week | Month, prev, next, Today, or `#new` in `.mp-head`. Jobs analog is h1 | **New job** with no cog — do not copy **New job** onto this title; `#new` plus is the viewer’s create action and lives on the card. **New job** stays a labeled word on Jobs.
 
 **Card chrome, first row of `#card`, this order (E64 / Always Heading):**
 
@@ -315,7 +317,7 @@ While `running`, play is replaced by square (**Cancel**). No list-icon. No h1 **
 2. **Prev** — one day / week / month of the pressed view.
 3. **Next** — same, forward.
 4. **Today** — cursor = local today, same view. Stays enabled when already on today (no-op). Not a fourth segment. Keep the labeled button; do not restore a calendar glyph.
-5. **Schedule…** (`#new`) — labeled, **own** control, **sibling** of `.mp-seg`, never a fourth segment. Pick an **existing** job, then when. Empty jobs: copy that sends them to **New job**; Save refused. Not isolated **New schedule**. Trailing on the chrome row (after Today).
+5. **Create new schedule** (`#new`) — Lucide **plus** `ibtn` (22×22, svg 15, hover `--hover`), **own** control, **sibling** of `.mp-seg`, never a fourth segment. No visible **Schedule…** on this button. `title` + `aria-label` **Create new schedule**. Pick an **existing** job, then when. Empty jobs: copy that sends them to **New job**; Save refused. Not isolated **New schedule**. Not calendar-plus. Trailing on the chrome row (after Today).
 
 Reuse `.mp-tools` **inside `#card`** for gap 8 / wrap if that class already does the row; do not leave a `.mp-tools` in `.mp-head`. Existing ids stay: `#viewDay` `#viewWeek` `#viewMonth` `#prev` `#next` `#today` `#new` `#cog` `#card` `#grid` `#sub`.
 
@@ -382,7 +384,7 @@ accessible_name: "Settings for Scheduler" (aria-label + title). Last direct chil
 component: calendar-chrome
 role: container
 states: [default]
-slots: view-seg, prev, next, Today, Schedule… (#new)
+slots: view-seg, prev, next, Today, new (#new plus ibtn)
 interactions: none of its own — children are the controls
 accessible_name: N/A (not interactive). Lives inside #card, above #grid. Reuse .mp-tools here only.
 ```
@@ -401,14 +403,14 @@ accessible_name: "Day" / "Week" / "Month". Group label "View" (fieldset or aria-
 ```
 
 ```
-component: schedule-ellipsis
+component: new
 role: interactive
 states: [default, hover, focused]
-slots: text "Schedule…"
+slots: Lucide plus icon (two-stroke cross; not calendar-plus, not filled)
 interactions:
   - trigger: click | key(Enter) | key(Space)
-    effect: pick an existing job, then when (Always 6). Not a view change.
-accessible_name: "Schedule…" (visible label — 2.5.3)
+    effect: pick an existing job, then when (Always 6). Not a view change. Editor title may stay "Schedule…".
+accessible_name: "Create new schedule" (title + aria-label; no visible text — 2.5.3 has no visible label to match)
 ```
 
 ```
@@ -473,7 +475,8 @@ accessible_name: "Edit job" / "Run now" / "Cancel" / "Delete job" (visible title
 | Segment | Day · Week · Month |
 | Today | Today |
 | Prev / Next `aria-label` | Previous day / week / month · Next day / week / month |
-| Schedule… | Schedule… |
+| #new `title` + `aria-label` | Create new schedule |
+| Editor window title | Schedule… (may stay; not this chrome) |
 | Cog | Settings for Scheduler |
 | Zero schedules | No schedules yet. |
 | Range with no clock chips and no trigger rows | Nothing planned this day. · Nothing planned this week. · Nothing planned this month. |
@@ -483,7 +486,7 @@ accessible_name: "Edit job" / "Run now" / "Cancel" / "Delete job" (visible title
 | Job Edit job / Run now / Cancel / Delete job `title` + `aria-label` | Edit job · Run now · Cancel · Delete job |
 | Plugin call fail | the plugin did not answer |
 
-Do not use: Calendar, Agenda, Events, +N more, All day, midnight, on trigger as a time, Runs, Job (as a heading tool), **New schedule**, a second **Scheduler** on the job page.
+Do not use: Calendar, Agenda, Events, +N more, All day, midnight, on trigger as a time, Runs, Job (as a heading tool), **New schedule**, a second **Scheduler** on the job page, visible **Schedule…** on `#new`, calendar-plus on `#new`.
 
 **Long text.** Name ellipsis + `title` = full `HH:MM name`. Progress on a running chip ellipsis the name first, never the time. Range line wraps.
 
@@ -493,7 +496,7 @@ Do not use: Calendar, Agenda, Events, +N more, All day, midnight, on trigger as 
 
 | Screen | State | What the operator sees |
 |---|---|---|
-| Scheduler | Empty catalog | **No schedules yet.** No strip. Card chrome still there (seg, arrows, Today, **Schedule…**). Title is h1 | cog |
+| Scheduler | Empty catalog | **No schedules yet.** No strip. Card chrome still there (seg, arrows, Today, `#new` plus). Title is h1 | cog |
 | Scheduler | Week default | **Week** pressed; local week containing today |
 | Scheduler | Day / Month | Pressed segment; range line matches |
 | Scheduler | Off chip | Time + name, `--text-2` |
@@ -544,7 +547,7 @@ result: same chip; focus stays
 reduced_motion: still replace text; no pulse
 ```
 
-Keyboard: h1 → cog → Day → Week → Month → Prev → Next → Today → Schedule… → chips (visual order) → trigger rows. Job: Back → Edit job → Run now/Cancel → Delete job → Log (Schedules row controls: `scheduler-jobs.md`). Focus not obscured (heading and card chrome are not `position: sticky`). Click fires on release (2.5.2). No single-character shortcuts (Calendar.app ⌘1/⌘T stay out — 2.1.4).
+Keyboard: h1 → cog → Day → Week → Month → Prev → Next → Today → Create new schedule (`#new`) → chips (visual order) → trigger rows. Job: Back → Edit job → Run now/Cancel → Delete job → Log (Schedules row controls: `scheduler-jobs.md`). Focus not obscured (heading and card chrome are not `position: sticky`). Click fires on release (2.5.2). No single-character shortcuts (Calendar.app ⌘1/⌘T stay out — 2.1.4).
 
 ---
 
@@ -558,7 +561,7 @@ Keyboard: h1 → cog → Day → Week → Month → Prev → Next → Today → 
 | Prev | button | Previous {day\|week\|month} |
 | Next | button | Next {day\|week\|month} |
 | Today | button | Today |
-| Schedule… | button | Schedule… |
+| Create new schedule (`#new`) | button | Create new schedule |
 | Cog | button | Settings for Scheduler |
 | Chip | button | `{HH:MM}, {name}` [`, off`] [`, running` or progress] |
 | On trigger heading | heading | On trigger |
@@ -584,7 +587,7 @@ Keyboard: h1 → cog → Day → Week → Month → Prev → Next → Today → 
 | 2.4.3 / 2.4.7 / 2.4.11 | Pass — title (h1, cog) then range (text) then card chrome then chips; trigger under grid is in-flow `flex: none`, not sticky |
 | 2.4.4 / 2.4.6 | Pass — names in the table above |
 | 2.4.5 | Pass — sidebar Scheduler + Jobs + glance `open` |
-| 2.5.3 | Pass — visible Day/Week/Month/Today/Schedule…/Edit… sit in the name |
+| 2.5.3 | Pass — visible Day/Week/Month/Today/Edit… sit in the name; `#new` is icon-only (no visible text; name **Create new schedule**) |
 | 2.5.7 | N/A — no drag |
 | 2.5.8 | Pass — 24×24 min on ibtn/seg/Today/chip (chip height ≥ 24; month chip is full cell width ≥ 24) |
 | 3.2.3 / 3.2.4 | Pass — `.mp-seg` same as Usage; job ops same T-SCHED-OPS names |
@@ -603,17 +606,17 @@ Not evaluated on a running window: real contrast, real tab order, SR announcemen
 
 ## 10. Handoff
 
-**Build.** `tray/plugins/scheduler/page.html` + `page.js` + `page.css`: keep the calendar (table already gone). **Move** `.mp-seg`, `#prev`, `#next`, `#today`, `#new` out of `.mp-head` onto `#card` chrome **above** `#grid`. **Schedule…** stays `#new`, sibling of `.mp-seg`, not inside it. Title children: `h1` then `#cog` last direct child — no `.mp-tools` in `.mp-head`. Range `#sub` stays between head and card. Day / Week / Month bodies, **On trigger**, empty copies unchanged. `when.mjs` `occurrences` as spec (not this rec’s layout). `job.html` / `job.js`: ops in existing `.mp-head` after `#state` (not this rec). Reuse `list` / `openDialog` / `runNow` / `cancel` / `remove`. No new host API. Hug like other plugin pages. Existing tokens only.
+**Build.** `tray/plugins/scheduler/page.html` + `page.js` + `page.css`: keep the calendar (table already gone). **Move** `.mp-seg`, `#prev`, `#next`, `#today`, `#new` out of `.mp-head` onto `#card` chrome **above** `#grid`. `#new` is Lucide **plus** `.ibtn` (22×22, svg 15, hover `--hover`), sibling of `.mp-seg`, not inside it; `title` + `aria-label` **Create new schedule**; no visible **Schedule…** on that button. Title children: `h1` then `#cog` last direct child — no `.mp-tools` in `.mp-head`. Range `#sub` stays between head and card. Day / Week / Month bodies, **On trigger**, empty copies unchanged. `when.mjs` `occurrences` as spec (not this rec’s layout). `job.html` / `job.js`: ops in existing `.mp-head` after `#state` (not this rec). Reuse `list` / `openDialog` / `runNow` / `cancel` / `remove`. No new host API. Hug like other plugin pages. Existing tokens only.
 
 **Map.** Logical 1 = 1 CSS px. Semantic colours = `tokens.css` light/dark. `.mp-seg` / `.mp-head` / `.mp-box` / `.ibtn` as they already exist. Chrome row may reuse `.mp-tools` **inside `#card`**. Do not write a second sheet language. Do not extend the palette.
 
-**Check.** `/reviewer` against this rec + `docs/specs/minion-schedule-views.md` Heading (architect pin) + `docs/specs/minion-jobs.md` Always 8. Perceptual: title is h1 | cog only; range fully visible under it; `#card` chrome is `.mp-seg` + prev + next + Today + **Schedule…** (Schedule… not inside the seg); Week default with daily 07:30 seven chips; two clocks of one job → two chips both open the same `jobId`; packed month cell scrolls and still lists every tick; trigger not at 00:00; **Schedule…** on the card; job heading shows Edit job / Run now / Delete job and Prompt + Schedules + History; 320: chrome wraps **on the card**, title does not wrap tools over the range. `/qa` owns A#.
+**Check.** `/reviewer` against this rec + `docs/specs/minion-schedule-views.md` Heading (architect pin) + `docs/specs/minion-jobs.md` Always 8. Perceptual: title is h1 | cog only; range fully visible under it; `#card` chrome is `.mp-seg` + prev + next + Today + `#new` plus (plus not inside the seg; not calendar-plus); `#new` hover/name **Create new schedule**; Week default with daily 07:30 seven chips; two clocks of one job → two chips both open the same `jobId`; packed month cell scrolls and still lists every tick; trigger not at 00:00; `#new` on the card; **Today** / Jobs **New job** / job **Add schedule** still labeled words; job heading shows Edit job / Run now / Delete job and Prompt + Schedules + History; 320: chrome wraps **on the card**, title does not wrap tools over the range. `/qa` owns A#.
 
-**Open.** None that block. WCAG 2.2 AA holds with existing tokens, visible name **Schedule…**, and all-button non-pointer path — no veto.
+**Open.** None that block. WCAG 2.2 AA holds with existing tokens, accessible name **Create new schedule** on icon-only `#new`, and all-button non-pointer path — no veto.
 
 **Deliberately unspecified.** Exact weekday short (`Mon` vs `M`) — locale `short` / `narrow` is coder’s, first weekday is spec (`Intl` weekInfo else Sunday). Whether **N on** counts chips or distinct jobs — count **chips + trigger rows** as above. Exact `fmt` of the range line separators (en dash). Cell scrollbar width. Whether chrome uses a `.mp-tools` class vs an unlabeled flex row inside `#card` — same tree either way.
 
-**Do not.** Leave Day | Week | Month / prev / next / Today / **Schedule…** in `.mp-head`. Put **Schedule…** inside `.mp-seg`. Put **Schedule…** on the title like Jobs **New job**. Move `#cog` into `.mp-tools` or onto the card. Restore a calendar glyph. Drop Today or arrows. Put the range line inside the card chrome. Rebuild the Name/When/Project/Agent/Next/Last table. Put Edit/Run/Delete on the calendar. Paint trigger at midnight. Use “+N more”. Hour-lane Day/Week. Year view. Drag. New colour tokens. Glance calendar. Second h1 **Scheduler** on the job page. Isolated **New schedule**. Chip-open a schedule id. Open `page.html` as a layout source for a follow-up rec. Touch `docs/specs/*`, `docs/ACCEPTANCE.md`, `docs/EPICS.md`, `docs/TODO.md`, or production HTML/CSS/JS from this rec.
+**Do not.** Leave Day | Week | Month / prev / next / Today / `#new` in `.mp-head`. Put `#new` inside `.mp-seg`. Put `#new` on the title like Jobs **New job**. Restore visible **Schedule…** on `#new`. Use calendar-plus or a filled plus. Relabel **Today**, Jobs **New job**, or job **Add schedule** as icons. Move `#cog` into `.mp-tools` or onto the card. Restore a calendar topic glyph. Drop Today or arrows. Put the range line inside the card chrome. Rebuild the Name/When/Project/Agent/Next/Last table. Put Edit/Run/Delete on the calendar. Paint trigger at midnight. Use “+N more”. Hour-lane Day/Week. Year view. Drag. New colour tokens. Glance calendar. Second h1 **Scheduler** on the job page. Isolated **New schedule**. Chip-open a schedule id. Open `page.html` as a layout source for a follow-up rec. Touch `docs/specs/*`, `docs/ACCEPTANCE.md`, `docs/EPICS.md`, `docs/TODO.md`, or production HTML/CSS/JS from this rec.
 
 **Decisions (ranked).**
 
@@ -621,4 +624,5 @@ Not evaluated on a running window: real contrast, real tab order, SR announcemen
 2. **Day/Week = stacked agenda in the day, not hour lanes.** Instants + 480-tall pane; 07:30 must not sit under a “now” fold.
 3. **On trigger is `flex: none` under the grid in the same card.** Always 5; stays visible while the month scrolls.
 4. **Job ops after `#state` in the existing `.mp-head`.** No second heading. Play XOR square.
-5. **Calendar chrome (seg, arrows, Today, Schedule…) lives on `#card`, not the title (E64).** Those controls change this viewer. **Schedule…** is a sibling of `.mp-seg`, not a fourth timescale. Title is h1 | `#cog` (E62). Range stays between them so it cannot wrap under the tools. Accept the ~32 px grid shrink; do not recover it by putting chrome back on the title.
+5. **Calendar chrome (seg, arrows, Today, `#new`) lives on `#card`, not the title (E64).** Those controls change this viewer. `#new` is a sibling of `.mp-seg`, not a fourth timescale. Title is h1 | `#cog` (E62). Range stays between them so it cannot wrap under the tools. Accept the ~32 px grid shrink; do not recover it by putting chrome back on the title.
+6. **`#new` is Lucide plus `ibtn`, not a labeled Schedule… (E67).** Create-another-when is the same weight as prev/next; the words live in **Create new schedule**. Not calendar-plus (E61). Today / **New job** / **Add schedule** stay labeled.
