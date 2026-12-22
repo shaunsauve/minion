@@ -584,6 +584,45 @@ test("T-SCHED-JOBLIST: Jobs list Name | Last run | Status (y)", () => {
   assert.match(jobHtml, /<th>Summary<\/th>/);
 });
 
+test("T-SCHED-LASTREL: Jobs Last run appends relAgo (ag)", () => {
+  const jobsJs = fs.readFileSync(path.join(here, "jobs.js"), "utf8");
+  const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
+  const foldersHtml = fs.readFileSync(path.join(here, "../../folders.html"), "utf8");
+  const appHtml = fs.readFileSync(path.join(here, "../../app.html"), "utf8");
+  assert.match(jobsJs, /const relAgo = \(ms\) => \{/);
+  for (const b of ["just now", "min ago", "h ago", "yesterday", "d ago", "mo ago", "y ago"]) {
+    assert.match(jobsJs, new RegExp(b.replace(/ /g, "\\s+")));
+  }
+  assert.match(jobsJs, /s < 90/);
+  assert.match(jobsJs, /s < 3600/);
+  assert.match(jobsJs, /s < 86400/);
+  assert.doesNotMatch(jobsJs, /mins ago|hrs ago/);
+  assert.match(jobsJs, /fmt\(at\) \+ " \(" \+ relAgo\(Date\.parse\(at\)\) \+ "\)"/);
+  const atAssign = jobsJs.match(/const atText =[^\n]+/)?.[0] ?? "";
+  assert.match(atAssign, /fmt\(at\) \+ " \(" \+ relAgo\(Date\.parse\(at\)\) \+ "\)"/);
+  assert.match(atAssign, /"—"|: "—"/);
+  assert.match(jobsJs, /at \? fmt\(at\) \+ " \(" \+ relAgo\(Date\.parse\(at\)\) \+ "\)" : "—"/);
+  assert.doesNotMatch(jobsJs, /app\.html|folders\.html|from ["'].*relAgo/);
+  const relSrc = (src) => {
+    const i = src.indexOf("const relAgo = (ms) => {");
+    if (i < 0) return "";
+    let n = 0;
+    for (let j = i; j < src.length; j++) {
+      if (src[j] === "{") n++;
+      else if (src[j] === "}") {
+        n--;
+        if (n === 0) return src.slice(i, j + 1).replace(/\s+/g, " ").trim();
+      }
+    }
+    return "";
+  };
+  const copied = relSrc(jobsJs);
+  assert.equal(copied, relSrc(foldersHtml), "jobs.js relAgo matches folders.html");
+  assert.equal(copied, relSrc(appHtml), "jobs.js relAgo matches app.html");
+  assert.match(jobJs, /const fmt = \(iso\) => \(iso \? iso\.replace\("T", " "\)\.slice\(0, 16\) : ""\);/);
+  assert.doesNotMatch(jobJs, /relAgo/);
+});
+
 test("T-SCHED-NOLOG: Job page History has no Log (z)", () => {
   const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
   const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
