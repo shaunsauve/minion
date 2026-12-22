@@ -1,50 +1,169 @@
-// PLUG-3: the Scheduler list page. New/Edit open a child dialog (editor.html); this page stays in #plpSlot.
+// Scheduler calendar (SC20): Day / Week / Month of planned occurrences. New/Edit still open editor.html.
+import { occurrences, parseLocalDate } from "./when.mjs";
+
 const $ = (id) => document.getElementById(id);
 let data = { schedules: [], projects: [], accounts: [], clis: [], sources: [] };
+let view = "week";
+let cursor = startOfLocalDay(Date.now());
 
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
-const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
 const call = (m, a) => window.minion.call(m, a);
 const NS = "http://www.w3.org/2000/svg";
 const mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
-// Lucide pencil / list / play / square / trash-2 (ISC). Row ops are icons; hover title is the name.
 function lucide(children) {
   const svg = mk("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
   for (const c of children) svg.append(c);
   return svg;
 }
 const ICONS = {
-  edit: () => lucide([mk("path", { d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" }), mk("path", { d: "m15 5 4 4" })]),
-  job: () => lucide([
-    mk("line", { x1: "8", x2: "21", y1: "6", y2: "6" }), mk("line", { x1: "8", x2: "21", y1: "12", y2: "12" }), mk("line", { x1: "8", x2: "21", y1: "18", y2: "18" }),
-    mk("line", { x1: "3", x2: "3.01", y1: "6", y2: "6" }), mk("line", { x1: "3", x2: "3.01", y1: "12", y2: "12" }), mk("line", { x1: "3", x2: "3.01", y1: "18", y2: "18" }),
-  ]),
-  play: () => lucide([mk("polygon", { points: "6 3 20 12 6 21 6 3" })]),
-  square: () => lucide([mk("rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" })]),
-  trash: () => lucide([
-    mk("path", { d: "M3 6h18" }), mk("path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" }), mk("path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" }),
-    mk("line", { x1: "10", x2: "10", y1: "11", y2: "17" }), mk("line", { x1: "14", x2: "14", y1: "11", y2: "17" }),
-  ]),
+  prev: () => lucide([mk("path", { d: "m15 18-6-6 6-6" })]),
+  next: () => lucide([mk("path", { d: "m9 18 6-6-6-6" })]),
 };
-function ibtn(label, icon, fn, extraClass) {
+
+function startOfLocalDay(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+function addDays(ms, n) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
+}
+function ymd(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+function hhmm(ms) {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function firstWeekday() {
+  try {
+    const loc = new Intl.Locale(navigator.language || "en");
+    const inf = loc.weekInfo || (typeof loc.getWeekInfo === "function" ? loc.getWeekInfo() : null);
+    const fd = inf?.firstDay;
+    if (fd === 7) return 0;
+    if (Number.isInteger(fd) && fd >= 1 && fd <= 7) return fd;
+  } catch { /* Sunday */ }
+  return 0;
+}
+function weekStart(ms) {
+  const d = new Date(startOfLocalDay(ms));
+  const fw = firstWeekday();
+  const shift = (d.getDay() - fw + 7) % 7;
+  return addDays(d.getTime(), -shift);
+}
+function monShort(ms) {
+  return new Date(ms).toLocaleDateString("en-GB", { month: "short" });
+}
+function monLong(ms) {
+  return new Date(ms).toLocaleDateString("en-GB", { month: "long" });
+}
+function wdLong(ms) {
+  return new Date(ms).toLocaleDateString("en-GB", { weekday: "long" });
+}
+function wdShort(ms) {
+  return new Date(ms).toLocaleDateString(undefined, { weekday: "short" });
+}
+
+function visibleRange() {
+  if (view === "day") {
+    const from = startOfLocalDay(cursor);
+    return { from, to: addDays(from, 1) };
+  }
+  if (view === "week") {
+    const from = weekStart(cursor);
+    return { from, to: addDays(from, 7) };
+  }
+  const d = new Date(cursor);
+  const first = new Date(d.getFullYear(), d.getMonth(), 1);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  const fw = firstWeekday();
+  const from = addDays(first.getTime(), -((first.getDay() - fw + 7) % 7));
+  const to = addDays(addDays(last.getTime(), (fw + 6 - last.getDay() + 7) % 7), 1);
+  return { from, to };
+}
+
+function rangeCopy(from, to) {
+  if (view === "day") return `${wdLong(from)} ${new Date(from).getDate()} ${monShort(from)} ${new Date(from).getFullYear()}`;
+  if (view === "month") return `${monLong(cursor)} ${new Date(cursor).getFullYear()}`;
+  const a = new Date(from), b = new Date(to - 1);
+  const da = a.getDate(), db = b.getDate();
+  if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
+    return `${da}–${db} ${monShort(from)} ${a.getFullYear()}`;
+  }
+  if (a.getFullYear() === b.getFullYear()) {
+    return `${da} ${monShort(from)} – ${db} ${monShort(to - 1)} ${a.getFullYear()}`;
+  }
+  return `${da} ${monShort(from)} ${a.getFullYear()} – ${db} ${monShort(to - 1)} ${b.getFullYear()}`;
+}
+
+function ticksBefore(w, from) {
+  if (!w || !Number.isFinite(from)) return 0;
+  if (w.kind === "once") {
+    const t = parseLocalDate(w.at);
+    return t != null && t < from ? 1 : 0;
+  }
+  if (w.kind === "dates") {
+    let n = 0;
+    for (const d of w.dates ?? []) {
+      const t = parseLocalDate(d);
+      if (t != null && t < from) n += 1;
+    }
+    return n;
+  }
+  return 0;
+}
+
+function plan(from, to) {
+  const clock = [];
+  const triggers = [];
+  for (const s of data.schedules || []) {
+    if (s.when?.kind === "trigger") { triggers.push(s); continue; }
+    const times = occurrences(s.when, from, to, undefined, ticksBefore(s.when, from));
+    for (const t of times) clock.push({ s, t });
+  }
+  clock.sort((a, b) => a.t - b.t || String(a.s.name).localeCompare(String(b.s.name)));
+  return { clock, triggers };
+}
+
+function runTickOf(s, times, now) {
+  if (!s.running) return null;
+  let best = null;
+  for (const t of times) if (t <= now && (best == null || t > best)) best = t;
+  return best;
+}
+
+function occBtn(s, t, running) {
+  const time = hhmm(t);
+  const name = s.name || "";
   const b = el("button");
   b.type = "button";
-  b.className = extraClass ? `ibtn ${extraClass}` : "ibtn";
-  b.setAttribute("aria-label", label);
-  b.title = label;
-  b.append(icon());
-  b.onclick = fn;
+  b.className = "occ" + (s.enabled === false ? " muted" : "") + (running ? " chip run" : "");
+  const runText = running ? ((s.progress && String(s.progress).trim()) || "running") : "";
+  const bits = [time, name];
+  if (s.enabled === false) bits.push("off");
+  if (runText) bits.push(runText);
+  b.setAttribute("aria-label", bits.join(", "));
+  b.title = `${time} ${name}`;
+  const tm = el("span", time); tm.className = "t";
+  const nm = el("span", name); nm.className = "n";
+  b.append(tm, nm);
+  if (runText) { const r = el("span", runText); r.className = "r"; b.append(r); }
+  b.onclick = () => call("openJob", { id: s.id });
   return b;
 }
 
-function lastCell(s) {
-  if (s.running) return { cls: "chip run", text: (s.progress && String(s.progress).trim()) ? s.progress : "running" };
-  const r = s.lastRun;
-  if (!r) return { cls: "chip muted", text: "—" };
-  const failed = /^(failed|missed|timed out|cancelled)/.test(r.result);
-  const cls = r.ok === true ? "chip ok" : r.ok === false || failed ? "chip down" : r.result === "ok" ? "chip ok" : "chip down";
-  const text = r.summary || r.result;
-  return { cls, text };
+function trigBtn(s) {
+  const b = el("button");
+  b.type = "button";
+  b.className = "trig-row" + (s.enabled === false ? " muted" : "");
+  const bits = [s.name || "", "on trigger"];
+  if (s.enabled === false) bits.push("off");
+  b.setAttribute("aria-label", bits.join(", "));
+  b.title = s.name || "";
+  b.append(el("span", s.name || ""));
+  b.onclick = () => call("openJob", { id: s.id });
+  return b;
 }
 
 function edit(s) {
@@ -58,48 +177,136 @@ function edit(s) {
   });
 }
 
-async function refresh() {
-  data = await call("list");
-  const rows = $("rows"); rows.textContent = "";
-  $("empty").hidden = data.schedules.length > 0;
-  for (const s of data.schedules) {
-    const tr = el("tr");
-    tr.dataset.id = s.id;
-    const last = lastCell(s);
-    const chip = el("span", last.text); chip.className = last.cls;
-    const lastTd = el("td"); lastTd.append(chip);
-    tr.append(
-      el("td", s.name + (s.enabled ? "" : " (off)")),
-      el("td", s.whenLabel || ""),
-      el("td", s.projectName ?? "project not found"),
-      el("td", s.agent.cli + (s.accountName ? ` · ${s.accountName}` : "")),
-      el("td", s.running ? "running" : s.when?.kind === "trigger" && s.enabled ? "on trigger" : s.enabled ? fmt(s.nextRun) : ""),
-      lastTd,
-    );
-    const td = el("td");
-    td.className = "ops";
-    td.append(
-      ibtn('Edit', ICONS.edit, () => edit(s)),
-      ibtn('Job', ICONS.job, () => call("openJob", { id: s.id })),
-      s.running
-        ? ibtn('Cancel', ICONS.square, async () => { await call("cancel", { id: s.id }); refresh(); })
-        : ibtn('Run now', ICONS.play, async () => { try { await call("runNow", { id: s.id }); } catch (e) { alert_(e.message); } refresh(); }),
-      ibtn('Delete', ICONS.trash, async () => { try { await call("remove", { id: s.id }); } catch (e) { alert_(e.message); } refresh(); }, "danger-ico"),
-    );
-    tr.append(td); rows.append(tr);
-  }
-  $("sub").textContent = data.schedules.length
-    ? `${data.schedules.filter((s) => s.enabled).length} on · ${data.schedules.length} total`
-    : "One prompt, one project, one harness. Extra steps belong in the skill the prompt names.";
+function unitWord() {
+  return view === "day" ? "day" : view === "month" ? "month" : "week";
 }
-function alert_(t) { $("empty").hidden = false; $("empty").textContent = t; }
+
+function setView(v) {
+  view = v;
+  $("viewDay").setAttribute("aria-pressed", v === "day" ? "true" : "false");
+  $("viewWeek").setAttribute("aria-pressed", v === "week" ? "true" : "false");
+  $("viewMonth").setAttribute("aria-pressed", v === "month" ? "true" : "false");
+  $("prev").setAttribute("aria-label", `Previous ${unitWord()}`);
+  $("next").setAttribute("aria-label", `Next ${unitWord()}`);
+  paint();
+}
+
+function step(dir) {
+  const d = new Date(cursor);
+  if (view === "day") cursor = addDays(cursor, dir);
+  else if (view === "week") cursor = addDays(cursor, dir * 7);
+  else cursor = new Date(d.getFullYear(), d.getMonth() + dir, d.getDate()).getTime();
+  paint();
+}
+
+function paint() {
+  const { from, to } = visibleRange();
+  const { clock, triggers } = plan(from, to);
+  const list = data.schedules || [];
+  const nOn = clock.length + triggers.length;
+  $("sub").textContent = list.length ? `${rangeCopy(from, to)} · ${nOn} on · ${list.length} total` : rangeCopy(from, to);
+
+  const empty = $("empty");
+  const grid = $("grid");
+  const trigBox = $("triggers");
+  const trigRows = $("trigRows");
+  grid.textContent = "";
+  trigRows.textContent = "";
+
+  if (!list.length) {
+    empty.hidden = false;
+    empty.textContent = "No schedules yet.";
+    grid.hidden = true;
+    trigBox.hidden = true;
+    return;
+  }
+
+  const nothing = clock.length === 0 && triggers.length === 0;
+  empty.hidden = !nothing;
+  empty.textContent = nothing ? `Nothing planned this ${unitWord()}.` : "No schedules yet.";
+  grid.hidden = false;
+
+  const now = Date.now();
+  const today = startOfLocalDay(now);
+  const byDay = new Map();
+  const timesById = new Map();
+  for (const hit of clock) {
+    const day = startOfLocalDay(hit.t);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(hit);
+    if (!timesById.has(hit.s.id)) timesById.set(hit.s.id, []);
+    timesById.get(hit.s.id).push(hit.t);
+  }
+  const runOf = (s) => runTickOf(s, timesById.get(s.id) || [], now);
+
+  if (view === "day") {
+    const wrap = el("div"); wrap.className = "day-agenda";
+    for (const hit of (byDay.get(from) || [])) wrap.append(occBtn(hit.s, hit.t, runOf(hit.s) === hit.t));
+    grid.append(wrap);
+  } else if (view === "week") {
+    const wrap = el("div"); wrap.className = "week";
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(from, i);
+      const col = el("div"); col.className = "day-col";
+      const head = el("div"); head.className = "day-head" + (ymd(day) === ymd(today) ? " today" : "");
+      head.append(el("span", `${wdShort(day)} `), el("span", String(new Date(day).getDate()), { className: "num" }));
+      const chips = el("div"); chips.className = "day-chips";
+      for (const hit of (byDay.get(day) || [])) chips.append(occBtn(hit.s, hit.t, runOf(hit.s) === hit.t));
+      col.append(head, chips);
+      wrap.append(col);
+    }
+    grid.append(wrap);
+  } else {
+    const wrap = el("div"); wrap.className = "month";
+    const head = el("div"); head.className = "month-head";
+    for (let i = 0; i < 7; i++) head.append(el("span", wdShort(addDays(from, i))));
+    const weeks = el("div"); weeks.className = "month-weeks";
+    const curM = new Date(cursor).getMonth();
+    for (let t = from; t < to; t = addDays(t, 1)) {
+      const cell = el("div");
+      const other = new Date(t).getMonth() !== curM;
+      cell.className = "month-cell" + (ymd(t) === ymd(today) ? " today" : "") + (other ? " other" : "");
+      cell.append(el("div", String(new Date(t).getDate()), { className: "num" }));
+      const chips = el("div"); chips.className = "month-chips";
+      for (const hit of (byDay.get(t) || [])) chips.append(occBtn(hit.s, hit.t, runOf(hit.s) === hit.t));
+      cell.append(chips);
+      weeks.append(cell);
+    }
+    wrap.append(head, weeks);
+    grid.append(wrap);
+  }
+
+  if (triggers.length) {
+    trigBox.hidden = false;
+    for (const s of triggers) trigRows.append(trigBtn(s));
+  } else trigBox.hidden = true;
+}
+
+async function refresh() {
+  try {
+    data = await call("list");
+  } catch (e) {
+    $("empty").hidden = false;
+    $("empty").textContent = e.message || "the plugin did not answer";
+    return;
+  }
+  paint();
+}
 
 $("new").onclick = () => edit(null);
+$("viewDay").onclick = () => setView("day");
+$("viewWeek").onclick = () => setView("week");
+$("viewMonth").onclick = () => setView("month");
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("today").onclick = () => { cursor = startOfLocalDay(Date.now()); paint(); };
 
 window.minion.on("changed", () => refresh());
 refresh();
 
 {
+  $("prev").append(ICONS.prev());
+  $("next").append(ICONS.next());
   const cog = $("cog");
   const svg = mk("svg", { viewBox: "0 0 24 24", width: 17, height: 17, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
   svg.append(mk("path", { d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }), mk("circle", { cx: 12, cy: 12, r: 3 }));

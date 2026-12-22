@@ -563,3 +563,26 @@ test("T-SCHED-JOBS: Jobs pages; Scheduler list has no #history (w)", () => {
   assert.match(pageJs + jobsJs + jobJs, /topic:\s*["']job["']/);
   assert.doesNotMatch(jobsHtml + jobsJs + jobHtml + jobJs, /schedule_add/);
 });
+
+test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
+  const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
+  const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
+  assert.doesNotMatch(pageHtml, /<th>Name<\/th>\s*<th>When<\/th>/);
+  assert.doesNotMatch(pageHtml, /<th>Name<\/th><th>When<\/th>/);
+  assert.match(pageHtml, />Day</);
+  assert.match(pageHtml, />Week</);
+  assert.match(pageHtml, />Month</);
+  assert.match(pageHtml, />Today</);
+  assert.match(pageHtml, /id="new"[^>]*>New schedule</);
+  assert.match(pageHtml, /aria-pressed="true">Week</);
+  assert.doesNotMatch(pageJs, /ibtn\('Job'/);
+  assert.match(pageJs, /occurrences/);
+  assert.match(jobHtml, /id="ops"/);
+  assert.match(jobJs, /function ibtn/);
+  assert.match(jobJs, /openDialog/);
+  assert.match(jobJs, /runNow/);
+  assert.match(jobJs, /remove/);
+  assert.match(jobJs, /danger-ico/);
+});

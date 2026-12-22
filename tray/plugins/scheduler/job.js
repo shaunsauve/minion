@@ -2,6 +2,51 @@
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const call = (m, a) => window.minion.call(m, a);
+const NS = "http://www.w3.org/2000/svg";
+const mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+function lucide(children) {
+  const svg = mk("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+  for (const c of children) svg.append(c);
+  return svg;
+}
+const ICONS = {
+  edit: () => lucide([mk("path", { d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" }), mk("path", { d: "m15 5 4 4" })]),
+  play: () => lucide([mk("polygon", { points: "6 3 20 12 6 21 6 3" })]),
+  square: () => lucide([mk("rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" })]),
+  trash: () => lucide([
+    mk("path", { d: "M3 6h18" }), mk("path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" }), mk("path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" }),
+    mk("line", { x1: "10", x2: "10", y1: "11", y2: "17" }), mk("line", { x1: "14", x2: "14", y1: "11", y2: "17" }),
+  ]),
+};
+function ibtn(label, icon, fn, extraClass) {
+  const b = el("button");
+  b.type = "button";
+  b.className = extraClass ? `ibtn ${extraClass}` : "ibtn";
+  b.setAttribute("aria-label", label);
+  b.title = label;
+  b.append(icon());
+  b.onclick = fn;
+  return b;
+}
+function openDialog(s) {
+  window.minion.ui.openDialog({
+    file: "editor.html",
+    title: s ? "Edit schedule" : "New schedule",
+    width: 400,
+    height: 520,
+    minHeight: 400,
+    query: s?.id ? { id: s.id } : {},
+  });
+}
+async function runNow(s) {
+  try { await call("runNow", { id: s.id }); } catch (e) { $("sub").textContent = e.message || "the plugin did not answer"; }
+}
+async function cancel(s) {
+  await call("cancel", { id: s.id });
+}
+async function remove(s) {
+  try { await call("remove", { id: s.id }); goJobs(); } catch (e) { $("sub").textContent = e.message || "the plugin did not answer"; }
+}
 const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
 const dur = (ms, live) => {
   if (live) return "—";
@@ -35,6 +80,15 @@ function paint(s, runs) {
   st.textContent = "";
   const chip = el("span", last.text); chip.className = last.cls;
   st.append(chip);
+  const ops = $("ops");
+  ops.textContent = "";
+  ops.append(
+    ibtn("Edit", ICONS.edit, () => openDialog(s)),
+    s.running
+      ? ibtn("Cancel", ICONS.square, () => cancel(s))
+      : ibtn("Run now", ICONS.play, () => runNow(s)),
+    ibtn("Delete", ICONS.trash, () => remove(s), "danger-ico"),
+  );
   const bits = [s.projectName ?? "project not found", s.agent?.cli].filter(Boolean);
   if (s.accountName) bits.push(s.accountName);
   $("sub").textContent = bits.join(" · ");

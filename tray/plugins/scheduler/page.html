@@ -6,13 +6,25 @@
 <div class="mp-head">
   <h1><img class="mp-ico" src="_topic/main.svg" alt="">Scheduler</h1>
   <div class="mp-tools">
+    <div class="mp-seg" role="group" aria-label="View">
+      <button type="button" id="viewDay" aria-pressed="false">Day</button>
+      <button type="button" id="viewWeek" aria-pressed="true">Week</button>
+      <button type="button" id="viewMonth" aria-pressed="false">Month</button>
+    </div>
+    <button type="button" id="prev" class="ibtn" aria-label="Previous week"></button>
+    <button type="button" id="next" class="ibtn" aria-label="Next week"></button>
+    <button type="button" id="today">Today</button>
     <button id="new">New schedule</button>
     <button type="button" id="cog" class="mp-cog" hidden aria-label="Settings for Scheduler" title="Settings for Scheduler"></button>
   </div>
 </div>
 <p class="mp-sub" id="sub">One prompt, one project, one harness. Extra steps belong in the skill the prompt names.</p>
-<section class="mp-box">
-  <table><thead><tr><th>Name</th><th>When</th><th>Project</th><th>Agent</th><th>Next</th><th>Last</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<section class="mp-box cal" id="card" aria-live="polite">
+  <div id="grid"></div>
   <div id="empty" class="muted">No schedules yet.</div>
+  <div id="triggers" hidden>
+    <h2 class="trig-h">On trigger</h2>
+    <div id="trigRows"></div>
+  </div>
 </section>
-<script src="page.js"></script>
+<script type="module" src="page.js"></script>

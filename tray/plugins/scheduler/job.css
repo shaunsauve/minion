@@ -6,6 +6,7 @@
 #back:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
 .jobpage .mp-head { gap: 8px; }
 .jobpage .mp-head h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#ops { display: flex; align-items: center; flex: none; gap: 4px; margin-left: auto; }
 #sub.mp-sub { margin-top: 0; }
 .prompt { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 0; background: none; max-height: none; }
 #histBox #log { margin-top: 8px; }
