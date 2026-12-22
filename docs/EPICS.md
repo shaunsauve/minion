@@ -5389,7 +5389,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - List columns: **Name | Last run | Status**. Drop **Summary** from the list. Drop **Project** from the list (already on the job page `.mp-sub`).
 - **Last run** = local readable `lastRun.at` (same `YYYY-MM-DD HH:MM` as History Start). Never-run: em dash **—**, not a fake time. Running: keep prior `lastRun.at` if any, else **—**.
 - **Status** = today’s `lastOf` chip (`running` / `ok` / `failed:…` / `missed` / `timed out` / `cancelled` / `never run`). Do not print `outcome.summary` or live `progress` on the list.
-- Job page History still has Start, Duration, Result, **Summary**, Progress, Log. Glance Scheduled, engine fire, SC1–SC18, T-SCHED-AGENT, E55 calendar: unchanged.
+- Job page History: Start, Duration, Result, **Summary**, Progress. **No Log** column or log panel (operator 2026-12-21: *"no log"*). Engine still writes `*.log`; the job page does not show them. Glance Scheduled, engine fire, SC1–SC18, T-SCHED-AGENT, E55 calendar: unchanged.
 - `engine.list()` already returns `lastRun.at`. No new host API. No new tokens. Never `pkill` except `just run`.
 
 **Proposed, not built:** last-run relative “3 min ago” · filtering/sorting the Jobs list.

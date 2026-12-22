@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-NOLOG — Job page History has no Log (operator 2026-12-21).** *"no log"* after *"click on a job for deets"*. Today History is Start / Duration / Result / Summary / Progress / **Log** plus a `<pre id="log">` panel. Done = drop the Log column, the Log button, and the log panel. Keep Prompt, Start, Duration, Result, Summary, Progress. Engine still writes `runs/*.log` and the `log` handle; do not show them. Do not delete log files. Jobs list, glance, calendar, fire, T-SCHED-AGENT stay out. Spec pin SC19 job page; rec History table; A# then `job.html` / `job.js` / `job.css` + pin in `page.test.mjs`. Never `pkill` except `just run`.
+**Track:** start=2026-12-22T03:38:13Z sha=3a803a8b1be655c97266d240621928e5200ecd01 end= fc= lc= tested=
+
 - [ ] **T-SCHED-JOBLIST — Jobs list is last run and status; drop Summary (operator 2026-12-21).** *"job summary doesn't fit, just last run and status"*. Today Jobs table is Name / Project / Last (result chip) / Summary (`lastRun.summary` or live progress) and the sentence overflows the 720 pane. Done = **Name | Last run | Status**; no Project column; no MCP/progress sentence on the list. Last run = `lastRun.at` local `YYYY-MM-DD HH:MM` (History Start fmt); never-run / no `at` = **—**. Status = existing `lastOf` chip. Job page History keeps Summary. Spec pin SC19 Jobs topic; rec `docs/research/scheduler-jobs.md` column table; A# then `jobs.html` / `jobs.js` / `jobs.css` only. Glance, calendar, fire, T-SCHED-AGENT stay out. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T03:28:37Z sha=b42181d89133c48dec7e20547b14595d2231e661 end= fc= lc= tested=
 
