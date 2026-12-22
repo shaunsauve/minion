@@ -5728,3 +5728,23 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** unguessable ids · reusing deleted numbers · renaming rewriting id · MCP run-id field · Activity `jobId` chip (T-LIVE-EVENTS).
+
+### E73 — Outline today’s cell on Week and Month
+
+**Asked 2026-12-22:** *"highlight the box outline for current day of month or of week"* (screenshot: Month, 22 accent number, no cell stroke) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** On Scheduler **Week** and **Month**, the **current local day** is a boxed cell — an outline around that day’s box — not only an accent date number.
+
+**Why-chain.** Why: today is only a heavier `--accent` number (`.day-head.today .num` / `.month-cell.today .num`). In Month the 22 does not read as “this cell.” Why an outline: they named **box outline**. Why Week and Month: they said day of week or of month. Why now: they pasted Month.
+
+**Done means:** designer rec (stroke, radius, which node); architect amends schedule-views + pin **(aq)**; A#; then `page.css` (class already `today`). Live after `just run`.
+
+**pm assumptions (veto any):**
+- **Week:** outline the today’s **column** (`.day-col` that contains `.day-head.today`), not only the header number.
+- **Month:** outline the today’s **cell** (`.month-cell.today`).
+- **Day** view: no extra box (the pane is already that day). Other-month cells (`other`) never get the today outline.
+- Keep the accent number. Do not fill the cell. Do not change the **Today** button. Chips, plus, `#sub`, SHORTID, SPARK20: out.
+- Existing `.today` class stays; designer names token (prefer `--accent`) and stroke so it still reads on `--sep` grid lines.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** circling the number · filling the cell · a today outline on Day view.
