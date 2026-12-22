@@ -5393,3 +5393,27 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - `engine.list()` already returns `lastRun.at`. Host `log` already exists. No new host API. No new tokens. Never `pkill` except `just run`.
 
 **Proposed, not built:** last-run relative “3 min ago” · filtering/sorting the Jobs list.
+
+### E57 — A job is what you schedule; a schedule is only when it runs
+
+**Asked 2026-12-22:** *"i want jobs to be the think that you schedule. You don't create new schedule in isolation, you create a job and schedule it, or you schedule a pre-existing job. A job contains the project, the agent, the prmpt etc, and its the job that has a history. A job can have multiple active schedules."* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** A **job** is the work: name, project, agent, prompt, and the history of every run. A **schedule** is only *when* that job fires. You create a job (and may attach a first time), or you attach another time to a job that already exists. You never make a schedule with no job. One job may have several active schedules at once.
+
+**Why-chain.** Why: today “New schedule” is one record that mixes when + prompt + project, and Jobs is 1:1 with that record — so two times of day means two jobs and two histories. Why the job owns history: the operator reviews the work, not the clock. Why now: Jobs, calendar, and History exist; the 1:1 is the remaining lie.
+
+**Done means:** spec (`docs/specs/minion-jobs.md` + SC19/SC20/maker amendments); designer rec from that spec; A#; then storage + maker + Jobs list/page + calendar chips + fire. Live: one job, two enabled schedules, one History. Criteria after the spec.
+
+**pm assumptions (veto any):**
+- **Job owns** name, project, agent, login, prompt, model, permission mode, Run in, timeout. **Schedule owns** `when` + `enabled` + `occurred` / next. Same prompt for every schedule of that job (a different prompt is a different job).
+- **0..N schedules per job.** Zero is allowed (unscheduled job; **Run now** still works). Several may be enabled together.
+- **At most one live run per job.** A fire while that job is running is `skipped: still running` (engine already skips per schedule id; move the lock to the job). Global `MAX_CONCURRENT` 3 stays.
+- **Create:** Jobs **New job** (job fields; optional first schedule). **Schedule an existing job:** job page **Add schedule**, and Scheduler heading **Schedule…** (replaces isolated **New schedule**) — pick a job, then when. No schedule without a job.
+- **Jobs list:** one row per **job**. Columns stay **Name | Last run | Status** (last run across all of that job’s schedules).
+- **Job page:** Prompt, a **Schedules** list (each when: enable / edit / delete), History (all runs of the job), Log button. Heading ops: Edit job / Run now / Cancel / Delete job.
+- **Calendar:** chips are still time + **job** name; the same job can appear more than once in a range; click → that job. Trigger-only still **On trigger**.
+- **Migration:** each current `schedules.json` row becomes one job with one schedule. Keep run files. Architect names ids (`jobId` vs schedule id) and whether MCP `scheduleId` stays as a compatibility alias.
+- Glance title **Scheduled**, engine kinds, SC12/SC18 reports, T-SCHED-AGENT, TCP, new tokens, drag, timezone picker: out. Do not rewrite A256–A293.
+- Never `pkill` except `just run`.
+
+**Proposed, not built:** per-schedule prompt · schedule nicknames · concurrent runs of the same job.

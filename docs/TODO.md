@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-JOBENT — Job is the scheduled thing; a schedule is only when (operator 2026-12-22).** *"jobs to be the think that you schedule… create a job and schedule it, or you schedule a pre-existing job. A job contains the project, the agent, the prmpt etc, and its the job that has a history. A job can have multiple active schedules."* Today one `schedules.json` row is when+prompt+project and Jobs is 1:1 with it (SC19 always-hold 2). Done = spec `docs/specs/minion-jobs.md` + SC19/SC20/maker amendments (job owns work + history; 0..N schedules; no schedule without a job; migrate existing 1:1). Designer rec from that spec; A#; then code. T-SCHED-AGENT stays out. Never `pkill` except `just run`.
+**Track:** start=2026-12-22T05:56:10Z sha=ffa9418538b8cec53f2f70c876a727e4618e783b end= fc= lc= tested=
+
 - [ ] **T-SCHED-LOGBTN — Job details has a Log button (operator 2026-12-21).** *"log button in job details"* after *"no log"*. History stays five columns (no Log `th`). Done = one labeled **Log** button on the History card header; click loads the newest run with a log via existing `log` `{ id, run }` into `<pre id="log">`; hide the button when none. Not a History column. Not an `#ops` icon. Do not delete log files. Jobs list, glance, calendar, fire, T-SCHED-AGENT stay out. Spec pin SC19 job page; rec History header; A# then `job.html` / `job.js` / `job.css` + pin in `page.test.mjs`. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T03:44:30Z sha=c384fff665dcc5da7a0cbddc9aeb4a6d768294fc end= fc= lc= tested=
 
