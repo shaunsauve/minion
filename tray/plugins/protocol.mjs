@@ -8,6 +8,10 @@ import path from "node:path";
 import { ID } from "./manifest.mjs";
 
 export const CSP = "default-src 'self'; style-src 'self' minion-plugin://minion.host; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+// Chromium caches standard+secure custom-scheme ES modules unless 200s refuse the store (P10 / T-PLUGIN-NOSTORE).
+export function responseHeaders(type) {
+  return { "content-type": type, "content-security-policy": CSP, "cache-control": "no-store" };
+}
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" };
 
 // Light and dark tokens the app's own pages use, so a plugin page follows the system theme without asking the host for anything.

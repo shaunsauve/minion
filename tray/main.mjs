@@ -1289,7 +1289,7 @@ import { pluginViewBounds } from "./plugins/cover.mjs";
 import { dialogUrl, DIALOG_WIDTH, DIALOG_MIN_HEIGHT } from "./plugins/dialog.mjs";
 import { utilityFork } from "./plugins/launch.mjs";
 import { spawnProgram } from "./plugins/exec.mjs";
-import { CSP, resolveRequest } from "./plugins/protocol.mjs";
+import { resolveRequest, responseHeaders } from "./plugins/protocol.mjs";
 import { OPEN_ID, resolveRowIcons } from "./plugins/clean.mjs";
 import childProcess from "node:child_process";
 
@@ -1692,7 +1692,8 @@ app.whenReady().then(() => {
     const r = resolveRequest(req.url, plugins.pluginDir, plugins.topicIcon);
     if (r.status !== 200) return new Response("not found", { status: r.status });
     const body = r.file ? await fs.promises.readFile(r.file) : r.body;
-    return new Response(body, { headers: { "content-type": r.type, "content-security-policy": CSP } });
+    // P10: Cache-Control no-store — Chromium otherwise keeps an old ES module on this standard+secure scheme.
+    return new Response(body, { headers: responseHeaders(r.type) });
   });
   plugins.start().then(() => console.log(`minion: plugin host started; ${plugins.list().filter((p) => p.enabled).length} plugins enabled of ${plugins.list().length} found.`)).catch((e) => console.error("minion: plugin host not started:", e?.message ?? e));
   powerMonitor.on("suspend", () => plugins.sleep());
