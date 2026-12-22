@@ -5535,3 +5535,25 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** moving **Schedule…** off the heading · a second host cog.
+
+**Follow-on 2026-12-22.** Operator: timescale and **Schedule…** belong with the calendar widget; **Schedule…** is its own control. Title-row tools in E62 are **E64**. `#cog` last direct child of `.mp-head` stays.
+
+### E64 — Timescale and Schedule… sit on the calendar, not the title
+
+**Asked 2026-12-22:** *"the buttons saying timescale and new schedule should be connected to the schedule viewer widget. The button for a new schedule should be its own. clean this up"* (screenshot: Day | Week | Month and **Schedule…** wrapping over `Tuesday 22 Dec 2026 · 0 on · 1 total`) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** Day | Week | Month and the date nav live **on the calendar card**. **Schedule…** is also on that card chrome, as its **own** button — not a fourth segment of Day | Week | Month. The title row is icon + **Scheduler** and the settings cog. The range line no longer collides with those controls.
+
+**Why-chain.** Why: E62 left Day | Week | Month, prev, next, Today, and **Schedule…** in `.mp-head` `.mp-tools`; they wrap onto `.mp-sub`. Why on the widget: those buttons change *this* calendar, not the page identity. Why **Schedule…** its own: it creates a schedule for a job; it is not a view. Why now: operator pasted the overlap.
+
+**Done means:** designer rec amends `docs/research/scheduler-calview.md` layout tree; architect pins Heading in `docs/specs/minion-schedule-views.md`; A#; then `page.html` / `page.css` / `page.js` (selectors only if they assume tools in `.mp-head`) / pin in `page.test.mjs`. Live after `just run`.
+
+**pm assumptions (veto any):**
+- **Title `.mp-head`:** `h1` (clock + Scheduler) then `#cog` last **direct** child (E62). No Day | Week | Month, no prev/next/Today, no **Schedule…** in the title.
+- **Calendar `#card` `.mp-box.cal`:** a chrome row **above** `#grid`: `.mp-seg` Day | Week | Month, prev, next, **Today**; **Schedule…** (`#new`) on the **same** chrome row, its own control, **not** inside `.mp-seg`. Then `#grid`, empty, On trigger.
+- **`.mp-sub`** range (`Tuesday 22 Dec 2026 · 0 on · 1 total`) stays **between** `.mp-head` and `#card`. It does not overlap the chrome.
+- Do not drop Today or arrows. Do not put **Schedule…** on the title. Do not restore the calendar glyph. Do not move `#cog` into `.mp-tools`. Jobs heading stays h1 | **New job**.
+- Glance, engine, Jobs Last run, spark, T-SCHED-AGENT: out. Do not rewrite A306 (cog) except that tools no longer sit in `.mp-tools` on the head.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** range line inside the card chrome · **Schedule…** on the title like Jobs **New job**.
