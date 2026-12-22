@@ -8,7 +8,7 @@
     "permissions": { "exec": ["claude", "grok", "tmux"], "projects": "write", "accounts": "read", "notify": true },
     "contributes": {
       "topics": [
-        { "id": "scheduler", "label": "Scheduler", "icon": "icon.svg", "color": "#5856d6", "page": "page.html", "header": "own", "prefs": true },
+        { "id": "scheduler", "label": "Scheduler", "icon": "calendar.svg", "color": "#5856d6", "page": "page.html", "header": "own", "prefs": true },
         { "id": "jobs", "label": "Jobs", "icon": "icon.svg", "color": "#5856d6", "page": "jobs.html", "header": "own" },
         { "id": "job", "label": "Job", "icon": "icon.svg", "color": "#5856d6", "page": "job.html", "header": "own", "sidebar": false, "parent": "jobs" }
       ],
