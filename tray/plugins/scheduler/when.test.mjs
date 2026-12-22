@@ -2,7 +2,7 @@
 process.env.TZ = "America/Los_Angeles";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkWhen, decide, formatWhen, nextRun, parseLocalDate, toLocalISO } from "./when.mjs";
+import { checkWhen, decide, formatWhen, nextRun, occurrences, parseLocalDate, toLocalISO } from "./when.mjs";
 
 const at = (y, m, d, h = 0, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
 const iso = (ms) => (ms === null ? null : toLocalISO(ms));
@@ -96,4 +96,21 @@ test("custom: yearly, until inclusive, count vs occurred (T-SCHED-CUSTOM)", () =
   assert.ok(checkWhen({ kind: "once", at: "2026-12-20T09:00", until: "2026-12-21" }));
   assert.ok(checkWhen({ kind: "dates", dates: ["2026-12-20T09:00"], count: 1 }));
   assert.ok(checkWhen({ kind: "trigger", source: "webhook", event: "post", until: "2026-12-21" }));
+});
+
+test("occurrences walks nextRun over [from, to); trigger is []; interval month is capped (x)", () => {
+  const w = { kind: "daily", time: "07:30" };
+  const from = at(2026, 12, 14); // Mon local midnight
+  const to = at(2026, 12, 21);
+  const got = occurrences(w, from, to);
+  assert.equal(got.length, 7);
+  assert.equal(iso(got[0]), "2026-12-14T07:30:00-08:00");
+  assert.equal(iso(got[6]), "2026-12-20T07:30:00-08:00");
+  assert.deepEqual(occurrences({ kind: "trigger", source: "webhook", event: "post" }, from, to), []);
+  const monthFrom = at(2026, 1, 1);
+  const monthTo = at(2026, 2, 1);
+  const many = occurrences({ kind: "interval", everyMin: 15 }, monthFrom, monthTo);
+  const cap = Math.ceil((monthTo - monthFrom) / (15 * 60_000));
+  assert.ok(many.length <= cap);
+  assert.ok(many.length > 0);
 });
