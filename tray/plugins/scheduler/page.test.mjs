@@ -564,6 +564,25 @@ test("T-SCHED-JOBS: Jobs pages; Scheduler list has no #history (w)", () => {
   assert.doesNotMatch(jobsHtml + jobsJs + jobHtml + jobJs, /schedule_add/);
 });
 
+test("T-SCHED-JOBLIST: Jobs list Name | Last run | Status (y)", () => {
+  const jobsHtml = fs.readFileSync(path.join(here, "jobs.html"), "utf8");
+  const jobsJs = fs.readFileSync(path.join(here, "jobs.js"), "utf8");
+  const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
+  const thead = jobsHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
+  assert.equal(thead, "<th>Name</th><th>Last run</th><th>Status</th>");
+  assert.doesNotMatch(jobsHtml, /<th>Project<\/th>/);
+  assert.doesNotMatch(jobsHtml, /<th>Summary<\/th>/);
+  assert.doesNotMatch(jobsHtml, /<th>Last<\/th>/);
+  assert.match(jobsJs, /iso\.replace\("T", " "\)\.slice\(0, 16\)/);
+  assert.match(jobsJs, /lastRun\?\.at|lastRun\.at/);
+  assert.match(jobsJs, /"—"/);
+  assert.match(jobsJs, /function lastOf/);
+  assert.doesNotMatch(jobsJs, /summaryOf/);
+  assert.doesNotMatch(jobsJs, /lastRun\.summary/);
+  assert.doesNotMatch(jobsJs, /\.progress/);
+  assert.match(jobHtml, /<th>Summary<\/th>/);
+});
+
 test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {
   const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
   const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
