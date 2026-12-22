@@ -5354,3 +5354,23 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Live test uses **Run now** on a New-session claude schedule in a scratch or registered project, not a production attach unless the operator is in that pane.
 
 **Proposed, not built:** agents creating schedules · Grok New-session `--mcp-config` (named SC18 fork).
+
+### E55 — Scheduler is a Day / Week / Month calendar of jobs
+
+**Asked 2026-12-21:** *"schedule show daily, weekly, monthly schedule of jobs. Details can be in the job page"* · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** Scheduler is the timetable of **when jobs fire**, shown as Day, Week, and Month on the local calendar. A chip is time + name. Prompt, project, agent, history, edit, run, and delete live on the **job page**. Jobs list stays the Accounts analog.
+
+**Why-chain.** Why: the list is a table of schedule records; the operator asked to see a schedule of jobs. Why details on the job page: that page already holds prompt + history; packing them onto the calendar repeats Jobs. Why now: Jobs exists, maker writes Daily/Weekly/Custom, `nextRun` is one instant.
+
+**Done means:** spec `docs/specs/minion-schedule-views.md` + SC19 list amendment; designer rec from that spec only; then the page; live after `just run`. Criteria after the spec.
+
+**pm assumptions (veto any):**
+- Segmented **Day | Week | Month**; default **Week**; prev / next / Today. Local calendar, same as the maker.
+- Each **planned occurrence** in the visible range is a chip (enabled and off; off muted). Click opens the job page (same id). Recurring expands; trigger-only sits in an **On trigger** strip, not the grid.
+- Calendar is the **plan**, not run history. Running uses the existing `chip run`. Last result stays on the job page.
+- Scheduler table (Name / When / Project / Agent / Next / Last / ops) **goes**. **New schedule** stays on the heading. Edit / Run now / Cancel / Delete move to the job page as the same icon ops (T-SCHED-OPS).
+- Engine firing, SC1–SC18, glance Scheduled, Jobs list, T-SCHED-AGENT: unchanged.
+- Occurrence walk from existing `nextRun` (cap so a 15-minute Custom cannot explode a month). No drag-to-reschedule, no new tokens, no timezone picker.
+
+**Proposed, not built:** glance calendar · drag occurrence to a new time.
