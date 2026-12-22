@@ -1,8 +1,20 @@
 # Handoff: New schedule / Edit schedule
 
-**Source:** `docs/specs/minion-schedule-maker.md` only. Not a previous editor, not a historical rec.
+**Source:** `docs/specs/minion-schedule-maker.md` only. Not a previous editor, not a historical rec. **T-SCHED-SCHEDJOBNEW** delta below is the layout source for Schedule… `#jobPick` (`editor.js` comments point here).
 
 **One task:** name a run, say when it fires, pick a project, write the prompt, Save.
+
+---
+
+## Delta: T-SCHED-SCHEDJOBNEW — New job on Schedule… Job field
+
+**Asked (operator 2026-12-22).** Schedule… Job select is existing-only (`live-ok`). Empty copy sends them to New job on the Jobs page. They want a way in this dialog to create a job, by jumping to New job.
+
+**One task on this control:** attach a when to a job — pick an existing one, or leave this dialog and create the work in New job.
+
+**Stub (2026-12-22).** Control chosen: labeled **New job** button on `#jobPick`, not an option in the Job select. Visible with jobs and without. Click closes Schedule… then opens New job. Full ASCII, copy, a11y, Do not: this section, completing next.
+
+**Pick (rank).** Labeled **New job** beside the Job select (labeled-tool weight: words, hug, Cancel chrome). Not a “New job” option inside the native select — that option is not a job, and choosing it would change context on input (3.2.2). Calendar.app “create instead of pick” is a reference, not a template.
 
 **Unit system:** logical units = CSS px at 1×. Type 13 / 18 from the plugin token sheet. No new tokens.
 
