@@ -699,3 +699,32 @@ test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", async () => {
   assert.equal(displayed(sched.byId.enabled), true, "schedule mode keeps Enabled");
   assert.equal(displayed(sched.byId.show), true, "schedule mode keeps Show command");
 });
+
+test("T-SCHED-CALICON: Scheduler calendar vs Jobs clock (ac)", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
+  const byId = Object.fromEntries(pkg.minion.contributes.topics.map((t) => [t.id, t]));
+  assert.equal(byId.scheduler.icon, "calendar.svg");
+  assert.equal(byId.jobs.icon, "icon.svg");
+  assert.equal(byId.job.icon, "icon.svg");
+
+  const calPath = path.join(here, "calendar.svg");
+  assert.equal(fs.existsSync(calPath), true, "calendar.svg exists");
+  const cal = fs.readFileSync(calPath, "utf8");
+  assert.match(cal, /viewBox="0 0 24 24"/);
+  assert.match(cal, /M8 2v4/);
+  assert.match(cal, /M16 2v4/);
+  assert.match(cal, /width="18"/);
+  assert.match(cal, /height="18"/);
+  assert.match(cal, /x="3"/);
+  assert.match(cal, /y="4"/);
+  assert.match(cal, /rx="2"/);
+  assert.match(cal, /M3 10h18/);
+
+  const clock = fs.readFileSync(path.join(here, "icon.svg"), "utf8");
+  assert.match(clock, /<circle/);
+  assert.match(clock, /<polyline points="12 7 12 12 15 14"/);
+
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  assert.match(pageHtml, /class="mp-ico"[^>]*src="_topic\/scheduler\.svg"/);
+  assert.doesNotMatch(pageHtml, /src="_topic\/main\.svg"/);
+});
