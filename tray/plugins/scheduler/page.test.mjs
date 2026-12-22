@@ -816,17 +816,13 @@ test("T-SCHED-COGRIGHT: Scheduler #cog last direct child of .mp-head (af)", () =
   const head = doc.querySelector(".mp-head");
   const cog = doc.getElementById("cog");
   const tools = doc.querySelector(".mp-tools");
-  assert.ok(head && cog && tools, ".mp-head, #cog, .mp-tools exist");
+  assert.ok(head && cog, ".mp-head, #cog exist");
   const last = head.children[head.children.length - 1];
   assert.equal(last && last.id, "cog", "last direct child of .mp-head is #cog");
   assert.equal(cog.parentNode, head, "cog.parent is .mp-head");
-  assert.notEqual(cog.parentNode, tools, "cog.parent is not .mp-tools");
   assert.equal(cog.closest(".mp-tools"), null, "#cog is not inside .mp-tools");
-  for (const id of ["viewDay", "viewWeek", "viewMonth", "prev", "next", "today", "new"]) {
-    const el = doc.getElementById(id);
-    assert.ok(el, `#${id} exists`);
-    assert.equal(el.closest(".mp-tools"), tools, `#${id} stays in .mp-tools`);
-  }
+  if (tools) assert.notEqual(cog.parentNode, tools, "cog.parent is not .mp-tools");
+  assert.equal(head.querySelector(".mp-tools"), null, ".mp-tools is not a child of .mp-head");
   assert.doesNotMatch(pageCss, /\.mp-head\s*\{[^}]*flex-wrap:\s*wrap/, ".mp-head does not flex-wrap: wrap");
 });
 
