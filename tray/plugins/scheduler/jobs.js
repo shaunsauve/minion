@@ -5,6 +5,15 @@ let data = { jobs: [], schedules: [] };
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const call = (m, a) => window.minion.call(m, a);
 const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
+const relAgo = (ms) => {
+  if (!ms) return "never";
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "yesterday" : d < 60 ? `${d} d ago` : d < 700 ? `${Math.round(d / 30)} mo ago` : `${Math.round(d / 365)} y ago`;
+};
 
 function lastOf(s) {
   if (s.running) return { cls: "chip run", text: "running" };
@@ -37,7 +46,8 @@ async function refresh() {
     tr.className = "go";
     tr.dataset.id = s.id;
     const last = lastOf(s);
-    const atText = fmt(s.lastRun?.at) || "—";
+    const at = s.lastRun?.at;
+    const atText = at ? fmt(at) + " (" + relAgo(Date.parse(at)) + ")" : "—";
     const chip = el("span", last.text); chip.className = last.cls;
     const lastTd = el("td"); lastTd.className = "status"; lastTd.append(chip);
     const nameTd = el("td", s.name);
