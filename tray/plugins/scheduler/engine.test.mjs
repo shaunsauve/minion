@@ -637,12 +637,15 @@ test("T-SCHED-JOBENT: job entity vs 1:1 clock (ab)", async () => {
   await mig.eng.start();
   const migList = await mig.eng.list();
   assert.equal(migList.jobs.length, 1);
-  assert.equal(migList.jobs[0].id, oldId);
+  // E65 slug then-true; live alphabet is (ap) — v1 keeps the old id only until SHORTID in the same start
+  assert.equal(migList.jobs[0].id, "j1");
   assert.equal(migList.schedules.length, 1);
-  assert.equal(migList.schedules[0].jobId, oldId);
+  assert.equal(migList.schedules[0].jobId, "j1");
   assert.notEqual(migList.schedules[0].id, oldId);
-  assert.equal(fs.readFileSync(path.join(runDir, "runs.json"), "utf8"), runsJson);
-  assert.ok(fs.readFileSync(path.join(runDir, "r1.log")).equals(logBytes));
+  const newRunDir = path.join(migDir, "runs", "j1");
+  assert.equal(fs.existsSync(runDir), false);
+  assert.ok(fs.existsSync(path.join(newRunDir, "j1-001.log")));
+  assert.ok(fs.readFileSync(path.join(newRunDir, "j1-001.log")).equals(logBytes));
   assert.ok(fs.existsSync(path.join(migDir, "schedules.json")), "v1 file stays on disk");
   const jobsDisk = JSON.parse(fs.readFileSync(path.join(migDir, "jobs.json"), "utf8"));
   assert.equal(jobsDisk.version, 2);
@@ -659,30 +662,31 @@ test("T-SCHED-JOBSLUG: slug job id, {jobId}### run, run.jobId (ai)", async () =>
   };
   const w = world(); await w.eng.start();
   const job = await w.eng.save({ name: "Nightly Review", ...jobFields });
-  assert.equal(job.id, "nightly-review");
+  // E65 slug then-true; live alphabet is (ap)
+  assert.equal(job.id, "j1");
   assert.doesNotMatch(job.id, ULID);
 
   const long = await w.eng.save({ name: "Daily backup jobs", ...jobFields });
-  assert.equal(long.id, "dbj");
+  assert.equal(long.id, "j2");
 
   const renamed = await w.eng.save({ ...job, name: "Evening Review" });
-  assert.equal(renamed.id, "nightly-review");
+  assert.equal(renamed.id, "j1");
   assert.equal(renamed.name, "Evening Review");
 
   const collide = await w.eng.save({ name: "Nightly Review", ...jobFields });
-  assert.equal(collide.id, "nightly-review-2");
+  assert.equal(collide.id, "j3");
 
   const p = await w.eng.preview({ ...job, name: "Evening Review" });
   await w.eng.save({ ...job, name: "Evening Review", id: p.id, enabled: false });
   await w.eng.runNow(job.id); await settle();
   w.execs[0].exit(0); await settle();
   const row = w.eng.runsOf(job.id)[0];
-  assert.equal(row.id, "nightly-review001");
+  assert.equal(row.id, "j1-001");
   assert.equal(row.jobId, job.id);
   const logPath = path.join(w.dataDir, "runs", job.id, `${row.id}.log`);
   assert.ok(fs.existsSync(logPath), logPath);
-  assert.ok(w.eng.logOf(job.id, "nightly-review001").length >= 0);
-  assert.doesNotMatch(w.eng.logOf(job.id, "nightly-review001"), /no such run/);
+  assert.ok(w.eng.logOf(job.id, "j1-001").length >= 0);
+  assert.doesNotMatch(w.eng.logOf(job.id, "j1-001"), /no such run/);
 
   const src = fs.readFileSync(path.join(here, "engine.mjs"), "utf8");
   assert.match(src, /args\.scheduleId/);
@@ -702,11 +706,11 @@ test("T-SCHED-JOBSLUG: slug job id, {jobId}### run, run.jobId (ai)", async () =>
   pruneW.execs[1].exit(0); await settle();
   const kept = pruneW.eng.runsOf(pruneJob.id);
   assert.equal(kept.length, 1);
-  assert.match(kept[0].id, /002$/);
+  assert.equal(kept[0].id, "j1-002");
   await pruneW.clock.advance(MIN);
   await pruneW.eng.runNow(pruneJob.id); await settle();
   pruneW.execs[2].exit(0); await settle();
-  assert.match(pruneW.eng.runsOf(pruneJob.id)[0].id, /003$/);
+  assert.equal(pruneW.eng.runsOf(pruneJob.id)[0].id, "j1-003");
 
   const oldJobId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
   const oldSchedId = "01B2C3D4E5F6G7H8J9K0MNPQRS";
@@ -735,19 +739,20 @@ test("T-SCHED-JOBSLUG: slug job id, {jobId}### run, run.jobId (ai)", async () =>
   await mig.eng.start();
   const migList = await mig.eng.list();
   assert.equal(migList.jobs.length, 1);
-  assert.equal(migList.jobs[0].id, "nightly-review");
+  // E65 slug then-true; live alphabet is (ap)
+  assert.equal(migList.jobs[0].id, "j1");
   assert.equal(migList.jobs[0].runSeq, 1);
   assert.equal(migList.schedules.length, 1);
   assert.equal(migList.schedules[0].id, oldSchedId);
-  assert.equal(migList.schedules[0].jobId, "nightly-review");
-  const newRunDir = path.join(migDir, "runs", "nightly-review");
+  assert.equal(migList.schedules[0].jobId, "j1");
+  const newRunDir = path.join(migDir, "runs", "j1");
   assert.ok(fs.existsSync(newRunDir));
   assert.equal(fs.existsSync(oldRunDir), false);
-  const migRuns = mig.eng.runsOf("nightly-review");
-  assert.equal(migRuns[0].id, "nightly-review001");
-  assert.equal(migRuns[0].jobId, "nightly-review");
-  assert.ok(fs.existsSync(path.join(newRunDir, "nightly-review001.log")));
-  assert.match(fs.readFileSync(path.join(newRunDir, "nightly-review001.log"), "utf8"), /iso log/);
+  const migRuns = mig.eng.runsOf("j1");
+  assert.equal(migRuns[0].id, "j1-001");
+  assert.equal(migRuns[0].jobId, "j1");
+  assert.ok(fs.existsSync(path.join(newRunDir, "j1-001.log")));
+  assert.match(fs.readFileSync(path.join(newRunDir, "j1-001.log"), "utf8"), /iso log/);
 });
 
 test("T-SCHED-SHORTID: sequential jN job id, {jobId}-### run (ap)", async () => {

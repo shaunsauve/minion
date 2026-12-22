@@ -23,34 +23,9 @@ const FINISH_WINDOW_MS = 60_000;
 const PROGRESS_PER_MIN = 12;
 const SECRET_KEY = /cookie|token|secret|password|authorization|bearer|session|key/i;
 const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]*/;
-const RUN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*[0-9]{3,}$/;
-const ISO_RUN_ID = /^[0-9TZ.-]+$/;
+const JOB_ID = /^j[1-9][0-9]*$/;
+const RUN_ID = /^j[1-9][0-9]*-[0-9]{3,}$/;
 const CROCK = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-const isUlid = (id) => typeof id === "string" && id.length === 26 && [...id].every((c) => CROCK.includes(c));
-
-function slugBase(name) {
-  const trimmed = String(name ?? "").trim();
-  const slug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
-  if (!slug) return "job";
-  if (slug.length <= 16) return slug;
-  const tokens = trimmed.split(/\s+/).filter(Boolean);
-  if (tokens.length >= 3) {
-    const initials = [];
-    for (const t of tokens) {
-      const m = t.toLowerCase().match(/[a-z0-9]/);
-      if (m) initials.push(m[0]);
-    }
-    if (initials.length >= 3) return initials.join("");
-  }
-  return slug.slice(0, 16).replace(/-+$/g, "") || "job";
-}
-function uniqueSlug(base, taken) {
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n++) {
-    const id = `${base}-${n}`;
-    if (!taken.has(id)) return id;
-  }
-}
 const TMUX_PANE_FORMAT = "#{session_id}\t#{session_name}\t#{pane_id}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}";
 const AGENT_CMDS = new Set(["claude", "grok", "codex", "gemini", "minimax", "pi", "opencode", "cursor-agent", "aider", "amp", "goose", "qwen", "crush", "agy"]);
 
@@ -154,6 +129,7 @@ export function createEngine(deps) {
 
   let jobs = [];
   let schedules = [];
+  let nextJobSeq = 1;
   const running = new Map(); // jobId -> {runId, kill, startedAt, cancelled, timedOut, finish, cwd, progress, mcpOutcome}
   const finishing = new Map(); // jobId -> same run, kept FINISH_WINDOW_MS after exit so schedule_result can land
   const queue = []; // {jobId, sid, dueAt, manual}: due (or Run now) while all slots were taken
@@ -175,15 +151,46 @@ export function createEngine(deps) {
     if (typeof d?.id === "string" && d.id) return d.id;
     return newId();
   }
+  function nextFreeN(taken) {
+    let n = Number.isInteger(nextJobSeq) && nextJobSeq >= 1 ? nextJobSeq : 1;
+    while (taken.has(`j${n}`)) n += 1;
+    return n;
+  }
+  function assignJobId(taken) {
+    const n = nextFreeN(taken);
+    const id = `j${n}`;
+    taken.add(id);
+    nextJobSeq = n + 1;
+    return id;
+  }
+  function seedNextJobSeq(docVal) {
+    const n = Number(docVal);
+    if (Number.isInteger(n) && n >= 1) {
+      nextJobSeq = n;
+      return;
+    }
+    let max = 0;
+    for (const j of jobs) {
+      if (!JOB_ID.test(j.id)) continue;
+      const k = Number(j.id.slice(1));
+      if (k > max) max = k;
+    }
+    nextJobSeq = max + 1;
+  }
   function jobIdFor(d, existing) {
     if (existing?.id) return existing.id;
     const taken = new Set(jobs.map((j) => j.id));
-    return uniqueSlug(slugBase(d?.name), taken);
+    return `j${nextFreeN(taken)}`;
+  }
+  function bumpJobSeq(id) {
+    if (!JOB_ID.test(id)) return;
+    const n = Number(id.slice(1));
+    if (n + 1 > nextJobSeq) nextJobSeq = n + 1;
   }
   function nextRunId(job) {
     const n = (Number.isInteger(job.runSeq) ? job.runSeq : 0) + 1;
     job.runSeq = n;
-    return `${job.id}${String(n).padStart(3, "0")}`;
+    return `${job.id}-${String(n).padStart(3, "0")}`;
   }
 
   // ---- storage: one writer, atomic, 0600 ----
@@ -194,7 +201,7 @@ export function createEngine(deps) {
     fs.renameSync(tmp, f);
   }
   const readJson = (f, dflt) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return dflt; } };
-  const persist = () => writeAtomic(jobsFile, JSON.stringify({ version: 2, jobs, schedules }, null, 1));
+  const persist = () => writeAtomic(jobsFile, JSON.stringify({ version: 2, nextJobSeq, jobs, schedules }, null, 1));
   const runsFile = (id) => path.join(runsDir(id), "runs.json");
   const readRuns = (id) => readJson(runsFile(id), []);
   const writeRuns = (id, list) => writeAtomic(runsFile(id), JSON.stringify(list));
@@ -223,15 +230,13 @@ export function createEngine(deps) {
     schedules = nextSchedules;
     persist();
   }
-  function migrateUlidJobs() {
-    const taken = new Set();
-    for (const j of jobs) if (!isUlid(j.id)) taken.add(j.id);
+  function migrateShortIds() {
+    const taken = new Set(jobs.filter((j) => JOB_ID.test(j.id)).map((j) => j.id));
     let dirty = false;
     for (const j of jobs) {
-      if (!isUlid(j.id)) continue;
+      if (JOB_ID.test(j.id)) continue;
       const oldId = j.id;
-      const next = uniqueSlug(slugBase(j.name), taken);
-      taken.add(next);
+      const next = assignJobId(taken);
       j.id = next;
       for (const s of schedules) if (s.jobId === oldId) s.jobId = next;
       const oldDir = runsDir(oldId);
@@ -244,16 +249,14 @@ export function createEngine(deps) {
       list.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
       let seq = 0;
       for (const r of list) {
+        seq += 1;
+        const oldRunId = r.id;
+        const newRunId = `${next}-${String(seq).padStart(3, "0")}`;
+        r.id = newRunId;
         r.jobId = next;
-        if (ISO_RUN_ID.test(String(r.id))) {
-          seq += 1;
-          const oldRunId = r.id;
-          const newRunId = `${next}${String(seq).padStart(3, "0")}`;
-          r.id = newRunId;
-          const oldLog = path.join(runsDir(next), `${oldRunId}.log`);
-          const newLog = path.join(runsDir(next), `${newRunId}.log`);
-          if (fs.existsSync(oldLog) && oldRunId !== newRunId) fs.renameSync(oldLog, newLog);
-        }
+        const oldLog = path.join(runsDir(next), `${oldRunId}.log`);
+        const newLog = path.join(runsDir(next), `${newRunId}.log`);
+        if (fs.existsSync(oldLog) && oldRunId !== newRunId) fs.renameSync(oldLog, newLog);
       }
       j.runSeq = seq;
       if (list.length) {
@@ -269,19 +272,22 @@ export function createEngine(deps) {
       const data = readJson(jobsFile, { jobs: [], schedules: [] });
       jobs = Array.isArray(data.jobs) ? data.jobs : [];
       schedules = Array.isArray(data.schedules) ? data.schedules : [];
-      migrateUlidJobs();
+      seedNextJobSeq(data.nextJobSeq);
+      migrateShortIds();
       return;
     }
     if (fs.existsSync(legacyFile)) {
       const data = readJson(legacyFile, null);
       if (data && Array.isArray(data.schedules) && data.schedules.some((r) => r && ("prompt" in r || "project" in r) && "when" in r)) {
         migrateV1(data);
-        migrateUlidJobs();
+        seedNextJobSeq(undefined);
+        migrateShortIds();
         return;
       }
     }
     jobs = [];
     schedules = [];
+    nextJobSeq = 1;
   }
   const prefs = async () => {
     const p = (await getPrefs?.()) ?? {};
@@ -461,7 +467,11 @@ export function createEngine(deps) {
     if (anyOn || (creating && draft.enabled === true)) {
       await requireJobCommand(job, creating ? { when: draft.when } : schedules.find((s) => s.jobId === job.id));
     }
-    if (existing) Object.assign(existing, job); else jobs.push(job);
+    if (existing) Object.assign(existing, job);
+    else {
+      jobs.push(job);
+      bumpJobSeq(job.id);
+    }
     const t = existing ?? job;
     let created = null;
     if (creating) {
