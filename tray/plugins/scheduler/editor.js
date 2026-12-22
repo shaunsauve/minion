@@ -536,6 +536,11 @@ function fillForm(s) {
   $("nameField").hidden = isSched;
   $("projectField").hidden = isSched;
   $("prompt").closest(".field").hidden = isSched;
+  $("cli").closest(".field").hidden = isSched;
+  $("account").closest(".field").hidden = isSched;
+  $("model").closest(".field").hidden = isSched;
+  $("timeout").closest(".clock").hidden = isSched;
+  $("runHow").closest(".field").hidden = isSched;
   $("dateTime").hidden = isEditJob;
   $("repeat").closest(".field").hidden = isEditJob;
   if (isSched && !knownJobId) {
@@ -565,6 +570,7 @@ function fillForm(s) {
   $("runHow").value = src.runHow?.kind === "attach" ? "attach" : "new";
   attachPick = src.runHow?.kind === "attach" ? { id: src.runHow.tmuxSessionId, cwd: src.runHow.cwd } : null;
   placeRunHow();
+  if (isSched) $("attachPick").hidden = true;
   applyWhen(s?.when);
   $("enabled").checked = s?.enabled === true;
   shownHash = s?.approved ?? null;
