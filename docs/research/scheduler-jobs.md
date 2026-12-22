@@ -4,7 +4,7 @@
 
 **One task.** Open **Jobs**, pick a job, read the operator prompt and every run. Done is review, not create.
 
-**Canonical behaviour.** `docs/specs/minion-plugins.md` SC19 always-hold 1–8. This rec is layout, copy placement, states, and WCAG 2.2 AA names. Do not reopen product locks. Do not copy `page.html` `#history`.
+**Canonical behaviour.** `docs/specs/minion-plugins.md` SC19 always-hold 1–8. This rec is the **layout source** for T-SCHED-JOBLIST (Name | Last run | Status) even if SC19 still names project/summary on the list. Do not reopen product locks. Do not copy `page.html` `#history`.
 
 **Not this rec.** New schedule form, editor, engine, T-SCHED-AGENT, new tokens, `tray/` implementation. Glance title **Scheduled** and live last-cell on the Scheduler list stay SC18.
 
@@ -70,7 +70,9 @@ children:
       - empty                         # "No jobs yet." when zero schedules
 ```
 
-**Narrow form (320 CSS px).** Title stays one line (icon + **Jobs**). Table becomes stacked rows: **Name** on the first line; **Project**, last result, last summary wrap under, still one control per job. No page-level horizontal scroll (1.4.10). Do not drop a column behind a menu.
+**Narrow form (320 CSS px).** Title stays one line (icon + **Jobs**). Table becomes stacked rows: first line **Name**, then **Last run**, then **Status** chip — still one control per job. No page-level horizontal scroll (1.4.10). Do not drop a column behind a menu.
+
+**720 pane.** Three columns fit on one row. Name truncates with ellipsis + `title` = full name. Last run and Status do not wrap. Name must not wrap into the time.
 
 **ASCII — empty**
 
@@ -88,10 +90,10 @@ children:
 +-- Jobs --------------------------------------+
 | [ico] Jobs                                   |
 +----------------------------------------------+
-| Name              Project   Last     Summary |
-| nightly-review    iahp      ok       3 files |
-| weekly-audit      api       never run        |
-|                   (off)     running  step 2  |
+| Name                 Last run           Status|
+| nightly-review       2026-12-20 07:30      ok |
+| weekly-audit         —              never run |
+| backup (off)         2026-12-21 07:30 running |
 +----------------------------------------------+
 ```
 
@@ -172,16 +174,15 @@ iahp · claude · work
 
 **Title.** `"header": "own"`. One `.mp-head`: topic icon + **Jobs**. Host `#plpTitle` hidden. **No** New schedule. **No** settings cog (prefs stay on Scheduler). **No** `.mp-sub` lede — Accounts list has none; Scheduler’s timetable blurb does not belong here.
 
-**Table columns (SC19).**
+**Table columns.** Name | Last run | Status. The list is a scan. Drop **Summary** (MCP/progress sentence overflows 720; it already lives on History). Drop **Project** (job page `.mp-sub` already has project · agent · login).
 
 | Column | Content |
 |---|---|
-| Name | Schedule name. Disabled: name then muted ` (off)` — same as Scheduler list |
-| Project | `projectName`, or **project not found** |
-| Last | While `running`: chip **running**. Else last process result (`ok`, `failed: …`, `missed`, `timed out`, `cancelled`) or **never run** |
-| Summary | While `running`: live `progress` text (else blank). Else `lastRun.summary`. Truncate with `title` = full text |
+| Name | Schedule name. Disabled: name then muted ` (off)` — same as Scheduler list. Truncate with ellipsis + `title` = full name. Do not wrap into Last run. |
+| Last run | `lastRun.at` as readable local time, same format as History Start (`YYYY-MM-DD HH:MM`). Never-run or missing `at`: em dash **—** (not blank, not “never run” here — that phrase is the Status chip). Running: keep prior `at` if any, else **—**. Do not wrap. No live progress in this cell. |
+| Status | Existing last-result chip: `running` / `ok` / `failed:…` / `missed` / `timed out` / `cancelled` / `never run`. Do not also print summary or progress on the list. Do not wrap. |
 
-Row order: same as `list()` (do not invent a sort). Newest-run is a job-page rule, not this list.
+Row order: same as `list()` (do not invent a sort). Newest-run is a job-page rule, not this list. Job page History columns stay Start, Duration, Result, Summary, Progress, Log.
 
 **Row is the only control.** Whole row opens `ui.openTopic({ topic: "job", open: id })` (or hash). No Edit / Run now / Cancel / Delete / Runs on this page. Those stay on Scheduler.
 
@@ -228,11 +229,11 @@ accessible_name: heading "Jobs" (h1). Icon alt=""
 component: job-row
 role: interactive
 states: [default, hover, focused, running, never-run, failed, disabled-schedule]
-slots: name, project, last, summary
+slots: name, last-run, status
 interactions:
   - trigger: click | key(Enter) | key(Space)
     effect: open hidden job for that schedule id
-accessible_name: "{name}, {project}, {last}, {summary or no summary}"
+accessible_name: "{name}, {last-run time or never run}, {status text}". Do not put the MCP sentence in the name.
 ```
 
 ```
@@ -287,6 +288,7 @@ accessible_name: the text itself. Colour is not the only signal.
 | History empty | No runs yet. |
 | Last / heading, never fired | never run |
 | Last / result, in flight | running |
+| Last run, never-run or missing at | — |
 | Project missing | project not found |
 | Prompt empty | No prompt. |
 | Summary source | MCP · file (muted, after the summary) |
@@ -296,9 +298,9 @@ accessible_name: the text itself. Colour is not the only signal.
 | Duration live | — |
 | Plugin call fail | the plugin did not answer (existing P9 sentence, in the list empty line — do not invent a toast) |
 
-Do not use: Runs, No data, No jobs, never, —, Job not found (as a staying page), New schedule, Settings, Show command, Harness.
+Do not use: Runs, No data, No jobs, never, Job not found (as a staying page), New schedule, Settings, Show command, Harness. Do not put “never run” in the Last run cell (Status chip already says it). Em dash **—** is the Last run empty, not a banned word.
 
-**Long text.** Name and summary ellipsis + `title` = full string. Prompt wraps. Result `failed: {detail}` wraps in the cell.
+**Long text.** List Name: ellipsis + `title` = full string. List Last run and Status: no wrap, no ellipsis into the other column. Job-page summary still ellipsis if needed. Prompt wraps. Result `failed: {detail}` wraps in the History cell.
 
 ---
 
@@ -308,7 +310,7 @@ Do not use: Runs, No data, No jobs, never, —, Job not found (as a staying page
 |---|---|---|
 | Jobs | Empty | Title + “No jobs yet.” Table hidden |
 | Jobs | Populated | Rows; each opens the job |
-| Jobs | One running | That row Last **running**; Summary live progress |
+| Jobs | One running | That row Status **running**; Last run keeps prior `at` or **—**. No progress text on the list |
 | Jobs | Load/error | Empty line holds P9 sentence if `list` fails; previous rows stay until then |
 | Job | Never-run | Prompt card + “No runs yet.” |
 | Job | History | Table newest first |
@@ -332,7 +334,7 @@ reduced_motion: no transition
 ```
 interaction: live-progress
 trigger: plugin `changed` while this job is running
-feedback: Progress (and list Summary) text replaced
+feedback: job-page Progress text replaced; list Status chip updates on `changed`. No live region on Last run. List has no Summary cell.
 result: same row; focus stays
 reduced_motion: still replace text; no pulse
 ```
@@ -354,7 +356,7 @@ Keyboard: title (if any) → rows (tab stop per row) on the list. Job: Back → 
 | Control | Role | Accessible name |
 |---|---|---|
 | Jobs h1 | heading | Jobs |
-| Job row | row + button/link | `{name}, {project}, {last}, {summary or no summary}` |
+| Job row | row + button/link | `{name}, {last run time or never run}, {status text}` |
 | Back | button | Jobs |
 | Prompt h2 | heading | Prompt |
 | History h2 | heading | History |
@@ -363,7 +365,7 @@ Keyboard: title (if any) → rows (tab stop per row) on the list. Job: Back → 
 | Result chip | text | the visible word |
 | Topic icon | img | decorative, alt="" |
 
-Live Progress: `aria-live="polite"` `aria-atomic="true"` on the live cell (or a single status node). 4.1.3.
+Live Progress: `aria-live="polite"` `aria-atomic="true"` on the **job-page** Progress cell only. List Summary cell (and its live region) is gone. Status chip already updates on `changed`. Do not invent a live region on Last run. 4.1.3.
 
 | Criterion | Verdict |
 |---|---|
@@ -389,7 +391,7 @@ Live Progress: `aria-live="polite"` `aria-atomic="true"` on the live cell (or a 
 | 3.2.6 | N/A — no help control on these pages (no cog, no ?) |
 | 3.3.x | N/A — no forms |
 | 4.1.2 | Pass — names/roles above |
-| 4.1.3 | Pass — live progress polite |
+| 4.1.3 | Pass — job-page Progress polite; list has no live Summary |
 | 1.2.x | N/A — no media |
 | 2.1.4 / 2.2.1 / 2.5.1 / 2.5.2 / 2.5.4 | N/A or Pass (click on release for buttons) |
 | 3.1.1 | Pass — page language is the app’s (en) |
@@ -404,10 +406,10 @@ Not evaluated on a running window: real contrast, real tab order, SR announcemen
 
 **Map.** Logical 1 = 1 CSS px as the rest of the tray. Semantic colours = `tokens.css` light/dark. Do not write a second sheet language.
 
-**Check.** `/reviewer` against this rec + SC19. Perceptual: empty Jobs, never-run job, live Progress cell, unknown hash → list. `/qa` owns A# if commissioned.
+**Check.** `/reviewer` against this rec + SC19. Perceptual: empty Jobs, never-run job (Last run **—**, Status **never run**), 720 three-column fit, live job-page Progress cell, unknown hash → list. `/qa` owns A# if commissioned.
 
 **Open.** None that block. Log-in-card vs a new window: **in-card** (this rec).
 
-**Deliberately unspecified.** Scheduler list Last-chip / Job control on the timetable (SC19 allows Last chip or a Job control to `openTopic` — coder’s; not a Jobs-page question). Exact `fmt` vs “21 Dec 07:30” — readable local time, one format on both history Start and list if shown.
+**Deliberately unspecified.** Scheduler list Last-chip / Job control on the timetable (SC19 allows Last chip or a Job control to `openTopic` — coder’s; not a Jobs-page question). List Last run format is locked: History Start `YYYY-MM-DD HH:MM`.
 
 **Do not.** Rebuild `#history` on `page.html`. Put New schedule or a cog on Jobs. Show the SC18 footer in Prompt. Stay on a blank job page for a bad id.
