@@ -5,7 +5,7 @@
 ## Queued Work
 
 - [ ] **T-SCHED-NEWPLUS — Calendar Schedule… is a plus icon; hint Create new schedule (operator 2026-12-22).** *"make the schedule a icon with + and the hint should say create new schedule"* (screenshot: labeled **Schedule…** on `#card`). Today `#new` is a labeled button. Done = Lucide **plus** `ibtn` (`#new`); `title` + `aria-label` **Create new schedule**; no visible **Schedule…** on that button; still sibling of `.mp-seg` on `#card`; click still opens Schedule… editor. Spec Heading + pin (ak); rec plus ibtn; A312; then `page.html` / `page.js` / living (ab)/(ah) visible-label drop. Do not rewrite A296/A308. Today / New job / Add schedule stay labeled. Never `pkill` except `just run`.
-**Track:** start= sha= end= fc= lc= tested=
+**Track:** start=2026-12-22T19:17:59Z sha=9d4714fadec884e74ba80113fdf41e48923c659b end= fc= lc= tested=
 
 - [ ] **T-SCHED-SHOWJOBID — Jobs list shows Job Id (operator 2026-12-22).** *"show Job Id"* (screenshot: Jobs Name | Last run | Status, row `live-ok`). Today list is three columns; stored `job.id` is only on the job heading. Done = **Name | Job Id | Last run | Status**; Job Id is stored `job.id` (muted); still no Project/Summary. Spec Always 6 / SC19; rec list table; A#; then `jobs.html` / `jobs.js` / pin (aj). Do not rewrite (y) as if three columns never shipped. Engine, History, calendar out. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T19:11:56Z sha=3e4ff120793712af7c3296bb61c65de42dfc78f8 end= fc= lc= tested=
