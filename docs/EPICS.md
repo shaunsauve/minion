@@ -5686,3 +5686,23 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** carrying Schedule… date/time into New job · New job as an option inside the select · restoring isolated New schedule.
+
+### E71 — Sub-week hover sparks snap y to 20% bands
+
+**Asked 2026-12-22:** *"I'd like the subwindow sparklines to show segments of 20%. So from 0-20 or 20-40 if the trend for that period fit in there, or if it spans greater or across those, then 20-60 or 0-40 or whatever. Basically standardizing on the 20% increments, however many necessary to fit. So the labels on the left will just show an increment of 20"* · **Priority:** now · **Status:** open · **Stream:** accounts.
+
+**Intent.** Hover-card **sub-week** sparklines (real `5h` and week-only last 5 h) zoom y to the **smallest 20% grid** that covers that span’s % left — not the raw min/max. Left labels are those 20% ticks.
+
+**Why-chain.** Why: E58 zoomed to exact min/max (`81%` / `79%`), which makes a 2-point wiggle fill the plot and the labels look like a remaining-quota pair. Why 20%: glance already ticks 20% (R4 bar, ring). Why however-many bands: a move that crosses 20 needs 0–40, not a squeezed 18–22. Why now: they asked after E58.
+
+**Done means:** designer rec ylab ticks on 20% (H=30); architect amends glance Hover item 2 + item 3 Y + pin **(ao)**; A#; then `tray/card.html` `spark()` and last-5-h painter. Live after `just run`.
+
+**pm assumptions (veto any):**
+- **Surface:** glance hover card only. Short-class `spark()` (`5h`) **and** week-only `spark.short` (Grok last 5 h). Same snap on both.
+- **y:** smallest union of 20-point bands in `{0,20,40,60,80,100}` that contains every % left in the drawn past (plus present `left` on real 5h). Always at least one band. Clamp 0–100. Flat 81% → 80–100, not a 1-point pad.
+- **Labels:** left ylab shows **20% increments** for that snapped range (not sample min/max). Designer names which ticks when more than two (H stays 30 unless rec says otherwise).
+- **Consumption split unchanged:** real 5h keeps remaining % / now / reset / present-value; last 5 h still has none. Warn/bad bands only if they intersect the snapped `[lo, hi]`, clipped.
+- **Week-class** `spark()` stays 0–100%, no ylab. Glance bars, dashboard Plan left, E41, T-SCHED-*: out. Do not rewrite A236/A299 as if min/max never shipped; this supersedes their y mapping.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** snapping week sparks · 10% bands · growing H so six ticks fit.
