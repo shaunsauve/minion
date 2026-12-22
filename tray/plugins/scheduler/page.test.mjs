@@ -277,10 +277,11 @@ function displayed(el) {
   return false;
 }
 
-function loadPage(handlers = {}) {
+function loadPage(handlers = {}, opts = {}) {
   const { doc, byId } = parseHtml(html);
   const calls = [];
   const cover = [];
+  const search = opts.search ?? "";
   const minion = {
     call: async (m, a) => {
       calls.push(m);
@@ -308,8 +309,8 @@ function loadPage(handlers = {}) {
   };
   const ctx = {
     document: doc,
-    location: { search: "" },
-    window: { minion, matchMedia: () => ({ matches: true }), close() { calls.push("close"); }, location: { search: "" } },
+    location: { search },
+    window: { minion, matchMedia: () => ({ matches: true }), close() { calls.push("close"); }, location: { search } },
     matchMedia: () => ({ matches: true }),
     CSS: { escape: (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "\\$&") },
     setTimeout: (fn) => fn(),
@@ -633,7 +634,7 @@ test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {
   assert.match(jobJs, /danger-ico/);
 });
 
-test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", () => {
+test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", async () => {
   const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
   const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
   const jobsHtml = fs.readFileSync(path.join(here, "jobs.html"), "utf8");
@@ -657,4 +658,44 @@ test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", () => {
   assert.match(editorHtml + editorJs, /Schedule…/);
   assert.match(editorHtml + editorJs, /New job/);
   assert.match(editorHtml + editorJs, /Add schedule/);
+
+  const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  const jobFields = ["cli", "account", "model", "timeout", "runHow"];
+  const job = loadPage();
+  await flush();
+  job.byId.details.open = true;
+  for (const fn of job.byId.details._listeners.toggle || []) fn();
+  assert.equal(job.byId.nameField.hidden, false, "job mode keeps Name");
+  assert.equal(job.byId.projectField.hidden, false, "job mode keeps Project");
+  assert.equal(job.byId.prompt.closest(".field").hidden, false, "job mode keeps Prompt");
+  for (const id of jobFields) {
+    assert.equal(displayed(job.byId[id]), true, `job mode shows ${id}`);
+  }
+  assert.equal(displayed(job.byId.enabled), true);
+  assert.equal(displayed(job.byId.show), true);
+
+  const sched = loadPage({
+    list: () => ({
+      jobs: [{ id: "j1", name: "nightly", project: "p1", prompt: "p", agent: { cli: "claude" } }],
+      schedules: [],
+      projects: [{ id: "p1", name: "wikinaut", path: "~/src/wikinaut" }],
+      accounts: [],
+      clis: [{ cli: "claude", supported: true, modes: ["default", "bypassPermissions"] }],
+      sources: [],
+    }),
+  }, { search: "?mode=schedule" });
+  await flush();
+  sched.byId.details.open = true;
+  for (const fn of sched.byId.details._listeners.toggle || []) fn();
+  assert.equal(sched.byId.jobPick.hidden, false, "Schedule… keeps job picker");
+  assert.equal(sched.byId.dateTime.hidden, false, "schedule mode keeps when");
+  assert.equal(sched.byId.repeat.closest(".field").hidden, false, "schedule mode keeps Repeat");
+  assert.equal(sched.byId.nameField.hidden, true, "schedule mode hides Name");
+  assert.equal(sched.byId.projectField.hidden, true, "schedule mode hides Project");
+  assert.equal(sched.byId.prompt.closest(".field").hidden, true, "schedule mode hides Prompt");
+  for (const id of jobFields) {
+    assert.equal(displayed(sched.byId[id]), false, `schedule mode hides ${id}`);
+  }
+  assert.equal(displayed(sched.byId.enabled), true, "schedule mode keeps Enabled");
+  assert.equal(displayed(sched.byId.show), true, "schedule mode keeps Show command");
 });
