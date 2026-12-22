@@ -21,6 +21,12 @@ body.mp-dialog .mp-sheet {
 .mp-box th, .mp-box td { text-align: left; padding: 6px 8px; border-bottom: .5px solid var(--sep); vertical-align: top; }
 .mp-box th { font-weight: 600; color: var(--text-2); }
 .mp-box tr:last-child td { border-bottom: 0; }
+.mp-box td.ops { display: flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; gap: 4px; }
+.ibtn { width: 22px; height: 22px; flex: none; padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.ibtn:hover { background: var(--hover); }
+.ibtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+.ibtn.danger-ico { color: var(--lvl-bad, #d70015); }
+.ibtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 button { font: inherit; margin-right: 4px; }
 label { display: block; margin: 8px 0 2px; font-weight: 600; }
 input, select, textarea { font: inherit; width: 100%; box-sizing: border-box; }
