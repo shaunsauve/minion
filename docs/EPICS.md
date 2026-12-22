@@ -5648,3 +5648,20 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** counting distinct jobs instead of occurrences · including trigger rows in n/y · putting the range inside the card.
+
+### E69 — Plugin pages load the files on disk now
+
+**Asked 2026-12-22:** operator screenshot of Scheduler `#sub` still `20–26 Dec 2026 · 1 on · 1 total` after E68 coded PASS and `just run`. · **Priority:** now · **Stream:** plugins.
+
+**Intent.** Opening a plugin topic shows the files in that plugin folder **now**. Chromium must not keep an old `minion-plugin://` HTML/JS/CSS copy across a restart.
+
+**Why-chain.** Why: E68’s `#sub` is already `Week of {x}–{y}. n job invocation(s) pending of y total` on disk (`page.js` `paint`) and A313 is coded PASS; the live pixels the operator sent are the **previous** line. Why the scheme: `minion-plugin` is registered `standard` + `secure`, so Chromium treats it like https, and `protocol.handle` sends only `content-type` and CSP — no `Cache-Control`. Phone HTTP already sends `no-store`. Why now: every later plugin JS change will look “not done” the same way.
+
+**Done means:** architect amends P10 + names the test that fails today; `/qa criteria` A314; then `protocol.handle` sends `Cache-Control: no-store` on `minion-plugin://` responses. Live after `just run`: `#sub` is the E68 line. Do not rewrite RANGECOPY copy.
+
+**pm assumptions (veto any):**
+- Header on every `minion-plugin://` 200 (HTML, JS, CSS, SVG, tokens.css), same as phone JSON `no-store`.
+- Do not add query-string cache busts (`?v=`). Do not clear `~/Library/Application Support/minion-watch`. Do not change RANGECOPY / plus / `#cog` / Jobs.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** `?v=` bust · clearing userData Cache on launch · service workers.
