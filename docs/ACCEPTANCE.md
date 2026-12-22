@@ -5415,4 +5415,21 @@ Red-proof: `job.html` History drops `<th>Summary</th>` (and Progress/Log) while 
 Ran-on:    journey — live job page History from the A290 session
 Verdict:   PENDING
 
+## Scope addendum 2026-12-21 — E56 / T-SCHED-NOLOG, Job page History has no Log (A292)
+
+**What this covers.** Operator 2026-12-21: *"no log"* after *"click on a job for deets"*. Epic E56. Job page History today is Start / Duration / Result / Summary / Progress / **Log** plus `<pre id="log">`. Going forward: Start, Duration, Result, Summary, Progress. No Log column, button, or `#log` panel. Engine still writes `*.log`; the UI does not open them. **A256–A291 stay. Do not rewrite them.** A282/A291 named Log as then-true — leave those blocks; A292 is the new History shape. A291 still covers Summary existing; A292 covers Log gone — they can fail independently. Jobs list, glance, calendar, fire, T-SCHED-AGENT (`schedule_add` / S1–S6) are not this. Display Shield: do not `just run`. Never `pkill` except `just run`'s Electron.app restart. Do not attach into an operator pane. No F# — none exists for this ask.
+
+**How this is checked.** One live journey on a job page after the operator can see the pane (one window capture by id) discharges the painted absence of Log. Coded pin (z) in `page.test.mjs` (if architect writes it) may discharge thead shape only. A missing pane is BLOCKED, not PASS. A green (z) parse with live Log still painted is not A292.
+
+**Assumption (veto on review).** One criterion because the independent failure mode is Log still painted. Summary remaining is A291. Do not one-A# per dropped control (column / button / `#log`). Do not re-prove A290 list columns, A282 topics, or A286 calendar.
+
+### A292 — Job page History has no Log
+Covers:    E56 · T-SCHED-NOLOG · SC19 job page
+Method:    journey — live job page after the operator can see the pane (one window capture by id; two channels); coded — pin (z) in `page.test.mjs` if architect writes it (thead only; no Electron)
+Check:     From Jobs, open a job that has a finished run (existing `live-ok` is enough; do not re-drive MCP). Pane already visible; do not `just run` unless it is gone (Display Shield). History headers are Start, Duration, Result, Summary, Progress. No **Log** `th`, no Log button, no `#log` `<pre>`. Prompt stays. Engine `runs/*.log` may still exist; the page does not open them. Coder: `job.html` / `job.js` / `job.css` + pin (z) if named. Jobs list, glance, calendar, fire out. Never `pkill` except `just run` Electron.app. Do not attach into an operator pane. If (z) exists: thead is those five headers and `job.js` has no `el("button", "Log")`.
+Evidence:  job-page capture (one window id) with no Log header/button/`pre`; History still has Summary. AX / DOM: five `th` only; no `#log`. Pin (z) may pin thead; it does not discharge the painted table. Not A291's Summary-exists. Not A282's then-true Log column.
+Red-proof: current HEAD: `job.html` `<th>Log</th>` + `<pre id="log">` and `job.js` `el("button", "Log")`. After: those still painted, also DIVERGE. A green (z) parse with live Log still shown is not this.
+Ran-on:    journey — live job page History. Not `job.html` parse alone for the visual half
+Verdict:   PENDING
+
 
