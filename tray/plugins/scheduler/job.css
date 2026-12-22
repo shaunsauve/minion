@@ -9,7 +9,6 @@
 #ops { display: flex; align-items: center; flex: none; gap: 4px; margin-left: auto; }
 #sub.mp-sub { margin-top: 0; }
 .prompt { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 0; background: none; max-height: none; }
-#histBox #log { margin-top: 8px; }
 #histBox button { min-height: 24px; min-width: 24px; }
 @media (max-width: 320px) {
   .jobpage .mp-head { flex-wrap: wrap; }

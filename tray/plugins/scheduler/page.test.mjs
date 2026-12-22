@@ -556,7 +556,7 @@ test("T-SCHED-JOBS: Jobs pages; Scheduler list has no #history (w)", () => {
   assert.doesNotMatch(jobsHtml + jobsJs, /New schedule|#cog|showRuns/);
   const hist = jobHtml + jobJs;
   assert.match(hist, /Prompt/);
-  for (const col of ["Start", "Duration", "Result", "Summary", "Progress", "Log"]) {
+  for (const col of ["Start", "Duration", "Result", "Summary", "Progress"]) {
     assert.match(hist, new RegExp(col));
   }
   assert.match(hist, /No runs yet\./);

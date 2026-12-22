@@ -1,4 +1,4 @@
-// Hidden job page (SC19): operator prompt from schedules.json, history from runs.json / *.log.
+// Hidden job page (SC19): operator prompt from schedules.json, history from runs.json.
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; Object.assign(e, attrs); return e; };
 const call = (m, a) => window.minion.call(m, a);
@@ -95,8 +95,6 @@ function paint(s, runs) {
   const prompt = (s.prompt && String(s.prompt)) || "";
   $("prompt").textContent = prompt.trim() ? prompt : "No prompt.";
   const body = $("runs"); body.textContent = "";
-  $("log").hidden = true;
-  $("log").textContent = "";
   let rows = Array.isArray(runs) ? [...runs] : [];
   if (s.running) {
     const live = rows.find((r) => r.result === "running") || {
@@ -127,18 +125,7 @@ function paint(s, runs) {
     }
     const prog = el("td", live ? (s.progress || r.progress || "") : (r.progress || ""));
     if (live) { prog.setAttribute("aria-live", "polite"); prog.setAttribute("aria-atomic", "true"); }
-    const logTd = el("td");
-    if (r.log && r.id) {
-      const b = el("button", "Log");
-      b.type = "button";
-      b.setAttribute("aria-label", `Log for run started ${fmt(r.start)}`);
-      b.onclick = async () => {
-        $("log").hidden = false;
-        $("log").textContent = await call("log", { id: s.id, run: r.id });
-      };
-      logTd.append(b);
-    }
-    tr.append(el("td", fmt(r.start)), el("td", dur(r.durationMs, live)), result, sum, prog, logTd);
+    tr.append(el("td", fmt(r.start)), el("td", dur(r.durationMs, live)), result, sum, prog);
     body.append(tr);
   }
 }
