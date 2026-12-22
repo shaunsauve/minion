@@ -5580,3 +5580,25 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** tagging Activity `pid@started` rows with optional `jobId` (T-LIVE-EVENTS) · MCP reporting the run id as a separate field · renaming a job rewriting its id.
+
+**Follow-on 2026-12-22.** Operator: show **Job Id** on the Jobs list (screenshot of Name | Last run | Status with `live-ok`). E65’s “id is not a fourth column” is **E66**.
+
+### E66 — Jobs list shows Job Id
+
+**Asked 2026-12-22:** *"show Job Id"* (screenshot: Jobs table Name | Last run | Status, row `live-ok`) · **Priority:** now · **Status:** open · **Stream:** scheduler.
+
+**Intent.** The Jobs list shows each job’s stored short id, labeled **Job Id**. Name stays the human title.
+
+**Why-chain.** Why: E65 put the slug on the job heading and History Run, and kept the list three columns so Last run would fit. Why on the list: the operator is looking at Jobs and cannot see the handle they just asked to keep short. Why a column: they named the field **Job Id**. Why now: they pasted the list.
+
+**Done means:** architect amends Always 6 / SC19 Jobs topic + pin (aj); designer rec the four-column table; A#; then `jobs.html` / `jobs.js` / pin (aj). Live after `just run`.
+
+**pm assumptions (veto any):**
+- Columns **Name | Job Id | Last run | Status**. Paint stored `job.id`. When name equals id, still show both.
+- Job Id is muted `--text-2`, existing type, not a chip. Truncate with ellipsis + `title` if needed. Do not drop Name, Last run, or Status. Do not restore Project or Summary.
+- Narrow 320: stacked Name, then Job Id, then Last run, then Status — still one control per job.
+- Pin (y) / A290 three-column is then-true; do not rewrite those blocks as if Job Id never shipped. A310’s “no id column” evidence line is superseded by A311.
+- Engine, History, job heading slug, calendar, glance, spark, LASTREL copy: out.
+- Never `pkill` except `just run`. After coded PASS, `just run`.
+
+**Proposed, not built:** Job Id as a suffix inside the Name cell · copy-to-clipboard on the id.

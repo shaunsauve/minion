@@ -4,6 +4,9 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-SHOWJOBID — Jobs list shows Job Id (operator 2026-12-22).** *"show Job Id"* (screenshot: Jobs Name | Last run | Status, row `live-ok`). Today list is three columns; stored `job.id` is only on the job heading. Done = **Name | Job Id | Last run | Status**; Job Id is stored `job.id` (muted); still no Project/Summary. Spec Always 6 / SC19; rec list table; A#; then `jobs.html` / `jobs.js` / pin (aj). Do not rewrite (y) as if three columns never shipped. Engine, History, calendar out. Never `pkill` except `just run`.
+**Track:** start=2026-12-22T19:11:56Z sha=3e4ff120793712af7c3296bb61c65de42dfc78f8 end= fc= lc= tested=
+
 - [ ] **T-SCHED-JOBSLUG — Short job ids; run ids jobid###; run records its job (operator 2026-12-22).** *"can this be augmented to record whether a job is associated with the run. Also for jobs, each run can be identified as <jobid>### where ### is just a incrementing number. job ids should be kept short in the interface. So if the job name is short, then it can be = jobname, but with '-' to replace whitespace. If the job name is long, amn abbr"*. Today job `id` is ULID `newId()`; run id is ISO `runIdOf`; History has no run-id column; run association is the folder only. Done = slug job id at create (short name with `-` for whitespace; long name abbreviated); run id `{jobId}` + incrementing padded number; each run record stores `jobId`; History shows the run id; migrate ULID/ISO. Spec `docs/specs/minion-jobs.md` Ids; rec History + muted job id; A#; then engine + `job.html`/`job.js` + pin (ai). Activity job chip out (T-LIVE-EVENTS). Never `pkill` except `just run`.
 **Track:** start=2026-12-22T18:56:23Z sha=6b51d6fa17f708839bef29811ae42793c97a24cf end= fc= lc= tested=
 
