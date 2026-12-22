@@ -551,6 +551,106 @@ function propValue(objLit, name) {
   return objLit.slice(begin, i).trim();
 }
 
+test("T-SCHED-JOBENT: job entity vs 1:1 clock (ab)", async () => {
+  const w = world(); await w.eng.start();
+  const jobDraft = {
+    name: "nightly-review", project: "p1",
+    agent: { cli: "claude", account: "a1", model: "sonnet", permissionMode: "default" },
+    prompt: "Review yesterday's commits", timeoutMin: 30,
+  };
+  const job = await w.eng.save(jobDraft);
+  const a = await w.eng.saveSchedule({ jobId: job.id, when: { kind: "daily", time: "07:30" }, enabled: false });
+  const b = await w.eng.saveSchedule({ jobId: job.id, when: { kind: "daily", time: "19:00" }, enabled: false });
+  const listed = await w.eng.list();
+  assert.equal(listed.jobs.length, 1);
+  assert.equal(listed.schedules.length, 2);
+  assert.equal(listed.schedules[0].jobId, job.id);
+  assert.equal(listed.schedules[1].jobId, job.id);
+  assert.equal(listed.jobs[0].id, job.id);
+  for (const s of listed.schedules) {
+    assert.ok(s.when && s.jobId && typeof s.enabled === "boolean");
+    assert.equal(s.prompt, undefined);
+    assert.equal(s.project, undefined);
+    assert.equal(s.agent, undefined);
+  }
+  const disk = JSON.parse(fs.readFileSync(path.join(w.dataDir, "jobs.json"), "utf8"));
+  assert.equal(disk.version, 2);
+  assert.equal(disk.jobs.length, 1);
+  assert.equal(disk.schedules.length, 2);
+  assert.equal((await w.eng.list()).jobs.filter((j) => j.id === job.id).length, 1);
+  assert.equal(listed.schedules.filter((s) => s.jobId === job.id).length, 2);
+  assert.notEqual(a.id, b.id);
+  assert.notEqual(a.id, job.id);
+
+  const lonely = await w.eng.save({ ...jobDraft, name: "unscheduled" });
+  const after = await w.eng.list();
+  assert.ok(after.jobs.some((j) => j.id === lonely.id));
+  assert.equal(after.schedules.filter((s) => s.jobId === lonely.id).length, 0);
+
+  await assert.rejects(() => w.eng.saveSchedule({ when: { kind: "daily", time: "08:00" } }), /job/i);
+  await assert.rejects(() => w.eng.saveSchedule({ jobId: "no-such-job", when: { kind: "daily", time: "08:00" } }), /job/i);
+
+  const skipW = world(); await skipW.eng.start();
+  const skipJob = await skipW.eng.save(jobDraft);
+  const pSkip = await skipW.eng.preview(skipJob);
+  await skipW.eng.saveSchedule({ jobId: skipJob.id, when: { kind: "interval", everyMin: 15 }, enabled: true, approved: pSkip.hash });
+  await skipW.eng.saveSchedule({ jobId: skipJob.id, when: { kind: "interval", everyMin: 15 }, enabled: true, approved: pSkip.hash });
+  await skipW.eng.runNow(skipJob.id); await settle();
+  assert.equal(skipW.execs.length, 1);
+  await skipW.clock.advance(15 * MIN);
+  assert.equal(skipW.execs.length, 1, "second schedule of the same job must not spawn while running");
+  const skipped = skipW.eng.runsOf(skipJob.id).filter((r) => r.result === "skipped");
+  assert.ok(skipped.length >= 1);
+  assert.equal(skipped[0].detail, "skipped: still running");
+  const other = await skipW.eng.save({ ...jobDraft, name: "other-job" });
+  const pOther = await skipW.eng.preview(other);
+  await skipW.eng.saveSchedule({ jobId: other.id, when: { kind: "interval", everyMin: 15 }, enabled: true, approved: pOther.hash });
+  await skipW.clock.advance(15 * MIN);
+  assert.equal(skipW.execs.length, 2, "a different job may still start under MAX_CONCURRENT 3");
+  skipW.execs.forEach((c) => c.exit(0)); await settle();
+
+  const oldId = "01OLDJOBID0001";
+  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-mig-"));
+  const v1 = {
+    version: 1,
+    schedules: [{
+      id: oldId, name: "legacy", project: "p1", prompt: "old prompt",
+      agent: { cli: "claude", account: "a1", model: "sonnet", permissionMode: "default" },
+      when: { kind: "daily", time: "07:30" }, enabled: false, timeoutMin: 30, occurred: 2,
+      nextRun: "2026-12-23T07:30:00-08:00", runHow: { kind: "new" },
+    }, { name: "no-id", project: "p1", prompt: "skip me", when: { kind: "daily", time: "08:00" } }],
+  };
+  fs.writeFileSync(path.join(migDir, "schedules.json"), JSON.stringify(v1, null, 1));
+  const runDir = path.join(migDir, "runs", oldId);
+  fs.mkdirSync(runDir, { recursive: true });
+  const runsJson = JSON.stringify([{ id: "r1", result: "ok" }]);
+  const logBytes = Buffer.from("# kept\n");
+  fs.writeFileSync(path.join(runDir, "runs.json"), runsJson);
+  fs.writeFileSync(path.join(runDir, "r1.log"), logBytes);
+  const logs = [];
+  const mig = world({ dir: migDir });
+  mig.eng = createEngine({
+    dataDir: migDir, now: mig.clock.now, setTimer: mig.clock.setTimer, clearTimer: mig.clock.clearTimer,
+    exec: async () => ({ pid: 1, onOutput() {}, onExit() {}, kill() {} }),
+    projects: async () => mig.projects, accounts: async () => mig.accounts,
+    notify: () => {}, getPrefs: async () => ({}), which: () => "/usr/local/bin/claude",
+    log: (...a) => logs.push(a.join(" ")),
+  });
+  await mig.eng.start();
+  const migList = await mig.eng.list();
+  assert.equal(migList.jobs.length, 1);
+  assert.equal(migList.jobs[0].id, oldId);
+  assert.equal(migList.schedules.length, 1);
+  assert.equal(migList.schedules[0].jobId, oldId);
+  assert.notEqual(migList.schedules[0].id, oldId);
+  assert.equal(fs.readFileSync(path.join(runDir, "runs.json"), "utf8"), runsJson);
+  assert.ok(fs.readFileSync(path.join(runDir, "r1.log")).equals(logBytes));
+  assert.ok(fs.existsSync(path.join(migDir, "schedules.json")), "v1 file stays on disk");
+  const jobsDisk = JSON.parse(fs.readFileSync(path.join(migDir, "jobs.json"), "utf8"));
+  assert.equal(jobsDisk.version, 2);
+  assert.ok(logs.some((l) => /skip|missing/i.test(l)));
+});
+
 test("T-SCHED-BUSY: live createEngine passes host workingNow (NO-FOLD: live-wiring)", () => {
   const indexSrc = fs.readFileSync(path.join(here, "index.mjs"), "utf8");
   const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));

@@ -621,7 +621,7 @@ test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {
   assert.match(pageHtml, />Week</);
   assert.match(pageHtml, />Month</);
   assert.match(pageHtml, />Today</);
-  assert.match(pageHtml, /id="new"[^>]*>New schedule</);
+  assert.match(pageHtml, /id="new"[^>]*>Schedule…</);
   assert.match(pageHtml, /aria-pressed="true">Week</);
   assert.doesNotMatch(pageJs, /ibtn\('Job'/);
   assert.match(pageJs, /occurrences/);
@@ -631,4 +631,30 @@ test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {
   assert.match(jobJs, /runNow/);
   assert.match(jobJs, /remove/);
   assert.match(jobJs, /danger-ico/);
+});
+
+test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", () => {
+  const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
+  const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
+  const jobsHtml = fs.readFileSync(path.join(here, "jobs.html"), "utf8");
+  const jobsJs = fs.readFileSync(path.join(here, "jobs.js"), "utf8");
+  const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
+  const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
+  const editorHtml = fs.readFileSync(path.join(here, "editor.html"), "utf8");
+  const editorJs = fs.readFileSync(path.join(here, "editor.js"), "utf8");
+  assert.match(pageHtml, /id="new"[^>]*>Schedule…</);
+  assert.doesNotMatch(pageHtml, />New schedule</);
+  assert.match(jobsHtml, />New job</);
+  assert.match(jobsJs, /data\.jobs/);
+  assert.doesNotMatch(jobsJs, /const list = data\.schedules/);
+  assert.match(jobHtml, /Schedules/);
+  assert.match(jobHtml, /Add schedule/);
+  assert.match(jobHtml, /No schedules\./);
+  assert.match(pageJs, /jobId/);
+  assert.match(pageJs, /openJob[\s\S]{0,120}jobId/);
+  assert.doesNotMatch(pageJs, /openJob", \{ id: s\.id \}/);
+  assert.match(jobJs, /data\.jobs/);
+  assert.match(editorHtml + editorJs, /Schedule…/);
+  assert.match(editorHtml + editorJs, /New job/);
+  assert.match(editorHtml + editorJs, /Add schedule/);
 });
