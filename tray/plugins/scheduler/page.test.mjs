@@ -598,6 +598,21 @@ test("T-SCHED-NOLOG: Job page History has no Log (z)", () => {
   assert.match(jobHtml, /<th>Progress<\/th>/);
 });
 
+test("T-SCHED-LOGBTN: Job page History Log button (aa)", () => {
+  const jobHtml = fs.readFileSync(path.join(here, "job.html"), "utf8");
+  const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
+  const thead = jobHtml.match(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] ?? "";
+  assert.equal(thead, "<th>Start</th><th>Duration</th><th>Result</th><th>Summary</th><th>Progress</th>");
+  assert.doesNotMatch(jobHtml, /<th>Log<\/th>/);
+  assert.match(jobHtml, /id=["']log["']/);
+  assert.match(jobHtml, /<pre id="log"/);
+  assert.match(jobJs, /el\("button", "Log"\)/);
+  assert.match(jobJs, /call\(["']log["']/);
+  assert.doesNotMatch(jobJs, /logTd/);
+  assert.match(jobHtml, /id="ops"/);
+  assert.match(jobJs, /ibtn\("Edit"/);
+});
+
 test("T-SCHED-CALVIEW: calendar not record table; job heading ops (x)", () => {
   const pageHtml = fs.readFileSync(path.join(here, "page.html"), "utf8");
   const pageJs = fs.readFileSync(path.join(here, "page.js"), "utf8");
