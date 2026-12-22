@@ -156,7 +156,8 @@
       }
       return out;
     }
-    // y: 0..100 % left; x: from..to, "now" two thirds across (the past on the left, the future on the right).
+    // y: week-class is 0..100 % left; short-class zooms to this span's min/max % left (a 2-point 5h move smears on 0–100).
+    // x: from..to, "now" two thirds across (the past on the left, the future on the right).
     // Sampling holes join slightly dotted (R6 exception); a remaining refill stays a break.
     const hoursOf = (ms) => String(Math.round(ms / 360000) / 10).replace(/\.0$/, "");
     // The window's colour: week or the sub-week window (sparkspan.mjs windowClass puts the class in the payload).
@@ -179,11 +180,33 @@
       const fut = futs[0];
       const resets = fut.filter((l) => l.kind === "reset"), exp = fut.find((l) => l.kind === "expires");
       const label = ws.map((w) => LABEL(w.key)).join(" and ") + " over the last " + hoursOf(sp.now - sp.from) + " hours and the next " + hoursOf(sp.to - sp.now) + " hours" + futs.map((f, i) => { const r = f.filter((l) => l.kind === "reset"); return r.length ? "; " + (ws.length > 1 ? LABEL(ws[i].key) + " " : "") + (r.some((l) => l.cls === "week" && sps[i].cls !== "week") ? "the week resets at " + hm(sps[i].weekAt) : "resets at " + hm(r[0].t)) : ""; }).join("") + (exp ? "; login expires at " + hm(exp.t) : "");
-      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label });
+      const vals = [];
+      for (const p of sps) {
+        for (const s of p.segs || []) {
+          for (const pt of s) if (pt && Number.isFinite(pt[1])) vals.push(pt[1]);
+        }
+      }
+      for (const w of ws) if (Number.isFinite(w.left)) vals.push(w.left);
+      const zoom = sp.cls === "short" && vals.length > 0;
+      let lo = 0, hi = 100;
+      const loL = zoom ? Math.min(...vals) : 0, hiL = zoom ? Math.max(...vals) : 100;
+      if (zoom) { lo = loL; hi = hiL; if (hi - lo < 1) hi = lo + 1; }
+      const y = zoom ? (v) => H - ((v - lo) / (hi - lo)) * H : (v) => H - (v / 100) * H;
+      const yfmt = (a, b) => Math.round(a) === Math.round(b) ? a.toFixed(1) + "%" : Math.round(a) + "%";
+      const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label + (zoom ? "; " + yfmt(loL, hiL) + " to " + yfmt(hiL, loL) + " left" : "") });
       const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
-      const y = (v) => H - (v / 100) * H;
-      svg.append(svgEl("rect", { x: 0, y: y(LV.warn), width: W, height: y(LV.bad) - y(LV.warn), fill: "var(--band-warn)" }));
-      svg.append(svgEl("rect", { x: 0, y: y(LV.bad), width: W, height: H - y(LV.bad), fill: "var(--band-bad)" }));
+      if (zoom) {
+        const band = (fill, a, z) => {
+          const oLo = Math.max(lo, a), oHi = Math.min(hi, z);
+          if (!(oHi > oLo)) return;
+          svg.append(svgEl("rect", { x: 0, y: y(oHi), width: W, height: y(oLo) - y(oHi), fill }));
+        };
+        band("var(--band-warn)", LV.bad, LV.warn);
+        band("var(--band-bad)", 0, LV.bad);
+      } else {
+        svg.append(svgEl("rect", { x: 0, y: y(LV.warn), width: W, height: y(LV.bad) - y(LV.warn), fill: "var(--band-warn)" }));
+        svg.append(svgEl("rect", { x: 0, y: y(LV.bad), width: W, height: H - y(LV.bad), fill: "var(--band-bad)" }));
+      }
       const refillBetween = (rs, a, b) => (rs || []).some((r) => r > a && r <= b);
       const pathOf = (pts) => pts.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join("");
       sps.forEach((p, k) => {
@@ -201,8 +224,8 @@
       });
       const nx = x(sp.now);
       svg.append(svgEl("line", { x1: nx, x2: nx, y1: 0, y2: H, stroke: "var(--text-2)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.7 }));
-      if (sp.fullAt) {
-        // After the first reset the window is full again: a faint flat line at 100% left.
+      if (sp.fullAt && (!zoom || (100 >= lo && 100 <= hi))) {
+        // After the first reset the window is full again: a faint flat line at 100% left (omitted when 100 is off the zoomed plot).
         svg.append(svgEl("line", { x1: x(sp.fullAt), x2: W, y1: y(100) + 0.75, y2: y(100) + 0.75, stroke: "var(--lvl-ok)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", opacity: 0.35 }));
       }
       futs.forEach((f, k) => {
@@ -213,9 +236,14 @@
           else if (k === 0) svg.append(svgEl("line", { x1: lx, x2: lx, y1: 0, y2: H, stroke: "var(--lvl-bad)", "stroke-width": 1.5, "stroke-dasharray": "0.1 3", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
         }
       });
-      // The present value, in its level colour, on the now line.
+      // The present value, in its level colour, on the now line (zoomed y on short-class).
       ws.forEach((w) => svg.append(svgEl("ellipse", { cx: nx, cy: y(w.left), rx: 1.1 * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" })));
-      return svg;
+      if (!zoom) return svg;
+      const plot = el("div", "shortplot");
+      const ylab = el("div", "ylab");
+      ylab.append(el("span", "", yfmt(hiL, loL)), el("span", "", yfmt(loL, hiL)));
+      plot.append(ylab, svg);
+      return plot;
     }
 
     // Five ticks across from..to: start, mid-past, now (exactly two thirds), mid-future, end. A "reset" label sits under each reset line
@@ -386,7 +414,13 @@
           r1.append(el("span", "k", blk.group), p);
         }
         b.append(r1);
-        b.append(spark(ws, c.spark), axisOf(ws.map((x) => c.spark.windows[x.key])));
+        const plot = spark(ws, c.spark);
+        const ax = axisOf(ws.map((x) => c.spark.windows[x.key]));
+        const kn = plot.className;
+        const ks = typeof kn === "string" ? kn : (kn && kn.baseVal) || "";
+        b.append(plot);
+        if (ks.split(/\s+/).includes("shortplot")) plot.append(ax);
+        else b.append(ax);
         const rs = ws.filter((x) => x.resetsAt);
         if (ws.length === 1 && w.resetsAt) {
           const r2 = el("div", "r2");
