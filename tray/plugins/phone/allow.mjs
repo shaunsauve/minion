@@ -20,6 +20,7 @@ const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 
 const STATES = ["fresh", "held", "error", "signedOut", "checking"], LEVELS = ["ok", "warn", "bad"], CLASSES = ["short", "week"], PACES = ["usingFast", "onTrack", "roomToSpare", "usedUp"];
+// An agent's state is null when the host's round is unknown: never coerced to idle (A321).
 const AGENT_STATES = ["working", "idle"], ENDED = ["finished", "stopped", "cut short", "unknown"];
 
 // H7 repeated over a finished answer: returns a copy with every offending key or value removed. `report(path, why)` is told what was dropped.
@@ -60,7 +61,7 @@ export const projectName = (v) => { const s = str(v, 200); return s && s.include
 const agentBase = (a) => ({ id: str(a.id, 16), provider: str(a.provider, 24) ?? "unknown", harness: str(a.harness, 40) ?? "unknown", project: projectName(a.project) ?? "unknown", worktree: str(a.worktree, 24) });
 export const allowActivity = (a) => (isObj(a) ? {
   asOf: ms(a.asOf), stale: a.stale === true, running: true,
-  agents: list(a.agents, 100).filter((x) => isObj(x) && str(x.id, 16)).map((x) => ({ ...agentBase(x), state: oneOf(x.state, AGENT_STATES) ?? "idle", active: num(x.active) === null ? null : Math.max(0, Math.min(100, Math.round(x.active))), startedAt: ms(x.startedAt) })),
+  agents: list(a.agents, 100).filter((x) => isObj(x) && str(x.id, 16)).map((x) => ({ ...agentBase(x), state: oneOf(x.state, AGENT_STATES), active: num(x.active) === null ? null : Math.max(0, Math.min(100, Math.round(x.active))), startedAt: ms(x.startedAt) })),
   ended: list(a.ended, 100).filter((x) => isObj(x) && str(x.id, 16)).map((x) => ({ ...agentBase(x), class: oneOf(x.class, ENDED) ?? "unknown", endedAt: ms(x.endedAt) })),
 } : null);
 

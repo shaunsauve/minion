@@ -3,7 +3,8 @@
 // the Usage rows (activeIds), the Activity rows (the plugin is fed these rows) and the hover's working/idle all read it, so they cannot disagree:
 // the operator saw a green Minion over an all-Zzz Activity tab (2026-12-18) because the icon read log mtimes and Activity read processes.
 // A probe that did not run (failed, or the Mac is asleep) is unknown, not idle: the icon paints template, never the last green.
-// One scheduler: one setTimeout re-armed from the last FINISHED round (a round that has not finished in 15 s is unknown and finished) (10 s while the glance or the Activity page is open, 60 s otherwise), one round
+// One scheduler: one setTimeout re-armed from the last FINISHED round (10 s while the glance or the Activity page is open, 60 s otherwise; a round
+// that has not finished in 15 s is unknown and finished, and while its probe is still running no second probe starts), one round
 // now on start / wake / glance-open / page-open / poke, none while asleep, and rounds never overlap. Wall clock decides, never a count of
 // interval firings (a setInterval across display sleep is how last-green and last-Zzz diverged).
 // Not heard: display-off / display-on. Electron 45 powerMonitor has no display sleep event (spec "Where the code differs"); nothing here aliases
@@ -41,7 +42,7 @@ export const rowWorking = (s, r) => s?.status === "ok" && s.list.some((w) => w.p
 export function createLive({ probe, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, onRound = () => {} }) {
   let snap = { status: "unknown", list: [], rows: [], at: 0, error: "" };
   const open = { glance: false, page: false };
-  let asleep = false, stopped = false, timer = null, inFlight = null;
+  let asleep = false, stopped = false, timer = null, inFlight = null, probing = false;
   // Bumped by sleep and stop: a round started before either may still answer, and its answer is about a world that is gone.
   let gen = 0;
 
@@ -64,8 +65,14 @@ export function createLive({ probe, now = Date.now, setTimer = setTimeout, clear
   async function doRound() {
     const mine = gen;
     const gone = () => mine !== gen || asleep || stopped; // slept, woke or stopped meanwhile: not this round's to publish
+    if (asleep || stopped) return; // a round queued behind a settling one (wake) can start after the Mac slept again: no probe
     try {
-      const rows = await withDeadline((async () => probe())()); // probe starts now, a sync throw is a rejection
+      // A probe that outlived its deadline is still running (ps that never exits): do not start another beside it. This round is unknown and re-arms.
+      if (probing) throw new Error("the previous probe has not finished");
+      const run = (async () => probe())(); // probe starts now, a sync throw is a rejection
+      probing = true;
+      run.then(() => { probing = false; }, () => { probing = false; });
+      const rows = await withDeadline(run);
       const at = now();
       if (gone()) return;
       snap = { status: "ok", list: workingList(rows, at, snap.list), rows, at, error: "" };

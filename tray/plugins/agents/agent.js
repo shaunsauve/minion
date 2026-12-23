@@ -7,7 +7,7 @@ const hm = window.clock;
 const when = (ms) => { const d = new Date(ms); return d.toDateString() === new Date().toDateString() ? `today ${hm(ms)}` : `${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} ${hm(ms)}`; };
 const span = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "<1 min" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d`; };
 const ago = (ms) => `${span(Math.max(0, ms))} ago`;
-const stateText = (g) => (g.state === "working" ? "working" : g.idleMs === null ? "idle" : `idle ${span(g.idleMs)}`);
+const stateText = (g) => (g.state === "working" ? "working" : g.state === "unknown" ? "unknown" : g.idleMs == null ? "idle" : `idle ${span(g.idleMs)}`);
 const AID = /^#(a-[0-9a-f]{12})$/;
 
 let data = { agents: [], at: 0 };
@@ -54,7 +54,7 @@ function draw() {
       tile("Working", view?.found ? fmtSpan(view.workingMs) : "–", view?.active == null ? `in the last ${rlN}` : `${view.active}% of the last ${rlN}`),
       ...(view?.delegatedMs ? [tile("Delegated to MiniMax", fmtSpan(view.delegatedMs), `in the last ${rlN}; the grey bars in the chart`)] : []), // DELEG (operator, 2026-12-15)
       tile(rep ? "Running" : "Not running", rep?.started ? fmtSpan(at - rep.started) : "–",
-        !g ? "its last run has ended" : [rep?.started ? `since ${when(rep.started)}` : "", g.state === "working" ? "working now" : g.idleMs === null ? "" : `idle ${fmtSpan(g.idleMs)}`].filter(Boolean).join(" · ")),
+        !g ? "its last run has ended" : [rep?.started ? `since ${when(rep.started)}` : "", g.state === "working" ? "working now" : g.state === "unknown" ? "unknown" : g.idleMs === null ? "" : `idle ${fmtSpan(g.idleMs)}`].filter(Boolean).join(" · ")),
     );
     if (view?.found) {
       $("chartSec").hidden = false;
@@ -81,7 +81,7 @@ function draw() {
       const ic = document.createElement("td");
       ic.append(window.providerIcon(c.provider, c.state));
       const nm = document.createElement("td"); nm.textContent = `${c.harnessName ?? c.provider ?? "agent"} · ${c.project}`; nm.className = "pn";
-      const sc = document.createElement("td"); sc.textContent = c.state === "working" ? "working" : c.idleMs == null ? "idle" : `idle ${span(c.idleMs)}`; sc.className = c.state + " st";
+      const sc = document.createElement("td"); sc.textContent = stateText(c); sc.className = c.state + " st";
       tr.append(ic, nm, sc);
       $("kids").append(tr);
     }
