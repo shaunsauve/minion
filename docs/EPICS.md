@@ -5751,7 +5751,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 ### E74 — One working-now fact for icon, Usage, Activity and hover
 
-**Asked 2026-12-18:** *"I just woke up the display and I see a green minion but no working agents. why is this happening. I keep seeing inconsistencies. Take a step back use architect to make a more holistic approach to events, and updates."* · **Priority:** now · **Status:** open · **Stream:** live · **FROM:** T-LIVE-EVENTS.
+**Asked 2026-12-18:** *"I just woke up the display and I see a green minion but no working agents. why is this happening. I keep seeing inconsistencies. Take a step back use architect to make a more holistic approach to events, and updates."* · **Priority:** now · **Status:** delivered `e559059`, live UNPROVEN · **Stream:** live · **FROM:** T-LIVE-EVENTS.
 
 **Intent.** Minion answers "is an agent working right now?" once. One list in the host; the menu-bar icon, the Usage row, the Activity row and the hover's **working**/**idle** all read that list, so they can never disagree.
 
@@ -5769,3 +5769,5 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** fork (C) Desktop/Chat/Cowork as working · Activity `jobId` chip · a native display-sleep binding.
 
 **Readiness:** drivable — spec has rules, red tests, and a coder order.
+
+**Closed 2026-12-23 (coded).** A319–A324 PASS. Review fixes: pre-sleep round after wake, hung round, Activity second detector removed, refresh runs a round, unknown is a gap on every surface (phone sends no state). display-on: no Electron 45 event; next scheduled round (≤60 s) or glance open catches up. Plugin manifest keeps `exec: tmux` (changing it resets consent).
