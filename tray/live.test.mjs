@@ -276,3 +276,38 @@ test("E74 fix 6: a working row with no place keeps its since across rounds", () 
   const a = live.workingList([r], 1_000);
   assert.equal(live.workingList([r], 5_000, a)[0].since, 1_000);
 });
+
+test("E74 review 3 A322: a probe still pending after its deadline is never joined by a second one; the round reports unknown and re-arms", async () => {
+  let n = 0, release;
+  const { l, clock } = liveOf(() => { n++; return new Promise((r) => { release = r; }); });
+  l.round();
+  await settle();
+  await clock.fire(); // the 15 s deadline: unknown, probe 1 still running
+  await settle();
+  assert.equal(l.snapshot().status, "unknown");
+  clock.fire(); // the 60 s timer
+  await settle();
+  assert.equal(n, 1, "no second probe while the first is pending");
+  assert.equal(l.snapshot().status, "unknown");
+  assert.deepEqual([...clock.timers.values()].map((t) => t.ms), [60_000], "re-armed");
+  release([]);
+  await settle();
+  l.round();
+  await settle();
+  assert.equal(n, 2, "once the pending probe settled a round probes again");
+});
+
+test("E74 review 4 A322: a round queued behind a settling one does not probe if the Mac slept or the host stopped meanwhile", async () => {
+  for (const halt of ["sleep", "stop"]) {
+    let n = 0, answer;
+    const { l } = liveOf(() => { n++; return new Promise((r) => { answer = r; }); });
+    l.round();
+    l.sleep();
+    l.wake(); // queued behind the in-flight round
+    l[halt]();
+    answer([]);
+    await settle();
+    await settle();
+    assert.equal(n, 1, `${halt}: no probe after the halt`);
+  }
+});

@@ -277,3 +277,30 @@ test("E74 fix 5 A321: after an unknown host round no row is drawn working (nor i
   assert.ok(snap.agents.every((a) => a.state !== "working" && a.state !== "idle"), "page rows: unknown");
   assert.ok(f.fills.filter((x) => x[0] === "account.card").every((x) => x[2].every((r) => r.status !== "working")));
 });
+
+test("E74 review 1 A321: the agent's own page shows unknown for a row the host could not measure: no working or idle text, no class that paints green", async () => {
+  const T = Date.parse("12 Dec 2026 12:00:00");
+  const { f, minion, run } = fake({ ps: "  7  1 Sat 12 Dec 10:00:00 2026  9.0 claude --x y\n" });
+  const { probeAgents } = await import("./probe.mjs");
+  const rows = await probeAgents({ run, uid: 1, home: "/Users/u", now: T, prefs: { workingSeconds: 30, cpuPercent: 5 }, rootsOf: () => [] });
+  createAgents(minion, { now: () => T, rootsOf: () => [], home: "/Users/u" });
+  await f.on.live({ status: "ok", rows, list: [], at: T });
+  await f.on.live({ status: "unknown", rows, list: [], at: T + 1, error: "asleep" });
+  const snap = f.posts.at(-1)[1];
+  const aid = snap.agents[0].aid;
+  // The page script on a stub DOM: every element records textContent/className; the plugin's answers are the real snapshot.
+  const els = new Map();
+  const stub = (id) => { const e = { id, textContent: "", className: "", hidden: false, children: [], append(...c) { this.children.push(...c); }, addEventListener() {}, focus() {}, setAttribute() {}, dataset: {}, style: {}, lastChild: null }; return e; };
+  const $ = (id) => { if (!els.has(id)) els.set(id, stub(id)); return els.get(id); };
+  const win = {
+    mkEl: (t, c, text) => ({ ...stub(t), className: c ?? "", textContent: text ?? "" }), clock: () => "", keepFocus: (fn) => fn(), providerIcon: () => stub("icon"), RANGE_WORDS: { "24h": ["24 h"] },
+    minion: { call: async (m) => (m === "refresh" ? snap : { found: false }), on() {} }, addEventListener() {},
+    rangeControl: () => stub("r"), stackChart: () => stub("c"), setNote() {}, fmtSpan: String,
+  };
+  const ctx = { window: win, document: { getElementById: $, createElement: () => stub("x"), addEventListener() {} }, location: { hash: `#a-${aid.replace(/^a-/, "")}` }, Date, Math, String, Promise, Map, Set, RegExp, console };
+  const src = (await import("node:fs")).readFileSync(path.join(here, "agent.js"), "utf8");
+  (await import("node:vm")).runInContext(src, (await import("node:vm")).createContext({ ...ctx, fmtSpan: String }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal($("state").textContent, "unknown");
+  assert.doesNotMatch($("state").className, /working|idle/);
+});

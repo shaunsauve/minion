@@ -46,3 +46,9 @@ test("addresses: numeric IPs first, the .local name last, loopback and IPv6 left
   assert.deepEqual(addressesOf({ nets, host: "Studio.local" }), ["192.168.1.20", "100.101.7.3", "Studio.local"]);
   assert.deepEqual(addressesOf({ nets: {}, host: "box" }), ["box.local"]);
 });
+
+test("E74 review 2 A321: an agent whose host round is unknown crosses with state null, never coerced to idle or working", () => {
+  const agent = (state) => ({ id: "a1b2c3d4", provider: "claude", harness: "Claude Code", project: "minion", worktree: null, state, active: null, startedAt: 7 });
+  const body = buildState({ mac: {}, usage: null, activity: { asOf: 6, stale: true, agents: [agent("unknown"), agent("idle"), agent("working")], ended: [] }, activityRunning: true, seq: 1 });
+  assert.deepEqual(body.activity.agents.map((a) => a.state), [null, "idle", "working"]);
+});
