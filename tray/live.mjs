@@ -3,7 +3,7 @@
 // the Usage rows (activeIds), the Activity rows (the plugin is fed these rows) and the hover's working/idle all read it, so they cannot disagree:
 // the operator saw a green Minion over an all-Zzz Activity tab (2026-12-18) because the icon read log mtimes and Activity read processes.
 // A probe that did not run (failed, or the Mac is asleep) is unknown, not idle: the icon paints template, never the last green.
-// One scheduler: one setTimeout re-armed from the last FINISHED round (10 s while the glance or the Activity page is open, 60 s otherwise), one round
+// One scheduler: one setTimeout re-armed from the last FINISHED round (a round that has not finished in 15 s is unknown and finished) (10 s while the glance or the Activity page is open, 60 s otherwise), one round
 // now on start / wake / glance-open / page-open / poke, none while asleep, and rounds never overlap. Wall clock decides, never a count of
 // interval firings (a setInterval across display sleep is how last-green and last-Zzz diverged).
 // Not heard: display-off / display-on. Electron 45 powerMonitor has no display sleep event (spec "Where the code differs"); nothing here aliases
@@ -14,14 +14,18 @@
 //   tray/plugins/host.mjs - liveChanged: the rows to the Activity plugin, and live.workingPids for the scheduler plugin.
 
 export const FAST_MS = 10_000, SLOW_MS = 60_000;
+// The whole round (accounts, projects, ps, lsof, tmux) has one deadline: a step with no cap of its own that never answers would otherwise hold
+// inFlight forever, and since the timer is re-armed only when a round finishes, the icon would keep its last paint for good.
+export const ROUND_DEADLINE_MS = 15_000;
 
-const keyOf = (r) => `${r.harness}\0${r.place ?? r.cwd}`;
+// One key for a probe row and a list entry. With no place the pid is the identity: the list entry has no cwd to compare against.
+const keyOf = (r) => `${r.harness}\0${r.place ?? `pid ${r.pid}`}`;
 const flat = (rows) => rows.flatMap((r) => [r, ...(r.children ?? [])]);
 
 // The working rows of one probe as the list: {account, harness, place, project, pid, since, lastWork}. `since` carries over from the last list while
 // the same harness + place stays working.
 export function workingList(rows, at, prev = []) {
-  const before = new Map(prev.map((w) => [`${w.harness}\0${w.place}`, w.since]));
+  const before = new Map(prev.map((w) => [keyOf(w), w.since]));
   return flat(rows).filter((r) => r.state === "working").map((r) => ({
     account: r.accountId ?? null, harness: r.harness, place: r.place ?? null, project: r.project ?? null, pid: r.pid,
     since: before.get(keyOf(r)) ?? at, lastWork: r.lastActive ?? at,
@@ -38,6 +42,8 @@ export function createLive({ probe, now = Date.now, setTimer = setTimeout, clear
   let snap = { status: "unknown", list: [], rows: [], at: 0, error: "" };
   const open = { glance: false, page: false };
   let asleep = false, stopped = false, timer = null, inFlight = null;
+  // Bumped by sleep and stop: a round started before either may still answer, and its answer is about a world that is gone.
+  let gen = 0;
 
   const publish = () => { try { onRound(snap); } catch { /* a consumer's failure is not the probe's */ } };
   function arm() {
@@ -47,14 +53,24 @@ export function createLive({ probe, now = Date.now, setTimer = setTimeout, clear
     timer = setTimer(() => { timer = null; return round(); }, open.glance || open.page ? FAST_MS : SLOW_MS);
     timer?.unref?.();
   }
+  function withDeadline(p) {
+    let t = null;
+    const late = new Promise((_, reject) => {
+      t = setTimer(() => reject(new Error(`the round did not finish in ${ROUND_DEADLINE_MS / 1000} s`)), ROUND_DEADLINE_MS);
+      t?.unref?.();
+    });
+    return Promise.race([p, late]).finally(() => clearTimer(t)); // an answer after the deadline lands on a settled race: discarded
+  }
   async function doRound() {
+    const mine = gen;
+    const gone = () => mine !== gen || asleep || stopped; // slept, woke or stopped meanwhile: not this round's to publish
     try {
-      const rows = await probe();
+      const rows = await withDeadline((async () => probe())()); // probe starts now, a sync throw is a rejection
       const at = now();
-      if (asleep || stopped) return; // finished after sleep: the fact is unknown until wake, not this stale answer
+      if (gone()) return;
       snap = { status: "ok", list: workingList(rows, at, snap.list), rows, at, error: "" };
     } catch (e) {
-      if (asleep || stopped) return;
+      if (gone()) return;
       snap = { status: "unknown", list: [], rows: snap.rows, at: now(), error: String(e?.message ?? e).slice(0, 120) };
     }
     publish();
@@ -80,12 +96,14 @@ export function createLive({ probe, now = Date.now, setTimer = setTimeout, clear
     poke: () => round(),
     sleep: () => {
       asleep = true;
+      gen++;
       clearTimer(timer); timer = null;
       snap = { ...snap, status: "unknown", list: [] };
       publish();
     },
-    wake: () => { asleep = false; return round(); },
-    stop: () => { stopped = true; clearTimer(timer); timer = null; },
+    // A round still in flight from before the sleep is discarded (gen); wake's one round runs when it settles, so rounds still never overlap.
+    wake: () => { asleep = false; const prior = inFlight; return prior ? prior.then(() => round()) : round(); },
+    stop: () => { stopped = true; gen++; clearTimer(timer); timer = null; },
     snapshot: () => snap,
   };
 }
