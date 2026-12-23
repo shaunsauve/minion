@@ -74,11 +74,13 @@ E33    E33.1–E33.5 met: icon click glances usage, double-click opens the setti
 
 ### Proposed, not built
 
-Promote any of these only on the operator's say-so: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
+Promote any of these only on the operator's say-so: forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
+
+Quit shipped. The glance footer (`tray/glance.html` `#fQuit`) and the menu (`tray/main.mjs`, `tray/settingsroute.mjs`) both quit. Measured 2026-12-22.
 
 ## E35 — minion keeps its own logins, and shows where they match this Mac's
 
-**Priority:** 2 · **Stream:** `desktop` · **Readiness:** needs a spec (`/architect`) before any build · **Created** 2026-12-06 · **Done-means:** no `A#`.
+**Priority:** 2 · **Stream:** `desktop` · **Readiness:** met through E35.19, as the sections below record · **Created** 2026-12-06 · **Done-means:** no `A#`.
 
 **Intent (operator's words, 2026-12-06).** *"it seems like mw needs to track its logins seperate and not share, but instead recognize where it's own logins are in sync with global ones. That would be a ui feature."*
 
@@ -391,6 +393,8 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Asked 2026-12-11:** *"can you add a 'projects' page that allows inspection on a project by project basis, showing location, accounts that is uses, total token usage and graphs and visualization, file count, line count, major language and framwork used."* Then: *"(for projects that have been discovered)... Also allow the manual registration of projects, or scanning of directories."* · **Priority:** now · **Stream:** accounts.
 
+**Status:** built. `docs/specs/minion-projects.md` names `tray/projects/` and the Projects topic. Measured 2026-12-22: the sidebar lists Projects (`tray/app.html`).
+
 **Intent.** A Projects topic in Settings lists every project minion knows: the ones seen in AI session logs (discovered) and the ones the operator adds by hand or by scanning a folder. A project's page shows where it lives, which accounts it spent tokens on, its token use over time, and what the code is (files, lines, major language, frameworks, git state). Spec: `docs/specs/minion-projects.md`.
 
 **Why-chain.** Why: the Accounts page answers "which repos used this login"; the operator also needs the other direction, "for this project, which logins, how much, and what is it". Why registration: a project with no AI sessions yet, or whose sessions are not in the logs, still deserves a page.
@@ -403,7 +407,9 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 ### E48 — Usage: one page for overall usage
 
-**Asked 2026-12-11:** *"a usage top level page should be made for viewing overall usage, allows an alternative way to navigate down to accounts or projects, but focuses on global trends."* · **Priority:** now · **Status:** in progress · **Stream:** accounts.
+**Asked 2026-12-11:** *"a usage top level page should be made for viewing overall usage, allows an alternative way to navigate down to accounts or projects, but focuses on global trends."* · **Priority:** now · **Status:** built · **Stream:** accounts.
+
+**Status measured 2026-12-22.** `docs/specs/minion-usage.md` names `usageOverview`, `app-usage`, and the Usage topic, and the window opens on Usage (`tray/app.html`). The "not proven in Electron" line below still stands.
 
 **Intent.** A Usage topic, first in Settings and the window's opening topic: headline tiles for the range (total tokens, change against the previous equal period, active accounts and projects, busiest day), a stacked trend chart by provider, account or project, top accounts and top projects side by side, a plan-headroom strip across every subscription, and a day heatmap. Every series, row and strip entry opens the account or project it names. Spec: `docs/specs/minion-usage.md`.
 
