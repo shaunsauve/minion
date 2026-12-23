@@ -1063,7 +1063,7 @@ test("T-SCHED-JOBS: bundled scheduler is 2 sidebar topics + hidden job (w)", () 
 });
 
 // E74 review round (b159aca finding 4). NO-FOLD: a page's refresh of a process-reading plugin runs the host's one round (live.poke) before the handler.
-test("E74 fix 4: refresh on a plugin that reads processes pokes the host's round, and the round's live event reaches it before the call", async () => {
+test("E74 fix 4: refresh on a plugin that reads processes pokes the host's round before the handler runs", async () => {
   const seen = [];
   let host;
   const livePoke = async () => { seen.push("poke"); host.liveChanged({ status: "ok", rows: [], list: [], at: 1 }); };
@@ -1073,9 +1073,8 @@ test("E74 fix 4: refresh on a plugin that reads processes pokes the host's round
   await r.proc.plugin.call("reg", { type: "handle", key: "refresh", regId: 2 });
   await r.proc.plugin.call("reg", { type: "handle", key: "other", regId: 3 });
   r.proc.onRequest = (m) => { seen.push(m); return "ok"; };
-  r.proc.plugin.onNotify = (e) => seen.push(e);
   await host.callPlugin("plug", "refresh", []);
-  assert.deepEqual(seen.filter((x) => x !== "live"), ["poke", "handle"]);
+  assert.deepEqual(seen, ["poke", "handle"]);
   await host.callPlugin("plug", "other", []);
   assert.equal(seen.filter((x) => x === "poke").length, 1, "only refresh pokes");
 });

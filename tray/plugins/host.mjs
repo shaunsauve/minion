@@ -471,6 +471,9 @@ export function createPluginHost({
     if (!running(p)) await activate(id, "onPageOpen").catch(() => {});
     if (!running(p)) throw new Error("the plugin is not running");
     if (!p.reg.handles.has(method)) throw new Error(`the plugin has no "${text(method, 40)}"`);
+    // docs/specs/minion-live.md: a plugin that reads processes is a view of the host's one working-now round and runs none of its own, so its
+    // page's refresh is that round now (tray/live.mjs poke; one in flight is shared). The round's `live` event is sent before this call.
+    if (method === "refresh" && p.manifest?.permissions.processes === "read") await (async () => services.livePoke?.())().catch(() => {});
     return p.rpc.call("handle", { method, args });
   }
 

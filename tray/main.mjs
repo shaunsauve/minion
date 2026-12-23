@@ -1344,6 +1344,7 @@ const plugins = createPluginHost({
     projectsAdd: (a) => listedProjectAdd(a),
     pickFolder: (a) => pluginPickFolder(a),
     accounts: () => accountsForPlugins(),
+    livePoke: () => live.poke(), // a page's refresh of a process-reading plugin (Activity): the host's one working-now round now (tray/live.mjs)
     usage: () => usageSnapshot(),
     spawn: spawnProgram(childProcess),
     openTopic: ({ id, topic, open }) => openPluginTopic(id, topic, open),
