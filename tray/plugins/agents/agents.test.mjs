@@ -275,3 +275,34 @@ test("ACTIVE-1: a working agent's card says how long it has worked without a bre
   assert.equal(rows[1].card.lines.some((l) => l.label === "Active"), false, "an idle agent has none");
   void a8;
 });
+
+// E74 review round (b159aca findings 3, 5). NO-FOLD: the plugin as a view of the host's list.
+test("E74 fix 3: the plugin is a view only; it runs no program and arms no timer of its own, whatever it is given", async () => {
+  const clock = makeClock();
+  const { f, minion, run } = fake();
+  createAgents(minion, { run, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now, rootsOf: () => [] });
+  await f.on.start();
+  await f.handlers.refresh();
+  f.on.pageOpen?.();
+  await clock.advance(120_000);
+  assert.deepEqual(f.calls, [], "no ps, lsof or tmux from the plugin");
+});
+
+test("E74 fix 5 A321: after an unknown host round no row is drawn working (nor idle): a gap", async () => {
+  const T = Date.parse("12 Dec 2026 12:00:00");
+  const { f, minion, run } = fake({ ps: "  7  1 Sat 12 Dec 10:00:00 2026  9.0 claude --x y\n" });
+  const { probeAgents } = await import("./probe.mjs");
+  const rows = await probeAgents({ run, uid: 1, home: "/Users/u", now: T, prefs: { workingSeconds: 30, cpuPercent: 5 }, rootsOf: () => [] });
+  createAgents(minion, { source: "host", now: () => T, rootsOf: () => [], home: "/Users/u" });
+  await f.on.live({ status: "ok", rows, list: [], at: T });
+  assert.equal(f.glances.at(-1).rows[0].status, "working", "fixture: a working row first");
+  await f.on.live({ status: "unknown", rows, list: [], at: T + 1, error: "asleep" });
+  const g = f.glances.at(-1).rows[0];
+  assert.ok(g.status !== "working" && g.status !== "idle", `glance status ${g.status}`);
+  assert.equal(g.level, undefined, "no green level");
+  assert.match(g.value, /stale/);
+  const snap = f.posts.at(-1)[1];
+  assert.equal(snap.counts.working, 0);
+  assert.ok(snap.agents.every((a) => a.state !== "working" && a.state !== "idle"), "page rows: unknown");
+  assert.ok(f.fills.filter((x) => x[0] === "account.card").every((x) => x[2].every((r) => r.status !== "working")));
+});

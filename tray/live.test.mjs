@@ -225,3 +225,54 @@ test("pin (aw) A324: fork (C) not taken: Claude Desktop with fresh Chat/Cowork-s
   assert.equal(iconGreen(s), false);
   assert.doesNotMatch(fs.readFileSync(path.join(here, "live.mjs"), "utf8"), /desktop/i);
 });
+
+// E74 review round (b159aca findings 1, 2, 6). NO-FOLD: scheduler edge cases of tray/live.mjs with a probe that answers on demand and fake timers.
+const settle = () => new Promise((r) => setImmediate(r));
+
+test("E74 fix 1 A322: a round in flight across sleep is never published after wake; wake runs a fresh round", async () => {
+  const x = world();
+  x.log({ last: NOW - 5_000, start: NOW - 7_200_000 + 5_000 });
+  const inner = probeOf(x, CLAUDE());
+  const answer = [];
+  const { l, rounds } = liveOf(() => new Promise((r) => answer.push(r)));
+  const old = l.round();
+  l.sleep();
+  const fresh = l.wake();
+  answer[0](await inner()); // the pre-sleep round answers after wake: a working claude as of before the sleep
+  await old;
+  await settle();
+  assert.ok(!rounds.some((s) => s.status === "ok"), "the pre-sleep rows were never published");
+  assert.equal(answer.length, 2, "wake ran a round of its own");
+  answer[1]([]);
+  await fresh;
+  assert.equal(l.snapshot().status, "ok");
+  assert.deepEqual(l.snapshot().list, [], "the fresh round's answer, not the pre-sleep one");
+});
+
+test("E74 fix 2 A321/A322: a round that never answers goes unknown at the deadline, the scheduler re-arms, and its late answer is discarded", async () => {
+  const x = world();
+  x.log({ last: NOW - 5_000, start: NOW - 7_200_000 + 5_000 });
+  const inner = probeOf(x, CLAUDE());
+  let n = 0, late;
+  const { l, clock, rounds } = liveOf(() => (++n === 1 ? inner() : new Promise((r) => { late = r; })));
+  assert.equal(iconGreen(await l.start()), true);
+  clock.fire(); // the 60 s timer: round 2 starts and hangs (ps that never exits, accounts that never answer)
+  await settle();
+  assert.deepEqual([...clock.timers.values()].map((t) => t.ms), [15_000], "the hung round has a deadline");
+  await clock.fire();
+  await settle();
+  assert.equal(l.snapshot().status, "unknown");
+  assert.equal(iconGreen(rounds.at(-1)), false, "template at the deadline, not the last green");
+  assert.deepEqual([...clock.timers.values()].map((t) => t.ms), [60_000], "a next round is scheduled");
+  const published = rounds.length;
+  late(await inner());
+  await settle();
+  assert.equal(rounds.length, published, "the timed-out round's late answer is never published");
+  assert.equal(l.snapshot().status, "unknown");
+});
+
+test("E74 fix 6: a working row with no place keeps its since across rounds", () => {
+  const r = { harness: "claude", cwd: "/x", pid: 7, state: "working", children: [] };
+  const a = live.workingList([r], 1_000);
+  assert.equal(live.workingList([r], 5_000, a)[0].since, 1_000);
+});
