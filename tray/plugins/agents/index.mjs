@@ -1,12 +1,12 @@
-// PLUG-2 (docs/specs/minion-plugins.md "Plugin: agents", AG1-AG7): what agent CLIs are running on this Mac. One `ps` and one `lsof` per round, matched
+// PLUG-2 (docs/specs/minion-plugins.md "Plugin: agents", AG1-AG7): what agent CLIs are running on this Mac. Shipped, it is a view of the host's one
+// working-now round (docs/specs/minion-live.md; tray/live.mjs runs probe.mjs and sends the rows as `live`). One `ps` and one `lsof` per round, matched
 // to AI session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the programs it may start are ps, lsof and tmux list-panes (AG1), and the
 // host refuses anything else. Rounds never overlap (AG6).
 // See also:
 //   tray/plugins/agents/parse.mjs, match.mjs, logs.mjs - the pure parts. tray/plugins/agents/page.js - the page.
 //   tray/plugins/shim.mjs - the `minion` object this factory is given.
 import os from "node:os";
-import { lsofArgv, parsePs, parseLsof, parseTmux, psArgv, tmuxArgv } from "./parse.mjs";
-import { buildRows, findAgents } from "./match.mjs";
+import { probeAgents } from "./probe.mjs";
 import { logRoots } from "./logs.mjs";
 import { scanEnded } from "./ended.mjs";
 import { activityNow } from "./service.mjs";
@@ -176,7 +176,8 @@ export function endedAgents(rows, hist, ended, at) {
 }
 
 export function createAgents(minion, deps = {}) {
-  const { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
+  const { source = "local", now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
+  const host = source === "host";
   let pageOpen = false, glanceOpen = false, asleep = false, stopped = false;
   let inFlight = null, timer = null;
   let last = { rows: [], at: 0, stale: false, error: "", counts: { working: 0, idle: 0 }, ended: [] };
@@ -252,55 +253,55 @@ export function createAgents(minion, deps = {}) {
     fillProjects();
   };
 
+  // What every round does after the probe: ended AI sessions, history, the snapshot. `rows` are probe.mjs's (the host's in host mode).
+  async function ingest(rows, t, lists = null) {
+    const [projects, accounts] = lists ?? await Promise.all([minion.projects.list().catch(() => []), minion.accounts.list().catch(() => [])]);
+    // Ended AI sessions: a directory scan at most every 30 s, since rounds run every 10 s while a page is open.
+    let ended = last.ended;
+    if (t - endedAt >= ENDED_EVERY_MS) {
+      endedAt = t;
+      const owned = new Set(rows.flatMap((r) => [r, ...r.children]).map((r) => r.aiSession).filter(Boolean));
+      ended = scanEnded({ roots: rootsOf({ home, accounts }), now: t, exclude: owned, cache: tailCache, projects, home });
+    }
+    last = { rows: rows.map((r) => ({ ...r, aid: agentIdOf(r) })), at: t, stale: false, error: "", counts: { working: 0, idle: 0 }, ended };
+    await load();
+    remember(hist, last.rows, t);
+    if (t - savedAt >= SAVE_EVERY_MS) save(t);
+  }
+  const fail = (e) => { last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; }; // AG2: the last list stays, marked "as of"
   async function doRound() {
     try {
       const prefs = await minion.prefs.get().catch(() => ({}));
-      const ps = await run("ps", psArgv(uid));
-      const procs = parsePs(ps.out);
-      if (!procs.length) throw new Error("ps listed nothing");
-      const pids = [...findAgents(procs).keys()];
-      let cwds = new Map();
-      if (pids.length) {
-        const ls = await run("lsof", lsofArgv(pids)).catch(() => ({ out: "" })); // lsof exits 1 when a pid ended meanwhile; what it did print is used
-        cwds = parseLsof(ls.out);
-      }
-      // tmux is optional: not installed, no server running, not consented, or slow all give no panes, never a failed round.
-      const tmux = pids.length ? parseTmux((await run("tmux", tmuxArgv()).catch(() => ({ out: "" }))).out) : new Map();
       const [projects, accounts] = await Promise.all([minion.projects.list().catch(() => []), minion.accounts.list().catch(() => [])]);
-      const t = now();
-      const rows = buildRows(procs, cwds, {
-        now: t, home, projects, tmux, roots: rootsOf({ home, accounts }),
-        workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5,
-      });
-      // Ended AI sessions: a directory scan at most every 30 s, since rounds run every 10 s while a page is open.
-      let ended = last.ended;
-      if (t - endedAt >= ENDED_EVERY_MS) {
-        endedAt = t;
-        const owned = new Set(rows.flatMap((r) => [r, ...r.children]).map((r) => r.aiSession).filter(Boolean));
-        ended = scanEnded({ roots: rootsOf({ home, accounts }), now: t, exclude: owned, cache: tailCache, projects, home });
-      }
-      last = { rows: rows.map((r) => ({ ...r, aid: agentIdOf(r) })), at: t, stale: false, error: "", counts: { working: 0, idle: 0 }, ended };
-      await load();
-      remember(hist, last.rows, t);
-      if (t - savedAt >= SAVE_EVERY_MS) save(t);
-    } catch (e) {
-      last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; // AG2: the last list stays, marked "as of"
-    }
+      let t = 0;
+      const rows = await probeAgents({ run, uid, home, now: () => (t = now()), accounts, projects, prefs, rootsOf });
+      await ingest(rows, t, [projects, accounts]);
+    } catch (e) { fail(e); }
     publish();
   }
-  const round = () => (inFlight ??= doRound().finally(() => { inFlight = null; }));
+  // Host mode (docs/specs/minion-live.md): the host's one working-now round (tray/live.mjs) arrives as `live`; this plugin is a view of it and runs
+  // no program or timer of its own, so a row is working iff the host's list has it. An unknown round (probe failed, Mac asleep) is stale, never idle.
+  async function fromHost(s) {
+    try {
+      if (s?.status !== "ok" || !Array.isArray(s.rows)) throw new Error(s?.error || "not sampled");
+      await ingest(s.rows, Number(s.at) || now());
+    } catch (e) { fail(e); }
+    publish();
+  }
+  let hostQueue = Promise.resolve();
+  const round = () => (host ? hostQueue : (inFlight ??= doRound().finally(() => { inFlight = null; })));
 
   function schedule() {
     clearTimer(timer);
     timer = null;
-    if (stopped || asleep) return;
+    if (host || stopped || asleep) return;
     timer = setTimer(async () => { await round(); schedule(); }, pageOpen || glanceOpen ? FAST_MS : SLOW_MS);
   }
-  const wake = async () => { asleep = false; await round(); schedule(); };
+  const wake = async () => { asleep = false; if (host) return; await round(); schedule(); };
+  // Rounds never overlap (AG6): each host round is taken after the one before it.
+  minion.on("live", (s) => (hostQueue = hostQueue.then(() => fromHost(s))));
 
   minion.handle("rows", snapshot);
-  // Host-internal AG5 pids for scheduler busy-skip. Not on activity.now (CP8).
-  minion.handle("workingPids", () => last.rows.filter((r) => r.state === "working").map((r) => r.pid).filter(Number.isFinite));
   minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
   // The Activity page opens one agent's page on the Agents topic (the hidden `agent` topic, agent.js reads #a-<hex>). `key` is the agent's id.
   minion.handle("openAgent", async (key) => { if (isAgentId(key)) await minion.ui.openTopic({ topic: "agent", open: String(key) }); return null; });
@@ -333,4 +334,5 @@ export function createAgents(minion, deps = {}) {
   return { round, state: () => last, history: () => hist };
 }
 
-export default async function (minion) { createAgents(minion); }
+// Shipped: fed by the host's one list (tray/live.mjs). The local rounds remain for a fake `minion` with a stubbed `run` (this folder's tests).
+export default async function (minion) { createAgents(minion, { source: "host" }); }

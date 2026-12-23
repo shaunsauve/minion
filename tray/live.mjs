@@ -7,7 +7,7 @@
 // now on start / wake / glance-open / page-open / poke, none while asleep, and rounds never overlap. Wall clock decides, never a count of
 // interval firings (a setInterval across display sleep is how last-green and last-Zzz diverged).
 // Not heard: display-off / display-on. Electron 45 powerMonitor has no display sleep event (spec "Where the code differs"); nothing here aliases
-// lock-screen or user-did-become-active as the display.
+// the lock or login-session events as the display.
 // See also:
 //   tray/plugins/agents/probe.mjs - one round's ps/lsof/tmux and buildRows (the detector).
 //   tray/main.mjs - wires the events (powerMonitor, glanceShown, the Activity page) and paints the icon from iconGreen.
@@ -44,7 +44,7 @@ export function createLive({ probe, now = Date.now, setTimer = setTimeout, clear
     clearTimer(timer);
     timer = null;
     if (stopped || asleep) return;
-    timer = setTimer(() => { timer = null; round(); }, open.glance || open.page ? FAST_MS : SLOW_MS);
+    timer = setTimer(() => { timer = null; return round(); }, open.glance || open.page ? FAST_MS : SLOW_MS);
     timer?.unref?.();
   }
   async function doRound() {

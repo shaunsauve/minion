@@ -143,7 +143,7 @@ test("pin (at) A321: one host list; unknown (probe failed) paints template, neve
   // The icon, Usage and hover in main read the list through these helpers; nothing else writes the working flag.
   assert.match(mainSrc, /function paintTrayIcon\(\) \{\s*const green = iconGreen\(liveNow\)/);
   assert.match(mainSrc, /activeIds = activeAccounts\(/);
-  assert.equal((mainSrc.match(/activeIds = /g) ?? []).length, 1, "one writer of activeIds");
+  assert.equal((mainSrc.match(/(?<!let )activeIds = /g) ?? []).length, 1, "one writer of activeIds");
 
   // Activity (host mode): rows come from the host's "live" event; no ps of its own; a row's state is the list's membership; unknown is stale.
   const { createAgents } = await import("./plugins/agents/index.mjs");
@@ -211,7 +211,8 @@ test("pin (av) A323: display-on has no Electron source; the gap is named and not
   assert.doesNotMatch(dts, /on\(event: 'display-(sleep|wake|on|off)'/);
   assert.doesNotMatch(mainSrc, /user-did-become-active|unlock-screen/);
   const spec = fs.readFileSync(path.join(here, "..", "docs", "specs", "minion-live.md"), "utf8");
-  assert.match(spec, /cannot hear display-on/);
+  assert.match(spec, /display-on: not wired \(E74\)/);
+  assert.doesNotMatch(fs.readFileSync(path.join(here, "live.mjs"), "utf8"), /user-did-become-active|unlock-screen/);
 });
 
 test("pin (aw) A324: fork (C) not taken: Claude Desktop with fresh Chat/Cowork-style logs is never on the list", async () => {

@@ -143,6 +143,7 @@ export function createPluginHost({
       trace("running", { plugin: p.id, gen });
       armPing(p, gen);
       emit(p, "start");
+      if (p.manifest?.permissions.processes === "read" && liveSnap.at) emit(p, "live", liveSnap); // a plugin started after a round draws it now, not a round late
       changed();
     })();
     p.ready.catch(() => {}); // callers that care await it; an unhandled rejection must not
@@ -290,7 +291,7 @@ export function createPluginHost({
       }
       case "exec": return execFor(p, a, perms);
       case "exec.kill": p.reg.execs.get(a.execId)?.kill(a.signal === "SIGKILL" ? "SIGKILL" : "SIGTERM"); return null;
-      // Core: AG5 working pids from Activity. No permissions.services; empty when Activity is off.
+      // Core: AG5 working pids from the host's one list (liveChanged). No permissions.services; empty while unknown.
       case "live.workingPids": return liveWorkingPids();
       default: throw new Error(`unknown call ${m}`);
     }
@@ -454,19 +455,14 @@ export function createPluginHost({
     return prefsOf(p);
   }
 
-  // Host-internal AG5 pids for scheduler busy-skip. Not a services permission (not P7).
-  async function liveWorkingPids() {
-    try {
-      const p = plugins.get("agents");
-      if (!p || !running(p) || !p.reg.handles.has("workingPids")) return [];
-      const r = await callPlugin("agents", "workingPids");
-      return Array.isArray(r) ? r : [];
-    } catch (e) {
-      const msg = String(e?.message ?? e);
-      if (/is off|not running|has no/.test(msg)) return [];
-      throw e;
-    }
+  // The host's one working-now list (tray/live.mjs, docs/specs/minion-live.md): main hands each round here. The working pids answer
+  // live.workingPids (the scheduler's busy-skip) whether or not Activity is on; the rows go as `live` to plugins that may read processes (Activity draws them).
+  let liveSnap = { status: "unknown", rows: [], list: [], at: 0 };
+  function liveChanged(s) {
+    liveSnap = s ?? liveSnap;
+    for (const p of plugins.values()) if (p.manifest?.permissions.processes === "read") emit(p, "live", liveSnap);
   }
+  const liveWorkingPids = () => (liveSnap.status === "ok" ? (liveSnap.list ?? []).map((w) => w.pid).filter(Number.isFinite) : []);
 
   // P9: a page's call. 10 s and an error, never an unbounded wait.
   async function callPlugin(id, method, args) {
@@ -610,7 +606,7 @@ export function createPluginHost({
 
   return {
     start, stop: stopAll, reload, list, enable, disable, restart, removeData, setPrefs, setShowInPopover, install,
-    callPlugin, pagePrefs, pageSetPref, runCommand, onRecord, answer, op, callService, hasService, usageChanged, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
+    callPlugin, pagePrefs, pageSetPref, runCommand, onRecord, answer, op, callService, hasService, usageChanged, liveChanged, activate, pageOpened, pageClosed, glanceOpened, glanceClosed,
     sleep: () => broadcast("sleep"), wake: () => broadcast("wake"),
     glanceTopic: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? p.manifest.contributes.glance?.topic ?? topicsOf(p.manifest.contributes)[0]?.id ?? null : null; },
     menuItems, sections, filled, topicsOf: (id) => { const p = plugins.get(id); return p?.ok && p.enabled ? topicsOf(p.manifest.contributes) : []; },

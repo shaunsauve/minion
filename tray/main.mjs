@@ -16,7 +16,8 @@ import { usageSection } from "./usagecard.mjs";
 import { REFRESH_MS, createRefresher, glanceRows as buildRows, shouldSendGlance } from "./refresh.mjs";
 import { createTabs } from "./glance/tabs.mjs";
 import { createUsageTab } from "./usage/glance-tab.mjs";
-import { createActivity } from "./usage/activity.mjs";
+import { activeAccounts, createLive, iconGreen, runVia } from "./live.mjs";
+import { probeAgents } from "./plugins/agents/probe.mjs";
 import { newestWeb, projectUsage, projectsUsed, query as queryHistory, record as recordHistory, knownRepoNames, recordNames, repos as repoRows, trim as trimHistory } from "./history/store.mjs";
 import { addFolders, addProject, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, realOrSame, removeFolder, restoreSuggestion, setPrimary, storeFound, suggestFolders, tilde as tildePath, unignorePath } from "./projects/registry.mjs";
 import { buildProjects, ownerOf } from "./projects/group.mjs";
@@ -111,7 +112,7 @@ export function iconSvg(provider) {
 // Only these fields cross into the popover (glance spec R9). Credentials never leave the fetchers.
 // The browser's reported windows ride beside the fetched ones as their own web bars.
 // The yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
-let activeIds = new Set(); // usage/activity.mjs: accounts with an AI session log written in the last 30 s
+let activeIds = new Set(); // tray/live.mjs: the accounts on the one working-now list (a live agent CLI whose matched log worked in the last 30 s)
 const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds);
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
@@ -233,7 +234,18 @@ const sendGlance = (channel, payload) => {
     glance.webContents.send(channel, payload);
   }
 };
-const activity = createActivity({ accounts: () => readAccounts(), logins: () => cliLogins() });
+// The one working-now fact (tray/live.mjs, docs/specs/minion-live.md): detector (A) in the host, one scheduler. The Activity plugin's prefs (window,
+// CPU) are its knobs; with the plugin off the defaults hold and tmux (the plugin's consented tool, names only) is not run.
+const agentsPrefs = () => { try { return { on: true, values: plugins.pagePrefs("agents").values }; } catch { return { on: false, values: {} }; } };
+const live = createLive({
+  probe: async () => {
+    const p = agentsPrefs();
+    const [accounts, projects] = await Promise.all([accountsForPlugins().catch(() => []), Promise.resolve().then(() => { projectList(); return [...projectIndex.values()].map((x) => ({ id: x.id, name: x.name, path: x.path })); }).catch(() => [])]);
+    return probeAgents({ run: runVia(spawnProgram(childProcess)), uid: process.getuid?.() ?? 0, home: os.homedir(), now: Date.now, accounts, projects, prefs: p.values, tmux: p.on });
+  },
+  onRound: (s) => onLiveRound(s),
+});
+let liveNow = live.snapshot();
 const usageTab = createUsageTab({ tabs, refresher, buildRows: glanceRows, send: sendGlance });
 let appWindow = null;
 let settingsWindow = null; // the Settings window (tray/settingsroute.mjs): same page and preload as the app window, in "settings" mode
@@ -273,7 +285,7 @@ function ensureGlance() {
   });
   glance.loadFile(path.join(here, "glance.html"));
   glance.on("blur", () => { if (!glanceMenuOpen) glance.hide(); }); // a native menu from the footer takes key focus; the popover stays while it is up
-  glance.on("hide", () => { glanceShown = false; hideCard(); plugins.glanceClosed(); });
+  glance.on("hide", () => { glanceShown = false; hideCard(); plugins.glanceClosed(); live.setOpen("glance", false); });
   return glance;
 }
 
@@ -365,7 +377,7 @@ async function cardPayload(id) {
   const notBefore = refresher.notBefore(id);
   return {
     id, provider: account.provider, name: account.name, icon: iconSvg(account.provider), now: to,
-    active: activeIds.has(id), // an AI session log of this account written in the last 30 s: the header says working, its icon green
+    active: activeIds.has(id), // this account is on the working-now list (tray/live.mjs): the header says working, its icon green
     windows: row?.windows ?? [],
     spark: { windows, short: shortUse(hist?.windows, row?.windows ?? [], to) },
     login,
@@ -408,31 +420,26 @@ function trayImage(green) {
 }
 let trayGreen = false;
 function paintTrayIcon() {
-  const green = [...activeIds].some(Boolean); // a log that belongs to no account (null) does not count
+  const green = iconGreen(liveNow); // green iff the working-now list is non-empty; unknown (probe failed, asleep) is template
   if (!tray || tray.isDestroyed?.() || green === trayGreen) return;
   trayGreen = green;
-  dlog.info("tray", "icon", { green, accounts: [...activeIds].filter(Boolean).length });
+  dlog.info("tray", "icon", { green, status: liveNow.status, working: liveNow.list.length });
   try { tray.setImage(trayImage(green)); } catch { /* the plain icon stays */ }
 }
 
-// This is what a click on the icon calls.
-// Which accounts are in use: a 10 s look while the popover is visible, a 15 s one otherwise (the menu-bar icon shows it, so it may not lag
-// a minute), and one at once when it opens (now); the rows are pushed again and the icon redrawn only on a change.
-let activityAt = 0;
-let activityBusy = false;
-async function checkActivity(now) {
-  const visible = Boolean(glance && !glance.isDestroyed() && glance.isVisible());
-  if (activityBusy || (!now && Date.now() - activityAt < (visible ? 9_000 : 14_000))) return;
-  activityBusy = true;
-  try {
-    const next = await activity.tick();
-    activityAt = Date.now();
-    if (next.size !== activeIds.size || [...next].some((id) => !activeIds.has(id))) {
-      activeIds = next; usageTab.push(); paintTrayIcon();
-      if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
-    }
-  } catch { /* the green icon is best effort */ } finally { activityBusy = false; }
+// Each finished working-now round: the icon, the Usage rows and an open account card redraw from the same list; the Activity plugin gets the rows.
+function onLiveRound(s) {
+  liveNow = s;
+  const before = activeIds;
+  activeIds = activeAccounts(s);
+  if (activeIds.size !== before.size || [...activeIds].some((id) => !before.has(id))) {
+    usageTab.push();
+    if (cardShownId && card && !card.isDestroyed() && card.isVisible()) cardPayload(cardShownId).then((p) => { if (p) card.webContents.send("card-show", p); }).catch(() => {});
+  }
+  paintTrayIcon();
+  plugins.liveChanged(s);
 }
+// This is what a click on the icon calls.
 export function showGlance() {
   const win = ensureGlance();
   if (!glanceShown) {
@@ -444,7 +451,7 @@ export function showGlance() {
   win.focus();
   win.webContents.send("glance-open");
   plugins.glanceOpened();
-  checkActivity(true); // the green icons are re-checked on open, not up to a minute late
+  live.setOpen("glance", true); // glance-open: one working-now round now, then the 10 s cadence while glanceShown
 }
 
 // This is what a double-click on the icon calls. One window: a second call focuses it.
@@ -1439,6 +1446,7 @@ function showPluginPage(id, rect, tid) {
     appWindow.contentView.addChildView(view);
     loadPluginTopic(id, topic);
     plugins.pageOpened(id);
+    if (id === "agents") live.setOpen("page", true); // the Activity/Agents page: page-open is one round now, then 10 s
   } else if (pluginTopicId !== topic.id) {
     pluginPageCover = false;
     loadPluginTopic(id, topic);
@@ -1465,6 +1473,7 @@ function hidePluginPage() {
   pluginViews.delete(view.webContents.id);
   try { appWindow?.contentView.removeChildView(view); view.webContents.close(); } catch { /* the window is closing */ }
   plugins.pageClosed(id);
+  if (id === "agents") live.setOpen("page", false);
 }
 
 // PLUG-TOOLS: each plugin's "works better with" tools. Status is looked up here (PATH, then the login shell); an install runs only on the click.
@@ -1702,13 +1711,14 @@ app.whenReady().then(() => {
     return new Response(body, { headers: responseHeaders(r.type) });
   });
   plugins.start().then(() => console.log(`minion: plugin host started; ${plugins.list().filter((p) => p.enabled).length} plugins enabled of ${plugins.list().length} found.`)).catch((e) => console.error("minion: plugin host not started:", e?.message ?? e));
-  powerMonitor.on("suspend", () => plugins.sleep());
-  powerMonitor.on("resume", () => plugins.wake());
+  // sleep / wake (docs/specs/minion-live.md event set). display-off / display-on are not heard: Electron 45 powerMonitor has no display sleep event,
+  // and the lock and login-session events are not the display, so nothing stands in for them (spec "Where the code differs").
+  powerMonitor.on("suspend", () => { live.sleep(); plugins.sleep(); });
+  powerMonitor.on("resume", () => { plugins.wake(); live.wake(); });
   setInterval(() => refresher.refresh(true), REFRESH_MS);
-  // Which accounts are in use: a 10 s look while the popover is visible, a 60 s one otherwise; the rows are pushed again only on a change.
-  setInterval(() => checkActivity(false), 10_000).unref();
   tray = new Tray(trayImage(false));
   paintTrayIcon();
+  live.start(); // the first working-now round; its timer re-arms itself from each finished round
   tray.setToolTip?.("Minion tracks your agentic workflow");
   // Darwin opens the glance on click. Windows also emits click for a double-click, and
   // setIgnoreDoubleClickEvents is macOS-only, so a single click waits out the system double-click time.
