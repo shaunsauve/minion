@@ -5748,3 +5748,24 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Never `pkill` except `just run`. After coded PASS, `just run`.
 
 **Proposed, not built:** circling the number · filling the cell · a today outline on Day view.
+
+### E74 — One working-now fact for icon, Usage, Activity and hover
+
+**Asked 2026-12-18:** *"I just woke up the display and I see a green minion but no working agents. why is this happening. I keep seeing inconsistencies. Take a step back use architect to make a more holistic approach to events, and updates."* · **Priority:** now · **Status:** open · **Stream:** live · **FROM:** T-LIVE-EVENTS.
+
+**Intent.** Minion answers "is an agent working right now?" once. One list in the host; the menu-bar icon, the Usage row, the Activity row and the hover's **working**/**idle** all read that list, so they can never disagree.
+
+**Why-chain.** Why: the icon greens on any session-log write (`tray/usage/activity.mjs`), while Activity needs a live CLI plus log work (AG5), so a wake-time log tick paints green over an all-Zzz Activity tab. Why one list: two detectors will always find a case where they disagree. Why now: the operator has seen it repeatedly and asked for a holistic fix.
+
+**Done means:** the A# drawn from `docs/specs/minion-live.md` (qa writes them before code). Spec is the design; coder order is its § Coder (after this spec), steps 1–4.
+
+**pm assumptions (veto any):**
+- **Detector (A):** a live agent CLI process **and** its matched log shows work in the last 30 s. Log-only ticks (B) never count.
+- **Fork (C) not taken:** Claude Desktop / Chat / Cowork are not working-now in this epic. That is the one product question left for the operator.
+- `display-on`: built only if a measured API exists in this Electron; otherwise the gap stays named in the spec.
+- Usage API stays 5 minutes. No new usage poll.
+- Never `pkill` except `just run`.
+
+**Proposed, not built:** fork (C) Desktop/Chat/Cowork as working · Activity `jobId` chip · a native display-sleep binding.
+
+**Readiness:** drivable — spec has rules, red tests, and a coder order.
