@@ -1,37 +1,23 @@
 // PLUG-2 (docs/specs/minion-plugins.md "Plugin: agents", AG1-AG7): what agent CLIs are running on this Mac. Shipped, it is a view of the host's one
-// working-now round (docs/specs/minion-live.md; tray/live.mjs runs probe.mjs and sends the rows as `live`). One `ps` and one `lsof` per round, matched
-// to AI session logs by match.mjs, shown as two topics (Activity overview, Agents list) and a glance section. It only reads: the programs it may start are ps, lsof and tmux list-panes (AG1), and the
-// host refuses anything else. Rounds never overlap (AG6).
+// working-now round (docs/specs/minion-live.md; tray/live.mjs runs probe.mjs and sends the rows as `live`), and only that: it has no detector, program
+// or timer of its own, so a row is working iff the host's list has it. Shown as two topics (Activity overview, Agents list) and a glance section.
+// Host rounds are taken one after another (AG6); a page's refresh is the host's round (tray/plugins/host.mjs callPlugin -> live.poke).
 // See also:
 //   tray/plugins/agents/parse.mjs, match.mjs, logs.mjs - the pure parts. tray/plugins/agents/page.js - the page.
 //   tray/plugins/shim.mjs - the `minion` object this factory is given.
 import os from "node:os";
-import { probeAgents } from "./probe.mjs";
 import { logRoots } from "./logs.mjs";
 import { scanEnded } from "./ended.mjs";
 import { activityNow } from "./service.mjs";
 import { SLOT_MS, agentIdOf, agentView, createHistory, dutyOf, groupRuns, isAgentId, overview, remember, restore, serialize, sinceOf, timeline } from "./history.mjs";
 export { dutyOf, timeline };
 
-const FAST_MS = 10_000, SLOW_MS = 60_000, CMD_MS = 5_000;
 const SLOTS = 24, ENDED_EVERY_MS = 30_000;
 const ENDED_SHOWN_MS = 24 * 3_600_000, PROJECT_ROWS = 10, GLANCE_MAX = 15;
 
 export { projectKey } from "./history.mjs";
 const SAVE_EVERY_MS = 60_000;
 
-// Run one program to its end: {code, out}. Rejects after the timeout, so a stuck ps cannot hold a round.
-function runOnce(minion, cmd, args, setTimer, clearTimer) {
-  return new Promise((resolve, reject) => {
-    let out = "", done = false;
-    const end = (f, v) => { if (!done) { done = true; clearTimer(t); f(v); } };
-    const t = setTimer(() => end(reject, new Error(`${cmd} did not finish in ${CMD_MS / 1000} s`)), CMD_MS);
-    minion.exec(cmd, args, { timeoutMs: CMD_MS }).then((h) => {
-      h.onOutput((d) => { if (d.stream === "stdout") out += d.data; });
-      h.onExit((e) => end(resolve, { code: e?.code ?? null, out }));
-    }, (e) => end(reject, e));
-  });
-}
 
 
 // The popover rows: one row per agent with its activity strip; a row opens that agent's details on the page.
@@ -71,7 +57,7 @@ function renderGlance(last, groups, history, duty, since, workingSince) {
       label: r.project + (r.worktree ? ` · ${r.worktree.short}` : ""), // a worktree gets its short id so sibling seats differ
       ...(r.provider ? { icon: r.provider } : {}), // claude, codex, gemini, grok or minimax: drawn as Minion's provider icon, not named; none when the provider is unknown
       ...(r.accountId ? { account: r.accountId } : {}), // the account it runs as (log folder belongs to exactly one): main draws that account's usage at the bottom of the card
-      status: g.state, // drawn as a pulse (working) or Zzz (idle); the value is only how long idle, runs, sub-agents and staleness
+      ...(g.state === "unknown" ? {} : { status: g.state }), // a pulse (working) or Zzz (idle); unknown (A321) is a gap: no glyph. The value is how long idle, runs, sub-agents and staleness
       ...valueOf([g.state === "idle" && g.idleMs !== null ? idleFor(g.idleMs) : "", runningText(g), last.stale ? "stale" : ""]),
       ...(g.state === "working" ? { level: "ok" } : {}),
       card: {
@@ -133,8 +119,8 @@ export function projectRows(last, hist, at) {
     const r = g.rep;
     if (!r.projectId) continue;
     add(r.projectId, {
-      label: label(r.worktree?.short, r), ...(r.provider ? { icon: r.provider } : {}), status: g.state,
-      value: (g.state === "working" ? "working" : g.idleMs === null ? "idle" : `idle ${idleFor(g.idleMs)}`) + (g.runs.length > 1 ? ` · ${runningText(g)}` : ""), open: g.aid,
+      label: label(r.worktree?.short, r), ...(r.provider ? { icon: r.provider } : {}), ...(g.state === "unknown" ? {} : { status: g.state }),
+      value: (g.state === "working" ? "working" : g.state === "unknown" ? "unknown" : g.idleMs === null ? "idle" : `idle ${idleFor(g.idleMs)}`) + (g.runs.length > 1 ? ` · ${runningText(g)}` : ""), open: g.aid,
     });
   }
   const live = new Set(groups.map((g) => g.aid));
@@ -176,10 +162,7 @@ export function endedAgents(rows, hist, ended, at) {
 }
 
 export function createAgents(minion, deps = {}) {
-  const { source = "local", now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, run = (c, a) => runOnce(minion, c, a, setTimer, clearTimer), uid = process.getuid?.() ?? 0, home = os.homedir(), rootsOf = logRoots } = deps;
-  const host = source === "host";
-  let pageOpen = false, glanceOpen = false, asleep = false, stopped = false;
-  let inFlight = null, timer = null;
+  const { now = Date.now, home = os.homedir(), rootsOf = logRoots } = deps;
   let last = { rows: [], at: 0, stale: false, error: "", counts: { working: 0, idle: 0 }, ended: [] };
   const tailCache = new Map(); // ended AI sessions: log path -> {mtime, info}
   let endedAt = -Infinity;
@@ -215,7 +198,7 @@ export function createAgents(minion, deps = {}) {
   const snapshot = () => {
     const { rows, ended, ...rest } = last;
     const g = groups();
-    return { ...rest, agents: listAgents(rows).map((a) => (workingSince.has(a.aid) ? { ...a, activeSince: workingSince.get(a.aid) } : a)), counts: { working: g.filter((x) => x.state === "working").length, idle: g.filter((x) => x.state !== "working").length }, ended: endedAgents(rows, hist, ended, last.at || now()), since: sinceNow() };
+    return { ...rest, agents: listAgents(rows).map((a) => (workingSince.has(a.aid) ? { ...a, activeSince: workingSince.get(a.aid) } : a)), counts: { working: g.filter((x) => x.state === "working").length, idle: g.filter((x) => x.state === "idle").length }, ended: endedAgents(rows, hist, ended, last.at || now()), since: sinceNow() };
   };
   // The Usage hover card's account.card slot (docs/specs/minion-modules.md): this account's agents, working or idle, each opening its
   // details. Only agents whose AI session log folder belongs to exactly one account; a subject no longer shown is cleared.
@@ -253,9 +236,9 @@ export function createAgents(minion, deps = {}) {
     fillProjects();
   };
 
-  // What every round does after the probe: ended AI sessions, history, the snapshot. `rows` are probe.mjs's (the host's in host mode).
-  async function ingest(rows, t, lists = null) {
-    const [projects, accounts] = lists ?? await Promise.all([minion.projects.list().catch(() => []), minion.accounts.list().catch(() => [])]);
+  // What every host round does: ended AI sessions, history, the snapshot. `rows` are probe.mjs's, run by the host.
+  async function ingest(rows, t) {
+    const [projects, accounts] = await Promise.all([minion.projects.list().catch(() => []), minion.accounts.list().catch(() => [])]);
     // Ended AI sessions: a directory scan at most every 30 s, since rounds run every 10 s while a page is open.
     let ended = last.ended;
     if (t - endedAt >= ENDED_EVERY_MS) {
@@ -268,19 +251,10 @@ export function createAgents(minion, deps = {}) {
     remember(hist, last.rows, t);
     if (t - savedAt >= SAVE_EVERY_MS) save(t);
   }
-  const fail = (e) => { last = { ...last, stale: true, error: String(e?.message ?? e).slice(0, 120) }; }; // AG2: the last list stays, marked "as of"
-  async function doRound() {
-    try {
-      const prefs = await minion.prefs.get().catch(() => ({}));
-      const [projects, accounts] = await Promise.all([minion.projects.list().catch(() => []), minion.accounts.list().catch(() => [])]);
-      let t = 0;
-      const rows = await probeAgents({ run, uid, home, now: () => (t = now()), accounts, projects, prefs, rootsOf });
-      await ingest(rows, t, [projects, accounts]);
-    } catch (e) { fail(e); }
-    publish();
-  }
-  // Host mode (docs/specs/minion-live.md): the host's one working-now round (tray/live.mjs) arrives as `live`; this plugin is a view of it and runs
-  // no program or timer of its own, so a row is working iff the host's list has it. An unknown round (probe failed, Mac asleep) is stale, never idle.
+  // AG2 + A321: the last list stays, marked "as of", but nothing on it is working or idle any more: the fact is unknown (a gap), not the last answer.
+  const unknown = (r) => ({ ...r, state: "unknown", children: (r.children ?? []).map(unknown) });
+  const fail = (e) => { last = { ...last, rows: last.rows.map(unknown), stale: true, error: String(e?.message ?? e).slice(0, 120) }; };
+  // docs/specs/minion-live.md: the host's one working-now round (tray/live.mjs) arrives as `live`. An unknown round (probe failed, Mac asleep) is stale.
   async function fromHost(s) {
     try {
       if (s?.status !== "ok" || !Array.isArray(s.rows)) throw new Error(s?.error || "not sampled");
@@ -288,21 +262,13 @@ export function createAgents(minion, deps = {}) {
     } catch (e) { fail(e); }
     publish();
   }
+  // Rounds never overlap (AG6): each host round is taken after the one before it. `round` is "the latest host round, taken".
   let hostQueue = Promise.resolve();
-  const round = () => (host ? hostQueue : (inFlight ??= doRound().finally(() => { inFlight = null; })));
-
-  function schedule() {
-    clearTimer(timer);
-    timer = null;
-    if (host || stopped || asleep) return;
-    timer = setTimer(async () => { await round(); schedule(); }, pageOpen || glanceOpen ? FAST_MS : SLOW_MS);
-  }
-  const wake = async () => { asleep = false; if (host) return; await round(); schedule(); };
-  // Rounds never overlap (AG6): each host round is taken after the one before it.
+  const round = () => hostQueue;
   minion.on("live", (s) => (hostQueue = hostQueue.then(() => fromHost(s))));
 
   minion.handle("rows", snapshot);
-  minion.handle("refresh", async () => { await round(); schedule(); return snapshot(); });
+  minion.handle("refresh", async () => { await round(); return snapshot(); }); // the host ran its round before this call (host.mjs callPlugin)
   // The Activity page opens one agent's page on the Agents topic (the hidden `agent` topic, agent.js reads #a-<hex>). `key` is the agent's id.
   minion.handle("openAgent", async (key) => { if (isAgentId(key)) await minion.ui.openTopic({ topic: "agent", open: String(key) }); return null; });
   // Activity's "All agents ›", "All projects ›" and a project row: the owning topic, as Usage's links do. A project id is the core's, checked by the host.
@@ -323,16 +289,9 @@ export function createAgents(minion, deps = {}) {
   minion.handle("agent", async (a) => { await load(); return { ...agentView(hist, { key: String(a?.key), range: rangeOf(a), at: last.at || now() }), at: last.at || now() }; });
   // docs/specs/minion-companion.md: the stripped answer another plugin may ask for (service.mjs). Before the first round it runs one, within the caller's 2 s.
   minion.services?.answer("activity.now", async () => { await load(); if (!last.at) await round(); return activityNow({ last, hist, now: now() }); });
-  minion.on("start", wake);
-  minion.on("pageOpen", () => { pageOpen = true; wake(); });
-  minion.on("pageClose", () => { pageOpen = false; schedule(); });
-  minion.on("glanceOpen", () => { glanceOpen = true; wake(); });
-  minion.on("glanceClose", () => { glanceOpen = false; schedule(); });
-  minion.on("sleep", () => { asleep = true; clearTimer(timer); timer = null; });
-  minion.on("wake", wake);
-  minion.on("stop", async () => { stopped = true; clearTimer(timer); await load(); await save(now()); });
+  minion.on("stop", async () => { await load(); await save(now()); });
   return { round, state: () => last, history: () => hist };
 }
 
-// Shipped: fed by the host's one list (tray/live.mjs). The local rounds remain for a fake `minion` with a stubbed `run` (this folder's tests).
-export default async function (minion) { createAgents(minion, { source: "host" }); }
+// Fed by the host's one list (tray/live.mjs); this folder's tests feed it fake `live` rounds (hostfeed.testkit.mjs).
+export default async function (minion) { createAgents(minion); }

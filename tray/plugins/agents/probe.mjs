@@ -1,7 +1,7 @@
 // T-LIVE-EVENTS (docs/specs/minion-live.md, detector (A)): one probe round, from the process table to the agent rows. One `ps`, one `lsof` naming
 // only the agent pids (AG2), and tmux panes when asked; then buildRows decides working by AG5 (a live CLI and its matched log's work within the
-// window; CPU only when no log matched). The host (tray/live.mjs) runs it for the one working-now list; the Activity plugin's own rounds use it only
-// when no host feeds it (its tests).
+// window; CPU only when no log matched). The host (tray/live.mjs) runs it for the one working-now list; it is the only caller
+// (the Activity plugin's tests play the host through hostfeed.testkit.mjs).
 // See also:
 //   tray/live.mjs - the host's list and its one scheduler. tray/plugins/agents/match.mjs - buildRows. parse.mjs - the ps, lsof and tmux readers.
 import os from "node:os";

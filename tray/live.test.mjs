@@ -154,7 +154,7 @@ test("pin (at) A321: one host list; unknown (probe failed) paints template, neve
     prefs: { get: async () => ({}) }, projects: { list: async () => [] }, accounts: { list: async () => [] },
     exec: async (c) => { calls.push(c); throw new Error("no exec in host mode"); },
   };
-  createAgents(minion, { source: "host", now: () => NOW, rootsOf: () => [], home: x.home });
+  createAgents(minion, { now: () => NOW, rootsOf: () => [], home: x.home });
   await on.start?.();
   await on.live((fail = false, await l.round()));
   const g = glances.at(-1).rows;

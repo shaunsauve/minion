@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SLOT_MS as S, agentIdOf, agentView, createHistory, dutyOf, overview, remember, restore, serialize, sinceOf, span } from "./history.mjs";
-import { createAgents } from "./index.mjs";
+import { fed } from "./hostfeed.testkit.mjs";
 
 const T0 = Date.parse("12 Dec 2026 12:00:00");
 const K = (pid) => agentIdOf({ harness: "claude", pid }); // these rows name no place, so each pid is its own place
@@ -129,12 +129,12 @@ function world(stored, ps) {
   return { minion, run, posts, glances, handlers, on };
 }
 
-test("restart through createAgents: slots from before the restart show in the agent view and the hover card; the gap stays unknown", async () => {
+test("restart through createAgents (fed by host rounds): slots from before the restart show in the agent view and the hover card; the gap stays unknown", async () => {
   const stored = new Map();
   const ps = "  7  1 Sat 12 Dec 10:00:00 2026 50.0 claude --x\n";
   let t = Date.parse("12 Dec 2026 12:00:00");
   const w1 = world(stored, ps);
-  const a1 = createAgents(w1.minion, { run: w1.run, now: () => t, rootsOf: () => [], uid: 1, home: "/Users/u" });
+  const a1 = fed(w1.minion, { run: w1.run, now: () => t, rootsOf: () => [], uid: 1, home: "/Users/u" });
   await a1.round();
   assert.ok(stored.has("history"), "the first round is written at once");
   t += 1000;
@@ -142,7 +142,7 @@ test("restart through createAgents: slots from before the restart show in the ag
   const key = [...a1.history().agents.keys()][0];
   t += 20 * S; // Minion not running
   const w2 = world(stored, ps);
-  const a2 = createAgents(w2.minion, { run: w2.run, now: () => t, rootsOf: () => [], uid: 1, home: "/Users/u" });
+  const a2 = fed(w2.minion, { run: w2.run, now: () => t, rootsOf: () => [], uid: 1, home: "/Users/u" });
   await a2.round();
   const v = await w2.handlers.agent({ key, range: "24h" });
   assert.equal(v.found, true);

@@ -101,8 +101,7 @@ T-GLANCE-LIVE-OPEN: usage rows go to the popover while `glanceShown` is true, no
 
 1. **display-on: not wired (E74).** Electron 45.6.1 `powerMonitor` (`tray/node_modules/electron/electron.d.ts`) has `suspend` / `resume` / `lock-screen` / `unlock-screen` / `user-did-become-active` / `user-did-resign-active` and no display sleep or wake event; no `NSWorkspace` screens binding exists in this tree and none was added. The process cannot hear display-on, so a display-only wake runs no extra round: the icon follows the next scheduled round (≤ 60 s closed, ≤ 10 s with the glance open; opening the glance runs one now). Nothing aliases lock or login-session events as the display. This is the remaining gap behind the screenshot's timing, not its disagreement: the icon and Activity now read one list, so they cannot disagree, only lag together.
 2. **log-write / process-change are not observed.** No folder watch was added (that would be a second watcher). Both are noticed on the next probe round; `live.poke()` (tray/live.mjs) is the entry a future watcher would call.
-3. **Activity's local rounds remain for its tests.** Shipped, the plugin is `source: "host"` (fed by the host's `live` event, no `ps` or timer of its own). `createAgents(minion, { run })` without `source` still probes by itself; only the plugin's own test files use that path.
-4. **Stale comments outside this change's files:** `tray/refresh.mjs` (activeIds “last 60 s (usage/activity.mjs)”) and `tray/history/logs.mjs` (“shared with usage/activity.mjs”) still name the removed module.
+3. **Stale comments outside this change's files:** `tray/refresh.mjs` (activeIds “last 60 s (usage/activity.mjs)”) and `tray/history/logs.mjs` (“shared with usage/activity.mjs”) still name the removed module.
 
 **Before E74 (2026-12-18), kept for the record.** Two producers, several clocks, incomplete wake:
 

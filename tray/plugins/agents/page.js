@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const el = window.mkEl;
 const hm = window.clock;
 const span = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "<1 min" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d`; };
-const stateText = (g) => (g.state === "working" ? "working" : g.idleMs === null ? "idle" : `idle ${span(g.idleMs)}`);
+const stateText = (g) => (g.state === "working" ? "working" : g.state === "unknown" ? "unknown" : g.idleMs === null ? "idle" : `idle ${span(g.idleMs)}`);
 
 let data = { agents: [], ended: [], at: 0 };
 const call = (m, a) => window.minion.call(m, a).catch(() => {});

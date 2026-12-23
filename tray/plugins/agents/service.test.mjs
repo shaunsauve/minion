@@ -2,7 +2,7 @@
 // becomes its last folder name; ids are opaque 8-hex hashes. The providing side is also registered through the real `minion.services.answer` of a fake minion.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAgents } from "./index.mjs";
+import { fed } from "./hostfeed.testkit.mjs";
 import { createHistory } from "./history.mjs";
 import { activityNow, nameOnly } from "./service.mjs";
 
@@ -25,17 +25,18 @@ test("the answer is stripped: nothing but the spec's fields, opaque ids, project
   assert.deepEqual([nameOnly("/a/b/c/"), nameOnly("minion"), nameOnly(""), nameOnly("~")], ["c", "minion", "unknown", "~"]);
 });
 
-test("the plugin provides activity.now through minion.services.answer and answers it after one round", async () => {
+test("the plugin provides activity.now through minion.services.answer and answers it after one host round", async () => {
   const answers = new Map();
   const minion = {
     services: { answer: (n, fn) => answers.set(n, fn) }, handle() {}, on() {}, prefs: { get: async () => ({}) }, store: { get: async () => null, set: async () => {} },
     projects: { list: async () => [] }, accounts: { list: async () => [] }, ui: { post: async () => {}, setGlance: async () => {}, fill: async () => {} },
     exec: async () => { throw new Error("no ps in a test"); },
   };
-  createAgents(minion, { now: () => 1_700_000_000_000 });
+  const a = fed(minion, { run: async () => { throw new Error("no ps in a test"); }, now: () => 1_700_000_000_000 });
   assert.ok(answers.has("activity.now"));
+  await a.round(); // the host's round failed: unknown
   const out = await answers.get("activity.now")();
   assert.equal(out.running, true);
   assert.deepEqual(out.agents, []);
-  assert.equal(out.stale, true, "ps failed this round: the list is marked stale");
+  assert.equal(out.stale, true, "the host round was unknown: the list is marked stale");
 });

@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { SLOT_MS as S, agentView } from "./history.mjs";
-import { createAgents, resolveHash } from "./index.mjs";
+import { resolveHash } from "./index.mjs";
+import { fed } from "./hostfeed.testkit.mjs";
 
 const T0 = Date.parse("12 Dec 2026 12:00:00");
 const line = (pid, cmd, cpu = 0) => `${String(pid).padStart(5)}  1 Sat 12 Dec 10:0${pid % 10}:00 2026 ${cpu.toFixed(1).padStart(5)} ${cmd}\n`;
@@ -33,7 +34,7 @@ function world(stored = new Map()) {
   w.run = async (cmd) => ({ code: 0, out: cmd === "ps" ? w.ps : cmd === "lsof" ? Object.entries(w.cwds).map(([pid, d]) => `p${pid}\nfcwd\nn${d}\n`).join("") : "" });
   return w;
 }
-const start = (w, t) => createAgents(w.minion, { run: w.run, now: () => t.v, rootsOf: () => [], uid: 1, home: "/nowhere" });
+const start = (w, t) => fed(w.minion, { run: w.run, now: () => t.v, rootsOf: () => [], uid: 1, home: "/nowhere" });
 const aids = (a) => a.state().rows.map((r) => r.aid);
 
 test("(a) pid 100 ends and pid 200 starts with the same harness in the same repo: one agent, one id, history from both runs", async () => {

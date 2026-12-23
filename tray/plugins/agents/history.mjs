@@ -32,7 +32,7 @@ export const identity = (r, aid = agentIdOf(r)) => ({
 });
 
 // The top-level rows (one per process) grouped by agent: [{aid, runs (newest first), rep (the newest), state, idleMs, lastActive}], in row order.
-// An agent works when any run works; otherwise it is idle for the least idle time of its runs.
+// An agent works when any run works; unknown when every run is; otherwise it is idle for the least idle time of its runs.
 export function groupRuns(rows) {
   const by = new Map();
   for (const r of rows) { const k = agentIdOf(r); by.set(k, [...(by.get(k) ?? []), r]); }
@@ -42,8 +42,9 @@ export function groupRuns(rows) {
     runs.sort(newest);
     const idle = runs.map((r) => r.idleMs).filter((x) => x != null);
     out.push({
-      aid, runs, rep: runs[0], state: runs.some((r) => r.state === "working") ? "working" : "idle",
-      idleMs: runs.some((r) => r.state === "working") ? 0 : idle.length ? Math.min(...idle) : null,
+      // "unknown" (the host's round did not run: index.mjs fail) is neither: drawn as a gap, never as idle (A321).
+      aid, runs, rep: runs[0], state: runs.some((r) => r.state === "working") ? "working" : runs.every((r) => r.state === "unknown") ? "unknown" : "idle",
+      idleMs: runs.some((r) => r.state === "working") ? 0 : runs.every((r) => r.state === "unknown") ? null : idle.length ? Math.min(...idle) : null,
       lastActive: Math.max(0, ...runs.map((r) => r.lastActive || 0)),
     });
   }

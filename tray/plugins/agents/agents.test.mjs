@@ -1,4 +1,4 @@
-// PLUG-2 (AG1, AG2, AG6, P7): the plugin's rounds against a fake `minion`, and its manifest against the real host's permission checks. Plain node.
+// PLUG-2 (AG1, AG2, P7): the plugin as a view of host rounds (hostfeed.testkit.mjs) on a fake `minion`, and its manifest against the real host. AG6 is the host scheduler: tray/live.test.mjs pin (au). Plain node.
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -8,6 +8,7 @@ import { readPlugin } from "../manifest.mjs";
 import { makeClock, makeTree, makeWorld } from "../testkit.mjs";
 import { agentIdOf, timeline } from "./history.mjs";
 import { accountRows, createAgents, glanceRows } from "./index.mjs";
+import { fed } from "./hostfeed.testkit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PS_OK = "  7  1 Sat 12 Dec 10:00:00 2026  0.0 claude --x y\n  8  1 Sat 12 Dec 10:00:00 2026  9.0 /bin/zsh\n";
@@ -29,7 +30,7 @@ function fake({ ps = PS_OK, lsof = "p7\nfcwd\nn/Users/u/p\n" } = {}) {
 
 test("AG2: one ps, then one lsof naming only the agent pids; the glance gets a row per agent", async () => {
   const { f, minion, run } = fake();
-  const a = createAgents(minion, { run, now: () => Date.parse("12 Dec 2026 12:00:00"), rootsOf: () => [], uid: 501, home: "/Users/u" });
+  const a = fed(minion, { run, now: () => Date.parse("12 Dec 2026 12:00:00"), rootsOf: () => [], uid: 501, home: "/Users/u" });
   await a.round();
   assert.deepEqual(f.calls.map((c) => c[0]), ["ps", "lsof", "tmux"]);
   assert.deepEqual(f.calls[0], ["ps", "-U", "501", "-o", "pid=,ppid=,tty=,lstart=,pcpu=,args="]);
@@ -49,7 +50,7 @@ test("tmux: a round matches the pane by tty; tmux missing or erroring leaves the
     if (cmd === "tmux") { if (tmuxMode === "missing") throw new Error("spawn tmux ENOENT"); return { code: tmuxMode === "ok" ? 0 : 1, out: tmuxMode === "ok" ? "/dev/ttys008\tiahp\t0\t1\tapi\t99\n" : "" }; }
     return { code: 0, out: cmd === "ps" ? ps : f.lsof };
   };
-  const a = createAgents(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });
+  const a = fed(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });
   await a.round();
   assert.deepEqual(a.state().rows[0].tmux, { session: "iahp", window: 0, pane: 1, windowName: "api" });
   for (tmuxMode of ["missing", "no server"]) {
@@ -60,48 +61,19 @@ test("tmux: a round matches the pane by tty; tmux missing or erroring leaves the
   }
 });
 
-test("AG2: a failed round keeps the last list, marked stale with the time it is as of", async () => {
+test("AG2: a failed host round keeps the last list, marked stale with the time it is as of", async () => {
   const { f, minion, run } = fake();
-  const a = createAgents(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });
+  const a = fed(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });
   await a.round();
   const before = a.state();
   f.fail = true;
   await a.round();
   assert.equal(a.state().stale, true);
   assert.equal(a.state().at, before.at);
-  assert.deepEqual(a.state().rows, before.rows);
+  assert.deepEqual(a.state().rows.map((r) => r.aid), before.rows.map((r) => r.aid), "the same agents stay listed");
+  assert.ok(a.state().rows.every((r) => r.state === "unknown"), "A321: as of then, neither working nor idle now");
   assert.match(a.state().error, /did not finish/);
   assert.match(f.glances.at(-1).rows[0].value, /(^| · )stale$/);
-});
-
-test("AG6: rounds never overlap; 10 s while the page or glance is open, 60 s otherwise; sleep pauses; wake runs one at once", async () => {
-  const clock = makeClock();
-  const { f, minion } = fake();
-  let running = 0, peak = 0, rounds = 0;
-  const run = async (cmd) => { if (cmd === "ps") { rounds++; running++; peak = Math.max(peak, running); await new Promise((r) => setImmediate(r)); running--; return { code: 0, out: PS_OK }; } return { code: 0, out: f.lsof }; };
-  createAgents(minion, { run, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now, rootsOf: () => [] });
-  await Promise.all([f.on.start(), f.on.start(), f.handlers.refresh()]);
-  assert.equal(peak, 1, "three triggers at once share one round");
-  assert.equal(rounds, 1);
-  await clock.advance(59_000);
-  assert.equal(rounds, 1, "closed: not yet at 60 s");
-  await clock.advance(2_000);
-  assert.equal(rounds, 2);
-  f.on.pageOpen();
-  await clock.advance(1);
-  const afterOpen = rounds;
-  await clock.advance(10_000);
-  assert.equal(rounds, afterOpen + 1, "open: every 10 s");
-  await f.on.pageClose();
-  f.on.sleep();
-  const asleep = rounds;
-  await clock.advance(300_000);
-  assert.equal(rounds, asleep, "paused while asleep");
-  await f.on.wake();
-  assert.equal(rounds, asleep + 1, "one round at once on wake");
-  await f.on.stop();
-  await clock.advance(300_000);
-  assert.equal(rounds, asleep + 1, "nothing after stop");
 });
 
 test("the manifest is valid and asks for read-only grants (AG1)", () => {
@@ -185,7 +157,7 @@ test("project.page: a project's agents are filled from rounds (running, then end
   const { f, minion, run } = fake();
   minion.projects = { list: async () => [{ id: "proj1", name: "p", path: "/Users/u/p" }] };
   let t = Date.parse("12 Dec 2026 12:00:00");
-  const a = createAgents(minion, { run, now: () => t, rootsOf: () => [], uid: 501, home: "/Users/u" });
+  const a = fed(minion, { run, now: () => t, rootsOf: () => [], uid: 501, home: "/Users/u" });
   const filled = (id) => f.fills.filter((x) => x[0] === "project.page" && x[1] === id).at(-1)?.[2];
   await a.round();
   assert.equal(filled("proj1")?.length, 1);
@@ -281,9 +253,8 @@ test("E74 fix 3: the plugin is a view only; it runs no program and arms no timer
   const clock = makeClock();
   const { f, minion, run } = fake();
   createAgents(minion, { run, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now, rootsOf: () => [] });
-  await f.on.start();
+  for (const e of ["start", "pageOpen", "glanceOpen", "wake"]) await f.on[e]?.(); // whichever lifecycle events it still listens to
   await f.handlers.refresh();
-  f.on.pageOpen?.();
   await clock.advance(120_000);
   assert.deepEqual(f.calls, [], "no ps, lsof or tmux from the plugin");
 });
@@ -293,7 +264,7 @@ test("E74 fix 5 A321: after an unknown host round no row is drawn working (nor i
   const { f, minion, run } = fake({ ps: "  7  1 Sat 12 Dec 10:00:00 2026  9.0 claude --x y\n" });
   const { probeAgents } = await import("./probe.mjs");
   const rows = await probeAgents({ run, uid: 1, home: "/Users/u", now: T, prefs: { workingSeconds: 30, cpuPercent: 5 }, rootsOf: () => [] });
-  createAgents(minion, { source: "host", now: () => T, rootsOf: () => [], home: "/Users/u" });
+  createAgents(minion, { now: () => T, rootsOf: () => [], home: "/Users/u" });
   await f.on.live({ status: "ok", rows, list: [], at: T });
   assert.equal(f.glances.at(-1).rows[0].status, "working", "fixture: a working row first");
   await f.on.live({ status: "unknown", rows, list: [], at: T + 1, error: "asleep" });
