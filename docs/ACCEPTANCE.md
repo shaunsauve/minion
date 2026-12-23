@@ -5861,7 +5861,7 @@ Check:     Fixture: an attributed session log with mtime or `claudeLastAt` withi
 Evidence:  none yet
 Red-proof: Fail-today: same fixture on current HEAD gives `activity.tick()` including the account, icon green, Activity not working. After: icon green, Usage row green, or any row working from a log-only tick also DIVERGE.
 Ran-on:    coded — pin (ar) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-23 · b159aca this pass (coded): log-only fixture (no ps agent) and CLI with hours-old claudeLastAt plus fresh bookkeeping mtime both give empty list, template icon, no activeIds, no rows; main.mjs no longer imports usage/activity.mjs. Pin (ar) live.test.mjs 6/6 file. Red cc7da4e archive: live.test.mjs fails whole-file on missing tray/live.mjs (ERR_MODULE_NOT_FOUND); HEAD 6/6. Live after just run UNPROVEN (Display Shield). Electron not run.
 ### A320 — Live CLI with matched log work within 30 s is working on every surface
 Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` The one working-now fact + Window + second fixture · pin (as) · operator 2026-12-18 green minion, no working agents
 Method:    coded — pin (as) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
@@ -5869,7 +5869,7 @@ Check:     Fixture: stub `ps` shows a live `claude` (cwd in a temp project) and 
 Evidence:  none yet
 Red-proof: Fail-today: live CLI but Usage/icon read file mtime, so a CLI with an old matched log and a fresh unrelated mtime paints green while Activity is idle. After: any surface using a different window or membership also DIVERGE.
 Ran-on:    coded — pin (as) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-23 · b159aca this pass (coded): real createLive + probeAgents + buildRows, stub ps/lsof, temp logs: 5 s work gives one list row acc1/claude, icon green, activeIds {acc1}, row working, rowWorking true; 29 s green, 31 s not (idleMs === 31000); CPU 9% no log green, 1% not. Pin (as). Red cc7da4e archive: live.test.mjs fails whole-file on missing tray/live.mjs (ERR_MODULE_NOT_FOUND); HEAD 6/6. Live after just run UNPROVEN (Display Shield). Electron not run.
 ### A321 — One host list: icon, Usage, Activity, hover read it; unknown paints template
 Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` The one working-now fact + Owner · pin (at) · operator 2026-12-18 green minion, no working agents
 Method:    coded — pin (at) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
@@ -5877,7 +5877,7 @@ Check:     Drive one list object through `paintTrayIcon`, Usage `activeIds`, Act
 Evidence:  none yet
 Red-proof: Fail-today: icon keeps last green after a missed probe; `activity.mjs` and `buildRows` are two producers. After: a second boolean, icon green on unknown, or Activity-off killing the icon also DIVERGE.
 Ran-on:    coded — pin (at) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-23 · b159aca this pass (coded): probe throw gives status unknown, icon template (not last green); main.mjs paintTrayIcon reads iconGreen(liveNow), single activeIds writer; Activity in host mode runs no exec, shows working then stale on unknown. Plugin-off not driven by a fixture (structural: host owns probe, agentsPrefs falls back). Pin (at). Red cc7da4e archive: live.test.mjs fails whole-file on missing tray/live.mjs (ERR_MODULE_NOT_FOUND); HEAD 6/6. Live after just run UNPROVEN (Display Shield). Electron not run.
 ### A322 — One scheduler: single re-armed setTimeout, derived cadence, glanceShown gating
 Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` One event set + Derived cadence + Glance send vs visible · pin (au) · operator 2026-12-18 green minion, no working agents
 Method:    coded — pin (au) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
@@ -5885,7 +5885,7 @@ Check:     Fake timers and a stub round. One `setTimeout` armed from the last FI
 Evidence:  none yet
 Red-proof: Fail-today: icon `setInterval` 10 s with 9 s/14 s gate; `checkActivity` gates on `glance.isVisible()`; wake only via `plugins.wake()`. After: any `setInterval`, a second clock, `isVisible()` gating, or an overlapping round also DIVERGE.
 Ran-on:    coded — pin (au) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-23 · b159aca this pass (coded): fake timers: 60 s closed, 10 s glance/page open, one timer, re-armed once, sleep clears and status unknown, wake and open run one round, poke while in flight returns the same promise; main.mjs has no checkActivity or working-now setInterval, REFRESH_MS 5 min stays. Pin (au). Red cc7da4e archive: live.test.mjs fails whole-file on missing tray/live.mjs (ERR_MODULE_NOT_FOUND); HEAD 6/6. Live after just run UNPROVEN (Display Shield). Electron not run.
 ### A323 — display-on: a measured API is wired, or the gap stays named
 Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` One event set (display-off / display-on row) + Wake · pin (av) · operator 2026-12-18 green minion, no working agents
 Method:    coded — pin (av) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
@@ -5893,7 +5893,7 @@ Check:     Either evidence counts. (1) Wired: a measured source (named in the co
 Evidence:  none yet
 Red-proof: Fail-today: display-only wake emits neither `suspend` nor `resume`, so no round runs and the last paint stands. After: `user-did-become-active` aliased as display-on, or no named gap and no API, also DIVERGE.
 Ran-on:    coded — pin (av) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-23 · b159aca this pass (coded): gap named: spec says display-on: not wired (E74); electron.d.ts has no display-sleep/wake event; no user-did-become-active/unlock-screen in main.mjs or live.mjs. Option (2). Pin (av). Red cc7da4e archive: live.test.mjs fails whole-file on missing tray/live.mjs (ERR_MODULE_NOT_FOUND); HEAD 6/6. Live after just run UNPROVEN (Display Shield). Electron not run.
 ### A324 — Fork (C) not taken: Desktop, Chat, and Cowork are never on the list
 Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` What counts as working (the product fork) + Coder step 5 · pin (aw) · operator 2026-12-18 green minion, no working agents
 Method:    coded — pin (aw) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
@@ -5901,4 +5901,4 @@ Check:     Fixture: stub `ps` has only the Claude Desktop app (and Chat/Cowork-s
 Evidence:  none yet
 Red-proof: Fail-today: Desktop/Cowork writing a log ticks `activity.tick()` and greens the icon. After: any GUI app on the list or a separate Desktop flag also DIVERGE.
 Ran-on:    coded — pin (aw) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-23 · b159aca this pass (coded): Claude.app + Helper only in ps, fresh log: list empty, rows 0, icon template; live.mjs has no desktop word. Pin (aw). Red cc7da4e archive: live.test.mjs fails whole-file on missing tray/live.mjs (ERR_MODULE_NOT_FOUND); HEAD 6/6. Live after just run UNPROVEN (Display Shield). Electron not run.
