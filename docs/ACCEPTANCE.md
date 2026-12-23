@@ -5845,3 +5845,60 @@ Ran-on:    coded — pin (aq) `tray/plugins/scheduler/page.test.mjs` — as decl
 Verdict:   PASS — 2026-12-22 · `4523873` this pass (coded): `.day-col.today` / `.month-cell.today` 2px `--accent` inset 1px `--r-ctl`; `.other` and Day unboxed. Pin (aq) 20/20. Red `79fed35` archive (aq) 0/1 line 1120 `week .today is on .day-col`. Live Week column / Month cell box after `just run` UNPROVEN (Display Shield). Electron not run. A286/A308/A312/A313/A317 blocks not rewritten.
 
 
+
+## Scope addendum 2026-12-23 — E74 / T-LIVE-EVENTS, one working-now fact (A319–A324)
+
+**What this covers.** Operator 2026-12-18: *"I just woke up the display and I see a green minion but no working agents. why is this happening. I keep seeing inconsistencies. Take a step back use architect to make a more holistic approach to events, and updates."* Spec `docs/specs/minion-live.md` (the only source for these criteria). Icon, Usage row, Activity row, and hover read ONE host list; one scheduler; fork (C) not taken. Detector (A) recommended by the spec and assumed here.
+
+**How these are checked.** Coded pins (letters ar–aw, coder confirms) in plain `node --test`, no Electron, stubbed `ps`/`lsof`, temp log roots, frozen clock. Live pixels after operator `just run` are UNPROVEN (Display Shield blocks agent capture). Never `pkill`.
+
+**Assumption (veto on review).** Six criteria, one per rule. Detector (A) is the bar; (B) and (C) are DIVERGE. The 30 s window supersedes glance R12's 60 s.
+
+### A319 — Log-only tick never greens the icon, Usage row, or Activity
+Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` The test that fails today (Log-only tick vs CLI working) + (B) is forbidden · pin (ar) · operator 2026-12-18 green minion, no working agents
+Method:    coded — pin (ar) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
+Check:     Fixture: an attributed session log with mtime or `claudeLastAt` within 30 s and NO matching `claude`/`codex`/`grok`/`gemini`/`agy` process (stub `ps` empty). The host list is empty; `paintTrayIcon` input is template; `activeIds` (Usage) has no account from it; Activity (`buildRows`) shows no working row. Same with a CLI whose `claudeLastAt` is hours old and a fresh file mtime from untimestamped bookkeeping (`last-prompt`, `ai-title`, `mode`, `permission-mode`, `session-owner`, `away_summary`): still empty. `usage/activity.mjs` `tick()` file mtime is no longer a product signal (hot-set listing may remain as the log half of (A)). A green suite that does not drive these fixtures is not the evidence. Do not rewrite A#s that cite U16 / R12 / AG5 / AG6 as then-true. Live (after `just run`) is the operator's eyes, UNPROVEN until then (Display Shield blocks agent capture). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: same fixture on current HEAD gives `activity.tick()` including the account, icon green, Activity not working. After: icon green, Usage row green, or any row working from a log-only tick also DIVERGE.
+Ran-on:    coded — pin (ar) — as declared
+Verdict:   PENDING
+### A320 — Live CLI with matched log work within 30 s is working on every surface
+Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` The one working-now fact + Window + second fixture · pin (as) · operator 2026-12-18 green minion, no working agents
+Method:    coded — pin (as) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
+Check:     Fixture: stub `ps` shows a live `claude` (cwd in a temp project) and its matched log has work 5 s old. List non-empty with one row (account, harness, project/place, since). Icon green; that account in `activeIds` (green Usage row); that project+harness Activity row `working`. Boundary: work at 29 s working, 31 s not (30 s is the only window, no 60 s). Hover words: working on that row; idle on a row not on the list, idle duration `now − last work on that row` from the same fact. No matched log: CPU above 5% that round only (AG5). A green suite that does not drive these fixtures is not the evidence. Do not rewrite A#s that cite U16 / R12 / AG5 / AG6 as then-true. Live (after `just run`) is the operator's eyes, UNPROVEN until then (Display Shield blocks agent capture). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: live CLI but Usage/icon read file mtime, so a CLI with an old matched log and a fresh unrelated mtime paints green while Activity is idle. After: any surface using a different window or membership also DIVERGE.
+Ran-on:    coded — pin (as) — as declared
+Verdict:   PENDING
+### A321 — One host list: icon, Usage, Activity, hover read it; unknown paints template
+Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` The one working-now fact + Owner · pin (at) · operator 2026-12-18 green minion, no working agents
+Method:    coded — pin (at) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
+Check:     Drive one list object through `paintTrayIcon`, Usage `activeIds`, Activity `state`, and hover working/idle; assert all four derive from it with no second boolean (grep-style pin: no other writer of the working flag). Activity plugin off: icon still reads the list (host owns it; no second detector). Probe did not run (stub throws / not yet run): list is `unknown`; icon paints template, NOT the last successful green; Activity shows a gap, not idle (history unsampled stays unknown). A green suite that does not drive these fixtures is not the evidence. Do not rewrite A#s that cite U16 / R12 / AG5 / AG6 as then-true. Live (after `just run`) is the operator's eyes, UNPROVEN until then (Display Shield blocks agent capture). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: icon keeps last green after a missed probe; `activity.mjs` and `buildRows` are two producers. After: a second boolean, icon green on unknown, or Activity-off killing the icon also DIVERGE.
+Ran-on:    coded — pin (at) — as declared
+Verdict:   PENDING
+### A322 — One scheduler: single re-armed setTimeout, derived cadence, glanceShown gating
+Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` One event set + Derived cadence + Glance send vs visible · pin (au) · operator 2026-12-18 green minion, no working agents
+Method:    coded — pin (au) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
+Check:     Fake timers and a stub round. One `setTimeout` armed from the last FINISHED round: 10 s when `glanceShown` or `pageOpen`, 60 s when neither. No `setInterval` for working-now (no 9 s / 14 s gate). `sleep`: timer cleared, no probe, no new idle painted. `wake`, `glance-open`, `page-open`: exactly one round now, then re-armed. `log-write` / `process-change`: one round now only if none in flight; rounds never overlap. In-use gating reads `glanceShown`; `BrowserWindow.isVisible()` is never consulted (`checkActivity` gate removed); Activity glance rows follow the same open/close. Usage API stays 5 min `REFRESH_MS`; no 10 s usage poll and no third in-use cadence. A green suite that does not drive these fixtures is not the evidence. Do not rewrite A#s that cite U16 / R12 / AG5 / AG6 as then-true. Live (after `just run`) is the operator's eyes, UNPROVEN until then (Display Shield blocks agent capture). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: icon `setInterval` 10 s with 9 s/14 s gate; `checkActivity` gates on `glance.isVisible()`; wake only via `plugins.wake()`. After: any `setInterval`, a second clock, `isVisible()` gating, or an overlapping round also DIVERGE.
+Ran-on:    coded — pin (au) — as declared
+Verdict:   PENDING
+### A323 — display-on: a measured API is wired, or the gap stays named
+Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` One event set (display-off / display-on row) + Wake · pin (av) · operator 2026-12-18 green minion, no working agents
+Method:    coded — pin (av) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
+Check:     Either evidence counts. (1) Wired: a measured source (named in the code and in the spec with how it was measured; Electron 45 `powerMonitor` has none, so it must be e.g. a verified native `NSWorkspace` screens-wake binding, not `user-did-become-active`, not lock/unlock) emits `display-off`/`display-on`; pin emits `display-on` WITHOUT `resume` with a frozen clock and a log-only tick: exactly one round runs, icon is not left green while Activity is all idle; `display-off` clears the timer. (2) Gap named: spec/code states the process cannot hear display-on, and nothing pretends `user-did-become-active`/`unlock-screen` is the display. The icon then still follows A322 on the next scheduled round. Reject: an unmeasured claim that an API exists. A green suite that does not drive these fixtures is not the evidence. Do not rewrite A#s that cite U16 / R12 / AG5 / AG6 as then-true. Live (after `just run`) is the operator's eyes, UNPROVEN until then (Display Shield blocks agent capture). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: display-only wake emits neither `suspend` nor `resume`, so no round runs and the last paint stands. After: `user-did-become-active` aliased as display-on, or no named gap and no API, also DIVERGE.
+Ran-on:    coded — pin (av) — as declared
+Verdict:   PENDING
+### A324 — Fork (C) not taken: Desktop, Chat, and Cowork are never on the list
+Covers:    E74 · T-LIVE-EVENTS · `docs/specs/minion-live.md` What counts as working (the product fork) + Coder step 5 · pin (aw) · operator 2026-12-18 green minion, no working agents
+Method:    coded — pin (aw) in a plain `node --test` file under `tray/` (coder names it; suggest `tray/live.test.mjs`); no Electron; stubbed `ps`/`lsof`, temp log roots, frozen clock
+Check:     Fixture: stub `ps` has only the Claude Desktop app (and Chat/Cowork-style session logs fresh within 30 s), no agent CLI. List empty; icon template; no Activity row; no `Desktop working` boolean beside the list. AG3 unchanged: only CLI `comm` / first script harnesses are rows. "App open" is never working (Gemini Mac, Grok Bot). A Code-tab transcript counts only as the matched log of a live CLI. A green suite that does not drive these fixtures is not the evidence. Do not rewrite A#s that cite U16 / R12 / AG5 / AG6 as then-true. Live (after `just run`) is the operator's eyes, UNPROVEN until then (Display Shield blocks agent capture). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: Desktop/Cowork writing a log ticks `activity.tick()` and greens the icon. After: any GUI app on the list or a separate Desktop flag also DIVERGE.
+Ran-on:    coded — pin (aw) — as declared
+Verdict:   PENDING
