@@ -1,0 +1,12 @@
+# Features — Minion
+
+*pm-owned. One line per implemented surface a person can see. `journey:` points at
+`docs/USER-JOURNEY.md`; `concept:` points at `ONTOLOGY.md`. Nothing here is copied from either
+file. The MCP hub has no screen and so no row; it is J4.*
+
+- Menu-bar icon and glance — journey: J2 · concept: Glance
+- Hover details card — journey: J2 · concept: Usage
+- App window: setup wizard, Import, Accounts — journey: J1 · concept: Account
+- Account dashboard (plan over time) — journey: J3 · concept: History
+- Repos using this login — journey: J3 · concept: History
+- Browser extension (web usage, page on click, tabs) — journey: J5 · concept: Hub
