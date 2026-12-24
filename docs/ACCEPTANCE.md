@@ -5957,3 +5957,57 @@ Evidence:  see verdict
 Red-proof: Fail-today: holds already; guards the change. After: a stretch drawn from the announced-but-later `resetsAt`, from the hole's start, or a zero-length path at B's first sample also DIVERGE.
 Ran-on:    coded — pins (bb) — as declared
 Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (bb) no-resetsAt and early-jump (Fri resetsAt, 100 at B) variants on both painters: no 100% stretch, early jump no join to B, first sample starts the cycle; sibling no-refill hole still joins. Gap: dashboard early variant does not assert absence of an A-to-B diagonal (code does not draw one). Criterion says no inferred path for variant 1, spec says today's ordinary join; pin follows the spec. 41970a6 green. Live after just run UNPROVEN (Display Shield).
+
+
+## Scope addendum 2026-12-24 — E76, carry the old cycle to a known refill, dotted riser at the reset (A330–A334)
+
+**What this covers.** Operator 2026-12-24, hover card (Claude default, week) after E75 landed: *"why is the usage line not filled in, it should recognize the reset in particular"*. Spec `docs/specs/minion-history.md` R2 *Carry and riser (E76)*, scenario "Good: the week refills while the Mac sleeps", "Bad (E75 as landed)", test (d), Where the code differs (E75, E76), at `a3cbb1d`. Same measured night and seed as A325–A329. **Do not rewrite A325–A329**; A328's "no path from 21:45 to 01:00 at any value" is overruled by the spec for the flat carry only (A332 is its successor); its "no 21:45 → 03:58 diagonal" stands.
+
+**How these are checked.** Coded pins (coder assigns letters after bb) in plain `node --test`, no Electron. Dashboard: `tray/chartfuture.test.mjs`, driving the lifted `<chart-join>` block (`joinPlan`) with real `pastResets`. Card: `tray/card-spark.test.mjs` (extracted `spark()`, stub DOM). Seed: one week window, used rising to Wed 18:49 with `resetsAt` Thu 06:00Z, DarkWake samples 20:44 and 21:45 same `resetsAt` (21:45 at level L% left), then 0 used Thu 03:58:37 → 04:10, now 04:10. Live after operator `just run` is the operator's eyes, UNPROVEN until then (Display Shield). Never `pkill`.
+
+**Assumption (veto on review).** Five criteria, one per rule. Carry and riser may be one 3-point path or two paths; either passes if the geometry and style hold.
+
+### A330 — Dashboard carries the old cycle flat to a known refill and rises dotted to 100% at 7 d
+Covers:    E76 · `docs/specs/minion-history.md` R2 *Carry and riser (E76)* + scenario "Good: the week refills while the Mac sleeps" + test (d) · new dashboard pin
+Method:    coded — pin `tray/chartfuture.test.mjs` (lifted `<chart-join>` `joinPlan` + real `pastResets`); no Electron
+Check:     Seeded store above, range 7 d. Inferred geometry for the week window: a flat carry (21:45, L) → (01:00, L); a vertical riser at x = 01:00 from L to 100; the E75 stretch (01:00, 100) → (03:58:37, 100) unchanged; then the measured 03:58–04:10 segment solid. All three inferred parts in the window colour and opacity, `stroke-dasharray: 2.4 1.2`, `stroke-linecap: butt`; 24 h variant uses `1.6 3.2` round. The 21:45 point and DarkWake samples stay solid measured. A green suite that does not drive this seed is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: `joinPlan` pushes a new polyline starting at `[r, 100]`; nothing from (21:45, L) to (01:00, L) and no vertical at 01:00. After: a carry that slopes, a carry at another level than L, a riser not at x = r, or a solid carry/riser also DIVERGE.
+Ran-on:    coded — dashboard pin — as declared
+Verdict:   pending
+
+### A331 — Hover-card spark() draws the same carry and riser
+Covers:    E76 · `docs/specs/minion-history.md` R2 *Carry and riser (E76)* (both painters) + test (d) card · new card pin
+Method:    coded — pin `tray/card-spark.test.mjs` (extracted `spark()`, stub DOM); no Electron
+Check:     Card week window from the seed via `sparkWindows` (`refills` from `pastResets` = [Thu 01:00]): an inferred flat carry x(21:45) → x(01:00) at y(L), a vertical riser at x(01:00) from y(L) to y(100), the stretch x(01:00) → x(03:58:37) at y(100); `WIN(cls)`, same opacity, `stroke-width` 1.5, `1.6 3.2` round, `vector-effect: non-scaling-stroke`; old cycle and measured tail stay solid. 5h card with a 5h `resetsAt` inside a hole: same rule. `spark()` keeps its own code, no helper shared with `drawChart` (R2). E41 tiles unchanged (A193). A green suite that does not drive this seed is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: `spark()` sets `from = [r, 100]` and draws only (r, 100) → B; nothing from x(21:45) to x(01:00). After: carry or riser solid, dashed `3 2`, or tiles joining also DIVERGE.
+Ran-on:    coded — card pin — as declared
+Verdict:   pending
+
+### A332 — Still no sloped segment from the old cycle to the new, and only the riser at r, on either painter
+Covers:    E76 · `docs/specs/minion-history.md` R2 *Reset* + *Carry and riser* "the riser is the only segment at `r`" · successor to A328's no-extension clause · new pins on both painters
+Method:    coded — pins in `tray/chartfuture.test.mjs` and `tray/card-spark.test.mjs`; no Electron
+Check:     Same seed. Dashboard and card: no path (solid or dotted) with a non-vertical segment whose ends lie on both sides of 01:00; the only segment touching x = 01:00 from both levels is the vertical riser; no 21:45 → 03:58 diagonal; no extra vertical, marker, band or reset line at 01:00 or elsewhere (R19; card reset verticals `3 2` unchanged where they already draw). DarkWake samples stay drawn; no "slept" band. A green suite that does not drive this seed is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: holds already (nothing crosses `r`); this pin guards the A330/A331 change. After: a 21:45 → 03:58 diagonal, a carry that runs past 01:00, a second line at 01:00, or a dashboard reset marker also DIVERGE.
+Ran-on:    coded — pins on both painters — as declared
+Verdict:   pending
+
+### A333 — Unknown or early refill: no carry, no riser, no stretch, on either painter
+Covers:    E76 · `docs/specs/minion-history.md` R2 *Unknown or early refill* + scenario "Bad, accepted: refill instant unknown" + test (d) last sentence · R19 early remaining jump · new pins on both painters
+Method:    coded — pins in `tray/chartfuture.test.mjs` and `tray/card-spark.test.mjs`; no Electron
+Check:     Variant 1: the seed with no `resetsAt` on the pre-sleep samples, wake sample 0 used. Variant 2: early jump — `resetsAt` announced after 03:58 (e.g. Fri), remaining jumps to 100% at 03:58:37 (`pastResets` returns 03:58:37). Both painters: no flat carry from 21:45, no vertical at B's first sample or anywhere in the hole, no stretch, no A → B join; the measured cycle starts at 03:58:37 as today. Sibling window with a hole and no refill still gets its ordinary inferred join. A green suite that does not drive both variants is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: holds already; guards the change. After: a carry to B's first sample, a riser at 03:58:37, or a carry drawn from the announced-but-later `resetsAt` also DIVERGE.
+Ran-on:    coded — pins on both painters — as declared
+Verdict:   pending
+
+### A334 — Dashboard hover reads the old level before r and the stretch at and after r
+Covers:    E76 · `docs/specs/minion-history.md` R2 *Carry and riser* "Dashboard hover before `r` reads A's level …" + R2 "Dashboard hover interpolates along the drawn line" · new dashboard pin
+Method:    coded — pin `tray/chartfuture.test.mjs` (hover geometry from `joinPlan` `polys` or its replacement); no Electron
+Check:     Same seed, 7 d. Hover at 23:30 and just left of 01:00 reads L% left (the carry), not `no data` and not 100. Hover at 01:00 and at 02:30 reads 100% left (the stretch). Hover at 04:05 reads the measured value. Variant 30-used wake sample: hover at 02:30 reads the interpolated stretch value between 100 and 70. Card has no hover (unchanged). A green suite that does not drive these hover points is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  none yet
+Red-proof: Fail-today: hover just left of 01:00 reads nothing (A328 asserts this), hover at 23:30 reads `no data`. After: hover before `r` reading 100, a value sloping between L and 100, or hover after `r` reading L also DIVERGE.
+Ran-on:    coded — dashboard pin — as declared
+Verdict:   pending
