@@ -5793,3 +5793,24 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Readiness:** drivable once R2 is amended.
 
 **Closed 2026-12-24 (coded).** A325–A329 PASS. Review fix: on the zoomed 5h card the band now reaches 100% when a stretch is drawn (no clamp).
+
+### E76 — The old cycle reaches its reset, and the reset shows
+
+**Asked 2026-12-24:** *"why is the usage line not filled in, it should recognize the reset in particular"* (hover card, Claude default week, after E75) · **Priority:** now · **Status:** in flight · **Stream:** chart · **FROM:** T-CHART-RESETCARRY.
+
+**Intent.** Across a sleep that holds a known reset, the line has no hole: the old cycle's last level runs dotted up to the reset, a dotted riser at the reset instant climbs to 100%, and the E75 stretch carries on to the first wake sample.
+
+**Why-chain.** Why: E75 drew the new cycle from the reset, but left the old cycle ending at the last pre-sleep sample (21:45), so the chart still has a blank stretch 21:45→01:00 and the reset itself is not marked. Why now: the operator looked at E75 live and called it not filled in.
+
+**Done means:** A# drawn from the amended `docs/specs/minion-history.md` R2 (this overrules E75's "A is not extended to r").
+
+**pm assumptions (veto any):**
+- Within a cycle remaining only falls, so the last known level is the best estimate up to the reset; it is drawn dotted (inferred), flat, from A's last sample to `r`.
+- At `r` a dotted vertical riser from that level to 100%: a refill is instant, so a vertical at `r` is honest, unlike a slope from A to B. No other segment crosses `r`.
+- Only when `r` is known (the E75 condition). Unknown or early refill: unchanged, no carry, no riser.
+- Dashboard hover: before `r` the old level, after `r` 100% and the stretch.
+- Dashboard `drawChart` and card `spark()` both; E41 tiles unchanged; no reset line or marker on the dashboard beyond the riser (R19 removed those).
+
+**Proposed, not built:** a labelled reset tick on the card axis for past resets.
+
+**Readiness:** drivable; spec amendment written into the brief.
