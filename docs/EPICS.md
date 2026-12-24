@@ -5856,9 +5856,9 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Closed 2026-12-24 (coded).** A343 PASS (`d852c7a`); A311 superseded.
 
 ### E79 — See the whole prompt a job sends; Minion asks for one JSON result
-**Track:** start=2026-12-24T23:04:47Z sha=391959c3e5424babe5109371424fc4830e73fe70 end= fc= lc= tested=
+**Track:** start=2026-12-24T23:04:47Z sha=391959c3e5424babe5109371424fc4830e73fe70 end=2026-12-24T23:17:20Z fc=15 lc=481 tested=node-test
 
-**Asked 2026-12-24:** *"there should be a way to see the system prompt as well. it sould say to reply with a json structure giving specific parameters we're expecting, along with anything the use prompt might ask to return"* · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-SYSPROMPT.
+**Asked 2026-12-24:** *"there should be a way to see the system prompt as well. it sould say to reply with a json structure giving specific parameters we're expecting, along with anything the use prompt might ask to return"* · **Priority:** now · **Status:** delivered `ab2a0c7`, live UNPROVEN · **Stream:** scheduler · **FROM:** T-SCHED-SYSPROMPT.
 
 **Intent.** On a job's page you can open the exact text the agent receives: your prompt, then Minion's added instructions, marked as Minion's. Those instructions name one JSON result with fixed fields (`ok`, `summary`) and a `data` object holding whatever your prompt asked the agent to return.
 
@@ -5872,3 +5872,5 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Rewording Minion's instructions must not silently switch off existing approved jobs (the command hash includes the prompt today).
 
 **Proposed, not built:** showing `data` in History · editing Minion's instructions per job.
+
+**Closed 2026-12-24 (coded).** A344–A347 PASS (`6f5c5a5`, 11 mutants caught). Review fixes (`ab2a0c7`, fix review clean): full-prompt view writes once on overlapping loads; the approval tag binds the job id (pre-E79 it was inside the footer words); the result file now runs the same secret check as MCP (pre-existing gap); an attach approval is pinned to its prompt.
