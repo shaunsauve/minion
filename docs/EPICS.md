@@ -5774,7 +5774,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 ### E75 — A plan line that sleeps through a refill still reaches now
 
-**Asked 2026-12-24:** *"why is this not connected and updated properly"* (dashboard 7 d and hover card, Claude default week) · **Priority:** now · **Status:** open · **Stream:** chart · **FROM:** T-CHART-SLEEPGAP.
+**Asked 2026-12-24:** *"why is this not connected and updated properly"* (dashboard 7 d and hover card, Claude default week) · **Priority:** now · **Status:** delivered `83392b3`, live UNPROVEN · **Stream:** chart · **FROM:** T-CHART-SLEEPGAP.
 
 **Intent.** When the Mac sleeps through a plan refill, the chart shows the new cycle starting at the refill time, so the line reaches now instead of stopping hours short.
 
@@ -5791,3 +5791,5 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** a "slept" band or marker · hiding background-wake samples.
 
 **Readiness:** drivable once R2 is amended.
+
+**Closed 2026-12-24 (coded).** A325–A329 PASS. Review fix: on the zoomed 5h card the band now reaches 100% when a stretch is drawn (no clamp).
