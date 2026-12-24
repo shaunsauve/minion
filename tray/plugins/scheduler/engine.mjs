@@ -345,7 +345,8 @@ export function createEngine(deps) {
     const footer = job.prompt.includes(RESULT_MARKER) ? "" : resultFooter(job.id, { trigger });
     const prompt = job.prompt + footer;
     // SC1 approval rule (E79): the hash holds the operator-owned inputs and a footer version tag, never Minion's words.
-    const tag = { prompt: job.prompt, footer: footer ? footerVersion : null, trigger: !!footer && trigger };
+    // id binds an approval to its own job (pre-E79 the id was inside the footer words).
+    const tag = { prompt: job.prompt, footer: footer ? footerVersion : null, trigger: !!footer && trigger, id: job.id };
     const rh = runHowOf(job);
     if (rh.kind === "attach") {
       const cwd = rh.cwd || projectCwd(project);
@@ -679,7 +680,12 @@ export function createEngine(deps) {
   }
 
   function readOutcome(cwd, sid) {
-    try { return parseResult(fs.readFileSync(path.join(cwd, resultRelPath(sid)), "utf8")); } catch { return null; }
+    // Same H7 check as the MCP path; its refusal throws, so a secret-shaped file stores nothing.
+    try {
+      const o = parseResult(fs.readFileSync(path.join(cwd, resultRelPath(sid)), "utf8"));
+      if (o?.data) noSecrets(o.data);
+      return o;
+    } catch { return null; }
   }
   function refuse(message) {
     throw Object.assign(new Error(message), { refusal: true });

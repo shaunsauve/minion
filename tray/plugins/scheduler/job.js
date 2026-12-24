@@ -84,8 +84,10 @@ function goJobs() {
 
 // E79: the exact text a run sends, from the engine's own preview (never built here, so it cannot drift).
 let current = null;
+let fullSeq = 0; // only the latest call may write, or overlapping calls append twice
 async function showFull() {
   const body = $("fullBody");
+  const mySeq = ++fullSeq;
   body.textContent = "";
   if (!current) return;
   const trig = (current.schedules || []).find((x) => x.when?.kind === "trigger");
@@ -93,6 +95,7 @@ async function showFull() {
   if (trig) args.when = trig.when;
   try {
     const p = await call("preview", args);
+    if (mySeq !== fullSeq) return;
     const footer = p.footer || "";
     const mine = el("pre", footer ? p.prompt.slice(0, p.prompt.length - footer.length) : p.prompt);
     mine.id = "fullMine";
@@ -105,6 +108,7 @@ async function showFull() {
       body.append(label, rest);
     }
   } catch (e) {
+    if (mySeq !== fullSeq) return;
     body.append(el("div", e.message || "the plugin did not answer"));
   }
 }
@@ -112,7 +116,7 @@ $("fullPrompt").addEventListener("toggle", () => { if ($("fullPrompt").open) sho
 
 function paint(s, runs) {
   current = s;
-  if ($("fullPrompt").open) showFull(); else $("fullBody").textContent = "";
+  if ($("fullPrompt").open) showFull(); else { fullSeq++; $("fullBody").textContent = ""; }
   $("title").textContent = s.name;
   $("title").title = s.name;
   $("jobId").textContent = s.id;
