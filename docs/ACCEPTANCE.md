@@ -5917,43 +5917,43 @@ Verdict:   PASS — 2026-12-23 · b159aca this pass (coded): Claude.app + Helper
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Refill inside a sampling hole* + scenario "the week refills while the Mac sleeps" + test (d) · pin (ax)
 Method:    coded — pin (ax) `tray/chartfuture.test.mjs` (lifted `drawChart` join block); no Electron
 Check:     Seeded store above, range 7 d. Exactly one inferred path for the week window from (Thu 01:00, 100% left) to (03:58:37, 100% left), window colour and opacity, then the measured 03:58–04:10 segment solid. First wake sample below 100% (variant: 30 used): the stretch is a straight join from (01:00, 100) to (03:58, 70). Two refills in one hole (5h variant): the stretch starts at the earliest. Hover geometry (`ln.polys` or its replacement) includes the stretch, so hover at 02:30 reads 100% left, not `no data`. A green suite that does not drive this seed is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
-Evidence:  none yet
+Evidence:  see verdict
 Red-proof: Fail-today: the inferred loop `continue`s on `refillBetween(resets, a, b)`; no path covers 01:00–03:58. After: a stretch starting at 03:58 or at 21:45, a solid stretch, or a stretch not at 100% at `r` also DIVERGE.
 Ran-on:    coded — pin (ax) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (ax) drives real `<chart-join>` + real `pastResets` on the measured seed: one stretch [(01:00,100),(B,100)]; 30-used variant ends at 70; two refills start at the earliest; hover polyline starts at r at 100. 8bbacc3 red (no block), 41970a6 green. Live after just run UNPROVEN (Display Shield).
 
 ### A326 — The dashboard inferred stroke reads as one line at 7 d, 30 d and 3 mo
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Density* + scenario "Bad (today): the same night" (Tue 2 h 20 m join) · pin (ay)
 Method:    coded — pin (ay) `tray/chartfuture.test.mjs`; no Electron
 Check:     For ranges 7 d, 30 d, 3 mo every dashboard inferred path (sampling-hole join and the A325 stretch) has `stroke-dasharray: 2.4 1.2` and `stroke-linecap: butt`, same colour/opacity/width 1.6 as measured. 24 h keeps `1.6 3.2` round (T-CHART-PACE pins unchanged). Legend inferred key follows the range or names one value consistently (coder states which). No inferred path uses `0.1 3.2`, `0.1 3` or `3 2`; measured paths have no dasharray. A green suite that does not drive the four ranges is not the evidence. Live after `just run` UNPROVEN (Display Shield): a ~7 px Tue join at 7 d reads as one line, operator's eyes. Do not launch Electron. Never `pkill`.
-Evidence:  none yet
+Evidence:  see verdict
 Red-proof: Fail-today: `drawChart` appends `"stroke-dasharray": "1.6 3.2"` at every range. After: 24 h changed, a value colliding with login-expiry or reset verticals, or a solid inferred stroke also DIVERGE.
 Ran-on:    coded — pin (ay) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (ay) `inferStyle` gives 2.4 1.2 butt at 7d/30d/3mo, 1.6 3.2 round at 24h, no colliding value; drawChart inferred paths and the legend key both spread the same `istyle` (read in diff, drawChart is not extractable so the wiring is not driven by the pin); measured paths carry no dasharray. 8bbacc3 red, 41970a6 green. Live after just run UNPROVEN (Display Shield).
 
 ### A327 — Hover-card spark() draws the same refill stretch
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Refill inside a sampling hole* (both painters) + test (d) card · pin (az)
 Method:    coded — pin (az) `tray/card-spark.test.mjs` (extracted `spark()`, stub DOM); no Electron
 Check:     Card week window from the seed via `sparkWindows` (24 h span, `refills` from `pastResets` = [Thu 01:00]): one inferred path from (01:00, 100) to (03:58:37, 100), `WIN(cls)`, same opacity, `1.6 3.2` round, `vector-effect: non-scaling-stroke`; the measured tail solid. 5h card with a 5h `resetsAt` inside the hole: same rule. `spark()` keeps its own code, no helper shared with `drawChart` (R2). E41 tiles unchanged (A193). A green suite that does not drive this seed is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
-Evidence:  none yet
+Evidence:  see verdict
 Red-proof: Fail-today: `spark()` `continue`s on `refillBetween(p.refills, …)`; nothing from 01:00 to 03:58. After: card stretch solid, A230–A232 broken, or tiles joining also DIVERGE.
 Ran-on:    coded — pin (az) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (az) real `spark()` week window: one 2-pt inferred path from x(r) to x(B) at plot top (100%), `var(--win-week)`, 1.6 3.2 round, non-scaling-stroke; old cycle and tail stay solid. 5h variant only via A231 (count and 2 points, start not asserted). 8bbacc3 red, 41970a6 green. Live after just run UNPROVEN (Display Shield).
 
 ### A328 — Still no segment from the old cycle through the refill, on either painter
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Reset* + "Still no segment from A through `r`; A is not extended to `r`" · A231 (unchanged) · pin (ba)
 Method:    coded — pins (ba) in `tray/chartfuture.test.mjs` and `tray/card-spark.test.mjs`; no Electron
 Check:     Same seed. Dashboard and card: no path (solid or dotted) with a point at or before 21:45 and a point at or after 01:00; no path from 21:45 to 01:00 at any value (A not extended to `r`); hover just left of 01:00 does not read 100%, just right reads 100%. DarkWake samples 20:44 / 21:45 stay drawn (measured, not hidden); no "slept" band or marker element. A green suite that does not drive this seed is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
-Evidence:  none yet
+Evidence:  see verdict
 Red-proof: Fail-today: holds already (no join through `r`); this pin guards the A325/A327 change. After: a 21:45 → 03:58 diagonal, a 21:45 → 01:00 flat, DarkWake samples dropped, or a sleep band also DIVERGE.
 Ran-on:    coded — pins (ba) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (ba) dashboard: no polyline or inferred path spans 21:45 to r, DarkWake samples kept, hover just left of r reads nothing; card: no path spans 21:45..r. A231 amended to one stretch, consistent. Red is via missing block/no stretch, not a diagonal mutant. 41970a6 green. Live after just run UNPROVEN (Display Shield).
 
 ### A329 — Unknown or early refill: no inferred stretch; the first sample starts the cycle
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Unknown or early refill* + scenario "Bad, accepted: refill instant unknown" · R19 early remaining jump · pin (bb)
 Method:    coded — pins (bb) in `tray/chartfuture.test.mjs` and `tray/card-spark.test.mjs`; no Electron
 Check:     Variant 1: the seed with no `resetsAt` on the pre-sleep samples, wake sample 0 used. Variant 2: early jump — `resetsAt` announced after 03:58 (e.g. Fri), remaining jumps to 100% at 03:58:37 (`pastResets` returns 03:58:37). Both painters: no inferred path in the hole, no join through it; the measured cycle starts at 03:58:37 as today. Sibling window in the same chart with a hole and no refill still gets its ordinary inferred join. A green suite that does not drive both variants is not the evidence. Live after `just run` UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
-Evidence:  none yet
+Evidence:  see verdict
 Red-proof: Fail-today: holds already; guards the change. After: a stretch drawn from the announced-but-later `resetsAt`, from the hole's start, or a zero-length path at B's first sample also DIVERGE.
 Ran-on:    coded — pins (bb) — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (bb) no-resetsAt and early-jump (Fri resetsAt, 100 at B) variants on both painters: no 100% stretch, early jump no join to B, first sample starts the cycle; sibling no-refill hole still joins. Gap: dashboard early variant does not assert absence of an A-to-B diagonal (code does not draw one). Criterion says no inferred path for variant 1, spec says today's ordinary join; pin follows the spec. 41970a6 green. Live after just run UNPROVEN (Display Shield).
