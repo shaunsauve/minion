@@ -6027,7 +6027,7 @@ Check:     `page.html` `.mp-seg` has four buttons in order `#viewDay` `#viewWeek
 Evidence:  see verdict
 Red-proof: Fail-today: `page.html` seg has three buttons; no `#viewSchedule`. After: Schedule as default, `#viewSchedule` outside `.mp-seg`, or two buttons pressed also DIVERGE.
 Ran-on:    coded — page pin — as declared
-Verdict:   PENDING
+Verdict:   PASS (coded) — 2026-12-24 · 709d3a8 this pass: E77 test 1 drives real `page.js`: seg children `viewDay viewWeek viewMonth viewSchedule`, labels Day/Week/Month/Schedule, Week pressed on load with no list, Schedule click presses only it, Day switches back, `#new` outside the seg; read in code: `setView` sets all four `aria-pressed`. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8). Live seg look UNPROVEN (Display Shield).
 
 ### A336 — Schedule range is 30 local days from the cursor; prev / next move 30 days; Today returns
 Covers:    E77 · § Schedule view rule 2 + Always 2 · new page pin
@@ -6036,7 +6036,7 @@ Check:     Schedule view on the seed: the plan queried / painted is `[24 Dec 00:
 Evidence:  see verdict
 Red-proof: Fail-today: `step` / `visibleRange` / `unitWord` know only day/week/month. After: next moving 7 days or one month, a range starting at `now` instead of local midnight, a 31st group, or labels `Previous week` in Schedule view also DIVERGE.
 Ran-on:    coded — page pin — as declared
-Verdict:   PENDING
+Verdict:   PASS (coded) — 2026-12-24 · 709d3a8 this pass: pin: 30 groups 24 Dec..22 Jan, labels Previous/Next 30 days (Day restores Previous day), Next -> 23 Jan..21 Feb, Today -> 24, Prev -> 24 Nov..23 Dec. DST variant (not pinned) run by QA in a throwaway copy, TZ=America/New_York: cursor 1 Mar 2027 -> 30 groups 1..30 Mar, rows 07:30/19:00 after 14 Mar, Next -> 31 Mar; 20 Oct 2026 across fall-back -> 30 groups; `visibleRange`/`step` use calendar `addDays`. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8).
 
 ### A337 — Groups only for days with runs; date number + `MON, WKD`; today's number on the accent circle
 Covers:    E77 · § Schedule view rule 4 · new page pin + design check
@@ -6045,7 +6045,7 @@ Check:     Seed variant with a weekly-Mon-only job and no dailies: groups exist 
 Evidence:  see verdict
 Red-proof: Fail-today: no Schedule list exists. After: empty days drawn, lowercase or numeric label, a today mark on another day, the Week ring instead of the circle, or a new colour token also DIVERGE.
 Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
-Verdict:   PENDING
+Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · 709d3a8 this pass: pin: weekly-Mon seed -> 4 groups, all `…MON`, no today mark, no now line; daily seed labels `DEC, THU` / `DEC, FRI` / `JAN, FRI`, one `.sched-num.today` (24), no `day-col`/`month-cell`; CSS `.sched-num.today` `var(--accent)` / `#fff` / 50%, `.sched-day` `--sep` border-top, no new token in the E77 section. Read in code: label uses the default locale (spec: locale short month). Live risk: at 4.5rem the `24` circle + gap + `DEC, THU` likely exceeds the column and wraps the label to two lines. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8).
 
 ### A338 — Row is dot · HH:MM · full job name; chip states; click / Enter / Space opens the job
 Covers:    E77 · § Schedule view rules 3 + 5 + § Chip · new page pin
@@ -6054,7 +6054,7 @@ Check:     24 Dec group rows in time order: `07:30 nightly-review`, `12:00` off 
 Evidence:  see verdict
 Red-proof: Fail-today: no Schedule rows. After: an ellipsized name, the off job dropped, `run` on every occurrence of the job, `open` = schedule id instead of `jobId`, or rows that are not buttons also DIVERGE.
 Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
-Verdict:   PENDING
+Verdict:   DIVERGE (coded) — 2026-12-24 · 709d3a8 this pass: order, full name, buttons, muted off row, aria-labels, single `chip run` on 07:30 with `step 2`, openJob `j2` twice all pass in the pin. Fails on input: schedule `running: true` in Schedule view -> row class `occ chip run`, and base `.chip { max-width: 28ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }` applies with no `.sched` override, so the running row is capped at 28ch (spec rule 5: no 28ch cap in this view; the long name wraps inside a ~28ch box). The pin read CSS only for `.sched button.occ .n`. Pins for the fix landed in 029e5cf after head; code not yet committed -> /coder. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8). Live UNPROVEN (Display Shield).
 
 ### A339 — Now line sits inside today's group between past and upcoming
 Covers:    E77 · § Schedule view rule 6 · new page pin
@@ -6063,7 +6063,7 @@ Check:     Seed (now 10:00): exactly one now-line element in the whole list, ins
 Evidence:  see verdict
 Red-proof: Fail-today: no now line exists. After: a line in another day's group, two lines, a line across the list outside any group, or a line in a range without today also DIVERGE.
 Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
-Verdict:   PENDING
+Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · 709d3a8 this pass: pin: one `.now-line`, `aria-hidden`, inside the 24 Dec group, rows `07:30 | 12:00 19:00`; now 06:00 -> top, 21:00 -> bottom, Next -> none, weekly-Mon on Thu -> none; CSS `.now-line` `var(--accent)`. Read in code: line only when `day === today`, before first `t >= now`, else appended. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8).
 
 ### A340 — `#sub` reads Schedule from x–y. then pending of total; empty copy
 Covers:    E77 · Heading `.mp-sub` **Schedule** + empty copy + § Schedule view rule 7 · new page pin
@@ -6072,7 +6072,7 @@ Check:     Seed without the off and trigger jobs (dailies 07:30 + 19:00): `#sub`
 Evidence:  see verdict
 Red-proof: Fail-today: no Schedule copy. After: `Schedule of`, a middle-dot, a hyphen for the en dash, `Nothing planned this week.` in Schedule view, or triggers counted also DIVERGE.
 Ran-on:    coded — page pin — as declared
-Verdict:   PENDING
+Verdict:   PASS (coded) — 2026-12-24 · 709d3a8 this pass: pin: exact `Schedule from 24 Dec 2026 – 22 Jan 2027. 59 job invocations pending of 60 total.`; with off + trigger `59 … of 90`; 1 Dec `Schedule from 1–30 Dec 2026.`; 24 Nov prefix; zero schedules range only + `No schedules yet.`; trigger-only `Nothing planned these 30 days.`, no groups, `0 … of 0 total.`, strip shown. `once` far outside range not driven (same `clock.length === 0` path). 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8).
 
 ### A341 — Trigger-only stays in the On trigger strip, never a list row
 Covers:    E77 · § Schedule view rule 3 + Always 5 · new page pin
@@ -6081,7 +6081,7 @@ Check:     Seed, Schedule view: the trigger-only job's name appears in `#trigger
 Evidence:  see verdict
 Red-proof: Fail-today: no Schedule list. After: a trigger-only row at 00:00, the strip hidden in Schedule view while triggers exist, or the trigger counted in `#sub` also DIVERGE.
 Ran-on:    coded — page pin — as declared
-Verdict:   PENDING
+Verdict:   PASS (coded) — 2026-12-24 · 709d3a8 this pass: pin: `#triggers` visible, `trig-row` text `on-push`, click opens `j4`, no `.occ` in `#grid` with `on-push` or `00:00`, `#sub` total 90 excludes it. Off trigger-only muted: read in code (`trigBtn` adds `muted`), not driven by an E77 pin. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8).
 
 ### A342 — At 320 px the date column stays, rows wrap, no horizontal scroll
 Covers:    E77 · § Schedule view rule 8 · new CSS pin + live check
@@ -6090,4 +6090,4 @@ Check:     `page.css` list rules: the date column has a fixed / `flex: none` wid
 Evidence:  see verdict
 Red-proof: Fail-today: no list CSS. After: date column dropped or stacked at 320, names ellipsized, or a horizontal scrollbar also DIVERGE.
 Ran-on:    coded — CSS pin — as declared; live half UNPROVEN
-Verdict:   PENDING
+Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · 709d3a8 this pass: read in code: `.sched-date` `flex: none` 4.5rem (4rem at 320), not hidden or stacked; `.n` `white-space: normal`, `min-width: 0`, `overflow-wrap: anywhere`; `.sched-rows` `min-width: 0`; no `overflow-x` in the E77 section. Pin gap confirmed: the `if (m320)` guard passes vacuously — QA mutants in a throwaway copy: stack inside the .sched-day 320 block -> red; replace the block with `@media (max-width: 320px) { .sched-date { display: none } }` -> green; delete the block -> green. 029e5cf (after head) makes it `assert.ok(m320)`. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8). Live 320 capture UNPROVEN (Display Shield).
