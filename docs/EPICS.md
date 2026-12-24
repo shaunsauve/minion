@@ -5817,3 +5817,26 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Readiness:** drivable; spec amendment written into the brief.
 
 **Closed 2026-12-24 (coded).** A330–A334 PASS (`ec6e9db`). Review: no findings.
+
+### E77 — Scheduler gets a Schedule view: one linear list by day
+
+**Asked 2026-12-24:** *"add just a schedule option to the calendar that just shows a linear view like this"* (Google Calendar's Schedule view screenshot) · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-AGENDA.
+
+**Intent.** Besides Day, Week and Month, the Scheduler calendar has a fourth view, **Schedule**: a plain list of upcoming job runs, grouped by day, one line per run (time, job name), so you read what fires next top to bottom.
+
+**Why-chain.** Why: a grid is good for "when in the week"; a list is faster for "what runs next, in order", and shows long job names in full. Why now: operator asked, with a reference.
+
+**Done means:** A# drawn from the amended `docs/specs/minion-schedule-views.md` (architect, then qa).
+
+**pm assumptions (veto any):**
+- Segment reads **Day | Week | Month | Schedule**; default stays Week.
+- Range: 30 local days from the cursor day (Today = local today). Prev / next move 30 days. Only days with runs get a group.
+- Day group: date number + "DEC, THU" label on the left (today's number in the accent circle, like the screenshot), then one row per occurrence: a dot in the job's chip style (off = muted, running = the run chip state), the start time, the job name. Click a row → that job's page.
+- A now line inside today's group between past and upcoming runs.
+- Trigger-only jobs stay in the **On trigger** strip, not in the list.
+- `.mp-sub` names the 30-day range and the pending/total count, like the other views.
+- No search, no colours per calendar, no all-day rows (jobs have a start time).
+
+**Proposed, not built:** remembering the last view chosen · infinite scroll · a per-job colour.
+
+**Readiness:** drivable once the spec is amended.
