@@ -53,14 +53,11 @@ async function refresh() {
     const nameTd = el("td", s.name);
     nameTd.className = "name";
     nameTd.title = s.name;
-    const idTd = el("td", s.id);
-    idTd.className = "jobid";
-    idTd.title = s.id;
     const atTd = el("td", atText);
     atTd.className = "at";
-    tr.append(nameTd, idTd, atTd, lastTd);
+    tr.append(nameTd, atTd, lastTd);
     const whenLabel = atText === "—" ? "never run" : atText;
-    const label = `${s.name}, ${s.id}, ${whenLabel}, ${last.text}`;
+    const label = `${s.name}, ${whenLabel}, ${last.text}`;
     tr.setAttribute("role", "link");
     tr.setAttribute("aria-label", label);
     const go = () => call("openJob", { topic: "job", id: s.id });
