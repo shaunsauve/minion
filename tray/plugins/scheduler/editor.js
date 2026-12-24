@@ -459,14 +459,22 @@ function placeWhen() {
   $("repeatHint").hidden = minutes;
 }
 
+// Default first-run date for a new schedule: today, or tomorrow once today's 07:30 default has passed
+// (T-LIVE-1224-FIXES: the editor offered a first run already in the past).
+function defaultYmd(now = new Date()) {
+  const past = now.getHours() * 60 + now.getMinutes() >= 7 * 60 + 30;
+  return localYmd(past ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) : now);
+}
+
 function applyWhen(w) {
+  const dflt = w ? localYmd() : defaultYmd();
   $("time").value = w?.time ?? "07:30";
   loadedDates = w?.kind === "dates" ? [...(w.dates ?? [])] : null;
-  paintDays(w?.days?.length ? w.days : [weekdayOf(localYmd())]);
+  paintDays(w?.days?.length ? w.days : [weekdayOf(dflt)]);
   lastRepeat = "once";
   customCommitted = false;
   $("repeatCustom").textContent = "Custom…";
-  $("date").value = w?.from || localYmd();
+  $("date").value = w?.from || dflt;
   $("everyUnit").value = "week";
   $("everyN").value = "1";
   fillEnds({});

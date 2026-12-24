@@ -2649,7 +2649,7 @@
     if (switching) projectView.scrollTop = 0;
     document.title = "Projects";
     paintProject();
-    $("pvBack").focus({ preventScroll: true });
+    $("pvBack").focus({ preventScroll: true, focusVisible: false });
     loadProject();
     loadStats(false);
   }
@@ -2935,7 +2935,7 @@
     copiesView.scrollTop = 0;
     document.title = "Projects";
     paintCopies();
-    $("cvBack").focus({ preventScroll: true });
+    $("cvBack").focus({ preventScroll: true, focusVisible: false });
   }
   const WHY = { worktree: "worktree", "same remote": "same remote", "same history": "same history", "same name": "same name" };
   const WHY_HINT = { worktree: "Linked worktrees of one git repository", "same remote": "Same origin remote", "same history": "Same first commit", "same name": "Same folder name" };
@@ -3520,7 +3520,7 @@
     if (switching) avView.scrollTop = 0;
     paintHead();
     paintAcct();
-    $("avBack").focus({ preventScroll: true });
+    $("avBack").focus({ preventScroll: true, focusVisible: false });
     loadAcct();
     loadHistory(av.hist === null);
     paintLinks();
@@ -5208,7 +5208,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     if (switching) skillView.scrollTop = 0;
     document.title = "Skills";
     paintSkill();
-    $("svBack").focus({ preventScroll: true });
+    $("svBack").focus({ preventScroll: true, focusVisible: false });
     loadSkill(id, false);
   }
   async function loadSkill(id, quiet) {
@@ -5451,7 +5451,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     document.title = "Skills";
     if (ij.data) drawInjections();
     loadInjections();
-    $("ijBack").focus({ preventScroll: true });
+    $("ijBack").focus({ preventScroll: true, focusVisible: false });
   }
   async function loadInjections() {
     const tok = ++ij.v;

@@ -42,6 +42,7 @@ input[type=checkbox] { width: auto; }
 .chip.run { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .chip.muted { color: var(--text-2); font-weight: 500; }
 
+.mp-nav { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 /* Title row: h1 + #cog last on .mp-head. Calendar chrome is .mp-tools on #card. */
 .mp-tools { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
 #new { margin-left: auto; }

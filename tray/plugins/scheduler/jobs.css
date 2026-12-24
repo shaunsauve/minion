@@ -10,7 +10,7 @@ tr.go:hover td, tr.go:focus-visible td { background: var(--hover); }
 tr.go:focus-visible { outline: none; }
 tr.go:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
 td.name { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.at, td.status { white-space: nowrap; }
+td.at, td.status, #tbl th:nth-child(2), #tbl th:nth-child(3) { white-space: nowrap; width: 1%; }
 @media (max-width: 320px) {
   .mp-box > table thead { display: none; }
   .mp-box > table, .mp-box > table tbody, .mp-box > table tr, .mp-box > table td { display: block; width: auto; max-width: none; }

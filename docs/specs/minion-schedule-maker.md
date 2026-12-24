@@ -40,7 +40,7 @@ Required unless noted. Defaults are for create.
 | Field | Required | Default | Notes |
 |---|---|---|---|
 | **Name** | yes | empty | ≤ 60 characters |
-| **Date** | with Time, unless trigger | today, local | Hidden when Repeat is On a trigger, or Custom unit is minutes |
+| **Date** | with Time, unless trigger | today, or tomorrow when today's 07:30 has passed (T-LIVE-1224-FIXES), local | Hidden when Repeat is On a trigger, or Custom unit is minutes |
 | **Time** | with Date, unless trigger / minutes | 07:30 | Same hide rules as Date |
 | **Repeat** | no | none (unscheduled) | Optional first when. Omit = no schedule. Closed list (table below) when present. Not a Timing wall of engine kinds |
 | **Project** | yes | empty | One combobox, four sources (next section). SC15 |
