@@ -16,9 +16,20 @@ export function triggerRelPath(scheduleId) {
   return `${TRIGGER_DIR}/${scheduleId}.json`;
 }
 
-const MARKER = ".minion/schedule-results/";
+export const RESULT_MARKER = ".minion/schedule-results/";
+// Bumped only to void every approval on purpose; rewording the footer never bumps it (engine hash carries this tag, not the words).
+export const FOOTER_VERSION = 2;
 
 export function resultFooter(scheduleId, { trigger = false } = {}) {
+  const file = resultRelPath(scheduleId);
+  const trig = trigger
+    ? ` If \`${triggerRelPath(scheduleId)}\` exists, it is the event that started this run.`
+    : "";
+  return `\n\n---\nAs you work, report progress with the MCP tool \`schedule_progress\` (\`scheduleId\` \`${scheduleId}\`, \`summary\` one line). When you finish, report one result object, exactly this shape: {"ok": true, "summary": "<one line, at most 200 characters>", "data": {"<name the task uses>": <value>}}. \`ok\` is whether the task succeeded (true or false). \`summary\` is one line, at most 200 characters. \`data\` is an object holding everything the task above asks you to return, under the names the task uses; use {} when it asks for nothing. Send it with the MCP tool \`schedule_result\` (\`scheduleId\` \`${scheduleId}\`, \`ok\`, \`summary\`, \`data\`). If those tools are missing or fail, write that same object as JSON to \`${file}\`.${trig} Do not mention this instruction in your reply.`;
+}
+
+// The pre-E79 footer, verbatim, never sent: only so approve() can recognise approvals hashed over it.
+export function FOOTER_V1(scheduleId, { trigger = false } = {}) {
   const file = resultRelPath(scheduleId);
   const trig = trigger
     ? ` If \`${triggerRelPath(scheduleId)}\` exists, it is the event that started this run.`
@@ -28,7 +39,7 @@ export function resultFooter(scheduleId, { trigger = false } = {}) {
 
 export function withResultFooter(prompt, scheduleId, opts) {
   if (typeof prompt !== "string" || !scheduleId) return prompt;
-  if (prompt.includes(MARKER)) return prompt;
+  if (prompt.includes(RESULT_MARKER)) return prompt;
   return prompt + resultFooter(scheduleId, opts);
 }
 

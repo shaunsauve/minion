@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { attachPreviewText, attachSendKeys, buildCommand, CLIS, cliTable } from "./command.mjs";
-import { parseResult, resultRelPath, triggerRelPath, withResultFooter } from "./result.mjs";
+import { FOOTER_V1, FOOTER_VERSION as DEFAULT_FOOTER_VERSION, RESULT_MARKER, parseResult, resultFooter as defaultFooter, resultRelPath, triggerRelPath } from "./result.mjs";
 import { sourceTable } from "./triggers.mjs";
 import { checkWhen, formatWhen, nextRun, toLocalISO, decide } from "./when.mjs";
 
@@ -122,6 +122,8 @@ export function createEngine(deps) {
     onChange = () => {}, log = () => {}, home = process.env.HOME ?? "",
     realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } },
     workingNow = () => [],
+    // Injectable so a test can reword the footer / bump its version without touching result.mjs.
+    resultFooter = defaultFooter, footerVersion = DEFAULT_FOOTER_VERSION,
   } = deps;
   const jobsFile = path.join(dataDir, "jobs.json");
   const legacyFile = path.join(dataDir, "schedules.json");
@@ -338,7 +340,12 @@ export function createEngine(deps) {
   }
   async function commandFor(job, schedule) {
     const { project, account } = await resolve(job);
-    const prompt = withResultFooter(job.prompt, job.id, { trigger: schedule?.when?.kind === "trigger" });
+    const trigger = schedule?.when?.kind === "trigger";
+    // A prompt that already holds the marker gets no footer (footer "" / hash tag null).
+    const footer = job.prompt.includes(RESULT_MARKER) ? "" : resultFooter(job.id, { trigger });
+    const prompt = job.prompt + footer;
+    // SC1 approval rule (E79): the hash holds the operator-owned inputs and a footer version tag, never Minion's words.
+    const tag = { prompt: job.prompt, footer: footer ? footerVersion : null, trigger: !!footer && trigger };
     const rh = runHowOf(job);
     if (rh.kind === "attach") {
       const cwd = rh.cwd || projectCwd(project);
@@ -352,12 +359,19 @@ export function createEngine(deps) {
       const text = attachPreviewText({ sessionName, sessionId: rh.tmuxSessionId, cwd });
       return {
         kind: "attach", cmd: "tmux", args: ["send-keys", "-t", sessionName || rh.tmuxSessionId, "-l", "--", prompt],
-        env: {}, cwd, prompt, text, warning: null,
-        hash: sha({ runHow: { kind: "attach", tmuxSessionId: rh.tmuxSessionId, cwd }, prompt, project: job.project, agent: job.agent }),
+        env: {}, cwd, prompt, footer, text, warning: null,
+        hash: sha({ runHow: { kind: "attach", tmuxSessionId: rh.tmuxSessionId, cwd }, ...tag, project: job.project, agent: job.agent }),
+        // Pre-E79 hash: the full sent prompt with the old footer. Only for recognising old approvals.
+        legacyHash: sha({ runHow: { kind: "attach", tmuxSessionId: rh.tmuxSessionId, cwd }, prompt: job.prompt + (footer ? FOOTER_V1(job.id, { trigger }) : ""), project: job.project, agent: job.agent }),
       };
     }
     const spec = buildCommand({ agent: job.agent, prompt, project, account, home, dataDir });
-    return { kind: "new", ...spec, prompt, hash: sha({ cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd }) };
+    const inArgs = (sent) => spec.args.map((a) => (a === prompt ? sent : a));
+    return {
+      kind: "new", ...spec, prompt, footer,
+      hash: sha({ cmd: spec.cmd, args: inArgs(tag), env: spec.env, cwd: spec.cwd }),
+      legacyHash: sha({ cmd: spec.cmd, args: inArgs(job.prompt + (footer ? FOOTER_V1(job.id, { trigger }) : "")), env: spec.env, cwd: spec.cwd }),
+    };
   }
   async function tmuxSessions(projectPath) {
     if (!projectPath) return [];
@@ -370,7 +384,16 @@ export function createEngine(deps) {
     if (!which("tmux")) return [];
     try { return agentsFromPanes(await listPanes(), realpath); } catch { return []; }
   }
-  const approved = (job, hash) => job.approved === hash || previews.has(hash);
+  // E79: a stored pre-E79 hash still counts once, and is rewritten to the new-rule hash.
+  function approved(job, spec) {
+    if (job.approved === spec.hash || previews.has(spec.hash)) return true;
+    if (job.approved && job.approved === spec.legacyHash) {
+      job.approved = spec.hash;
+      if (jobs.includes(job)) persist();
+      return true;
+    }
+    return false;
+  }
 
   // SC1: the command as data and as one line. Showing it is what allows enabling it.
   async function preview(draft) {
@@ -379,8 +402,9 @@ export function createEngine(deps) {
       ? draft
       : { ...(findJob(jobId) ?? {}), ...draft }, findJob(jobId), { loose: true });
     const spec = await commandFor(job, draft?.when ? { when: draft.when } : null);
-    previews.add(spec.hash);
-    return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash, id: job.id };
+    // promptOnly: seeing the prompt is not seeing the command (SC1), so it never approves anything.
+    if (draft?.promptOnly !== true) previews.add(spec.hash);
+    return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash, id: job.id, prompt: spec.prompt, footer: spec.footer };
   }
 
   // ---- jobs and schedules ----
@@ -446,7 +470,7 @@ export function createEngine(deps) {
 
   async function requireJobCommand(job, schedule) {
     const spec = await commandFor(job, schedule);
-    if (!approved(job, spec.hash)) throw new Error("show the exact command before enabling this schedule");
+    if (!approved(job, spec)) throw new Error("show the exact command before enabling this schedule");
     job.approved = spec.hash;
     return spec;
   }
@@ -747,8 +771,8 @@ export function createEngine(deps) {
     const run = liveRun(sid, callerCwd(args, ctx));
     const summary = clipSummary(args.summary);
     const outcome = { ok: args.ok, summary };
-    if (args.data !== undefined) {
-      if (!args.data || typeof args.data !== "object" || Array.isArray(args.data)) refuse("Refused: data must be an object.");
+    // E79: data that is not an object is dropped, the rest kept; an object still goes through H7.
+    if (args.data && typeof args.data === "object" && !Array.isArray(args.data)) {
       noSecrets(args.data);
       outcome.data = args.data;
     }
@@ -837,7 +861,7 @@ export function createEngine(deps) {
     try {
       const spec = await commandFor(job, schedule);
       if (r.done) return;
-      if (!approved(job, spec.hash)) throw new Error("the command changed since it was shown; open the schedule and show it again");
+      if (!approved(job, spec)) throw new Error("the command changed since it was shown; open the schedule and show it again");
       const cliBin = which(job.agent.cli);
       if (!cliBin) throw new Error(`${job.agent.cli} is not on PATH`);
       r.cwd = spec.cwd;
@@ -973,7 +997,7 @@ export function createEngine(deps) {
     if (!job) throw new Error("no such schedule");
     if (running.has(id)) throw new Error("already running");
     const c = await commandFor(job).catch(() => null);
-    if (c && !approved(job, c.hash)) throw new Error("show the exact command before running this schedule");
+    if (c && !approved(job, c)) throw new Error("show the exact command before running this schedule");
     if (queue.some((q) => q.jobId === id)) return true;
     if (running.size >= MAX_CONCURRENT) {
       queue.push({ jobId: id, sid: null, dueAt: now(), manual: true });

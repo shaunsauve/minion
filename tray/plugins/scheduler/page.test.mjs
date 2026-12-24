@@ -1434,7 +1434,7 @@ test("E79 A346: Show full prompt paints preview's prompt with Minion's part labe
   assert.match(t.byId.fullPrompt.querySelector("summary").textContent, /Show full prompt/);
   assert.ok(!t.calls.some(([m]) => m === "preview"), "nothing fetched while closed");
   await t.open();
-  assert.deepEqual(t.calls.filter(([m]) => m === "preview")[0][1], { id: "j1", promptOnly: true });
+  assert.equal(JSON.stringify(t.calls.filter(([m]) => m === "preview")[0][1]), JSON.stringify({ id: "j1", promptOnly: true }));
   const body = t.byId.fullBody;
   assert.equal(body.querySelector("#fullMine").textContent, mine);
   assert.equal(body.querySelector("#fullLabel").textContent, "Added by Minion");
@@ -1454,7 +1454,7 @@ test("E79 A346: empty footer has no label; preview error shows that error; trigg
   const when = { kind: "trigger", source: "webhook", event: "post" };
   t = await loadJobPage({ schedules: [{ id: "s1", jobId: "j1", when }], preview: async () => ({ prompt: "mine", footer: "" }) });
   await t.open();
-  assert.deepEqual(t.calls.find(([m]) => m === "preview")[1], { id: "j1", promptOnly: true, when });
+  assert.equal(JSON.stringify(t.calls.find(([m]) => m === "preview")[1]), JSON.stringify({ id: "j1", promptOnly: true, when }));
   const js = fs.readFileSync(path.join(here, "job.js"), "utf8");
   assert.doesNotMatch(js, /schedule_result|schedule-results/, "job.js holds none of Minion's words");
 });

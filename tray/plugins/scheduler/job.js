@@ -82,7 +82,37 @@ function goJobs() {
   call("openJobs");
 }
 
+// E79: the exact text a run sends, from the engine's own preview (never built here, so it cannot drift).
+let current = null;
+async function showFull() {
+  const body = $("fullBody");
+  body.textContent = "";
+  if (!current) return;
+  const trig = (current.schedules || []).find((x) => x.when?.kind === "trigger");
+  const args = { id: current.id, promptOnly: true };
+  if (trig) args.when = trig.when;
+  try {
+    const p = await call("preview", args);
+    const footer = p.footer || "";
+    const mine = el("pre", footer ? p.prompt.slice(0, p.prompt.length - footer.length) : p.prompt);
+    mine.id = "fullMine";
+    body.append(mine);
+    if (footer) {
+      const label = el("div", "Added by Minion");
+      label.id = "fullLabel"; label.className = "by";
+      const rest = el("pre", footer.replace(/^\s*---\s*/, ""));
+      rest.id = "fullFooter";
+      body.append(label, rest);
+    }
+  } catch (e) {
+    body.append(el("div", e.message || "the plugin did not answer"));
+  }
+}
+$("fullPrompt").addEventListener("toggle", () => { if ($("fullPrompt").open) showFull(); });
+
 function paint(s, runs) {
+  current = s;
+  if ($("fullPrompt").open) showFull(); else $("fullBody").textContent = "";
   $("title").textContent = s.name;
   $("title").title = s.name;
   $("jobId").textContent = s.id;

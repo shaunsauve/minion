@@ -913,7 +913,7 @@ const E79_FOOTER = (id, trig = "") => `\n\n---\nAs you work, report progress wit
 test("E79 A344: footer states the literal result shape and the data rule", () => {
   assert.equal(R.resultFooter("j1"), E79_FOOTER("j1"));
   assert.equal(R.resultFooter("j1", { trigger: true }), E79_FOOTER("j1", " If `.minion/schedule-trigger/j1.json` exists, it is the event that started this run."));
-  assert.ok(!/\n/.test(R.resultFooter("j1").slice(5)), "one paragraph after ---");
+  assert.ok(!/\n/.test(R.resultFooter("j1").slice(6)), "one paragraph after ---");
   assert.equal(R.FOOTER_VERSION, 2);
   assert.match(R.FOOTER_V1("j1"), /optional `data` object/);
   assert.equal(R.withResultFooter(R.withResultFooter("task", "j1"), "j1"), "task" + R.resultFooter("j1"), "idempotent");
@@ -997,9 +997,11 @@ test("E79 A347: attach approvals made with the old footer survive too", async ()
     j.approved = shaT({ runHow: { kind: "attach", tmuxSessionId: "$3", cwd: w0.projDir }, prompt: j.prompt + R.FOOTER_V1(id), project: j.project, agent: j.agent });
   });
   const old = t.disk().jobs[0].approved;
-  const p = await t.eng.preview({ id: t.id, promptOnly: true });
-  assert.notEqual(old, p.hash);
-  assert.ok(t.before, "seed approved");
+  t.w.tmuxText = "";
+  await t.eng.runNow(t.id); await settle();
+  assert.ok(!JSON.stringify(t.eng.runsOf(t.id)).includes("command changed"));
+  assert.notEqual(t.disk().jobs[0].approved, old, "rewritten");
+  assert.equal(t.disk().jobs[0].approved, (await t.eng.preview({ id: t.id, promptOnly: true })).hash);
 });
 
 test("E79 A347: rewording the footer keeps the hash and the approval; bumping FOOTER_VERSION voids", async () => {
