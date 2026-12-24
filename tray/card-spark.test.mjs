@@ -188,7 +188,9 @@ test("A231: a remaining refill in a card sampling hole is still a break", () => 
   const mid = Date.parse("2026-12-17T04:20:00Z");
   const { svg, paths } = draw("5h", "short", { afterLeft: 100, refills: [mid] });
   const join = inferred(paths);
-  assert.equal(join.length, 0, "no 2-point 1.6 3.2 diagonal through the refill");
+  // E75 (A328): the old cycle is not joined through the refill; the only dotted path is the new cycle's stretch from (mid, 100%) to B.
+  assert.equal(join.length, 1, "only the E75 stretch, no 2-point diagonal through the refill");
+  assert.equal(dPoints(join[0].attrs.d).length, 2);
   assert.equal(measured(paths).length, 2, "two unjoined measured paths");
   assert.equal(gapRects(svg).length, 0);
 
@@ -485,4 +487,39 @@ test("A300: real 5h spark keeps remaining %, now-line, present-value, future thi
   assert.ok(walk(plot).includes(ax), "axis under the plot, not under ylab");
   const refill = ofTag(svg, "line").find((l) => l.attrs.stroke === "var(--lvl-ok)");
   assert.ok(refill, "100% refill on-plot when snap includes 100");
+});
+
+// E75 pins (az) A327, (ba) A328, (bb) A329 for the card painter. UTC stands in for the operator's -5 h; the week window spans 24 h.
+// NO-FOLD: extract spark() from card.html; no Electron.
+function sleepWeek(refills, wakeLeft = 100) {
+  const Z = (s) => Date.parse("2026-12-" + s + "Z");
+  const now = Z("17T09:10:00"), from = now - 12 * H, to = now + 12 * H, r = Z("17T06:00:00"), b0 = Z("17T08:58:37");
+  const segs = [[[Z("16T23:00:00"), 40], [Z("16T23:46:00"), 36]], [[Z("17T01:44:00"), 36]], [[Z("17T02:45:00"), 36]], [[b0, wakeLeft], [now, wakeLeft]]];
+  const win = { from, to, now, cls: "week", segs, resets: [], weekAt: null, fullAt: null, expiresAt: null, pace: [], refills };
+  const svg = spark()([{ key: "week", left: wakeLeft, level: "ok" }], { windows: { week: win } });
+  const W = 264, x = (t) => ((t - from) / (to - from)) * W;
+  return { svg, r, b0, x, paths: ofTag(svg, "path") };
+}
+
+test("(az) A327: card week spark draws the refill stretch dotted 1.6 3.2 round from (r, 100%) to the first wake sample", () => {
+  const { paths, r, b0, x } = sleepWeek([Date.parse("2026-12-17T06:00:00Z")]);
+  const inf = inferred(paths).filter((p) => dPoints(p.attrs.d).length === 2 && Math.abs(dPoints(p.attrs.d)[0][0] - x(r)) < 0.06);
+  assert.equal(inf.length, 1);
+  const pts = dPoints(inf[0].attrs.d);
+  assertNear(pts[0][0], x(r), "starts at r"); assertNear(pts[1][0], x(b0), "ends at B");
+  assertNear(pts[0][1], 0, "100% left is the plot top"); assertNear(pts[1][1], 0, "flat at 100%");
+  assert.equal(inf[0].attrs.stroke, "var(--win-week)");
+  assert.equal(inf[0].attrs["stroke-linecap"], "round");
+  assert.equal(inf[0].attrs["vector-effect"], "non-scaling-stroke");
+  assert.equal(measured(paths).filter((p) => dPoints(p.attrs.d).length === 2).length, 2, "old cycle and tail stay solid");
+});
+
+test("(ba) A328 card: no path from the old cycle to or through r; (bb) A329 card: unknown or early refill draws no stretch", () => {
+  const { paths, r, x } = sleepWeek([Date.parse("2026-12-17T06:00:00Z")]);
+  const xr = x(r), x2145 = x(Date.parse("2026-12-17T02:45:00Z"));
+  for (const p of paths) { const xs = dPoints(p.attrs.d).map((q) => q[0]); assert.ok(!(xs.some((v) => v <= x2145 + 0.01) && xs.some((v) => v >= xr - 0.01)), "no path spans 21:45 to 01:00"); }
+  const none = sleepWeek([]);
+  assert.equal(inferred(none.paths).filter((p) => dPoints(p.attrs.d)[0][0] > x(Date.parse("2026-12-17T03:00:00Z"))).length, 0, "no refill known: a plain join to B is today's, not a stretch at 100%");
+  const early = sleepWeek([Date.parse("2026-12-17T08:58:37Z")]);
+  assert.equal(inferred(early.paths).length, 0, "early jump at B's first sample: no stretch, no join");
 });
