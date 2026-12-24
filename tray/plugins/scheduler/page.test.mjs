@@ -1366,6 +1366,9 @@ test("E77 Schedule view CSS: accent circle, full names wrap, 320 keeps the date 
   assert.match(nm, /overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(nm, /text-overflow|ellipsis|nowrap|ch\b/);
   assert.match(cssSubject(pageCss, ".sched-date"), /flex:\s*none/);
+  assert.match(cssSubject(pageCss, ".sched-lbl"), /white-space:\s*nowrap/, "date label stays on one line");
+  assert.ok(parseFloat(cssSubject(pageCss, ".sched-date").match(/width:\s*([\d.]+)rem/)?.[1]) >= 5.5, ".sched-date wide enough for DEC, THU");
+  assert.ok(parseFloat(pageCss.match(/max-width:\s*320px\)\s*\{[^@]*?\.sched-date\s*\{[^}]*?width:\s*([\d.]+)rem/)?.[1]) >= 5.5, ".sched-date wide enough at 320");
   assert.match(cssSubject(pageCss, ".sched-rows"), /min-width:\s*0/);
   assert.match(cssSubject(pageCss, ".now-line"), /var\(--accent\)/);
   const sect = pageCss.slice(pageCss.indexOf("/* E77"));
