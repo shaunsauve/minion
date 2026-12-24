@@ -5795,6 +5795,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Closed 2026-12-24 (coded).** A325–A329 PASS. Review fix: on the zoomed 5h card the band now reaches 100% when a stretch is drawn (no clamp).
 
 ### E76 — The old cycle reaches its reset, and the reset shows
+**Track:** start=2026-12-24T15:32:00Z sha=b160bb668392d2a2374d9c7ff895877276d184c0 end= fc= lc= tested=
 
 **Asked 2026-12-24:** *"why is the usage line not filled in, it should recognize the reset in particular"* (hover card, Claude default week, after E75) · **Priority:** now · **Status:** in flight · **Stream:** chart · **FROM:** T-CHART-RESETCARRY.
 
