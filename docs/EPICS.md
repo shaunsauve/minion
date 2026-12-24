@@ -5854,6 +5854,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **pm assumptions (veto any):** no schema or engine change; the job-page id stays as it is today.
 
 ### E79 — See the whole prompt a job sends; Minion asks for one JSON result
+**Track:** start=2026-12-24T23:04:47Z sha=391959c3e5424babe5109371424fc4830e73fe70 end= fc= lc= tested=
 
 **Asked 2026-12-24:** *"there should be a way to see the system prompt as well. it sould say to reply with a json structure giving specific parameters we're expecting, along with anything the use prompt might ask to return"* · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-SYSPROMPT.
 
