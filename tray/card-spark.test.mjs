@@ -524,3 +524,23 @@ test("(ba) A328 card: no path from the old cycle to or through r; (bb) A329 card
   const toB = (w) => inferred(w.paths).filter((p) => Math.abs(dPoints(p.attrs.d)[1][0] - w.x(w.b0)) < 0.06);
   assert.equal(toB(early).length, 0, "early jump at B's first sample: no stretch, no join");
 });
+
+test("E75 zoom: a 5h window at 40-70% with a known refill in a hole zooms to 100% so the stretch starts on-plot", () => {
+  const now = Date.parse("2026-12-17T08:00:00Z");
+  const from = now - 5 * H;
+  const r = from + 3 * H;
+  const segs = [[[from + H, 70], [from + 2 * H, 60]], [[from + 4 * H, 50], [now - 0.25 * H, 40]]];
+  const svg = spark()([{ key: "5h", left: 40, level: "ok" }], { windows: { "5h": zoomWin("short", segs, { refills: [r] }).win } });
+  const plot = walk(svg).find((n) => n.tag === "svg");
+  const st = inferred(ofTag(plot, "path"));
+  assert.equal(st.length, 1, "one stretch");
+  const pts = dPoints(st[0].attrs.d);
+  const W = 264, to = now + 2.5 * H;
+  assertNear(pts[0][0], ((r - from) / (to - from)) * W, "stretch starts at x(r)");
+  assert.ok(pts[0][1] >= 0 && pts[0][1] <= PLOT_H, "stretch start is inside the viewBox (y=" + pts[0][1] + ")");
+  assertNear(pts[0][1], 0, "stretch starts at y(100), the top of the band");
+  assert.match(ylabOf(svg), /^100%/, "ylab ticks reach 100%");
+  // no stretch (no refill): the zoom is unchanged by the 100 rule
+  const plain = spark()([{ key: "5h", left: 40, level: "ok" }], { windows: { "5h": zoomWin("short", segs, { refills: [] }).win } });
+  assert.equal(ylabOf(plain), "80% 60% 40%".replace("80%", "80%"), "without a refill the band stays on the samples");
+});
