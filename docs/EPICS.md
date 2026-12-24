@@ -5843,3 +5843,11 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Readiness:** drivable once the spec is amended.
 
 **Closed 2026-12-24 (coded).** A335–A342 PASS (`20d503f`, re-grade `b682289`). Review fixes: running row no longer keeps the 28ch chip cap; the 320 px pin can fail; date label stays on one line (6rem column). Known gap: the "≥ 5.5rem at 320" pin reads the base rule, so it would not catch a narrower 320 width.
+
+### E78 — Job id leaves the Jobs list; stays on the job page and in the data
+
+**Asked 2026-12-24:** *"do we need a job id at all anywhere including schema?"* then *"ok you can hide it from the job list then, and just put it in the job details"* · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-HIDEJOBID. Reverses E66's list column (T-SCHED-SHOWJOBID).
+
+**Intent.** The Jobs list is back to Name | Last run | Status. The job page keeps the muted id beside the title. The stored id is unchanged: schedules, runs, logs, page links and the agent's result reporting all key on it.
+
+**pm assumptions (veto any):** no schema or engine change; the job-page id stays as it is today.
