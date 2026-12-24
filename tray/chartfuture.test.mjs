@@ -78,7 +78,7 @@ const chartJoin = () => {
 const Z = (s) => Date.parse(`2026-12-${s}Z`);
 const RESET = Z("17T06:00:00"), NEXT = Z("24T06:00:00");
 function sleepSeed({ raw = RESET, wakeLeft = 100, wakeRaw = NEXT } = {}) {
-  const pre = [[Z("16T20:00:00"), 60, raw], [Z("16T23:46:00"), 36, raw]];
+  const pre = [[Z("16T18:00:00"), 80, raw], [Z("16T20:00:00"), 60, raw], [Z("16T22:00:00"), 45, raw], [Z("16T23:46:00"), 36, raw]];
   const dark = [[Z("17T01:44:00"), 36, raw], [Z("17T02:45:00"), 36, raw]];
   const wake = []; for (let t = Z("17T08:58:37"); t <= Z("17T09:10:00"); t += 5 * 60_000) wake.push([t, wakeLeft, wakeRaw]);
   return { segs: [pre, dark.slice(0, 1), dark.slice(1), wake], now: Z("17T09:10:00") };
@@ -92,7 +92,7 @@ test("(ax) A325: the refill inside the sleep gap draws a dotted stretch from (01
   assert.equal(st.length, 1);
   assert.deepEqual(st[0].map((q) => [q[0], q[1]]), [[RESET, 100], [Z("17T08:58:37"), 100]]);
   const wake = p.polys.find((poly) => poly[0][0] === RESET);
-  assert.ok(wake && wake[wake.length - 1][0] === Z("17T09:10:00"), "hover geometry holds the stretch and the measured tail to now");
+  assert.ok(wake && wake[wake.length - 1][0] === Z("17T09:08:37"), "hover geometry holds the stretch and the measured tail to now");
   const mid = wake; // hover at 02:30-equivalent between r and B reads 100% left
   assert.equal(mid[0][1], 100);
   // 30 used at wake: a straight join to 70

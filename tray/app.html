@@ -4262,6 +4262,31 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   // </chart-future>
   const spanText = (ms) => ms < 48 * 3_600_000 ? `${+(ms / 3_600_000).toFixed(1)} hours` : `${+(ms / 86_400_000).toFixed(1)} days`;
 
+  // <chart-join>
+  // Join consecutive good samples of one window even when query split them at 15 min (R6 exception). A remaining refill is a discontinuity:
+  // never L through near-0→100%. Measured = one query-segment, solid. Inferred = a 2-point dotted join across a sampling hole with no refill.
+  // E75: a hole holding a refill whose instant r is known (r < B's first sample: an announced resetsAt; an early jump is at B's first sample
+  // itself) draws the new cycle dotted from (r, 100% left) to B's first sample. A is never extended to r. Several refills: the earliest.
+  // Deliberately not shared with spark() in card.html (R2, while the T-CHART-PACE 5h wedge note stands).
+  const refillBetween = (rs, a, b) => rs.some((r) => r > a && r <= b);
+  const joinPlan = (segs, refills) => {
+    const good = (segs || []).map((s) => (s || []).filter((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]))).filter((s) => s.length);
+    const polys = [], inferred = [];
+    good.forEach((seg, i) => {
+      const a = i ? good[i - 1][good[i - 1].length - 1] : null;
+      seg.forEach((p, j) => {
+        const last = polys[polys.length - 1], prev = j ? seg[j - 1] : a;
+        if (prev && !refillBetween(refills, prev[0], p[0])) { last.push(p); if (!j) inferred.push([prev, p]); return; }
+        const r = !j && prev ? Math.min(...refills.filter((t) => t > prev[0] && t <= p[0])) : Infinity;
+        if (r < p[0]) { polys.push([[r, 100], p]); inferred.push([[r, 100], p]); } else polys.push([p]);
+      });
+    });
+    return { polys, inferred, segs: good };
+  };
+  // Dotted: 24 h keeps the sparse dots (5 h spans); 7 d / 30 d / 3 mo a tighter butt dash so a join a few px long reads as one line.
+  const inferStyle = (range) => range === "24h" ? { "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round" } : { "stroke-dasharray": "2.4 1.2", "stroke-linecap": "butt" };
+  // </chart-join>
+
   function drawChart() {
     const host = $("avChart");
     if (!av.id) return;
@@ -4374,37 +4399,20 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         }
       }
     }
-    // Join consecutive good samples of one window even when query split them at 15 min (R6 exception). A remaining refill is a
-    // discontinuity: do not L through near-0→100%. Time before the first sample stays empty.
-    // Measured = one query-segment, solid. Inferred = 2-point slightly dotted join when no refill sits between consecutive segs.
-    // ln.polys stays the hover geometry (joined across inferred, split at refill). Drawn as separate <path>s so dash marks inferred.
-    const refillBetween = (rs, a, b) => rs.some((r) => r > a && r <= b);
-    const polylinesOf = (segs, refills) => {
-      const polys = [];
-      for (const p of segs.flat().filter((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]))) {
-        const last = polys[polys.length - 1], prev = last && last[last.length - 1];
-        if (prev && !refillBetween(refills, prev[0], p[0])) last.push(p);
-        else polys.push([p]);
-      }
-      return polys;
-    };
+    // The join logic (R2, E75) is the marked <chart-join> block above drawChart: polys = hover geometry, inferred = the dotted 2-point paths.
     const pathOf = (pts) => pts.map(([t, v], j) => `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join("");
-    const goodPts = (seg) => (seg || []).filter((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]));
     let inferred = false;
+    const istyle = inferStyle(av.range);
     for (const ln of lines) {
-      const resets = resetsOf(ln);
-      ln.polys = polylinesOf(ln.segs, resets);
-      const segs = ln.segs.map(goodPts);
-      for (const poly of segs) {
-        if (!poly.length) continue;
+      const plan = joinPlan(ln.segs, resetsOf(ln));
+      ln.polys = plan.polys;
+      for (const poly of plan.segs) {
         if (poly.length === 1) { svg.append(sv("circle", { cx: X(poly[0][0]), cy: Y(poly[0][1]), r: 1.6, fill: ln.color, "fill-opacity": ln.op ?? 1 })); continue; }
         svg.append(sv("path", { d: pathOf(poly), fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, "stroke-linejoin": "round" }));
       }
-      for (let i = 0; i < segs.length - 1; i++) {
-        const a = segs[i][segs[i].length - 1], b = segs[i + 1][0];
-        if (!a || !b || refillBetween(resets, a[0], b[0])) continue;
+      for (const pair of plan.inferred) {
         inferred = true;
-        svg.append(sv("path", { d: pathOf([a, b]), fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round" }));
+        svg.append(sv("path", { d: pathOf(pair), fill: "none", stroke: ln.color, "stroke-width": 1.6, "stroke-opacity": ln.op ?? 1, ...istyle }));
       }
     }
 
@@ -4515,7 +4523,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     if (inferred) {
       const ik = el("span");
       const isvg = sv("svg", { width: 18, height: 8, "aria-hidden": "true" });
-      isvg.append(sv("line", { x1: 0, x2: 18, y1: 4, y2: 4, stroke: "var(--text)", "stroke-width": 1.6, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round" }));
+      isvg.append(sv("line", { x1: 0, x2: 18, y1: 4, y2: 4, stroke: "var(--text)", "stroke-width": 1.6, ...istyle }));
       ik.append(isvg, "inferred");
       lg.append(ik);
     }

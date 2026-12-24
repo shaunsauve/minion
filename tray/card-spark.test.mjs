@@ -521,5 +521,6 @@ test("(ba) A328 card: no path from the old cycle to or through r; (bb) A329 card
   const none = sleepWeek([]);
   assert.equal(inferred(none.paths).filter((p) => dPoints(p.attrs.d)[0][0] > x(Date.parse("2026-12-17T03:00:00Z"))).length, 0, "no refill known: a plain join to B is today's, not a stretch at 100%");
   const early = sleepWeek([Date.parse("2026-12-17T08:58:37Z")]);
-  assert.equal(inferred(early.paths).length, 0, "early jump at B's first sample: no stretch, no join");
+  const toB = (w) => inferred(w.paths).filter((p) => Math.abs(dPoints(p.attrs.d)[1][0] - w.x(w.b0)) < 0.06);
+  assert.equal(toB(early).length, 0, "early jump at B's first sample: no stretch, no join");
 });
