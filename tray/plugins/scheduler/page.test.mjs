@@ -1186,3 +1186,23 @@ test("T-JOB-HEADSTYLE: job page header matches the agent page", () => {
   assert.match(h1[1], /line-height:\s*20px/);
   assert.match(jobCss, /#sub\.mp-sub\s*\{[^}]*margin-top:\s*-8px/);
 });
+
+test("T-SCHED-DLGCLIP: New job dialog footer never clipped", () => {
+  const rule = css.match(/#edSheet\s+\.mp-sheet-body[^{]*\{([^}]*)\}/);
+  assert.ok(rule, "#edSheet body rule exists (out-specifies .mp-sheet:not(.grow) .mp-sheet-body)");
+  assert.match(rule[1], /overflow-y:\s*auto/);
+  assert.match(rule[1], /flex:\s*1 1 auto/);
+  const heightOf = (src, title, mode) => {
+    const m = src.match(new RegExp(`title:[^\\n]*${title}[^\\n]*\\n\\s*width: 400,\\s*\\n\\s*height: (\\d+)`, "g"));
+    return m;
+  };
+  const rd = (f) => fs.readFileSync(path.join(here, f), "utf8");
+  const calls = (src) => [...src.matchAll(/openDialog\(\{([\s\S]*?)\n\s*\}\);/g)].map((m) => m[1]);
+  const h = (c) => Number(c.match(/height:\s*(\d+)/)[1]);
+  const modeOf = (c) => c.match(/mode: "(\w+)"/)[1];
+  for (const f of ["jobs.js", "job.js", "editor.js", "page.js"]) {
+    for (const c of calls(rd(f)).filter((c) => c.includes("editor.html"))) {
+      assert.equal(h(c), modeOf(c) === "job" ? 640 : 520, `${f} ${modeOf(c)} dialog height`);
+    }
+  }
+});
