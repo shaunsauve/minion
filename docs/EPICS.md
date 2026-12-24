@@ -5771,3 +5771,23 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Readiness:** drivable — spec has rules, red tests, and a coder order.
 
 **Closed 2026-12-23 (coded).** A319–A324 PASS. Review fixes: pre-sleep round after wake, hung round, Activity second detector removed, refresh runs a round, unknown is a gap on every surface (phone sends no state). display-on: no Electron 45 event; next scheduled round (≤60 s) or glance open catches up. Plugin manifest keeps `exec: tmux` (changing it resets consent).
+
+### E75 — A plan line that sleeps through a refill still reaches now
+
+**Asked 2026-12-24:** *"why is this not connected and updated properly"* (dashboard 7 d and hover card, Claude default week) · **Priority:** now · **Status:** open · **Stream:** chart · **FROM:** T-CHART-SLEEPGAP.
+
+**Intent.** When the Mac sleeps through a plan refill, the chart shows the new cycle starting at the refill time, so the line reaches now instead of stopping hours short.
+
+**Why-chain.** Why: the store is fresh to the minute, but R2 rightly refuses to join across a refill, and the new cycle is only a few minutes old, a 1 px stub hidden under the now dot. So a correct chart looks stale. Why now: the operator read it as broken twice in one morning.
+
+**Done means:** A# drawn from the amended `docs/specs/minion-history.md` R2 (architect, then qa).
+
+**pm assumptions (veto any):**
+- At a refill whose instant is known (`resetsAt` crossed inside the gap), remaining is 100% at that instant: draw the new cycle **dotted** (inferred) at 100% from that instant to its first sample. Never a segment from the old cycle through the refill.
+- The inferred dash gets denser at 7 d and longer ranges so a short join reads as one line.
+- DarkWake samples stay: they are real answers.
+- Dashboard `drawChart` and card `spark()` both; E41 tiles unchanged.
+
+**Proposed, not built:** a "slept" band or marker · hiding background-wake samples.
+
+**Readiness:** drivable once R2 is amended.

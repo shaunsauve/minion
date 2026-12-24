@@ -4,6 +4,8 @@
 
 ## Queued Work
 
+- [ ] **T-CHART-SLEEPGAP — Plan line across a sleep that held a refill reads as broken and stale (operator 2026-12-24).** *"why is this not connected and updated properly"* (dashboard 7 d Claude default week; hover-card week + 5h). Measured: store is fresh to the minute; the Mac slept 18:49→03:58 with two DarkWake samples; the week refilled at its announced 01:00 inside the sleep, so R2 rightly breaks there and the new cycle is ~1 px at 100% under the now dot. Tue break is the intended dotted join, too sparse at 7 d. Done = (1) when a gap contains a refill at a known `resetsAt`, the new cycle is drawn **dotted at 100% left from that reset instant to its first sample** (inferred, same colour), so the line visibly reaches now; the old cycle still never joins across the refill; (2) the inferred dash is dense enough to read as one line at 7 d / 30 d / 3 mo; (3) same on hover-card `spark()`. Spec amend R2 first (architect), A#, then `tray/app.html` `drawChart` + `tray/card.html` `spark()`. DarkWake samples stay (real answers). Never `pkill` except `just run`. **E75.**
+
 - [ ] **T-SCHED-TODAYBOX — Outline today’s cell on Week and Month (operator 2026-12-22).** *"highlight the box outline for current day of month or of week"* (screenshot: Month, 22 accent number, no cell stroke). Today `.day-head.today` / `.month-cell.today` only colour the `.num`. Done = Week today’s column and Month today’s cell have a box outline; accent number stays; Day view unchanged. Spec calendar grid + pin (aq); rec stroke; A#; then `page.css`. SHORTID / SPARK20 / plus / RANGECOPY out. Never `pkill` except `just run`.
 **Track:** start=2026-12-22T21:47:03Z sha=c5ce591dab60eae982fbd433129f4d5682907bb5 end= fc= lc= tested=
 
