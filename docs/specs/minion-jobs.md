@@ -22,7 +22,7 @@ Create a job (project, agent, prompt, …) and optionally give it a first time, 
 4. **No schedule without a job.** Save of a schedule with a missing or unknown `jobId` is refused. Isolated **New schedule** (a form that creates when+prompt+project with no job) is gone.
 5. **At most one live run per job.** A fire (clock, trigger, or Run now) while that job is running is `skipped: still running`. Global `MAX_CONCURRENT` 3 is unchanged and still counts **jobs**. Different jobs may run together up to 3.
 6. **Jobs list is one row per job.** Columns **Name | Last run | Status** (T-SCHED-HIDEJOBID (operator 2026-12-24)). No Job Id column; stored `job.id` lives on the job page heading (`#jobId`) and in the data. T-SCHED-SHOWJOBID four-column (Name | Job Id | Last run | Status) is then-true. Last run and Status are across **all** schedules of that job (and Run now). Last run with `at`: History Start `YYYY-MM-DD HH:MM` plus ` (relAgo)` (SC19 Jobs topic). Never-run / missing `at`: Last run **—**. Status **never run**. No Project, no Summary on the list. No “(off)” on the name (enabled lives on each schedule).
-7. **Job page is the work.** Prompt (operator copy, no SC18 footer). **Schedules** (each row: when label, enable, edit when, delete that schedule). History (all runs of the job). History **Log** button (SC19). Heading: **Edit job** / **Run now** or **Cancel** / **Delete job**. **Add schedule** on this page.
+7. **Job page is the work.** Prompt (operator copy, no SC18 footer; **Show full prompt** reveals the exact sent text, E79). **Schedules** (each row: when label, enable, edit when, delete that schedule). History (all runs of the job). History **Log** button (SC19). Heading: **Edit job** / **Run now** or **Cancel** / **Delete job**. **Add schedule** on this page.
 8. **Calendar chips the job.** Time + **job** name. Same job may appear N times in a range (one chip per enabled occurrence). Click → that **job** (`openTopic` `job` + `jobId`). Trigger-only still **On trigger**. Disabled schedules still chip muted.
 9. **MCP `scheduleId` is the job.** Tools `schedule_progress` / `schedule_result` keep the argument name `scheduleId`; the value is the **short job id** of the live run. Footer, SC12 file `.minion/schedule-results/<jobId>.json`, trigger file, and `runs/<jobId>/` all use that **job id**. Do not add a second MCP field this pass (no run-id argument).
 10. **Keep run files.** `plugin-data/scheduler/runs/<jobId>/runs.json` + `<runId>.log` stay the only history store (SC9 `keepRuns` + 30 days). `runId` is `{jobId}-` plus a padded increment (`j1-001`). Each run record stores `jobId` + `id`. Association is that field, not only the folder. Do not invent a second store. Do not rewrite A256–A293. A309–A311 stay then-true (slugs shipped).
@@ -161,6 +161,14 @@ Notify `name` is the job name. `notify.jsonl` keeps `scheduleId` as the job id (
 
 **Job page.** Hash / `open` is `jobId`. Unknown id → Jobs list. Sidebar marks Jobs. Back **Jobs**. `.mp-sub` still project · agent · login. **Schedules** card between Prompt and History: one row per schedule of this job; empty: **No schedules.** (Run now still on the heading). Enable is a per-row control, not More options only — More options Enabled remains for the schedule editor. Designer rec owns row chrome.
 
+**Job page Prompt box: Show full prompt (E79, operator 2026-12-24: *"there should be a way to see the system prompt as well"*).**
+1. The Prompt box shows the operator's prompt as today. Below it, a closed disclosure **Show full prompt** (a `details`/`summary` or a button with `aria-expanded`).
+2. Opening it calls `preview({ id: job.id, promptOnly: true })`. `preview` builds the run with the same `commandFor` a run uses and returns, besides `text`/`cmd`/`args`/`hash`, `prompt` (the exact text the agent receives) and `footer` (Minion's added part; `""` when the prompt already holds the marker). `prompt === job.prompt + footer`. `promptOnly` does not add the hash to the SC1 shown-previews: seeing the prompt is not seeing the command.
+3. Inside: the operator's part as-is (monospace, same as the Prompt box), then a small muted label **Added by Minion** (`--text-2`), then `footer` as-is (leading blank lines and `---` trimmed for display only). No edit, no copy of the footer words in `job.js`. When `footer` is empty, no label.
+4. If any schedule of the job is a trigger, the page passes that schedule's `when` to `preview`, so the trigger sentence shows; otherwise no `when` and the plain footer.
+5. `preview` fails (project gone, agent missing): the disclosure shows that error line, not a guessed text.
+6. **Editor choice:** the editor stays as is. Its Show command already holds the full sent prompt (footer included) inside the one-line command, and it is the SC1 gate. No second view there.
+
 **Scheduler.** Card chrome **Schedule…** (not **New schedule**; not on the title). Empty copy **No schedules yet.** still means zero when-rows (unscheduled jobs do not fill the calendar). Chip name is job `name`.
 
 **Glance.** Title **Scheduled**. Live row `open` is `jobId`. **Next** value still `jobName in …` from the soonest enabled schedule.
@@ -187,6 +195,8 @@ T-SCHED-AGENT (`schedule_add`). TCP. New colour tokens. Drag. Timezone picker. P
 - **Delete a when.** Removing 19:00 leaves the job, 07:30, and all history.
 - **Delete the job.** Schedules and `runs/<jobId>/` go. Jobs list drops the row. The next create is still `j{nextJobSeq}`, never the deleted number.
 
+- **Full prompt (E79).** Job `j1`, prompt "Count open PRs; return `openPrs`." Show full prompt: that line, then **Added by Minion**, then the footer naming `schedule_result`, the literal `{"ok": true, "summary": …, "data": {…}}` shape, and `.minion/schedule-results/j1.json`. Same characters as in Show command. Enabling a schedule still needs Show command.
+
 ## Bad
 
 - **Isolated New schedule.** Heading or dialog that saves when+prompt+project with no job.
@@ -205,6 +215,8 @@ T-SCHED-AGENT (`schedule_add`). TCP. New colour tokens. Drag. Timezone picker. P
 - **Rewrite job `id` on rename.**
 - **Rewrite (z) History thead** as if **Start** went away or **Log** never shipped. Designer owns a Run column; this pass is engine identity.
 - **Rewrite A309/A310/A311** as if slugs never shipped.
+- **Footer copied into the page (E79).** `job.js` holds its own footer text; it drifts from what runs.
+- **Full prompt as an edit field (E79)** or as a way round SC1 (opening it lets a schedule enable).
 
 ---
 
@@ -213,6 +225,7 @@ T-SCHED-AGENT (`schedule_add`). TCP. New colour tokens. Drag. Timezone picker. P
 - **T-SCHED-JOBENT store split has landed.** `jobs.json` version 2; `list().jobs`; skip/live maps on `jobId`; Jobs **New job**; Scheduler **Schedule…**. Do not reopen 1:1.
 - **T-SCHED-JOBSLUG identity has landed (then-true).** Slug job id at create; `runSeq`; `{jobId}###` run ids; run record `jobId`; ULID→slug migrate. Pin (ai) and A309–A311 stay then-true. Do not rewrite those Checks as if slugs never existed.
 - **T-SCHED-SHORTID — `engine.mjs` identity.** `jobIdFor` / `slugBase` still yields `nightly-review`; `nextRunId` concatenates without dash (`${job.id}${pad}`); `persist` is `{ version: 2, jobs, schedules }` with no `nextJobSeq`; `RUN_ID` is `/^[a-z0-9]+(?:-[a-z0-9]+)*[0-9]{3,}$/` (accepts `nightly-review001`, rejects `j1-001`); `migrateUlidJobs` only rewrites Crockford-26 ids to slugs. **Fix:** sequential `jN` at create; persist `nextJobSeq`; run id `{jobId}-###`; `RUN_ID` `/^j[1-9][0-9]*-[0-9]{3,}$/`; migrate every non-`JOB_ID` job to `jN` (move `runs/`, rewrite run ids with a dash). `newId()` remains for **schedule** ids only. MCP `scheduleId` argument name stays; value = short handle.
+- **E79 — job page.** `tray/plugins/scheduler/job.html` `#promptBox` is `<h2>Prompt</h2>` + `<pre id="prompt">`; `job.js` paints stored `s.prompt` only and never calls `preview`; `engine.mjs` `preview` returns `{text, cmd, args, env, cwd, warning, hash, id}` with no `prompt`/`footer` and always `previews.add`. Footer text lives in `result.mjs` `resultFooter`; the hash lines are `engine.mjs` `commandFor` (attach `sha({ runHow…, prompt, … })`, new `sha({ cmd, args, env, cwd })`). **Fix:** Surfaces § Show full prompt; footer + approval rule in `docs/specs/minion-plugins.md` SC1 / SC18.
 - **Not:** History thead **Run** column (designer); rewriting (z) as if **Start** went away or **Log** never shipped; rewriting (ah); rewriting (ai) as if slugs never shipped; MCP new field for run id; renaming rewriting id; glance; spark; calendar chrome; icons; LASTREL copy; T-SCHED-AGENT; TCP; writing A#; writing HTML/JS (pin is tests). Rec is designer. A# is QA.
 
 ---
