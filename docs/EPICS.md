@@ -5819,9 +5819,9 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Closed 2026-12-24 (coded).** A330–A334 PASS (`ec6e9db`). Review: no findings.
 
 ### E77 — Scheduler gets a Schedule view: one linear list by day
-**Track:** start=2026-12-24T17:34:18Z sha=1901b3d627c25820f47a4d5a5be6b9fdae9bccf2 end= fc= lc= tested=
+**Track:** start=2026-12-24T17:34:18Z sha=1901b3d627c25820f47a4d5a5be6b9fdae9bccf2 end=2026-12-24T17:46:46Z fc=9 lc=388 tested=node-test
 
-**Asked 2026-12-24:** *"add just a schedule option to the calendar that just shows a linear view like this"* (Google Calendar's Schedule view screenshot) · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-AGENDA.
+**Asked 2026-12-24:** *"add just a schedule option to the calendar that just shows a linear view like this"* (Google Calendar's Schedule view screenshot) · **Priority:** now · **Status:** delivered `dffa439`, live UNPROVEN · **Stream:** scheduler · **FROM:** T-SCHED-AGENDA.
 
 **Intent.** Besides Day, Week and Month, the Scheduler calendar has a fourth view, **Schedule**: a plain list of upcoming job runs, grouped by day, one line per run (time, job name), so you read what fires next top to bottom.
 
@@ -5841,3 +5841,5 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** remembering the last view chosen · infinite scroll · a per-job colour.
 
 **Readiness:** drivable once the spec is amended.
+
+**Closed 2026-12-24 (coded).** A335–A342 PASS (`20d503f`, re-grade `b682289`). Review fixes: running row no longer keeps the 28ch chip cap; the 320 px pin can fail; date label stays on one line (6rem column). Known gap: the "≥ 5.5rem at 320" pin reads the base rule, so it would not catch a narrower 320 width.
