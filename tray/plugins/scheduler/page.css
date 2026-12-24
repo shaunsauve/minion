@@ -180,7 +180,7 @@ button.occ .r { flex: none; }
 .sched button.occ::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: currentColor; color: var(--accent); }
 .sched button.occ.muted::before { color: var(--text-2); }
 .sched button.occ .n { min-width: 0; flex: 1; white-space: normal; overflow-wrap: anywhere; }
-.sched button.occ.chip { max-width: none; overflow: visible; white-space: normal; border-radius: var(--r-ctl); } /* running row carries .chip (28ch pill cap); the list shows full names */
+.sched button.occ.chip { max-width: none; overflow: visible; white-space: normal; border-radius: var(--r-ctl) /* undo .chip 28ch pill cap on the running row */; }
 .now-line { flex: none; height: 2px; margin: 2px 0; background: var(--accent); border-radius: 1px; }
 @media (max-width: 320px) {
   .sched-date { width: 4rem; gap: 4px; }
