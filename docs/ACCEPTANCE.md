@@ -6032,7 +6032,7 @@ Verdict:   PENDING
 ### A336 — Schedule range is 30 local days from the cursor; prev / next move 30 days; Today returns
 Covers:    E77 · § Schedule view rule 2 + Always 2 · new page pin
 Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM); no Electron
-Check:     Schedule view on the seed: the plan queried / painted is `[24 Dec 00:00, 23 Jan 00:00)` local — 30 groups for the daily seed, first 24 Dec, last 22 Jan, nothing on 23 Jan. `#prev` / `#next` `aria-label` read **Previous 30 days** / **Next 30 days** (same `Previous {unit}` pattern as Day/Week/Month). `#next` → first group 23 Jan, last 21 Feb; `#prev` twice → first group 25 Nov; `#today` → first group 24 Dec again. A DST-spanning variant (TZ with a change inside the range) still ends at a local midnight 30 calendar days on. Do not launch Electron. Never `pkill`.
+Check:     Schedule view on the seed: the plan queried / painted is `[24 Dec 00:00, 23 Jan 00:00)` local — 30 groups for the daily seed, first 24 Dec, last 22 Jan, nothing on 23 Jan. `#prev` / `#next` `aria-label` read **Previous 30 days** / **Next 30 days** (same `Previous {unit}` pattern as Day/Week/Month). `#next` → first group 23 Jan, last 21 Feb; `#prev` once → first group 24 Nov; `#today` → first group 24 Dec again. A DST-spanning variant (TZ with a change inside the range) still ends at a local midnight 30 calendar days on. Do not launch Electron. Never `pkill`.
 Evidence:  see verdict
 Red-proof: Fail-today: `step` / `visibleRange` / `unitWord` know only day/week/month. After: next moving 7 days or one month, a range starting at `now` instead of local midnight, a 31st group, or labels `Previous week` in Schedule view also DIVERGE.
 Ran-on:    coded — page pin — as declared
