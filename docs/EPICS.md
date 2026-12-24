@@ -5819,6 +5819,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Closed 2026-12-24 (coded).** A330–A334 PASS (`ec6e9db`). Review: no findings.
 
 ### E77 — Scheduler gets a Schedule view: one linear list by day
+**Track:** start=2026-12-24T17:34:18Z sha=1901b3d627c25820f47a4d5a5be6b9fdae9bccf2 end= fc= lc= tested=
 
 **Asked 2026-12-24:** *"add just a schedule option to the calendar that just shows a linear view like this"* (Google Calendar's Schedule view screenshot) · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-AGENDA.
 
