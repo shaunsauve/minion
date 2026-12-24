@@ -378,9 +378,11 @@ async function loadCal(opts = {}) {
   const now = opts.now ?? Date.now();
   const FrozenDate = frozenDate(now);
   const calls = [];
+  const callArgs = [];
   const minion = {
     call: async (m, a) => {
       calls.push(m);
+      callArgs.push([m, a]);
       if (m === "list") {
         return {
           schedules: opts.schedules ?? [{
@@ -439,7 +441,7 @@ async function loadCal(opts = {}) {
   vm.createContext(ctx);
   vm.runInContext(pageJs, ctx, { filename: "page.js" });
   for (let i = 0; i < 12; i++) await Promise.resolve();
-  return { doc, byId, ctx, calls };
+  return { doc, byId, ctx, calls, callArgs };
 }
 
 test("scheduler create: Repeat default is Does not repeat; Custom nested hidden (T-SCHED-CAL SC16)", async () => {
@@ -1201,4 +1203,174 @@ test("T-SCHED-DLGCLIP: New job dialog footer never clipped", () => {
       assert.equal(h(c), modeOf(c) === "job" ? 640 : 520, `${f} ${modeOf(c)} dialog height`);
     }
   }
+});
+
+// E77 Schedule view (A335–A342). Seed: now Thu 24 Dec 2026 10:00 local.
+const SCHED_NOW = new Date(2026, 11, 24, 10, 0, 0).getTime();
+const LONG = "backup-photos-to-the-external-drive-every-evening";
+const seedSched = (extra = []) => [
+  { id: "s1", jobId: "j1", name: "nightly-review", enabled: true, when: { kind: "daily", time: "07:30" } },
+  { id: "s2", jobId: "j2", name: LONG, enabled: true, when: { kind: "daily", time: "19:00" } },
+  ...extra,
+];
+const offJob = { id: "s3", jobId: "j3", name: "off-job", enabled: false, when: { kind: "daily", time: "12:00" } };
+const trigJob = { id: "s4", jobId: "j4", name: "on-push", enabled: true, when: { kind: "trigger" } };
+const groups = (doc) => classed(doc, "sched-day");
+const dateNum = (g) => classed(g, "sched-num")[0].textContent;
+
+test("E77 Schedule view: segment, 30-day range, prev/next/Today, #sub and empty copy (A335 A336 A340)", async () => {
+  const { doc, byId } = await loadCal({ now: SCHED_NOW, schedules: seedSched() });
+  const seg = doc.querySelector(".mp-seg");
+  assert.deepEqual(seg.children.map((b) => b.id), ["viewDay", "viewWeek", "viewMonth", "viewSchedule"], "four buttons in order");
+  assert.deepEqual(seg.children.map((b) => b.textContent), ["Day", "Week", "Month", "Schedule"]);
+  assert.ok(byId.viewSchedule.closest(".mp-seg"), "#viewSchedule is in the seg");
+  assert.equal(byId.new.closest(".mp-seg"), null, "#new stays outside the seg");
+  const pressed = () => ["viewDay", "viewWeek", "viewMonth", "viewSchedule"].map((i) => byId[i].getAttribute("aria-pressed"));
+  assert.deepEqual(pressed(), ["false", "true", "false", "false"], "Week default");
+  assert.equal(groups(doc).length, 0, "Week grid has no schedule list");
+
+  byId.viewSchedule.onclick();
+  assert.deepEqual(pressed(), ["false", "false", "false", "true"]);
+  assert.equal(byId.prev.getAttribute("aria-label"), "Previous 30 days");
+  assert.equal(byId.next.getAttribute("aria-label"), "Next 30 days");
+  assert.equal(groups(doc).length, 30, "30 groups for dailies");
+  assert.equal(dateNum(groups(doc)[0]), "24");
+  assert.equal(dateNum(groups(doc)[29]), "22", "22 Jan is last; 23 Jan excluded");
+  assert.equal(byId.sub.textContent, "Schedule from 24 Dec 2026 – 22 Jan 2027. 59 job invocations pending of 60 total.");
+  byId.viewDay.onclick();
+  assert.equal(byId.prev.getAttribute("aria-label"), "Previous day");
+  assert.equal(groups(doc).length, 0);
+  byId.viewSchedule.onclick();
+
+  byId.next.onclick();
+  assert.equal(dateNum(groups(doc)[0]), "23");
+  assert.equal(dateNum(groups(doc)[29]), "21");
+  assert.equal(byId.sub.textContent.startsWith("Schedule from 23 Jan – 21 Feb 2027."), true);
+  byId.today.onclick();
+  assert.equal(dateNum(groups(doc)[0]), "24");
+  byId.prev.onclick();
+  assert.equal(dateNum(groups(doc)[0]), "24");
+  assert.equal(byId.sub.textContent.startsWith("Schedule from 24 Nov – 23 Dec 2026."), true);
+
+  // The off job counts in y, not n; the trigger in neither.
+  const more = await loadCal({ now: SCHED_NOW, schedules: seedSched([offJob, trigJob]) });
+  more.byId.viewSchedule.onclick();
+  assert.equal(more.byId.sub.textContent, "Schedule from 24 Dec 2026 – 22 Jan 2027. 59 job invocations pending of 90 total.");
+
+  const same = await loadCal({ now: new Date(2026, 11, 1, 10).getTime(), schedules: seedSched() });
+  same.byId.viewSchedule.onclick();
+  assert.equal(same.byId.sub.textContent.startsWith("Schedule from 1–30 Dec 2026."), true);
+
+  const none = await loadCal({ now: SCHED_NOW, schedules: [] });
+  none.byId.viewSchedule.onclick();
+  assert.equal(none.byId.sub.textContent.replace(/\.$/, ""), "Schedule from 24 Dec 2026 – 22 Jan 2027");
+  assert.equal(none.byId.empty.textContent, "No schedules yet.");
+
+  const trigOnly = await loadCal({ now: SCHED_NOW, schedules: [trigJob] });
+  trigOnly.byId.viewSchedule.onclick();
+  assert.equal(trigOnly.byId.empty.hidden, false);
+  assert.equal(trigOnly.byId.empty.textContent, "Nothing planned these 30 days.");
+  assert.equal(groups(trigOnly.doc).length, 0);
+  assert.match(trigOnly.byId.sub.textContent, /0 job invocations pending of 0 total\.$/);
+  assert.equal(trigOnly.byId.triggers.hidden, false, "strip still shown beside the empty message");
+});
+
+test("E77 Schedule view: groups, rows, chip states, open job, now line, trigger strip (A337 A338 A339 A341)", async () => {
+  const sched = seedSched([offJob, trigJob]);
+  const { doc, byId, callArgs } = await loadCal({ now: SCHED_NOW, schedules: sched });
+  byId.viewSchedule.onclick();
+  const gs = groups(doc);
+  assert.equal(gs.length, 30);
+  assert.equal(classed(gs[0], "sched-lbl")[0].textContent, "DEC, THU");
+  assert.equal(classed(gs[1], "sched-lbl")[0].textContent, "DEC, FRI");
+  assert.equal(classed(gs[8], "sched-lbl")[0].textContent, "JAN, FRI");
+  const todayNums = classed(doc, "sched-num").filter((n) => n.classList.contains("today"));
+  assert.equal(todayNums.length, 1, "one today mark");
+  assert.equal(todayNums[0].textContent, "24");
+  assert.equal(classed(doc, "day-col").length + classed(doc, "month-cell").length, 0, "no Week/Month ring classes");
+
+  const rows = (g) => classed(g, "occ");
+  const row0 = rows(gs[0]);
+  assert.deepEqual(row0.map((r) => classed(r, "t")[0].textContent + " " + classed(r, "n")[0].textContent),
+    ["07:30 nightly-review", "12:00 off-job", "19:00 " + LONG], "time order, full name");
+  assert.ok(row0.every((r) => r.tagName === "BUTTON"), "rows are buttons");
+  assert.equal(row0[1].classList.contains("muted"), true, "off row muted and present");
+  assert.equal(row0[1].getAttribute("aria-label"), "12:00, off-job, off");
+  assert.equal(row0[0].getAttribute("aria-label"), "07:30, nightly-review");
+  assert.equal(doc.querySelectorAll(".chip.run").length, 0);
+
+  // now line: exactly one, in today's group between 07:30 and 12:00 rows
+  const lines = classed(doc, "now-line");
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].getAttribute("aria-hidden"), "true");
+  assert.equal(lines[0].closest(".sched-day"), gs[0]);
+  const kids = classed(gs[0], "sched-rows")[0].children;
+  assert.deepEqual(kids.map((k) => k.classList.contains("now-line") ? "|" : classed(k, "t")[0].textContent), ["07:30", "|", "12:00", "19:00"]);
+
+  // clicks open the job id; same job twice -> same id
+  row0[2].onclick();
+  rows(gs[1])[2].onclick();
+  const opens = callArgs.filter(([m]) => m === "openJob").map(([, a]) => a.id);
+  assert.deepEqual(opens, ["j2", "j2"]);
+
+  // trigger only in the strip
+  assert.equal(byId.triggers.hidden, false);
+  const trows = classed(byId.trigRows, "trig-row");
+  assert.deepEqual(trows.map((r) => r.textContent), ["on-push"]);
+  trows[0].onclick();
+  assert.equal(callArgs.filter(([m]) => m === "openJob").pop()[1].id, "j4");
+  assert.equal(classed(byId.grid, "occ").filter((r) => /on-push/.test(r.textContent)).length, 0, "no list row for the trigger");
+  assert.equal(classed(byId.grid, "occ").filter((r) => classed(r, "t")[0].textContent === "00:00").length, 0);
+
+  // running: only the due tick of the running job
+  const run = await loadCal({ now: SCHED_NOW, schedules: [{ ...sched[0], running: true, progress: "step 2" }, sched[1]] });
+  run.byId.viewSchedule.onclick();
+  const runs = run.doc.querySelectorAll(".chip.run");
+  assert.equal(runs.length, 1);
+  assert.equal(classed(runs[0], "t")[0].textContent, "07:30");
+  assert.match(runs[0].textContent, /step 2/);
+  assert.equal(runs[0].getAttribute("aria-label"), "07:30, nightly-review, step 2");
+
+  // now-line positions
+  const lineAt = async (h, mutate) => {
+    const c = await loadCal({ now: new Date(2026, 11, 24, h, 0).getTime(), schedules: seedSched() });
+    c.byId.viewSchedule.onclick();
+    if (mutate) mutate(c.byId);
+    const g = groups(c.doc)[0];
+    return { n: classed(c.doc, "now-line").length, kids: classed(g, "sched-rows")[0]?.children.map((k) => k.classList.contains("now-line") ? "|" : "r") };
+  };
+  assert.deepEqual((await lineAt(6)).kids, ["|", "r", "r"]);
+  assert.deepEqual((await lineAt(21)).kids, ["r", "r", "|"]);
+  assert.equal((await lineAt(10, (b) => b.next.onclick())).n, 0, "today outside range");
+
+  // weekly Monday-only job viewed on Thursday: groups only on Mondays, no now line
+  const wk = await loadCal({ now: SCHED_NOW, schedules: [{ id: "w", jobId: "jw", name: "mon", enabled: true, when: { kind: "weekly", days: ["mon"], time: "09:00" } }] });
+  wk.byId.viewSchedule.onclick();
+  const wg = groups(wk.doc);
+  assert.equal(wg.length, 4, "Mondays 28 Dec, 4/11/18 Jan only");
+  assert.equal(wg.every((g) => classed(g, "sched-lbl")[0].textContent.endsWith("MON")), true);
+  assert.equal(classed(wk.doc, "now-line").length, 0);
+  assert.equal(classed(wk.doc, "sched-num").filter((n) => n.classList.contains("today")).length, 0);
+});
+
+test("E77 Schedule view CSS: accent circle, full names wrap, 320 keeps the date column (A337 A338 A342)", () => {
+  const pageCss = fs.readFileSync(path.join(here, "page.css"), "utf8");
+  const circle = cssSubject(pageCss, ".sched-num.today");
+  assert.match(circle, /background:\s*var\(--accent\)/);
+  assert.match(circle, /color:\s*#fff/);
+  assert.match(circle, /border-radius:\s*50%/);
+  assert.match(cssSubject(pageCss, ".sched-day"), /border-top:[^;]*var\(--sep\)/, "--sep hairline between groups");
+  const nm = cssSubject(pageCss, ".sched button.occ .n");
+  assert.match(nm, /white-space:\s*normal/);
+  assert.match(nm, /min-width:\s*0/);
+  assert.match(nm, /overflow-wrap:\s*anywhere/);
+  assert.doesNotMatch(nm, /text-overflow|ellipsis|nowrap|ch\b/);
+  assert.match(cssSubject(pageCss, ".sched-date"), /flex:\s*none/);
+  assert.match(cssSubject(pageCss, ".sched-rows"), /min-width:\s*0/);
+  assert.match(cssSubject(pageCss, ".now-line"), /var\(--accent\)/);
+  const sect = pageCss.slice(pageCss.indexOf("/* E77"));
+  assert.doesNotMatch(sect, /overflow-x:\s*(auto|scroll)/);
+  assert.doesNotMatch(sect, /--[a-z0-9-]+\s*:/, "no new token");
+  const m320 = pageCss.match(/@media \(max-width:\s*320px\)\s*\{[^@]*?\.sched-day[^@]*?\}\s*\}/);
+  if (m320) assert.doesNotMatch(m320[0], /flex-direction:\s*column|display:\s*none/, "date column not stacked or hidden at 320");
 });
