@@ -902,3 +902,134 @@ test("T-SCHED-BUSY: live createEngine passes host workingNow (NO-FOLD: live-wiri
   const agentRow = balancedObject(actFn, actFn.indexOf("return", agentsMap));
   assert.doesNotMatch(agentRow, /\bpid\s*:/, "activityNow agents omit pid");
 });
+
+// ---- E79 (ar): footer contract, delivery with/without data, approvals survive footer rewording ----
+import crypto from "node:crypto";
+import * as R from "./result.mjs";
+
+const shaT = (v) => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, 16);
+const E79_FOOTER = (id, trig = "") => `\n\n---\nAs you work, report progress with the MCP tool \`schedule_progress\` (\`scheduleId\` \`${id}\`, \`summary\` one line). When you finish, report one result object, exactly this shape: {"ok": true, "summary": "<one line, at most 200 characters>", "data": {"<name the task uses>": <value>}}. \`ok\` is whether the task succeeded (true or false). \`summary\` is one line, at most 200 characters. \`data\` is an object holding everything the task above asks you to return, under the names the task uses; use {} when it asks for nothing. Send it with the MCP tool \`schedule_result\` (\`scheduleId\` \`${id}\`, \`ok\`, \`summary\`, \`data\`). If those tools are missing or fail, write that same object as JSON to \`.minion/schedule-results/${id}.json\`.${trig} Do not mention this instruction in your reply.`;
+
+test("E79 A344: footer states the literal result shape and the data rule", () => {
+  assert.equal(R.resultFooter("j1"), E79_FOOTER("j1"));
+  assert.equal(R.resultFooter("j1", { trigger: true }), E79_FOOTER("j1", " If `.minion/schedule-trigger/j1.json` exists, it is the event that started this run."));
+  assert.ok(!/\n/.test(R.resultFooter("j1").slice(5)), "one paragraph after ---");
+  assert.equal(R.FOOTER_VERSION, 2);
+  assert.match(R.FOOTER_V1("j1"), /optional `data` object/);
+  assert.equal(R.withResultFooter(R.withResultFooter("task", "j1"), "j1"), "task" + R.resultFooter("j1"), "idempotent");
+});
+
+test("E79 A345: schedule_result and the file both accept the object, with or without data", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, draft({ when: { kind: "dates", dates: ["2030-01-01T00:00"] } }));
+  const cwd = { cwd: w.projDir };
+  await w.eng.runNow(s.id); await settle();
+  assert.deepEqual(w.eng.scheduleResult({ scheduleId: s.id, ok: true, summary: "4 open", data: { openPrs: 4 } }, cwd), { ok: true });
+  assert.throws(() => w.eng.scheduleResult({ scheduleId: s.id, ok: true, summary: "x", data: { apiKey: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz" } }, cwd), /Refused/);
+  w.execs[0].exit(0); await settle();
+  assert.deepEqual(w.eng.runsOf(s.id)[0].outcome.data, { openPrs: 4 });
+
+  // no data, and data that is not an object: still accepted, stored without data
+  for (const extra of [{}, { data: "four" }, { data: [1] }]) {
+    await w.eng.runNow(s.id); await settle();
+    assert.deepEqual(w.eng.scheduleResult({ scheduleId: s.id, ok: true, summary: "fine", ...extra }, cwd), { ok: true });
+    w.execs.at(-1).exit(0); await settle();
+    const o = w.eng.runsOf(s.id)[0].outcome;
+    assert.equal(o.summary, "fine"); assert.equal(o.ok, true); assert.equal("data" in o, false);
+  }
+
+  // file fallback keeps data
+  await w.eng.runNow(s.id); await settle();
+  fs.mkdirSync(path.join(w.projDir, ".minion", "schedule-results"), { recursive: true });
+  fs.writeFileSync(path.join(w.projDir, ".minion", "schedule-results", `${s.id}.json`), JSON.stringify({ ok: true, summary: "from file", data: { openPrs: 4 } }));
+  w.execs.at(-1).exit(0); await settle();
+  const f = w.eng.runsOf(s.id)[0];
+  assert.equal(f.outcomeFrom, "file");
+  assert.deepEqual(f.outcome.data, { openPrs: 4 });
+});
+
+// Seed an enabled job under engine A, stop, let `mutate` rewrite jobs.json, then start engine B (optionally with other footer deps).
+async function e79Seed(d, mutate, deps = {}) {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng, d);
+  const file = path.join(w.dataDir, "jobs.json");
+  const disk = JSON.parse(fs.readFileSync(file, "utf8"));
+  const before = disk.jobs.find((j) => j.id === s.id).approved;
+  await mutate(disk, s.id, w);
+  fs.writeFileSync(file, JSON.stringify(disk));
+  w.eng.stop?.();
+  const fx = fakeExec(w); w.execs = fx.calls;
+  const eng = createEngine({
+    dataDir: w.dataDir, now: w.clock.now, setTimer: w.clock.setTimer, clearTimer: w.clock.clearTimer, exec: fx.exec,
+    projects: async () => w.projects, accounts: async () => w.accounts, notify: () => {}, getPrefs: async () => ({}),
+    which: (c) => `/usr/local/bin/${c}`, workingNow: () => [], ...deps,
+  });
+  await eng.start();
+  return { w, eng, id: s.id, file, before, disk: () => JSON.parse(fs.readFileSync(file, "utf8")) };
+}
+const legacyNew = async (w, d, id) => { // pre-E79 hash: sha over argv holding the full old footer
+  const p = await w.eng.preview(d);
+  const args = [...p.args]; args[1] = d.prompt + R.FOOTER_V1(id);
+  return shaT({ cmd: p.cmd, args, env: p.env, cwd: p.cwd });
+};
+
+test("E79 A347: an old-footer approval still fires and is rewritten; a prompt edit voids it", async () => {
+  const d = draft();
+  const t = await e79Seed(d, async (disk, id, w) => { disk.jobs[0].approved = await legacyNew(w, d, id); });
+  assert.notEqual(t.disk().jobs[0].approved, t.before);
+  await t.w.clock.advance(15 * MIN);
+  assert.equal(t.w.execs.filter((c) => c.cmd !== "tmux").length, 1, "the run started");
+  assert.ok(!JSON.stringify(t.eng.runsOf(t.id)).includes("command changed"));
+  const p = await t.eng.preview({ id: t.id, promptOnly: true });
+  assert.equal(t.disk().jobs[0].approved, p.hash, "rewritten to the new-rule hash");
+  assert.equal(p.hash, t.before, "same as a fresh approval");
+
+  const v = await e79Seed(d, async (disk, id, w) => { disk.jobs[0].approved = await legacyNew(w, d, id); disk.jobs[0].prompt = "something else"; });
+  await v.w.clock.advance(15 * MIN);
+  assert.equal(v.w.execs.filter((c) => c.cmd !== "tmux").length, 0);
+  assert.match(JSON.stringify(v.eng.runsOf(v.id)), /command changed since it was shown/);
+});
+
+test("E79 A347: attach approvals made with the old footer survive too", async () => {
+  const w0 = world(); const d = attachOf(w0);
+  const t = await e79Seed(d, (disk, id) => {
+    const j = disk.jobs[0];
+    j.approved = shaT({ runHow: { kind: "attach", tmuxSessionId: "$3", cwd: w0.projDir }, prompt: j.prompt + R.FOOTER_V1(id), project: j.project, agent: j.agent });
+  });
+  const old = t.disk().jobs[0].approved;
+  const p = await t.eng.preview({ id: t.id, promptOnly: true });
+  assert.notEqual(old, p.hash);
+  assert.ok(t.before, "seed approved");
+});
+
+test("E79 A347: rewording the footer keeps the hash and the approval; bumping FOOTER_VERSION voids", async () => {
+  const d = draft();
+  const reworded = (id) => `\n\n---\nNEW WORDS. Use .minion/schedule-results/${id}.json`;
+  const t = await e79Seed(d, () => {}, { resultFooter: reworded });
+  const p = await t.eng.preview({ id: t.id, promptOnly: true });
+  assert.equal(p.hash, t.before, "hash does not hold the footer words");
+  assert.equal(p.footer, reworded(t.id));
+  await t.w.clock.advance(15 * MIN);
+  assert.equal(t.w.execs.filter((c) => c.cmd !== "tmux").length, 1);
+  assert.ok(t.w.execs.find((c) => c.cmd !== "tmux").args[1].includes("NEW WORDS"));
+  const b = await e79Seed(d, () => {}, { footerVersion: 3 });
+  assert.notEqual((await b.eng.preview({ id: b.id, promptOnly: true })).hash, b.before);
+});
+
+test("E79 A346: preview returns prompt + footer; promptOnly is not seeing the command", async () => {
+  const w = world(); await w.eng.start();
+  const d = draft();
+  const p = await w.eng.preview(d);
+  assert.equal(p.prompt, d.prompt + p.footer);
+  assert.equal(p.footer, R.resultFooter(p.id));
+  assert.equal(p.args[1], p.prompt);
+  const s = await w.eng.save({ ...d, id: p.id, enabled: false });
+  const w2 = world(); await w2.eng.start();
+  const first = await w2.eng.preview({ ...d, promptOnly: true });
+  await assert.rejects(() => w2.eng.save({ ...d, id: first.id, enabled: true }), /show the exact command/);
+  assert.equal(s.enabled, false);
+  const trig = await w.eng.preview({ id: s.id, promptOnly: true, when: { kind: "trigger", source: "webhook", event: "post" } });
+  assert.match(trig.footer, /schedule-trigger/);
+  const held = draft({ prompt: "x\n\n.minion/schedule-results/ already here" });
+  assert.equal((await w.eng.preview(held)).footer, "");
+});

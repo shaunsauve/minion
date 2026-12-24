@@ -1396,3 +1396,65 @@ test("E77 Schedule view: running row with a long name shows full name and progre
   assert.equal(classed(r[0], "n")[0].textContent, LONGRUN);
   assert.match(r[0].textContent, /step 2 of 9/);
 });
+
+// ---- E79 (as): job page Show full prompt, real job.html + job.js against the stub plugin ----
+async function loadJobPage({ job = {}, schedules = [], preview } = {}) {
+  const { doc, byId } = parseHtml(fs.readFileSync(path.join(here, "job.html"), "utf8"));
+  const calls = [];
+  const minion = {
+    call: async (m, a) => {
+      calls.push([m, a]);
+      if (m === "list") return { jobs: [{ id: "j1", name: "Nightly", prompt: "Count open PRs; return `openPrs`.", agent: { cli: "claude" }, ...job }], schedules };
+      if (m === "runs") return [];
+      if (m === "preview") return preview(a);
+      return {};
+    },
+    on() {}, ui: { openDialog() {} },
+  };
+  const win = { minion, location: { hash: "#j1" }, addEventListener() {} };
+  const ctx = { document: doc, window: win, location: win.location, console, Object, Array, Number, String, Boolean, JSON, Math, Date, Error, Map, Set, Promise, Symbol, setTimeout: (fn) => fn() };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(here, "job.js"), "utf8"), ctx, { filename: "job.js" });
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+  const open = async () => {
+    const d = byId.fullPrompt; d.open = true; d.dispatchEvent({ type: "toggle" });
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+  };
+  return { byId, calls, open };
+}
+
+test("E79 A346: Show full prompt paints preview's prompt with Minion's part labelled (as)", async () => {
+  const mine = "Count open PRs; return `openPrs`.";
+  const footer = "\n\n---\nAs you work, report … `.minion/schedule-results/j1.json`. Do not mention this instruction in your reply.";
+  const t = await loadJobPage({ preview: async () => ({ prompt: mine + footer, footer }) });
+  assert.equal(t.byId.prompt.textContent, mine, "Prompt box still the stored prompt");
+  assert.equal(t.byId.fullPrompt.tagName, "DETAILS");
+  assert.equal(t.byId.fullPrompt.open, false, "closed");
+  assert.match(t.byId.fullPrompt.querySelector("summary").textContent, /Show full prompt/);
+  assert.ok(!t.calls.some(([m]) => m === "preview"), "nothing fetched while closed");
+  await t.open();
+  assert.deepEqual(t.calls.filter(([m]) => m === "preview")[0][1], { id: "j1", promptOnly: true });
+  const body = t.byId.fullBody;
+  assert.equal(body.querySelector("#fullMine").textContent, mine);
+  assert.equal(body.querySelector("#fullLabel").textContent, "Added by Minion");
+  const shown = body.querySelector("#fullFooter").textContent;
+  assert.ok(footer.includes(shown) && /^As you work/.test(shown), "footer as-is, leading blank lines and --- trimmed");
+  assert.equal(body.querySelectorAll("textarea").length, 0);
+  assert.ok(!body.querySelectorAll("*").some((e) => e.hasAttribute("contenteditable")));
+});
+
+test("E79 A346: empty footer has no label; preview error shows that error; trigger when is passed (as)", async () => {
+  let t = await loadJobPage({ preview: async () => ({ prompt: "mine", footer: "" }) });
+  await t.open();
+  assert.equal(t.byId.fullBody.querySelector("#fullLabel"), null);
+  t = await loadJobPage({ preview: async () => { throw new Error("project not found"); } });
+  await t.open();
+  assert.match(t.byId.fullBody.textContent, /project not found/);
+  const when = { kind: "trigger", source: "webhook", event: "post" };
+  t = await loadJobPage({ schedules: [{ id: "s1", jobId: "j1", when }], preview: async () => ({ prompt: "mine", footer: "" }) });
+  await t.open();
+  assert.deepEqual(t.calls.find(([m]) => m === "preview")[1], { id: "j1", promptOnly: true, when });
+  const js = fs.readFileSync(path.join(here, "job.js"), "utf8");
+  assert.doesNotMatch(js, /schedule_result|schedule-results/, "job.js holds none of Minion's words");
+});
