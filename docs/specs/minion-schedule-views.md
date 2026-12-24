@@ -10,20 +10,20 @@ Engine firing, SC1–SC18, Custom `nextRun`, Jobs list, glance **Scheduled**, an
 
 ## One task
 
-Open Scheduler and see **when** jobs will fire this day, week, or month. Click a chip to open that job. Details (prompt, project, agent, history, edit, run, delete) are on the **job page**.
+Open Scheduler and see **when** jobs will fire this day, week, or month, or read the next 30 days as one list (**Schedule**). Click a chip to open that job. Details (prompt, project, agent, history, edit, run, delete) are on the **job page**.
 
 ---
 
 ## Always
 
-1. **Three views.** Segmented **Day | Week | Month**. Default **Week**. Prev / next move one unit of the current view. **Today** jumps the cursor to local today in that view.
-2. **Local calendar.** Same zone as the maker (SC5). No timezone picker. Day is local midnight → next midnight `[from, to)`. Week is seven local days from the locale’s first weekday (`Intl` weekInfo, else Sunday) → +7 days. Month is that calendar month; the grid may show leading/trailing days of adjacent months (muted cells) and the query range is the **visible grid** `[first cell midnight, last cell next midnight)`.
+1. **Four views.** Segmented **Day | Week | Month | Schedule** (E77). Default **Week**. Prev / next move one unit of the current view (Schedule: 30 local days). **Today** jumps the cursor to local today in that view.
+2. **Local calendar.** Same zone as the maker (SC5). No timezone picker. Day is local midnight → next midnight `[from, to)`. Week is seven local days from the locale’s first weekday (`Intl` weekInfo, else Sunday) → +7 days. Month is that calendar month; the grid may show leading/trailing days of adjacent months (muted cells) and the query range is the **visible grid** `[first cell midnight, last cell next midnight)`. Schedule is `[cursor local midnight, +30 local days)` (calendar days via `addDays`, so a DST change does not shift the end).
 3. **Plan, not history.** Each chip is a **planned** occurrence in the visible range. Last result stays on the job page. Past planned times in range still appear. Disabled schedules still appear (**muted**). The engine’s stored `nextRun` is one future instant for firing; the calendar does not read only that field.
 4. **Chip is time + job name.** Off is muted. A live run uses existing `chip run` (progress text if SC18 has one, else **running**) on the matching occurrence in view. Click → job page, **job id** (`ui.openTopic({ topic: "job", open: jobId })`). The same job may appear N times in a range.
 5. **Trigger-only** (`when.kind === "trigger"`): **On trigger** strip under the grid, not a fake time slot. Enabled or off (muted). Click → same job page (`jobId`).
 6. **Table gone.** No Name / When / Project / Agent / Next / Last / ops table. Card-chrome `#new` is Lucide **plus** `ibtn` (hint **Create new schedule**); click opens the Schedule… editor (pick an existing job, then when) — not isolated **New schedule** (SC14 / `docs/specs/minion-jobs.md`). Visible **Schedule…** is not on that button. Settings cog stays on the title. Edit job / Run now / Cancel / Delete job live on the **job page** as T-SCHED-OPS icon buttons (`ibtn` + Lucide pencil / play / square / trash; hover `title` + `aria-label`; Delete `.danger-ico`). Prompt + **Schedules** + History stay on that page.
 7. **Firing unchanged.** SC1–SC18, busy-skip, MCP, glance Scheduled, Jobs list, T-SCHED-AGENT: not this. No drag-to-reschedule. No new tokens. No glance calendar. No TCP. Never `pkill`.
-8. **Today box (T-SCHED-TODAYBOX).** Week today’s **column** and Month today’s **cell** have a **2 CSS px solid `--accent`** stroke, inset **1 px** inside the `--sep` hairline, radius `--r-ctl`. Date number stays 600 + `--accent`. Day view: no today box. `.other` never. Fill none. Labeled **Today** button unchanged. Rec: `docs/research/scheduler-calview.md` §11 (`0408dd6`).
+8. **Today box (T-SCHED-TODAYBOX).** Week today’s **column** and Month today’s **cell** have a **2 CSS px solid `--accent`** stroke, inset **1 px** inside the `--sep` hairline, radius `--r-ctl`. Date number stays 600 + `--accent`. Day view: no today box. Schedule view: no today box (its today mark is the filled date circle, § Schedule view). `.other` never. Fill none. Labeled **Today** button unchanged. Rec: `docs/research/scheduler-calview.md` §11 (`0408dd6`).
 
 ---
 
@@ -31,13 +31,14 @@ Open Scheduler and see **when** jobs will fire this day, week, or month. Click a
 
 One `.mp-head` (T-SCHED-HEAD / LAYOUT / T-SCHED-COGRIGHT / T-SCHED-CALCHROME): icon + **Scheduler**. `#cog` is the last **direct** child of `.mp-head`, not inside `.mp-tools`; it stays on the first line, right. Click still `window.minion.ui.openSettings()`. Size 28×28 / svg 17. Jobs has no cog. No view tools and no `#new` in the title. Do not copy Jobs `h1 | New job` onto this title.
 
-`#card` first child is calendar chrome: `.mp-seg` **Day | Week | Month** (`#viewDay` `#viewWeek` `#viewMonth`), `#prev`, `#next`, `#today`, then `#new` as a **sibling of the seg, not a child**. `#new` is `class="ibtn"` Lucide **plus** (T-SCHED-NEWPLUS; two-stroke cross: paths `M5 12h14` and `M12 5v14`; same 22×22 / svg 15 as `#prev` / `#next`). Visible text empty (svg only). `title` and `aria-label` both **Create new schedule**. Click still `$("new")` opens the Schedule… editor (pick existing job, then when). Id `#new` unchanged. Not calendar-plus. Then `#grid`. Keep **Today** labeled and the arrows. Do not restore a calendar glyph. Ids unchanged: `#viewDay` `#viewWeek` `#viewMonth` `#prev` `#next` `#today` `#new` `#cog` `#card` `#grid` `#sub`. Reuse `.mp-tools` **inside `#card`** for gap / wrap if that class already does the row; do not leave a `.mp-tools` in `.mp-head`. Rec: `docs/research/scheduler-calview.md` layout tree. Plus may follow `page.js` `ICONS.prev`/`next` (`append` ~308–309) or live in HTML.
+`#card` first child is calendar chrome: `.mp-seg` **Day | Week | Month | Schedule** (`#viewDay` `#viewWeek` `#viewMonth` `#viewSchedule`; `#viewSchedule` appended after `#viewMonth`, same `aria-pressed` pattern), `#prev`, `#next`, `#today`, then `#new` as a **sibling of the seg, not a child**. `#new` is `class="ibtn"` Lucide **plus** (T-SCHED-NEWPLUS; two-stroke cross: paths `M5 12h14` and `M12 5v14`; same 22×22 / svg 15 as `#prev` / `#next`). Visible text empty (svg only). `title` and `aria-label` both **Create new schedule**. Click still `$("new")` opens the Schedule… editor (pick existing job, then when). Id `#new` unchanged. Not calendar-plus. Then `#grid`. Keep **Today** labeled and the arrows. Do not restore a calendar glyph. Ids unchanged: `#viewDay` `#viewWeek` `#viewMonth` (plus new `#viewSchedule`) `#prev` `#next` `#today` `#new` `#cog` `#card` `#grid` `#sub`. Reuse `.mp-tools` **inside `#card`** for gap / wrap if that class already does the row; do not leave a `.mp-tools` in `.mp-head`. Rec: `docs/research/scheduler-calview.md` layout tree. Plus may follow `page.js` `ICONS.prev`/`next` (`append` ~308–309) or live in HTML.
 
 `.mp-sub` sits between `.mp-head` and `#card` and must not overlap chrome (T-SCHED-RANGECOPY). It names the view and the visible local range, then pending vs total **job invocations** in that span. Period after the range, not a middle-dot. Do not concatenate ` on · `. Date fmt stays today’s `rangeCopy` (`21–27 Dec 2026`; month/year spans as today). En dash.
 
 - **Week:** `Week of {x}–{y}.`
 - **Day:** `Day of {weekday d Mon year}.`
 - **Month:** `Month of {Month year}.`
+- **Schedule:** `Schedule from {x}–{y}.` — the 30-day span in Week's `rangeCopy` date format and en dash, all three branches: same month `1–30 Dec 2026`; same year `24 Nov – 23 Dec 2026`; across years `24 Dec 2026 – 22 Jan 2027`. **y** is the last day in range (`to - 1`).
 - Then `{n} job invocation pending of {y} total.` if n===1 else `{n} job invocations pending of {y} total.`
 - **n** = enabled clock occurrences in the visible range with time ≥ now.
 - **y** = all clock occurrences in that range (past + future, enabled + muted).
@@ -46,7 +47,7 @@ One `.mp-head` (T-SCHED-HEAD / LAYOUT / T-SCHED-COGRIGHT / T-SCHED-CALCHROME): i
 
 Empty list copy **No schedules yet.** stays when there are zero schedules. Do not move `#sub` into the card.
 
-A range with schedules but no clock chips and no trigger-only rows: **Nothing planned this day.** / **this week.** / **this month.**
+A range with schedules but no clock chips and no trigger-only rows: **Nothing planned this day.** / **this week.** / **this month.** Schedule view: schedules but no clock occurrences in range → **Nothing planned these 30 days.** (shown even when the **On trigger** strip has rows, because the list itself is empty).
 
 ---
 
@@ -77,6 +78,27 @@ Week is seven `.day-col` (at 320 they stack as rows). Month is `.month-cell` in 
 Time is local `HH:MM`. Name is the **job** `name`. Project, agent, last result, and schedule id are **not** on the chip.
 
 Chips are buttons. Keyboard: focus + Enter/Space opens the job. Several chips in one cell stack (designer rec: scroll in the cell; do not drop occurrences).
+
+---
+
+## Schedule view
+
+E77. Operator 2026-12-24, with a Google Calendar Schedule screenshot: *"add just a schedule option to the calendar that just shows a linear view like this"*. A list reads "what runs next, in order" faster than a grid and shows job names in full.
+
+1. **Segment.** `#viewSchedule` **Schedule**, fourth in `.mp-seg`. Pressed sets `aria-pressed="true"` on it and `false` on the other three. Default stays Week.
+2. **Range.** `[cursor local midnight, +30 local days)`. **Today** → cursor = local today. `#prev` / `#next` move ±30 days; their `aria-label` follows the existing `Previous {unit}` / `Next {unit}` pattern: **Previous 30 days** / **Next 30 days**.
+3. **Same data.** Same `plan(from, to)` / `occurrences` walk, same chip states (§ Chip): enabled, off **muted**, running `chip run` on the due occurrence. A row is the existing chip (`occBtn`) laid out as a row; same `aria-label`. Trigger-only stays in the **On trigger** strip under the list.
+4. **Groups.** Only local days with ≥ 1 clock occurrence get a group, in time order. Left column: the date number, then a short label `MON, WKD` — locale short month and short weekday, uppercased (`DEC, THU` in en-US). Local today's group: the number sits on a filled `--accent` circle, number `#fff` as `#save` already paints (no new token). Other days: plain number. A `--sep` hairline between groups. No group for an empty day.
+5. **Rows.** To the right of the date column, one row per occurrence: dot · `HH:MM` · job name. Dot is `currentColor` of the chip state (accent for enabled, `--text-2` muted, run tint for `chip run`). Name is the **full** job name and **wraps**; no ellipsis and no 28ch cap in this view. Rows are buttons; click / Enter / Space opens the job (`ui.openTopic({ topic: "job", open: jobId })`, the chip's `openJob`). The same job may appear on many rows.
+6. **Now line.** Inside today's group only: a thin `--accent` line (Day and Week draw no now line, so `--accent`) between the last occurrence with `t < now` and the first with `t >= now`; at the top of the group when all are upcoming, at the bottom when all are past. Not drawn when today has no group or is outside the range. Decorative (`aria-hidden`).
+7. **Copy.** `.mp-sub` per § Heading (`Schedule from {x}–{y}.` then the pending/total clause, same n/y rules). Zero schedules → **No schedules yet.**; schedules but no clock occurrences in range → **Nothing planned these 30 days.**
+8. **320 px.** The left date column stays; row text wraps; no horizontal scroll on the page or the card.
+
+**Proposed, not built:** remembering the chosen view · infinite scroll · per-job colours · search · all-day rows.
+
+**Good.** 24 Dec 2026 10:00, daily 07:30 `nightly-review` and daily 19:00 `backup-photos-to-the-external-drive-every-evening`: Schedule pressed; `#sub` `Schedule from 24 Dec 2026 – 22 Jan 2027. 59 job invocations pending of 60 total.`; 30 groups; first group `24` on the accent circle, `DEC, THU`, rows 07:30 then the now line then 19:00 with the full long name wrapped; next group `25` plain, `DEC, FRI`. Next → `Schedule from 23 Jan – 21 Feb 2027.` A trigger-only job is only in **On trigger**. At 320 the date column stays, the long name wraps, no sideways scroll.
+
+**Bad.** Empty days drawn as groups ("no events"); the long name cut to `backup-photos-to-the-…`; a trigger-only job as a 00:00 row; the now line in tomorrow's group or across the whole list; today marked by the Week ring instead of the filled circle; Next moving one week; the off job dropped instead of muted; horizontal scroll at 320.
 
 ---
 
@@ -147,7 +169,7 @@ On the heading tools (not a table column): **Edit job** (pencil → job form), *
 
 ## Out
 
-Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker form. Engine SC1–SC18. T-SCHED-AGENT. Drag. New colour tokens. Timezone picker. TCP. Counting distinct jobs. Counting triggers in n/y. Moving `#sub` into the card. Fill the today cell. Circle the number. Stroke Day view. `.other.today`. Sit the stroke on `--sep`. Reuse the chip focus mix for today. Restyle `#today`.
+Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker form. Engine SC1–SC18. T-SCHED-AGENT. Drag. New colour tokens. Timezone picker. TCP. Counting distinct jobs. Counting triggers in n/y. Moving `#sub` into the card. Fill the today cell (Week/Month). Circle the number (Week/Month; Schedule view's filled circle is the one exception). Stroke Day view. Today ring on Schedule view. Remembering the chosen view, infinite scroll, per-job colours, search, all-day rows (E77, Proposed, not built). `.other.today`. Sit the stroke on `--sep`. Reuse the chip focus mix for today. Restyle `#today`.
 
 ---
 
@@ -183,6 +205,7 @@ Jobs list. Glance Scheduled (still Next / live progress; not a calendar). Maker 
 ## Where the code differs
 
 - **`page.html` / `page.js`.** Heading **New schedule**; chip `open` is the schedule row id (today 1:1 with the job). **Fix:** Schedule… editor from `#new`; chip name from the job; `open` is `jobId`. Calendar grid of `occurrences` stays. Empty copy stays. **T-SCHED-CALCHROME:** `#viewDay` / `#viewWeek` / `#viewMonth` / `#prev` / `#next` / `#today` / `#new` still live in `.mp-head` `.mp-tools` (E62 / A306 then-true). **Fix:** those ids on `#card` chrome; `#new` sibling of `.mp-seg`; `.mp-head` is h1 + `#cog` last direct child. Bindings in `page.js` stay; only the DOM parent moves. **T-SCHED-NEWPLUS:** `#new` is still labeled **Schedule…** (`<button id="new">Schedule…</button>`). **Fix:** `class="ibtn"` Lucide plus; `title` + `aria-label` **Create new schedule**; no visible **Schedule…** on that button. Click/id/sibling-of-seg stay. **T-SCHED-RANGECOPY:** `#sub` is still `${rangeCopy(from, to)} · ${nOn} on · ${list.length} total` with `nOn = clock.length + triggers.length` and week `rangeCopy` without **Week of**. **Fix:** prefix **Week of** / **Day of** / **Month of** onto today’s `rangeCopy`; period; then `{n} job invocation(s) pending of {y} total.` **n** = enabled clock ticks in range with `t >= now`; **y** = `clock.length` (not `list.length`); triggers out of n/y; omit the clause when `list.length === 0`. **T-SCHED-TODAYBOX:** week `head.className = "day-head" + (ymd(day) === ymd(today) ? " today" : "")` — `.today` on `.day-head`, not `.day-col`; `page.css` `.day-head.today .num` / `.month-cell.today .num` colour only. **Fix:** `.today` on `.day-col`; `.month-cell.today` keeps the class and gains the rec box; never `.other.today`; Day view no box.
+- **E77 Schedule view.** `tray/plugins/scheduler/page.html` `.mp-seg` has three buttons (`#viewDay` `#viewWeek` `#viewMonth`), no `#viewSchedule`. `page.js` `view` is day/week/month only: `let view = "week"` (~6), `visibleRange` / `rangeCopy` (~70–99) have no 30-day branch, `unitWord` / `setView` / `step` (~182–199) know three units; `paint` has no list branch. `page.css` has no list, group, date-circle or now-line rule; `.chip` ellipsizes at 28ch. **Fix:** § Schedule view. Reuse `plan`, `occBtn`, `runTickOf`; no change to `when.mjs`.
 - **`when.mjs`.** Exports `nextRun` (one instant). No range expand. **Fix:** `occurrences(w, from, to, prev, occurred)` as above. Do not change `nextRun` arithmetic (SC5 / SC7 / SC16).
 - **`job.html` / `job.js`.** Prompt + History. No Edit / Run now / Cancel / Delete. **Fix:** T-SCHED-OPS icons on that heading, same handles.
 - **Not:** `engine.mjs` fire path, `command.mjs`, hub/MCP, `jobs.html` list, glance payload, maker `editor.html`, tokens.css new colours, T-SCHED-AGENT. Restart with `just run`; never `pkill`.
