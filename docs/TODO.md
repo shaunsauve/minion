@@ -4,6 +4,7 @@
 
 ## Queued Work
 
+- [ ] **T-SCHED-SYSPROMPT — See the full prompt a job sends; footer asks for one JSON result (operator 2026-12-24).** *"there should be a way to see the system prompt as well. it sould say to reply with a json structure giving specific parameters we're expecting, along with anything the use prompt might ask to return"*. Job page: read-only full prompt (user prompt + Minion's instructions, marked). Footer: `{ok, summary, data:{…what the prompt asks to return…}}` via MCP / file as today. Must not void existing approvals. **E79**.
 - [ ] **T-SCHED-HIDEJOBID — Jobs list drops the Job Id column (operator 2026-12-24).** *"ok you can hide it from the job list then, and just put it in the job details"*. List = **Name | Last run | Status**; job page keeps the muted id beside the title; stored `job.id` unchanged. Supersedes T-SCHED-SHOWJOBID / A311. **E78**.
 **Track:** start=2026-12-24T23:02:56Z sha=33d0f83a47e3fe5b2301fc2e4b39d9a67b306008 end= fc= lc= tested=
 - [ ] **T-SCHED-AGENDA — Scheduler Schedule view: a linear list by day (operator 2026-12-24).** *"add just a schedule option to the calendar that just shows a linear view like this"* (Google Calendar Schedule view). Fourth segment **Schedule**; 30 days from the cursor; day groups with time + job name rows; click opens the job. Spec `docs/specs/minion-schedule-views.md`, then `tray/plugins/scheduler/page.{html,js,css}`. **E77** · code `709d3a8`, fixes `dffa439`, A335–A342 PASS coded (`b682289`). Open only for the operator's live look after `just run`.

@@ -5852,3 +5852,20 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Intent.** The Jobs list is back to Name | Last run | Status. The job page keeps the muted id beside the title. The stored id is unchanged: schedules, runs, logs, page links and the agent's result reporting all key on it.
 
 **pm assumptions (veto any):** no schema or engine change; the job-page id stays as it is today.
+
+### E79 — See the whole prompt a job sends; Minion asks for one JSON result
+
+**Asked 2026-12-24:** *"there should be a way to see the system prompt as well. it sould say to reply with a json structure giving specific parameters we're expecting, along with anything the use prompt might ask to return"* · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-SYSPROMPT.
+
+**Intent.** On a job's page you can open the exact text the agent receives: your prompt, then Minion's added instructions, marked as Minion's. Those instructions name one JSON result with fixed fields (`ok`, `summary`) and a `data` object holding whatever your prompt asked the agent to return.
+
+**Why-chain.** Why: today the footer is invisible, so you cannot tell what the agent was told, and it calls `data` optional with no shape, so returned values land unpredictably. Why now: operator asked while reviewing jobs.
+
+**Done means:** A# from the amended specs (architect, then qa).
+
+**pm assumptions (veto any):**
+- Same delivery as today: MCP `schedule_result` first, the `.minion/schedule-results/<id>.json` file as fallback; `schedule_progress` unchanged. No parsing of the agent's chat reply.
+- The view is read-only, on the job page under Prompt, built by the same engine call a run uses (so it is exactly what is sent).
+- Rewording Minion's instructions must not silently switch off existing approved jobs (the command hash includes the prompt today).
+
+**Proposed, not built:** showing `data` in History · editing Minion's instructions per job.
