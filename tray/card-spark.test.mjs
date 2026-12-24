@@ -188,11 +188,12 @@ test("A231: a remaining refill in a card sampling hole is still a break", () => 
   const mid = Date.parse("2026-12-17T04:20:00Z");
   const { svg, paths, from, to } = draw("5h", "short", { afterLeft: 100, refills: [mid] });
   const join = inferred(paths);
-  // E75 (A328): the old cycle is not joined through the refill; the only dotted path is the new cycle's stretch from (mid, 100%) to B.
-  assert.equal(join.length, 1, "only the E75 stretch, no 2-point diagonal through the refill");
-  assert.equal(dPoints(join[0].attrs.d).length, 2);
+  // E76: carry, riser and the E75 stretch; no sloped path from A to B.
   const xr = ((mid - from) / (to - from)) * 264;
-  assertNear(dPoints(join[0].attrs.d)[0][0], xr, "stretch starts at x(r), not at A's last sample");
+  assert.equal(join.length, 3, "carry, riser, stretch; no 2-point diagonal through the refill");
+  const st = join.filter((p) => { const q = dPoints(p.attrs.d); return q.length === 2 && Math.abs(q[0][0] - xr) < 0.06 && Math.abs(q[1][0] - xr) > 0.06; });
+  assert.equal(st.length, 1, "one stretch leaves x(r)");
+  assertNear(dPoints(st[0].attrs.d)[0][0], xr, "stretch starts at x(r), not at A's last sample");
   assert.equal(measured(paths).length, 2, "two unjoined measured paths");
   assert.equal(gapRects(svg).length, 0);
 
@@ -505,7 +506,7 @@ function sleepWeek(refills, wakeLeft = 100) {
 
 test("(az) A327: card week spark draws the refill stretch dotted 1.6 3.2 round from (r, 100%) to the first wake sample", () => {
   const { paths, r, b0, x } = sleepWeek([Date.parse("2026-12-17T06:00:00Z")]);
-  const inf = inferred(paths).filter((p) => dPoints(p.attrs.d).length === 2 && Math.abs(dPoints(p.attrs.d)[0][0] - x(r)) < 0.06);
+  const inf = inferred(paths).filter((p) => dPoints(p.attrs.d).length === 2 && Math.abs(dPoints(p.attrs.d)[0][0] - x(r)) < 0.06 && Math.abs(dPoints(p.attrs.d)[1][0] - x(r)) > 0.06);
   assert.equal(inf.length, 1);
   const pts = dPoints(inf[0].attrs.d);
   assertNear(pts[0][0], x(r), "starts at r"); assertNear(pts[1][0], x(b0), "ends at B");
@@ -516,15 +517,66 @@ test("(az) A327: card week spark draws the refill stretch dotted 1.6 3.2 round f
   assert.equal(measured(paths).filter((p) => dPoints(p.attrs.d).length === 2).length, 2, "old cycle and tail stay solid");
 });
 
-test("(ba) A328 card: no path from the old cycle to or through r; (bb) A329 card: unknown or early refill draws no stretch", () => {
+test("(ba) A328 card: no sloped path from the old cycle to or through r (E76 allows the flat carry and the vertical riser); (bb) A329 card: unknown or early refill draws no stretch", () => {
   const { paths, r, x } = sleepWeek([Date.parse("2026-12-17T06:00:00Z")]);
   const xr = x(r), x2145 = x(Date.parse("2026-12-17T02:45:00Z"));
-  for (const p of paths) { const xs = dPoints(p.attrs.d).map((q) => q[0]); assert.ok(!(xs.some((v) => v <= x2145 + 0.01) && xs.some((v) => v >= xr - 0.01)), "no path spans 21:45 to 01:00"); }
+  for (const p of paths) {
+    const q = dPoints(p.attrs.d);
+    for (let i = 1; i < q.length; i++) {
+      const [a, b] = [q[i - 1], q[i]];
+      if (a[0] <= x2145 + 0.01 && b[0] >= xr - 0.01) assert.ok(Math.abs(a[1] - b[1]) < 0.06 && Math.abs(b[0] - xr) < 0.06, "from 21:45 to r only the flat carry");
+      assert.ok(!(a[0] < xr - 0.06 && b[0] > xr + 0.06), "nothing crosses r");
+    }
+  }
   const none = sleepWeek([]);
   assert.equal(inferred(none.paths).filter((p) => dPoints(p.attrs.d)[0][0] > x(Date.parse("2026-12-17T03:00:00Z"))).length, 0, "no refill known: a plain join to B is today's, not a stretch at 100%");
   const early = sleepWeek([Date.parse("2026-12-17T08:58:37Z")]);
   const toB = (w) => inferred(w.paths).filter((p) => Math.abs(dPoints(p.attrs.d)[1][0] - w.x(w.b0)) < 0.06);
   assert.equal(toB(early).length, 0, "early jump at B's first sample: no stretch, no join");
+});
+
+// E76 pins A330-A334 for the card painter.
+const segsOf = (paths) => paths.flatMap((p) => { const q = dPoints(p.attrs.d); return q.slice(1).map((b, i) => ({ p, a: q[i], b })); });
+
+test("(bc) A331 card: flat carry x(A)->x(r) at y(L), vertical riser at x(r) from y(L) to y(100), stretch to B; dotted 1.6 3.2 round, window colour", () => {
+  const { paths, r, b0, x } = sleepWeek([Date.parse("2026-12-17T06:00:00Z")]);
+  const xa = x(Date.parse("2026-12-17T02:45:00Z")), xr = x(r);
+  const inf = segsOf(inferred(paths));
+  const carry = inf.filter((s) => Math.abs(s.a[0] - xa) < 0.06 && Math.abs(s.b[0] - xr) < 0.06);
+  assert.equal(carry.length, 1, "carry");
+  assertNear(carry[0].a[1], carry[0].b[1], "carry is flat");
+  const yL = carry[0].a[1];
+  assert.ok(yL > 0.5, "L is below the 100% top");
+  const riser = inf.filter((s) => Math.abs(s.a[0] - xr) < 0.06 && Math.abs(s.b[0] - xr) < 0.06);
+  assert.equal(riser.length, 1, "riser");
+  assertNear(riser[0].a[1], yL, "riser starts at L"); assertNear(riser[0].b[1], 0, "riser ends at the 100% top");
+  assert.equal(inf.filter((s) => Math.abs(s.a[0] - xr) < 0.06 && Math.abs(s.b[0] - x(b0)) < 0.06).length, 1, "stretch");
+  for (const s of inf) {
+    assert.equal(s.p.attrs.stroke, "var(--win-week)"); assert.equal(s.p.attrs["stroke-linecap"], "round");
+    assert.equal(String(s.p.attrs["stroke-width"]), "1.5"); assert.equal(s.p.attrs["vector-effect"], "non-scaling-stroke");
+  }
+  assert.equal(measured(paths).filter((p) => dPoints(p.attrs.d).length === 2).length, 2, "old cycle and tail stay solid");
+});
+
+test("(bd) A332 card: no sloped segment crosses r; only the riser is vertical; no A-to-B diagonal", () => {
+  const { paths, r, b0, x } = sleepWeek([Date.parse("2026-12-17T06:00:00Z")]);
+  const xr = x(r), xa = x(Date.parse("2026-12-17T02:45:00Z")), xb = x(b0);
+  const all = segsOf(paths);
+  for (const s of all) {
+    assert.ok(!(s.a[0] < xr - 0.06 && s.b[0] > xr + 0.06), "nothing crosses r");
+    assert.ok(!(Math.abs(s.a[0] - xa) < 0.06 && Math.abs(s.b[0] - xb) < 0.06), "no A-to-B diagonal");
+  }
+  assert.equal(all.filter((s) => Math.abs(s.a[0] - s.b[0]) < 0.06 && Math.abs(s.a[0] - xr) < 0.06).length, 1, "one vertical at r");
+});
+
+test("(be) A333 card: no resetsAt or an early jump: no carry, no riser", () => {
+  const { x } = sleepWeek([]);
+  for (const refills of [[], [Date.parse("2026-12-17T08:58:37Z")]]) {
+    const w = sleepWeek(refills);
+    const inf = segsOf(inferred(w.paths));
+    assert.equal(inf.filter((s) => Math.abs(s.a[0] - s.b[0]) < 0.06).length, 0, "no vertical riser");
+    assert.equal(inf.filter((s) => Math.abs(s.b[0] - x(Date.parse("2026-12-17T06:00:00Z"))) < 0.06).length, 0, "nothing drawn to a refill instant");
+  }
 });
 
 test("E75 zoom: a 5h window at 40-70% with a known refill in a hole zooms to 100% so the stretch starts on-plot", () => {
@@ -534,10 +586,10 @@ test("E75 zoom: a 5h window at 40-70% with a known refill in a hole zooms to 100
   const segs = [[[from + H, 70], [from + 2 * H, 60]], [[from + 4 * H, 50], [now - 0.25 * H, 40]]];
   const svg = spark()([{ key: "5h", left: 40, level: "ok" }], { windows: { "5h": zoomWin("short", segs, { refills: [r] }).win } });
   const plot = walk(svg).find((n) => n.tag === "svg");
-  const st = inferred(ofTag(plot, "path"));
-  assert.equal(st.length, 1, "one stretch");
-  const pts = dPoints(st[0].attrs.d);
   const W = 264, to = now + 2.5 * H;
+  const st = inferred(ofTag(plot, "path")).filter((p) => { const q = dPoints(p.attrs.d); return q.length === 2 && Math.abs(q[1][0] - q[0][0]) > 0.06 && q[1][0] > ((r - from) / (to - from)) * W + 0.06; });
+  assert.equal(st.length, 1, "one stretch (E76: beside the carry and the riser)");
+  const pts = dPoints(st[0].attrs.d);
   assertNear(pts[0][0], ((r - from) / (to - from)) * W, "stretch starts at x(r)");
   assert.ok(pts[0][1] >= 0 && pts[0][1] <= PLOT_H, "stretch start is inside the viewBox (y=" + pts[0][1] + ")");
   assertNear(pts[0][1], 0, "stretch starts at y(100), the top of the band");
