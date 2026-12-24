@@ -186,11 +186,13 @@ test("A230: card sampling holes join slightly dotted; measured stays solid; no -
 
 test("A231: a remaining refill in a card sampling hole is still a break", () => {
   const mid = Date.parse("2026-12-17T04:20:00Z");
-  const { svg, paths } = draw("5h", "short", { afterLeft: 100, refills: [mid] });
+  const { svg, paths, from, to } = draw("5h", "short", { afterLeft: 100, refills: [mid] });
   const join = inferred(paths);
   // E75 (A328): the old cycle is not joined through the refill; the only dotted path is the new cycle's stretch from (mid, 100%) to B.
   assert.equal(join.length, 1, "only the E75 stretch, no 2-point diagonal through the refill");
   assert.equal(dPoints(join[0].attrs.d).length, 2);
+  const xr = ((mid - from) / (to - from)) * 264;
+  assertNear(dPoints(join[0].attrs.d)[0][0], xr, "stretch starts at x(r), not at A's last sample");
   assert.equal(measured(paths).length, 2, "two unjoined measured paths");
   assert.equal(gapRects(svg).length, 0);
 
@@ -542,5 +544,5 @@ test("E75 zoom: a 5h window at 40-70% with a known refill in a hole zooms to 100
   assert.match(ylabOf(svg), /^100%/, "ylab ticks reach 100%");
   // no stretch (no refill): the zoom is unchanged by the 100 rule
   const plain = spark()([{ key: "5h", left: 40, level: "ok" }], { windows: { "5h": zoomWin("short", segs, { refills: [] }).win } });
-  assert.equal(ylabOf(plain), "80% 60% 40%".replace("80%", "80%"), "without a refill the band stays on the samples");
+  assert.equal(ylabOf(plain), "80% 60% 40%", "without a refill the band stays on the samples");
 });

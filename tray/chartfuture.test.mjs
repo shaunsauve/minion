@@ -130,6 +130,7 @@ test("(bb) A329: unknown refill instant or an early jump draws no stretch; a sib
   const early = plan(sleepSeed({ raw: Z("18T06:00:00") })).p;
   assert.equal(early.inferred.filter(([a]) => a[0] >= Z("17T01:00:00") && a[0] < Z("17T08:58:37") && a[1] === 100).length, 0);
   assert.equal(early.polys.some((poly) => poly[0][0] === Z("17T08:58:37")), true, "the first sample starts the cycle");
+  assert.equal(early.inferred.filter(([a, b]) => a[0] <= Z("17T02:45:00") && b[0] === Z("17T08:58:37")).length, 0, "no A-to-B diagonal join");
   // a hole with no refill still gets its ordinary join
   const K = chartJoin();
   const sib = K.joinPlan([[[1000, 50], [2000, 49]], [[9_000_000, 40], [9_001_000, 39]]], []);

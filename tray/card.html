@@ -215,7 +215,16 @@
         }
       }
       for (const w of ws) if (Number.isFinite(w.left)) vals.push(w.left);
-      const zoom = sp.cls === "short" && vals.length > 0;
+      // E75: a drawn stretch starts at (r, 100% left), so the zoomed band must reach 100.
+      for (const p of sps) {
+        const q = (p.segs || []).filter((s) => s.length);
+        for (let i = 0; i < q.length - 1; i++) {
+          const a0 = q[i][q[i].length - 1][0], b0 = q[i + 1][0][0];
+          const rs = (p.refills || []).filter((t) => t > a0 && t <= b0);
+          if (rs.length && Math.min(...rs) < b0) vals.push(100);
+        }
+      }
+      const zoom =sp.cls === "short" && vals.length > 0;
       let lo = 0, hi = 100, yTicks = [];
       if (zoom) { const s = snapYRange(vals); lo = s.lo; hi = s.hi; yTicks = s.ticks; }
       const y = zoom ? (v) => H - ((v - lo) / (hi - lo)) * H : (v) => H - (v / 100) * H;
