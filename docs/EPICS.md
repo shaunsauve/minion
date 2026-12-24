@@ -5845,6 +5845,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Closed 2026-12-24 (coded).** A335–A342 PASS (`20d503f`, re-grade `b682289`). Review fixes: running row no longer keeps the 28ch chip cap; the 320 px pin can fail; date label stays on one line (6rem column). Known gap: the "≥ 5.5rem at 320" pin reads the base rule, so it would not catch a narrower 320 width.
 
 ### E78 — Job id leaves the Jobs list; stays on the job page and in the data
+**Track:** start=2026-12-24T23:02:56Z sha=33d0f83a47e3fe5b2301fc2e4b39d9a67b306008 end= fc= lc= tested=
 
 **Asked 2026-12-24:** *"do we need a job id at all anywhere including schema?"* then *"ok you can hide it from the job list then, and just put it in the job details"* · **Priority:** now · **Status:** in flight · **Stream:** scheduler · **FROM:** T-SCHED-HIDEJOBID. Reverses E66's list column (T-SCHED-SHOWJOBID).
 
