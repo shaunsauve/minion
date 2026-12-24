@@ -1401,6 +1401,7 @@ test("E77 Schedule view: running row with a long name shows full name and progre
 async function loadJobPage({ job = {}, schedules = [], preview } = {}) {
   const { doc, byId } = parseHtml(fs.readFileSync(path.join(here, "job.html"), "utf8"));
   const calls = [];
+  const handlers = [];
   const minion = {
     call: async (m, a) => {
       calls.push([m, a]);
@@ -1409,7 +1410,7 @@ async function loadJobPage({ job = {}, schedules = [], preview } = {}) {
       if (m === "preview") return preview(a);
       return {};
     },
-    on() {}, ui: { openDialog() {} },
+    on(ev, fn) { if (ev === "changed") handlers.push(fn); }, ui: { openDialog() {} },
   };
   const win = { minion, location: { hash: "#j1" }, addEventListener() {} };
   const ctx = { document: doc, window: win, location: win.location, console, Object, Array, Number, String, Boolean, JSON, Math, Date, Error, Map, Set, Promise, Symbol, setTimeout: (fn) => fn() };
@@ -1421,7 +1422,8 @@ async function loadJobPage({ job = {}, schedules = [], preview } = {}) {
     const d = byId.fullPrompt; d.open = true; d.dispatchEvent({ type: "toggle" });
     for (let i = 0; i < 12; i++) await Promise.resolve();
   };
-  return { byId, calls, open };
+  const changed = async () => { handlers.forEach((f) => f()); for (let i = 0; i < 12; i++) await Promise.resolve(); };
+  return { byId, calls, open, changed };
 }
 
 test("E79 A346: Show full prompt paints preview's prompt with Minion's part labelled (as)", async () => {
@@ -1457,4 +1459,17 @@ test("E79 A346: empty footer has no label; preview error shows that error; trigg
   assert.equal(JSON.stringify(t.calls.find(([m]) => m === "preview")[1]), JSON.stringify({ id: "j1", promptOnly: true, when }));
   const js = fs.readFileSync(path.join(here, "job.js"), "utf8");
   assert.doesNotMatch(js, /schedule_result|schedule-results/, "job.js holds none of Minion's words");
+});
+
+test("E79 fix: overlapping showFull calls write one prompt and one footer block (as)", async () => {
+  const mine = "Count PRs.";
+  const footer = "\n\n---\nAs you work, report.";
+  const pend = [];
+  const t = await loadJobPage({ preview: () => new Promise((res) => pend.push(() => res({ prompt: mine + footer, footer }))) });
+  await t.open();
+  await t.changed();
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+  pend.forEach((f) => f());
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+  assert.equal(t.byId.fullBody.querySelectorAll("pre").length, 2, "one prompt + one footer");
 });

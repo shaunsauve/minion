@@ -1035,3 +1035,48 @@ test("E79 A346: preview returns prompt + footer; promptOnly is not seeing the co
   const held = draft({ prompt: "x\n\n.minion/schedule-results/ already here" });
   assert.equal((await w.eng.preview(held)).footer, "");
 });
+
+test("E79 fix: the approval hash binds the job id; showing A's command does not approve B", async () => {
+  const w = world(); await w.eng.start();
+  const d = draft();
+  const a = await w.eng.save({ ...d, enabled: false });
+  const b = await w.eng.save({ ...d, enabled: false });
+  assert.notEqual(a.id, b.id);
+  const pa = await w.eng.preview({ id: a.id });
+  const pb = await w.eng.preview({ id: b.id, promptOnly: true });
+  assert.notEqual(pa.hash, pb.hash, "same content, different ids, different hashes");
+  await assert.rejects(() => w.eng.save({ ...d, id: b.id, enabled: true }), /show the exact command/);
+  const w0 = world(); await w0.eng.start();
+  const at = attachOf(w0);
+  const x = await w0.eng.save({ ...at, enabled: false });
+  const y = await w0.eng.save({ ...at, enabled: false });
+  assert.notEqual((await w0.eng.preview({ id: x.id, promptOnly: true })).hash, (await w0.eng.preview({ id: y.id, promptOnly: true })).hash, "attach form too");
+});
+
+test("E79 fix: a result file whose data looks like a secret is not stored (same refusal as MCP)", async () => {
+  const w = world(); await w.eng.start();
+  const s = await enable(w.eng);
+  await w.eng.runNow(s.id); await settle();
+  fs.mkdirSync(path.join(w.projDir, ".minion", "schedule-results"), { recursive: true });
+  fs.writeFileSync(path.join(w.projDir, ".minion", "schedule-results", `${s.id}.json`), JSON.stringify({ ok: true, summary: "x", data: { apiKey: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz" } }));
+  w.execs.at(-1).exit(0); await settle();
+  const r = w.eng.runsOf(s.id)[0];
+  assert.ok(!JSON.stringify(r).includes("sk-ant"), "secret not stored");
+  assert.equal(r.outcome ?? null, null);
+});
+
+test("E79 fix: an attach approval binds the prompt; editing it refuses the run and the enable", async () => {
+  const w = world(); await w.eng.start();
+  w.tmuxText = paneLine({ cwd: w.projDir, sessionId: "$3", sessionName: "iahp" });
+  const d = attachOf(w);
+  const s = await enable(w.eng, d);
+  await w.eng.runNow(s.id); await settle();
+  assert.ok(!JSON.stringify(w.eng.runsOf(s.id)).includes("command changed"), "unchanged prompt is allowed");
+  await assert.rejects(() => w.eng.save({ ...d, id: s.id, enabled: true, prompt: "a different prompt" }), /show the exact command/);
+  const disk = JSON.parse(fs.readFileSync(path.join(w.dataDir, "jobs.json"), "utf8"));
+  disk.jobs[0].prompt = "edited behind the approval";
+  w.eng.stop?.();
+  fs.writeFileSync(path.join(w.dataDir, "jobs.json"), JSON.stringify(disk));
+  w.eng = w.make(); await w.eng.start();
+  await assert.rejects(() => w.eng.runNow(s.id), /command changed|show the exact command/);
+});
