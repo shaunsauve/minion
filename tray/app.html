@@ -4266,7 +4266,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   // Join consecutive good samples of one window even when query split them at 15 min (R6 exception). A remaining refill is a discontinuity:
   // never L through near-0→100%. Measured = one query-segment, solid. Inferred = a 2-point dotted join across a sampling hole with no refill.
   // E75: a hole holding a refill whose instant r is known (r < B's first sample: an announced resetsAt; an early jump is at B's first sample
-  // itself) draws the new cycle dotted from (r, 100% left) to B's first sample. A is never extended to r. Several refills: the earliest.
+  // itself) draws the new cycle dotted from (r, 100% left) to B's first sample. E76: A's last level is first carried flat to r, then a vertical
+  // riser to 100% left; nothing else crosses r. Several refills: the earliest.
   // Deliberately not shared with spark() in card.html (R2, while the T-CHART-PACE 5h wedge note stands).
   const refillBetween = (rs, a, b) => rs.some((r) => r > a && r <= b);
   const joinPlan = (segs, refills) => {
@@ -4278,10 +4279,30 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         const last = polys[polys.length - 1], prev = j ? seg[j - 1] : a;
         if (prev && !refillBetween(refills, prev[0], p[0])) { last.push(p); if (!j) inferred.push([prev, p]); return; }
         const r = !j && prev ? Math.min(...refills.filter((t) => t > prev[0] && t <= p[0])) : Infinity;
-        if (r < p[0]) { polys.push([[r, 100], p]); inferred.push([[r, 100], p]); } else polys.push([p]);
+        if (r < p[0]) {
+          // E76: carry A's last level flat to r (hover before r reads it), a vertical riser to 100% left, then the E75 stretch.
+          const lvl = [r, prev[1]];
+          last.push(lvl);
+          inferred.push([prev, lvl]);
+          if (prev[1] < 100) inferred.push([lvl, [r, 100]]);
+          polys.push([[r, 100], p]); inferred.push([[r, 100], p]);
+        } else polys.push([p]);
       });
     });
     return { polys, inferred, segs: good };
+  };
+  // Hover value along the drawn geometry. Later polys win at a shared instant, so at r the new cycle (100%) is read, not the carry.
+  const along = (polys, t) => {
+    for (const poly of [...(polys || [])].reverse()) {
+      if (!poly.length) continue;
+      if (poly.length === 1) { if (poly[0][0] === t) return poly[0][1]; continue; }
+      if (t < poly[0][0] || t > poly[poly.length - 1][0]) continue;
+      for (let i = 1; i < poly.length; i++) {
+        const [t0, v0] = poly[i - 1], [t1, v1] = poly[i];
+        if (t <= t1) return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+      }
+    }
+    return null;
   };
   // Dotted: 24 h keeps the sparse dots (5 h spans); 7 d / 30 d / 3 mo a tighter butt dash so a join a few px long reads as one line.
   const inferStyle = (range) => range === "24h" ? { "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round" } : { "stroke-dasharray": "2.4 1.2", "stroke-linecap": "butt" };
@@ -4453,18 +4474,6 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     svg.append(live);
     const times = [...new Set(lines.flatMap((ln) => ln.segs.flat().map((p) => p[0])))].sort((a, b) => a - b);
     const nearestTime = (t) => { let b = null; for (const x of times) if (b === null || Math.abs(x - t) < Math.abs(b - t)) b = x; return b; };
-    const along = (polys, t) => {
-      for (const poly of polys || []) {
-        if (!poly.length) continue;
-        if (poly.length === 1) { if (poly[0][0] === t) return poly[0][1]; continue; }
-        if (t < poly[0][0] || t > poly[poly.length - 1][0]) continue;
-        for (let i = 1; i < poly.length; i++) {
-          const [t0, v0] = poly[i - 1], [t1, v1] = poly[i];
-          if (t <= t1) return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
-        }
-      }
-      return null;
-    };
     const showAt = (t) => {
       live.textContent = "";
       if (!h || !times.length) return;

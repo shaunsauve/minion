@@ -254,15 +254,19 @@
         for (let i = 0; i < segs.length - 1; i++) {
           const a = segs[i][segs[i].length - 1], b = segs[i + 1][0];
           if (!a || !b) continue;
-          // E75: a hole holding a refill with a known instant r (before b: an announced resetsAt) draws the new cycle dotted from (r, 100% left)
-          // to b; the old cycle is never extended to r. An early jump sits at b itself, so r === b[0] draws nothing. Several refills: the earliest.
+          // E75/E76: a hole holding a refill with a known instant r (before b: an announced resetsAt) carries a's level flat to r, rises dotted to
+          // 100% left, then draws the new cycle dotted from (r, 100% left) to b. An early jump sits at b itself, so r === b[0] draws nothing.
+          // Several refills: the earliest. Nothing else crosses r.
+          const dot = (pts) => svg.append(svgEl("path", { d: pathOf(pts), fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
           let from = a;
           if (refillBetween(p.refills, a[0], b[0])) {
             const r = Math.min(...p.refills.filter((t) => t > a[0] && t <= b[0]));
             if (!(r < b[0])) continue;
+            dot([a, [r, a[1]]]);
+            if (a[1] < 100) dot([[r, a[1]], [r, 100]]);
             from = [r, 100];
           }
-          svg.append(svgEl("path", { d: pathOf([from, b]), fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+          dot([from, b]);
         }
       });
       const nx = x(sp.now);
