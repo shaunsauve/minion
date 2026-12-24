@@ -207,4 +207,4 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") goJobs(); 
 window.addEventListener("hashchange", () => load());
 window.minion.on("changed", () => load());
 load();
-$("back").focus();
+$("back").focus({ preventScroll: true, focusVisible: false });
