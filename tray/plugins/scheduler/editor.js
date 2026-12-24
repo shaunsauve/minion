@@ -925,7 +925,7 @@ $("jobNew").onclick = () => {
     file: "editor.html",
     title: "New job",
     width: 400,
-    height: 520,
+    height: 640,
     minHeight: 400,
     query: { mode: "job" },
   });

@@ -1192,10 +1192,6 @@ test("T-SCHED-DLGCLIP: New job dialog footer never clipped", () => {
   assert.ok(rule, "#edSheet body rule exists (out-specifies .mp-sheet:not(.grow) .mp-sheet-body)");
   assert.match(rule[1], /overflow-y:\s*auto/);
   assert.match(rule[1], /flex:\s*1 1 auto/);
-  const heightOf = (src, title, mode) => {
-    const m = src.match(new RegExp(`title:[^\\n]*${title}[^\\n]*\\n\\s*width: 400,\\s*\\n\\s*height: (\\d+)`, "g"));
-    return m;
-  };
   const rd = (f) => fs.readFileSync(path.join(here, f), "utf8");
   const calls = (src) => [...src.matchAll(/openDialog\(\{([\s\S]*?)\n\s*\}\);/g)].map((m) => m[1]);
   const h = (c) => Number(c.match(/height:\s*(\d+)/)[1]);

@@ -33,7 +33,7 @@ function openJobEditor(job) {
     file: "editor.html",
     title: job ? "Edit job" : "New job",
     width: 400,
-    height: 520,
+    height: 640,
     minHeight: 400,
     query: job?.id ? { mode: "job", id: job.id } : { mode: "job" },
   });

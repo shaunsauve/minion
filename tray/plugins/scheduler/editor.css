@@ -280,3 +280,7 @@ fieldset.ends legend { padding: 0; }
   .job-row { flex-direction: column; align-items: stretch; }
   .job-row #jobNew { width: max-content; }
 }
+
+/* The dialog window is the sheet: the body is always the scroll region so the footer (Save) stays
+   in view, whether or not `grow` is set. Out-specifies protocol.mjs `.mp-sheet:not(.grow) .mp-sheet-body`. */
+#edSheet .mp-sheet-body, #edSheet:not(.grow) .mp-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
