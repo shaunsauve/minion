@@ -6011,3 +6011,83 @@ Evidence:  see verdict
 Red-proof: Fail-today: hover just left of 01:00 reads nothing (A328 asserts this), hover at 23:30 reads `no data`. After: hover before `r` reading 100, a value sloping between L and 100, or hover after `r` reading L also DIVERGE.
 Ran-on:    coded — dashboard pin — as declared
 Verdict:   PASS — 2026-12-24 · f003c24 this pass (coded): (bf) real `along` lifted into `<chart-join>`: 23:00 and r-1 read 36 (L), r, 02:30 and 04:05 read 100, 70-wake midpoint reads 85; old poly ends [r,L], new starts [r,100]; reversed scan makes r read the new cycle. drawChart hover calls the same `along(ln.polys)` (read in code). c51518f red (fails at base code), f003c24 green. Live after just run UNPROVEN (Display Shield).
+
+## Scope addendum 2026-12-24 — E77, Scheduler Schedule view: one linear list by day (A335–A342)
+
+**What this covers.** Operator 2026-12-24, with a Google Calendar Schedule-view screenshot: *"add just a schedule option to the calendar that just shows a linear view like this"*. Epic E77. Spec `docs/specs/minion-schedule-views.md` Always 1–2 + 8, Heading (segment ids, `.mp-sub` **Schedule**, empty copy), new § Schedule view rules 1–8 + Good/Bad, Where the code differs (E77), at `9d7c80b`. **Do not rewrite A286, A308, A312, A313, or A318.** Day / Week / Month behaviour unchanged.
+
+**How these are checked.** Coded pins (coder assigns letters) in `tray/plugins/scheduler/page.test.mjs`, which drives the real `page.js` against its stub DOM (`loadCal` with a frozen `now`, as the Week/Month pins (al)/(aq) do). Plain node, no Electron: `cd tray/plugins/scheduler && node --test page.test.mjs`. Seed unless stated: frozen now Thu 24 Dec 2026 10:00 local, `navigator.language` en-US; job `nightly-review` daily 07:30 enabled; job `backup-photos-to-the-external-drive-every-evening` daily 19:00 enabled; one off (`enabled: false`) daily 12:00; one trigger-only job. A green suite that does not drive this seed in Schedule view is not the evidence. Visual parts live UNPROVEN (Display Shield) until operator `just run`. Never `pkill`.
+
+**Assumption (veto on review).** Eight criteria, one per spec rule group. Dot colour and the exact circle size are design-rec detail and appear only as evidence lines.
+
+### A335 — Segment reads Day | Week | Month | Schedule; Week stays the default
+Covers:    E77 · `docs/specs/minion-schedule-views.md` Always 1 + Heading + § Schedule view rule 1 · new page pin
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM); no Electron
+Check:     `page.html` `.mp-seg` has four buttons in order `#viewDay` `#viewWeek` `#viewMonth` `#viewSchedule`, labels Day / Week / Month / **Schedule**. On load `#viewWeek` is `aria-pressed="true"` and the other three `false`; the grid is the Week grid. Click `#viewSchedule`: it alone is `aria-pressed="true"`; Day/Week/Month still switch as before. `#new` stays a sibling of the seg, not a fifth segment. Live seg look UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: `page.html` seg has three buttons; no `#viewSchedule`. After: Schedule as default, `#viewSchedule` outside `.mp-seg`, or two buttons pressed also DIVERGE.
+Ran-on:    coded — page pin — as declared
+Verdict:   PENDING
+
+### A336 — Schedule range is 30 local days from the cursor; prev / next move 30 days; Today returns
+Covers:    E77 · § Schedule view rule 2 + Always 2 · new page pin
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM); no Electron
+Check:     Schedule view on the seed: the plan queried / painted is `[24 Dec 00:00, 23 Jan 00:00)` local — 30 groups for the daily seed, first 24 Dec, last 22 Jan, nothing on 23 Jan. `#prev` / `#next` `aria-label` read **Previous 30 days** / **Next 30 days** (same `Previous {unit}` pattern as Day/Week/Month). `#next` → first group 23 Jan, last 21 Feb; `#prev` twice → first group 25 Nov; `#today` → first group 24 Dec again. A DST-spanning variant (TZ with a change inside the range) still ends at a local midnight 30 calendar days on. Do not launch Electron. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: `step` / `visibleRange` / `unitWord` know only day/week/month. After: next moving 7 days or one month, a range starting at `now` instead of local midnight, a 31st group, or labels `Previous week` in Schedule view also DIVERGE.
+Ran-on:    coded — page pin — as declared
+Verdict:   PENDING
+
+### A337 — Groups only for days with runs; date number + `MON, WKD`; today's number on the accent circle
+Covers:    E77 · § Schedule view rule 4 · new page pin + design check
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM); no Electron. Visual: live UNPROVEN (Display Shield)
+Check:     Seed variant with a weekly-Mon-only job and no dailies: groups exist only for the Mondays in range; no group (and no "no events" row) for the other days. Daily seed: groups in date order; each left column holds the day number and the label uppercased locale short month + weekday — `DEC, THU` for 24 Dec, `DEC, FRI` for 25 Dec, `JAN, FRI` for 1 Jan. Only the local-today group (24 Dec) carries the today mark: number on a filled `--accent` circle, number `#fff`; no 2 px Week/Month ring on any Schedule group (A318 unchanged in Week/Month). `page.css` adds no new token; groups separated by a `--sep` hairline. Live circle and hairline look UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: no Schedule list exists. After: empty days drawn, lowercase or numeric label, a today mark on another day, the Week ring instead of the circle, or a new colour token also DIVERGE.
+Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
+Verdict:   PENDING
+
+### A338 — Row is dot · HH:MM · full job name; chip states; click / Enter / Space opens the job
+Covers:    E77 · § Schedule view rules 3 + 5 + § Chip · new page pin
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM, `openJob` handler recorded); no Electron. Visual: live UNPROVEN (Display Shield)
+Check:     24 Dec group rows in time order: `07:30 nightly-review`, `12:00` off job, `19:00 backup-photos-to-the-external-drive-every-evening`; each row is a `<button>` with a dot, local `HH:MM`, and the **full** job name (text not truncated; CSS for the list row has no `text-overflow: ellipsis` / 28ch cap and lets the name wrap). Off job row is muted (same class as the muted chip) and still present. With the 07:30 job `running` on today's due tick, that row is `chip run` with the progress text (or **running**) and no other row is. Click, Enter and Space on a row each call `openJob` with the row's `jobId`; two rows of the same job open the same id. Same `aria-label` as the chip (`time, name[, off][, running]`). Live row look UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: no Schedule rows. After: an ellipsized name, the off job dropped, `run` on every occurrence of the job, `open` = schedule id instead of `jobId`, or rows that are not buttons also DIVERGE.
+Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
+Verdict:   PENDING
+
+### A339 — Now line sits inside today's group between past and upcoming
+Covers:    E77 · § Schedule view rule 6 · new page pin
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM); no Electron. Visual: live UNPROVEN (Display Shield)
+Check:     Seed (now 10:00): exactly one now-line element in the whole list, inside the 24 Dec group, after the 07:30 row and before the 12:00 row; `aria-hidden`; painted with `--accent` (Day/Week draw no now line). Variant now 06:00: line at the top of today's group. Variant now 21:00: line at the bottom. Variant cursor moved so today is outside the range (Next once): no now line anywhere. Variant today has no occurrences (weekly-Mon seed on a Thursday): no now line. Live line look UNPROVEN (Display Shield). Do not launch Electron. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: no now line exists. After: a line in another day's group, two lines, a line across the list outside any group, or a line in a range without today also DIVERGE.
+Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
+Verdict:   PENDING
+
+### A340 — `#sub` reads Schedule from x–y. then pending of total; empty copy
+Covers:    E77 · Heading `.mp-sub` **Schedule** + empty copy + § Schedule view rule 7 · new page pin
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM); no Electron
+Check:     Seed without the off and trigger jobs (dailies 07:30 + 19:00): `#sub` is exactly `Schedule from 24 Dec 2026 – 22 Jan 2027. 59 job invocations pending of 60 total.` With the off 12:00 job added: `… 59 job invocations pending of 90 total.` (off counted in y, not n; trigger in neither). Cursor 1 Dec 2026: `Schedule from 1–30 Dec 2026.` prefix (same-month branch); cursor 24 Nov: `Schedule from 24 Nov – 23 Dec 2026.` Zero schedules: `#sub` is the range only and `#empty` reads **No schedules yet.** Only a trigger-only job, or a `once` far outside the range: `#empty` reads **Nothing planned these 30 days.**, list empty, pending/total clause `0 job invocations pending of 0 total.` Do not launch Electron. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: no Schedule copy. After: `Schedule of`, a middle-dot, a hyphen for the en dash, `Nothing planned this week.` in Schedule view, or triggers counted also DIVERGE.
+Ran-on:    coded — page pin — as declared
+Verdict:   PENDING
+
+### A341 — Trigger-only stays in the On trigger strip, never a list row
+Covers:    E77 · § Schedule view rule 3 + Always 5 · new page pin
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (real `page.js`, stub DOM); no Electron
+Check:     Seed, Schedule view: the trigger-only job's name appears in `#triggers` (`#trigRows`, visible) and in no Schedule group or row; no `00:00` row for it. Click on its strip row calls `openJob` with its `jobId`. Off trigger-only is muted in the strip. Do not launch Electron. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: no Schedule list. After: a trigger-only row at 00:00, the strip hidden in Schedule view while triggers exist, or the trigger counted in `#sub` also DIVERGE.
+Ran-on:    coded — page pin — as declared
+Verdict:   PENDING
+
+### A342 — At 320 px the date column stays, rows wrap, no horizontal scroll
+Covers:    E77 · § Schedule view rule 8 · new CSS pin + live check
+Method:    coded — pin `tray/plugins/scheduler/page.test.mjs` (reads `page.css`, as the 320 Week pin does); visual live UNPROVEN (Display Shield)
+Check:     `page.css` list rules: the date column has a fixed / `flex: none` width and is not hidden or stacked above the rows under `@media (max-width: 320px)`; the row name has `white-space: normal` (or no `nowrap`) and `min-width: 0` / `overflow-wrap: anywhere` so `backup-photos-to-the-external-drive-every-evening` wraps; no rule sets a width wider than the pane or `overflow-x: auto/scroll` on the list. Live: at a 320 px window, Schedule view, the long name wraps under itself, the `24` circle and `DEC, THU` stay left, and the page has no horizontal scrollbar — capture by window id (`screencapture -x -l <windowid>`), UNPROVEN until operator `just run` (Display Shield). Do not launch Electron this commission. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today: no list CSS. After: date column dropped or stacked at 320, names ellipsized, or a horizontal scrollbar also DIVERGE.
+Ran-on:    coded — CSS pin — as declared; live half UNPROVEN
+Verdict:   PENDING
