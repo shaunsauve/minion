@@ -1372,5 +1372,24 @@ test("E77 Schedule view CSS: accent circle, full names wrap, 320 keeps the date 
   assert.doesNotMatch(sect, /overflow-x:\s*(auto|scroll)/);
   assert.doesNotMatch(sect, /--[a-z0-9-]+\s*:/, "no new token");
   const m320 = pageCss.match(/@media \(max-width:\s*320px\)\s*\{[^@]*?\.sched-day[^@]*?\}\s*\}/);
-  if (m320) assert.doesNotMatch(m320[0], /flex-direction:\s*column|display:\s*none/, "date column not stacked or hidden at 320");
+  assert.ok(m320, "a 320px block styling .sched-day must exist");
+  assert.doesNotMatch(m320[0], /flex-direction:\s*column|display:\s*none/, "date column not stacked or hidden at 320");
+  assert.match(m320[0], /\.sched-date\s*\{[^}]*width:\s*\d/, ".sched-date keeps a width at 320");
+  assert.doesNotMatch(m320[0], /\.sched-date\s*\{[^}]*flex:\s*(?!none)/, ".sched-date stays flex: none at 320");
+  // running row (chip run) must not inherit the 28ch pill cap inside the list
+  const chipReset = cssSubject(pageCss, ".sched button.occ.chip");
+  assert.match(chipReset, /max-width:\s*none/);
+  assert.match(chipReset, /white-space:\s*normal/);
+  assert.match(chipReset, /overflow:\s*visible/);
+  assert.match(chipReset, /border-radius:\s*var\(--r-ctl\)/);
+});
+
+test("E77 Schedule view: running row with a long name shows full name and progress (A338)", async () => {
+  const LONGRUN = "backup-photos-to-the-external-drive-every-evening";
+  const c = await loadCal({ now: SCHED_NOW, schedules: [{ id: "s1", jobId: "j1", name: LONGRUN, enabled: true, running: true, progress: "step 2 of 9", when: { kind: "daily", time: "07:30" } }] });
+  c.byId.viewSchedule.onclick();
+  const r = classed(c.doc, "chip run");
+  assert.equal(r.length, 1);
+  assert.equal(classed(r[0], "n")[0].textContent, LONGRUN);
+  assert.match(r[0].textContent, /step 2 of 9/);
 });
