@@ -1,4 +1,4 @@
-// Scheduler calendar (SC20): Day / Week / Month of planned occurrences. New/Edit still open editor.html.
+// Scheduler calendar (SC20, E77): Day / Week / Month / Schedule (30-day list) of planned occurrences. New/Edit still open editor.html.
 import { occurrences, parseLocalDate } from "./when.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -71,6 +71,11 @@ function visibleRange() {
     const from = startOfLocalDay(cursor);
     return { from, to: addDays(from, 1) };
   }
+  if (view === "schedule") {
+    // Calendar days via addDays so a DST change inside the 30 days does not shift the end off midnight.
+    const from = startOfLocalDay(cursor);
+    return { from, to: addDays(from, 30) };
+  }
   if (view === "week") {
     const from = weekStart(cursor);
     return { from, to: addDays(from, 7) };
@@ -87,15 +92,16 @@ function visibleRange() {
 function rangeCopy(from, to) {
   if (view === "day") return `Day of ${wdLong(from)} ${new Date(from).getDate()} ${monShort(from)} ${new Date(from).getFullYear()}`;
   if (view === "month") return `Month of ${monLong(cursor)} ${new Date(cursor).getFullYear()}`;
+  const lead = view === "schedule" ? "Schedule from " : "Week of ";
   const a = new Date(from), b = new Date(to - 1);
   const da = a.getDate(), db = b.getDate();
   if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
-    return `Week of ${da}–${db} ${monShort(from)} ${a.getFullYear()}`;
+    return `${lead}${da}–${db} ${monShort(from)} ${a.getFullYear()}`;
   }
   if (a.getFullYear() === b.getFullYear()) {
-    return `Week of ${da} ${monShort(from)} – ${db} ${monShort(to - 1)} ${a.getFullYear()}`;
+    return `${lead}${da} ${monShort(from)} – ${db} ${monShort(to - 1)} ${a.getFullYear()}`;
   }
-  return `Week of ${da} ${monShort(from)} ${a.getFullYear()} – ${db} ${monShort(to - 1)} ${b.getFullYear()}`;
+  return `${lead}${da} ${monShort(from)} ${a.getFullYear()} – ${db} ${monShort(to - 1)} ${b.getFullYear()}`;
 }
 
 function ticksBefore(w, from) {
@@ -154,6 +160,11 @@ function occBtn(s, t, running) {
   return b;
 }
 
+function nowLine() {
+  const l = el("div"); l.className = "now-line"; l.setAttribute("aria-hidden", "true");
+  return l;
+}
+
 function trigBtn(s) {
   const b = el("button");
   b.type = "button";
@@ -179,7 +190,7 @@ function edit(s) {
 }
 
 function unitWord() {
-  return view === "day" ? "day" : view === "month" ? "month" : "week";
+  return view === "day" ? "day" : view === "month" ? "month" : view === "schedule" ? "30 days" : "week";
 }
 
 function setView(v) {
@@ -187,6 +198,7 @@ function setView(v) {
   $("viewDay").setAttribute("aria-pressed", v === "day" ? "true" : "false");
   $("viewWeek").setAttribute("aria-pressed", v === "week" ? "true" : "false");
   $("viewMonth").setAttribute("aria-pressed", v === "month" ? "true" : "false");
+  $("viewSchedule").setAttribute("aria-pressed", v === "schedule" ? "true" : "false");
   $("prev").setAttribute("aria-label", `Previous ${unitWord()}`);
   $("next").setAttribute("aria-label", `Next ${unitWord()}`);
   paint();
@@ -196,6 +208,7 @@ function step(dir) {
   const d = new Date(cursor);
   if (view === "day") cursor = addDays(cursor, dir);
   else if (view === "week") cursor = addDays(cursor, dir * 7);
+  else if (view === "schedule") cursor = addDays(cursor, dir * 30);
   else cursor = new Date(d.getFullYear(), d.getMonth() + dir, d.getDate()).getTime();
   paint();
 }
@@ -224,9 +237,10 @@ function paint() {
     return;
   }
 
-  const nothing = clock.length === 0 && triggers.length === 0;
+  // Schedule view's list is empty on its own; the On trigger strip below it does not make it "something planned".
+  const nothing = clock.length === 0 && (view === "schedule" || triggers.length === 0);
   empty.hidden = !nothing;
-  empty.textContent = nothing ? `Nothing planned this ${unitWord()}.` : "No schedules yet.";
+  empty.textContent = nothing ? (view === "schedule" ? "Nothing planned these 30 days." : `Nothing planned this ${unitWord()}.`) : "No schedules yet.";
   grid.hidden = false;
 
   const today = startOfLocalDay(now);
@@ -244,6 +258,25 @@ function paint() {
   if (view === "day") {
     const wrap = el("div"); wrap.className = "day-agenda";
     for (const hit of (byDay.get(from) || [])) wrap.append(occBtn(hit.s, hit.t, runOf(hit.s) === hit.t));
+    grid.append(wrap);
+  } else if (view === "schedule") {
+    const wrap = el("div"); wrap.className = "sched";
+    for (const [day, hits] of [...byDay].sort((a, b) => a[0] - b[0])) {
+      const g = el("div"); g.className = "sched-day";
+      const date = el("div"); date.className = "sched-date";
+      const d = new Date(day);
+      const lbl = `${d.toLocaleDateString(undefined, { month: "short" })}, ${wdShort(day)}`.toUpperCase();
+      date.append(el("span", String(d.getDate()), { className: "sched-num" + (day === today ? " today" : "") }), el("span", lbl, { className: "sched-lbl" }));
+      const rows = el("div"); rows.className = "sched-rows";
+      let lined = day !== today;
+      for (const hit of hits) {
+        if (!lined && hit.t >= now) { rows.append(nowLine()); lined = true; }
+        rows.append(occBtn(hit.s, hit.t, runOf(hit.s) === hit.t));
+      }
+      if (!lined) rows.append(nowLine());
+      g.append(date, rows);
+      wrap.append(g);
+    }
     grid.append(wrap);
   } else if (view === "week") {
     const wrap = el("div"); wrap.className = "week";
@@ -299,6 +332,7 @@ $("new").onclick = () => edit(null);
 $("viewDay").onclick = () => setView("day");
 $("viewWeek").onclick = () => setView("week");
 $("viewMonth").onclick = () => setView("month");
+$("viewSchedule").onclick = () => setView("schedule");
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("today").onclick = () => { cursor = startOfLocalDay(Date.now()); paint(); };

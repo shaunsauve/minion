@@ -1297,7 +1297,7 @@ test("E77 Schedule view: groups, rows, chip states, open job, now line, trigger 
   assert.equal(row0[1].classList.contains("muted"), true, "off row muted and present");
   assert.equal(row0[1].getAttribute("aria-label"), "12:00, off-job, off");
   assert.equal(row0[0].getAttribute("aria-label"), "07:30, nightly-review");
-  assert.equal(doc.querySelectorAll(".chip.run").length, 0);
+  assert.equal(classed(doc, "chip run").length, 0);
 
   // now line: exactly one, in today's group between 07:30 and 12:00 rows
   const lines = classed(doc, "now-line");
@@ -1325,7 +1325,7 @@ test("E77 Schedule view: groups, rows, chip states, open job, now line, trigger 
   // running: only the due tick of the running job
   const run = await loadCal({ now: SCHED_NOW, schedules: [{ ...sched[0], running: true, progress: "step 2" }, sched[1]] });
   run.byId.viewSchedule.onclick();
-  const runs = run.doc.querySelectorAll(".chip.run");
+  const runs = classed(run.doc, "chip run");
   assert.equal(runs.length, 1);
   assert.equal(classed(runs[0], "t")[0].textContent, "07:30");
   assert.match(runs[0].textContent, /step 2/);
