@@ -1175,3 +1175,14 @@ test("T-SCHED-TODAYBOX: Week column / Month cell 2px --accent inset; Day and .ot
   const gridToday = (byId.grid.querySelectorAll("*") || []).filter((n) => String(n.className || "").split(/\s+/).includes("today"));
   assert.equal(gridToday.length, 0, "Day grid has no .today");
 });
+
+test("T-JOB-HEADSTYLE: job page header matches the agent page", () => {
+  const jobJs = fs.readFileSync(path.join(here, "job.js"), "utf8");
+  const jobCss = fs.readFileSync(path.join(here, "job.css"), "utf8");
+  assert.match(jobJs, /\$\("back"\)\.focus\(\{[^}]*focusVisible:\s*false[^}]*\}\)/);
+  const h1 = jobCss.match(/\.jobpage \.mp-head h1\s*\{([^}]*)\}/);
+  assert.ok(h1, "h1 rule exists");
+  assert.match(h1[1], /font-size:\s*15px/);
+  assert.match(h1[1], /line-height:\s*20px/);
+  assert.match(jobCss, /#sub\.mp-sub\s*\{[^}]*margin-top:\s*-8px/);
+});
