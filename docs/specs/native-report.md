@@ -25,6 +25,7 @@ The contract on the native-messaging port to Minion's host `com.snowcreeksoftwar
 - **R9. Shared payload, per-engine glue.** Message JSON is identical from both packs. Chromium vs Firefox differ only in how the background starts and how the browser identifies itself to the host (origin vs gecko id).
 - **R10. Open stays in-profile.** `{op:"open", reqId, url}` in; `{reqId, ok, tabId, windowId}` out. https only, ≤ 2000 characters. No cookie is read to open.
 - **R11. Debugger occupancy is observed, never taken.** Chromium may set `debugAttached: true` on a tab when `chrome.debugger.getTargets` (or equivalent) already reports a debugger attached to that `tabId`. Never call `debugger.attach`, `debugger.sendCommand`, or watch CDP. Firefox omits the field — do not send `false`, do not fake. Omit when unknown (same as `crashed`). Field name is `debugAttached` (R4/H7: not `debugger`, not `session`). Which-agent attribution and remote-debugging-present are out of this slice.
+  - *Amended 2026-12-24:* superseded for granted tabs by `docs/specs/agent-proxy.md` AP10; passive reporting still never attaches.
 
 ## Shared vs per-engine
 
