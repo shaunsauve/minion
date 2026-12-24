@@ -5874,3 +5874,22 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** showing `data` in History · editing Minion's instructions per job.
 
 **Closed 2026-12-24 (coded).** A344–A347 PASS (`6f5c5a5`, 11 mutants caught). Review fixes (`ab2a0c7`, fix review clean): full-prompt view writes once on overlapping loads; the approval tag binds the job id (pre-E79 it was inside the footer words); the result file now runs the same secret check as MCP (pre-existing gap); an attach approval is pinned to its prompt.
+
+### E80 — Browser side panel: start or hand off an agent that can work the browser
+
+**Asked 2026-12-24:** *"next I want to drive the browser extension to both support introspection and the sidepanel functionality"*; on what the panel does: *"it should work as a new session like the claude extension, or as a mechanism to handoff to an existing tmux session, supplying the interface and directions for how those agents can interact freely with the browser page and browser"* · **Priority:** now · **Status:** in flight · **Stream:** reporter + hub. Folds in **E52** (T-ARCH-AGENT-PROXY / T-QA-AGENT-PROXY / T-AGENT-PROXY) and supersedes BR12 ("working in the tab is the agent's own browser tool").
+
+**Intent.** Open Minion's side panel in the browser and either start a new agent session there (like the Claude extension) or hand the browser to an agent already running in tmux. Either way Minion gives that agent a set of browser tools (read the page, screenshot, click, type, navigate, tabs, console) and the instructions for using them, so it can work in the operator's real, signed-in browser.
+
+**Why-chain.** Why: agents need the operator's live logins without exporting cookies and without locking to one vendor's browser agent. Why the panel: it is where the operator starts or hands off, and watches what the agent does. Why now: operator's next drive.
+
+**Done means:** A# from `docs/specs/agent-proxy.md` (architect, then qa).
+
+**pm assumptions (veto any):**
+- **One mechanism for both modes:** every panel session is a tmux session. "New session" = Minion starts the chosen agent CLI (Claude Code, Grok, Codex) in a new tmux session in a chosen project; "Hand off" = pick an existing tmux agent session. The panel shows that session and lets the operator type to it.
+- **The handoff is the consent.** "Interact freely" = no per-click approval. The grant is scoped to what the operator handed over (architect names the scope: window, tab group or profile) and lasts until Stop / revoke, panel close, or session end. The panel shows a live log of every browser action. Cookie values never leave the browser (BR4); page content returned to an agent is marked untrusted (H8).
+- **Tools reach agents through Minion's MCP** (`minion mcp`, H1) over the existing native port; `chrome.debugger` attaches only to tabs in a live grant and detaches on revoke.
+- **Directions:** when a session gets the browser, Minion types a short instruction block into it naming the tools and the rules, the way the scheduler footer does for jobs.
+- Chromium first (`sidePanel` API); Firefox (`sidebar_action`) is named but may follow.
+
+**Proposed, not built:** cloud agents · recording/replaying macros · cross-profile grants in one session.
