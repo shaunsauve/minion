@@ -325,7 +325,7 @@ function loadPage(handlers = {}, opts = {}) {
     Boolean,
     JSON,
     Math,
-    Date,
+    Date: opts.now ? frozenDate(opts.now) : Date,
     Error,
     Map,
     Set,
@@ -1472,4 +1472,33 @@ test("E79 fix: overlapping showFull calls write one prompt and one footer block 
   pend.forEach((f) => f());
   for (let i = 0; i < 12; i++) await Promise.resolve();
   assert.equal(t.byId.fullBody.querySelectorAll("pre").length, 2, "one prompt + one footer");
+});
+
+// JOURNEY: T-LIVE-1224-FIXES (live-test findings 2026-12-24)
+test("T-LIVE-1224-FIXES: new-job default date, list/history/prompt/toolbar layout, Accounts back focus", async () => {
+  // 4: default date is tomorrow once today's 07:30 has passed, today before it
+  const late = loadPage({}, { now: new Date(2026, 11, 24, 18, 0).getTime() });
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.equal(late.byId.date.value, "2026-12-25");
+  const early = loadPage({}, { now: new Date(2026, 11, 24, 6, 0).getTime() });
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.equal(early.byId.date.value, "2026-12-24");
+  const rd = (f) => fs.readFileSync(path.join(here, f), "utf8");
+  // 1: Name flexible, Last run / Status shrink to content
+  assert.match(rd("jobs.css"), /td\.at, td\.status[^{]*\{[^}]*width:\s*1%/);
+  // 2: footer breaks only words that cannot fit
+  const job = rd("job.css");
+  assert.doesNotMatch(job, /overflow-wrap:\s*anywhere/);
+  assert.match(job, /#fullBody pre\s*\{[^}]*overflow-wrap:\s*break-word/);
+  // 3: short History cells never wrap
+  assert.match(job, /#histTable td:nth-child\(-n\+4\)[^{]*\{[^}]*white-space:\s*nowrap/);
+  // 7: prev/next stay together when the toolbar wraps
+  const pg = rd("page.html");
+  assert.match(pg, /<span class="mp-nav"><button[^>]*id="prev"[^>]*><\/button><button[^>]*id="next"/);
+  assert.match(rd("page.css"), /\.mp-nav\s*\{[^}]*inline-flex/);
+  // 6: every detail-page back button opens without a focus ring
+  const app = fs.readFileSync(path.join(here, "../../app.html"), "utf8");
+  for (const id of ["pvBack", "cvBack", "avBack", "svBack", "ijBack"]) {
+    assert.match(app, new RegExp(`\\$\\("${id}"\\)\\.focus\\(\\{[^}]*focusVisible:\\s*false`), id);
+  }
 });
