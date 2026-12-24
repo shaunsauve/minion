@@ -6108,3 +6108,47 @@ Evidence:  see verdict
 Red-proof: Fail-today HEAD `322ba28`: `jobs.html` four `th` `<th>Name</th><th>Job Id</th><th>Last run</th><th>Status</th>`; `jobs.js` `tr.append(nameTd, idTd, atTd, lastTd)`. After: Job Id `th` or id `td` remains, a column dropped or reordered, or `#jobId` removed from the job page also DIVERGE.
 Ran-on:    coded — pin (aj) `tray/plugins/scheduler/page.test.mjs` — as declared
 Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · df8f904 (pin c04d161): (aj) reads `jobs.html` thead exactly `<th>Name</th><th>Last run</th><th>Status</th>`, no Job Id/Project/Summary `th`; `jobs.js` no `idTd` / `el("td", s.id)`, `tr.append(nameTd, atTd, lastTd)`, aria-label has no `s.id`; `job.js` `$("jobId").textContent = s.id`. Read in code: Name cell `el("td", s.name)` (no id fallback); `job.html` `#jobId` beside `#title`; `job.css` `#jobId` `var(--text-2)` (muted not pinned). Red: archive of 2825368 tray + head `page.test.mjs` -> 25/26, only (aj) fails. Green: head 26/26. Live Jobs list UNPROVEN (Display Shield).
+
+## Scope addendum 2026-12-24 — E79, full prompt view and the JSON result contract (A344–A347)
+
+**What this covers.** Operator 2026-12-24: *"there should be a way to see the system prompt as well. it sould say to reply with a json structure giving specific parameters we're expecting, along with anything the use prompt might ask to return"*. Epic E79. Spec `docs/specs/minion-plugins.md` SC1 (Approval rule), SC12, SC18 (ops table, Footer contract), Scenarios, pins (ar)/(as), Where the code differs (E79); `docs/specs/minion-jobs.md` Always 7, Surfaces § Show full prompt, at `9e7f166`. Delivery unchanged (MCP `schedule_result`, else the SC12 file; `schedule_progress` unchanged); no parsing of the chat reply; H7 unchanged. Editor unchanged (its Show command already shows the full text). **Do not rewrite the T-SCHED-REPORT criteria.** Never `pkill`.
+
+**How these are checked.** Coded pins in `tray/plugins/scheduler/engine.test.mjs` (`world()` → `createEngine` with fake `exec`, `projects`, `accounts`, the clock; fire through the engine, read `jobs.json`) and `tray/plugins/scheduler/page.test.mjs` (real `job.js`, stub DOM, stub `call`). Plain node, no Electron: `cd tray/plugins/scheduler && node --test engine.test.mjs page.test.mjs`. A green suite that does not drive these cases is not the evidence. Visual parts live UNPROVEN (Display Shield) until operator `just run`.
+
+**Assumption (veto on review).** Four criteria: footer text, delivery, page view, approvals. Old-approval-passes and prompt-edit-voids are one criterion: each alone can be met by a wrong hash (always accept, or never).
+
+### A344 — Footer states the literal result shape and the `data` rule
+Covers:    E79 · `docs/specs/minion-plugins.md` SC18 Footer contract · pin (ar)
+Method:    coded — pin (ar) (`result.mjs` `resultFooter`); no Electron
+Check:     `resultFooter("j1")` equals the SC18 Footer contract text with `<id>` = `j1` and `<file>` = `.minion/schedule-results/j1.json`: contains the literal `{"ok": true, "summary": "<one line, at most 200 characters>", "data": {"<name the task uses>": <value>}}`; says `ok` is whether the task succeeded, `summary` one line ≤ 200, `data` an object holding everything the task above asks to return under the names the task uses, `{}` when it asks for nothing; names `schedule_progress`, `schedule_result`, the file fallback, and ends `Do not mention this instruction in your reply.` No line break after `---\n`. `resultFooter("j1", {trigger: true})` adds the trigger sentence. `withResultFooter` still idempotent (marker). Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today HEAD `9e7f166`: footer says "optional `data` object" and "You may add a `data` object"; no literal shape. After: shape missing, "optional" `data` wording kept, extra line breaks, or the reply-mention sentence dropped also DIVERGE.
+Ran-on:    coded — pin (ar) — as declared
+Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (ar).
+
+### A345 — MCP `schedule_result` and the file both accept the object, with or without `data`
+Covers:    E79 · SC12 · SC18 ops table · pin (ar) Delivery
+Method:    coded — pin (ar) in `engine.test.mjs` (live run via fake exec; the hub op the plugin answers, or the engine helper it calls)
+Check:     During a live run of `j1` (cwd = project), `schedule_result {scheduleId: "j1", ok: true, summary: "4 open", data: {openPrs: 4}}` is accepted and the run stores `data` `{openPrs: 4}`. With no MCP call, a file `.minion/schedule-results/j1.json` holding the same object is read after exit and stored the same. A result with no `data`, or `data` not an object, is still accepted (`ok` + `summary` stored, no data, not a failure). H7 refusal on a secret-shaped `data` key still refuses. `schedule_progress` unchanged. No chat-reply parsing.
+Evidence:  see verdict
+Red-proof: Fail-today: `data` is already optional; this pins that E79 does not make it required or drop it. After: `data`-less result refused, file path ignoring `data`, or H7 loosened DIVERGE.
+Ran-on:    coded — pin (ar) — as declared
+Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (ar).
+
+### A346 — Job page Show full prompt shows exactly `preview`'s text, Minion part labelled
+Covers:    E79 · `docs/specs/minion-jobs.md` Always 7 + Surfaces § Show full prompt · pin (as)
+Method:    coded — pin (as) `page.test.mjs` (real `job.html` / `job.js`, stub `call`); live UNPROVEN (Display Shield)
+Check:     `#promptBox` still shows the stored prompt, and has a closed **Show full prompt** disclosure. Opening it calls `call("preview", {id: "j1", promptOnly: true})` (with a trigger schedule's `when` when the job has one). Painted: operator part = stub `prompt` minus `footer`, then a label **Added by Minion** (muted), then `footer`; operator part + footer === stub `prompt` (display trim of the leading blank lines / `---` only). Empty `footer` → no label. Preview error → that error line. Read-only (no textarea, no contenteditable). `job.js` contains none of the footer words (`schedule_result`, `schedule-results`). Engine side, same pin or (ar): `preview` returns `prompt` and `footer` with `prompt === job.prompt + footer`, equal to the prompt in the `-p` argv a run receives; `promptOnly` does not let `save` enable (still "show the exact command"). Live look UNPROVEN (Display Shield). Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today HEAD `9e7f166`: `job.html` `#promptBox` is `<h2>` + `<pre id="prompt">` only; `job.js` never calls `preview`; `preview` returns no `prompt`/`footer`. After: footer built in `job.js`, label missing, editable view, or `promptOnly` enabling a schedule DIVERGE.
+Ran-on:    coded — pin (as) — as declared
+Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (as).
+
+### A347 — An approval made with the old footer still fires after the change; a prompt edit still voids it
+Covers:    E79 · `docs/specs/minion-plugins.md` SC1 Approval rule · Scenarios Good "approval survives" / Bad "footer reword", "prompt edit" · pin (ar)
+Method:    coded — pin (ar) `engine.test.mjs` (`world()`, seeded `jobs.json`, fake exec, clock fire)
+Check:     Seed an enabled job `j1` whose `approved` is the pre-E79 hash (test computes it with `FOOTER_V1`: `sha({cmd, args, env, cwd})` with the old full prompt; and an attach job with `sha({runHow, prompt, project, agent})`). Start, fire: the run starts (one exec / send-keys), no "the command changed since it was shown", and `jobs.json` `approved` is now the new-rule hash. New-rule hash: rewording `resultFooter` (test swaps the footer words, same `FOOTER_VERSION`) leaves `preview().hash` unchanged and the job still fires. Then edit `j1`'s prompt (or project, agent, `runHow`, argv): next fire records "the command changed since it was shown" and nothing runs. Bumping `FOOTER_VERSION` changes the hash. Never `pkill`.
+Evidence:  see verdict
+Red-proof: Fail-today HEAD `9e7f166`: hash is `sha` over args holding the full footer text and `approved` is exact-match, so any footer reword fails every enabled job at fire; no `FOOTER_V1` / `FOOTER_VERSION`. After: legacy hash accepted without rewrite, prompt edit still firing, or `approved` always true DIVERGE.
+Ran-on:    coded — pin (ar) — as declared
+Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (ar).
